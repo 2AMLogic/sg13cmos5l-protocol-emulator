@@ -1443,7 +1443,7 @@ class Checker:
                 continue
             c.sites += 1
             nxt = ins[idx + 1] if idx + 1 < len(ins) else None
-            if not (nxt and nxt["m"] == "AND" and nxt["ops"][0] == i["ops"][0]
+            if not (nxt and not nxt["gap"] and nxt["m"] == "AND" and nxt["ops"][0] == i["ops"][0]
                     and nxt["ops"][1] == "R0"):
                 c.err(f"{rel}:{i['no']}: IN UIO_IN must be followed by "
                       f"AND {i['raw_ops'][0]}, R0 (R0 = 0x{dio:02X}, the SWDIO mask) "
@@ -1508,7 +1508,7 @@ class Checker:
                 continue
             c.sites += 1
             nxt = ins[idx + 1] if idx + 1 < len(ins) else None
-            if not (nxt and nxt["m"] == "AND" and nxt["ops"][0] == i["ops"][0]
+            if not (nxt and not nxt["gap"] and nxt["m"] == "AND" and nxt["ops"][0] == i["ops"][0]
                     and nxt["ops"][1] == "R3"):
                 c.err(f"{rel}:{i['no']}: IN UI_IN must be followed by "
                       f"AND {i['raw_ops'][0]}, R3 (R3 = 0x{mask:02X}, the CAN_RXD mask) "

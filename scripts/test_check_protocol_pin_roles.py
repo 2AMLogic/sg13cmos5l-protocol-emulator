@@ -1171,6 +1171,12 @@ def concrete_sites(out: str) -> int:
     return int(m.group(1))
 
 
+def concrete_errors(out: str) -> list[str]:
+    """The concrete layer's diagnostics of one run, without the `ERROR: ` prefix."""
+    block = out.split("[concrete-firmware-bench]", 1)[1].split("\n[", 1)[0]
+    return [e.strip() for e in re.findall(r"^\s*ERROR: (.*)$", block, re.M)]
+
+
 def unresolved_sample(rel: str, in_no: int, and_no: int, why: str) -> str:
     """The diagnostic of a read-byte SDA sample whose mask cannot be read."""
     return (f"ERROR: {rel}:{in_no}: IN UIO_IN at line {in_no} is masked by `AND R2, R3` "
@@ -1387,6 +1393,58 @@ adjacency_case(
     I2S_BCLK.replace("0x40", "0x60") + I2S_RISE,
     "ALU mask LDI R2, 0x60 feeding OR is not one of",
     nop="        MOV   R0, R0",
+)
+
+# Issue #664: the `swd_sample` / `can_sample` requirement checks read
+# `ins[idx + 1]`, the next *modeled* instruction, so an unmodeled WAIT between
+# the `IN` and its `AND` was stepped over and the sample accepted, while a
+# modeled no-op in that slot failed it. Each case edits one real sample with
+# either separator: both fail at that sample alone with the existing
+# diagnostic, and the count stays the clean fixture's own (a sample is a site
+# whether or not its mask follows).
+def sample_case(name: str, rel: str, anchor: str, error: str,
+                nop: str = "        MOV   R2, R2") -> None:
+    """`anchor`: the file's exact text ending in the `IN` line and its `AND`
+    line (any earlier lines only make it unique); `error`: that site's own
+    diagnostic."""
+    head, _, isolate = anchor.rpartition("\n")
+    ctx, _, sample = head.rpartition("\n")
+    ctx = ctx + "\n" if ctx else ""
+    assert sample.split()[0] == "IN" and isolate.split()[0] == "AND", anchor
+
+    @case(name)
+    def check(fx: Fixture) -> None:
+        code, clean = fx.run("--require-implemented")
+        assert code == 0 and "--require-implemented: PASS" in clean, clean
+        n = concrete_sites(clean)
+        path = fx.path(rel)
+        original = path.read_text(encoding="utf-8")
+        assert original.count(anchor) == 1, f"anchor {anchor!r} is not unique in {rel}"
+        in_no = original[:original.index(anchor)].count("\n") + ctx.count("\n") + 1
+
+        for sep in ("        WAIT  1\n", nop + "\n"):
+            path.write_text(original.replace(anchor, ctx + sample + "\n" + sep + isolate, 1),
+                            encoding="utf-8")
+            code, out = fx.run("--require-implemented")
+            assert code == 1 and "[concrete-firmware-bench] FAIL" in out, (sep, out)
+            errs = concrete_errors(out)
+            assert len(errs) == 1 and errs[0].startswith(f"{rel}:{in_no}: {error}"), (
+                errs, in_no, out)
+            assert concrete_sites(out) == n, (sep, out)
+
+
+sample_case(
+    "SWD sample: a WAIT between the IN and its AND is not a masked sample",
+    "firmware/asm/swd_probe.asm",
+    "        IN    R3, UIO_IN       ; sample while SWCLK is low\n"
+    "        AND   R3, R0           ; keep the SWDIO bit (R0 = 0x08); Z = not OK",
+    "IN UIO_IN must be followed by AND R3, R0 (R0 = 0x08, the SWDIO mask)",
+)
+sample_case(
+    "CAN sample: a WAIT between the IN and its AND is not a masked sample",
+    "firmware/asm/can_2a.asm",
+    "\tWAIT  255\t; to the sample point\n\tWAIT  40 \n\tIN    R1, UI_IN\n\tAND   R1, R3",
+    "IN UI_IN must be followed by AND R1, R3 (R3 = 0x01, the CAN_RXD mask)",
 )
 
 
