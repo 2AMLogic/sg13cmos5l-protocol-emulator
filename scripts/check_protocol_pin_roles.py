@@ -1159,7 +1159,8 @@ class Checker:
                 tail = ins[idx + 1:idx + 3]
                 self.concrete.sites += 1
                 if (rx != 2 or [(i["m"], i["ops"]) for i in tail] !=
-                        [("SHF", [reg, "RIGHT"]), ("AND", [reg, "R1"])]):
+                        [("SHF", [reg, "RIGHT"]), ("AND", [reg, "R1"])]
+                        or any(i["gap"] for i in tail)):
                     self.concrete.err(f"{rel}:{inst['no']}: RX sample must isolate the table's dali.RX bit")
         # R1 is also the post-shift RX mask, so it must stay one.
         writes = [i for i in ins if i["m"] in self.WRITES and i["ops"][0] == "R1"]
@@ -1246,6 +1247,8 @@ class Checker:
                 continue
             rx, groups = i["ops"][0], []
             for k in ins[idx + 1:]:
+                if k["gap"]:
+                    break
                 if k["m"] == "SHF" and k["ops"][0] == rx:
                     d = k["ops"][1].upper()
                     if groups and groups[-1][0] == d:
