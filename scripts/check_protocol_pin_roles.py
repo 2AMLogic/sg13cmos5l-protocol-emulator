@@ -1491,7 +1491,8 @@ class Checker:
             idx0 = ins.index(first_dir)
             prev = ins[idx0 - 1] if idx0 else None
         c.sites += 1
-        if not (prev and prev["m"] == "LDI" and prev["ops"][0] == first_dir["ops"][1]
+        if not (prev and not first_dir["gap"]
+                and prev["m"] == "LDI" and prev["ops"][0] == first_dir["ops"][1]
                 and self.imm(prev["ops"][1]) == CAN_UIO_DIR_SETUP):
             c.err(f"{rel}: the first `WCTL UIO_DIR` is not preceded by `LDI <reg>, "
                   f"0x{CAN_UIO_DIR_SETUP:02X}` (DR 0010's can section records the "
