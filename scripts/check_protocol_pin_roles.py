@@ -257,6 +257,25 @@ def adjacent_pairs(ins: list[dict]) -> list[tuple[dict, dict]]:
     return [(a, b) for a, b in zip(ins, ins[1:]) if not b["gap"]]
 
 
+def sample_masks(c: Layer, rel: str, ins: list[dict], port: str, mask_reg: str, why: str) -> None:
+    """The swd/can sample rule, once (issues #662/#664/#669): every `IN Rx,
+    <port>` is one site, and it is a masked sample only when the instruction
+    immediately after it -- paired by `adjacent_pairs`, so an unmodeled slot in
+    between breaks the pair -- is `AND Rx, <mask_reg>`. `why` names the mask
+    register's value for the diagnostic."""
+    after = {id(a): b for a, b in adjacent_pairs(ins)}
+    for i in ins:
+        if not (i["m"] == "IN" and i["ops"][1].upper() == port):
+            continue
+        c.sites += 1
+        nxt = after.get(id(i))
+        if not (nxt and nxt["m"] == "AND" and nxt["ops"][0] == i["ops"][0]
+                and nxt["ops"][1] == mask_reg):
+            c.err(f"{rel}:{i['no']}: IN {port} must be followed by "
+                  f"AND {i['raw_ops'][0]}, {mask_reg} ({why}) "
+                  "to isolate the sampled bit")
+
+
 class Checker:
     def __init__(self, root: Path, record: str):
         self.root = root
@@ -1441,16 +1460,7 @@ class Checker:
             c.err(f"{rel}: writes WCTL UIO_OD; the swd profile drives push-pull only")
         # the swd_sample pattern: each response sample isolates the SWDIO bit
         # with the mask register that holds the SWDIO-high image (R0)
-        for idx, i in enumerate(ins):
-            if not (i["m"] == "IN" and i["ops"][1].upper() == "UIO_IN"):
-                continue
-            c.sites += 1
-            nxt = ins[idx + 1] if idx + 1 < len(ins) else None
-            if not (nxt and not nxt["gap"] and nxt["m"] == "AND" and nxt["ops"][0] == i["ops"][0]
-                    and nxt["ops"][1] == "R0"):
-                c.err(f"{rel}:{i['no']}: IN UIO_IN must be followed by "
-                      f"AND {i['raw_ops'][0]}, R0 (R0 = 0x{dio:02X}, the SWDIO mask) "
-                      "to isolate the sampled bit")
+        sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{dio:02X}, the SWDIO mask")
 
     # ------------------------------------------------------ profile: can
     def prof_can(self, rel, ent, text):
@@ -1506,16 +1516,7 @@ class Checker:
                     c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 "
                           "(the LINE_OUT pair / status register) or R3 (recessive) "
                           "may drive CAN_TXD")
-        for idx, i in enumerate(ins):
-            if not (i["m"] == "IN" and i["ops"][1].upper() == "UI_IN"):
-                continue
-            c.sites += 1
-            nxt = ins[idx + 1] if idx + 1 < len(ins) else None
-            if not (nxt and not nxt["gap"] and nxt["m"] == "AND" and nxt["ops"][0] == i["ops"][0]
-                    and nxt["ops"][1] == "R3"):
-                c.err(f"{rel}:{i['no']}: IN UI_IN must be followed by "
-                      f"AND {i['raw_ops'][0]}, R3 (R3 = 0x{mask:02X}, the CAN_RXD mask) "
-                      "to isolate the sampled bit")
+        sample_masks(c, rel, ins, "UI_IN", "R3", f"R3 = 0x{mask:02X}, the CAN_RXD mask")
 
     # ------------------------------------------------------- profile: benches
     def need(self, text, pattern, rel, what, flags=re.M):

@@ -1465,6 +1465,78 @@ def _(fx):
     assert [(a["m"], b["m"]) for a, b in mod.adjacent_pairs([ldi, wait, or_])] == [("LDI", "WAIT")]
 
 
+@case("structure: the swd and can sample checks go through one sample_masks helper")
+def _(fx):
+    # The root cause of #664: `prof_swd` and `prof_can` each hand-copied the
+    # "IN <port> then AND <dst>, <mask>" rule, so #662's `gap` fix landed in
+    # neither and #664 had to patch both. One helper owns the rule now, and it
+    # reads the pairing from `adjacent_pairs` so the gap rule holds by
+    # construction rather than by a `not nxt["gap"]` test remembered per site.
+    src = CHECKER.read_text(encoding="utf-8")
+    mod = load_checker()
+    assert hasattr(mod, "sample_masks") and inspect.isfunction(mod.sample_masks), "no module-level sample_masks"
+    helper = inspect.getsource(mod.sample_masks)
+    assert "adjacent_pairs(" in helper, "sample_masks does not pair through adjacent_pairs"
+    assert "ins[idx + 1]" not in helper and "zip(ins, ins[1:])" not in helper, helper
+    assert src.count("must be followed by") == 1 and "must be followed by" in helper, (
+        "the sample diagnostic is spelled outside sample_masks")
+    for stale in ("IN UIO_IN must be followed by", "IN UI_IN must be followed by"):
+        assert stale not in src, f"{stale!r} is still spelled out per profile"
+    for prof in ("prof_swd", "prof_can"):
+        body = inspect.getsource(getattr(mod.Checker, prof))
+        assert body.count("sample_masks(") == 1, f"{prof} calls sample_masks {body.count('sample_masks(')} times"
+        assert "ins[idx + 1]" not in body, f"{prof} still scans for the next instruction itself"
+
+
+def _sample_ins(mod, *lines: str) -> list[dict]:
+    return mod.Checker(REPO_ROOT, RECORD).asm_instrs("\n".join(lines))
+
+
+@case("sample_masks: a masked sample counts one site and passes with its AND adjacent")
+def _(fx):
+    mod = load_checker()
+    assert hasattr(mod, "sample_masks"), "no module-level sample_masks"
+    layer = mod.Layer("concrete-firmware-bench")
+    mod.sample_masks(layer, "fw.asm", _sample_ins(
+        mod, "        IN    R3, UIO_IN", "        AND   R3, R0",
+        "        MOV   R2, R2", "        IN    R2, uio_in", "        AND   r2, R0",
+        "        IN    R1, UI_IN", "        OUT   UO_OUT, R1"), "UIO_IN", "R0",
+        "R0 = 0x08, the SWDIO mask")
+    assert layer.sites == 2 and layer.errors == [], (layer.sites, layer.errors)
+
+
+@case("sample_masks: anything between the IN and its AND, or a wrong AND, fails at that site")
+def _(fx):
+    # Each program holds one `IN`; the separator cases are the #664 pair (an
+    # unmodeled WAIT, which only sets `gap`, and a modeled no-op), plus the
+    # end-of-program and wrong-operand shapes. The diagnostic is the exact text
+    # the two profiles emitted before the dedupe, with the source's own
+    # spelling of the destination register.
+    mod = load_checker()
+    assert hasattr(mod, "sample_masks"), "no module-level sample_masks"
+    in_, and_ = "        IN    r3, UIO_IN       ; sample", "        AND   R3, R0"
+    why = "R0 = 0x08, the SWDIO mask"
+    want = (f"fw.asm:1: IN UIO_IN must be followed by AND r3, R0 ({why}) "
+            "to isolate the sampled bit")
+    for program in (
+        [in_],                                        # nothing follows the IN
+        [in_, "        WAIT  1", and_],               # unmodeled: gap flag only
+        [in_, "        MOV   R2, R2", and_],          # modeled: a real instruction between
+        [in_, "        AND   R3, R1"],                # the wrong mask register
+        [in_, "        AND   R2, R0"],                # a different destination
+    ):
+        layer = mod.Layer("concrete-firmware-bench")
+        mod.sample_masks(layer, "fw.asm", _sample_ins(mod, *program), "UIO_IN", "R0", why)
+        assert layer.sites == 1 and layer.errors == [want], (program, layer.sites, layer.errors)
+    layer = mod.Layer("concrete-firmware-bench")
+    why = "R3 = 0x01, the CAN_RXD mask"
+    mod.sample_masks(layer, "fw.asm", _sample_ins(mod, "\tIN    R1, UI_IN", "\tAND   R1, R2"),
+                     "UI_IN", "R3", why)
+    assert layer.sites == 1 and layer.errors == [
+        f"fw.asm:1: IN UI_IN must be followed by AND R1, R3 ({why}) to isolate the sampled bit"
+    ], layer.errors
+
+
 # The two holes #662 measured in the flag itself: a generator's `WAIT*`
 # placeholder and a modeled mnemonic the checker cannot read both occupy a
 # slot, and neither set `gap`.
