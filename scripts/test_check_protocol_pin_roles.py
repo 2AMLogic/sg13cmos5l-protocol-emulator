@@ -1597,6 +1597,39 @@ concrete_mutation_case(
 )
 
 
+# Issue #668: the setup check read `ins[idx0 - 1]`, the previous *modeled*
+# instruction, and never consulted `gap`, so an unmodeled WAIT between the
+# `LDI R2, 0x05` and the first `WCTL UIO_DIR, R2` was stepped over and the
+# setup accepted, while a modeled no-op in that slot failed it. The forward
+# sites (#662, #664) read the flag on the consumer after the slot; here the
+# consumer is the anchor itself, so it is the anchor's own `gap`. Either
+# separator fails at the site with the existing diagnostic, and the count
+# stays the clean fixture's own (the setup is a site either way).
+@case("CAN UIO_DIR setup: a WAIT between the LDI and the first WCTL is not a setup")
+def _(fx):
+    rel = "firmware/asm/can_2a.asm"
+    ldi, wctl = "\tLDI   R2, 0x05\n", "\tWCTL  UIO_DIR, R2\n"
+    error = "the first `WCTL UIO_DIR` is not preceded by `LDI <reg>, 0x05`"
+    code, clean = fx.run("--require-implemented")
+    assert code == 0 and "--require-implemented: PASS" in clean, clean
+    n = concrete_sites(clean)
+    path = fx.path(rel)
+    original = path.read_text(encoding="utf-8")
+    assert original.count(ldi + wctl) == 1, f"anchor {ldi + wctl!r} is not unique in {rel}"
+    for sep in ("\tWAIT  1\n", "\tMOV   R2, R2\n"):
+        path.write_text(original.replace(ldi + wctl, ldi + sep + wctl, 1), encoding="utf-8")
+        code, out = fx.run("--require-implemented")
+        assert code == 1 and "[concrete-firmware-bench] FAIL" in out, (sep, out)
+        errs = concrete_errors(out)
+        assert len(errs) == 1 and errs[0].startswith(f"{rel}: {error}"), (errs, sep, out)
+        assert concrete_sites(out) == n, (sep, out)
+    # the anchor as a file's first instruction has no predecessor at all:
+    # the same diagnostic, not an exception
+    ck = load_checker().Checker(fx.root, RECORD)
+    ck.prof_can(rel, {}, wctl)
+    assert any(e.startswith(f"{rel}: {error}") for e in ck.concrete.errors), ck.concrete.errors
+
+
 # ------------------------------------------------- concrete: bench sites
 concrete_mutation_case(
     "SPI bench CS/SCLK swap",
