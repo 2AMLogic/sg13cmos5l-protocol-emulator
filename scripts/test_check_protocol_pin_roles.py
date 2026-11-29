@@ -1123,6 +1123,9 @@ def _(fx):
         "        OR    R3, r2         ; raise SCL, SDA unchanged\n",
         "        LDI   R2, 0x01\n"
         "        OR    R3, R1         ; raise SCL, SDA unchanged\n",
+        "        LDI   R2, 0x01\n"
+        "        WAIT  1\n"
+        "        OR    R3, r2         ; raise SCL, SDA unchanged\n",
     ):
         code, out = run_pair(body)
         assert code == 0 and "[concrete-firmware-bench] PASS" in out, (body, code, out)

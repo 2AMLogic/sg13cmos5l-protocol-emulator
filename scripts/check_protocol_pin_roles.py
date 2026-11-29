@@ -608,15 +608,26 @@ class Checker:
             "WCTL": 2, "RCTL": 2}  # DR 0012 control space (issue #135)
     WRITES = {"LDI", "MOV", "IN", "AND", "OR", "XOR", "ADD", "SUB", "SHF", "RCTL"}
 
+    # ISA instructions the checker does not model. They still occupy a slot,
+    # so one between two modeled instructions breaks their adjacency.
+    UNMODELED = {"NOP", "WAIT", "JMP", "BZ", "BNZ", "HALT"}
+    BARE_RE = re.compile(r"^\s*(?:\w+:)?\s*([A-Za-z]+)\s*$")
+
     def parse_lines(self, lines) -> list[dict]:
         out = []
+        gap = False  # an unmodeled instruction sits before the next modeled one
         for no, raw in lines:
             line = raw.split(";", 1)[0]
             m = self.INSTR_RE.match(line)
             if not m:
+                bare = self.BARE_RE.match(line)
+                if bare and bare.group(1).upper() in self.UNMODELED:
+                    gap = True
                 continue
             label, mnem, rest = m.group(1), m.group(2).upper(), m.group(3)
             if mnem not in self.MNEM:
+                if mnem in self.UNMODELED:
+                    gap = True
                 continue
             raw_ops = [o.strip() for o in rest.split(",")]
             if len(raw_ops) != self.MNEM[mnem] or not all(re.fullmatch(r"\w+", o) for o in raw_ops):
@@ -624,7 +635,9 @@ class Checker:
             # Compare ISA registers by identity in every profile. Keep source
             # tokens for diagnostics and leave all other operands as written.
             ops = [o.upper() if o in ("r0", "r1", "r2", "r3") else o for o in raw_ops]
-            out.append({"no": no, "label": label, "m": mnem, "ops": ops, "raw_ops": raw_ops})
+            out.append({"no": no, "label": label, "m": mnem, "ops": ops, "raw_ops": raw_ops,
+                        "gap": gap})
+            gap = False
         return out
 
     @staticmethod
@@ -676,7 +689,7 @@ class Checker:
         """LDI Rn,imm immediately followed by AND/OR/XOR Rx,Rn must use a pin mask."""
         c = self.concrete
         for a, b in zip(ins, ins[1:]):
-            if (a["m"] == "LDI" and b["m"] in ("AND", "OR", "XOR")
+            if (a["m"] == "LDI" and b["m"] in ("AND", "OR", "XOR") and not b["gap"]
                     and b["ops"][1].upper() == a["ops"][0].upper()):
                 v = self.imm(a["ops"][1])
                 c.sites += 1
