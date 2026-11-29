@@ -249,6 +249,14 @@ def format_instr(instr: dict) -> str:
     return f"{instr['m']} {', '.join(instr['raw_ops'])}"
 
 
+def adjacent_pairs(ins: list[dict]) -> list[tuple[dict, dict]]:
+    """Each instruction and the next one when nothing unmodeled sits between
+    them (issue #662): the only pairs an "immediately followed by" pattern
+    may count. `parse_lines` drops the unmodeled instructions, so zipping the
+    list against its own tail would read across one."""
+    return [(a, b) for a, b in zip(ins, ins[1:]) if not b["gap"]]
+
+
 class Checker:
     def __init__(self, root: Path, record: str):
         self.root = root
@@ -612,6 +620,9 @@ class Checker:
     # so one between two modeled instructions breaks their adjacency.
     UNMODELED = {"NOP", "WAIT", "JMP", "BZ", "BNZ", "HALT"}
     BARE_RE = re.compile(r"^\s*(?:\w+:)?\s*([A-Za-z]+)\s*$")
+    # gen_i2c_sr.py's timing placeholder: `phase()` replaces every `WAIT*`
+    # (optionally tagged) by a real WAIT before assembly, so it is a slot too.
+    WAIT_STAR_RE = re.compile(r"^\s*(?:\w+:)?\s*WAIT\*", re.I)
 
     def parse_lines(self, lines) -> list[dict]:
         out = []
@@ -621,7 +632,8 @@ class Checker:
             m = self.INSTR_RE.match(line)
             if not m:
                 bare = self.BARE_RE.match(line)
-                if bare and bare.group(1).upper() in self.UNMODELED:
+                if ((bare and bare.group(1).upper() in self.UNMODELED)
+                        or self.WAIT_STAR_RE.match(line)):
                     gap = True
                 continue
             label, mnem, rest = m.group(1), m.group(2).upper(), m.group(3)
@@ -630,7 +642,10 @@ class Checker:
                     gap = True
                 continue
             raw_ops = [o.strip() for o in rest.split(",")]
-            if len(raw_ops) != self.MNEM[mnem] or not all(re.fullmatch(r"\w+", o) for o in raw_ops):
+            if len(raw_ops) != self.MNEM[mnem]:
+                continue  # prose that starts with a mnemonic, not an instruction
+            if not all(re.fullmatch(r"\w+", o) for o in raw_ops):
+                gap = True  # a slot the checker cannot read, e.g. `LDI R0, 0x%02X`
                 continue
             # Compare ISA registers by identity in every profile. Keep source
             # tokens for diagnostics and leave all other operands as written.
@@ -688,8 +703,8 @@ class Checker:
                          lineno_filter=None) -> None:
         """LDI Rn,imm immediately followed by AND/OR/XOR Rx,Rn must use a pin mask."""
         c = self.concrete
-        for a, b in zip(ins, ins[1:]):
-            if (a["m"] == "LDI" and b["m"] in ("AND", "OR", "XOR") and not b["gap"]
+        for a, b in adjacent_pairs(ins):
+            if (a["m"] == "LDI" and b["m"] in ("AND", "OR", "XOR")
                     and b["ops"][1].upper() == a["ops"][0].upper()):
                 v = self.imm(a["ops"][1])
                 c.sites += 1
@@ -954,18 +969,20 @@ class Checker:
         # registers: the CPHA=1 functional bursts place the MISO sample
         # just before the sampling-edge OUT (issue #309), after the image
         # LDI. An intervening IN that overwrote the image register would
-        # break the pairing, so it is not skipped.
+        # break the pairing, so it is not skipped; nor is an unmodeled
+        # instruction before a skipped IN or the OUT (the `gap` flag).
         pairs = []
         for i, a in enumerate(ins):
             if a["m"] != "LDI":
                 continue
             j = i + 1
-            while j < len(ins) and ins[j]["m"] == "IN" and ins[j]["ops"][0] != a["ops"][0]:
+            while (j < len(ins) and not ins[j]["gap"] and ins[j]["m"] == "IN"
+                   and ins[j]["ops"][0] != a["ops"][0]):
                 j += 1
             if j >= len(ins):
                 continue
             b = ins[j]
-            if (b["m"] == "OUT" and b["ops"][0].upper() == img_port
+            if (not b["gap"] and b["m"] == "OUT" and b["ops"][0].upper() == img_port
                     and b["ops"][1] == a["ops"][0]):
                 pairs.append((a, b))
         if not pairs:
@@ -974,7 +991,7 @@ class Checker:
         # An LDI constant written straight to any other output port is a pin
         # image on the wrong port (the result port only ever carries the
         # assembled byte, a computed value).
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if (a["m"] == "LDI" and b["m"] == "OUT" and b["ops"][1] == a["ops"][0]
                     and b["ops"][0].upper() != img_port):
                 c.sites += 1
@@ -1167,7 +1184,7 @@ class Checker:
         self.check_ports(rel, ins, outs, ins_p)
         # every `LDI R3, imm` that feeds `OUT UIO_OUT, R3` is the released image;
         # every one that feeds `OR R3, R1` is the CLK mask
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if a["m"] != "LDI" or a["ops"][0] != "R3":
                 continue
             v = self.imm(a["ops"][1])
@@ -1264,7 +1281,7 @@ class Checker:
             c.err(f"{rel}: the table's onewire phase has no DQ pin")
             return
         # every LDI feeding an OUT UIO_OUT is the low image (0) or released
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if a["m"] != "LDI" or b["m"] != "OUT":
                 continue
             if b["ops"][0].upper() != "UIO_OUT" or b["ops"][1] != a["ops"][0]:
@@ -1338,8 +1355,8 @@ class Checker:
                 if i["ops"][1] != "R1":
                     c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 (the pin image) may drive the pins")
             nxt = ins[idx + 1] if idx + 1 < len(ins) else None
-            if i["m"] == "LDI" and nxt is not None and nxt["m"] in ("AND", "OR", "XOR") \
-                    and i["ops"][0] in nxt["ops"]:
+            if i["m"] == "LDI" and nxt is not None and not nxt["gap"] \
+                    and nxt["m"] in ("AND", "OR", "XOR") and i["ops"][0] in nxt["ops"]:
                 v = self.imm(i["ops"][1])
                 c.sites += 1
                 if v in pin_masks:
@@ -1392,7 +1409,7 @@ class Checker:
                   f"the SWDIO-high pair is 0x{dio:02X} (SWCLK low) and 0x{clk | dio:02X} "
                   "(SWCLK high)")
         # every LDI immediately feeding OUT UIO_OUT is one of the four images
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if (a["m"] == "LDI" and b["m"] == "OUT"
                     and b["ops"][0].upper() == "UIO_OUT" and b["ops"][1] == a["ops"][0]):
                 c.sites += 1
@@ -1408,7 +1425,7 @@ class Checker:
                     c.err(f"{rel}:{i['no']}: OUT UIO_OUT from {i['raw_ops'][1]}; only R0/R1 "
                           "(the preloaded pair) or R3 (a per-bit image) may drive the lines")
         # every WCTL UIO_DIR releases SWDIO or drives both; UIO_OD never appears
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if (a["m"] == "LDI" and b["m"] == "WCTL"
                     and b["ops"][0].upper() in ("UIO_DIR", "0X00")
                     and b["ops"][1] == a["ops"][0]):
