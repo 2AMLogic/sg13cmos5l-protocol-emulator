@@ -1435,6 +1435,78 @@ def _(fx):
     assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("AND", False)], ins
 
 
+# Issue #665: the ps2 shift-signature scan and the dali RX tail check read
+# the next *modeled* instructions after an `IN` and never consulted `gap`,
+# so an unmodeled WAIT / NOP / branch between the `IN` and its recipe was
+# stepped over (accepted) while a modeled no-op in the same slot failed it.
+# Both now stop at the first modeled instruction with an unmodeled slot
+# before it, the strict reading #664 chose for the swd/can samples. Each
+# case edits one real site with every separator: all fail at that `IN`
+# alone with the existing diagnostic, and the count stays the clean
+# fixture's own (the site is counted whether or not its recipe follows).
+RECIPE_SEPARATORS = ("        WAIT  1\n", "        NOP\n", "        BNZ   elsewhere\n",
+                     "        MOV   R2, R2\n")
+
+
+def recipe_gap_case(name: str, rel: str, anchor: str, error: str, after: int = 1) -> None:
+    """`anchor`: the file's exact text from an `IN` line through the lines of
+    its recipe that follow (earlier lines only make it unique); `error`: that
+    site's own diagnostic. A separator put `after` lines past the `IN` (1 =
+    right after it) must fail at the `IN` alone."""
+    lines = anchor.split("\n")
+    found = [i for i, l in enumerate(lines) if l.split()[0] == "IN"]
+    assert len(found) == 1 and 0 < after < len(lines) - found[0], (anchor, after)
+    ctx, recipe = "".join(l + "\n" for l in lines[:found[0]]), lines[found[0]:]
+
+    @case(name)
+    def check(fx: Fixture) -> None:
+        code, clean = fx.run("--require-implemented")
+        assert code == 0 and "--require-implemented: PASS" in clean, clean
+        n = concrete_sites(clean)
+        path = fx.path(rel)
+        original = path.read_text(encoding="utf-8")
+        assert original.count(anchor) == 1, f"anchor {anchor!r} is not unique in {rel}"
+        in_no = original[:original.index(anchor)].count("\n") + ctx.count("\n") + 1
+
+        def run_pair(sep: str) -> tuple[int, str]:
+            body = "\n".join(recipe[:after] + [sep.rstrip("\n")] + recipe[after:]) + "\n"
+            path.write_text(original.replace(anchor, ctx + body, 1), encoding="utf-8")
+            return fx.run("--require-implemented")
+
+        for sep in RECIPE_SEPARATORS:
+            code, out = run_pair(sep)
+            assert code == 1 and "[concrete-firmware-bench] FAIL" in out, (sep, out)
+            hit = [l for l in out.splitlines() if error in l]
+            assert len(hit) == 1 and hit[0].strip().startswith(f"ERROR: {rel}:{in_no}: "), (hit, in_no, out)
+            assert concrete_sites(out) == n, (sep, out)
+
+
+PS2_TX_POLL = ("tw_poll:\n        IN    R3, UIO_IN\n        SHF   R3, LEFT\n"
+               "        SHF   R3, LEFT")
+recipe_gap_case(
+    "PS/2 shift recipe: a WAIT between the IN and its first shift is not a recipe",
+    "firmware/asm/ps2_device.asm", PS2_TX_POLL,
+    "IN UIO_IN is followed by shifts []",
+)
+recipe_gap_case(
+    "PS/2 shift recipe: a WAIT inside the shift run is not a recipe",
+    "firmware/asm/ps2_device.asm", PS2_TX_POLL,
+    "IN UIO_IN is followed by shifts [('LEFT', 1)]", after=2,
+)
+DALI_EARLY_SAMPLE = ("early_poll:\n        WAIT  243\n        IN    R3, UIO_IN\n"
+                     "        SHF   R3, RIGHT\n        AND   R3, R1")
+recipe_gap_case(
+    "DALI RX sample: a WAIT between the IN and its SHF is not a masked sample",
+    "firmware/asm/dali_master.asm", DALI_EARLY_SAMPLE,
+    "RX sample must isolate the table's dali.RX bit",
+)
+recipe_gap_case(
+    "DALI RX sample: a WAIT between the SHF and its AND is not a masked sample",
+    "firmware/asm/dali_master.asm", DALI_EARLY_SAMPLE,
+    "RX sample must isolate the table's dali.RX bit", after=2,
+)
+
+
 # CAN 2.0A (issue #584): DR 0010's can section records that the image uses
 # UIO_DIR as scratch, pinned by CAN_UIO_DIR_WRITE_SITES = 7 sites and the
 # setup immediate LDI <reg>, 0x05 before the first write. Both guards need
