@@ -1277,6 +1277,164 @@ def _(fx):
     assert concrete_sites(out) == concrete_sites(clean) - 1, out
 
 
+# Issue #662: PR #645 gave `parse_lines` a `gap` flag (an unmodeled WAIT /
+# NOP / branch occupies the slot before the next modeled instruction) but
+# only `check_mask_sites` consulted it. At every other "immediately followed
+# by" site the flag was ignored, so `LDI Rn, bad; WAIT 1; <consumer>` was
+# counted as a pair and failed while `LDI Rn, bad; MOV Rx, Rx; <consumer>`
+# was not. Each case edits one real site three ways and compares the
+# concrete count with the clean fixture's own: the bad pair alone fails at
+# that site with the count unchanged; with a `WAIT` or a modeled no-op
+# interposed it passes at one site fewer.
+def adjacency_case(name: str, rel: str, anchor: str, bad: str, error: str,
+                   nop: str = "        MOV   R2, R2") -> None:
+    """`anchor`: the file's exact text ending in the `LDI` line and its
+    consumer line (any earlier lines only make it unique); `bad`: the
+    mutated last two lines; `error`: that site's own diagnostic."""
+    head, _, consumer = anchor.rpartition("\n")
+    ctx, _, ldi = head.rpartition("\n")
+    ctx = ctx + "\n" if ctx else ""
+    bad_ldi, _, bad_consumer = bad.rpartition("\n")
+    assert ldi.split()[0] == "LDI" and (bad_ldi != ldi or bad_consumer != consumer), (anchor, bad)
+
+    @case(name)
+    def check(fx: Fixture) -> None:
+        code, clean = fx.run("--require-implemented")
+        assert code == 0 and "--require-implemented: PASS" in clean, clean
+        n = concrete_sites(clean)
+        path = fx.path(rel)
+        original = path.read_text(encoding="utf-8")
+        assert original.count(anchor) == 1, f"anchor {anchor!r} is not unique in {rel}"
+        ldi_no = original[:original.index(anchor)].count("\n") + ctx.count("\n") + 1
+
+        def run_pair(body: str) -> tuple[int, str]:
+            path.write_text(original.replace(anchor, ctx + body, 1), encoding="utf-8")
+            return fx.run("--require-implemented")
+
+        code, out = run_pair(bad)
+        assert code == 1 and "[concrete-firmware-bench] FAIL" in out, out
+        hit = [l for l in out.splitlines() if error in l]
+        at = (f"ERROR: {rel}:{ldi_no}: ", f"ERROR: {rel}:{ldi_no + 1}: ")
+        assert len(hit) == 1 and hit[0].strip().startswith(at), (hit, ldi_no, out)
+        assert concrete_sites(out) == n, out
+        for sep in ("        WAIT  1\n", nop + "\n"):
+            code, out = run_pair(bad_ldi + "\n" + sep + bad_consumer)
+            assert code == 0 and "[concrete-firmware-bench] PASS" in out, (sep, out)
+            assert concrete_sites(out) == n - 1, (sep, out)
+
+
+SPI_MODE0_BIT0 = "        LDI   R2, 0x0A          ; bit 0: SCLK active + MOSI 1\n"
+SPI_MODE0_LEAD = "        OUT   UIO_OUT, R2          ; leading edge (sampling edge)"
+adjacency_case(
+    "SPI pin image: a WAIT between the LDI and its OUT is not an image site",
+    SPI_MODE0, SPI_MODE0_BIT0 + SPI_MODE0_LEAD,
+    SPI_MODE0_BIT0.replace("0x0A", "0x20") + SPI_MODE0_LEAD,
+    "pin image 0x20 uses bits outside the table's CS/SCLK/MOSI pins",
+    nop="        MOV   R0, R0",
+)
+SPI_MODE0_CS = "        LDI   R2, 0x00          ; CS asserted, SCLK still idle\n"
+SPI_MODE0_CS_FALLS = "        OUT   UIO_OUT, R2          ; CS falls"
+adjacency_case(
+    "SPI constant image on the wrong port: a WAIT before the OUT is not a pin image",
+    SPI_MODE0,
+    "; half-period) before it is ORed in at bit 0.\n" + SPI_MODE0_CS + SPI_MODE0_CS_FALLS,
+    SPI_MODE0_CS + SPI_MODE0_CS_FALLS.replace("UIO_OUT", "UO_OUT"),
+    "constant pin image 0x00 written to UO_OUT",
+    nop="        MOV   R0, R0",
+)
+adjacency_case(
+    "PS/2 released-bus image: a WAIT between the LDI and its OUT is not an image site",
+    "firmware/asm/ps2_device.asm",
+    "done:\n        LDI   R3, 0x0C\n        OUT   UIO_OUT, R3      ; release both lines",
+    "        LDI   R3, 0x0D\n        OUT   UIO_OUT, R3      ; release both lines",
+    "released-bus image 0x0D but the table's PS2_CLK|PS2_DATA is 0x0C",
+)
+adjacency_case(
+    "PS/2 CLK mask: a WAIT between the LDI and its OR is not a mask site",
+    "firmware/asm/ps2_device.asm",
+    "pulse:\n        LDI   R3, 0x04\n        OR    R3, R1",
+    "        LDI   R3, 0x05\n        OR    R3, R1",
+    "CLK mask 0x05 but the table's PS2_CLK is 0x04",
+)
+adjacency_case(
+    "1-Wire DQ image: a WAIT between the LDI and its OUT is not an image site",
+    "firmware/asm/onewire_master.asm",
+    "        LDI   R3, 0x08\n        OUT   UIO_OUT, R3      ; release DQ",
+    "        LDI   R3, 0x09\n        OUT   UIO_OUT, R3      ; release DQ",
+    "pin image 0x09 for OUT UIO_OUT",
+)
+adjacency_case(
+    "SWD per-bit image: a WAIT between the LDI and its OUT is not an image site",
+    "firmware/asm/swd_probe.asm",
+    "        LDI   R3, 0x04\n        OUT   UIO_OUT, R3      ; idle rise 1",
+    "        LDI   R3, 0x01\n        OUT   UIO_OUT, R3      ; idle rise 1",
+    "pin image 0x01 is not one of",
+)
+adjacency_case(
+    "SWD UIO_DIR value: a WAIT between the LDI and its WCTL is not a site",
+    "firmware/asm/swd_probe.asm",
+    "        LDI   R3, 0x04         ; direction: SWCLK only\n"
+    "        WCTL  UIO_DIR, R3      ; release SWDIO for the target",
+    "        LDI   R3, 0x05\n        WCTL  UIO_DIR, R3      ; release SWDIO for the target",
+    "WCTL UIO_DIR writes 0x05",
+)
+I2S_A_L = "        OUT   UO_OUT, R1        ; s0   BCLK falls; WS = 0, SD = 0\n"
+I2S_BCLK = "        LDI   R2, 0x40          ; s1\n"
+I2S_RISE = "        OR    R1, R2            ; s2   the rising-BCLK image"
+adjacency_case(
+    "I2S BCLK mask: a WAIT between the LDI and its OR is not an ALU-mask site",
+    "firmware/asm/i2s_tx.asm", I2S_A_L + I2S_BCLK + I2S_RISE,
+    I2S_BCLK.replace("0x40", "0x60") + I2S_RISE,
+    "ALU mask LDI R2, 0x60 feeding OR is not one of",
+    nop="        MOV   R0, R0",
+)
+
+
+@case("structure: every zip-style adjacency check goes through adjacent_pairs")
+def _(fx):
+    # The root cause of #662: each site re-derived `zip(ins, ins[1:])` and
+    # decided for itself whether to honour `gap`. One predicate now owns
+    # the pairing, so a site written against the raw zip cannot come back.
+    src = CHECKER.read_text(encoding="utf-8")
+    lines = src.splitlines()
+    hits = [i for i, l in enumerate(lines, 1) if "zip(ins, ins[1:])" in l]
+    mod = load_checker()
+    assert len(hits) == 1 and hasattr(mod, "adjacent_pairs"), hits
+    owner = "\n".join(lines[:hits[0]]).rsplit("\ndef ", 1)[-1]
+    assert owner.startswith("adjacent_pairs("), owner.splitlines()[0]
+    shape = (("LDI", False), ("WAIT", False), ("OR", True))
+    ldi, wait, or_ = ({"m": m, "gap": g} for m, g in shape)
+    assert [(a["m"], b["m"]) for a, b in mod.adjacent_pairs([ldi, wait, or_])] == [("LDI", "WAIT")]
+
+
+# The two holes #662 measured in the flag itself: a generator's `WAIT*`
+# placeholder and a modeled mnemonic the checker cannot read both occupy a
+# slot, and neither set `gap`.
+@case("parse_lines: a generator's WAIT* placeholder breaks adjacency like a WAIT")
+def _(fx):
+    ck = load_checker().Checker(fx.root, RECORD)
+    for wait in ("WAIT*", "WAIT* NEGCTL-SUSTA", "        WAIT*"):
+        ins = ck.asm_instrs(f"        LDI   R2, 0x04\n        {wait}\n        OR    R3, R2\n")
+        assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("OR", True)], (wait, ins)
+    # the same lines where gen_i2c_sr.py writes them: string literals
+    ins = ck.gen_instrs('b.phase("x", 1, ["LDI   R2, 0x04", "WAIT*", "OR    R3, R2"])', "gen.py")
+    assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("OR", True)], ins
+
+
+@case("parse_lines: a modeled mnemonic the checker cannot read still occupies a slot")
+def _(fx):
+    ck = load_checker().Checker(fx.root, RECORD)
+    lines = ["        LDI   R1, 0x08", '        LDI   R0, 0x%02X       ; a generator template',
+             "        AND   R2, R1"]
+    ins = ck.asm_instrs("\n".join(lines) + "\n")
+    assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("AND", True)], ins
+    # prose that merely starts with a mnemonic has the wrong operand count:
+    # not an instruction, so no slot and nothing broken
+    lines = ["        LDI   R1, 0x08", "        OUT of range", "        AND   R2, R1"]
+    ins = ck.asm_instrs("\n".join(lines) + "\n")
+    assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("AND", False)], ins
+
+
 # CAN 2.0A (issue #584): DR 0010's can section records that the image uses
 # UIO_DIR as scratch, pinned by CAN_UIO_DIR_WRITE_SITES = 7 sites and the
 # setup immediate LDI <reg>, 0x05 before the first write. Both guards need
