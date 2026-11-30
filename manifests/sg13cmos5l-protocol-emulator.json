@@ -22,11 +22,11 @@
       "not_applicable": {
         "spec": {
           "file": "spec/target-spec-ratified.json",
-          "content_hash": "sha256:f64b320f750aa610245ab412ff21446fb260bcc1958849eba39c908df3f20f9b"
+          "content_hash": "sha256:28d10bd848140d6afeddf6e2b85e7e2d368ca826b93eb689233f713de0feca62"
         },
         "statement": {
           "file": "spec/statistical-claims-na.json",
-          "content_hash": "sha256:e506e819fcda46bb85d0b3c661e4273365928f87e453d810f8808d810f96e5ea"
+          "content_hash": "sha256:5f79afd3b6c295438f9c771dd6eca5c796a936914454228a396b6e60dc8ca465"
         }
       }
     },
@@ -36,11 +36,11 @@
     },
     "8": {
       "file": "manifests/evidence/characterization.json",
-      "content_hash": "sha256:843569480651cc68ec38d1bb5de81818e7754a507590007523a62fbf904b3868"
+      "content_hash": "sha256:3c39dc05d3fc195c73cfae4ef86974f92a3809a5f4b34c2849d2ac0104f79301"
     },
     "9": {
       "file": "manifests/evidence/testbenches.json",
-      "content_hash": "sha256:c3fae4a7032c1f909ecdcb37af789311bbe7f8ec45897c3120c5bd6ff76a6bfb"
+      "content_hash": "sha256:3d9f18747dc6460d575dd555aabf7e33b305161e4013c8fe7b9c057f9b6326f4"
     },
     "10": {
       "file": "manifests/evidence/hygiene.json",

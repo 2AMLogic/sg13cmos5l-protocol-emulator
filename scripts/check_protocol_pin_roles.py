@@ -244,6 +244,38 @@ class Layer:
         return not self.errors
 
 
+def format_instr(instr: dict) -> str:
+    """Render an extracted instruction with the operand spellings from its source."""
+    return f"{instr['m']} {', '.join(instr['raw_ops'])}"
+
+
+def adjacent_pairs(ins: list[dict]) -> list[tuple[dict, dict]]:
+    """Each instruction and the next one when nothing unmodeled sits between
+    them (issue #662): the only pairs an "immediately followed by" pattern
+    may count. `parse_lines` drops the unmodeled instructions, so zipping the
+    list against its own tail would read across one."""
+    return [(a, b) for a, b in zip(ins, ins[1:]) if not b["gap"]]
+
+
+def sample_masks(c: Layer, rel: str, ins: list[dict], port: str, mask_reg: str, why: str) -> None:
+    """The swd/can sample rule, once (issues #662/#664/#669): every `IN Rx,
+    <port>` is one site, and it is a masked sample only when the instruction
+    immediately after it -- paired by `adjacent_pairs`, so an unmodeled slot in
+    between breaks the pair -- is `AND Rx, <mask_reg>`. `why` names the mask
+    register's value for the diagnostic."""
+    after = {id(a): b for a, b in adjacent_pairs(ins)}
+    for i in ins:
+        if not (i["m"] == "IN" and i["ops"][1].upper() == port):
+            continue
+        c.sites += 1
+        nxt = after.get(id(i))
+        if not (nxt and nxt["m"] == "AND" and nxt["ops"][0] == i["ops"][0]
+                and nxt["ops"][1] == mask_reg):
+            c.err(f"{rel}:{i['no']}: IN {port} must be followed by "
+                  f"AND {i['raw_ops'][0]}, {mask_reg} ({why}) "
+                  "to isolate the sampled bit")
+
+
 class Checker:
     def __init__(self, root: Path, record: str):
         self.root = root
@@ -603,20 +635,43 @@ class Checker:
             "WCTL": 2, "RCTL": 2}  # DR 0012 control space (issue #135)
     WRITES = {"LDI", "MOV", "IN", "AND", "OR", "XOR", "ADD", "SUB", "SHF", "RCTL"}
 
+    # ISA instructions the checker does not model. They still occupy a slot,
+    # so one between two modeled instructions breaks their adjacency.
+    UNMODELED = {"NOP", "WAIT", "JMP", "BZ", "BNZ", "HALT"}
+    BARE_RE = re.compile(r"^\s*(?:\w+:)?\s*([A-Za-z]+)\s*$")
+    # gen_i2c_sr.py's timing placeholder: `phase()` replaces every `WAIT*`
+    # (optionally tagged) by a real WAIT before assembly, so it is a slot too.
+    WAIT_STAR_RE = re.compile(r"^\s*(?:\w+:)?\s*WAIT\*", re.I)
+
     def parse_lines(self, lines) -> list[dict]:
         out = []
+        gap = False  # an unmodeled instruction sits before the next modeled one
         for no, raw in lines:
             line = raw.split(";", 1)[0]
             m = self.INSTR_RE.match(line)
             if not m:
+                bare = self.BARE_RE.match(line)
+                if ((bare and bare.group(1).upper() in self.UNMODELED)
+                        or self.WAIT_STAR_RE.match(line)):
+                    gap = True
                 continue
             label, mnem, rest = m.group(1), m.group(2).upper(), m.group(3)
             if mnem not in self.MNEM:
+                if mnem in self.UNMODELED:
+                    gap = True
                 continue
-            ops = [o.strip() for o in rest.split(",")]
-            if len(ops) != self.MNEM[mnem] or not all(re.fullmatch(r"\w+", o) for o in ops):
+            raw_ops = [o.strip() for o in rest.split(",")]
+            if len(raw_ops) != self.MNEM[mnem]:
+                continue  # prose that starts with a mnemonic, not an instruction
+            if not all(re.fullmatch(r"\w+", o) for o in raw_ops):
+                gap = True  # a slot the checker cannot read, e.g. `LDI R0, 0x%02X`
                 continue
-            out.append({"no": no, "label": label, "m": mnem, "ops": ops})
+            # Compare ISA registers by identity in every profile. Keep source
+            # tokens for diagnostics and leave all other operands as written.
+            ops = [o.upper() if o in ("r0", "r1", "r2", "r3") else o for o in raw_ops]
+            out.append({"no": no, "label": label, "m": mnem, "ops": ops, "raw_ops": raw_ops,
+                        "gap": gap})
+            gap = False
         return out
 
     @staticmethod
@@ -667,19 +722,22 @@ class Checker:
                          lineno_filter=None) -> None:
         """LDI Rn,imm immediately followed by AND/OR/XOR Rx,Rn must use a pin mask."""
         c = self.concrete
-        for a, b in zip(ins, ins[1:]):
-            if a["m"] == "LDI" and b["m"] in ("AND", "OR", "XOR") and b["ops"][1] == a["ops"][0]:
+        for a, b in adjacent_pairs(ins):
+            if (a["m"] == "LDI" and b["m"] in ("AND", "OR", "XOR")
+                    and b["ops"][1].upper() == a["ops"][0].upper()):
                 v = self.imm(a["ops"][1])
                 c.sites += 1
                 if v not in mask_ok:
                     c.err(
-                        f"{rel}:{a['no']}: {name} mask LDI {a['ops'][0]}, {a['ops'][1]} feeding "
+                        f"{rel}:{a['no']}: {name} mask {format_instr(a)} feeding "
                         f"{b['m']} is not a pin mask of this profile "
                         f"{sorted(f'0x{m:02X}' for m in mask_ok)}"
                     )
 
     def in_and_sites(self, rel: str, ins: list[dict], want_for, port: str = "UIO_IN") -> None:
-        """For each IN Rx,<port>, the next AND Rx,Ry takes its mask from the nearest LDI Ry."""
+        """For each IN Rx,<port>, the next AND Rx,Ry takes its mask from the
+        nearest write of Ry: an `LDI` immediate is compared with the table's
+        mask, and any other writer, or none, leaves the mask unresolved."""
         c = self.concrete
         for idx, i in enumerate(ins):
             if not (i["m"] == "IN" and i["ops"][1].upper() == port):
@@ -696,17 +754,25 @@ class Checker:
             if not found:
                 continue
             j, k = found
-            ry = k["ops"][1]
-            ldi = next((q for q in reversed(ins[:j]) if q["m"] in self.WRITES and q["ops"][0] == ry), None)
-            if ldi is None or ldi["m"] != "LDI":
-                continue
             want, what = want_for(i)
             c.sites += 1
-            v = self.imm(ldi["ops"][1])
+            _j, w = self.prev_write(ins, j, k["ops"][1])
+            if w is None or w["m"] != "LDI":
+                ry = k["raw_ops"][1]
+                why = (f"the nearest write of {ry} is `{format_instr(w)}` "
+                       f"(line {w['no']}), not an `LDI`" if w
+                       else f"{ry} has no earlier write in this file")
+                c.err(
+                    f"{rel}:{i['no']}: IN {port} at line {i['no']} is masked by "
+                    f"`{format_instr(k)}` at line {k['no']} with an unresolved mask: "
+                    f"{why}; the table's {what} is 0x{want:02X}"
+                )
+                continue
+            v = self.imm(w["ops"][1])
             if v != want:
                 c.err(
-                    f"{rel}:{ldi['no']}: IN {port} at line {i['no']} is masked with "
-                    f"{ldi['ops'][1]} but the table's {what} is 0x{want:02X}"
+                    f"{rel}:{w['no']}: IN {port} at line {i['no']} is masked with "
+                    f"{w['raw_ops'][1]} but the table's {what} is 0x{want:02X}"
                 )
 
     def run_inventory(self) -> None:
@@ -763,7 +829,7 @@ class Checker:
             c.sites += 1
             v = self.imm(first["ops"][1])
             if v != mask:
-                c.err(f"{rel}:{first['no']}: {mask_what} LDI R1, {first['ops'][1]} but the table's "
+                c.err(f"{rel}:{first['no']}: {mask_what} {format_instr(first)} but the table's "
                       f"{phase} {role} pin {self.role_pin(phase, role)} is 0x{mask:02X}")
         self.check_mask_sites(rel, ins, {mask}, label)
         # the bit isolated by AND must come from the R1 mask
@@ -775,6 +841,7 @@ class Checker:
 
     def prev_write(self, ins: list[dict], idx: int, reg: str):
         """(index, instr) of the nearest instruction before `idx` that writes `reg`."""
+        reg = reg.upper()
         for j in range(idx - 1, -1, -1):
             if ins[j]["m"] in self.WRITES and ins[j]["ops"][0] == reg:
                 return j, ins[j]
@@ -841,7 +908,7 @@ class Checker:
             c.sites += 1
             v = self.imm(first["ops"][1])
             if v != mask:
-                c.err(f"{rel}:{first['no']}: RX bit mask LDI R1, {first['ops'][1]} but the table's "
+                c.err(f"{rel}:{first['no']}: RX bit mask {format_instr(first)} but the table's "
                       f"uart_rx RX pin {self.role_pin('uart_rx', 'RX')} is 0x{mask:02X}")
         self.check_mask_sites(rel, ins, {mask}, "UART RX")
         pb = self.role_pin("uart_rx", "RX")
@@ -875,14 +942,14 @@ class Checker:
             c.sites += 1
             vals = self.uart_rx_debug_value(text, ins, idx, "R1", mask, rx_port)
             if vals is None:
-                c.err(f"{rel}:{i['no']}: OUT UIO_OUT, {i['ops'][1]} is not a recognised bench-debug "
+                c.err(f"{rel}:{i['no']}: {format_instr(i)} is not a recognised bench-debug "
                       f"write (constant, countdown-to-zero, or the frame-error shape); the "
                       f"uart_rx profile allows only the sample mark and frame-error flag on "
                       f"uio_out, and the received byte belongs on the uart_rx_result port")
                 continue
             bad = sorted(v for v in vals if v not in (0, mark, ferr))
             if bad:
-                c.err(f"{rel}:{i['no']}: OUT UIO_OUT, {i['ops'][1]} writes "
+                c.err(f"{rel}:{i['no']}: {format_instr(i)} writes "
                       f"{', '.join(f'0x{v:02X}' for v in bad)}; bench_debug.uart_rx allows only 0, "
                       f"SAMPLE_MARK 0x{mark:02X} and FRAME_ERROR 0x{ferr:02X}")
             seen |= vals
@@ -921,18 +988,20 @@ class Checker:
         # registers: the CPHA=1 functional bursts place the MISO sample
         # just before the sampling-edge OUT (issue #309), after the image
         # LDI. An intervening IN that overwrote the image register would
-        # break the pairing, so it is not skipped.
+        # break the pairing, so it is not skipped; nor is an unmodeled
+        # instruction before a skipped IN or the OUT (the `gap` flag).
         pairs = []
         for i, a in enumerate(ins):
             if a["m"] != "LDI":
                 continue
             j = i + 1
-            while j < len(ins) and ins[j]["m"] == "IN" and ins[j]["ops"][0] != a["ops"][0]:
+            while (j < len(ins) and not ins[j]["gap"] and ins[j]["m"] == "IN"
+                   and ins[j]["ops"][0] != a["ops"][0]):
                 j += 1
             if j >= len(ins):
                 continue
             b = ins[j]
-            if (b["m"] == "OUT" and b["ops"][0].upper() == img_port
+            if (not b["gap"] and b["m"] == "OUT" and b["ops"][0].upper() == img_port
                     and b["ops"][1] == a["ops"][0]):
                 pairs.append((a, b))
         if not pairs:
@@ -941,23 +1010,23 @@ class Checker:
         # An LDI constant written straight to any other output port is a pin
         # image on the wrong port (the result port only ever carries the
         # assembled byte, a computed value).
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if (a["m"] == "LDI" and b["m"] == "OUT" and b["ops"][1] == a["ops"][0]
                     and b["ops"][0].upper() != img_port):
                 c.sites += 1
-                c.err(f"{rel}:{b['no']}: constant pin image {a['ops'][1]} written to "
+                c.err(f"{rel}:{b['no']}: constant pin image {a['raw_ops'][1]} written to "
                       f"{b['ops'][0].upper()}; the table puts CS/SCLK/MOSI on {img_port}")
         first_img = self.imm(pairs[0][0]["ops"][1])
         c.sites += 1
         if first_img != (cs | idle_s):
-            c.err(f"{rel}:{pairs[0][0]['no']}: idle image {pairs[0][0]['ops'][1]} but the table "
+            c.err(f"{rel}:{pairs[0][0]['no']}: idle image {pairs[0][0]['raw_ops'][1]} but the table "
                   f"(CS {self.role_pin('spi_transfer','CS')}, CPOL {cpol}) gives 0x{cs | idle_s:02X}")
         seen_sclk = seen_mosi = False
         for a, _b in pairs:
             v = self.imm(a["ops"][1])
             c.sites += 1
             if v not in allowed:
-                c.err(f"{rel}:{a['no']}: pin image {a['ops'][1]} uses bits outside the table's "
+                c.err(f"{rel}:{a['no']}: pin image {a['raw_ops'][1]} uses bits outside the table's "
                       f"CS/SCLK/MOSI pins (allowed images "
                       f"{sorted(f'0x{x:02X}' for x in allowed)})")
             seen_sclk |= v is not None and bool(v & sclk) != bool(idle_s)
@@ -996,22 +1065,29 @@ class Checker:
             c.sites += 2
             idle, start = self.imm(firsts[0]["ops"][1]), self.imm(firsts[1]["ops"][1])
             if idle != (scl | sda):
-                c.err(f"{rel}:{firsts[0]['no']}: bus-idle image {firsts[0]['ops'][1]} but the table's "
+                c.err(f"{rel}:{firsts[0]['no']}: bus-idle image {firsts[0]['raw_ops'][1]} but the table's "
                       f"SCL|SDA (uio bits {self.role_pin('i2c_transfer','SCL')}, "
                       f"{self.role_pin('i2c_transfer','SDA')}) is 0x{scl | sda:02X}")
             if start != scl:
-                c.err(f"{rel}:{firsts[1]['no']}: START image {firsts[1]['ops'][1]} (SCL high, SDA low) "
+                c.err(f"{rel}:{firsts[1]['no']}: START image {firsts[1]['raw_ops'][1]} (SCL high, SDA low) "
                       f"but the table's SCL mask is 0x{scl:02X}")
         # every adjacent LDI -> ALU mask is an SCL or SDA mask
         self.check_mask_sites(rel, ins, {scl, sda}, "I2C")
         # poll mask
         for idx, i in enumerate(ins):
             if i["m"] == "IN" and i["label"] and i["label"].startswith(poll_label_prefix):
-                prev = next((q for q in reversed(ins[:idx]) if q["m"] == "LDI" and q["ops"][0] == "R3"), None)
+                _j, prev = self.prev_write(ins, idx, "R3")
                 c.sites += 1
-                if prev is None or self.imm(prev["ops"][1]) != scl:
-                    c.err(f"{rel}:{i['no']}: SCL poll mask "
-                          f"{prev['ops'][1] if prev else '(none)'} != table SCL mask 0x{scl:02X}")
+                if prev is None:
+                    value, shown = None, "(none)"
+                elif prev["m"] != "LDI":
+                    value = None
+                    shown = (f"`{format_instr(prev)}` "
+                             f"(line {prev['no']}), not an `LDI`")
+                else:
+                    value, shown = self.imm(prev["ops"][1]), prev["raw_ops"][1]
+                if value != scl:
+                    c.err(f"{rel}:{i['no']}: SCL poll mask {shown} != table SCL mask 0x{scl:02X}")
 
     def prof_i2c(self, rel, ent, text):
         c = self.concrete
@@ -1064,15 +1140,15 @@ class Checker:
             c.sites += 1
             v = self.imm(first["ops"][1])
             if v != mask:
-                c.err(f"{rel}:{first['no']}: DIN pin image LDI R2, {first['ops'][1]} but the table's "
+                c.err(f"{rel}:{first['no']}: DIN pin image {format_instr(first)} but the table's "
                       f"ws2812 DIN pin {self.role_pin('ws2812', 'DIN')} is 0x{mask:02X}")
         if not any(i["m"] == "AND" and i["ops"][1] == "R2" for i in ins):
             c.err(f"{rel}: no `AND Rx, R2` bit-isolation site found")
         for i in ins:
             if i["m"] == "OUT" and i["ops"][0].upper() == "UO_OUT":
                 c.sites += 1
-                if i["ops"][1].upper() not in ("R1", "R2"):
-                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['ops'][1]}; only R2 (the DIN image) "
+                if i["ops"][1] not in ("R1", "R2"):
+                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R2 (the DIN image) "
                           "or R1 (DIN image AND data, or 0) may drive DIN")
             if i["m"] == "LDI" and i["ops"][0] == "R2" and i is not first:
                 c.err(f"{rel}:{i['no']}: R2 is reloaded; it must hold the DIN pin image throughout")
@@ -1102,7 +1178,8 @@ class Checker:
                 tail = ins[idx + 1:idx + 3]
                 self.concrete.sites += 1
                 if (rx != 2 or [(i["m"], i["ops"]) for i in tail] !=
-                        [("SHF", [reg, "RIGHT"]), ("AND", [reg, "R1"])]):
+                        [("SHF", [reg, "RIGHT"]), ("AND", [reg, "R1"])]
+                        or any(i["gap"] for i in tail)):
                     self.concrete.err(f"{rel}:{inst['no']}: RX sample must isolate the table's dali.RX bit")
         # R1 is also the post-shift RX mask, so it must stay one.
         writes = [i for i in ins if i["m"] in self.WRITES and i["ops"][0] == "R1"]
@@ -1127,19 +1204,19 @@ class Checker:
         self.check_ports(rel, ins, outs, ins_p)
         # every `LDI R3, imm` that feeds `OUT UIO_OUT, R3` is the released image;
         # every one that feeds `OR R3, R1` is the CLK mask
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if a["m"] != "LDI" or a["ops"][0] != "R3":
                 continue
             v = self.imm(a["ops"][1])
             if b["m"] == "OUT" and b["ops"][0].upper() == "UIO_OUT" and b["ops"][1] == "R3":
                 c.sites += 1
                 if v != (clk | data):
-                    c.err(f"{rel}:{a['no']}: released-bus image {a['ops'][1]} but the table's "
+                    c.err(f"{rel}:{a['no']}: released-bus image {a['raw_ops'][1]} but the table's "
                           f"PS2_CLK|PS2_DATA is 0x{clk | data:02X}")
             elif b["m"] == "OR" and b["ops"] == ["R3", "R1"]:
                 c.sites += 1
                 if v != clk:
-                    c.err(f"{rel}:{a['no']}: CLK mask {a['ops'][1]} but the table's PS2_CLK is 0x{clk:02X}")
+                    c.err(f"{rel}:{a['no']}: CLK mask {a['raw_ops'][1]} but the table's PS2_CLK is 0x{clk:02X}")
         # pin images in R1 (the CLK-low image): never the CLK bit; the
         # transmit images are exactly 0 (start bit) and the DATA mask (stop)
         seen = set()
@@ -1150,7 +1227,7 @@ class Checker:
                 if v is None:
                     continue
                 if v & clk:
-                    c.err(f"{rel}:{i['no']}: LDI R1, {i['ops'][1]} sets the CLK bit 0x{clk:02X}; "
+                    c.err(f"{rel}:{i['no']}: {format_instr(i)} sets the CLK bit 0x{clk:02X}; "
                           "R1 holds the CLK-low image")
                 if v & ~(clk | data) == 0:  # a pure pin image (no direction flag)
                     seen.add(v)
@@ -1189,6 +1266,8 @@ class Checker:
                 continue
             rx, groups = i["ops"][0], []
             for k in ins[idx + 1:]:
+                if k["gap"]:
+                    break
                 if k["m"] == "SHF" and k["ops"][0] == rx:
                     d = k["ops"][1].upper()
                     if groups and groups[-1][0] == d:
@@ -1224,7 +1303,7 @@ class Checker:
             c.err(f"{rel}: the table's onewire phase has no DQ pin")
             return
         # every LDI feeding an OUT UIO_OUT is the low image (0) or released
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if a["m"] != "LDI" or b["m"] != "OUT":
                 continue
             if b["ops"][0].upper() != "UIO_OUT" or b["ops"][1] != a["ops"][0]:
@@ -1232,7 +1311,7 @@ class Checker:
             c.sites += 1
             v = self.imm(a["ops"][1])
             if v not in (0, mask):
-                c.err(f"{rel}:{a['no']}: pin image {a['ops'][1]} for OUT UIO_OUT; a 1-Wire "
+                c.err(f"{rel}:{a['no']}: pin image {a['raw_ops'][1]} for OUT UIO_OUT; a 1-Wire "
                       f"master writes only 0 (assert) or the released DQ mask 0x{mask:02X}")
         # each IN UIO_IN's next AND (on the IN's destination) masks the DQ bit
         pb = self.role_pin("onewire", "DQ")
@@ -1295,24 +1374,24 @@ class Checker:
         for idx, i in enumerate(ins):
             if i["m"] == "OUT" and i["ops"][0].upper() == "UO_OUT":
                 c.sites += 1
-                if i["ops"][1].upper() != "R1":
-                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['ops'][1]}; only R1 (the pin image) may drive the pins")
+                if i["ops"][1] != "R1":
+                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 (the pin image) may drive the pins")
             nxt = ins[idx + 1] if idx + 1 < len(ins) else None
-            if i["m"] == "LDI" and nxt is not None and nxt["m"] in ("AND", "OR", "XOR") \
-                    and i["ops"][0] in nxt["ops"]:
+            if i["m"] == "LDI" and nxt is not None and not nxt["gap"] \
+                    and nxt["m"] in ("AND", "OR", "XOR") and i["ops"][0] in nxt["ops"]:
                 v = self.imm(i["ops"][1])
                 c.sites += 1
                 if v in pin_masks:
                     used.add(v)
                 elif not pm_addr_next(idx + 1, nxt["ops"][0], 3):
-                    c.err(f"{rel}:{i['no']}: ALU mask LDI {i['ops'][0]}, {i['ops'][1]} feeding {nxt['m']} is not one of "
+                    c.err(f"{rel}:{i['no']}: ALU mask {format_instr(i)} feeding {nxt['m']} is not one of "
                           f"the table's i2s pin masks {sorted(f'0x{x:02X}' for x in pin_masks)} "
                           "(nor a PM_ADDR wrap constant)")
             if i["m"] == "LDI" and i["ops"][0] == "R1":
                 v = self.imm(i["ops"][1])
                 c.sites += 1
                 if v not in (0, m["WS"], m["SD"]) and not pm_addr_next(idx, "R1", 1):
-                    c.err(f"{rel}:{i['no']}: pin image LDI R1, {i['ops'][1]} is not 0, the table's WS mask "
+                    c.err(f"{rel}:{i['no']}: pin image {format_instr(i)} is not 0, the table's WS mask "
                           f"0x{m['WS']:02X} or SD mask 0x{m['SD']:02X}")
         for role in ("BCLK", "WS", "SD"):
             if m[role] not in used:
@@ -1352,12 +1431,12 @@ class Checker:
                   f"the SWDIO-high pair is 0x{dio:02X} (SWCLK low) and 0x{clk | dio:02X} "
                   "(SWCLK high)")
         # every LDI immediately feeding OUT UIO_OUT is one of the four images
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if (a["m"] == "LDI" and b["m"] == "OUT"
                     and b["ops"][0].upper() == "UIO_OUT" and b["ops"][1] == a["ops"][0]):
                 c.sites += 1
                 if self.imm(a["ops"][1]) not in images:
-                    c.err(f"{rel}:{a['no']}: pin image {a['ops'][1]} is not one of "
+                    c.err(f"{rel}:{a['no']}: pin image {a['raw_ops'][1]} is not one of "
                           f"0x00 / 0x{clk:02X} / 0x{dio:02X} / 0x{clk | dio:02X} "
                           "(the four SWCLK x SWDIO combinations)")
         # every OUT UIO_OUT reads a preloaded image register or the scratch
@@ -1365,32 +1444,23 @@ class Checker:
             if i["m"] == "OUT" and i["ops"][0].upper() == "UIO_OUT":
                 c.sites += 1
                 if i["ops"][1] not in ("R0", "R1", "R3"):
-                    c.err(f"{rel}:{i['no']}: OUT UIO_OUT from {i['ops'][1]}; only R0/R1 "
+                    c.err(f"{rel}:{i['no']}: OUT UIO_OUT from {i['raw_ops'][1]}; only R0/R1 "
                           "(the preloaded pair) or R3 (a per-bit image) may drive the lines")
         # every WCTL UIO_DIR releases SWDIO or drives both; UIO_OD never appears
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if (a["m"] == "LDI" and b["m"] == "WCTL"
                     and b["ops"][0].upper() in ("UIO_DIR", "0X00")
                     and b["ops"][1] == a["ops"][0]):
                 c.sites += 1
                 if self.imm(a["ops"][1]) not in (clk, clk | dio):
-                    c.err(f"{rel}:{a['no']}: WCTL UIO_DIR writes {a['ops'][1]}; the probe "
+                    c.err(f"{rel}:{a['no']}: WCTL UIO_DIR writes {a['raw_ops'][1]}; the probe "
                           f"uses 0x{clk:02X} (SWDIO released) and 0x{clk | dio:02X} (both driven)")
         if any(i["m"] == "WCTL" and i["ops"][0].upper() in ("UIO_OD", "0X01") for i in ins):
             c.sites += 1
             c.err(f"{rel}: writes WCTL UIO_OD; the swd profile drives push-pull only")
         # the swd_sample pattern: each response sample isolates the SWDIO bit
         # with the mask register that holds the SWDIO-high image (R0)
-        for idx, i in enumerate(ins):
-            if not (i["m"] == "IN" and i["ops"][1].upper() == "UIO_IN"):
-                continue
-            c.sites += 1
-            nxt = ins[idx + 1] if idx + 1 < len(ins) else None
-            if not (nxt and nxt["m"] == "AND" and nxt["ops"][0] == i["ops"][0]
-                    and nxt["ops"][1] == "R0"):
-                c.err(f"{rel}:{i['no']}: IN UIO_IN must be followed by "
-                      f"AND {i['ops'][0]}, R0 (R0 = 0x{dio:02X}, the SWDIO mask) "
-                      "to isolate the sampled bit")
+        sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{dio:02X}, the SWDIO mask")
 
     # ------------------------------------------------------ profile: can
     def prof_can(self, rel, ent, text):
@@ -1415,7 +1485,7 @@ class Checker:
         else:
             c.sites += 1
             if self.imm(first["ops"][1]) != mask:
-                c.err(f"{rel}:{first['no']}: CAN_RXD mask LDI R3, {first['ops'][1]} but "
+                c.err(f"{rel}:{first['no']}: CAN_RXD mask {format_instr(first)} but "
                       f"the table's can CAN_RXD pin {self.role_pin('can', 'CAN_RXD')} "
                       f"is 0x{mask:02X}")
         # DR 0010 records that this image uses UIO_DIR as scratch (no
@@ -1434,7 +1504,8 @@ class Checker:
             idx0 = ins.index(first_dir)
             prev = ins[idx0 - 1] if idx0 else None
         c.sites += 1
-        if not (prev and prev["m"] == "LDI" and prev["ops"][0] == first_dir["ops"][1]
+        if not (prev and not first_dir["gap"]
+                and prev["m"] == "LDI" and prev["ops"][0] == first_dir["ops"][1]
                 and self.imm(prev["ops"][1]) == CAN_UIO_DIR_SETUP):
             c.err(f"{rel}: the first `WCTL UIO_DIR` is not preceded by `LDI <reg>, "
                   f"0x{CAN_UIO_DIR_SETUP:02X}` (DR 0010's can section records the "
@@ -1443,19 +1514,10 @@ class Checker:
             if i["m"] == "OUT" and i["ops"][0].upper() == "UO_OUT":
                 c.sites += 1
                 if i["ops"][1] not in ("R1", "R3"):
-                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['ops'][1]}; only R1 "
+                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 "
                           "(the LINE_OUT pair / status register) or R3 (recessive) "
                           "may drive CAN_TXD")
-        for idx, i in enumerate(ins):
-            if not (i["m"] == "IN" and i["ops"][1].upper() == "UI_IN"):
-                continue
-            c.sites += 1
-            nxt = ins[idx + 1] if idx + 1 < len(ins) else None
-            if not (nxt and nxt["m"] == "AND" and nxt["ops"][0] == i["ops"][0]
-                    and nxt["ops"][1] == "R3"):
-                c.err(f"{rel}:{i['no']}: IN UI_IN must be followed by "
-                      f"AND {i['ops'][0]}, R3 (R3 = 0x{mask:02X}, the CAN_RXD mask) "
-                      "to isolate the sampled bit")
+        sample_masks(c, rel, ins, "UI_IN", "R3", f"R3 = 0x{mask:02X}, the CAN_RXD mask")
 
     # ------------------------------------------------------- profile: benches
     def need(self, text, pattern, rel, what, flags=re.M):
@@ -1605,7 +1667,7 @@ class Checker:
         else:
             c.sites += 1
             if self.imm(first["ops"][1]) != rx_mask:
-                c.err(f"{rel}:{first['no']}: RX bit mask LDI R1, {first['ops'][1]} but the "
+                c.err(f"{rel}:{first['no']}: RX bit mask {format_instr(first)} but the "
                       f"table's modbus RX pin {self.role_pin('modbus', 'RX')} is 0x{rx_mask:02X}")
         pb = self.role_pin("modbus", "RX")
         if pb is not None:
@@ -1623,13 +1685,13 @@ class Checker:
             c.sites += 1
             vals = self.modbus_image_values(ins, idx)
             if vals is None:
-                c.err(f"{rel}:{i['no']}: OUT UO_OUT, {i['ops'][1]} is not a recognised modbus "
+                c.err(f"{rel}:{i['no']}: {format_instr(i)} is not a recognised modbus "
                       f"image shape (a constant image or the isolated-TX-bit OR; pattern "
                       f"modbus_images)")
                 continue
             bad = sorted(v for v in vals if v not in allowed)
             if bad:
-                c.err(f"{rel}:{i['no']}: OUT UO_OUT, {i['ops'][1]} can write "
+                c.err(f"{rel}:{i['no']}: {format_instr(i)} can write "
                       f"{', '.join(f'0x{v:02X}' for v in bad)}; the modbus profile allows only "
                       f"the idle 0x{tx_mask:02X}, driver-enable 0x{de_mask:02X} and stop "
                       f"0x{tx_mask | de_mask:02X} images (pattern modbus_images)")
@@ -2096,9 +2158,8 @@ class Checker:
                         "(DR 0012: the pins stay inputs and never reach the bus)")
                     continue
                 site = sites[0]
-                src = ins[site]["ops"][1]
-                val = next((self.imm(x["ops"][1]) for x in reversed(ins[:site])
-                            if x["m"] in self.WRITES and x["ops"][0] == src and x["m"] == "LDI"), None)
+                _, writer = self.prev_write(ins, site, ins[site]["ops"][1])
+                val = self.imm(writer["ops"][1]) if writer and writer["m"] == "LDI" else None
                 if val != want:
                     self.unwired.append(
                         f"{rel}: `WCTL {name}` writes {val if val is None else hex(val)}, "

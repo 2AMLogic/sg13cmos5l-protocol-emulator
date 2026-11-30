@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Self-test for `verification/check_docs_records.py`.
 
-Builds a throwaway records tree (a chain A <- B <- C in one experiment, one
-unrelated live record) and a docs directory, then runs the real entry point
-as a subprocess. Each violation class must fail; the clean docs must pass.
+Builds one throwaway records tree (a chain A <- B <- C in one experiment, one
+unrelated live record, list-form supersedes) and gives each case its own docs
+directory, then runs the real entry point as a subprocess. Each violation
+class must fail; the clean docs must pass. A second table calls `check()` in
+process under a `Path.read_text` spy: only the records that can settle a
+citation may be read (#672).
 
 Usage: python3 verification/test_check_docs_records.py
 Exit codes: 0 all cases behave as specified, 1 otherwise.
@@ -16,6 +19,10 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_docs_records as cdr  # noqa: E402
 
 LINT = Path(__file__).resolve().parent / "check_docs_records.py"
 A, B, C = "20261001-000001-aaaaaaa", "20261002-000002-bbbbbbb", "20261003-000003-ccccccc"
@@ -37,28 +44,45 @@ def link(exp: str, rid: str) -> str:
     return f"[r](../../verification/records/{exp}/records/{rid}.md)"
 
 
-def run(docs_text: dict) -> tuple[int, str]:
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp = Path(tmp)
-        rec, docs = tmp / "records", tmp / "docs"
-        docs.mkdir()
-        write_record(rec, "exp", A, None)
-        write_record(rec, "exp", B, A)
-        write_record(rec, "exp", C, B)
-        write_record(rec, "other", OTHER, None)
-        write_record(rec, "listy", L1, None)
-        write_record(rec, "listy", L2, None)
-        write_record(rec, "listy", LISTC, [L1, L2])
-        write_record(rec, "mixed", L1, [L2])
-        write_record(rec, "mixed", L2, None)
-        write_record(rec, "mixed", LISTC, [L1, L2, L2, LISTC, None])
-        for name, text in docs_text.items():
-            (docs / name).write_text(text)
-        p = subprocess.run(
-            [sys.executable, str(LINT), "--docs", str(docs), "--records", str(rec)],
-            capture_output=True, text=True,
-        )
-        return p.returncode, p.stdout + p.stderr
+def write_fixture_records(root: Path) -> None:
+    write_record(root, "exp", A, None)
+    write_record(root, "exp", B, A)
+    write_record(root, "exp", C, B)
+    write_record(root, "other", OTHER, None)
+    write_record(root, "listy", L1, None)
+    write_record(root, "listy", L2, None)
+    write_record(root, "listy", LISTC, [L1, L2])
+    write_record(root, "mixed", L1, [L2])
+    write_record(root, "mixed", L2, None)
+    write_record(root, "mixed", LISTC, [L1, L2, L2, LISTC, None])
+
+
+def write_docs(tmp: Path, docs_text: dict) -> Path:
+    docs = Path(tempfile.mkdtemp(prefix="docs-", dir=tmp))
+    for name, text in docs_text.items():
+        (docs / name).write_text(text)
+    return docs
+
+
+def read_scope(docs: Path, records: Path) -> tuple[list[tuple[str, str]], list[str]]:
+    """(experiment, id) of each record file `check()` reads, in order, and its errors."""
+    seen = []
+    read_text = Path.read_text
+
+    def spy(path, *args, **kw):
+        seen.append(path)
+        return read_text(path, *args, **kw)
+
+    with mock.patch.object(Path, "read_text", spy):
+        errors = cdr.check(docs, records)
+    return [(p.parent.parent.name, p.stem) for p in seen if p.parent.name == "records"], errors
+
+
+def report(name: str, good: bool, detail: str) -> int:
+    print(("ok:   " if good else "FAIL: ") + name)
+    if not good:
+        print(detail)
+    return 0 if good else 1
 
 
 CASES = [
@@ -82,22 +106,45 @@ CASES = [
     ("the list-superseding record itself is live", {"a.md": link("listy", LISTC) + "\n"}, 0, ""),
 ]
 
+# #672: a record can only supersede an earlier record of its own experiment, so
+# uncited experiments and records at or below the earliest cited id are never read.
+READ_SCOPE = [
+    ("uncited experiments are never read; a superseding record is read and fails",
+     {"a.md": link("exp", A)}, [("exp", B), ("exp", C)], 1, A),
+    ("citing the live head reads no record", {"a.md": link("exp", C)}, [], 0, ""),
+    ("a bare id reads only the later records of every experiment holding it",
+     {"a.md": f"see `{L2}` here\n"}, [("listy", LISTC), ("mixed", LISTC)], 1, L2),
+    ("a missing id reads no record", {"a.md": f"cites {MISSING}\n"}, [], 1, "not a record"),
+]
+
 
 def main() -> int:
     bad = 0
-    for name, docs, want_rc, want_text in CASES:
-        rc, out = run(docs)
-        good = rc == want_rc and want_text in out
-        print(("ok:   " if good else "FAIL: ") + name)
-        if not good:
-            bad += 1
-            print(f"      rc={rc} (want {want_rc}); wanted {want_text!r} in:\n{out}")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        records = tmp / "records"
+        write_fixture_records(records)
+        for name, docs_text, want_rc, want_text in CASES:
+            docs = write_docs(tmp, docs_text)
+            p = subprocess.run(
+                [sys.executable, str(LINT), "--docs", str(docs), "--records", str(records)],
+                capture_output=True, text=True,
+            )
+            rc, out = p.returncode, p.stdout + p.stderr
+            good = rc == want_rc and want_text in out
+            bad += report(name, good, f"      rc={rc} (want {want_rc}); wanted {want_text!r} in:\n{out}")
+        for name, docs_text, want_reads, want_rc, want_text in READ_SCOPE:
+            reads, errors = read_scope(write_docs(tmp, docs_text), records)
+            rc, out = (1 if errors else 0), "\n".join(errors)
+            good = reads == want_reads and rc == want_rc and want_text in out
+            bad += report(
+                name, good,
+                f"      read {reads} (want {want_reads}); rc={rc} (want {want_rc}); "
+                f"wanted {want_text!r} in:\n{out}",
+            )
     # The shipped docs must be clean against the shipped records.
     p = subprocess.run([sys.executable, str(LINT)], capture_output=True, text=True)
-    print(("ok:   " if p.returncode == 0 else "FAIL: ") + "shipped docs/submission cite only live records")
-    if p.returncode != 0:
-        bad += 1
-        print(p.stdout)
+    bad += report("shipped docs/submission cite only live records", p.returncode == 0, p.stdout)
     print(f"\n{bad} failure(s)")
     return 1 if bad else 0
 
