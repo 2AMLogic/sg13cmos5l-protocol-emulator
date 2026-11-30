@@ -134,6 +134,50 @@ def expect_fail(fx: Fixture, needle: str, layer: str | None = None, *extra: str)
         assert f"[{layer}] FAIL" in out, f"layer {layer} did not fail:\n{out}"
 
 
+def concrete_mutation_case(
+    name: str, rel: str, old: str, new: str, needle: str
+) -> None:
+    @case(name)
+    def check(fx: Fixture) -> None:
+        fx.mutate(rel, old, new)
+        expect_fail(fx, needle, "concrete-firmware-bench")
+
+
+def register_spelling_case(name: str, rel: str, old: str, new: str) -> None:
+    @case(name)
+    def check(fx: Fixture) -> None:
+        code, clean = fx.run("--require-implemented")
+        assert code == 0, clean
+        fx.mutate(rel, old, new)
+        code, out = fx.run("--require-implemented")
+        assert code == 0, out
+        assert concrete_sites(out) == concrete_sites(clean), out
+
+
+def expect_ordered(fx: Fixture, *needles: str) -> None:
+    """The run fails with every `needle` among the concrete layer's
+    diagnostics, in this order."""
+    code, out = fx.run()
+    assert code == 1, f"expected exit 1, got {code}:\n{out}"
+    assert "[concrete-firmware-bench] FAIL" in out, f"layer concrete-firmware-bench did not fail:\n{out}"
+    at = [out.find(f"ERROR: {n}") for n in needles]
+    missing = [n for n, i in zip(needles, at) if i < 0]
+    assert not missing, f"diagnostic(s) {missing} missing from:\n{out}"
+    assert at == sorted(at), f"diagnostics out of order {list(zip(needles, at))} in:\n{out}"
+
+
+def expect_vocabulary_errors(fx: Fixture, phases: list[str]) -> None:
+    code, out = fx.run()
+    assert code == 1, f"expected exit 1, got {code}:\n{out}"
+    assert "[schema] FAIL" in out, out
+    reported = re.findall(
+        r"ERROR: table\.phases\.(\w+): roles .*supported vocabulary\b", out
+    )
+    assert reported == phases, (
+        f"expected vocabulary errors for {phases}, got {reported}:\n{out}"
+    )
+
+
 # ---------------------------------------------------------------- baseline
 # Issue #135 (DR 0012): the committed top level now derives uio_oe from the
 # core's UIO_OD / UIO_DIR control registers, and the committed I2C programs
@@ -176,11 +220,14 @@ def _(fx):
     assert "port_uio_out resets" not in out, out
 
 
-@case("runtime pin mode: a top-level uio_oe that is not DR 0012's rule fails")
-def _(fx):
+concrete_mutation_case(
+    "runtime pin mode: a top-level uio_oe that is not DR 0012's rule fails",
+    TOP,
+    RUNTIME_OE,
     # open-drain no longer wins over push-pull
-    fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = (uio_od & ~core_uio_out) | uio_dir;")
-    expect_fail(fx, "is not DR 0012's pin-mode rule", "concrete-firmware-bench")
+    "assign uio_oe = (uio_od & ~core_uio_out) | uio_dir;",
+    "is not DR 0012's pin-mode rule",
+)
 
 
 @case("DR 0020: the pre-#244 wiring (uio_oe from the pad data) is refused by name")
@@ -290,10 +337,13 @@ def _(fx):
                 "metadata-capability")
 
 
-@case("runtime pin mode: a pin-mode register that does not reset to 0 fails")
-def _(fx):
-    fx.mutate("rtl/protocol_core.v", "uio_od       <= 8'h00;", "uio_od       <= 8'h81;")
-    expect_fail(fx, "uio_od resets to 8'h81", "concrete-firmware-bench")
+concrete_mutation_case(
+    "runtime pin mode: a pin-mode register that does not reset to 0 fails",
+    "rtl/protocol_core.v",
+    "uio_od       <= 8'h00;",
+    "uio_od       <= 8'h81;",
+    "uio_od resets to 8'h81",
+)
 
 
 @case("runtime pin mode: an I2C program without the WCTL UIO_OD preamble is unwired")
@@ -323,6 +373,27 @@ def _(fx):
               "        LDI   R2, 0x80\n        WCTL  UIO_OD, R2\n")
     code, out = fx.run()
     assert code == 0 and "i2c_fast_sr.asm: `WCTL UIO_OD` writes 0x80" in out, out
+
+
+@case("runtime pin mode: a source register overwritten between its LDI and the WCTL is unwired")
+def _(fx):
+    fx.mutate("firmware/asm/i2c_fast.asm",
+              "        WCTL  UIO_OD, R3      ; DR 0012: SCL|SDA open-drain (after the OUT)\n",
+              "        XOR   R3, R3\n        WCTL  UIO_OD, R3\n")
+    code, out = fx.run()
+    assert code == 0 and "[implementation] INCOMPLETE: 1" in out, out
+    assert "i2c_fast.asm: `WCTL UIO_OD` writes None, table open-drain mask is 0x0C" in out, out
+    code, out = fx.run("--require-implemented")
+    assert code == 1 and "--require-implemented: FAIL" in out, out
+
+
+@case("runtime pin mode: the WCTL source register matches its writer in either case")
+def _(fx):
+    fx.mutate("firmware/asm/i2c_fast.asm",
+              "        WCTL  UIO_OD, R3      ; DR 0012: SCL|SDA open-drain (after the OUT)\n",
+              "        WCTL  UIO_OD, r3\n")
+    code, out = fx.run("--require-implemented")
+    assert code == 0 and "[implementation] COMPLETE: 0" in out, out
 
 
 @case("runtime pin mode: an SPI program without the WCTL UIO_DIR preamble is unwired")
@@ -391,10 +462,13 @@ def _(fx):
     assert "DR 0008's synthesis-time mask cannot serve it" in out, out
 
 
-@case("a top-level uio_oe that drives a table input pin fails")
-def _(fx):
-    fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = 8'h10;")
-    expect_fail(fx, "uio[4] is an input in the table", "concrete-firmware-bench")
+concrete_mutation_case(
+    "a top-level uio_oe that drives a table input pin fails",
+    TOP,
+    RUNTIME_OE,
+    "assign uio_oe = 8'h10;",
+    "uio[4] is an input in the table",
+)
 
 
 @case("no broad allow-mismatch switch exists")
@@ -406,42 +480,53 @@ def _(fx):
 
 
 # ----------------------------------------------- concrete: assembly sites
-@case("UART TX mask LDI mutated")
-def _(fx):
-    fx.mutate("firmware/asm/uart_tx.asm", "LDI   R1, 1 ", "LDI   R1, 2 ")
-    expect_fail(fx, "firmware/asm/uart_tx.asm", "concrete-firmware-bench")
+concrete_mutation_case(
+    "UART TX mask LDI mutated",
+    "firmware/asm/uart_tx.asm",
+    "LDI   R1, 1 ",
+    "LDI   R1, 2 ",
+    "firmware/asm/uart_tx.asm",
+)
 
+concrete_mutation_case(
+    "UART program gains an OUT to uio_out",
+    "firmware/asm/uart_tx.asm",
+    "OUT   UO_OUT, R1       ; TX idles HIGH",
+    "OUT   UIO_OUT, R1       ; TX idles HIGH",
+    "OUT to port UIO_OUT",
+)
 
-@case("UART program gains an OUT to uio_out")
-def _(fx):
-    fx.mutate("firmware/asm/uart_tx.asm", "OUT   UO_OUT, R1       ; TX idles HIGH",
-              "OUT   UIO_OUT, R1       ; TX idles HIGH")
-    expect_fail(fx, "OUT to port UIO_OUT", "concrete-firmware-bench")
+concrete_mutation_case(
+    "WS2812 DIN pin image LDI mutated",
+    "firmware/asm/ws2812.asm",
+    "LDI   R2, 0x80 ",
+    "LDI   R2, 0x40 ",
+    "DIN pin image LDI R2, 0x40",
+)
 
+concrete_mutation_case(
+    "DALI receive samples must extract the isolated receiver pin",
+    "firmware/asm/dali_master.asm",
+    "SHF   R3, RIGHT",
+    "SHF   R3, LEFT",
+    "RX sample",
+)
 
-@case("WS2812 DIN pin image LDI mutated")
-def _(fx):
-    fx.mutate("firmware/asm/ws2812.asm", "LDI   R2, 0x80 ", "LDI   R2, 0x40 ")
-    expect_fail(fx, "DIN pin image LDI R2, 0x40", "concrete-firmware-bench")
+concrete_mutation_case(
+    "WS2812 program drives uo_out from another register",
+    "firmware/asm/ws2812.asm",
+    "OUT   UO_OUT, R1       ; s20",
+    "OUT   UO_OUT, R0       ; s20",
+    "OUT UO_OUT from R0",
+)
 
-
-@case("DALI receive samples must extract the isolated receiver pin")
-def _(fx):
-    fx.mutate("firmware/asm/dali_master.asm", "SHF   R3, RIGHT", "SHF   R3, LEFT")
-    expect_fail(fx, "RX sample", "concrete-firmware-bench")
-
-
-@case("WS2812 program drives uo_out from another register")
-def _(fx):
-    fx.mutate("firmware/asm/ws2812.asm", "OUT   UO_OUT, R1       ; s20", "OUT   UO_OUT, R0       ; s20")
-    expect_fail(fx, "OUT UO_OUT from R0", "concrete-firmware-bench")
-
-
-@case("WS2812 bench DIN bit moved")
-def _(fx):
-    fx.mutate("verification/test_firmware_ws2812.py", 'DIN_PIN, DIN_BIT = "uo_out", 7',
-              'DIN_PIN, DIN_BIT = "uo_out", 6')
-    expect_fail(fx, "DIN_PIN/DIN_BIT is uo_out[6]", "concrete-firmware-bench")
+concrete_mutation_case(
+    "WS2812 bench DIN bit moved",
+    "verification/test_firmware_ws2812.py",
+    'DIN_PIN, DIN_BIT = "uo_out", 7',
+    'DIN_PIN, DIN_BIT = "uo_out", 6',
+    "DIN_PIN/DIN_BIT is uo_out[6]",
+)
 
 
 @case("WS2812 DIN moved in the table alone")
@@ -453,17 +538,21 @@ def _(fx):
     expect_fail(fx, "firmware/asm/ws2812.asm", "concrete-firmware-bench")
 
 
-@case("DMX512 TX mask LDI mutated")
-def _(fx):
-    fx.mutate("firmware/asm/dmx512_tx.asm", "LDI   R1, 1 ", "LDI   R1, 2 ")
-    expect_fail(fx, "firmware/asm/dmx512_tx.asm", "concrete-firmware-bench")
+concrete_mutation_case(
+    "DMX512 TX mask LDI mutated",
+    "firmware/asm/dmx512_tx.asm",
+    "LDI   R1, 1 ",
+    "LDI   R1, 2 ",
+    "firmware/asm/dmx512_tx.asm",
+)
 
-
-@case("DMX512 bench TX pin mutated")
-def _(fx):
-    fx.mutate("verification/test_firmware_dmx512.py", 'TX_PIN, TX_BIT = "uo_out", 0',
-              'TX_PIN, TX_BIT = "uo_out", 1')
-    expect_fail(fx, "TX_PIN/TX_BIT is uo_out[1]", "concrete-firmware-bench")
+concrete_mutation_case(
+    "DMX512 bench TX pin mutated",
+    "verification/test_firmware_dmx512.py",
+    'TX_PIN, TX_BIT = "uo_out", 0',
+    'TX_PIN, TX_BIT = "uo_out", 1',
+    "TX_PIN/TX_BIT is uo_out[1]",
+)
 
 
 @case("DMX512 TX moved in the table alone")
@@ -475,32 +564,37 @@ def _(fx):
     expect_fail(fx, "firmware/asm/dmx512_tx.asm", "concrete-firmware-bench")
 
 
-@case("I2S SD mask LDI mutated")
-def _(fx):
-    fx.mutate("firmware/asm/i2s_tx.asm", "LDI   R1, 0x80          ; s9\n        AND   R1, R0            ; s10  SD for the MSB",
-              "LDI   R1, 0x40          ; s9\n        AND   R1, R0            ; s10  SD for the MSB")
-    expect_fail(fx, "firmware/asm/i2s_tx.asm", "concrete-firmware-bench")
+concrete_mutation_case(
+    "I2S SD mask LDI mutated",
+    "firmware/asm/i2s_tx.asm",
+    "LDI   R1, 0x80          ; s9\n        AND   R1, R0            ; s10  SD for the MSB",
+    "LDI   R1, 0x40          ; s9\n        AND   R1, R0            ; s10  SD for the MSB",
+    "firmware/asm/i2s_tx.asm",
+)
 
+concrete_mutation_case(
+    "I2S WS mask LDI mutated",
+    "firmware/asm/i2s_tx.asm",
+    "LDI   R2, 0x20          ; s11\n        OR    R1, R2            ; s12  + WS\n        LDI   R3, 1",
+    "LDI   R2, 0x10          ; s11\n        OR    R1, R2            ; s12  + WS\n        LDI   R3, 1",
+    "firmware/asm/i2s_tx.asm",
+)
 
-@case("I2S WS mask LDI mutated")
-def _(fx):
-    fx.mutate("firmware/asm/i2s_tx.asm", "LDI   R2, 0x20          ; s11\n        OR    R1, R2            ; s12  + WS\n        LDI   R3, 1",
-              "LDI   R2, 0x10          ; s11\n        OR    R1, R2            ; s12  + WS\n        LDI   R3, 1")
-    expect_fail(fx, "firmware/asm/i2s_tx.asm", "concrete-firmware-bench")
+concrete_mutation_case(
+    "I2S pin driven from a register other than R1",
+    "firmware/asm/i2s_tx.asm",
+    "OUT   UO_OUT, R1        ; s8   BCLK rises\n        LDI   R1, 0x80          ; s9\n        AND   R1, R0            ; s10  SD for the MSB",
+    "OUT   UO_OUT, R2        ; s8   BCLK rises\n        LDI   R1, 0x80          ; s9\n        AND   R1, R0            ; s10  SD for the MSB",
+    "OUT UO_OUT from R2",
+)
 
-
-@case("I2S pin driven from a register other than R1")
-def _(fx):
-    fx.mutate("firmware/asm/i2s_tx.asm", "OUT   UO_OUT, R1        ; s8   BCLK rises\n        LDI   R1, 0x80          ; s9\n        AND   R1, R0            ; s10  SD for the MSB",
-              "OUT   UO_OUT, R2        ; s8   BCLK rises\n        LDI   R1, 0x80          ; s9\n        AND   R1, R0            ; s10  SD for the MSB")
-    expect_fail(fx, "OUT UO_OUT from R2", "concrete-firmware-bench")
-
-
-@case("I2S bench BCLK pin mutated")
-def _(fx):
-    fx.mutate("verification/test_firmware_i2s.py", 'BCLK_PIN, BCLK_BIT = "uo_out", 6',
-              'BCLK_PIN, BCLK_BIT = "uo_out", 4')
-    expect_fail(fx, "BCLK_PIN/BCLK_BIT is uo_out[4]", "concrete-firmware-bench")
+concrete_mutation_case(
+    "I2S bench BCLK pin mutated",
+    "verification/test_firmware_i2s.py",
+    'BCLK_PIN, BCLK_BIT = "uo_out", 6',
+    'BCLK_PIN, BCLK_BIT = "uo_out", 4',
+    "BCLK_PIN/BCLK_BIT is uo_out[4]",
+)
 
 
 @case("I2S WS moved in the table alone")
@@ -512,20 +606,23 @@ def _(fx):
     expect_fail(fx, "firmware/asm/i2s_tx.asm", "concrete-firmware-bench")
 
 
-@case("NEC IR carrier-image LDI mutated")
-def _(fx):
-    fx.mutate("firmware/asm/nec_ir.asm", "LDI   R1, 0x80        ; 1   carrier-high image / bit-7 mask",
-              "LDI   R1, 0x40        ; 1   carrier-high image / bit-7 mask")
+concrete_mutation_case(
+    "NEC IR carrier-image LDI mutated",
+    "firmware/asm/nec_ir.asm",
+    "LDI   R1, 0x80        ; 1   carrier-high image / bit-7 mask",
+    "LDI   R1, 0x40        ; 1   carrier-high image / bit-7 mask",
     # the diagnostic must still identify the carrier image through the
     # #526 consolidation, not just any wrong mask
-    expect_fail(fx, "IR_TX mask LDI R1, 0x40", "concrete-firmware-bench")
+    "IR_TX mask LDI R1, 0x40",
+)
 
-
-@case("NEC IR bench TX pin mutated")
-def _(fx):
-    fx.mutate("verification/test_firmware_nec_ir.py", 'TX_PIN, TX_BIT = "uo_out", 7',
-              'TX_PIN, TX_BIT = "uo_out", 6')
-    expect_fail(fx, "TX_PIN/TX_BIT is uo_out[6]", "concrete-firmware-bench")
+concrete_mutation_case(
+    "NEC IR bench TX pin mutated",
+    "verification/test_firmware_nec_ir.py",
+    'TX_PIN, TX_BIT = "uo_out", 7',
+    'TX_PIN, TX_BIT = "uo_out", 6',
+    "TX_PIN/TX_BIT is uo_out[6]",
+)
 
 
 @case("NEC IR TX moved in the table alone")
@@ -537,27 +634,29 @@ def _(fx):
     expect_fail(fx, "firmware/asm/nec_ir.asm", "concrete-firmware-bench")
 
 
-@case("Modbus RX mask LDI mutated")
-def _(fx):
-    fx.mutate("firmware/asm/modbus_rtu.asm",
-              "main:   LDI   R1, 2            ; RX mask (ui_in bit 1) and decrement",
-              "main:   LDI   R1, 4            ; RX mask (ui_in bit 1) and decrement")
-    expect_fail(fx, "RX bit mask LDI R1, 4", "concrete-firmware-bench")
+concrete_mutation_case(
+    "Modbus RX mask LDI mutated",
+    "firmware/asm/modbus_rtu.asm",
+    "main:   LDI   R1, 2            ; RX mask (ui_in bit 1) and decrement",
+    "main:   LDI   R1, 4            ; RX mask (ui_in bit 1) and decrement",
+    "RX bit mask LDI R1, 4",
+)
 
+concrete_mutation_case(
+    "Modbus TX image writes a pin outside TX/DE",
+    "firmware/asm/modbus_rtu.asm",
+    "        LDI   R2, 1            ; idle image: TX high, DE low",
+    "        LDI   R2, 5            ; idle image: TX high, DE low",
+    "can write 0x05",
+)
 
-@case("Modbus TX image writes a pin outside TX/DE")
-def _(fx):
-    fx.mutate("firmware/asm/modbus_rtu.asm",
-              "        LDI   R2, 1            ; idle image: TX high, DE low",
-              "        LDI   R2, 5            ; idle image: TX high, DE low")
-    expect_fail(fx, "can write 0x05", "concrete-firmware-bench")
-
-
-@case("Modbus bench DE pin mutated")
-def _(fx):
-    fx.mutate("verification/test_firmware_modbus.py", "TX_BIT, DE_BIT = 0, 1",
-              "TX_BIT, DE_BIT = 0, 2")
-    expect_fail(fx, "DE_BIT is uo_out[2]", "concrete-firmware-bench")
+concrete_mutation_case(
+    "Modbus bench DE pin mutated",
+    "verification/test_firmware_modbus.py",
+    "TX_BIT, DE_BIT = 0, 1",
+    "TX_BIT, DE_BIT = 0, 2",
+    "DE_BIT is uo_out[2]",
+)
 
 
 @case("Modbus DE moved in the table alone")
@@ -569,44 +668,53 @@ def _(fx):
     expect_fail(fx, "firmware/asm/modbus_rtu.asm", "concrete-firmware-bench")
 
 
-@case("PS/2 released-bus image mutated")
-def _(fx):
-    fx.mutate("firmware/asm/ps2_device.asm", "LDI   R3, 0x0C\n        OUT   UIO_OUT, R3      ; both lines released ...",
-              "LDI   R3, 0x0D\n        OUT   UIO_OUT, R3      ; both lines released ...")
-    expect_fail(fx, "released-bus image 0x0D", "concrete-firmware-bench")
+concrete_mutation_case(
+    "PS/2 released-bus image mutated",
+    "firmware/asm/ps2_device.asm",
+    "LDI   R3, 0x0C\n        OUT   UIO_OUT, R3      ; both lines released ...",
+    "LDI   R3, 0x0D\n        OUT   UIO_OUT, R3      ; both lines released ...",
+    "released-bus image 0x0D",
+)
 
+concrete_mutation_case(
+    "PS/2 CLK mask mutated",
+    "firmware/asm/ps2_device.asm",
+    "LDI   R3, 0x04\n        OR    R3, R1\n        OUT   UIO_OUT, R3      ; CLK stays",
+    "LDI   R3, 0x02\n        OR    R3, R1\n        OUT   UIO_OUT, R3      ; CLK stays",
+    "CLK mask 0x02",
+)
 
-@case("PS/2 CLK mask mutated")
-def _(fx):
-    fx.mutate("firmware/asm/ps2_device.asm", "LDI   R3, 0x04\n        OR    R3, R1\n        OUT   UIO_OUT, R3      ; CLK stays",
-              "LDI   R3, 0x02\n        OR    R3, R1\n        OUT   UIO_OUT, R3      ; CLK stays")
-    expect_fail(fx, "CLK mask 0x02", "concrete-firmware-bench")
+concrete_mutation_case(
+    "PS/2 stop-bit image is not the DATA mask",
+    "firmware/asm/ps2_device.asm",
+    "LDI   R1, 8            ; stop bit",
+    "LDI   R1, 0            ; stop bit",
+    "the pure pin images in LDI R1 are [0]",
+)
 
+concrete_mutation_case(
+    "PS/2 data bit moved by the wrong number of doublings",
+    "firmware/asm/ps2_device.asm",
+    "        ADD   R3, R3\n        ADD   R3, R3\n        ADD   R3, R3\n",
+    "        ADD   R3, R3\n        ADD   R3, R3\n",
+    "a bit is moved by 2 doubling(s)",
+)
 
-@case("PS/2 stop-bit image is not the DATA mask")
-def _(fx):
-    fx.mutate("firmware/asm/ps2_device.asm", "LDI   R1, 8            ; stop bit", "LDI   R1, 0            ; stop bit")
-    expect_fail(fx, "the pure pin images in LDI R1 are [0]", "concrete-firmware-bench")
+concrete_mutation_case(
+    "PS/2 bit-isolation shifts do not match the table's pin",
+    "firmware/asm/ps2_device.asm",
+    "        SHF   R3, LEFT         ; CLK (bit 2) -> bit 7\n",
+    "        SHF   R3, LEFT\n        SHF   R3, LEFT         ; CLK (bit 2) -> bit 7\n",
+    "which is none of the recipes",
+)
 
-
-@case("PS/2 data bit moved by the wrong number of doublings")
-def _(fx):
-    fx.mutate("firmware/asm/ps2_device.asm", "        ADD   R3, R3\n        ADD   R3, R3\n        ADD   R3, R3\n",
-              "        ADD   R3, R3\n        ADD   R3, R3\n")
-    expect_fail(fx, "a bit is moved by 2 doubling(s)", "concrete-firmware-bench")
-
-
-@case("PS/2 bit-isolation shifts do not match the table's pin")
-def _(fx):
-    fx.mutate("firmware/asm/ps2_device.asm", "        SHF   R3, LEFT         ; CLK (bit 2) -> bit 7\n",
-              "        SHF   R3, LEFT\n        SHF   R3, LEFT         ; CLK (bit 2) -> bit 7\n")
-    expect_fail(fx, "which is none of the recipes", "concrete-firmware-bench")
-
-
-@case("PS/2 bench pin constants moved")
-def _(fx):
-    fx.mutate("verification/test_firmware_ps2.py", "CLK_BIT, DATA_BIT = 2, 3", "CLK_BIT, DATA_BIT = 2, 4")
-    expect_fail(fx, "DATA_BIT is uio[4]", "concrete-firmware-bench")
+concrete_mutation_case(
+    "PS/2 bench pin constants moved",
+    "verification/test_firmware_ps2.py",
+    "CLK_BIT, DATA_BIT = 2, 3",
+    "CLK_BIT, DATA_BIT = 2, 4",
+    "DATA_BIT is uio[4]",
+)
 
 
 @case("PS/2 pins moved in the table alone")
@@ -627,43 +735,45 @@ def _(fx):
     assert code == 1 and "ps2_device.asm" in out and "UIO_OD" in out, out
 
 
-@case("SWD preloaded image pair mutated")
-def _(fx):
-    fx.mutate("firmware/asm/swd_probe.asm",
-              "        LDI   R0, 0x08         ; image: SWCLK low, SWDIO high",
-              "        LDI   R0, 0x09         ; (mutated)")
-    expect_fail(fx, "the preloaded images are R0=9", "concrete-firmware-bench")
+concrete_mutation_case(
+    "SWD preloaded image pair mutated",
+    "firmware/asm/swd_probe.asm",
+    "        LDI   R0, 0x08         ; image: SWCLK low, SWDIO high",
+    "        LDI   R0, 0x09         ; (mutated)",
+    "the preloaded images are R0=9",
+)
 
+concrete_mutation_case(
+    "SWD per-bit pin image is not an SWCLK x SWDIO combination",
+    "firmware/asm/swd_probe.asm",
+    "        LDI   R3, 0x00\n        OUT   UIO_OUT, R3      ; SWDIO falls low",
+    "        LDI   R3, 0x10         ; (mutated)\n        OUT   UIO_OUT, R3      ; SWDIO falls low",
+    "is not one of",
+)
 
-@case("SWD per-bit pin image is not an SWCLK x SWDIO combination")
-def _(fx):
-    fx.mutate("firmware/asm/swd_probe.asm",
-              "        LDI   R3, 0x00\n        OUT   UIO_OUT, R3      ; SWDIO falls low",
-              "        LDI   R3, 0x10         ; (mutated)\n        OUT   UIO_OUT, R3      ; SWDIO falls low")
-    expect_fail(fx, "is not one of", "concrete-firmware-bench")
+concrete_mutation_case(
+    "SWD sample isolation does not use the SWDIO-mask register",
+    "firmware/asm/swd_probe.asm",
+    "        AND   R3, R0           ; keep the SWDIO bit (R0 = 0x08)",
+    "        AND   R3, R1           ; (mutated)",
+    "IN UIO_IN must be followed by",
+)
 
+concrete_mutation_case(
+    "SWD UIO_DIR release value mutated",
+    "firmware/asm/swd_probe.asm",
+    "        LDI   R3, 0x04         ; direction: SWCLK only",
+    "        LDI   R3, 0x05         ; (mutated)",
+    "WCTL UIO_DIR writes 0x05",
+)
 
-@case("SWD sample isolation does not use the SWDIO-mask register")
-def _(fx):
-    fx.mutate("firmware/asm/swd_probe.asm",
-              "        AND   R3, R0           ; keep the SWDIO bit (R0 = 0x08)",
-              "        AND   R3, R1           ; (mutated)")
-    expect_fail(fx, "IN UIO_IN must be followed by", "concrete-firmware-bench")
-
-
-@case("SWD UIO_DIR release value mutated")
-def _(fx):
-    fx.mutate("firmware/asm/swd_probe.asm",
-              "        LDI   R3, 0x04         ; direction: SWCLK only",
-              "        LDI   R3, 0x05         ; (mutated)")
-    expect_fail(fx, "WCTL UIO_DIR writes 0x05", "concrete-firmware-bench")
-
-
-@case("SWD bench pin constants moved")
-def _(fx):
-    fx.mutate("verification/test_firmware_swd.py",
-              "SWCLK_BIT, SWDIO_BIT = 2, 3", "SWCLK_BIT, SWDIO_BIT = 2, 4")
-    expect_fail(fx, "SWDIO_BIT is uio[4]", "concrete-firmware-bench")
+concrete_mutation_case(
+    "SWD bench pin constants moved",
+    "verification/test_firmware_swd.py",
+    "SWCLK_BIT, SWDIO_BIT = 2, 3",
+    "SWCLK_BIT, SWDIO_BIT = 2, 4",
+    "SWDIO_BIT is uio[4]",
+)
 
 
 @case("SWD pins moved in the table alone")
@@ -685,34 +795,37 @@ def _(fx):
     assert code == 1 and "swd_probe.asm" in out and "UIO_DIR" in out, out
 
 
-@case("1-Wire released-DQ image mutated")
-def _(fx):
-    fx.mutate("firmware/asm/onewire_master.asm",
-              "        LDI   R3, 0x08\n        OUT   UIO_OUT, R3      ; DQ released ...",
-              "        LDI   R3, 0x09\n        OUT   UIO_OUT, R3      ; DQ released ...")
-    expect_fail(fx, "pin image 0x09", "concrete-firmware-bench")
+concrete_mutation_case(
+    "1-Wire released-DQ image mutated",
+    "firmware/asm/onewire_master.asm",
+    "        LDI   R3, 0x08\n        OUT   UIO_OUT, R3      ; DQ released ...",
+    "        LDI   R3, 0x09\n        OUT   UIO_OUT, R3      ; DQ released ...",
+    "pin image 0x09",
+)
 
+concrete_mutation_case(
+    "1-Wire assert image is not 0",
+    "firmware/asm/onewire_master.asm",
+    "wrent:  LDI   R3, 1            ; walk mask: bit 0 first (1-Wire is LSB first)\nwrbit:  LDI   R1, 0\n        OUT   UIO_OUT, R1      ; falling edge: the slot starts",
+    "wrent:  LDI   R3, 1            ; walk mask: bit 0 first (1-Wire is LSB first)\nwrbit:  LDI   R1, 2\n        OUT   UIO_OUT, R1      ; falling edge: the slot starts",
+    "pin image 2",
+)
 
-@case("1-Wire assert image is not 0")
-def _(fx):
-    fx.mutate("firmware/asm/onewire_master.asm",
-              "wrent:  LDI   R3, 1            ; walk mask: bit 0 first (1-Wire is LSB first)\nwrbit:  LDI   R1, 0\n        OUT   UIO_OUT, R1      ; falling edge: the slot starts",
-              "wrent:  LDI   R3, 1            ; walk mask: bit 0 first (1-Wire is LSB first)\nwrbit:  LDI   R1, 2\n        OUT   UIO_OUT, R1      ; falling edge: the slot starts")
-    expect_fail(fx, "pin image 2", "concrete-firmware-bench")
+concrete_mutation_case(
+    "1-Wire DQ sample mask mutated",
+    "firmware/asm/onewire_master.asm",
+    "        IN    R3, UIO_IN\n        LDI   R1, 0x08\n        AND   R3, R1           ; DQ (bit 3) isolated",
+    "        IN    R3, UIO_IN\n        LDI   R1, 0x04\n        AND   R3, R1           ; DQ (bit 3) isolated",
+    "masked with 0x04",
+)
 
-
-@case("1-Wire DQ sample mask mutated")
-def _(fx):
-    fx.mutate("firmware/asm/onewire_master.asm",
-              "        IN    R3, UIO_IN\n        LDI   R1, 0x08\n        AND   R3, R1           ; DQ (bit 3) isolated",
-              "        IN    R3, UIO_IN\n        LDI   R1, 0x04\n        AND   R3, R1           ; DQ (bit 3) isolated")
-    expect_fail(fx, "masked with 0x04", "concrete-firmware-bench")
-
-
-@case("1-Wire bench DQ_BIT moved")
-def _(fx):
-    fx.mutate("verification/test_firmware_onewire.py", "DQ_BIT = 3", "DQ_BIT = 2")
-    expect_fail(fx, "DQ_BIT is uio[2]", "concrete-firmware-bench")
+concrete_mutation_case(
+    "1-Wire bench DQ_BIT moved",
+    "verification/test_firmware_onewire.py",
+    "DQ_BIT = 3",
+    "DQ_BIT = 2",
+    "DQ_BIT is uio[2]",
+)
 
 
 @case("1-Wire DQ moved in the table alone")
@@ -745,11 +858,13 @@ def _(fx):
             f.close()
 
 
-@case("UART RX sampled from the wrong port")
-def _(fx):
-    fx.mutate("firmware/asm/uart_rx.asm", "IN    R2, UI_IN        ; SAMPLE (bit centre)",
-              "IN    R2, UIO_IN        ; SAMPLE (bit centre)")
-    expect_fail(fx, "IN from port UIO_IN", "concrete-firmware-bench")
+concrete_mutation_case(
+    "UART RX sampled from the wrong port",
+    "firmware/asm/uart_rx.asm",
+    "IN    R2, UI_IN        ; SAMPLE (bit centre)",
+    "IN    R2, UIO_IN        ; SAMPLE (bit centre)",
+    "IN from port UIO_IN",
+)
 
 
 @case("table moves UART RX back to ui_in[0]: RX programs fail by file")
@@ -784,26 +899,30 @@ def _(fx):
             f.close()
 
 
-@case("UART RX received byte copied to uio_out as well as uo_out")
-def _(fx):
-    fx.mutate("firmware/asm/uart_rx.asm", "OUT   UO_OUT, R0       ; emit the received byte",
-              "OUT   UO_OUT, R0       ; emit the received byte\n        OUT   UIO_OUT, R0")
-    expect_fail(fx, "OUT UIO_OUT, R0 is not a recognised bench-debug write", "concrete-firmware-bench")
+concrete_mutation_case(
+    "UART RX received byte copied to uio_out as well as uo_out",
+    "firmware/asm/uart_rx.asm",
+    "OUT   UO_OUT, R0       ; emit the received byte",
+    "OUT   UO_OUT, R0       ; emit the received byte\n        OUT   UIO_OUT, R0",
+    "OUT UIO_OUT, R0 is not a recognised bench-debug write",
+)
 
+concrete_mutation_case(
+    "UART RX arbitrary constant written to uio_out",
+    "firmware/asm/uart_rx.asm",
+    "LDI   R3, 0\n",
+    "LDI   R3, 0x7E\n",
+    "OUT UIO_OUT, R3 writes 0x7E; bench_debug.uart_rx allows only 0, "
+    "SAMPLE_MARK 0x02 and FRAME_ERROR 0x04",
+)
 
-@case("UART RX arbitrary constant written to uio_out")
-def _(fx):
-    fx.mutate("firmware/asm/uart_rx.asm", "LDI   R3, 0\n", "LDI   R3, 0x7E\n")
-    expect_fail(fx, "OUT UIO_OUT, R3 writes 0x7E; bench_debug.uart_rx allows only 0, "
-                    "SAMPLE_MARK 0x02 and FRAME_ERROR 0x04", "concrete-firmware-bench")
-
-
-@case("UART RX frame-error flag shifted onto an undeclared uio_out bit")
-def _(fx):
-    fx.mutate("firmware/asm/uart_rx.asm",
-              "SHF   R2, LEFT         ; -> UIO_OUT bit 2 (SHF leaves Z alone)",
-              "SHF   R2, RIGHT        ; -> UIO_OUT bit 2 (SHF leaves Z alone)")
-    expect_fail(fx, "is not a recognised bench-debug write", "concrete-firmware-bench")
+concrete_mutation_case(
+    "UART RX frame-error flag shifted onto an undeclared uio_out bit",
+    "firmware/asm/uart_rx.asm",
+    "SHF   R2, LEFT         ; -> UIO_OUT bit 2 (SHF leaves Z alone)",
+    "SHF   R2, RIGHT        ; -> UIO_OUT bit 2 (SHF leaves Z alone)",
+    "is not a recognised bench-debug write",
+)
 
 
 @case("table moves the UART RX debug bits: RX programs fail by file")
@@ -833,10 +952,13 @@ def _(fx):
         fx2.close()
 
 
-@case("UART TX 9600 mask LDI mutated")
-def _(fx):
-    fx.mutate("firmware/asm/uart_tx_9600.asm", "LDI   R1, 1", "LDI   R1, 2")
-    expect_fail(fx, "firmware/asm/uart_tx_9600.asm", "concrete-firmware-bench")
+concrete_mutation_case(
+    "UART TX 9600 mask LDI mutated",
+    "firmware/asm/uart_tx_9600.asm",
+    "LDI   R1, 1",
+    "LDI   R1, 2",
+    "firmware/asm/uart_tx_9600.asm",
+)
 
 
 @case("SPI idle image (CS bit) mutated in each mode")
@@ -853,18 +975,21 @@ def _(fx):
             f.close()
 
 
-@case("SPI MISO mask LDI mutated")
-def _(fx):
-    fx.mutate("firmware/asm/spi_mode0.asm", "LDI   R1, 0x04            ; MISO mask (uio_in bit 2)",
-              "LDI   R1, 0x01            ; MISO mask (uio_in bit 2)")
-    expect_fail(fx, "firmware/asm/spi_mode0.asm", "concrete-firmware-bench")
+concrete_mutation_case(
+    "SPI MISO mask LDI mutated",
+    "firmware/asm/spi_mode0.asm",
+    "LDI   R1, 0x04            ; MISO mask (uio_in bit 2)",
+    "LDI   R1, 0x01            ; MISO mask (uio_in bit 2)",
+    "firmware/asm/spi_mode0.asm",
+)
 
-
-@case("SPI pin image written to uo_out instead of uio_out")
-def _(fx):
-    fx.mutate("firmware/asm/spi_mode0.asm", "OUT   UIO_OUT, R2          ; CS falls",
-              "OUT   UO_OUT, R2          ; CS falls")
-    expect_fail(fx, "constant pin image 0x00 written to UO_OUT", "concrete-firmware-bench")
+concrete_mutation_case(
+    "SPI pin image written to uo_out instead of uio_out",
+    "firmware/asm/spi_mode0.asm",
+    "OUT   UIO_OUT, R2          ; CS falls",
+    "OUT   UO_OUT, R2          ; CS falls",
+    "constant pin image 0x00 written to UO_OUT",
+)
 
 
 @case("SPI MISO sampled from the wrong port")
@@ -881,35 +1006,635 @@ def _(fx):
     # data-bearing images are then unseen. Mutating also the ceiling
     # burst's LDIs would hide the effect, so only the functional IN moves.
     fx.mutate("firmware/asm/spi_mode1.asm", "IN    R3, UIO_IN        ; sample MISO (bit",
-              "IN    R2, UIO_IN        ; sample MISO (bit", count=8)
+              "IN    r2, UIO_IN        ; sample MISO (bit", count=8)
     expect_fail(fx, "firmware/asm/spi_mode1.asm", "concrete-firmware-bench")
 
 
-@case("I2C idle image mutated (SDA moved)")
+concrete_mutation_case(
+    "I2C idle image mutated (SDA moved)",
+    "firmware/asm/i2c_fast.asm",
+    "LDI   R3, 0x0C        ; both lines released",
+    "LDI   R3, 0x0A        ; both lines released",
+    "bus-idle image",
+)
+
+concrete_mutation_case(
+    "I2C SDA mask register LDI mutated",
+    "firmware/asm/i2c_std.asm",
+    "LDI   R1, 0x08",
+    "LDI   R1, 0x40",
+    "firmware/asm/i2c_std.asm",
+)
+
+concrete_mutation_case(
+    "I2C SCL poll mask mutated in a poll variant",
+    "firmware/asm/i2c_fast_sr_poll.asm",
+    "LDI   R3, 0x04       ; poll mask",
+    "LDI   R3, 0x02       ; poll mask",
+    "SCL poll mask",
+)
+
+
+@case("I2C SCL poll mask register overwritten between its LDI and the poll")
 def _(fx):
-    fx.mutate("firmware/asm/i2c_fast.asm", "LDI   R3, 0x0C        ; both lines released",
-              "LDI   R3, 0x0A        ; both lines released")
-    expect_fail(fx, "bus-idle image", "concrete-firmware-bench")
+    rel, poll = "firmware/asm/i2c_fast_sr_poll.asm", "        poll0: IN    R2, UIO_IN"
+    fx.mutate(rel, poll, "        XOR   R3, R3\n" + poll)
+    code, out = fx.run()
+    assert code == 1, f"expected exit 1, got {code}:\n{out}"
+    assert "[concrete-firmware-bench] FAIL" in out, f"layer concrete-firmware-bench did not fail:\n{out}"
+    assert "consistency (schema + metadata + concrete): FAIL" in out, out
+    sites = [n for n, l in enumerate(fx.path(rel).read_text(encoding="utf-8").splitlines(), 1)
+             if l.startswith(poll)]
+    assert len(sites) == 1, sites
+    assert f"ERROR: {rel}:{sites[0]}: SCL poll mask " in out, out
+    assert "`XOR R3, R3`" in out, out
 
 
-@case("I2C SDA mask register LDI mutated")
+@case("I2C adjacent ALU mask matches its LDI register in either case")
 def _(fx):
-    fx.mutate("firmware/asm/i2c_std.asm", "LDI   R1, 0x08", "LDI   R1, 0x40")
-    expect_fail(fx, "firmware/asm/i2c_std.asm", "concrete-firmware-bench")
+    rel = "firmware/asm/i2c_fast_sr_poll.asm"
+    anchor = (
+        ".cyclesec i2c_tx1_low\n"
+        "        OUT   UIO_OUT, R3   ; SCL falls, SDA = data bit\n"
+        "        WAIT  66       ; 67 cycles\n"
+        "        LDI   R2, 0x04\n"
+        "        OR    R3, R2         ; raise SCL, SDA unchanged\n"
+    )
+    path = fx.path(rel)
+    original = path.read_text(encoding="utf-8")
+    assert anchor in original, f"mutation anchor not found in {rel}"
+    ldi_line = original[:original.index(anchor)].count("\n") + 4
+
+    def concrete_sites(out: str) -> int:
+        m = re.search(r"\[concrete-firmware-bench\] (?:PASS|FAIL) \((\d+) site\(s\) checked\)", out)
+        assert m, f"concrete site count missing from:\n{out}"
+        return int(m.group(1))
+
+    def run_pair(body: str) -> tuple[int, str]:
+        replacement = (
+            ".cyclesec i2c_tx1_low\n"
+            "        OUT   UIO_OUT, R3   ; SCL falls, SDA = data bit\n"
+            "        WAIT  66       ; 67 cycles\n"
+            + body
+        )
+        path.write_text(original.replace(anchor, replacement, 1), encoding="utf-8")
+        return fx.run("--require-implemented")
+
+    clean_code, clean_out = fx.run("--require-implemented")
+    assert clean_code == 0 and "--require-implemented: PASS" in clean_out, clean_out
+    clean_sites = concrete_sites(clean_out)
+
+    for ldi_reg, alu_reg in (("R2", "R2"), ("R2", "r2"), ("r2", "R2")):
+        code, out = run_pair(
+            f"        LDI   {ldi_reg}, 0x04\n"
+            f"        OR    R3, {alu_reg}         ; raise SCL, SDA unchanged\n"
+        )
+        assert code == 0 and "[concrete-firmware-bench] PASS" in out, out
+        assert concrete_sites(out) == clean_sites, (
+            ldi_reg, alu_reg, concrete_sites(out), clean_sites, out
+        )
+
+    expected_upper = (
+        f"ERROR: {rel}:{ldi_line}: I2C mask LDI R2, 0x01 feeding OR is not a pin mask "
+        "of this profile ['0x04', '0x08']"
+    )
+    outputs = {}
+    for ldi_reg, alu_reg in (("R2", "R2"), ("R2", "r2"), ("r2", "R2")):
+        code, out = run_pair(
+            f"        LDI   {ldi_reg}, 0x01\n"
+            f"        OR    R3, {alu_reg}         ; raise SCL, SDA unchanged\n"
+        )
+        assert code == 1 and "[concrete-firmware-bench] FAIL" in out, (
+            ldi_reg, alu_reg, code, out
+        )
+        assert concrete_sites(out) == clean_sites, (
+            ldi_reg, alu_reg, concrete_sites(out), clean_sites, out
+        )
+        want = expected_upper.replace("LDI R2,", f"LDI {ldi_reg},", 1)
+        assert want in out, (ldi_reg, alu_reg, out)
+        outputs[(ldi_reg, alu_reg)] = out
+    assert outputs[("R2", "r2")] == outputs[("R2", "R2")], (
+        outputs[("R2", "r2")], outputs[("R2", "R2")]
+    )
+
+    for body in (
+        "        LDI   R2, 0x01\n"
+        "        MOV   R1, R1\n"
+        "        OR    R3, r2         ; raise SCL, SDA unchanged\n",
+        "        LDI   R2, 0x01\n"
+        "        OR    R3, R1         ; raise SCL, SDA unchanged\n",
+        "        LDI   R2, 0x01\n"
+        "        WAIT  1\n"
+        "        OR    R3, r2         ; raise SCL, SDA unchanged\n",
+    ):
+        code, out = run_pair(body)
+        assert code == 0 and "[concrete-firmware-bench] PASS" in out, (body, code, out)
+        assert concrete_sites(out) == clean_sites - 1, (
+            body, concrete_sites(out), clean_sites, out
+        )
 
 
-@case("I2C SCL poll mask mutated in a poll variant")
+concrete_mutation_case(
+    "I2C generator string literal mutated",
+    "firmware/tools/gen_i2c_sr.py",
+    '"LDI   R3, 0x04       ; poll mask"',
+    '"LDI   R3, 0x02       ; poll mask"',
+    "firmware/tools/gen_i2c_sr.py",
+)
+
+
+# Issue #638: `in_and_sites` took a sample's isolation mask from the nearest
+# write of the AND's mask register and, unless that write was an `LDI`,
+# skipped the site -- no error, no site counted. On `169fa5fd5` the
+# read-byte SDA sample masked with zero by `XOR R3, R3` passed as consistent
+# (792 sites against the clean fixture's 793, exit 0). A matched IN/AND
+# pair must count once and name whatever leaves the mask unreadable; both
+# cases compare the concrete site count with the clean fixture's, so a
+# sample that vanishes from the count fails without a hard-coded total.
+I2C_POLL = "firmware/asm/i2c_fast_sr_poll.asm"
+SDA_SAMPLE = "        IN    R2, UIO_IN     ; sample the bus"
+SDA_ISOLATE = "        AND   R2, R3         ; isolate SDA (bit 3)"
+
+
+def only_line(fx: Fixture, rel: str, line: str) -> int:
+    """The 1-based number of `line` in the fixture file; it MUST occur once."""
+    nos = [n for n, l in enumerate(fx.path(rel).read_text(encoding="utf-8").splitlines(), 1)
+           if l == line]
+    assert len(nos) == 1, f"{line!r} occurs at lines {nos} in {rel}; expected exactly one"
+    return nos[0]
+
+
+def concrete_sites(out: str) -> int:
+    """The concrete layer's `N site(s) checked` count of one run."""
+    m = re.search(r"\[concrete-firmware-bench\] (?:PASS|FAIL) \((\d+) site\(s\) checked\)", out)
+    assert m, f"no concrete-layer site count in:\n{out}"
+    return int(m.group(1))
+
+
+def concrete_errors(out: str) -> list[str]:
+    """The concrete layer's diagnostics of one run, without the `ERROR: ` prefix."""
+    block = out.split("[concrete-firmware-bench]", 1)[1].split("\n[", 1)[0]
+    return [e.strip() for e in re.findall(r"^\s*ERROR: (.*)$", block, re.M)]
+
+
+def unresolved_sample(rel: str, in_no: int, and_no: int, why: str) -> str:
+    """The diagnostic of a read-byte SDA sample whose mask cannot be read."""
+    return (f"ERROR: {rel}:{in_no}: IN UIO_IN at line {in_no} is masked by `AND R2, R3` "
+            f"at line {and_no} with an unresolved mask: {why}; the table's SDA pin mask is 0x08")
+
+
+def expect_consistency_fail(fx: Fixture) -> str:
+    """The run exits 1 with the concrete layer and consistency both failing."""
+    code, out = fx.run()
+    assert code == 1, f"expected exit 1, got {code}:\n{out}"
+    assert "[concrete-firmware-bench] FAIL" in out, (
+        f"layer concrete-firmware-bench did not fail:\n{out}")
+    assert "consistency (schema + metadata + concrete): FAIL" in out, out
+    return out
+
+
+@case("I2C read-byte SDA sample: the mask register overwritten before the AND fails")
 def _(fx):
-    fx.mutate("firmware/asm/i2c_fast_sr_poll.asm", "LDI   R3, 0x04       ; poll mask",
-              "LDI   R3, 0x02       ; poll mask")
-    expect_fail(fx, "SCL poll mask", "concrete-firmware-bench")
+    xor = "        XOR   R3, R3"
+    _code, clean = fx.run()
+    fx.mutate(I2C_POLL, SDA_ISOLATE, xor + "\n" + SDA_ISOLATE)
+    out = expect_consistency_fail(fx)
+    in_no, xor_no, and_no = (only_line(fx, I2C_POLL, l) for l in (SDA_SAMPLE, xor, SDA_ISOLATE))
+    why = f"the nearest write of R3 is `XOR R3, R3` (line {xor_no}), not an `LDI`"
+    assert unresolved_sample(I2C_POLL, in_no, and_no, why) in out, out
+    assert concrete_sites(out) == concrete_sites(clean), out
 
 
-@case("I2C generator string literal mutated")
+@case("I2C read-byte SDA sample: a lowercase XOR destination overwrites the mask")
 def _(fx):
-    fx.mutate("firmware/tools/gen_i2c_sr.py", '"LDI   R3, 0x04       ; poll mask"',
-              '"LDI   R3, 0x02       ; poll mask"')
-    expect_fail(fx, "firmware/tools/gen_i2c_sr.py", "concrete-firmware-bench")
+    fx.mutate(I2C_POLL, SDA_ISOLATE, "        XOR   r3, R3\n" + SDA_ISOLATE)
+    expect_fail(fx, "the nearest write of R3 is `XOR r3, R3`",
+                "concrete-firmware-bench", "--require-implemented")
+    mixed_and = SDA_ISOLATE.replace("R2, R3", "r2, r3")
+    fx.mutate(I2C_POLL, SDA_ISOLATE, mixed_and)
+    and_no = only_line(fx, I2C_POLL, mixed_and)
+    expect_fail(fx, f"`AND r2, r3` at line {and_no} with an unresolved mask: "
+                "the nearest write of r3 is `XOR r3, R3`",
+                "concrete-firmware-bench", "--require-implemented")
+
+
+@case("I2C read-byte SDA sample: a lowercase AND mask operand finds the uppercase LDI")
+def _(fx):
+    fx.mutate(I2C_POLL, SDA_ISOLATE, SDA_ISOLATE.replace("R3", "r3"))
+    code, out = fx.run("--require-implemented")
+    assert code == 0, out
+    # An incorrect immediate must still reach this sample's mask comparison.
+    fx.mutate(I2C_POLL, "0x08       ; mask AND next SCL-low pins",
+              "0x04       ; mask AND next SCL-low pins")
+    expect_fail(fx, "is masked with 0x04 but the table's SDA pin mask is 0x08",
+                "concrete-firmware-bench", "--require-implemented")
+
+
+@case("I2C read-byte SDA sample: a mask register with no earlier write fails")
+def _(fx):
+    early = ("        IN    R2, UIO_IN     ; sample the bus, before any mask is written\n"
+             "        AND   R2, R3         ; isolate SDA (bit 3), before any mask is written\n")
+    setup = "        LDI   R3, 0x0C        ; both lines released: bus idle"
+    _code, clean = fx.run()
+    fx.mutate(I2C_POLL, setup, early + setup)
+    out = expect_consistency_fail(fx)
+    in_no, and_no = (only_line(fx, I2C_POLL, l) for l in early.splitlines())
+    assert unresolved_sample(I2C_POLL, in_no, and_no,
+                             "R3 has no earlier write in this file") in out, out
+    assert concrete_sites(out) == concrete_sites(clean) + 1, out
+
+
+SPI_MODE0 = "firmware/asm/spi_mode0.asm"
+SPI_IDLE_LOAD = "        LDI   R2, 0x01          ; CS released, SCLK at CPOL idle"
+SPI_IDLE_OUT = "OUT   UIO_OUT, R2       ; the idle image"
+
+
+register_spelling_case("SPI idle OUT accepts a lowercase image register",
+                       SPI_MODE0, SPI_IDLE_OUT, SPI_IDLE_OUT.replace("R2", "r2"))
+register_spelling_case("I2C SDA isolation accepts a lowercase sample destination",
+                       I2C_POLL, SDA_ISOLATE, SDA_ISOLATE.replace("R2", "r2"))
+register_spelling_case("WS2812 DIN image accepts a lowercase LDI destination",
+                       "firmware/asm/ws2812.asm", "LDI   R2, 0x80", "LDI   r2, 0x80")
+register_spelling_case("I2C generator idle OUT accepts a lowercase image register",
+                       "firmware/tools/gen_i2c_sr.py", '"        OUT   UIO_OUT, R3"',
+                       '"        OUT   UIO_OUT, r3"')
+
+
+@case("SPI reports the incorrect idle image at its LDI with either OUT spelling")
+def _(fx):
+    load_no = only_line(fx, SPI_MODE0, SPI_IDLE_LOAD)
+    fx.mutate(SPI_MODE0, SPI_IDLE_LOAD, SPI_IDLE_LOAD.replace("0x01", "0x09"))
+    error = f"ERROR: {SPI_MODE0}:{load_no}: idle image 0x09"
+    code, upper = fx.run("--require-implemented")
+    assert code == 1 and error in upper, upper
+    fx.mutate(SPI_MODE0, SPI_IDLE_OUT, SPI_IDLE_OUT.replace("R2", "r2"))
+    code, mixed = fx.run("--require-implemented")
+    assert code == 1 and error in mixed, mixed
+    assert concrete_sites(mixed) == concrete_sites(upper), mixed
+
+
+@case("SPI idle OUT from a different register cannot consume the first LDI")
+def _(fx):
+    code, clean = fx.run("--require-implemented")
+    assert code == 0, clean
+    fx.mutate(SPI_MODE0, SPI_IDLE_OUT, SPI_IDLE_OUT.replace("R2", "r3"))
+    code, out = fx.run("--require-implemented")
+    assert code == 1 and "idle image 0x00" in out, out
+    assert concrete_sites(out) == concrete_sites(clean) - 1, out
+
+
+# Issue #662: PR #645 gave `parse_lines` a `gap` flag (an unmodeled WAIT /
+# NOP / branch occupies the slot before the next modeled instruction) but
+# only `check_mask_sites` consulted it. At every other "immediately followed
+# by" site the flag was ignored, so `LDI Rn, bad; WAIT 1; <consumer>` was
+# counted as a pair and failed while `LDI Rn, bad; MOV Rx, Rx; <consumer>`
+# was not. Each case edits one real site three ways and compares the
+# concrete count with the clean fixture's own: the bad pair alone fails at
+# that site with the count unchanged; with a `WAIT` or a modeled no-op
+# interposed it passes at one site fewer.
+def adjacency_case(name: str, rel: str, anchor: str, bad: str, error: str,
+                   nop: str = "        MOV   R2, R2") -> None:
+    """`anchor`: the file's exact text ending in the `LDI` line and its
+    consumer line (any earlier lines only make it unique); `bad`: the
+    mutated last two lines; `error`: that site's own diagnostic."""
+    head, _, consumer = anchor.rpartition("\n")
+    ctx, _, ldi = head.rpartition("\n")
+    ctx = ctx + "\n" if ctx else ""
+    bad_ldi, _, bad_consumer = bad.rpartition("\n")
+    assert ldi.split()[0] == "LDI" and (bad_ldi != ldi or bad_consumer != consumer), (anchor, bad)
+
+    @case(name)
+    def check(fx: Fixture) -> None:
+        code, clean = fx.run("--require-implemented")
+        assert code == 0 and "--require-implemented: PASS" in clean, clean
+        n = concrete_sites(clean)
+        path = fx.path(rel)
+        original = path.read_text(encoding="utf-8")
+        assert original.count(anchor) == 1, f"anchor {anchor!r} is not unique in {rel}"
+        ldi_no = original[:original.index(anchor)].count("\n") + ctx.count("\n") + 1
+
+        def run_pair(body: str) -> tuple[int, str]:
+            path.write_text(original.replace(anchor, ctx + body, 1), encoding="utf-8")
+            return fx.run("--require-implemented")
+
+        code, out = run_pair(bad)
+        assert code == 1 and "[concrete-firmware-bench] FAIL" in out, out
+        hit = [l for l in out.splitlines() if error in l]
+        at = (f"ERROR: {rel}:{ldi_no}: ", f"ERROR: {rel}:{ldi_no + 1}: ")
+        assert len(hit) == 1 and hit[0].strip().startswith(at), (hit, ldi_no, out)
+        assert concrete_sites(out) == n, out
+        for sep in ("        WAIT  1\n", nop + "\n"):
+            code, out = run_pair(bad_ldi + "\n" + sep + bad_consumer)
+            assert code == 0 and "[concrete-firmware-bench] PASS" in out, (sep, out)
+            assert concrete_sites(out) == n - 1, (sep, out)
+
+
+SPI_MODE0_BIT0 = "        LDI   R2, 0x0A          ; bit 0: SCLK active + MOSI 1\n"
+SPI_MODE0_LEAD = "        OUT   UIO_OUT, R2          ; leading edge (sampling edge)"
+adjacency_case(
+    "SPI pin image: a WAIT between the LDI and its OUT is not an image site",
+    SPI_MODE0, SPI_MODE0_BIT0 + SPI_MODE0_LEAD,
+    SPI_MODE0_BIT0.replace("0x0A", "0x20") + SPI_MODE0_LEAD,
+    "pin image 0x20 uses bits outside the table's CS/SCLK/MOSI pins",
+    nop="        MOV   R0, R0",
+)
+SPI_MODE0_CS = "        LDI   R2, 0x00          ; CS asserted, SCLK still idle\n"
+SPI_MODE0_CS_FALLS = "        OUT   UIO_OUT, R2          ; CS falls"
+adjacency_case(
+    "SPI constant image on the wrong port: a WAIT before the OUT is not a pin image",
+    SPI_MODE0,
+    "; half-period) before it is ORed in at bit 0.\n" + SPI_MODE0_CS + SPI_MODE0_CS_FALLS,
+    SPI_MODE0_CS + SPI_MODE0_CS_FALLS.replace("UIO_OUT", "UO_OUT"),
+    "constant pin image 0x00 written to UO_OUT",
+    nop="        MOV   R0, R0",
+)
+adjacency_case(
+    "PS/2 released-bus image: a WAIT between the LDI and its OUT is not an image site",
+    "firmware/asm/ps2_device.asm",
+    "done:\n        LDI   R3, 0x0C\n        OUT   UIO_OUT, R3      ; release both lines",
+    "        LDI   R3, 0x0D\n        OUT   UIO_OUT, R3      ; release both lines",
+    "released-bus image 0x0D but the table's PS2_CLK|PS2_DATA is 0x0C",
+)
+adjacency_case(
+    "PS/2 CLK mask: a WAIT between the LDI and its OR is not a mask site",
+    "firmware/asm/ps2_device.asm",
+    "pulse:\n        LDI   R3, 0x04\n        OR    R3, R1",
+    "        LDI   R3, 0x05\n        OR    R3, R1",
+    "CLK mask 0x05 but the table's PS2_CLK is 0x04",
+)
+adjacency_case(
+    "1-Wire DQ image: a WAIT between the LDI and its OUT is not an image site",
+    "firmware/asm/onewire_master.asm",
+    "        LDI   R3, 0x08\n        OUT   UIO_OUT, R3      ; release DQ",
+    "        LDI   R3, 0x09\n        OUT   UIO_OUT, R3      ; release DQ",
+    "pin image 0x09 for OUT UIO_OUT",
+)
+adjacency_case(
+    "SWD per-bit image: a WAIT between the LDI and its OUT is not an image site",
+    "firmware/asm/swd_probe.asm",
+    "        LDI   R3, 0x04\n        OUT   UIO_OUT, R3      ; idle rise 1",
+    "        LDI   R3, 0x01\n        OUT   UIO_OUT, R3      ; idle rise 1",
+    "pin image 0x01 is not one of",
+)
+adjacency_case(
+    "SWD UIO_DIR value: a WAIT between the LDI and its WCTL is not a site",
+    "firmware/asm/swd_probe.asm",
+    "        LDI   R3, 0x04         ; direction: SWCLK only\n"
+    "        WCTL  UIO_DIR, R3      ; release SWDIO for the target",
+    "        LDI   R3, 0x05\n        WCTL  UIO_DIR, R3      ; release SWDIO for the target",
+    "WCTL UIO_DIR writes 0x05",
+)
+I2S_A_L = "        OUT   UO_OUT, R1        ; s0   BCLK falls; WS = 0, SD = 0\n"
+I2S_BCLK = "        LDI   R2, 0x40          ; s1\n"
+I2S_RISE = "        OR    R1, R2            ; s2   the rising-BCLK image"
+adjacency_case(
+    "I2S BCLK mask: a WAIT between the LDI and its OR is not an ALU-mask site",
+    "firmware/asm/i2s_tx.asm", I2S_A_L + I2S_BCLK + I2S_RISE,
+    I2S_BCLK.replace("0x40", "0x60") + I2S_RISE,
+    "ALU mask LDI R2, 0x60 feeding OR is not one of",
+    nop="        MOV   R0, R0",
+)
+
+# Issue #664: the `swd_sample` / `can_sample` requirement checks read
+# `ins[idx + 1]`, the next *modeled* instruction, so an unmodeled WAIT between
+# the `IN` and its `AND` was stepped over and the sample accepted, while a
+# modeled no-op in that slot failed it. Each case edits one real sample with
+# either separator: both fail at that sample alone with the existing
+# diagnostic, and the count stays the clean fixture's own (a sample is a site
+# whether or not its mask follows).
+def sample_case(name: str, rel: str, anchor: str, error: str,
+                nop: str = "        MOV   R2, R2") -> None:
+    """`anchor`: the file's exact text ending in the `IN` line and its `AND`
+    line (any earlier lines only make it unique); `error`: that site's own
+    diagnostic."""
+    head, _, isolate = anchor.rpartition("\n")
+    ctx, _, sample = head.rpartition("\n")
+    ctx = ctx + "\n" if ctx else ""
+    assert sample.split()[0] == "IN" and isolate.split()[0] == "AND", anchor
+
+    @case(name)
+    def check(fx: Fixture) -> None:
+        code, clean = fx.run("--require-implemented")
+        assert code == 0 and "--require-implemented: PASS" in clean, clean
+        n = concrete_sites(clean)
+        path = fx.path(rel)
+        original = path.read_text(encoding="utf-8")
+        assert original.count(anchor) == 1, f"anchor {anchor!r} is not unique in {rel}"
+        in_no = original[:original.index(anchor)].count("\n") + ctx.count("\n") + 1
+
+        for sep in ("        WAIT  1\n", nop + "\n"):
+            path.write_text(original.replace(anchor, ctx + sample + "\n" + sep + isolate, 1),
+                            encoding="utf-8")
+            code, out = fx.run("--require-implemented")
+            assert code == 1 and "[concrete-firmware-bench] FAIL" in out, (sep, out)
+            errs = concrete_errors(out)
+            assert len(errs) == 1 and errs[0].startswith(f"{rel}:{in_no}: {error}"), (
+                errs, in_no, out)
+            assert concrete_sites(out) == n, (sep, out)
+
+
+sample_case(
+    "SWD sample: a WAIT between the IN and its AND is not a masked sample",
+    "firmware/asm/swd_probe.asm",
+    "        IN    R3, UIO_IN       ; sample while SWCLK is low\n"
+    "        AND   R3, R0           ; keep the SWDIO bit (R0 = 0x08); Z = not OK",
+    "IN UIO_IN must be followed by AND R3, R0 (R0 = 0x08, the SWDIO mask)",
+)
+sample_case(
+    "CAN sample: a WAIT between the IN and its AND is not a masked sample",
+    "firmware/asm/can_2a.asm",
+    "\tWAIT  255\t; to the sample point\n\tWAIT  40 \n\tIN    R1, UI_IN\n\tAND   R1, R3",
+    "IN UI_IN must be followed by AND R1, R3 (R3 = 0x01, the CAN_RXD mask)",
+)
+
+
+@case("structure: every zip-style adjacency check goes through adjacent_pairs")
+def _(fx):
+    # The root cause of #662: each site re-derived `zip(ins, ins[1:])` and
+    # decided for itself whether to honour `gap`. One predicate now owns
+    # the pairing, so a site written against the raw zip cannot come back.
+    src = CHECKER.read_text(encoding="utf-8")
+    lines = src.splitlines()
+    hits = [i for i, l in enumerate(lines, 1) if "zip(ins, ins[1:])" in l]
+    mod = load_checker()
+    assert len(hits) == 1 and hasattr(mod, "adjacent_pairs"), hits
+    owner = "\n".join(lines[:hits[0]]).rsplit("\ndef ", 1)[-1]
+    assert owner.startswith("adjacent_pairs("), owner.splitlines()[0]
+    shape = (("LDI", False), ("WAIT", False), ("OR", True))
+    ldi, wait, or_ = ({"m": m, "gap": g} for m, g in shape)
+    assert [(a["m"], b["m"]) for a, b in mod.adjacent_pairs([ldi, wait, or_])] == [("LDI", "WAIT")]
+
+
+@case("structure: the swd and can sample checks go through one sample_masks helper")
+def _(fx):
+    # The root cause of #664: `prof_swd` and `prof_can` each hand-copied the
+    # "IN <port> then AND <dst>, <mask>" rule, so #662's `gap` fix landed in
+    # neither and #664 had to patch both. One helper owns the rule now, and it
+    # reads the pairing from `adjacent_pairs` so the gap rule holds by
+    # construction rather than by a `not nxt["gap"]` test remembered per site.
+    src = CHECKER.read_text(encoding="utf-8")
+    mod = load_checker()
+    assert hasattr(mod, "sample_masks") and inspect.isfunction(mod.sample_masks), "no module-level sample_masks"
+    helper = inspect.getsource(mod.sample_masks)
+    assert "adjacent_pairs(" in helper, "sample_masks does not pair through adjacent_pairs"
+    assert "ins[idx + 1]" not in helper and "zip(ins, ins[1:])" not in helper, helper
+    assert src.count("must be followed by") == 1 and "must be followed by" in helper, (
+        "the sample diagnostic is spelled outside sample_masks")
+    for stale in ("IN UIO_IN must be followed by", "IN UI_IN must be followed by"):
+        assert stale not in src, f"{stale!r} is still spelled out per profile"
+    for prof in ("prof_swd", "prof_can"):
+        body = inspect.getsource(getattr(mod.Checker, prof))
+        assert body.count("sample_masks(") == 1, f"{prof} calls sample_masks {body.count('sample_masks(')} times"
+        assert "ins[idx + 1]" not in body, f"{prof} still scans for the next instruction itself"
+
+
+def _sample_ins(mod, *lines: str) -> list[dict]:
+    return mod.Checker(REPO_ROOT, RECORD).asm_instrs("\n".join(lines))
+
+
+@case("sample_masks: a masked sample counts one site and passes with its AND adjacent")
+def _(fx):
+    mod = load_checker()
+    assert hasattr(mod, "sample_masks"), "no module-level sample_masks"
+    layer = mod.Layer("concrete-firmware-bench")
+    mod.sample_masks(layer, "fw.asm", _sample_ins(
+        mod, "        IN    R3, UIO_IN", "        AND   R3, R0",
+        "        MOV   R2, R2", "        IN    R2, uio_in", "        AND   r2, R0",
+        "        IN    R1, UI_IN", "        OUT   UO_OUT, R1"), "UIO_IN", "R0",
+        "R0 = 0x08, the SWDIO mask")
+    assert layer.sites == 2 and layer.errors == [], (layer.sites, layer.errors)
+
+
+@case("sample_masks: anything between the IN and its AND, or a wrong AND, fails at that site")
+def _(fx):
+    # Each program holds one `IN`; the separator cases are the #664 pair (an
+    # unmodeled WAIT, which only sets `gap`, and a modeled no-op), plus the
+    # end-of-program and wrong-operand shapes. The diagnostic is the exact text
+    # the two profiles emitted before the dedupe, with the source's own
+    # spelling of the destination register.
+    mod = load_checker()
+    assert hasattr(mod, "sample_masks"), "no module-level sample_masks"
+    in_, and_ = "        IN    r3, UIO_IN       ; sample", "        AND   R3, R0"
+    why = "R0 = 0x08, the SWDIO mask"
+    want = (f"fw.asm:1: IN UIO_IN must be followed by AND r3, R0 ({why}) "
+            "to isolate the sampled bit")
+    for program in (
+        [in_],                                        # nothing follows the IN
+        [in_, "        WAIT  1", and_],               # unmodeled: gap flag only
+        [in_, "        MOV   R2, R2", and_],          # modeled: a real instruction between
+        [in_, "        AND   R3, R1"],                # the wrong mask register
+        [in_, "        AND   R2, R0"],                # a different destination
+    ):
+        layer = mod.Layer("concrete-firmware-bench")
+        mod.sample_masks(layer, "fw.asm", _sample_ins(mod, *program), "UIO_IN", "R0", why)
+        assert layer.sites == 1 and layer.errors == [want], (program, layer.sites, layer.errors)
+    layer = mod.Layer("concrete-firmware-bench")
+    why = "R3 = 0x01, the CAN_RXD mask"
+    mod.sample_masks(layer, "fw.asm", _sample_ins(mod, "\tIN    R1, UI_IN", "\tAND   R1, R2"),
+                     "UI_IN", "R3", why)
+    assert layer.sites == 1 and layer.errors == [
+        f"fw.asm:1: IN UI_IN must be followed by AND R1, R3 ({why}) to isolate the sampled bit"
+    ], layer.errors
+
+
+# The two holes #662 measured in the flag itself: a generator's `WAIT*`
+# placeholder and a modeled mnemonic the checker cannot read both occupy a
+# slot, and neither set `gap`.
+@case("parse_lines: a generator's WAIT* placeholder breaks adjacency like a WAIT")
+def _(fx):
+    ck = load_checker().Checker(fx.root, RECORD)
+    for wait in ("WAIT*", "WAIT* NEGCTL-SUSTA", "        WAIT*"):
+        ins = ck.asm_instrs(f"        LDI   R2, 0x04\n        {wait}\n        OR    R3, R2\n")
+        assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("OR", True)], (wait, ins)
+    # the same lines where gen_i2c_sr.py writes them: string literals
+    ins = ck.gen_instrs('b.phase("x", 1, ["LDI   R2, 0x04", "WAIT*", "OR    R3, R2"])', "gen.py")
+    assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("OR", True)], ins
+
+
+@case("parse_lines: a modeled mnemonic the checker cannot read still occupies a slot")
+def _(fx):
+    ck = load_checker().Checker(fx.root, RECORD)
+    lines = ["        LDI   R1, 0x08", '        LDI   R0, 0x%02X       ; a generator template',
+             "        AND   R2, R1"]
+    ins = ck.asm_instrs("\n".join(lines) + "\n")
+    assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("AND", True)], ins
+    # prose that merely starts with a mnemonic has the wrong operand count:
+    # not an instruction, so no slot and nothing broken
+    lines = ["        LDI   R1, 0x08", "        OUT of range", "        AND   R2, R1"]
+    ins = ck.asm_instrs("\n".join(lines) + "\n")
+    assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("AND", False)], ins
+
+
+# Issue #665: the ps2 shift-signature scan and the dali RX tail check read
+# the next *modeled* instructions after an `IN` and never consulted `gap`,
+# so an unmodeled WAIT / NOP / branch between the `IN` and its recipe was
+# stepped over (accepted) while a modeled no-op in the same slot failed it.
+# Both now stop at the first modeled instruction with an unmodeled slot
+# before it, the strict reading #664 chose for the swd/can samples. Each
+# case edits one real site with every separator: all fail at that `IN`
+# alone with the existing diagnostic, and the count stays the clean
+# fixture's own (the site is counted whether or not its recipe follows).
+RECIPE_SEPARATORS = ("        WAIT  1\n", "        NOP\n", "        BNZ   elsewhere\n",
+                     "        MOV   R2, R2\n")
+
+
+def recipe_gap_case(name: str, rel: str, anchor: str, error: str, after: int = 1) -> None:
+    """`anchor`: the file's exact text from an `IN` line through the lines of
+    its recipe that follow (earlier lines only make it unique); `error`: that
+    site's own diagnostic. A separator put `after` lines past the `IN` (1 =
+    right after it) must fail at the `IN` alone."""
+    lines = anchor.split("\n")
+    found = [i for i, l in enumerate(lines) if l.split()[0] == "IN"]
+    assert len(found) == 1 and 0 < after < len(lines) - found[0], (anchor, after)
+    ctx, recipe = "".join(l + "\n" for l in lines[:found[0]]), lines[found[0]:]
+
+    @case(name)
+    def check(fx: Fixture) -> None:
+        code, clean = fx.run("--require-implemented")
+        assert code == 0 and "--require-implemented: PASS" in clean, clean
+        n = concrete_sites(clean)
+        path = fx.path(rel)
+        original = path.read_text(encoding="utf-8")
+        assert original.count(anchor) == 1, f"anchor {anchor!r} is not unique in {rel}"
+        in_no = original[:original.index(anchor)].count("\n") + ctx.count("\n") + 1
+
+        def run_pair(sep: str) -> tuple[int, str]:
+            body = "\n".join(recipe[:after] + [sep.rstrip("\n")] + recipe[after:]) + "\n"
+            path.write_text(original.replace(anchor, ctx + body, 1), encoding="utf-8")
+            return fx.run("--require-implemented")
+
+        for sep in RECIPE_SEPARATORS:
+            code, out = run_pair(sep)
+            assert code == 1 and "[concrete-firmware-bench] FAIL" in out, (sep, out)
+            hit = [l for l in out.splitlines() if error in l]
+            assert len(hit) == 1 and hit[0].strip().startswith(f"ERROR: {rel}:{in_no}: "), (hit, in_no, out)
+            assert concrete_sites(out) == n, (sep, out)
+
+
+PS2_TX_POLL = ("tw_poll:\n        IN    R3, UIO_IN\n        SHF   R3, LEFT\n"
+               "        SHF   R3, LEFT")
+recipe_gap_case(
+    "PS/2 shift recipe: a WAIT between the IN and its first shift is not a recipe",
+    "firmware/asm/ps2_device.asm", PS2_TX_POLL,
+    "IN UIO_IN is followed by shifts []",
+)
+recipe_gap_case(
+    "PS/2 shift recipe: a WAIT inside the shift run is not a recipe",
+    "firmware/asm/ps2_device.asm", PS2_TX_POLL,
+    "IN UIO_IN is followed by shifts [('LEFT', 1)]", after=2,
+)
+DALI_EARLY_SAMPLE = ("early_poll:\n        WAIT  243\n        IN    R3, UIO_IN\n"
+                     "        SHF   R3, RIGHT\n        AND   R3, R1")
+recipe_gap_case(
+    "DALI RX sample: a WAIT between the IN and its SHF is not a masked sample",
+    "firmware/asm/dali_master.asm", DALI_EARLY_SAMPLE,
+    "RX sample must isolate the table's dali.RX bit",
+)
+recipe_gap_case(
+    "DALI RX sample: a WAIT between the SHF and its AND is not a masked sample",
+    "firmware/asm/dali_master.asm", DALI_EARLY_SAMPLE,
+    "RX sample must isolate the table's dali.RX bit", after=2,
+)
 
 
 # CAN 2.0A (issue #584): DR 0010's can section records that the image uses
@@ -917,56 +1642,90 @@ def _(fx):
 # setup immediate LDI <reg>, 0x05 before the first write. Both guards need
 # negative evidence: a silent drift between can_2a.asm and the record must
 # not pass the checker.
-@case("CAN UIO_DIR scratch: an 8th WCTL site fails the DR 0010 record")
-def _(fx):
-    fx.mutate("firmware/asm/can_2a.asm",
-              "\tWCTL  UIO_DIR, R2\n\tRCTL  R1, PM_DATA_HI\n",
-              "\tWCTL  UIO_DIR, R2\n\tWCTL  UIO_DIR, R2\n\tRCTL  R1, PM_DATA_HI\n")
-    expect_fail(fx, "8 `WCTL UIO_DIR` sites but DR 0010's can section records 7",
-                "concrete-firmware-bench")
+concrete_mutation_case(
+    "CAN UIO_DIR scratch: an 8th WCTL site fails the DR 0010 record",
+    "firmware/asm/can_2a.asm",
+    "\tWCTL  UIO_DIR, R2\n\tRCTL  R1, PM_DATA_HI\n",
+    "\tWCTL  UIO_DIR, R2\n\tWCTL  UIO_DIR, R2\n\tRCTL  R1, PM_DATA_HI\n",
+    "8 `WCTL UIO_DIR` sites but DR 0010's can section records 7",
+)
 
-
-@case("CAN UIO_DIR scratch: a deleted 6th WCTL site fails the DR 0010 record")
-def _(fx):
+concrete_mutation_case(
+    "CAN UIO_DIR scratch: a deleted 6th WCTL site fails the DR 0010 record",
+    "firmware/asm/can_2a.asm",
     # The first site (and its LDI R2, 0x05 setup) stays, so only the count
     # guard fires; the anchor is the unique XOR-zeroed release site.
-    fx.mutate("firmware/asm/can_2a.asm",
-              "\tXOR   R2, R2\n\tWCTL  UIO_DIR, R2\n",
-              "\tXOR   R2, R2\n")
-    expect_fail(fx, "6 `WCTL UIO_DIR` sites but DR 0010's can section records 7",
-                "concrete-firmware-bench")
+    "\tXOR   R2, R2\n\tWCTL  UIO_DIR, R2\n",
+    "\tXOR   R2, R2\n",
+    "6 `WCTL UIO_DIR` sites but DR 0010's can section records 7",
+)
+
+concrete_mutation_case(
+    "CAN UIO_DIR scratch: a wrong first-site setup immediate fails",
+    "firmware/asm/can_2a.asm",
+    "\tLDI   R2, 0x05\n\tWCTL  UIO_DIR, R2\n",
+    "\tLDI   R2, 0x06\n\tWCTL  UIO_DIR, R2\n",
+    "the first `WCTL UIO_DIR` is not preceded by `LDI <reg>, 0x05`",
+)
 
 
-@case("CAN UIO_DIR scratch: a wrong first-site setup immediate fails")
+# Issue #668: the setup check read `ins[idx0 - 1]`, the previous *modeled*
+# instruction, and never consulted `gap`, so an unmodeled WAIT between the
+# `LDI R2, 0x05` and the first `WCTL UIO_DIR, R2` was stepped over and the
+# setup accepted, while a modeled no-op in that slot failed it. The forward
+# sites (#662, #664) read the flag on the consumer after the slot; here the
+# consumer is the anchor itself, so it is the anchor's own `gap`. Either
+# separator fails at the site with the existing diagnostic, and the count
+# stays the clean fixture's own (the setup is a site either way).
+@case("CAN UIO_DIR setup: a WAIT between the LDI and the first WCTL is not a setup")
 def _(fx):
-    fx.mutate("firmware/asm/can_2a.asm",
-              "\tLDI   R2, 0x05\n\tWCTL  UIO_DIR, R2\n",
-              "\tLDI   R2, 0x06\n\tWCTL  UIO_DIR, R2\n")
-    expect_fail(fx,
-                "the first `WCTL UIO_DIR` is not preceded by `LDI <reg>, 0x05`",
-                "concrete-firmware-bench")
+    rel = "firmware/asm/can_2a.asm"
+    ldi, wctl = "\tLDI   R2, 0x05\n", "\tWCTL  UIO_DIR, R2\n"
+    error = "the first `WCTL UIO_DIR` is not preceded by `LDI <reg>, 0x05`"
+    code, clean = fx.run("--require-implemented")
+    assert code == 0 and "--require-implemented: PASS" in clean, clean
+    n = concrete_sites(clean)
+    path = fx.path(rel)
+    original = path.read_text(encoding="utf-8")
+    assert original.count(ldi + wctl) == 1, f"anchor {ldi + wctl!r} is not unique in {rel}"
+    for sep in ("\tWAIT  1\n", "\tMOV   R2, R2\n"):
+        path.write_text(original.replace(ldi + wctl, ldi + sep + wctl, 1), encoding="utf-8")
+        code, out = fx.run("--require-implemented")
+        assert code == 1 and "[concrete-firmware-bench] FAIL" in out, (sep, out)
+        errs = concrete_errors(out)
+        assert len(errs) == 1 and errs[0].startswith(f"{rel}: {error}"), (errs, sep, out)
+        assert concrete_sites(out) == n, (sep, out)
+    # the anchor as a file's first instruction has no predecessor at all:
+    # the same diagnostic, not an exception
+    ck = load_checker().Checker(fx.root, RECORD)
+    ck.prof_can(rel, {}, wctl)
+    assert any(e.startswith(f"{rel}: {error}") for e in ck.concrete.errors), ck.concrete.errors
 
 
 # ------------------------------------------------- concrete: bench sites
-@case("SPI bench CS/SCLK swap")
-def _(fx):
-    fx.mutate("verification/test_firmware_spi.py", "CS_BIT, SCLK_BIT, MOSI_BIT = 0, 3, 1",
-              "CS_BIT, SCLK_BIT, MOSI_BIT = 3, 0, 1")
-    expect_fail(fx, "verification/test_firmware_spi.py", "concrete-firmware-bench")
+concrete_mutation_case(
+    "SPI bench CS/SCLK swap",
+    "verification/test_firmware_spi.py",
+    "CS_BIT, SCLK_BIT, MOSI_BIT = 0, 3, 1",
+    "CS_BIT, SCLK_BIT, MOSI_BIT = 3, 0, 1",
+    "verification/test_firmware_spi.py",
+)
 
+concrete_mutation_case(
+    "SPI bench MISO pin/bit mutated",
+    "verification/test_firmware_spi.py",
+    'MISO_PIN, MISO_BIT = "uio_in", 2',
+    'MISO_PIN, MISO_BIT = "uio_in", 3',
+    "MISO_PIN/MISO_BIT",
+)
 
-@case("SPI bench MISO pin/bit mutated")
-def _(fx):
-    fx.mutate("verification/test_firmware_spi.py", 'MISO_PIN, MISO_BIT = "uio_in", 2',
-              'MISO_PIN, MISO_BIT = "uio_in", 3')
-    expect_fail(fx, "MISO_PIN/MISO_BIT", "concrete-firmware-bench")
-
-
-@case("SPI bench grades a line captured on uo_out")
-def _(fx):
-    fx.mutate("verification/test_firmware_spi.py", '"sclk": (LINE_PIN, SCLK_BIT)',
-              '"sclk": ("uo_out", SCLK_BIT)')
-    expect_fail(fx, "SCLK_BIT (captured on uo_out) is uo_out[3]", "concrete-firmware-bench")
+concrete_mutation_case(
+    "SPI bench grades a line captured on uo_out",
+    "verification/test_firmware_spi.py",
+    '"sclk": (LINE_PIN, SCLK_BIT)',
+    '"sclk": ("uo_out", SCLK_BIT)',
+    "SCLK_BIT (captured on uo_out) is uo_out[3]",
+)
 
 
 @case("SPI bench board wired with a literal pin, or uio_in written directly")
@@ -984,71 +1743,85 @@ def _(fx):
         fx2.close()
 
 
-@case("UART bench TX pin mutated")
-def _(fx):
-    fx.mutate("verification/test_firmware_uart.py", 'TX_PIN, TX_BIT = "uo_out", 0',
-              'TX_PIN, TX_BIT = "uo_out", 4')
-    expect_fail(fx, "TX_PIN/TX_BIT", "concrete-firmware-bench")
+concrete_mutation_case(
+    "UART bench TX pin mutated",
+    "verification/test_firmware_uart.py",
+    'TX_PIN, TX_BIT = "uo_out", 0',
+    'TX_PIN, TX_BIT = "uo_out", 4',
+    "TX_PIN/TX_BIT",
+)
 
+concrete_mutation_case(
+    "I2C bench SCL/SDA constants mutated",
+    "verification/test_firmware_i2c.py",
+    'SDA_PIN, SDA_BIT = "uio_out", 3',
+    'SDA_PIN, SDA_BIT = "uio_out", 6',
+    "SDA_PIN/SDA_BIT",
+)
 
-@case("I2C bench SCL/SDA constants mutated")
-def _(fx):
-    fx.mutate("verification/test_firmware_i2c.py", 'SDA_PIN, SDA_BIT = "uio_out", 3',
-              'SDA_PIN, SDA_BIT = "uio_out", 6')
-    expect_fail(fx, "SDA_PIN/SDA_BIT", "concrete-firmware-bench")
+concrete_mutation_case(
+    "I2C bench line read on the wrong port",
+    "verification/test_firmware_i2c.py",
+    'LINE_PIN = "uio_in"',
+    'LINE_PIN = "uio_out"',
+    "LINE_PIN",
+)
 
+concrete_mutation_case(
+    "I2C bench grades a line captured on the wrong bit",
+    "verification/test_firmware_i2c.py",
+    '"sda": (LINE_PIN, SDA_BIT)',
+    '"sda": (LINE_PIN, 6)',
+    '"sda": (LINE_PIN, SDA_BIT) capture spec',
+)
 
-@case("I2C bench line read on the wrong port")
-def _(fx):
-    fx.mutate("verification/test_firmware_i2c.py", 'LINE_PIN = "uio_in"', 'LINE_PIN = "uio_out"')
-    expect_fail(fx, "LINE_PIN", "concrete-firmware-bench")
+concrete_mutation_case(
+    "I2C bench board wired with a literal pin",
+    "verification/test_firmware_i2c.py",
+    "i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)",
+    "i2c_board(dut, scl=SCL_BIT, sda=6)",
+    "i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)",
+)
 
+concrete_mutation_case(
+    "I2C bench peripheral names a pad by literal",
+    "verification/test_firmware_i2c.py",
+    "pads.pull_low(SDA_BIT)",
+    "pads.pull_low(6)",
+    "pads.pull_low(6, ...)",
+)
 
-@case("I2C bench grades a line captured on the wrong bit")
-def _(fx):
-    fx.mutate("verification/test_firmware_i2c.py", '"sda": (LINE_PIN, SDA_BIT)',
-              '"sda": (LINE_PIN, 6)')
-    expect_fail(fx, '"sda": (LINE_PIN, SDA_BIT) capture spec', "concrete-firmware-bench")
+concrete_mutation_case(
+    "I2C bench bypasses the pad model by writing uio_in",
+    "verification/test_firmware_i2c.py",
+    "                pads.pull_low(SDA_BIT)",
+    "                pads.pull_low(SDA_BIT)\n                dut.uio_in.value = 0x01",
+    "writes dut.uio_in directly",
+)
 
+concrete_mutation_case(
+    "I2C SR bench peripheral drives a pad named by literal",
+    "verification/test_firmware_i2c_sr.py",
+    "pads.set_open_drain(SDA_BIT, sda_drive)",
+    "pads.set_open_drain(6, sda_drive)",
+    "pads.set_open_drain(6, ...)",
+)
 
-@case("I2C bench board wired with a literal pin")
-def _(fx):
-    fx.mutate("verification/test_firmware_i2c.py", "i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)",
-              "i2c_board(dut, scl=SCL_BIT, sda=6)")
-    expect_fail(fx, "i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)", "concrete-firmware-bench")
+concrete_mutation_case(
+    "I2C SR bench wires its own board",
+    "verification/test_firmware_i2c_sr.py",
+    "    pads = i2c_pads(dut).start()",
+    "    pads = i2c_board(dut, scl=0, sda=6).start()",
+    "i2c_pads(dut)",
+)
 
-
-@case("I2C bench peripheral names a pad by literal")
-def _(fx):
-    fx.mutate("verification/test_firmware_i2c.py", "pads.pull_low(SDA_BIT)", "pads.pull_low(6)")
-    expect_fail(fx, "pads.pull_low(6, ...)", "concrete-firmware-bench")
-
-
-@case("I2C bench bypasses the pad model by writing uio_in")
-def _(fx):
-    fx.mutate("verification/test_firmware_i2c.py", "                pads.pull_low(SDA_BIT)",
-              "                pads.pull_low(SDA_BIT)\n                dut.uio_in.value = 0x01")
-    expect_fail(fx, "writes dut.uio_in directly", "concrete-firmware-bench")
-
-
-@case("I2C SR bench peripheral drives a pad named by literal")
-def _(fx):
-    fx.mutate("verification/test_firmware_i2c_sr.py", "pads.set_open_drain(SDA_BIT, sda_drive)",
-              "pads.set_open_drain(6, sda_drive)")
-    expect_fail(fx, "pads.set_open_drain(6, ...)", "concrete-firmware-bench")
-
-
-@case("I2C SR bench wires its own board")
-def _(fx):
-    fx.mutate("verification/test_firmware_i2c_sr.py", "    pads = i2c_pads(dut).start()",
-              "    pads = i2c_board(dut, scl=0, sda=6).start()")
-    expect_fail(fx, "i2c_pads(dut)", "concrete-firmware-bench")
-
-
-@case("I2C SR bench does not import the capture specs")
-def _(fx):
-    fx.mutate("verification/test_firmware_i2c_sr.py", "    CAPTURE_SPECS,\n", "")
-    expect_fail(fx, "does not import CAPTURE_SPECS", "concrete-firmware-bench")
+concrete_mutation_case(
+    "I2C SR bench does not import the capture specs",
+    "verification/test_firmware_i2c_sr.py",
+    "    CAPTURE_SPECS,\n",
+    "",
+    "does not import CAPTURE_SPECS",
+)
 
 
 @case("load bench MODE literal and serial position mutated")
@@ -1071,10 +1844,13 @@ def _(fx):
     expect_fail(fx, "PROG_SER wired to ui_in[1]", "metadata-capability")
 
 
-@case("ISA port table code mutated")
-def _(fx):
-    fx.mutate("firmware/tools/asm.py", '"UO_OUT":  (0b10,', '"UO_OUT":  (0b11,')
-    expect_fail(fx, "ISA port UO_OUT", "concrete-firmware-bench")
+concrete_mutation_case(
+    "ISA port table code mutated",
+    "firmware/tools/asm.py",
+    '"UO_OUT":  (0b10,',
+    '"UO_OUT":  (0b11,',
+    "ISA port UO_OUT",
+)
 
 
 # ------------------------------------------------- metadata (info.yaml)
@@ -1133,6 +1909,22 @@ def _(fx):
 
 
 # ---------------------------------------------------------- table schema
+@case("schema: unsupported CAN role")
+def _(fx):
+    fx.mutate_table(lambda t: t["phases"]["can"].append("BOGUS"))
+    expect_vocabulary_errors(fx, ["can"])
+
+
+@case("schema: CAN vocabulary error precedes Modbus vocabulary error")
+def _(fx):
+    def add_unsupported_roles(table):
+        for phase in ("modbus", "can"):
+            table["phases"][phase].append("BOGUS")
+
+    fx.mutate_table(add_unsupported_roles)
+    expect_vocabulary_errors(fx, ["can", "modbus"])
+
+
 @case("schema: missing pin")
 def _(fx):
     fx.mutate_table(lambda t: t["pins"].remove(pin(t, "uio[3]")))
@@ -1277,6 +2069,35 @@ def _(fx):
     code, out = fx.run()
     assert code == 1 and "[schema] PASS" in out, out
     assert "MISO" in out and "spi_mode3.asm" in out, out
+
+
+# ------------------------------------------------------ concrete: port roles
+@case("SPI result write is optional: an image without it passes")
+def _(fx):
+    fx.mutate("firmware/asm/spi_mode0.asm", "OUT   UO_OUT, R0          ; ECHO the assembled RX byte",
+              "OUT   UIO_OUT, R0          ; ECHO the assembled RX byte")
+    code, out = fx.run()
+    assert code == 0, out
+
+
+@case("SPI transfer output is required: writing only the result port fails")
+def _(fx):
+    fx.mutate("firmware/asm/spi_mode0.asm", "OUT   UIO_OUT, ", "OUT   UO_OUT, ", count=100)
+    expect_fail(fx, "firmware/asm/spi_mode0.asm: no OUT to port UIO_OUT; the table assigns pins on it",
+                "concrete-firmware-bench")
+
+
+@case("SPI on the wrong ports: all four port diagnostics report, in order")
+def _(fx):
+    fx.mutate("firmware/asm/spi_mode1.asm", "OUT   UIO_OUT, ", "OUT   UI_IN, ", count=100)
+    fx.mutate("firmware/asm/spi_mode1.asm", "IN    R3, UIO_IN", "IN    R3, UI_IN", count=100)
+    expect_ordered(fx,
+                   "firmware/asm/spi_mode1.asm: OUT to port UI_IN; "
+                   "the table allows ['UIO_OUT', 'UO_OUT'] for this profile",
+                   "firmware/asm/spi_mode1.asm: no OUT to port UIO_OUT; the table assigns pins on it",
+                   "firmware/asm/spi_mode1.asm: IN from port UI_IN; "
+                   "the table allows ['UIO_IN'] for this profile",
+                   "firmware/asm/spi_mode1.asm: no IN from port UIO_IN; the table assigns pins on it")
 
 
 # ------------------------------------------- the Checker's state is declared
