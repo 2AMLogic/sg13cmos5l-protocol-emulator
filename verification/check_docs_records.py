@@ -18,6 +18,12 @@ record that was later superseded) may carry the marker
 `<!-- superseded-ok: <reason> -->`; the marker covers superseded ids on that
 line only, never an id that does not exist, and the reason must be non-empty.
 
+Only the records that can settle a citation are read (#672). A record may
+supersede an earlier record of its own experiment only, so for each cited
+(experiment, id) the check opens that experiment's records that sort after
+the id, and nothing else: uncited experiments and earlier records are listed
+by name at most, never parsed.
+
 Usage:
     python3 verification/check_docs_records.py [--docs DIR] [--records DIR]
 Exit codes: 0 clean, 1 at least one bad citation.
@@ -27,13 +33,12 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
 import json
 import re
 import sys
 from pathlib import Path
 
-from check_records import effective_supersedes
+from check_records import EXPERIMENT_RE, effective_supersedes
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DOCS = REPO_ROOT / "docs" / "submission"
@@ -45,25 +50,66 @@ OK_RE = re.compile(r"<!--\s*superseded-ok:\s*(\S.*?)\s*-->")
 META_RE = re.compile(r"<!--\s*record-meta\s*(.*?)-->", re.DOTALL)
 
 
-def load_records(records_root: Path):
-    """Return (all_ids, superseded) as sets of (experiment, id)."""
-    ids_by_experiment = defaultdict(set)
+def has_record(records_root: Path, exp: str, rid: str) -> bool:
+    """Whether `<exp>/records/<rid>.md` is a file of a well-named experiment."""
+    if not EXPERIMENT_RE.fullmatch(exp):
+        return False
+    return (records_root / exp / "records" / f"{rid}.md").is_file()
+
+
+def cited_ids(texts: list[tuple[str, str]], records_root: Path) -> set[tuple[str, str]]:
+    """Every (experiment, id) pair the documents may consult, resolved the
+    way `check_text` resolves a citation: the linked experiment for a linked
+    id, otherwise every experiment that holds the id."""
+    if records_root.is_dir():
+        experiments = sorted(p.name for p in records_root.iterdir() if p.is_dir())
+    else:
+        experiments = []
+    cited: set = set()
+    for _, text in texts:
+        for line in text.splitlines():
+            linked = {rid: exp for exp, rid in LINK_RE.findall(line)}
+            for rid in dict.fromkeys(ID_RE.findall(line)):
+                if rid in linked:
+                    cited.add((linked[rid], rid))
+                else:
+                    cited.update(
+                        (exp, rid) for exp in experiments if has_record(records_root, exp, rid)
+                    )
+    return cited
+
+
+def load_records(records_root: Path, cited: set[tuple[str, str]]):
+    """Return (all_ids, superseded) as sets of (experiment, id), for the cited
+    pairs. A citation of `rid` in `exp` is settled by the records of `exp`
+    that sort after `rid` alone (`check_records.supersession_error`), so only
+    those are opened; `all_ids` holds the cited pairs that exist."""
+    all_ids: set = set()
+    earliest: dict[str, str] = {}
+    for exp, rid in sorted(cited):
+        if has_record(records_root, exp, rid):
+            all_ids.add((exp, rid))
+            earliest[exp] = min(earliest.get(exp, rid), rid)
     superseded: set = set()
-    for path in sorted(records_root.glob("*/records/*.md")):
-        experiment = path.parent.parent.name
-        known_ids = ids_by_experiment[experiment]
-        known_ids.add(path.stem)
-        m = META_RE.search(path.read_text(encoding="utf-8"))
-        if not m:
-            continue
-        try:
-            meta = json.loads(m.group(1))
-        except json.JSONDecodeError:
-            continue  # check_records.py reports malformed records
-        # Files are sorted, so every eligible earlier target is already known.
-        for target in effective_supersedes(path, meta.get("supersedes"), known_ids):
-            superseded.add((experiment, target))
-    all_ids = {(exp, rid) for exp, ids in ids_by_experiment.items() for rid in ids}
+    for exp, rid in earliest.items():
+        directory = records_root / exp / "records"
+        stems = sorted(p.name[:-3] for p in directory.iterdir() if p.name.endswith(".md"))
+        known_ids = set(stems)
+        for stem in stems:
+            if stem <= rid:
+                continue
+            path = directory / f"{stem}.md"
+            m = META_RE.search(path.read_text(encoding="utf-8"))
+            if not m:
+                continue
+            try:
+                meta = json.loads(m.group(1))
+            except json.JSONDecodeError:
+                continue  # check_records.py reports malformed records
+            if not isinstance(meta, dict):
+                continue
+            for target in effective_supersedes(path, meta.get("supersedes"), known_ids):
+                superseded.add((exp, target))
     return all_ids, superseded
 
 
@@ -95,10 +141,11 @@ def check_text(name: str, text: str, all_ids: set, superseded: set) -> list[str]
 
 
 def check(docs: Path, records: Path) -> list[str]:
-    all_ids, superseded = load_records(records)
+    texts = [(path.name, path.read_text(encoding="utf-8")) for path in sorted(docs.glob("*.md"))]
+    all_ids, superseded = load_records(records, cited_ids(texts, records))
     errors: list[str] = []
-    for path in sorted(docs.glob("*.md")):
-        errors += check_text(path.name, path.read_text(encoding="utf-8"), all_ids, superseded)
+    for name, text in texts:
+        errors += check_text(name, text, all_ids, superseded)
     return errors
 
 
