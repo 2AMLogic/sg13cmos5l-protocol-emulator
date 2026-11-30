@@ -750,12 +750,21 @@ in a poll loop. Bench: `verification/test_firmware_i2c_sr.py`
 klt functional-verification verification/request-firmware-spi.json --format json
 ```
 
-**Multi-byte burst under one CS (issue #286).** `spi_mode0_burst3.asm`
-clocks three bytes (MOSI `0xA5`, `0x3C`, `0xD2`) in one CS-low window at
-the 4-cycle/bit ceiling, mode 0 only, straight-line (a loop does not fit
-the 4-instruction-per-bit budget). Bench `verification/test_firmware_spi_burst.py`
+**Multi-byte burst under one CS (issue #286; MOSI setup, issue #674).**
+`spi_mode0_burst3.asm` clocks three bytes (MOSI `0xA5`, `0x3C`, `0xD2`) in
+one CS-low window at the 4-cycle/bit ceiling, mode 0 only, straight-line (a
+loop does not fit the 4-instruction-per-bit budget). MOSI changes on the
+trailing edge, never on the sampling edge: the four (SCLK, MOSI) images sit
+in `R0`–`R3`, loaded once, and each bit is `OUT` leading image / `IN` /
+`OUT` trailing image (SCLK falls and MOSI moves to the next bit) / `LDI`
+restoring the image the `IN` overwrote, so MOSI is stable for the
+half-period (2 cycles) before and after every rising edge. Bench
+`verification/test_firmware_spi_burst.py`
 (`klt functional-verification verification/request-firmware-spi-burst.json
---format json`) measures the SCLK gap at each byte boundary; mutants:
+--format json`) measures the SCLK gap at each byte boundary and grades MOSI
+setup and hold at every sampling edge; the zero-setup program it replaced is
+kept, byte for byte, as `verification/fixtures/spi_mode0_burst3_zero_setup.asm`,
+that grade's negative control. Mutants:
 `python3 verification/spi_burst_mutants.py --out <dir>`.
 
 
