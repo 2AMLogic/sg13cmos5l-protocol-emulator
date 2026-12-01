@@ -2,7 +2,7 @@
   "schema_version": 1,
   "status": "ratified",
   "source": "spec/target-spec.md",
-  "source_content_hash": "sha256:b16317f424b89a47634b53cba712f9c80994c50094a1cbcfc63e39ac70ed5ea0",
+  "source_content_hash": "sha256:aa53b9e24fb3a7720bd1c0ccc9566c5e2a528eab39c6b142b65c02a7f23ee6e0",
   "note": "Machine spec companion for the T1 item 6 not_applicable citation (issue #348), summarizing spec/target-spec.md for the klt signoff grader, which reads JSON only. 'rows' lists exactly the rows the ratification act binds (DR 0004's register, DR 0009's act, PR #242): 1-12. Rows are ids only, never titles -- the grader's conservative statistical scan refuses a spec row that mentions accuracy, matching, offset, yield, sigma or Monte Carlo, and row 10 is titled 'UART bit-timing accuracy'. Rows 13 and 14 are Proposed (2026-10-09), not in DR 0004's register, and deliberately absent; when an act binds them, extend 'rows', extend spec/statistical-claims-na.json to cover them, and re-mint the signoff baseline. source_content_hash freezes the markdown this file summarizes; scripts/check_statistical_claims_na.py fails if it drifts.",
   "rows": [
     {
