@@ -10,11 +10,14 @@
 ; comment presumes one shift both assembling the sampled MISO bit and
 ; advancing the MOSI bit through the port image; the real SHF shifts
 ; one register, fills with 0, and there is no immediate ALU form), so
-; this program keeps the sketch's BUDGET with per-bit LDI immediates
-; for the data-bearing phase write and a static register for the
-; other phase's write; the IN (the MISO sample) is in the loop, as
-; the sketch requires. See the evidence record for the dated ISA
-; note this files per #72's acceptance criterion 5.
+; this program keeps the sketch's BUDGET one of two ways: CPHA=1 (modes
+; 1 and 3) with per-bit LDI immediates for the data-bearing phase write
+; and a static register for the other phase's write; CPHA=0 (modes 0 and
+; 2, issue #675) with the four (SCLK, MOSI) images held in R0..R3 and
+; the fourth slot of every bit spent restoring the one the IN
+; overwrites. In both the IN (the MISO sample) is in the loop, as the
+; sketch requires. See the evidence record for the dated ISA note this
+; files per #72's acceptance criterion 5.
 ;
 ; Pin map: DR 0010's target plan, the standard Tiny Tapeout SPI Pmod
 ; (upper row), adopted by issue #155:
@@ -33,10 +36,18 @@
 ; bit), both graded by the independent model in
 ; verification/test_firmware_spi.py:
 ;   1. ceiling burst: exactly 4 cycles/bit (SCLK = f_clk/4), MOSI
-;      byte 0xA5. The write on the sampling edge carries the data
-;      bit; the other phase's write is static (MOSI low) -- the model
-;      samples only on the mode-correct edges, so the sampled value is
-;      the data bit with a half-period of setup.
+;      byte 0xA5. Where MOSI moves is what a receiver with a setup
+;      requirement sees, and the two CPHA forms differ: CPHA=0 (modes 0
+;      and 2, issue #675) changes MOSI on the TRAILING edge and holds it
+;      through the leading edge, so MOSI is stable for the whole 2-cycle
+;      half-period before and after every sampling edge -- the
+;      data-to-clock timing the independent model's own transmitter
+;      emits, which the bench grades from the captured waveform
+;      (verification/spi_mosi_timing.py). CPHA=1 (modes 1 and 3) still
+;      writes the data image ON the trailing edge, which is the sampling
+;      edge for CPHA=1: no MOSI setup there (issue #679). The model
+;      samples only on the mode-correct edges and reads the
+;      post-transition value, so both forms decode the byte.
 ;   2. functional burst: 10 cycles/bit, MOSI byte 0x3C, slower so
 ;      the loop can also EXTRACT and ASSEMBLE the received MISO bits
 ;      (IN + AND + 2 x SHF + SHF + OR per bit; that extraction cannot fit
@@ -53,8 +64,8 @@
 ; Mode timing (Motorola numbering, per verification/reference_models/
 ; spi.py -- the model is the authority, not this comment):
 ;   CPOL=1 -> SCLK idles 1; CPHA=0 -> sampling edge is the leading edge.
-;   This program drives data on the leading edge (the sampling edge for
-;   CPHA=0) and the static image on the trailing edge.
+;   This program changes MOSI on the trailing edge and holds it through
+;   the leading edge (the sampling edge for CPHA=0).
 ;
 ; Every trip count and delay here is an assemble-time literal; the
 ; program is straight-line (no branches at all), so the assembler's
@@ -71,43 +82,71 @@
 ; --------------------------------------------- burst 1: ceiling rate
 ; 4 cycles/bit: OUTs land 2 cycles apart (2-cycle half-periods), the
 ; IN (MISO sample) rides inside the loop at no timing cost.
-        LDI   R2, 0x08          ; CS asserted, SCLK still idle
-        OUT   UIO_OUT, R2          ; CS falls
-        WAIT  3                  ; 4 cycles of CS setup (>= half period)
-        LDI   R1, 0x08          ; static image for the trailing phase
+;
+; MOSI changes on the trailing edge, never on the sampling edge (issue
+; #675). In CPHA=0 a receiver samples MOSI on the leading edge and
+; needs the data stable for some setup time before it and some hold
+; time after it. The first form of this burst raised SCLK and moved MOSI
+; in the same OUT (LDI image / OUT leading / IN / OUT trailing), so MOSI
+; had ZERO setup to the sampling edge: decodable only by a receiver that
+; samples exactly at the edge. The four (SCLK, MOSI) images now sit in
+; R0..R3, loaded once, and each bit is
+;
+;         OUT  leading image      ; the sampling edge, onto MOSI set one trailing edge ago
+;         IN   R3, UIO_IN         ; the MISO sample (overwrites the MOSI=1 image)
+;         OUT  trailing image     ; the trailing edge AND MOSI moves to the next bit
+;         LDI  R3, lead-1 image   ; restore the MOSI=1 leading image
+;
+; so MOSI is stable for the whole half-period (2 cycles) before and
+; after every sampling edge, the CPHA=0 data-to-clock timing the
+; independent model's own encoder produces. The IN keeps its slot (1
+; cycle after the leading edge, as before), so the f_clk/4 claim is
+; unchanged: 4 cycles/bit, the sample taken, nothing kept. R3 is the
+; only register the IN clobbers and it is restored in the fourth slot.
+; The bench grades setup and hold at every sampling edge from the
+; captured waveform, and the zero-setup program is kept as a negative
+; control (verification/fixtures/spi_mode0_zero_setup.asm, and
+; spi_mode2_zero_setup.asm for mode 2).
+        LDI   R0, 0x08          ; trailing image: SCLK idle, MOSI 0
+        LDI   R1, 0x0A          ; trailing image: SCLK idle, MOSI 1
+        LDI   R2, 0x00          ; leading image: SCLK active, MOSI 0
+        LDI   R3, 0x02          ; leading image: SCLK active, MOSI 1
+        OUT   UIO_OUT, R0          ; CS asserted (falls), SCLK still idle
+        OUT   UIO_OUT, R1          ; MOSI -> bit 0 (1) while SCLK is idle
+        WAIT  3                  ; 4 cycles of CS setup after the MOSI preload (>= half period)
 .cyclesec spi_mode2_ceil
-        LDI   R2, 0x02          ; bit 0: SCLK active + MOSI 1
-        OUT   UIO_OUT, R2          ; leading edge (sampling edge)
-        IN    R3, UIO_IN         ; sample MISO (bit 0)
-        OUT   UIO_OUT, R1         ; trailing edge (static image)
-        LDI   R2, 0x00          ; bit 1: SCLK active + MOSI 0
-        OUT   UIO_OUT, R2          ; leading edge (sampling edge)
-        IN    R3, UIO_IN         ; sample MISO (bit 1)
-        OUT   UIO_OUT, R1         ; trailing edge (static image)
-        LDI   R2, 0x02          ; bit 2: SCLK active + MOSI 1
-        OUT   UIO_OUT, R2          ; leading edge (sampling edge)
-        IN    R3, UIO_IN         ; sample MISO (bit 2)
-        OUT   UIO_OUT, R1         ; trailing edge (static image)
-        LDI   R2, 0x00          ; bit 3: SCLK active + MOSI 0
-        OUT   UIO_OUT, R2          ; leading edge (sampling edge)
-        IN    R3, UIO_IN         ; sample MISO (bit 3)
-        OUT   UIO_OUT, R1         ; trailing edge (static image)
-        LDI   R2, 0x00          ; bit 4: SCLK active + MOSI 0
-        OUT   UIO_OUT, R2          ; leading edge (sampling edge)
-        IN    R3, UIO_IN         ; sample MISO (bit 4)
-        OUT   UIO_OUT, R1         ; trailing edge (static image)
-        LDI   R2, 0x02          ; bit 5: SCLK active + MOSI 1
-        OUT   UIO_OUT, R2          ; leading edge (sampling edge)
-        IN    R3, UIO_IN         ; sample MISO (bit 5)
-        OUT   UIO_OUT, R1         ; trailing edge (static image)
-        LDI   R2, 0x00          ; bit 6: SCLK active + MOSI 0
-        OUT   UIO_OUT, R2          ; leading edge (sampling edge)
-        IN    R3, UIO_IN         ; sample MISO (bit 6)
-        OUT   UIO_OUT, R1         ; trailing edge (static image)
-        LDI   R2, 0x02          ; bit 7: SCLK active + MOSI 1
-        OUT   UIO_OUT, R2          ; leading edge (sampling edge)
-        IN    R3, UIO_IN         ; sample MISO (bit 7)
-        OUT   UIO_OUT, R1         ; trailing edge (static image)
+        OUT   UIO_OUT, R3          ; bit 0: leading edge (sampling edge), MOSI 1
+        IN    R3, UIO_IN         ; sample MISO (bit 0; overwrites the MOSI=1 leading image)
+        OUT   UIO_OUT, R0          ; trailing edge, MOSI -> bit 1 (0)
+        LDI   R3, 0x02          ; restore the MOSI=1 leading image
+        OUT   UIO_OUT, R2          ; bit 1: leading edge (sampling edge), MOSI 0
+        IN    R3, UIO_IN         ; sample MISO (bit 1; overwrites the MOSI=1 leading image)
+        OUT   UIO_OUT, R1          ; trailing edge, MOSI -> bit 2 (1)
+        LDI   R3, 0x02          ; restore the MOSI=1 leading image
+        OUT   UIO_OUT, R3          ; bit 2: leading edge (sampling edge), MOSI 1
+        IN    R3, UIO_IN         ; sample MISO (bit 2; overwrites the MOSI=1 leading image)
+        OUT   UIO_OUT, R0          ; trailing edge, MOSI -> bit 3 (0)
+        LDI   R3, 0x02          ; restore the MOSI=1 leading image
+        OUT   UIO_OUT, R2          ; bit 3: leading edge (sampling edge), MOSI 0
+        IN    R3, UIO_IN         ; sample MISO (bit 3; overwrites the MOSI=1 leading image)
+        OUT   UIO_OUT, R0          ; trailing edge, MOSI -> bit 4 (0)
+        LDI   R3, 0x02          ; restore the MOSI=1 leading image
+        OUT   UIO_OUT, R2          ; bit 4: leading edge (sampling edge), MOSI 0
+        IN    R3, UIO_IN         ; sample MISO (bit 4; overwrites the MOSI=1 leading image)
+        OUT   UIO_OUT, R1          ; trailing edge, MOSI -> bit 5 (1)
+        LDI   R3, 0x02          ; restore the MOSI=1 leading image
+        OUT   UIO_OUT, R3          ; bit 5: leading edge (sampling edge), MOSI 1
+        IN    R3, UIO_IN         ; sample MISO (bit 5; overwrites the MOSI=1 leading image)
+        OUT   UIO_OUT, R0          ; trailing edge, MOSI -> bit 6 (0)
+        LDI   R3, 0x02          ; restore the MOSI=1 leading image
+        OUT   UIO_OUT, R2          ; bit 6: leading edge (sampling edge), MOSI 0
+        IN    R3, UIO_IN         ; sample MISO (bit 6; overwrites the MOSI=1 leading image)
+        OUT   UIO_OUT, R1          ; trailing edge, MOSI -> bit 7 (1)
+        LDI   R3, 0x02          ; restore the MOSI=1 leading image
+        OUT   UIO_OUT, R3          ; bit 7: leading edge (sampling edge), MOSI 1
+        IN    R3, UIO_IN         ; sample MISO (bit 7; overwrites the MOSI=1 leading image)
+        OUT   UIO_OUT, R1          ; trailing edge, MOSI holds (last bit)
+        LDI   R3, 0x02          ; restore the MOSI=1 leading image
 .endcyclesec
         WAIT  3                  ; 4 cycles of CS hold (>= half period)
         LDI   R2, 0x09          ; CS released, SCLK idle

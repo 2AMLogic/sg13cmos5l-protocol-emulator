@@ -1279,7 +1279,7 @@ def _(fx):
     assert code == 0, clean
     fx.mutate(SPI_MODE0, SPI_IDLE_OUT, SPI_IDLE_OUT.replace("R2", "r3"))
     code, out = fx.run("--require-implemented")
-    assert code == 1 and "idle image 0x00" in out, out
+    assert code == 1 and "idle image 0x0A" in out, out
     assert concrete_sites(out) == concrete_sites(clean) - 1, out
 
 
@@ -1329,12 +1329,15 @@ def adjacency_case(name: str, rel: str, anchor: str, bad: str, error: str,
             assert concrete_sites(out) == n - 1, (sep, out)
 
 
-SPI_MODE0_BIT0 = "        LDI   R2, 0x0A          ; bit 0: SCLK active + MOSI 1\n"
-SPI_MODE0_LEAD = "        OUT   UIO_OUT, R2          ; leading edge (sampling edge)"
+# The ceiling burst's pin-image sites (issue #675) are the per-bit restore
+# `LDI R3` consumed by the next 1 bit's leading `OUT R3`: bit 2's is the
+# first such pair in the file.
+SPI_MODE0_RESTORE = "        LDI   R3, 0x0A          ; restore the MOSI=1 leading image\n"
+SPI_MODE0_BIT2_LEAD = "        OUT   UIO_OUT, R3          ; bit 2: leading edge (sampling edge), MOSI 1"
 adjacency_case(
     "SPI pin image: a WAIT between the LDI and its OUT is not an image site",
-    SPI_MODE0, SPI_MODE0_BIT0 + SPI_MODE0_LEAD,
-    SPI_MODE0_BIT0.replace("0x0A", "0x20") + SPI_MODE0_LEAD,
+    SPI_MODE0, SPI_MODE0_RESTORE + SPI_MODE0_BIT2_LEAD,
+    SPI_MODE0_RESTORE.replace("0x0A", "0x20") + SPI_MODE0_BIT2_LEAD,
     "pin image 0x20 uses bits outside the table's CS/SCLK/MOSI pins",
     nop="        MOV   R0, R0",
 )

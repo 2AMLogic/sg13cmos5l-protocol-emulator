@@ -596,10 +596,21 @@ bit in both), both graded by the independent model in
 1. **Ceiling burst** — exactly **4 core cycles per SCLK period**
    (SCLK = f_clk/4, DR 0001's ceiling; 2-cycle half-periods, zero `WAIT`),
    32 instructions for 8 bits (`.cyclesec spi_mode*_ceil`, straight-line,
-   no branches). The write on the mode's sampling edge carries the data
-   bit; the other phase's write is a static register image (MOSI low
-   there) — the model samples only on the mode-correct edges, so the
-   sampled value is the data bit with a half-period of setup.
+   no branches). Where MOSI moves differs by CPHA. In the CPHA=0
+   programs (modes 0 and 2, issue #675) the four (SCLK, MOSI) images sit
+   in `R0..R3` and each bit is `OUT` leading image / `IN` / `OUT`
+   trailing image / `LDI` (restoring the image the `IN` overwrote), so
+   MOSI changes on the **trailing** edge and is stable for the whole
+   half-period (2 cycles) before and after every sampling edge — the
+   data-to-clock timing the independent model's own encoder emits,
+   measured and asserted by the bench (`verification/spi_mosi_timing.py`),
+   with the pre-#675 programs kept as negative controls
+   (`verification/fixtures/spi_mode{0,2}_zero_setup.asm`). In the CPHA=1
+   programs (modes 1 and 3) the write on the sampling edge still carries
+   the data bit and the other phase's write is a static register image:
+   the model samples only on the mode-correct edges and reads the
+   post-transition value, so the byte decodes, but the MOSI a receiver
+   with a setup requirement reads is `0x00` (issue #679).
 2. **Functional burst** — 10 cycles/bit (under the ceiling;
    `.cyclesec spi_mode*_func`, 80 cycles), the same full-duplex shape plus
    MISO extraction and assembly (`IN`+`AND`+2x`SHF`+`SHF`+`OR` per bit —
@@ -623,9 +634,13 @@ dated entry of 2026-10-14 for the margin statement and its t_V assumption.
 (80.000 ns at the bench's nominal-only 20 ns clock) on the ceiling burst
 in all four modes, both data streams decoded byte-exact by the
 independent `check_burst` in all four modes, and the echoed assembled RX
-byte matching the peripheral's byte in all four modes. As with UART, the
-cycle counts are the claim; any MHz figure is arithmetic at
-target-spec row 4's **unconfirmed** clock.
+byte matching the peripheral's byte in all four modes. On the CPHA=0
+ceiling bursts MOSI is measured stable for 2 cycles (the half-period
+minimum) before and after every sampling edge wherever it moves, and
+longer where it does not (setup 5 cycles at the first edge, 6 where a
+bit repeats; hold 6 where the next bit repeats, 9 at the last edge)
+(issue #675). As with UART, the cycle counts are the claim; any MHz
+figure is arithmetic at target-spec row 4's **unconfirmed** clock.
 
 **ISA finding** (recorded as a dated note in the evidence record, per
 #72's acceptance criterion 5): DR 0001's 4-cycle sketch budget **holds** —
@@ -634,8 +649,10 @@ instruction sketch does not: the sketch's one `SHF` ("shift in sampled
 bit, shift out next TX bit") presumes a shift the ISA does not have (the
 real `SHF` shifts one register, fills with 0, and there is no immediate
 ALU form), so the data-bearing phase write is built from per-bit `LDI`
-immediates instead. RX **assembly** costs a further 4 ops/bit and does
-not fit at 4 cycles/bit — hence the 8-cycle functional burst.
+immediates (CPHA=1) or from four preloaded register images and a per-bit
+restore (CPHA=0, issue #675) instead. RX **assembly** costs a further 4
+ops/bit and does not fit at 4 cycles/bit — hence the 8-cycle functional
+burst.
 
 Run the DUT-facing bench with:
 
@@ -750,12 +767,21 @@ in a poll loop. Bench: `verification/test_firmware_i2c_sr.py`
 klt functional-verification verification/request-firmware-spi.json --format json
 ```
 
-**Multi-byte burst under one CS (issue #286).** `spi_mode0_burst3.asm`
-clocks three bytes (MOSI `0xA5`, `0x3C`, `0xD2`) in one CS-low window at
-the 4-cycle/bit ceiling, mode 0 only, straight-line (a loop does not fit
-the 4-instruction-per-bit budget). Bench `verification/test_firmware_spi_burst.py`
+**Multi-byte burst under one CS (issue #286; MOSI setup, issue #674).**
+`spi_mode0_burst3.asm` clocks three bytes (MOSI `0xA5`, `0x3C`, `0xD2`) in
+one CS-low window at the 4-cycle/bit ceiling, mode 0 only, straight-line (a
+loop does not fit the 4-instruction-per-bit budget). MOSI changes on the
+trailing edge, never on the sampling edge: the four (SCLK, MOSI) images sit
+in `R0`–`R3`, loaded once, and each bit is `OUT` leading image / `IN` /
+`OUT` trailing image (SCLK falls and MOSI moves to the next bit) / `LDI`
+restoring the image the `IN` overwrote, so MOSI is stable for the
+half-period (2 cycles) before and after every rising edge. Bench
+`verification/test_firmware_spi_burst.py`
 (`klt functional-verification verification/request-firmware-spi-burst.json
---format json`) measures the SCLK gap at each byte boundary; mutants:
+--format json`) measures the SCLK gap at each byte boundary and grades MOSI
+setup and hold at every sampling edge; the zero-setup program it replaced is
+kept, byte for byte, as `verification/fixtures/spi_mode0_burst3_zero_setup.asm`,
+that grade's negative control. Mutants:
 `python3 verification/spi_burst_mutants.py --out <dir>`.
 
 
