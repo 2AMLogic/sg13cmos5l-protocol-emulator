@@ -2,6 +2,15 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-01 for issue #679 (MOSI moved to the data edge in the
+# CPHA=1 SPI ceiling bursts, every 10-cycle functional burst and the
+# constrained-random SPI template): the `firmware-spi` line names the
+# zero-setup programs of both earlier forms as the bench's negative controls
+# (`spi_mode{0,1,2,3}_zero_setup.asm`) and the grade asserted on both bursts
+# of all four modes; the `random-regression` line names the MOSI setup/hold
+# grade `grade_spi` asserts and the pre-#679 renderer kept as its negative
+# control. The PDK revision is unchanged.
+#
 # Refreshed 2026-11-30 for issue #675 (MOSI setup and hold at the sampling
 # edge of the CPHA=0 SPI ceiling bursts): the `firmware-spi` line names the
 # shared grade `verification/spi_mosi_timing.py`, its simulator-free self-test
@@ -202,7 +211,7 @@ experiment  firmware-gate-level  `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.
 experiment  firmware-i2c  verification/test_firmware_i2c.py, test_firmware_i2c_sr.py, test_firmware_i2c_ack.py; `klt functional-verification verification/request-firmware-i2c.json --format json`, `... request-firmware-i2c-sr.json ...` and `... request-firmware-i2c-ack.json ...`; ACK-schedule controls `python3 verification/i2c_ack_schedule_mutants.py --out <dir>` (issue #258)
 experiment  firmware-loadseq  verification/test_loadseq.py, test_loadseq_top.py; `klt functional-verification verification/request-loadseq.json --format json` and `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` (not in run-rtl-benches.sh; cold-started by hand for this audit, both pass)
 experiment  firmware-midi  verification/test_firmware_midi.py + reference_models/midi.py; `klt functional-verification verification/request-firmware-midi.json --format json`; controls `python3 verification/midi_mutants.py --out <dir>`
-experiment  firmware-spi  verification/test_firmware_spi.py + the shared MOSI setup/hold grade verification/spi_mosi_timing.py (self-test `python3 verification/test_spi_mosi_timing.py`, in `npm run lint`); `klt functional-verification verification/request-firmware-spi.json --format json`; the pre-#675 zero-setup programs verification/fixtures/spi_mode{0,2}_zero_setup.asm are negative controls in the bench (issue #675)
+experiment  firmware-spi  verification/test_firmware_spi.py + the shared MOSI setup/hold grade verification/spi_mosi_timing.py (self-test `python3 verification/test_spi_mosi_timing.py`, in `npm run lint`); `klt functional-verification verification/request-firmware-spi.json --format json`; the zero-setup programs of the two earlier forms, verification/fixtures/spi_mode{0,1,2,3}_zero_setup.asm, are negative controls in the bench, which asserts the grade on both bursts of all four modes (issues #675, #679)
 experiment  uart-tx-delay-precision  Use the frozen netlist and the three raw SDFs under post-layout-sdf-regression/artifacts/20261011-114800-e5a0bae. Follow the three IOPATH arcs and polarity calculation in the record to reproduce the rise-minus-fall delay at the TX pin.
 experiment  firmware-uart  verification/test_firmware_uart.py; `klt functional-verification verification/request-firmware-uart.json --format json`
 experiment  firmware-ws2812  verification/test_firmware_ws2812.py + reference_models/ws2812.py; `klt functional-verification verification/request-firmware-ws2812.json --format json`; model self-test `python3 verification/test_ws2812_model.py` (in `npm run lint`); mutant programs are tests in the bench
@@ -233,7 +242,7 @@ experiment  primitives  verification/test_primitives.py; `klt functional-verific
 experiment  program-load-phase  verification/test_program_memory.py; `klt functional-verification verification/request-program-memory.json --format json`
 experiment  program-memory-macro-feasibility  [PDK] `python3 flow/run-sram-macro-feasibility.py --out <file>`
 experiment  protocol-reference-models  verification/test_protocol_models.py; `klt functional-verification verification/request-protocol-models.json --format json`
-experiment  random-regression  verification/test_random_regression.py; `klt functional-verification verification/request-random-regression.json --format json`
+experiment  random-regression  verification/test_random_regression.py + verification/firmware_templates.py (self-test `python3 verification/test_firmware_templates.py`, in `npm run lint`, grades the rendered SPI pin writes without a simulator); `klt functional-verification verification/request-random-regression.json --format json`; `grade_spi` asserts the shared MOSI setup/hold grade (verification/spi_mosi_timing.py) and the pre-#679 SPI renderer (`render_spi_zero_setup`) is its negative control (issue #679)
 experiment  reset-pin-through  verification/test_protocol_emulator.py (the same run as core-datapath); `klt functional-verification verification/request-protocol-emulator.json --format json`
 experiment  reset-power-up  `PDK_ROOT=<pdk> ./flow/run-reset-power-up-gate-level.sh` [PDK]; reset coverage `python3 verification/reset_coverage.py` (self-test in `npm run lint`)
 experiment  signoff-baseline  `scripts/signoff-report.sh --check-latest` (grading, not a measurement; CI signoff job)

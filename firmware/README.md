@@ -596,21 +596,20 @@ bit in both), both graded by the independent model in
 1. **Ceiling burst** — exactly **4 core cycles per SCLK period**
    (SCLK = f_clk/4, DR 0001's ceiling; 2-cycle half-periods, zero `WAIT`),
    32 instructions for 8 bits (`.cyclesec spi_mode*_ceil`, straight-line,
-   no branches). Where MOSI moves differs by CPHA. In the CPHA=0
-   programs (modes 0 and 2, issue #675) the four (SCLK, MOSI) images sit
-   in `R0..R3` and each bit is `OUT` leading image / `IN` / `OUT`
-   trailing image / `LDI` (restoring the image the `IN` overwrote), so
-   MOSI changes on the **trailing** edge and is stable for the whole
-   half-period (2 cycles) before and after every sampling edge — the
-   data-to-clock timing the independent model's own encoder emits,
-   measured and asserted by the bench (`verification/spi_mosi_timing.py`),
-   with the pre-#675 programs kept as negative controls
-   (`verification/fixtures/spi_mode{0,2}_zero_setup.asm`). In the CPHA=1
-   programs (modes 1 and 3) the write on the sampling edge still carries
-   the data bit and the other phase's write is a static register image:
-   the model samples only on the mode-correct edges and reads the
-   post-transition value, so the byte decodes, but the MOSI a receiver
-   with a setup requirement reads is `0x00` (issue #679).
+   no branches). In every mode the four (SCLK, MOSI) images sit in
+   `R0..R3` and each bit is `OUT` leading image / `IN` / `OUT` trailing
+   image / `LDI` (restoring the image the `IN` overwrote); which edge
+   carries the data is the mode's: in the CPHA=0 programs (modes 0 and 2,
+   issue #675) the **trailing** `OUT` moves MOSI and the leading one
+   holds it; in the CPHA=1 programs (modes 1 and 3, issue #679) the roles
+   are mirrored — the **leading** `OUT` moves MOSI and the trailing one
+   holds it — so bit 0 needs no preload. Either way MOSI changes on the
+   data edge and is stable for the whole half-period (2 cycles) before
+   and after every sampling edge — the data-to-clock timing the
+   independent model's own encoder emits, measured and asserted by the
+   bench (`verification/spi_mosi_timing.py`), with the earlier programs
+   (MOSI written on the sampling edge) kept as negative controls
+   (`verification/fixtures/spi_mode{0,1,2,3}_zero_setup.asm`).
 2. **Functional burst** — 10 cycles/bit (under the ceiling;
    `.cyclesec spi_mode*_func`, 80 cycles), the same full-duplex shape plus
    MISO extraction and assembly (`IN`+`AND`+2x`SHF`+`SHF`+`OR` per bit —
@@ -618,6 +617,14 @@ bit in both), both graded by the independent model in
    assembled byte is echoed on `uo_out[7:0]` once CS releases. MISO on
    `uio[2]` needs two right shifts per bit to reach bit 0; on `uio[0]`
    (before issue #155) it needed none and the burst ran at 8 cycles/bit.
+   MOSI moves on the data edge here too (issue #679): each bit's two
+   `OUT`s write that bit's (SCLK, MOSI) images, `SCLK active|MOSI bit`
+   on the leading edge and `SCLK idle|MOSI bit` on the trailing one, each
+   loaded by the `LDI` in the slot before it, so the data moves at the
+   data edge and stays through the sampling edge with every `OUT` at its
+   original cycle. Until #679 the sampling edge's image carried the data
+   bit and the other edge's image held MOSI low: zero setup at every
+   1 bit, in all four modes.
 
 **MISO sample placement (modes 1 and 3, issue #309).** In the CPHA=1
 modes the peripheral launches MISO on the leading edge, so the functional
@@ -632,15 +639,21 @@ dated entry of 2026-10-14 for the margin statement and its t_V assumption.
 **Measured at the pin** (record
 `verification/records/firmware-spi/`): SCLK period exactly 4 cycles
 (80.000 ns at the bench's nominal-only 20 ns clock) on the ceiling burst
-in all four modes, both data streams decoded byte-exact by the
-independent `check_burst` in all four modes, and the echoed assembled RX
-byte matching the peripheral's byte in all four modes. On the CPHA=0
-ceiling bursts MOSI is measured stable for 2 cycles (the half-period
-minimum) before and after every sampling edge wherever it moves, and
-longer where it does not (setup 5 cycles at the first edge, 6 where a
-bit repeats; hold 6 where the next bit repeats, 9 at the last edge)
-(issue #675). As with UART, the cycle counts are the claim; any MHz
-figure is arithmetic at target-spec row 4's **unconfirmed** clock.
+in all four modes and exactly 10 on the functional burst, both data
+streams decoded byte-exact by the independent `check_burst` in all four
+modes, and the echoed assembled RX byte matching the peripheral's byte in
+all four modes. On both bursts MOSI is measured stable for at least the
+half-period minimum before and after every sampling edge wherever it
+moves, and longer where it does not: on the CPHA=0 ceiling bursts setup
+is 5 cycles at the first edge and 6 where a bit repeats, hold 6 where the
+next bit repeats and 9 at the last edge (issue #675); on the CPHA=1 ones
+the rows are the mirror image, 2 at every edge that moves with 6 where a
+bit repeats and 7 at the last edge (issue #679); on the functional bursts
+(minimum 5) setup and hold run 5 to 35 cycles. The MOSI level stable at
+the edges decodes the payload; the earlier programs, run as negative
+controls, decode `0x00` there while the model decodes the byte. As with
+UART, the cycle counts are the claim; any MHz figure is arithmetic at
+target-spec row 4's **unconfirmed** clock.
 
 **ISA finding** (recorded as a dated note in the evidence record, per
 #72's acceptance criterion 5): DR 0001's 4-cycle sketch budget **holds** —
@@ -648,11 +661,10 @@ figure is arithmetic at target-spec row 4's **unconfirmed** clock.
 instruction sketch does not: the sketch's one `SHF` ("shift in sampled
 bit, shift out next TX bit") presumes a shift the ISA does not have (the
 real `SHF` shifts one register, fills with 0, and there is no immediate
-ALU form), so the data-bearing phase write is built from per-bit `LDI`
-immediates (CPHA=1) or from four preloaded register images and a per-bit
-restore (CPHA=0, issue #675) instead. RX **assembly** costs a further 4
-ops/bit and does not fit at 4 cycles/bit — hence the 8-cycle functional
-burst.
+ALU form), so the data-bearing phase write is built from four preloaded
+register images and a per-bit restore instead (CPHA=0 since issue #675,
+CPHA=1 since issue #679). RX **assembly** costs a further 4 ops/bit and
+does not fit at 4 cycles/bit — hence the 10-cycle functional burst.
 
 Run the DUT-facing bench with:
 
