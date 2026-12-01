@@ -249,3 +249,31 @@ def grade_model_burst(mosi_bytes, mode, period_cycles: int, clk_period_ns: float
         mosi_bytes, mosi_bytes, mode, period_cycles, clk_period_ns, mosi_offset_cycles
     )
     return grade_mosi_timing(sclk, mosi, mode, window, min_cycles)
+
+
+def mosi_conforms_under(sclk, mosi, mode, window, min_cycles: int, mosi_bytes) -> bool:
+    """True when the MOSI line of a captured burst would be accepted as a
+    conformant `mode` burst carrying `mosi_bytes`: the grade passes and the
+    level stable at `mode`'s sampling edges decodes the payload. False when
+    it is rejected, and when `mode` finds no sampling edge in `window`.
+
+    The wrong-mode negative controls use this next to the model's own
+    `check_burst`, because the model alone cannot tell the two CPHA forms
+    of a correctly timed transmitter apart: `value_at` reads the
+    POST-transition value at every edge, so a data edge reads as if it
+    were a sampling edge. A CPHA=1 burst judged as CPHA=0 of the same CPOL
+    therefore decodes its MOSI byte (the data goes on at the leading edge,
+    which is CPHA=0's sampling edge) and passes the idle check; what
+    rejects it is the MOSI grade -- MOSI moves on that edge, zero setup --
+    and, unless the peripheral's byte is constant, its MISO stream sampled
+    half a period off. (A wrong CPOL fails the model's idle check; the
+    pair that flips CPOL and CPHA together shares the sampling edges, so
+    this returns True for it and the idle check is what rejects it.) A
+    burst "round-trips" under a wrong mode only when the model is
+    conformant with both streams decoded as sent AND this returns True.
+    """
+    try:
+        timing = grade_mosi_timing(sclk, mosi, mode, window, min_cycles)
+    except ValueError:
+        return False
+    return timing.ok and timing.mosi_bytes == list(mosi_bytes)

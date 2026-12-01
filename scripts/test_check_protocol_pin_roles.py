@@ -1002,12 +1002,25 @@ def _(fx):
 def _(fx):
     # issue #309: the functional burst's IN sits between the trailing image
     # LDI and its OUT. Only an IN into some other register is skipped; one
-    # that overwrites the image register is not a pin-image pair, and the
-    # data-bearing images are then unseen. Mutating also the ceiling
-    # burst's LDIs would hide the effect, so only the functional IN moves.
+    # that overwrites the image register is not a pin-image pair, so that
+    # LDI stops counting as an image site. Before issue #679 the trailing
+    # images were the only MOSI-bearing ones, so the aggregate "no image
+    # sets the MOSI pin" diagnostic was the observable; since #679 the
+    # data-bearing images sit on the leading edge too, adjacent to their
+    # OUT, and the site count is the observable. Moving the 8 functional
+    # INs into the image register drops exactly 16 sites: the 8 trailing
+    # images (unpaired) and the 8 MISO-mask sites those INs anchored (an
+    # IN R2 no longer feeds the AND R3) -- no more (the leading pairs are
+    # untouched) and no fewer (an IN into the image register is never
+    # skipped).
+    code, clean = fx.run("--require-implemented")
+    assert code == 0, clean
+    clean_sites = concrete_sites(clean)
     fx.mutate("firmware/asm/spi_mode1.asm", "IN    R3, UIO_IN        ; sample MISO (bit",
               "IN    r2, UIO_IN        ; sample MISO (bit", count=8)
-    expect_fail(fx, "firmware/asm/spi_mode1.asm", "concrete-firmware-bench")
+    code, out = fx.run("--require-implemented")
+    assert code == 0 and "[concrete-firmware-bench] PASS" in out, out
+    assert concrete_sites(out) == clean_sites - 16, (concrete_sites(out), clean_sites, out)
 
 
 concrete_mutation_case(
@@ -1343,10 +1356,13 @@ adjacency_case(
 )
 SPI_MODE0_CS = "        LDI   R2, 0x00          ; CS asserted, SCLK still idle\n"
 SPI_MODE0_CS_FALLS = "        OUT   UIO_OUT, R2          ; CS falls"
+# The functional burst's banner (issue #679: MOSI moves on the data edge
+# there too) ends right before its CS-fall image.
+SPI_MODE0_FUNC_BANNER_END = "; setup at every 1 bit. Every OUT is at its original cycle.\n"
 adjacency_case(
     "SPI constant image on the wrong port: a WAIT before the OUT is not a pin image",
     SPI_MODE0,
-    "; half-period) before it is ORed in at bit 0.\n" + SPI_MODE0_CS + SPI_MODE0_CS_FALLS,
+    SPI_MODE0_FUNC_BANNER_END + SPI_MODE0_CS + SPI_MODE0_CS_FALLS,
     SPI_MODE0_CS + SPI_MODE0_CS_FALLS.replace("UIO_OUT", "UO_OUT"),
     "constant pin image 0x00 written to UO_OUT",
     nop="        MOV   R0, R0",
