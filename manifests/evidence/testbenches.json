@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 110/110 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 112/112 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 110,
-    "passed_count": 110,
+    "check_count": 112,
+    "passed_count": 112,
     "checks": [
       {
         "check": "present",
@@ -38,7 +38,7 @@
         "role": "testbench",
         "path": "flow/post_layout_protocols.py",
         "passed": true,
-        "content_hash": "sha256:4434e315a19c3b2521a352e2b45074dc90c617a18b52627344892a6403584eef"
+        "content_hash": "sha256:4d91dd3ba44a1164cc1fc4de3c722462cb76753649949d39fc56995b4312301c"
       },
       {
         "check": "present",
@@ -540,6 +540,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/spi_mosi_timing.py",
+        "passed": true,
+        "content_hash": "sha256:3234db7b4ad1427f75a64a806552389be3ec9af34aaa01b1f1c91e33cf86ed6a"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_boot_rom.py",
         "passed": true,
         "content_hash": "sha256:544a650a9eca5ebdd8e7a71a791f2b6248e366d099524a6a14b06f719357367f"
@@ -626,7 +633,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_spi.py",
         "passed": true,
-        "content_hash": "sha256:cc63f894c53dd31c597f1ff644d901e429071586c2eaab9c0e6221d0e2a6907f"
+        "content_hash": "sha256:f81cfada1b34f1d0770c99a1c0bbd2102093a3bd9c0d726a2e8a640d3ae572f2"
       },
       {
         "check": "present",
@@ -729,6 +736,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_spi_mosi_timing.py",
+        "passed": true,
+        "content_hash": "sha256:425e0f844c34259b05ca8b8886eb34a234667211c3ad08a6d5ba583d5c716399"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_uio_pad_resolution.py",
         "passed": true,
         "content_hash": "sha256:d362a1c8409642c919b48a76061b1823db0c6de6ada494f3a97160609e40a5de"
@@ -805,7 +819,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:1ce145dd299b1d491cc63197b5971446e8f7d81f0ca4878175ced5a8b1d6fd7f"
+      "content_hash": "sha256:b9ed3aeebbb57f8289c5b663a0bf2ce10471f7b9ae5e63f933d3c22782603e37"
     }
   }
 }

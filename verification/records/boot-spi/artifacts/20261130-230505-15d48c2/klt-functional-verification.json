@@ -1,0 +1,77 @@
+{
+  "schema_version": 2,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_boot_spi",
+  "status": "pass",
+  "test_count": 6,
+  "passed_count": 6,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_model_chain_and_prediction",
+      "status": "passed",
+      "sim_time_ns": 20.0,
+      "real_time_s": 0.321
+    },
+    {
+      "name": "test_good_flash_boots_a_program_that_starts_in_the_reset_state",
+      "status": "passed",
+      "sim_time_ns": 2353681.0,
+      "real_time_s": 18.202
+    },
+    {
+      "name": "test_protocol_programs_boot_from_flash_and_pass_reference_models",
+      "status": "passed",
+      "sim_time_ns": 2392341.0000000005,
+      "real_time_s": 20.56
+    },
+    {
+      "name": "test_blank_or_absent_flash_never_runs",
+      "status": "passed",
+      "sim_time_ns": 5969881.000000001,
+      "real_time_s": 62.43
+    },
+    {
+      "name": "test_corrupt_flash_never_runs",
+      "status": "passed",
+      "sim_time_ns": 10596961.0,
+      "real_time_s": 104.3
+    },
+    {
+      "name": "test_zero_signature_is_refused",
+      "status": "passed",
+      "sim_time_ns": 2353881.0,
+      "real_time_s": 25.68
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:0d9e6c54246a1ebb3e493d0a6a099d4758abd7484d699336545c7db493efa2c6"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:50ff77bcdcfac8041d151f18c9d7661ec9ddc0c795296e7c9ddd13a3fdb38e53"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": {},
+    "env": {},
+    "initial_state": null,
+    "sdf": null
+  }
+}
