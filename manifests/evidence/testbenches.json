@@ -521,7 +521,7 @@
         "role": "testbench",
         "path": "verification/sdf_protocol_alignment.py",
         "passed": true,
-        "content_hash": "sha256:48640483d9fa58c1d3befa0e6094dfce8a0201a88db48722c39c68a5baf930b4"
+        "content_hash": "sha256:75e739a820aeb907352d9be5c059bb568faa95e2bb4e439f40cf36e6950b15da"
       },
       {
         "check": "present",
