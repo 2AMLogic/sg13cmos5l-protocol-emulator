@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 110/110 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 113/113 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 110,
-    "passed_count": 110,
+    "check_count": 113,
+    "passed_count": 113,
     "checks": [
       {
         "check": "present",
@@ -38,7 +38,7 @@
         "role": "testbench",
         "path": "flow/post_layout_protocols.py",
         "passed": true,
-        "content_hash": "sha256:4434e315a19c3b2521a352e2b45074dc90c617a18b52627344892a6403584eef"
+        "content_hash": "sha256:63d99eea58a0ce4450bb2320f90ddca236b2808720a3e875f325ae29faf6c4b0"
       },
       {
         "check": "present",
@@ -521,14 +521,28 @@
         "role": "testbench",
         "path": "verification/sdf_protocol_alignment.py",
         "passed": true,
-        "content_hash": "sha256:48640483d9fa58c1d3befa0e6094dfce8a0201a88db48722c39c68a5baf930b4"
+        "content_hash": "sha256:53fece8b80009864c36248b8fd9a2a099fdebcd74af92d12b9644b379c8f0653"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/sdf_protocol_uart_rx.py",
+        "passed": true,
+        "content_hash": "sha256:169a01958fe551b17de400469f4d63533d333f1c0910b3cbf9e58b4efb5f5744"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/sdf_protocol_uart_tx.py",
         "passed": true,
-        "content_hash": "sha256:5ff577ecf3ed604a4e27442c1fd01cedd25f7c763ab166762814e810291d1314"
+        "content_hash": "sha256:9fdc47ef2b438417f00157205975401e2f7ce04e9103d4eedb845edaac1b8bb7"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/sdf_rx_samples.py",
+        "passed": true,
+        "content_hash": "sha256:134cd2324fb3b52c56c966574c3842aa5e8147117989ba8a0c9a8cf8b7cf7d26"
       },
       {
         "check": "present",
@@ -722,6 +736,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_sdf_rx_samples.py",
+        "passed": true,
+        "content_hash": "sha256:7fbb366d317421fccd2bf488e3b31f4408e848b8ab797dc155b36923e7af5e43"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_sdf_uart_replay.py",
         "passed": true,
         "content_hash": "sha256:3ff1cc13807c1e3f5108b509fcff79bb00cfc7843e3f616aa2d857a23ca7fee2"
@@ -805,7 +826,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:1ce145dd299b1d491cc63197b5971446e8f7d81f0ca4878175ced5a8b1d6fd7f"
+      "content_hash": "sha256:08dd5914f5c579105a0245a545d763f2bdf2e880e5d95c85f3410fdb5b7207b2"
     }
   }
 }

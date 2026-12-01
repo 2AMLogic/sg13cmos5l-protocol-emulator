@@ -29,8 +29,18 @@ The 1.025x re-timing control runs on the same timestamped waveform: the
 bytes must still decode while the drift bound fails. Everything (units,
 timestamps, payload, nominal figures) is filed under `measurements` in the
 protocol report so the figures can be recomputed from the saved edges.
+
+A second test (issue #655) measures the constrained-random suite's TX
+rates that have no committed image (`TEMPLATE_RATES`: the
+`firmware_templates.UART_PERIODS` the committed images do not cover)
+the same way: each rendered from the random regression's own template
+with the committed images' payloads, executed on the routed netlist, its
+`uo_out[0]` transitions timestamped at the pin and graded by the same
+`_measure_image` and the same 1.025x control, filed under
+`uart_tx_template_drift` with the program's source and hex hashed.
 """
 
+import hashlib
 import re
 from fractions import Fraction
 
@@ -39,6 +49,7 @@ from cocotb.clock import Clock
 from cocotb.simtime import get_sim_time
 from cocotb.triggers import ReadOnly, RisingEdge, Timer
 
+import firmware_templates
 import sdf_protocol_alignment as _align
 import test_firmware_uart as bench
 from firmware_artifacts import parse_hex_image
@@ -67,6 +78,17 @@ TX_IMAGES = (
     ("uart_tx", 50),
     ("uart_tx_115200", 434),
     ("uart_tx_9600", 5208),
+)
+
+#: The constrained-random suite's TX rates (`firmware_templates.UART_PERIODS`)
+#: that no committed image covers -- the rates the gap tracker carried as
+#: cycle-domain RTL results (issue #655). Each is rendered from the random
+#: regression's own template (`render_uart`) with the committed images' two
+#: payloads and graded below by the same `_measure_image` as the committed
+#: images, on the routed netlist.
+TEMPLATE_RATES = tuple(
+    period for period in firmware_templates.UART_PERIODS
+    if period not in {cycles for _stem, cycles in TX_IMAGES}
 )
 
 #: Every committed TX image transmits these payload bytes, in order (the
@@ -386,6 +408,116 @@ async def test_uart_tx_bit_period_and_drift_in_time_units(dut):
                 f"last edge {frame['drift_pct']:.4f}%, pitch error (ps) {frame['pitch_error_ps']} "
                 f"(bound {MAX_FRAME_DRIFT_PCT:g}% of the bit period); the measurement "
                 "is recorded in the protocol report"
+            )
+        control = image["negative_control"]
+        assert "framing_error" not in control, (
+            f"{image['image']}: the {control['scale']}x control raised {control['framing_error']}"
+        )
+        assert control["decoded"] == [f"0x{payload:02x}" for payload in TX_PAYLOADS], (
+            f"{image['image']}: the {control['scale']}x control decoded {control['decoded']}"
+        )
+        assert control["all_failed_check_frame"], (
+            f"{image['image']}: expected every {control['scale']}x control frame to fail "
+            f"the drift check, measured {control['drift_pct']}% of one bit"
+        )
+
+
+def template_case(period, index):
+    """The random regression's TX template at `period` cycles per bit with
+    the committed images' payloads, spaced (not back to back) -- the program
+    `gen_uart(force_payloads=...)` assembles at RTL, without the seeded
+    draw. Its `.asm` source and hex image are identified in the report."""
+    params = {"period": period, "payloads": list(TX_PAYLOADS)}
+    source = firmware_templates.render_uart(f"uart_{index:02d}", 0, index, params)
+    return firmware_templates.Case("uart", index, 0, params, (), source)
+
+
+@cocotb.test()
+async def test_uart_tx_template_rates_in_time_units(dut):
+    """Issue #655 (characterization row 10): the constrained-random suite's
+    TX rates without a committed image, measured in **time units** on the
+    SDF-annotated routed netlist exactly as the committed images are above
+    -- each rendered from `firmware_templates.render_uart`, loaded over the
+    real load-phase pins, every `uo_out[0]` transition timestamped at the
+    pin, decoded and graded by `_measure_image` at the template's nominal
+    baud, the 1.025x re-timing control included. The programs carry no
+    `.asm` header to cross-check, so their source and hex are hashed into
+    the report instead."""
+    cocotb.start_soon(Clock(dut.clk, bench.CLK_PERIOD_NS, unit="ns").start())
+    if _align.ALIGNMENT is not None:
+        clock_period_ps = _align.ALIGNMENT[0]
+        observe = _align.observe_offset_ps(_align.ALIGNMENT)
+        sample = _align.ALIGNMENT[2]
+    else:
+        clock_period_ps = round(bench.CLK_PERIOD_NS * 1000)
+        observe = sample = None
+
+    images = []
+    measurement = {
+        "units": {
+            "time": "ps (simulation time at the run's SDC clock)",
+            "drift": "percent of one nominal bit period",
+            "mean_bit_period": "ps per bit (delta-t / last-edge bit index)",
+        },
+        "clock_period_ps": clock_period_ps,
+        "aligned": _align.ALIGNMENT is not None,
+        "pin": "uo_out[0]",
+        "source": "firmware_templates.render_uart (the constrained-random suite's TX template)",
+        "images": images,
+    }
+    for index, period in enumerate(TEMPLATE_RATES):
+        case = template_case(period, index)
+        program = case.assemble()
+        assert len(program.words) <= 256, f"{case.name}: exceeds DR 0001's 256-word memory"
+        await load_program(dut, program.words)
+        await ReadOnly()
+        tx_initial = tx_level(str(dut.uo_out.value))
+        await Timer(1, unit="ns")
+        # The random regression's own run length: to HALT, plus two bits.
+        run_cycles = firmware_templates.uart_run_cycles(case, program) + 2 * period
+        monitor = _align.PinDelayMonitor(dut, observe, sample, retain=True).start()
+        try:
+            for _ in range(run_cycles):
+                await RisingEdge(dut.clk)
+        finally:
+            monitor.stop()
+            capture_end_ps = round(get_sim_time("ps"))
+        REPORT.add_capture(run_cycles, monitor)
+        tx_edges = tx_level_changes(monitor.transitions, tx_initial)
+        stem = f"uart_tx_template_{period}"
+        image = _measure_image(
+            stem, period, clock_period_ps, tx_initial, tx_edges, capture_end_ps, dut._log.info
+        )
+        image["source"] = {
+            "case": case.name,
+            "params": case.params,
+            "asm_sha256": hashlib.sha256(case.source.encode("utf-8")).hexdigest(),
+            "hex_sha256": hashlib.sha256(
+                firmware_templates.asm.render_hex(program).encode("utf-8")
+            ).hexdigest(),
+            "words": len(program.words),
+        }
+        image["pin_contract_violations"] = {
+            "count": len(monitor.violations),
+            "listed": [str(v) for v in monitor.violations[:3]],
+        }
+        images.append(image)
+        REPORT.add_measurement("uart_tx_template_drift", measurement)
+
+    for image in images:
+        assert not image["pin_contract_violations"]["count"], (
+            f"{image['image']}: {image['pin_contract_violations']['count']} output transition(s) "
+            f"violated the pin contract: {image['pin_contract_violations']['listed']}; the capture "
+            "and measurement are recorded in the protocol report"
+        )
+        assert not image["failures"], (
+            f"{image['image']}: {image['failures']}; the measurement is recorded in the protocol report"
+        )
+        for frame in image["frames"]:
+            assert frame["within_bound"], (
+                f"{image['image']} {frame['payload_hex']}: row-10 drift bound failed: "
+                f"last edge {frame['drift_pct']:.4f}% (bound {MAX_FRAME_DRIFT_PCT:g}% of the bit "
+                "period); the measurement is recorded in the protocol report"
             )
         control = image["negative_control"]
         assert "framing_error" not in control, (

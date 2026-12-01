@@ -13,8 +13,10 @@ testable without a routed run (`flow/test_post_layout_protocols.py`):
   missing), and the wrapper's protocol report (captures made, every output
   transition before the observe point, real pin delay observed, required
   timing controls run and failed as required, and -- where the protocol
-  declares one -- the wrapper's time-unit measurement present with its
-  timestamped edges and drift figures, issue #531);
+  declares them -- the wrapper's time-unit measurements present with their
+  timestamped events and drift figures: the UART TX bit-period / per-frame
+  drift of the committed and template-rendered images, issue #531 and
+  #655, and the UART RX sample instants, issue #655);
 - the per-protocol, per-corner matrix, which is complete or the suite
   fails, and the stated SRAM / pad / scope limitations.
 
@@ -54,23 +56,81 @@ PROTOCOLS = {
             # the wrapper's own test (issue #531): bit period and per-frame
             # drift measured in time units from the routed pin transitions
             "test_uart_tx_bit_period_and_drift_in_time_units",
+            # the constrained-random suite's rates without a committed
+            # image, measured the same way (issue #655)
+            "test_uart_tx_template_rates_in_time_units",
         ),
-        # one capture of the whole two-frame program
-        "min_captures": 1,
+        # the bench's one capture, one per committed image, one per
+        # template rate
+        "min_captures": 7,
         "required_controls": {},
-        # the wrapper's time-unit measurement (issue #531) must cover every
-        # committed TX image it names (by identity, once each), each carrying
-        # both committed payloads, with the timestamped edges preserved
+        # the wrapper's time-unit measurements must cover every image they
+        # name (by identity, once each), each carrying both committed
+        # payloads, with the timestamped edges preserved
         "required_measurements": {
             "uart_tx_drift": {
+                "kind": "tx_drift",
                 "images": ("uart_tx", "uart_tx_115200", "uart_tx_9600"),
+                "payloads": ("0x5a", "0xa5"),
+            },
+            "uart_tx_template_drift": {
+                "kind": "tx_drift",
+                "images": ("uart_tx_template_100", "uart_tx_template_217", "uart_tx_template_250"),
                 "payloads": ("0x5a", "0xa5"),
             },
         },
         "bench_controls": (
             "captured TX waveform stretched 1.025x must fail the row-10 drift bound; "
             "the wrapper's time-unit measurement re-runs that control on the "
-            "timestamped routed waveform of every measured image"
+            "timestamped routed waveform of every measured image, committed and "
+            "template-rendered alike"
+        ),
+    },
+    "uart_rx": {
+        "testbench_module": "sdf_protocol_uart_rx",
+        "bench_module": "test_firmware_uart_rx",
+        "expected_tests": (
+            "test_committed_images_are_fresh",
+            "test_pin_timing_calibration",
+            "test_uart_rx_1mbaud_class",
+            "test_uart_rx_115200_class",
+            "test_uart_rx_9600_class",
+            "test_negative_control_rate_error_beyond_tolerance",
+            "test_framing_error_flag_and_recovery",
+            "test_ui_in0_prog_ser_has_no_effect",
+            "test_negative_control_spacing_checker_can_fail",
+            "test_uart_tx_9600_low_baud",
+            "test_uart_tx_115200_class",
+            # the wrapper's own test (issue #655): the receive side's sample
+            # instants measured in time units from the routed sample marks
+            "test_uart_rx_sample_timing_in_time_units",
+        ),
+        # the bench's twelve port captures (two in the pin-timing
+        # calibration, eight receive runs, two low-baud transmit runs) plus
+        # one per measured image
+        "min_captures": 15,
+        "required_controls": {},
+        # the wrapper's time-unit measurement must cover every committed RX
+        # image (by identity, once each), each carrying two nominal frames
+        # and the 1.025x re-timed-sender control, with the driven stimulus
+        # edges and every timestamped sample preserved
+        "required_measurements": {
+            "uart_rx_sample_timing": {
+                "kind": "rx_samples",
+                "images": ("uart_rx", "uart_rx_115200", "uart_rx_9600"),
+                "frames": (
+                    ("nominal", "0x5a", 1.0),
+                    ("nominal", "0xa5", 1.0),
+                    ("control", "0x5a", 1.025),
+                ),
+                "samples_per_frame": 9,
+            },
+        },
+        "bench_controls": (
+            "the receiver's sample instants re-graded against a 1.025x re-timed "
+            "sender must fail the row-10 drift bound while the byte is still "
+            "received; the wrapper's time-unit measurement drives that stretched "
+            "stimulus on the routed netlist of every measured image"
         ),
     },
     "spi": {
@@ -123,15 +183,14 @@ class UsageError(Exception):
     pass
 
 
-def _grade_measurement(name, required, doc) -> list:
-    """Why one wrapper `measurements` entry does not satisfy its protocol's
-    requirement (issue #531): present, covering exactly the named images
-    (each once, none unexpected), every image carrying a frame for each
-    required payload and timestamped TX edges, and every frame carrying the
-    fields the drift figures are recomputed from."""
-    reasons = []
+def _cover_images(name, required, doc) -> tuple:
+    """Presence and image identity of one wrapper `measurements` entry:
+    present, covering exactly the named images (each once, none
+    unexpected). Returns `(reasons, images)`. The per-image content is
+    graded by the kind-specific grader on top of this."""
     if not isinstance(doc, dict):
-        return [f"measurement {name} missing from the protocol report"]
+        return [f"measurement {name} missing from the protocol report"], []
+    reasons = []
     images = doc.get("images") or []
     expected = tuple(required["images"])
     seen = [image.get("image") for image in images]
@@ -144,6 +203,20 @@ def _grade_measurement(name, required, doc) -> list:
             f"(missing {missing_images}, duplicated {duplicate_images}, "
             f"unexpected {unexpected_images})"
         )
+    return reasons, images
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _grade_measurement(name, required, doc) -> list:
+    """Why one wrapper `measurements` entry does not satisfy its protocol's
+    requirement (issue #531): present, covering exactly the named images
+    (each once, none unexpected), every image carrying a frame for each
+    required payload and timestamped TX edges, and every frame carrying the
+    fields the drift figures are recomputed from."""
+    reasons, images = _cover_images(name, required, doc)
     for image in images:
         stem = image.get("image")
         frames = image.get("frames") or []
@@ -164,8 +237,7 @@ def _grade_measurement(name, required, doc) -> list:
             if not isinstance(edges, list) or not edges:
                 missing.append("edges_ps")
             for field in ("t_start_ps", "last_edge_bit_index", "mean_bit_period_ps", "drift_pct"):
-                value = frame.get(field)
-                if not isinstance(value, (int, float)) or isinstance(value, bool):
+                if not _is_number(frame.get(field)):
                     missing.append(field)
             if missing:
                 reasons.append(
@@ -173,6 +245,62 @@ def _grade_measurement(name, required, doc) -> list:
                     f"drift figures {missing}"
                 )
     return reasons
+
+
+def _grade_rx_measurement(name, required, doc) -> list:
+    """Why the UART RX wrapper's sample-timing entry does not satisfy its
+    protocol's requirement (issue #655): present, covering exactly the
+    named images, every image carrying exactly the required frames (label,
+    payload and sender scale, in order) and the driven stimulus edges, and
+    every frame carrying the start edge, the sender's bit period, the
+    required number of timestamped samples (each with its sample instant
+    and its mark's pin timestamp and launching clk edge) and the drift
+    figures."""
+    reasons, images = _cover_images(name, required, doc)
+    expected_frames = [list(frame) for frame in required["frames"]]
+    for image in images:
+        stem = image.get("image")
+        frames = image.get("frames") or []
+        got = [[frame.get("label"), frame.get("payload_hex"), frame.get("scale")]
+               for frame in frames]
+        if frames and got != expected_frames:
+            reasons.append(
+                f"measurement {name}: image {stem!r} carries frames {got}, "
+                f"exactly {expected_frames} required"
+            )
+        if not image.get("stimulus_edges_ps"):
+            reasons.append(
+                f"measurement {name}: image {stem!r} carries no driven stimulus edges"
+            )
+        if not frames or not image.get("nominal_bit_period_ps"):
+            reasons.append(
+                f"measurement {name}: image {stem!r} carries no timestamped sample marks"
+            )
+            continue
+        for index, frame in enumerate(frames):
+            missing = []
+            samples = frame.get("samples") or []
+            if len(samples) != required["samples_per_frame"]:
+                missing.append(f"{len(samples)} of {required['samples_per_frame']} samples")
+            for sample in samples:
+                for field in ("sample_ps", "mark_ps", "mark_edge_ps"):
+                    if not _is_number(sample.get(field)):
+                        missing.append(field)
+            for field in ("t_start_ps", "sender_bit_period_ps", "drift_pct",
+                          "schedule_drift_pct", "first_sample_offset_pct"):
+                if not _is_number(frame.get(field)):
+                    missing.append(field)
+            if not isinstance(frame.get("within_bound"), bool):
+                missing.append("within_bound")
+            if missing:
+                reasons.append(
+                    f"measurement {name}: image {stem!r} frame {index} is missing "
+                    f"sample figures {sorted(set(missing), key=str)}"
+                )
+    return reasons
+
+
+MEASUREMENT_GRADERS = {"tx_drift": _grade_measurement, "rx_samples": _grade_rx_measurement}
 
 
 def select(requested) -> list:
@@ -310,7 +438,7 @@ def grade(protocol, corner, envelope, run_rc, report, elapsed_s=None) -> dict:
         measurements = report.get("measurements") or {}
         entry["measurements"] = sorted(measurements)
         for name, required in spec["required_measurements"].items():
-            reasons += _grade_measurement(name, required, measurements.get(name))
+            reasons += MEASUREMENT_GRADERS[required["kind"]](name, required, measurements.get(name))
 
     entry["reasons"] = reasons
     entry["verdict"] = "pass" if not reasons else "fail"
@@ -344,7 +472,16 @@ def limitations(macro_types, normalization_reports, renames) -> dict:
         "sram": sram,
         "pads": {
             "uio": "verification/uio_pads.py: zero-delay combinational pad resolution (pulls, open-drain, contention); no pad propagation delay, slew, RC rise or drive strength",
-            "io_cells": "outputs are observed at the tt_um_* macro boundary; Tiny Tapeout IO pad cells, mux and package are not in the netlist",
+            "io_cells": (
+                "inputs are driven and outputs observed at the tt_um_* macro boundary; Tiny "
+                "Tapeout IO pad cells, mux and package are not in the netlist, so no pad or "
+                "package delay is in any measured figure (issue #655). The PDK ships "
+                "sg13cmos5l_io Liberty models (IOPadIn / IOPadOut*), but no pad-instantiated "
+                "netlist or SDF exists for this design: folding pad timing in needs a "
+                "pad-instantiated post-route netlist with its SDF, or an IOPadIn/IOPadOut "
+                "Liberty delay estimate at the TT pad drive setting (a model, not a "
+                "measurement); package timing needs a silicon measurement on the demo board"
+            ),
         },
         "observe_point": "captures and reactive peripherals read at drive offset - 1 ns after each clk pin edge (earlier than the SDC sample point); every uo_out/uio_out/uio_oe transition must reach the pin strictly before it",
         "claim_scope": "standard-cell SDF annotation of the routed tt_um_* netlist only; no full-chip timing-closure claim",

@@ -9,11 +9,15 @@ Two layers, both runnable on any host with Python 3 and bash:
    klt exit, annotation false or absent, a missing response, a missing or
    skipped test, a missing wrapper report, too few captures, an output
    transition at or after the observe point, zero pin delay, a timing
-   control that did not run or did not fail), per-corner aggregation (one
-   failing protocol among passing corners fails the suite; a missing cell
-   fails it), and the SRAM / pad limitation metadata. Plus inventory
-   checks against the committed benches, wrappers and
-   `flow/run-firmware-gate-level.sh`.
+   control that did not run or did not fail, a time-unit measurement that
+   is missing, does not cover its images, or lacks the events or figures it
+   is recomputed from -- the UART TX drift of the committed and
+   template-rendered images, issue #531 / #655, and the UART RX sample
+   timing with its stretched-sender control frame, issue #655),
+   per-corner aggregation (one failing protocol among passing corners fails
+   the suite; a missing cell fails it), and the SRAM / pad limitation
+   metadata. Plus inventory checks against the committed benches, wrappers
+   and `flow/run-firmware-gate-level.sh`.
 
 2. The *real* `flow/run-post-layout-sdf.sh`, copied into a temporary repo
    root with a fake `klt` (`KLT_BIN`) and a synthetic `--from` artifact set
@@ -84,9 +88,9 @@ def good_envelope(protocol, annotated=True, status="pass"):
     }
 
 
-def good_measurement(name="uart_tx_drift", stems=None):
-    """A well-formed `measurements` entry for the protocols that carry one
-    (issue #531: the UART wrapper's time-unit bit-period / drift doc)."""
+def good_tx_measurement(name="uart_tx_drift", stems=None):
+    """A well-formed transmitter `measurements` entry (issue #531 / #655:
+    the UART TX wrapper's time-unit bit-period / drift doc)."""
     stems = list(stems or plp.PROTOCOLS["uart_tx"]["required_measurements"][name]["images"])
     payloads = plp.PROTOCOLS["uart_tx"]["required_measurements"][name]["payloads"]
 
@@ -115,6 +119,64 @@ def good_measurement(name="uart_tx_drift", stems=None):
             for stem in stems
         ],
     }
+
+
+def good_rx_measurement(name="uart_rx_sample_timing", stems=None):
+    """A well-formed receiver `measurements` entry (issue #655: the UART RX
+    wrapper's time-unit sample-timing doc): two nominal frames and the
+    1.025x re-timed-sender control per image, nine timestamped samples each."""
+    required = plp.PROTOCOLS["uart_rx"]["required_measurements"][name]
+    stems = list(stems or required["images"])
+
+    def frame(label, payload, scale, control=False):
+        period = 50 * 20000 * scale
+        start = 1_000_003
+        return {
+            "label": label, "payload_hex": payload, "scale": scale,
+            "received_hex": payload, "stop_read_high": True,
+            "t_start_ps": start, "sender_bit_period_ps": period,
+            "samples": [
+                {"bit": k, "sample_ps": start + int((1.5 + k) * period) + 20_000,
+                 "mark_ps": start + int((1.5 + k) * period) + 40_000 + 950,
+                 "mark_edge_ps": start + int((1.5 + k) * period) + 40_000,
+                 "mark_delay_ps": 950, "position_bits": 1.5 + k + 0.02,
+                 "centre_offset_pct": 2.0, "inside_bit": True}
+                for k in range(required["samples_per_frame"])
+            ],
+            "drift_ps": 0 if not control else -200_000,
+            "drift_pct": 0.0 if not control else 19.5122,
+            "schedule_drift_ps": 0 if not control else -200_000,
+            "schedule_drift_pct": 0.0 if not control else 19.5122,
+            "first_sample_offset_pct": 2.0, "within_bound": not control,
+        }
+
+    return {
+        "units": {"time": "ps", "drift": "percent of the sender's bit period"},
+        "clock_period_ps": 20000, "aligned": True, "rx_pin": "ui_in[1]",
+        "sample_mark_pin": "uio_out[1]", "stimulus_seed": 655,
+        "images": [
+            {
+                "image": stem, "cycles_per_bit": 50, "nominal_bit_period_ps": 1_000_000,
+                "nominal_baud": 1e6, "rx_pin": "ui_in[1]", "sample_mark_pin": "uio_out[1]",
+                "stimulus_edges_ps": [1_000_003, 2_000_003, 3_000_003],
+                "stimulus_levels": [0, 1, 0],
+                "sample_marks_ps": [frame(*f)["samples"][0]["mark_ps"] for f in required["frames"]],
+                "frames": [
+                    frame(*f, control=(f[2] != 1.0)) for f in required["frames"]
+                ],
+            }
+            for stem in stems
+        ],
+    }
+
+
+def good_measurement(name="uart_tx_drift", stems=None):
+    """A well-formed `measurements` entry for the protocols that carry one,
+    by the kind its requirement declares."""
+    kind = plp.PROTOCOLS["uart_tx" if name.startswith("uart_tx") else "uart_rx"][
+        "required_measurements"][name]["kind"]
+    builder = {"tx_drift": good_tx_measurement, "rx_samples": good_rx_measurement}[kind]
+    return builder(name, stems)
 
 
 def good_report(protocol, max_delay=890, violations=0):
@@ -155,14 +217,15 @@ def good_report(protocol, max_delay=890, violations=0):
 
 class SelectionTests(unittest.TestCase):
     def test_default_is_every_protocol_in_inventory_order(self):
-        self.assertEqual(plp.select([]), ["uart_tx", "spi", "i2c_sr"])
+        self.assertEqual(plp.select([]), ["uart_tx", "uart_rx", "spi", "i2c_sr"])
 
     def test_subset_keeps_inventory_order_and_drops_duplicates(self):
         self.assertEqual(plp.select(["i2c_sr", "uart_tx", "i2c_sr"]), ["uart_tx", "i2c_sr"])
+        self.assertEqual(plp.select(["uart_rx", "uart_tx"]), ["uart_tx", "uart_rx"])
 
     def test_unknown_protocol_is_a_usage_error(self):
         with self.assertRaises(plp.UsageError):
-            plp.select(["spi", "uart_rx"])
+            plp.select(["spi", "can"])
 
     def test_cli_unknown_protocol_exits_2(self):
         proc = subprocess.run(
@@ -317,6 +380,68 @@ class GradeTests(unittest.TestCase):
         del rep["measurements"]["uart_tx_drift"]["images"][2]["frames"][0]["drift_pct"]
         self.assertFailsWith(self.grade("uart_tx", report=rep), "missing drift figures")
 
+    def test_template_rate_measurement_is_required_alongside_the_committed_one(self):
+        rep = good_report("uart_tx")
+        del rep["measurements"]["uart_tx_template_drift"]
+        self.assertFailsWith(self.grade("uart_tx", report=rep), "measurement uart_tx_template_drift missing")
+        rep = good_report("uart_tx")
+        rep["measurements"]["uart_tx_template_drift"]["images"][1]["image"] = "uart_tx_template_300"
+        self.assertFailsWith(self.grade("uart_tx", report=rep), "missing ['uart_tx_template_217']")
+
+    def test_rx_measurement_missing(self):
+        rep = good_report("uart_rx")
+        del rep["measurements"]
+        self.assertFailsWith(self.grade("uart_rx", report=rep), "measurement uart_rx_sample_timing missing")
+
+    def test_rx_measurement_must_cover_every_committed_rx_image_once(self):
+        rep = good_report("uart_rx")
+        rep["measurements"]["uart_rx_sample_timing"]["images"] = rep["measurements"]["uart_rx_sample_timing"]["images"][1:]
+        self.assertFailsWith(self.grade("uart_rx", report=rep),
+                             "exactly ['uart_rx', 'uart_rx_115200', 'uart_rx_9600'] required")
+        rep = good_report("uart_rx")
+        images = rep["measurements"]["uart_rx_sample_timing"]["images"]
+        rep["measurements"]["uart_rx_sample_timing"]["images"] = [images[2]] * 3
+        self.assertFailsWith(self.grade("uart_rx", report=rep), "duplicated ['uart_rx_9600']")
+
+    def test_rx_measurement_without_the_stretched_control_frame(self):
+        rep = good_report("uart_rx")
+        del rep["measurements"]["uart_rx_sample_timing"]["images"][0]["frames"][2]
+        self.assertFailsWith(self.grade("uart_rx", report=rep), "['control', '0x5a', 1.025]] required")
+
+    def test_rx_control_at_the_nominal_scale_is_not_a_control(self):
+        rep = good_report("uart_rx")
+        rep["measurements"]["uart_rx_sample_timing"]["images"][0]["frames"][2]["scale"] = 1.0
+        self.assertFailsWith(self.grade("uart_rx", report=rep), "['control', '0x5a', 1.025]] required")
+
+    def test_rx_frame_with_too_few_timestamped_samples(self):
+        rep = good_report("uart_rx")
+        frame = rep["measurements"]["uart_rx_sample_timing"]["images"][1]["frames"][0]
+        del frame["samples"][8]
+        self.assertFailsWith(self.grade("uart_rx", report=rep), "8 of 9 samples")
+
+    def test_rx_sample_without_its_launching_clock_edge(self):
+        rep = good_report("uart_rx")
+        frame = rep["measurements"]["uart_rx_sample_timing"]["images"][0]["frames"][0]
+        del frame["samples"][4]["mark_edge_ps"]
+        self.assertFailsWith(self.grade("uart_rx", report=rep), "missing sample figures ['mark_edge_ps']")
+
+    def test_rx_frame_without_drift_figures(self):
+        rep = good_report("uart_rx")
+        frame = rep["measurements"]["uart_rx_sample_timing"]["images"][2]["frames"][1]
+        del frame["schedule_drift_pct"]
+        self.assertFailsWith(self.grade("uart_rx", report=rep), "missing sample figures ['schedule_drift_pct']")
+
+    def test_rx_image_without_the_driven_stimulus(self):
+        rep = good_report("uart_rx")
+        rep["measurements"]["uart_rx_sample_timing"]["images"][0]["stimulus_edges_ps"] = []
+        self.assertFailsWith(self.grade("uart_rx", report=rep), "no driven stimulus edges")
+
+    def test_rx_capture_count_counts_the_bench_captures_and_one_per_image(self):
+        rep = good_report("uart_rx")
+        self.assertEqual(rep["captures"], plp.PROTOCOLS["uart_rx"]["min_captures"])
+        rep["captures"] = 14
+        self.assertFailsWith(self.grade("uart_rx", report=rep), "14 capture(s), at least 15")
+
 
 class AggregateTests(unittest.TestCase):
     ALIGN = {"clock_period_ns": 20.0, "drive_offset_ns": 4.0, "sample_offset_ns": 16.0}
@@ -334,7 +459,7 @@ class AggregateTests(unittest.TestCase):
         doc = plp.aggregate(self.entries(), CORNERS, [], self.ALIGN, {})
         self.assertEqual(doc["overall"], "pass")
         self.assertEqual(doc["matrix"]["spi"], {"corner_a": "pass", "corner_b": "pass"})
-        self.assertEqual(len(doc["runs"]), 6)
+        self.assertEqual(len(doc["runs"]), 2 * len(plp.PROTOCOLS))
         self.assertIn("LibreLane", doc["flow"])
 
     def test_one_failing_protocol_among_passing_corners_fails_the_suite(self):
@@ -384,6 +509,8 @@ class LimitationTests(unittest.TestCase):
         lim = plp.limitations([], [], [])
         self.assertIn("zero-delay", lim["pads"]["uio"])
         self.assertIn("not in the netlist", lim["pads"]["io_cells"])
+        self.assertIn("sg13cmos5l_io", lim["pads"]["io_cells"])
+        self.assertIn("silicon measurement", lim["pads"]["io_cells"])
         self.assertIn("strictly before", lim["observe_point"])
         self.assertIn("no full-chip timing-closure claim", lim["claim_scope"])
 
@@ -644,12 +771,13 @@ class RunnerTests(unittest.TestCase):
         modules = [plp.PROTOCOLS[p]["testbench_module"] for p in plp.DEFAULT_ORDER]
         self.assertEqual(self.starts(), [(c, m) for c in CORNERS for m in modules])
         events = self.calls()
+        cells = len(CORNERS) * len(plp.DEFAULT_ORDER)
         # strictly one at a time: start, end, start, end, ...
-        self.assertEqual([e["event"] for e in events], ["start", "end"] * 6)
+        self.assertEqual([e["event"] for e in events], ["start", "end"] * cells)
         for a, b in zip(events[1::2], events[2::2]):
             self.assertLessEqual(a["t"], b["t"])
         reports = [e["report"] for e in events if e["event"] == "start"]
-        self.assertEqual(len(set(reports)), 6)
+        self.assertEqual(len(set(reports)), cells)
         self.assertTrue(all(e["align"] == ["20.0", "4.0", "16.0"] for e in events if e["event"] == "start"))
         doc = self.protocol_results()
         self.assertEqual(doc["overall"], "pass")
@@ -675,7 +803,8 @@ class RunnerTests(unittest.TestCase):
         proc = self.run_runner("--suite", "protocols")
         self.assertEqual(proc.returncode, 1, proc.stderr)
         self.assertIn("FATAL: the protocol suite is not a pass", proc.stderr)
-        self.assertEqual(len(self.starts()), 6, "every cell still runs after a failure")
+        self.assertEqual(len(self.starts()), len(CORNERS) * len(plp.DEFAULT_ORDER),
+                         "every cell still runs after a failure")
         doc = self.protocol_results()
         self.assertEqual(doc["overall"], "fail")
         for p in plp.DEFAULT_ORDER:
@@ -699,6 +828,15 @@ class RunnerTests(unittest.TestCase):
 
     def test_klt_error_exit_propagates(self):
         self.check_failure("rc1", "corner_a", "spi", "klt exited 1")
+
+    def test_rx_wrapper_runs_second_in_each_corner(self):
+        proc = self.run_runner("--suite", "protocols")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.starts()[1:2], [("corner_a", "sdf_protocol_uart_rx")])
+        self.assertEqual(self.protocol_results()["matrix"]["uart_rx"], {c: "pass" for c in CORNERS})
+
+    def test_rx_report_is_graded(self):
+        self.check_failure("no_report", "corner_b", "uart_rx", "no parsable protocol report")
 
 
 if __name__ == "__main__":
