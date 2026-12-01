@@ -549,7 +549,7 @@
         "role": "testbench",
         "path": "verification/spi_mosi_timing.py",
         "passed": true,
-        "content_hash": "sha256:3234db7b4ad1427f75a64a806552389be3ec9af34aaa01b1f1c91e33cf86ed6a"
+        "content_hash": "sha256:d10a165d7df62ff0c41861841bd6695004b1f6ff22d43c3b6e806d48fc3ff7d8"
       },
       {
         "check": "present",
@@ -640,7 +640,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_spi.py",
         "passed": true,
-        "content_hash": "sha256:f81cfada1b34f1d0770c99a1c0bbd2102093a3bd9c0d726a2e8a640d3ae572f2"
+        "content_hash": "sha256:f45c5dec5b7409c26e18d825f49d998ec4c4e600a387526a50fe38af1549088d"
       },
       {
         "check": "present",
@@ -731,7 +731,7 @@
         "role": "testbench",
         "path": "verification/test_random_regression.py",
         "passed": true,
-        "content_hash": "sha256:05e6543e2c9be2854ffe15ce314aa56064c71d86fd3b8f8c8af3f7bc7fa0ba35"
+        "content_hash": "sha256:f4acd898a5fc1ab042eb60fb054217248fd29a3c14ec7db22a2c96071fd10f05"
       },
       {
         "check": "present",
@@ -745,7 +745,7 @@
         "role": "testbench",
         "path": "verification/test_spi_mosi_timing.py",
         "passed": true,
-        "content_hash": "sha256:425e0f844c34259b05ca8b8886eb34a234667211c3ad08a6d5ba583d5c716399"
+        "content_hash": "sha256:02ee74986fdeb1ea600469c844e9595ce2efc16f90ec02fb58338662a7e67833"
       },
       {
         "check": "present",

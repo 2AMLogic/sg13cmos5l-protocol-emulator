@@ -136,7 +136,10 @@ async def test_committed_cpha1_images_tolerate_miso_delay(dut):
     pattern with the peripheral's MISO delayed by 0..3 core cycles, and
     miss it at 4 (the margin's upper edge)."""
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
-    assert committed_total_cycles(1) == committed_total_cycles(3) == 198
+    # 199 cycles since issue #679's re-time of the CPHA=1 ceiling burst (one
+    # more LDI: the four (SCLK, MOSI) images in R0..R3); the functional
+    # burst's instruction slots, and so the IN's place in them, are unchanged.
+    assert committed_total_cycles(1) == committed_total_cycles(3) == 199
     for mode_number in (1, 3):
         mode, words = MODES[mode_number], load_hex(mode_number)
         for delay in TOLERATED_DELAYS_CYCLES:

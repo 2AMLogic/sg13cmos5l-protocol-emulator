@@ -26,8 +26,10 @@ from reference_models.waveform import Signal  # noqa: E402
 from spi_mosi_timing import (  # noqa: E402
     captured_from_signal,
     grade_model_burst,
+    model_burst,
     grade_mosi_timing,
     min_setup_hold_cycles,
+    mosi_conforms_under,
 )
 
 PERIOD, CLK = 4, 20.0  # the ceiling burst: 4 core cycles of 20 ns (nominal)
@@ -205,6 +207,107 @@ def test_report_and_edge_repr():
         assert needle in text, (needle, text)
     edge = repr(good.edges[0])
     assert "MosiEdgeTiming(edge=0" in edge and "setup=2" in edge and "hold=2" in edge, edge
+
+
+def _zero_setup_shape_cpha1(mode):
+    """The pre-#679 CPHA=1 program's MOSI line, synthesized: the static
+    image (MOSI low) written on the leading edge and the data bit written
+    ON the trailing (sampling) edge."""
+    sclk, _enc, miso, cs = Signal(mode.idle, "sclk"), Signal(0, "mosi"), Signal(0, "miso"), Signal(1, "cs")
+    cs_rise = encode_burst(PAYLOAD, PAYLOAD, mode, PERIOD * CLK, sclk, _enc, miso, cs)
+    mosi = Signal(0, "mosi")
+    leading = [t for t, v in sclk.transitions if v == mode.active]
+    trailing = [t for t, v in sclk.transitions if v == mode.idle]
+    for (tl, tt), b in zip(zip(leading, trailing), BITS):
+        mosi.add(tl, 0)   # the static image, ON the leading edge
+        mosi.add(tt, b)   # the data bit, ON the sampling edge
+    window = (0.0, cs_rise, 0, int(round(cs_rise / CLK)))
+    return (
+        captured_from_signal(sclk, "sclk", CLK),
+        captured_from_signal(mosi, "mosi", CLK),
+        window,
+    )
+
+
+def test_zero_setup_shape_of_the_old_cpha1_program_is_rejected():
+    for mode in (MODES[1], MODES[3]):
+        sclk, mosi, window = _zero_setup_shape_cpha1(mode)
+        report = grade_mosi_timing(sclk, mosi, mode, window, HALF)
+        moved_on = [e.index for e in report.edges if e.setup == 0 and e.hold == 0]
+        assert moved_on == ONE_BITS, (mode, moved_on)
+        assert report.mosi_bytes == [0x00], (mode, report.mosi_bytes)
+        assert not report.ok and all("no setup, no hold" in v for v in report.violations), (mode, report)
+
+
+def test_functional_period_zero_setup_shapes_are_rejected():
+    """The pre-#679 functional bursts (10 cycles/bit, minimum 5) in both
+    CPHA forms: the data bit written on the sampling edge and MOSI low on
+    the other edge. The same shapes as the ceiling bursts at a longer
+    period, rejected at exactly the 1 bits' sampling edges."""
+    period, minimum = 10, min_setup_hold_cycles(10)
+    assert minimum == 5
+    for mode in MODES:
+        shape = _zero_setup_shape(mode) if mode.cpha == 0 else _zero_setup_shape_cpha1(mode)
+        sclk, _enc, miso, cs = Signal(mode.idle, "sclk"), Signal(0, "mosi"), Signal(0, "miso"), Signal(1, "cs")
+        # Re-time the synthesized lines to the functional period: the shapes
+        # are built on the encoder's edges, so rebuild them at 10 cycles.
+        cs_rise = encode_burst(PAYLOAD, PAYLOAD, mode, period * CLK, sclk, _enc, miso, cs)
+        mosi = Signal(0, "mosi")
+        leading = [t for t, v in sclk.transitions if v == mode.active]
+        trailing = [t for t, v in sclk.transitions if v == mode.idle]
+        for (tl, tt), b in zip(zip(leading, trailing), BITS):
+            if mode.cpha == 0:
+                mosi.add(tl, b)   # data ON the sampling edge, 0 on the trailing one
+                mosi.add(tt, 0)
+            else:
+                mosi.add(tl, 0)   # static on the leading edge, data ON the sampling one
+                mosi.add(tt, b)
+        window = (0.0, cs_rise, 0, int(round(cs_rise / CLK)))
+        report = grade_mosi_timing(
+            captured_from_signal(sclk, "sclk", CLK), captured_from_signal(mosi, "mosi", CLK),
+            mode, window, minimum,
+        )
+        one_bits = [k for k, b in enumerate(BITS) if b]  # 0xA5's 1 bits move on the edge
+        moved_on = [e.index for e in report.edges if e.setup == 0 and e.hold == 0]
+        assert moved_on == one_bits == ONE_BITS, (mode, moved_on)
+        assert report.mosi_bytes == [0x00], (mode, report.mosi_bytes)
+        assert not report.ok and all("no setup, no hold" in v for v in report.violations), (mode, report)
+
+
+def test_mosi_conforms_under_separates_the_cpha_forms():
+    """The wrong-mode controls' MOSI half: the model's own waveform
+    conforms under its own mode; a wrong mode with the other sampling-edge
+    polarity (a wrong CPHA of the same CPOL, or a wrong CPOL of the same
+    CPHA) is rejected by the grade even though the model's equal-timestamp
+    read may decode the byte there (why the model alone cannot tell the
+    CPHA forms apart)."""
+    for mode in MODES:
+        sclk, mosi, _cs, window = model_burst(PAYLOAD, PAYLOAD, mode, PERIOD, CLK)
+        assert mosi_conforms_under(sclk, mosi, mode, window, HALF, PAYLOAD), mode
+        for wrong in MODES:
+            if wrong.number == mode.number:
+                continue
+            conforms = mosi_conforms_under(sclk, mosi, wrong, window, HALF, PAYLOAD)
+            # The grade sees the sampling-edge POLARITY, which CPOL and
+            # CPHA set together: the pair that flips both (0 and 3, 1 and
+            # 2) shares the true mode's sampling edges and conforms -- the
+            # model's idle check is what rejects a wrong CPOL -- while any
+            # wrong mode with the other polarity samples on the data edges.
+            if wrong.sample_edge_is_rising() == mode.sample_edge_is_rising():
+                assert conforms, (mode, wrong)
+            else:
+                assert not conforms, (mode, wrong)
+    # No sampling edge of that mode in the window: not a conformant burst.
+    sclk, mosi, _cs, window = model_burst(PAYLOAD, PAYLOAD, MODES[0], PERIOD, CLK)
+    assert not mosi_conforms_under(sclk, mosi, MODES[1], (0.0, 1e-9, 0, 1), HALF, PAYLOAD)
+    # A constant line conforms under either CPHA: nothing moves, nothing
+    # to tell apart -- which is why the benches' wrong-mode controls skip
+    # the 0x00 (and, for CPHA=0, the 0xFF) bytes.
+    for mode in (MODES[0], MODES[1]):
+        sclk, mosi, _cs, window = model_burst([0x00], [0x00], mode, PERIOD, CLK)
+        for wrong in MODES:
+            if wrong.cpol == mode.cpol:
+                assert mosi_conforms_under(sclk, mosi, wrong, window, HALF, [0x00]), (mode, wrong)
 
 
 def main():
