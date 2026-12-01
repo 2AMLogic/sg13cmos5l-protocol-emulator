@@ -109,6 +109,44 @@ def test_total_cycles_missing_is_assertion():
     )
 
 
+def test_bit_period_header():
+    assert fa.bit_period_header("; BIT-PERIOD-CYCLES 434\n; noise\n") == 434
+    assert fa.bit_period_header("; BIT-PERIOD-CYCLES 50") == 50
+    assert fa.bit_period_header("") is None
+    assert fa.bit_period_header("; no header here\n") is None
+
+
+def test_bit_period_header_is_anchored():
+    """Indented, non-numeric, padded or trailing text is not the header; a
+    repeated header keeps the first (the `re.search` the benches relied on)."""
+    for text in (
+        "  ; BIT-PERIOD-CYCLES 5\n",
+        "; BIT-PERIOD-CYCLES x\n",
+        "; BIT-PERIOD-CYCLES 5 extra\n",
+        "; BIT-PERIOD-CYCLES  5\n",
+        "X; BIT-PERIOD-CYCLES 5\n",
+    ):
+        assert fa.bit_period_header(text) is None, text
+    assert fa.bit_period_header("; BIT-PERIOD-CYCLES 50\n; BIT-PERIOD-CYCLES 434\n") == 50
+
+
+def test_committed_asm_headers_parse():
+    """Every committed `.asm`: a header line yields a positive period, no
+    header line yields None (`uart_tx.asm` predates the header)."""
+    seen = set()
+    for src in sorted((REPO / "firmware" / "asm").glob("*.asm")):
+        text = src.read_text(encoding="utf-8")
+        period = fa.bit_period_header(text)
+        carries = any(line.startswith("; BIT-PERIOD-CYCLES") for line in text.splitlines())
+        if carries:
+            assert isinstance(period, int) and period > 0, src.name
+            seen.add(src.name)
+        else:
+            assert period is None, src.name
+    assert "uart_tx.asm" not in seen, "uart_tx.asm predates the header"
+    assert {"uart_rx.asm", "modbus_rtu.asm"} <= seen
+
+
 def _committed_pairs():
     return sorted(BUILD.glob("*.cycles.txt"))
 

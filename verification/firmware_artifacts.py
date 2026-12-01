@@ -11,6 +11,17 @@ _CYCLES_LINE = re.compile(
     r"^CYCLES name=(\S+) start=(\d+) end=(\d+) cycles=(\d+) branches=(\S+)$"
 )
 _TOTAL_LINE = re.compile(r"^TOTAL-CYCLES (\d+)$", re.M)
+_BIT_PERIOD_LINE = re.compile(r"^; BIT-PERIOD-CYCLES (\d+)$", re.M)
+
+
+def bit_period_header(text: str) -> int | None:
+    """The committed `.asm`'s own `; BIT-PERIOD-CYCLES n` header value.
+
+    Returns None when the source carries no header (`uart_tx.asm` predates
+    it); a caller that needs the header asserts on the result.
+    """
+    match = _BIT_PERIOD_LINE.search(text)
+    return None if match is None else int(match.group(1))
 
 
 def parse_hex_image(path) -> list:
