@@ -35,11 +35,14 @@ HEAD = '''; (issue #72, the SPI third of #23; target-spec rows 1 and 11).
 ; comment presumes one shift both assembling the sampled MISO bit and
 ; advancing the MOSI bit through the port image; the real SHF shifts
 ; one register, fills with 0, and there is no immediate ALU form), so
-; this program keeps the sketch's BUDGET with per-bit LDI immediates
-; for the data-bearing phase write and a static register for the
-; other phase's write; the IN (the MISO sample) is in the loop, as
-; the sketch requires. See the evidence record for the dated ISA
-; note this files per #72's acceptance criterion 5.
+; this program keeps the sketch's BUDGET one of two ways: CPHA=1 (modes
+; 1 and 3) with per-bit LDI immediates for the data-bearing phase write
+; and a static register for the other phase's write; CPHA=0 (modes 0 and
+; 2, issue #675) with the four (SCLK, MOSI) images held in R0..R3 and
+; the fourth slot of every bit spent restoring the one the IN
+; overwrites. In both the IN (the MISO sample) is in the loop, as the
+; sketch requires. See the evidence record for the dated ISA note this
+; files per #72's acceptance criterion 5.
 ;
 ; Pin map: DR 0010's target plan, the standard Tiny Tapeout SPI Pmod
 ; (upper row), adopted by issue #155:
@@ -58,10 +61,18 @@ HEAD = '''; (issue #72, the SPI third of #23; target-spec rows 1 and 11).
 ; bit), both graded by the independent model in
 ; verification/test_firmware_spi.py:
 ;   1. ceiling burst: exactly 4 cycles/bit (SCLK = f_clk/4), MOSI
-;      byte 0xA5. The write on the sampling edge carries the data
-;      bit; the other phase's write is static (MOSI low) -- the model
-;      samples only on the mode-correct edges, so the sampled value is
-;      the data bit with a half-period of setup.
+;      byte 0xA5. Where MOSI moves is what a receiver with a setup
+;      requirement sees, and the two CPHA forms differ: CPHA=0 (modes 0
+;      and 2, issue #675) changes MOSI on the TRAILING edge and holds it
+;      through the leading edge, so MOSI is stable for the whole 2-cycle
+;      half-period before and after every sampling edge -- the
+;      data-to-clock timing the independent model's own transmitter
+;      emits, which the bench grades from the captured waveform
+;      (verification/spi_mosi_timing.py). CPHA=1 (modes 1 and 3) still
+;      writes the data image ON the trailing edge, which is the sampling
+;      edge for CPHA=1: no MOSI setup there (issue #679). The model
+;      samples only on the mode-correct edges and reads the
+;      post-transition value, so both forms decode the byte.
 ;   2. functional burst: 10 cycles/bit, MOSI byte 0x3C, slower so
 ;      the loop can also EXTRACT and ASSEMBLE the received MISO bits
 ;      (IN + AND + 2 x SHF + SHF + OR per bit; that extraction cannot fit
@@ -94,6 +105,34 @@ B1_INTRO = '''
 ; IN (MISO sample) rides inside the loop at no timing cost.
 '''
 
+# CPHA=0 only: the MOSI placement of the ceiling burst (issue #675).
+B1_NOTE = ''';
+; MOSI changes on the trailing edge, never on the sampling edge (issue
+; #675). In CPHA=0 a receiver samples MOSI on the leading edge and
+; needs the data stable for some setup time before it and some hold
+; time after it. The first form of this burst raised SCLK and moved MOSI
+; in the same OUT (LDI image / OUT leading / IN / OUT trailing), so MOSI
+; had ZERO setup to the sampling edge: decodable only by a receiver that
+; samples exactly at the edge. The four (SCLK, MOSI) images now sit in
+; R0..R3, loaded once, and each bit is
+;
+;         OUT  leading image      ; the sampling edge, onto MOSI set one trailing edge ago
+;         IN   R3, UIO_IN         ; the MISO sample (overwrites the MOSI=1 image)
+;         OUT  trailing image     ; the trailing edge AND MOSI moves to the next bit
+;         LDI  R3, lead-1 image   ; restore the MOSI=1 leading image
+;
+; so MOSI is stable for the whole half-period (2 cycles) before and
+; after every sampling edge, the CPHA=0 data-to-clock timing the
+; independent model's own encoder produces. The IN keeps its slot (1
+; cycle after the leading edge, as before), so the f_clk/4 claim is
+; unchanged: 4 cycles/bit, the sample taken, nothing kept. R3 is the
+; only register the IN clobbers and it is restored in the fourth slot.
+; The bench grades setup and hold at every sampling edge from the
+; captured waveform, and the zero-setup program is kept as a negative
+; control (verification/fixtures/spi_mode0_zero_setup.asm, and
+; spi_mode2_zero_setup.asm for mode 2).
+'''
+
 B2_BANNER = '''
 ; ------------------------------------------- burst 2: functional rate
 ; 10 cycles/bit (OUTs 5 cycles apart): the same full-duplex shape plus
@@ -119,11 +158,12 @@ NOTE = ''';
 
 EDGE = {
     0: ("CPHA=0 -> sampling edge is the leading edge.",
-        ["This program drives data on the leading edge (the sampling edge for",
-         "CPHA=0) and the static image on the trailing edge."]),
+        ["This program changes MOSI on the trailing edge and holds it through",
+         "the leading edge (the sampling edge for CPHA=0)."]),
     1: ("CPHA=1 -> sampling edge is the trailing edge.",
         ["This program drives data on the trailing edge (the sampling edge for",
-         "CPHA=1) and the static image on the leading edge."]),
+         "CPHA=1) and the static image on the leading edge: MOSI has no setup",
+         "at the sampling edge (issue #679)."]),
 }
 
 
@@ -161,19 +201,30 @@ def build(cpol, cpha):
     a("        WCTL  UIO_DIR, R3       ; DR 0012: push-pull on uio[0], uio[1], uio[3]")
     a("        WAIT  13                 ; 16 cycles of driven idle before the burst")
     raw(B1_INTRO)
-    a(f"        LDI   R2, {hx(idle)}          ; CS asserted, SCLK still idle")
-    a("        OUT   UIO_OUT, R2          ; CS falls")
-    a("        WAIT  3                  ; 4 cycles of CS setup (>= half period)")
     ceil = bits(CEIL_BYTE)
     if cpha == 0:
-        a(f"        LDI   R1, {hx(idle)}          ; static image for the trailing phase")
+        raw(B1_NOTE)
+        a(f"        LDI   R0, {hx(idle)}          ; trailing image: SCLK idle, MOSI 0")
+        a(f"        LDI   R1, {hx(idle | MOSI)}          ; trailing image: SCLK idle, MOSI 1")
+        a(f"        LDI   R2, {hx(active)}          ; leading image: SCLK active, MOSI 0")
+        a(f"        LDI   R3, {hx(active | MOSI)}          ; leading image: SCLK active, MOSI 1")
+        a("        OUT   UIO_OUT, R0          ; CS asserted (falls), SCLK still idle")
+        a(f"        OUT   UIO_OUT, R{ceil[0]}          ; MOSI -> bit 0 ({ceil[0]}) while SCLK is idle")
+        a("        WAIT  3                  ; 4 cycles of CS setup after the MOSI preload (>= half period)")
         a(f".cyclesec {name}_ceil")
         for i, m in enumerate(ceil):
-            a(f"        LDI   R2, {hx(active | m * MOSI)}          ; bit {i}: SCLK active + MOSI {m}")
-            a("        OUT   UIO_OUT, R2          ; leading edge (sampling edge)")
-            a(f"        IN    R3, UIO_IN         ; sample MISO (bit {i})")
-            a("        OUT   UIO_OUT, R1         ; trailing edge (static image)")
+            if i < 7:
+                fall, tail = ceil[i + 1], f"MOSI -> bit {i + 1} ({ceil[i + 1]})"
+            else:
+                fall, tail = m, "MOSI holds (last bit)"
+            a(f"        OUT   UIO_OUT, R{2 + m}          ; bit {i}: leading edge (sampling edge), MOSI {m}")
+            a(f"        IN    R3, UIO_IN         ; sample MISO (bit {i}; overwrites the MOSI=1 leading image)")
+            a(f"        OUT   UIO_OUT, R{fall}          ; trailing edge, {tail}")
+            a(f"        LDI   R3, {hx(active | MOSI)}          ; restore the MOSI=1 leading image")
     else:
+        a(f"        LDI   R2, {hx(idle)}          ; CS asserted, SCLK still idle")
+        a("        OUT   UIO_OUT, R2          ; CS falls")
+        a("        WAIT  3                  ; 4 cycles of CS setup (>= half period)")
         a(f"        LDI   R1, {hx(active)}          ; static image for the leading phase")
         a(f"        LDI   R2, {hx(idle | ceil[0] * MOSI)}          ; data image for bit 0 (preloaded)")
         a(f".cyclesec {name}_ceil")

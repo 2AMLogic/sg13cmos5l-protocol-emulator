@@ -140,6 +140,8 @@ PROTOCOLS = {
             "test_committed_images_are_fresh",
             "test_all_four_modes_pass_independent_reference_model",
             "test_reference_model_negative_controls_still_fail",
+            "test_zero_setup_programs_are_rejected_negative_control",
+            "test_mosi_timing_grade_on_model_waveforms",
         ),
         # one capture per mode
         "min_captures": 4,

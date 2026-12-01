@@ -10,11 +10,14 @@
 ; comment presumes one shift both assembling the sampled MISO bit and
 ; advancing the MOSI bit through the port image; the real SHF shifts
 ; one register, fills with 0, and there is no immediate ALU form), so
-; this program keeps the sketch's BUDGET with per-bit LDI immediates
-; for the data-bearing phase write and a static register for the
-; other phase's write; the IN (the MISO sample) is in the loop, as
-; the sketch requires. See the evidence record for the dated ISA
-; note this files per #72's acceptance criterion 5.
+; this program keeps the sketch's BUDGET one of two ways: CPHA=1 (modes
+; 1 and 3) with per-bit LDI immediates for the data-bearing phase write
+; and a static register for the other phase's write; CPHA=0 (modes 0 and
+; 2, issue #675) with the four (SCLK, MOSI) images held in R0..R3 and
+; the fourth slot of every bit spent restoring the one the IN
+; overwrites. In both the IN (the MISO sample) is in the loop, as the
+; sketch requires. See the evidence record for the dated ISA note this
+; files per #72's acceptance criterion 5.
 ;
 ; Pin map: DR 0010's target plan, the standard Tiny Tapeout SPI Pmod
 ; (upper row), adopted by issue #155:
@@ -33,10 +36,18 @@
 ; bit), both graded by the independent model in
 ; verification/test_firmware_spi.py:
 ;   1. ceiling burst: exactly 4 cycles/bit (SCLK = f_clk/4), MOSI
-;      byte 0xA5. The write on the sampling edge carries the data
-;      bit; the other phase's write is static (MOSI low) -- the model
-;      samples only on the mode-correct edges, so the sampled value is
-;      the data bit with a half-period of setup.
+;      byte 0xA5. Where MOSI moves is what a receiver with a setup
+;      requirement sees, and the two CPHA forms differ: CPHA=0 (modes 0
+;      and 2, issue #675) changes MOSI on the TRAILING edge and holds it
+;      through the leading edge, so MOSI is stable for the whole 2-cycle
+;      half-period before and after every sampling edge -- the
+;      data-to-clock timing the independent model's own transmitter
+;      emits, which the bench grades from the captured waveform
+;      (verification/spi_mosi_timing.py). CPHA=1 (modes 1 and 3) still
+;      writes the data image ON the trailing edge, which is the sampling
+;      edge for CPHA=1: no MOSI setup there (issue #679). The model
+;      samples only on the mode-correct edges and reads the
+;      post-transition value, so both forms decode the byte.
 ;   2. functional burst: 10 cycles/bit, MOSI byte 0x3C, slower so
 ;      the loop can also EXTRACT and ASSEMBLE the received MISO bits
 ;      (IN + AND + 2 x SHF + SHF + OR per bit; that extraction cannot fit
@@ -54,7 +65,8 @@
 ; spi.py -- the model is the authority, not this comment):
 ;   CPOL=1 -> SCLK idles 1; CPHA=1 -> sampling edge is the trailing edge.
 ;   This program drives data on the trailing edge (the sampling edge for
-;   CPHA=1) and the static image on the leading edge.
+;   CPHA=1) and the static image on the leading edge: MOSI has no setup
+;   at the sampling edge (issue #679).
 ;
 ; Every trip count and delay here is an assemble-time literal; the
 ; program is straight-line (no branches at all), so the assembler's
