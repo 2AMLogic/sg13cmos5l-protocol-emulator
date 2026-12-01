@@ -19,6 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 sys.path.insert(0, str(HERE))
+import firmware_artifacts as fa  # noqa: E402
 import firmware_templates as ft  # noqa: E402
 
 SEED = 20261009
@@ -295,7 +296,8 @@ def test_uart_rx_uses_committed_programs_byte_for_byte():
 
     for stem, period in ft.UART_RX_PROFILES.items():
         text = (REPO / "firmware" / "asm" / f"{stem}.asm").read_text()
-        assert int(re.search(r"^; BIT-PERIOD-CYCLES (\d+)$", text, re.M).group(1)) == period
+        header = fa.bit_period_header(text)
+        assert header == period, f"{stem}.asm: header {header} != profile period {period}"
     seen = set()
     for c in ft.generate(SEED, "uart_rx", 9):
         committed = asm.assemble_file(REPO / "firmware" / "asm" / f"{c.params['program']}.asm")

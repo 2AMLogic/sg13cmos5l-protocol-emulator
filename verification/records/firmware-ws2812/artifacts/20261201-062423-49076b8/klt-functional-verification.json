@@ -1,0 +1,77 @@
+{
+  "schema_version": 2,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_ws2812",
+  "status": "pass",
+  "test_count": 6,
+  "passed_count": 6,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.002
+    },
+    {
+      "name": "test_committed_frame",
+      "status": "passed",
+      "sim_time_ns": 1428221.0,
+      "real_time_s": 1.33
+    },
+    {
+      "name": "test_random_frames",
+      "status": "passed",
+      "sim_time_ns": 10704721.0,
+      "real_time_s": 9.918
+    },
+    {
+      "name": "test_negative_short_t1h",
+      "status": "passed",
+      "sim_time_ns": 1374761.0,
+      "real_time_s": 1.267
+    },
+    {
+      "name": "test_negative_dropped_bit",
+      "status": "passed",
+      "sim_time_ns": 1428241.0,
+      "real_time_s": 1.277
+    },
+    {
+      "name": "test_negative_short_reset",
+      "status": "passed",
+      "sim_time_ns": 514921.0,
+      "real_time_s": 0.486
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:05c35032378831c418ce660f42606da22c214f0047873d2854c6b2f73d506b53"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:92aef4d37054e890a07a49e6bc2a47e0240e4f1a0c07a47f71e7ba781b381b62"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": {},
+    "env": {},
+    "initial_state": null,
+    "sdf": null
+  }
+}
