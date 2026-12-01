@@ -75,6 +75,11 @@ class Parsing(unittest.TestCase):
         self.assertEqual(s("# t\nStatus: **Proposed 2026-10-09.** x"), "proposed")
         self.assertEqual(s("# t\nStatus: **Recorded 2026-10-11**"), "other")
         self.assertEqual(s("# t\nStatus: not ratified"), "other")
+        self.assertEqual(s("# t\nStatus: **In force** — by PR #99"), "ratified")
+        self.assertEqual(s("# t\nStatus: > **Ratified** — by PR #99"), "ratified")
+        self.assertEqual(s("# t\nStatus: Proposed\nStatus: **Ratified** — PR #99"), "ratified")
+        self.assertEqual(s("# t\nStatus: Recorded\nStatus: Proposed"), "proposed")
+        self.assertEqual(s("# t\nStatus: Ratifiedfoo"), "other")
 
 
 class Repo(unittest.TestCase):
