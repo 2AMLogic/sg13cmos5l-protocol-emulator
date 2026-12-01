@@ -107,7 +107,6 @@ CAN_UIO_DIR_WRITE_SITES = 7
 CAN_UIO_DIR_SETUP = 0x05
 
 SAMPLE = {"MISO", "RX", "IR_RX", "SWDIO", "CAN_RXD"}
-ALL_ROLES = DRIVE_PP | DRIVE_OD | SAMPLE
 
 # Phase role vocabulary (the record's `phases` object must match exactly).
 PHASE_VOCAB = {
@@ -684,7 +683,7 @@ class Checker:
     def asm_instrs(self, text: str) -> list[dict]:
         return self.parse_lines(enumerate(text.splitlines(), 1))
 
-    def gen_instrs(self, text: str, rel: str) -> list[dict]:
+    def gen_instrs(self, text: str) -> list[dict]:
         tree = ast.parse(text)
         pieces = []
         for node in ast.walk(tree):
@@ -718,8 +717,7 @@ class Checker:
         for p in sorted(need_in - ins_):
             c.err(f"{rel}: no IN from port {p}; the table assigns pins on it")
 
-    def check_mask_sites(self, rel: str, ins: list[dict], mask_ok: set, name: str,
-                         lineno_filter=None) -> None:
+    def check_mask_sites(self, rel: str, ins: list[dict], mask_ok: set, name: str) -> None:
         """LDI Rn,imm immediately followed by AND/OR/XOR Rx,Rn must use a pin mask."""
         c = self.concrete
         for a, b in adjacent_pairs(ins):
@@ -1047,18 +1045,17 @@ class Checker:
             c.err(f"{rel}: no MISO isolation AND site found (pattern spi_miso_mask)")
 
     # ----------------------------------------------------------- profile: i2c
-    def i2c_checks(self, rel, ins, poll_label_prefix="poll", is_gen=False):
+    def i2c_checks(self, rel, ins, poll_label_prefix="poll"):
         c = self.concrete
         scl = self.mask_of("i2c_transfer", "SCL")
         sda = self.mask_of("i2c_transfer", "SDA")
-        outs = [i for i in ins if i["m"] == "OUT" and i["ops"][0].upper() == "UIO_OUT"]
         # idle / START images: the two `LDI R3` immediately preceding the first two OUT UIO_OUT
         firsts = []
         for idx, i in enumerate(ins):
-            if i in outs[:2]:
-                prev = next((q for q in reversed(ins[:idx]) if q["m"] in self.WRITES
-                             and q["ops"][0] == i["ops"][1]), None)
-                firsts.append(prev)
+            if i["m"] == "OUT" and i["ops"][0].upper() == "UIO_OUT":
+                firsts.append(self.prev_write(ins, idx, i["ops"][1])[1])
+                if len(firsts) == 2:
+                    break
         if len(firsts) < 2 or any(f is None or f["m"] != "LDI" for f in firsts):
             c.err(f"{rel}: cannot locate the idle/START `LDI R3` -> OUT UIO_OUT sites (pattern i2c_idle_start)")
         else:
@@ -1109,7 +1106,7 @@ class Checker:
 
     def prof_i2c_gen(self, rel, ent, text):
         try:
-            ins = self.gen_instrs(text, rel)
+            ins = self.gen_instrs(text)
         except SyntaxError as exc:
             self.concrete.err(f"{rel}: cannot parse generator: {exc}")
             return
@@ -1528,7 +1525,7 @@ class Checker:
             self.concrete.sites += 1
         return m
 
-    def check_pb(self, rel, what, port, bit, phase, role, bench_dirs=None):
+    def check_pb(self, rel, what, port, bit, phase, role):
         """Bench (port, bit) vs the table; bench ports uio_in/uio_out both mean uio."""
         want = self.role_pin(phase, role)
         norm = "uio" if port in ("uio_in", "uio_out") else port
@@ -1540,33 +1537,35 @@ class Checker:
                 f"{want[0]}[{want[1]}]"
             )
 
-    def check_bench_tx_pin(self, rel, text, phase, role="TX"):
-        """The TX bench pin extraction shared by `prof_bench_uart`,
-        `prof_bench_dmx512` and `prof_bench_nec_ir`: the bench's
-        TX_PIN/TX_BIT against the table's <phase>.<role> pin."""
-        m = self.need(text, r'^TX_PIN,\s*TX_BIT\s*=\s*"(\w+)",\s*(\d+)', rel, "TX_PIN, TX_BIT")
-        if m:
-            self.check_pb(rel, "TX_PIN/TX_BIT", m.group(1), int(m.group(2)), phase, role)
+    def check_bench_pin(self, rel, text, phase, role="TX", name="TX"):
+        """The bench pin extraction shared by every `<NAME>_PIN, <NAME>_BIT`
+        bench (`prof_bench_uart`, `prof_bench_dmx512`, `prof_bench_nec_ir`,
+        `prof_bench_i2s`, `prof_bench_ws2812`, `prof_bench_can`,
+        `prof_bench_spi` and `prof_bench_i2c`): the bench's
+        <name>_PIN/<name>_BIT against the table's <phase>.<role> pin. Returns
+        the bench's port, or None when the constants are not found."""
+        m = self.need(text, rf'^{name}_PIN,\s*{name}_BIT\s*=\s*"(\w+)",\s*(\d+)', rel,
+                      f"{name}_PIN, {name}_BIT")
+        if not m:
+            return None
+        self.check_pb(rel, f"{name}_PIN/{name}_BIT", m.group(1), int(m.group(2)), phase, role)
+        return m.group(1)
 
     def prof_bench_uart(self, rel, ent, text):
-        self.check_bench_tx_pin(rel, text, "uart_tx")
+        self.check_bench_pin(rel, text, "uart_tx")
 
     def prof_bench_dmx512(self, rel, ent, text):
-        self.check_bench_tx_pin(rel, text, "dmx512")
+        self.check_bench_pin(rel, text, "dmx512")
 
     def prof_bench_i2s(self, rel, ent, text):
-        for name, role in (("BCLK", "BCLK"), ("WS", "WS"), ("SD", "SD")):
-            m = self.need(text, rf'^{name}_PIN,\s*{name}_BIT\s*=\s*"(\w+)",\s*(\d+)', rel, f"{name}_PIN, {name}_BIT")
-            if m:
-                self.check_pb(rel, f"{name}_PIN/{name}_BIT", m.group(1), int(m.group(2)), "i2s", role)
+        for name in ("BCLK", "WS", "SD"):
+            self.check_bench_pin(rel, text, "i2s", name, name)
 
     def prof_bench_nec_ir(self, rel, ent, text):
-        self.check_bench_tx_pin(rel, text, "nec_ir_tx", "IR_TX")
+        self.check_bench_pin(rel, text, "nec_ir_tx", "IR_TX")
 
     def prof_bench_ws2812(self, rel, ent, text):
-        m = self.need(text, r'^DIN_PIN,\s*DIN_BIT\s*=\s*"(\w+)",\s*(\d+)', rel, "DIN_PIN, DIN_BIT")
-        if m:
-            self.check_pb(rel, "DIN_PIN/DIN_BIT", m.group(1), int(m.group(2)), "ws2812", "DIN")
+        self.check_bench_pin(rel, text, "ws2812", "DIN", "DIN")
 
     def prof_bench_dali(self, rel, ent, text):
         m = self.need(text, r'^TX_BIT,\s*RX_BIT\s*=\s*(\d+),\s*(\d+)', rel, "TX_BIT, RX_BIT")
@@ -1581,16 +1580,10 @@ class Checker:
             self.check_pb(rel, "DATA_BIT", "uio", int(m.group(2)), "ps2", "PS2_DATA")
 
     def prof_bench_can(self, rel, ent, text):
-        m = self.need(text, r'^TX_PIN,\s*TX_BIT\s*=\s*"(\w+)",\s*(\d+)', rel, "TX_PIN, TX_BIT")
-        if m:
-            self.check_pb(rel, "TX_PIN/TX_BIT", m.group(1), int(m.group(2)), "can", "CAN_TXD")
+        self.check_bench_pin(rel, text, "can", "CAN_TXD")
         m2 = self.need(text, r'^RX_BIT\s*=\s*(\d+)', rel, "RX_BIT")
         if m2:
-            want = self.role_pin("can", "CAN_RXD")
-            if ("ui_in", int(m2.group(1))) != want:
-                self.concrete.err(
-                    f"{rel}: RX_BIT is ui_in[{m2.group(1)}] but the table assigns "
-                    f"can.CAN_RXD to {want[0]}[{want[1]}]")
+            self.check_pb(rel, "RX_BIT", "ui_in", int(m2.group(1)), "can", "CAN_RXD")
 
     def prof_bench_swd(self, rel, ent, text):
         m = self.need(text, r'^SWCLK_BIT,\s*SWDIO_BIT\s*=\s*(\d+),\s*(\d+)', rel, "SWCLK_BIT, SWDIO_BIT")
@@ -1717,11 +1710,9 @@ class Checker:
         m = self.need(text, r"^CS_BIT,\s*SCLK_BIT,\s*MOSI_BIT\s*=\s*(\d+),\s*(\d+),\s*(\d+)", rel,
                       "CS_BIT, SCLK_BIT, MOSI_BIT")
         bits = dict(zip(("CS", "SCLK", "MOSI"), (int(v) for v in m.groups()))) if m else {}
-        m = self.need(text, r'^MISO_PIN,\s*MISO_BIT\s*=\s*"(\w+)",\s*(\d+)', rel, "MISO_PIN, MISO_BIT")
-        if m:
-            self.check_pb(rel, "MISO_PIN/MISO_BIT", m.group(1), int(m.group(2)), "spi_transfer", "MISO")
-            if m.group(1) != "uio_in":
-                self.concrete.err(f"{rel}: MISO_PIN {m.group(1)!r} must be the input path uio_in")
+        miso_port = self.check_bench_pin(rel, text, "spi_transfer", "MISO", "MISO")
+        if miso_port is not None and miso_port != "uio_in":
+            self.concrete.err(f"{rel}: MISO_PIN {miso_port!r} must be the input path uio_in")
         # Each driven line is graded where the bench captures it: on uo_out,
         # or (issue #155) as the pad-resolved uio line read on uio_in via
         # LINE_PIN. The capture's port and bit together must be the table's.
@@ -1756,13 +1747,9 @@ class Checker:
 
     def prof_bench_i2c(self, rel, ent, text):
         for role in ("SCL", "SDA"):
-            m = self.need(text, rf'^{role}_PIN,\s*{role}_BIT\s*=\s*"(\w+)",\s*(\d+)', rel,
-                          f"{role}_PIN, {role}_BIT")
-            if m:
-                self.check_pb(rel, f"{role}_PIN/{role}_BIT", m.group(1), int(m.group(2)),
-                              "i2c_transfer", role)
-                if m.group(1) != "uio_out":
-                    self.concrete.err(f"{rel}: {role}_PIN {m.group(1)!r}; controller intent is uio_out")
+            port = self.check_bench_pin(rel, text, "i2c_transfer", role, role)
+            if port is not None and port != "uio_out":
+                self.concrete.err(f"{rel}: {role}_PIN {port!r}; controller intent is uio_out")
         # Issue #136: the bus is the pad-resolved line (verification/uio_pads.py),
         # read on uio_in. The bench names the lines only through SCL_BIT /
         # SDA_BIT, so the pin plan is stated once in this file.
