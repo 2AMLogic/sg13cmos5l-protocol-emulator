@@ -36,7 +36,8 @@ it ON the edge (zero setup: decodable only by a receiver sampling exactly
 at the edge). The first form of `spi_mode0_burst3.asm` did exactly that --
 12 of its 24 rising sampling edges carried the MOSI change -- while the
 model decoded `A5 3C D2`; sampled immediately before each edge it reads
-`00 00 00`. `grade_mosi_timing` (below) closes that gap from the captured
+`00 00 00`. `grade_mosi_timing` (`verification/spi_mosi_timing.py`, the
+grade `test_firmware_spi.py` asserts with too, issue #675) closes that gap from the captured
 waveform alone, assuming no program structure: for every sampling edge in
 the CS window it measures, in core cycles, how long MOSI has been stable
 before the edge (setup) and how long it stays stable after it (hold), and
@@ -137,126 +138,17 @@ ZERO_SETUP_FIXTURE = REPO_ROOT / "verification" / "fixtures" / f"{BURST3_NAME}_z
 #: the DUT. It is also the most the 4-cycle budget can give: a MOSI change
 #: one cycle earlier lengthens the next bit's setup by shortening the
 #: current bit's hold by exactly as much.
-MOSI_MIN_SETUP_HOLD_CYCLES = CEIL_CYCLES_PER_BIT // 2
+# The grade is the one `test_firmware_spi.py` asserts with too: issue #675
+# lifted this bench's first inline copy into `verification/spi_mosi_timing.py`
+# so both SPI benches share one grade and one stated minimum.
+from spi_mosi_timing import (  # noqa: E402
+    MosiEdgeTiming,
+    MosiTimingReport,
+    grade_mosi_timing,
+    min_setup_hold_cycles,
+)
 
-
-class MosiEdgeTiming:
-    """MOSI stability measured at one sampling edge, in core cycles."""
-
-    def __init__(self, index: int, cycle: int, level: int, setup: int, hold: int):
-        self.index = index
-        self.cycle = cycle
-        self.level = level
-        self.setup = setup
-        self.hold = hold
-
-    def __repr__(self):
-        return (
-            f"MosiEdgeTiming(edge={self.index}, cycle={self.cycle}, mosi={self.level}, "
-            f"setup={self.setup}, hold={self.hold})"
-        )
-
-
-class MosiTimingReport:
-    """What `grade_mosi_timing` measured on the MOSI line."""
-
-    def __init__(self, edges: list, mosi_bytes: list, min_cycles: int, violations: list):
-        self.edges = edges
-        self.mosi_bytes = mosi_bytes
-        self.min_cycles = min_cycles
-        self.violations = violations
-
-    @property
-    def ok(self):
-        return not self.violations
-
-    @property
-    def min_setup(self):
-        return min(e.setup for e in self.edges) if self.edges else None
-
-    @property
-    def min_hold(self):
-        return min(e.hold for e in self.edges) if self.edges else None
-
-    def __repr__(self):
-        return (
-            f"MosiTimingReport(edges={len(self.edges)}, "
-            f"mosi={[f'0x{b:02x}' for b in self.mosi_bytes]}, "
-            f"min_setup={self.min_setup}, min_hold={self.min_hold}, "
-            f"minimum={self.min_cycles} cycles, violations={self.violations!r})"
-        )
-
-
-def grade_mosi_timing(sclk: CapturedPin, mosi: CapturedPin, mode, window, min_cycles: int):
-    """Grade MOSI setup and hold at every sampling edge of `window`, from the
-    captured transitions alone (issue #674).
-
-    `window` is one `burst_windows` row of the CS line, `(fall_time,
-    rise_time, fall_cycle, rise_cycle)`. The sampling edges are the SCLK
-    transitions inside the window to the mode's sampling level: the leading
-    edge for CPHA=0, the trailing edge for CPHA=1 (`SpiMode`). Per edge, in
-    core cycles, `setup` is the time since the last MOSI change and `hold`
-    the time to the next one, each clamped to the CS window: a line that
-    has not moved since CS fell has had since CS fell, and one that never
-    moves again is held until CS rises. A MOSI change captured in the SAME
-    cycle as the edge has no setup and no hold -- the capture cannot say
-    which value a receiver at that edge reads. `level` is the MOSI value
-    stable at the edge (the one a receiver with the stated setup requirement
-    reads) and `mosi_bytes` is those bits, MSB first, 8 to a byte.
-    `violations` names every edge below `min_cycles` on either side; an
-    empty list is conforming.
-    """
-    fall_t, rise_t, fall_cycle, rise_cycle = window
-    edge_level = mode.active if mode.cpha == 0 else mode.idle
-    edges = [
-        (t, c)
-        for (t, v), c in zip(sclk.signal.transitions, sclk.transition_cycles)
-        if fall_t <= t <= rise_t and v == edge_level
-    ]
-    if not edges:
-        raise ValueError(f"no {mode} sampling edges in the CS window")
-    changes = [
-        (c, v)
-        for (t, v), c in zip(mosi.signal.transitions, mosi.transition_cycles)
-        if fall_t <= t <= rise_t
-    ]
-
-    measured, violations = [], []
-    for i, (_t, cycle) in enumerate(edges):
-        before = [cv for cv in changes if cv[0] < cycle]
-        after = [cv for cv in changes if cv[0] > cycle]
-        if before:
-            prev_cycle, level = before[-1]
-        else:
-            # Stable since the window opened: its level just before CS fell.
-            prev_cycle, level = fall_cycle, mosi.signal.value_at(fall_t - 1e-9)
-        if any(cv[0] == cycle for cv in changes):
-            setup = hold = 0
-            violations.append(
-                f"MOSI changes at sampling edge {i} (cycle {cycle}): no setup, no hold"
-            )
-        else:
-            setup, hold = cycle - prev_cycle, (after[0][0] if after else rise_cycle) - cycle
-            if setup < min_cycles:
-                violations.append(
-                    f"MOSI setup {setup} cycle(s) before sampling edge {i} "
-                    f"(cycle {cycle}), below the {min_cycles}-cycle minimum"
-                )
-            if hold < min_cycles:
-                violations.append(
-                    f"MOSI hold {hold} cycle(s) after sampling edge {i} "
-                    f"(cycle {cycle}), below the {min_cycles}-cycle minimum"
-                )
-        measured.append(MosiEdgeTiming(i, cycle, level, setup, hold))
-
-    mosi_bytes = []
-    for byte_i in range(len(measured) // 8):
-        value = 0
-        for bit_i in range(8):
-            value = (value << 1) | measured[byte_i * 8 + bit_i].level
-        mosi_bytes.append(value)
-    return MosiTimingReport(measured, mosi_bytes, min_cycles, violations)
-
+MOSI_MIN_SETUP_HOLD_CYCLES = min_setup_hold_cycles(CEIL_CYCLES_PER_BIT)
 
 def zero_setup_program():
     """The pre-#674 program, assembled from the byte-for-byte fixture."""

@@ -2,6 +2,12 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-11-30 for issue #675 (MOSI setup and hold at the sampling
+# edge of the CPHA=0 SPI ceiling bursts): the `firmware-spi` line names the
+# shared grade `verification/spi_mosi_timing.py`, its simulator-free self-test
+# `test_spi_mosi_timing.py` (in `npm run lint`) and the pre-#675 zero-setup
+# programs kept as the bench's negative controls. The PDK revision is unchanged.
+#
 # Refreshed 2026-11-23 for issue #451 (the I2S audio transmitter): a
 # `firmware-i2s` experiment line is added (Icarus cocotb run; no gate-level
 # leg is claimed). The PDK revision is unchanged.
@@ -197,7 +203,7 @@ experiment  firmware-gate-level  `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.
 experiment  firmware-i2c  verification/test_firmware_i2c.py, test_firmware_i2c_sr.py, test_firmware_i2c_ack.py; `klt functional-verification verification/request-firmware-i2c.json --format json`, `... request-firmware-i2c-sr.json ...` and `... request-firmware-i2c-ack.json ...`; ACK-schedule controls `python3 verification/i2c_ack_schedule_mutants.py --out <dir>` (issue #258)
 experiment  firmware-loadseq  verification/test_loadseq.py, test_loadseq_top.py; `klt functional-verification verification/request-loadseq.json --format json` and `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` (not in run-rtl-benches.sh; cold-started by hand for this audit, both pass)
 experiment  firmware-midi  verification/test_firmware_midi.py + reference_models/midi.py; `klt functional-verification verification/request-firmware-midi.json --format json`; controls `python3 verification/midi_mutants.py --out <dir>`
-experiment  firmware-spi  verification/test_firmware_spi.py; `klt functional-verification verification/request-firmware-spi.json --format json`
+experiment  firmware-spi  verification/test_firmware_spi.py + the shared MOSI setup/hold grade verification/spi_mosi_timing.py (self-test `python3 verification/test_spi_mosi_timing.py`, in `npm run lint`); `klt functional-verification verification/request-firmware-spi.json --format json`; the pre-#675 zero-setup programs verification/fixtures/spi_mode{0,2}_zero_setup.asm are negative controls in the bench (issue #675)
 experiment  uart-tx-delay-precision  Use the frozen netlist and the three raw SDFs under post-layout-sdf-regression/artifacts/20261011-114800-e5a0bae. Follow the three IOPATH arcs and polarity calculation in the record to reproduce the rise-minus-fall delay at the TX pin.
 experiment  firmware-uart  verification/test_firmware_uart.py; `klt functional-verification verification/request-firmware-uart.json --format json`
 experiment  firmware-ws2812  verification/test_firmware_ws2812.py + reference_models/ws2812.py; `klt functional-verification verification/request-firmware-ws2812.json --format json`; model self-test `python3 verification/test_ws2812_model.py` (in `npm run lint`); mutant programs are tests in the bench
