@@ -8,7 +8,9 @@ class must fail; the clean docs must pass. A link whose text names a record
 id or timestamp must name the record its target points at (#691), wrapped
 across one line break too (#694). A second
 table calls `check()` in process under a `Path.read_text` spy: only the
-records that can settle a citation may be read (#672).
+records that can settle a citation may be read (#672). Record-meta in
+single-line, space-padded, malformed and non-dict form is read through the
+shared `check_records` extractor (#701).
 
 Usage: python3 verification/test_check_docs_records.py
 Exit codes: 0 all cases behave as specified, 1 otherwise.
@@ -34,13 +36,21 @@ MISSING = "20261005-000005-eeeeeee"
 # #472: a list-form supersession collapses leaves L1+L2 into LISTC.
 L1, L2 = "20261006-000006-ffffff1", "20261007-000007-ffffff2"
 LISTC = "20261008-000008-ffffff3"
+# #701: PAD_B (single-line meta) supersedes PAD_A, PAD_C (space-padded meta)
+# supersedes PAD_B; BAD_B (malformed JSON) and BAD_C (non-dict) supersede nothing.
+PAD_A, PAD_B, PAD_C = "20261009-000009-1111111", "20261010-000010-2222222", "20261011-000011-3333333"
+BAD_A, BAD_B, BAD_C = "20261012-000012-4444444", "20261013-000013-5555555", "20261014-000014-6666666"
+
+
+def write_record_text(root: Path, exp: str, rid: str, text: str) -> None:
+    d = root / exp / "records"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{rid}.md").write_text(text)
 
 
 def write_record(root: Path, exp: str, rid: str, supersedes) -> None:
-    d = root / exp / "records"
-    d.mkdir(parents=True, exist_ok=True)
     meta = json.dumps({"record_id": rid, "experiment": exp, "supersedes": supersedes})
-    (d / f"{rid}.md").write_text(f"<!-- record-meta\n{meta}\n-->\n- **Claim**: x\n")
+    write_record_text(root, exp, rid, f"<!-- record-meta\n{meta}\n-->\n- **Claim**: x\n")
 
 
 def link(exp: str, rid: str, text: str = "r") -> str:
@@ -58,6 +68,14 @@ def write_fixture_records(root: Path) -> None:
     write_record(root, "mixed", L1, [L2])
     write_record(root, "mixed", L2, None)
     write_record(root, "mixed", LISTC, [L1, L2, L2, LISTC, None])
+    write_record(root, "padmeta", PAD_A, None)
+    pad_meta = json.dumps({"record_id": PAD_B, "supersedes": PAD_A})
+    write_record_text(root, "padmeta", PAD_B, f"<!-- record-meta {pad_meta} -->\n- **Claim**: x\n")
+    pad_meta = json.dumps({"record_id": PAD_C, "supersedes": PAD_B})
+    write_record_text(root, "padmeta", PAD_C, f"<!--   record-meta   {pad_meta}   -->\n- **Claim**: x\n")
+    write_record(root, "badmeta", BAD_A, None)
+    write_record_text(root, "badmeta", BAD_B, "<!-- record-meta {not json -->\n- **Claim**: x\n")
+    write_record_text(root, "badmeta", BAD_C, "<!-- record-meta\n[]\n-->\n- **Claim**: x\n")
 
 
 def write_docs(tmp: Path, docs_text: dict) -> Path:
@@ -141,6 +159,11 @@ CASES = [
      {"a.md": f"[note exp {A[:15]} is stale\n\nsee {link('exp', C, f'exp {C[:15]}')}\n"}, 0, ""),
     ("a bracket closed across a blank line is not a link",
      {"a.md": f"[note exp {A[:15]}\n\nrecord](../../verification/records/exp/records/{C}.md)\n"}, 0, ""),
+    # #701: a single-line or space-padded record-meta supersedes like the block form.
+    ("single-line record-meta supersedes", {"a.md": link("padmeta", PAD_A) + "\n"}, 1, PAD_A),
+    ("space-padded record-meta supersedes", {"a.md": link("padmeta", PAD_B) + "\n"}, 1, PAD_B),
+    ("head above single-line and padded metas is live", {"a.md": link("padmeta", PAD_C) + "\n"}, 0, ""),
+    ("malformed and non-dict record-meta supersede nothing", {"a.md": link("badmeta", BAD_A) + "\n"}, 0, ""),
 ]
 
 # #672: a record can only supersede an earlier record of its own experiment, so
@@ -154,6 +177,12 @@ READ_SCOPE = [
     ("a missing id reads no record", {"a.md": f"cites {MISSING}\n"}, [], 1, "not a record"),
     ("link text naming another record reads no record", {"a.md": link("exp", C, f"exp {A[:15]}")}, [], 1, "names a different record"),
     ("wrapped link text naming another record reads no record", {"a.md": link("exp", C, f"exp\n{A[:15]}")}, [], 1, "names a different record"),
+    # #701: single-line and padded metas are read and supersede; malformed and
+    # non-dict metas are read and skipped, never fatal.
+    ("single-line and padded metas are read and supersede",
+     {"a.md": link("padmeta", PAD_A)}, [("padmeta", PAD_B), ("padmeta", PAD_C)], 1, PAD_A),
+    ("malformed and non-dict metas are read and skipped",
+     {"a.md": link("badmeta", BAD_A)}, [("badmeta", BAD_B), ("badmeta", BAD_C)], 0, ""),
 ]
 
 

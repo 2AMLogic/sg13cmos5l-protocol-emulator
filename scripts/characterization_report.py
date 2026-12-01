@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import sys
 from collections.abc import Callable
 from functools import cache
@@ -43,7 +42,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "verification"))
-from check_records import EXPERIMENT_RE, effective_supersedes
+from check_records import EXPERIMENT_RE, LintError, _extract_meta_block, effective_supersedes
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_gap_digest  # noqa: E402
 
 SOURCES = "measurements/characterization-sources.json"
 REPORT = "measurements/characterization.md"
@@ -71,10 +73,12 @@ def live_record_ids(repo: Path, exp: str) -> list[str]:
     ids: set[str] = set()
     superseded: set[str] = set()
     for f in sorted(records.glob("*.md")):
-        m = re.search(r"<!-- record-meta\n(.*?)\n-->", f.read_text(), re.S)
-        if not m:
+        try:
+            meta = _extract_meta_block(f.read_text(encoding="utf-8"), f)
+        except LintError:
             continue
-        meta = json.loads(m.group(1))
+        if not isinstance(meta, dict):
+            continue
         ids.add(f.stem)
         superseded.update(effective_supersedes(f, meta.get("supersedes"), ids))
     return sorted(ids - superseded)
@@ -98,24 +102,23 @@ def cite(ev: list[dict], records_for: Callable[[str], list[str]], where: str) ->
     return "; ".join(parts) if parts else "none"
 
 
-def split_row(line: str) -> list[str]:
-    return [c.strip() for c in line.strip().strip("|").split("|")]
-
-
 def spec_rows(text: str) -> dict[int, str]:
     rows = {}
     for line in text.splitlines():
-        c = split_row(line) if line.startswith("|") else []
+        c = check_gap_digest.split_row(line) if line.startswith("|") else []
         if len(c) > 2 and c[0].isdigit():
             rows[int(c[0])] = c[1]
     return rows
 
 
 def digest(text: str) -> dict[int, tuple[str, str]]:
+    """Row number -> (state, reason) from the first table under the
+    `## Current reading` heading, read by check_gap_digest's parser."""
+    sec = check_gap_digest.sections(text).get(check_gap_digest.DIGEST_HEADING)
+    if sec is None:
+        raise Invalid(f"spec/gap-to-submission.md has no `## {check_gap_digest.DIGEST_HEADING}` section")
     out = {}
-    sec = text.split("## Current reading", 1)[1].split("\n## ", 1)[0]
-    for line in sec.splitlines():
-        c = split_row(line) if line.startswith("|") else []
+    for c in check_gap_digest.first_table(sec):
         if len(c) == 5 and c[0].isdigit():
             out[int(c[0])] = (c[1], c[2])
     return out
