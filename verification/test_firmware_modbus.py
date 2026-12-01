@@ -56,7 +56,6 @@ fixed exchange script, no randomization.
 """
 
 import math
-import re
 import sys
 from pathlib import Path
 
@@ -86,10 +85,18 @@ except ImportError:  # module run without verification/ on sys.path
 REPO_ROOT = find_repo_root(globals().get("__file__"))
 
 try:
-    from firmware_artifacts import parse_cycle_sections, parse_hex_image
+    from firmware_artifacts import (
+        bit_period_header,
+        parse_cycle_sections,
+        parse_hex_image,
+    )
 except ImportError:  # module run without verification/ on sys.path
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from firmware_artifacts import parse_cycle_sections, parse_hex_image
+    from firmware_artifacts import (
+        bit_period_header,
+        parse_cycle_sections,
+        parse_hex_image,
+    )
 sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 import asm  # noqa: E402  (path-shimmed import of the committed assembler)
 
@@ -187,10 +194,9 @@ def parse_sections() -> dict:
 
 
 def header_bit_period() -> int:
-    text = SRC.read_text(encoding="utf-8")
-    match = re.search(r"^; BIT-PERIOD-CYCLES (\d+)$", text, re.M)
-    assert match, "modbus_rtu.asm has no '; BIT-PERIOD-CYCLES n' header"
-    return int(match.group(1))
+    period = bit_period_header(SRC.read_text(encoding="utf-8"))
+    assert period is not None, "modbus_rtu.asm has no '; BIT-PERIOD-CYCLES n' header"
+    return period
 
 
 def crc16_bench(data: bytes) -> int:

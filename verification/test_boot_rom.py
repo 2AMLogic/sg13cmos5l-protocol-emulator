@@ -94,6 +94,7 @@ sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 
 import asm  # noqa: E402  (the DR 0003 assembler)
 import gen_boot_rom  # noqa: E402  (the ROM generator)
+from firmware_artifacts import parse_hex_image  # noqa: E402
 from test_protocol_emulator import load_program as serial_load  # noqa: E402  (the shared DR 0001 layer-1 loader; `serial_load` name kept for test_reset_power_up's boot.serial_load)
 
 CLK_PERIOD_NS = 10
@@ -159,7 +160,7 @@ def signed_image(program, filler_seed):
 
 
 def rom_words():
-    return [int(line, 16) for line in BOOT_HEX.read_text(encoding="utf-8").split()]
+    return parse_hex_image(BOOT_HEX)
 
 
 class BootModel:

@@ -94,6 +94,7 @@ from reference_models.i2c import (
 )
 from reference_models.waveform import Signal
 
+from firmware_artifacts import parse_hex_image  # noqa: E402
 from test_firmware_i2c import (  # noqa: E402  (helpers; no test objects)
     CAPTURE_MARGIN_CYCLES,
     CAPTURE_SPECS,
@@ -175,9 +176,7 @@ POLL = [v for v in VARIANTS if v.poll]
 
 
 def committed_words(v):
-    words = [int(l, 16) for l in (REPO_ROOT / v.hex).read_text().split()]
-    assert words
-    return words
+    return parse_hex_image(REPO_ROOT / v.hex)
 
 
 def mutate_sr_wait(text, remove_cycles):
