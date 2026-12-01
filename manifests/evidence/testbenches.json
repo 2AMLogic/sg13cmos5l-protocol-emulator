@@ -535,7 +535,7 @@
         "role": "testbench",
         "path": "verification/sdf_protocol_uart_tx.py",
         "passed": true,
-        "content_hash": "sha256:5ff577ecf3ed604a4e27442c1fd01cedd25f7c763ab166762814e810291d1314"
+        "content_hash": "sha256:149ef0804a65f3d60a3636bf09f4c7782e0482c2fa358304908636c56f457dbd"
       },
       {
         "check": "present",
@@ -556,7 +556,7 @@
         "role": "testbench",
         "path": "verification/test_boot_rom.py",
         "passed": true,
-        "content_hash": "sha256:544a650a9eca5ebdd8e7a71a791f2b6248e366d099524a6a14b06f719357367f"
+        "content_hash": "sha256:1d0a61524224871f94a813524c8a685b07cc48ca9810ed76b7c9a965dce45a56"
       },
       {
         "check": "present",
@@ -584,7 +584,7 @@
         "role": "testbench",
         "path": "verification/test_control_space.py",
         "passed": true,
-        "content_hash": "sha256:2f544b083effbeb12567de2706e90955e5d9835d671c64c2fc0627f5f1a116c0"
+        "content_hash": "sha256:1255b3e2fd9395f99820b7aabae4ad19426eaedbc6348cec4ab97815e84ceb30"
       },
       {
         "check": "present",
@@ -619,7 +619,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_i2c_sr.py",
         "passed": true,
-        "content_hash": "sha256:a15bdfc9fcadebe99a99542764b17fdb722825a3593927416363346d3375c17f"
+        "content_hash": "sha256:c32f89696c52d37d32040f48f6f0f2a15de6d05a8a6b2a2deac22385259e2ae9"
       },
       {
         "check": "present",
@@ -654,7 +654,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_uart_rx.py",
         "passed": true,
-        "content_hash": "sha256:c136acce9fcadbb97043114daf5eedc336a37de6fbdaae7544648661da98545d"
+        "content_hash": "sha256:a944480bd8b2c18b6a84f14e8ceb48e205ac2bed3cdaa471df7795a36b57e10c"
       },
       {
         "check": "present",
