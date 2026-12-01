@@ -123,9 +123,9 @@ reports but is not a required check on `main`.
   ([`704a3fb`](../../verification/records/post-layout-sdf-regression/records/20261010-083555-704a3fb.md) <!-- superseded-ok: history of the failed-then-fixed record chain -->),
   whose netlist it shares. That core regression used GDS run 38044212536
   (netlist SHA-256 `027f17bd…`). The later protocol regression ran UART TX,
-  SPI and I²C on the netlist from GDS run 38136727636 (`fbc7bc30…`).
-  All three protocols passed at all three corners. [Protocol regression
-  record](../../verification/records/post-layout-sdf-regression/records/20261201-001248-bf3c17e.md).
+  UART RX, SPI and I²C on the netlist from GDS run 38136727636 (`fbc7bc30…`).
+  All four protocols passed at all three corners. [Protocol regression
+  record](../../verification/records/post-layout-sdf-regression/records/20261201-050807-cfc983b.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
   ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).

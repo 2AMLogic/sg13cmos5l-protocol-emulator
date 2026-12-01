@@ -1,13 +1,13 @@
 """Routed-delay alignment for the protocol firmware benches (issue #217).
 
 `flow/run-post-layout-sdf.sh --suite protocols` runs the committed UART TX,
-SPI (modes 0-3) and I2C (write / repeated START / read / clock stretch)
-benches, byte-unchanged, against the routed netlist with SDF back-annotated
-delays. Each bench is reached through a thin wrapper module
-(`sdf_protocol_uart_tx`, `sdf_protocol_spi`, `sdf_protocol_i2c_sr`) that
-calls `install()` and `register()` from here. Nothing in this module runs
-unless such a wrapper is the testbench module a request names, and no RTL
-request names one.
+UART RX (issue #655), SPI (modes 0-3) and I2C (write / repeated START /
+read / clock stretch) benches, byte-unchanged, against the routed netlist
+with SDF back-annotated delays. Each bench is reached through a thin wrapper
+module (`sdf_protocol_uart_tx`, `sdf_protocol_uart_rx`, `sdf_protocol_spi`,
+`sdf_protocol_i2c_sr`) that calls `install()` and `register()` from here.
+Nothing in this module runs unless such a wrapper is the testbench module a
+request names, and no RTL request names one.
 
 What the benches do at zero delay, and why that is a race once delay exists
 --------------------------------------------------------------------------
@@ -108,7 +108,10 @@ no report is written. A wrapper may also file whole measurements into the
 report (`add_measurement`, issue #531): the UART TX wrapper records its
 time-unit bit-period / per-frame-drift measurement, computed from the
 retained pin-transition timestamps of the monitor (`PinDelayMonitor(
-retain=True)`), under `measurements`.
+retain=True)`), under `measurements`. Each retained transition also names
+the clk pin edge that launched it (`edge_ps`, issue #655), and the UART RX
+wrapper's own per-cycle port capture is monitored the same way through
+`install(..., ports_modules=...)`.
 """
 
 from __future__ import annotations
@@ -263,21 +266,22 @@ class PinDelayMonitor:
     contract violation.
 
     With `retain=True` the monitor additionally keeps the time and level
-    of every recorded change (`transitions`, issue #531): the UART
-    wrapper's time-unit bit-period / drift measurement is computed from
-    those true pin-transition instants, not from the cycle-quantized
-    observe-point samples the benches' captures grade. `observe_ps` may be
-    `None` for retention-only use (no contract to check against: the
-    unaligned debug mode has no observe point); the delay statistics are
-    still collected whenever a clk edge was seen."""
+    of every recorded change and the clk pin edge that launched it
+    (`transitions`: `pin`, `t_ps`, `value`, `edge_ps`; issue #531, #655):
+    the UART wrappers' time-unit measurements are computed from those true
+    pin-transition instants, not from the cycle-quantized observe-point
+    samples the benches' captures grade. `observe_ps` may be `None` for
+    retention-only use (no contract to check against: the unaligned debug
+    mode has no observe point); the delay statistics are still collected
+    whenever a clk edge was seen."""
 
     def __init__(self, dut, observe_ps, sample_ps, retain: bool = False):
         self.dut = dut
         self.observe_ps = observe_ps
         self.sample_ps = sample_ps
         self.retain = retain
-        #: pin name -> {"t_ps", "value"} per recorded change, in order
-        #: (populated only when `retain`)
+        #: `{"pin", "t_ps", "value", "edge_ps"}` per recorded change, in
+        #: order (populated only when `retain`)
         self.transitions = []
         self.last_edge_ps = None
         #: name -> (count, zero-delay count, min delay ps, max delay ps)
@@ -312,7 +316,12 @@ class PinDelayMonitor:
 
     def _record(self, name: str, now_ps: int, value) -> None:
         if self.retain:
-            self.transitions.append({"pin": name, "t_ps": now_ps, "value": value})
+            # `edge_ps`: the clk pin edge that launched this change (None
+            # when none was observed), so a retained consumer can recover
+            # the cycle a sample or write retired on (issue #655).
+            self.transitions.append(
+                {"pin": name, "t_ps": now_ps, "value": value, "edge_ps": self.last_edge_ps}
+            )
         count, zero, lo, hi = self.stats[name]
         if self.last_edge_ps is None:
             self.violations.append(
@@ -357,17 +366,22 @@ def _scaled(signal, factor):
     return clone
 
 
-def install(protocol: str, bench, edge_modules, capture_modules, capture_source,
-            period_modules, spi_check_burst: bool = False) -> ProtocolReport:
+def install(protocol: str, bench, edge_modules, capture_modules=(), capture_source=None,
+            period_modules=(), ports_modules=(), spi_check_burst: bool = False) -> ProtocolReport:
     """Patch the named bench modules for routed-delay alignment.
 
     `edge_modules`: modules whose `RisingEdge` is rebound to the observe
     point (the capture's home module and the bench with a reactive
     peripheral). `capture_modules`: modules whose `capture_pin_bits` name
-    is rebound to the monitored capture. `capture_source`: the module that
-    defines the original `capture_pin_bits`. `period_modules`: modules whose
-    `CLK_PERIOD_NS` must equal the SDC period. `spi_check_burst`: add the
-    SPI ceiling control to `bench.check_burst`.
+    is rebound to the monitored capture; `capture_source`: the module that
+    defines the original `capture_pin_bits` (required iff `capture_modules`
+    is non-empty). `period_modules`: modules whose `CLK_PERIOD_NS` must
+    equal the SDC period. `ports_modules`: modules whose `capture_ports`
+    name is rebound to the monitored capture (issue #655: the UART RX
+    bench samples `uo_out` and `uio_out` whole through its own per-cycle
+    capture, `test_firmware_uart_rx.capture_ports`, instead of
+    `capture_pin_bits`; the original is each module's own). `spi_check_burst`:
+    add the SPI ceiling control to `bench.check_burst`.
 
     Returns the run's report. With alignment off nothing is patched."""
     if ALIGNMENT is None:
@@ -391,27 +405,47 @@ def install(protocol: str, bench, edge_modules, capture_modules, capture_source,
     for module in edge_modules:
         module.RisingEdge = observe_edge
 
-    original_capture = capture_source.capture_pin_bits
     # Signals the DUT captures produced (the SPI control applies to these
     # only, never to the bench's synthetic model-only waveforms).
     captured = set()
 
-    async def monitored_capture(dut, specs, cycles):
-        monitor = PinDelayMonitor(dut, observe, sample).start()
-        try:
-            caps = await original_capture(dut, specs, cycles)
-        finally:
-            monitor.stop()
-            report.add_capture(cycles, monitor)
-        captured.update(id(pin.signal) for pin in caps.values())
+    def _require_settled(monitor: PinDelayMonitor):
         assert not monitor.violations, (
             f"{len(monitor.violations)} output transition(s) did not reach the pin before the "
             f"observe point ({observe} ps after the clk edge): {monitor.violations[:5]}"
         )
-        return caps
 
-    for module in capture_modules:
-        module.capture_pin_bits = monitored_capture
+    if capture_modules:
+        original_capture = capture_source.capture_pin_bits
+
+        async def monitored_capture(dut, specs, cycles):
+            monitor = PinDelayMonitor(dut, observe, sample).start()
+            try:
+                caps = await original_capture(dut, specs, cycles)
+            finally:
+                monitor.stop()
+                report.add_capture(cycles, monitor)
+            captured.update(id(pin.signal) for pin in caps.values())
+            _require_settled(monitor)
+            return caps
+
+        for module in capture_modules:
+            module.capture_pin_bits = monitored_capture
+
+    for module in ports_modules:
+        original_ports = module.capture_ports
+
+        async def monitored_ports(dut, cycles, _capture=original_ports):
+            monitor = PinDelayMonitor(dut, observe, sample).start()
+            try:
+                result = await _capture(dut, cycles)
+            finally:
+                monitor.stop()
+                report.add_capture(cycles, monitor)
+            _require_settled(monitor)
+            return result
+
+        module.capture_ports = monitored_ports
 
     if spi_check_burst:
         original_check = bench.check_burst
