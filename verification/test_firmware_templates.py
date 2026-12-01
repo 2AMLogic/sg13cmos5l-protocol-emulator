@@ -126,9 +126,124 @@ def asm_report(case):
     return asm.render_cycles_report(case.assemble())
 
 
+CLK = 20.0  # the benches' nominal core clock period, ns (not a measurement)
+
+
+def _uio_writes(case):
+    """`[(cycle, uio_out image)]` for a straight-line SPI template: a tiny
+    interpreter over the assembled instruction stream (`LDI`, `OUT UIO_OUT`,
+    `IN` into the MISO register, read as 0, and the `WAIT`s that pace it;
+    everything else is a no-op). The cycle is the instruction's own, so
+    what it models exactly is the spacing of the pin writes -- the only
+    thing the MOSI setup/hold grade and the SCLK period read."""
+    regs, writes, cycle = [0] * 4, [], 0
+    for ins in case.assemble().instructions:
+        op, _, ops = ins.text.partition(" ")
+        ops = ops.split(", ")
+        if op == "LDI":
+            regs[int(ops[0][1])] = int(ops[1], 16)
+        elif op == "OUT":
+            if ops[0] == "UIO_OUT":
+                writes.append((cycle, regs[int(ops[1][1])]))
+        elif op == "IN":
+            regs[int(ops[0][1])] = 0
+        cycle += ins.cycles
+    return writes
+
+
+def _pin(writes, bit, name):
+    """One uio line of the template's writes as a `CycleGridPin` (the
+    captured-pin shape `grade_mosi_timing` reads); uio_out resets to 0."""
+    from reference_models.waveform import Signal
+    from spi_mosi_timing import CycleGridPin
+
+    signal, cycles, level = Signal(0, name), [], 0
+    for cycle, image in writes:
+        if (image >> bit) & 1 != level:
+            level ^= 1
+            signal.add(cycle * CLK, level)
+            cycles.append(cycle)
+    return CycleGridPin(signal, cycles)
+
+
+def _cs_windows(cs):
+    """`(fall_time, rise_time, fall_cycle, rise_cycle)` per CS-low burst."""
+    windows, fall = [], None
+    for (t, v), c in zip(cs.signal.transitions, cs.transition_cycles):
+        if v == 0:
+            fall = (t, c)
+        elif fall is not None:
+            windows.append((fall[0], t, fall[1], c))
+            fall = None
+    return windows
+
+
+def _spi_case(mode, half, mosi, zero_setup=0):
+    params = {"mode": mode.number, "cpol": mode.cpol, "cpha": mode.cpha,
+              "half_period": half, "mosi": list(mosi), "miso": [0x5A] * len(mosi)}
+    if zero_setup:
+        params["zero_setup"] = 1
+    render = ft.render_spi_zero_setup if zero_setup else ft.render_spi
+    return ft.Case("spi", 0, SEED, params, (), render("spi_00", SEED, 0, params))
+
+
+def test_spi_templates_hold_mosi_through_the_sampling_edge():
+    """Issue #679: at every `SPI_HALF_PERIODS` entry, in all four modes and
+    with one and two bytes, the rendered program's pin writes put MOSI on
+    the data edge and hold it through the sampling edge -- the shared MOSI
+    setup/hold grade (`spi_mosi_timing`, the one `test_random_regression.py`
+    asserts on the DUT) passes with the half-period minimum and decodes the
+    byte at the edge -- and every SCLK half-period is exactly the template's
+    (the `pad` WAITs preserve the period). The pre-#679 renderer, kept as
+    `render_spi_zero_setup`, fails the same grade wherever MOSI moves and
+    reads `0x00` at the edge; a `0x00` byte has no data edge and is stable
+    by construction, which is why the control skips it."""
+    from reference_models.spi import MODES
+    from spi_mosi_timing import grade_mosi_timing, min_setup_hold_cycles
+
+    payloads = ([0xA5], [0x3C, 0x81], [0x00], [0xFF])
+    for mode in MODES:
+        for half in ft.SPI_HALF_PERIODS:
+            minimum = min_setup_hold_cycles(2 * half)
+            for mosi in payloads:
+                for zero_setup in (0, 1):
+                    case = _spi_case(mode, half, mosi, zero_setup)
+                    writes = _uio_writes(case)
+                    cs, sclk, mosi_pin = (_pin(writes, ft.SPI_CS, "cs"),
+                                          _pin(writes, ft.SPI_SCLK, "sclk"),
+                                          _pin(writes, ft.SPI_MOSI, "mosi"))
+                    windows = _cs_windows(cs)
+                    assert len(windows) == len(mosi), (mode, half, mosi, zero_setup, windows)
+                    for b, (tf, tr, _cf, _cr) in enumerate(windows):
+                        tag = (mode, half, [hex(x) for x in mosi], b,
+                               "zero-setup" if zero_setup else "re-timed")
+                        edges = [c for (t, _v), c in zip(sclk.signal.transitions, sclk.transition_cycles)
+                                 if tf <= t <= tr]
+                        gaps = [y - x for x, y in zip(edges, edges[1:])]
+                        assert len(edges) == 16 and all(gap == half for gap in gaps), (tag, gaps)
+                        timing = grade_mosi_timing(sclk, mosi_pin, mode, windows[b], minimum)
+                        if zero_setup:
+                            if mosi[b] == 0x00:
+                                continue  # no data edge: nothing for the grade to see
+                            assert not timing.ok and timing.mosi_bytes == [0x00], (tag, timing)
+                            assert all("no setup, no hold" in v for v in timing.violations), (tag, timing)
+                        else:
+                            assert timing.ok and timing.mosi_bytes == [mosi[b]], (tag, timing)
+                            assert timing.min_setup >= minimum and timing.min_hold >= minimum, (tag, timing)
+
+
 def test_mutants_differ_from_base():
     assert ft.gen_uart(SEED, 1, mistime_delta=-3).source != ft.gen_uart(SEED, 1).source
     assert ft.gen_spi(SEED, 0, flip_idle=1).source != ft.gen_spi(SEED, 0).source
+    # issue #679: the pre-#679 renderer (MOSI written on the sampling edge)
+    # is the MOSI grade's negative control; it assembles and keeps the
+    # base case's draws apart from the instruction stream.
+    zero = ft.gen_spi(SEED, 0, zero_setup=1)
+    base = ft.gen_spi(SEED, 0)
+    assert zero.source != base.source and zero.assemble().warnings == []
+    assert {k: v for k, v in zero.params.items() if k != "zero_setup"} == base.params
+    forced = ft.gen_spi(SEED, 0, zero_setup=1, force_mosi=[0xA5])
+    assert forced.params["mosi"] == [0xA5] and len(forced.params["miso"]) == 1
     for i in (0, 1):
         m = ft.gen_i2c(SEED, i, mistime_low_delta=-30)
         assert m.source != ft.gen_i2c(SEED, i).source
