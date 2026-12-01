@@ -1,0 +1,71 @@
+{
+  "schema_version": 2,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_modbus",
+  "status": "pass",
+  "test_count": 5,
+  "passed_count": 5,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.002
+    },
+    {
+      "name": "test_modbus_read_and_write",
+      "status": "passed",
+      "sim_time_ns": 11034941.0,
+      "real_time_s": 10.975
+    },
+    {
+      "name": "test_modbus_silence_and_liveness",
+      "status": "passed",
+      "sim_time_ns": 15362641.0,
+      "real_time_s": 15.608
+    },
+    {
+      "name": "test_modbus_truncated_then_recovery",
+      "status": "passed",
+      "sim_time_ns": 6325361.0,
+      "real_time_s": 6.946
+    },
+    {
+      "name": "test_capture_path_negative_control",
+      "status": "passed",
+      "sim_time_ns": 2379601.0,
+      "real_time_s": 2.381
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:c6ed0a78e780959553c286d03cede3b0adb40b8517432fcf42b878c592a31719"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:641c48bfb1f53c0cb8f208c5269c11a35875f783b46620420dbd756663897302"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": {},
+    "env": {},
+    "initial_state": null,
+    "sdf": null
+  }
+}
