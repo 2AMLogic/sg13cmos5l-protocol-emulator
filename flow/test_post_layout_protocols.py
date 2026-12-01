@@ -703,7 +703,19 @@ class RunnerTests(unittest.TestCase):
 
 class SpiCeilingControlGateTests(unittest.TestCase):
     """Issue #686: `spi_ceiling_compressed` must gate on captured Signal
-    identity with those signals kept alive, never on recycled `id()` values."""
+    identity with those signals kept alive, never on recycled `id()` values.
+
+    Issue #690: both guards are constructed, not sampled. Retention is
+    observed through `weakref`, which involves no allocator, and the address
+    reuse behind the original defect is produced by a pool of `Signal`s
+    held alive together (a freed capture slot cannot be stepped over the way
+    the old allocate-and-free loop stepped over it)."""
+
+    #: `Signal` candidates per half of the retained pool. On CPython 3.12.3
+    #: the first half recovered all four freed capture addresses in 20/20
+    #: fresh processes on an unretaining wrapper; the `weakref` test, not
+    #: this count, is the allocator-independent guard.
+    POOL_SIZE = 64
 
     def load_alignment_module(self):
         import importlib.util
@@ -741,98 +753,165 @@ class SpiCeilingControlGateTests(unittest.TestCase):
             spec.loader.exec_module(mod)
         return mod
 
-    def test_freed_capture_address_reuse_never_triggers_control_on_model_waveform(self):
-        import asyncio
+    def install_gate(self):
+        """Wire the real wrapper (`install(..., spi_check_burst=True)`) over the
+        real SPI model with a model-waveform `fake_capture`, and return the
+        pieces both tests drive. Fresh on every call: `install` patches
+        `bench` in place, so a shared bench would nest wrappers."""
         from types import SimpleNamespace
         from unittest.mock import patch
 
         verif_dir = str(REPO / "verification")
-        added = verif_dir not in sys.path
-        if added:
+        if verif_dir not in sys.path:
             sys.path.insert(0, verif_dir)
-        try:
-            from reference_models.spi import MODES, check_burst, encode_burst
-            from reference_models.waveform import Signal
+            self.addCleanup(sys.path.remove, verif_dir)
+        from reference_models.spi import MODES, check_burst, encode_burst
+        from reference_models.waveform import Signal
 
-            align = self.load_alignment_module()
-            mode = MODES[0]
-            f_clk_hz = 50_000_000.0
+        align = self.load_alignment_module()
+        mode = MODES[0]
+        f_clk_hz = 50_000_000.0
 
-            def make_burst(tx=0xA5, rx=0x5A):
-                sclk = Signal(mode.idle, "sclk")
-                mosi = Signal(0, "mosi")
-                miso = Signal(0, "miso")
-                cs = Signal(1, "cs")
-                encode_burst([tx], [rx], mode, 80.0, sclk, mosi, miso, cs, t0=20.0)
-                return sclk, mosi, miso, cs
+        def burst_on(sclk, tx=0xA5, rx=0x5A):
+            mosi = Signal(0, "mosi")
+            miso = Signal(0, "miso")
+            cs = Signal(1, "cs")
+            encode_burst([tx], [rx], mode, 80.0, sclk, mosi, miso, cs, t0=20.0)
+            return sclk, mosi, miso, cs
 
-            async def fake_capture(_dut, _specs, _cycles):
-                sclk, mosi, miso, cs = make_burst()
-                return {
-                    "sclk": SimpleNamespace(signal=sclk),
-                    "mosi": SimpleNamespace(signal=mosi),
-                    "miso": SimpleNamespace(signal=miso),
-                    "cs": SimpleNamespace(signal=cs),
-                }
+        def make_burst(tx=0xA5, rx=0x5A):
+            return burst_on(Signal(mode.idle, "sclk"), tx, rx)
 
-            capture_source = SimpleNamespace(capture_pin_bits=fake_capture)
-            bench = SimpleNamespace(
-                __name__="test_firmware_spi",
-                CLK_PERIOD_NS=20.0,
-                capture_pin_bits=fake_capture,
-                check_burst=check_burst,
+        async def fake_capture(_dut, _specs, _cycles):
+            sclk, mosi, miso, cs = make_burst()
+            return {
+                "sclk": SimpleNamespace(signal=sclk),
+                "mosi": SimpleNamespace(signal=mosi),
+                "miso": SimpleNamespace(signal=miso),
+                "cs": SimpleNamespace(signal=cs),
+            }
+
+        capture_source = SimpleNamespace(capture_pin_bits=fake_capture)
+        bench = SimpleNamespace(
+            __name__="test_firmware_spi",
+            CLK_PERIOD_NS=20.0,
+            capture_pin_bits=fake_capture,
+            check_burst=check_burst,
+        )
+        with patch.dict(os.environ, {align.ENV_REPORT: ""}, clear=False):
+            report = align.install(
+                "spi",
+                bench,
+                edge_modules=(),
+                capture_modules=(bench,),
+                capture_source=capture_source,
+                period_modules=(bench,),
+                spi_check_burst=True,
             )
-            with patch.dict(os.environ, {align.ENV_REPORT: ""}, clear=False):
-                report = align.install(
-                    "spi",
-                    bench,
-                    edge_modules=(),
-                    capture_modules=(bench,),
-                    capture_source=capture_source,
-                    period_modules=(bench,),
-                    spi_check_burst=True,
-                )
+        dut = SimpleNamespace(
+            clk=object(),
+            uo_out=SimpleNamespace(value="00000000"),
+            uio_out=SimpleNamespace(value="00000000"),
+            uio_oe=SimpleNamespace(value="00000000"),
+        )
+        return SimpleNamespace(
+            align=align, bench=bench, report=report, dut=dut, mode=mode,
+            f_clk_hz=f_clk_hz, make_burst=make_burst, burst_on=burst_on,
+            Signal=Signal,
+        )
 
-            dut = SimpleNamespace(
-                clk=object(),
-                uo_out=SimpleNamespace(value="00000000"),
-                uio_out=SimpleNamespace(value="00000000"),
-                uio_oe=SimpleNamespace(value="00000000"),
+    def control_runs(self, gate):
+        return gate.report.doc["timing_controls"][gate.align.SPI_CEILING_CONTROL]["run"]
+
+    def capture_dut_burst(self, gate):
+        """One DUT capture graded by the wrapped `check_burst`, as the SPI
+        bench does. Returns only the captured Signals' `id()` values and
+        `weakref`s -- nothing that keeps a `Signal` alive -- so once this
+        returns the wrapper's own retention is the sole owner."""
+        import asyncio
+        import weakref
+        from unittest.mock import patch
+
+        with patch.object(gate.align.PinDelayMonitor, "start", lambda self: self):
+            caps = asyncio.run(gate.bench.capture_pin_bits(gate.dut, (), 10))
+            res = gate.bench.check_burst(
+                caps["sclk"].signal,
+                caps["mosi"].signal,
+                caps["miso"].signal,
+                caps["cs"].signal,
+                gate.mode,
+                gate.f_clk_hz,
             )
-            def run_dut_test():
-                with patch.object(align.PinDelayMonitor, "start", lambda self: self):
-                    caps = asyncio.run(bench.capture_pin_bits(dut, (), 10))
-                res = bench.check_burst(
-                    caps["sclk"].signal,
-                    caps["mosi"].signal,
-                    caps["miso"].signal,
-                    caps["cs"].signal,
-                    mode,
-                    f_clk_hz,
-                )
-                self.assertTrue(res.ok)
+            self.assertTrue(res.ok)
+            captured_ids = {id(pin.signal) for pin in caps.values()}
+            captured_refs = [weakref.ref(pin.signal) for pin in caps.values()]
+        self.assertEqual(self.control_runs(gate), 1)
+        return captured_ids, captured_refs
 
-            run_dut_test()
+    def test_captured_signals_are_retained_after_caller_references_drop(self):
+        """The wrapper keeps every captured `Signal` strongly, observed
+        through `weakref` after the caller's `caps` are gone: this holds on
+        any runtime, whether or not the allocator ever recycles an address."""
+        import gc
+
+        gate = self.install_gate()
+        _captured_ids, captured_refs = self.capture_dut_burst(gate)
+        gc.collect()
+        self.assertEqual(len(captured_refs), 4)
+        dead = sum(ref() is None for ref in captured_refs)
+        self.assertEqual(
+            dead,
+            0,
+            f"{dead} of {len(captured_refs)} captured Signal objects were freed once the "
+            "caller dropped them: install() is not retaining its captures, so a later "
+            "model-only Signal can land on a recycled id() and fire spi_ceiling_compressed",
+        )
+
+    def test_freed_capture_address_reuse_never_triggers_control_on_model_waveform(self):
+        """Construct the #686 collision instead of sampling for it: a pool
+        of `Signal`s held at once recovers any freed capture slot, and a
+        wrapper that keeps its captures makes the pool provably disjoint
+        from them."""
+        import gc
+
+        gate = self.install_gate()
+        captured_ids, _captured_refs = self.capture_dut_burst(gate)
+        # Two halves around gc.collect(): the first takes the blocks released
+        # by refcount when `caps` dropped, the second those a cycle released;
+        # gc.collect() itself would otherwise consume the former first.
+        pool = [gate.Signal(gate.mode.idle, "sclk") for _ in range(self.POOL_SIZE)]
+        gc.collect()
+        pool += [gate.Signal(gate.mode.idle, "sclk") for _ in range(self.POOL_SIZE)]
+        reused = [s for s in pool if id(s) in captured_ids]
+        for sclk in reused:
+            # The historical defect on demand: a model-only waveform that
+            # merely landed on a freed capture's address.
+            m_sclk, m_mosi, m_miso, m_cs = gate.burst_on(sclk)
+            m_res = gate.bench.check_burst(
+                m_sclk, m_mosi, m_miso, m_cs, gate.mode, gate.f_clk_hz
+            )
+            self.assertTrue(m_res.ok)
             self.assertEqual(
-                report.doc["timing_controls"][align.SPI_CEILING_CONTROL]["run"], 1
-            )
-
-            # Once `run_dut_test` returns, caller references to `caps` are gone;
-            # subsequent model-only bursts (as in `test_reference_model_negative_controls_still_fail`)
-            # reuse freed Signal slots unless captured Signals are kept alive.
-            for _ in range(16):
-                m_sclk, m_mosi, m_miso, m_cs = make_burst(0x3C, 0xC3)
-                m_res = bench.check_burst(m_sclk, m_mosi, m_miso, m_cs, mode, f_clk_hz)
-                self.assertTrue(m_res.ok)
-
-            self.assertEqual(
-                report.doc["timing_controls"][align.SPI_CEILING_CONTROL]["run"],
+                self.control_runs(gate),
                 1,
-                "model-only waveforms must never fire spi_ceiling_compressed via recycled id()",
+                "a model-only waveform on a recycled capture address fired "
+                "spi_ceiling_compressed: the gate keys on id(), not on a retained Signal",
             )
-        finally:
-            if added:
-                sys.path.remove(verif_dir)
+        self.assertTrue(
+            captured_ids.isdisjoint(id(s) for s in pool),
+            f"{len(reused)} of {len(pool)} freshly allocated Signals took the id() of a "
+            "captured Signal: the wrapper is not keeping its captures alive",
+        )
+        # Identical transitions on fresh objects: the gate is identity
+        # (`is`), not waveform equality, so a same-payload burst stays silent.
+        m_sclk, m_mosi, m_miso, m_cs = gate.make_burst()
+        m_res = gate.bench.check_burst(m_sclk, m_mosi, m_miso, m_cs, gate.mode, gate.f_clk_hz)
+        self.assertTrue(m_res.ok)
+        self.assertEqual(
+            self.control_runs(gate),
+            1,
+            "model-only waveforms must never fire spi_ceiling_compressed",
+        )
 
 
 if __name__ == "__main__":
