@@ -1,0 +1,119 @@
+{
+  "schema_version": 2,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_onewire",
+  "status": "pass",
+  "test_count": 13,
+  "passed_count": 13,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.002
+    },
+    {
+      "name": "test_read_rom_convert_read_scratchpad",
+      "status": "passed",
+      "sim_time_ns": 15080860.0,
+      "real_time_s": 28.897
+    },
+    {
+      "name": "test_no_presence_is_reported",
+      "status": "passed",
+      "sim_time_ns": 1080860.0,
+      "real_time_s": 1.903
+    },
+    {
+      "name": "test_bad_scratchpad_crc_is_reported",
+      "status": "passed",
+      "sim_time_ns": 15080859.999999998,
+      "real_time_s": 28.824
+    },
+    {
+      "name": "test_bad_rom_crc_is_reported",
+      "status": "passed",
+      "sim_time_ns": 6280860.0,
+      "real_time_s": 11.919
+    },
+    {
+      "name": "test_idle_bus_is_released",
+      "status": "passed",
+      "sim_time_ns": 15080860.0,
+      "real_time_s": 28.731
+    },
+    {
+      "name": "test_negative_temperature",
+      "status": "passed",
+      "sim_time_ns": 15080860.0,
+      "real_time_s": 29.113
+    },
+    {
+      "name": "test_temperature_decode_is_signed",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_negative_reset_too_short",
+      "status": "passed",
+      "sim_time_ns": 1080860.0,
+      "real_time_s": 1.936
+    },
+    {
+      "name": "test_negative_write1_too_short",
+      "status": "passed",
+      "sim_time_ns": 15080860.0,
+      "real_time_s": 28.918
+    },
+    {
+      "name": "test_negative_crc_check_disabled",
+      "status": "passed",
+      "sim_time_ns": 15080860.0,
+      "real_time_s": 28.792
+    },
+    {
+      "name": "test_negative_late_read_sample",
+      "status": "passed",
+      "sim_time_ns": 6081820.0,
+      "real_time_s": 11.453
+    },
+    {
+      "name": "test_negative_late_presence_sample",
+      "status": "passed",
+      "sim_time_ns": 1280860.0,
+      "real_time_s": 2.299
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:c10311c4fad85dfb96643a28c472d59300927379a92bc0303bf41326d4762aa3"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:00a098e12f34a23b3a052fed314df288e9516597719df833e3c9ef06101f3b26"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": {},
+    "env": {},
+    "initial_state": null,
+    "sdf": null
+  }
+}
