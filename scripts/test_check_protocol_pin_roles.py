@@ -1566,7 +1566,7 @@ def _(fx):
         ins = ck.asm_instrs(f"        LDI   R2, 0x04\n        {wait}\n        OR    R3, R2\n")
         assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("OR", True)], (wait, ins)
     # the same lines where gen_i2c_sr.py writes them: string literals
-    ins = ck.gen_instrs('b.phase("x", 1, ["LDI   R2, 0x04", "WAIT*", "OR    R3, R2"])', "gen.py")
+    ins = ck.gen_instrs('b.phase("x", 1, ["LDI   R2, 0x04", "WAIT*", "OR    R3, R2"])')
     assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("OR", True)], ins
 
 
@@ -1582,6 +1582,34 @@ def _(fx):
     lines = ["        LDI   R1, 0x08", "        OUT of range", "        AND   R2, R1"]
     ins = ck.asm_instrs("\n".join(lines) + "\n")
     assert [(i["m"], i["gap"]) for i in ins] == [("LDI", False), ("AND", False)], ins
+
+
+# Issue #698: `i2c_checks` located the idle/START images by dict equality
+# against the first two `OUT UIO_OUT` (an inline copy of `prev_write`). Every
+# line of one multi-line string literal carries the AST node's `lineno`, so a
+# third `OUT UIO_OUT, R3` in that literal is an identical dict, matched as one
+# of the first two, and its writer (`XOR R3, R3`) was read as the START image:
+# a false failure on a valid generator. The sites are now taken by position.
+@case("i2c_checks: a third OUT UIO_OUT in one multi-line generator string is not an idle/START site")
+def _(fx):
+    mod = load_checker()
+    ck = mod.Checker(fx.root, RECORD)
+    assert ck.load_table(), ck.schema.errors
+    scl, sda = ck.mask_of("i2c_transfer", "SCL"), ck.mask_of("i2c_transfer", "SDA")
+    src = ('b.raw("""\n'
+           f'        LDI   R3, 0x{scl | sda:02X}        ; both lines released: bus idle\n'
+           '        OUT   UIO_OUT, R3\n'
+           f'        LDI   R3, 0x{scl:02X}        ; SCL high, SDA low: START\n'
+           '        OUT   UIO_OUT, R3\n'
+           '        XOR   R3, R3\n'
+           '        OUT   UIO_OUT, R3\n'
+           '""")\n')
+    ins = ck.gen_instrs(src)
+    assert [i["m"] for i in ins] == ["LDI", "OUT", "LDI", "OUT", "XOR", "OUT"], ins
+    assert len({i["no"] for i in ins}) == 1, ins
+    ck.i2c_checks("gen.py", ins)
+    assert ck.concrete.errors == [], ck.concrete.errors
+    assert ck.concrete.sites == 2, ck.concrete.sites
 
 
 # Issue #665: the ps2 shift-signature scan and the dali RX tail check read
@@ -1719,6 +1747,27 @@ def _(fx):
     ck = load_checker().Checker(fx.root, RECORD)
     ck.prof_can(rel, {}, wctl)
     assert any(e.startswith(f"{rel}: {error}") for e in ck.concrete.errors), ck.concrete.errors
+
+
+# Issue #698: `prof_bench_can` re-implemented `check_pb` inline for RX_BIT
+# without its `if want is None:` guard, so a table that places can.CAN_RXD on
+# no pin raised TypeError instead of recording a concrete-layer error.
+@case("CAN bench RX_BIT: no can.CAN_RXD pin in the table is an error, not a crash")
+def _(fx):
+    fx.mutate_table(lambda t: pin(t, "ui_in[0]")["protocol_roles"].update(can="unused"))
+    mod = load_checker()
+    ck = mod.Checker(fx.root, RECORD)
+    ck.load_table()
+    assert ck.pins and ck.role_pin("can", "CAN_RXD") is None, "the table still places can.CAN_RXD"
+    try:
+        ck.prof_bench_can("verification/test_firmware_can.py", {},
+                          'TX_PIN, TX_BIT = "uo_out", 0\nRX_BIT = 0\n')
+    except TypeError as exc:
+        raise AssertionError(f"prof_bench_can raised {exc!r} for the missing pin") from exc
+    assert ck.concrete.errors == [
+        "verification/test_firmware_can.py: table has no can.CAN_RXD pin to compare with RX_BIT"
+    ], ck.concrete.errors
+    assert ck.concrete.sites == 2, ck.concrete.sites
 
 
 # ------------------------------------------------- concrete: bench sites

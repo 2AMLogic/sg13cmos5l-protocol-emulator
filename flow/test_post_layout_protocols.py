@@ -701,6 +701,140 @@ class RunnerTests(unittest.TestCase):
         self.check_failure("rc1", "corner_a", "spi", "klt exited 1")
 
 
+class SpiCeilingControlGateTests(unittest.TestCase):
+    """Issue #686: `spi_ceiling_compressed` must gate on captured Signal
+    identity with those signals kept alive, never on recycled `id()` values."""
+
+    def load_alignment_module(self):
+        import importlib.util
+        import types
+        from unittest.mock import patch
+
+        cocotb_mod = types.ModuleType("cocotb")
+        cocotb_mod.start_soon = lambda coro: coro.close()
+        deco_mod = types.ModuleType("cocotb._decorators")
+        deco_mod.Test = type("Test", (), {})
+        deco_mod.TestGenerator = type("TestGenerator", (), {})
+        simtime_mod = types.ModuleType("cocotb.simtime")
+        simtime_mod.get_sim_time = lambda unit="ps": 0
+        trig_mod = types.ModuleType("cocotb.triggers")
+        for name in ("First", "ReadOnly", "Timer", "ValueChange", "RisingEdge"):
+            setattr(trig_mod, name, lambda *a, **kw: None)
+        sdf_align_mod = types.ModuleType("sdf_alignment")
+        sdf_align_mod.ALIGNMENT = (20000, 4000, 16000)
+
+        spec = importlib.util.spec_from_file_location(
+            "_sdf_protocol_alignment_under_test",
+            REPO / "verification" / "sdf_protocol_alignment.py",
+        )
+        mod = importlib.util.module_from_spec(spec)
+        with patch.dict(
+            sys.modules,
+            {
+                "cocotb": cocotb_mod,
+                "cocotb._decorators": deco_mod,
+                "cocotb.simtime": simtime_mod,
+                "cocotb.triggers": trig_mod,
+                "sdf_alignment": sdf_align_mod,
+            },
+        ):
+            spec.loader.exec_module(mod)
+        return mod
+
+    def test_freed_capture_address_reuse_never_triggers_control_on_model_waveform(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        verif_dir = str(REPO / "verification")
+        added = verif_dir not in sys.path
+        if added:
+            sys.path.insert(0, verif_dir)
+        try:
+            from reference_models.spi import MODES, check_burst, encode_burst
+            from reference_models.waveform import Signal
+
+            align = self.load_alignment_module()
+            mode = MODES[0]
+            f_clk_hz = 50_000_000.0
+
+            def make_burst(tx=0xA5, rx=0x5A):
+                sclk = Signal(mode.idle, "sclk")
+                mosi = Signal(0, "mosi")
+                miso = Signal(0, "miso")
+                cs = Signal(1, "cs")
+                encode_burst([tx], [rx], mode, 80.0, sclk, mosi, miso, cs, t0=20.0)
+                return sclk, mosi, miso, cs
+
+            async def fake_capture(_dut, _specs, _cycles):
+                sclk, mosi, miso, cs = make_burst()
+                return {
+                    "sclk": SimpleNamespace(signal=sclk),
+                    "mosi": SimpleNamespace(signal=mosi),
+                    "miso": SimpleNamespace(signal=miso),
+                    "cs": SimpleNamespace(signal=cs),
+                }
+
+            capture_source = SimpleNamespace(capture_pin_bits=fake_capture)
+            bench = SimpleNamespace(
+                __name__="test_firmware_spi",
+                CLK_PERIOD_NS=20.0,
+                capture_pin_bits=fake_capture,
+                check_burst=check_burst,
+            )
+            with patch.dict(os.environ, {align.ENV_REPORT: ""}, clear=False):
+                report = align.install(
+                    "spi",
+                    bench,
+                    edge_modules=(),
+                    capture_modules=(bench,),
+                    capture_source=capture_source,
+                    period_modules=(bench,),
+                    spi_check_burst=True,
+                )
+
+            dut = SimpleNamespace(
+                clk=object(),
+                uo_out=SimpleNamespace(value="00000000"),
+                uio_out=SimpleNamespace(value="00000000"),
+                uio_oe=SimpleNamespace(value="00000000"),
+            )
+            def run_dut_test():
+                with patch.object(align.PinDelayMonitor, "start", lambda self: self):
+                    caps = asyncio.run(bench.capture_pin_bits(dut, (), 10))
+                res = bench.check_burst(
+                    caps["sclk"].signal,
+                    caps["mosi"].signal,
+                    caps["miso"].signal,
+                    caps["cs"].signal,
+                    mode,
+                    f_clk_hz,
+                )
+                self.assertTrue(res.ok)
+
+            run_dut_test()
+            self.assertEqual(
+                report.doc["timing_controls"][align.SPI_CEILING_CONTROL]["run"], 1
+            )
+
+            # Once `run_dut_test` returns, caller references to `caps` are gone;
+            # subsequent model-only bursts (as in `test_reference_model_negative_controls_still_fail`)
+            # reuse freed Signal slots unless captured Signals are kept alive.
+            for _ in range(16):
+                m_sclk, m_mosi, m_miso, m_cs = make_burst(0x3C, 0xC3)
+                m_res = bench.check_burst(m_sclk, m_mosi, m_miso, m_cs, mode, f_clk_hz)
+                self.assertTrue(m_res.ok)
+
+            self.assertEqual(
+                report.doc["timing_controls"][align.SPI_CEILING_CONTROL]["run"],
+                1,
+                "model-only waveforms must never fire spi_ceiling_compressed via recycled id()",
+            )
+        finally:
+            if added:
+                sys.path.remove(verif_dir)
+
+
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=1).result
     sys.exit(0 if result.wasSuccessful() else 1)

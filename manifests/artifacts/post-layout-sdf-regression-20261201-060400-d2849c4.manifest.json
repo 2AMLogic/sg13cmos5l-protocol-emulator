@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "sha256": "d164abf2b778073a1f32e8fe8a8aba021c86c941c45c3d16ca0cbda5c98e4ac7",
+      "size": 104755,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.9.2",
+        "loom.repo": "2AMLogic/sg13cmos5l-protocol-emulator",
+        "commit": "d2849c4071ccfdd048d24c482bfda87c78c995ad"
+      },
+      "uri": "artifact:evidence/2AMLogic__sg13cmos5l-protocol-emulator/d1/d164abf2b778073a1f32e8fe8a8aba021c86c941c45c3d16ca0cbda5c98e4ac7",
+      "name": "verification/.artifact-scratch/20261201-060400-d2849c4/routed-protocols.tar.gz",
+      "media_type": "application/x-tar"
+    }
+  ]
+}

@@ -13,6 +13,15 @@ link of the form `.../records/<experiment>/records/<id>.md` the experiment
 comes from the link; otherwise the id must be live in every experiment that
 has a record with that id.
 
+A link whose text names a record id, or a timestamp (`YYYYMMDD-HHMMSS`) alone,
+must name the record its target points at: the text's timestamp is the
+target's first 15 characters and a full id equals the target (#691). Re-mints
+retarget the URL and used to leave the text behind, so a reader followed one
+record id to another. Text without a timestamp (a word, a short commit hash)
+is not checked. The text may wrap across one line break (#694); a
+disagreement is reported on the line of the target. `superseded-ok` never
+excuses a disagreement: a historical citation names the record it links to.
+
 A line that deliberately tells history (for example the story of a failed
 record that was later superseded) may carry the marker
 `<!-- superseded-ok: <reason> -->`; the marker covers superseded ids on that
@@ -45,7 +54,9 @@ DEFAULT_DOCS = REPO_ROOT / "docs" / "submission"
 DEFAULT_RECORDS = REPO_ROOT / "verification" / "records"
 
 ID_RE = re.compile(r"(?<![0-9A-Za-z-])(\d{8}-\d{6}-[0-9a-f]{7})(?![0-9A-Za-z-])")
+TEXT_ID_RE = re.compile(r"(?<![0-9A-Za-z-])(\d{8}-\d{6}(?:-[0-9a-f]{7})?)(?![0-9A-Za-z-])")
 LINK_RE = re.compile(r"records/([A-Za-z0-9_.-]+)/records/(\d{8}-\d{6}-[0-9a-f]{7})\.md")
+MD_LINK_RE = re.compile(r"\[((?:[^\[\]\n]|\n(?![ \t]*\n))*)\]\(([^)\n]*)\)")
 OK_RE = re.compile(r"<!--\s*superseded-ok:\s*(\S.*?)\s*-->")
 META_RE = re.compile(r"<!--\s*record-meta\s*(.*?)-->", re.DOTALL)
 
@@ -115,8 +126,23 @@ def load_records(records_root: Path, cited: set[tuple[str, str]]):
 
 def check_text(name: str, text: str, all_ids: set, superseded: set) -> list[str]:
     errors = []
+    links_by_line: dict[int, list[tuple[str, str]]] = {}
+    for m in MD_LINK_RE.finditer(text):
+        lineno = text.count("\n", 0, m.start(2)) + 1
+        links_by_line.setdefault(lineno, []).append((m.group(1), m.group(2)))
     for lineno, line in enumerate(text.splitlines(), 1):
         ok = OK_RE.search(line)
+        for label, target in links_by_line.get(lineno, ()):
+            m = LINK_RE.search(target)
+            if not m:
+                continue
+            exp, rid = m.groups()
+            for tok in dict.fromkeys(TEXT_ID_RE.findall(label)):
+                if tok != rid[: len(tok)]:
+                    errors.append(
+                        f"{name}:{lineno}: link text `{tok}` names a different "
+                        f"record than its target `{rid}` ({exp})"
+                    )
         linked = {rid: exp for exp, rid in LINK_RE.findall(line)}
         for rid in dict.fromkeys(ID_RE.findall(line)):
             if rid in linked:
