@@ -5,7 +5,8 @@ Builds one throwaway records tree (a chain A <- B <- C in one experiment, one
 unrelated live record, list-form supersedes) and gives each case its own docs
 directory, then runs the real entry point as a subprocess. Each violation
 class must fail; the clean docs must pass. A link whose text names a record
-id or timestamp must name the record its target points at (#691). A second
+id or timestamp must name the record its target points at (#691), wrapped
+across one line break too (#694). A second
 table calls `check()` in process under a `Path.read_text` spy: only the
 records that can settle a citation may be read (#672).
 
@@ -120,6 +121,26 @@ CASES = [
      1, "names a different record"),
     ("marker does not excuse link text naming another record",
      {"a.md": link("exp", A, f"exp {B[:15]}") + " <!-- superseded-ok: history -->\n"}, 1, "names a different record"),
+    # #694: a link whose text wraps across one line break is still checked.
+    ("wrapped link text naming the target's timestamp passes", {"a.md": link("exp", C, f"exp {C[:15]}\nrecord") + "\n"}, 0, ""),
+    ("wrapped link text naming the target's full id passes", {"a.md": link("exp", C, f"`{C}`\nrecord") + "\n"}, 0, ""),
+    ("wrapped link text without a timestamp passes", {"a.md": link("exp", C, "the gate-level\nrecord (`704a3fb`)") + "\n"}, 0, ""),
+    ("wrapped link text naming another timestamp on its first line fails",
+     {"a.md": link("exp", C, f"exp {A[:15]}\nrecord") + "\n"}, 1, "names a different record"),
+    ("wrapped link text naming another timestamp on its second line fails",
+     {"a.md": link("exp", C, f"record\nexp {A[:15]}") + "\n"}, 1, "names a different record"),
+    ("a wrapped link is reported on its target's line",
+     {"a.md": "first\nsecond " + link("exp", C, f"exp {A[:15]}\nrecord") + "\n"}, 1, "a.md:3: link text"),
+    ("marker on the first line does not excuse wrapped link text naming another record",
+     {"a.md": "<!-- superseded-ok: history --> " + link("exp", A, f"exp {B[:15]}\nrecord") + "\n"}, 1, "names a different record"),
+    ("marker on the target's line does not excuse wrapped link text naming another record",
+     {"a.md": link("exp", A, f"exp {B[:15]}\nrecord") + " <!-- superseded-ok: history -->\n"}, 1, "names a different record"),
+    ("an unclosed bracket with a stale timestamp before a valid link passes",
+     {"a.md": f"[note exp {A[:15]} is stale\nsee {link('exp', C, f'exp {C[:15]}')}\n"}, 0, ""),
+    ("an unclosed bracket across a blank line before a valid link passes",
+     {"a.md": f"[note exp {A[:15]} is stale\n\nsee {link('exp', C, f'exp {C[:15]}')}\n"}, 0, ""),
+    ("a bracket closed across a blank line is not a link",
+     {"a.md": f"[note exp {A[:15]}\n\nrecord](../../verification/records/exp/records/{C}.md)\n"}, 0, ""),
 ]
 
 # #672: a record can only supersede an earlier record of its own experiment, so
@@ -132,6 +153,7 @@ READ_SCOPE = [
      {"a.md": f"see `{L2}` here\n"}, [("listy", LISTC), ("mixed", LISTC)], 1, L2),
     ("a missing id reads no record", {"a.md": f"cites {MISSING}\n"}, [], 1, "not a record"),
     ("link text naming another record reads no record", {"a.md": link("exp", C, f"exp {A[:15]}")}, [], 1, "names a different record"),
+    ("wrapped link text naming another record reads no record", {"a.md": link("exp", C, f"exp\n{A[:15]}")}, [], 1, "names a different record"),
 ]
 
 

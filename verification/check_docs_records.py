@@ -18,8 +18,9 @@ must name the record its target points at: the text's timestamp is the
 target's first 15 characters and a full id equals the target (#691). Re-mints
 retarget the URL and used to leave the text behind, so a reader followed one
 record id to another. Text without a timestamp (a word, a short commit hash)
-is not checked. `superseded-ok` never excuses a disagreement: a historical
-citation names the record it links to.
+is not checked. The text may wrap across one line break (#694); a
+disagreement is reported on the line of the target. `superseded-ok` never
+excuses a disagreement: a historical citation names the record it links to.
 
 A line that deliberately tells history (for example the story of a failed
 record that was later superseded) may carry the marker
@@ -55,7 +56,7 @@ DEFAULT_RECORDS = REPO_ROOT / "verification" / "records"
 ID_RE = re.compile(r"(?<![0-9A-Za-z-])(\d{8}-\d{6}-[0-9a-f]{7})(?![0-9A-Za-z-])")
 TEXT_ID_RE = re.compile(r"(?<![0-9A-Za-z-])(\d{8}-\d{6}(?:-[0-9a-f]{7})?)(?![0-9A-Za-z-])")
 LINK_RE = re.compile(r"records/([A-Za-z0-9_.-]+)/records/(\d{8}-\d{6}-[0-9a-f]{7})\.md")
-MD_LINK_RE = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
+MD_LINK_RE = re.compile(r"\[((?:[^\[\]\n]|\n(?![ \t]*\n))*)\]\(([^)\n]*)\)")
 OK_RE = re.compile(r"<!--\s*superseded-ok:\s*(\S.*?)\s*-->")
 META_RE = re.compile(r"<!--\s*record-meta\s*(.*?)-->", re.DOTALL)
 
@@ -125,9 +126,13 @@ def load_records(records_root: Path, cited: set[tuple[str, str]]):
 
 def check_text(name: str, text: str, all_ids: set, superseded: set) -> list[str]:
     errors = []
+    links_by_line: dict[int, list[tuple[str, str]]] = {}
+    for m in MD_LINK_RE.finditer(text):
+        lineno = text.count("\n", 0, m.start(2)) + 1
+        links_by_line.setdefault(lineno, []).append((m.group(1), m.group(2)))
     for lineno, line in enumerate(text.splitlines(), 1):
         ok = OK_RE.search(line)
-        for label, target in MD_LINK_RE.findall(line):
+        for label, target in links_by_line.get(lineno, ()):
             m = LINK_RE.search(target)
             if not m:
                 continue
