@@ -998,6 +998,53 @@ def _(fx):
     expect_fail(fx, "IN from port UI_IN", "concrete-firmware-bench")
 
 
+# Issue #702: `prof_spi` had drifted from the required-sample shape the other
+# receiver profiles share. It scanned `UIO_IN` whatever port the table put
+# MISO on, and took any `AND` in the image as the isolation site, so both of
+# these shapes passed with 0 MISO sites checked (`prof_uart_rx` rejects the
+# same shapes). Each case edits the real sample sites.
+SPI_IMAGES = tuple(f"firmware/asm/spi_mode{n}.asm" for n in range(4)) + (
+    "firmware/asm/spi_mode0_burst3.asm",)
+
+
+@case("SPI MISO moved to ui_in[1]: the UI_IN sample is checked against the table's mask")
+def _(fx):
+    def f(t):
+        pin(t, "uio[2]")["protocol_roles"]["spi_transfer"] = "unused"
+        pin(t, "uio[2]")["protocol_roles"]["swd"] = "unused"
+        pin(t, "uio[0]")["protocol_roles"]["swd"] = "SWCLK"
+        t["pin_modes"]["swd"]["uio_dir"] = "0x09"
+        pin(t, "uio[2]")["shared_pin_rationale"] = ""
+        pin(t, "ui_in[1]")["protocol_roles"]["spi_transfer"] = "MISO"
+    fx.mutate_table(f)
+    # every image samples MISO on the input port the moved pin sits on
+    for rel in SPI_IMAGES:
+        fx.mutate(rel, "IN    R3, UIO_IN", "IN    R3, UI_IN", count=100)
+    fx.mutate(SPI_MODE0, "LDI   R1, 0x04            ; MISO mask (uio_in bit 2)",
+              "LDI   R1, 0x80            ; MISO mask (uio_in bit 2)")
+    code, out = fx.run()
+    assert code == 1 and "[concrete-firmware-bench] FAIL" in out, out
+    # the wrong mask is reported at its LDI, as a UI_IN sample
+    assert re.search(rf"ERROR: {re.escape(SPI_MODE0)}:\d+: IN UI_IN at line \d+ is masked with "
+                     r"0x80 but the table's MISO pin mask is 0x02", out), out
+    # and an image that kept the committed uio[2] mask is wrong on ui_in[1] too
+    assert "is masked with 0x04 but the table's MISO pin mask is 0x02" in out, out
+
+
+@case("SPI MISO isolation: an AND on another register is no sample site")
+def _(fx):
+    code, clean = fx.run("--require-implemented")
+    assert code == 0, clean
+    isolate = "AND   R3, R1            ; isolate MISO bit (uio bit 2)"
+    fx.mutate(SPI_MODE0, isolate, isolate.replace("R3, R1", "R0, R0"), count=8)
+    code, out = fx.run("--require-implemented")
+    assert code == 1 and "[concrete-firmware-bench] FAIL" in out, out
+    assert (f"ERROR: {SPI_MODE0}: no `IN Rx, UIO_IN` ... `AND Rx, Ry` MISO sample site found "
+            "(pattern spi_miso_mask)") in out, out
+    # the eight samples that isolate nothing leave the count
+    assert concrete_sites(out) == concrete_sites(clean) - 8, out
+
+
 @case("SPI mode 1: a sample into the image register between LDI and OUT breaks the pairing")
 def _(fx):
     # issue #309: the functional burst's IN sits between the trailing image
@@ -1012,14 +1059,19 @@ def _(fx):
     # images (unpaired) and the 8 MISO-mask sites those INs anchored (an
     # IN R2 no longer feeds the AND R3) -- no more (the leading pairs are
     # untouched) and no fewer (an IN into the image register is never
-    # skipped).
+    # skipped). Since #702 the MISO sample is a required site as in every
+    # other receiver: the INs into the image register no longer feed the
+    # `AND R3, R1`, so the isolation AND left behind is not a sample and
+    # the image fails -- before #702 it passed with 0 MISO sites checked.
     code, clean = fx.run("--require-implemented")
     assert code == 0, clean
     clean_sites = concrete_sites(clean)
     fx.mutate("firmware/asm/spi_mode1.asm", "IN    R3, UIO_IN        ; sample MISO (bit",
               "IN    r2, UIO_IN        ; sample MISO (bit", count=8)
     code, out = fx.run("--require-implemented")
-    assert code == 0 and "[concrete-firmware-bench] PASS" in out, out
+    assert code == 1 and "[concrete-firmware-bench] FAIL" in out, (code, out)
+    assert ("ERROR: firmware/asm/spi_mode1.asm: no `IN Rx, UIO_IN` ... `AND Rx, Ry` MISO sample "
+            "site found (pattern spi_miso_mask)") in out, out
     assert concrete_sites(out) == clean_sites - 16, (concrete_sites(out), clean_sites, out)
 
 
@@ -1077,11 +1129,6 @@ def _(fx):
     original = path.read_text(encoding="utf-8")
     assert anchor in original, f"mutation anchor not found in {rel}"
     ldi_line = original[:original.index(anchor)].count("\n") + 4
-
-    def concrete_sites(out: str) -> int:
-        m = re.search(r"\[concrete-firmware-bench\] (?:PASS|FAIL) \((\d+) site\(s\) checked\)", out)
-        assert m, f"concrete site count missing from:\n{out}"
-        return int(m.group(1))
 
     def run_pair(body: str) -> tuple[int, str]:
         replacement = (
