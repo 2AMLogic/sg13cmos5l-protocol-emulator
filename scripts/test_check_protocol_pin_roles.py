@@ -1700,6 +1700,13 @@ def _(fx):
     ins = ck.gen_instrs('b.raw(f"LDI   R0, 0x{inv:02X}       ; ~byte")\nb.raw("LDI   R1, 0x08")\n')
     assert [(i["m"], i["raw_ops"], i["no"]) for i in ins] == [
         ("LDI", ["R0", "0x0"], 1), ("LDI", ["R1", "0x08"], 2)], ins
+    # a format specifier is text of its string, not a template of its own: the
+    # instruction in it is a comment here, so there is one write, not two
+    ins = ck.gen_instrs('b.raw(f"        OUT   UIO_OUT, R3 ; {stamp:OUT UIO_OUT, R3}")\n')
+    assert [(i["m"], i["ops"]) for i in ins] == [("OUT", ["UIO_OUT", "R3"])], ins
+    # an expression inside a dynamic specifier is still visited
+    ins = ck.gen_instrs('b.raw(f"; {v:{"LDI   R1, 0x08"}}")\n')
+    assert [(i["m"], i["raw_ops"]) for i in ins] == [("LDI", ["R1", "0x08"])], ins
     # the same instruction written in two string expressions keeps both positions
     ins = ck.gen_instrs('b.raw("OUT   UIO_OUT, R3")\nb.raw(f"OUT   UIO_OUT, R3")\n'
                         'b.raw(f"""XOR   R3, R3\nOUT   UIO_OUT, R3""")\n')
@@ -1715,6 +1722,9 @@ GEN_START_LDI = 'b.raw("        LDI   R3, 0x04        ; SCL high, SDA low")'
 def _(fx):
     clean_sites = clean_concrete_sites()
     path, original, start_no = anchor_site(fx, GEN_I2C_SR, GEN_START_LDI)
+    # str.replace leaves the source untouched when its anchor is gone, which
+    # would make both runs the plain spelling and the case vacuous
+    assert original.count(GEN_IDLE_OUT) == 1, f"idle-write anchor is not unique in {GEN_I2C_SR}"
 
     def run(prefix: str, start_image: str) -> tuple[int, int, list[str]]:
         path.write_text(original.replace(

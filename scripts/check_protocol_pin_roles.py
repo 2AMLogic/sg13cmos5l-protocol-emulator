@@ -712,13 +712,20 @@ class Checker:
         a string literal, or a whole f-string. The literal fragments of an
         f-string are parts of that one string, not strings of their own; an
         expression interpolated into it is visited, since a string inside one
-        is a string of its own."""
+        is a string of its own. A format specifier is text of the same string:
+        its own `JoinedStr` is skipped, and only the expressions inside a
+        dynamic specifier (`{x:{width}}`) are visited."""
         stack = [tree]
         while stack:
             node = stack.pop()
             if isinstance(node, ast.JoinedStr):
                 yield node
                 stack.extend(v for v in node.values if isinstance(v, ast.FormattedValue))
+            elif isinstance(node, ast.FormattedValue):
+                stack.append(node.value)
+                if node.format_spec is not None:
+                    stack.extend(v for v in node.format_spec.values
+                                 if isinstance(v, ast.FormattedValue))
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                 yield node
             else:
