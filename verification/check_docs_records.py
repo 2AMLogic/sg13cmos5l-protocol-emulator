@@ -42,12 +42,11 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path
 
-from check_records import EXPERIMENT_RE, effective_supersedes
+from check_records import EXPERIMENT_RE, LintError, _extract_meta_block, effective_supersedes
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DOCS = REPO_ROOT / "docs" / "submission"
@@ -58,7 +57,6 @@ TEXT_ID_RE = re.compile(r"(?<![0-9A-Za-z-])(\d{8}-\d{6}(?:-[0-9a-f]{7})?)(?![0-9
 LINK_RE = re.compile(r"records/([A-Za-z0-9_.-]+)/records/(\d{8}-\d{6}-[0-9a-f]{7})\.md")
 MD_LINK_RE = re.compile(r"\[((?:[^\[\]\n]|\n(?![ \t]*\n))*)\]\(([^)\n]*)\)")
 OK_RE = re.compile(r"<!--\s*superseded-ok:\s*(\S.*?)\s*-->")
-META_RE = re.compile(r"<!--\s*record-meta\s*(.*?)-->", re.DOTALL)
 
 
 def has_record(records_root: Path, exp: str, rid: str) -> bool:
@@ -110,12 +108,9 @@ def load_records(records_root: Path, cited: set[tuple[str, str]]):
             if stem <= rid:
                 continue
             path = directory / f"{stem}.md"
-            m = META_RE.search(path.read_text(encoding="utf-8"))
-            if not m:
-                continue
             try:
-                meta = json.loads(m.group(1))
-            except json.JSONDecodeError:
+                meta = _extract_meta_block(path.read_text(encoding="utf-8"), path)
+            except LintError:
                 continue  # check_records.py reports malformed records
             if not isinstance(meta, dict):
                 continue
