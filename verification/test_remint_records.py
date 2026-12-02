@@ -99,10 +99,10 @@ def finalize_fixture_repo(repo: Path, stub: str | None = None) -> Path:
     return repo
 
 
-def build(tmp: Path, with_request: bool = True) -> Path:
+def build(tmp: Path, with_request: bool = True, rtl_path: str = "rtl/dut.v") -> Path:
     repo = init_fixture_repo(tmp, *SCRIPTS, "artifact_store.py")
     req = '{"schema": "demo"}\n'
-    inputs = [("rtl/dut.v", T._sha256_text(T.DUMMY_RTL))]
+    inputs = [(rtl_path, T._sha256_text(T.DUMMY_RTL))]
     if with_request:
         (repo / REQ).write_text(req, encoding="utf-8")
         inputs.append((REQ, T._sha256_text(req)))
@@ -162,6 +162,23 @@ def scoped_report_cases(failures: list) -> None:
         code, out = tool(repo, "--collapse", "signoff-baseline")
         check("--collapse reads just its own experiment",
               code == 0 and "nothing to collapse" in out, out, failures)
+
+
+def input_path_spelling_cases(failures: list) -> None:
+    for rel in ("rtl/dut.v/", "rtl/dut.v/."):
+        with fixture_repo(build, rtl_path=rel) as repo:
+            stale(repo)
+            code, out = tool(repo, "--rerun", "--only", "demo", "--klt", "./klt-stub")
+            check(f"--rerun skips directory spelling {rel!r}",
+                  (code, out) == (0, "no stale live records\n") and records(repo) == [OLD_ID],
+                  out, failures)
+
+    rel = "./rtl//dut.v"
+    with fixture_repo(build, rtl_path=rel) as repo:
+        stale(repo)
+        code, out = tool(repo, "--only", "demo")
+        check("leading ./ and internal separators still name the tracked input",
+              code == 1 and f"input {rel}: recorded" in out, out, failures)
 
 
 def cached_report_cases(failures: list) -> None:
@@ -1092,6 +1109,7 @@ def main() -> int:
           rr._sanitize(f"{rr.REPO_ROOT}/a") == "<repo>/a", "", failures)
 
     scoped_report_cases(failures)
+    input_path_spelling_cases(failures)
     cached_report_cases(failures)
     collapse_cases(failures)
     collapse_wrapped_cases(failures)

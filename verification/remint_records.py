@@ -152,6 +152,9 @@ def stale_report(records: list[tuple[Path, dict]]) -> list[dict]:
 
     @cache
     def current_hash(rel: str) -> str | None:
+        # Git treats a final slash or /. as a directory, even after a tracked filename.
+        if rel.endswith(("/", "/.")):
+            return None
         if rel in cr.FRESHNESS_EXEMPT_INPUT_PATHS or posixpath.normpath(rel) not in tracked:
             return None
         try:
