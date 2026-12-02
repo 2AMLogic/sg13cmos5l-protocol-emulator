@@ -69,10 +69,13 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
+import posixpath
 import re
 import shlex
 import subprocess
 import sys
+from functools import cache
 from pathlib import Path
 
 import check_records as cr
@@ -100,12 +103,19 @@ COLLAPSIBLE_EXPERIMENTS = frozenset({
 REQUEST_RE = re.compile(r"^verification/request-[A-Za-z0-9._-]+\.json$")
 
 
-def live_records() -> list[tuple[Path, dict]]:
+def live_records(experiment: str | None = None) -> list[tuple[Path, dict]]:
     """Every tracked, well-laid-out, parseable record that no valid record in
-    its own experiment supersedes (the same rule check_records.main uses)."""
+    its own experiment supersedes, optionally limited to that experiment."""
+    if experiment is None:
+        paths = cr._tracked_record_files()
+    elif cr.EXPERIMENT_RE.fullmatch(experiment):
+        names = run_git("ls-files", "-z", "--", f"verification/records/{experiment}/records/*.md")
+        paths = [REPO_ROOT / name for name in names.split("\0") if name]
+    else:
+        return []
     metas: dict[Path, dict] = {}
     ids: dict[str, set] = {}
-    for path in cr._tracked_record_files():
+    for path in paths:
         if not path.is_file() or cr.layout_error(path) or cr.symlink_error(path):
             continue
         ids.setdefault(cr.experiment_key(path), set()).add(path.stem)
@@ -133,6 +143,25 @@ def stale_report(records: list[tuple[Path, dict]]) -> list[dict]:
     `check_records.FRESHNESS_EXEMPT_INPUT_PATHS` are not compared here
     either, so this tool never asks for a re-mint the linter does not want
     (#371); the exemption list is imported, never restated."""
+    if not records:
+        return []
+    # Preserve filenames verbatim, including whitespace and non-UTF-8 bytes.
+    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=REPO_ROOT)
+    tracked = set(os.fsdecode(names).split("\0"))
+    root = REPO_ROOT.resolve()
+
+    @cache
+    def current_hash(rel: str) -> str | None:
+        if rel in cr.FRESHNESS_EXEMPT_INPUT_PATHS or posixpath.normpath(rel) not in tracked:
+            return None
+        try:
+            resolved = (root / rel).resolve(strict=True)
+        except (OSError, RuntimeError):
+            return None
+        if resolved.is_relative_to(root) and resolved.is_file():
+            return sha256_of(resolved)
+        return None
+
     out = []
     for path, meta in records:
         inputs = (meta.get("provenance") or {}).get("inputs")
@@ -145,12 +174,8 @@ def stale_report(records: list[tuple[Path, dict]]) -> list[dict]:
             rel = item["path"]
             if REQUEST_RE.match(rel):
                 requests.append(rel)
-            if cr.live_input_error(path, rel):
-                continue
-            if rel in cr.FRESHNESS_EXEMPT_INPUT_PATHS:
-                continue  # not compared by check_records either (#371)
-            current = sha256_of(REPO_ROOT / rel)
-            if current != item["content_hash"]:
+            current = current_hash(rel)
+            if current is not None and current != item["content_hash"]:
                 stale.append((rel, item["content_hash"], current))
         if stale:
             out.append({
@@ -675,6 +700,14 @@ def pending_collapse_drafts(experiment: str, leaf_ids: set[str]) -> list[Path]:
     return sorted(drafts)
 
 
+def _mint_context() -> tuple[str, str, dt.datetime]:
+    if run_git("status", "--porcelain", "--untracked-files=no"):
+        print("WARNING: working tree is dirty; git_revision will be HEAD, not the tree run")
+    revision = run_git("rev-parse", "HEAD")
+    short_rev = run_git("rev-parse", "--short=7", revision)
+    return revision, short_rev, dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+
+
 def collapse(experiment: str) -> int:
     """`--collapse EXPERIMENT`: mint ONE record superseding every stale live
     leaf of an interchangeable-leaf experiment (#472). See the module
@@ -687,7 +720,7 @@ def collapse(experiment: str) -> int:
             f"every other experiment keeps one successor per stale leaf"
         )
         return 1
-    report = [e for e in stale_report(live_records()) if e["experiment"] == experiment]
+    report = stale_report(live_records(experiment))
     if not report:
         print(f"no stale live records in {experiment}; nothing to collapse")
         return 0
@@ -719,11 +752,7 @@ def collapse(experiment: str) -> int:
             f"refuses to merge records that assert different things"
         )
         return 1
-    if run_git("status", "--porcelain", "--untracked-files=no"):
-        print("WARNING: working tree is dirty; git_revision will be HEAD, not the tree run")
-    revision = run_git("rev-parse", "HEAD")
-    now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
-    short_rev = run_git("rev-parse", "--short=7", "HEAD")
+    revision, short_rev, now = _mint_context()
     supersede_ids = sorted(e["record_id"] for e in report)
     template = max(report, key=lambda e: e["record_id"])  # newest leaf
     exp_dir = template["path"].parent.parent
@@ -768,9 +797,7 @@ def main(argv: list[str] | None = None) -> int:
             ap.error("--only conflicts with --collapse EXPERIMENT")
         return collapse(args.collapse)
 
-    report = stale_report(live_records())
-    if args.only:
-        report = [e for e in report if e["experiment"] == args.only]
+    report = stale_report(live_records(args.only))
     print_report(report)
     if not args.rerun:
         return 1 if report else 0
@@ -778,8 +805,7 @@ def main(argv: list[str] | None = None) -> int:
     todo = [e for e in report if e["requests"]]
     if not todo:
         return 1 if report else 0
-    if run_git("status", "--porcelain", "--untracked-files=no"):
-        print("WARNING: working tree is dirty; git_revision will be HEAD, not the tree run")
+    revision, short_rev, now = _mint_context()
     klt = shlex.split(args.klt)
     stored_exps = ARTIFACT_STORE_EXPERIMENTS | set(args.artifact_store)
     if any(e["experiment"] in stored_exps for e in todo):
@@ -789,9 +815,6 @@ def main(argv: list[str] | None = None) -> int:
         except artifact_store.ArtifactStoreError as exc:
             print(f"ERROR: {exc}; nothing run, nothing minted")
             return 1
-    revision = run_git("rev-parse", "HEAD")
-    now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
-    short_rev = run_git("rev-parse", "--short=7", "HEAD")
     taken: set[str] = set()
     try:
         v = subprocess.run([*klt, "--version"], capture_output=True, text=True, cwd=REPO_ROOT)
