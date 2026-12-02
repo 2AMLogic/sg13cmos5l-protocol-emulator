@@ -728,6 +728,166 @@ def grand_predecessor_cases(failures: list) -> None:
                   text, failures)
 
 
+OTHER_ID = "20260101-000005-abc1234"
+GRAND_ID = "20260101-000001-aaaaaaa"
+ANCESTOR_ID = "20250101-000001-aaa1111"
+SHARED_NEW_ID = "20260102-000000-abc1234"
+RENDER_NOW = datetime_mod.datetime(2026, 1, 2, tzinfo=datetime_mod.timezone.utc)
+RENDER_REVISION = "1" * 40
+# Digests of the six renders in `_render_variants`, with the live hash of
+# `rtl/protocol_core.v` replaced by `<live-hash>`. Captured from the two
+# renderers BEFORE #708 deduplicated them (b93a1a547), so they pin the
+# byte-for-byte contract the shared helper has to keep.
+GOLDEN_DIGESTS = {
+    "rerun-own": "0429ad14182b6a23fb25ac1def4d8f932f0490f1a8fd191298b296ef610c78a4",
+    "rerun-grand": "0429ad14182b6a23fb25ac1def4d8f932f0490f1a8fd191298b296ef610c78a4",
+    "stored-multi-own": "73c455af375ab985166500089e77302fae298e7493f09eb9fc01d3c3142149fc",
+    "stored-multi-grand": "73c455af375ab985166500089e77302fae298e7493f09eb9fc01d3c3142149fc",
+    "collapse-own": "a21cc41434a02e3b068d0777fc0505f0693c0985b570d9b6d493954ead958500",
+    "collapse-grand": "a21cc41434a02e3b068d0777fc0505f0693c0985b570d9b6d493954ead958500",
+}
+
+
+def shared_renderer_fixture(h1_id: str) -> tuple[str, dict]:
+    """A predecessor exercising every block shape both renderers share: a
+    `# Record` H1 naming `h1_id` (own or grand-predecessor), the eight
+    collapse-required fields, then an extra (not collapse-required) field
+    with indented, flush-hard-wrapped and trailing-blank lines, and after
+    its blank line -- where `_require_fields` tolerates them -- a plain
+    block, an `artifacts/<old-id>/` citation OUTSIDE Links (the plain
+    renderer keeps it, the collapse renderer retargets it) and a block
+    citing the other superseded id. All after a blank line, so each is a
+    block of its own rather than a hard-wrapped continuation of a bullet."""
+    text = T.make_record(
+        OLD_ID, "demo", inputs=[("rtl/protocol_core.v", "0" * 64)],
+        links=(f"[klt result](../artifacts/{OLD_ID}/klt-functional-verification.json), "
+               f"[shared](../artifacts/{OTHER_ID}/results.xml)\n"
+               f"  - Re-mint of `records/{ANCESTOR_ID}.md` (superseded, untouched); "
+               f"artifacts `artifacts/{ANCESTOR_ID}/`."),
+        prose_extra=("\n- **Extra**: first line\n"
+                     "  indented continuation\n"
+                     "hard-wrapped flush-left continuation\n"
+                     "\nNotes\n"
+                     f"Raw envelope kept under `artifacts/{OLD_ID}/klt-functional-verification.json`.\n"
+                     f"Shared bench outputs also under artifacts/{OTHER_ID}/results.xml.\n"))
+    meta = {"record_id": OLD_ID, "supersedes": None, "git_revision": "0" * 40,
+            "provenance": {"klt_version": "0.0.0-selftest",
+                           "inputs": [{"path": "rtl/protocol_core.v",
+                                       "content_hash": "0" * 64}]}}
+    return text.replace(f"\n# Record {OLD_ID}\n", f"\n# Record {h1_id}\n"), meta
+
+
+def render_variants(rr) -> dict[str, str]:
+    """The six renders of `shared_renderer_fixture`: a plain re-mint (one
+    supersedes id, klt version recorded), an artifact-store re-mint with
+    two supersedes ids and no klt version, and a collapse mint -- each over
+    a record whose H1 names its own id and one whose H1 names a
+    grand-predecessor. `rr` is the module to exercise, so the same calls
+    render through the pre-#708 and the deduplicated code."""
+    req = "verification/request-demo.json"
+    env = {req: {"status": "pass", "passed_count": 1, "test_count": 1}}
+    names = {req: ["klt-functional-verification.json", "results_icarus.xml"]}
+    stale = ["rtl/protocol_core.v"]
+    out = {}
+    for label, h1 in (("own", OLD_ID), ("grand", GRAND_ID)):
+        text, meta = shared_renderer_fixture(h1)
+        out[f"rerun-{label}"] = rr.render_record(
+            text, meta, SHARED_NEW_ID, RENDER_REVISION, env, names, RENDER_NOW,
+            stale, "9.9.9")
+        out[f"stored-multi-{label}"] = rr.render_record(
+            text, meta, SHARED_NEW_ID, RENDER_REVISION, env, names, RENDER_NOW,
+            stale, None, "manifests/artifacts/demo-x.manifest.json",
+            supersede_ids=[OLD_ID, OTHER_ID])
+        out[f"collapse-{label}"] = rr.render_collapsed_record(
+            text, meta, SHARED_NEW_ID, [OLD_ID, OTHER_ID], RENDER_REVISION,
+            RENDER_NOW, stale)
+    return out
+
+
+def shared_renderer_cases(failures: list) -> None:
+    """#708: `render_record` and `render_collapsed_record` share one
+    record-rewriting pipeline. Their outputs stay byte-identical to the
+    pre-deduplication renderers, the metadata contract keeps each caller's
+    `supersedes` shape and optional klt version, and the collapse path
+    parses each record once instead of three or four times."""
+    import hashlib
+    import re
+    import remint_records as rr
+
+    rendered = render_variants(rr)
+    live_hash = rr.sha256_of(rr.REPO_ROOT / "rtl/protocol_core.v")
+    for name, text in rendered.items():
+        digest = hashlib.sha256(text.replace(live_hash, "<live-hash>").encode("utf-8")).hexdigest()
+        check(f"shared renderer: {name} is byte-identical to the pre-#708 render",
+              digest == GOLDEN_DIGESTS[name], text, failures)
+
+    single, multi, collapse = (rendered["rerun-own"], rendered["stored-multi-own"],
+                               rendered["collapse-own"])
+    check("one supersedes id is written as a scalar",
+          f'"supersedes": "{OLD_ID}"' in single, single, failures)
+    check("several supersedes ids are written as a list",
+          f'"supersedes": [\n    "{OLD_ID}",\n    "{OTHER_ID}"\n  ]' in multi, multi, failures)
+    check("a collapse mint writes its supersedes as a list",
+          f'"supersedes": [\n    "{OLD_ID}",\n    "{OTHER_ID}"\n  ]' in collapse,
+          collapse, failures)
+    check("a klt version is recorded into provenance",
+          '"klt_version": "9.9.9"' in single, single, failures)
+    check("no klt version leaves the predecessor's provenance.klt_version",
+          '"klt_version": "0.0.0-selftest"' in multi, multi, failures)
+    check("input hashes are refreshed from the tree in every render",
+          all(text.count(live_hash) == 1 for text in rendered.values()), "", failures)
+    check("one compiled record-meta pattern serves _prose_body and the renderers",
+          isinstance(getattr(rr, "_META_RE", None), re.Pattern)
+          and rr._prose_body(f"<!-- record-meta\n{{}}\n-->\nbody {OLD_ID}") == f"\nbody {OLD_ID}"
+          and rr._prose_body(f"no meta\nbody {OLD_ID}") == f"no meta\nbody {OLD_ID}",
+          "", failures)
+
+    # The plain renderer keeps a non-Links block that cites the predecessor
+    # verbatim; the collapse renderer refuses it unless an artifacts/
+    # retarget removes the citation.
+    text, meta = shared_renderer_fixture(OLD_ID)
+    citing = text.replace("Notes\n", f"Notes\nThe predecessor `records/{OLD_ID}.md` measured 7 cycles.\n")
+    plain = rr.render_record(
+        citing, meta, SHARED_NEW_ID, RENDER_REVISION, {}, {}, RENDER_NOW,
+        ["rtl/protocol_core.v"], "9.9.9")
+    check("the plain renderer keeps a non-Links block citing the predecessor verbatim",
+          f"The predecessor `records/{OLD_ID}.md` measured 7 cycles.\n" in plain,
+          plain, failures)
+    try:
+        rr.render_collapsed_record(citing, meta, SHARED_NEW_ID, [OLD_ID],
+                                   RENDER_REVISION, RENDER_NOW, ["rtl/protocol_core.v"])
+        refused = ""
+    except ValueError as exc:
+        refused = str(exc)
+    check("the collapse renderer refuses a kept block that still cites the predecessor",
+          f"still cites the predecessor `{OLD_ID}`" in refused, refused, failures)
+
+    # Each record is parsed once on the collapse path: the renderer and the
+    # fingerprint comparison both used to split the same prose 3-4 times.
+    real_split = rr._split_blocks
+    calls: list[str] = []
+    rr._split_blocks = lambda body: (calls.append(body), real_split(body))[1]
+    try:
+        rr.render_collapsed_record(text, meta, SHARED_NEW_ID, [OLD_ID],
+                                   RENDER_REVISION, RENDER_NOW, ["rtl/protocol_core.v"])
+        check("render_collapsed_record splits the prose once", len(calls) == 1,
+              f"{len(calls)} _split_blocks calls", failures)
+        del calls[:]
+        with tempfile.TemporaryDirectory() as tmp:
+            record = Path(tmp) / f"{OLD_ID}.md"
+            record.write_text(text, encoding="utf-8")
+            fingerprint = rr._collapse_fingerprint({"path": record})
+        check("_collapse_fingerprint splits the prose once", len(calls) == 1,
+              f"{len(calls)} _split_blocks calls", failures)
+        check("the fingerprint still carries the input paths, Claim and Result",
+              fingerprint == (("rtl/protocol_core.v",),
+                              "- **Claim**: `docs/baseline.md#the-measurement` -- fixture claim",
+                              "- **Result**: **Overall: PASS** (fixture)"),
+              repr(fingerprint), failures)
+    finally:
+        rr._split_blocks = real_split
+
+
 def main() -> int:
     failures: list = []
     with fixture_repo(build) as repo:
@@ -874,6 +1034,7 @@ def main() -> int:
     results_xml_cases(failures)
     rerun_links_cases(failures)
     grand_predecessor_cases(failures)
+    shared_renderer_cases(failures)
 
     print()
     if failures:
