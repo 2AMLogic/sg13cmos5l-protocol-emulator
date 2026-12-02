@@ -94,7 +94,7 @@
         "role": "hygiene",
         "path": "verification/check_records.py",
         "passed": true,
-        "content_hash": "sha256:33ceccee022616c9ebd90a4ca933e9b50683fb900ba39ca74d12db59fb5c7681"
+        "content_hash": "sha256:28941921b75a0bf368ec929d0ae91bced131fbb59d2f9940c03e5c3d1bd84a37"
       },
       {
         "check": "command",
