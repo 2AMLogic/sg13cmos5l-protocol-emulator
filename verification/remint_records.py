@@ -293,6 +293,9 @@ def allocate_id(old_id: str, exp_dir: Path, now: dt.datetime, short_rev: str,
 _FIELD_RE = re.compile(r"^\s*-\s+\*\*(.+?)\*\*:")
 # Column-0 lines that always end a field's block.
 _NEW_BLOCK_RE = re.compile(r"^(?:[-*+]\s|\d+[.)]\s|#|<!--|>|```|\|)")
+# The `<!-- record-meta ... -->` comment a record opens with; its prose is
+# whatever follows.
+_META_RE = re.compile(r"<!--\s*record-meta\s*(.*?)-->", re.DOTALL)
 # The fields the collapse path compares, replaces or relies on; each must be
 # identified unambiguously (exactly one bullet) or the tool refuses to mint.
 _COLLAPSE_REQUIRED = ("Record ID", "Claim", "Design provenance", "Run configuration",
@@ -329,6 +332,13 @@ def _split_blocks(body: str) -> list[list[str]]:
 def _field_of(block: list[str]) -> str | None:
     m = _FIELD_RE.match(block[0])
     return m.group(1).strip() if m else None
+
+
+def _prose_body(text: str) -> str:
+    """The record's prose: everything after its `record-meta` comment, or
+    the whole text when it has none."""
+    m = _META_RE.search(text)
+    return text[m.end():] if m else text
 
 
 def _is_record_heading(line: str) -> bool:
@@ -371,11 +381,22 @@ def _retarget_artifact_refs(lines: list[str], old_ids: list[str],
     return out
 
 
-def _require_fields(body: str, names: tuple[str, ...] = _COLLAPSE_REQUIRED) -> None:
+def _field_text(blocks: list[list[str]], field: str) -> str | None:
+    """The COMPLETE body of a prose field -- its bullet line and every
+    continuation line, indented or hard-wrapped flush-left -- with each line
+    stripped so the two wrapping styles compare equal."""
+    found = [b for b in blocks if _field_of(b) == field]
+    if len(found) != 1:
+        raise ValueError(f"field `{field}` is not identifiable exactly once "
+                         f"(found {len(found)})")
+    return "\n".join(line.strip() for line in _content_lines(found[0]) if line.strip())
+
+
+def _require_fields(blocks: list[list[str]], names: tuple[str, ...] = _COLLAPSE_REQUIRED) -> None:
     """Require exactly one bullet with an unambiguous end for each named field."""
     counts: dict[str, int] = {}
     field_before_blank = None
-    for block in _split_blocks(body):
+    for block in blocks:
         f = _field_of(block)
         if f is not None:
             counts[f] = counts.get(f, 0) + 1
@@ -389,6 +410,64 @@ def _require_fields(body: str, names: tuple[str, ...] = _COLLAPSE_REQUIRED) -> N
                          + ", ".join(f"`{n}` (x{counts.get(n, 0)})" for n in bad))
 
 
+def _rewrite_record(old_text: str, old_meta: dict, *, new_id: str, supersedes,
+                    revision: str, replacements: dict[str, str],
+                    link_notes: list[str], retarget_ids: list[str],
+                    klt_version: str | None = None,
+                    blocks: list[list[str]] | None = None,
+                    reject_predecessor_id: str | None = None) -> str:
+    """The record-rewriting pipeline both renderers share. Clones `old_meta`
+    as the successor's -- `record_id`, `supersedes` exactly as passed
+    (scalar or list), `git_revision`, an optional `klt_version`, and every
+    input hash recomputed from the tree -- then rewrites the prose block by
+    block: a field in `replacements` is replaced, keeping its trailing blank
+    lines; the Links block's own lines have the `artifacts/<id>/` references
+    of `retarget_ids` pointed at the successor's directory, and `link_notes`
+    follow them; a `# Record <id>` H1 names the successor. Every other block
+    is kept as written, unless `reject_predecessor_id` is given and the
+    block cites it: then an `artifacts/` retarget must remove the citation
+    or the rewrite is refused. `blocks` is the prose already split, for a
+    caller that parsed it (the collapse path); otherwise it is split here."""
+    meta = json.loads(json.dumps(old_meta))
+    meta["record_id"] = new_id
+    meta["supersedes"] = supersedes
+    meta["git_revision"] = revision
+    if klt_version:
+        meta["provenance"]["klt_version"] = klt_version
+    for item in meta["provenance"]["inputs"]:
+        item["content_hash"] = sha256_of(REPO_ROOT / item["path"])
+    if blocks is None:
+        blocks = _split_blocks(_prose_body(old_text))
+    out = []
+    for block in blocks:
+        field = _field_of(block)
+        if field in replacements:
+            out.append(replacements[field])
+            out.extend(_trailing_blanks(block))
+        elif field == "Links":
+            out.extend(_retarget_artifact_refs(_content_lines(block), retarget_ids, new_id,
+                                               own_lines_only=True))
+            out.extend(link_notes)
+            out.extend(_trailing_blanks(block))
+        elif _is_record_heading(block[0]):
+            out.append(f"# Record {new_id}")
+            out.extend(block[1:])
+        elif reject_predecessor_id and reject_predecessor_id in "\n".join(block):
+            # A record-specific reference the tool does not know how to
+            # retarget would leave the reader inspecting the predecessor.
+            retargeted = _retarget_artifact_refs(block, retarget_ids, new_id)
+            if reject_predecessor_id in "\n".join(retargeted):
+                raise ValueError(
+                    f"a kept block still cites the predecessor `{reject_predecessor_id}` "
+                    f"outside an artifacts/ link; cannot tell whether it is "
+                    f"record-specific: {block[0].strip()[:80]!r}")
+            out.extend(retargeted)
+        else:
+            out.extend(block)
+    return ("<!-- record-meta\n" + json.dumps(meta, indent=2) + "\n-->"
+            + "\n".join(out).rstrip("\n") + "\n")
+
+
 def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
                   envelopes: dict[str, dict], artifact_names: dict[str, list[str]],
                   now: dt.datetime, stale_inputs: list[str], klt_version: str | None,
@@ -396,18 +475,6 @@ def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
                   supersede_ids: list[str] | None = None) -> str:
     old_id = old_meta["record_id"]
     old_ids = [old_id] if supersede_ids is None else list(supersede_ids)
-    meta = json.loads(json.dumps(old_meta))
-    meta["record_id"] = new_id
-    meta["supersedes"] = old_ids[0] if len(old_ids) == 1 else old_ids
-    meta["git_revision"] = revision
-    if klt_version:
-        meta["provenance"]["klt_version"] = klt_version
-    for item in meta["provenance"]["inputs"]:
-        item["content_hash"] = sha256_of(REPO_ROOT / item["path"])
-
-    m = re.search(r"<!--\s*record-meta\s*(.*?)-->", old_text, re.DOTALL)
-    head, body = "", old_text[m.end():]
-    head = "<!-- record-meta\n" + json.dumps(meta, indent=2) + "\n-->"
 
     result_bits = []
     for req, env in envelopes.items():
@@ -437,32 +504,17 @@ def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
             f"(same request file(s)); no claim text was edited by the tool."
         ),
     }
-    out = []
-    for block in _split_blocks(body):
-        field = _field_of(block)
-        if field in replacements:
-            out.append(replacements[field])
-            out.extend(_trailing_blanks(block))
-        elif field == "Links":
-            out.extend(_retarget_artifact_refs(_content_lines(block), old_ids, new_id,
-                                               own_lines_only=True))
-            if len(old_ids) == 1:
-                out.append(
-                    f"  - Re-mint of `records/{old_id}.md` (superseded, untouched); "
-                    f"{where_link}."
-                )
-            else:
-                out.append(
-                    f"  - Collapse re-mint of {len(old_ids)} stale live leaves "
-                    f"({ids_listed}; superseded, untouched); {where_link}."
-                )
-            out.extend(_trailing_blanks(block))
-        elif _is_record_heading(block[0]):
-            out.append(f"# Record {new_id}")
-            out.extend(block[1:])
-        else:
-            out.extend(block)
-    return head + "\n".join(out).rstrip("\n") + "\n"
+    if len(old_ids) == 1:
+        link_note = (f"  - Re-mint of `records/{old_id}.md` (superseded, untouched); "
+                     f"{where_link}.")
+    else:
+        link_note = (f"  - Collapse re-mint of {len(old_ids)} stale live leaves "
+                     f"({ids_listed}; superseded, untouched); {where_link}.")
+    return _rewrite_record(
+        old_text, old_meta, new_id=new_id,
+        supersedes=old_ids[0] if len(old_ids) == 1 else old_ids,
+        revision=revision, klt_version=klt_version, replacements=replacements,
+        link_notes=[link_note], retarget_ids=old_ids)
 
 
 def mint(entry: dict, envelopes: dict[str, dict], xmls: dict[str, str | None],
@@ -523,24 +575,9 @@ def _collapse_fingerprint(entry: dict) -> tuple:
     meta = cr._extract_meta_block(text, entry["path"])
     inputs = (meta.get("provenance") or {}).get("inputs")
     paths = tuple(i.get("path") for i in inputs) if isinstance(inputs, list) else ()
-    _require_fields(_prose_body(text))
-    return (paths, _field_text(text, "Claim"), _field_text(text, "Result"))
-
-
-def _prose_body(text: str) -> str:
-    m = re.search(r"<!--\s*record-meta\s*(.*?)-->", text, re.DOTALL)
-    return text[m.end():] if m else text
-
-
-def _field_text(text: str, field: str) -> str | None:
-    """The COMPLETE body of a prose field -- its bullet line and every
-    continuation line, indented or hard-wrapped flush-left -- with each line
-    stripped so the two wrapping styles compare equal."""
-    found = [b for b in _split_blocks(_prose_body(text)) if _field_of(b) == field]
-    if len(found) != 1:
-        raise ValueError(f"field `{field}` is not identifiable exactly once "
-                         f"(found {len(found)})")
-    return "\n".join(line.strip() for line in _content_lines(found[0]) if line.strip())
+    blocks = _split_blocks(_prose_body(text))
+    _require_fields(blocks)
+    return (paths, _field_text(blocks, "Claim"), _field_text(blocks, "Result"))
 
 
 def render_collapsed_record(old_text: str, old_meta: dict, new_id: str,
@@ -552,18 +589,9 @@ def render_collapsed_record(old_text: str, old_meta: dict, new_id: str,
     **Result**, **Run configuration** and **Design provenance** are left as `(fill in)`
     placeholders, which `check_records.py` rejects until the operator who
     re-ran the experiment fills them in."""
-    meta = json.loads(json.dumps(old_meta))
-    meta["record_id"] = new_id
-    meta["supersedes"] = list(supersede_ids)
-    meta["git_revision"] = revision
-    for item in meta["provenance"]["inputs"]:
-        item["content_hash"] = sha256_of(REPO_ROOT / item["path"])
-
-    m = re.search(r"<!--\s*record-meta\s*(.*?)-->", old_text, re.DOTALL)
-    body = old_text[m.end():]
-    head = "<!-- record-meta\n" + json.dumps(meta, indent=2) + "\n-->"
     old_id = old_meta["record_id"]
-    _require_fields(body)
+    blocks = _split_blocks(_prose_body(old_text))
+    _require_fields(blocks)
 
     ids_listed = ", ".join(f"`{i}`" for i in supersede_ids)
     ts = now.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -574,7 +602,7 @@ def render_collapsed_record(old_text: str, old_meta: dict, new_id: str,
     old_prov = next(
         _FIELD_RE.sub("", " ".join(l.strip() for l in _content_lines(b) if l.strip()),
                       count=1).strip()
-        for b in _split_blocks(body) if _field_of(b) == "Design provenance")
+        for b in blocks if _field_of(b) == "Design provenance")
     replacements = {
         "Record ID": f"- **Record ID**: {new_id}",
         "Design provenance": "- **Design provenance**: (fill in)",
@@ -591,48 +619,21 @@ def render_collapsed_record(old_text: str, old_meta: dict, new_id: str,
             f"{', '.join('`' + s + '`' for s in stale_inputs)}."
         ),
     }
-
-    def retarget(lines: list[str], own_lines_only: bool = False) -> list[str]:
-        return _retarget_artifact_refs(lines, [old_id], new_id, own_lines_only)
-
-    out = []
-    for block in _split_blocks(body):
-        field = _field_of(block)
-        if field in replacements:
-            out.append(replacements[field])
-            out.extend(_trailing_blanks(block))
-        elif field == "Links":
-            out.extend(retarget(_content_lines(block), own_lines_only=True))
-            out.append(
-                f"  - Collapse re-mint of {len(supersede_ids)} stale live leaves "
-                f"({ids_listed}; superseded, untouched) by "
-                f"`verification/remint_records.py --collapse`; no run was performed "
-                f"by the tool -- re-run the experiment, put its outputs in "
-                f"`artifacts/{new_id}/`, then fill **Result**, **Run configuration** "
-                f"and **Design provenance** before committing (`check_records.py` "
-                f"fails on the placeholders until you do)."
-            )
-            out.append(
-                f"  - Historical, from the predecessor `{old_id}` (not this "
-                f"record's evidence): design provenance was {old_prov}"
-            )
-            out.extend(_trailing_blanks(block))
-        elif _is_record_heading(block[0]):
-            out.append(f"# Record {new_id}")
-            out.extend(block[1:])
-        elif old_id in "\n".join(block):
-            # A record-specific reference the tool does not know how to
-            # retarget would leave the reader inspecting the predecessor.
-            retargeted = retarget(block)
-            if old_id in "\n".join(retargeted):
-                raise ValueError(
-                    f"a kept block still cites the predecessor `{old_id}` "
-                    f"outside an artifacts/ link; cannot tell whether it is "
-                    f"record-specific: {block[0].strip()[:80]!r}")
-            out.extend(retargeted)
-        else:
-            out.extend(block)
-    return head + "\n".join(out).rstrip("\n") + "\n"
+    link_notes = [
+        f"  - Collapse re-mint of {len(supersede_ids)} stale live leaves "
+        f"({ids_listed}; superseded, untouched) by "
+        f"`verification/remint_records.py --collapse`; no run was performed "
+        f"by the tool -- re-run the experiment, put its outputs in "
+        f"`artifacts/{new_id}/`, then fill **Result**, **Run configuration** "
+        f"and **Design provenance** before committing (`check_records.py` "
+        f"fails on the placeholders until you do).",
+        f"  - Historical, from the predecessor `{old_id}` (not this "
+        f"record's evidence): design provenance was {old_prov}",
+    ]
+    return _rewrite_record(
+        old_text, old_meta, new_id=new_id, supersedes=list(supersede_ids),
+        revision=revision, replacements=replacements, link_notes=link_notes,
+        retarget_ids=[old_id], blocks=blocks, reject_predecessor_id=old_id)
 
 
 def mint_collapsed(template: dict, supersede_ids: list[str], new_id: str,
