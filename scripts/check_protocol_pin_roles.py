@@ -89,7 +89,10 @@ PIN_MODE_PROFILES = {
     "onewire": ("onewire",),
 }
 PIN_MODE_REGS = ("uio_dir", "uio_od")
-CTL_INDEX = {"UIO_DIR": "0X00", "UIO_OD": "0X01"}
+# DR 0012 control registers the WCTL checks name, by index: the slice of
+# `firmware/tools/asm.py`'s CTL_REGS that a `WCTL` site is matched on.
+CTL_REG_BY_INDEX = {0x00: "UIO_DIR", 0x01: "UIO_OD", 0x02: "PM_ADDR"}
+CTL_REG_NAMES = frozenset(CTL_REG_BY_INDEX.values())
 UNUSED = "unused"
 # PROG_SER / PROG_MODE are the serial program-load inputs. CRC_BYTE_SEL (an
 # input) and CRC_READOUT (the eight outputs) are DR 0013 layer 1's load-phase
@@ -241,6 +244,26 @@ class Layer:
     @property
     def ok(self) -> bool:
         return not self.errors
+
+
+def ctl_reg_name(tok: str) -> str | None:
+    """The canonical DR 0012 name of a `WCTL` control-register operand, or
+    `None` when it is none of `CTL_REG_NAMES`: the name in any case, or its
+    index as a `0x`-hex or a decimal literal -- the spellings
+    `firmware/tools/asm.py:_parse_ctl` assembles to the same word."""
+    name = tok.upper()
+    if name in CTL_REG_NAMES:
+        return name
+    try:
+        if name.startswith("0X"):
+            idx = int(name, 16)
+        elif name.isdigit():
+            idx = int(name, 10)
+        else:
+            return None
+    except ValueError:  # a bare `0x`, or a digit int() cannot read
+        return None
+    return CTL_REG_BY_INDEX.get(idx)
 
 
 def format_instr(instr: dict) -> str:
@@ -1366,7 +1389,7 @@ class Checker:
             """True when `reg` reaches a `WCTL PM_ADDR, reg` within `hops`
             instructions (no other write to it in between)."""
             for k in ins[idx + 1: idx + 1 + hops]:
-                if k["m"] == "WCTL" and k["ops"][0].upper() == "PM_ADDR" and k["ops"][1] == reg:
+                if k["m"] == "WCTL" and ctl_reg_name(k["ops"][0]) == "PM_ADDR" and k["ops"][1] == reg:
                     return True
                 if k["m"] in self.WRITES and k["ops"][0] == reg:
                     return False
@@ -1450,13 +1473,13 @@ class Checker:
         # every WCTL UIO_DIR releases SWDIO or drives both; UIO_OD never appears
         for a, b in adjacent_pairs(ins):
             if (a["m"] == "LDI" and b["m"] == "WCTL"
-                    and b["ops"][0].upper() in ("UIO_DIR", "0X00")
+                    and ctl_reg_name(b["ops"][0]) == "UIO_DIR"
                     and b["ops"][1] == a["ops"][0]):
                 c.sites += 1
                 if self.imm(a["ops"][1]) not in (clk, clk | dio):
                     c.err(f"{rel}:{a['no']}: WCTL UIO_DIR writes {a['raw_ops'][1]}; the probe "
                           f"uses 0x{clk:02X} (SWDIO released) and 0x{clk | dio:02X} (both driven)")
-        if any(i["m"] == "WCTL" and i["ops"][0].upper() in ("UIO_OD", "0X01") for i in ins):
+        if any(i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_OD" for i in ins):
             c.sites += 1
             c.err(f"{rel}: writes WCTL UIO_OD; the swd profile drives push-pull only")
         # the swd_sample pattern: each response sample isolates the SWDIO bit
@@ -1486,7 +1509,7 @@ class Checker:
         # pin_modes entry can express it): pin the write-site count and the
         # setup value, so a change to the scratch use must update the record.
         dir_writes = [i for i in ins
-                      if i["m"] == "WCTL" and i["ops"][0].upper() == "UIO_DIR"]
+                      if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_DIR"]
         c.sites += 1
         if len(dir_writes) != CAN_UIO_DIR_WRITE_SITES:
             c.err(f"{rel}: {len(dir_writes)} `WCTL UIO_DIR` sites but DR 0010's can "
@@ -2087,8 +2110,9 @@ class Checker:
             if text is None:
                 continue
             self.concrete.sites += 1
-            modes = sorted({x["ops"][0].upper() for x in self.asm_instrs(text)
-                            if x["m"] == "WCTL" and x["ops"][0].upper() in ("UIO_OD", "UIO_DIR", "0X00", "0X01")})
+            modes = sorted({name for x in self.asm_instrs(text)
+                            if x["m"] == "WCTL"
+                            and (name := ctl_reg_name(x["ops"][0])) in ("UIO_DIR", "UIO_OD")})
             if modes:
                 self.unwired.append(
                     f"prerequisite: {rel} writes bench-debug values to UIO_OUT and also writes "
@@ -2114,7 +2138,7 @@ class Checker:
                 name, kind = what[reg]
                 want = modes[prof][reg]
                 sites = [i for i, x in enumerate(ins) if x["m"] == "WCTL"
-                         and x["ops"][0].upper() in (name, CTL_INDEX[name])]
+                         and ctl_reg_name(x["ops"][0]) == name]
                 self.concrete.sites += 1
                 if not want and prof != "dali":
                     if sites:
