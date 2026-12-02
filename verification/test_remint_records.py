@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import test_check_records as T
 
@@ -98,10 +99,10 @@ def finalize_fixture_repo(repo: Path, stub: str | None = None) -> Path:
     return repo
 
 
-def build(tmp: Path, with_request: bool = True) -> Path:
+def build(tmp: Path, with_request: bool = True, rtl_path: str = "rtl/dut.v") -> Path:
     repo = init_fixture_repo(tmp, *SCRIPTS, "artifact_store.py")
     req = '{"schema": "demo"}\n'
-    inputs = [("rtl/dut.v", T._sha256_text(T.DUMMY_RTL))]
+    inputs = [(rtl_path, T._sha256_text(T.DUMMY_RTL))]
     if with_request:
         (repo / REQ).write_text(req, encoding="utf-8")
         inputs.append((REQ, T._sha256_text(req)))
@@ -144,6 +145,87 @@ def build_multi(tmp: Path) -> Path:
 def stale(repo: Path) -> None:
     (repo / "rtl" / "dut.v").write_text(NEW_RTL, encoding="utf-8")
     T._commit(repo, "change rtl")
+
+
+def scoped_report_cases(failures: list) -> None:
+    with fixture_repo(build_multi) as repo:
+        stale(repo)
+        # An attempted read of the unrelated experiment would fail to decode.
+        T.record_path(repo, "multi", OLD_ID).write_bytes(b"\xff")
+        code, out = tool(repo, "--only", "demo")
+        check("--only reads just the two demo records",
+              code == 1 and out.count("STALE: verification/records/demo/") == 2, out, failures)
+        for name in ("unknown", "*", "../demo", ""):
+            code, out = tool(repo, "--only", name)
+            check(f"--only {name!r} has no records",
+                  (code, out) == (0, "no stale live records\n"), out, failures)
+        code, out = tool(repo, "--collapse", "signoff-baseline")
+        check("--collapse reads just its own experiment",
+              code == 0 and "nothing to collapse" in out, out, failures)
+
+
+def input_path_spelling_cases(failures: list) -> None:
+    for rel in ("rtl/dut.v/", "rtl/dut.v/."):
+        with fixture_repo(build, rtl_path=rel) as repo:
+            stale(repo)
+            code, out = tool(repo, "--rerun", "--only", "demo", "--klt", "./klt-stub")
+            check(f"--rerun skips directory spelling {rel!r}",
+                  (code, out) == (0, "no stale live records\n") and records(repo) == [OLD_ID],
+                  out, failures)
+
+    rel = "./rtl//dut.v"
+    with fixture_repo(build, rtl_path=rel) as repo:
+        stale(repo)
+        code, out = tool(repo, "--only", "demo")
+        check("leading ./ and internal separators still name the tracked input",
+              code == 1 and f"input {rel}: recorded" in out, out, failures)
+
+
+def cached_report_cases(failures: list) -> None:
+    import _repo_utils
+    import remint_records as rr
+
+    with fixture_repo(build) as repo:
+        # The first index entry starts with a space and contains a carriage
+        # return. Text-mode git output would strip or translate these bytes.
+        rel = "./ bench\rinput.v"
+        (repo / rel).write_text(T.DUMMY_RTL, encoding="utf-8")
+        missing_request = "verification/request-missing.json"
+        exempt = "layout/toolchain.json"
+        (repo / exempt).parent.mkdir()
+        (repo / exempt).touch()
+        (repo / "missing").touch()
+        outside = repo.parent / "outside"
+        outside.touch()
+        (repo / "escape").symlink_to(outside)
+        (repo / "directory").symlink_to("rtl", target_is_directory=True)
+        T._commit(repo, "track input paths")
+        (repo / "missing").unlink()
+        (repo / "untracked").touch()
+
+        old_hash = T._sha256_text("")
+        inputs = [{"path": p, "content_hash": old_hash}
+                  for p in (rel, missing_request, "missing", "untracked", "escape", "directory", exempt)]
+        leaves = [(T.record_path(repo, "demo", rid), {"provenance": {"inputs": inputs}})
+                  for rid in LEAF_IDS]
+        with (patch.object(rr, "REPO_ROOT", repo), patch.object(rr.cr, "REPO_ROOT", repo),
+              patch.object(rr.cr, "RECORDS_ROOT", repo / "verification/records"),
+              patch.object(_repo_utils, "REPO_ROOT", repo),
+              patch.object(subprocess, "run", wraps=subprocess.run) as git,
+              patch.object(rr, "sha256_of", wraps=rr.sha256_of) as sha):
+            check("empty report skips git", rr.stale_report([]) == [] and not git.called,
+                  str(git.call_args_list), failures)
+            report = rr.stale_report(leaves)
+            expected = [(rel, old_hash, T._sha256_text(T.DUMMY_RTL))]
+            check("both leaves report the shared input and list the missing request",
+                  [(e["record_id"], e["stale"], e["requests"]) for e in report]
+                  == [(rid, expected, [missing_request]) for rid in LEAF_IDS], str(report), failures)
+            check("one tracked-file scan and one hash for the two leaves",
+                  [call.args[0] for call in git.call_args_list] == [["git", "ls-files", "-z"]]
+                  and [call.args[0] for call in sha.call_args_list] == [repo / rel],
+                  str((git.call_args_list, sha.call_args_list)), failures)
+            (repo / rel).write_bytes(b"")
+            check("a new report sees a changed file", rr.stale_report(leaves) == [], "", failures)
 
 
 # --- #472: --collapse ---------------------------------------------------------
@@ -1026,6 +1108,9 @@ def main() -> int:
     check("plain _sanitize (JSON/text path) still writes the literal <repo>",
           rr._sanitize(f"{rr.REPO_ROOT}/a") == "<repo>/a", "", failures)
 
+    scoped_report_cases(failures)
+    input_path_spelling_cases(failures)
+    cached_report_cases(failures)
     collapse_cases(failures)
     collapse_wrapped_cases(failures)
     mixed_list_cases(failures)
