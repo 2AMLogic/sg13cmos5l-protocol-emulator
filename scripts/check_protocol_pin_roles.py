@@ -287,7 +287,7 @@ def sample_masks(c: Layer, rel: str, ins: list[dict], port: str, mask_reg: str, 
     register's value for the diagnostic."""
     after = {id(a): b for a, b in adjacent_pairs(ins)}
     for i in ins:
-        if not (i["m"] == "IN" and i["ops"][1].upper() == port):
+        if not (i["m"] == "IN" and i["ops"][1] == port):
             continue
         c.sites += 1
         nxt = after.get(id(i))
@@ -688,9 +688,13 @@ class Checker:
             if not all(re.fullmatch(r"\w+", o) for o in raw_ops):
                 gap = True  # a slot the checker cannot read, e.g. `LDI R0, 0x%02X`
                 continue
-            # Compare ISA registers by identity in every profile. Keep source
-            # tokens for diagnostics and leave all other operands as written.
+            # Compare ISA registers and IN/OUT ports case-insensitively.
+            # Other operands keep their spelling, and raw_ops is for diagnostics.
             ops = [o.upper() if o in ("r0", "r1", "r2", "r3") else o for o in raw_ops]
+            if mnem == "IN":
+                ops[1] = ops[1].upper()
+            elif mnem == "OUT":
+                ops[0] = ops[0].upper()
             out.append({"no": no, "label": label, "m": mnem, "ops": ops, "raw_ops": raw_ops,
                         "gap": gap})
             gap = False
@@ -751,8 +755,8 @@ class Checker:
     def check_ports(self, rel: str, ins: list[dict], need_out: set, need_in: set, *,
                     extra_out: set = frozenset()) -> None:
         c = self.concrete
-        outs = {i["ops"][0].upper() for i in ins if i["m"] == "OUT"}
-        ins_ = {i["ops"][1].upper() for i in ins if i["m"] == "IN"}
+        outs = {i["ops"][0] for i in ins if i["m"] == "OUT"}
+        ins_ = {i["ops"][1] for i in ins if i["m"] == "IN"}
         c.sites += len(outs) + len(ins_)
         allowed_out = need_out | extra_out
         for p in sorted(outs - allowed_out):
@@ -785,7 +789,7 @@ class Checker:
         mask, and any other writer, or none, leaves the mask unresolved."""
         c = self.concrete
         for idx, i in enumerate(ins):
-            if not (i["m"] == "IN" and i["ops"][1].upper() == port):
+            if not (i["m"] == "IN" and i["ops"][1] == port):
                 continue
             rx = i["ops"][0]
             found = None
@@ -950,7 +954,7 @@ class Checker:
             _j4, i = self.prev_write(ins, j3, reg) if a else (None, None)
             if (x and a and i and x["m"] == "XOR" and a["m"] == "AND" and i["m"] == "IN"
                     and x["ops"][1] == mask_reg and a["ops"][1] == mask_reg
-                    and i["ops"][1].upper() == rx_port):
+                    and i["ops"][1] == rx_port):
                 return {0, (mask << 1) & 0xFF}
         return None
 
@@ -988,7 +992,7 @@ class Checker:
             c.sites += 1
             computed = False
             for idx, i in enumerate(ins):
-                if i["m"] == "OUT" and i["ops"][0].upper() == port:
+                if i["m"] == "OUT" and i["ops"][0] == port:
                     _j, w = self.prev_write(ins, idx, i["ops"][1])
                     computed |= w is not None and w["m"] != "LDI"
             if not computed:
@@ -1001,7 +1005,7 @@ class Checker:
         rx_port = PORT_ASM[(pb[0], "in")] if pb else "UI_IN"
         seen = set()
         for idx, i in enumerate(ins):
-            if not (i["m"] == "OUT" and i["ops"][0].upper() == "UIO_OUT"):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"):
                 continue
             c.sites += 1
             vals = self.uart_rx_debug_value(text, ins, idx, "R1", mask, rx_port)
@@ -1065,7 +1069,7 @@ class Checker:
             if j >= len(ins):
                 continue
             b = ins[j]
-            if (not b["gap"] and b["m"] == "OUT" and b["ops"][0].upper() == img_port
+            if (not b["gap"] and b["m"] == "OUT" and b["ops"][0] == img_port
                     and b["ops"][1] == a["ops"][0]):
                 pairs.append((a, b))
         if not pairs:
@@ -1076,10 +1080,10 @@ class Checker:
         # assembled byte, a computed value).
         for a, b in adjacent_pairs(ins):
             if (a["m"] == "LDI" and b["m"] == "OUT" and b["ops"][1] == a["ops"][0]
-                    and b["ops"][0].upper() != img_port):
+                    and b["ops"][0] != img_port):
                 c.sites += 1
                 c.err(f"{rel}:{b['no']}: constant pin image {a['raw_ops'][1]} written to "
-                      f"{b['ops'][0].upper()}; the table puts CS/SCLK/MOSI on {img_port}")
+                      f"{b['ops'][0]}; the table puts CS/SCLK/MOSI on {img_port}")
         first_img = self.imm(pairs[0][0]["ops"][1])
         c.sites += 1
         if first_img != (cs | idle_s):
@@ -1116,7 +1120,7 @@ class Checker:
         # idle / START images: the two `LDI R3` immediately preceding the first two OUT UIO_OUT
         firsts = []
         for idx, i in enumerate(ins):
-            if i["m"] == "OUT" and i["ops"][0].upper() == "UIO_OUT":
+            if i["m"] == "OUT" and i["ops"][0] == "UIO_OUT":
                 firsts.append(self.prev_write(ins, idx, i["ops"][1])[1])
                 if len(firsts) == 2:
                     break
@@ -1198,7 +1202,7 @@ class Checker:
         if not any(i["m"] == "AND" and i["ops"][1] == "R2" for i in ins):
             c.err(f"{rel}: no `AND Rx, R2` bit-isolation site found")
         for i in ins:
-            if i["m"] == "OUT" and i["ops"][0].upper() == "UO_OUT":
+            if i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
                 c.sites += 1
                 if i["ops"][1] not in ("R1", "R2"):
                     c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R2 (the DIN image) "
@@ -1261,7 +1265,7 @@ class Checker:
             if a["m"] != "LDI" or a["ops"][0] != "R3":
                 continue
             v = self.imm(a["ops"][1])
-            if b["m"] == "OUT" and b["ops"][0].upper() == "UIO_OUT" and b["ops"][1] == "R3":
+            if b["m"] == "OUT" and b["ops"][0] == "UIO_OUT" and b["ops"][1] == "R3":
                 c.sites += 1
                 if v != (clk | data):
                     c.err(f"{rel}:{a['no']}: released-bus image {a['raw_ops'][1]} but the table's "
@@ -1315,7 +1319,7 @@ class Checker:
             c.err(f"{rel}: the bus-state recipe needs PS2_CLK one bit below PS2_DATA "
                   f"(uio bits {cb}, {db})")
         for idx, i in enumerate(ins):
-            if not (i["m"] == "IN" and i["ops"][1].upper() == "UIO_IN"):
+            if not (i["m"] == "IN" and i["ops"][1] == "UIO_IN"):
                 continue
             rx, groups = i["ops"][0], []
             for k in ins[idx + 1:]:
@@ -1359,7 +1363,7 @@ class Checker:
         for a, b in adjacent_pairs(ins):
             if a["m"] != "LDI" or b["m"] != "OUT":
                 continue
-            if b["ops"][0].upper() != "UIO_OUT" or b["ops"][1] != a["ops"][0]:
+            if b["ops"][0] != "UIO_OUT" or b["ops"][1] != a["ops"][0]:
                 continue
             c.sites += 1
             v = self.imm(a["ops"][1])
@@ -1369,7 +1373,7 @@ class Checker:
         # each IN on the DQ pin's port: the next AND (on the IN's destination) masks the DQ bit
         self.check_in_and_role(rel, ins, "onewire", "DQ", "onewire DQ mask", "DQ")
         # and the byte results reach the result port
-        if not any(i["m"] == "OUT" and i["ops"][0].upper() in res for i in ins):
+        if not any(i["m"] == "OUT" and i["ops"][0] in res for i in ins):
             c.err(f"{rel}: no OUT to the onewire_result port; the received bytes "
                   "belong there")
 
@@ -1420,7 +1424,7 @@ class Checker:
             return False
 
         for idx, i in enumerate(ins):
-            if i["m"] == "OUT" and i["ops"][0].upper() == "UO_OUT":
+            if i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
                 c.sites += 1
                 if i["ops"][1] != "R1":
                     c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 (the pin image) may drive the pins")
@@ -1481,7 +1485,7 @@ class Checker:
         # every LDI immediately feeding OUT UIO_OUT is one of the four images
         for a, b in adjacent_pairs(ins):
             if (a["m"] == "LDI" and b["m"] == "OUT"
-                    and b["ops"][0].upper() == "UIO_OUT" and b["ops"][1] == a["ops"][0]):
+                    and b["ops"][0] == "UIO_OUT" and b["ops"][1] == a["ops"][0]):
                 c.sites += 1
                 if self.imm(a["ops"][1]) not in images:
                     c.err(f"{rel}:{a['no']}: pin image {a['raw_ops'][1]} is not one of "
@@ -1489,7 +1493,7 @@ class Checker:
                           "(the four SWCLK x SWDIO combinations)")
         # every OUT UIO_OUT reads a preloaded image register or the scratch
         for i in ins:
-            if i["m"] == "OUT" and i["ops"][0].upper() == "UIO_OUT":
+            if i["m"] == "OUT" and i["ops"][0] == "UIO_OUT":
                 c.sites += 1
                 if i["ops"][1] not in ("R0", "R1", "R3"):
                     c.err(f"{rel}:{i['no']}: OUT UIO_OUT from {i['raw_ops'][1]}; only R0/R1 "
@@ -1552,7 +1556,7 @@ class Checker:
                   f"0x{CAN_UIO_DIR_SETUP:02X}` (DR 0010's can section records the "
                   "scratch counter starting there)")
         for i in ins:
-            if i["m"] == "OUT" and i["ops"][0].upper() == "UO_OUT":
+            if i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
                 c.sites += 1
                 if i["ops"][1] not in ("R1", "R3"):
                     c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 "
@@ -1708,7 +1712,7 @@ class Checker:
         allowed = {tx_mask, de_mask, tx_mask | de_mask}
         saw_enable = saw_data = False
         for idx, i in enumerate(ins):
-            if not (i["m"] == "OUT" and i["ops"][0].upper() == "UO_OUT"):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UO_OUT"):
                 continue
             c.sites += 1
             vals = self.modbus_image_values(ins, idx)
@@ -2182,7 +2186,7 @@ class Checker:
                     self.unwired.append(
                         f"{rel}: `WCTL {name}` writes {val if val is None else hex(val)}, "
                         f"table {kind} mask is 0x{want:02X}")
-                released = any(x["m"] == "OUT" and x["ops"][0].upper() == "UIO_OUT" for x in ins[:site])
+                released = any(x["m"] == "OUT" and x["ops"][0] == "UIO_OUT" for x in ins[:site])
                 if not released:
                     self.unwired.append(
                         f"{rel}: `WCTL {name}` precedes the first `OUT UIO_OUT` (uio_out resets to 0: "

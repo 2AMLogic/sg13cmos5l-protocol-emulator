@@ -159,7 +159,7 @@ def table_mutation_case(name: str, fn, needle: str, layer: str = "schema") -> No
         expect_fail(fx, needle, layer)
 
 
-def register_spelling_case(name: str, rel: str, old: str, new: str) -> None:
+def operand_spelling_case(name: str, rel: str, old: str, new: str) -> None:
     @case(name)
     def check(fx: Fixture) -> None:
         clean_sites = clean_concrete_sites()
@@ -1338,15 +1338,15 @@ SPI_IDLE_LOAD = "        LDI   R2, 0x01          ; CS released, SCLK at CPOL idl
 SPI_IDLE_OUT = "OUT   UIO_OUT, R2       ; the idle image"
 
 
-register_spelling_case("SPI idle OUT accepts a lowercase image register",
-                       SPI_MODE0, SPI_IDLE_OUT, SPI_IDLE_OUT.replace("R2", "r2"))
-register_spelling_case("I2C SDA isolation accepts a lowercase sample destination",
-                       I2C_POLL, SDA_ISOLATE, SDA_ISOLATE.replace("R2", "r2"))
-register_spelling_case("WS2812 DIN image accepts a lowercase LDI destination",
-                       "firmware/asm/ws2812.asm", "LDI   R2, 0x80", "LDI   r2, 0x80")
-register_spelling_case("I2C generator idle OUT accepts a lowercase image register",
-                       "firmware/tools/gen_i2c_sr.py", '"        OUT   UIO_OUT, R3"',
-                       '"        OUT   UIO_OUT, r3"')
+operand_spelling_case("SPI idle OUT accepts a lowercase image register",
+                      SPI_MODE0, SPI_IDLE_OUT, SPI_IDLE_OUT.replace("R2", "r2"))
+operand_spelling_case("I2C SDA isolation accepts a lowercase sample destination",
+                      I2C_POLL, SDA_ISOLATE, SDA_ISOLATE.replace("R2", "r2"))
+operand_spelling_case("WS2812 DIN image accepts a lowercase LDI destination",
+                      "firmware/asm/ws2812.asm", "LDI   R2, 0x80", "LDI   r2, 0x80")
+operand_spelling_case("I2C generator idle OUT accepts a lowercase image register",
+                      "firmware/tools/gen_i2c_sr.py", '"        OUT   UIO_OUT, R3"',
+                      '"        OUT   UIO_OUT, r3"')
 
 
 @case("SPI reports the incorrect idle image at its LDI with either OUT spelling")
@@ -1620,6 +1620,19 @@ def _(fx):
     ], layer.errors
 
 
+@case("parse_lines: IN and OUT ports compare in uppercase and display as written")
+def _(fx):
+    mod = load_checker()
+    ck = mod.Checker(fx.root, RECORD)
+    lines = ["IN r1, uio_in", "OUT uio_out, r2", "IN r0, Ui_In", "OUT Uo_OuT, r3",
+             "SHF r1, right", "WCTL uio_dir, r2", "LDI r3, 0xaB"]
+    expected = [["R1", "UIO_IN"], ["UIO_OUT", "R2"], ["R0", "UI_IN"], ["UO_OUT", "R3"],
+                ["R1", "right"], ["uio_dir", "R2"], ["R3", "0xaB"]]
+    for ins in (ck.asm_instrs("\n".join(lines)), ck.gen_instrs(repr(lines))):
+        assert [i["ops"] for i in ins] == expected, ins
+        assert [mod.format_instr(i) for i in ins] == lines, ins
+
+
 # The two holes #662 measured in the flag itself: a generator's `WAIT*`
 # placeholder and a modeled mnemonic the checker cannot read both occupy a
 # slot, and neither set `gap`.
@@ -1798,15 +1811,44 @@ recipe_gap_case(
 )
 DALI_EARLY_SAMPLE = ("early_poll:\n        WAIT  243\n        IN    R3, UIO_IN\n"
                      "        SHF   R3, RIGHT\n        AND   R3, R1")
+DALI_ASM = "firmware/asm/dali_master.asm"
 recipe_gap_case(
     "DALI RX sample: a WAIT between the IN and its SHF is not a masked sample",
-    "firmware/asm/dali_master.asm", DALI_EARLY_SAMPLE,
+    DALI_ASM, DALI_EARLY_SAMPLE,
     "RX sample must isolate the table's dali.RX bit",
 )
 recipe_gap_case(
     "DALI RX sample: a WAIT between the SHF and its AND is not a masked sample",
-    "firmware/asm/dali_master.asm", DALI_EARLY_SAMPLE,
+    DALI_ASM, DALI_EARLY_SAMPLE,
     "RX sample must isolate the table's dali.RX bit", after=2,
+)
+
+operand_spelling_case("DALI counts the first TX write with a lowercase output port",
+                      DALI_ASM, "OUT   UIO_OUT, R1", "OUT   uio_out, R1")
+operand_spelling_case("DALI counts the early RX sample with a lowercase input port",
+                      DALI_ASM, DALI_EARLY_SAMPLE, DALI_EARLY_SAMPLE.replace("UIO_IN", "uio_in"))
+
+
+def dali_port_fault_case(name: str, anchor: str, port: str, old: str, new: str, error: str) -> None:
+    @case(name)
+    def check(fx: Fixture) -> None:
+        before_port = anchor[:anchor.index(port)]
+        path, original, port_line = anchor_site(fx, DALI_ASM, anchor, before_port)
+        for spelling in (port, port.lower()):
+            faulty = anchor.replace(old, new).replace(port, spelling)
+            path.write_text(original.replace(anchor, faulty), encoding="utf-8")
+            expect_fail(fx, f"{DALI_ASM}:{port_line}: {error}",
+                        "concrete-firmware-bench", "--require-implemented")
+
+
+dali_port_fault_case(
+    "DALI rejects an invalid TX image at the OUT with either port spelling",
+    "LDI   R3, 0\n        OUT   UIO_OUT, R3\n        JMP   first_wait",
+    "UIO_OUT", "LDI   R3, 0", "LDI   R3, 2", "TX pin image must be zero or 0x01",
+)
+dali_port_fault_case(
+    "DALI rejects a reversed RX shift at the IN with either port spelling",
+    DALI_EARLY_SAMPLE, "UIO_IN", "RIGHT", "LEFT", "RX sample must isolate the table's dali.RX bit",
 )
 
 
