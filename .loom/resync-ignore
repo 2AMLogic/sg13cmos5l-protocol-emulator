@@ -1,6 +1,6 @@
-# Temporary backport of 2AMLogic/loom#15322 (merge a897feac66e2, issue #622):
-# streams config tiers to jq on stdin so >128 KiB tiers do not fail with E2BIG.
-# Retire these pins when installed Loom also validates one object per tier
-# and its size-boundary tests run on Bash 3.2 (consumer PR #623).
-scripts/lib/config-resolver.sh
-scripts/tests/test-config-resolver.sh
+# .loom/resync-ignore — paths Loom must not overwrite or delete.
+#
+# (no pins: scripts/lib/config-resolver.sh and scripts/tests/test-config-resolver.sh
+# were retired at v0.20.69 (c0b8082bb33c), which carries stdin tier streaming
+# (#15313/#15322), one-object-per-tier validation (#15452, 1c5f09f5e), Bash 3.2
+# size-boundary tests (#15639, f36f8ad38), and loom_resolve_config_checked (cc9f23fd3))
