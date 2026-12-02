@@ -706,17 +706,34 @@ class Checker:
     def asm_instrs(self, text: str) -> list[dict]:
         return self.parse_lines(enumerate(text.splitlines(), 1))
 
+    @staticmethod
+    def string_exprs(tree: ast.AST):
+        """Every complete string expression in `tree`, each once (issue #721):
+        a string literal, or a whole f-string. The literal fragments of an
+        f-string are parts of that one string, not strings of their own; an
+        expression interpolated into it is visited, since a string inside one
+        is a string of its own."""
+        stack = [tree]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, ast.JoinedStr):
+                yield node
+                stack.extend(v for v in node.values if isinstance(v, ast.FormattedValue))
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                yield node
+            else:
+                stack.extend(ast.iter_child_nodes(node))
+
     def gen_instrs(self, text: str) -> list[dict]:
-        tree = ast.parse(text)
         pieces = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                pieces.append((node.lineno, node.col_offset, node.value))
-            elif isinstance(node, ast.JoinedStr):
+        for node in self.string_exprs(ast.parse(text)):
+            if isinstance(node, ast.JoinedStr):
                 s = "".join(
                     v.value if isinstance(v, ast.Constant) else "0" for v in node.values
                 )
-                pieces.append((node.lineno, node.col_offset, s))
+            else:
+                s = node.value
+            pieces.append((node.lineno, node.col_offset, s))
         pieces.sort()
         lines = []
         for no, _col, s in pieces:

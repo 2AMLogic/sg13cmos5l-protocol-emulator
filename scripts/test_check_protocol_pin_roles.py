@@ -1676,6 +1676,63 @@ def _(fx):
     assert ck.concrete.sites == 2, ck.concrete.sites
 
 
+# Issue #721: `gen_instrs` read a generator f-string twice. `ast.walk` visits a
+# `JoinedStr` as one template AND its literal fragments as strings of their
+# own, so a fragment that is a complete instruction entered the stream twice.
+# With only an `f` prefix on the first output write, the duplicated idle write
+# took the second OUT's place and `i2c_checks` reported the bus-idle image as
+# START (a false failure on a valid generator). Each complete string expression
+# is now read once: a line reads the same as a plain string and as an f-string,
+# while an instruction written twice keeps both positions.
+@case("gen_instrs: an f-string is read once, with or without an interpolation")
+def _(fx):
+    ck = load_checker().Checker(fx.root, RECORD)
+    plain = ck.gen_instrs('b.raw("        LDI   R3, 0x0C")\nb.raw("        OUT   UIO_OUT, R3")\n')
+    fstring = ck.gen_instrs('b.raw(f"        LDI   R3, 0x0C")\nb.raw(f"        OUT   UIO_OUT, R3")\n')
+    assert [(i["m"], i["raw_ops"], i["no"]) for i in plain] == [
+        ("LDI", ["R3", "0x0C"], 1), ("OUT", ["UIO_OUT", "R3"], 2)], plain
+    assert fstring == plain, (fstring, plain)
+    # a complete instruction in the literal text of an interpolated template
+    # (gen_i2c_sr.py's SCL poll): one IN, with its label, not a second bare one
+    ins = ck.gen_instrs('b.phase("x", 1, [f"poll{n}: IN    R2, UIO_IN   ; sample"])\n')
+    assert [(i["m"], i["label"], i["ops"]) for i in ins] == [("IN", "poll0", ["R2", "UIO_IN"])], ins
+    # an f-string interpolated inside a line still occupies that line
+    ins = ck.gen_instrs('b.raw(f"LDI   R0, 0x{inv:02X}       ; ~byte")\nb.raw("LDI   R1, 0x08")\n')
+    assert [(i["m"], i["raw_ops"], i["no"]) for i in ins] == [
+        ("LDI", ["R0", "0x0"], 1), ("LDI", ["R1", "0x08"], 2)], ins
+    # the same instruction written in two string expressions keeps both positions
+    ins = ck.gen_instrs('b.raw("OUT   UIO_OUT, R3")\nb.raw(f"OUT   UIO_OUT, R3")\n'
+                        'b.raw(f"""XOR   R3, R3\nOUT   UIO_OUT, R3""")\n')
+    assert [(i["m"], i["no"]) for i in ins] == [("OUT", 1), ("OUT", 2), ("XOR", 3), ("OUT", 3)], ins
+
+
+GEN_I2C_SR = "firmware/tools/gen_i2c_sr.py"
+GEN_IDLE_OUT = 'b.raw("        OUT   UIO_OUT, R3")'
+GEN_START_LDI = 'b.raw("        LDI   R3, 0x04        ; SCL high, SDA low")'
+
+
+@case("I2C generator: an f-string prefix on the idle OUT gives the plain spelling's result")
+def _(fx):
+    clean_sites = clean_concrete_sites()
+    path, original, start_no = anchor_site(fx, GEN_I2C_SR, GEN_START_LDI)
+
+    def run(prefix: str, start_image: str) -> tuple[int, int, list[str]]:
+        path.write_text(original.replace(
+            GEN_IDLE_OUT, GEN_IDLE_OUT.replace('b.raw("', f'b.raw({prefix}"', 1), 1
+        ).replace(GEN_START_LDI, GEN_START_LDI.replace("0x04", start_image), 1), encoding="utf-8")
+        code, out = fx.run("--require-implemented")
+        return code, concrete_sites(out), concrete_errors(out)
+
+    plain, fstring = run("", "0x04"), run("f", "0x04")
+    assert plain == fstring == (0, clean_sites, []), (plain, fstring, clean_sites)
+    # the real START is still the second write: a wrong image fails at its own line
+    plain, fstring = run("", "0x00"), run("f", "0x00")
+    assert fstring == plain, (fstring, plain)
+    assert plain[0] == 1 and plain[2] == [
+        f"{GEN_I2C_SR}:{start_no}: START image 0x00 (SCL high, SDA low) "
+        "but the table's SCL mask is 0x04"], plain
+
+
 # Issue #665: the ps2 shift-signature scan and the dali RX tail check read
 # the next *modeled* instructions after an `IN` and never consulted `gap`,
 # so an unmodeled WAIT / NOP / branch between the `IN` and its recipe was
