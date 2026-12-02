@@ -37,8 +37,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
+from typing import Callable, Tuple, Union
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 GATE = SCRIPT_DIR / "check_ratification_gate.py"
@@ -232,8 +232,9 @@ def _expect(
     return ok, result.stdout
 
 
-FixtureCase = Callable[[Path, str], tuple[bool, str]]
-ExtraArgs = tuple[str, ...] | Callable[[str], tuple[str, ...]]
+# These aliases are evaluated at import time, including on Python 3.8.
+FixtureCase = Callable[[Path, str], Tuple[bool, str]]
+ExtraArgs = Union[Tuple[str, ...], Callable[[str], Tuple[str, ...]]]
 
 
 def _flipped_fixture(case: FixtureCase) -> FixtureCase:
