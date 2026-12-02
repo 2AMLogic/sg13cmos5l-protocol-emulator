@@ -2361,6 +2361,158 @@ def _(fx):
     assert doc["unwired_electrical_roles"] == [], out
 
 
+# Issue #711: `firmware/tools/asm.py:_parse_ctl` assembles a `WCTL` control
+# register written by name or by any decimal / `0x`-hex index to the same
+# word (`WCTL 1, R3` IS `WCTL UIO_OD, R3`), but each WCTL check matched its
+# own string (`== "PM_ADDR"`, `in ("UIO_OD", "0X01")`, ...), so an index
+# spelling passed every one of them. All six sites now read the operand
+# through `ctl_reg_name`, so the checker sees what the assembler assembles.
+# Every case edits a real site and runs the REAL shipped script.
+DIR_IDX = ("0", "00", "0x0", "0X00")
+OD_IDX = ("1", "01", "0x1", "0X01")
+PM_IDX = ("2", "02", "0x2", "0X02")
+
+
+@case("ctl_reg_name: a control register's name and every index spelling the assembler accepts agree")
+def _(fx):
+    ctl_reg_name = load_checker().ctl_reg_name
+    for name, indices in (("UIO_DIR", DIR_IDX), ("UIO_OD", OD_IDX), ("PM_ADDR", PM_IDX)):
+        for tok in (name, name.lower(), *indices):
+            assert ctl_reg_name(tok) == name, (tok, ctl_reg_name(tok))
+    # a register no WCTL check names answers None by name and by index alike
+    for tok in ("PM_DATA_HI", "3", "0x03", "LINE_CFG", "0x16", "0x", "0x1G", "UIO_DIRX", "-1"):
+        assert ctl_reg_name(tok) is None, (tok, ctl_reg_name(tok))
+
+
+@case("WCTL index: a UART RX program that enables a uio pin by index is a hazard")
+def _(fx):
+    # Issue #154's bench-debug guard matched the two-digit "0X00" / "0X01"
+    # only, so `WCTL 1, R3` -- UIO_OD to the assembler -- passed
+    # --require-implemented with the debug values free to reach the pads.
+    path = fx.path("firmware/asm/uart_rx.asm")
+    original = path.read_text(encoding="utf-8")
+    anchor = next(l for l in original.splitlines() if l.strip().startswith("LDI")) + "\n"
+    for indices, name in ((DIR_IDX, "UIO_DIR"), (OD_IDX, "UIO_OD")):
+        for idx in indices:
+            path.write_text(original.replace(anchor, anchor + f"        WCTL  {idx}, R1\n", 1),
+                            encoding="utf-8")
+            code, out = fx.run()
+            assert (f"uart_rx.asm writes bench-debug values to UIO_OUT and also writes {name}:"
+                    in out), (idx, out)
+            assert "also writes 0X" not in out, (idx, out)
+            assert "[implementation] INCOMPLETE: 1" in out, (idx, out)
+            code, out = fx.run("--require-implemented")
+            assert code == 1 and "--require-implemented: FAIL" in out, (idx, out)
+
+
+@case("WCTL index: an SWD program that writes UIO_OD by index fails both layers")
+def _(fx):
+    # `WCTL 1, R3` in place of the probe's last `WCTL UIO_DIR, R3` was
+    # neither a UIO_OD write (prof_swd) nor a pin-mode register write
+    # (runtime_pin_mode): 0 errors, 0 unwired.
+    rel = "firmware/asm/swd_probe.asm"
+    path = fx.path(rel)
+    original = path.read_text(encoding="utf-8")
+    head, sep, tail = original.rpartition("WCTL  UIO_DIR, R3")
+    assert sep, "the probe writes UIO_DIR"
+    for idx in OD_IDX:
+        path.write_text(head + f"WCTL  {idx}, R3" + tail, encoding="utf-8")
+        code, out = fx.run()
+        assert code == 1 and "[concrete-firmware-bench] FAIL" in out, (idx, out)
+        assert f"{rel}: writes WCTL UIO_OD; the swd profile drives push-pull only" in out, (idx, out)
+        assert f"{rel}: writes UIO_OD, but the table's swd profile drives no open-drain pin" in out, (idx, out)
+
+
+@case("WCTL index: an SWD UIO_DIR value written by index is checked")
+def _(fx):
+    # `LDI R3, 0xFF; WCTL 0, R3` was no UIO_DIR site at all, so the release
+    # value walked past prof_swd (0 errors).
+    rel = "firmware/asm/swd_probe.asm"
+    path = fx.path(rel)
+    original = path.read_text(encoding="utf-8")
+    old = ("        LDI   R3, 0x04         ; direction: SWCLK only\n"
+           "        WCTL  UIO_DIR, R3      ; release SWDIO for the target\n")
+    assert original.count(old) == 1, "the probe's SWDIO release site"
+    no = original[:original.index(old)].count("\n") + 1
+    for idx in DIR_IDX:
+        path.write_text(original.replace(
+            old, f"        LDI   R3, 0xFF         ; (mutated)\n        WCTL  {idx}, R3\n", 1),
+            encoding="utf-8")
+        expect_fail(fx, f"ERROR: {rel}:{no}: WCTL UIO_DIR writes 0xFF; the probe "
+                         "uses 0x04 (SWDIO released) and 0x0C (both driven)",
+                    "concrete-firmware-bench")
+
+
+@case("WCTL index: an SPI program that writes UIO_OD by index is unwired")
+def _(fx):
+    # runtime_pin_mode matched `in (name, CTL_INDEX[name])`, i.e. the
+    # two-digit "0X00" / "0X01" only, so `WCTL 1, R3` was no pin-mode write.
+    path = fx.path("firmware/asm/spi_mode0.asm")
+    original = path.read_text(encoding="utf-8")
+    halt = "        HALT                   ; freeze the core with the echo held\n"
+    assert original.count(halt) == 1, "the SPI echo's final HALT"
+    for idx in OD_IDX:
+        path.write_text(original.replace(
+            halt, f"        LDI   R3, 0xFF\n        WCTL  {idx}, R3\n" + halt, 1), encoding="utf-8")
+        code, out = fx.run()
+        assert ("spi_mode0.asm: writes UIO_OD, but the table's spi profile drives no "
+                "open-drain pin") in out, (idx, out)
+        assert "[implementation] INCOMPLETE: 1" in out, (idx, out)
+        code, out = fx.run("--require-implemented")
+        assert code == 1 and "--require-implemented: FAIL" in out, (idx, out)
+
+
+@case("WCTL index: an 8th CAN UIO_DIR scratch write by index fails the DR 0010 count")
+def _(fx):
+    # prof_can matched `== "UIO_DIR"` only, so `WCTL 0x00, R3` and `WCTL 0, R3`
+    # were invisible to CAN_UIO_DIR_WRITE_SITES.
+    path = fx.path("firmware/asm/can_2a.asm")
+    original = path.read_text(encoding="utf-8")
+    wait = "\tWAIT  255\t; bus idle before this node's SOF\n"
+    assert original.count(wait) == 1, "the pre-SOF idle WAIT"
+    for idx in DIR_IDX:
+        path.write_text(original.replace(wait, f"\tWCTL  {idx}, R3\n", 1), encoding="utf-8")
+        expect_fail(fx, "8 `WCTL UIO_DIR` sites but DR 0010's can section records 7",
+                    "concrete-firmware-bench")
+
+
+@case("WCTL index: the CAN UIO_DIR scratch writes by index count and set up like their name")
+def _(fx):
+    # Conversely `WCTL 0x00, R2` in place of the first `WCTL UIO_DIR, R2`
+    # assembles to the same hex yet failed the count and the setup check.
+    rel = "firmware/asm/can_2a.asm"
+    code, clean = fx.run("--require-implemented")
+    assert code == 0 and "--require-implemented: PASS" in clean, clean
+    path = fx.path(rel)
+    original = path.read_text(encoding="utf-8")
+    old = "\tWCTL  UIO_DIR, "
+    assert original.count(old) == load_checker().CAN_UIO_DIR_WRITE_SITES, original.count(old)
+    for idx in DIR_IDX:
+        path.write_text(original.replace(old, f"\tWCTL  {idx}, "), encoding="utf-8")
+        code, out = fx.run("--require-implemented")
+        assert code == 0 and "--require-implemented: PASS" in out, (idx, out)
+        assert concrete_sites(out) == concrete_sites(clean), (idx, out)
+
+
+@case("WCTL index: an I2S PM_ADDR write by index is the table-base write")
+def _(fx):
+    # prof_i2s matched `== "PM_ADDR"` only, so `WCTL 2, R1` (byte-identical
+    # hex) failed the pin-image check at the setup load and the ALU-mask
+    # check at the s12 wrap.
+    rel = "firmware/asm/i2s_tx.asm"
+    code, clean = fx.run("--require-implemented")
+    assert code == 0 and "--require-implemented: PASS" in clean, clean
+    path = fx.path(rel)
+    original = path.read_text(encoding="utf-8")
+    old = "WCTL  PM_ADDR, R1"
+    assert original.count(old) == 2, "the setup load and the s12 wrap"
+    for idx in PM_IDX:
+        path.write_text(original.replace(old, f"WCTL  {idx}, R1"), encoding="utf-8")
+        code, out = fx.run("--require-implemented")
+        assert code == 0 and "--require-implemented: PASS" in out, (idx, out)
+        assert concrete_sites(out) == concrete_sites(clean), (idx, out)
+
+
 def main() -> int:
     for run in CASES:
         run()
