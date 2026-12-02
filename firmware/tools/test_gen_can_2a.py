@@ -223,10 +223,12 @@ def test_arbitration_loss_and_retransmit():
     winner = win_wire + win_tail
     core, bench = run_scenario(other_on_sof=winner)
     txd = core.txd
+    assert bench.dut_sof is not None, "no SOF found on TXD"
+    dut_sof = bench.dut_sof - 1  # bus cycles are one-based, TXD indices are zero-based
+    loss_sp = dut_sof + 9 * BIT + SP  # wire bit 9: the DUT sends 1, the winner sends 0
     assert bench.other is not None, "arbitration winner was never scheduled"
-    start, _ = bench.other
-    loss_sp = start + 9 * BIT + SP  # wire bit 9: the DUT sends 1, the winner sends 0
-    winner_end = start + len(winner) * BIT
+    winner_start, _ = bench.other
+    winner_end = winner_start + len(winner) * BIT
     retry_sof = next((i for i in range(winner_end, len(txd))
                       if txd[i - 1] == 1 and txd[i] == 0), None)
     assert retry_sof is not None, "no retransmission after the arbitration loss"
