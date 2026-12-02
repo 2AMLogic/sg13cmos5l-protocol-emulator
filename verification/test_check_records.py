@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -323,6 +324,17 @@ def case_nested_below_inner_records_dir(repo: Path) -> None:
 
 NOTES_NAME = ":notes.txt"
 NOTES_BODY = "notes\n"
+
+
+def case_unrelated_non_utf8_name(repo: Path) -> None:
+    (repo / os.fsdecode(b"unrelated-\xe9")).touch()
+    _commit(repo, "fixture: track an unrelated non-UTF-8 filename")
+
+
+def case_untracked_whitespace_alias(repo: Path) -> None:
+    (repo / " notes.txt").write_text(NOTES_BODY, encoding="utf-8")
+    _commit_record(repo, inputs=[("notes.txt", _sha256_text(NOTES_BODY))])
+    (repo / "notes.txt").write_text(NOTES_BODY, encoding="utf-8")
 
 
 def case_pathspec_input_two_records(repo: Path) -> None:
@@ -781,6 +793,18 @@ CASES = [
     # (name, mutation, expected_exit, expected_substring)
     ("valid record passes", case_valid, 0, "PASS: all records valid"),
     (
+        "an unrelated non-UTF-8 filename leaves a valid record lintable",
+        case_unrelated_non_utf8_name,
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "a tracked name with a leading space cannot satisfy an untracked input",
+        case_untracked_whitespace_alias,
+        1,
+        "input `notes.txt` is not tracked by git",
+    ),
+    (
         "record missing a required prose field fails",
         case_missing_required_field,
         1,
@@ -1125,18 +1149,20 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import check_records as cr
 calls = {"git": [], "sha": []}
-orig_git, orig_sha = cr.run_git, cr.sha256_of
-def git(*a):
-    calls["git"].append(list(a)); return orig_git(*a)
+def count_git(event, args):
+    if event == "subprocess.Popen" and args[0] == "git":
+        calls["git"].append(args[1][1:])
+sys.addaudithook(count_git)
+orig_sha = cr.sha256_of
 def sha(p):
     calls["sha"].append(str(p)); return orig_sha(p)
-cr.run_git, cr.sha256_of = git, sha
+cr.sha256_of = sha
 ctx = cr.InputContext()
 out = []
 for r in map(Path, sys.argv[2:4]):
     meta = cr._extract_meta_block(r.read_text(encoding="utf-8"), r)
     out.append(cr.check_hash_freshness(r, set(), meta, ctx))
-print(json.dumps({"git": calls["git"], "sha": calls["sha"], "errors": out}))
+print(json.dumps({**calls, "errors": out, "inventory": sorted(ctx.inventory)}))
 """
 
 
@@ -1166,6 +1192,9 @@ def pathspec_scenarios() -> list[tuple[str, list[str], str]]:
     with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
         repo = build_fixture_repo(Path(tmpdir))
         (repo / NOTES_NAME).write_text(NOTES_BODY, encoding="utf-8")
+        (repo / " notes.txt").touch()
+        (repo / "record\rname.txt").touch()
+        (repo / os.fsdecode(b"unrelated-\xe9")).touch()
         ids = ["20260102-000000-abc1234", "20260103-000000-abc1234"]
         inputs = [("rtl/dut.v", _sha256_text(DUMMY_RTL)),
                   (NOTES_NAME, _sha256_text(NOTES_BODY))]
@@ -1184,6 +1213,10 @@ def pathspec_scenarios() -> list[tuple[str, list[str], str]]:
         if "fail" in first:
             problems.append(first["fail"])
         else:
+            raw_names = subprocess.check_output(["git", "ls-files", "-z"], cwd=repo)
+            expected_names = sorted(os.fsdecode(name) for name in raw_names.split(b"\0") if name)
+            if first["inventory"] != expected_names:
+                problems.append("inventory must preserve the exact names in the Git index")
             lookups = [c for c in first["git"] if "--error-unmatch" in c]
             if [c for c in first["git"] if c == ["ls-files", "-z"]] != [["ls-files", "-z"]]:
                 problems.append("expected exactly one repository inventory call")

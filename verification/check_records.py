@@ -98,6 +98,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 import json
+import os
 import posixpath
 import re
 import stat
@@ -429,7 +430,7 @@ def input_error(path: Path, item) -> str | None:
     return None
 
 
-_ORDINARY_PATH_RE = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$")
+_ORDINARY_PATH_RE = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 
 
 class InputContext:
@@ -438,8 +439,12 @@ class InputContext:
     root, and a content-hash cache (#723)."""
 
     def __init__(self) -> None:
-        out = run_git("ls-files", "-z")
-        self.inventory = frozenset(name for name in out.split("\0") if name)
+        # Git emits filesystem bytes. Text mode would translate CR and reject
+        # undecodable bytes even in filenames unrelated to any record.
+        out = subprocess.run(
+            ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True
+        ).stdout
+        self.inventory = frozenset(os.fsdecode(name) for name in out.split(b"\0") if name)
         self.tracked_by_spelling: dict[str, bool] = {}
         self.root = REPO_ROOT.resolve()
         self.hashes: dict[str, str] = {}
@@ -451,7 +456,7 @@ class InputContext:
         parts = rel_path.split("/")
         if (
             rel_path in self.inventory
-            and _ORDINARY_PATH_RE.match(rel_path)
+            and _ORDINARY_PATH_RE.fullmatch(rel_path)
             and "." not in parts
             and ".." not in parts
         ):
