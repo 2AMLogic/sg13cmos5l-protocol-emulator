@@ -142,14 +142,17 @@ def build_multi(tmp: Path) -> Path:
     return finalize_fixture_repo(repo, STUB_XML)
 
 
-def stale(repo: Path) -> None:
+def stale_rtl(repo: Path) -> None:
     (repo / "rtl" / "dut.v").write_text(NEW_RTL, encoding="utf-8")
+
+
+def stale(repo: Path) -> None:
+    stale_rtl(repo)
     T._commit(repo, "change rtl")
 
 
 def scoped_report_cases(failures: list) -> None:
-    with fixture_repo(build_multi) as repo:
-        stale(repo)
+    with fixture_repo(build_multi, make_stale=True) as repo:
         # An attempted read of the unrelated experiment would fail to decode.
         T.record_path(repo, "multi", OLD_ID).write_bytes(b"\xff")
         code, out = tool(repo, "--only", "demo")
@@ -166,16 +169,14 @@ def scoped_report_cases(failures: list) -> None:
 
 def input_path_spelling_cases(failures: list) -> None:
     for rel in ("rtl/dut.v/", "rtl/dut.v/."):
-        with fixture_repo(build, rtl_path=rel) as repo:
-            stale(repo)
+        with fixture_repo(build, rtl_path=rel, make_stale=True) as repo:
             code, out = tool(repo, "--rerun", "--only", "demo", "--klt", "./klt-stub")
             check(f"--rerun skips directory spelling {rel!r}",
                   (code, out) == (0, "no stale live records\n") and records(repo) == [OLD_ID],
                   out, failures)
 
     rel = "./rtl//dut.v"
-    with fixture_repo(build, rtl_path=rel) as repo:
-        stale(repo)
+    with fixture_repo(build, rtl_path=rel, make_stale=True) as repo:
         code, out = tool(repo, "--only", "demo")
         check("leading ./ and internal separators still name the tracked input",
               code == 1 and f"input {rel}: recorded" in out, out, failures)
@@ -267,28 +268,24 @@ def collapse_cases(failures: list) -> None:
               code == 0 and "nothing to collapse" in out
               and records(repo, "signoff-baseline") == LEAF_IDS, out, failures)
 
-    with fixture_repo(build_collapsible, with_request=True) as repo:
-        stale(repo)
+    with fixture_repo(build_collapsible, with_request=True, make_stale=True) as repo:
         code, out = tool(repo, "--collapse", "signoff-baseline")
         check("--collapse refuses stale leaves that hash request files",
               code == 1 and "--rerun" in out
               and records(repo, "signoff-baseline") == LEAF_IDS, out, failures)
 
-    with fixture_repo(build_collapsible, claim_vary=True) as repo:
-        stale(repo)
+    with fixture_repo(build_collapsible, claim_vary=True, make_stale=True) as repo:
         code, out = tool(repo, "--collapse", "signoff-baseline")
         check("--collapse refuses leaves with differing claims",
               code == 1 and "not interchangeable" in out
               and records(repo, "signoff-baseline") == LEAF_IDS, out, failures)
 
-    with fixture_repo(build_collapsible) as repo:
-        stale(repo)
+    with fixture_repo(build_collapsible, make_stale=True) as repo:
         code, out = tool(repo, "--collapse", "signoff-baseline", "--rerun")
         check("--collapse and --rerun are mutually exclusive",
               code == 2 and "mutually exclusive" in out, out, failures)
 
-    with fixture_repo(build_collapsible) as repo:
-        stale(repo)
+    with fixture_repo(build_collapsible, make_stale=True) as repo:
         olds = {rid: T.record_path(repo, "signoff-baseline", rid).read_text(encoding="utf-8")
                 for rid in LEAF_IDS}
         code, out = tool(repo, "--collapse", "signoff-baseline")
@@ -350,26 +347,17 @@ def wrapped_result(text: str, verdict: str, indent: str) -> str:
 
 
 def collapse_wrapped_cases(failures: list) -> None:
+    differ = dict(zip(LEAF_IDS, ("PASS", "FAIL")))
     for label, indent in (("indented", "  "), ("flush-left", "")):
         with fixture_repo(build_collapsible) as repo:
-            for rid, verdict in zip(LEAF_IDS, ("PASS", "FAIL")):
-                p = T.record_path(repo, "signoff-baseline", rid)
-                p.write_text(wrapped_result(p.read_text(encoding="utf-8"), verdict, indent),
-                             encoding="utf-8")
-            T._commit(repo, "wrap")
-            stale(repo)
+            commit_leaves(repo, lambda rid, text: wrapped_result(text, differ[rid], indent))
             code, out = tool(repo, "--collapse", "signoff-baseline")
             check(f"--collapse refuses leaves whose {label} Result continuations differ",
                   code == 1 and "not interchangeable" in out
                   and records(repo, "signoff-baseline") == LEAF_IDS, out, failures)
 
         with fixture_repo(build_collapsible) as repo:
-            for rid in LEAF_IDS:
-                p = T.record_path(repo, "signoff-baseline", rid)
-                p.write_text(wrapped_result(p.read_text(encoding="utf-8"), "PASS", indent),
-                             encoding="utf-8")
-            T._commit(repo, "wrap")
-            stale(repo)
+            commit_leaves(repo, lambda rid, text: wrapped_result(text, "PASS", indent))
             code, out = tool(repo, "--collapse", "signoff-baseline")
             new = [r for r in records(repo, "signoff-baseline") if r not in LEAF_IDS]
             check(f"--collapse accepts identical {label} wrapped Results", code == 0
@@ -380,8 +368,7 @@ def collapse_wrapped_cases(failures: list) -> None:
                       "- **Result**: (fill in)" in text and "PASS (wrapped)" not in text
                       and "run configuration tail" not in text, text, failures)
 
-    with fixture_repo(build_collapsible) as repo:
-        stale(repo)
+    with fixture_repo(build_collapsible, make_stale=True) as repo:
         code, out = tool(repo, "--collapse", "signoff-baseline")
         first = [r for r in records(repo, "signoff-baseline") if r not in LEAF_IDS]
         draft = T.record_path(repo, "signoff-baseline", first[0]) if first else None
@@ -410,8 +397,8 @@ def mixed_list_cases(failures: list) -> None:
                 T.make_record(nid, "signoff-baseline", supersedes=sup,
                               inputs=[("rtl/dut.v", T._sha256_text(T.DUMMY_RTL))]),
                 encoding="utf-8")
+            stale_rtl(repo)
             T._commit(repo, "mixed list")
-            stale(repo)
             code, out = tool(repo)
             stale_ids = {l.rsplit("/", 1)[-1][:-3] for l in out.splitlines()
                          if l.startswith("STALE")}
@@ -445,20 +432,40 @@ def lint(repo: Path, require_append_only: bool = True) -> subprocess.CompletedPr
     return subprocess.run(args, cwd=repo, capture_output=True, text=True)
 
 
+_TEMPLATES: dict[tuple, Path] = {}
+_TEMPLATE_HOME: Path | None = None
+
+
 @contextlib.contextmanager
-def fixture_repo(build, *args, **kwargs):
-    """Yield what `build(Path(tmp), *args, **kwargs)` returns, in a throwaway
-    directory removed on exit."""
+def fixture_repo(build, *args, make_stale: bool = False, **kwargs):
+    """Yield what `build(Path(tmp), *args, **kwargs)` returns -- after
+    `stale()`, with `make_stale` -- in a throwaway directory removed on
+    exit. Each distinct fixture is built once per run under _TEMPLATE_HOME
+    and cloned from there, so a case still gets a repo of its own that was
+    built and changed by real git; only the rebuilding is shared."""
+    clean = (build, args, tuple(sorted(kwargs.items())))
+    if clean not in _TEMPLATES:
+        _TEMPLATES[clean] = build(_TEMPLATE_HOME / str(len(_TEMPLATES)), *args, **kwargs)
+    template = _TEMPLATES[clean]
+    if make_stale:
+        key = (*clean, True)
+        if key not in _TEMPLATES:
+            _TEMPLATES[key] = Path(shutil.copytree(
+                template, _TEMPLATE_HOME / str(len(_TEMPLATES)), symlinks=True))
+            stale(_TEMPLATES[key])
+        template = _TEMPLATES[key]
     with tempfile.TemporaryDirectory(prefix="remint-selftest-") as d:
-        yield build(Path(d), *args, **kwargs)
+        repo = Path(d) / "fixture"
+        shutil.copytree(template, repo, symlinks=True)
+        yield repo
 
 
 def commit_leaves(repo: Path, edit) -> None:
     for rid in LEAF_IDS:
         p = T.record_path(repo, "signoff-baseline", rid)
         p.write_text(edit(rid, p.read_text(encoding="utf-8")), encoding="utf-8")
+    stale_rtl(repo)
     T._commit(repo, "edit leaves")
-    stale(repo)
 
 
 def collapse_boundary_cases(failures: list) -> None:
@@ -582,84 +589,56 @@ def results_xml_cases(failures: list) -> None:
     """`environment.results_xml` must anchor on REPO_ROOT, never the
     process's cwd, and a reported-but-unreadable XML is an error, not an
     optional extra (#552)."""
-    with fixture_repo(build) as repo:
-        stale(repo)
-        (repo / "klt-stub").write_text(stub_with_results(
-            '{"path":"verification/.klt/results.xml","scope":"repo",'
-            '"sha256":"sha256:0000"}'), encoding="utf-8")
-        code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"),
-                         cwd=repo / "rtl")
-        new = [r for r in records(repo) if r != OLD_ID]
-        check("repo-scoped results_xml re-mints from a subdirectory",
-              code == 0 and len(new) == 1 and "MINTED" in out, out, failures)
-        if new:
-            xml = (repo / "verification/records/demo/artifacts" / new[0]
-                   / "results_icarus.xml")
-            check("subdirectory re-mint carries the results XML",
-                  xml.is_file()
-                  and xml.read_text(encoding="utf-8") == "xml-doc-for-request-demo",
-                  out, failures)
+    def run_stub(repo: Path, doc: str, *, create: bool = True,
+                 cwd: Path | None = None) -> tuple[int, str]:
+        """Replace the fixture's `klt` stub with one whose envelope reports
+        `doc` as `environment.results_xml`, and re-run through it."""
+        (repo / "klt-stub").write_text(stub_with_results(doc, create), encoding="utf-8")
+        return tool(repo, "--rerun", "--klt", str(repo / "klt-stub"), cwd=cwd)
 
-    with fixture_repo(build) as repo:
-        stale(repo)
-        (repo / "klt-stub").write_text(
-            stub_with_results('"verification/.klt/results.xml"'), encoding="utf-8")
-        code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"),
-                         cwd=repo / "rtl")
-        new = [r for r in records(repo) if r != OLD_ID]
-        check("legacy relative-string results_xml resolves against REPO_ROOT",
-              code == 0 and len(new) == 1, out, failures)
-        if new:
-            xml = repo / "verification/records/demo/artifacts" / new[0] / "results_icarus.xml"
-            check("legacy string re-mint carries the results XML",
-                  xml.is_file()
-                  and xml.read_text(encoding="utf-8") == "xml-doc-for-request-demo",
-                  out, failures)
+    for doc, marker, mint_name, xml_name in (
+            ('{"path":"verification/.klt/results.xml","scope":"repo",'
+             '"sha256":"sha256:0000"}', "MINTED",
+             "repo-scoped results_xml re-mints from a subdirectory",
+             "subdirectory re-mint carries the results XML"),
+            ('"verification/.klt/results.xml"', None,
+             "legacy relative-string results_xml resolves against REPO_ROOT",
+             "legacy string re-mint carries the results XML")):
+        with fixture_repo(build, make_stale=True) as repo:
+            code, out = run_stub(repo, doc, cwd=repo / "rtl")
+            new = [r for r in records(repo) if r != OLD_ID]
+            check(mint_name, code == 0 and len(new) == 1
+                  and (marker is None or marker in out), out, failures)
+            if new:
+                xml = (repo / "verification/records/demo/artifacts" / new[0]
+                       / "results_icarus.xml")
+                check(xml_name, xml.is_file()
+                      and xml.read_text(encoding="utf-8") == "xml-doc-for-request-demo",
+                      out, failures)
 
-    for label, doc in (
-            ("repo-scoped document",
-             '{"path":"verification/.klt/never-written.xml","scope":"repo"}'),
-            ("legacy string", '"verification/.klt/never-written.xml"')):
-        with fixture_repo(build) as repo:
-            stale(repo)
-            (repo / "klt-stub").write_text(
-                stub_with_results(doc, create=False), encoding="utf-8")
-            code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"))
-            check(f"missing results_xml ({label}) fails the re-mint",
-                  code == 1 and records(repo) == [OLD_ID]
+    for name, doc, create in (
+            ("missing results_xml (repo-scoped document) fails the re-mint",
+             '{"path":"verification/.klt/never-written.xml","scope":"repo"}', False),
+            ("missing results_xml (legacy string) fails the re-mint",
+             '"verification/.klt/never-written.xml"', False),
+            ("unreadable results_xml (external scope) fails the re-mint",
+             '{"path":null,"scope":"external"}', True),
+            ("unreadable results_xml (unknown scope) fails the re-mint",
+             '{"path":"verification/.klt/results.xml","scope":"wat"}', True),
+            ("unreadable results_xml (absent scope with a non-null path) fails the re-mint",
+             '{"path":"verification/.klt/results.xml","scope":"absent"}', True),
+            ("unreadable results_xml (missing scope) fails the re-mint",
+             '{"path":"verification/.klt/results.xml"}', True),
+            ("repo-scoped path escaping the repo root fails the re-mint",
+             '{"path":"../outside-results.xml","scope":"repo"}', False)):
+        with fixture_repo(build, make_stale=True) as repo:
+            (repo.parent / "outside-results.xml").write_text("outside", encoding="utf-8")
+            code, out = run_stub(repo, doc, create=create)
+            check(name, code == 1 and records(repo) == [OLD_ID]
                   and "ERROR" in out and "results_xml" in out, out, failures)
 
-    for label, doc in (
-            ("external scope", '{"path":null,"scope":"external"}'),
-            ("unknown scope", '{"path":"verification/.klt/results.xml","scope":"wat"}'),
-            ("absent scope with a non-null path",
-             '{"path":"verification/.klt/results.xml","scope":"absent"}'),
-            ("missing scope", '{"path":"verification/.klt/results.xml"}')):
-        with fixture_repo(build) as repo:
-            stale(repo)
-            (repo / "klt-stub").write_text(stub_with_results(doc), encoding="utf-8")
-            code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"))
-            check(f"unreadable results_xml ({label}) fails the re-mint",
-                  code == 1 and records(repo) == [OLD_ID]
-                  and "ERROR" in out and "results_xml" in out, out, failures)
-
-    with fixture_repo(build) as repo:
-        stale(repo)
-        (repo.parent / "outside-results.xml").write_text("outside", encoding="utf-8")
-        (repo / "klt-stub").write_text(
-            stub_with_results('{"path":"../outside-results.xml","scope":"repo"}',
-                              create=False), encoding="utf-8")
-        code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"))
-        check("repo-scoped path escaping the repo root fails the re-mint",
-              code == 1 and records(repo) == [OLD_ID]
-              and "ERROR" in out and "results_xml" in out, out, failures)
-
-    with fixture_repo(build) as repo:
-        stale(repo)
-        (repo / "klt-stub").write_text(
-            stub_with_results('{"path":null,"scope":"absent"}', create=False),
-            encoding="utf-8")
-        code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"))
+    with fixture_repo(build, make_stale=True) as repo:
+        code, out = run_stub(repo, '{"path":null,"scope":"absent"}', create=False)
         new = [r for r in records(repo) if r != OLD_ID]
         check("absent results_xml (null path) mints a record",
               code == 0 and len(new) == 1, out, failures)
@@ -970,29 +949,25 @@ def shared_renderer_cases(failures: list) -> None:
         rr._split_blocks = real_split
 
 
-def main() -> int:
-    failures: list = []
+def run_cases(failures: list) -> int:
     with fixture_repo(build) as repo:
         code, out = tool(repo)
         check("fresh tree reports nothing, exit 0", code == 0 and "no stale" in out, out, failures)
 
-    with fixture_repo(build) as repo:
-        stale(repo)
+    with fixture_repo(build, make_stale=True) as repo:
         code, out = tool(repo)
         check("stale input reported with request, exit 1",
               code == 1 and "STALE" in out and "rtl/dut.v" in out
               and f"request(s): {REQ}" in out and "rtl/dut.v: recorded" in out, out, failures)
         check("report-only mints nothing", records(repo) == [OLD_ID], out, failures)
 
-    with fixture_repo(build, with_request=False) as repo:
-        stale(repo)
+    with fixture_repo(build, with_request=False, make_stale=True) as repo:
         code, out = tool(repo)
         check("record with no request file says re-mint by hand",
               code == 1 and "no request file" in out, out, failures)
 
-    with fixture_repo(build) as repo:
+    with fixture_repo(build, make_stale=True) as repo:
         # Superseded records are exempt: add a fresh superseding record first.
-        stale(repo)
         code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"))
         old = T.record_path(repo, "demo", OLD_ID)
         before = old.read_text(encoding="utf-8")
@@ -1022,15 +997,13 @@ def main() -> int:
             code, out = tool(repo)
             check("after re-mint nothing is stale", code == 0, out, failures)
 
-    with fixture_repo(build) as repo:
-        stale(repo)
+    with fixture_repo(build, make_stale=True) as repo:
         (repo / "klt-stub").write_text(STUB_FAIL, encoding="utf-8")
         code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"))
         check("failing request mints nothing, exit 1",
               code == 1 and records(repo) == [OLD_ID] and "no record minted" in out, out, failures)
 
-    with fixture_repo(build_multi) as repo:
-        stale(repo)
+    with fixture_repo(build_multi, make_stale=True) as repo:
         code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"))
         check("multi: rerun succeeds", code == 0, out, failures)
         recs = repo / "verification/records"
@@ -1058,8 +1031,7 @@ def main() -> int:
         code, out = tool(repo)
         check("multi: nothing stale afterwards", code == 0, out, failures)
 
-    with fixture_repo(build) as repo:
-        stale(repo)
+    with fixture_repo(build, make_stale=True) as repo:
         (repo / "klt-stub").write_text(STUB_STORE, encoding="utf-8")
         code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"),
                          "--artifact-store", "demo")
@@ -1127,6 +1099,14 @@ def main() -> int:
         return 1
     print("PASS: all remint_records cases behaved as specified")
     return 0
+
+
+def main() -> int:
+    global _TEMPLATE_HOME
+    failures: list = []
+    with tempfile.TemporaryDirectory(prefix="remint-templates-") as home:
+        _TEMPLATE_HOME = Path(home)
+        return run_cases(failures)
 
 
 if __name__ == "__main__":
