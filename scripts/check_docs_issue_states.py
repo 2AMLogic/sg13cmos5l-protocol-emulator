@@ -216,31 +216,46 @@ def default_repo() -> str:
     return out.stdout.strip()
 
 
+def _issue_status(live: dict | None, prefix: str = "") -> str:
+    """'does not exist', 'is a pull request', or `prefix` + the issue's live state.
+
+    `live` is `live_state`'s dict, or None when the number does not exist.
+    """
+    if live is None:
+        return "does not exist"
+    if live["kind"] != "issue":
+        return "is a pull request"
+    return f"{prefix}{live['state']}"
+
+
 def digest_problems(text: str, lookup) -> list[tuple[int, int, str]]:
     """(row, number, what) for each digest-cited number that is not an open issue.
 
     `lookup(num)` returns `live_state`'s dict, or None if the number does not exist.
     """
-    bad = []
-    for row, num in check_gap_digest.digest_issues(text):
-        live = lookup(num)
-        if live is None:
-            bad.append((row, num, "does not exist"))
-        elif live["kind"] != "issue":
-            bad.append((row, num, "is a pull request"))
-        elif live["state"] != "open":
-            bad.append((row, num, f"is {live['state']}"))
-    return bad
+    return [(row, num, status)
+            for row, num in check_gap_digest.digest_issues(text)
+            if (status := _issue_status(lookup(num), "is ")) != "is open"]
 
 
 def gh_lookup(repo: str):
+    """`lookup(num)` for the digest and owner modes: one `gh api` call per issue number.
+
+    A number that does not exist (404) is cached as None; any other `gh` failure
+    propagates uncached, so the next call asks again.
+    """
+    cache: dict[int, dict | None] = {}
+
     def lookup(num: int):
-        try:
-            return live_state(repo, num)
-        except subprocess.CalledProcessError as exc:
-            if "Not Found" in (exc.stderr or "") or "404" in (exc.stderr or ""):
-                return None
-            raise
+        if num not in cache:
+            try:
+                cache[num] = live_state(repo, num)
+            except subprocess.CalledProcessError as exc:
+                if "Not Found" not in (exc.stderr or "") and "404" not in (exc.stderr or ""):
+                    raise
+                cache[num] = None
+        return cache[num]
+
     return lookup
 
 
@@ -260,27 +275,32 @@ def owner_problems(sources: dict, lookup) -> tuple[list[tuple[str, int, str]], l
 
     `lookup(num)` returns `live_state`'s dict, or None if the number does not exist.
     """
-    out = []
-    for row, num in owner_refs(sources):
-        live = lookup(num)
-        if live is None:
-            what = "does not exist"
-        elif live["kind"] != "issue":
-            what = "is a pull request"
-        else:
-            what = live["state"]
-        out.append((row, num, what))
+    out = [(row, num, _issue_status(lookup(num))) for row, num in owner_refs(sources)]
     return out, [o for o in out if o[2] != "open"]
 
 
-def main_owners(path: Path, repo_arg: str | None) -> int:
+def _run_checked(label: str, fn):
+    """`fn()`'s result, or None after `ERROR: <label>: <detail>` on stderr.
+
+    None means `gh`, the input file or its encoding/JSON failed; every mode maps it to exit 2.
+    """
     try:
-        repo = repo_arg or default_repo()
-        allrefs, bad = owner_problems(json.loads(path.read_text(encoding="utf-8")), gh_lookup(repo))
-    except (subprocess.CalledProcessError, FileNotFoundError, OSError, ValueError) as exc:
+        return fn()
+    except (subprocess.CalledProcessError, OSError, ValueError) as exc:
         detail = getattr(exc, "stderr", "") or str(exc)
-        print(f"ERROR: owner lookup failed: {detail.strip()}", file=sys.stderr)
+        print(f"ERROR: {label}: {detail.strip()}", file=sys.stderr)
+        return None
+
+
+def main_owners(path: Path, repo_arg: str | None) -> int:
+    def run():
+        repo = repo_arg or default_repo()
+        return repo, owner_problems(json.loads(path.read_text(encoding="utf-8")), gh_lookup(repo))
+
+    out = _run_checked("owner lookup failed", run)
+    if out is None:
         return 2
+    repo, (allrefs, bad) = out
     for row, num, what in allrefs:
         tag = "OK      " if what == "open" else "MISMATCH"
         print(f"{tag} {path.name} row {row}: owner #{num} {what if what != 'open' else 'is open'}")
@@ -289,16 +309,42 @@ def main_owners(path: Path, repo_arg: str | None) -> int:
 
 
 def main_digest(path: Path, repo_arg: str | None) -> int:
-    try:
+    def run():
         repo = repo_arg or default_repo()
-        bad = digest_problems(path.read_text(encoding="utf-8"), gh_lookup(repo))
-    except (subprocess.CalledProcessError, FileNotFoundError) as exc:
-        detail = getattr(exc, "stderr", "") or str(exc)
-        print(f"ERROR: gh failed: {detail.strip()}", file=sys.stderr)
+        return repo, digest_problems(path.read_text(encoding="utf-8"), gh_lookup(repo))
+
+    out = _run_checked("gh failed", run)
+    if out is None:
         return 2
+    repo, bad = out
     for row, num, what in bad:
         print(f"MISMATCH {path.name} digest row {row}: #{num} {what}, but the digest lists it as open")
     print(f"\nchecked the digest in {path.name} against {repo}: {len(bad)} mismatch(es)")
+    return 1 if bad else 0
+
+
+def main_docs(docs: Path, repo_arg: str | None) -> int:
+    def run():
+        repo = repo_arg or default_repo()
+        cache: dict = {}
+        hits = list(scan(docs, repo))
+        bad = []
+        for name, lineno, num, claim, phrase, line in hits:
+            if num not in cache:
+                cache[num] = live_state(repo, num)
+            if mismatch(claim, cache[num]):
+                bad.append((name, lineno, num, phrase, describe(cache[num]), line))
+        return repo, hits, cache, bad
+
+    out = _run_checked("gh failed", run)
+    if out is None:
+        return 2
+    repo, hits, cache, bad = out
+    for name, lineno, num, phrase, live, line in bad:
+        snippet = line if len(line) <= 200 else line[:197] + "..."
+        print(f"MISMATCH {name}:{lineno}: #{num} written near \"{phrase}\", live: {live}\n    {snippet}")
+    print(f"\nchecked {len(hits)} state mention(s) of {len(cache)} issue/PR number(s) "
+          f"in {docs.name}/ against {repo}: {len(bad)} mismatch(es)")
     return 1 if bad else 0
 
 
@@ -315,26 +361,7 @@ def main() -> int:
         return main_owners(args.characterization_owners, args.repo)
     if args.digest:
         return main_digest(args.digest, args.repo)
-    try:
-        repo = args.repo or default_repo()
-        cache: dict = {}
-        hits = list(scan(args.docs, repo))
-        bad = []
-        for name, lineno, num, claim, phrase, line in hits:
-            if num not in cache:
-                cache[num] = live_state(repo, num)
-            if mismatch(claim, cache[num]):
-                bad.append((name, lineno, num, phrase, describe(cache[num]), line))
-    except (subprocess.CalledProcessError, FileNotFoundError) as exc:
-        detail = getattr(exc, "stderr", "") or str(exc)
-        print(f"ERROR: gh failed: {detail.strip()}", file=sys.stderr)
-        return 2
-    for name, lineno, num, phrase, live, line in bad:
-        snippet = line if len(line) <= 200 else line[:197] + "..."
-        print(f"MISMATCH {name}:{lineno}: #{num} written near \"{phrase}\", live: {live}\n    {snippet}")
-    print(f"\nchecked {len(hits)} state mention(s) of {len(cache)} issue/PR number(s) "
-          f"in {args.docs.name}/ against {repo}: {len(bad)} mismatch(es)")
-    return 1 if bad else 0
+    return main_docs(args.docs, args.repo)
 
 
 if __name__ == "__main__":

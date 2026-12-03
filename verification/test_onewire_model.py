@@ -40,7 +40,6 @@ ROM = (0x28, 0x8E, 0x2F, 0x43, 0x01, 0x0C, 0x00, 0xFE)
 SCRATCHPAD = (0x91, 0x01, 0x4B, 0x46, 0x7F, 0xFF, 0xFF, 0xFF, 0x14)
 BUSY_SLOTS = 3
 
-_results: list = []
 CASES: list = []
 
 
@@ -73,7 +72,6 @@ class Bus:
             nxt = min(end, d) if d is not None else end
             self.t = nxt
             self.slave.observe(self._snap())
-        self.slave.observe(self._snap())
 
     def low(self, width: float) -> None:
         self.m_oe = 1
@@ -100,24 +98,15 @@ def read_slot(bus: Bus, low_ns: float = 2_000.0,
     return bit
 
 
-def send_byte(bus: Bus, byte: int) -> None:
+def send_byte(bus: Bus, byte: int, *, w1_low: float | None = None) -> None:
     for i in range(8):                      # 1-Wire sends LSB first
-        write_slot(bus, (byte >> i) & 1)
+        bit = (byte >> i) & 1
+        write_slot(bus, bit, low_ns=w1_low if bit else None)
 
 
 def reset(bus: Bus, low_ns: float = RESET_LOW_MIN_NS) -> None:
     bus.low(low_ns)
     bus.advance(RESET_LOW_MIN_NS)           # the presence window
-
-
-def read_bytes(bus: Bus, n: int) -> list:
-    out = []
-    bits = []
-    for _ in range(n * 8):
-        bits.append(read_slot(bus))
-    for k in range(n):
-        out.append(sum(b << i for i, b in enumerate(bits[k * 8:(k + 1) * 8])))
-    return out
 
 
 # ---------------------------------------------------------------- CRC
@@ -150,36 +139,26 @@ def _():
 # ------------------------------------------------------- the happy path
 
 
-def run_transaction(slave: Ds18b20, *, w1_low: float = None,
-                    reset_low: float = RESET_LOW_MIN_NS,
-                    slot_ns: float = 62_000.0, busy_limit: int = 20) -> Bus:
+def run_transaction(slave: Ds18b20, *, w1_low: float | None = None,
+                    reset_low: float = RESET_LOW_MIN_NS) -> None:
     """The bench's whole transaction with datasheet-legal timing."""
-
-    def send(bus: Bus, byte: int) -> None:
-        for i in range(8):                # 1-Wire sends LSB first
-            bit = (byte >> i) & 1
-            low = w1_low if (w1_low is not None and bit) else None
-            write_slot(bus, bit, low_ns=low, slot_ns=slot_ns)
-
-    def read(bus: Bus, n: int) -> list:
-        return read_bytes(bus, n)
-
     bus = Bus(slave)
     reset(bus, reset_low)
-    send(bus, 0x33)
-    read(bus, 8)
+    send_byte(bus, 0x33, w1_low=w1_low)
+    for _ in range(len(ROM) * 8):
+        read_slot(bus)
     reset(bus, reset_low)
-    send(bus, 0xCC)
-    send(bus, 0x44)
+    send_byte(bus, 0xCC, w1_low=w1_low)
+    send_byte(bus, 0x44, w1_low=w1_low)
     polls = 0
-    while read_slot(bus, slot_ns=slot_ns) == 0:
+    while read_slot(bus) == 0:
         polls += 1
-        assert polls < busy_limit, "the slave never finished converting"
+        assert polls < 20, "the slave never finished converting"
     reset(bus, reset_low)
-    send(bus, 0xCC)
-    send(bus, 0xBE)
-    read(bus, 9)
-    return bus
+    send_byte(bus, 0xCC, w1_low=w1_low)
+    send_byte(bus, 0xBE, w1_low=w1_low)
+    for _ in range(len(SCRATCHPAD) * 8):
+        read_slot(bus)
 
 
 @case("happy path: decode, no violations, margins, measured widths")
@@ -330,9 +309,11 @@ def _():
     reset(bus)
     send_byte(bus, 0xCC)
     write_slot(bus, 1, slot_ns=59_000.0)
-    write_slot(bus, 1, low_ns=59_500.0)   # high time 0.5 us, total ~61.1
-    kinds = slave.check().kinds()
-    assert "slot-too-short" in kinds, kinds
+    write_slot(bus, 0, low_ns=60_500.0, slot_ns=61_000.0)
+    write_slot(bus, 1)                    # falling edge measures the 0.5 us recovery
+    r = slave.check()
+    assert r.kinds() == ["recovery-short", "slot-too-short"], r.kinds()
+    assert r.measured["recovery"][0] == 500.0, r.measured["recovery"]
 
 
 @case("reset high 479 us: the presence window was not waited out")
@@ -360,18 +341,19 @@ def _():
 
 
 def main() -> int:
+    results = []
     for name, fn in CASES:
         try:
             fn()
-            _results.append((name, True, ""))
+            results.append((name, True, ""))
         except AssertionError as exc:
-            _results.append((name, False, str(exc)))
-    for name, ok, msg in _results:
+            results.append((name, False, str(exc)))
+    for name, ok, msg in results:
         print(f"{'ok  ' if ok else 'FAIL'} {name}")
         if not ok:
             print("     " + msg.replace("\n", "\n     "))
-    failed = [r for r in _results if not r[1]]
-    print(f"{len(_results) - len(failed)}/{len(_results)} cases pass")
+    failed = [r for r in results if not r[1]]
+    print(f"{len(results) - len(failed)}/{len(results)} cases pass")
     return 1 if failed else 0
 
 

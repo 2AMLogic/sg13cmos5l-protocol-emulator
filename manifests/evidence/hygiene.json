@@ -73,7 +73,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/testbenches.txt",
         "passed": true,
-        "content_hash": "sha256:6b38c16474927742ddabfefbb0af86bc603b8ff9849a1240511f9f7c7c263dd0"
+        "content_hash": "sha256:e0ad9f9ca8b5ee93c8ab35cace9e6f9a3b587105d923822edb0a4393baabfb80"
       },
       {
         "check": "present",
@@ -94,7 +94,7 @@
         "role": "hygiene",
         "path": "verification/check_records.py",
         "passed": true,
-        "content_hash": "sha256:33ceccee022616c9ebd90a4ca933e9b50683fb900ba39ca74d12db59fb5c7681"
+        "content_hash": "sha256:4bbcf239dfd4852e231d6524375cf0055c0525b1e6f0c7a33443ddda8eae4f54"
       },
       {
         "check": "command",

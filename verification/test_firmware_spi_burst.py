@@ -36,7 +36,8 @@ it ON the edge (zero setup: decodable only by a receiver sampling exactly
 at the edge). The first form of `spi_mode0_burst3.asm` did exactly that --
 12 of its 24 rising sampling edges carried the MOSI change -- while the
 model decoded `A5 3C D2`; sampled immediately before each edge it reads
-`00 00 00`. `grade_mosi_timing` (below) closes that gap from the captured
+`00 00 00`. `grade_mosi_timing` (`verification/spi_mosi_timing.py`, the
+grade `test_firmware_spi.py` asserts with too, issue #675) closes that gap from the captured
 waveform alone, assuming no program structure: for every sampling edge in
 the CS window it measures, in core cycles, how long MOSI has been stable
 before the edge (setup) and how long it stays stable after it (hold), and
@@ -94,7 +95,7 @@ from test_firmware_spi import (
     cycles_between,
     spi_pads,
 )
-from test_firmware_uart import CapturedPin, capture_pin_bits
+from test_firmware_uart import capture_pin_bits
 from test_protocol_emulator import load_program
 from uio_pads import assert_spi_push_pull
 
@@ -137,126 +138,22 @@ ZERO_SETUP_FIXTURE = REPO_ROOT / "verification" / "fixtures" / f"{BURST3_NAME}_z
 #: the DUT. It is also the most the 4-cycle budget can give: a MOSI change
 #: one cycle earlier lengthens the next bit's setup by shortening the
 #: current bit's hold by exactly as much.
-MOSI_MIN_SETUP_HOLD_CYCLES = CEIL_CYCLES_PER_BIT // 2
+# The grade is the one `test_firmware_spi.py` asserts with too: issue #675
+# lifted this bench's first inline copy into `verification/spi_mosi_timing.py`
+# so both SPI benches share one grade and one stated minimum, and issue #749
+# moved the synthetic waveforms that exercise the grade here onto the same
+# module's `model_burst` / `grade_model_burst`: one statement of how a MOSI
+# bit is placed relative to its sampling edge, shared by both benches.
+from spi_mosi_timing import (  # noqa: E402
+    MosiEdgeTiming,
+    MosiTimingReport,
+    grade_model_burst,
+    grade_mosi_timing,
+    min_setup_hold_cycles,
+    model_burst,
+)
 
-
-class MosiEdgeTiming:
-    """MOSI stability measured at one sampling edge, in core cycles."""
-
-    def __init__(self, index: int, cycle: int, level: int, setup: int, hold: int):
-        self.index = index
-        self.cycle = cycle
-        self.level = level
-        self.setup = setup
-        self.hold = hold
-
-    def __repr__(self):
-        return (
-            f"MosiEdgeTiming(edge={self.index}, cycle={self.cycle}, mosi={self.level}, "
-            f"setup={self.setup}, hold={self.hold})"
-        )
-
-
-class MosiTimingReport:
-    """What `grade_mosi_timing` measured on the MOSI line."""
-
-    def __init__(self, edges: list, mosi_bytes: list, min_cycles: int, violations: list):
-        self.edges = edges
-        self.mosi_bytes = mosi_bytes
-        self.min_cycles = min_cycles
-        self.violations = violations
-
-    @property
-    def ok(self):
-        return not self.violations
-
-    @property
-    def min_setup(self):
-        return min(e.setup for e in self.edges) if self.edges else None
-
-    @property
-    def min_hold(self):
-        return min(e.hold for e in self.edges) if self.edges else None
-
-    def __repr__(self):
-        return (
-            f"MosiTimingReport(edges={len(self.edges)}, "
-            f"mosi={[f'0x{b:02x}' for b in self.mosi_bytes]}, "
-            f"min_setup={self.min_setup}, min_hold={self.min_hold}, "
-            f"minimum={self.min_cycles} cycles, violations={self.violations!r})"
-        )
-
-
-def grade_mosi_timing(sclk: CapturedPin, mosi: CapturedPin, mode, window, min_cycles: int):
-    """Grade MOSI setup and hold at every sampling edge of `window`, from the
-    captured transitions alone (issue #674).
-
-    `window` is one `burst_windows` row of the CS line, `(fall_time,
-    rise_time, fall_cycle, rise_cycle)`. The sampling edges are the SCLK
-    transitions inside the window to the mode's sampling level: the leading
-    edge for CPHA=0, the trailing edge for CPHA=1 (`SpiMode`). Per edge, in
-    core cycles, `setup` is the time since the last MOSI change and `hold`
-    the time to the next one, each clamped to the CS window: a line that
-    has not moved since CS fell has had since CS fell, and one that never
-    moves again is held until CS rises. A MOSI change captured in the SAME
-    cycle as the edge has no setup and no hold -- the capture cannot say
-    which value a receiver at that edge reads. `level` is the MOSI value
-    stable at the edge (the one a receiver with the stated setup requirement
-    reads) and `mosi_bytes` is those bits, MSB first, 8 to a byte.
-    `violations` names every edge below `min_cycles` on either side; an
-    empty list is conforming.
-    """
-    fall_t, rise_t, fall_cycle, rise_cycle = window
-    edge_level = mode.active if mode.cpha == 0 else mode.idle
-    edges = [
-        (t, c)
-        for (t, v), c in zip(sclk.signal.transitions, sclk.transition_cycles)
-        if fall_t <= t <= rise_t and v == edge_level
-    ]
-    if not edges:
-        raise ValueError(f"no {mode} sampling edges in the CS window")
-    changes = [
-        (c, v)
-        for (t, v), c in zip(mosi.signal.transitions, mosi.transition_cycles)
-        if fall_t <= t <= rise_t
-    ]
-
-    measured, violations = [], []
-    for i, (_t, cycle) in enumerate(edges):
-        before = [cv for cv in changes if cv[0] < cycle]
-        after = [cv for cv in changes if cv[0] > cycle]
-        if before:
-            prev_cycle, level = before[-1]
-        else:
-            # Stable since the window opened: its level just before CS fell.
-            prev_cycle, level = fall_cycle, mosi.signal.value_at(fall_t - 1e-9)
-        if any(cv[0] == cycle for cv in changes):
-            setup = hold = 0
-            violations.append(
-                f"MOSI changes at sampling edge {i} (cycle {cycle}): no setup, no hold"
-            )
-        else:
-            setup, hold = cycle - prev_cycle, (after[0][0] if after else rise_cycle) - cycle
-            if setup < min_cycles:
-                violations.append(
-                    f"MOSI setup {setup} cycle(s) before sampling edge {i} "
-                    f"(cycle {cycle}), below the {min_cycles}-cycle minimum"
-                )
-            if hold < min_cycles:
-                violations.append(
-                    f"MOSI hold {hold} cycle(s) after sampling edge {i} "
-                    f"(cycle {cycle}), below the {min_cycles}-cycle minimum"
-                )
-        measured.append(MosiEdgeTiming(i, cycle, level, setup, hold))
-
-    mosi_bytes = []
-    for byte_i in range(len(measured) // 8):
-        value = 0
-        for bit_i in range(8):
-            value = (value << 1) | measured[byte_i * 8 + bit_i].level
-        mosi_bytes.append(value)
-    return MosiTimingReport(measured, mosi_bytes, min_cycles, violations)
-
+MOSI_MIN_SETUP_HOLD_CYCLES = min_setup_hold_cycles(CEIL_CYCLES_PER_BIT)
 
 def zero_setup_program():
     """The pre-#674 program, assembled from the byte-for-byte fixture."""
@@ -556,55 +453,24 @@ async def test_zero_setup_program_is_rejected_negative_control(dut):
     )
 
 
-
-def _captured(signal: Signal, name: str) -> CapturedPin:
-    """A `CapturedPin` from a reference-model `Signal` whose transitions sit
-    on the core-clock grid (cycle = time / `CLK_PERIOD_NS`)."""
-    pin = CapturedPin(name, signal.initial)
-    for t, v in signal.transitions:
-        cycle = t / CLK_PERIOD_NS
-        assert cycle == int(cycle), f"{name}: transition at {t} ns is off the cycle grid"
-        pin.observe(int(cycle), t, v)
-    return pin
-
-
-def _model_burst(mode, mosi_offset_cycles: float):
-    """`(sclk, mosi, cs, window, encoder_mosi)` for one burst of `BURST3_TX`
-    at the ceiling period: SCLK, MISO and CS captured from the model's own
-    `encode_burst` (t0 = 0, its default CS setup and hold of half a
-    period), and a MOSI line that carries the payload with bit i placed
-    `mosi_offset_cycles` core cycles from its sampling edge (0 = on the
-    edge; -2 = the half-period before it). `encoder_mosi` is the MOSI
-    `Signal` `encode_burst` itself produced."""
-    sclk = Signal(mode.idle, "sclk")
+def _encoder_mosi(mode) -> Signal:
+    """The MOSI line the independent `encode_burst` itself transmits for the
+    bench's payloads at the ceiling period (t0 = 0): the reference the
+    shared `model_burst`'s synthetic MOSI is compared against, called
+    directly here so that comparison does not rest on the shared builder."""
     encoder_mosi, miso, cs = Signal(0, "mosi"), Signal(0, "miso"), Signal(1, "cs")
-    period = CEIL_CYCLES_PER_BIT * CLK_PERIOD_NS
-    cs_rise = encode_burst(
-        BURST3_TX, BURST3_MISO, mode, period, sclk, encoder_mosi, miso, cs
+    encode_burst(
+        BURST3_TX, BURST3_MISO, mode, CEIL_CYCLES_PER_BIT * CLK_PERIOD_NS,
+        Signal(mode.idle, "sclk"), encoder_mosi, miso, cs,
     )
-    half = CEIL_CYCLES_PER_BIT // 2
-    sample = [
-        (half + i * CEIL_CYCLES_PER_BIT + (0 if mode.cpha == 0 else half)) * CLK_PERIOD_NS
-        for i in range(8 * BURST3_N)
-    ]
-    mosi = Signal(0, "mosi")
-    for i, t in enumerate(sample):
-        mosi.add(t + mosi_offset_cycles * CLK_PERIOD_NS,
-                 (BURST3_TX[i // 8] >> (7 - i % 8)) & 1)
-    window = (0.0, cs_rise, 0, int(round(cs_rise / CLK_PERIOD_NS)))
-    return (_captured(sclk, "sclk"), _captured(mosi, "mosi"), _captured(cs, "cs"),
-            window, encoder_mosi)
-
-
-def _grade_model_burst(mode, mosi_offset_cycles: float, min_cycles: int):
-    sclk, mosi, cs, window, _encoder = _model_burst(mode, mosi_offset_cycles)
-    return grade_mosi_timing(sclk, mosi, mode, window, min_cycles)
+    return encoder_mosi
 
 
 @cocotb.test()
 async def test_mosi_timing_grade_on_model_waveforms(dut):
     """The grade itself, on synthetic waveforms built from the independent
-    model's own transmitter (`encode_burst`; the DUT is not driven).
+    model's own transmitter (`encode_burst`; the DUT is not driven), through
+    the builder the single-byte bench shares (`spi_mosi_timing.model_burst`).
 
     1. In all four modes the model's waveform -- CPHA=0 data placed at the
        previous trailing edge, CPHA=1 at the leading edge, both half a
@@ -612,7 +478,9 @@ async def test_mosi_timing_grade_on_model_waveforms(dut):
        minimum and decodes the payload, measuring exactly
        `MOSI_MIN_SETUP_HOLD_CYCLES` of setup and of hold wherever MOSI
        moves. This is the minimum's source: the grade asks of the DUT what
-       the model's transmitter emits.
+       the model's transmitter emits. In every mode the synthetic MOSI line's
+       transitions equal those of a direct `encode_burst` call: the shared
+       builder's placement IS the independent encoder's.
     2. The same waveforms with every MOSI change moved onto its sampling
        edge are rejected, in every mode, at exactly the edges where MOSI
        moves, and no longer decode the payload when read at the edge.
@@ -630,10 +498,13 @@ async def test_mosi_timing_grade_on_model_waveforms(dut):
     _moving_edges = [k for k, b in enumerate(bits) if b != (bits[k - 1] if k else 0)]
     assert len(_moving_edges) == 16, _moving_edges
     for mode in MODES:
-        sclk, mosi, cs, window, encoder_mosi = _model_burst(mode, -half)
-        assert mosi.signal.transitions == encoder_mosi.transitions, (
-            f"mode {mode.number}: the restated encoder placement differs from "
-            f"`encode_burst`: {mosi.signal.transitions} vs {encoder_mosi.transitions}"
+        sclk, mosi, _cs, window = model_burst(
+            BURST3_TX, BURST3_MISO, mode, CEIL_CYCLES_PER_BIT, CLK_PERIOD_NS, -half
+        )
+        assert mosi.signal.transitions == _encoder_mosi(mode).transitions, (
+            f"mode {mode.number}: the shared builder's MOSI placement differs "
+            f"from `encode_burst`: {mosi.signal.transitions} vs "
+            f"{_encoder_mosi(mode).transitions}"
         )
         good = grade_mosi_timing(sclk, mosi, mode, window, minimum)
         assert good.ok and good.mosi_bytes == BURST3_TX, (
@@ -648,7 +519,9 @@ async def test_mosi_timing_grade_on_model_waveforms(dut):
         )
         assert good.min_setup == half and good.min_hold == half, good
 
-        on_edge = _grade_model_burst(mode, 0, minimum)
+        on_edge = grade_model_burst(
+            BURST3_TX, mode, CEIL_CYCLES_PER_BIT, CLK_PERIOD_NS, minimum, 0
+        )
         flagged = [e.index for e in on_edge.edges if e.setup == 0 and e.hold == 0]
         assert not on_edge.ok and flagged == moving and len(on_edge.violations) == len(moving), (
             f"mode {mode.number}: MOSI moved onto the sampling edge was not "
@@ -661,18 +534,22 @@ async def test_mosi_timing_grade_on_model_waveforms(dut):
         )
 
     mode = MODES[0]
-    short = _grade_model_burst(mode, -1, minimum)
+    short = grade_model_burst(
+        BURST3_TX, mode, CEIL_CYCLES_PER_BIT, CLK_PERIOD_NS, minimum, -1
+    )
     assert short.mosi_bytes == BURST3_TX, short
     assert not short.ok and [e.index for e in short.edges if e.setup == 1] == _moving_edges, short
     assert all("setup 1 cycle" in v for v in short.violations), short.violations
-    brief = _grade_model_burst(mode, -(half + 1), minimum)
+    brief = grade_model_burst(
+        BURST3_TX, mode, CEIL_CYCLES_PER_BIT, CLK_PERIOD_NS, minimum, -(half + 1)
+    )
     assert brief.mosi_bytes == BURST3_TX, brief
     assert not brief.ok and all("hold 1 cycle" in v for v in brief.violations), brief
     # Every late change sits one cycle after the previous edge: it cuts that
     # edge's hold to 1 and buys the next edge one cycle more setup.
     assert [e.index for e in brief.edges if e.hold == 1] == [i - 1 for i in _moving_edges[1:]], brief
     assert [e.index for e in brief.edges if e.setup == half + 1] == _moving_edges[1:], brief
-    strict = _grade_model_burst(mode, -half, minimum + 1)
+    strict = grade_model_burst(BURST3_TX, mode, CEIL_CYCLES_PER_BIT, CLK_PERIOD_NS, minimum + 1)
     assert not strict.ok, strict
     assert [e.index for e in strict.edges if e.setup == half] == _moving_edges, strict
     assert sum("setup 2 cycle" in v for v in strict.violations) == len(_moving_edges), strict

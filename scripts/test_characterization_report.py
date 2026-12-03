@@ -229,6 +229,85 @@ class Report(unittest.TestCase):
         self.assertEqual(cr.main(["--check"]), 0)
 
 
+class SharedParsers(unittest.TestCase):
+    """digest() is check_gap_digest's parser and live_record_ids() reads
+    record-meta through check_records (issue #701). Each case is an input on
+    which the former hand-rolled copies drifted from those."""
+
+    A, B = "20260101-000000-aaaaaaa", "20260102-000000-bbbbbbb"
+    HEAD = "| # | State | Blocking reason | Open issues | Row |\n|---|---|---|---|---|\n"
+
+    @staticmethod
+    def row(state: str, reason: str) -> str:
+        return f"| 1 | {state} | {reason} | none | [row 1](#x) |\n"
+
+    def gap(self, body: str) -> str:
+        return "## Current reading\n\n" + self.HEAD + body + "\n\n## Spec rows\n"
+
+    def build_with_gap(self, gap: str, **kw):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            make_repo(root, **kw)
+            (root / "spec/gap-to-submission.md").write_text(gap)
+            return cr.build(root)
+
+    def test_missing_digest_heading_is_invalid(self):
+        with self.assertRaises(cr.Invalid) as cm:
+            self.build_with_gap("## Spec rows\n\n| 1 | Row one | t |\n")
+        self.assertIn("Current reading", str(cm.exception))
+
+    def test_missing_digest_heading_fails_check_cleanly(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            make_current(root)
+            (root / "spec/gap-to-submission.md").write_text("## Spec rows\n")
+            code, err = check(root)
+        self.assertEqual(code, 1)
+        self.assertIn("Current reading", err)
+
+    def test_prose_naming_the_heading_does_not_hide_the_digest(self):
+        gap = "The `## Current reading` digest summarises the table.\n\n" + self.gap(self.row("met", "why"))
+        report, env = self.build_with_gap(gap)
+        self.assertIn("pass: why", report)
+        self.assertEqual(json.loads(env)["status"], "pass")
+
+    def test_indented_digest_row_is_read(self):
+        report, _ = self.build_with_gap(self.gap("  " + self.row("met", "why")))
+        self.assertIn("pass: why", report)
+
+    def test_only_the_first_digest_table_is_read(self):
+        second = "\nA second table in the same section:\n\n" + self.HEAD + self.row("unmet", "other")
+        report, env = self.build_with_gap(self.gap(self.row("met", "why") + second), owner={"issues": [42]})
+        self.assertIn("pass: why", report)
+        self.assertNotIn("fail: other", report)
+        self.assertEqual(json.loads(env)["status"], "pass")
+
+    def test_record_meta_forms_the_shared_extractor_accepts(self):
+        meta = json.dumps({"record_id": self.B, "supersedes": self.A})
+        forms = {
+            "single line": f"<!-- record-meta {meta} -->\n",
+            "space padded": f"<!--   record-meta   {meta}   -->\n",
+            "trailing space after the tag": f"<!-- record-meta \n{meta}\n-->\n",
+        }
+        for name, text in forms.items():
+            with self.subTest(form=name), tempfile.TemporaryDirectory() as t:
+                root = Path(t)
+                make_repo(root, records=[(self.A, None)], evidence=[{"experiment": "exp", "record_id": self.A}])
+                (root / "verification/records/exp/records" / f"{self.B}.md").write_text(text)
+                self.assertEqual(cr.live_record_ids(root, "exp"), [self.B])
+                with self.assertRaises(cr.Invalid):
+                    cr.build(root)
+
+    def test_unparseable_record_meta_is_skipped(self):
+        for text in ("<!-- record-meta\n[]\n-->\n", "<!-- record-meta\n{not json\n-->\n", "no meta here\n"):
+            with self.subTest(meta=text), tempfile.TemporaryDirectory() as t:
+                root = Path(t)
+                make_current(root, records=[(self.A, None)])
+                (root / "verification/records/exp/records" / f"{self.B}.md").write_text(text)
+                self.assertEqual(cr.live_record_ids(root, "exp"), [self.A])
+                self.assertEqual(check(root), (0, ""))
+
+
 class ReadScope(unittest.TestCase):
     """The build reads only the experiments it cites, each once (issue #625)."""
 

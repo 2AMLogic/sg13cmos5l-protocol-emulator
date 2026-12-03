@@ -31,7 +31,6 @@ timestamps, payload, nominal figures) is filed under `measurements` in the
 protocol report so the figures can be recomputed from the saved edges.
 """
 
-import re
 from fractions import Fraction
 
 import cocotb
@@ -41,7 +40,7 @@ from cocotb.triggers import ReadOnly, RisingEdge, Timer
 
 import sdf_protocol_alignment as _align
 import test_firmware_uart as bench
-from firmware_artifacts import parse_hex_image
+from firmware_artifacts import bit_period_header, parse_hex_image
 from reference_models.uart import (
     MAX_FRAME_DRIFT_PCT,
     UART_DATA_BITS,
@@ -101,9 +100,7 @@ def _header_bit_period(stem: str):
     module). A firmware change that moves the period of a header-carrying
     image fails here rather than silently re-grading the nominal the
     measurement decodes against."""
-    text = (ASM_DIR / f"{stem}.asm").read_text(encoding="utf-8")
-    match = re.search(r"^; BIT-PERIOD-CYCLES (\d+)$", text, re.M)
-    return None if match is None else int(match.group(1))
+    return bit_period_header((ASM_DIR / f"{stem}.asm").read_text(encoding="utf-8"))
 
 
 def _known_intervals(initial, edges, capture_end_ps):

@@ -1,0 +1,107 @@
+{
+  "schema_version": 2,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_uart_rx",
+  "status": "pass",
+  "test_count": 11,
+  "passed_count": 11,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_images_are_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.004
+    },
+    {
+      "name": "test_pin_timing_calibration",
+      "status": "passed",
+      "sim_time_ns": 2761.0,
+      "real_time_s": 0.003
+    },
+    {
+      "name": "test_uart_rx_1mbaud_class",
+      "status": "passed",
+      "sim_time_ns": 195501.0,
+      "real_time_s": 0.205
+    },
+    {
+      "name": "test_uart_rx_115200_class",
+      "status": "passed",
+      "sim_time_ns": 1382061.0,
+      "real_time_s": 1.386
+    },
+    {
+      "name": "test_uart_rx_9600_class",
+      "status": "passed",
+      "sim_time_ns": 7418121.000000001,
+      "real_time_s": 7.502
+    },
+    {
+      "name": "test_negative_control_rate_error_beyond_tolerance",
+      "status": "passed",
+      "sim_time_ns": 915501.0,
+      "real_time_s": 1.011
+    },
+    {
+      "name": "test_framing_error_flag_and_recovery",
+      "status": "passed",
+      "sim_time_ns": 72501.0,
+      "real_time_s": 0.065
+    },
+    {
+      "name": "test_ui_in0_prog_ser_has_no_effect",
+      "status": "passed",
+      "sim_time_ns": 187001.0,
+      "real_time_s": 0.223
+    },
+    {
+      "name": "test_negative_control_spacing_checker_can_fail",
+      "status": "passed",
+      "sim_time_ns": 57501.0,
+      "real_time_s": 0.05
+    },
+    {
+      "name": "test_uart_tx_9600_low_baud",
+      "status": "passed",
+      "sim_time_ns": 3077521.0,
+      "real_time_s": 2.816
+    },
+    {
+      "name": "test_uart_tx_115200_class",
+      "status": "passed",
+      "sim_time_ns": 308601.0,
+      "real_time_s": 0.271
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:3f22f31fb8575438fbce27d747eebcf8ccea8359b9ffa62da5c8dd95ceb27b25"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3cf10d2bf92f530187b3b8ef00a3a018ce7fc063be42f0f932460413fcf4546"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": {},
+    "env": {},
+    "initial_state": null,
+    "sdf": null
+  }
+}

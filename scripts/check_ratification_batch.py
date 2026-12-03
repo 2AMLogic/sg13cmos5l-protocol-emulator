@@ -28,6 +28,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_ratification_gate  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BATCH = REPO_ROOT / "spec" / "ratification-batch-2.md"
 DR_DIR = REPO_ROOT / "spec" / "decision-records"
@@ -37,7 +40,7 @@ RECOMMENDATIONS = {"ratify", "amend first", "defer"}
 CITE_LIST_RE = re.compile(r"\bDRs?[\s-]*(\d{4}(?:\s*(?:,|/|and|&)\s*\d{4})*)")
 CITE_PROSE_RE = re.compile(r"\bdecision[\s-]records?\s+(\d{4})", re.IGNORECASE)
 CITE_PATH_RE = re.compile(r"decision-records/(\d{4})-")
-NEGATION_RE = re.compile(r"\b(not|never|un-?)\s*ratified\b|\bnot in force\b")
+PROPOSED_VALUE_RE = re.compile(r"^proposed\b")
 
 
 def rtl_citations(text: str) -> set[str]:
@@ -50,15 +53,19 @@ def rtl_citations(text: str) -> set[str]:
 
 
 def dr_state(text: str) -> str:
-    """`ratified`, `proposed` or `other` from the record's first `Status:` line."""
-    m = re.search(r"^Status:[ \t]*(.*)$", text, re.MULTILINE)
-    if not m:
-        return "other"
-    value = re.sub(r"[*_`]", "", m.group(1)).strip().lower()
-    if value.startswith("ratified") and not NEGATION_RE.search(value):
+    """`ratified`, `proposed` or `other`, read from every start-of-line `Status:`.
+
+    Delegates to `check_ratification_gate`, so this classifier and the gate parse
+    a `Status:` line the same way: `ratified` when any `Status:` line asserts
+    ratification (`Ratified` or `In force`, not negated), else `proposed` when
+    any leads with `Proposed`, else `other`.
+    """
+    if check_ratification_gate.asserts_ratified(text):
         return "ratified"
-    if value.startswith("proposed"):
-        return "proposed"
+    for m in check_ratification_gate.STATUS_LINE_RE.finditer(text):
+        value = check_ratification_gate.normalize_status_value(m.group("value"))
+        if PROPOSED_VALUE_RE.match(value):
+            return "proposed"
     return "other"
 
 

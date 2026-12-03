@@ -1,0 +1,125 @@
+{
+  "schema_version": 2,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_swd",
+  "status": "pass",
+  "test_count": 14,
+  "passed_count": 14,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.002
+    },
+    {
+      "name": "test_probe_reads_one_ap_memory_word",
+      "status": "passed",
+      "sim_time_ns": 146141.0,
+      "real_time_s": 0.281
+    },
+    {
+      "name": "test_wait_and_fault_end_the_transfer_cleanly",
+      "status": "passed",
+      "sim_time_ns": 1461601.0,
+      "real_time_s": 4.796
+    },
+    {
+      "name": "test_bad_ack_keeps_swdio_released_and_ends_the_run",
+      "status": "passed",
+      "sim_time_ns": 584641.0,
+      "real_time_s": 1.241
+    },
+    {
+      "name": "test_negative_bad_ack_accepted_as_ok",
+      "status": "passed",
+      "sim_time_ns": 146161.0,
+      "real_time_s": 0.325
+    },
+    {
+      "name": "test_negative_error_ack_still_clocks_data_slots",
+      "status": "passed",
+      "sim_time_ns": 146161.0,
+      "real_time_s": 0.335
+    },
+    {
+      "name": "test_negative_return_turnaround_driven",
+      "status": "passed",
+      "sim_time_ns": 146161.0,
+      "real_time_s": 0.283
+    },
+    {
+      "name": "test_negative_line_reset_49",
+      "status": "passed",
+      "sim_time_ns": 146161.0,
+      "real_time_s": 0.187
+    },
+    {
+      "name": "test_negative_switch_bit_flipped",
+      "status": "passed",
+      "sim_time_ns": 146161.0,
+      "real_time_s": 0.195
+    },
+    {
+      "name": "test_negative_no_turnaround_release",
+      "status": "passed",
+      "sim_time_ns": 146161.0,
+      "real_time_s": 0.172
+    },
+    {
+      "name": "test_negative_wrong_request_parity",
+      "status": "passed",
+      "sim_time_ns": 146161.0,
+      "real_time_s": 0.274
+    },
+    {
+      "name": "test_negative_write_parity_flipped",
+      "status": "passed",
+      "sim_time_ns": 292321.0,
+      "real_time_s": 0.748
+    },
+    {
+      "name": "test_negative_write_ack_to_data_handoff",
+      "status": "passed",
+      "sim_time_ns": 146161.0,
+      "real_time_s": 0.232
+    },
+    {
+      "name": "test_negative_short_trailing_idle",
+      "status": "passed",
+      "sim_time_ns": 146161.0,
+      "real_time_s": 0.263
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:9388b0de59c96081fafe8d69b8cb5492e65593e99161669be4b1cb5b9054f384"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:6a9af7728ff35dde29053c43e4a786ba04292e120cb273a5a4f0d979b0e7e50b"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": {},
+    "env": {},
+    "initial_state": null,
+    "sdf": null
+  }
+}
