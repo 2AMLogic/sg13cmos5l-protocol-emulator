@@ -27,9 +27,10 @@ rows 2, 13 and 14 `proposed`; the other nine `unmet`. Most of those reasons are
 limits no simulation closes (no silicon clock, no pad characterization). Work
 can move row 4 (50 MHz closes on 3 of 6 corners on LibreLane; the klt netlist
 estimate closes setup but fails hold), row 12 (stale gate-level and SDF records
-for the Fast-mode I2C images) and row 7 (klt place-and-route now measures
-8.96 tiles at 41.83% placed utilization, over the 2x2 budget at that
-utilization; the tracker keeps the row unmet).
+for the Fast-mode I2C images) and row 7 (klt place-and-route measures a
+utilization-sized die 1.23x the 2x2 window at 41.83% placed utilization,
+with an estimated 51.6% of the 2x2 core occupied; not a fixed-window fit,
+and the tracker keeps the row unmet).
 
 **T1 checklist** (`klt signoff`, record
 `verification/records/signoff-baseline/records/20261201-214135-7ce27e41.md`,

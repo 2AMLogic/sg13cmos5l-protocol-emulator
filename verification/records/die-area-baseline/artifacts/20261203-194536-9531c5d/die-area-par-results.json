@@ -1,0 +1,205 @@
+{
+  "experiment": "die-area-baseline",
+  "flow": "klt synthesize + klt place-and-route (OpenROAD, iteration flow of DR 0002)",
+  "scope": {
+    "conclusion_stage": "place",
+    "statement": "The die, core and occupied-core estimate are reported at legalized detailed placement (the requested target stage) over a utilization-sized floorplan: no CTS, routing, PDN, tap cells or fill. A die/window ratio compares two areas; it is not a fixed-window fit, which only a fixed-die floorplan run can establish."
+  },
+  "reference_geometry": {
+    "source": "flow/tt-cmos5l-reference.json tile_sizes.die_area: the LibreLane DIE_AREA per `tiles` value that the flow of record (tt-support-tools Project.create_user_config) hardens into, vendored with repo/ref/blob-sha provenance",
+    "units": "um; areas in um^2",
+    "area_formula": "(urx - llx) * (ury - lly)",
+    "vendored": {
+      "repo": "TinyTapeout/tt-support-tools",
+      "ref": "ihp-sg13cmos5l",
+      "ref_commit": "d66cf179e7bc4d296362ab7e2e3b344dc3c4f665",
+      "ref_commit_date": "2026-09-21T21:11:38Z",
+      "path": "tech/ihp-sg13cmos5l/tile_sizes.yaml",
+      "blob_sha": "cb96d4e7831e4cce1e22ac38e462be2e2ed3ee3f",
+      "retrieved": "2026-09-24",
+      "why_this_ref": [
+        "`.github/workflows/gds.yaml` in this repo pins",
+        "`TinyTapeout/tt-gds-action@ihp-cmos5l`, whose `action.yml` defaults",
+        "`tools-ref` to the `ihp-sg13cmos5l` branch of tt-support-tools.",
+        "tt-gds-action@ihp-cmos5l head at retrieval:",
+        "3412659307918422f3f0727917cf9b499aaca588 (2026-09-14T11:07:02Z)."
+      ],
+      "consumed_by": "Project.create_user_config() -> LibreLane DIE_AREA (project.py)"
+    },
+    "core_area_model": "LibreLane insets the core from the die by MARGIN_MULT * SITE dimension (tile_sizes.librelane_margins, this repo's src/config.json); the model flow/run-sram-macro-feasibility.py applies",
+    "librelane_margins": {
+      "_note": [
+        "From this repo's own `src/config.json` (verbatim from the template).",
+        "LibreLane multiplies these by the site dimensions of the standard-cell",
+        "SITE to inset the core area from the die area; the script reads the",
+        "SITE size out of `sg13cmos5l_stdcell.lef` rather than hardcoding it."
+      ],
+      "LEFT_MARGIN_MULT": 6,
+      "RIGHT_MARGIN_MULT": 6,
+      "TOP_MARGIN_MULT": 1,
+      "BOTTOM_MARGIN_MULT": 1,
+      "PL_TARGET_DENSITY_PCT": 60
+    },
+    "site": {
+      "name": "CoreSite",
+      "width_um": 0.48,
+      "height_um": 3.78,
+      "lef": "ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lef/sg13cmos5l_stdcell.lef"
+    },
+    "windows": {
+      "2x2": {
+        "role": "target-spec row 7 budget (ratified 'Area <= 2x2 TT tiles')",
+        "die_um": [
+          0.0,
+          0.0,
+          419.52,
+          313.74
+        ],
+        "die_area_um2": 131620.2048,
+        "core_um": [
+          413.76,
+          306.18
+        ],
+        "core_area_um2": 126685.0368
+      },
+      "8x4": {
+        "role": "competition maximum allocation",
+        "die_um": [
+          0.0,
+          0.0,
+          1724.16,
+          710.64
+        ],
+        "die_area_um2": 1225257.0624,
+        "core_um": [
+          1718.4,
+          703.08
+        ],
+        "core_area_um2": 1208172.672
+      }
+    }
+  },
+  "floorplan_inputs": {
+    "method": "utilization",
+    "requested_utilization_pct": 40,
+    "aspect_ratio": 1.0,
+    "core_margin_um": 2.0,
+    "site": "CoreSite",
+    "io_layers": [
+      "Metal3",
+      "Metal2"
+    ],
+    "clock_period_ns": 20.0,
+    "seed": 1,
+    "target_stage": "place"
+  },
+  "denominators": {
+    "requested_utilization_pct": "target core utilization in the request (floorplan.utilization_pct), used to size the floorplan before site snapping",
+    "floorplan_utilization_pct": "occupied area as a percentage of klt's initialized core area, measured at the floorplan stage",
+    "utilization_pct_at_stage": "placed standard-cell and macro area as a percentage of klt's own core_area_um2 of that utilization-sized die, measured at the conclusion stage",
+    "die_area_vs_reference_windows": "klt's measured die_area_um2 over the reference DIE_AREA of the named window",
+    "occupied_core_vs_reference_core": "occupied_core_area_um2_estimate (core_area_um2 * utilization_pct_at_stage / 100) over the reference CORE_AREA of the named window, after the LibreLane margins"
+  },
+  "designs": [
+    {
+      "recipe": "flow/synthesize-program-memory.json",
+      "hdl_toplevel": "protocol_program_memory",
+      "synthesis": {
+        "instance_count": 241,
+        "cell_area_um2": 4632.1254,
+        "corner": "sg13cmos5l_stdcell__typ_1p20V_25C",
+        "netlist_path": "flow/.klt/synthesize/run-17d12c8915ef4cf282dc4aa4bf2ae635/protocol_program_memory_synth.v"
+      },
+      "place_and_route": {
+        "stage_reached": "place",
+        "die_area_um2": 84204.4,
+        "core_area_um2": 80967.6,
+        "utilization_pct_at_stage": 40.6771,
+        "requested_utilization_pct": 40,
+        "floorplan_utilization_pct": 40.4597,
+        "occupied_core_area_um2_estimate": 32935.27,
+        "engine_version": "26Q3-1510-g6cb3f2b704",
+        "deck_name": "sg13cmos5l_stdcell__typ_1p20V_25C"
+      },
+      "die_area_vs_reference_windows": [
+        {
+          "window": "2x2",
+          "role": "target-spec row 7 budget (ratified 'Area <= 2x2 TT tiles')",
+          "units": "um^2 / um^2",
+          "measured_die_area_um2": 84204.4,
+          "window_die_area_um2": 131620.2048,
+          "ratio": 0.6398,
+          "percent": 63.98
+        },
+        {
+          "window": "8x4",
+          "role": "competition maximum allocation",
+          "units": "um^2 / um^2",
+          "measured_die_area_um2": 84204.4,
+          "window_die_area_um2": 1225257.0624,
+          "ratio": 0.0687,
+          "percent": 6.87
+        }
+      ],
+      "occupied_core_vs_reference_core": {
+        "window": "2x2",
+        "role": "target-spec row 7 budget (ratified 'Area <= 2x2 TT tiles')",
+        "units": "um^2 / um^2",
+        "occupied_core_area_um2_estimate": 32935.27,
+        "window_core_area_um2": 126685.0368,
+        "ratio": 0.26,
+        "percent": 26.0
+      }
+    },
+    {
+      "recipe": "flow/synthesize-protocol-emulator.json",
+      "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+      "synthesis": {
+        "instance_count": 2526,
+        "cell_area_um2": 35224.3836,
+        "corner": "sg13cmos5l_stdcell__typ_1p20V_25C",
+        "netlist_path": "flow/.klt/synthesize/run-117c39551fc14edeabbed9e1d7a29fef/tt_um_2amlogic_protocol_emulator_synth.v"
+      },
+      "place_and_route": {
+        "stage_reached": "place",
+        "die_area_um2": 161592,
+        "core_area_um2": 156242,
+        "utilization_pct_at_stage": 41.8306,
+        "requested_utilization_pct": 40,
+        "floorplan_utilization_pct": 40.5509,
+        "occupied_core_area_um2_estimate": 65356.97,
+        "engine_version": "26Q3-1510-g6cb3f2b704",
+        "deck_name": "sg13cmos5l_stdcell__typ_1p20V_25C"
+      },
+      "die_area_vs_reference_windows": [
+        {
+          "window": "2x2",
+          "role": "target-spec row 7 budget (ratified 'Area <= 2x2 TT tiles')",
+          "units": "um^2 / um^2",
+          "measured_die_area_um2": 161592,
+          "window_die_area_um2": 131620.2048,
+          "ratio": 1.2277,
+          "percent": 122.77
+        },
+        {
+          "window": "8x4",
+          "role": "competition maximum allocation",
+          "units": "um^2 / um^2",
+          "measured_die_area_um2": 161592,
+          "window_die_area_um2": 1225257.0624,
+          "ratio": 0.1319,
+          "percent": 13.19
+        }
+      ],
+      "occupied_core_vs_reference_core": {
+        "window": "2x2",
+        "role": "target-spec row 7 budget (ratified 'Area <= 2x2 TT tiles')",
+        "units": "um^2 / um^2",
+        "occupied_core_area_um2_estimate": 65356.97,
+        "window_core_area_um2": 126685.0368,
+        "ratio": 0.5159,
+        "percent": 51.59
+      }
+    }
+  ]
+}
