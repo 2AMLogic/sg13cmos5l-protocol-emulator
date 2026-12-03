@@ -7,18 +7,19 @@ the same experiment lists in its `supersedes` field. Re-mints make older
 records superseded (they are kept, append-only), so a document that cites one
 quietly reports stale numbers (#238).
 
-What counts as a citation: any record id (`YYYYMMDD-HHMMSS-<7 hex>`) in a
-line of a `*.md` file directly under the docs directory. If the id is in a
-link of the form `.../records/<experiment>/records/<id>.md` the experiment
-comes from the link; otherwise the id must be live in every experiment that
-has a record with that id.
+What counts as a citation: any record id (`YYYYMMDD-HHMMSS-<7-40 hex>`, the
+grammar `check_records.py` validates) in a line of a `*.md` file directly
+under the docs directory. If the id is in a link of the form
+`.../records/<experiment>/records/<id>.md` the experiment comes from the
+link; otherwise the id must be live in every experiment that has a record
+with that id.
 
 A link whose text names a record id, or a timestamp (`YYYYMMDD-HHMMSS`) alone,
-must name the record its target points at: the text's timestamp is the
-target's first 15 characters and a full id equals the target (#691). Re-mints
-retarget the URL and used to leave the text behind, so a reader followed one
-record id to another. Text without a timestamp (a word, a short commit hash)
-is not checked. The text may wrap across one line break (#694); a
+must name the record its target points at: the text is the target's first 15
+characters or the entire target id, never a shorter prefix of it (#691, #754).
+Re-mints retarget the URL and used to leave the text behind, so a reader
+followed one record id to another. Text without a timestamp (a word, a short
+commit hash) is not checked. The text may wrap across one line break (#694); a
 disagreement is reported on the line of the target. `superseded-ok` never
 excuses a disagreement: a historical citation names the record it links to.
 
@@ -52,9 +53,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DOCS = REPO_ROOT / "docs" / "submission"
 DEFAULT_RECORDS = REPO_ROOT / "verification" / "records"
 
-ID_RE = re.compile(r"(?<![0-9A-Za-z-])(\d{8}-\d{6}-[0-9a-f]{7})(?![0-9A-Za-z-])")
-TEXT_ID_RE = re.compile(r"(?<![0-9A-Za-z-])(\d{8}-\d{6}(?:-[0-9a-f]{7})?)(?![0-9A-Za-z-])")
-LINK_RE = re.compile(r"records/([A-Za-z0-9_.-]+)/records/(\d{8}-\d{6}-[0-9a-f]{7})\.md")
+TIMESTAMP_LEN = len("YYYYMMDD-HHMMSS")
+TIMESTAMP, SUFFIX = r"\d{8}-\d{6}", r"[0-9a-f]{7,40}"
+RECORD_ID = rf"{TIMESTAMP}-{SUFFIX}"
+ID_RE = re.compile(rf"(?<![0-9A-Za-z-])({RECORD_ID})(?![0-9A-Za-z-])")
+TEXT_ID_RE = re.compile(rf"(?<![0-9A-Za-z-])({TIMESTAMP}(?:-{SUFFIX})?)(?![0-9A-Za-z-])")
+LINK_RE = re.compile(rf"records/([A-Za-z0-9_.-]+)/records/({RECORD_ID})\.md")
 MD_LINK_RE = re.compile(r"\[((?:[^\[\]\n]|\n(?![ \t]*\n))*)\]\(([^)\n]*)\)")
 OK_RE = re.compile(r"<!--\s*superseded-ok:\s*(\S.*?)\s*-->")
 
@@ -133,7 +137,7 @@ def check_text(name: str, text: str, all_ids: set, superseded: set) -> list[str]
                 continue
             exp, rid = m.groups()
             for tok in dict.fromkeys(TEXT_ID_RE.findall(label)):
-                if tok != rid[: len(tok)]:
+                if tok != rid[:TIMESTAMP_LEN] and tok != rid:
                     errors.append(
                         f"{name}:{lineno}: link text `{tok}` names a different "
                         f"record than its target `{rid}` ({exp})"
