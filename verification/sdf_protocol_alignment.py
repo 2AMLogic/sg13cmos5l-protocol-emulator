@@ -392,9 +392,10 @@ def install(protocol: str, bench, edge_modules, capture_modules, capture_source,
         module.RisingEdge = observe_edge
 
     original_capture = capture_source.capture_pin_bits
-    # Signals the DUT captures produced (the SPI control applies to these
-    # only, never to the bench's synthetic model-only waveforms).
-    captured = set()
+    # Signals the DUT captures produced, kept alive here so Python cannot
+    # recycle an address onto a later model-only Signal (issue #686: the SPI
+    # control applies to DUT captures only, never to synthetic model waveforms).
+    captured_signals = []
 
     async def monitored_capture(dut, specs, cycles):
         monitor = PinDelayMonitor(dut, observe, sample).start()
@@ -403,7 +404,7 @@ def install(protocol: str, bench, edge_modules, capture_modules, capture_source,
         finally:
             monitor.stop()
             report.add_capture(cycles, monitor)
-        captured.update(id(pin.signal) for pin in caps.values())
+        captured_signals.extend(pin.signal for pin in caps.values())
         assert not monitor.violations, (
             f"{len(monitor.violations)} output transition(s) did not reach the pin before the "
             f"observe point ({observe} ps after the clk edge): {monitor.violations[:5]}"
@@ -419,7 +420,7 @@ def install(protocol: str, bench, edge_modules, capture_modules, capture_source,
         def check_burst_with_ceiling_control(sclk, mosi, miso, cs, mode, f_clk_hz,
                                              t0=0.0, t1=float("inf")):
             result = original_check(sclk, mosi, miso, cs, mode, f_clk_hz, t0=t0, t1=t1)
-            if result.ok and id(sclk) in captured:
+            if result.ok and any(sclk is sig for sig in captured_signals):
                 ceiling_ns = 4e9 / float(f_clk_hz)
                 factor = SPI_CEILING_CONTROL_FRACTION * ceiling_ns / result.sclk_period_ns
                 control = original_check(

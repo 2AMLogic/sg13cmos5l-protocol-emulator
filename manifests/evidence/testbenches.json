@@ -311,7 +311,7 @@
         "role": "testbench",
         "path": "verification/remint_records.py",
         "passed": true,
-        "content_hash": "sha256:27be7443d2d30fa4c8f31d2ef6ed143ac3424084618e751e613fff535b35d22c"
+        "content_hash": "sha256:a050082e9d6630d86284bf0ee695b55dd5a397720a842fa63e568e8077893cf6"
       },
       {
         "check": "present",
@@ -521,7 +521,7 @@
         "role": "testbench",
         "path": "verification/sdf_protocol_alignment.py",
         "passed": true,
-        "content_hash": "sha256:48640483d9fa58c1d3befa0e6094dfce8a0201a88db48722c39c68a5baf930b4"
+        "content_hash": "sha256:75e739a820aeb907352d9be5c059bb568faa95e2bb4e439f40cf36e6950b15da"
       },
       {
         "check": "present",

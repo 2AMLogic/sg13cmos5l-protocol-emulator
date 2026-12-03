@@ -1,0 +1,65 @@
+{
+  "schema_version": 2,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_spi_burst",
+  "status": "pass",
+  "test_count": 4,
+  "passed_count": 4,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_burst3_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.001
+    },
+    {
+      "name": "test_mode0_three_byte_burst_under_one_cs",
+      "status": "passed",
+      "sim_time_ns": 39261.0,
+      "real_time_s": 0.066
+    },
+    {
+      "name": "test_zero_setup_program_is_rejected_negative_control",
+      "status": "passed",
+      "sim_time_ns": 38260.99999999999,
+      "real_time_s": 0.062
+    },
+    {
+      "name": "test_mosi_timing_grade_on_model_waveforms",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.001
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:a6f52924ef7d725b638e0b6a2b543e8b6e3e8000cb78e35bec41b6fb9a66c7d9"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:76dc8f2c2a1862fca616f1c4965c349b4c8818ee46842c735578f6250d957dcd"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": {},
+    "env": {},
+    "initial_state": null,
+    "sdf": null
+  }
+}
