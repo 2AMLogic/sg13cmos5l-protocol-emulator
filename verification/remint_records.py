@@ -102,6 +102,10 @@ COLLAPSIBLE_EXPERIMENTS = frozenset({
 
 REQUEST_RE = re.compile(r"^verification/request-[A-Za-z0-9._-]+\.json$")
 
+# A spelling Git may read as pathspec syntax instead of as a literal path: a
+# leading `:` introduces magic, and `*`, `?`, `[` or `\` a wildcard pattern.
+_PATHSPEC_SYNTAX_RE = re.compile(r"^:|[*?[\\]")
+
 
 def live_records(experiment: str | None = None) -> list[tuple[Path, dict]]:
     """Every tracked, well-laid-out, parseable record that no valid record in
@@ -139,7 +143,10 @@ def stale_report(records: list[tuple[Path, dict]]) -> list[dict]:
     """One entry per live record with >= 1 stale input:
     {path, experiment, record_id, stale: [(rel, recorded, current)],
     requests: [rel, ...]}. Missing/untracked inputs are not 'stale' (that
-    is a different failure, left to check_records). Paths in
+    is a different failure, left to check_records). Tracked means what it
+    means to check_records: a spelling Git may read as pathspec syntax gets
+    Git's own answer with the original spelling, and every other spelling is
+    answered from one batched index inventory (#740). Paths in
     `check_records.FRESHNESS_EXEMPT_INPUT_PATHS` are not compared here
     either, so this tool never asks for a re-mint the linter does not want
     (#371); the exemption list is imported, never restated."""
@@ -151,11 +158,19 @@ def stale_report(records: list[tuple[Path, dict]]) -> list[dict]:
     root = REPO_ROOT.resolve()
 
     @cache
+    def names_tracked_input(rel: str) -> bool:
+        # The committed file `:notes.txt` is in the index, and still names no
+        # pathspec Git matches; the linter asks Git the same way (#723).
+        if _PATHSPEC_SYNTAX_RE.search(rel):
+            return cr._is_tracked(rel)
+        return posixpath.normpath(rel) in tracked
+
+    @cache
     def current_hash(rel: str) -> str | None:
         # Git treats a final slash or /. as a directory, even after a tracked filename.
         if rel.endswith(("/", "/.")):
             return None
-        if rel in cr.FRESHNESS_EXEMPT_INPUT_PATHS or posixpath.normpath(rel) not in tracked:
+        if rel in cr.FRESHNESS_EXEMPT_INPUT_PATHS or not names_tracked_input(rel):
             return None
         try:
             resolved = (root / rel).resolve(strict=True)

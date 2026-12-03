@@ -182,6 +182,64 @@ def input_path_spelling_cases(failures: list) -> None:
               code == 1 and f"input {rel}: recorded" in out, out, failures)
 
 
+def pathspec_report_cases(failures: list) -> None:
+    """A spelling Git may read as pathspec syntax gets Git's own tracking
+    decision with the original spelling -- the linter's rule (#723) -- instead
+    of literal membership in the index inventory, which admits the committed
+    file `:notes.txt` that Git says names nothing (#740). Ordinary inputs keep
+    the batched inventory and the per-report hash cache (#724)."""
+    import _repo_utils
+    import remint_records as rr
+
+    wildcard = "rtl/a*b.v"
+    with fixture_repo(build) as repo:
+        (repo / T.NOTES_NAME).write_text(T.NOTES_BODY, encoding="utf-8")
+        (repo / wildcard).write_text(T.DUMMY_RTL, encoding="utf-8")
+        T._commit(repo, "fixture: track the pathspec-sensitive inputs")
+        (repo / T.NOTES_NAME).write_text("changed\n", encoding="utf-8")
+        (repo / wildcard).write_text(NEW_RTL, encoding="utf-8")
+        (repo / "rtl" / "dut.v").write_text(NEW_RTL, encoding="utf-8")
+        inputs = [{"path": p, "content_hash": T._sha256_text(old)} for p, old in (
+            (T.NOTES_NAME, T.NOTES_BODY), (wildcard, T.DUMMY_RTL), ("rtl/dut.v", T.DUMMY_RTL))]
+        leaves = [(T.record_path(repo, "demo", rid), {"provenance": {"inputs": inputs}})
+                  for rid in LEAF_IDS]
+        with (patch.object(rr, "REPO_ROOT", repo), patch.object(rr.cr, "REPO_ROOT", repo),
+              patch.object(rr.cr, "RECORDS_ROOT", repo / "verification/records"),
+              patch.object(_repo_utils, "REPO_ROOT", repo),
+              patch.object(subprocess, "run", wraps=subprocess.run) as git,
+              patch.object(rr, "sha256_of", wraps=rr.sha256_of) as sha):
+            report = rr.stale_report(leaves)
+        new = T._sha256_text(NEW_RTL)
+        expected = [(wildcard, T._sha256_text(T.DUMMY_RTL), new),
+                    ("rtl/dut.v", T._sha256_text(T.DUMMY_RTL), new)]
+        check("the pathspec spelling names no input; inputs Git tracks stay stale",
+              [(e["record_id"], e["stale"]) for e in report]
+              == [(rid, expected) for rid in LEAF_IDS], str(report), failures)
+        scans = [c.args[0] for c in git.call_args_list if "--error-unmatch" not in c.args[0]]
+        lookups = [c.args[0] for c in git.call_args_list if "--error-unmatch" in c.args[0]]
+        check("one inventory scan, one Git lookup per pathspec spelling, one hash per input",
+              scans == [["git", "ls-files", "-z"]]
+              and lookups == [["git", "ls-files", "-z", "--error-unmatch", "--", p]
+                              for p in (T.NOTES_NAME, wildcard)]
+              and [c.args[0] for c in sha.call_args_list] == [repo / wildcard, repo / "rtl/dut.v"],
+              str((git.call_args_list, sha.call_args_list)), failures)
+
+    pattern = ":*.txt"
+    with fixture_repo(build, with_request=False, rtl_path=pattern) as repo:
+        (repo / pattern).write_text(T.DUMMY_RTL, encoding="utf-8")
+        (repo / os.fsdecode(b"note\xff.txt")).touch()
+        T._commit(repo, "fixture: track a non-UTF-8 filename matching the input pathspec")
+        code, out = T.run_linter(repo)
+        check("linter accepts a pathspec with a non-UTF-8 match", code == 0, out, failures)
+        code, out = tool(repo)
+        check("report accepts a fresh input with a non-UTF-8 pathspec match",
+              (code, out) == (0, "no stale live records\n"), out, failures)
+        (repo / pattern).write_text(NEW_RTL, encoding="utf-8")
+        code, out = tool(repo)
+        check("report detects a change to that same input",
+              code == 1 and f"input {pattern}: recorded" in out, out, failures)
+
+
 def cached_report_cases(failures: list) -> None:
     import _repo_utils
     import remint_records as rr
@@ -1082,6 +1140,7 @@ def run_cases(failures: list) -> int:
 
     scoped_report_cases(failures)
     input_path_spelling_cases(failures)
+    pathspec_report_cases(failures)
     cached_report_cases(failures)
     collapse_cases(failures)
     collapse_wrapped_cases(failures)
