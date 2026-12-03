@@ -223,6 +223,21 @@ def pathspec_report_cases(failures: list) -> None:
               and [c.args[0] for c in sha.call_args_list] == [repo / wildcard, repo / "rtl/dut.v"],
               str((git.call_args_list, sha.call_args_list)), failures)
 
+    pattern = ":*.txt"
+    with fixture_repo(build, with_request=False, rtl_path=pattern) as repo:
+        (repo / pattern).write_text(T.DUMMY_RTL, encoding="utf-8")
+        (repo / os.fsdecode(b"note\xff.txt")).touch()
+        T._commit(repo, "fixture: track a non-UTF-8 filename matching the input pathspec")
+        code, out = T.run_linter(repo)
+        check("linter accepts a pathspec with a non-UTF-8 match", code == 0, out, failures)
+        code, out = tool(repo)
+        check("report accepts a fresh input with a non-UTF-8 pathspec match",
+              (code, out) == (0, "no stale live records\n"), out, failures)
+        (repo / pattern).write_text(NEW_RTL, encoding="utf-8")
+        code, out = tool(repo)
+        check("report detects a change to that same input",
+              code == 1 and f"input {pattern}: recorded" in out, out, failures)
+
 
 def cached_report_cases(failures: list) -> None:
     import _repo_utils
