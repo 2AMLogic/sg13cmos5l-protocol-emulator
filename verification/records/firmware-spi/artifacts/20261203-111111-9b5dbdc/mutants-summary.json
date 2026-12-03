@@ -1,0 +1,100 @@
+{
+ "bench": "verification/test_firmware_spi_burst.py",
+ "runs": [
+  {
+   "kind": "golden",
+   "tests": 4,
+   "failed": [],
+   "as_required": true
+  },
+  {
+   "kind": "mutant",
+   "name": "drop-bit-at-boundary-0-1",
+   "defect": "the last bit of byte 0 is not clocked: 23 SCLK periods, every later bit shifts one place",
+   "file": "firmware/asm/spi_mode0_burst3.asm",
+   "tests": 4,
+   "failed": [
+    "test_burst3_image_is_fresh",
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "expected_catchers": [
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "as_required": true
+  },
+  {
+   "kind": "mutant",
+   "name": "repeat-bit-at-boundary-0-1",
+   "defect": "the last bit of byte 0 is clocked twice: 25 SCLK periods, every later bit shifts one place",
+   "file": "firmware/asm/spi_mode0_burst3.asm",
+   "tests": 4,
+   "failed": [
+    "test_burst3_image_is_fresh",
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "expected_catchers": [
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "as_required": true
+  },
+  {
+   "kind": "mutant",
+   "name": "drop-bit-at-boundary-1-2",
+   "defect": "the last bit of byte 1 is not clocked",
+   "file": "firmware/asm/spi_mode0_burst3.asm",
+   "tests": 4,
+   "failed": [
+    "test_burst3_image_is_fresh",
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "expected_catchers": [
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "as_required": true
+  },
+  {
+   "kind": "mutant",
+   "name": "repeat-bit-at-boundary-1-2",
+   "defect": "the last bit of byte 1 is clocked twice",
+   "file": "firmware/asm/spi_mode0_burst3.asm",
+   "tests": 4,
+   "failed": [
+    "test_burst3_image_is_fresh",
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "expected_catchers": [
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "as_required": true
+  },
+  {
+   "kind": "mutant",
+   "name": "extra-cycle-between-bytes",
+   "defect": "one NOP between byte 0 and byte 1: the inter-byte SCLK gap is 3 cycles, not the 2-cycle half-period",
+   "file": "firmware/asm/spi_mode0_burst3.asm",
+   "tests": 4,
+   "failed": [
+    "test_burst3_image_is_fresh",
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "expected_catchers": [
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "as_required": true
+  },
+  {
+   "kind": "mutant",
+   "name": "mosi-setup-lost-at-boundary-0-1",
+   "defect": "byte 0 bit 7's trailing edge keeps MOSI high instead of moving it to byte 1 bit 0 (0): MOSI changes on byte 1 bit 0's sampling edge (no setup, no hold there -- the pre-#674 defect) while the cycle count, the SCLK cadence and the model's decode stay intact",
+   "file": "firmware/asm/spi_mode0_burst3.asm",
+   "tests": 4,
+   "failed": [
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "expected_catchers": [
+    "test_mode0_three_byte_burst_under_one_cs"
+   ],
+   "as_required": true
+  }
+ ]
+}
