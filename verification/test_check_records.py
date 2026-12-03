@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -309,6 +310,40 @@ def case_nested_copy_not_exempted_by_leaf_name(repo: Path) -> None:
         encoding="utf-8",
     )
     _commit(repo, "fixture: tampered nested copy")
+
+
+def case_nested_below_inner_records_dir(repo: Path) -> None:
+    """A tracked copy BELOW the inner `records/` directory is still selected
+    by the discovery pathspec and named in a layout error (#723)."""
+    src = record_path(repo, "demo", "20260101-000000-abc1234")
+    sub = src.parent / "subdir"
+    sub.mkdir()
+    shutil.copyfile(src, sub / src.name)
+    _commit(repo, "fixture: copy below the inner records directory")
+
+
+NOTES_NAME = ":notes.txt"
+NOTES_BODY = "notes\n"
+
+
+def case_unrelated_non_utf8_name(repo: Path) -> None:
+    (repo / os.fsdecode(b"unrelated-\xe9")).touch()
+    _commit(repo, "fixture: track an unrelated non-UTF-8 filename")
+
+
+def case_untracked_whitespace_alias(repo: Path) -> None:
+    (repo / " notes.txt").write_text(NOTES_BODY, encoding="utf-8")
+    _commit_record(repo, inputs=[("notes.txt", _sha256_text(NOTES_BODY))])
+    (repo / "notes.txt").write_text(NOTES_BODY, encoding="utf-8")
+
+
+def case_pathspec_input_two_records(repo: Path) -> None:
+    """Two live records cite the pathspec-sensitive spelling `:notes.txt`
+    (a committed regular file) with its correct hash (#723)."""
+    (repo / NOTES_NAME).write_text(NOTES_BODY, encoding="utf-8")
+    inputs = [(NOTES_NAME, _sha256_text(NOTES_BODY))]
+    _commit_record(repo, "20260102-000000-abc1234", inputs=inputs)
+    _commit_record(repo, "20260103-000000-abc1234", inputs=inputs)
 
 
 def case_self_supersession_rejected(repo: Path) -> None:
@@ -758,6 +793,18 @@ CASES = [
     # (name, mutation, expected_exit, expected_substring)
     ("valid record passes", case_valid, 0, "PASS: all records valid"),
     (
+        "an unrelated non-UTF-8 filename leaves a valid record lintable",
+        case_unrelated_non_utf8_name,
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "a tracked name with a leading space cannot satisfy an untracked input",
+        case_untracked_whitespace_alias,
+        1,
+        "input `notes.txt` is not tracked by git",
+    ),
+    (
         "record missing a required prose field fails",
         case_missing_required_field,
         1,
@@ -998,6 +1045,18 @@ CASES = [
         1,
         "`layout/toolchain.json` has content_hash ''",
     ),
+    (
+        "tracked record below the inner records/ directory fails its layout check",
+        case_nested_below_inner_records_dir,
+        1,
+        "demo/records/subdir/20260101-000000-abc1234.md: record must sit at",
+    ),
+    (
+        "pathspec-sensitive input spelling is reported untracked per record",
+        case_pathspec_input_two_records,
+        1,
+        "20260102-000000-abc1234.md: input `:notes.txt` is not tracked by git",
+    ),
 ]
 
 # --- --base-sha: the merge queue's entry point (issue #432) ----------------
@@ -1084,6 +1143,98 @@ def _run_fixture(mutate, extra_args_fn=None) -> tuple[int, str]:
         return run_linter(repo, *extra_args)
 
 
+PROBE = r"""
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import check_records as cr
+calls = {"git": [], "sha": []}
+def count_git(event, args):
+    if event == "subprocess.Popen" and args[0] == "git":
+        calls["git"].append(args[1][1:])
+sys.addaudithook(count_git)
+orig_sha = cr.sha256_of
+def sha(p):
+    calls["sha"].append(str(p)); return orig_sha(p)
+cr.sha256_of = sha
+ctx = cr.InputContext()
+out = []
+for r in map(Path, sys.argv[2:4]):
+    meta = cr._extract_meta_block(r.read_text(encoding="utf-8"), r)
+    out.append(cr.check_hash_freshness(r, set(), meta, ctx))
+print(json.dumps({**calls, "errors": out, "inventory": sorted(ctx.inventory)}))
+"""
+
+
+def pathspec_scenarios() -> list[tuple[str, list[str], str]]:
+    """Cases needing more than the linter CLI: the re-mint report on the
+    pathspec fixture, and operation counts of the optimized linter (#723)."""
+    results = []
+    with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
+        repo = build_fixture_repo(Path(tmpdir))
+        shutil.copyfile(SCRIPT_DIR / "remint_records.py",
+                        repo / "verification" / "remint_records.py")
+        case_pathspec_input_two_records(repo)
+        (repo / NOTES_NAME).write_text("changed\n", encoding="utf-8")
+        _commit(repo, "fixture: change the pathspec-named input")
+        code, out = run_linter(repo)
+        problems = []
+        if code != 1 or out.count("input `:notes.txt` is not tracked by git") != 2:
+            problems.append("linter must report the tracking error once per record, exit 1")
+        res = subprocess.run(
+            [sys.executable, str(repo / "verification" / "remint_records.py")],
+            cwd=repo, capture_output=True, text=True)
+        rout = res.stdout + res.stderr
+        if res.returncode != 0 or "no stale live records" not in rout:
+            problems.append("re-mint report must print `no stale live records`, exit 0")
+        results.append(("pathspec input: linter and re-mint report", problems, out + rout))
+
+    with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
+        repo = build_fixture_repo(Path(tmpdir))
+        (repo / NOTES_NAME).write_text(NOTES_BODY, encoding="utf-8")
+        (repo / " notes.txt").touch()
+        (repo / "record\rname.txt").touch()
+        (repo / os.fsdecode(b"unrelated-\xe9")).touch()
+        ids = ["20260102-000000-abc1234", "20260103-000000-abc1234"]
+        inputs = [("rtl/dut.v", _sha256_text(DUMMY_RTL)),
+                  (NOTES_NAME, _sha256_text(NOTES_BODY))]
+        for rid in ids:
+            _commit_record(repo, rid, inputs=inputs)
+        paths = [str(record_path(repo, "demo", rid)) for rid in ids]
+
+        def probe() -> dict:
+            res = subprocess.run(
+                [sys.executable, "-c", PROBE, str(repo / "verification"), *paths],
+                cwd=repo, capture_output=True, text=True)
+            return json.loads(res.stdout) if res.returncode == 0 else {"fail": res.stderr}
+
+        first = probe()
+        problems = []
+        if "fail" in first:
+            problems.append(first["fail"])
+        else:
+            raw_names = subprocess.check_output(["git", "ls-files", "-z"], cwd=repo)
+            expected_names = sorted(os.fsdecode(name) for name in raw_names.split(b"\0") if name)
+            if first["inventory"] != expected_names:
+                problems.append("inventory must preserve the exact names in the Git index")
+            lookups = [c for c in first["git"] if "--error-unmatch" in c]
+            if [c for c in first["git"] if c == ["ls-files", "-z"]] != [["ls-files", "-z"]]:
+                problems.append("expected exactly one repository inventory call")
+            if len(lookups) != 1 or lookups[0][-1] != NOTES_NAME:
+                problems.append(f"expected one fallback lookup for {NOTES_NAME}, got {lookups}")
+            if len([p for p in first["sha"] if p.endswith("dut.v")]) != 1:
+                problems.append("expected one content hash for the ordinary input")
+            if sum("is not tracked" in e for errs in first["errors"] for e in errs) != 2:
+                problems.append("each record must report the untracked pathspec input")
+        (repo / "rtl" / "dut.v").write_text(DUMMY_RTL + "// v2\n", encoding="utf-8")
+        second = probe()
+        if "fail" in second or sum(
+                "rtl/dut.v` is stale" in e for errs in second["errors"] for e in errs) != 2:
+            problems.append("both records must name the edited ordinary input as stale")
+        results.append(("operation counts on shared inputs", problems, json.dumps(first)))
+    return results
+
+
 def main() -> int:
     if not LINTER.exists():
         print(f"FATAL: {LINTER} not found", file=sys.stderr)
@@ -1102,7 +1253,7 @@ def main() -> int:
         ("duplicate list leaves the uniquely named sibling superseded",
          case_supersedes_list_valid_beside_duplicates, {LEAF_1}),
     )
-    total = len(stale_cases) + len(CASES) + len(BASE_SHA_CASES)
+    total = len(stale_cases) + len(CASES) + len(BASE_SHA_CASES) + 2
     failures = 0
 
     print(f"== check_records.py self-test ({total} cases) ==")
@@ -1129,6 +1280,10 @@ def main() -> int:
         exit_code, output = _run_fixture(
             mutate, lambda repo, b=base_sha_of: ("--base-sha", b(repo)))
         problems = _linter_problems(exit_code, output, expected_exit, expected_substring)
+        if not _report_case(name, problems, output):
+            failures += 1
+
+    for name, problems, output in pathspec_scenarios():
         if not _report_case(name, problems, output):
             failures += 1
 
