@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextvars import ContextVar
 from pathlib import Path
 from unittest.mock import patch
 
@@ -408,14 +409,16 @@ def collapse_wrapped_cases(failures: list) -> None:
     differ = dict(zip(LEAF_IDS, ("PASS", "FAIL")))
     for label, indent in (("indented", "  "), ("flush-left", "")):
         with fixture_repo(build_collapsible) as repo:
-            commit_leaves(repo, lambda rid, text: wrapped_result(text, differ[rid], indent))
+            commit_leaves(repo, lambda rid, text, indent=indent:
+                          wrapped_result(text, differ[rid], indent))
             code, out = tool(repo, "--collapse", "signoff-baseline")
             check(f"--collapse refuses leaves whose {label} Result continuations differ",
                   code == 1 and "not interchangeable" in out
                   and records(repo, "signoff-baseline") == LEAF_IDS, out, failures)
 
         with fixture_repo(build_collapsible) as repo:
-            commit_leaves(repo, lambda rid, text: wrapped_result(text, "PASS", indent))
+            commit_leaves(repo, lambda rid, text, indent=indent:
+                          wrapped_result(text, "PASS", indent))
             code, out = tool(repo, "--collapse", "signoff-baseline")
             new = [r for r in records(repo, "signoff-baseline") if r not in LEAF_IDS]
             check(f"--collapse accepts identical {label} wrapped Results", code == 0
@@ -490,31 +493,34 @@ def lint(repo: Path, require_append_only: bool = True) -> subprocess.CompletedPr
     return subprocess.run(args, cwd=repo, capture_output=True, text=True)
 
 
-_TEMPLATES: dict[tuple, Path] = {}
-_TEMPLATE_HOME: Path | None = None
+_TEMPLATE_CACHE: ContextVar[tuple[Path, dict[tuple, Path]] | None] = ContextVar(
+    "template_cache", default=None)
 
 
 @contextlib.contextmanager
 def fixture_repo(build, *args, make_stale: bool = False, **kwargs):
-    """Yield what `build(Path(tmp), *args, **kwargs)` returns -- after
-    `stale()`, with `make_stale` -- in a throwaway directory removed on
-    exit. Each distinct fixture is built once per run under _TEMPLATE_HOME
-    and cloned from there, so a case still gets a repo of its own that was
-    built and changed by real git; only the rebuilding is shared."""
-    clean = (build, args, tuple(sorted(kwargs.items())))
-    if clean not in _TEMPLATES:
-        _TEMPLATES[clean] = build(_TEMPLATE_HOME / str(len(_TEMPLATES)), *args, **kwargs)
-    template = _TEMPLATES[clean]
-    if make_stale:
-        key = (*clean, True)
-        if key not in _TEMPLATES:
-            _TEMPLATES[key] = Path(shutil.copytree(
-                template, _TEMPLATE_HOME / str(len(_TEMPLATES)), symlinks=True))
-            stale(_TEMPLATES[key])
-        template = _TEMPLATES[key]
+    """Yield an isolated repo. Clone a shared template during main(), or
+    build the fixture directly when a case is run on its own."""
     with tempfile.TemporaryDirectory(prefix="remint-selftest-") as d:
-        repo = Path(d) / "fixture"
-        shutil.copytree(template, repo, symlinks=True)
+        cache = _TEMPLATE_CACHE.get()
+        if cache is None:
+            repo = build(Path(d), *args, **kwargs)
+            if make_stale:
+                stale(repo)
+        else:
+            home, templates = cache
+            clean = (build, args, tuple(sorted(kwargs.items())))
+            if clean not in templates:
+                templates[clean] = build(home / str(len(templates)), *args, **kwargs)
+            template = templates[clean]
+            if make_stale:
+                key = (*clean, True)
+                if key not in templates:
+                    variant = shutil.copytree(template, home / str(len(templates)), symlinks=True)
+                    stale(variant)
+                    templates[key] = variant
+                template = templates[key]
+            repo = shutil.copytree(template, Path(d) / "fixture", symlinks=True)
         yield repo
 
 
@@ -655,9 +661,8 @@ def results_xml_cases(failures: list) -> None:
         return tool(repo, "--rerun", "--klt", str(repo / "klt-stub"), cwd=cwd)
 
     for doc, marker, mint_name, xml_name in (
-            ('{"path":"verification/.klt/results.xml","scope":"repo",'
-             '"sha256":"sha256:0000"}', "MINTED",
-             "repo-scoped results_xml re-mints from a subdirectory",
+            ('{"path":"verification/.klt/results.xml","scope":"repo","sha256":"sha256:0000"}',
+             "MINTED", "repo-scoped results_xml re-mints from a subdirectory",
              "subdirectory re-mint carries the results XML"),
             ('"verification/.klt/results.xml"', None,
              "legacy relative-string results_xml resolves against REPO_ROOT",
@@ -1161,11 +1166,12 @@ def run_cases(failures: list) -> int:
 
 
 def main() -> int:
-    global _TEMPLATE_HOME
-    failures: list = []
     with tempfile.TemporaryDirectory(prefix="remint-templates-") as home:
-        _TEMPLATE_HOME = Path(home)
-        return run_cases(failures)
+        token = _TEMPLATE_CACHE.set((Path(home), {}))
+        try:
+            return run_cases([])
+        finally:
+            _TEMPLATE_CACHE.reset(token)
 
 
 if __name__ == "__main__":
