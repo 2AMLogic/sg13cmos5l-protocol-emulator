@@ -7,7 +7,7 @@
 # `sta-corner-sweep` experiment lines no longer say the benches cannot run.
 # Each names its repository-root command and prerequisites (klt, OpenROAD,
 # the SG13CMOS5L PDK) and the finding of its live record:
-# `die-area-baseline` 20261120-021530-bbbae57 measured both tops at
+# `die-area-baseline` 20261203-194535-9531c5d measured both tops at
 # placement, and `sta-corner-sweep` 20261120-031100-51b7eac, a pre-route
 # estimate, passes setup and fails hold at the three macro-characterized
 # corners. The dated audit sections below are unchanged. The PDK revision
@@ -195,9 +195,9 @@ file  .github/workflows/gds.yaml
 #   [PDK]; LibreLane die area, experiment librelane-pdn-bridge [LL]; macro
 #   footprint, program-memory-macro-feasibility [PDK]; klt/OpenROAD
 #   placement-stage die and core area of both tops, experiment
-#   die-area-baseline [PDK] (record 20261120-021530-bbbae57: the top's die
-#   is 161,592 um^2 at 41.83% placed utilization, 8.96 tile-equivalents; a
-#   placement-stage figure, not a signoff result).
+#   die-area-baseline [PDK]. Record 20261203-194535-9531c5d reports a full-top
+#   die area of 161,592 um^2 (1.2277 times the 2x2 reference window area)
+#   and 41.83% placed utilization.
 # Row 8, verification: the union of the rows above plus the ISA lockstep
 #   (isa-lockstep) and the control space (control-space).
 # Row 9, submission: a date, not a measurement.
@@ -224,7 +224,7 @@ experiment  boot-spi  verification/test_boot_spi.py; `klt functional-verificatio
 experiment  boot-uart  verification/test_boot_uart.py (independent host model verification/uart_boot_host.py); `klt functional-verification verification/request-boot-uart.json --format json`; count-complement rejection (issue #211) verification/test_boot_uart_count_alias.py, `klt functional-verification verification/request-boot-uart-count-alias.json --format json`; controls `python3 verification/boot_uart_mutants.py --out <dir>`
 experiment  control-space  verification/test_control_space.py; `klt functional-verification verification/request-control-space.json --format json`; controls `python3 verification/control_space_mutants.py --out <dir>`
 experiment  core-datapath  verification/test_protocol_emulator.py; `klt functional-verification verification/request-protocol-emulator.json --format json`
-experiment  die-area-baseline  `./flow/run-die-area-par.sh` [PDK] from the repository root; synthesizes both tops and runs `klt place-and-route` to the `place` stage with the program-memory SRAM macro declared in `request.macros` (klt 0.9.0 or later: klt on PATH or `KLT_BIN=<klt>`); the SG13CMOS5L PDK, `ihp-sg13cmos5l`, is resolved by `klt pdk find`; native OpenROAD or the Docker wrapper on PATH satisfies the runner's `openroad` check; writes flow/die-area-par-results.json (gitignored; the record's artifacts freeze a copy); record 20261120-021530-bbbae57 measured both tops at placement -- a placement-stage area figure, not a signoff result
+experiment  die-area-baseline  `./flow/run-die-area-par.sh` [PDK] from the repository root; synthesizes both tops and runs `klt place-and-route` to the `place` stage with the program-memory SRAM macro declared in `request.macros` (klt 0.9.0 or later: klt on PATH or `KLT_BIN=<klt>`); the SG13CMOS5L PDK, `ihp-sg13cmos5l`, is resolved by `klt pdk find`; native OpenROAD or the Docker wrapper on PATH satisfies the runner's `openroad` check; writes flow/die-area-par-results.json (gitignored; the record's artifacts freeze a copy); record 20261203-194535-9531c5d measured both tops at placement -- a placement-stage area figure, not a signoff result
 experiment  firmware-assembler-roundtrip  verification/test_firmware_roundtrip.py; `klt functional-verification verification/request-firmware-roundtrip.json --format json`
 experiment  firmware-gate-level  `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261011-114800-e5a0bae/
 experiment  firmware-i2c  verification/test_firmware_i2c.py, test_firmware_i2c_sr.py, test_firmware_i2c_ack.py; `klt functional-verification verification/request-firmware-i2c.json --format json`, `... request-firmware-i2c-sr.json ...` and `... request-firmware-i2c-ack.json ...`; ACK-schedule controls `python3 verification/i2c_ack_schedule_mutants.py --out <dir>` (issue #258)
