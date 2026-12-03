@@ -236,15 +236,20 @@ It writes scratch under `flow/.klt/`, `flow/par-scratch/`, and
 under `verification/records/die-area-baseline/artifacts/` freezes the
 copies that constitute the claim.
 
-`flow/die-area-par-results.json` has, per design under `designs[]`: klt's
-measured `place_and_route.die_area_um2`, `core_area_um2`,
-`utilization_pct_at_stage` and `requested_utilization_pct`; the
-`occupied_core_area_um2_estimate` (`core_area_um2 ×
-utilization_pct_at_stage / 100`); `die_area_vs_reference_windows[]`, one
-entry per window with its `window`, `role`, `units`, the window's
-`window_die_area_um2` and the measured die's `ratio` and `percent` of it;
-and `occupied_core_vs_reference_core`, the same estimate against the
-`window_core_area_um2` of the `2x2` window. At the top level:
+Each design in `flow/die-area-par-results.json` reports three utilization
+figures under `place_and_route`. The `requested_utilization_pct` comes from
+the request's `floorplan.utilization_pct` (40% for both designs).
+`floorplan_utilization_pct` is klt's measurement at the named `floorplan`
+stage. `utilization_pct_at_stage` is klt's measurement at `stage_reached`
+(legalized placement for this run). The measured `die_area_um2` and
+`core_area_um2` also come from the placement response.
+`occupied_core_area_um2_estimate` equals `core_area_um2 × utilization_pct_at_stage / 100`.
+
+Each entry in `die_area_vs_reference_windows[]` gives the window's
+`window`, `role`, `units` and `window_die_area_um2`, plus the measured
+die's `ratio` and `percent` of that area. `occupied_core_vs_reference_core`
+compares the occupied-core estimate with the `window_core_area_um2` of
+the `2x2` window. At the top level:
 `reference_geometry` (the `source`, the vendored provenance of the table,
 the `site`, and each window's `die_um`, `die_area_um2`, `core_um` and
 `core_area_um2`), `floorplan_inputs` (read back from the request the

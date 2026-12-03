@@ -74,15 +74,6 @@ DIE_2X2 = 131620.2048
 DIE_8X4 = 1225257.0624
 CORE_2X2 = 126685.0368
 CORE_8X4 = 1208172.672
-MEASURED_KEYS = (
-    "stage_reached",
-    "die_area_um2",
-    "core_area_um2",
-    "utilization_pct_at_stage",
-    "requested_utilization_pct",
-    "engine_version",
-    "deck_name",
-)
 RETIRED_KEYS = (
     "tile_budget",
     "tile_um",
@@ -136,6 +127,20 @@ def slug(top: str) -> str:
 
 def par_response(top: str) -> dict:
     return json.loads((ARCHIVE / f"par-{slug(top)}-response.json").read_text())
+
+
+def expected_par_fields(raw: dict, req: dict) -> dict:
+    stages = {stage["name"]: stage for stage in raw["stages"]}
+    return {
+        "stage_reached": raw["stage_reached"],
+        "die_area_um2": raw["die_area_um2"],
+        "core_area_um2": raw["core_area_um2"],
+        "requested_utilization_pct": req["floorplan"]["utilization_pct"],
+        "floorplan_utilization_pct": stages["floorplan"]["utilization_pct"],
+        "utilization_pct_at_stage": stages[raw["stage_reached"]]["utilization_pct"],
+        "engine_version": raw["engine_version"],
+        "deck_name": raw["provenance"]["deck"]["name"],
+    }
 
 
 def archived_summary() -> dict:
@@ -301,10 +306,13 @@ class DesignEntryTests(unittest.TestCase):
     def setUp(self):
         self.windows = das.reference_windows(das.load_reference(REPO / das.REFERENCE_PATH), SITE)
 
-    def entry(self, top: str) -> dict:
+    def entry(self, top: str, par: dict | None = None) -> dict:
         netlist = archived_design(top)["synthesis"]["netlist_path"]
+        if par is None:
+            par = par_response(top)
         return das.design_entry(
-            synth_stub(top), par_response(top), "flow/r.json", netlist, self.windows
+            synth_stub(top), par, "flow/r.json", netlist, self.windows,
+            requested_utilization_pct=request(top)["floorplan"]["utilization_pct"],
         )
 
     def test_full_top_die_against_both_windows(self):
@@ -344,8 +352,8 @@ class DesignEntryTests(unittest.TestCase):
         for top in (TOP, PMEM):
             entry = self.entry(top)
             archived = archived_design(top)
-            for key in MEASURED_KEYS:
-                self.assertEqual(entry["place_and_route"][key], archived["place_and_route"][key], (top, key))
+            for key, value in expected_par_fields(par_response(top), request(top)).items():
+                self.assertEqual(entry["place_and_route"][key], value, (top, key))
             self.assertEqual(entry["synthesis"], archived["synthesis"])
             self.assertEqual(entry["hdl_toplevel"], top)
             self.assertEqual(entry["recipe"], "flow/r.json")
@@ -386,7 +394,17 @@ class DesignEntryTests(unittest.TestCase):
         par = par_response(TOP)
         del par["utilization_pct"]
         with self.assertRaisesRegex(das.SummaryError, "utilization_pct"):
-            das.design_entry(synth_stub(TOP), par, "flow/r.json", "n.v", self.windows)
+            self.entry(TOP, par)
+
+    def test_floorplan_measurement_is_selected_by_stage_name(self):
+        par = par_response(TOP)
+        par["stages"].reverse()
+        expected = expected_par_fields(par, request(TOP))
+        result = self.entry(TOP, par)["place_and_route"]
+        self.assertEqual(result["floorplan_utilization_pct"], expected["floorplan_utilization_pct"])
+        par["stages"] = [s for s in par["stages"] if s["name"] != "floorplan"]
+        with self.assertRaisesRegex(das.SummaryError, "floorplan"):
+            self.entry(TOP, par)
 
 
 class DocumentTests(unittest.TestCase):
@@ -407,6 +425,7 @@ class DocumentTests(unittest.TestCase):
                 "flow/synthesize.json",
                 archived_design(top)["synthesis"]["netlist_path"],
                 self.windows,
+                requested_utilization_pct=request(top)["floorplan"]["utilization_pct"],
             )
             for top in (PMEM, TOP)
         ]
@@ -451,6 +470,7 @@ class DocumentTests(unittest.TestCase):
             sorted(
                 [
                     "requested_utilization_pct",
+                    "floorplan_utilization_pct",
                     "utilization_pct_at_stage",
                     "die_area_vs_reference_windows",
                     "occupied_core_vs_reference_core",
@@ -646,13 +666,23 @@ class RunnerTests(unittest.TestCase):
             self.assertFalse('"%s"' % key in text, key)
 
     def test_summary_carries_the_request_floorplan_and_the_archived_measurements(self):
+        # Change only the request. The fake klt still serves the archived measurements.
+        runner = self.root / "flow/run-die-area-par.sh"
+        runner.write_text(runner.read_text().replace('UTILIZATION_PCT="40"', 'UTILIZATION_PCT="37"'))
         doc = self.run_ok()
-        self.assertEqual(doc["floorplan_inputs"], archived_summary()["floorplan_inputs"])
+        self.assertEqual(doc["floorplan_inputs"]["requested_utilization_pct"], 37)
         self.assertEqual(doc["scope"]["conclusion_stage"], "place")
+        scratch = self.root / "flow/par-scratch"
         for design in doc["designs"]:
-            archived = archived_design(design["hdl_toplevel"])
-            for key in MEASURED_KEYS:
-                self.assertEqual(design["place_and_route"][key], archived["place_and_route"][key])
+            top = design["hdl_toplevel"]
+            archived = archived_design(top)
+            sent = json.loads((scratch / f"par-{slug(top)}-request.json").read_text())
+            self.assertEqual(
+                doc["floorplan_inputs"]["requested_utilization_pct"],
+                sent["floorplan"]["utilization_pct"],
+            )
+            for key, value in expected_par_fields(par_response(top), sent).items():
+                self.assertEqual(design["place_and_route"][key], value, (top, key))
             for key in ("instance_count", "cell_area_um2", "corner"):
                 self.assertEqual(design["synthesis"][key], archived["synthesis"][key])
             self.assertTrue(design["synthesis"]["netlist_path"].endswith("_synth.v"))

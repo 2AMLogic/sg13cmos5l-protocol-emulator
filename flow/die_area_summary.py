@@ -102,11 +102,15 @@ RETIRED_KEYS = frozenset(
         "tile_geometry_source",
     }
 )
-# The four percentages and ratios in a summary do not share a denominator.
+# Sources and denominators for the utilization figures and area ratios.
 DENOMINATORS = {
     "requested_utilization_pct": (
-        "klt's floorplan request: a percentage of the utilization-sized core klt "
-        "derives from it, after site snapping"
+        "target core utilization in the request (floorplan.utilization_pct), "
+        "used to size the floorplan before site snapping"
+    ),
+    "floorplan_utilization_pct": (
+        "occupied area as a percentage of klt's initialized core area, "
+        "measured at the floorplan stage"
     ),
     "utilization_pct_at_stage": (
         "placed standard-cell and macro area as a percentage of klt's own "
@@ -277,17 +281,19 @@ def shared_floorplan(blocks: list[dict | None]) -> dict | None:
 
 
 def design_entry(
-    synth: dict, par: dict, recipe: str, netlist_path: str, windows: dict
+    synth: dict, par: dict, recipe: str, netlist_path: str, windows: dict,
+    *, requested_utilization_pct: float,
 ) -> dict:
     """One design in the summary: what klt measured, and against what."""
     try:
         die = par["die_area_um2"]
         core = par["core_area_um2"]
         utilization = par["utilization_pct"]
-        requested = par["stages"][0]["utilization_pct"]
+        stages = {stage["name"]: stage for stage in par["stages"]}
+        floorplan_utilization = stages["floorplan"]["utilization_pct"]
         deck_name = par["provenance"]["deck"]["name"]
         synth_deck = synth["provenance"]["deck"]["name"]
-    except (KeyError, IndexError, TypeError) as exc:
+    except (KeyError, TypeError) as exc:
         raise SummaryError(f"a klt response is missing {exc}") from exc
     occupied = core * utilization / 100.0
     return {
@@ -304,7 +310,8 @@ def design_entry(
             "die_area_um2": die,
             "core_area_um2": core,
             "utilization_pct_at_stage": utilization,
-            "requested_utilization_pct": requested,
+            "requested_utilization_pct": requested_utilization_pct,
+            "floorplan_utilization_pct": floorplan_utilization,
             "occupied_core_area_um2_estimate": round(occupied, 2),
             "engine_version": par["engine_version"],
             "deck_name": deck_name,
@@ -338,7 +345,7 @@ def scope_statement(stage: str | None) -> str:
         return "No design has a place-and-route response; nothing is concluded."
     where = STAGE_WORDS.get(stage, f"stage {stage!r}")
     return (
-        f"Every place_and_route figure is klt place-and-route output at {where} (the "
+        f"The die, core and occupied-core estimate are reported at {where} (the "
         "requested target stage) over a utilization-sized floorplan: no CTS, routing, "
         "PDN, tap cells or fill. A die/window ratio compares two areas; it is not a "
         "fixed-window fit, which only a fixed-die floorplan run can establish."
@@ -386,12 +393,16 @@ def write_summary(
         request = read_json(scratch / f"par-{slug}-request.json", "place-and-route request")
         synth = read_json(scratch / f"synthesize-{slug}-response.json", "synthesize response")
         par = read_json(scratch / f"par-{slug}-response.json", "place-and-route response")
-        blocks.append(floorplan_inputs(request))
+        floorplan = floorplan_inputs(request)
+        blocks.append(floorplan)
         if request["floorplan"]["site"] != site_name:
             raise SummaryError(
                 f"{slug}: ran with SITE {request['floorplan']['site']!r}, not {site_name!r}"
             )
-        entries.append(design_entry(synth, par, recipe, netlist_path, windows))
+        entries.append(design_entry(
+            synth, par, recipe, netlist_path, windows,
+            requested_utilization_pct=floorplan["requested_utilization_pct"],
+        ))
     document = build_document(
         entries, shared_floorplan(blocks), reference_geometry(reference, windows, site)
     )
