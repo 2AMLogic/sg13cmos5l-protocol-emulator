@@ -1718,7 +1718,7 @@ def _(fx):
     ins = ck.gen_instrs('b.raw(f"        OUT   UIO_OUT, R3 ; {stamp:OUT UIO_OUT, R3}")\n')
     assert [(i["m"], i["ops"]) for i in ins] == [("OUT", ["UIO_OUT", "R3"])], ins
     # an expression inside a dynamic specifier is still visited
-    ins = ck.gen_instrs('b.raw(f"; {v:{"LDI   R1, 0x08"}}")\n')
+    ins = ck.gen_instrs('''b.raw(f"; {v:{'LDI   R1, 0x08'}}")\n''')
     assert [(i["m"], i["raw_ops"]) for i in ins] == [("LDI", ["R1", "0x08"])], ins
     # the same instruction written in two string expressions keeps both positions
     ins = ck.gen_instrs('b.raw("OUT   UIO_OUT, R3")\nb.raw(f"OUT   UIO_OUT, R3")\n'
