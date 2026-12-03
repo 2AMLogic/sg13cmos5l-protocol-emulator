@@ -98,9 +98,10 @@ Unblocked once the netlist evidence refresh (#265) lands and PR #263 merges:
   (#261) needs every netlist-dependent record re-run; three agent attempts died
   on the long tool runs and the 2026-10-15 ruling reserves it for an attended
   session. It heads the chain #265 → PR #263 → #262 / #275 → #272 → #304, #290.
-- **Tile size (#273).** The November 19 ruling sets the submission allocation
-  at 8×4. Superseding the ratified 2×2 target and its layout evidence is
-  tracked in #464 and #465.
+- **Tile size (#273).** The November 19 ruling calls for an 8×4 submission.
+  The ratified target is ≤2×2 and `info.yaml` still configures 2×2. Issue #464 tracks
+  adoption and precheck on the released template. Issue #465 tracks the
+  layout evidence for that configuration.
 - **Item 4 acceptance (#329)** waits on review of the contract and evidence.
 - **Second ratification act.** Rows 13 and 14 and the `Proposed` DRs wait for
   two `RATIFY-KEY` reviews on `spec/ratification-batch-2.md`.
@@ -111,6 +112,5 @@ dispatching.
 ## Not planned
 
 Fixed-function UART, SPI or I2C peripherals in RTL (CLAUDE.md); 10BASE-T
-transmit and all stretch-protocol receive (deferred by DR 0015); a die larger
-than 2×2 unless #273's answer forces it (DR 0014); a two-flop input
+transmit and all stretch-protocol receive (deferred by DR 0015); a two-flop input
 synchronizer (deferred in DR 0021); silicon measurements before a chip exists.
