@@ -6,7 +6,9 @@ unrelated live record, list-form supersedes) and gives each case its own docs
 directory, then runs the real entry point as a subprocess. Each violation
 class must fail; the clean docs must pass. A link whose text names a record
 id or timestamp must name the record its target points at (#691), wrapped
-across one line break too (#694). A second
+across one line break too (#694). Record ids whose suffix is 8 to 40 hex
+digits are cited, resolved and labelled exactly like seven-digit ones, the
+width `check_records.RECORD_ID_RE` accepts (#754). A second
 table calls `check()` in process under a `Path.read_text` spy: only the
 records that can settle a citation may be read (#672). Record-meta in
 single-line, space-padded, malformed and non-dict form is read through the
@@ -27,6 +29,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_docs_records as cdr  # noqa: E402
+from check_records import RECORD_ID_RE  # noqa: E402
 
 LINT = Path(__file__).resolve().parent / "check_docs_records.py"
 SHIPPED_DOCS = LINT.parent.parent / "docs"
@@ -40,6 +43,10 @@ LISTC = "20261008-000008-ffffff3"
 # supersedes PAD_B; BAD_B (malformed JSON) and BAD_C (non-dict) supersede nothing.
 PAD_A, PAD_B, PAD_C = "20261009-000009-1111111", "20261010-000010-2222222", "20261011-000011-3333333"
 BAD_A, BAD_B, BAD_C = "20261012-000012-4444444", "20261013-000013-5555555", "20261014-000014-6666666"
+WIDE_A, WIDE_B = "20261015-000015-7ce27e41", "20261016-000016-9529d09"
+WIDE_SHORT, WIDE_LONG = "20261019-000019-aaaaaaa", "20261019-000019-aaaaaaa1"
+WIDE_MAX = "20261020-000020-" + "f" * 40
+WIDE_MISSING = "20261021-000021-0badf00d"
 
 
 def write_record_text(root: Path, exp: str, rid: str, text: str) -> None:
@@ -76,6 +83,11 @@ def write_fixture_records(root: Path) -> None:
     write_record(root, "badmeta", BAD_A, None)
     write_record_text(root, "badmeta", BAD_B, "<!-- record-meta {not json -->\n- **Claim**: x\n")
     write_record_text(root, "badmeta", BAD_C, "<!-- record-meta\n[]\n-->\n- **Claim**: x\n")
+    write_record(root, "wide", WIDE_A, None)
+    write_record(root, "wide", WIDE_B, WIDE_A)
+    write_record(root, "wide", WIDE_SHORT, None)
+    write_record(root, "wide", WIDE_LONG, None)
+    write_record(root, "wide", WIDE_MAX, None)
 
 
 def write_docs(tmp: Path, docs_text: dict) -> Path:
@@ -164,6 +176,38 @@ CASES = [
     ("space-padded record-meta supersedes", {"a.md": link("padmeta", PAD_B) + "\n"}, 1, PAD_B),
     ("head above single-line and padded metas is live", {"a.md": link("padmeta", PAD_C) + "\n"}, 0, ""),
     ("malformed and non-dict record-meta supersede nothing", {"a.md": link("badmeta", BAD_A) + "\n"}, 0, ""),
+    ("a superseded eight-digit id fails by link",
+     {"a.md": link("wide", WIDE_A) + "\n"}, 1, f"cites `{WIDE_A}` (wide), which a later record supersedes"),
+    ("a superseded eight-digit id fails bare", {"a.md": f"cites `{WIDE_A}`\n"}, 1, WIDE_A),
+    ("a missing eight-digit id fails bare", {"a.md": f"cites {WIDE_MISSING}\n"}, 1, "not a record"),
+    ("a missing eight-digit id fails by link", {"a.md": link("wide", WIDE_MISSING) + "\n"}, 1, "not a record"),
+    ("a live eight-digit id passes by link", {"a.md": link("wide", WIDE_LONG) + "\n"}, 0, ""),
+    ("a live forty-digit id passes by link", {"a.md": link("wide", WIDE_MAX) + "\n"}, 0, ""),
+    ("a live forty-digit id passes bare", {"a.md": f"see `{WIDE_MAX}` here\n"}, 0, ""),
+    ("marker with reason excuses a superseded eight-digit id",
+     {"a.md": link("wide", WIDE_A) + " <!-- superseded-ok: history -->\n"}, 0, ""),
+    ("marker does not excuse a missing eight-digit id",
+     {"a.md": f"{WIDE_MISSING} <!-- superseded-ok: history -->\n"}, 1, "not a record"),
+    ("link text naming an eight-digit target's full id passes",
+     {"a.md": link("wide", WIDE_LONG, f"`{WIDE_LONG}`") + "\n"}, 0, ""),
+    ("link text naming an eight-digit target's timestamp passes",
+     {"a.md": link("wide", WIDE_LONG, f"wide {WIDE_LONG[:15]}") + "\n"}, 0, ""),
+    ("link text naming a forty-digit target's full id passes",
+     {"a.md": link("wide", WIDE_MAX, f"`{WIDE_MAX}`") + "\n"}, 0, ""),
+    ("link text naming a forty-digit target's timestamp passes",
+     {"a.md": link("wide", WIDE_MAX, f"wide {WIDE_MAX[:15]}") + "\n"}, 0, ""),
+    ("link text that is a seven-digit prefix of its target fails",
+     {"a.md": link("wide", WIDE_LONG, f"`{WIDE_SHORT}`") + "\n"}, 1, "names a different record"),
+    ("link text naming the longer sibling of its target fails",
+     {"a.md": link("wide", WIDE_SHORT, f"`{WIDE_LONG}`") + "\n"}, 1, "names a different record"),
+    ("link text with a forty-digit target's timestamp and a shorter suffix fails",
+     {"a.md": link("wide", WIDE_MAX, f"`{WIDE_MAX[:16]}{'e' * 39}`") + "\n"}, 1, "names a different record"),
+    ("a forty-one-digit suffix is not a citation", {"a.md": f"cites `{WIDE_MAX}f` here\n"}, 0, ""),
+    ("an uppercase suffix is not a citation", {"a.md": "cites `20261015-000015-7CE27E41` here\n"}, 0, ""),
+    ("an id followed by a hyphen and more hex is not a citation", {"a.md": f"cites `{WIDE_A}-abc` here\n"}, 0, ""),
+    ("an id glued to the end of a word is not a citation", {"a.md": f"cites {WIDE_A}x here\n"}, 0, ""),
+    ("an id glued to the start of a word is not a citation", {"a.md": f"cites x{WIDE_A} here\n"}, 0, ""),
+    ("a link to a forty-one-digit id is not a citation", {"a.md": link("wide", WIDE_MAX + "f") + "\n"}, 0, ""),
 ]
 
 # #672: a record can only supersede an earlier record of its own experiment, so
@@ -183,6 +227,12 @@ READ_SCOPE = [
      {"a.md": link("padmeta", PAD_A)}, [("padmeta", PAD_B), ("padmeta", PAD_C)], 1, PAD_A),
     ("malformed and non-dict metas are read and skipped",
      {"a.md": link("badmeta", BAD_A)}, [("badmeta", BAD_B), ("badmeta", BAD_C)], 0, ""),
+    ("a superseded eight-digit id reads only the later records of its experiment",
+     {"a.md": f"cites `{WIDE_A}` here\n"},
+     [("wide", WIDE_B), ("wide", WIDE_SHORT), ("wide", WIDE_LONG), ("wide", WIDE_MAX)], 1, WIDE_A),
+    ("a missing eight-digit id reads no record", {"a.md": f"cites {WIDE_MISSING}\n"}, [], 1, "not a record"),
+    ("citing the live forty-digit head reads no record", {"a.md": link("wide", WIDE_MAX)}, [], 0, ""),
+    ("a forty-one-digit token reads no record", {"a.md": f"cites `{WIDE_MAX}f` here\n"}, [], 0, ""),
 ]
 
 
@@ -210,6 +260,19 @@ def main() -> int:
                 f"      read {reads} (want {want_reads}); rc={rc} (want {want_rc}); "
                 f"wanted {want_text!r} in:\n{out}",
             )
+    for suffix in ("a" * 6, "a" * 7, "a" * 8, "a" * 39, "a" * 40, "a" * 41, "A" * 7):
+        rid = f"20261001-000001-{suffix}"
+        want = [rid] if RECORD_ID_RE.fullmatch(rid) else []
+        got = (
+            cdr.ID_RE.findall(f"`{rid}`"),
+            [t[1] for t in cdr.LINK_RE.findall(f"records/exp/records/{rid}.md")],
+            cdr.TEXT_ID_RE.findall(f"`{rid}`"),
+        )
+        bad += report(
+            f"a `{suffix[0]}` suffix {len(suffix)} digits long is a citation exactly when the validator accepts it",
+            got == (want, want, want),
+            f"      bare ids {got[0]}, link targets {got[1]}, link text {got[2]}; want {want} for each",
+        )
     # The shipped docs must be clean against the shipped records.
     p = subprocess.run([sys.executable, str(LINT)], capture_output=True, text=True)
     bad += report("shipped docs/submission cite only live records", p.returncode == 0, p.stdout)
