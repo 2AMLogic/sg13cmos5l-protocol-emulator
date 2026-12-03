@@ -33,7 +33,7 @@ Its placed area is 51.6 % of the fixed 2×2 core. The klt flow has yet to
 demonstrate fixed-window fit).
 
 **T1 checklist** (`klt signoff`, record
-`verification/records/signoff-baseline/records/20261201-214135-7ce27e41.md`,
+`verification/records/signoff-baseline/records/20261203-190237-c503b25.md`,
 klt 0.9.2): **5 of 11 met, 1 `not_applicable`**.
 
 | Item | Verdict | What moves it |
