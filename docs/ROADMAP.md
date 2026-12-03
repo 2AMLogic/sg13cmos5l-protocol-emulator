@@ -28,8 +28,9 @@ limits no simulation closes (no silicon clock, no pad characterization). Work
 can move row 4 (50 MHz closes on 3 of 6 corners on LibreLane; the klt netlist
 estimate closes setup but fails hold), row 12 (stale gate-level and SDF records
 for the Fast-mode I2C images) and row 7 (klt place-and-route now measures
-8.96 tiles at 41.83% placed utilization, over the 2x2 budget at that
-utilization; the tracker keeps the row unmet).
+a utilization-sized die of 161,592 µm² at placement, 1.23× the 2×2 die.
+Its placed area is 51.6 % of the fixed 2×2 core. The klt flow has yet to
+demonstrate fixed-window fit).
 
 **T1 checklist** (`klt signoff`, record
 `verification/records/signoff-baseline/records/20261201-214135-7ce27e41.md`,
@@ -53,11 +54,6 @@ The body of #351 predates the klt 0.8.0 deck: it ticks item 3 and points items
 - **Move off the per-repo klayout-tools pin (#371, in progress).** Done when
   `npm run lint` and `scripts/signoff-report.sh --check-latest` pass on the
   merged change. Most of Next waits on this.
-- **Reconcile digest rows 7 and 11 (#397, `loom:blocked`).** Row 11 still says
-  multi-byte bursts under one CS are untested, though #286 landed that bench;
-  row 7 still names klayout-tools#2635, closed upstream on 2026-10-27. Done
-  when both rows carry a dated note, `scripts/check_gap_digest.py` passes and
-  the characterization report and signoff baseline are re-minted (as in #386).
 
 ## Next
 
@@ -102,15 +98,15 @@ Unblocked once the netlist evidence refresh (#265) lands and PR #263 merges:
   (#261) needs every netlist-dependent record re-run; three agent attempts died
   on the long tool runs and the 2026-10-15 ruling reserves it for an attended
   session. It heads the chain #265 → PR #263 → #262 / #275 → #272 → #304, #290.
-- **Tile size (#273).** Whether `info.yaml` must declare 6×4 or may stay 2×2 is
-  a question for the organizers; no agent can send it. Gates row 7, DR 0014.
+- **Tile size (#273).** The November 19 ruling sets the submission allocation
+  at 8×4. Superseding the ratified 2×2 target and its layout evidence is
+  tracked in #464 and #465.
 - **Item 4 acceptance (#329)** waits on review of the contract and evidence.
 - **Second ratification act.** Rows 13 and 14 and the `Proposed` DRs wait for
   two `RATIFY-KEY` reviews on `spec/ratification-batch-2.md`.
 
 Dispatchability changes faster than this file; check the tracker before
-dispatching. The Now list is #371 (in progress) and #397 (blocked on the
-upstream reconciliation).
+dispatching.
 
 ## Not planned
 
