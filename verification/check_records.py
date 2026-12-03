@@ -327,10 +327,12 @@ def symlink_error(path: Path) -> str | None:
 
 
 def _is_tracked(rel_path: str) -> bool:
-    try:
-        return bool(run_git("ls-files", "-z", "--error-unmatch", "--", rel_path))
-    except subprocess.CalledProcessError:
-        return False
+    # A pathspec can match arbitrary filename bytes. Only a nonempty match matters.
+    result = subprocess.run(
+        ["git", "ls-files", "-z", "--error-unmatch", "--", rel_path],
+        cwd=REPO_ROOT, capture_output=True,
+    )
+    return result.returncode == 0 and bool(result.stdout)
 
 
 # Inline code spans are data, not citations: a path in backticks is prose
