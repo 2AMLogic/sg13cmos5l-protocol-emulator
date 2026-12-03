@@ -3,7 +3,7 @@
   "flow": "klt synthesize + klt place-and-route (OpenROAD, iteration flow of DR 0002)",
   "scope": {
     "conclusion_stage": "place",
-    "statement": "Every place_and_route figure is klt place-and-route output at legalized detailed placement (the requested target stage) over a utilization-sized floorplan: no CTS, routing, PDN, tap cells or fill. A die/window ratio compares two areas; it is not a fixed-window fit, which only a fixed-die floorplan run can establish."
+    "statement": "The die, core and occupied-core estimate are reported at legalized detailed placement (the requested target stage) over a utilization-sized floorplan: no CTS, routing, PDN, tap cells or fill. A die/window ratio compares two areas; it is not a fixed-window fit, which only a fixed-die floorplan run can establish."
   },
   "reference_geometry": {
     "source": "flow/tt-cmos5l-reference.json tile_sizes.die_area: the LibreLane DIE_AREA per `tiles` value that the flow of record (tt-support-tools Project.create_user_config) hardens into, vendored with repo/ref/blob-sha provenance",
@@ -94,7 +94,8 @@
     "target_stage": "place"
   },
   "denominators": {
-    "requested_utilization_pct": "klt's floorplan request: a percentage of the utilization-sized core klt derives from it, after site snapping",
+    "requested_utilization_pct": "target core utilization in the request (floorplan.utilization_pct), used to size the floorplan before site snapping",
+    "floorplan_utilization_pct": "occupied area as a percentage of klt's initialized core area, measured at the floorplan stage",
     "utilization_pct_at_stage": "placed standard-cell and macro area as a percentage of klt's own core_area_um2 of that utilization-sized die, measured at the conclusion stage",
     "die_area_vs_reference_windows": "klt's measured die_area_um2 over the reference DIE_AREA of the named window",
     "occupied_core_vs_reference_core": "occupied_core_area_um2_estimate (core_area_um2 * utilization_pct_at_stage / 100) over the reference CORE_AREA of the named window, after the LibreLane margins"
@@ -114,7 +115,8 @@
         "die_area_um2": 84204.4,
         "core_area_um2": 80967.6,
         "utilization_pct_at_stage": 40.6771,
-        "requested_utilization_pct": 40.4597,
+        "requested_utilization_pct": 40,
+        "floorplan_utilization_pct": 40.4597,
         "occupied_core_area_um2_estimate": 32935.27,
         "engine_version": "26Q3-1510-g6cb3f2b704",
         "deck_name": "sg13cmos5l_stdcell__typ_1p20V_25C"
@@ -163,7 +165,8 @@
         "die_area_um2": 161592,
         "core_area_um2": 156242,
         "utilization_pct_at_stage": 41.8306,
-        "requested_utilization_pct": 40.5509,
+        "requested_utilization_pct": 40,
+        "floorplan_utilization_pct": 40.5509,
         "occupied_core_area_um2_estimate": 65356.97,
         "engine_version": "26Q3-1510-g6cb3f2b704",
         "deck_name": "sg13cmos5l_stdcell__typ_1p20V_25C"
