@@ -33,11 +33,12 @@ Exit codes: 0 all cases behave as specified, 1 at least one did not.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
+from typing import Callable, Tuple, Union
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 GATE = SCRIPT_DIR / "check_ratification_gate.py"
@@ -124,7 +125,6 @@ def _rev_parse(repo: Path, ref: str) -> str:
 
 def _flip(
     repo: Path,
-    message: str = "flip",
     extra_files: dict[Path, str] | None = None,
 ) -> None:
     """Apply the canonical fixture change: flip DR 0009's `Status:` line from
@@ -133,7 +133,7 @@ def _flip(
     (repo / DR_0009).write_text(RATIFIED_DR)
     for path, text in (extra_files or {}).items():
         (repo / path).write_text(text)
-    _commit(repo, message)
+    _commit(repo, "flip")
 
 
 def _review(
@@ -232,333 +232,67 @@ def _expect(
     return ok, result.stdout
 
 
+# These aliases are evaluated at import time, including on Python 3.8.
+FixtureCase = Callable[[Path, str], Tuple[bool, str]]
+ExtraArgs = Union[Tuple[str, ...], Callable[[str], Tuple[str, ...]]]
+
+
+def _flipped_fixture(case: FixtureCase) -> FixtureCase:
+    """Mark a fixture case to start from the pre-flipped template repo."""
+    case.template = "flipped"  # type: ignore[attr-defined]
+    return case
+
+
 def _flip_case(
     name: str,
     *,
     doc: str = "",
-    message: str = "flip",
-    reviews: Callable[[Path], list[dict]] | None = None,
-    extra_args: Callable[[Path], tuple[str, ...]] | None = None,
+    extra_files: dict[Path, str] | None = None,
+    reviews: list[dict] | None = None,
+    extra_args: ExtraArgs = (),
     code: int,
     contain: tuple[str, ...] = (),
     absent: tuple[str, ...] = (),
-) -> Callable[[Path], tuple[bool, str]]:
-    """Build one uniform fixture case: flip DR 0009, run the gate with the
-    given reviews / extra CLI flags, and check the exit code plus stdout
-    substrings. `name` and `doc` become the reported case name and its
-    rationale, exactly as a handwritten `case_*` function would carry them."""
+) -> FixtureCase:
+    """Uniform flip case against the pre-flipped template (or from base when
+    `extra_files` is given for self-modification cases)."""
 
-    def case(repo: Path) -> tuple[bool, str]:
-        _flip(repo, message)
-        result = _run_gate(
-            repo,
-            reviews(repo) if reviews is not None else [],
-            extra_args=extra_args(repo) if extra_args is not None else (),
+    def case(repo: Path, base_sha: str) -> tuple[bool, str]:
+        if extra_files is not None:
+            _flip(repo, extra_files=extra_files)
+        args = extra_args(base_sha) if callable(extra_args) else extra_args
+        return _expect(
+            _run_gate(repo, reviews or [], extra_args=args), code, contain, absent
         )
-        return _expect(result, code, contain=contain, absent=absent)
 
-    case.__name__ = name
-    case.__doc__ = doc
-    return case
+    case.__name__, case.__doc__ = name, doc
+    return _flipped_fixture(case) if extra_files is None else case
 
 
-# --------------------------------------------------------------------- cases
-case_negative_control = _flip_case(
-    "case_negative_control",
-    doc="A Status flip to Ratified with zero reviews must FAIL.",
-    message="flip 0009 to Ratified",
-    code=1,
-    contain=("no ee key", "no market key", "0009-a-record.md"),
-)
-case_positive_control = _flip_case(
-    "case_positive_control",
-    doc="The same flip, carried by two proper keys, must PASS.",
-    reviews=lambda repo: _two_keys(),
-    code=0,
-    contain=("PASS",),
-)
-case_same_reviewer_twice = _flip_case(
-    "case_same_reviewer_twice",
-    doc="Two keys naming the same reviewer= is one holder wearing two hats.",
-    reviews=lambda repo: [
-        _review(EE_OK("solo-agent"), login="a"),
-        _review(MARKET_OK("solo-agent"), login="b"),
-    ],
-    code=1,
-    contain=("same reviewer",),
-)
-case_key_posted_by_pr_author = _flip_case(
-    "case_key_posted_by_pr_author",
-    reviews=lambda repo: [
-        _review(EE_OK(), login=AUTHOR),
-        _review(MARKET_OK(), login="market-key-holder"),
-    ],
-    code=1,
-    contain=("posted by the PR author",),
-)
-case_reviewer_field_is_pr_author = _flip_case(
-    "case_reviewer_field_is_pr_author",
-    reviews=lambda repo: [
-        _review(EE_OK(AUTHOR), login="ee-key-holder"),
-        _review(MARKET_OK(), login="market-key-holder"),
-    ],
-    code=1,
-    contain=("is the PR author",),
-)
-case_only_one_kind = _flip_case(
-    "case_only_one_kind",
-    reviews=lambda repo: [_review(EE_OK(), login="ee-key-holder")],
-    code=1,
-    contain=("no market key",),
-)
-case_non_releasing_verdict = _flip_case(
-    "case_non_releasing_verdict",
-    reviews=lambda repo: [
-        _review(_marker("ee", "request-changes", "ee-agent-7"), login="ee"),
-        _review(MARKET_OK(), login="market"),
-    ],
-    code=1,
-    contain=("does not release",),
-)
-case_rereview_after_request_changes = _flip_case(
-    "case_rereview_after_request_changes",
-    doc="""The ordinary review cycle must not deadlock the gate.
+def _write_case(
+    name: str,
+    path: Path,
+    content: str,
+    *,
+    doc: str = "",
+    base_ratified: bool = False,
+    extra_args: ExtraArgs = (),
+    code: int = 0,
+    contain: tuple[str, ...] = ("no spec/ Status line is flipped",),
+) -> FixtureCase:
+    """Single-file write-and-commit case (advancing `BASE_REF` to the
+    pre-flipped commit first when `base_ratified` is true)."""
 
-    GitHub's review list is **append-only**: when the ee key-holder posts
-    `request-changes`, the author fixes the finding, and the same holder then
-    posts `approve`, both reviews are in `/pulls/<N>/reviews` forever. The
-    superseded `request-changes` is a review that happened; it is not a veto
-    over the later `approve`, so the flip must be released.
-    """,
-    reviews=lambda repo: [
-        _review(
-            _marker("ee", "request-changes", "ee-agent-7"), login="ee-key-holder"
-        ),
-        _review(EE_OK(), login="ee-key-holder"),
-        _review(MARKET_OK(), login="market-key-holder"),
-    ],
-    code=0,
-    contain=(
-        "PASS", "ee key: reviewer=ee-agent-7 verdict=approve", "superseded"
-    ),
-    absent=("FAIL",),
-)
-case_market_rereview_after_uncompetitive = _flip_case(
-    "case_market_rereview_after_uncompetitive",
-    doc="The same shape on the market side: uncompetitive -> competitive.",
-    reviews=lambda repo: [
-        _review(EE_OK(), login="ee-key-holder"),
-        _review(
-            _marker("market", "uncompetitive", "market-agent-3"),
-            login="market-key-holder",
-        ),
-        _review(MARKET_OK(), login="market-key-holder"),
-    ],
-    code=0,
-    contain=(
-        "PASS",
-        "market key: reviewer=market-agent-3 verdict=competitive",
-        "superseded",
-    ),
-    absent=("FAIL",),
-)
-case_decoy_key_cannot_veto = _flip_case(
-    "case_decoy_key_cannot_veto",
-    doc="""A junk RATIFY-KEY review must not make ratification unpassable.
+    def case(repo: Path, base_sha: str) -> tuple[bool, str]:
+        if base_ratified:
+            _git(repo, "update-ref", BASE_REF, "HEAD")
+        (repo / path).write_text(content)
+        _commit(repo, "edit")
+        args = extra_args(base_sha) if callable(extra_args) else extra_args
+        return _expect(_run_gate(repo, [], extra_args=args), code, contain)
 
-    Two genuine, usable keys are present. Alongside them sit two unusable
-    candidates of the same kinds -- one `ee` marker posted by the PR author
-    (rejected by requirement 4) and one non-releasing `market` marker from an
-    unrelated login (rejected by requirement 2). Neither is a key, and neither
-    may deny the keys that are: otherwise anyone who can post a review on the
-    PR -- including the author -- holds a permanent veto over the act.
-    """,
-    reviews=lambda repo: _two_keys(
-        _review(_marker("ee", "approve", "decoy-agent"), login=AUTHOR),
-        _review(
-            _marker("market", "uncompetitive", "drive-by-agent"),
-            login="random-passerby",
-        ),
-    ),
-    code=0,
-    contain=(
-        "PASS",
-        "ee key: reviewer=ee-agent-7 verdict=approve",
-        "market key: reviewer=market-agent-3 verdict=competitive",
-        # the rejected candidates are still reported, as audit notes
-        "posted by the PR author",
-        "does not release",
-    ),
-    absent=("FAIL",),
-)
-case_withdrawn_approval_does_not_release = _flip_case(
-    "case_withdrawn_approval_does_not_release",
-    doc="""The converse of the re-review cases: a holder may take a key back.
-
-    `approve` followed by `request-changes` from the *same* `reviewer=` is a
-    withdrawn key, not a standing one. Only a reviewer's latest marker of a
-    given kind is operative, so this must FAIL -- otherwise "supersede" would
-    only ever work in the direction that releases.
-    """,
-    reviews=lambda repo: [
-        _review(EE_OK(), login="ee-key-holder"),
-        _review(
-            _marker("ee", "request-changes", "ee-agent-7"), login="ee-key-holder"
-        ),
-        _review(MARKET_OK(), login="market-key-holder"),
-    ],
-    code=1,
-    contain=("does not release",),
-    absent=("ee key: reviewer=ee-agent-7 verdict=approve",),
-)
-case_dismissed_review = _flip_case(
-    "case_dismissed_review",
-    reviews=lambda repo: [
-        _review(EE_OK(), login="ee"),
-        _review(MARKET_OK(), login="market", state="DISMISSED"),
-    ],
-    code=1,
-    contain=("DISMISSED", "no market key"),
-)
-case_placeholder_marker = _flip_case(
-    "case_placeholder_marker",
-    doc="A marker still carrying the skill's <agent-id> template is not a key.",
-    reviews=lambda repo: [
-        _review(_marker("ee", "approve", "<agent-id>"), login="ee"),
-        _review(MARKET_OK(), login="market"),
-    ],
-    code=1,
-    contain=("placeholder",),
-)
-case_malformed_marker_missing_field = _flip_case(
-    "case_malformed_marker_missing_field",
-    reviews=lambda repo: [
-        _review("<!-- RATIFY-KEY: ee verdict=approve -->\nbody\n", login="ee"),
-        _review(MARKET_OK(), login="market"),
-    ],
-    code=1,
-    contain=("missing field",),
-)
-
-
-def case_prose_edit_to_proposed_record(repo: Path) -> tuple[bool, str]:
-    """Editing a Proposed record is not a flip -- zero reviews must PASS."""
-    (repo / DR_0009).write_text(
-        PROPOSED_DR.replace("Something is proposed.", "Something else.")
-    )
-    _commit(repo, "edit prose")
-    result = _run_gate(repo, [])
-    return _expect(result, 0, contain=("no spec/ Status line is flipped",))
-
-
-def case_reconcile_away_from_ratified(repo: Path) -> tuple[bool, str]:
-    """DR 0006's own repair shape: Ratified -> 'PROPOSED -- not ratified'."""
-    _flip(repo)
-    _git(repo, "update-ref", BASE_REF, "HEAD")
-    (repo / DR_0009).write_text(
-        RATIFIED_DR.replace(
-            "Status: **Ratified 2026-09-27** -- two RATIFY-KEY reviews on PR #99.",
-            "Status: **PROPOSED -- not ratified.** The act never ran.",
-        )
-    )
-    _commit(repo, "reconcile away from Ratified")
-    result = _run_gate(repo, [])
-    return _expect(result, 0, contain=("no spec/ Status line is flipped",))
-
-
-def case_edit_on_already_ratified_line(repo: Path) -> tuple[bool, str]:
-    """A typo fix on an already-Ratified line is not a new flip."""
-    _flip(repo)
-    _git(repo, "update-ref", BASE_REF, "HEAD")
-    (repo / DR_0009).write_text(
-        RATIFIED_DR.replace(
-            "two RATIFY-KEY reviews on PR #99.",
-            "two RATIFY-KEY reviews on PR #99 (merge commit abc1234)."
-        )
-    )
-    _commit(repo, "amend the citation")
-    result = _run_gate(repo, [])
-    return _expect(result, 0, contain=("no spec/ Status line is flipped",))
-
-
-def case_new_file_born_ratified(repo: Path) -> tuple[bool, str]:
-    (repo / "spec" / "decision-records" / "0010-new.md").write_text(RATIFIED_DR)
-    _commit(repo, "add a record born Ratified")
-    result = _run_gate(repo, [])
-    return _expect(result, 1, contain=("0010-new.md",))
-
-
-def case_new_file_born_proposed(repo: Path) -> tuple[bool, str]:
-    (repo / "spec" / "decision-records" / "0010-new.md").write_text(PROPOSED_DR)
-    _commit(repo, "add a Proposed record")
-    result = _run_gate(repo, [])
-    return _expect(result, 0, contain=("no spec/ Status line is flipped",))
-
-
-def case_status_outside_spec_ignored(repo: Path) -> tuple[bool, str]:
-    """A Ratified Status line outside spec/ is out of the gate's scope."""
-    (repo / "docs" / "note.md").write_text("# Note\n\nStatus: Ratified 2026-09-27\n")
-    _commit(repo, "add a docs note")
-    result = _run_gate(repo, [])
-    return _expect(result, 0, contain=("no spec/ Status line is flipped",))
-
-
-def case_gate_self_modification(repo: Path) -> tuple[bool, str]:
-    """A PR may not ratify and rewrite its own gate in one move."""
-    _flip(
-        repo,
-        "flip and edit the gate",
-        extra_files={Path("scripts", "check_ratification_gate.py"): "# neutered\n"},
-    )
-    result = _run_gate(repo, _two_keys())
-    return _expect(result, 1, contain=("modifies the gate's own files",))
-
-
-def case_lint_wiring_self_modification(repo: Path) -> tuple[bool, str]:
-    """`package.json` is guarded too: it is where `npm run lint` calls the gate.
-
-    Deleting the gate's invocation from the lint script in the same diff that
-    flips a Status line is the same move as editing the gate itself.
-    """
-    _flip(
-        repo,
-        "flip and rewire lint",
-        extra_files={Path("package.json"): '{"scripts": {"lint": "true"}}\n'},
-    )
-    result = _run_gate(repo, _two_keys())
-    return _expect(result, 1, contain=("modifies the gate's own files", "package.json"))
-
-
-def case_same_login_note_only(repo: Path) -> tuple[bool, str]:
-    """Two keys, one forge login: a NOTE by default (DR 0006's open question)."""
-    _flip(repo)
-    reviews = [
-        _review(EE_OK(), login="shared-bot"),
-        _review(MARKET_OK(), login="shared-bot"),
-    ]
-    lenient = _run_gate(repo, reviews)
-    strict = _run_gate(repo, reviews, extra_args=("--require-distinct-principals",))
-    ok = (
-        lenient.returncode == 0
-        and "same forge login" in lenient.stdout
-        and strict.returncode == 1
-        and "require-distinct-principals" in strict.stdout
-    )
-    return ok, lenient.stdout + "\n--- strict ---\n" + strict.stdout
-
-
-def case_no_base_ref_skips(repo: Path) -> tuple[bool, str]:
-    _flip(repo)
-    result = _run_cli(
-        repo,
-        "--base-ref",
-        "refs/heads/does-not-exist",
-        "--pr-author",
-        AUTHOR,
-        "--reviews-file",
-        str(repo / "reviews.json"),
-    )
-    return _expect(result, 0, contain=("SKIP",))
+    case.__name__, case.__doc__ = name, doc
+    return _flipped_fixture(case) if base_ratified else case
 
 
 # ------------------------------------------------ merge-group (issue #432)
@@ -574,14 +308,11 @@ QUEUE_REF = "refs/heads/gh-readonly-queue/main/pr-47-deadbeefdeadbeefdeadbeefdea
 
 
 def _merge_group_args(
-    repo: Path,
-    base_sha: str | None = None,
+    base_sha: str,
     head_ref: str = QUEUE_REF,
 ) -> tuple[str, ...]:
     """The CLI shape a merge_group run arrives in: an explicit base commit
-    (the fixture's base by default) and the queue ref."""
-    if base_sha is None:
-        base_sha = _rev_parse(repo, BASE_REF)
+    and the queue ref."""
     return (
         "--merge-group",
         "--base-sha",
@@ -589,28 +320,45 @@ def _merge_group_args(
         "--merge-group-head-ref",
         head_ref,
     )
-case_merge_group_base_absent_fails = _flip_case(
-    "case_merge_group_base_absent_fails",
-    doc="A merge_group run whose base_sha is absent must FAIL, never SKIP.",
-    message="flip 0009 to Ratified",
-    extra_args=lambda repo: _merge_group_args(repo, base_sha=""),
-    code=1,
-    contain=("FAIL", "must not SKIP"),
-    absent=("SKIP:",),
-)
-case_merge_group_base_unavailable_fails = _flip_case(
-    "case_merge_group_base_unavailable_fails",
-    doc="""A merge_group run whose base commit is not in the checkout (shallow
-    clone) must FAIL with a named reason.""",
-    message="flip 0009 to Ratified",
-    extra_args=lambda repo: _merge_group_args(repo, base_sha="0" * 40),
-    code=1,
-    contain=("is not available",),
-    absent=("SKIP:",),
-)
 
 
-def case_merge_group_flip_no_resolvable_pr_fails(repo: Path) -> tuple[bool, str]:
+# --------------------------------------------------------------------- cases
+@_flipped_fixture
+def case_same_login_note_only(repo: Path, _base_sha: str) -> tuple[bool, str]:
+    """Two keys, one forge login: a NOTE by default (DR 0006's open question)."""
+    reviews = [
+        _review(EE_OK(), login="shared-bot"),
+        _review(MARKET_OK(), login="shared-bot"),
+    ]
+    lenient = _run_gate(repo, reviews)
+    strict = _run_gate(repo, reviews, extra_args=("--require-distinct-principals",))
+    ok = (
+        lenient.returncode == 0
+        and "same forge login" in lenient.stdout
+        and strict.returncode == 1
+        and "require-distinct-principals" in strict.stdout
+    )
+    return ok, lenient.stdout + "\n--- strict ---\n" + strict.stdout
+
+
+@_flipped_fixture
+def case_no_base_ref_skips(repo: Path, _base_sha: str) -> tuple[bool, str]:
+    result = _run_cli(
+        repo,
+        "--base-ref",
+        "refs/heads/does-not-exist",
+        "--pr-author",
+        AUTHOR,
+        "--reviews-file",
+        str(repo / "reviews.json"),
+    )
+    return _expect(result, 0, contain=("SKIP",))
+
+
+@_flipped_fixture
+def case_merge_group_flip_no_resolvable_pr_fails(
+    repo: Path, base_sha: str
+) -> tuple[bool, str]:
     """A flip whose queue ref carries no parseable PR number fails closed.
 
     Run WITHOUT `--reviews-file`/`--pr-author`: those supply review context
@@ -619,77 +367,304 @@ def case_merge_group_flip_no_resolvable_pr_fails(repo: Path) -> tuple[bool, str]
     context only through the PR the queue ref names). Resolving the PR is
     what fails here, before any forge call, so the run needs no network.
     """
-    _flip(repo, "flip 0009 to Ratified")
     result = _run_cli(
         repo,
         *_merge_group_args(
-            repo, head_ref="refs/heads/gh-readonly-queue/main/pr-notanumber-deadbee"
+            base_sha, head_ref="refs/heads/gh-readonly-queue/main/pr-notanumber-deadbee"
         ),
     )
     return _expect(result, 1, contain=("no carrying PR",), absent=("SKIP:",))
-case_merge_group_flip_with_valid_keys_passes = _flip_case(
-    "case_merge_group_flip_with_valid_keys_passes",
-    doc="""A queue run with a real base, a parseable PR ref and two proper keys
-    must PASS -- the ordinary two-key evaluation, unchanged.""",
-    message="flip 0009 to Ratified",
-    reviews=lambda repo: _two_keys(),
-    extra_args=lambda repo: _merge_group_args(repo),
-    code=0,
-    contain=("PASS",),
-    absent=("FAIL",),
-)
-case_merge_group_flip_without_keys_fails = _flip_case(
-    "case_merge_group_flip_without_keys_fails",
-    doc="""The negative control, replayed on a merge_group run: a flip with zero
-    reviews must FAIL on the keys themselves.""",
-    message="flip 0009 to Ratified",
-    extra_args=lambda repo: _merge_group_args(repo),
-    code=1,
-    contain=("no ee key", "no market key"),
-)
 
 
-def case_merge_group_non_flip_passes(repo: Path) -> tuple[bool, str]:
-    """No flip: a merge_group run passes trivially, exactly as on a PR."""
-    (repo / DR_0009).write_text(
-        PROPOSED_DR.replace("Something is proposed.", "Something else.")
-    )
-    _commit(repo, "edit prose")
-    result = _run_gate(repo, [], extra_args=_merge_group_args(repo))
-    return _expect(result, 0, contain=("no spec/ Status line is flipped",))
+FIXTURE_CASES: tuple[FixtureCase, ...] = (
+    _flip_case(
+        "case_negative_control",
+        doc="A Status flip to Ratified with zero reviews must FAIL.",
+        code=1,
+        contain=("no ee key", "no market key", "0009-a-record.md"),
+    ),
+    _flip_case(
+        "case_positive_control",
+        doc="The same flip, carried by two proper keys, must PASS.",
+        reviews=_two_keys(),
+        code=0,
+        contain=("PASS",),
+    ),
+    _flip_case(
+        "case_same_reviewer_twice",
+        doc="Two keys naming the same reviewer= is one holder wearing two hats.",
+        reviews=[
+            _review(EE_OK("solo-agent"), login="a"),
+            _review(MARKET_OK("solo-agent"), login="b"),
+        ],
+        code=1,
+        contain=("same reviewer",),
+    ),
+    _flip_case(
+        "case_key_posted_by_pr_author",
+        reviews=[
+            _review(EE_OK(), login=AUTHOR),
+            _review(MARKET_OK(), login="market-key-holder"),
+        ],
+        code=1,
+        contain=("posted by the PR author",),
+    ),
+    _flip_case(
+        "case_reviewer_field_is_pr_author",
+        reviews=[
+            _review(EE_OK(AUTHOR), login="ee-key-holder"),
+            _review(MARKET_OK(), login="market-key-holder"),
+        ],
+        code=1,
+        contain=("is the PR author",),
+    ),
+    _flip_case(
+        "case_only_one_kind",
+        reviews=[_review(EE_OK(), login="ee-key-holder")],
+        code=1,
+        contain=("no market key",),
+    ),
+    _flip_case(
+        "case_non_releasing_verdict",
+        reviews=[
+            _review(_marker("ee", "request-changes", "ee-agent-7"), login="ee"),
+            _review(MARKET_OK(), login="market"),
+        ],
+        code=1,
+        contain=("does not release",),
+    ),
+    _flip_case(
+        "case_rereview_after_request_changes",
+        doc="""The ordinary review cycle must not deadlock the gate.
 
+        GitHub's review list is **append-only**: when the ee key-holder posts
+        `request-changes`, the author fixes the finding, and the same holder then
+        posts `approve`, both reviews are in `/pulls/<N>/reviews` forever. The
+        superseded `request-changes` is a review that happened; it is not a veto
+        over the later `approve`, so the flip must be released.
+        """,
+        reviews=[
+            _review(
+                _marker("ee", "request-changes", "ee-agent-7"),
+                login="ee-key-holder",
+            ),
+            _review(EE_OK(), login="ee-key-holder"),
+            _review(MARKET_OK(), login="market-key-holder"),
+        ],
+        code=0,
+        contain=(
+            "PASS",
+            "ee key: reviewer=ee-agent-7 verdict=approve",
+            "superseded",
+        ),
+        absent=("FAIL",),
+    ),
+    _flip_case(
+        "case_market_rereview_after_uncompetitive",
+        doc="The same shape on the market side: uncompetitive -> competitive.",
+        reviews=[
+            _review(EE_OK(), login="ee-key-holder"),
+            _review(
+                _marker("market", "uncompetitive", "market-agent-3"),
+                login="market-key-holder",
+            ),
+            _review(MARKET_OK(), login="market-key-holder"),
+        ],
+        code=0,
+        contain=(
+            "PASS",
+            "market key: reviewer=market-agent-3 verdict=competitive",
+            "superseded",
+        ),
+        absent=("FAIL",),
+    ),
+    _flip_case(
+        "case_decoy_key_cannot_veto",
+        doc="""A junk RATIFY-KEY review must not make ratification unpassable.
 
-FIXTURE_CASES = (
-    case_negative_control,
-    case_positive_control,
-    case_same_reviewer_twice,
-    case_key_posted_by_pr_author,
-    case_reviewer_field_is_pr_author,
-    case_only_one_kind,
-    case_non_releasing_verdict,
-    case_rereview_after_request_changes,
-    case_market_rereview_after_uncompetitive,
-    case_decoy_key_cannot_veto,
-    case_withdrawn_approval_does_not_release,
-    case_dismissed_review,
-    case_placeholder_marker,
-    case_malformed_marker_missing_field,
-    case_prose_edit_to_proposed_record,
-    case_reconcile_away_from_ratified,
-    case_edit_on_already_ratified_line,
-    case_new_file_born_ratified,
-    case_new_file_born_proposed,
-    case_status_outside_spec_ignored,
-    case_gate_self_modification,
-    case_lint_wiring_self_modification,
+        Two genuine, usable keys are present. Alongside them sit two unusable
+        candidates of the same kinds -- one `ee` marker posted by the PR author
+        (rejected by requirement 4) and one non-releasing `market` marker from an
+        unrelated login (rejected by requirement 2). Neither is a key, and neither
+        may deny the keys that are: otherwise anyone who can post a review on the
+        PR -- including the author -- holds a permanent veto over the act.
+        """,
+        reviews=_two_keys(
+            _review(_marker("ee", "approve", "decoy-agent"), login=AUTHOR),
+            _review(
+                _marker("market", "uncompetitive", "drive-by-agent"),
+                login="random-passerby",
+            ),
+        ),
+        code=0,
+        contain=(
+            "PASS",
+            "ee key: reviewer=ee-agent-7 verdict=approve",
+            "market key: reviewer=market-agent-3 verdict=competitive",
+            # the rejected candidates are still reported, as audit notes
+            "posted by the PR author",
+            "does not release",
+        ),
+        absent=("FAIL",),
+    ),
+    _flip_case(
+        "case_withdrawn_approval_does_not_release",
+        doc="""The converse of the re-review cases: a holder may take a key back.
+
+        `approve` followed by `request-changes` from the *same* `reviewer=` is a
+        withdrawn key, not a standing one. Only a reviewer's latest marker of a
+        given kind is operative, so this must FAIL -- otherwise "supersede" would
+        only ever work in the direction that releases.
+        """,
+        reviews=[
+            _review(EE_OK(), login="ee-key-holder"),
+            _review(
+                _marker("ee", "request-changes", "ee-agent-7"),
+                login="ee-key-holder",
+            ),
+            _review(MARKET_OK(), login="market-key-holder"),
+        ],
+        code=1,
+        contain=("does not release",),
+        absent=("ee key: reviewer=ee-agent-7 verdict=approve",),
+    ),
+    _flip_case(
+        "case_dismissed_review",
+        reviews=[
+            _review(EE_OK(), login="ee"),
+            _review(MARKET_OK(), login="market", state="DISMISSED"),
+        ],
+        code=1,
+        contain=("DISMISSED", "no market key"),
+    ),
+    _flip_case(
+        "case_placeholder_marker",
+        doc="A marker still carrying the skill's <agent-id> template is not a key.",
+        reviews=[
+            _review(_marker("ee", "approve", "<agent-id>"), login="ee"),
+            _review(MARKET_OK(), login="market"),
+        ],
+        code=1,
+        contain=("placeholder",),
+    ),
+    _flip_case(
+        "case_malformed_marker_missing_field",
+        reviews=[
+            _review("<!-- RATIFY-KEY: ee verdict=approve -->\nbody\n", login="ee"),
+            _review(MARKET_OK(), login="market"),
+        ],
+        code=1,
+        contain=("missing field",),
+    ),
+    _write_case(
+        "case_prose_edit_to_proposed_record",
+        DR_0009,
+        PROPOSED_DR.replace("Something is proposed.", "Something else."),
+        doc="Editing a Proposed record is not a flip -- zero reviews must PASS.",
+    ),
+    _write_case(
+        "case_reconcile_away_from_ratified",
+        DR_0009,
+        RATIFIED_DR.replace(
+            "Status: **Ratified 2026-09-27** -- two RATIFY-KEY reviews on PR #99.",
+            "Status: **PROPOSED -- not ratified.** The act never ran.",
+        ),
+        doc="DR 0006's own repair shape: Ratified -> 'PROPOSED -- not ratified'.",
+        base_ratified=True,
+    ),
+    _write_case(
+        "case_edit_on_already_ratified_line",
+        DR_0009,
+        RATIFIED_DR.replace(
+            "two RATIFY-KEY reviews on PR #99.",
+            "two RATIFY-KEY reviews on PR #99 (merge commit abc1234).",
+        ),
+        doc="A typo fix on an already-Ratified line is not a new flip.",
+        base_ratified=True,
+    ),
+    _write_case(
+        "case_new_file_born_ratified",
+        Path("spec", "decision-records", "0010-new.md"),
+        RATIFIED_DR,
+        code=1,
+        contain=("0010-new.md",),
+    ),
+    _write_case(
+        "case_new_file_born_proposed",
+        Path("spec", "decision-records", "0010-new.md"),
+        PROPOSED_DR,
+    ),
+    _write_case(
+        "case_status_outside_spec_ignored",
+        Path("docs", "note.md"),
+        "# Note\n\nStatus: Ratified 2026-09-27\n",
+        doc="A Ratified Status line outside spec/ is out of the gate's scope.",
+    ),
+    _flip_case(
+        "case_gate_self_modification",
+        doc="A PR may not ratify and rewrite its own gate in one move.",
+        extra_files={Path("scripts", "check_ratification_gate.py"): "# neutered\n"},
+        reviews=_two_keys(),
+        code=1,
+        contain=("modifies the gate's own files",),
+    ),
+    _flip_case(
+        "case_lint_wiring_self_modification",
+        doc="""`package.json` is guarded too: it is where `npm run lint` calls the gate.
+
+        Deleting the gate's invocation from the lint script in the same diff that
+        flips a Status line is the same move as editing the gate itself.
+        """,
+        extra_files={Path("package.json"): '{"scripts": {"lint": "true"}}\n'},
+        reviews=_two_keys(),
+        code=1,
+        contain=("modifies the gate's own files", "package.json"),
+    ),
     case_same_login_note_only,
     case_no_base_ref_skips,
-    case_merge_group_base_absent_fails,
-    case_merge_group_base_unavailable_fails,
+    _flip_case(
+        "case_merge_group_base_absent_fails",
+        doc="A merge_group run whose base_sha is absent must FAIL, never SKIP.",
+        extra_args=_merge_group_args(""),
+        code=1,
+        contain=("FAIL", "must not SKIP"),
+        absent=("SKIP:",),
+    ),
+    _flip_case(
+        "case_merge_group_base_unavailable_fails",
+        doc="""A merge_group run whose base commit is not in the checkout (shallow
+        clone) must FAIL with a named reason.""",
+        extra_args=_merge_group_args("0" * 40),
+        code=1,
+        contain=("is not available",),
+        absent=("SKIP:",),
+    ),
     case_merge_group_flip_no_resolvable_pr_fails,
-    case_merge_group_flip_with_valid_keys_passes,
-    case_merge_group_flip_without_keys_fails,
-    case_merge_group_non_flip_passes,
+    _flip_case(
+        "case_merge_group_flip_with_valid_keys_passes",
+        doc="""A queue run with a real base, a parseable PR ref and two proper keys
+        must PASS -- the ordinary two-key evaluation, unchanged.""",
+        reviews=_two_keys(),
+        extra_args=_merge_group_args,
+        code=0,
+        contain=("PASS",),
+        absent=("FAIL",),
+    ),
+    _flip_case(
+        "case_merge_group_flip_without_keys_fails",
+        doc="""The negative control, replayed on a merge_group run: a flip with zero
+        reviews must FAIL on the keys themselves.""",
+        extra_args=_merge_group_args,
+        code=1,
+        contain=("no ee key", "no market key"),
+    ),
+    _write_case(
+        "case_merge_group_non_flip_passes",
+        DR_0009,
+        PROPOSED_DR.replace("Something is proposed.", "Something else."),
+        doc="No flip: a merge_group run passes trivially, exactly as on a PR.",
+        extra_args=_merge_group_args,
+    ),
 )
 
 
@@ -763,18 +738,27 @@ STANDALONE_CASES = (
 
 def main() -> int:
     failures = 0
-    for case in FIXTURE_CASES:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            repo = _make_fixture(Path(tmpdir))
-            try:
-                ok, detail = case(repo)
-            except Exception as exc:  # noqa: BLE001 -- report, don't abort the suite
-                ok, detail = False, f"raised {type(exc).__name__}: {exc}"
-        status = "PASS" if ok else "FAIL"
-        print(f"[{status}] {case.__name__}")
-        if not ok:
-            failures += 1
-            print("        " + detail.replace("\n", "\n        "))
+    with tempfile.TemporaryDirectory() as tmpl_root:
+        base_tmpl = _make_fixture(Path(tmpl_root))
+        base_sha = _rev_parse(base_tmpl, BASE_REF)
+        flipped_tmpl = Path(tmpl_root) / "flipped"
+        shutil.copytree(base_tmpl, flipped_tmpl)
+        _flip(flipped_tmpl)
+        templates = {"base": base_tmpl, "flipped": flipped_tmpl}
+
+        for case in FIXTURE_CASES:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                repo = Path(tmpdir) / "fixture"
+                shutil.copytree(templates[getattr(case, "template", "base")], repo)
+                try:
+                    ok, detail = case(repo, base_sha)
+                except Exception as exc:  # noqa: BLE001 -- report, don't abort the suite
+                    ok, detail = False, f"raised {type(exc).__name__}: {exc}"
+            status = "PASS" if ok else "FAIL"
+            print(f"[{status}] {case.__name__}")
+            if not ok:
+                failures += 1
+                print("        " + detail.replace("\n", "\n        "))
 
     for case in STANDALONE_CASES:
         ok, detail = case()
