@@ -98,6 +98,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 import json
+import os
 import posixpath
 import re
 import stat
@@ -429,19 +430,65 @@ def input_error(path: Path, item) -> str | None:
     return None
 
 
-def live_input_error(path: Path, rel_path: str) -> str | None:
+_ORDINARY_PATH_RE = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
+
+
+class InputContext:
+    """Per-run caches for provenance-input checks: one repo-wide tracked-file
+    inventory, a per-spelling cache of Git's pathspec answer, the resolved repo
+    root, and a content-hash cache (#723)."""
+
+    def __init__(self) -> None:
+        # Git emits filesystem bytes. Text mode would translate CR and reject
+        # undecodable bytes even in filenames unrelated to any record.
+        out = subprocess.run(
+            ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True
+        ).stdout
+        self.inventory = frozenset(os.fsdecode(name) for name in out.split(b"\0") if name)
+        self.tracked_by_spelling: dict[str, bool] = {}
+        self.root = REPO_ROOT.resolve()
+        self.hashes: dict[str, str] = {}
+
+    def is_tracked(self, rel_path: str) -> bool:
+        # An exact inventory hit on an ordinary spelling is a literal filename
+        # and cannot be pathspec syntax; every other spelling asks Git with the
+        # original string so `:notes.txt`, `*`, `?`, `[` keep Git's meaning.
+        parts = rel_path.split("/")
+        if (
+            rel_path in self.inventory
+            and _ORDINARY_PATH_RE.fullmatch(rel_path)
+            and "." not in parts
+            and ".." not in parts
+        ):
+            return True
+        if rel_path not in self.tracked_by_spelling:
+            self.tracked_by_spelling[rel_path] = _is_tracked(rel_path)
+        return self.tracked_by_spelling[rel_path]
+
+    def sha256(self, rel_path: str) -> str:
+        if rel_path not in self.hashes:
+            self.hashes[rel_path] = sha256_of(REPO_ROOT / rel_path)
+        return self.hashes[rel_path]
+
+
+def live_input_error(
+    path: Path, rel_path: str, ctx: InputContext | None = None
+) -> str | None:
     """A live record's (already well-formed) input must name a git-tracked
-    regular file that resolves inside the repo."""
+    regular file that resolves inside the repo. `ctx`, when given, supplies
+    the shared per-run caches; without it every call asks Git."""
     src = REPO_ROOT / rel_path
     try:
         resolved = src.resolve(strict=True)
     except (FileNotFoundError, RuntimeError, OSError):
         return f"{path}: input `{rel_path}` no longer exists in the working tree"
-    if not resolved.is_relative_to(REPO_ROOT.resolve()):
+    root = ctx.root if ctx else REPO_ROOT.resolve()
+    if not resolved.is_relative_to(root):
         return f"{path}: input `{rel_path}` resolves outside the repo ({resolved})"
     if not stat.S_ISREG(resolved.stat().st_mode):
         return f"{path}: input `{rel_path}` is not a regular file"
-    if not _is_tracked(rel_path):
+    tracked = ctx.is_tracked(rel_path) if ctx else _is_tracked(rel_path)
+    if not tracked:
         return f"{path}: input `{rel_path}` is not tracked by git"
     return None
 
@@ -494,23 +541,17 @@ def _extract_prose_fields(text: str) -> dict:
     return fields
 
 
-def lint_record(
+def lint_record_local(
     path: Path,
-    all_record_ids_by_experiment: dict,
+    text: str,
     tracked_files: frozenset[str] = frozenset(),
     tracked_dirs: frozenset[str] = frozenset(),
-) -> list[str]:
+) -> tuple[list[str], dict | None]:
+    """Every per-record check on an on-layout, non-symlink record whose
+    `text` is already read. Returns `(errors, meta)`; `meta` is None when the
+    record-meta block could not be parsed."""
     errors = []
-    link = symlink_error(path)
-    if link:
-        return [link]  # never read through a symlink
     stem = path.stem
-
-    layout = layout_error(path)
-    if layout:
-        errors.append(layout)
-        return errors  # experiment identity is meaningless off-layout
-    text = path.read_text(encoding="utf-8")
 
     # Check 8 runs before any early return on metadata: a record with a
     # broken artifact citation is wrong even when its metadata is too (#545).
@@ -525,7 +566,7 @@ def lint_record(
         meta = _extract_meta_block(text, path)
     except LintError as exc:
         errors.append(str(exc))
-        return errors  # nothing further to check without metadata
+        return errors, None  # nothing further to check without metadata
 
     for key in REQUIRED_META_KEYS:
         if key not in meta:
@@ -570,33 +611,70 @@ def lint_record(
 
     supersedes = meta.get("supersedes")
     errors.extend(supersedes_type_errors(path, supersedes))
-    known_ids = all_record_ids_by_experiment.get(experiment, set())
-    for target in dict.fromkeys(supersedes_ids(supersedes)):
-        problem = supersession_error(path, target, known_ids)
-        if problem:
-            errors.append(problem)
+    return errors, meta
 
+
+def lint_record(
+    path: Path,
+    all_record_ids_by_experiment: dict,
+    tracked_files: frozenset[str] = frozenset(),
+    tracked_dirs: frozenset[str] = frozenset(),
+) -> list[str]:
+    link = symlink_error(path)
+    if link:
+        return [link]  # never read through a symlink
+    layout = layout_error(path)
+    if layout:
+        return [layout]  # experiment identity is meaningless off-layout
+    text = path.read_text(encoding="utf-8")
+    errors, meta = lint_record_local(path, text, tracked_files, tracked_dirs)
+    if meta is not None:
+        errors.extend(supersession_errors(path, meta, all_record_ids_by_experiment))
     return errors
 
 
-def check_hash_freshness(path: Path, superseded: set) -> list[str]:
+def supersession_errors(path: Path, meta: dict, all_record_ids_by_experiment: dict) -> list[str]:
+    """The cross-record half of linting: every `supersedes` target must be a
+    known, strictly earlier record in this record's experiment."""
+    errors = []
+    experiment = experiment_key(path)
+    known_ids = all_record_ids_by_experiment.get(experiment, set())
+    for target in dict.fromkeys(supersedes_ids(meta.get("supersedes"))):
+        problem = supersession_error(path, target, known_ids)
+        if problem:
+            errors.append(problem)
+    return errors
+
+
+_UNREAD = object()
+
+
+def check_hash_freshness(
+    path: Path,
+    superseded: set,
+    meta=_UNREAD,
+    ctx: InputContext | None = None,
+) -> list[str]:
     """`superseded` holds `(experiment, record_id)` pairs, where
     `experiment` is the experiment's path relative to `RECORDS_ROOT`
     (`experiment_key`). Record IDs are not unique across experiments (a batch
     mint stamps one ID on many), and leaf directory names are not unique
     across nesting, so the exemption is keyed on the full relative path plus
-    the ID: superseding one record never exempts any other (#157)."""
+    the ID: superseding one record never exempts any other (#157).
+    `meta` is the record's already-parsed record-meta (None if it failed to
+    parse); when omitted the record is read here. `ctx` shares caches."""
     errors = []
     if symlink_error(path):
         return errors  # already reported by lint_record; never read through it
-    text = path.read_text(encoding="utf-8")
-    try:
-        meta = _extract_meta_block(text, path)
-    except LintError:
-        return errors  # already reported by lint_record
-
     if layout_error(path) is None and (experiment_key(path), path.stem) in superseded:
         return errors  # frozen history, exempt from freshness
+    if meta is _UNREAD:
+        try:
+            meta = _extract_meta_block(path.read_text(encoding="utf-8"), path)
+        except LintError:
+            meta = None
+    if meta is None:
+        return errors  # already reported by lint_record
 
     provenance = meta.get("provenance")
     inputs = provenance.get("inputs") if isinstance(provenance, dict) else None
@@ -605,7 +683,7 @@ def check_hash_freshness(path: Path, superseded: set) -> list[str]:
             continue  # malformed input: already an error from lint_record
         rel_path = item["path"]
         recorded_hash = item["content_hash"]
-        problem = live_input_error(path, rel_path)
+        problem = live_input_error(path, rel_path, ctx)
         if problem:
             errors.append(problem)
             continue
@@ -613,8 +691,7 @@ def check_hash_freshness(path: Path, superseded: set) -> list[str]:
             # Recorded for provenance, not asserted -- see
             # FRESHNESS_EXEMPT_INPUT_PATHS (2AMLogic/2am#7038, issue #371).
             continue
-        src = REPO_ROOT / rel_path
-        current_hash = sha256_of(src)
+        current_hash = ctx.sha256(rel_path) if ctx else sha256_of(REPO_ROOT / rel_path)
         if current_hash != recorded_hash:
             errors.append(
                 f"{path}: provenance hash for `{rel_path}` is stale -- "
@@ -622,6 +699,15 @@ def check_hash_freshness(path: Path, superseded: set) -> list[str]:
                 f"(source changed since this record; mint a new record)"
             )
     return errors
+
+
+def _fail_or_skip(msg: str, require: bool) -> list[str]:
+    """An append-only precondition failed: an error under `require`, else a
+    printed SKIP."""
+    if require:
+        return [msg]
+    print(f"SKIP: {msg}")
+    return []
 
 
 def check_append_only(
@@ -632,31 +718,23 @@ def check_append_only(
     merge-base), else against the merge-base of `base_ref` and HEAD. `require`
     upgrades an unresolvable base from a printed SKIP to a returned error."""
     label = base_sha if base_sha is not None else base_ref
-    if base_sha is not None:
-        try:
+    try:
+        if base_sha is not None:
             merge_base = run_git(
                 "rev-parse", "--verify", "--quiet", f"{base_sha}^{{commit}}"
             )
-        except subprocess.CalledProcessError as exc:
-            detail = (exc.stderr or str(exc)).strip()
+        else:
+            merge_base = run_git("merge-base", base_ref, "HEAD")
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or str(exc)).strip()
+        if base_sha is not None:
             msg = (
                 f"append-only check: base commit `{base_sha}` is not available "
                 f"({detail or 'unresolvable'})"
             )
-            if require:
-                return [msg]
-            print(f"SKIP: {msg}")
-            return []
-    else:
-        try:
-            merge_base = run_git("merge-base", base_ref, "HEAD")
-        except subprocess.CalledProcessError as exc:
-            detail = (exc.stderr or str(exc)).strip()
+        else:
             msg = f"append-only check: could not resolve base ref `{base_ref}` ({detail})"
-            if require:
-                return [msg]
-            print(f"SKIP: {msg}")
-            return []
+        return _fail_or_skip(msg, require)
 
     try:
         diff = run_git(
@@ -664,11 +742,7 @@ def check_append_only(
         )
     except subprocess.CalledProcessError as exc:
         detail = (exc.stderr or str(exc)).strip()
-        msg = f"append-only check: `git diff` failed ({detail})"
-        if require:
-            return [msg]
-        print(f"SKIP: {msg}")
-        return []
+        return _fail_or_skip(f"append-only check: `git diff` failed ({detail})", require)
 
     errors = []
     for line in diff.splitlines():
@@ -744,22 +818,22 @@ def main() -> int:
     # Symlinks stay in: lint_record reports them without reading through.
     record_files = [p for p in record_files if p.is_file() or p.is_symlink()]
 
+    # Pass 1 reads each on-layout record once: per-record checks run while
+    # the text is in memory, which is then dropped (#723).
     all_ids_by_experiment: dict[str, set] = {}
-    metas_by_path: dict[Path, dict] = {}
+    metas_by_path: dict[Path, dict | None] = {}
+    local_errors: dict[Path, list[str]] = {}
     for path in record_files:
         if layout_error(path):
             continue  # reported by lint_record; never a supersession target
         if symlink_error(path):
             continue  # reported by lint_record; never a supersession target
-        experiment = experiment_key(path)
-        stem = path.stem
-        all_ids_by_experiment.setdefault(experiment, set()).add(stem)
-        try:
-            metas_by_path[path] = _extract_meta_block(
-                path.read_text(encoding="utf-8"), path
-            )
-        except LintError:
-            metas_by_path[path] = {}
+        all_ids_by_experiment.setdefault(experiment_key(path), set()).add(path.stem)
+        text = path.read_text(encoding="utf-8")
+        local_errors[path], metas_by_path[path] = lint_record_local(
+            path, text, tracked_files, tracked_dirs
+        )
+        del text
 
     # Only a VALID supersession exempts its target: an on-layout record that
     # names an existing, strictly earlier record in its own experiment. A
@@ -770,12 +844,21 @@ def main() -> int:
     for path, meta in metas_by_path.items():
         experiment = experiment_key(path)
         known_ids = all_ids_by_experiment.get(experiment, set())
-        for target in effective_supersedes(path, meta.get("supersedes"), known_ids):
+        supersedes = meta.get("supersedes") if meta else None
+        for target in effective_supersedes(path, supersedes, known_ids):
             superseded.add((experiment, target))
 
+    ctx = InputContext()
     for path in record_files:
-        errors = lint_record(path, all_ids_by_experiment, tracked_files, tracked_dirs)
-        errors += check_hash_freshness(path, superseded)
+        if path in metas_by_path:
+            meta = metas_by_path[path]
+            errors = list(local_errors[path])
+            if meta is not None:
+                errors += supersession_errors(path, meta, all_ids_by_experiment)
+            errors += check_hash_freshness(path, superseded, meta, ctx)
+        else:
+            errors = lint_record(path, all_ids_by_experiment, tracked_files, tracked_dirs)
+            errors += check_hash_freshness(path, superseded, ctx=ctx)
         if errors:
             print(f"FAIL: {path.relative_to(REPO_ROOT)}")
             for e in errors:
