@@ -1461,32 +1461,39 @@ adjacency_case(
     nop="        MOV   R0, R0",
 )
 
-# Issue #664: the `swd_sample` / `can_sample` requirement checks read
-# `ins[idx + 1]`, the next *modeled* instruction, so an unmodeled WAIT between
-# the `IN` and its `AND` was stepped over and the sample accepted, while a
-# modeled no-op in that slot failed it. Each case edits one real sample with
-# either separator: both fail at that sample alone with the existing
-# diagnostic, and the count stays the clean fixture's own (a sample is a site
-# whether or not its mask follows).
-def sample_case(name: str, rel: str, anchor: str, error: str,
-                nop: str = "        MOV   R2, R2") -> None:
-    """`anchor`: the file's exact text ending in the `IN` line and its `AND`
-    line (any earlier lines only make it unique); `error`: that site's own
-    diagnostic."""
-    head, _, isolate = anchor.rpartition("\n")
-    ctx, _, sample = head.rpartition("\n")
-    ctx = ctx + "\n" if ctx else ""
-    assert sample.split()[0] == "IN" and isolate.split()[0] == "AND", anchor
+# One helper for every `IN` whose recipe must follow it at once (issues #664
+# and #665): a separator is inserted inside the recipe, and the `IN` alone
+# must carry the concrete layer's one diagnostic.
+RECIPE_SEPARATORS = ("        WAIT  1\n", "        NOP\n", "        BNZ   elsewhere\n",
+                     "        MOV   R2, R2\n")
+
+
+def recipe_gap_case(name: str, rel: str, anchor: str, error: str, after: int = 1,
+                    separators: tuple[str, ...] = RECIPE_SEPARATORS, then: str = "") -> None:
+    """`anchor`: the file's exact text from an `IN` line through the lines of
+    its recipe that follow (earlier lines only make it unique); `error`: that
+    site's own diagnostic. A separator put `after` lines past the `IN` (1 =
+    right after it), each of `separators`, must fail at the `IN` alone: the
+    concrete layer's one error, the expected one. `then`, when given, is the
+    mnemonic of the line right after the `IN`."""
+    lines = anchor.split("\n")
+    found = [i for i, l in enumerate(lines) if l.split()[0] == "IN"]
+    assert len(found) == 1 and 0 < after < len(lines) - found[0], (anchor, after)
+    assert not then or lines[found[0] + 1].split()[0] == then, anchor
+    ctx, recipe = "".join(l + "\n" for l in lines[:found[0]]), lines[found[0]:]
 
     @case(name)
     def check(fx: Fixture) -> None:
         n = clean_concrete_sites()
         path, original, in_no = anchor_site(fx, rel, anchor, ctx)
 
-        for sep in ("        WAIT  1\n", nop + "\n"):
-            path.write_text(original.replace(anchor, ctx + sample + "\n" + sep + isolate, 1),
-                            encoding="utf-8")
-            code, out = fx.run("--require-implemented")
+        def run_pair(sep: str) -> tuple[int, str]:
+            body = "\n".join(recipe[:after] + [sep.rstrip("\n")] + recipe[after:]) + "\n"
+            path.write_text(original.replace(anchor, ctx + body, 1), encoding="utf-8")
+            return fx.run("--require-implemented")
+
+        for sep in separators:
+            code, out = run_pair(sep)
             assert code == 1 and "[concrete-firmware-bench] FAIL" in out, (sep, out)
             errs = concrete_errors(out)
             assert len(errs) == 1 and errs[0].startswith(f"{rel}:{in_no}: {error}"), (
@@ -1494,18 +1501,28 @@ def sample_case(name: str, rel: str, anchor: str, error: str,
             assert concrete_sites(out) == n, (sep, out)
 
 
-sample_case(
+# Issue #664: the `swd_sample` / `can_sample` requirement checks read
+# `ins[idx + 1]`, the next *modeled* instruction, so an unmodeled WAIT between
+# the `IN` and its `AND` was stepped over and the sample accepted, while a
+# modeled no-op in that slot failed it. Each case edits one real sample with
+# either separator: both fail at that sample alone with the existing
+# diagnostic, and the count stays the clean fixture's own (a sample is a site
+# whether or not its mask follows).
+SAMPLE_SEPARATORS = ("        WAIT  1\n", "        MOV   R2, R2\n")
+recipe_gap_case(
     "SWD sample: a WAIT between the IN and its AND is not a masked sample",
     "firmware/asm/swd_probe.asm",
     "        IN    R3, UIO_IN       ; sample while SWCLK is low\n"
     "        AND   R3, R0           ; keep the SWDIO bit (R0 = 0x08); Z = not OK",
     "IN UIO_IN must be followed by AND R3, R0 (R0 = 0x08, the SWDIO mask)",
+    separators=SAMPLE_SEPARATORS, then="AND",
 )
-sample_case(
+recipe_gap_case(
     "CAN sample: a WAIT between the IN and its AND is not a masked sample",
     "firmware/asm/can_2a.asm",
     "\tWAIT  255\t; to the sample point\n\tWAIT  40 \n\tIN    R1, UI_IN\n\tAND   R1, R3",
     "IN UI_IN must be followed by AND R1, R3 (R3 = 0x01, the CAN_RXD mask)",
+    separators=SAMPLE_SEPARATORS, then="AND",
 )
 
 
@@ -1743,38 +1760,6 @@ def _(fx):
 # case edits one real site with every separator: all fail at that `IN`
 # alone with the existing diagnostic, and the count stays the clean
 # fixture's own (the site is counted whether or not its recipe follows).
-RECIPE_SEPARATORS = ("        WAIT  1\n", "        NOP\n", "        BNZ   elsewhere\n",
-                     "        MOV   R2, R2\n")
-
-
-def recipe_gap_case(name: str, rel: str, anchor: str, error: str, after: int = 1) -> None:
-    """`anchor`: the file's exact text from an `IN` line through the lines of
-    its recipe that follow (earlier lines only make it unique); `error`: that
-    site's own diagnostic. A separator put `after` lines past the `IN` (1 =
-    right after it) must fail at the `IN` alone."""
-    lines = anchor.split("\n")
-    found = [i for i, l in enumerate(lines) if l.split()[0] == "IN"]
-    assert len(found) == 1 and 0 < after < len(lines) - found[0], (anchor, after)
-    ctx, recipe = "".join(l + "\n" for l in lines[:found[0]]), lines[found[0]:]
-
-    @case(name)
-    def check(fx: Fixture) -> None:
-        n = clean_concrete_sites()
-        path, original, in_no = anchor_site(fx, rel, anchor, ctx)
-
-        def run_pair(sep: str) -> tuple[int, str]:
-            body = "\n".join(recipe[:after] + [sep.rstrip("\n")] + recipe[after:]) + "\n"
-            path.write_text(original.replace(anchor, ctx + body, 1), encoding="utf-8")
-            return fx.run("--require-implemented")
-
-        for sep in RECIPE_SEPARATORS:
-            code, out = run_pair(sep)
-            assert code == 1 and "[concrete-firmware-bench] FAIL" in out, (sep, out)
-            hit = [l for l in out.splitlines() if error in l]
-            assert len(hit) == 1 and hit[0].strip().startswith(f"ERROR: {rel}:{in_no}: "), (hit, in_no, out)
-            assert concrete_sites(out) == n, (sep, out)
-
-
 PS2_TX_POLL = ("tw_poll:\n        IN    R3, UIO_IN\n        SHF   R3, LEFT\n"
                "        SHF   R3, LEFT")
 recipe_gap_case(
