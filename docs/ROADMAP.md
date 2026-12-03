@@ -29,8 +29,8 @@ can move row 4 (50 MHz closes on 3 of 6 corners on LibreLane; the klt netlist
 estimate closes setup but fails hold), row 12 (stale gate-level and SDF records
 for the Fast-mode I2C images) and row 7 (klt place-and-route now measures
 a utilization-sized die of 161,592 µm² at placement, 1.23× the 2×2 die.
-Its placed area is 51.6 % of the fixed 2×2 core. The klt flow has yet to
-demonstrate fixed-window fit).
+At 41.83 % placed utilization, its estimated occupied area is 51.6 % of
+the fixed 2×2 core. The klt flow has yet to demonstrate fixed-window fit).
 
 **T1 checklist** (`klt signoff`, record
 `verification/records/signoff-baseline/records/20261203-212448-c5d9b5b.md`,
