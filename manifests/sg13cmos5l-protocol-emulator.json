@@ -22,11 +22,11 @@
       "not_applicable": {
         "spec": {
           "file": "spec/target-spec-ratified.json",
-          "content_hash": "sha256:9fc0cb9e91f15d41950e471d88a8b1b4647aed128e057475b254615e9fee6078"
+          "content_hash": "sha256:8385ead6558e13ef5519d31b8d276e7d6125c4e23ab931485928481fc2a76c2d"
         },
         "statement": {
           "file": "spec/statistical-claims-na.json",
-          "content_hash": "sha256:e373235179a0b9ecb46b7920196cf148f529fdc72c14446708fd0b519a425191"
+          "content_hash": "sha256:f619e3504796227db509e156a7c4b9919031605f5e83123ce9a48a945cf61f07"
         }
       }
     },
