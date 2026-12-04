@@ -45,7 +45,7 @@
         "role": "testbench",
         "path": "flow/run-die-area-par.sh",
         "passed": true,
-        "content_hash": "sha256:b851dff2c3f6338fc540930d3d4ada10ac82e59c49c56f5450ae3c4b895f67b8"
+        "content_hash": "sha256:51026de235acffcae1d6000997dbfc3a4d325b0535d50dab9cc7826891bf2500"
       },
       {
         "check": "present",
