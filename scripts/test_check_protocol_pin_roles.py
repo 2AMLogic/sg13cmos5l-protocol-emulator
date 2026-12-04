@@ -516,6 +516,28 @@ def _(fx):
     assert "[implementation] INCOMPLETE" in out, out
 
 
+@case("runtime pin mode: an image is selected by the derived pin modes, not by its profile's name")
+def _(fx):
+    """Issue #767: the runtime check kept a second, hand-written list of six
+    profiles beside the derived `pin_modes` (`prof not in (...) or prof not
+    in modes`), so a profile added to `PIN_MODE_PROFILES` without that tuple
+    had its images' pin-mode writes skipped without a word. The derived
+    modes are the whole selection now: the same SPI image, under the same
+    masks, is checked whatever its profile is called."""
+    rel = "firmware/asm/spi_mode2.asm"
+    fx.mutate(rel, "        WCTL  UIO_DIR, R3       ; DR 0012: push-pull on uio[0], uio[1], uio[3]\n", "")
+    ck = load_checker().Checker(fx.root, RECORD)
+    assert ck.load_table(), ck.schema.errors
+    ck.run_inventory()
+    ck.inv[rel]["profile"] = "added_profile"
+    ck.pin_modes["added_profile"] = ck.pin_modes["spi"]
+    ck.runtime_pin_mode(ck.uio_oe_expr)
+    expected = (f"{rel}: drives push-pull pins (mask 0x0B) but has no `WCTL UIO_DIR` "
+                "(DR 0012: the pins stay inputs and never reach the bus)")
+    assert ck.unwired, "the image of a profile the derived pin modes cover was skipped"
+    assert ck.unwired == [expected], ck.unwired
+
+
 @case("--require-implemented fails while uio_oe = 0")
 def _(fx):
     fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = 8'h00;")
