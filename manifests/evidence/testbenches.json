@@ -738,7 +738,7 @@
         "role": "testbench",
         "path": "verification/test_spi_mosi_timing.py",
         "passed": true,
-        "content_hash": "sha256:02ee74986fdeb1ea600469c844e9595ce2efc16f90ec02fb58338662a7e67833"
+        "content_hash": "sha256:21073d735bb7e83f93e603259f159478eab62aedc41c7fe6525c189b95c2c11f"
       },
       {
         "check": "present",

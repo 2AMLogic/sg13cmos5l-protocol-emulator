@@ -118,18 +118,21 @@ def test_longer_period_minimum_scales():
     assert not grade_model_burst(PAYLOAD, MODES[0], 10, CLK, 5, -4).ok  # setup 4 < 5
 
 
-def _zero_setup_shape(mode):
-    """The pre-#675 CPHA=0 program's MOSI line, synthesized: the data bit
-    is written in the same cycle as the leading (sampling) edge and the
-    static image writes it low at the trailing edge."""
-    sclk, _enc, miso, cs = Signal(mode.idle, "sclk"), Signal(0, "mosi"), Signal(0, "miso"), Signal(1, "cs")
-    cs_rise = encode_burst(PAYLOAD, PAYLOAD, mode, PERIOD * CLK, sclk, _enc, miso, cs)
+def _zero_setup_shape(mode, period_cycles):
+    """The old firmware drove each bit on the sampling edge (leading for
+    CPHA=0, trailing for CPHA=1) and drove zero on the opposite edge."""
+    sclk = Signal(mode.idle, "sclk")
+    cs_rise = encode_burst(
+        PAYLOAD, PAYLOAD, mode, period_cycles * CLK,
+        sclk, Signal(0, "mosi"), Signal(0, "miso"), Signal(1, "cs"),
+    )
     mosi = Signal(0, "mosi")
     leading = [t for t, v in sclk.transitions if v == mode.active]
     trailing = [t for t, v in sclk.transitions if v == mode.idle]
-    for (tl, tt), b in zip(zip(leading, trailing), BITS):
-        mosi.add(tl, b)   # ON the sampling edge
-        mosi.add(tt, 0)   # the static image, half a period later
+    for leading_time, trailing_time, bit in zip(leading, trailing, BITS):
+        leading_level, trailing_level = (bit, 0) if mode.cpha == 0 else (0, bit)
+        mosi.add(leading_time, leading_level)
+        mosi.add(trailing_time, trailing_level)
     window = (0.0, cs_rise, 0, int(round(cs_rise / CLK)))
     return (
         captured_from_signal(sclk, "sclk", CLK),
@@ -140,7 +143,7 @@ def _zero_setup_shape(mode):
 
 def test_zero_setup_shape_of_the_old_program_is_rejected():
     for mode in (MODES[0], MODES[2]):
-        sclk, mosi, window = _zero_setup_shape(mode)
+        sclk, mosi, window = _zero_setup_shape(mode, PERIOD)
         report = grade_mosi_timing(sclk, mosi, mode, window, HALF)
         moved_on = [e.index for e in report.edges if e.setup == 0 and e.hold == 0]
         assert moved_on == ONE_BITS, (mode, moved_on)
@@ -209,29 +212,9 @@ def test_report_and_edge_repr():
     assert "MosiEdgeTiming(edge=0" in edge and "setup=2" in edge and "hold=2" in edge, edge
 
 
-def _zero_setup_shape_cpha1(mode):
-    """The pre-#679 CPHA=1 program's MOSI line, synthesized: the static
-    image (MOSI low) written on the leading edge and the data bit written
-    ON the trailing (sampling) edge."""
-    sclk, _enc, miso, cs = Signal(mode.idle, "sclk"), Signal(0, "mosi"), Signal(0, "miso"), Signal(1, "cs")
-    cs_rise = encode_burst(PAYLOAD, PAYLOAD, mode, PERIOD * CLK, sclk, _enc, miso, cs)
-    mosi = Signal(0, "mosi")
-    leading = [t for t, v in sclk.transitions if v == mode.active]
-    trailing = [t for t, v in sclk.transitions if v == mode.idle]
-    for (tl, tt), b in zip(zip(leading, trailing), BITS):
-        mosi.add(tl, 0)   # the static image, ON the leading edge
-        mosi.add(tt, b)   # the data bit, ON the sampling edge
-    window = (0.0, cs_rise, 0, int(round(cs_rise / CLK)))
-    return (
-        captured_from_signal(sclk, "sclk", CLK),
-        captured_from_signal(mosi, "mosi", CLK),
-        window,
-    )
-
-
 def test_zero_setup_shape_of_the_old_cpha1_program_is_rejected():
     for mode in (MODES[1], MODES[3]):
-        sclk, mosi, window = _zero_setup_shape_cpha1(mode)
+        sclk, mosi, window = _zero_setup_shape(mode, PERIOD)
         report = grade_mosi_timing(sclk, mosi, mode, window, HALF)
         moved_on = [e.index for e in report.edges if e.setup == 0 and e.hold == 0]
         assert moved_on == ONE_BITS, (mode, moved_on)
@@ -247,26 +230,8 @@ def test_functional_period_zero_setup_shapes_are_rejected():
     period, minimum = 10, min_setup_hold_cycles(10)
     assert minimum == 5
     for mode in MODES:
-        shape = _zero_setup_shape(mode) if mode.cpha == 0 else _zero_setup_shape_cpha1(mode)
-        sclk, _enc, miso, cs = Signal(mode.idle, "sclk"), Signal(0, "mosi"), Signal(0, "miso"), Signal(1, "cs")
-        # Re-time the synthesized lines to the functional period: the shapes
-        # are built on the encoder's edges, so rebuild them at 10 cycles.
-        cs_rise = encode_burst(PAYLOAD, PAYLOAD, mode, period * CLK, sclk, _enc, miso, cs)
-        mosi = Signal(0, "mosi")
-        leading = [t for t, v in sclk.transitions if v == mode.active]
-        trailing = [t for t, v in sclk.transitions if v == mode.idle]
-        for (tl, tt), b in zip(zip(leading, trailing), BITS):
-            if mode.cpha == 0:
-                mosi.add(tl, b)   # data ON the sampling edge, 0 on the trailing one
-                mosi.add(tt, 0)
-            else:
-                mosi.add(tl, 0)   # static on the leading edge, data ON the sampling one
-                mosi.add(tt, b)
-        window = (0.0, cs_rise, 0, int(round(cs_rise / CLK)))
-        report = grade_mosi_timing(
-            captured_from_signal(sclk, "sclk", CLK), captured_from_signal(mosi, "mosi", CLK),
-            mode, window, minimum,
-        )
+        sclk, mosi, window = _zero_setup_shape(mode, period)
+        report = grade_mosi_timing(sclk, mosi, mode, window, minimum)
         one_bits = [k for k, b in enumerate(BITS) if b]  # 0xA5's 1 bits move on the edge
         moved_on = [e.index for e in report.edges if e.setup == 0 and e.hold == 0]
         assert moved_on == one_bits == ONE_BITS, (mode, moved_on)
