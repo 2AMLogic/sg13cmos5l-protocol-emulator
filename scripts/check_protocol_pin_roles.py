@@ -2088,10 +2088,9 @@ class Checker:
           reset (an error otherwise: a pin would be driven before any
           program asked);
         - each runtime pin's role is a *firmware* convention (issue
-          #155): every inventoried SPI / I2C / PS/2 / SWD assembly file must
-          write its profile's `pin_modes` values (`WCTL UIO_DIR` for the
-          push-pull SPI and SWD lines, `WCTL UIO_OD` for the open-drain I2C
-          and PS/2 lines), must
+          #155): every inventoried file of a profile with derived pin modes
+          must write its profile's `pin_modes` values (`WCTL UIO_DIR` for
+          its push-pull lines, `WCTL UIO_OD` for its open-drain lines), must
           write no pin-mode register its profile leaves at 0, and must
           have written its idle image (`OUT UIO_OUT`) first, because
           `uio_out` resets to 0 and a driver or an open-drain pin enabled
@@ -2145,18 +2144,17 @@ class Checker:
                 self.unwired.append(
                     f"prerequisite: {rel} writes bench-debug values to UIO_OUT and also writes "
                     f"{', '.join(modes)}: the debug values would reach uio pads (DR 0012; issue #154)")
-        # Each SPI / I2C / PS/2 / SWD / DALI image must put its runtime pins in the
-        # table's mode:
-        # write the profile's `pin_modes` value to UIO_DIR / UIO_OD, after
-        # its first `OUT UIO_OUT` (uio_out resets to 0, so enabling a driver
-        # or an open-drain pin first would assert the line), and write no
-        # pin-mode register the profile leaves at 0. A file that does not is
-        # reported as unwired, not as an error.
+        # Every inventoried profile with derived pin modes must put its
+        # runtime pins in the table's mode: write the profile's `pin_modes`
+        # value to UIO_DIR / UIO_OD, after its first `OUT UIO_OUT` (uio_out
+        # resets to 0, so enabling a driver or an open-drain pin first would
+        # assert the line), and write no pin-mode register the profile leaves
+        # at 0. A file that does not is reported as unwired, not as an error.
         modes = self.pin_modes
         what = {"uio_dir": ("UIO_DIR", "push-pull"), "uio_od": ("UIO_OD", "open-drain")}
         for rel, ent in sorted(self.inv.items()):
             prof = ent["profile"]
-            if prof not in ("spi", "i2c", "ps2", "dali", "onewire", "swd") or prof not in modes:
+            if prof not in modes:
                 continue
             text = self.read(rel, self.concrete)
             if text is None:
