@@ -1368,7 +1368,7 @@ assembled image and checks the resulting waveform against the `BIT` and
 bit period with the sample point at offset 300 (the issue's start rate),
 which is 125 kbit/s at the nominal, unconfirmed 50 MHz. The RTL
 simulation record reports both
-(`verification/records/firmware-can/records/20261201-062325-49076b8.md`).
+(`verification/records/firmware-can/records/20261204-004900-01c0c1c.md`).
 #450's 500 kbit/s (100 cycles/bit, the top of its 125–500 kbit/s range)
 is a target, not a result: this image's `WAIT` table is fixed at 400
 cycles/bit, and no faster rate is claimed without a bench -- it is left
