@@ -127,7 +127,7 @@
       "revision": "2bbec755dc67"
     },
     "tools": {
-      "klt": "0.9.2",
+      "klt": "0.10.0",
       "cocotb": "2.1.0",
       "cocotb-tools": "0.1.0",
       "iverilog": "12.0",
