@@ -688,13 +688,15 @@ class Checker:
             if not all(re.fullmatch(r"\w+", o) for o in raw_ops):
                 gap = True  # a slot the checker cannot read, e.g. `LDI R0, 0x%02X`
                 continue
-            # Compare ISA registers and IN/OUT ports case-insensitively.
+            # Compare ISA registers, IN/OUT ports and the SHF direction case-insensitively.
             # Other operands keep their spelling, and raw_ops is for diagnostics.
             ops = [o.upper() if o in ("r0", "r1", "r2", "r3") else o for o in raw_ops]
             if mnem == "IN":
                 ops[1] = ops[1].upper()
             elif mnem == "OUT":
                 ops[0] = ops[0].upper()
+            elif mnem == "SHF":
+                ops[1] = ops[1].upper()
             out.append({"no": no, "label": label, "m": mnem, "ops": ops, "raw_ops": raw_ops,
                         "gap": gap})
             gap = False
@@ -948,7 +950,7 @@ class Checker:
             following = [l.split(";", 1)[0].split() for l in text.splitlines()[w["no"]:]]
             nxt = next((t for t in following if t), None)
             return {0} if nxt and nxt[0].upper() == "BNZ" else None
-        if w["m"] == "SHF" and w["ops"][1].upper() == "LEFT":
+        if w["m"] == "SHF" and w["ops"][1] == "LEFT":
             j2, x = self.prev_write(ins, j, reg)
             j3, a = self.prev_write(ins, j2, reg) if x else (None, None)
             _j4, i = self.prev_write(ins, j3, reg) if a else (None, None)
@@ -1326,7 +1328,7 @@ class Checker:
                 if k["gap"]:
                     break
                 if k["m"] == "SHF" and k["ops"][0] == rx:
-                    d = k["ops"][1].upper()
+                    d = k["ops"][1]
                     if groups and groups[-1][0] == d:
                         groups[-1][1] += 1
                     else:
