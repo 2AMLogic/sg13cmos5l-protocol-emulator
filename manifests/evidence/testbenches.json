@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 222/222 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 221/221 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 222,
-    "passed_count": 222,
+    "check_count": 221,
+    "passed_count": 221,
     "checks": [
       {
         "check": "present",
@@ -1566,19 +1566,11 @@
           "cocotb": "2.1.0",
           "cocotb-tools": "0.1.0",
           "iverilog": "12.0",
-          "klt": "0.10.0",
           "yosys": "0.68"
         }
-      },
-      {
-        "check": "pin",
-        "role": "tool_version",
-        "tool": "klt",
-        "passed": true,
-        "value": "0.10.0"
       }
     ],
-    "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. The klt entry is the klayout-tools version that produced this attestation, NOT a repo pin: since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no klayout-tools version and this repo tracks the fleet's. The remaining entries describe the CI rtl-benches flow of record."
+    "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
     "klt_version": "0.10.0",
@@ -1592,12 +1584,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:650727173a5e53af3d22390bcff85e5b314ccb1454b38cc682c42626dd543ae4"
-    },
-    "tool_pin_bump": {
-      "tool": "klt",
-      "from": "0.9.2",
-      "to": "0.10.0"
+      "content_hash": "sha256:8c5e807584210250f7a1dd855cce8bd8bc5e242b4e08b9a5c9de0148d28fc1e3"
     }
   }
 }
