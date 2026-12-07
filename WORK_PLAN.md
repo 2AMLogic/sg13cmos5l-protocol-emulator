@@ -3,7 +3,7 @@
 This roadmap is generated from the current GitHub label state.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-06T17:49:00Z (snapshot; compare against live labels)_
+_Generated: 2026-12-07T00:12:19Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -27,7 +27,6 @@ _None._
 - **#465**: Supersede floorplan, die-area and T1 evidence tied to the 2×2 layout using the accepted 8×4 GDS *(held)*
 - **#522**: T1 item 5: produce a post-route klt sta corner sweep (real clock tree, parasitics, complete IO constraints) as the klt timing evidence row 4 and DR 0007 are waiting on *(held)*
 - **#529**: Formal: re-prove no_data_dependent_latency on a second engine and model the serial-load shift-in (characterization row 3)
-- **#642**: Publish refreshed routed and random-regression evidence for the UART decoder fix on #539 *(held)*
 
 ## Ready
 
@@ -51,14 +50,20 @@ Issues currently being built (`loom:building`).
 - **#488**: firmware: NEC infrared RX decode from the demodulating receiver module (follow-up to #448)
 - **#529**: Formal: re-prove no_data_dependent_latency on a second engine and model the serial-load shift-in (characterization row 3)
 - **#655**: Track the remaining UART row 10 timing evidence for RX, additional TX rates and pads
+- **#656**: Distinguish the 3 ns observe point from the 16 ns sample point in the routed UART record
 - **#684**: Re-measure the routed protocol suite on the merged tree to unblock PR #682 (merge with #681 stales both live post-layout-sdf-regression records)
 - **#688**: Re-derive #397 evidence on re-timed SPI programs (PR #497 conflicts with #685)
+- **#765**: Normalize SHF direction once so DALI accepts lowercase right
+- **#774**: klt 0.10.0 gates T1 item 9 on the inventory's klt entry: every fleet release re-reds the signoff job until it is advanced
+- **#779**: Reuse the fresh report from klt signoff --check
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
 - **#483**: feat(spec): adopt the 8x4 allocation the rules set (DR 0026, two-key gate) on the template main flow *(held)*
+- **#780**: fix: normalize the SHF direction in the pin-role parser
+- **#781**: chore: drop T1 item 9's klt entry and re-mint the signoff baseline
 
 ## Approved (Awaiting Merge)
 
@@ -71,7 +76,6 @@ _None._
 Issues carrying `loom:curated`.
 
 - **#261**: LibreLane: max-cap on SRAM A_DOUT[5..6] is avoided by placement, not by construction *(curated)*
-- **#262**: Re-run the firmware gate-level suite on the post-#258 I2C images *(curated)* *(held)*
 - **#265**: PR #263: netlist-dependent evidence re-mint for the A_DOUT buffers (#261) before merge *(curated)* *(held)*
 - **#324**: Delete verification/_dut.py and stale _dut docstrings at next post-layout-sdf-regression / reset-pin-through re-mint *(curated)* *(held)*
 - **#329**: T1 item 4: re-run klt lvs against the gate-level reference now that klayout-tools#2941 is closed *(curated)* *(held)*
@@ -84,18 +88,18 @@ Issues carrying `loom:curated`.
 - **#522**: T1 item 5: produce a post-route klt sta corner sweep (real clock tree, parasitics, complete IO constraints) as the klt timing evidence row 4 and DR 0007 are waiting on *(curated)* *(held)*
 - **#529**: Formal: re-prove no_data_dependent_latency on a second engine and model the serial-load shift-in (characterization row 3) *(curated)*
 - **#530**: Program storage: measured silicon load/readback at a recorded clock (characterization row 6 evidence half) *(curated)* *(held)*
-- **#642**: Publish refreshed routed and random-regression evidence for the UART decoder fix on #539 *(curated)* *(held)*
 - **#655**: Track the remaining UART row 10 timing evidence for RX, additional TX rates and pads *(curated)*
-- **#656**: Distinguish the 3 ns observe point from the 16 ns sample point in the routed UART record *(curated)* *(held)*
+- **#656**: Distinguish the 3 ns observe point from the 16 ns sample point in the routed UART record *(curated)*
 - **#684**: Re-measure the routed protocol suite on the merged tree to unblock PR #682 (merge with #681 stales both live post-layout-sdf-regression records) *(curated)*
 - **#688**: Re-derive #397 evidence on re-timed SPI programs (PR #497 conflicts with #685) *(curated)*
+- **#765**: Normalize SHF direction once so DALI accepts lowercase right *(curated)*
+- **#774**: klt 0.10.0 gates T1 item 9 on the inventory's klt entry: every fleet release re-reds the signoff job until it is advanced *(curated)*
 
 ## Proposed (Architect / Hermit)
 
 - **#304**: Verification: I2C pad model has no pull-up rise time, so fixed-count firmware margins are graded as if t_r = 0 *(architect)* *(held)*
 - **#404**: Dedupe the two single-protocol gate-level runners: 78 of 82 body lines are identical *(hermit)* *(held)*
 - **#405**: flow/: run-ps2-gate-level.sh and run-ws2812-gate-level.sh are 74 of 80 executable lines identical — consolidate, or record why not *(hermit)* *(held)*
-- **#765**: Normalize SHF direction once so DALI accepts lowercase right *(hermit)* *(held)*
 
 ## Epics
 
@@ -107,13 +111,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
-| Important | 8 |
+| Important | 7 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 8 |
-| Held, no other bucket | 11 |
-| PRs awaiting review | 1 |
+| In Progress (`loom:building`) | 12 |
+| Held, no other bucket | 10 |
+| PRs awaiting review | 3 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 19 |
-| Architect / Hermit proposals | 4 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

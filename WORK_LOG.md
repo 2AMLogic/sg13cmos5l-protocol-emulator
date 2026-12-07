@@ -21,6 +21,14 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ## Entries
 
+### 2026-12-07
+
+- **Issue #642** (closed): Publish refreshed routed and random-regression evidence for the UART decoder fix on #539
+
+### 2026-12-06
+
+- **Issue #262** (closed): Re-run the firmware gate-level suite on the post-#258 I2C images
+
 ### 2026-12-05
 
 - **PR #776**: chore(loom): resync installed Loom to v0.20.92
@@ -691,9 +699,4 @@ Chronological record of merged pull requests and closed issues, newest first.
 - **PR #119**: refactor(verification): share firmware-bench repo-root discovery
 - **PR #120**: spec: Proposed DR 0010 protocol pin roles plus drift checker
 - **PR #121**: ci: run the RTL-level cocotb benches (no PDK) on every PR
-
-### 2026-10-07
-
-- **PR #80**: chore: delete retired direct-Yosys synthesis stopgap
-- **Issue #32** (closed): Remove flow/run_synthesize_direct_yosys.py (retired stopgap) and its stale doc references
 
