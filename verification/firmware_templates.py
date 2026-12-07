@@ -350,24 +350,117 @@ def gen_uart_rx(seed, index, mistime_wait_delta=0, force_frames=None,
 # =======================================================================
 
 
+def _spi_preamble(name, seed, index, params, g):
+    """The setup every SPI template shares: the header, the idle image and
+    the pin-mode write, then the driven idle. `g` is the half-period."""
+    idle = params["cpol"] ^ params.get("flip_idle", 0)
+    return (
+        _header(name, seed, "spi", index, params)
+        + f"        LDI   R2, 0x{img(idle) | (1 << SPI_CS):02X}      ; CS released, SCLK idle\n"
+        "        OUT   UIO_OUT, R2      ; idle image before the drivers are on\n"
+        f"        LDI   R3, 0x{SPI_DIR:02X}      ; CS|MOSI|SCLK\n"
+        "        WCTL  UIO_DIR, R3      ; DR 0012: push-pull\n"
+        "        WAIT  13\n"
+    )
+
+
+def img(sclk, mosi=0):
+    return (sclk << SPI_SCLK) | (mosi << SPI_MOSI)
+
+
 def render_spi(name, seed, index, params) -> str:
+    """One controller program, a byte per CS-low burst, with MOSI on the
+    DATA edge of every bit and held through the sampling edge (issue #679):
+    the trailing edge carries the data for CPHA=0, the leading edge for
+    CPHA=1, so MOSI is stable for the whole half-period `g` on either side
+    of every sampling edge -- the data-to-clock timing the independent
+    model's own transmitter emits, and what `grade_spi` grades.
+
+    The four (SCLK, MOSI) images sit in R0..R3, loaded once per burst
+    (R0/R1: SCLK idle, MOSI 0/1; R2/R3: SCLK active, MOSI 0/1); the `IN`
+    samples MISO into R3 and the fourth slot of every bit restores it, as
+    the committed ceiling programs do. Each half-period is one OUT, one
+    other instruction and, for `g` > 2, a `pad` WAIT of `g - 2` cycles, so
+    the period is 2g cycles at every `SPI_HALF_PERIODS` entry:
+
+        CPHA=0 (sample on the leading edge; data moves on the trailing one)
+            OUT  R2|R3   ; leading edge (sampling), MOSI = bit k, set at the
+                        ; previous trailing edge (bit 0: preloaded at CS fall)
+            IN   R3      ; MISO sample
+            OUT  R0|R1   ; trailing edge, MOSI -> bit k+1 (holds on the last)
+            LDI  R3      ; restore the MOSI=1 leading image
+        CPHA=1 (data moves on the leading edge; sample on the trailing one)
+            OUT  R2|R3   ; leading edge, MOSI -> bit k
+            IN   R3      ; MISO sample
+            OUT  R0|R1   ; trailing edge (sampling), MOSI holds bit k
+            LDI  R3      ; restore the MOSI=1 leading image
+
+    CS setup is `max(4, g)` cycles (WAIT `max(3, g - 2)`), so the CPHA=0
+    preload of bit 0 and the first sampling edge are a half-period apart
+    at every `g`. `flip_idle` is the wrong-CPOL negative control."""
+    cpol, cpha = params["cpol"], params["cpha"]
+    g = params["half_period"]
+    idle = cpol ^ params.get("flip_idle", 0)
+    active = 1 - idle
+    cs_hi = 1 << SPI_CS
+    out = [_spi_preamble(name, seed, index, params, g)]
+    pad = f"        WAIT  {g - 3}\n" if g >= 3 else ""
+    cs_setup = max(3, g - 2)
+    for b, mosi_byte in enumerate(params["mosi"]):
+        bits = [(mosi_byte >> (7 - k)) & 1 for k in range(8)]
+        out.append(
+            f"; ---- burst {b}: MOSI 0x{mosi_byte:02X} (data on the "
+            f"{'trailing' if cpha == 0 else 'leading'} edge, held through the sampling edge)\n"
+            f"        LDI   R0, 0x{img(idle):02X}      ; trailing image: SCLK idle, MOSI 0\n"
+            f"        LDI   R1, 0x{img(idle, 1):02X}      ; trailing image: SCLK idle, MOSI 1\n"
+            f"        LDI   R2, 0x{img(active):02X}      ; leading image: SCLK active, MOSI 0\n"
+            f"        LDI   R3, 0x{img(active, 1):02X}      ; leading image: SCLK active, MOSI 1\n"
+            "        OUT   UIO_OUT, R0      ; CS asserted\n"
+            + (
+                f"        OUT   UIO_OUT, R{bits[0]}      ; MOSI -> bit 0 while SCLK is idle\n"
+                if cpha == 0 else ""
+            )
+            + f"        WAIT  {cs_setup}\n"
+            f".cyclesec spi_rand_b{b}\n"
+        )
+        for k, m in enumerate(bits):
+            held = m if (cpha == 1 or k == 7) else bits[k + 1]
+            out.append(
+                f"        OUT   UIO_OUT, R{2 + m}\n"
+                "        IN    R3, UIO_IN\n"
+                f"{pad}"
+                f"        OUT   UIO_OUT, R{held}\n"
+                f"        LDI   R3, 0x{img(active, 1):02X}\n"
+                f"{pad}"
+            )
+        out.append(
+            ".endcyclesec\n"
+            "        WAIT  3\n"
+            f"        LDI   R2, 0x{img(idle) | cs_hi:02X}      ; CS released\n"
+            "        OUT   UIO_OUT, R2\n"
+            "        WAIT  31\n"
+        )
+    out.append("        HALT\n")
+    return "".join(out)
+
+
+def render_spi_zero_setup(name, seed, index, params) -> str:
+    """The pre-#679 SPI renderer, byte for byte in what it emits: the data
+    register R2 is written on the SAMPLING edge of every bit (CPHA=0: data
+    on the leading edge and a static image on the trailing one; CPHA=1: a
+    static leading image and data on the trailing edge), so MOSI has zero
+    setup wherever it moves. The independent model still decodes the byte
+    (its read is the post-transition value at the edge's own timestamp);
+    the MOSI setup/hold grade rejects it. Kept only as the negative
+    control `test_random_regression.py` runs through `gen_spi(...,
+    zero_setup=1)`; never a template."""
     cpol, cpha = params["cpol"], params["cpha"]
     g = params["half_period"]
     idle = cpol ^ params.get("flip_idle", 0)  # flip_idle: negative control
     active = 1 - idle
     cs_hi = 1 << SPI_CS
 
-    def img(sclk, mosi=0):
-        return (sclk << SPI_SCLK) | (mosi << SPI_MOSI)
-
-    out = [_header(name, seed, "spi", index, params)]
-    out.append(
-        f"        LDI   R2, 0x{img(idle) | cs_hi:02X}      ; CS released, SCLK idle\n"
-        "        OUT   UIO_OUT, R2      ; idle image before the drivers are on\n"
-        f"        LDI   R3, 0x{SPI_DIR:02X}      ; CS|MOSI|SCLK\n"
-        "        WCTL  UIO_DIR, R3      ; DR 0012: push-pull\n"
-        "        WAIT  13\n"
-    )
+    out = [_spi_preamble(name, seed, index, params, g)]
     pad = f"        WAIT  {g - 3}\n" if g >= 3 else ""
     for b, mosi_byte in enumerate(params["mosi"]):
         bits = [(mosi_byte >> (7 - k)) & 1 for k in range(8)]
@@ -411,7 +504,7 @@ def render_spi(name, seed, index, params) -> str:
     return "".join(out)
 
 
-def gen_spi(seed, index, flip_idle=0) -> Case:
+def gen_spi(seed, index, flip_idle=0, zero_setup=0, force_mosi=None) -> Case:
     rng = _rng(seed, "spi", index)
     mode = index % 4  # round-robin: every mode hit once per 4 cases
     cpol, cpha = mode >> 1, mode & 1  # reference_models.spi.MODES ordering
@@ -422,6 +515,9 @@ def gen_spi(seed, index, flip_idle=0) -> Case:
     mosi = [_draw_byte(rng, c) for c in classes]
     miso = [rng.randrange(256) for _ in range(n_bursts)]
     half = rng.choice(SPI_HALF_PERIODS)
+    if force_mosi is not None:  # negative control only: fixed bytes both ways
+        mosi = list(force_mosi)
+        miso = [m ^ 0xFF for m in mosi]
     params = {
         "mode": mode,
         "cpol": cpol,
@@ -432,8 +528,11 @@ def gen_spi(seed, index, flip_idle=0) -> Case:
     }
     if flip_idle:
         params["flip_idle"] = 1
+    if zero_setup:
+        params["zero_setup"] = 1
     name = f"spi_{index:02d}"
-    src = render_spi(name, seed, index, params)
+    render = render_spi_zero_setup if zero_setup else render_spi
+    src = render(name, seed, index, params)
     bins = (
         ("spi.mode_x_bursts", f"mode{mode}/bursts{n_bursts}"),
         ("spi.sclk_period_cycles", str(2 * half)),

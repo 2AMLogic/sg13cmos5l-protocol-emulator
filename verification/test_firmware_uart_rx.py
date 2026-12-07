@@ -71,7 +71,6 @@ Negative controls (a suite that cannot fail cannot cite its passes)
 
 import math
 import random
-import re
 import sys
 from pathlib import Path
 
@@ -112,6 +111,7 @@ def _find_repo_root() -> Path:
 REPO_ROOT = _find_repo_root()
 sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 import asm  # noqa: E402
+from firmware_artifacts import bit_period_header, parse_hex_image  # noqa: E402
 
 # Non-test helper only (cocotb discovers tests by scanning this module's own
 # namespace, so importing a helper function registers nothing).
@@ -124,6 +124,8 @@ BUILD_DIR = REPO_ROOT / "firmware" / "build"
 #: `; BIT-PERIOD-CYCLES n` line in each committed .asm).
 RX_PROGRAMS = {"uart_rx": 50, "uart_rx_115200": 434, "uart_rx_9600": 5208}
 TX_LOW = ("uart_tx_9600", 5208)
+#: Mid-range transmitter (issue #281): 434 cycles/bit, the 115,200-class point.
+TX_MID = ("uart_tx_115200", 434)
 #: The pin-dependent branches in an RX program: the `sync` and `poll`
 #: start-edge handshakes and the one post-stop-bit re-arm choice.
 RX_LINT_WARNINGS = 3
@@ -160,20 +162,13 @@ PROBE_BYTES = (0xA5, 0x5A, 0x00, 0xFF, 0x80, 0x01, 0x55, 0xAA, 0x40, 0xC3)
 
 
 def load_image(stem: str) -> list:
-    words = []
-    for line in (BUILD_DIR / f"{stem}.hex").read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line:
-            words.append(int(line, 16))
-    assert words, f"{stem}: committed image is empty"
-    return words
+    return parse_hex_image(BUILD_DIR / f"{stem}.hex")
 
 
 def header_bit_period(stem: str) -> int:
-    text = (ASM_DIR / f"{stem}.asm").read_text(encoding="utf-8")
-    match = re.search(r"^; BIT-PERIOD-CYCLES (\d+)$", text, re.M)
-    assert match, f"{stem}.asm has no '; BIT-PERIOD-CYCLES n' header line"
-    return int(match.group(1))
+    period = bit_period_header((ASM_DIR / f"{stem}.asm").read_text(encoding="utf-8"))
+    assert period is not None, f"{stem}.asm has no '; BIT-PERIOD-CYCLES n' header line"
+    return period
 
 
 def baud_of(period_cycles: int) -> float:
@@ -505,7 +500,7 @@ async def test_committed_images_are_fresh(dut):
     store, carry the bit period this bench grades, and the assembler's
     data-dependent-latency lint flags exactly the receivers' handshake
     branches (and nothing at all in the transmitter)."""
-    for stem, period in [*RX_PROGRAMS.items(), TX_LOW]:
+    for stem, period in [*RX_PROGRAMS.items(), TX_LOW, TX_MID]:
         program = asm.assemble_file(ASM_DIR / f"{stem}.asm")
         drift = asm.check_against(program, BUILD_DIR)
         assert not drift, f"{stem}: committed firmware/build/ artifacts drifted: {drift}"
@@ -674,7 +669,20 @@ async def test_uart_tx_9600_low_baud(dut):
     graded by the independent model at 5,208 cycles/bit, every TX edge on a
     whole multiple of the period; a 1.025x re-timing of the captured
     waveform must fail `check_frame`."""
-    stem, period = TX_LOW
+    await run_tx_program(dut, *TX_LOW)
+
+
+@cocotb.test()
+async def test_uart_tx_115200_class(dut):
+    """Mid-range transmit (issue #281): `uart_tx_115200` frames recovered and
+    graded by the independent model at 434 cycles/bit (one outer pass plus a
+    remainder WAIT), every TX edge on a whole multiple of the period, the
+    row-10 drift bound checked, and the 1.025x control must fail.  Core
+    cycles only: no baud is claimed (row 4's clock is unconfirmed)."""
+    await run_tx_program(dut, *TX_MID)
+
+
+async def run_tx_program(dut, stem, period):
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
     words = load_image(stem)
     assert len(words) <= 256, f"{stem}: exceeds the program store"

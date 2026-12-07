@@ -289,6 +289,16 @@ gates. The host-side loader is issue #118.
   bit-edge, mid-word discard, no mid-run re-entry, 256-word saturation).
   Driven by `klt functional-verification` (see
   `request-program-memory.json`).
+- `program_memory_driver.py` — the shared pin driver for the two
+  module-level `protocol_program_memory` benches (`test_program_memory.py`
+  and `test_firmware_roundtrip.py`, issue #486): reset release with MODE
+  pre-driven and the run-phase ports tied idle, the MSB-first
+  one-bit-per-edge serial shift with the MODE drop on its own edge, the
+  synchronous fetch read, and the post-NBA registered-output read. Each
+  bench imports what it uses and keeps its own assertions;
+  `test_loadseq.py` deliberately drives its own pins and imports nothing
+  from here. Not a testbench itself (`klt functional-verification` never
+  names it); hashed as a provenance input by both benches' records.
 - `test_protocol_models.py` — constrained-random reference-model
   validation bench (verification-plan.md §4, issue #25): drives the
   `reference_models/` package's independent UART/SPI/I2C models with
@@ -325,9 +335,13 @@ gates. The host-side loader is issue #118.
   behaviour; the random regression sends half its multi-frame UART
   programs back to back and fails a 0xFF stream with 3-cycle-long bits on
   pitch.
-- `_dut.py` — shared `reset(dut)` coroutine, imported as a sibling module by
-  `test_protocol_emulator.py` (and any future bench added here) so reset
-  sequencing lives in one place.
+- `_dut.py` — a `reset(dut)` coroutine that **no bench imports** (see the
+  module's own docstring and DR 0013). Each bench resets through its own
+  loader (`test_protocol_emulator.load_program`, which `test_firmware_*.py`
+  import) or its own MODE-low reset (`test_boot_rom.py`). It is kept only
+  because it is a hashed provenance input of the `post-layout-sdf-regression`
+  and `reset-pin-through` records; deleting it is deferred to the next
+  re-mint of those records.
 - `request-protocol-emulator.json` — `klt functional-verification` request
   driving `test_protocol_emulator.py` against
   `src/tt_um_2amlogic_protocol_emulator.v` via Icarus.
@@ -460,7 +474,8 @@ gates. The host-side loader is issue #118.
   receivers (50 / 434 / 5,208 cycles per bit) driven by waveforms from
   `reference_models/uart.py` with bounded edge jitter and +-2 % rate
   error, byte and cycle-exact sample timing checked at the pins, plus the
-  nested-`WAIT` `uart_tx_9600.asm` transmitter judged by `UartDecoder`;
+  nested-`WAIT` `uart_tx_9600.asm` (5,208) and `uart_tx_115200.asm` (434,
+  issue #281) transmitters judged by `UartDecoder`;
   negative controls included. Driven by `klt functional-verification` (see
   `request-firmware-uart-rx.json`); evidence in
   `records/firmware-uart-rx/`.
@@ -511,6 +526,74 @@ gates. The host-side loader is issue #118.
   `\u_core.wait_cnt[0]` stuck-at fault. Driven by `klt
   functional-verification` (`request-firmware-ps2.json`); evidence in
   `records/firmware-ps2/` and `records/firmware-ps2-gate-level/`.
+- `test_firmware_swd.py` — the SWD **probe** bench (issue #452; the
+  protocol choice is the dated note of 2026-11-19 in DR 0018, fourth
+  revision, made after DR 0017's ISA freeze): the committed
+  `firmware/asm/swd_probe.asm` (256 words, table-driven; issue #500
+  extends it from the 227-word IDCODE-and-DP-read fallback to one AP
+  memory-word read) plays the debug host on
+  `uio[2]` (SWCLK) and `uio[3]` (SWDIO), push-pull with SWDIO released at
+  each turnaround, and the bench plays the target.
+  `reference_models/swd.py`, written from Arm's ADIv5 description and
+  pyOCD's observable connection shape (constants marked "confirm" as DR
+  0018 records), is an *interactive* target: it takes SWDIO at the
+  turnaround rise, advances it on every subsequent rise (the
+  aggressive-but-legal IHI 0031 B4.3.1 corner), releases after the response,
+  and in the same pass grades the 50-clock line resets, the 0xE79E switch,
+  the idle clocks, every request field (start/stop/park and the even
+  request parity), the turnaround releases and re-drives, the 33-bit write
+  data (value, even parity, SWDIO driven), host SWDIO stability across
+  rising edges, and the eight trailing idle clocks. Its `MemAp` decodes the
+  requests against a DP and one MEM-AP: SELECT and TAR have no reset value,
+  the DRW read is *posted* (it returns the read buffer's previous value,
+  deliberately different from the word) and only DP RDBUFF returns the
+  addressed word; the MEM-AP's word-access starting state (CSW.Size = word,
+  no auto-increment) is documented in the model. The lines come from the
+  silicon-true pad model (`uio_pads.py`, pull-up on SWDIO as ADIv5
+  requires, SWCLK pulled low, the other six `uio` pins tied low), so a
+  probe that keeps SWDIO driven into a response phase is reported as
+  contention. The golden run decodes the five requests (0xA5, 0xB1, 0x8B,
+  0x9F, 0xBD), checks both write payloads from the pads (SELECT
+  0x00000000, TAR 0x20000004, each with its even parity), and the probe's
+  `uo_out` report bytes read back the IDCODE, the stale posted value
+  0xA5A5C3C3 from the DRW read and the addressed word 0xCAFEF00D from
+  RDBUFF, each with ACK OK (wire order 1,0,0) and even parity, with the
+  per-phase SWCLK widths held to the committed figures and 356 rising
+  edges. Negative controls (each rejected for its own reason): a 49-clock
+  first reset, a flipped switch bit, a missing turnaround release
+  (contention), an inverted request parity bit (no response), a flipped
+  SELECT or TAR write-data parity bit (`write-parity`, the write discarded
+  and the later access failing for it), a broken ACK-to-write-data handoff
+  (`write-data-not-driven`), a 3-clock trailing idle, the ACK branch
+  removed and SWDIO driven on the return turnaround cycle; and
+  model-configured runs where each of the five transactions in turn is
+  answered WAIT (wire 0,1,0) or FAULT (0,0,1): the probe reports the ACK,
+  leaves the return turnaround released, re-drives SWDIO low and ends the
+  transfer, no retry, a rejected write changes no model state and the
+  memory word never appears. `test_swd_model.py` is the model's
+  simulator-free self-test (`npm run lint`). Driven by `klt
+  functional-verification` (`request-firmware-swd.json`); evidence in
+  `records/firmware-swd/` (RTL only; no gate-level run is claimed).
+- `test_firmware_modbus.py` — the Modbus RTU **server** bench (issue
+  #446, multi-protocol extra credit): the committed 236-word image
+  (`modbus_rtu.asm`, 8N2 at 434 cycles/bit) is loaded over the real
+  serial load-phase pins and spoken to as a Modbus master — requests
+  driven on `ui_in[1]`, responses captured off `uo_out[0]` with the
+  RS-485 driver-enable window on `uo_out[1]`. Every response is judged
+  by the independent model `reference_models/modbus_rtu.py` (its own
+  table-driven CRC-16, 8N2 decoder and server behaviour for the fixed
+  two-register map): bytes, per-bit slot stability against the stated
+  +-2.5% bound, character pitch within 4,774+-12 cycles, the 3.5
+  character response latency, and the DE discipline. Coverage: 0x03
+  reads, 0x06 writes with read-back, bad CRC / wrong address /
+  unsupported function / bad count / bad register all met with silence
+  (with liveness proofs between), a truncated frame and the two-frame
+  resync the recorded no-inter-character-timeout cut implies, and a
+  retimed negative control (1.04x: bytes decode, timing fails).
+  `test_modbus_rtu_model.py` is the model's simulator-free self-test
+  (`npm run lint`). Driven by `klt functional-verification`
+  (`request-firmware-modbus.json`); evidence in
+  `records/firmware-modbus/` (RTL only; no gate-level run is claimed).
 - `formal/` — the §2 formal-properties leg (issue #24, distinct from the
   cocotb legs above: no `klt`, no PDK, no simulator — a Yosys+SMTBMC model
   checking harness). `formal/no_data_dependent_latency.sv` is
@@ -587,6 +670,11 @@ gates. The host-side loader is issue #118.
 - `test_check_records.py` — the linter's own self-test: one executable
   negative case per violation class named below, run against a throwaway
   fixture repo.
+- `check_docs_records.py` — fails when a document under `docs/submission/`
+  cites a superseded or nonexistent record id (#238). A deliberate historical
+  citation carries `<!-- superseded-ok: reason -->` on its line.
+- `test_check_docs_records.py` — its self-test (throwaway records tree; one
+  case per violation class, plus the shipped docs).
 - `_repo_utils.py` — shared `REPO_ROOT`/`run_git`/`sha256_of` helpers used by
   `check_records.py`.
 - `records/` — the append-only evidence records this convention produces.
@@ -677,13 +765,21 @@ isolated venv does not automatically pick up an ambient `cocotb` install --
 running the command above then fails with `cocotb is not installed`, even
 when `python3 -c "import cocotb"` works fine outside of `klt`.
 
-**Fix: run `./scripts/setup-env.sh`.** It installs `klt` together with
-pinned `cocotb`/`cocotb-tools` versions in one `uv tool install` call, at
-the exact `klt` commit `layout/toolchain.json` records (so this flow and
-the `layout/` DRC/LVS flow never drift onto different `klt` pins), and also
-reports the resolved `ihp-sg13cmos5l` `$PDK_ROOT` and whether
-`iverilog`/`yosys`/`openroad` are on `$PATH`. See `docs/environment.md` for
-the full pinned-version record and rationale. (This replaces the ad hoc
+**Fix: run `./scripts/setup-env.sh`.** It installs the same `klt`
+requirement `layout/toolchain.json`'s `klt_install` records — currently the
+bare `klayout-tools` requirement, unpinned since issue #371 — together with
+the explicitly versioned `cocotb` and `cocotb-tools` in one
+`uv tool install` call, so both cocotb packages land in `klt`'s own tool
+environment, where `klt functional-verification` imports them (that is why
+their versions are pinned and installed with `klt` rather than left to an
+ambient `python3`). The requirement being bare, two independent installs —
+this flow provisioning `klt` separately from the `layout/` DRC/LVS flow, or
+the same flow at different times — can resolve different klt versions;
+reading the one shared `klt_install` is what keeps both flows pointed at
+the same requirement. The script also reports the resolved
+`ihp-sg13cmos5l` `$PDK_ROOT` and whether `iverilog`/`yosys`/`openroad` are
+on `$PATH`. See `docs/environment.md` for the full pinned-version record
+and rationale. (This replaces the ad hoc
 `uv tool install --with cocotb --with cocotb-tools klayout-tools` workaround
 this note previously described.)
 
@@ -725,8 +821,13 @@ Each record is a markdown file, `records/<record-id>.md`, with two parts:
    - `record_id` — must equal the filename stem.
    - `experiment` — the experiment-slug this record belongs to; it must
      equal the name of the experiment directory the record sits in.
-   - `supersedes` — `null`, or the `record_id` of a prior record in the
-     same experiment directory this one corrects/replaces.
+   - `supersedes` — `null`, the `record_id` of a prior record in the
+     same experiment directory this one corrects/replaces, or a non-empty
+     list of such `record_id`s when one record supersedes several
+     interchangeable stale leaves at once (a collapse re-mint, #472). Every
+     named id must exist in the same experiment, differ from the record's
+     own id, sort strictly earlier than it, and appear at most once in the
+     list. Only valid, uniquely named targets receive the freshness exemption.
    - `git_revision` — the full design git revision this record was
      produced against.
    - `provenance` — the klt provenance block:
@@ -761,10 +862,20 @@ Each record is a markdown file, `records/<record-id>.md`, with two parts:
      the run (see the synthesis-baseline record's own "klt provenance"
      bullet for a worked example of that case).
    - **Links** — paths to the driver/testbench script(s), the design under
-     test, and the raw artifacts under `artifacts/<record-id>/`.
+     test, and the raw artifacts under `artifacts/<record-id>/`. Artifact
+     links are checked (#545): an inline Markdown link whose relative
+     destination points into this experiment's `artifacts/` tree must
+     resolve, from the record's own directory, to a tracked file or to a
+     directory containing tracked artifacts. A citation of a log that is
+     absent from the tree — or present only untracked — asserts numbers
+     nothing in the tree substantiates; a shared artifact under a sibling
+     record id's directory and a whole-run-directory link are legitimate
+     and resolve exactly as written.
    - **Timestamp / author** — ISO-8601 UTC timestamp and who (human or
      agent) minted the record.
-   - **Supersedes** — `none`, or the prior `<record-id>` this corrects.
+   - **Supersedes** — `none`, the prior `<record-id>` this corrects, or the
+     comma-separated `<record-id>`s it collapses (matching the metadata
+     `supersedes` list, #472).
 
 ## Stale records: report and re-mint
 
@@ -775,9 +886,71 @@ produced it. `--rerun [--only EXPERIMENT] [--klt CMD]` re-runs just those
 requests with `klt functional-verification` and mints superseding records
 (new ID, `supersedes` = the stale record, artifacts under `artifacts/<new-id>/`).
 Old records are never touched. The new prose is copied from the old record
-with Record ID, Result, Timestamp and Supersedes rewritten; review the Claim
-and Run configuration before committing. Records with no request file are
-reported and must be re-minted by hand. Self-test: `test_remint_records.py`.
+with Record ID, Result, Timestamp and Supersedes rewritten and the Links
+block's `artifacts/<old-id>/` references retargeted to `artifacts/<new-id>/`
+(#588); review the Claim and Run configuration before committing. Records
+with no request file are reported and must be re-minted by hand. Self-test:
+`test_remint_records.py`.
+
+`--collapse EXPERIMENT` (#472, mutually exclusive with `--rerun`) covers the
+hand-re-minted interchangeable-leaf experiments (`signoff-baseline` today):
+it mints ONE record whose `supersedes` lists every stale live leaf, instead
+of one successor per leaf, so two branches that each re-mint in parallel can
+no longer double the live-leaf count on merge (8 → 16 → 32 in one day was
+the measured failure). It is bookkeeping only — nothing is re-run — so the
+minted record's Result, Run configuration and Design provenance are
+`(fill in)` placeholders that `check_records.py` rejects until the operator
+who re-ran the experiment (`scripts/signoff-report.sh` for `signoff-baseline`)
+fills them in; its heading and artifact links name the new record ID, and the
+predecessor's design provenance is kept under Links as history. Fields are
+split with the linter's own bullet recognition, including indented field
+bullets. Indent continuation paragraphs after a blank line. If a blank line
+after a required field is followed by an unindented block other than a field
+bullet, `--collapse` cannot tell whether it continues the field and refuses
+to mint. The tool also refuses to mint when a required field is missing or
+appears more than once, or a kept block cites the predecessor outside an
+`artifacts/` link. It
+refuses any other experiment, stale leaves that hash request files (use
+`--rerun`), and leaves whose input paths, claim or result are not
+interchangeable.
+
+Ordering (#558): merge or rebase onto the current `origin/main` **before**
+minting, then mint once. A base merge that moves a hashed input stales every
+leaf minted against the pre-merge base — PR #497 minted 344 per-leaf
+successors before merging main, and the merge itself staled all of them
+(~41k added lines superseded within the PR; only its 3 collapse records
+stayed live). For the `COLLAPSIBLE_EXPERIMENTS` (`signoff-baseline`), that
+one mint is `--collapse EXPERIMENT` — never one successor per stale live
+leaf.
+
+For a two-parent merge of `origin/main` into the PR branch, set `merge_commit`
+to that merge's SHA, even if you mint at a later commit. Its second parent is
+the main revision the PR branch incorporated.
+
+```sh
+merge_commit=4f59a73cd  # Example from PR #538
+git rev-parse --verify "${merge_commit}^2"
+```
+
+Use the returned SHA wherever **Run configuration** or **Design provenance**
+names the merged main revision. Cite a predecessor baseline separately by its
+record ID and minting commit (here, `20261126-042412-9d61011` at `3329d73be`).
+
+## Bulk evidence bytes: artifact store, manifest in git (#344)
+
+New runs of the heavy experiments (`librelane-gds-signoff-check`,
+`post-layout-sdf-regression`, `random-regression`) do not commit their raw
+outputs. `remint_records.py` (and `python3 verification/artifact_store.py
+EXPERIMENT RECORD-ID FILE...` for hand-minted records) stages them in the
+git-ignored `verification/.artifact-scratch/`, stores them with `klt artifact
+put`, and commits only `manifests/artifacts/<experiment>-<record-id>.manifest.json`
+plus a name/size/sha256 table in the record. With no `$KLT_ARTIFACT_BROKER`, no
+`klt artifact put` or an unreachable broker the writer exits nonzero and commits
+nothing; there is no fallback to committing bytes. `scripts/check_artifact_manifests.py`
+(in `npm run lint`) rejects non-`artifact:` URIs, bucket/account names, and
+stored bytes that are also committed. Already-committed records are untouched.
+See [DR 0022](../spec/decision-records/0022-evidence-artifact-store.md) and
+[`manifests/artifacts/README.md`](../manifests/artifacts/README.md).
 
 ## Append-only rule
 
@@ -816,16 +989,38 @@ on:
   contains `..`; for a live record, also an input that is not a git-tracked
   regular file inside the repo. A superseded record's input file may since
   have been deleted, but its entry must still be well-formed (#183);
-- a `supersedes` value that is neither a record-id string nor null;
-- a `supersedes` value naming a record that does not exist in the same
-  experiment directory, naming the record's own ID, or naming an ID that
-  does not sort strictly earlier than the record's own (this rules out
-  supersession cycles); an invalid supersession exempts nothing;
+- a `supersedes` value that is neither a record-id string, a non-empty
+  list of record-id strings, nor null; a list that names a duplicate id;
+  a list entry that is not a string;
+- a `supersedes` entry (scalar or list) naming a record that does not
+  exist in the same experiment directory, naming the record's own ID, or
+  naming an ID that does not sort strictly earlier than the record's own
+  (this rules out supersession cycles); an invalid supersession exempts
+  nothing. Valid siblings in the same list still exempt their targets;
 - a live record whose `provenance.inputs[].content_hash` no longer matches
   the current working tree (a record is "live" unless a valid supersession
   in its own experiment directory names it; the same record ID superseded in
   a different experiment, or in a directory that merely shares the
-  experiment's leaf name, does not count, #157);
+  experiment's leaf name, does not count, #157) — **with one exempt path**,
+  `layout/toolchain.json`: its recorded hash stays in the record as frozen
+  provenance but is not compared against the working tree. The 2026-11-09
+  operator ruling (2AMLogic/2am#7038) retires per-repo klayout-tools pins in
+  favour of one fleet version, and under it a record keeps the toolchain
+  version that produced it instead of being re-minted when the declaration
+  moves; comparing the hash made every edit to that file stale every live
+  record citing it (issue #371). The exemption is per-path, never per-record:
+  every other input of a live record is still compared, and this path is
+  still required to be well-formed and git-tracked. The list is
+  `FRESHNESS_EXEMPT_INPUT_PATHS` in `check_records.py`;
+- an inline Markdown link, anywhere in a record's body (indented bullets
+  included), whose relative destination points into the record's own
+  experiment `artifacts/` tree but does not resolve from the record's
+  directory to a tracked file or a directory containing tracked artifacts
+  (#545) — the PR #455 false pass: a mixed **Links** row citing two tracked
+  sibling files and a `test_icarus.log` that was never committed linted
+  clean. Destinations outside that tree (other paths, external URLs,
+  fragments) and paths appearing only as inline code are not citations and
+  are not audited; live and superseded records are both checked;
 - **append-only violations**: any file under `verification/records/`
   modified, renamed, or deleted relative to the merge base with
   `origin/main`.

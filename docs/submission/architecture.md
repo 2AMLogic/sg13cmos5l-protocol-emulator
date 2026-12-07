@@ -3,12 +3,17 @@
 Status: **provisional draft**, written 2026-10-11 for issue #230 against
 `main` @ `16c0b2a`. It describes the ISA frozen by
 [DR 0017](../../spec/decision-records/0017-submission-isa-freeze.md) as the
-RTL builds it. Every decision record it draws on (DR 0001, 0005, 0012, 0013,
-0015, 0016, 0017) is **Proposed, not ratified**: the two-key mechanism has
-never run in this repository (issue #44,
-[DR 0006](../../spec/decision-records/0006-two-key-ratification-never-ran.md)).
-This document ratifies nothing and makes no target-spec row met. Where it and
-a decision record disagree, the record wins and this document is wrong.
+RTL builds it. Of the decision records it draws on, **DR 0001** (the ISA) is
+**Ratified**, by the two-key act on PR #242 (merged 2026-10-11, issue #44
+closed; recorded in
+[DR 0009](../../spec/decision-records/0009-two-key-ratification-act.md)).
+DR 0005, 0012, 0013, 0015, 0016 and 0017 are still **Proposed**: the control
+space, the load path, the primitives, the flag and shift details and the
+freeze itself are not bound. Status claims in this document were refreshed
+on 2026-10-11 for issue #238, against `main` as of `a9ac6940` (after the
+merge of PR #242). This document ratifies nothing and makes no target-spec
+row met. Where it and a decision record disagree, the record wins and this
+document is wrong.
 
 The tables marked as checked below are compared with the assembler
 ([`firmware/tools/asm.py`](../../firmware/tools/asm.py)) and the independent
@@ -367,8 +372,10 @@ cycle counts.
    `PM_*` and jump with `RUN`, for example to swap protocols.
 
 The boot ROM is firmware, not ISA: DR 0017 does not pin its content, and
-changes to it (open PR #248 for issue #211, the UART frame's count byte)
-change this section's prose but not the instruction set.
+changes to it change this section's prose but not the instruction set. The
+latest was PR #248 for issue #211 (merged 2026-10-11), which added the UART
+frame's count-complement byte; the frame format is in
+[`docs/info.md`](../info.md).
 
 ## What the ISA does not do
 
@@ -405,9 +412,9 @@ measurement:
   three corners: [`post-layout-sdf-regression`](../../verification/records/post-layout-sdf-regression/).
   Since 2026-10-11 the same records carry the UART TX, SPI and I2C
   repeated-START firmware benches on the routed netlist with SDF delays, at
-  the same three corners (#217's harness; whether that closes #217 is not
-  decided here). The boot programs, UART RX, PS/2 and WS2812 have no routed-SDF
-  run.
+  the same three corners (#217's harness; the records leave open whether
+  that closes #217, and #217 was closed on that evidence on 2026-10-11). The boot programs, UART
+  RX, PS/2 and WS2812 have no routed-SDF run.
 - The `uio` pad model the protocol benches run on is logical and
   zero-delay: [`uio-pad-model`](../../verification/records/uio-pad-model/).
   It resolves the design's `uio_oe`/`uio_out`; it is not a characterization
@@ -420,7 +427,10 @@ measurement:
   corners on the fixed netlist, and the same run on the pre-fix netlist fails
   at all three with the pads driven high; both are in
   [`post-layout-sdf-regression`](../../verification/records/post-layout-sdf-regression/)
-  (records `20261011-114800-e5a0bae` and its three siblings). The Tiny Tapeout
+  (the pre-fix failures in the superseded `20261011-114800-e5a0bae` chain <!-- superseded-ok: frozen history of the #244 negative control -->
+  and the fixed-netlist pass in the live
+  [`20261201-213415-7ce27e41`](../../verification/records/post-layout-sdf-regression/records/20261201-213415-7ce27e41.md),
+  which supersedes it). The Tiny Tapeout
   IO cell and mux are outside the netlist, so this is the design's boundary,
   not a pad waveform. One case is left to firmware: writing `UIO_OD` on a pin
   that is push-pull and high at that moment (DR 0020, "Limits"); no committed
@@ -441,7 +451,7 @@ each one shows, its oracle, its design level and its limits.
 |---|---|---|
 | Every opcode's result, on a numbered clock edge | [`test_protocol_emulator.py`](../../verification/test_protocol_emulator.py) | [`core-datapath`](../../verification/records/core-datapath/) |
 | RTL matches an independent ISA model on every edge | [`test_isa_lockstep.py`](../../verification/test_isa_lockstep.py), [`isa.py`](../../verification/reference_models/isa.py) | [`isa-lockstep`](../../verification/records/isa-lockstep/) |
-| No data-dependent latency (formal, bounded) | [`no_data_dependent_latency.sv`](../../verification/formal/no_data_dependent_latency.sv) | [`no-data-dependent-latency`](../../verification/records/no-data-dependent-latency/) |
+| No data-dependent latency (formal, unbounded for the harness model) | [`no_data_dependent_latency.sv`](../../verification/formal/no_data_dependent_latency.sv) | [`no-data-dependent-latency`](../../verification/records/no-data-dependent-latency/) |
 | `OUT` visible one cycle later, never earlier (formal) | [`pin_write_latency.sv`](../../verification/formal/pin_write_latency.sv) | [`pin-write-latency`](../../verification/records/pin-write-latency/) |
 | Control space: reset values, readback, reserved indices, fixed stalls, pin modes | [`test_control_space.py`](../../verification/test_control_space.py) | [`control-space`](../../verification/records/control-space/) |
 | P1 and P2 against catalogue CRCs and an independent line decoder | [`test_primitives.py`](../../verification/test_primitives.py) | [`primitives`](../../verification/records/primitives/) |
@@ -453,7 +463,7 @@ each one shows, its oracle, its design level and its limits.
 | `uio` pin modes through a logical pad model | [`test_uio_pads.py`](../../verification/test_uio_pads.py) | [`uio-pad-model`](../../verification/records/uio-pad-model/) |
 | Assembler output runs as the assembler says | [`test_firmware_roundtrip.py`](../../verification/test_firmware_roundtrip.py) | [`firmware-assembler-roundtrip`](../../verification/records/firmware-assembler-roundtrip/) |
 | Firmware and control space on the gate-level netlist (zero delay) | [`run-firmware-gate-level.sh`](../../flow/run-firmware-gate-level.sh) | [`firmware-gate-level`](../../verification/records/firmware-gate-level/) |
-| Core test program on the routed netlist with SDF, three corners | [`run-post-layout-sdf.sh`](../../flow/run-post-layout-sdf.sh) | [`post-layout-sdf-regression`](../../verification/records/post-layout-sdf-regression/) |
+| Core test program, and the UART TX, SPI and I2C repeated-START firmware (`--suite protocols`), on the routed netlist with SDF, three corners | [`run-post-layout-sdf.sh`](../../flow/run-post-layout-sdf.sh) | [`post-layout-sdf-regression`](../../verification/records/post-layout-sdf-regression/) |
 
 The protocols themselves (UART, SPI, I2C, WS2812, PS/2) are in the
 datasheet's "Protocols as firmware" table, each with its program, bench and
@@ -461,23 +471,36 @@ record.
 
 ## Limitations and open items
 
-- **Proposed, not ratified.** DR 0001, 0005, 0012, 0013, 0015, 0016 and 0017
-  are Proposed; the two-key act is issue #44 (open PR #242). Ratifying them is
-  outside this document.
+- **Partly ratified.** DR 0001 is Ratified (PR #242, DR 0009). DR 0005,
+  0012, 0013, 0015, 0016 and 0017 are Proposed; DR 0001's 2026-10-11
+  amendment from the PR #242 EE-key review scopes its statements to the
+  instruction set it defines and leaves DRs 0012, 0013 and 0015 unbound. Ratifying them
+  is outside this document.
 - **Frozen, with amendments.** DR 0017 pins eleven ISA-defining files by hash.
   At the reviewed commit, `spec/isa-freeze.json` records three
   `no-behaviour-change` amendments (DR 0013 note, #234; DR 0001's fetch-ahead
   amendment, #85; DR 0001's runtime-direction amendment, #44). None changes
   what a program observes. Since then it has gained a fourth of that kind
-  (DR 0013's #211 entry) and one `conformance-fix` amendment, for the top
-  (DR 0020, #244), which also changes nothing a program observes.
+  (DR 0013's #211 entry), one `conformance-fix` amendment for the top
+  (DR 0020, #244), and, with PR #242, two more `no-behaviour-change`
+  amendments to DR 0001 (its Status flip to Ratified, and the EE-key scoping
+  note): seven in all as of `a9ac6940`. None changes what a program
+  observes.
 - **#244**, the routed open-drain release glitch (above): fixed by DR 0020.
-- **#211 / PR #248**, the boot ROM's UART frame (the count byte is outside the
-  CRC, DR 0013 finding F8). Open; it changes the boot firmware, not the ISA.
-- **#217**, routed-SDF evidence for the protocol firmware: UART TX, SPI and
-  I2C repeated START now have it (above); the issue is still open.
+- **#211 / PR #248**, the boot ROM's UART frame (the count byte was outside
+  the CRC, DR 0013 finding F8): resolved; #211 is closed and PR #248 merged.
+  It changed the boot firmware, not the ISA. A coordinated corruption of
+  count and complement that also aliases the CRC is still not rejected.
+- **#217**, routed-SDF evidence for the protocol firmware: closed. UART TX,
+  SPI and I2C repeated START have it (above); the boot programs, UART RX,
+  PS/2 and WS2812 do not.
 - **DR 0012's open items** (`RCTL UIO_*` returns the register; `RUN` is
   allowed outside the boot ROM) are frozen as built, still Proposed.
+- **2026-10-13 (issue #303): `IN` samples asynchronous pins directly.** There is
+  no input synchronizer; a transition in the capture window can leave an `IN`
+  bit metastable, and no bench here can show it. Scope, per-firmware cost and
+  the deferred two-flop option: [DR 0021](../../spec/decision-records/0021-async-input-sampling.md)
+  (Proposed).
 - **No silicon.** Every statement here is from simulation, formal or static
   checks.
 

@@ -19,6 +19,10 @@ flow/sta-corner-sweep-results.json
 # docs, frozen netlists, and the summary (issue #21)
 flow/par-scratch/
 flow/die-area-par-results.json
+# `klt place-and-route` power-PDN scratch: probe/full requests, responses,
+# and the summary (issue #523; the die-area runner above stays untouched)
+flow/power-par-scratch/
+flow/power-par-results.json
 # `klt functional-verification` post-route SDF sweep scratch: downloaded
 # gds-workflow artifacts, frozen netlist/SDF staging, per-corner request
 # dirs, and the sweep summary (issue #26)
@@ -26,6 +30,7 @@ flow/post-layout-sdf/
 flow/post-layout-sdf-results.json
 # ... and its opt-in protocol suite's matrix (issue #217)
 flow/post-layout-sdf-protocol-results.json
+flow/post-layout-sdf-reset-offsets-results.json
 # SRAM-macro feasibility probe summary: regenerated on demand from the PDK
 # and the vendored upstream tables, frozen per-run under
 # verification/records/program-memory-macro-feasibility/artifacts/ (issue #39)
@@ -80,15 +85,17 @@ test/gate_level_netlist.v
 .loom/claims/
 .loom/locks/
 .loom/signals/
-.loom/sweep-dispatch-tap/
 .loom/status/
 .loom/retry-state/
 .loom/exit-codes/
 .loom/sweep-checkpoint/
+.loom/private-jobs/
 .loom/sweep-run/
 .loom/targets/
 .loom/target*/
 .cargo-target*/
+.loom-target/
+/target-*/
 .loom/state/*
 !.loom/state/detect-unlabeled-epics-dismissed
 .loom/stats/
@@ -114,6 +121,7 @@ test/gate_level_netlist.v
 .loom/api-keys-*/
 .loom/account-health.json
 .loom/account-health.lock
+.loom/account-ranking.codex
 .loom/CANARY
 .loom/*.log
 .loom/*.sock
@@ -122,17 +130,32 @@ test/gate_level_netlist.v
 .loom/.install.lock
 .loom/logs/
 .loom/.resync-in-progress
+.loom/.*-*-started
 .loom/gh-config/
 .loom/gh-config.*/
 .loom/gh-config-*/
 .loom/gh-config-by-owner/
 .loom/gh-config-by-owner.*/
 .loom/gh-config-by-owner-*/
-.loom-local/
+/.loom-local/
+/node_modules/
+/pnpm-lock.yaml
 # <<< loom-managed <<<
+# token-pool --ranking runtime artifact (issue #475)
+.loom/account-ranking.*
 # gate-level firmware regression scratch (issue #108)
 flow/firmware-gate-level/
 flow/ws2812-gate-level/
 flow/ps2-gate-level/
 # reset / power-up / reselect gate-level regression scratch (issue #131)
 flow/reset-power-up/
+
+# raw evidence staged for `klt artifact put` (issue #344): bytes go to the
+# artifact store, only manifests/artifacts/*.manifest.json is committed
+verification/.artifact-scratch/
+
+# Repo Skills machine-local install metadata (absolute source path + timestamp)
+.claude/skills/repo/.install-local.json
+
+# Repo Skills Codex-side machine-local install metadata (never committed)
+.agents/skills/repo/.install-local.json

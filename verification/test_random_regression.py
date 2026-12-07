@@ -45,9 +45,12 @@ program whose bit period is 3 cycles short, back-to-back streams of three
 (issue #97: 0xFF has no in-frame edge after bit 1, so only the model's
 frame-pitch check can see the slow one), an SPI program driving the
 wrong CPOL idle level, and I2C programs whose data-clock low phase is 10
-cycles under the Table 10 floor -- must each be FAILED by the model; and
-every SPI burst with a non-zero MOSI byte is re-graded under the three
-wrong modes and must fail.
+cycles under the Table 10 floor -- must each be FAILED by the model; the
+pre-#679 SPI template (issue #679: the data register written ON the
+sampling edge in every mode, which the model decodes) must be FAILED by
+the MOSI setup/hold grade in all four modes; and every SPI burst whose
+MOSI byte moves (not 0x00 or 0xFF) is re-graded under the three wrong
+modes and must not round-trip.
 
 Like its siblings this file is *input* to `klt functional-verification`,
 not a pytest module. Issue #104 adds the I2C write -> repeated START -> controller read family
@@ -159,6 +162,13 @@ from reference_models.i2c import check_transfer  # noqa: E402
 from reference_models.spi import MODES, check_burst  # noqa: E402
 from reference_models.uart import MAX_FRAME_DRIFT_PCT, UartDecoder  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
+
+# The MOSI setup/hold grade the SPI benches share (issues #675, #679).
+from spi_mosi_timing import (  # noqa: E402
+    grade_mosi_timing,
+    min_setup_hold_cycles,
+    mosi_conforms_under,
+)
 
 #: The one recorded seed; mirrored into the request's `random_seed`.
 RECORDED_SEED = 20261009
@@ -412,8 +422,33 @@ async def run_spi(dut, case):
     return caps
 
 
+def _spi_control_case(mode, half, mosi, zero_setup=0):
+    """A directed SPI case outside the seeded sweep: `mode`, `half_period`
+    and the MOSI bytes fixed (MISO is the complement of each MOSI byte, so
+    both streams move); `zero_setup=1` renders it with the pre-#679
+    renderer (`firmware_templates.render_spi_zero_setup`), the MOSI grade's
+    negative control."""
+    params = {"mode": mode, "cpol": mode >> 1, "cpha": mode & 1, "half_period": half,
+              "mosi": list(mosi), "miso": [m ^ 0xFF for m in mosi]}
+    if zero_setup:
+        params["zero_setup"] = 1
+    render = ft.render_spi_zero_setup if zero_setup else ft.render_spi
+    name = f"spi_ctl_m{mode}_g{half}"
+    return ft.Case("spi", 0, RECORDED_SEED, params, (), render(name, RECORDED_SEED, 0, params))
+
+
 def grade_spi(case, caps, wrong_mode_control=True):
-    """Returns (ok, detail, wrong_mode_checked)."""
+    """Returns (ok, detail, wrong_mode_checked).
+
+    Per CS-low burst: the independent model's verdict, both streams decoded
+    byte-exact, the SCLK period and every half-period gap, and -- issue
+    #679 -- the MOSI setup/hold grade (`grade_mosi_timing`, shared with the
+    directed SPI benches): MOSI stable for at least half the SCLK period
+    before and after every sampling edge, and the MOSI level stable at the
+    edges decoding the byte, which is what a receiver with a finite setup
+    requirement reads. The model's equal-timestamp read cannot tell that
+    transmitter from one that moves MOSI on the sampling edge (the
+    pre-#679 template did, in every mode, and decoded)."""
     mode = MODES[case.params["mode"]]
     half = case.params["half_period"]
     cs, sclk, mosi, miso = caps["cs"], caps["sclk"], caps["mosi"], caps["miso"]
@@ -421,8 +456,9 @@ def grade_spi(case, caps, wrong_mode_control=True):
     nb = len(case.params["mosi"])
     if len(windows) != nb:
         return False, f"{len(windows)} CS burst(s) captured, expected {nb}", 0
+    minimum = min_setup_hold_cycles(2 * half)
     checked = 0
-    for b, (tf, tr, _cf, _cr) in enumerate(windows):
+    for b, (tf, tr, cf, cr) in enumerate(windows):
         try:
             report = check_burst(
                 sclk.signal, mosi.signal, miso.signal, cs.signal, mode, F_CLK_HZ,
@@ -442,7 +478,19 @@ def grade_spi(case, caps, wrong_mode_control=True):
         gaps = [y - x for x, y in zip(edge_cycles, edge_cycles[1:])]
         if len(gaps) != 15 or any(g != half for g in gaps):
             return False, f"burst {b}: SCLK half-period gaps {gaps}", checked
-        if wrong_mode_control and case.params["mosi"][b] != 0x00:
+        # MOSI setup and hold at every sampling edge (issue #679).
+        try:
+            timing = grade_mosi_timing(sclk, mosi, mode, (tf, tr, cf, cr), minimum)
+        except ValueError as exc:
+            return False, f"burst {b}: MOSI grade rejected: {exc}", checked
+        if not timing.ok or timing.mosi_bytes != [case.params["mosi"][b]]:
+            return False, (
+                f"burst {b}: MOSI setup/hold at the sampling edges (minimum "
+                f"{minimum} cycles): {timing.violations or 'none'}; MOSI stable at "
+                f"the edges decodes {[f'0x{v:02x}' for v in timing.mosi_bytes]}, "
+                f"the program sends 0x{case.params['mosi'][b]:02x}"
+            ), checked
+        if wrong_mode_control and case.params["mosi"][b] not in (0x00, 0xFF):
             for wrong in MODES:
                 if wrong.number == mode.number:
                     continue
@@ -451,7 +499,14 @@ def grade_spi(case, caps, wrong_mode_control=True):
                         sclk.signal, mosi.signal, miso.signal, cs.signal,
                         wrong, F_CLK_HZ, t0=tf, t1=tr,
                     )
-                    survived = wr.ok and wr.mosi_bytes == report.mosi_bytes
+                    survived = (
+                        wr.ok
+                        and wr.mosi_bytes == report.mosi_bytes
+                        and wr.miso_bytes == report.miso_bytes
+                        and mosi_conforms_under(
+                            sclk, mosi, wrong, (tf, tr, cf, cr), minimum, report.mosi_bytes
+                        )
+                    )
                 except ValueError:
                     survived = False
                 if survived:
@@ -462,7 +517,10 @@ def grade_spi(case, caps, wrong_mode_control=True):
                         checked,
                     )
             checked += 1
-    return True, f"{nb} burst(s), mode {mode.number}, {2 * half} cycles/bit", checked
+    return True, (
+        f"{nb} burst(s), mode {mode.number}, {2 * half} cycles/bit, MOSI setup/hold "
+        f">= {minimum} cycles at every sampling edge"
+    ), checked
 
 
 @cocotb.test()
@@ -816,6 +874,33 @@ async def test_negative_controls_mutated_templates_fail(dut):
     )
     dut._log.info(f"negative control SPI wrong idle: ok={ok} ({detail})")
     assert not ok, "NEGATIVE CONTROL FAILED TO FAIL: wrong-CPOL SPI passed"
+
+    # SPI, issue #679: the pre-#679 renderer wrote the data register ON the
+    # sampling edge of every bit, in every mode. The model decodes those
+    # programs and their cadence is exact, so only the MOSI setup/hold grade
+    # can fail them: it does, in all four modes, at the ceiling half-period
+    # (no pad WAIT) and at the slowest one (the widest pad), on both bytes;
+    # the re-timed renderer of the very same case passes.
+    for mode in range(4):
+        for half in (min(ft.SPI_HALF_PERIODS), max(ft.SPI_HALF_PERIODS)):
+            control = _spi_control_case(mode, half, [0xA5, 0x3C], zero_setup=1)
+            caps = await run_spi(dut, control)
+            ok, detail, _ = grade_spi(control, caps, wrong_mode_control=False)
+            name = f"spi_mode{mode}_zero_setup_g{half}"
+            NEGATIVE_CONTROLS.append(
+                {"name": name, "params": control.params,
+                 "model_verdict": "FAIL" if not ok else "PASS", "detail": detail}
+            )
+            dut._log.info(f"negative control {name}: ok={ok} ({detail})")
+            assert not ok and "MOSI setup/hold" in detail, (
+                f"NEGATIVE CONTROL FAILED TO FAIL: {name} passed or failed on "
+                f"something else ({detail})"
+            )
+            retimed = _spi_control_case(mode, half, [0xA5, 0x3C])
+            caps = await run_spi(dut, retimed)
+            ok, detail, _ = grade_spi(retimed, caps)
+            dut._log.info(f"re-timed {name}: ok={ok} ({detail})")
+            assert ok, f"the re-timed renderer failed its own control case: {detail}"
 
     # I2C: data-clock low phase 30 cycles shorter (under the Table 10 floor in
     # both grades: Fast 65 -> 35, Standard 258 -> 228 < 235), both grades (indices 0 / 1 are fast / std).

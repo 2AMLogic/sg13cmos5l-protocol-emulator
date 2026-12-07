@@ -14,6 +14,9 @@ designed and verified by AI agents — a **digital** block.
 - **Verification is the product**: no claim without a testbench. Recorded
   results are append-only evidence; a result is not superseded by deletion, it
   is superseded by a later record that says why.
+- **`README.md` is hash-pinned T1 item-10 evidence.** Document-maintenance
+  (Guide) PRs must not edit it; README changes arrive via an issue -> Builder
+  PR that re-attests item 10 per `manifests/README.md`.
 - Spec changes go through `spec/` with a decision record. Agents do not relax
   the ratified spec to make a result pass.
 
@@ -55,3 +58,12 @@ the template's files where the template expects them. See issue #2.
 <!-- BEGIN LOOM ORCHESTRATION -->
 This repository uses [Loom](https://github.com/rjwalters/loom) for AI-powered development orchestration — see the Loom repository for the full guide (roles, labels, worktrees, configuration). When installed, Loom also writes a locally-substituted copy of that guide to `.loom/CLAUDE.md`.
 <!-- END LOOM ORCHESTRATION -->
+
+<!-- BEGIN REPO-SKILLS -->
+This repository has [Repo Skills](https://github.com/2AMLogic/repo) v0.27.8 installed —
+general repository hygiene and environment commands invoked as `/repo:<command>`. Run
+`/repo:help` for the command list, or see `.claude/skills/repo/SKILL.md` for the full
+guide. Hygiene commands apply safe, reversible fixes by default and report each
+change; run with `--ask` to review first, and `--prune` to allow irreversible
+removals. Managed by `install.sh` — edit outside the markers only.
+<!-- END REPO-SKILLS -->

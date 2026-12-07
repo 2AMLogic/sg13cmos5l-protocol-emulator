@@ -4,31 +4,57 @@
   "evidence": {
     "1": {
       "file": "manifests/evidence/design-sources.json",
-      "content_hash": "sha256:28cd062da1b590127bc6904c782323af9e9f7a31a7ab7d44baed14b2907b3423"
+      "content_hash": "sha256:a6bd1d9f573745aa12c65465893a6bd81040a3b966e69f44acb3190270f98bfa"
     },
     "2": {
       "file": "manifests/evidence/layout-gds.json",
       "content_hash": "sha256:2c8fb81d18ab9d6cfd2ed0566e32f16d3cebdbbdff41520afbff29fa0e19c3af"
     },
     "3": {
-      "file": "verification/records/librelane-gds-signoff-check/artifacts/20261011-144308-e5a0bae/klt-drc.json",
+      "file": "verification/records/librelane-gds-signoff-check/artifacts/20261027-190021-1ec5186/klt-drc.json",
       "content_hash": "sha256:2c8fb81d18ab9d6cfd2ed0566e32f16d3cebdbbdff41520afbff29fa0e19c3af"
     },
     "4": {
-      "file": "verification/records/librelane-gds-signoff-check/artifacts/20261011-144308-e5a0bae/klt-lvs-klt-netlist.json",
-      "content_hash": "sha256:6e0761cd6a208904b2a276ba77d3d69760da80a9b0a369e713c3702aa8ece805"
+      "file": "verification/records/librelane-gds-signoff-check/artifacts/20261027-190021-1ec5186/klt-lvs-klt-netlist.json",
+      "content_hash": "sha256:e11397622f373fea6a434c2698293408a171db217fd8f9d708b9158890ddf7f4"
+    },
+    "6": {
+      "not_applicable": {
+        "spec": {
+          "file": "spec/target-spec-ratified.json",
+          "content_hash": "sha256:2057b9fe5ec3aa0e940f5d17512007e39923a50653689b4f8ff739421b5bac37"
+        },
+        "statement": {
+          "file": "spec/statistical-claims-na.json",
+          "content_hash": "sha256:68ba606c9486cb93a37afd02010db43eeb68147611588fe28d197167ab9994a3"
+        }
+      }
     },
     "7": {
       "file": "verification/records/post-layout-sdf-regression/artifacts/20261011-114800-e5a0bae/klt-functional-verification-nom_typ_1p20V_25C.json",
       "content_hash": "sha256:dfb3fe295ed3b1f1b2ea3dddb89e4052c9272d9c40c4e2b4accfc13281caaa55"
     },
+    "8": {
+      "file": "manifests/evidence/characterization.json",
+      "content_hash": "sha256:3fc405256e7719cd00f7d492c8ee48d2c236e86780866c1679acc469f8136fe1"
+    },
     "9": {
       "file": "manifests/evidence/testbenches.json",
-      "content_hash": "sha256:cf64febad854045d66b4bcbf8cb1ad1e188a0381f8d6eca7a3419c1db112fe73"
+      "content_hash": "sha256:8c5e807584210250f7a1dd855cce8bd8bc5e242b4e08b9a5c9de0148d28fc1e3"
     },
     "10": {
       "file": "manifests/evidence/hygiene.json",
-      "content_hash": "sha256:df6f2b9221feeda4f5577acfa9714289429b0d0e562ac43579faf75f8756b229"
-    }
+      "content_hash": "sha256:44d194601d68b448aef6e4ca3e2e69cc436f78a15336281965d0c3e432f961c6"
+    },
+    "11": [
+      {
+        "file": "verification/records/librelane-erc/artifacts/20261121-002540-47e264ebc/klt-erc.json",
+        "content_hash": "sha256:2c8fb81d18ab9d6cfd2ed0566e32f16d3cebdbbdff41520afbff29fa0e19c3af"
+      },
+      {
+        "file": "verification/records/power-par-pdn/artifacts/20261121-002216-47e264ebc/par-tt-um-2amlogic-protocol-emulator-response.json",
+        "content_hash": "sha256:0f9cd5cd474b5961416fdf16a425465ac90bbf983975c712000738434a7bb2fd"
+      }
+    ]
   }
 }

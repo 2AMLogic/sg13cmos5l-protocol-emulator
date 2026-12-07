@@ -21,7 +21,11 @@ firmware/
                          (issue #91); uart_rx_115200.asm (434) and
                          uart_rx_9600.asm (5,208) are the same receiver
                          on nested-WAIT bit periods; uart_tx_9600.asm is
-                         the nested-WAIT transmitter
+                         the nested-WAIT transmitter, and
+                         uart_tx_115200.asm (434, issue #281) the same
+                         transmitter at the 115,200-class period
+    midi_tx.asm          MIDI DIN note-on, control-change and note-off demo
+    midi_rx.asm          MIDI DIN monitor with receive running status
     i2c_fast.asm         bit-banged I2C controller, Fast-mode 400 kHz
                          phase budget (issue #73, the I2C third of #23)
     i2c_std.asm          the same controller on the Standard-mode
@@ -41,6 +45,44 @@ firmware/
                          (target-spec row 13 stretch column, issue #235;
                          protocol chosen by the dated note in DR 0018 after
                          DR 0017's ISA freeze)
+    dali_master.asm      DALI control device on uio[0] (TX) and uio[1] (RX), direct arc power
+                         and QUERY ACTUAL LEVEL for short address zero
+    dmx512_tx.asm        DMX512 (USITT DMX512-A) universe transmitter on
+                         uo_out[0] through an external RS-485 transceiver:
+                         BREAK, mark-after-break, 0x00 start code, 512
+                         channel slots at 200 cycles/bit 8N2, forever
+                         (multi-protocol extra credit, issue #445; catalog
+                         #443; firmware on the frozen DR 0017 ISA)
+    i2s_tx.asm           I2S (Philips) controller / transmitter: 16-bit
+                         stereo, 32-BCLK slots, BCLK uo_out[6], WS
+                         uo_out[5], SD uo_out[7]; streams a 16-frame
+                         sine table from program memory forever
+                         (multi-protocol extra credit, issue #451; catalog
+                         #443; firmware on the frozen DR 0017 ISA)
+    nec_ir.asm           NEC infrared remote TRANSMITTER on uo_out[7]:
+                         38 kHz-class carrier (1,316 cycles/period, 439
+                         high) gated into a 9-ms-class leader, 32
+                         pulse-distance bits from a one-word-per-bit table
+                         in program memory, final mark, 60 ms idle, forever
+                         (multi-protocol extra credit, issue #448; catalog
+                         #443; firmware on the frozen DR 0017 ISA)
+    swd_probe.asm        SWD debug PROBE (host) on uio[2] (SWCLK) and
+                         uio[3] (SWDIO), push-pull with SWDIO released at
+                         each turnaround: line reset, 0xE79E JTAG-to-SWD
+                         switch, then five transactions -- DP IDCODE read,
+                         DP SELECT write, AP TAR write, the posted AP DRW
+                         read and the DP RDBUFF read that returns the
+                         addressed memory word -- sent from a stored table
+                         by one shared loop; ACK/data/parity samples are
+                         reported on uo_out (multi-protocol extra credit,
+                         issues #452 and #500; protocol chosen by the dated
+                         note in DR 0018 after DR 0017's ISA freeze)
+    onewire_master.asm   1-Wire bus MASTER on uio[3] (DQ, open-drain): reset
+                         + presence, Read ROM and Read Scratchpad with the
+                         Dallas CRC-8 checked in software, Convert T polled
+                         to done, temperature + status published on uo_out
+                         (multi-protocol extra credit, issue #447; the
+                         catalog is #443; no ISA change -- DR 0017 froze it)
     boot/boot_rom.asm    the on-chip boot ROM's program (issues #138 and
                          #139, DR 0013 layer 2: warm start and UART load).
                          Not loaded into program memory: the ROM in
@@ -88,7 +130,9 @@ python3 firmware/tools/check_firmware.py
 ```
 
 `check_firmware.py` is the single invocation shared by CI and local use. It
-runs `gen_i2c_sr.py --check` (generated I2C sources vs generator), then
+runs `gen_i2c_sr.py --check`, `gen_spi_modes.py --check` and
+`gen_uart_nested.py --check` (generated I2C, SPI and nested-WAIT UART sources
+vs their generators), then
 `asm.py <file> --check` on every `firmware/asm/*.asm` it discovers (image
 and cycle report), then the boot ROM chain below, keeps going after a
 failure, exits 1 if any check failed, and never rewrites an artifact. A
@@ -293,6 +337,11 @@ firmware, with no UART hardware:
 | `uart_rx_115200.asm` | 434 | 168 | nested `WAIT`, 1 outer pass |
 | `uart_rx_9600.asm` | 5,208 | 168 | nested `WAIT`, 20 outer passes |
 | `uart_tx_9600.asm` | 5,208 | 177 | nested `WAIT` transmitter |
+| `uart_tx_115200.asm` | 434 | 177 | nested `WAIT` transmitter, 1 outer pass (issue #281) |
+
+The four nested-`WAIT` programs above are written by
+`firmware/tools/gen_uart_nested.py` (`--check` guards drift); the committed
+`.asm` stays the evidence.
 
 All fit DR 0001's 256-word program store. Baud figures are arithmetic at
 the unconfirmed 50 MHz clock (5,208 cycles x 20 ns = ~9,600 baud); the
@@ -314,12 +363,83 @@ a `NOP`: word and cycle counts are unchanged.
 The assembler's data-dependent-latency lint reports exactly three warnings
 per receiver: the two start-edge handshakes and the post-stop re-arm.
 
+**`uart_tx_115200.asm` (issue #281).** The transmitter side of the
+115,200-class point (434 core cycles per bit), firmware only: the same
+shape as `uart_tx_9600.asm` with one outer pass (`LDI 1; WAIT 255; SUB;
+BNZ` = 259 cycles with the `LDI`) plus a remainder `WAIT` of 170 for a data
+bit (171 after the start bit, 173 before the stop bit), so 434 is hit
+exactly and the 256-word store is not stressed (177 words). Graded by
+`test_uart_tx_115200_class`: `UartDecoder` recovers both frames, every TX
+edge gap is a whole multiple of 434 cycles, and a 1.025x re-timed capture
+must fail `check_frame`. A core-cycle count; no baud is claimed (434 x 20 ns
+is ~115,200 baud only at row 4's unconfirmed 50 MHz).
+
 Bench: `verification/test_firmware_uart_rx.py`
 (`verification/request-firmware-uart-rx.json`), evidence in
 `verification/records/firmware-uart-rx/`.
 
 ```bash
 klt functional-verification verification/request-firmware-uart-rx.json --format json
+```
+
+### MIDI 1.0 DIN
+
+Load `midi_tx.hex` (**108 words**) to send middle C on MIDI channel 3,
+set modulation, then release the note. The nine bytes on the wire are
+`92 3C 55  B2 01 40  82 3C 00`. The image sends them once and leaves TX
+high. The transmitter reads the nine byte literals in program memory through
+`PM_DATA_HI/LO` and shares one 8N1 output routine across all three messages.
+
+Load `midi_rx.hex` (**218 words**) to monitor note-on, note-off and
+control-change on all 16 channels. After the second data byte passes its stop
+check, sample `uo_out[7:0]` on successive core clocks for the status (channel
+included), first data byte, and second data byte. The bus idles at `FF` on
+either side, including between messages with identical data bytes. A note-on
+with zero velocity retains its received encoding and means release. Running
+status stays in R3. The receiver uses the address register `PM_ADDR` to save
+the first data byte between frames, with `FF` marking an empty slot.
+
+A new channel status discards a partial message. Unsupported channel or system
+common status cancels running status. Real-time bytes can pass between data
+bytes without disturbing the parser. A bad stop makes the receiver wait for
+idle high and a fresh status. Stray data produces no output.
+
+| Interval | Core clocks | At 50 MHz |
+|---|---:|---:|
+| TX start bit, each LSB-first data bit, stop bit | 1,600 each | 32 µs (31.25 kbaud) |
+| TX start to next start (8N1, contiguous bytes) | 16,000 | 320 µs |
+| Explicit status and two data bytes on the wire | 48,000 | 960 µs |
+| RX start edge to first data sample | about 2,400 (3-clock polling loop) | about 48 µs |
+| RX data sample to next data or stop sample | 1,600 | 32 µs |
+| RX result, per byte | 1 | 20 ns |
+
+The time and baud columns assume target-spec row 4's **unconfirmed 50 MHz
+clock**. For example, a TX data-to-data interval is one shift, one counter
+load, six 258-clock passes, a 47-clock remainder, and three instructions to
+mask and drive the next bit. The bench measures TX edges and RX sample marks
+against 1,600 ±16 clocks and drives consecutive RX frames at both tolerance
+limits.
+
+**DIN interface wiring.** One 3.3 V interface is the Adafruit MIDI
+FeatherWing (#4740), jumpered to the demo board's dedicated Pmod headers.
+Its H11L1 optocoupler isolates MIDI IN. MIDI OUT uses 33 Ω from 3.3 V to DIN
+pin 4 and 10 Ω from the TX driver to DIN pin 5. [Interface schematic](https://github.com/adafruit/Adafruit-MIDI-FeatherWing-PCB/blob/d060360d31ba77963443121e71bae136c882a788/Adafruit%20MIDI%20FeatherWing.sch)
+
+| Image | Demo-board Pmod signal | FeatherWing header | DIN cable |
+|---|---|---|---|
+| TX | Dedicated output `uo_out[0]` | `TX` | MIDI OUT to instrument IN |
+| RX | Dedicated input `ui_in[1]` | `RX` (opto output) | Instrument OUT to MIDI IN |
+| Either | 3.3 V and GND | `3V` and `GND` | Logic-side power |
+
+Connect the signal for the loaded image. For RX, release the demo-board MCU's
+driver on `ui_in[1]` so the optocoupler can drive it. For TX, load the image
+before connecting the instrument since the output header carries the CRC
+readout during serial loading. The cocotb test covers the digital pins. The
+external current loop has not been tested on hardware.
+
+```sh
+klt functional-verification verification/request-firmware-midi.json --format json
+python3 verification/midi_mutants.py
 ```
 
 ### `i2c_fast.asm` / `i2c_std.asm` — bit-banged I2C controller, both speed grades (issue #73)
@@ -334,7 +454,11 @@ with zero margin); `i2c_std.asm` is the same instruction stream on the
 Standard-mode budget (low = 258, high = 242 — a 500-cycle clock, i.e. no
 faster than the 100 kHz Standard-mode ceiling at the unconfirmed nominal
 50 MHz clock; both phases clear UM10204 Table 10's t_LOW / t_HIGH minima of
-235 / 200 cycles). Until issue #125 this was low = 235, high = 200 (both
+235 / 200 cycles). The pair is generated from one template by
+`firmware/tools/gen_i2c_pair.py` (issue #374; per-mode WAIT literals and
+annotation blocks only), and `test_asm.py` (run by CI) fails on drift via
+`gen_i2c_pair.py --check` (not `check_firmware.py` or `ci.yml`, which are
+hashed inputs of recorded evidence and signoff manifests). Until issue #125 this was low = 235, high = 200 (both
 floors to the cycle, 435 cycles, ~114.9 kHz at the nominal clock), which met
 every phase minimum but ran *faster* than the 100 kHz Standard-mode maximum;
 that was a non-compliance, not a "maximum" the bus was allowed to reach, and
@@ -447,7 +571,8 @@ provide.
 ### `spi_mode{0..3}.asm` — bit-banged SPI controller, all four modes (issue #72)
 
 The SPI third of issue #23's three-protocol batch: four programs, one per
-(CPOL, CPHA) combination, implementing DR 0001's "SPI (controller, mode 0,
+(CPOL, CPHA) combination (generated by `firmware/tools/gen_spi_modes.py`; the
+committed `.asm` is the evidence), implementing DR 0001's "SPI (controller, mode 0,
 SCLK ≤ f_clk/4)" cycle-budget sketch extended to modes 1–3 (the sketch
 itself covers mode 0 only; the mode variants are this issue's own design
 work, with `verification/reference_models/spi.py`'s `SpiMode` semantics —
@@ -473,10 +598,20 @@ bit in both), both graded by the independent model in
 1. **Ceiling burst** — exactly **4 core cycles per SCLK period**
    (SCLK = f_clk/4, DR 0001's ceiling; 2-cycle half-periods, zero `WAIT`),
    32 instructions for 8 bits (`.cyclesec spi_mode*_ceil`, straight-line,
-   no branches). The write on the mode's sampling edge carries the data
-   bit; the other phase's write is a static register image (MOSI low
-   there) — the model samples only on the mode-correct edges, so the
-   sampled value is the data bit with a half-period of setup.
+   no branches). In every mode the four (SCLK, MOSI) images sit in
+   `R0..R3` and each bit is `OUT` leading image / `IN` / `OUT` trailing
+   image / `LDI` (restoring the image the `IN` overwrote); which edge
+   carries the data is the mode's: in the CPHA=0 programs (modes 0 and 2,
+   issue #675) the **trailing** `OUT` moves MOSI and the leading one
+   holds it; in the CPHA=1 programs (modes 1 and 3, issue #679) the roles
+   are mirrored — the **leading** `OUT` moves MOSI and the trailing one
+   holds it — so bit 0 needs no preload. Either way MOSI changes on the
+   data edge and is stable for the whole half-period (2 cycles) before
+   and after every sampling edge — the data-to-clock timing the
+   independent model's own encoder emits, measured and asserted by the
+   bench (`verification/spi_mosi_timing.py`), with the earlier programs
+   (MOSI written on the sampling edge) kept as negative controls
+   (`verification/fixtures/spi_mode{0,1,2,3}_zero_setup.asm`).
 2. **Functional burst** — 10 cycles/bit (under the ceiling;
    `.cyclesec spi_mode*_func`, 80 cycles), the same full-duplex shape plus
    MISO extraction and assembly (`IN`+`AND`+2x`SHF`+`SHF`+`OR` per bit —
@@ -484,14 +619,42 @@ bit in both), both graded by the independent model in
    assembled byte is echoed on `uo_out[7:0]` once CS releases. MISO on
    `uio[2]` needs two right shifts per bit to reach bit 0; on `uio[0]`
    (before issue #155) it needed none and the burst ran at 8 cycles/bit.
+   MOSI moves on the data edge here too (issue #679): each bit's two
+   `OUT`s write that bit's (SCLK, MOSI) images, `SCLK active|MOSI bit`
+   on the leading edge and `SCLK idle|MOSI bit` on the trailing one, each
+   loaded by the `LDI` in the slot before it, so the data moves at the
+   data edge and stays through the sampling edge with every `OUT` at its
+   original cycle. Until #679 the sampling edge's image carried the data
+   bit and the other edge's image held MOSI low: zero setup at every
+   1 bit, in all four modes.
+
+**MISO sample placement (modes 1 and 3, issue #309).** In the CPHA=1
+modes the peripheral launches MISO on the leading edge, so the functional
+burst's `IN` is instruction 5 of the 10-instruction bit: 4 core cycles after
+the launch edge and 1 before the trailing (sampling) `OUT`. The delayed-MISO
+bench (`verification/test_firmware_spi_miso_delay.py`) receives every byte
+pattern with the peripheral's MISO change up to 3 cycles late and misses it at
+4; the earlier placement (`IN` 1 cycle after the launch edge, kept as
+`verification/fixtures/spi_mode{1,3}_early_in.asm`) misses it at 1. See DR 0021's
+dated entry of 2026-10-14 for the margin statement and its t_V assumption.
 
 **Measured at the pin** (record
 `verification/records/firmware-spi/`): SCLK period exactly 4 cycles
 (80.000 ns at the bench's nominal-only 20 ns clock) on the ceiling burst
-in all four modes, both data streams decoded byte-exact by the
-independent `check_burst` in all four modes, and the echoed assembled RX
-byte matching the peripheral's byte in all four modes. As with UART, the
-cycle counts are the claim; any MHz figure is arithmetic at
+in all four modes and exactly 10 on the functional burst, both data
+streams decoded byte-exact by the independent `check_burst` in all four
+modes, and the echoed assembled RX byte matching the peripheral's byte in
+all four modes. On both bursts MOSI is measured stable for at least the
+half-period minimum before and after every sampling edge wherever it
+moves, and longer where it does not: on the CPHA=0 ceiling bursts setup
+is 5 cycles at the first edge and 6 where a bit repeats, hold 6 where the
+next bit repeats and 9 at the last edge (issue #675); on the CPHA=1 ones
+the rows are the mirror image, 2 at every edge that moves with 6 where a
+bit repeats and 7 at the last edge (issue #679); on the functional bursts
+(minimum 5) setup and hold run 5 to 35 cycles. The MOSI level stable at
+the edges decodes the payload; the earlier programs, run as negative
+controls, decode `0x00` there while the model decodes the byte. As with
+UART, the cycle counts are the claim; any MHz figure is arithmetic at
 target-spec row 4's **unconfirmed** clock.
 
 **ISA finding** (recorded as a dated note in the evidence record, per
@@ -500,9 +663,10 @@ target-spec row 4's **unconfirmed** clock.
 instruction sketch does not: the sketch's one `SHF` ("shift in sampled
 bit, shift out next TX bit") presumes a shift the ISA does not have (the
 real `SHF` shifts one register, fills with 0, and there is no immediate
-ALU form), so the data-bearing phase write is built from per-bit `LDI`
-immediates instead. RX **assembly** costs a further 4 ops/bit and does
-not fit at 4 cycles/bit — hence the 8-cycle functional burst.
+ALU form), so the data-bearing phase write is built from four preloaded
+register images and a per-bit restore instead (CPHA=0 since issue #675,
+CPHA=1 since issue #679). RX **assembly** costs a further 4 ops/bit and
+does not fit at 4 cycles/bit — hence the 10-cycle functional burst.
 
 Run the DUT-facing bench with:
 
@@ -512,6 +676,88 @@ klt functional-verification verification/request-firmware-i2c.json --format json
 
 Its result is committed as an append-only evidence record under
 `verification/records/firmware-i2c/`.
+
+### `onewire_master.asm` -- 1-Wire bus master, one DS18B20 (issue #447)
+
+The 1-Wire entry of the multi-protocol extra-credit catalog (#443): a
+**bus master** for a single DS18B20 temperature sensor, firmware only, on
+the frozen ISA (DR 0017) -- base instructions plus DR 0012's runtime pin
+mode and `PM_ADDR` as a one-byte scratch cell, the `ps2_device.asm` idiom.
+No DR 0015 primitive: the Dallas CRC-8 (x^8 + x^5 + x^4 + 1, reflected
+0x8C, init 0, AN27) is software shift/xor, folded **per wire bit** --
+1-Wire bits arrive LSB first and the reflected CRC eats them LSB first,
+so each sampled bit updates the CRC the moment it lands, and no byte loop
+of its own exists.
+
+One open-drain line: DQ = `uio[3]` (mask 0x08), the I2C Pmod's SDA
+position -- the row that carries pull-ups (DR 0010's `onewire` profile,
+`UIO_DIR` 0x00, `UIO_OD` 0x08). Writing 1 releases the line (the external
+pull-up wins), 0 pulls it low. What it does, in order: reset pulse +
+presence detect (nobody home -> status 2); Read ROM (0x33), 8 bytes,
+CRC-8 checked (bad -> status 3); Skip ROM (0xCC) + Convert T (0x44), then
+read-time-slot poll until the device answers 1; reset; Skip ROM + Read
+Scratchpad (0xBE), 9 bytes, CRC-8 checked (bad -> status 4); status 1.
+Every received byte is published on `uo_out` as it completes (the result
+convention of the I2C/SPI programs), so the temperature is scratchpad
+bytes 0..1 of the publication sequence and the status byte is the last
+write: 1 ok, 2 no presence, 3 ROM CRC error, 4 scratchpad CRC error.
+**252 words** of the 256-word store; the Read ROM step is in.
+
+Timing, in core cycles at DR 0001's opcode table (1 cycle per
+instruction, `WAIT imm8` = imm8 + 1), measured on the pads by the bench.
+Every wall-clock figure is arithmetic at target-spec row 4's **target**
+50 MHz clock, which is unconfirmed on both flows: 1 cycle = 20 ns. The
+limits are the DS18B20 datasheet's "1-Wire standard speed" table (Maxim
+19-7487):
+
+| Interval | Measured (cycles) | at 20 ns | DS18B20 limit |
+|---|---|---|---|
+| reset low | 24,002 | 480.04 us | >= 480 us |
+| presence sample (after release) | 3,502 | 70.04 us | inside the 15-60 + 60-240 us presence window |
+| reset window (release -> next fall) | >= 24,015 | >= 480.3 us | >= 480 us |
+| write-1 low | ~102 | ~2.04 us | 1-15 us |
+| write-0 low | ~3,077 | ~61.5 us | 60-120 us |
+| write-1 slot (fall -> fall) | ~3,019 | ~60.4 us | >= 60 us + >= 1 us recovery |
+| write-0 slot (fall -> fall) | ~3,332 | ~66.6 us | >= 60 us + >= 1 us recovery |
+| read-slot low | ~99 | ~1.98 us | >= 1 us, < 15 us |
+| read sample point (after fall) | ~449 | ~8.98 us | <= 15 us |
+| read slot (fall -> fall) | ~3,218 | ~64.4 us | >= 60 us + >= 1 us recovery |
+
+The 60 us-class delays inside the write engine are unrolled `WAIT 255`
+(its phase register `R2` must survive); the reset and slot tails are
+`WAIT 246` loops at 250 cycles an iteration. The assembler's
+data-dependent-latency lint warns on nine branches; four are pin-data
+handshakes or data-neutral CRC skips (presence detect, conversion poll,
+two CRC feedback branches) and five branch on the `PM_ADDR` bit counter,
+whose pin taint is an artifact of the lint's linear scan forgetting
+control state at labels -- the program's header documents each, and the
+bench asserts the exact list. Determinism claims exclude the presence
+detect, the conversion poll and the CRC feedback skips (1 cycle either
+way).
+
+**External parts and Pmod wiring** (no transceiver and no optocoupler is
+needed -- the master is an open-drain pad and the sensor hangs on the
+same line): one DS18B20 in a TO-92 (or 8-pin SOIC) package, Vdd pin to
+the Pmod's Vcc, GND pin to the Pmod's GND, DQ pin to `uio[3]` (the I2C
+Pmod's SDA position, upper-row pin 4), and one **4.7 kOhm pull-up from
+DQ to Vdd** -- the standard I2C Pmod's SDA pull-up can serve, but the
+DS18B20 datasheet's own value is 4.7 kOhm, so a discrete resistor on a
+breadboard Pmod adapter is the named part.
+
+The 750 ms real conversion time is **not** simulated: the bench's
+independent DS18B20 model (`verification/reference_models/onewire.py`,
+written from the datasheet's timing table and AN27 alone) answers the
+conversion poll busy for a configured few read slots and then says done,
+which this section says out loud.
+
+Run its DUT-facing bench with:
+
+```bash
+klt functional-verification verification/request-firmware-onewire.json --format json
+```
+
+Its result is committed as an append-only evidence record under
+`verification/records/firmware-onewire/`.
 
 ### `i2c_{fast,std}_sr[_poll].asm` — write, repeated START, read, clock stretch (issue #92)
 
@@ -535,6 +781,23 @@ in a poll loop. Bench: `verification/test_firmware_i2c_sr.py`
 klt functional-verification verification/request-firmware-spi.json --format json
 ```
 
+**Multi-byte burst under one CS (issue #286; MOSI setup, issue #674).**
+`spi_mode0_burst3.asm` clocks three bytes (MOSI `0xA5`, `0x3C`, `0xD2`) in
+one CS-low window at the 4-cycle/bit ceiling, mode 0 only, straight-line (a
+loop does not fit the 4-instruction-per-bit budget). MOSI changes on the
+trailing edge, never on the sampling edge: the four (SCLK, MOSI) images sit
+in `R0`–`R3`, loaded once, and each bit is `OUT` leading image / `IN` /
+`OUT` trailing image (SCLK falls and MOSI moves to the next bit) / `LDI`
+restoring the image the `IN` overwrote, so MOSI is stable for the
+half-period (2 cycles) before and after every rising edge. Bench
+`verification/test_firmware_spi_burst.py`
+(`klt functional-verification verification/request-firmware-spi-burst.json
+--format json`) measures the SCLK gap at each byte boundary and grades MOSI
+setup and hold at every sampling edge; the zero-setup program it replaced is
+kept, byte for byte, as `verification/fixtures/spi_mode0_burst3_zero_setup.asm`,
+that grade's negative control. Mutants:
+`python3 verification/spi_burst_mutants.py --out <dir>`.
+
 
 The cocotb round-trip bench — assembling `demo_roundtrip.asm`, loading the
 image serially through `rtl/protocol_program_memory.v`'s DR 0001 load
@@ -550,6 +813,749 @@ klt functional-verification verification/request-firmware-roundtrip.json --forma
 
 Its result is committed as an append-only evidence record under
 `verification/records/firmware-assembler-roundtrip/`.
+
+### `dmx512_tx.asm` — DMX512 universe transmitter (issue #445)
+
+The multi-protocol extra credit's stage-lighting controller (catalog
+#443): firmware on the frozen DR 0017 ISA, no RTL change and no hardware
+peripheral, speaking USITT DMX512-A. Endless packets, each a BREAK, a
+mark-after-break, the 0x00 start code as one 8N2 slot, then 512 channel
+slots back to back, the next BREAK landing exactly on the end of slot
+512's second stop bit. TX is `uo_out[0]` — DR 0010's `dmx512` role, the
+same pad the UART profiles use — driven through an external RS-485
+transceiver (pin roles added to DR 0010 by this issue; the catalog row
+lands with #443).
+
+**Timing: exactly 200 core cycles per bit**, measured at the pin by
+`verification/test_firmware_dmx512.py` against the independent receiver
+model `verification/reference_models/dmx512.py`. As with `uart_tx.asm`,
+the cycle counts are the claim; the microsecond figures below are
+arithmetic at target-spec row 4's **unconfirmed** 50 MHz core clock
+(20 ns/cycle; STA against this core is blocked —
+`verification/records/sta-corner-sweep/`), so every wall-clock reading
+is conditional on row 4.
+
+| Interval | Cycles | at unconfirmed 50 MHz | Graded against |
+|---|---|---|---|
+| BREAK (line low) | **4,609** | 91.78 us | >= 4,600 (92 us, the issue's controller target; the 1986 spec's 88 us is the receiver limit) |
+| mark-after-break (line high) | **605** | 12.1 us | >= 600 (12 us, same reading; spec receiver limit 8 us) |
+| one bit | **200** | 4 us | 250 kbaud nominal; the model's per-slot drift bound (below) |
+| one slot (1 start + 8 data + 2 stop) | **2,200** | 44 us | 8N2, back to back, no extra inter-slot mark |
+| one universe | **1,133,814** | ~22.68 ms | BREAK + mark + start code + 512 slots |
+
+**The channel pattern.** The universe is not stored (four registers, no
+data memory): slot n carries level `(5 x (n-1)) mod 256`. A 5-step walk
+mod 256 visits every level with period 256 — 512 slots are two periods —
+and adjacent slots always differ, including across the 255 -> 4 wrap at
+slot 53. The pattern's natural 0x00 slots (1 and 257) send nine
+consecutive low periods, and slot 512 carries 251 (0xFB). The bench
+computes the expected levels from that formula alone; the model recovers
+the bytes independently.
+
+**Where the cycles come from** (the `.cyclesec` sections of the
+committed report; every instruction is 1 cycle except `WAIT imm8` =
+imm8 + 1):
+
+| Section | Instructions | Cycles |
+|---|---|---|
+| per data bit (`dmx512_sc_bit`, `dmx512_bit_a`, `dmx512_bit_b`) | `MOV`+`AND`+`OUT`+`SHF`+`SUB`+`WAIT 193`+`BNZ` | 1+1+1+1+1+194+1 = **200** |
+| START -> first data bit | `OUT`+`WAIT 194`+`WCTL`+`LDI`+`MOV`+`AND` | 1+195+1+1+1+1 = **200** |
+| last data bit -> stop 1 | `OUT`+`SHF`+`SUB`+`WAIT 193`+`BNZ`+`WAIT 1`+`OUT` | 1+1+1+194+1+2+1 = **200** |
+| stop 1 -> next START (`dmx512_slot_tail_*`) | `WAIT 194`+`WAIT 195`+`RCTL`+`ADD`x5+`BNZ`+[`JMP`|fall-through]+`XOR` | 1+195+196+1+5+1+1+1 = **400** |
+
+The image is **90 words** of the 256-word store (assembler:
+`python3 firmware/tools/asm.py firmware/asm/dmx512_tx.asm`; freshness:
+`python3 firmware/tools/check_firmware.py`).
+
+**How 512 slots are counted without a slot counter.** No register is free
+inside a slot for one (R1 the pin mask, R0 the level, R2 the transient
+pin image, R3 the bit counter), so each half loop of 256 slots terminates
+on the pattern itself: the last of the tail's five `ADD`s sets Z exactly
+when the level returns to 0 — after slots 256 and 512 only. A slot
+counter that wrapped at 8 bits cannot hide in this structure, and the
+bench decodes all 513 slots plus the following BREAK.
+
+**The level survives the slot in control space.** The uart_tx bit loop
+shifts its byte to zero; here the same register must still hold the
+level for the `+ 5`, so the program stashes it across the slot in
+`PM_ADDR` (`WCTL`/`RCTL`) — the storage trick DR 0013's boot loader uses
+with `UIO_DIR`. This is why the assembler reports **exactly two lint
+warnings** (the half-loop `BNZ` after the reload): the linear taint scan
+cannot see through a branch-target label, while the program executes no
+`IN` at all, so no pin-derived data exists to taint anything. The bench
+asserts that warning count.
+
+**Timing model, and what the bench grades.** DMX receivers
+resynchronise on every slot's start edge and sample the 11 bits at
+nominal centres, so per-slot cumulative drift must stay under half a bit
+across 10 bit periods: `MAX_SLOT_DRIFT_PCT = 5%` of the bit period
+(`reference_models/dmx512.py`, derived there). E1.11 publishes no
+numeric transmitter bit-rate tolerance, so that derived bound is the one
+the bench cites; the DUT's slots measure 0%. Negative controls, both on
+the DUT's own captured waveform: a copy with the channel-2 slot shifted
+one bit early (only one stop bit left) is rejected while the preceding
+byte still decodes, and a 1.051x-retimed copy fails the drift bound
+while still decoding.
+
+**Wiring a fixture (TX only).** TX = `uo_out[0]` drives D of a 3.3 V
+TI **THVD1450** RS-485 transceiver on a TX-only Pmod adapter:
+
+| THVD1450 pin | Signal | Connect to |
+|---|---|---|
+| 8 VCC | supply | 3.3 V |
+| 7 B | line complement (D−) | DMX fixture pin 3 (data complement) |
+| 6 A | line true (D+) | DMX fixture pin 2 (data true) |
+| 5 GND | common | board GND **and** fixture common (DMX pin 1) |
+| 4 D | driver input | `uo_out[0]` (the board pin carrying it) |
+| 3 DE | driver enable | 3.3 V (always transmitting) |
+| 2 /RE | receiver enable | 3.3 V (held disabled; TX only) |
+| 1 R | receiver output | unconnected |
+
+DE and /RE tie high, so the driver is always enabled: the chip sends
+whatever `uo_out[0]` does, idle-high between packets. Terminate 120 ohm
+across A–B **at the fixture end only** (the last device on the line);
+fixtures carry their own connector wiring, pin 1 common, pin 2 true (D+,
+`A`), pin 3 complement (D−, `B`). Receipt of this Pmod, bring-up and a
+real fixture are out of scope here (issue #445): the claim this program
+makes is the cycle-exact waveform at the pad, verified at RTL.
+
+Bench: `verification/test_firmware_dmx512.py`
+(`verification/request-firmware-dmx512.json`), registered in
+`scripts/rtl-bench-inventory.txt`; model self-test
+`verification/test_dmx512_model.py`.
+
+```bash
+klt functional-verification verification/request-firmware-dmx512.json --format json
+```
+
+### `nec_ir.asm` — NEC infrared remote transmitter (issue #448)
+
+The multi-protocol extra credit's consumer-IR entry (catalog #443):
+firmware on the frozen DR 0017 ISA, no RTL change and no hardware
+peripheral. The 38 kHz carrier is a counted `OUT`/`WAIT` loop on one pin
+(the ISA's own timing determinism is the modulator), and the
+pulse-distance coding is which of two exact space lengths follows each
+mark. One frame every ~128 ms, forever: the leader (9 ms-class mark +
+4.5 ms space), then address, ~address, command and ~command, LSB first
+within each byte. Each of the 32 bits has a 562.5-us-class mark followed by a 562.5-us or a 1,687.5-us
+space. The final mark precedes 60 ms of silence. The carrier line is
+IR_TX = `uo_out[7]` (DR 0010's `nec_ir_tx` role, added by this issue; the
+same pad as WS2812's DIN, one image per run — the choice makes the
+carrier-high image and the bit-7 mask one constant). The receiver-module
+input is IR_RX = `ui_in[4]` (DR 0010's `nec_ir_rx` role): board wiring
+for a 38 kHz demodulating receiver module, read by no committed image
+yet (the RX decode firmware is a follow-up; see the issue).
+
+**Timing, all measured at the pin** by
+`verification/test_firmware_nec_ir.py` against the independent model
+`verification/reference_models/nec_ir.py` (demodulator included). As with
+its siblings the cycle counts are the claim; the microsecond/kilohertz
+figures are arithmetic at target-spec row 4's **unconfirmed** 50 MHz
+clock (20 ns/cycle):
+
+| Interval | Cycles | at unconfirmed 50 MHz | vs the protocol |
+|---|---|---|---|
+| carrier period (rise to rise, every one) | **1,316** | 26.32 us = 37,994 Hz | 38 kHz nominal, −160 ppm |
+| carrier high | **439** | 8.78 us | 1/3 duty (33.35%), the customary NEC choice |
+| in-burst carrier low | **877** | 17.54 us | completes the 1,316-cycle period |
+| leader mark (342 periods) | **449,195** | 8,983.90 us | 9 ms − 0.18% |
+| leader space | **225,000** | 4,500.00 us | 4.5 ms, exact |
+| bit / final mark (22 periods) | **28,075** | 561.50 us | 562.5 us − 0.18% |
+| space of a 0 bit | **28,125** | 562.50 us | 562.5 us, exact |
+| space of a 1 bit | **84,375** | 1,687.50 us | 1,687.5 us, exact |
+| inter-frame idle | **3,000,000** | 60,000.00 us | >= 4.05 ms (the model's frame-separation floor); frame period 110–146 ms by data |
+| one frame (always: a byte and its complement hold 16 ones) | **3,400,670** | 68.01 ms | leader + 16x(28,075+28,125) + 16x(28,075+84,375) + final mark |
+
+**Where the bits come from.** The frame is a table after the code, ONE
+WORD PER BIT (`LDI R0, 0x80` = 1, `LDI R0, 0x00` = 0, `HALT` = end
+marker), read with DR 0012's `PM_DATA_*`: the high byte separates bit
+word from marker, the low byte IS the bit, and `PM_ADDR`'s auto-increment
+is the frame's bit counter. A whole byte cannot survive a carrier burst
+(the burst needs all four registers), so the isolation happens at
+assembly time in the table — which also means a host can load any
+32-bit frame by writing table words, and the bench does (random frames,
+and the mutation control below).
+
+**The leader is two 171-period halves** because the burst counter is
+8-bit and 342 does not fit; the junction completes its carrier low
+(`SUB`+`BNZ`+4x`WAIT`+`JMP`+`LDI`+the rise `OUT`'s own cycle = 877), so
+every one of the 342 periods measures exactly 1,316 cycles — no dropout
+for a demodulator to see.
+
+**The two documented lint warnings.** The marker test (`BNZ
+frame_end`) and the bit test (`BZ bit0`) branch on table bytes — the
+`RCTL PM_DATA_*` reads taint their destination. The marker branch picks
+"one more code word or end of frame" and both targets sit at the same
+10-cycle offset to the next rise; the bit branch picks the bit's OWN
+space length, which is the pulse-distance encoding itself. Each path is
+internally cycle-exact; the difference between them is the protocol. The
+bench asserts the warning count is exactly two.
+
+**What the bench grades.** The model's stated windows (±10% on every
+mark and space, ±5% on the carrier — no NEC transmitter tolerance is
+published) AND the exact cycle counts above, measured edge to edge. The
+mutation control (every carrier-high `WAIT 181` -> `WAIT 175`) drifts
+the carrier 0.5% and the marks 1% — inside every model window, so the
+model still passes and only the exact-cycle assertion catches it: the
+cycle guard is the load-bearing check. A 1.15x-stretched copy of the
+DUT's own capture fails the model's windows, proving the capture-and-
+decode path can fail. Advancing one falling edge in the captured leader by
+100 cycles preserves every period and envelope width. The bench rejects
+the resulting 339-cycle high and measures its paired low as 977 cycles.
+
+**Wiring a fixture.** IR_TX = `uo_out[7]` drives an IR LED through a
+transistor; IR_RX = `ui_in[4]` comes from a 38 kHz demodulating receiver
+module (output idle high, active low — e.g. a TSOP34338-class part):
+
+| Part | Pin | Connect to |
+|---|---|---|
+| NPN transistor (2N3904-class) | base | `uo_out[7]` through 1 kOhm |
+| | emitter | GND |
+| | collector | TSAL6200 cathode through 100 Ω |
+| Vishay TSAL6200 IR LED | anode | 3.3 V |
+| receiver module | Vout | `ui_in[4]` |
+| | Vcc | 3.3 V, 100 nF close to the pin |
+| | GND | GND |
+
+The LED branch targets about 20 mA during each carrier high. Assuming a
+1.2 V LED forward drop and 0.2 V across the saturated transistor, the
+100 Ω resistor gives (3.3 − 1.2 − 0.2) V / 100 Ω = 19 mA.
+[Vishay TSAL6200 datasheet](https://www.vishay.com/docs/81010/tsal6200.pdf)
+
+The transmitter is push-pull into the transistor's base; the module's
+open-collector-style output idles high and pulls low on a burst, which
+is what a receive firmware would sample. Receipt of real hardware,
+bring-up and the RX decode firmware are out of scope here: the claim
+this program makes is the cycle-exact waveform at the pad, verified at
+RTL.
+
+The image is **164 words** of the 256-word store (assembler:
+`python3 firmware/tools/asm.py firmware/asm/nec_ir.asm`; freshness:
+`python3 firmware/tools/check_firmware.py`). Bench:
+`verification/test_firmware_nec_ir.py`
+(`verification/request-firmware-nec-ir.json`), registered in
+`scripts/rtl-bench-inventory.txt`; model self-test
+`verification/test_nec_ir_model.py`.
+
+```bash
+klt functional-verification verification/request-firmware-nec-ir.json --format json
+```
+
+### `swd_probe.asm` — SWD debug probe, one word of AP memory (issues #452, #500)
+
+The multi-protocol extra credit's debug-probe role: firmware on the frozen
+DR 0017 ISA, no RTL change and no hardware peripheral, speaking Arm's
+Serial Wire Debug as the **host**. The chip generates SWCLK and reads a
+target's SWDIO responses in the turnaround cycles — the first firmware
+here that samples a line the other side clocks back at it. The protocol
+choice and the counted cost model are the dated notes in DR 0018. Issue
+#452 landed the fallback image (IDCODE and one DP read, 227 stored words,
+unrolled at four words per request bit); issue #500 replaced it with the
+**table-driven image** below, which reads one word of AP memory:
+**256 stored words** of the 256-word store (116 code, 140 table; the store
+is full), **356 SWCLK rising edges**, the last SWCLK fall at core edge 2,615. Pins: SWCLK
+`uio[2]`, SWDIO `uio[3]` (DR 0010's `swd` phase), both push-pull while
+driven (`UIO_DIR` 0x0C), SWDIO released at each turnaround cycle (its
+`UIO_DIR` bit cleared) for the target-driven response phases, with a board
+pull-up on SWDIO as ADIv5 requires.
+
+The schedule: line reset (50 SWCLK cycles, SWDIO high), the 16-bit
+JTAG-to-SWD switch 0xE79E LSB first, a second line reset, two idle clocks
+(SWDIO low), then five transactions, each an 8-bit even-parity request, one
+clocked turnaround cycle and the 3-bit ACK:
+
+| # | Transaction | Request | Then |
+|---|---|---|---|
+| 1 | DP IDCODE (DPIDR) read | 0xA5 | 32 data bits + parity from the target |
+| 2 | DP SELECT write | 0xB1 | return turnaround, probe drives 0x00000000 + parity |
+| 3 | AP TAR write | 0x8B | return turnaround, probe drives 0x20000004 + parity |
+| 4 | AP DRW read (**posted**) | 0x9F | returns the read buffer's *previous* value, not the word |
+| 5 | DP RDBUFF read | 0xBD | returns the addressed word (the result) |
+
+after which come eight idle clocks with SWDIO low before SWCLK stops. Every
+response sample is reported on `uo_out` as the masked SWDIO byte (0x08 or
+0x00), in transaction order: the DRW read's data is the stale buffer value
+and the RDBUFF read's is the fixture word, so the bench can tell a probe that
+reports the posted read from one that fetches the result.
+
+**The table-driven shape.** The ISA has no data memory, but DR 0012's
+`PM_ADDR` / `PM_DATA_HI` / `PM_DATA_LO` read stored words (the NEC IR
+program's shape). Every probe-driven bit is one stored word, an `LDI` the
+program never executes: `LDI R2, 0x0C` (0x180C) is a 1 and `LDI R0, 0x04`
+(0x1004) a 0. The *high* byte has bit 3 set only for a 1, so ANDed with the
+SWDIO mask it is the SWCLK-low pin image; the *low* byte is the SWCLK-high
+image. One 8-word loop (`txq`) sends the request bits and the write-data
+bits of every transaction. Control words in the same table drive a small
+engine: a start word (another transaction, 8 request bits, or the end), a
+word after the request (a response follows: the 2 ACK slots after the first
+bit), a word after the ACK (a read: 33 data slots; a write: the 33 write-data
+bits that follow the turnaround) and, after a write's data, the
+transaction-complete word. The sequence, the kind and the length of every
+transaction are therefore data, and the code is 116 words. That is the
+measurement DR 0018's note left open: the unrolled schedule needed about 180
+words per write; stored as data a bit costs one word, and the five
+transactions fit in the 256-word store (issue #500 first had 11 words spare;
+the full-ACK check below uses all of them).
+
+**ACK bit order.** The ADIv5 ACK numeric codes are OK = 0b001,
+WAIT = 0b010, FAULT = 0b100, and the target sends the code LSB first
+(IHI 0031H B4.1.5), so in time order on the wire OK is **1,0,0**, WAIT
+**0,1,0** and FAULT **0,0,1**. The report bytes carry that wire order.
+The probe branches on the *first* ACK bit: a 0 (WAIT or FAULT) clocks the
+two remaining ACK slots, the return turnaround with SWDIO released,
+re-drives SWDIO low, and ends the run with the eight trailing idle clocks.
+A 1 is then checked against the whole OK code: each of the other two ACK
+bits must be **0**. A silent target leaves the pulled-up line at 1,1,1 and
+1,0,1 / 1,1,0 are not ACK codes; either is a protocol error, so the probe
+never drives write data into it: it keeps SWDIO **released** for the rest of
+the ACK, the possible 33 data bits and the turnaround (35 slots, as Arm's
+CMSIS-DAP backs off a protocol error), then re-drives SWDIO low, ends the run
+with the eight trailing idle clocks and issues no further request. The model's
+`ACK_NONE` / `ACK_BAD` targets and the `driven-after-bad-ack` rule grade it,
+and a mutant with the check removed is rejected. With CTRL/STAT.ORUNDETECT = 0 (the
+power-up setting) a WAIT or FAULT has no data phase — a rejected **write**
+sends no data — so no data slots are clocked. There is no retry (agreed
+scope): an error on any transaction ends the run there, so a rejected SELECT
+or TAR write means the memory read is never issued. DPIDR must answer OK;
+the WAIT/FAULT cases are exercised on each of the five transactions.
+
+**The modeled MEM-AP.** `verification/reference_models/swd.py` (`MemAp`)
+decodes the requests it is sent. SELECT and TAR have **no reset value**
+(an AP access before either write is a violation), so the probe cannot skip
+the writes; the DRW read is posted. The MEM-AP's **word-access starting
+state** is CSW.Size = 0b010 (32-bit) with CSW.AddrInc = 0b00 — the probe
+does not write CSW, so the model starts there; a real part's CSW reset is
+implementation-defined, which this records as an assumption rather than
+proving it for silicon. The ADIv5 register addresses and fields carry the
+same "confirm" mark as the other constants (no copy of IHI 0031 is in this
+repository).
+
+**Timing, in core cycles** (every instruction is 1 cycle, a `PM_DATA_HI`
+read is a fixed 2; one `OUT` per SWCLK transition). Measured at the pads by
+`verification/test_firmware_swd.py` against the independent target model.
+As with the other programs, the cycle counts are the claim; every
+microsecond figure below is arithmetic at target-spec row 4's
+**unconfirmed** 50 MHz core clock (20 ns/cycle; STA against this core is
+blocked — `verification/records/sta-corner-sweep/`).
+
+| Interval | Cycles | at unconfirmed 50 MHz | Graded against |
+|---|---|---|---|
+| line reset, per SWCLK cycle (SWDIO high) | high **1**, low **3** (**2** on the second reset's first cycle) | 20 / 60 ns | >= 50 cycles with SWDIO high (ADIv5 connection; pyOCD's shape sends it) |
+| switch / request / write-data, per bit (table loop) | high **7**, low **2** | 140 / 40 ns | SWDIO changes only while SWCLK low, stable across every rising edge (2 cycles of setup) |
+| response sample loop, per slot | high **1**, low **4..7** | 20 / 80..140 ns | sample taken in the SWCLK-low phase before the rise (IHI 0031 B4.3.1) |
+| request, 8 bits | 72 | 1.44 us | even parity over APnDP/RnW/A2/A3; start 1, stop 0, park 1 |
+| write data, 33 bits | 297 | 5.94 us | 32 bits LSB first + even parity |
+| whole program | 356 SWCLK cycles; last SWCLK fall at core edge 2,615 | 52.3 us clocked | 8 trailing idle clocks with SWDIO low before SWCLK stops (ADIv5 B4.1.4) |
+
+The table loop's SWCLK-high phase is long (7 cycles) because the next bit's
+table read, mask and `OUT` sit between two rising edges; ADIv5 sets no
+numeric SWCLK width minimum for a host-generated clock, so no width limit
+is invented. The model records the widths above and the bench holds the
+program to them. The ADIv5 constants themselves carry DR 0015's "confirm"
+mark (no copy of IHI 0031 is in this repository) — the constants that
+matter here (50-clock reset, 0xE79E, turnarounds, even parities, 8 trailing
+idles) are cross-checked against pyOCD's and CMSIS-DAP's observable
+behaviour, as DR 0018 records.
+
+**Register shape.** R0 holds the SWCLK-low/SWDIO-high image 0x08, which
+doubles as the SWDIO mask for the table loop and the sample loop's `AND`;
+R1 holds the SWCLK-high/SWDIO-high image 0x0C, which doubles as the
+push-pull `UIO_DIR` mask; R2 counts (and receives the count words from the
+table); R3 is the per-bit image / table-byte / decrement scratch.
+
+**Lint.** The assembler's data-dependent-latency lint reports **nine**
+branches. Three (`BZ ackerr` after the first ACK bit, `BNZ ackbad` after each
+of the other two) read the target's ACK from the pin — the documented
+handshake case. Six branch on a table byte or on a loop count read from the
+table (`BNZ tail`, `BNZ txn` after a control word, `BZ ret` for a write,
+`BNZ txq`, the loop-count `SUB`s of `txq`, `ackl` and `rx`): the
+data is the program's own constant table, so the schedule is fixed at
+assemble time, the same reading as the NEC IR program's.
+
+Assemble: `python3 firmware/tools/asm.py firmware/asm/swd_probe.asm`
+(**256 words**, 261 fall-through cycles, 9 warnings as above); freshness:
+`python3 firmware/tools/check_firmware.py`.
+
+**Wiring a target (direct, same rail).** The chip's I/O is 3.3 V on the
+Tiny Tapeout demo board (`docs/info.md`, "External hardware"), and common
+SWD targets are 3.3 V, so no level shifter is needed — connect directly:
+
+| Signal | Connect to |
+|---|---|
+| SWCLK `uio[2]` | target SWCLK (ARM 20-pin / SEGGER 20-pin SWD connector pin **9**, or the target's SWD header; pin 4 is GND) |
+| SWDIO `uio[3]` | target SWDIO (20-pin pin **7**), with a pull-up (about 10 kohm) to 3.3 V — ADIv5 requires one; the probe tri-states SWDIO for the turnaround and response phases |
+| GND | target GND (20-pin pin **4**; one common is enough at these speeds; pin 1 is VTref, not ground) |
+
+A 5 V target would need level shifting (out of scope; `docs/info.md`
+"Levels and other buses"). Receipt on real silicon is out of scope here:
+the claim this program makes is the cycle-exact waveform at the pads
+against the scripted target, verified at RTL (no gate-level run).
+
+Bench: `verification/test_firmware_swd.py`
+(`verification/request-firmware-swd.json`), registered in
+`scripts/rtl-bench-inventory.txt`; model self-test
+`verification/test_swd_model.py`.
+
+```bash
+klt functional-verification verification/request-firmware-swd.json --format json
+```
+
+### `modbus_rtu.asm` — Modbus RTU server (issue #446)
+
+The multi-protocol extra credit's industrial entry: firmware on the frozen
+DR 0017 ISA, no RTL change and no hardware peripheral, speaking **Modbus
+RTU as a server** (slave address `0x11`) over an external RS-485
+transceiver. The chip receives requests on one pin, computes the
+CRC-16/MODBUS in software, keeps a small holding-register map in program
+memory, and drives the response — plus the transceiver's driver-enable —
+on two output pins. The first firmware here that answers requests: both
+directions of a protocol in one 236-word image.
+
+**Framing: 8N2 at 434 cycles per bit** (115,207 baud at the unconfirmed
+50 MHz nominal, +0.006% on 115,200 — target-spec row 4, unconfirmed, the
+same stance as every figure below). The issue allows 8E1 or 8N2; 8N2 is
+built because the even-parity bit costs this ISA a **fifth live value**
+in the transmit loop (byte, mask, image, DE constant, parity
+accumulator — four registers), and neither the 17-words-per-byte parity
+fold nor the map fits the 256-word store beside the CRC engine. 8E1 is
+the recorded cut; the Modbus serial-line spec permits no parity with two
+stop bits.
+
+**The register map and the server's scope.** Two 16-bit holding
+registers (addresses `0x0000`-`0x0001`, power-on values `0xDEAD`
+`0xBEEF`) live in program memory at words `0xFC`-`0xFD` — DR 0012's
+run-time PM access is the data memory this ISA lacks; the frame buffer
+at `0xF0`-`0xF8` holds each request byte in the high half of its own
+word (a byte is fetched with one `RCTL PM_DATA_HI` and a 1-cycle dummy
+`RCTL PM_DATA_LO` that advances the pointer, so no half-of-word state
+exists anywhere). The server answers:
+
+- **0x03** for start `0x0000` count `0x0002` only — the whole map, a
+  fixed 9-byte response (`11 03 04 DE AD BE EF crc*`). Any other
+  start/count: silence.
+- **0x06** for registers 0-1 — the map word is written and the request
+  is echoed verbatim (its CRC was checked on arrival). Any other
+  register: silence.
+- A frame with a bad CRC, another slave's address (`0x11` only; the
+  broadcast address `0x00` is a recorded cut), or any other function
+  code: silence. The CRC check covers all eight request bytes and tests
+  the residual for exactly `0x0000` (the transmitted CRC bytes *are* the
+  running CRC, low byte first) — no received CRC byte is ever compared.
+
+The exception reply (`fc|0x80` with code 1/2/3) is a recorded cut: the
+issue's word-budget fallback names it first, and with the CRC engine
+(27 words/bit-loop twice-shared), the receive path and the response
+builder, the 236-word image leaves no room. A CRC-valid unicast request
+is never answered with a wrong frame — the unserved ones get silence.
+
+**Timing, all in core cycles at the unconfirmed row-4 clock.** Every bit
+slot is exactly 434 cycles: the `.cyclesec` sections of the committed
+report pin each span (the receive bit loop's whole body is 434; the
+transmit bit loop's body is 434; the start, stop and stop-tail sections
+are the documented partial spans the table below completes). On the RTL
+the character-to-character pitch measures **4,766** cycles — `11 x 434 -
+ 8`: the fetch's two PM accesses retire a few cycles faster against the
+fetch-ahead than the static count, a fixed, deterministic arbitration
+effect, every character the same (the bench allows `4,774 +- 12`).
+
+| Interval | Cycles | at unconfirmed 50 MHz | Graded against |
+|---|---|---|---|
+| one bit | **434** | 8.68 us | 115,207 baud nominal; the model's +-2.5% slot bound (a receiver re-anchors every start edge) |
+| one character (start + 8 data + 2 stops) | **4,774** (RTL 4,766) | 95.48 us | 8N2, back to back |
+| 3.5-character silent interval before the response | **16,709** | 334.2 us | `>= 3.5 x 11 x 434`, counted `WAIT` loop |
+| request last stop -> response first start | **~19,636** | 392.7 us (~4.11 chars) | `>= 3.5` characters; then ~2,900 cycles of CRC/address/dispatch/build |
+| DE rise -> first start bit | **441** | 8.82 us | `>=` a quarter bit (driver-enable setup) |
+| last stop bit end -> DE fall | **~640** | ~12.8 us | `>=` a quarter bit (disable hold) |
+| first sample after the start edge | **651** | 13.02 us | 1.5 bit periods: the centre of data bit 0, +-3 cycles of poll granularity |
+
+**The 18 lint warnings, by class** (the committed report's `WARNING`
+lines, asserted exactly by the bench; every one sits between characters
+or between frames — none between a character's samples, none producing
+protocol timing): the start-edge poll (`BNZ poll`, 2: the byte loop's
+re-arm and the byte-count branch after the store) — the sanctioned
+handshake uart_rx carries, taken *before* a byte's first sample; the two
+stop-bit framing checks (`BNZ main`, 2) — after the byte's last sample;
+the CRC engine's three loop branches (CRC state, bit counter, byte
+counter, 3) — between frames, where path lengths are not protocol
+timing; the engine's continuation selector (PM_ADDR position, 1); the
+transmit loop's two counters (2); the CRC residual test (1), the
+address test (1), the function dispatch (2) and the request-validation
+branches (4: the 0x03 start/count tests and the 0x06 register tests) —
+all between frames on PM-read-derived values.
+
+**Wiring a fixture.** The same 3.3 V TI **THVD1450** RS-485 transceiver
+the DMX512 row uses, on the shared RS-485 Pmod — this time with the
+driver actually switched:
+
+| THVD1450 pin | Signal | Connect to |
+|---|---|---|
+| 8 VCC | supply | 3.3 V |
+| 7 B | line complement (D-) | Modbus pair (A/B) |
+| 6 A | line true (D+) | Modbus pair |
+| 5 GND | common | board GND and line common |
+| 4 D | driver input | `uo_out[0]` (the board pin carrying it) |
+| 3 DE | driver enable | `uo_out[1]` |
+| 2 /RE | receiver enable | `uo_out[1]` (tied to DE: one pin flips direction) |
+| 1 R | receiver output | `ui_in[1]` |
+
+Terminate 120 ohm across A-B at the master end (the bus's single
+termination point). DE tied to /RE is the classic half-duplex direction
+pin: high while this server transmits its response, low while it
+listens — the bench grades the DE window around every response frame
+(setup `>=` a quarter bit before the first start edge, hold `>=` a
+quarter bit after the last stop bit). A real master and a bias network
+are bring-up, out of scope here (issue #446): the claim is the
+cycle-exact line behaviour at the pads, verified at RTL.
+
+Bench: `verification/test_firmware_modbus.py`
+(`verification/request-firmware-modbus.json`), registered in
+`scripts/rtl-bench-inventory.txt`; model
+`verification/reference_models/modbus_rtu.py` (its own table-driven
+CRC-16, frame builder, 8N2 decoder and server behaviour — the expected
+response bytes come from the model, never from the firmware's encoding);
+pin roles in DR 0010's `modbus` phase (RX `ui_in[1]`, TX `uo_out[0]`,
+DE `uo_out[1]`). The image is **236 words** of the 256-word store, and
+the code must stay below word `0xF0` where the frame buffer lives
+(assembler: `python3 firmware/tools/asm.py firmware/asm/modbus_rtu.asm`;
+freshness: `python3 firmware/tools/check_firmware.py`).
+
+```bash
+klt functional-verification verification/request-firmware-modbus.json --format json
+```
+
+### `can_2a.asm` — CAN 2.0A node (issue #450)
+
+The multi-protocol extra credit's automotive-bus entry (catalog #443):
+firmware on the frozen DR 0017 ISA, no RTL change and no hardware
+peripheral. One program, one bus sequence: transmit a standard data frame
+(ID 0x5A5, DLC 3, data 0x11 0x1F 0x22) with bitwise arbitration and
+retransmission on a lost arbitration, then receive a DLC-3 frame with
+de-stuffing, the remainder-zero CRC-15 check and a conditional dominant
+ACK. Stuffing runs on DR 0015's P2 `LINE_*` unit and the CRC-15 (poly
+0x4599, seed 0) on its P1 `CRC_*` engine, one `CRC_BIT` per destuffed bit
+(both 1 cycle; no ALU fallback was needed). CAN_TXD is `uo_out[0]`
+(push-pull, the pad the UART and DMX512 transmitters also use) and
+CAN_RXD is `ui_in[0]` (PROG_SER during the load phase). The file is
+generated by `firmware/tools/gen_can_2a.py`; the committed `.asm` is the
+evidence.
+
+**Timing: exactly 400 core cycles per bit**, sample point at offset 300
+(75%), measured at the pin by `verification/test_firmware_can.py` against
+the independent model `verification/reference_models/can_2a.py`. As with
+`uart_tx.asm`, the cycle counts are the claim; the microsecond figures
+are arithmetic at target-spec row 4's **unconfirmed** 50 MHz core clock
+(20 ns/cycle; STA against this core is blocked --
+`verification/records/sta-corner-sweep/`), so every wall-clock reading is
+conditional on row 4.
+
+| Interval | Cycles | at unconfirmed 50 MHz | Graded against |
+|---|---|---|---|
+| one bit time | **400** | 8 us (125 kbit/s) | every TXD edge on the 400-cycle grid; the model's +-15% per-bit bound |
+| sample point | **300** from the bit-start `OUT` | 6 us (75%) | the sample-point probes (a glitch straddling offset 300 loses; at offset 100 it does not) |
+| SOF poll / idle detect | 11 / 20 recessive bits | -- | `docs/info.md` row |
+
+The image is **253 words** of the 256-word store (assembler:
+`python3 firmware/tools/asm.py firmware/asm/can_2a.asm`; freshness:
+`python3 firmware/tools/check_firmware.py`; report
+`firmware/build/can_2a.cycles.txt`). Every path through a bit window --
+recessive or dominant, consumed or stuff slot, byte boundary or not -- is
+padded to the same 400-cycle OUT-to-OUT span. The generator does not
+solve for that span: it emits a fixed table of `WAIT` literals sized for
+this one bit period, and the host-side cycle-accurate simulation
+(`firmware/tools/test_gen_can_2a.py`) is its gate -- it runs the
+assembled image and checks the resulting waveform against the `BIT` and
+`SP` constants.
+
+**Highest sustained rate recorded: 125 kbit/s** -- a measured 400-cycle
+bit period with the sample point at offset 300 (the issue's start rate),
+which is 125 kbit/s at the nominal, unconfirmed 50 MHz. The RTL
+simulation record reports both
+(`verification/records/firmware-can/records/20261204-004900-01c0c1c.md`).
+#450's 500 kbit/s (100 cycles/bit, the top of its 125–500 kbit/s range)
+is a target, not a result: this image's `WAIT` table is fixed at 400
+cycles/bit, and no faster rate is claimed without a bench -- it is left
+unclaimed, not asserted.
+
+**Status words** on `uo_out` (bit 0 is CAN_TXD and stays recessive in
+every one): `0x41` / `0x61` after the transmit (ACK seen / not), and at
+HALT `0xC1` (received, CRC ok, ACK driven), `0xC3` (received, CRC error,
+no ACK), `0xC5` (stuff error, frame abandoned).
+
+**Four ISA findings** (the register ceiling shapes the program):
+
+1. R3 holds the one constant 0x01 (the CAN_RXD mask and the loop
+   decrement), so every counter counts in ones and every sample is one
+   `AND` away.
+2. The 19-bit header is never byte-aligned, so the transmit stream rides
+   one arbitrated table loop (five bit-reversed table bytes of `WAIT
+   imm8` words read through `PM_DATA_HI`/`PM_DATA_LO`, plus a literal
+   3-bit tail). The CRC readout takes two passes: `CRC_NEXT` bytes are
+   MSB-first but `LINE_PUT` presents bit 0, so each byte is reversed by a
+   7-word rotation loop; byte 0 waits in `PM_ADDR`.
+3. The receive path is sized to this image's own frame (DLC 3; 58
+   destuffed bits): a general DLC parser needs a fifth live value
+   (collector, counter, sampled bit, compare scratch, constant) and the
+   ISA has four registers.
+4. Arbitration is monitored on every transmitted bit through the CRC
+   sequence; a mismatch after the arbitration field is a bit error in CAN
+   terms, and this image takes the same back-off-and-retransmit path
+   without the error-frame signalling a full controller adds.
+
+**`UIO_DIR` is used as scratch storage, and that drives pads.** The
+register ceiling in finding 1 also forces `UIO_DIR` (DR 0012's
+pin-direction register) to serve as a spare counter and flag register --
+the storage trick DR 0013's boot loader uses, but there with `UIO_OD =
+0xFF` so `uio_oe = 0` whatever it holds. This image writes neither
+`UIO_OD` nor `UIO_OUT`, so `uio_od = 0` and `uio_out = 0`, and
+`uio_oe = uio_dir` (`src/tt_um_2amlogic_protocol_emulator.v`): **every
+`UIO_DIR` bit that is set drives that `uio` pad low.** The values
+written (`WCTL UIO_DIR` at 7 sites, checked by `prof_can`):
+
+| Phase | `UIO_DIR` value | `uio` pads driven low |
+|---|---|---|
+| setup, byte-boundary dispatch down-count | 0x05, 0x04, 0x03, 0x02, 0x01, 0x00 | up to `uio[0..2]`, per set bit, through every transmitted frame |
+| transmit ACK-slot flag | 0x00 / 0x01 | `uio[0]` when another node ACKed |
+| receive CRC-check byte (held across the CRC delimiter) | the CRC_NEXT byte -- 0x00 on a valid frame, non-zero on a CRC error | any `uio` pad, for about 480 cycles (~1.2 bit times) on a CRC-error frame; nothing on a valid frame, where the byte is 0x00 |
+| receive ACK flag | 0x00 (CRC error) / 0x01 (ACK driven) | `uio[0]` when ACK driven |
+
+`uio[0..2]` carry the SPI / I2C / SWD roles and the QSPI Pmod header in
+DR 0010's inventory, so a board must not have anything connected to the
+`uio` pads while this image runs (the CAN wiring below uses none).
+DR 0010's `pin_modes` object holds one `uio_dir` value per profile and
+cannot express a varying one, so `can` has no entry; the DR 0010 CAN
+section records this instead, and `prof_can` pins the write-site count
+and the start value so the two cannot drift silently.
+
+**Wiring a fixture.** TXD = `uo_out[0]` drives D of a 3.3 V TI
+**SN65HVD230** CAN transceiver on a Pmod adapter; its R output returns on
+`ui_in[0]`:
+
+| SN65HVD230 pin | Signal | Connect to |
+|---|---|---|
+| 1 D | driver input | `uo_out[0]` (CAN_TXD) |
+| 2 GND | common | board GND and bus ground |
+| 3 VCC | supply | 3.3 V |
+| 4 R | receiver output | `ui_in[0]` (CAN_RXD) |
+| 5 Vref | reference output | unconnected |
+| 6 CANL | bus low | CAN bus CANL |
+| 7 CANH | bus high | CAN bus CANH |
+| 8 Rs | slope control | GND (high-speed mode) |
+
+Terminate 120 ohm across CANH-CANL at each end of the bus. **Caveat
+(DR 0021):** `IN` samples `ui_in[0]` directly with no synchronizer, so a
+transition inside the setup/hold window of the sampling edge can read
+metastably. The image samples at 75% of the bit, away from the edges of
+a bit-aligned transmitter, but the bench's receive-tolerance figure
+(+0.5% receives, +5% does not, hard-sync only) is RTL-level, not a
+statement about asynchronous bus edges on silicon. Bring-up with a real
+transceiver and bus is out of scope here (issue #450): the claim is the
+cycle-exact behaviour at the pins, verified at RTL.
+
+Bench: `verification/test_firmware_can.py`
+(`verification/request-firmware-can.json`), registered in
+`scripts/rtl-bench-inventory.txt`; model self-test
+`verification/test_can_2a_model.py`.
+
+```bash
+klt functional-verification verification/request-firmware-can.json --format json
+```
+
+### `i2s_tx.asm` — I2S audio transmitter (issue #451)
+
+The multi-protocol extra credit's frame-clocked entry (catalog #443):
+firmware on the frozen DR 0017 ISA, no RTL change, no new instruction and
+no hardware peripheral. The core is the I2S controller: it drives BCLK, WS
+and SD and reads no pin. Philips framing, 16-bit stereo in 32-BCLK slots
+(64 BCLK per frame): WS and SD change on BCLK's falling edge, the receiver
+samples SD on the rising edge, WS changes one BCLK **before** the slot's
+MSB (so the MSB is one BCLK after the WS edge), MSB first, 16 data bits
+then 16 zero pad bits, WS low = left. Pins are DR 0010's `i2s` phase: SD
+`uo_out[7]`, BCLK `uo_out[6]`, WS `uo_out[5]`, all push-pull.
+
+The samples are a 16-frame stereo table in the last 64 words of program
+memory (`LDI R0, b` words, never executed, read with `PM_DATA_HI` /
+`PM_DATA_LO`; no data directive exists, DR 0003): left a full-scale sine
+(it includes the extremes 0x7FFF and 0x8000), right the same sine at twice
+the frequency and half amplitude. The table wrap is undone branch-free by
+ORing 0xC0 into `PM_ADDR` during the right slot's pad.
+
+**Timing: exactly 16 core cycles per BCLK (8 low, 8 high).** The figures
+below are core cycles, graded at the pins by
+`verification/test_firmware_i2s.py` against the independent receiver model
+`verification/reference_models/i2s.py`; every frequency is arithmetic at
+target-spec row 4's **unconfirmed** 50 MHz clock (20 ns/cycle; STA against
+this core is blocked, `verification/records/sta-corner-sweep/`).
+
+| Interval | Cycles | at unconfirmed 50 MHz | Graded against |
+|---|---|---|---|
+| BCLK period | **16** (8 low + 8 high) | 320 ns, 3.125 MHz | the bench: every BCLK edge on the 8-cycle grid |
+| WS / SD change | on the cycle BCLK falls | -- | the model's set-up and hold limits |
+| slot (32 BCLK) | **512** | 10.24 us | the model's slot-length check; L/R alternation |
+| frame (64 BCLK) | **1,024** | 20.48 us, fs = 48,828.125 Hz | the committed run's 18 frames |
+| fs error vs 48 kHz | -- | **+1.73 %** (a rate error, not a framing error) | recorded, not graded |
+
+Why not exactly 48 kHz: a 64-BCLK frame at 48 kHz needs 3.072 MHz, i.e.
+16.28 cycles per BCLK, and the core has only integer cycles. Other
+reachable rows (2k cycles per BCLK, 64 BCLK per frame) at 50 MHz: 17 cycles
+-> 2.941 MHz, fs 45.96 kHz (unequal phases); 32 cycles -> 1.5625 MHz, fs
+24.41 kHz. This image uses 16.
+
+The image is **256 words** of the 256-word store: 154 code words, 38 NOP
+alignment words (never run; the table must start at 0xC0 so that
+`PM_ADDR |= 0xC0` is the wrap, and the assembler has no `.org`), and the
+64-word table (assembler: `python3 firmware/tools/asm.py
+firmware/asm/i2s_tx.asm`; freshness: `python3 firmware/tools/check_firmware.py`;
+report `firmware/build/i2s_tx.cycles.txt`). The bench loads other tables
+over the code words, so the table is host-replaceable without touching code.
+
+**External part and Pmod wiring.** A 3.3 V **TI PCM5102A** I2S stereo DAC
+breakout on a Pmod adapter (TI datasheet SLAS859C, May 2012, rev. May
+2015, [pcm5102a.pdf](https://www.ti.com/lit/ds/symlink/pcm5102a.pdf)).
+Confirmed against SLAS859C:
+
+- **No MCLK pin needed (§ 9.3.5.3, *Clock Slave Mode with BCK PLL*).**
+  When **SCK** (pin 12) is held at GND while BCK and LRCK toggle for 16
+  successive LRCK periods, the internal PLL starts automatically and
+  generates the internal system clock from BCK.
+- **Format, bit depth and rate (§ 9.3.2.2, Table 2, § 9.3.5.2, Table 11).**
+  Hardware-control mode accepts 16-, 20-, 24- and 32-bit binary
+  two's-complement MSB-first audio at BCK = 32 fs or 64 fs, with **FMT**
+  (pin 16) = Low selecting Philips I2S (LRCK Low = left, High = right;
+  High selects left-justified). The `32 kHz - 44.1 kHz - 48 kHz`
+  single-rate detector accepts ±4 % tolerance (§ 9.3.5.2), which covers
+  this image's 64-BCK frame (`BCK = 3.125 MHz`, `fs = 48.83 kHz`,
+  `+1.73 %` over 48 kHz at the unconfirmed 50 MHz clock; BCK period
+  320 ns, 160 ns high / 160 ns low vs § 8.6 minimums 20 ns / 9 ns at
+  3.3 V).
+
+| Output Pmod (`uo_out` header) | Signal | PCM5102A (TSSOP-20) | Strap / connection |
+|---|---|---|---|
+| pin 8 (`uo_out[5]`) | WS / LRCLK | 15 LRCK | word clock (low = left) |
+| pin 9 (`uo_out[6]`) | BCLK | 13 BCK | bit clock (64 × fs) |
+| pin 10 (`uo_out[7]`) | SD | 14 DIN | serial audio data, MSB first |
+| pins 5, 11 (GND) | GND | 3 CPGND, 9 AGND, 19 DGND | common ground |
+| pins 6, 12 (3.3 V) | 3V3 | 1 CPVDD, 8 AVDD, 20 DVDD | 3.3 V supply (decouple LDOO pin 18 with 0.1 uF) |
+| — | MCLK strap | 12 SCK | tie to **GND** (enables internal BCK PLL) |
+| — | format strap | 16 FMT | tie to **GND** (I2S format) |
+| — | mute control | 17 XSMT | tie to **3.3 V / AVDD** (soft un-mute, § 9.3.3) |
+| — | filter / de-emph | 11 FLT, 10 DEMP | tie to **GND** (normal latency, de-emphasis off) |
+
+A Digilent Pmod I2S2 is **not** a 3-wire drop-in: its Cirrus CS4344 DAC
+has no BCK PLL and requires an external MCLK (a fourth output this image
+does not generate). Bring-up with a physical DAC is out of scope
+(issue #451): the claim is the cycle-exact behaviour at the pins, verified
+at RTL.
+
+Bench: `verification/test_firmware_i2s.py`
+(`verification/request-firmware-i2s.json`), registered in
+`scripts/rtl-bench-inventory.txt`; model self-test
+`verification/test_i2s_model.py`. Negative controls (each rejected for its
+own reason): no one-BCLK delay (left-justified), a 31-BCLK slot, a
+17-cycle BCLK period, and a re-graded capture with SD delayed 0.4 T.
+
+```bash
+klt functional-verification verification/request-firmware-i2s.json --format json
+```
 
 ## Source syntax
 
@@ -642,3 +1648,102 @@ loads through the DR 0001 serial load phase and reads back exactly through
 the fetch port the core will execute from — the same out-of-band stance as
 `verification/test_program_memory.py`, because DR 0001 defines no readback
 instruction and the 16-opcode table is exactly full.
+
+## DALI lighting control
+
+The [230-word image](build/dali_master.cycles.txt) sends direct arc power
+`0x54` to short address zero (`0x0054`), then repeats QUERY ACTUAL LEVEL
+(`0x01A0`). Each valid eight-bit answer appears on `uo_out[7:0]` after its
+stop bits. Until the first answer RESULT is zero. An early, malformed or
+missing answer leaves the last result on the pins. The controller assumes an
+idle, single-controller bus at startup. [Assembly source](asm/dali_master.asm)
+
+Manchester coding is bit-banged on the frozen ISA. Each bit contains two
+opposite levels. A rising mid-bit edge encodes one, a falling edge zero.
+The start bit is one, data is MSB first, and the two stop bits are high
+throughout. The receiver times each visible edge. After a mid-bit edge it
+accepts a boundary one half-bit later or the next mid-bit edge two halves
+later. After a boundary it requires a mid-bit edge one half-bit later.
+It polls every 24 cycles in the one-half-bit window and every 34 cycles in
+the two-half-bit window. The start-low loop polls every 25 cycles. Between
+blocks of 250 polls, the outer counter decrement, branch and reload make
+the interval 28 cycles.
+The only control-space registers used are `UIO_DIR`, `UIO_OD` and
+`PM_ADDR` (one scratch byte). No Manchester primitive is used.
+
+### Timing on the RTL
+
+All times and cycle limits below are **at target-spec row 4's unconfirmed
+50 MHz clock** (20 ns per core cycle). At 1,200 bit/s a half-bit, Te, is
+20,833⅓ cycles. The reference model converts the specified ±10% **rate**
+range to integer cycle limits. Equal-level halves have no intervening pad
+edge, so the bench grades their combined duration. Frame gaps are measured
+from the end of both stop bits. [Microchip AN1465, pp. 4–6, figures 7–10](https://ww1.microchip.com/downloads/en/AppNotes/01465A.pdf)
+
+| Interval | Protocol limit (cycles) | RTL observation (cycles) |
+|---|---:|---:|
+| Forward isolated half-bit | 18,940–23,148 | 20,823–20,837 |
+| Forward two adjacent equal halves | 37,879–46,296 | 41,666–41,669 |
+| Forward stops (4 Te) + gap to next forward (≥22 Te) | ≥541,667 nominal | 541,878 after direct arc, 541,698 on no reply |
+| Query EOF to backward start | 7–22 Te | 145,834 and 458,333 at the two endpoints, rounded to a clock |
+| Backward stops | 4 sender Te, idle high | 75,760 / 83,332 / 92,592 for the fast / nominal / slow gear |
+| Backward EOF to next forward | ≥458,334 nominal | 460,315–477,039 for the three valid replies of the main sequence (`0x81`, `0xA7`, `0x54`) |
+
+The pad bench shifts a single payload boundary by 8,000 cycles in each
+polarity, keeping its neighboring mid-bit edges on time. RESULT holds
+`0x54` through those replies, an early boundary and a late mid-bit edge,
+then updates to `0xA7` on a valid reply. The bench also covers a low final
+stop half, a shortened start, an early reply and silence.
+The deadlines below count from the `IN` that first sees the fall. To obtain
+the deadline from the **pad edge**, add the fall-to-sample delay. For
+example, a fall 1 ns after a sample in a 25-cycle loop adds just under 25
+cycles. The table rounds elapsed time up to whole core cycles.
+
+| Falling edge | Maximum delay to detecting IN inside the loop | Last low-guard IN after detection | Last rise IN after detection |
+|---|---:|---:|---:|
+| Start low | 25 cycles, 28 at a block rollover | 18,660 | 23,177 |
+| Final zero after a boundary (24-cycle window) | 24 cycles | 18,820 | 23,168 |
+| Final zero after a mid-bit edge (34-cycle window) | 34 cycles | 18,816 | 23,164 |
+
+The first guard sample follows start detection by 410 cycles. On a final
+zero, the 24-cycle and 34-cycle paths execute eight and four instructions
+respectively to reach `mid_edge`, then take the same 17 instructions,
+300 cycles in `final_low`, and 245 cycles for the guard wait and sample.
+Adding 73 more 250-cycle guard intervals gives the third column.
+The first rise sample follows the last guard sample by 29 cycles on the
+start path or 28 on either final-zero path. With the selected poll counts
+the last rise samples are `18,660 + 29 + 187 × 24` for start and
+`last guard + 28 + 180 × 24` for final zero.
+
+Each deadline extends past the model maximum of 23,148 cycles even at zero
+detection lag. At the latest phase in the loops, the last rise sample can
+fall at cycle 23,205 (start rollover), 23,192 (24-cycle final zero), or
+23,198 (34-cycle final zero). The transition from the preceding guard to the
+first window sample takes 29, 25, or 35 cycles respectively,
+giving absolute ceilings of 23,206, 23,193, and 23,199. An over-limit low
+can still publish if its rise precedes the last sample and the rest of the
+frame is valid. In all cases the 18,600-cycle low rises before the last
+guard, 18,940 rises after it, and 23,250 rises after the last rise sample.
+
+In the RTL bench the original offsets of 0, 75, 150 and 225 cycles at a
+12-Te reply gap all give a three-cycle start detection lag. Offsets 1, 4
+and 14 give lags of 2, 24 and 14. At offset 1,978 (query stop + 335,312),
+the trace measures 28 cycles to detection, 18,688 to the last guard and
+23,205 to the last rise sample. The bench checks both final-zero paths,
+holds RESULT for a single 23,250-cycle low, and checks that distinct
+23,148-cycle replies ending in zero publish at all eight offsets. The TX
+negative control shortens the first half to 13,232 cycles. Reproduce with
+`python3 verification/test_dali_model.py` and
+`klt functional-verification verification/request-firmware-dali.json --format json`
+from the repository root. [RTL evidence](../verification/records/firmware-dali/records/20261201-062326-49076b8.md)
+
+### Pmod wiring
+
+Use a Pmod-to-mikroBUS adapter or jumpers to a **MikroElektronika DALI Click**
+(original board with two TLP181 optocouplers). With J2 at 3.3 V and J1 at
+INT, connect upper-row Pmod pin 1 (`uio[0]`) to **RST / DALI_TX**, pin 2
+(`uio[1]`) to **INT / DALI_RX**, pin 5 to logic GND, and pin 6 to +3.3 V.
+Connect the powered DALI pair to CN2. TX high releases the bus and TX low
+sinks it through U1/M1. RX high reports idle and RX low reports an asserted
+bus. The pad bench models these digital levels. Hardware and analogue
+timing have not been measured. [DALI Click manual, sections 5–6](https://download.mikroe.com/documents/add-on-boards/click/dali/dali-click-manual-v100.pdf)

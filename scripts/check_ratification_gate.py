@@ -1,70 +1,29 @@
 #!/usr/bin/env python3
 """Ratification gate: a `spec/` Status flip to `Ratified` needs two RATIFY-KEY reviews.
 
-This is the enforcement half of the two-key mechanism documented in
-`spec/README.md` § "How ratification works here" and
-`spec/decision-records/0004-target-spec-ratification.md` § "The binding
-process". Until this script existed, that mechanism was described in prose
-and enforced by nothing: `spec/decision-records/0006-two-key-ratification-
-never-ran.md` records the consequence -- PR #29 flipped five `Status:` lines
-to `Ratified` and merged with zero PR reviews of any kind, 4m37s after a
-correct stand-down comment that nothing mechanical could read.
+The enforcement half of the two-key mechanism stated in `spec/README.md` § "How
+ratification works here". `docs/ratification-gate.md` is the authoritative
+description of what this script checks; it is not restated here, and if this
+script and that guide disagree, that is a defect in this script.
 
-**The documented mechanism and the enforced mechanism must name the same
-thing.** `docs/ratification-gate.md` is the authoritative description of what
-this script checks; if the two disagree, that is a defect in this script.
-
-What is gated (and only this): a **flip**, i.e. a file under `spec/` whose
-`Status:` line asserts ratification in the PR's head tree but did not in the
-merge-base tree. Everything else about a `spec/` change is untouched --
-editing a `Proposed` record, reflowing prose on an already-`Ratified` line,
-or reconciling a line *away* from `Ratified` (DR 0006's own repair) is not a
-flip and is not gated.
-
-When a flip is present, the gate requires **all** of:
-
-1. At least one `<!-- RATIFY-KEY: ee ... -->` marker and at least one
-   `<!-- RATIFY-KEY: market ... -->` marker, each in a non-dismissed review
-   on the carrying PR (`/pulls/<N>/reviews`), each well-formed per its
-   skill's "Output format" grammar (`verdict=`, `block=`, `reviewer=`,
-   `date=` all present and non-placeholder).
-2. A releasing verdict on each: `ee` must be `approve`; `market` must be
-   `competitive` or `adequate-for-catalog`. A `request-changes` /
-   `uncompetitive` / `escalate` key is a review that happened, not a release.
-   It is also not a *veto*: a review list is append-only, so a rejected
-   candidate fails the gate only when its kind has no usable key at all, and
-   only a reviewer's latest marker of a kind is operative (see
-   `evaluate_keys`).
-3. The two markers' `reviewer=` values distinct (case-insensitively).
-4. Neither key attributable to the PR's author -- neither the review's forge
-   login nor the marker's `reviewer=` value may equal the PR author's login.
-5. No change, in the same diff, to the gate's own files (see `GUARDED_PATHS`).
-   A PR may not ratify and rewrite its own gate in one move.
-
-**What this gate deliberately does not decide.** DR 0006 § "Routed, not
-decided" routes one question to an operator: whether two agent sessions
-sharing a single forge identity satisfy *"neither held by the design's
-author"*, or whether distinct forge principals are required. This script
-does not pre-empt that ruling -- it enforces distinct `reviewer=` values and
-non-authorship, and *reports* each key's forge login so the record shows it.
-When the operator rules that distinct principals are required, `--require-
-distinct-principals` turns that into a failure with no code change.
-
-Zero dependencies beyond the Python 3 standard library, `git`, and -- only
-when resolving PR context -- the `gh` CLI.
+Standard library only, plus `git` and -- only when resolving PR context -- `gh`.
 
 Usage:
     # CI / authoritative: explicit PR context.
     python3 scripts/check_ratification_gate.py --pr 47
 
-    # Local (npm run lint): auto-discovers the PR for the current branch.
-    # No flip -> pass. Flip with no resolvable PR context -> SKIP (the
-    # workflow job is the authoritative check).
+    # Local (npm run lint): auto-discovers the PR for the current branch; a
+    # flip with no resolvable PR context SKIPs (exit 0) -- the workflow job
+    # is the authoritative check.
     python3 scripts/check_ratification_gate.py --base-ref origin/main
 
     # Offline, for the self-test and for reproducing a control case.
     python3 scripts/check_ratification_gate.py --base-ref REF \
         --pr-author some-bot --reviews-file reviews.json
+
+    # Merge queue (merge_group event): fails closed, never SKIPs.
+    python3 scripts/check_ratification_gate.py --merge-group --base-sha <sha> \
+        --merge-group-head-ref refs/heads/gh-readonly-queue/main/pr-47-<sha>
 
 Exit codes: 0 pass (or nothing to gate), 1 the gate failed, 2 usage error.
 """
@@ -158,6 +117,35 @@ def resolve_base(repo_root: Path, base_ref: str) -> str | None:
         return None
     merge_base = run_git(repo_root, "merge-base", base_ref, "HEAD", check=False)
     return merge_base.strip() or None
+
+
+def commit_exists(repo_root: Path, sha: str) -> bool:
+    """True if `sha` names a commit object available in this checkout."""
+    if not sha.strip():
+        return False
+    rev = run_git(
+        repo_root,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        f"{sha}^{{commit}}",
+        check=False,
+    )
+    return bool(rev.strip())
+
+
+#: A merge-queue ref is `refs/heads/gh-readonly-queue/<base>/pr-<N>-<sha>`;
+#: the PR number is the only part the gate can resolve review context from.
+QUEUE_PR_RE = re.compile(r"/pr-(\d+)-")
+
+
+def pr_number_from_head_ref(head_ref: str | None) -> int | None:
+    """PR number carried by a merge-group `head_ref`, or None if absent or
+    unparsable (the caller decides whether that is fatal)."""
+    if not head_ref:
+        return None
+    match = QUEUE_PR_RE.search(head_ref)
+    return int(match.group(1)) if match else None
 
 
 def tree_spec_files(repo_root: Path, commit: str) -> set[str]:
@@ -471,6 +459,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--base-sha", help="explicit base commit; overrides --base-ref's merge-base"
     )
+    parser.add_argument(
+        "--merge-group",
+        action="store_true",
+        help=(
+            "merge-queue mode: this run is a merge_group event. An unresolvable "
+            "base, or a flip whose carrying PR cannot be resolved from "
+            "--merge-group-head-ref, FAILS instead of SKIP"
+        ),
+    )
+    parser.add_argument(
+        "--merge-group-head-ref",
+        help=(
+            "github.event.merge_group.head_ref "
+            "(refs/heads/gh-readonly-queue/<base>/pr-<N>-<sha>); parsed for "
+            "the carrying PR number"
+        ),
+    )
     parser.add_argument("--pr", type=int, help="carrying PR number (authoritative mode)")
     parser.add_argument("--repo", help="OWNER/REPO for gh API calls (default: current)")
     parser.add_argument(
@@ -502,8 +507,29 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     try:
-        base = args.base_sha or resolve_base(repo_root, args.base_ref)
+        base = (
+            args.base_sha
+            if args.base_sha is not None
+            else resolve_base(repo_root, args.base_ref)
+        )
+        if base and not commit_exists(repo_root, base):
+            if args.merge_group:
+                print(
+                    f"FAIL: merge_group base commit {base!r} is not available in "
+                    "this checkout (shallow clone? the job needs fetch-depth: 0); "
+                    "refusing to evaluate the gate without its pre-change state."
+                )
+                return 1
+            raise GateError(f"base commit {base!r} is not available")
         if not base:
+            if args.merge_group:
+                print(
+                    f"FAIL: merge_group base (--base-sha {args.base_sha!r}) is "
+                    f"absent or base ref {args.base_ref!r} could not be resolved; "
+                    "a merge-queue run has no pre-change state to compare against "
+                    "and must not SKIP."
+                )
+                return 1
             print(
                 f"SKIP: base ref {args.base_ref!r} could not be resolved, so no "
                 "pre-change state is available to compare against."
@@ -539,8 +565,20 @@ def main(argv: list[str] | None = None) -> int:
             pr_author, reviews = args.pr_author, reviews_raw
             source = f"--reviews-file {args.reviews_file}"
         else:
-            pr_number = args.pr or discover_pr_number(repo_root)
+            if args.merge_group:
+                pr_number = pr_number_from_head_ref(args.merge_group_head_ref)
+            else:
+                pr_number = args.pr or discover_pr_number(repo_root)
             if not pr_number:
+                if args.merge_group:
+                    print(
+                        "FAIL: a ratification flip is present but no carrying PR "
+                        "could be resolved from the merge-group head ref "
+                        f"{args.merge_group_head_ref!r} (expected "
+                        "refs/heads/gh-readonly-queue/<base>/pr-<N>-<sha>); "
+                        "failing closed rather than SKIP."
+                    )
+                    return 1
                 print(
                     "SKIP: a ratification flip is present but no carrying PR could be "
                     "resolved for this branch, so the two-key requirement cannot be "

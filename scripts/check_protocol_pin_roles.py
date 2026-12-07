@@ -84,20 +84,15 @@ PIN_MODE_PROFILES = {
     "spi": ("spi_transfer",),
     "i2c": ("i2c_transfer",),
     "ps2": ("ps2",),
+    "dali": ("dali",),
+    "swd": ("swd",),
+    "onewire": ("onewire",),
 }
 PIN_MODE_REGS = ("uio_dir", "uio_od")
-CTL_INDEX = {"UIO_DIR": "0X00", "UIO_OD": "0X01"}
-PHASES = (
-    "uart_tx",
-    "uart_rx",
-    "uart_rx_result",
-    "spi_transfer",
-    "spi_result",
-    "i2c_transfer",
-    "i2c_result",
-    "ws2812",
-    "ps2",
-)
+# DR 0012 control registers the WCTL checks name, by index: the slice of
+# `firmware/tools/asm.py`'s CTL_REGS that a `WCTL` site is matched on.
+CTL_REG_BY_INDEX = {0x00: "UIO_DIR", 0x01: "UIO_OD", 0x02: "PM_ADDR"}
+CTL_REG_NAMES = frozenset(CTL_REG_BY_INDEX.values())
 UNUSED = "unused"
 # PROG_SER / PROG_MODE are the serial program-load inputs. CRC_BYTE_SEL (an
 # input) and CRC_READOUT (the eight outputs) are DR 0013 layer 1's load-phase
@@ -107,10 +102,14 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
                   "CRC_BYTE_SEL": "ui_in", "CRC_READOUT": "uo_out"}
 
 # Role classes (what the role does electrically).
-DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN"} | {f"RESULT[{i}]" for i in range(8)}
-DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA"}
-SAMPLE = {"MISO", "RX"}
-ALL_ROLES = DRIVE_PP | DRIVE_OD | SAMPLE
+DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
+            "CAN_TXD", "BCLK", "WS", "SD"} | {f"RESULT[{i}]" for i in range(8)}
+DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
+# DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
+CAN_UIO_DIR_WRITE_SITES = 7
+CAN_UIO_DIR_SETUP = 0x05
+
+SAMPLE = {"MISO", "RX", "IR_RX", "SWDIO", "CAN_RXD"}
 
 # Phase role vocabulary (the record's `phases` object must match exactly).
 PHASE_VOCAB = {
@@ -125,6 +124,37 @@ PHASE_VOCAB = {
     "ws2812": {"DIN"},
     # Row 13 stretch (DR 0018 note, issue #235): the PS/2 device's two lines.
     "ps2": {"PS2_CLK", "PS2_DATA"},
+    "dali": {"TX", "RX"},
+    "dali_result": {f"RESULT[{i}]" for i in range(8)},
+    # Multi-protocol extra credit (issue #447): the 1-Wire master's single
+    # open-drain data line, driven low and sampled high.
+    "onewire": {"DQ"},
+    "onewire_result": {f"RESULT[{i}]" for i in range(8)},
+    # Multi-protocol extra credit (issue #445): the DMX512 transmitter's
+    # line, driven push-pull through an external RS-485 transceiver.
+    "dmx512": {"TX"},
+    # Multi-protocol extra credit (issue #451): the I2S transmitter's three
+    # lines, all driven push-pull on uo_out (no pin is read).
+    "i2s": {"BCLK", "WS", "SD"},
+    # Multi-protocol extra credit (issue #448): the NEC infrared
+    # transmitter's carrier line (push-pull through a transistor to an IR
+    # LED) and the demodulating receiver module's input.
+    "nec_ir_tx": {"IR_TX"},
+    "nec_ir_rx": {"IR_RX"},
+    # Multi-protocol extra credit (issue #452): the SWD probe's two lines.
+    # SWCLK is always driven push-pull; SWDIO is driven push-pull in the
+    # probe's write phases and released (sampled, with a pull-up) for the
+    # target's response phases.
+    "swd": {"SWCLK", "SWDIO"},
+    # Multi-protocol extra credit (issue #450): the CAN 2.0A node's two
+    # lines through an external transceiver. CAN_TXD (the transceiver's D
+    # input) is push-pull; CAN_RXD (its R output) is an input.
+    "can": {"CAN_TXD", "CAN_RXD"},
+    # Multi-protocol extra credit (issue #446): the Modbus RTU server's
+    # three line-side signals, all through an external RS-485
+    # transceiver: the received line, the driven line, and the
+    # transceiver's driver-enable (DE and /RE tied).
+    "modbus": {"RX", "TX", "DE"},
 }
 
 # Extraction patterns this script implements. An inventory entry naming any
@@ -142,11 +172,27 @@ PATTERNS = {
     "i2c_poll_mask",        # `LDI R3, imm` before `pollN: IN`
     "gen_strings",          # instruction string literals of gen_i2c_sr.py
     "ws2812_din",           # first `LDI R2, imm` == DIN pin image; every OUT UO_OUT from R1/R2
+    "i2s_images",           # i2s_tx.asm: OUT UO_OUT only from R1; ALU-mask LDIs are the table's SD/BCLK/WS masks (or the PM_ADDR wrap constant); R1 images are 0 / WS / SD
+    "bench_i2s",            # BCLK_PIN, BCLK_BIT / WS_PIN, WS_BIT / SD_PIN, SD_BIT = "port", n
     "bench_uart_tx",        # TX_PIN, TX_BIT = "port", n
     "bench_ws2812",         # DIN_PIN, DIN_BIT = "port", n
     "ps2_images",           # ps2_device.asm: release images, CLK mask, DATA images, bit moves, UIO_OD value
     "ps2_shifts",           # ps2_device.asm: the shift recipe after each IN UIO_IN
+    "dali_levels",          # TX pin images, RX shift and mask
+    "bench_dali",           # TX_BIT, RX_BIT = n, m
     "bench_ps2",            # CLK_BIT, DATA_BIT = n, m
+    "swd_images",           # swd_probe.asm: preloaded image pair, per-bit images, UIO_DIR values, no UIO_OD
+    "swd_sample",           # swd_probe.asm: each IN UIO_IN followed by AND Rx, R0 (the SWDIO mask)
+    "bench_swd",            # SWCLK_BIT, SWDIO_BIT = n, m
+    "modbus_images",        # modbus_rtu.asm: RX mask LDI, IN/AND sample
+                            #  sites, and role-clean uo_out images
+    "bench_modbus",         # RX_BIT / TX_BIT / DE_BIT = n
+    "can_images",           # can_2a.asm: pin images from LINE_OUT pairs/status words
+    "can_sample",           # can_2a.asm: each IN UI_IN followed by AND Rx, R3 (the RXD mask)
+    "bench_can",            # TX_PIN/TX_BIT + RX_BIT = port, n, n
+    "onewire_images",       # onewire_master.asm: every LDI -> OUT UIO_OUT pin image is 0 or the DQ mask
+    "onewire_in_mask",      # onewire_master.asm: each IN UIO_IN sample is masked with the DQ bit
+    "bench_onewire",        # DQ_BIT = n; pads calls name DQ_BIT; no uio_in writes
     "bench_spi_consts",     # CS/SCLK/MOSI/MISO constants and capture ports
     "bench_i2c_consts",     # SCL/SDA constants, LINE_PIN, CAPTURE_SPECS, i2c_board(scl=, sda=), pad calls
     "bench_i2c_sr_consts",  # imports from test_firmware_i2c, pad calls by named bit, no uio_in write
@@ -164,6 +210,15 @@ PATTERNS = {
 # optional `bench_debug` block declares the bit of each; nothing else may be
 # written to that port by the profile.
 BENCH_DEBUG_VOCAB = {"uart_rx": {"SAMPLE_MARK", "FRAME_ERROR"}}
+
+# Inventory profiles whose source file is a metadata document (DR 0010's `info`
+# profile reads `info.yaml`) rather than firmware, a bench script or RTL:
+# `run_inventory` reports a missing file for one of these on
+# `metadata-capability`, and for every other profile on
+# `concrete-firmware-bench`. Classify each new `prof_*` handler's profile here
+# (metadata) or leave it out (concrete); the test suite's `structure:` case
+# fails while a handler's classification is undecided.
+METADATA_PROFILES = frozenset({"info"})
 
 ISA_PORT_CODES = {"UI_IN": 0, "UIO_IN": 1, "UO_OUT": 2, "UIO_OUT": 3}
 PORT_ASM = {
@@ -191,6 +246,58 @@ class Layer:
         return not self.errors
 
 
+def ctl_reg_name(tok: str) -> str | None:
+    """The canonical DR 0012 name of a `WCTL` control-register operand, or
+    `None` when it is none of `CTL_REG_NAMES`: the name in any case, or its
+    index as a `0x`-hex or a decimal literal -- the spellings
+    `firmware/tools/asm.py:_parse_ctl` assembles to the same word."""
+    name = tok.upper()
+    if name in CTL_REG_NAMES:
+        return name
+    try:
+        if name.startswith("0X"):
+            idx = int(name, 16)
+        elif name.isdigit():
+            idx = int(name, 10)
+        else:
+            return None
+    except ValueError:  # a bare `0x`, or a digit int() cannot read
+        return None
+    return CTL_REG_BY_INDEX.get(idx)
+
+
+def format_instr(instr: dict) -> str:
+    """Render an extracted instruction with the operand spellings from its source."""
+    return f"{instr['m']} {', '.join(instr['raw_ops'])}"
+
+
+def adjacent_pairs(ins: list[dict]) -> list[tuple[dict, dict]]:
+    """Each instruction and the next one when nothing unmodeled sits between
+    them (issue #662): the only pairs an "immediately followed by" pattern
+    may count. `parse_lines` drops the unmodeled instructions, so zipping the
+    list against its own tail would read across one."""
+    return [(a, b) for a, b in zip(ins, ins[1:]) if not b["gap"]]
+
+
+def sample_masks(c: Layer, rel: str, ins: list[dict], port: str, mask_reg: str, why: str) -> None:
+    """The swd/can sample rule, once (issues #662/#664/#669): every `IN Rx,
+    <port>` is one site, and it is a masked sample only when the instruction
+    immediately after it -- paired by `adjacent_pairs`, so an unmodeled slot in
+    between breaks the pair -- is `AND Rx, <mask_reg>`. `why` names the mask
+    register's value for the diagnostic."""
+    after = {id(a): b for a, b in adjacent_pairs(ins)}
+    for i in ins:
+        if not (i["m"] == "IN" and i["ops"][1] == port):
+            continue
+        c.sites += 1
+        nxt = after.get(id(i))
+        if not (nxt and nxt["m"] == "AND" and nxt["ops"][0] == i["ops"][0]
+                and nxt["ops"][1] == mask_reg):
+            c.err(f"{rel}:{i['no']}: IN {port} must be followed by "
+                  f"AND {i['raw_ops'][0]}, {mask_reg} ({why}) "
+                  "to isolate the sampled bit")
+
+
 class Checker:
     def __init__(self, root: Path, record: str):
         self.root = root
@@ -203,6 +310,20 @@ class Checker:
         self.table: dict | None = None
         self.pins: dict[tuple[str, int], dict] = {}
         self._cache: dict[str, str | None] = {}
+        # Filled by the schema layer (load_table -> validate_table -> validate_*),
+        # read by the inventory and implementation layers. Declared here so every
+        # reader sees the same pre-`run()` defaults instead of an AttributeError.
+        self.od_mask = 0
+        self.pp_mask = 0
+        self.pin_modes: dict[str, dict[str, int]] = {}
+        self.inv: dict[str, dict] = {}
+        self.debug_bits: dict[str, dict[str, int]] = {}
+        # Filled by the concrete layer (run_inventory -> prof_top / prof_core),
+        # read by the implementation layer.
+        self.core_text: str | None = None
+        self.uio_oe_expr: str | None = None
+        self.uio_out_expr: str | None = None
+        self.uio_out_reset: int | None = None
 
     # ------------------------------------------------------------ file access
     def read(self, rel: str, layer: Layer) -> str | None:
@@ -243,10 +364,10 @@ class Checker:
         if s.errors:
             return False
         phases = t["phases"]
-        if set(phases) != set(PHASES):
-            s.err(f"table.phases: keys {sorted(phases)} != {sorted(PHASES)}")
+        if set(phases) != set(PHASE_VOCAB):
+            s.err(f"table.phases: keys {sorted(phases)} != {sorted(PHASE_VOCAB)}")
         else:
-            for ph in PHASES:
+            for ph in PHASE_VOCAB:
                 roles = phases[ph]
                 if not isinstance(roles, list) or len(set(roles)) != len(roles):
                     s.err(f"table.phases.{ph}: must be a list of distinct roles")
@@ -287,8 +408,8 @@ class Checker:
             if pin.get("metadata_class") != "generic_isa_capability":
                 s.err(f"{label}: metadata_class must be 'generic_isa_capability'")
             pr = pin["protocol_roles"]
-            if set(pr) != set(PHASES):
-                s.err(f"{label}: protocol_roles keys {sorted(pr)} != {sorted(PHASES)}")
+            if set(pr) != set(PHASE_VOCAB):
+                s.err(f"{label}: protocol_roles keys {sorted(pr)} != {sorted(PHASE_VOCAB)}")
         for port in PORTS:
             for bit in range(8):
                 if (port, bit) not in seen:
@@ -309,7 +430,7 @@ class Checker:
         """`bench_debug` declares writes that are NOT pin roles but that a
         profile must still account for bit by bit. Only `uart_rx` has any."""
         s = self.schema
-        self.debug_bits: dict[str, dict[str, int]] = {}
+        self.debug_bits = {}
         bd = self.table.get("bench_debug", {})
         if not isinstance(bd, dict) or set(bd) - set(BENCH_DEBUG_VOCAB):
             s.err(f"table.bench_debug: keys must be a subset of {sorted(BENCH_DEBUG_VOCAB)}")
@@ -529,9 +650,6 @@ class Checker:
         pb = self.role_pin(phase, role)
         return 0 if pb is None else 1 << pb[1]
 
-    def pins_of(self, phase: str, roles) -> list[tuple[str, int]]:
-        return [self.role_pin(phase, r) for r in roles]
-
     # --------------------------------------------------------- asm extraction
     INSTR_RE = re.compile(r"^\s*(?:(\w+):)?\s*([A-Za-z]+)\s+(.*?)\s*$")
     MNEM = {"LDI": 2, "MOV": 2, "IN": 2, "OUT": 2, "AND": 2, "OR": 2, "XOR": 2,
@@ -539,20 +657,49 @@ class Checker:
             "WCTL": 2, "RCTL": 2}  # DR 0012 control space (issue #135)
     WRITES = {"LDI", "MOV", "IN", "AND", "OR", "XOR", "ADD", "SUB", "SHF", "RCTL"}
 
+    # ISA instructions the checker does not model. They still occupy a slot,
+    # so one between two modeled instructions breaks their adjacency.
+    UNMODELED = {"NOP", "WAIT", "JMP", "BZ", "BNZ", "HALT"}
+    BARE_RE = re.compile(r"^\s*(?:\w+:)?\s*([A-Za-z]+)\s*$")
+    # gen_i2c_sr.py's timing placeholder: `phase()` replaces every `WAIT*`
+    # (optionally tagged) by a real WAIT before assembly, so it is a slot too.
+    WAIT_STAR_RE = re.compile(r"^\s*(?:\w+:)?\s*WAIT\*", re.I)
+
     def parse_lines(self, lines) -> list[dict]:
         out = []
+        gap = False  # an unmodeled instruction sits before the next modeled one
         for no, raw in lines:
             line = raw.split(";", 1)[0]
             m = self.INSTR_RE.match(line)
             if not m:
+                bare = self.BARE_RE.match(line)
+                if ((bare and bare.group(1).upper() in self.UNMODELED)
+                        or self.WAIT_STAR_RE.match(line)):
+                    gap = True
                 continue
             label, mnem, rest = m.group(1), m.group(2).upper(), m.group(3)
             if mnem not in self.MNEM:
+                if mnem in self.UNMODELED:
+                    gap = True
                 continue
-            ops = [o.strip() for o in rest.split(",")]
-            if len(ops) != self.MNEM[mnem] or not all(re.fullmatch(r"\w+", o) for o in ops):
+            raw_ops = [o.strip() for o in rest.split(",")]
+            if len(raw_ops) != self.MNEM[mnem]:
+                continue  # prose that starts with a mnemonic, not an instruction
+            if not all(re.fullmatch(r"\w+", o) for o in raw_ops):
+                gap = True  # a slot the checker cannot read, e.g. `LDI R0, 0x%02X`
                 continue
-            out.append({"no": no, "label": label, "m": mnem, "ops": ops})
+            # Compare ISA registers, IN/OUT ports and the SHF direction case-insensitively.
+            # Other operands keep their spelling, and raw_ops is for diagnostics.
+            ops = [o.upper() if o in ("r0", "r1", "r2", "r3") else o for o in raw_ops]
+            if mnem == "IN":
+                ops[1] = ops[1].upper()
+            elif mnem == "OUT":
+                ops[0] = ops[0].upper()
+            elif mnem == "SHF":
+                ops[1] = ops[1].upper()
+            out.append({"no": no, "label": label, "m": mnem, "ops": ops, "raw_ops": raw_ops,
+                        "gap": gap})
+            gap = False
         return out
 
     @staticmethod
@@ -565,17 +712,41 @@ class Checker:
     def asm_instrs(self, text: str) -> list[dict]:
         return self.parse_lines(enumerate(text.splitlines(), 1))
 
-    def gen_instrs(self, text: str, rel: str) -> list[dict]:
-        tree = ast.parse(text)
+    @staticmethod
+    def string_exprs(tree: ast.AST):
+        """Every complete string expression in `tree`, each once (issue #721):
+        a string literal, or a whole f-string. The literal fragments of an
+        f-string are parts of that one string, not strings of their own; an
+        expression interpolated into it is visited, since a string inside one
+        is a string of its own. A format specifier is text of the same string:
+        its own `JoinedStr` is skipped, and only the expressions inside a
+        dynamic specifier (`{x:{width}}`) are visited."""
+        stack = [tree]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, ast.JoinedStr):
+                yield node
+                stack.extend(v for v in node.values if isinstance(v, ast.FormattedValue))
+            elif isinstance(node, ast.FormattedValue):
+                stack.append(node.value)
+                if node.format_spec is not None:
+                    stack.extend(v for v in node.format_spec.values
+                                 if isinstance(v, ast.FormattedValue))
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                yield node
+            else:
+                stack.extend(ast.iter_child_nodes(node))
+
+    def gen_instrs(self, text: str) -> list[dict]:
         pieces = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                pieces.append((node.lineno, node.col_offset, node.value))
-            elif isinstance(node, ast.JoinedStr):
+        for node in self.string_exprs(ast.parse(text)):
+            if isinstance(node, ast.JoinedStr):
                 s = "".join(
                     v.value if isinstance(v, ast.Constant) else "0" for v in node.values
                 )
-                pieces.append((node.lineno, node.col_offset, s))
+            else:
+                s = node.value
+            pieces.append((node.lineno, node.col_offset, s))
         pieces.sort()
         lines = []
         for no, _col, s in pieces:
@@ -583,42 +754,44 @@ class Checker:
                 lines.append((no, sub))
         return self.parse_lines(lines)
 
-    def check_ports(self, rel: str, ins: list[dict], allowed_out: set, allowed_in: set,
-                    need_out: set, need_in: set) -> None:
+    def check_ports(self, rel: str, ins: list[dict], need_out: set, need_in: set, *,
+                    extra_out: set = frozenset()) -> None:
         c = self.concrete
-        outs = {i["ops"][0].upper() for i in ins if i["m"] == "OUT"}
-        ins_ = {i["ops"][0].upper() for i in ins if False}
-        ins_ = {i["ops"][1].upper() for i in ins if i["m"] == "IN"}
+        outs = {i["ops"][0] for i in ins if i["m"] == "OUT"}
+        ins_ = {i["ops"][1] for i in ins if i["m"] == "IN"}
         c.sites += len(outs) + len(ins_)
+        allowed_out = need_out | extra_out
         for p in sorted(outs - allowed_out):
             c.err(f"{rel}: OUT to port {p}; the table allows {sorted(allowed_out)} for this profile")
         for p in sorted(need_out - outs):
             c.err(f"{rel}: no OUT to port {p}; the table assigns pins on it")
-        for p in sorted(ins_ - allowed_in):
-            c.err(f"{rel}: IN from port {p}; the table allows {sorted(allowed_in)} for this profile")
+        for p in sorted(ins_ - need_in):
+            c.err(f"{rel}: IN from port {p}; the table allows {sorted(need_in)} for this profile")
         for p in sorted(need_in - ins_):
             c.err(f"{rel}: no IN from port {p}; the table assigns pins on it")
 
-    def check_mask_sites(self, rel: str, ins: list[dict], mask_ok: set, name: str,
-                         lineno_filter=None) -> None:
+    def check_mask_sites(self, rel: str, ins: list[dict], mask_ok: set, name: str) -> None:
         """LDI Rn,imm immediately followed by AND/OR/XOR Rx,Rn must use a pin mask."""
         c = self.concrete
-        for a, b in zip(ins, ins[1:]):
-            if a["m"] == "LDI" and b["m"] in ("AND", "OR", "XOR") and b["ops"][1] == a["ops"][0]:
+        for a, b in adjacent_pairs(ins):
+            if (a["m"] == "LDI" and b["m"] in ("AND", "OR", "XOR")
+                    and b["ops"][1].upper() == a["ops"][0].upper()):
                 v = self.imm(a["ops"][1])
                 c.sites += 1
                 if v not in mask_ok:
                     c.err(
-                        f"{rel}:{a['no']}: {name} mask LDI {a['ops'][0]}, {a['ops'][1]} feeding "
+                        f"{rel}:{a['no']}: {name} mask {format_instr(a)} feeding "
                         f"{b['m']} is not a pin mask of this profile "
                         f"{sorted(f'0x{m:02X}' for m in mask_ok)}"
                     )
 
     def in_and_sites(self, rel: str, ins: list[dict], want_for, port: str = "UIO_IN") -> None:
-        """For each IN Rx,<port>, the next AND Rx,Ry takes its mask from the nearest LDI Ry."""
+        """For each IN Rx,<port>, the next AND Rx,Ry takes its mask from the
+        nearest write of Ry: an `LDI` immediate is compared with the table's
+        mask, and any other writer, or none, leaves the mask unresolved."""
         c = self.concrete
         for idx, i in enumerate(ins):
-            if not (i["m"] == "IN" and i["ops"][1].upper() == port):
+            if not (i["m"] == "IN" and i["ops"][1] == port):
                 continue
             rx = i["ops"][0]
             found = None
@@ -632,18 +805,65 @@ class Checker:
             if not found:
                 continue
             j, k = found
-            ry = k["ops"][1]
-            ldi = next((q for q in reversed(ins[:j]) if q["m"] in self.WRITES and q["ops"][0] == ry), None)
-            if ldi is None or ldi["m"] != "LDI":
-                continue
             want, what = want_for(i)
             c.sites += 1
-            v = self.imm(ldi["ops"][1])
+            _j, w = self.prev_write(ins, j, k["ops"][1])
+            if w is None or w["m"] != "LDI":
+                ry = k["raw_ops"][1]
+                why = (f"the nearest write of {ry} is `{format_instr(w)}` "
+                       f"(line {w['no']}), not an `LDI`" if w
+                       else f"{ry} has no earlier write in this file")
+                c.err(
+                    f"{rel}:{i['no']}: IN {port} at line {i['no']} is masked by "
+                    f"`{format_instr(k)}` at line {k['no']} with an unresolved mask: "
+                    f"{why}; the table's {what} is 0x{want:02X}"
+                )
+                continue
+            v = self.imm(w["ops"][1])
             if v != want:
                 c.err(
-                    f"{rel}:{ldi['no']}: IN {port} at line {i['no']} is masked with "
-                    f"{ldi['ops'][1]} but the table's {what} is 0x{want:02X}"
+                    f"{rel}:{w['no']}: IN {port} at line {i['no']} is masked with "
+                    f"{w['raw_ops'][1]} but the table's {what} is 0x{want:02X}"
                 )
+
+    def check_first_ldi_mask(self, rel, ins, reg, phase, role, site, mask_what, pattern):
+        """The first `LDI <reg>, imm` of an image is the table's
+        <phase>.<role> pin mask / pin image (the check shared by every
+        transmitter and receiver profile): one site, compared with
+        `mask_of(phase, role)`. `site` and `mask_what` name it in the two
+        diagnostics and `pattern` is the inventory's extraction pattern.
+        Returns the LDI, or None when the image has none."""
+        c = self.concrete
+        mask = self.mask_of(phase, role)
+        first = next((i for i in ins if i["m"] == "LDI" and i["ops"][0] == reg), None)
+        if first is None:
+            c.err(f"{rel}: no `LDI {reg}, imm` {site} site found (pattern {pattern})")
+            return None
+        c.sites += 1
+        if self.imm(first["ops"][1]) != mask:
+            c.err(f"{rel}:{first['no']}: {mask_what} {format_instr(first)} but the table's "
+                  f"{phase} {role} pin {self.role_pin(phase, role)} is 0x{mask:02X}")
+        return first
+
+    def check_in_and_role(self, rel, ins, phase, role, mask_label, site_label, *, pattern=None):
+        """A required sample (issue #702): the image must read the table's
+        <phase>.<role> pin -- `in_and_sites` on the port that pin sits on,
+        every isolation mask compared with `mask_of(phase, role)` -- and at
+        least one such site must exist; none is an error, never a pass.
+        `mask_label` and `site_label` name the role's mask and site in the
+        diagnostics."""
+        c = self.concrete
+        pb = self.role_pin(phase, role)
+        if pb is None:
+            return
+        port = PORT_ASM[(pb[0], "in")]
+        before = c.sites
+        self.in_and_sites(rel, ins, lambda _i: (self.mask_of(phase, role), mask_label), port=port)
+        if c.sites == before:
+            what = f"{site_label} sample site found"
+            if pattern:
+                what += f" (pattern {pattern})"
+            c.err(f"{rel}: no `IN Rx, {port}` ... `AND Rx, Ry` {what}")
 
     def run_inventory(self) -> None:
         for rel, ent in self.inv.items():
@@ -652,55 +872,58 @@ class Checker:
             if fn is None:
                 self.schema.err(f"{rel}: unsupported inventory profile {prof!r}")
                 continue
-            fn(rel, ent)
+            # `info` reports a missing file on metadata-capability, all other
+            # profiles on concrete-firmware-bench; a missing file skips the
+            # handler, not the `patterns` check below.
+            text = self.read(rel, self.meta if prof in METADATA_PROFILES else self.concrete)
+            if text is not None:
+                fn(rel, ent, text)
             if prof != "demo" and not ent["patterns"]:
                 self.schema.err(f"{rel}: no extraction patterns listed")
 
-    def out_in_ports(self, phase_roles_out, phase_roles_in, result_phase):
-        out_ports, in_ports = set(), set()
-        for ph, roles in phase_roles_out:
-            for r in roles:
-                pb = self.role_pin(ph, r)
-                if pb:
-                    out_ports.add(PORT_ASM[(pb[0], "out")])
-        for ph, roles in phase_roles_in:
-            for r in roles:
-                pb = self.role_pin(ph, r)
-                if pb:
-                    in_ports.add(PORT_ASM[(pb[0], "in")])
-        res = set()
-        for r in PHASE_VOCAB[result_phase]:
-            pb = self.role_pin(result_phase, r)
+    def phase_ports(self, phase, roles, direction):
+        """The assembly ports the table assigns to `roles` of `phase`, in
+        the given direction ("out" or "in"): one port name per distinct pin
+        port. A profile requests only the sets it consumes; a result
+        phase's whole vocabulary (PHASE_VOCAB[phase]) requests its full
+        result port set."""
+        ports = set()
+        for r in roles:
+            pb = self.role_pin(phase, r)
             if pb:
-                res.add(PORT_ASM[(pb[0], "out")])
-        return out_ports, in_ports, res
+                ports.add(PORT_ASM[(pb[0], direction)])
+        return ports
 
     # ---------------------------------------------------------- profile: uart
-    def prof_uart_tx(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def check_tx_firmware(self, rel, text, phase, label, role="TX"):
+        """The TX-transmitter firmware check shared by `prof_uart_tx`,
+        `prof_dmx512` and `prof_nec_ir` (DR 0010 gives all the same check
+        shape): the role's pin driven on the table's <phase>.<role> pin --
+        UART and DMX512 pass TX, NEC passes IR_TX, whose first `LDI R1,
+        imm` is the carrier-high pin image -- the first `LDI R1, imm` is
+        the pin bit mask / idle level, every ALU-mask LDI must be a pin
+        mask, and an `AND Rx, R1` bit-isolation site must exist. The
+        program reads no pin, so no IN port is allowed."""
         c = self.concrete
+        carrier = role == "IR_TX"  # NEC's mask LDI doubles as the carrier image
+        site = "carrier-image" if carrier else "TX bit-mask"
+        mask_what = f"{role} mask" if carrier else "TX bit mask"
         ins = self.asm_instrs(text)
-        outs, _ins, _ = self.out_in_ports([("uart_tx", ["TX"])], [], "spi_result")
-        self.check_ports(rel, ins, outs, set(), outs, set())
-        mask = self.mask_of("uart_tx", "TX")
-        first = next((i for i in ins if i["m"] == "LDI" and i["ops"][0] == "R1"), None)
-        if first is None:
-            c.err(f"{rel}: no `LDI R1, imm` TX bit-mask site found (pattern uart_tx_mask)")
-        else:
-            c.sites += 1
-            v = self.imm(first["ops"][1])
-            if v != mask:
-                c.err(f"{rel}:{first['no']}: TX bit mask LDI R1, {first['ops'][1]} but the table's "
-                      f"uart_tx TX pin {self.role_pin('uart_tx', 'TX')} is 0x{mask:02X}")
-        self.check_mask_sites(rel, ins, {mask}, "UART TX")
+        outs = self.phase_ports(phase, [role], "out")
+        self.check_ports(rel, ins, outs, set())
+        mask = self.mask_of(phase, role)
+        self.check_first_ldi_mask(rel, ins, "R1", phase, role, site, mask_what, "uart_tx_mask")
+        self.check_mask_sites(rel, ins, {mask}, label)
         # the bit isolated by AND must come from the R1 mask
         if not any(i["m"] == "AND" and i["ops"][1] == "R1" for i in ins):
             c.err(f"{rel}: no `AND Rx, R1` bit-isolation site found")
 
+    def prof_uart_tx(self, rel, ent, text):
+        self.check_tx_firmware(rel, text, "uart_tx", "UART TX")
+
     def prev_write(self, ins: list[dict], idx: int, reg: str):
         """(index, instr) of the nearest instruction before `idx` that writes `reg`."""
+        reg = reg.upper()
         for j in range(idx - 1, -1, -1):
             if ins[j]["m"] in self.WRITES and ins[j]["ops"][0] == reg:
                 return j, ins[j]
@@ -727,17 +950,17 @@ class Checker:
             following = [l.split(";", 1)[0].split() for l in text.splitlines()[w["no"]:]]
             nxt = next((t for t in following if t), None)
             return {0} if nxt and nxt[0].upper() == "BNZ" else None
-        if w["m"] == "SHF" and w["ops"][1].upper() == "LEFT":
+        if w["m"] == "SHF" and w["ops"][1] == "LEFT":
             j2, x = self.prev_write(ins, j, reg)
             j3, a = self.prev_write(ins, j2, reg) if x else (None, None)
             _j4, i = self.prev_write(ins, j3, reg) if a else (None, None)
             if (x and a and i and x["m"] == "XOR" and a["m"] == "AND" and i["m"] == "IN"
                     and x["ops"][1] == mask_reg and a["ops"][1] == mask_reg
-                    and i["ops"][1].upper() == rx_port):
+                    and i["ops"][1] == rx_port):
                 return {0, (mask << 1) & 0xFF}
         return None
 
-    def prof_uart_rx(self, rel, ent):
+    def prof_uart_rx(self, rel, ent, text):
         """UART receive: RX sampled from the table's uart_rx.RX pin, the byte
         written to the uart_rx_result port.
 
@@ -753,39 +976,25 @@ class Checker:
         `uio_oe = 8'h00`. Under DR 0010's proposed open-drain mask they would
         pull the open-drain uio pins low; `implementation()` reports that as
         an unmet prerequisite (DR 0010 "UART receive")."""
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
         c = self.concrete
         ins = self.asm_instrs(text)
-        _outs, in_ports, res = self.out_in_ports([], [("uart_rx", ["RX"])], "uart_rx_result")
+        in_ports = self.phase_ports("uart_rx", ["RX"], "in")
+        res = self.phase_ports("uart_rx_result", PHASE_VOCAB["uart_rx_result"], "out")
         dbg = self.debug_bits.get("uart_rx")
-        self.check_ports(rel, ins, res | ({"UIO_OUT"} if dbg else set()), in_ports, res, in_ports)
+        self.check_ports(rel, ins, res, in_ports, extra_out={"UIO_OUT"} if dbg else set())
         mask = self.mask_of("uart_rx", "RX")
-        first = next((i for i in ins if i["m"] == "LDI" and i["ops"][0] == "R1"), None)
-        if first is None:
-            c.err(f"{rel}: no `LDI R1, imm` RX bit-mask site found (pattern uart_rx_mask)")
-        else:
-            c.sites += 1
-            v = self.imm(first["ops"][1])
-            if v != mask:
-                c.err(f"{rel}:{first['no']}: RX bit mask LDI R1, {first['ops'][1]} but the table's "
-                      f"uart_rx RX pin {self.role_pin('uart_rx', 'RX')} is 0x{mask:02X}")
+        self.check_first_ldi_mask(rel, ins, "R1", "uart_rx", "RX", "RX bit-mask", "RX bit mask",
+                                  "uart_rx_mask")
         self.check_mask_sites(rel, ins, {mask}, "UART RX")
+        self.check_in_and_role(rel, ins, "uart_rx", "RX", "uart_rx RX mask", "RX")
         pb = self.role_pin("uart_rx", "RX")
-        if pb is not None:
-            before = c.sites
-            self.in_and_sites(rel, ins, lambda _i: (mask, "uart_rx RX mask"),
-                              port=PORT_ASM[(pb[0], "in")])
-            if c.sites == before:
-                c.err(f"{rel}: no `IN Rx, {PORT_ASM[(pb[0], 'in')]}` ... `AND Rx, Ry` RX sample site found")
         # the received byte: at least one OUT to the result port carries a
         # computed value (the initial `LDI 0` clear does not count)
         for port in sorted(res):
             c.sites += 1
             computed = False
             for idx, i in enumerate(ins):
-                if i["m"] == "OUT" and i["ops"][0].upper() == port:
+                if i["m"] == "OUT" and i["ops"][0] == port:
                     _j, w = self.prev_write(ins, idx, i["ops"][1])
                     computed |= w is not None and w["m"] != "LDI"
             if not computed:
@@ -798,19 +1007,19 @@ class Checker:
         rx_port = PORT_ASM[(pb[0], "in")] if pb else "UI_IN"
         seen = set()
         for idx, i in enumerate(ins):
-            if not (i["m"] == "OUT" and i["ops"][0].upper() == "UIO_OUT"):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"):
                 continue
             c.sites += 1
             vals = self.uart_rx_debug_value(text, ins, idx, "R1", mask, rx_port)
             if vals is None:
-                c.err(f"{rel}:{i['no']}: OUT UIO_OUT, {i['ops'][1]} is not a recognised bench-debug "
+                c.err(f"{rel}:{i['no']}: {format_instr(i)} is not a recognised bench-debug "
                       f"write (constant, countdown-to-zero, or the frame-error shape); the "
                       f"uart_rx profile allows only the sample mark and frame-error flag on "
                       f"uio_out, and the received byte belongs on the uart_rx_result port")
                 continue
             bad = sorted(v for v in vals if v not in (0, mark, ferr))
             if bad:
-                c.err(f"{rel}:{i['no']}: OUT UIO_OUT, {i['ops'][1]} writes "
+                c.err(f"{rel}:{i['no']}: {format_instr(i)} writes "
                       f"{', '.join(f'0x{v:02X}' for v in bad)}; bench_debug.uart_rx allows only 0, "
                       f"SAMPLE_MARK 0x{mark:02X} and FRAME_ERROR 0x{ferr:02X}")
             seen |= vals
@@ -821,21 +1030,18 @@ class Checker:
                       f"(pattern uart_rx_debug)")
 
     # ----------------------------------------------------------- profile: spi
-    def prof_spi(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def prof_spi(self, rel, ent, text):
         c = self.concrete
-        m = re.search(r"spi_mode([0-3])\.asm$", rel)
+        m = re.search(r"spi_mode([0-3])(?:_[a-z0-9]+)?\.asm$", rel)
         if not m:
             c.err(f"{rel}: SPI profile file name must be spi_modeN.asm")
             return
         cpol = int(m.group(1)) >> 1
         ins = self.asm_instrs(text)
-        outs, ins_p, res = self.out_in_ports(
-            [("spi_transfer", ["CS", "SCLK", "MOSI"])], [("spi_transfer", ["MISO"])], "spi_result"
-        )
-        self.check_ports(rel, ins, outs | res, ins_p, outs, ins_p)
+        outs = self.phase_ports("spi_transfer", ["CS", "SCLK", "MOSI"], "out")
+        ins_p = self.phase_ports("spi_transfer", ["MISO"], "in")
+        res = self.phase_ports("spi_result", PHASE_VOCAB["spi_result"], "out")
+        self.check_ports(rel, ins, outs, ins_p, extra_out=res)
         cs = self.mask_of("spi_transfer", "CS")
         sclk = self.mask_of("spi_transfer", "SCLK")
         mosi = self.mask_of("spi_transfer", "MOSI")
@@ -848,32 +1054,49 @@ class Checker:
         img_port = PORT_ASM[(ports.pop(), "out")]
         idle_s = sclk if cpol else 0
         allowed = {(idle_s ^ (sclk * a)) | (mosi * b) for a in (0, 1) for b in (0, 1)} | {cs | idle_s}
-        pairs = [(a, b) for a, b in zip(ins, ins[1:])
-                 if a["m"] == "LDI" and b["m"] == "OUT" and b["ops"][0].upper() == img_port
-                 and b["ops"][1] == a["ops"][0]]
+        # A pin-image LDI may be separated from its OUT by `IN`s into other
+        # registers: the CPHA=1 functional bursts place the MISO sample
+        # just before the sampling-edge OUT (issue #309), after the image
+        # LDI. An intervening IN that overwrote the image register would
+        # break the pairing, so it is not skipped; nor is an unmodeled
+        # instruction before a skipped IN or the OUT (the `gap` flag).
+        pairs = []
+        for i, a in enumerate(ins):
+            if a["m"] != "LDI":
+                continue
+            j = i + 1
+            while (j < len(ins) and not ins[j]["gap"] and ins[j]["m"] == "IN"
+                   and ins[j]["ops"][0] != a["ops"][0]):
+                j += 1
+            if j >= len(ins):
+                continue
+            b = ins[j]
+            if (not b["gap"] and b["m"] == "OUT" and b["ops"][0] == img_port
+                    and b["ops"][1] == a["ops"][0]):
+                pairs.append((a, b))
         if not pairs:
             c.err(f"{rel}: no LDI -> OUT {img_port} pin-image sites found (pattern spi_images)")
             return
         # An LDI constant written straight to any other output port is a pin
         # image on the wrong port (the result port only ever carries the
         # assembled byte, a computed value).
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if (a["m"] == "LDI" and b["m"] == "OUT" and b["ops"][1] == a["ops"][0]
-                    and b["ops"][0].upper() != img_port):
+                    and b["ops"][0] != img_port):
                 c.sites += 1
-                c.err(f"{rel}:{b['no']}: constant pin image {a['ops'][1]} written to "
-                      f"{b['ops'][0].upper()}; the table puts CS/SCLK/MOSI on {img_port}")
+                c.err(f"{rel}:{b['no']}: constant pin image {a['raw_ops'][1]} written to "
+                      f"{b['ops'][0]}; the table puts CS/SCLK/MOSI on {img_port}")
         first_img = self.imm(pairs[0][0]["ops"][1])
         c.sites += 1
         if first_img != (cs | idle_s):
-            c.err(f"{rel}:{pairs[0][0]['no']}: idle image {pairs[0][0]['ops'][1]} but the table "
+            c.err(f"{rel}:{pairs[0][0]['no']}: idle image {pairs[0][0]['raw_ops'][1]} but the table "
                   f"(CS {self.role_pin('spi_transfer','CS')}, CPOL {cpol}) gives 0x{cs | idle_s:02X}")
         seen_sclk = seen_mosi = False
         for a, _b in pairs:
             v = self.imm(a["ops"][1])
             c.sites += 1
             if v not in allowed:
-                c.err(f"{rel}:{a['no']}: pin image {a['ops'][1]} uses bits outside the table's "
+                c.err(f"{rel}:{a['no']}: pin image {a['raw_ops'][1]} uses bits outside the table's "
                       f"CS/SCLK/MOSI pins (allowed images "
                       f"{sorted(f'0x{x:02X}' for x in allowed)})")
             seen_sclk |= v is not None and bool(v & sclk) != bool(idle_s)
@@ -882,57 +1105,64 @@ class Checker:
             c.err(f"{rel}: no image toggles the SCLK pin (table bit mask 0x{sclk:02X})")
         if not seen_mosi:
             c.err(f"{rel}: no image sets the MOSI pin (table bit mask 0x{mosi:02X})")
-        miso = self.mask_of("spi_transfer", "MISO")
-        self.in_and_sites(rel, ins, lambda i: (miso, "MISO pin mask"))
-        if not any(i["m"] == "AND" for i in ins):
-            c.err(f"{rel}: no MISO isolation AND site found (pattern spi_miso_mask)")
+        if "spi_miso_mask" not in ent["patterns"]:
+            # A ceiling-rate-only program (spi_mode0_burst3, issue #286)
+            # samples MISO with a bare IN and extracts nothing: there is no
+            # isolation AND to check, and the inventory says so by omitting
+            # the pattern. Every other SPI image keeps the check.
+            return
+        self.check_in_and_role(rel, ins, "spi_transfer", "MISO", "MISO pin mask", "MISO",
+                               pattern="spi_miso_mask")
 
     # ----------------------------------------------------------- profile: i2c
-    def i2c_checks(self, rel, ins, poll_label_prefix="poll", is_gen=False):
+    def i2c_checks(self, rel, ins, poll_label_prefix="poll"):
         c = self.concrete
         scl = self.mask_of("i2c_transfer", "SCL")
         sda = self.mask_of("i2c_transfer", "SDA")
-        outs = [i for i in ins if i["m"] == "OUT" and i["ops"][0].upper() == "UIO_OUT"]
         # idle / START images: the two `LDI R3` immediately preceding the first two OUT UIO_OUT
         firsts = []
         for idx, i in enumerate(ins):
-            if i in outs[:2]:
-                prev = next((q for q in reversed(ins[:idx]) if q["m"] in self.WRITES
-                             and q["ops"][0] == i["ops"][1]), None)
-                firsts.append(prev)
+            if i["m"] == "OUT" and i["ops"][0] == "UIO_OUT":
+                firsts.append(self.prev_write(ins, idx, i["ops"][1])[1])
+                if len(firsts) == 2:
+                    break
         if len(firsts) < 2 or any(f is None or f["m"] != "LDI" for f in firsts):
             c.err(f"{rel}: cannot locate the idle/START `LDI R3` -> OUT UIO_OUT sites (pattern i2c_idle_start)")
         else:
             c.sites += 2
             idle, start = self.imm(firsts[0]["ops"][1]), self.imm(firsts[1]["ops"][1])
             if idle != (scl | sda):
-                c.err(f"{rel}:{firsts[0]['no']}: bus-idle image {firsts[0]['ops'][1]} but the table's "
+                c.err(f"{rel}:{firsts[0]['no']}: bus-idle image {firsts[0]['raw_ops'][1]} but the table's "
                       f"SCL|SDA (uio bits {self.role_pin('i2c_transfer','SCL')}, "
                       f"{self.role_pin('i2c_transfer','SDA')}) is 0x{scl | sda:02X}")
             if start != scl:
-                c.err(f"{rel}:{firsts[1]['no']}: START image {firsts[1]['ops'][1]} (SCL high, SDA low) "
+                c.err(f"{rel}:{firsts[1]['no']}: START image {firsts[1]['raw_ops'][1]} (SCL high, SDA low) "
                       f"but the table's SCL mask is 0x{scl:02X}")
         # every adjacent LDI -> ALU mask is an SCL or SDA mask
         self.check_mask_sites(rel, ins, {scl, sda}, "I2C")
         # poll mask
         for idx, i in enumerate(ins):
             if i["m"] == "IN" and i["label"] and i["label"].startswith(poll_label_prefix):
-                prev = next((q for q in reversed(ins[:idx]) if q["m"] == "LDI" and q["ops"][0] == "R3"), None)
+                _j, prev = self.prev_write(ins, idx, "R3")
                 c.sites += 1
-                if prev is None or self.imm(prev["ops"][1]) != scl:
-                    c.err(f"{rel}:{i['no']}: SCL poll mask "
-                          f"{prev['ops'][1] if prev else '(none)'} != table SCL mask 0x{scl:02X}")
+                if prev is None:
+                    value, shown = None, "(none)"
+                elif prev["m"] != "LDI":
+                    value = None
+                    shown = (f"`{format_instr(prev)}` "
+                             f"(line {prev['no']}), not an `LDI`")
+                else:
+                    value, shown = self.imm(prev["ops"][1]), prev["raw_ops"][1]
+                if value != scl:
+                    c.err(f"{rel}:{i['no']}: SCL poll mask {shown} != table SCL mask 0x{scl:02X}")
 
-    def prof_i2c(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def prof_i2c(self, rel, ent, text):
         c = self.concrete
         ins = self.asm_instrs(text)
-        outs, ins_p, res = self.out_in_ports(
-            [("i2c_transfer", ["SCL", "SDA"])], [("i2c_transfer", ["SCL", "SDA"])], "i2c_result"
-        )
-        self.check_ports(rel, ins, outs | res, ins_p, outs, ins_p)
+        outs = self.phase_ports("i2c_transfer", ["SCL", "SDA"], "out")
+        ins_p = self.phase_ports("i2c_transfer", ["SCL", "SDA"], "in")
+        res = self.phase_ports("i2c_result", PHASE_VOCAB["i2c_result"], "out")
+        self.check_ports(rel, ins, outs, ins_p, extra_out=res)
         self.i2c_checks(rel, ins)
         scl = self.mask_of("i2c_transfer", "SCL")
         sda = self.mask_of("i2c_transfer", "SDA")
@@ -944,12 +1174,9 @@ class Checker:
 
         self.in_and_sites(rel, ins, want)
 
-    def prof_i2c_gen(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def prof_i2c_gen(self, rel, ent, text):
         try:
-            ins = self.gen_instrs(text, rel)
+            ins = self.gen_instrs(text)
         except SyntaxError as exc:
             self.concrete.err(f"{rel}: cannot parse generator: {exc}")
             return
@@ -958,43 +1185,29 @@ class Checker:
             return
         self.i2c_checks(rel, ins)
 
-    def prof_demo(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def prof_demo(self, rel, ent, text):
         ins = self.asm_instrs(text)
         # generic ISA demo: whole-port use, no protocol pin roles asserted
-        self.check_ports(rel, ins, {"UO_OUT"}, {"UI_IN"}, {"UO_OUT"}, {"UI_IN"})
+        self.check_ports(rel, ins, {"UO_OUT"}, {"UI_IN"})
 
     # ------------------------------------------------------ profile: ws2812
-    def prof_ws2812(self, rel, ent):
+    def prof_ws2812(self, rel, ent, text):
         """Row 13's WS2812 program (DR 0018, issue #141): DIN on the table's
         pin, written only through `OUT UO_OUT` from the DIN pin image (R2)
         or from R1, which holds that image ANDed with the data or zero."""
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
         c = self.concrete
         ins = self.asm_instrs(text)
-        outs, _ins, _ = self.out_in_ports([("ws2812", ["DIN"])], [], "spi_result")
-        self.check_ports(rel, ins, outs, set(), outs, set())
-        mask = self.mask_of("ws2812", "DIN")
-        first = next((i for i in ins if i["m"] == "LDI" and i["ops"][0] == "R2"), None)
-        if first is None:
-            c.err(f"{rel}: no `LDI R2, imm` DIN pin-image site found (pattern ws2812_din)")
-        else:
-            c.sites += 1
-            v = self.imm(first["ops"][1])
-            if v != mask:
-                c.err(f"{rel}:{first['no']}: DIN pin image LDI R2, {first['ops'][1]} but the table's "
-                      f"ws2812 DIN pin {self.role_pin('ws2812', 'DIN')} is 0x{mask:02X}")
+        outs = self.phase_ports("ws2812", ["DIN"], "out")
+        self.check_ports(rel, ins, outs, set())
+        first = self.check_first_ldi_mask(rel, ins, "R2", "ws2812", "DIN", "DIN pin-image",
+                                          "DIN pin image", "ws2812_din")
         if not any(i["m"] == "AND" and i["ops"][1] == "R2" for i in ins):
             c.err(f"{rel}: no `AND Rx, R2` bit-isolation site found")
         for i in ins:
-            if i["m"] == "OUT" and i["ops"][0].upper() == "UO_OUT":
+            if i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
                 c.sites += 1
-                if i["ops"][1].upper() not in ("R1", "R2"):
-                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['ops'][1]}; only R2 (the DIN image) "
+                if i["ops"][1] not in ("R1", "R2"):
+                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R2 (the DIN image) "
                           "or R1 (DIN image AND data, or 0) may drive DIN")
             if i["m"] == "LDI" and i["ops"][0] == "R2" and i is not first:
                 c.err(f"{rel}:{i['no']}: R2 is reloaded; it must hold the DIN pin image throughout")
@@ -1002,15 +1215,42 @@ class Checker:
         # OUT from R1 drives is a dataflow question this text check does not
         # answer; the bench grades every DIN level the program produces.
 
+    # -------------------------------------------------------- profile: dali
+    def prof_dali(self, rel, ent, text):
+        ins = self.asm_instrs(text)
+        outs = self.phase_ports("dali", ["TX"], "out")
+        inputs = self.phase_ports("dali", ["RX"], "in")
+        result = self.phase_ports("dali_result", PHASE_VOCAB["dali_result"], "out")
+        self.check_ports(rel, ins, outs | result, inputs)
+        tx = self.mask_of("dali", "TX")
+        rx = self.mask_of("dali", "RX")
+        for idx, inst in enumerate(ins):
+            op, args = inst["m"], inst["ops"]
+            if op == "OUT" and args[0] in outs:
+                _, writer = self.prev_write(ins, idx, args[1])
+                value = self.imm(writer["ops"][1]) if writer and writer["m"] == "LDI" else None
+                self.concrete.sites += 1
+                if value not in (0, tx):
+                    self.concrete.err(f"{rel}:{inst['no']}: TX pin image must be zero or 0x{tx:02X}")
+            if op == "IN" and args[1] in inputs:
+                reg = args[0]
+                tail = ins[idx + 1:idx + 3]
+                self.concrete.sites += 1
+                if (rx != 2 or [(i["m"], i["ops"]) for i in tail] !=
+                        [("SHF", [reg, "RIGHT"]), ("AND", [reg, "R1"])]
+                        or any(i["gap"] for i in tail)):
+                    self.concrete.err(f"{rel}:{inst['no']}: RX sample must isolate the table's dali.RX bit")
+        # R1 is also the post-shift RX mask, so it must stay one.
+        writes = [i for i in ins if i["m"] in self.WRITES and i["ops"][0] == "R1"]
+        if len(writes) != 1 or writes[0]["m"] != "LDI" or self.imm(writes[0]["ops"][1]) != 1:
+            self.concrete.err(f"{rel}: RX mask R1 must be initialized to one and preserved")
+
     # --------------------------------------------------------- profile: ps2
-    def prof_ps2(self, rel, ent):
+    def prof_ps2(self, rel, ent, text):
         """Row 13's stretch program (DR 0018 note of 2026-10-11, issue #235):
         a PS/2 device on two open-drain lines. Checks the pin images the
         program loads, the bit moves and the shift recipes against the
         table's `ps2` phase."""
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
         c = self.concrete
         ins = self.asm_instrs(text)
         clk, data = self.mask_of("ps2", "PS2_CLK"), self.mask_of("ps2", "PS2_DATA")
@@ -1018,24 +1258,24 @@ class Checker:
             c.err(f"{rel}: the table's ps2 phase has no PS2_CLK / PS2_DATA pin")
             return
         cb, db = clk.bit_length() - 1, data.bit_length() - 1
-        outs, ins_p, _ = self.out_in_ports(
-            [("ps2", ["PS2_CLK", "PS2_DATA"])], [("ps2", ["PS2_CLK", "PS2_DATA"])], "spi_result")
-        self.check_ports(rel, ins, outs, ins_p, outs, ins_p)
+        outs = self.phase_ports("ps2", ["PS2_CLK", "PS2_DATA"], "out")
+        ins_p = self.phase_ports("ps2", ["PS2_CLK", "PS2_DATA"], "in")
+        self.check_ports(rel, ins, outs, ins_p)
         # every `LDI R3, imm` that feeds `OUT UIO_OUT, R3` is the released image;
         # every one that feeds `OR R3, R1` is the CLK mask
-        for a, b in zip(ins, ins[1:]):
+        for a, b in adjacent_pairs(ins):
             if a["m"] != "LDI" or a["ops"][0] != "R3":
                 continue
             v = self.imm(a["ops"][1])
-            if b["m"] == "OUT" and b["ops"][0].upper() == "UIO_OUT" and b["ops"][1] == "R3":
+            if b["m"] == "OUT" and b["ops"][0] == "UIO_OUT" and b["ops"][1] == "R3":
                 c.sites += 1
                 if v != (clk | data):
-                    c.err(f"{rel}:{a['no']}: released-bus image {a['ops'][1]} but the table's "
+                    c.err(f"{rel}:{a['no']}: released-bus image {a['raw_ops'][1]} but the table's "
                           f"PS2_CLK|PS2_DATA is 0x{clk | data:02X}")
             elif b["m"] == "OR" and b["ops"] == ["R3", "R1"]:
                 c.sites += 1
                 if v != clk:
-                    c.err(f"{rel}:{a['no']}: CLK mask {a['ops'][1]} but the table's PS2_CLK is 0x{clk:02X}")
+                    c.err(f"{rel}:{a['no']}: CLK mask {a['raw_ops'][1]} but the table's PS2_CLK is 0x{clk:02X}")
         # pin images in R1 (the CLK-low image): never the CLK bit; the
         # transmit images are exactly 0 (start bit) and the DATA mask (stop)
         seen = set()
@@ -1046,7 +1286,7 @@ class Checker:
                 if v is None:
                     continue
                 if v & clk:
-                    c.err(f"{rel}:{i['no']}: LDI R1, {i['ops'][1]} sets the CLK bit 0x{clk:02X}; "
+                    c.err(f"{rel}:{i['no']}: {format_instr(i)} sets the CLK bit 0x{clk:02X}; "
                           "R1 holds the CLK-low image")
                 if v & ~(clk | data) == 0:  # a pure pin image (no direction flag)
                     seen.add(v)
@@ -1081,12 +1321,14 @@ class Checker:
             c.err(f"{rel}: the bus-state recipe needs PS2_CLK one bit below PS2_DATA "
                   f"(uio bits {cb}, {db})")
         for idx, i in enumerate(ins):
-            if not (i["m"] == "IN" and i["ops"][1].upper() == "UIO_IN"):
+            if not (i["m"] == "IN" and i["ops"][1] == "UIO_IN"):
                 continue
             rx, groups = i["ops"][0], []
             for k in ins[idx + 1:]:
+                if k["gap"]:
+                    break
                 if k["m"] == "SHF" and k["ops"][0] == rx:
-                    d = k["ops"][1].upper()
+                    d = k["ops"][1]
                     if groups and groups[-1][0] == d:
                         groups[-1][1] += 1
                     else:
@@ -1102,6 +1344,228 @@ class Checker:
                       f"the recipes the table's PS2_CLK uio[{cb}] / PS2_DATA uio[{db}] allow: "
                       f"{[list(k) for k in expected]}")
 
+    # --------------------------------------------------------- profile: onewire
+    def prof_onewire(self, rel, ent, text):
+        """The 1-Wire master (issue #447): DQ on the table's pin, open-drain
+        (`UIO_OD`, checked with the other profiles in runtime_pin_mode),
+        every pin image either 0 (assert) or the DQ mask (released), every
+        DQ sample masked with the DQ bit, and the received bytes on the
+        `onewire_result` port."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        outs = self.phase_ports("onewire", ["DQ"], "out")
+        ins_p = self.phase_ports("onewire", ["DQ"], "in")
+        res = self.phase_ports("onewire_result", PHASE_VOCAB["onewire_result"], "out")
+        self.check_ports(rel, ins, outs | res, ins_p)
+        mask = self.mask_of("onewire", "DQ")
+        if not mask:
+            c.err(f"{rel}: the table's onewire phase has no DQ pin")
+            return
+        # every LDI feeding an OUT UIO_OUT is the low image (0) or released
+        for a, b in adjacent_pairs(ins):
+            if a["m"] != "LDI" or b["m"] != "OUT":
+                continue
+            if b["ops"][0] != "UIO_OUT" or b["ops"][1] != a["ops"][0]:
+                continue
+            c.sites += 1
+            v = self.imm(a["ops"][1])
+            if v not in (0, mask):
+                c.err(f"{rel}:{a['no']}: pin image {a['raw_ops'][1]} for OUT UIO_OUT; a 1-Wire "
+                      f"master writes only 0 (assert) or the released DQ mask 0x{mask:02X}")
+        # each IN on the DQ pin's port: the next AND (on the IN's destination) masks the DQ bit
+        self.check_in_and_role(rel, ins, "onewire", "DQ", "onewire DQ mask", "DQ")
+        # and the byte results reach the result port
+        if not any(i["m"] == "OUT" and i["ops"][0] in res for i in ins):
+            c.err(f"{rel}: no OUT to the onewire_result port; the received bytes "
+                  "belong there")
+
+    # -------------------------------------------------------- profile: dmx
+    def prof_dmx512(self, rel, ent, text):
+        """The DMX512 transmitter (issue #445): the same check shape as
+        `prof_uart_tx`, against the table's own dmx512.TX pin."""
+        self.check_tx_firmware(rel, text, "dmx512", "DMX512 TX")
+
+    # ------------------------------------------------------ profile: nec_ir
+    def prof_nec_ir(self, rel, ent, text):
+        """The NEC infrared transmitter (issue #448): IR_TX driven on the
+        table's nec_ir_tx.IR_TX pin, the same shape as `prof_dmx512` --
+        the first `LDI R1, imm` is the carrier-high pin image (also the
+        bit-7 mask), every ALU-mask LDI must be a pin mask, and an
+        `AND Rx, R1` bit-isolation site must exist. The program reads no
+        pin: the receiver-module input (nec_ir_rx.IR_RX on ui_in) is board
+        wiring no committed image samples yet, so no IN port is allowed."""
+        self.check_tx_firmware(rel, text, "nec_ir_tx", "NEC IR TX", "IR_TX")
+
+    # -------------------------------------------------------- profile: i2s
+    def prof_i2s(self, rel, ent, text):
+        """The I2S transmitter (issue #451): BCLK, WS and SD all driven on
+        the table's i2s pins and nothing read. Every `OUT UO_OUT` comes from
+        R1 (the pin image); every `LDI Rn, imm` feeding an AND/OR/XOR is one
+        of the table's three pin masks (as either operand: `AND R1, R0` after
+        `LDI R1, SD` isolates SD), or the PM_ADDR wrap constant when the
+        result goes straight to `WCTL PM_ADDR`; every `LDI R1, imm` is an
+        image of the idle/pad levels (0, the WS mask) or the SD mask, or the
+        table-base constant that goes to `WCTL PM_ADDR`. The three masks
+        must each be used (SD isolated by `AND Rx, R0`, BCLK and WS ORed in)."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        outs = self.phase_ports("i2s", ["BCLK", "WS", "SD"], "out")
+        self.check_ports(rel, ins, outs, set())
+        m = {r: self.mask_of("i2s", r) for r in ("BCLK", "WS", "SD")}
+        pin_masks = set(m.values())
+        used = set()
+
+        def pm_addr_next(idx, reg, hops):
+            """True when `reg` reaches a `WCTL PM_ADDR, reg` within `hops`
+            instructions (no other write to it in between)."""
+            for k in ins[idx + 1: idx + 1 + hops]:
+                if k["m"] == "WCTL" and ctl_reg_name(k["ops"][0]) == "PM_ADDR" and k["ops"][1] == reg:
+                    return True
+                if k["m"] in self.WRITES and k["ops"][0] == reg:
+                    return False
+            return False
+
+        for idx, i in enumerate(ins):
+            if i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
+                c.sites += 1
+                if i["ops"][1] != "R1":
+                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 (the pin image) may drive the pins")
+            nxt = ins[idx + 1] if idx + 1 < len(ins) else None
+            if i["m"] == "LDI" and nxt is not None and not nxt["gap"] \
+                    and nxt["m"] in ("AND", "OR", "XOR") and i["ops"][0] in nxt["ops"]:
+                v = self.imm(i["ops"][1])
+                c.sites += 1
+                if v in pin_masks:
+                    used.add(v)
+                elif not pm_addr_next(idx + 1, nxt["ops"][0], 3):
+                    c.err(f"{rel}:{i['no']}: ALU mask {format_instr(i)} feeding {nxt['m']} is not one of "
+                          f"the table's i2s pin masks {sorted(f'0x{x:02X}' for x in pin_masks)} "
+                          "(nor a PM_ADDR wrap constant)")
+            if i["m"] == "LDI" and i["ops"][0] == "R1":
+                v = self.imm(i["ops"][1])
+                c.sites += 1
+                if v not in (0, m["WS"], m["SD"]) and not pm_addr_next(idx, "R1", 1):
+                    c.err(f"{rel}:{i['no']}: pin image {format_instr(i)} is not 0, the table's WS mask "
+                          f"0x{m['WS']:02X} or SD mask 0x{m['SD']:02X}")
+        for role in ("BCLK", "WS", "SD"):
+            if m[role] not in used:
+                c.err(f"{rel}: no ALU-mask site uses the table's i2s {role} mask 0x{m[role]:02X} (pattern i2s_images)")
+        if not any(i["m"] == "AND" and i["ops"][1] == "R0" for i in ins):
+            c.err(f"{rel}: no `AND Rx, R0` SD-isolation site found")
+
+    # -------------------------------------------------------- profile: swd
+    def prof_swd(self, rel, ent, text):
+        """The SWD probe (issue #452, DR 0018 note of 2026-11-19): SWCLK and
+        SWDIO push-pull on the table's swd pins, SWDIO released (its UIO_DIR
+        bit cleared) for the target-driven response phases. Checks the
+        preloaded image pair, every per-bit pin image, the UIO_DIR values
+        and the sample mask against the table's `swd` phase."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        clk, dio = self.mask_of("swd", "SWCLK"), self.mask_of("swd", "SWDIO")
+        if not clk or not dio:
+            c.err(f"{rel}: the table's swd phase has no SWCLK / SWDIO pin")
+            return
+        outs = self.phase_ports("swd", ["SWCLK", "SWDIO"], "out")
+        ins_p = self.phase_ports("swd", ["SWDIO"], "in")
+        # the probe reports each response sample on the result port UO_OUT
+        # (as every result-carrying image does); the swd phase itself has no
+        # uo_out pin role, so it is allowed here explicitly
+        self.check_ports(rel, ins, outs, ins_p, extra_out={"UO_OUT"})
+        images = {0, clk, dio, clk | dio}
+        # the preloaded pair: R0 holds the SWCLK-low/SWDIO-high image (which
+        # doubles as the SWDIO mask), R1 the SWCLK-high/SWDIO-high image
+        first: dict[str, int | None] = {"R0": None, "R1": None}
+        for i in ins:
+            if i["m"] == "LDI" and i["ops"][0] in first and first[i["ops"][0]] is None:
+                first[i["ops"][0]] = self.imm(i["ops"][1])
+        c.sites += 2
+        if first["R0"] != dio or first["R1"] != (clk | dio):
+            c.err(f"{rel}: the preloaded images are R0={first['R0']} R1={first['R1']}; "
+                  f"the SWDIO-high pair is 0x{dio:02X} (SWCLK low) and 0x{clk | dio:02X} "
+                  "(SWCLK high)")
+        # every LDI immediately feeding OUT UIO_OUT is one of the four images
+        for a, b in adjacent_pairs(ins):
+            if (a["m"] == "LDI" and b["m"] == "OUT"
+                    and b["ops"][0] == "UIO_OUT" and b["ops"][1] == a["ops"][0]):
+                c.sites += 1
+                if self.imm(a["ops"][1]) not in images:
+                    c.err(f"{rel}:{a['no']}: pin image {a['raw_ops'][1]} is not one of "
+                          f"0x00 / 0x{clk:02X} / 0x{dio:02X} / 0x{clk | dio:02X} "
+                          "(the four SWCLK x SWDIO combinations)")
+        # every OUT UIO_OUT reads a preloaded image register or the scratch
+        for i in ins:
+            if i["m"] == "OUT" and i["ops"][0] == "UIO_OUT":
+                c.sites += 1
+                if i["ops"][1] not in ("R0", "R1", "R3"):
+                    c.err(f"{rel}:{i['no']}: OUT UIO_OUT from {i['raw_ops'][1]}; only R0/R1 "
+                          "(the preloaded pair) or R3 (a per-bit image) may drive the lines")
+        # every WCTL UIO_DIR releases SWDIO or drives both; UIO_OD never appears
+        for a, b in adjacent_pairs(ins):
+            if (a["m"] == "LDI" and b["m"] == "WCTL"
+                    and ctl_reg_name(b["ops"][0]) == "UIO_DIR"
+                    and b["ops"][1] == a["ops"][0]):
+                c.sites += 1
+                if self.imm(a["ops"][1]) not in (clk, clk | dio):
+                    c.err(f"{rel}:{a['no']}: WCTL UIO_DIR writes {a['raw_ops'][1]}; the probe "
+                          f"uses 0x{clk:02X} (SWDIO released) and 0x{clk | dio:02X} (both driven)")
+        if any(i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_OD" for i in ins):
+            c.sites += 1
+            c.err(f"{rel}: writes WCTL UIO_OD; the swd profile drives push-pull only")
+        # the swd_sample pattern: each response sample isolates the SWDIO bit
+        # with the mask register that holds the SWDIO-high image (R0)
+        sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{dio:02X}, the SWDIO mask")
+
+    # ------------------------------------------------------ profile: can
+    def prof_can(self, rel, ent, text):
+        """The CAN 2.0A node (issue #450): CAN_TXD driven push-pull on the
+        table's can.CAN_TXD pin (uo_out[0] today, the pad the uart/dmx512
+        transmitters also use -- one image runs at a time), CAN_RXD
+        sampled on can.CAN_RXD (ui_in[0], PROG_SER during the load
+        phase). Checks: the only OUT port is UO_OUT and the only IN port
+        is UI_IN; every OUT UO_OUT reads R1 or R3 (the LINE_OUT pair
+        register or the recessive/status constant register); the first
+        `LDI R3, imm` is 0x01 (both the CAN_RXD mask on ui_in[0] and the
+        loop decrement); and every IN UI_IN is masked with R3."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        outs = self.phase_ports("can", ["CAN_TXD"], "out")
+        ins_p = self.phase_ports("can", ["CAN_RXD"], "in")
+        self.check_ports(rel, ins, outs, ins_p, extra_out={"UO_OUT"})
+        mask = self.mask_of("can", "CAN_RXD")
+        self.check_first_ldi_mask(rel, ins, "R3", "can", "CAN_RXD", "CAN_RXD-mask", "CAN_RXD mask",
+                                  "can_images")
+        # DR 0010 records that this image uses UIO_DIR as scratch (no
+        # pin_modes entry can express it): pin the write-site count and the
+        # setup value, so a change to the scratch use must update the record.
+        dir_writes = [i for i in ins
+                      if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_DIR"]
+        c.sites += 1
+        if len(dir_writes) != CAN_UIO_DIR_WRITE_SITES:
+            c.err(f"{rel}: {len(dir_writes)} `WCTL UIO_DIR` sites but DR 0010's can "
+                  f"section records {CAN_UIO_DIR_WRITE_SITES} (UIO_DIR scratch use); "
+                  "update the record and CAN_UIO_DIR_WRITE_SITES together")
+        first_dir = dir_writes[0] if dir_writes else None
+        prev = None
+        if first_dir is not None:
+            idx0 = ins.index(first_dir)
+            prev = ins[idx0 - 1] if idx0 else None
+        c.sites += 1
+        if not (prev and not first_dir["gap"]
+                and prev["m"] == "LDI" and prev["ops"][0] == first_dir["ops"][1]
+                and self.imm(prev["ops"][1]) == CAN_UIO_DIR_SETUP):
+            c.err(f"{rel}: the first `WCTL UIO_DIR` is not preceded by `LDI <reg>, "
+                  f"0x{CAN_UIO_DIR_SETUP:02X}` (DR 0010's can section records the "
+                  "scratch counter starting there)")
+        for i in ins:
+            if i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
+                c.sites += 1
+                if i["ops"][1] not in ("R1", "R3"):
+                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 "
+                          "(the LINE_OUT pair / status register) or R3 (recessive) "
+                          "may drive CAN_TXD")
+        sample_masks(c, rel, ins, "UI_IN", "R3", f"R3 = 0x{mask:02X}, the CAN_RXD mask")
+
     # ------------------------------------------------------- profile: benches
     def need(self, text, pattern, rel, what, flags=re.M):
         m = re.search(pattern, text, flags)
@@ -1111,7 +1575,7 @@ class Checker:
             self.concrete.sites += 1
         return m
 
-    def check_pb(self, rel, what, port, bit, phase, role, bench_dirs=None):
+    def check_pb(self, rel, what, port, bit, phase, role):
         """Bench (port, bit) vs the table; bench ports uio_in/uio_out both mean uio."""
         want = self.role_pin(phase, role)
         norm = "uio" if port in ("uio_in", "uio_out") else port
@@ -1123,43 +1587,168 @@ class Checker:
                 f"{want[0]}[{want[1]}]"
             )
 
-    def prof_bench_uart(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
-        m = self.need(text, r'^TX_PIN,\s*TX_BIT\s*=\s*"(\w+)",\s*(\d+)', rel, "TX_PIN, TX_BIT")
-        if m:
-            self.check_pb(rel, "TX_PIN/TX_BIT", m.group(1), int(m.group(2)), "uart_tx", "TX")
+    def check_bench_pin(self, rel, text, phase, role="TX", name="TX"):
+        """The bench pin extraction shared by every `<NAME>_PIN, <NAME>_BIT`
+        bench (`prof_bench_uart`, `prof_bench_dmx512`, `prof_bench_nec_ir`,
+        `prof_bench_i2s`, `prof_bench_ws2812`, `prof_bench_can`,
+        `prof_bench_spi` and `prof_bench_i2c`): the bench's
+        <name>_PIN/<name>_BIT against the table's <phase>.<role> pin. Returns
+        the bench's port, or None when the constants are not found."""
+        m = self.need(text, rf'^{name}_PIN,\s*{name}_BIT\s*=\s*"(\w+)",\s*(\d+)', rel,
+                      f"{name}_PIN, {name}_BIT")
+        if not m:
+            return None
+        self.check_pb(rel, f"{name}_PIN/{name}_BIT", m.group(1), int(m.group(2)), phase, role)
+        return m.group(1)
 
-    def prof_bench_ws2812(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
-        m = self.need(text, r'^DIN_PIN,\s*DIN_BIT\s*=\s*"(\w+)",\s*(\d+)', rel, "DIN_PIN, DIN_BIT")
-        if m:
-            self.check_pb(rel, "DIN_PIN/DIN_BIT", m.group(1), int(m.group(2)), "ws2812", "DIN")
+    def check_bench_bits(self, rel, text, port, phase, specs):
+        """The `<NAME>_BIT` extraction shared by every bench that states its
+        pins as bare bit numbers on one port (`prof_bench_dali`,
+        `prof_bench_ps2`, `prof_bench_can`, `prof_bench_swd`,
+        `prof_bench_onewire`, `prof_bench_modbus`): each `specs` entry is
+        `(names, roles)`, one `<A>_BIT[, <B>_BIT] = n[, m]` assignment line
+        whose constants are each compared with the table's <phase>.<role>
+        pin on `port`."""
+        for names, roles in specs:
+            pattern = (r",\s*".join(f"{n}_BIT" for n in names)
+                       + r"\s*=\s*(\d+)" + r",\s*(\d+)" * (len(names) - 1))
+            m = self.need(text, "^" + pattern, rel, ", ".join(f"{n}_BIT" for n in names))
+            if m:
+                for name, role, bit in zip(names, roles, m.groups()):
+                    self.check_pb(rel, f"{name}_BIT", port, int(bit), phase, role)
 
-    def prof_bench_ps2(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
-        m = self.need(text, r'^CLK_BIT,\s*DATA_BIT\s*=\s*(\d+),\s*(\d+)', rel, "CLK_BIT, DATA_BIT")
-        if m:
-            self.check_pb(rel, "CLK_BIT", "uio", int(m.group(1)), "ps2", "PS2_CLK")
-            self.check_pb(rel, "DATA_BIT", "uio", int(m.group(2)), "ps2", "PS2_DATA")
+    def prof_bench_uart(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "uart_tx")
 
-    def prof_bench_spi(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def prof_bench_dmx512(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "dmx512")
+
+    def prof_bench_i2s(self, rel, ent, text):
+        for name in ("BCLK", "WS", "SD"):
+            self.check_bench_pin(rel, text, "i2s", name, name)
+
+    def prof_bench_nec_ir(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "nec_ir_tx", "IR_TX")
+
+    def prof_bench_ws2812(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "ws2812", "DIN", "DIN")
+
+    def prof_bench_dali(self, rel, ent, text):
+        self.check_bench_bits(rel, text, "uio", "dali", [(("TX", "RX"), ("TX", "RX"))])
+
+    def prof_bench_ps2(self, rel, ent, text):
+        self.check_bench_bits(rel, text, "uio", "ps2", [(("CLK", "DATA"), ("PS2_CLK", "PS2_DATA"))])
+
+    def prof_bench_can(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "can", "CAN_TXD")
+        self.check_bench_bits(rel, text, "ui_in", "can", [(("RX",), ("CAN_RXD",))])
+
+    def prof_bench_swd(self, rel, ent, text):
+        self.check_bench_bits(rel, text, "uio", "swd", [(("SWCLK", "SWDIO"), ("SWCLK", "SWDIO"))])
+
+    def prof_bench_onewire(self, rel, ent, text):
+        self.check_bench_bits(rel, text, "uio", "onewire", [(("DQ",), ("DQ",))])
+        # the slave drives DQ through the pad model, by named bit, and the
+        # bench must not write uio_in itself
+        self.pad_calls(rel, text, required=(("pull_low", "DQ_BIT"), ("release", "DQ_BIT")),
+                       names=("DQ_BIT",))
+
+    # ------------------------------------------------- profile: modbus
+    def modbus_image_values(self, ins: list[dict], idx: int):
+        """The set of values `OUT UO_OUT, <reg>` at ins[idx] can write when
+        the source is one of the two recognised Modbus image shapes; else
+        None.
+
+          constant   nearest write is `LDI reg, imm` (the idle image
+                     tx_mask, the driver-enable de_mask, the stop image
+                     tx_mask|de_mask)                    -> {imm}
+          data bit   nearest write is `OR reg, Ra` whose operands' nearest
+                     writes are `LDI Ra, imm2` (imm2 a driver image) and
+                     `AND reg, Rb` with `LDI Rb, tx_mask` (the isolated
+                     TX bit)                             -> {imm2, imm2|tx_mask}
+        """
+        reg = ins[idx]["ops"][1]
+        j, w = self.prev_write(ins, idx, reg)
+        if w is None:
+            return None
+        if w["m"] == "LDI":
+            v = self.imm(w["ops"][1])
+            return None if v is None else {v}
+        if w["m"] == "OR":
+            ja, a = self.prev_write(ins, j, w["ops"][1])
+            if not a or a["m"] != "LDI":
+                return None
+            base = self.imm(a["ops"][1])
+            if base is None:
+                return None
+            jb, b = self.prev_write(ins, j, reg)
+            if not b or b["m"] != "AND":
+                return None
+            jc, cc = self.prev_write(ins, jb, b["ops"][1])
+            bit = self.imm(cc["ops"][1]) if cc and cc["m"] == "LDI" else None
+            if bit is None:
+                return None
+            return {base, base | bit}
+        return None
+
+    def prof_modbus(self, rel, ent, text):
+        """The Modbus RTU server (issue #446): RX sampled from the table's
+        modbus.RX pin (the RS-485 transceiver's R output), TX driven on
+        modbus.TX (its D input) and the driver-enable bit on modbus.DE
+        (DE and /RE tied). Checks the RX mask's LDI site, the IN/AND
+        sample sites, and that every uo_out image is role-clean: the idle
+        image (TX high, DE low), the driver-enable image (DE, TX low) and
+        the stop image (both), or the data-bit image built from the
+        isolated TX bit OR a driver image."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        outs = self.phase_ports("modbus", ["TX", "DE"], "out")
+        in_ports = self.phase_ports("modbus", ["RX"], "in")
+        self.check_ports(rel, ins, outs, in_ports)
+        tx_mask = self.mask_of("modbus", "TX")
+        de_mask = self.mask_of("modbus", "DE")
+        self.check_first_ldi_mask(rel, ins, "R1", "modbus", "RX", "RX bit-mask", "RX bit mask",
+                                  "modbus_images")
+        self.check_in_and_role(rel, ins, "modbus", "RX", "modbus RX mask", "RX",
+                               pattern="modbus_images")
+        allowed = {tx_mask, de_mask, tx_mask | de_mask}
+        saw_enable = saw_data = False
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UO_OUT"):
+                continue
+            c.sites += 1
+            vals = self.modbus_image_values(ins, idx)
+            if vals is None:
+                c.err(f"{rel}:{i['no']}: {format_instr(i)} is not a recognised modbus "
+                      f"image shape (a constant image or the isolated-TX-bit OR; pattern "
+                      f"modbus_images)")
+                continue
+            bad = sorted(v for v in vals if v not in allowed)
+            if bad:
+                c.err(f"{rel}:{i['no']}: {format_instr(i)} can write "
+                      f"{', '.join(f'0x{v:02X}' for v in bad)}; the modbus profile allows only "
+                      f"the idle 0x{tx_mask:02X}, driver-enable 0x{de_mask:02X} and stop "
+                      f"0x{tx_mask | de_mask:02X} images (pattern modbus_images)")
+            if de_mask in vals or (tx_mask | de_mask) in vals:
+                saw_enable = True
+            if len(vals) > 1:
+                saw_data = True
+        if not saw_enable:
+            c.err(f"{rel}: no OUT UO_OUT drives the DE image 0x{de_mask:02X}")
+        if not saw_data:
+            c.err(f"{rel}: no OUT UO_OUT drives a data-bit image (the isolated-TX-bit OR)")
+
+    def prof_bench_modbus(self, rel, ent, text):
+        self.check_bench_bits(rel, text, "ui_in", "modbus", [(("RX",), ("RX",))])
+        self.check_bench_bits(rel, text, "uo_out", "modbus", [(("TX", "DE"), ("TX", "DE"))])
+
+    def prof_bench_spi(self, rel, ent, text):
         m = self.need(text, r"^CS_BIT,\s*SCLK_BIT,\s*MOSI_BIT\s*=\s*(\d+),\s*(\d+),\s*(\d+)", rel,
                       "CS_BIT, SCLK_BIT, MOSI_BIT")
         bits = dict(zip(("CS", "SCLK", "MOSI"), (int(v) for v in m.groups()))) if m else {}
-        m = self.need(text, r'^MISO_PIN,\s*MISO_BIT\s*=\s*"(\w+)",\s*(\d+)', rel, "MISO_PIN, MISO_BIT")
-        if m:
-            self.check_pb(rel, "MISO_PIN/MISO_BIT", m.group(1), int(m.group(2)), "spi_transfer", "MISO")
-            if m.group(1) != "uio_in":
-                self.concrete.err(f"{rel}: MISO_PIN {m.group(1)!r} must be the input path uio_in")
+        miso_port = self.check_bench_pin(rel, text, "spi_transfer", "MISO", "MISO")
+        if miso_port is not None and miso_port != "uio_in":
+            self.concrete.err(f"{rel}: MISO_PIN {miso_port!r} must be the input path uio_in")
         # Each driven line is graded where the bench captures it: on uo_out,
         # or (issue #155) as the pad-resolved uio line read on uio_in via
         # LINE_PIN. The capture's port and bit together must be the table's.
@@ -1192,18 +1781,11 @@ class Checker:
                                                 ("drive", "MISO_BIT")),
                            names=("CS_BIT", "SCLK_BIT", "MOSI_BIT", "MISO_BIT"))
 
-    def prof_bench_i2c(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def prof_bench_i2c(self, rel, ent, text):
         for role in ("SCL", "SDA"):
-            m = self.need(text, rf'^{role}_PIN,\s*{role}_BIT\s*=\s*"(\w+)",\s*(\d+)', rel,
-                          f"{role}_PIN, {role}_BIT")
-            if m:
-                self.check_pb(rel, f"{role}_PIN/{role}_BIT", m.group(1), int(m.group(2)),
-                              "i2c_transfer", role)
-                if m.group(1) != "uio_out":
-                    self.concrete.err(f"{rel}: {role}_PIN {m.group(1)!r}; controller intent is uio_out")
+            port = self.check_bench_pin(rel, text, "i2c_transfer", role, role)
+            if port is not None and port != "uio_out":
+                self.concrete.err(f"{rel}: {role}_PIN {port!r}; controller intent is uio_out")
         # Issue #136: the bus is the pad-resolved line (verification/uio_pads.py),
         # read on uio_in. The bench names the lines only through SCL_BIT /
         # SDA_BIT, so the pin plan is stated once in this file.
@@ -1242,10 +1824,7 @@ class Checker:
             self.concrete.err(f"{rel}: writes dut.uio_in directly; the uio lines are resolved by "
                               f"the pad model (verification/uio_pads.py), which owns uio_in")
 
-    def prof_bench_i2c_sr(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def prof_bench_i2c_sr(self, rel, ent, text):
         m = self.need(text, r"from test_firmware_i2c import \((.*?)^\)", rel,
                       "constant import from test_firmware_i2c", re.S | re.M)
         if m:
@@ -1266,10 +1845,7 @@ class Checker:
             self.concrete.err(f"{rel}: calls i2c_board() itself; use test_firmware_i2c.i2c_pads "
                               f"(would re-derive the pin)")
 
-    def prof_bench_load(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def prof_bench_load(self, rel, ent, text):
         mode_pin = next((k for k, p in self.pins.items() if p["load_role"] == "PROG_MODE"), None)
         ser_pin = next((k for k, p in self.pins.items() if p["load_role"] == "PROG_SER"), None)
         m = re.search(r"async def load_program\(.*?(?=^async def |^def |\Z)", text, re.S | re.M)
@@ -1301,10 +1877,7 @@ class Checker:
         if drop and int(drop.group(1), 16) & mode_mask:
             self.concrete.err(f"{rel}: MODE-drop literal {drop.group(1)} still sets the PROG_MODE bit")
 
-    def prof_top(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def prof_top(self, rel, ent, text):
         for pat, role in ((r"\.mode_pin\s*\(\s*ui_in\[(\d+)\]\s*\)", "PROG_MODE"),
                           (r"\.serial_in\s*\(\s*ui_in\[(\d+)\]\s*\)", "PROG_SER")):
             m = self.need(text, pat, rel, f"{role} connection", re.M)
@@ -1350,25 +1923,18 @@ class Checker:
             if not m or m.group(1) != port:
                 self.meta.err(f"{rel}: core port_{port} is not connected to the whole {port} bus")
         m = re.search(r"assign\s+uio_oe\s*=\s*([^;]+);", text)
-        self.top_text = text
         self.uio_oe_expr = m.group(1).strip() if m else None
         if m is None:
             self.concrete.err(f"{rel}: no `assign uio_oe = ...;` found (pattern top_uio_oe)")
 
-    def prof_core(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def prof_core(self, rel, ent, text):
         self.core_text = text
         m = re.search(r"port_uio_out\s*<=\s*8'h([0-9A-Fa-f]{2})\s*;", text)
         self.uio_out_reset = int(m.group(1), 16) if m else None
         if m is None:
             self.concrete.err(f"{rel}: no `port_uio_out <= 8'hXX;` reset literal (pattern core_uio_out_reset)")
 
-    def prof_isa_ports(self, rel, ent):
-        text = self.read(rel, self.concrete)
-        if text is None:
-            return
+    def prof_isa_ports(self, rel, ent, text):
         for name, code in ISA_PORT_CODES.items():
             m = re.search(rf'"{name}":\s*\(0b([01]{{2}}),', text)
             self.concrete.sites += 1
@@ -1377,10 +1943,7 @@ class Checker:
                                   f"(info.yaml labels port codes 00/01/10/11)")
 
     # ------------------------------------------------------------- metadata
-    def prof_info(self, rel, ent):
-        text = self.read(rel, self.meta)
-        if text is None:
-            return
+    def prof_info(self, rel, ent, text):
         m = self.meta
         block = re.search(r"^pinout:\s*\n(.*?)^yaml_version", text, re.S | re.M)
         if not block:
@@ -1437,7 +2000,7 @@ class Checker:
 
     # -------------------------------------------------------- implementation
     def implementation(self) -> None:
-        expr = getattr(self, "uio_oe_expr", None)
+        expr = self.uio_oe_expr
         pp, od = self.pp_mask, self.od_mask
         lit = re.fullmatch(r"(?:8)?'h([0-9A-Fa-f]+)|(\d+)'h([0-9A-Fa-f]+)", expr or "")
         if expr is None:
@@ -1477,7 +2040,7 @@ class Checker:
                         f"(DR 0012 UIO_DIR / UIO_OD); DR 0008's synthesis-time mask cannot serve it")
         else:
             self.concrete.err(f"top-level `uio_oe = {expr}` is an unsupported extraction pattern")
-        reset = getattr(self, "uio_out_reset", None)
+        reset = self.uio_out_reset
         if od and reset is not None and (reset & od) != od:
             self.unwired.append(
                 f"prerequisite: port_uio_out resets to 8'h{reset:02X}; open-drain pins (mask "
@@ -1527,9 +2090,9 @@ class Checker:
           reset (an error otherwise: a pin would be driven before any
           program asked);
         - each runtime pin's role is a *firmware* convention (issue
-          #155): every inventoried SPI / I2C assembly file must write its
-          profile's `pin_modes` values (`WCTL UIO_DIR` for the push-pull
-          SPI lines, `WCTL UIO_OD` for the open-drain I2C lines), must
+          #155): every inventoried file of a profile with derived pin modes
+          must write its profile's `pin_modes` values (`WCTL UIO_DIR` for
+          its push-pull lines, `WCTL UIO_OD` for its open-drain lines), must
           write no pin-mode register its profile leaves at 0, and must
           have written its idle image (`OUT UIO_OUT`) first, because
           `uio_out` resets to 0 and a driver or an open-drain pin enabled
@@ -1552,12 +2115,12 @@ class Checker:
                 f"top-level `uio_oe = {expr}` is not DR 0012's pin-mode rule "
                 "`(uio_od & ~core_uio_out) | (~uio_od & uio_dir)`")
         self.concrete.sites += 1
-        pad = getattr(self, "uio_out_expr", None)
+        pad = self.uio_out_expr
         if pad is None or re.sub(r"\s+", "", pad) != self.DR0020_UIO_OUT:
             self.concrete.err(
                 f"top-level `uio_out = {pad}` is not DR 0020's pad data "
                 "`core_uio_out & ~uio_od` (an open-drain pin's pad data must be the constant 0)")
-        core = getattr(self, "core_text", None) or ""
+        core = self.core_text or ""
         for reg in ("uio_dir", "uio_od"):
             self.concrete.sites += 1
             m = re.search(rf"\b{reg}\s*<=\s*8'h([0-9A-Fa-f]{{2}})\s*;", core)
@@ -1571,28 +2134,29 @@ class Checker:
         # prerequisite reported in the other shapes). Under DR 0012 they
         # enable no pin as long as the program never writes a pin-mode
         # register, so that -- not the write itself -- is what is checked.
-        for rel in sorted(getattr(self, "uart_rx_debug", {}) or {}):
+        for rel in sorted(self.uart_rx_debug):
             text = self.read(rel, self.concrete)
             if text is None:
                 continue
             self.concrete.sites += 1
-            modes = sorted({x["ops"][0].upper() for x in self.asm_instrs(text)
-                            if x["m"] == "WCTL" and x["ops"][0].upper() in ("UIO_OD", "UIO_DIR", "0X00", "0X01")})
+            modes = sorted({name for x in self.asm_instrs(text)
+                            if x["m"] == "WCTL"
+                            and (name := ctl_reg_name(x["ops"][0])) in ("UIO_DIR", "UIO_OD")})
             if modes:
                 self.unwired.append(
                     f"prerequisite: {rel} writes bench-debug values to UIO_OUT and also writes "
                     f"{', '.join(modes)}: the debug values would reach uio pads (DR 0012; issue #154)")
-        # Each SPI / I2C image must put its runtime pins in the table's mode:
-        # write the profile's `pin_modes` value to UIO_DIR / UIO_OD, after
-        # its first `OUT UIO_OUT` (uio_out resets to 0, so enabling a driver
-        # or an open-drain pin first would assert the line), and write no
-        # pin-mode register the profile leaves at 0. A file that does not is
-        # reported as unwired, not as an error.
-        modes = getattr(self, "pin_modes", {})
+        # Every inventoried profile with derived pin modes must put its
+        # runtime pins in the table's mode: write the profile's `pin_modes`
+        # value to UIO_DIR / UIO_OD, after its first `OUT UIO_OUT` (uio_out
+        # resets to 0, so enabling a driver or an open-drain pin first would
+        # assert the line), and write no pin-mode register the profile leaves
+        # at 0. A file that does not is reported as unwired, not as an error.
+        modes = self.pin_modes
         what = {"uio_dir": ("UIO_DIR", "push-pull"), "uio_od": ("UIO_OD", "open-drain")}
         for rel, ent in sorted(self.inv.items()):
             prof = ent["profile"]
-            if prof not in ("spi", "i2c", "ps2") or prof not in modes:
+            if prof not in modes:
                 continue
             text = self.read(rel, self.concrete)
             if text is None:
@@ -1602,9 +2166,9 @@ class Checker:
                 name, kind = what[reg]
                 want = modes[prof][reg]
                 sites = [i for i, x in enumerate(ins) if x["m"] == "WCTL"
-                         and x["ops"][0].upper() in (name, CTL_INDEX[name])]
+                         and ctl_reg_name(x["ops"][0]) == name]
                 self.concrete.sites += 1
-                if not want:
+                if not want and prof != "dali":
                     if sites:
                         self.unwired.append(
                             f"{rel}: writes {name}, but the table's {prof} profile drives no "
@@ -1616,14 +2180,13 @@ class Checker:
                         "(DR 0012: the pins stay inputs and never reach the bus)")
                     continue
                 site = sites[0]
-                src = ins[site]["ops"][1]
-                val = next((self.imm(x["ops"][1]) for x in reversed(ins[:site])
-                            if x["m"] in self.WRITES and x["ops"][0] == src and x["m"] == "LDI"), None)
+                _, writer = self.prev_write(ins, site, ins[site]["ops"][1])
+                val = self.imm(writer["ops"][1]) if writer and writer["m"] == "LDI" else None
                 if val != want:
                     self.unwired.append(
                         f"{rel}: `WCTL {name}` writes {val if val is None else hex(val)}, "
                         f"table {kind} mask is 0x{want:02X}")
-                released = any(x["m"] == "OUT" and x["ops"][0].upper() == "UIO_OUT" for x in ins[:site])
+                released = any(x["m"] == "OUT" and x["ops"][0] == "UIO_OUT" for x in ins[:site])
                 if not released:
                     self.unwired.append(
                         f"{rel}: `WCTL {name}` precedes the first `OUT UIO_OUT` (uio_out resets to 0: "
@@ -1645,7 +2208,7 @@ class Checker:
                 for l in (self.schema, self.meta, self.concrete)
             },
             "unwired_electrical_roles": self.unwired,
-            "open_drain_mask": f"0x{getattr(self, 'od_mask', 0):02X}",
+            "open_drain_mask": f"0x{self.od_mask:02X}",
         }
 
 

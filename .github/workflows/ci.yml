@@ -17,6 +17,11 @@ name: CI
 
 on:
   pull_request:
+  # Merge queue (issue #432): the required checks must report on the
+  # queue's trial-merge commits, or the ruleset tooling refuses to enable
+  # the queue. No path/branch filters -- a filtered merge_group run is a
+  # silent drop of a required context.
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -29,6 +34,9 @@ on:
 #    group still bounds the queue to one active run plus one pending run; a
 #    newer push replaces only the *pending* run (superseded, no verdict, no
 #    jobs started), never a run whose benches have started.
+#  - merge_group: cancel-in-progress is false (the event is neither
+#    pull_request nor a superseded pending run) and the ref is unique per
+#    queue entry, so no group is shared with anything else.
 # The group is workflow-prefixed and ref-based, so PR refs, main, and other
 # workflows never share a group.
 concurrency:
@@ -91,8 +99,22 @@ jobs:
       - name: Record linter + its self-test (npm run lint)
         run: npm run lint
 
+      # Append-only base: on a merge_group run the diff is against the
+      # queue's trial-merge base (github.event.merge_group.base_sha), NOT a
+      # moving origin/main merge-base; on pull_request/push the command is
+      # byte-unchanged. An absent base_sha (a payload without one) is an
+      # explicit failure via --require-append-only, never a silent pass
+      # against the wrong base. Pattern per sky130-comparator#332.
       - name: Record linter, strict append-only against origin/main
-        run: python3 verification/check_records.py --require-append-only --base-ref origin/main
+        env:
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ "${{ github.event_name }}" = "merge_group" ]; then
+            python3 verification/check_records.py --require-append-only \
+              --base-ref origin/main --base-sha "$MG_BASE_SHA"
+          else
+            python3 verification/check_records.py --require-append-only --base-ref origin/main
+          fi
 
   # klt signoff --manifest re-run (issue #16): CI re-renders this block's
   # T1 tier-verdict report from the committed block manifest against the
@@ -108,9 +130,9 @@ jobs:
   # scripts/signoff-report.sh maps to success in render mode; under
   # `--check`, 3 instead means "drifted" and is mapped to failure. Only a
   # real error or a drift-from-record fails this job. PDK/simulator
-  # are not needed; setup-env.sh's provisioning (klt at the
-  # layout/toolchain.json pin + cocotb) is reused verbatim so CI and local
-  # developers grade with the same build.
+  # are not needed; setup-env.sh's provisioning (klt from
+  # layout/toolchain.json's klt_install + cocotb) is reused verbatim so CI
+  # and local developers grade with the same build.
   signoff:
     name: klt signoff manifest re-run
     runs-on: ubuntu-latest
@@ -119,8 +141,42 @@ jobs:
 
       - uses: astral-sh/setup-uv@v5
 
-      - name: Provision klt at the layout/toolchain.json pin
+      - name: Provision klt from layout/toolchain.json's klt_install
         run: ./scripts/setup-env.sh
+
+      # Issue #371, per the 2026-11-09 operator ruling (2AMLogic/2am#7038):
+      # this repo tracks the fleet's klayout-tools release instead of pinning
+      # one, so there is no version string to assert here. PRINT what was
+      # provisioned instead, so the run log names the producer of everything
+      # this job grades -- `klt version --format json` carries the git commit,
+      # tag, release flag and grading_ruleset_id, which is what actually moves
+      # a signoff verdict. A release that changes a verdict, a rule id or a
+      # report shape now fails the `--check` steps below with the grader's own
+      # diff, rather than being pre-empted by a version mismatch; that is the
+      # intended signal. Shape copied from the fleet pilot (gf180-trng PR
+      # #826, .github/workflows/pdk-nightly.yml): install, then print.
+      - name: Print the provisioned klt version
+        run: |
+          klt --version
+          klt version --format json
+
+      # T1 items 1, 9 and 10 are tool-attested (issue #361): each committed
+      # envelope under manifests/evidence/ is re-produced from its inventory
+      # under manifests/attest/ by `klt signoff --attest N --check`, which
+      # fails on any change to the inventory, to an inventoried file's bytes
+      # or to a check's outcome. Commands marked "local_only" in an inventory
+      # (they need iverilog, or are `npm run lint`) are listed as [SKIP] here
+      # with their committed outcome carried through; the rtl-benches and
+      # records jobs run those same commands. Runs before the tier re-render
+      # so a drifted attestation is named as such, not as a changed verdict.
+      - name: Re-attest T1 item 1 (design sources)
+        run: klt signoff --attest 1 --inventory manifests/attest/item1.json --check manifests/evidence/design-sources.json
+
+      - name: Re-attest T1 item 9 (testbenches shipped)
+        run: klt signoff --attest 9 --inventory manifests/attest/item9.json --check manifests/evidence/testbenches.json
+
+      - name: Re-attest T1 item 10 (repo hygiene)
+        run: klt signoff --attest 10 --inventory manifests/attest/item10.json --check manifests/evidence/hygiene.json
 
       - name: Re-render the tier report and compare with the committed record
         run: scripts/signoff-report.sh --check-latest
@@ -152,6 +208,9 @@ jobs:
 
       - name: Provision klt + pinned cocotb
         run: ./scripts/setup-env.sh
+
+      - name: Replay UART timing captures through the routed report writer
+        run: '"$(uv tool dir)/klayout-tools/bin/python" verification/test_sdf_uart_replay.py'
 
       - name: Run the RTL benches (gate only, no records written)
         run: scripts/run-rtl-benches.sh

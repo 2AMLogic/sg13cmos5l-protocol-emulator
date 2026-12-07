@@ -2,6 +2,51 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-03 for issue #755 (the cold-start index of the klt
+# die-area and STA benches): rows 4 and 7 and the `die-area-baseline` and
+# `sta-corner-sweep` experiment lines no longer say the benches cannot run.
+# Each names its repository-root command and prerequisites (klt, OpenROAD,
+# the SG13CMOS5L PDK) and the finding of its live record:
+# `die-area-baseline` 20261203-194535-9531c5d measured both tops at
+# placement, and `sta-corner-sweep` 20261120-031100-51b7eac, a pre-route
+# estimate, passes setup and fails hold at the three macro-characterized
+# corners. The dated audit sections below are unchanged. The PDK revision
+# is unchanged.
+#
+# Refreshed 2026-12-01 for issue #679 (MOSI moved to the data edge in the
+# CPHA=1 SPI ceiling bursts, every 10-cycle functional burst and the
+# constrained-random SPI template): the `firmware-spi` line names the
+# zero-setup programs of both earlier forms as the bench's negative controls
+# (`spi_mode{0,1,2,3}_zero_setup.asm`) and the grade asserted on both bursts
+# of all four modes; the `random-regression` line names the MOSI setup/hold
+# grade `grade_spi` asserts and the pre-#679 renderer kept as its negative
+# control. The PDK revision is unchanged.
+#
+# Refreshed 2026-11-30 for issue #675 (MOSI setup and hold at the sampling
+# edge of the CPHA=0 SPI ceiling bursts): the `firmware-spi` line names the
+# shared grade `verification/spi_mosi_timing.py`, its simulator-free self-test
+# `test_spi_mosi_timing.py` (in `npm run lint`) and the pre-#675 zero-setup
+# programs kept as the bench's negative controls. The PDK revision is unchanged.
+#
+# Refreshed 2026-11-23 for issue #451 (the I2S audio transmitter): a
+# `firmware-i2s` experiment line is added (Icarus cocotb run; no gate-level
+# leg is claimed). The PDK revision is unchanged.
+#
+# Refreshed 2026-11-21 for issue #450 (the CAN 2.0A node): a
+# `firmware-can` experiment line is added (Icarus cocotb run). The PDK
+# revision is unchanged.
+#
+# Refreshed 2026-11-20 for issue #452 (the SWD debug probe): a
+# `firmware-swd` experiment line is added (Icarus cocotb run; no gate-level
+# leg is claimed). The PDK revision is unchanged.
+#
+# Refreshed 2026-11-19 for issue #462 (the MIDI evidence family): a
+# `firmware-midi` experiment line is added. The MIDI timing evidence that
+# PR #454 mis-filed under `firmware-uart-rx` (superseded there by record
+# 20261119-182840-aeb9099) was re-run unchanged at the klt 0.8.0 pin and
+# re-filed as firmware-midi record 20261119-182753-aeb9099; no bench,
+# request, model or firmware image changed. The PDK revision is unchanged.
+#
 # Refreshed 2026-10-11 for issue #259 (the I2C ACK-window formal property): an
 # `i2c-ack-window` experiment line is added (the runner
 # verification/formal/run-i2c-ack-window.sh, formal toolchain plus Icarus), and
@@ -77,7 +122,13 @@
 
 ## Environment, pinned
 
-# klt + cocotb: the klt pin is layout/toolchain.json (v0.7.0, 0e2362bd);
+# klt + cocotb: klt is NOT pinned by this repo (issue #371, per the 2026-11-09
+# operator ruling 2AMLogic/2am#7038). layout/toolchain.json's klt_install is the
+# bare requirement `klayout-tools`; the fleet version is
+# PIN_KLAYOUT_TOOLS_VERSION in 2AMLogic/2am infra/aws/batch-image-pins.env (0.9.0
+# when this line was written -- read that file, and read each record's own
+# provenance for the version that produced it). The last declared pin was
+# klayout-tools==0.8.0, c572046be644 -- klt-pin: historical.
 # cocotb 2.1.0 and cocotb-tools 0.1.0 are pinned in scripts/setup-env.sh.
 #   ./scripts/setup-env.sh
 # Simulator: Icarus Verilog on PATH (the records name 13.0).
@@ -122,9 +173,14 @@ file  .github/workflows/gds.yaml
 #   itself is not yet written"; both properties and their records exist.
 #   Spec wording is #44's to change, not this inventory's.)
 # Row 4, core clock: LibreLane post-route OpenSTA at 20 ns, 3 corners
-#   [LL] (experiment librelane-corner-timing). The klt leg has a bench
-#   (sta-corner-sweep) that cannot run while klayout-tools#2635 is open; it
-#   claims no number.
+#   [LL] (experiment librelane-corner-timing). The klt leg (experiment
+#   sta-corner-sweep, record 20261120-031100-51b7eac) runs: at the three
+#   macro-characterized corners its pre-route netlist estimate (ideal
+#   clock; no placement, CTS, routing or hold repair) passes setup at
+#   20 ns (worst setup slack +2.867 ns) and fails hold at every corner (23
+#   violating endpoints each). Row 4 is not shown to close on the klt
+#   flow, and that hold result is not the LibreLane result and is not
+#   merged with it.
 # Row 5, pin budget: the top is instantiated as the template defines it.
 #   Benches: experiment core-datapath (verification/test_protocol_emulator.py)
 #   and the template's own harness, `npm run test` (cd test && make), plus the
@@ -137,8 +193,11 @@ file  .github/workflows/gds.yaml
 # Row 7, area: no die-area number is claimed by the row. Recorded area figures
 #   and their benches: klt/Yosys cell area, experiment synthesis-baseline
 #   [PDK]; LibreLane die area, experiment librelane-pdn-bridge [LL]; macro
-#   footprint, program-memory-macro-feasibility [PDK]. The klt die-area bench
-#   (die-area-baseline) cannot run while klayout-tools#2635 is open.
+#   footprint, program-memory-macro-feasibility [PDK]; klt/OpenROAD
+#   placement-stage die and core area of both tops, experiment
+#   die-area-baseline [PDK]. Record 20261203-194535-9531c5d reports a full-top
+#   die area of 161,592 um^2 (1.2277 times the 2x2 reference window area)
+#   and 41.83% placed utilization.
 # Row 8, verification: the union of the rows above plus the ISA lockstep
 #   (isa-lockstep) and the control space (control-space).
 # Row 9, submission: a date, not a measurement.
@@ -165,36 +224,48 @@ experiment  boot-spi  verification/test_boot_spi.py; `klt functional-verificatio
 experiment  boot-uart  verification/test_boot_uart.py (independent host model verification/uart_boot_host.py); `klt functional-verification verification/request-boot-uart.json --format json`; count-complement rejection (issue #211) verification/test_boot_uart_count_alias.py, `klt functional-verification verification/request-boot-uart-count-alias.json --format json`; controls `python3 verification/boot_uart_mutants.py --out <dir>`
 experiment  control-space  verification/test_control_space.py; `klt functional-verification verification/request-control-space.json --format json`; controls `python3 verification/control_space_mutants.py --out <dir>`
 experiment  core-datapath  verification/test_protocol_emulator.py; `klt functional-verification verification/request-protocol-emulator.json --format json`
-experiment  die-area-baseline  flow/run-die-area-par.sh [PDK]; BLOCKED by klayout-tools#2635, records claim no measurement
+experiment  die-area-baseline  `./flow/run-die-area-par.sh` [PDK] from the repository root; synthesizes both tops and runs `klt place-and-route` to the `place` stage with the program-memory SRAM macro declared in `request.macros` (klt 0.9.0 or later: klt on PATH or `KLT_BIN=<klt>`); the SG13CMOS5L PDK, `ihp-sg13cmos5l`, is resolved by `klt pdk find`; native OpenROAD or the Docker wrapper on PATH satisfies the runner's `openroad` check; writes flow/die-area-par-results.json (gitignored; the record's artifacts freeze a copy); record 20261203-194535-9531c5d measured both tops at placement -- a placement-stage area figure, not a signoff result
 experiment  firmware-assembler-roundtrip  verification/test_firmware_roundtrip.py; `klt functional-verification verification/request-firmware-roundtrip.json --format json`
 experiment  firmware-gate-level  `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261011-114800-e5a0bae/
 experiment  firmware-i2c  verification/test_firmware_i2c.py, test_firmware_i2c_sr.py, test_firmware_i2c_ack.py; `klt functional-verification verification/request-firmware-i2c.json --format json`, `... request-firmware-i2c-sr.json ...` and `... request-firmware-i2c-ack.json ...`; ACK-schedule controls `python3 verification/i2c_ack_schedule_mutants.py --out <dir>` (issue #258)
 experiment  firmware-loadseq  verification/test_loadseq.py, test_loadseq_top.py; `klt functional-verification verification/request-loadseq.json --format json` and `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` (not in run-rtl-benches.sh; cold-started by hand for this audit, both pass)
-experiment  firmware-spi  verification/test_firmware_spi.py; `klt functional-verification verification/request-firmware-spi.json --format json`
+experiment  firmware-midi  verification/test_firmware_midi.py + reference_models/midi.py; `klt functional-verification verification/request-firmware-midi.json --format json`; controls `python3 verification/midi_mutants.py --out <dir>`
+experiment  firmware-spi  verification/test_firmware_spi.py + the shared MOSI setup/hold grade verification/spi_mosi_timing.py (self-test `python3 verification/test_spi_mosi_timing.py`, in `npm run lint`); `klt functional-verification verification/request-firmware-spi.json --format json`; the zero-setup programs of the two earlier forms, verification/fixtures/spi_mode{0,1,2,3}_zero_setup.asm, are negative controls in the bench, which asserts the grade on both bursts of all four modes (issues #675, #679)
+experiment  uart-tx-delay-precision  Use the frozen netlist and the three raw SDFs under post-layout-sdf-regression/artifacts/20261011-114800-e5a0bae. Follow the three IOPATH arcs and polarity calculation in the record to reproduce the rise-minus-fall delay at the TX pin.
 experiment  firmware-uart  verification/test_firmware_uart.py; `klt functional-verification verification/request-firmware-uart.json --format json`
 experiment  firmware-ws2812  verification/test_firmware_ws2812.py + reference_models/ws2812.py; `klt functional-verification verification/request-firmware-ws2812.json --format json`; model self-test `python3 verification/test_ws2812_model.py` (in `npm run lint`); mutant programs are tests in the bench
 experiment  firmware-ws2812-gate-level  `PDK_ROOT=<pdk> ./flow/run-ws2812-gate-level.sh` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261011-114800-e5a0bae/
+experiment  firmware-dali  verification/test_firmware_dali.py + reference_models/dali.py; `klt functional-verification verification/request-firmware-dali.json --format json`; model self-test `python3 verification/test_dali_model.py`; shortened Manchester half-bit mutant in the RTL bench
 experiment  firmware-ps2  verification/test_firmware_ps2.py + reference_models/ps2.py; `klt functional-verification verification/request-firmware-ps2.json --format json`; model self-test `python3 verification/test_ps2_model.py` (in `npm run lint`); mutant programs are tests in the bench
+experiment  firmware-onewire  verification/test_firmware_onewire.py + reference_models/onewire.py; `klt functional-verification verification/request-firmware-onewire.json --format json`; model self-test `python3 verification/test_onewire_model.py` (in `npm run lint`); mutant programs are tests in the bench
 experiment  firmware-ps2-gate-level  `PDK_ROOT=<pdk> ./flow/run-ps2-gate-level.sh` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261011-114800-e5a0bae/
+experiment  firmware-dmx512  verification/test_firmware_dmx512.py + reference_models/dmx512.py; `klt functional-verification verification/request-firmware-dmx512.json --format json`; model self-test `python3 verification/test_dmx512_model.py` (in `npm run lint`); negative controls are tests in the bench
+experiment  firmware-nec-ir  verification/test_firmware_nec_ir.py + reference_models/nec_ir.py; `klt functional-verification verification/request-firmware-nec-ir.json --format json`; model self-test `python3 verification/test_nec_ir_model.py` (in `npm run lint`); the mutation and stretched-capture controls are tests in the bench
+experiment  firmware-swd  verification/test_firmware_swd.py + reference_models/swd.py; `klt functional-verification verification/request-firmware-swd.json --format json`; model self-test `python3 verification/test_swd_model.py` (in `npm run lint`); mutant programs and WAIT/FAULT ACK runs are tests in the bench; no gate-level leg
+experiment  firmware-modbus  verification/test_firmware_modbus.py + reference_models/modbus_rtu.py; `klt functional-verification verification/request-firmware-modbus.json --format json`; model self-test `python3 verification/test_modbus_rtu_model.py` (in `npm run lint`); the retimed-capture negative control (test_capture_path_negative_control) is a test in the bench; no gate-level leg
+experiment  firmware-can  verification/test_firmware_can.py + reference_models/can_2a.py; `klt functional-verification verification/request-firmware-can.json --format json`; model self-test `python3 verification/test_can_2a_model.py`; generator gate `python3 firmware/tools/test_gen_can_2a.py` (CAN 2.0A node, issue #450)
+experiment  firmware-i2s  verification/test_firmware_i2s.py + reference_models/i2s.py; `klt functional-verification verification/request-firmware-i2s.json --format json`; model self-test `python3 verification/test_i2s_model.py` (in `npm run lint`); mutant programs and the delayed-SD capture control are tests in the bench; no gate-level leg (issue #451)
 experiment  firmware-uart-rx  verification/test_firmware_uart_rx.py; `klt functional-verification verification/request-firmware-uart-rx.json --format json`
 experiment  i2c-ack-window  `./verification/formal/run-i2c-ack-window.sh <dir>` (formal toolchain: yosys, yosys-abc, iverilog/vvp, python3, git history; no PDK, no z3); bounded ABC bmc3 on the actual core running the committed i2c_fast/i2c_std images, covers, and 13 firmware mutants per grade each replayed in Icarus (issue #259)
 experiment  isa-lockstep  verification/test_isa_lockstep.py + reference_models/isa.py; `klt functional-verification verification/request-isa-lockstep.json --format json`; controls `python3 verification/isa_lockstep_mutants.py --out <dir>`
 experiment  librelane-corner-timing  [LL] gds workflow; `gh run download <run-id>`; the figures are GDS_logs runs/wokwi/final/metrics.json, projected as the records describe
+experiment  librelane-erc  [PDK] from the repository root: `python3 flow/gen-erc-librelane-gds-spec.py` (klt's interpreter, needs `klayout.db`) regenerates flow/erc-librelane-gds.json from the LibreLane GDS, then `klt erc <gds> flow/erc-librelane-gds.json --top tt_um_2amlogic_protocol_emulator --deck sg13cmos5l --findings-only --omit-antenna-tables --compact --format json` with the fleet klt in a throwaway venv (--deck added 2026-11-21, issue #523: a deckless klt 0.9.2 run discloses the substrate-path supply short as substrate_isolation_undecidable, which signoff gates item 11 on)
 experiment  librelane-gds-signoff-check  [PDK] from flow/: `klt synthesize synthesize-protocol-emulator.json`, `klt drc drc-librelane-gds.json`, `klt extract extract-librelane-gds.json`, `klt lvs lvs-librelane-gds-asrouted.json`, `klt lvs lvs-librelane-gds-klt-netlist.json` (each `--format json`)
 experiment  librelane-pdn-bridge  [LL] gds workflow (PDN configuration src/pdn_cfg.tcl, src/config.json)
 experiment  load-integrity  verification/test_load_integrity.py; `klt functional-verification verification/request-load-integrity.json --format json`; controls `python3 verification/load_integrity_mutants.py --out <dir>`
 experiment  no-data-dependent-latency  `./verification/formal/run-no-data-dependent-latency.sh <dir>` (formal toolchain); `verification/formal/test-mutant-gate.sh`
 experiment  pin-write-latency  `./verification/formal/run-pin-write-latency.sh <dir>` (formal toolchain)
-experiment  post-layout-sdf-regression  [PDK][LL] `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --run-id <gds run>` (or `--from <dir>` on downloaded artifacts); the SDFs and netlist of each cited run are frozen in its record; protocol suite (UART TX, SPI, I2C repeated START) `... --suite protocols [--protocol i2c_sr]`, graded by `flow/post_layout_protocols.py`
+experiment  post-layout-sdf-regression  [PDK][LL] `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --run-id <gds run>` (or `--from <dir>` on downloaded artifacts); the SDFs and netlist of each cited run are frozen in its record; protocol suite (UART TX, SPI, I2C repeated START) `... --suite protocols [--protocol i2c_sr]`, graded by `flow/post_layout_protocols.py`. The UART TX wrapper (`verification/sdf_protocol_uart_tx.py`) grades the pin events from `verification/sdf_protocol_alignment.py` and `verification/sdf_tx_edges.py` using `verification/reference_models/uart.py` and `verification/reference_models/waveform.py`. With cocotb installed, replay the timing and error cases with `PYTHONPATH=verification python3 -m unittest test_sdf_uart_replay`
+experiment  power-par-pdn  `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-power-par.sh` [PDK] from the repository root (issue #523, T1 item 11 part 2); docker-wrapped openroad required; the probe step's up-front rejection and the response's power block are frozen in the record's artifacts
 experiment  primitives  verification/test_primitives.py; `klt functional-verification verification/request-primitives.json --format json`; controls `python3 verification/primitives_mutants.py --out <dir>` (DR 0015 P1/P2; the same bench runs on the gate-level netlist in firmware-gate-level)
 experiment  program-load-phase  verification/test_program_memory.py; `klt functional-verification verification/request-program-memory.json --format json`
 experiment  program-memory-macro-feasibility  [PDK] `python3 flow/run-sram-macro-feasibility.py --out <file>`
 experiment  protocol-reference-models  verification/test_protocol_models.py; `klt functional-verification verification/request-protocol-models.json --format json`
-experiment  random-regression  verification/test_random_regression.py; `klt functional-verification verification/request-random-regression.json --format json`
+experiment  random-regression  verification/test_random_regression.py + verification/firmware_templates.py (self-test `python3 verification/test_firmware_templates.py`, in `npm run lint`, grades the rendered SPI pin writes without a simulator); `klt functional-verification verification/request-random-regression.json --format json`; `grade_spi` asserts the shared MOSI setup/hold grade (verification/spi_mosi_timing.py) and the pre-#679 SPI renderer (`render_spi_zero_setup`) is its negative control (issue #679)
 experiment  reset-pin-through  verification/test_protocol_emulator.py (the same run as core-datapath); `klt functional-verification verification/request-protocol-emulator.json --format json`
 experiment  reset-power-up  `PDK_ROOT=<pdk> ./flow/run-reset-power-up-gate-level.sh` [PDK]; reset coverage `python3 verification/reset_coverage.py` (self-test in `npm run lint`)
 experiment  signoff-baseline  `scripts/signoff-report.sh --check-latest` (grading, not a measurement; CI signoff job)
-experiment  sta-corner-sweep  `./flow/run-sta-corner-sweep.sh [corner]` [PDK]; BLOCKED by klayout-tools#2635, records claim no measurement
+experiment  sta-corner-sweep  `./flow/run-sta-corner-sweep.sh [corner]` [PDK] from the repository root (no corner: slow_1p08V_125C, typ_1p20V_25C, fast_1p32V_m40C, the three macro-characterized corners of DR 0007); `klt sta` over one synthesized netlist as a pre-route `netlist_estimate` (ideal clock, no placement, CTS, routing or hold repair -- never a routed-timing claim); klt 0.9.0 or later on PATH or `KLT_BIN=<klt>` (`request.macros`), OpenROAD on PATH, the SG13CMOS5L PDK `ihp-sg13cmos5l` resolved by `klt pdk find`; negative slack is a result, not a run failure; writes flow/sta-corner-sweep-results.json (gitignored; frozen in the record's artifacts); record 20261120-031100-51b7eac: setup passes 20 ns at all three corners, hold fails at all three -- row 4 is not shown to close on the klt flow
 experiment  synthesis-baseline  [PDK] from flow/: `klt synthesize synthesize-protocol-emulator.json --pdk ihp-sg13cmos5l --format json`, same for synthesize-program-memory.json; the boot-ROM-alone figure uses the request frozen in the record's artifacts, run from the repository root
 experiment  uio-pad-model  verification/test_uio_pads.py; `klt functional-verification verification/request-uio-pads.json --format json`; `python3 verification/test_uio_pad_resolution.py`; controls `python3 verification/uio_pad_mutants.py --out <dir>`
 

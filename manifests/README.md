@@ -28,9 +28,11 @@ directory — see "The vendored tiers doc" below for why it was retired.
 ## How the report is produced and where it lives
 
 ```bash
-# Provisioning: klt at the exact pinned commit (scripts/setup-env.sh installs
-# it; the pin lives in layout/toolchain.json's klt_install and is the single
-# klt pin shared by the layout/ and verification/ flows):
+# Provisioning: klt from the shared klt_install requirement
+# (scripts/setup-env.sh installs it; layout/toolchain.json's klt_install
+# currently records the bare `klayout-tools` requirement -- unpinned since
+# issue #371 -- and is the single klt requirement shared by the layout/
+# and verification/ flows):
 ./scripts/setup-env.sh
 
 # Render + CI comparison, one entry point:
@@ -46,17 +48,26 @@ klt signoff --manifest manifests/sg13cmos5l-protocol-emulator.json \
             --format json
 ```
 
-and checks that the `klt` on `PATH` is at the pinned commit before grading.
+and, before grading, reports the producing `klt` build's identity -- `klt
+version --format json`'s version, git commit, release tag and grading
+ruleset, printed to stderr and carried in the rendered report's `build`
+block (recorded, not asserted, since issue #371) -- and checks that the
+installed `klt` exposes the `signoff` subcommand that
+`layout/toolchain.json`'s `klt_required_commands` names.
 Its output is committed as an append-only evidence record under
 `verification/records/signoff-baseline/` — the **committed report is the
 verdict of record** for this block's T1 state; the gap-to-T1 tracker (issue
 #27) points at it and must not re-derive grades by hand. `--check-latest`
-re-runs the grading and verifies the committed record still reproduces via
+re-runs the grading once and verifies the committed record still reproduces via
 `klt signoff --check` (klayout-tools #2258) — the grader's own comparison,
-which excludes the report's `build` block so the same pinned commit
-verifies from any provisioning route (clean-tree or `.dirty`-stamped,
-klayout-tools #2249). A `drifted` result means a graded field outside the
-build block — an evidence artifact changed under a citation's pinned hash,
+whose freshly graded report is also the runner's output (issue #779, see
+"one grading pass" below), and
+which excludes the report's `build` block: the producer identity recorded
+there is not compared, so a grading build verifies from any provisioning
+route (clean-tree or `.dirty`-stamped, klayout-tools #2249), and a `klt`
+version difference alone is not a drift. A `drifted` result means a graded
+field outside the build block — an evidence artifact changed under a
+citation's pinned hash,
 a manifest or tiers-doc edit, a per-item verdict, or a count — landed
 without a fresh record, and it fails. CI (`.github/workflows/ci.yml`'s
 `signoff` job) does this on every push and PR.
@@ -81,6 +92,46 @@ committed report. So the render-mode `0|3 → success` mapping above must
 never be reused for a `--check` invocation: `scripts/signoff-report.sh
 --check-latest` maps `--check`'s `3` to exit `1` for exactly this reason
 (the trap is called out in its header).
+
+**Non-graded checklist movement: what the live check surfaces, and what it
+cannot.** Newer klt builds carry non-graded movement in the same `--check`
+envelope as two optional keys — `doc_drift` (bool) and `doc_drift_fields`
+(entries naming the moved `field`, e.g. an `items.N.text` wording change,
+with its `committed` and `fresh` values). Measured on 2026-11-20 (issue
+#502): builds `0.9.2.dev111+g978f7464fae1` and `0.9.3.dev2366+g5dc34289aca1`
+both emit the fields (the first release carrying them is unverified), and
+`layout/toolchain.json`'s bare `klayout-tools` requirement means the runner
+meets them whenever the current release has them. On such a build
+`scripts/signoff-report.sh --check-latest` surfaces the movement on **both**
+outcomes: a graded match with checklist movement still exits `0` — the
+summary says the graded fields matched and names the movement instead of
+claiming "no drift" — and a graded drift lists the entries (prefixed
+`checklist wording moved:`) alongside the graded `drifted:` lines. The
+movement stays non-graded: it never trips the gate by itself. On an older
+klt the keys are simply absent and the live check reports nothing extra —
+and even on a new build the live check only sees movement of the **current
+manifest against the latest committed record**: comparing two already-saved
+reports (a refresh between records, with no live manifest behind the pair)
+is beyond it, so a refresh author still compares the saved reports
+themselves (issue #403).
+
+**One grading pass under `--check-latest` (issue #779).** `klt signoff
+--check` re-grades the manifest, and its JSON envelope carries that grading
+as `fresh`, the full freshly graded report. `scripts/signoff-report.sh
+--check-latest` takes its output — the JSON on stdout, the `--out` file and
+the fresh side of `--diff-vs` — from that report, so what the runner prints
+is the report the grader actually compared, and a matching check costs one
+`klt signoff` grading pass where it used to cost two (the `signoff` CI job
+and `npm run check:all` both run this mode). Measured 2026-12-07 on
+`7ef62a390` with klt 0.10.0: the envelope's `fresh` is byte-identical to the
+standalone render once serialized with two-space indentation, ASCII escapes,
+kept key order and a trailing newline, which is how the runner writes it.
+Two fallbacks keep the output contract: an envelope without `fresh` (an
+older klt) still gets the standalone render, and so does a failed check when
+`--out` asked for a file — the requested report is written even when the
+check fails, as before. A failed check with no report and no `--out` renders
+nothing. The gate still exits `1` on a drift, a missing record or an
+unreadable committed report.
 
 ## What the manifest currently declares, and why every row is `unmet`
 
@@ -122,6 +173,43 @@ capture, PVT corner sweeps, or Monte Carlo.
   (#24) are the unmet remainder. It renders
   `unmet`/`unverifiable_provenance` at the pinned `klt` for the same
   provenance-binding reason as item 7 (below).
+- **Item 7, state as of 2026-10-17 (issue #330) — corrects the explanation
+  above.** Append-only; the bullets above stay as history. The
+  `unverifiable_provenance` is **not** an open upstream binding
+  (klayout-tools #2097/#2182 are closed; #2182 is what documents it). The
+  cause, read from the grader at `f979a965` (the pin when this was read;
+  `signoff.py`): a `functional-verification` envelope carries no
+  `provenance` block by design, so a `content_hash` pin on it can never
+  match and always renders `unmet`/`unverifiable_provenance`. Record
+  `20261017-192541-fef7ac1`, at the later pin `b447d889`, renders the same
+  `unverifiable_provenance` for item 7 (`signoff.py` not re-read at
+  `b447d889`). `klt signoff` prints no `detail` for
+  this reason, so the cause is from source, not from a quoted `detail`.
+  Item 7 **stays `unmet`** and its `content_hash` pin
+  (`sha256:dfb3fe29…`) stays in the manifest: dropping the pin would grade
+  the item `met` without the grader checking the envelope's bytes, which
+  relaxes ratified evidence and needs a `spec/` decision record first. The
+  gap is a missing gradable binding for this envelope kind, filed as
+  klayout-tools#3747; item 7 is re-pointed deliberately once it lands (or
+  when #275 supersedes the envelope). The item 9 sentence above is also out
+  of date: item 9 cites a `generic` envelope with an artifact binding and
+  renders `met`. No evidence was re-run or altered, and the manifest is
+  unchanged, so the latest `signoff-baseline` record still reproduces and
+  no successor record is minted.
+- **Item 7, state as of 2026-11-04 (issue #330) — the grader's own `detail`.**
+  Append-only; the bullet above is the earlier state, and its "re-pointed once
+  #3747 lands" expectation no longer holds. klayout-tools#3747 closed
+  **by disclosure only**: v0.8.0 prints a `detail` for item 7 but adds no
+  gradable binding. In record `20261104-075608-3504419` (`klt` build `0.8.0`,
+  `c572046be644`), item 7 is `unmet` / `unverifiable_provenance` with
+  `detail: {content_hash_pin: "unverifiable", content_hash_pin_note:
+  "functional-verification envelopes carry no provenance.input.content_hash;
+  the pin cannot be compared"}`. Item 7 **stays `unmet`**; it is not fixed.
+  The `content_hash` pin stays in the manifest (dropping it needs a `spec/`
+  decision record), and the remaining lever is an upstream binding, filed as
+  klayout-tools#4893, or the envelope being superseded by #275. No evidence
+  was re-run or altered and the manifest is unchanged, so no successor
+  `signoff-baseline` record is minted.
 - **Items 3 and 4 (layout evidence), state as of 2026-10-09 (issue #82)** —
   append-only; earlier states are in the superseded records. Both citations
   now point at record `20261009-054750-676f8b2`
@@ -337,6 +425,426 @@ capture, PVT corner sweeps, or Monte Carlo.
   protocol suite. Baselines: `signoff-baseline` records
   `20261011-151926-96f8420` to `20261011-151929-96f8420` (one per live head),
   **5 of 11**, unchanged.
+- **Items 3 and 4, state as of 2026-10-17 (issue #329).** Append-only; the
+  bullets above are the earlier states. klayout-tools#2941 closed on
+  2026-10-16 (PR #3305), and the `klt` pin in `layout/toolchain.json` moved to
+  its merge commit `b447d889`. Items 3 and 4 now cite record
+  `20261017-192526-fef7ac1` (`librelane-gds-signoff-check/`), run on the same
+  GDS (`sha256:2c8fb81d…`). **Item 3 stays `met`**: `status: clean`, 0
+  violations. The deck hash moved again (`sha256:7c8784c2…` to
+  `sha256:bcc8d9cc…`, `released: false`) and its `coverage` block is wider: 26
+  rules checked where the previous pin's checked 21 (adds the NWell
+  width/space and the metal2/3/4 via-enclosure rules), plus an
+  `unchecked_rules` entry for `NW.b1`. **Item 4 stays `unmet`, for a new
+  reason, `check_failed`**: the converter now accepts the klt/Yosys reference
+  and the compare runs, and it returns `status: mismatch` (88 errors, 0 of
+  3,448 layout nets matched against 2,562; `power_connectivity` `match`). The
+  reference is the pre-place-and-route Yosys netlist and the layout is the
+  routed LibreLane GDS, so the two are not the same circuit; this is a
+  property of the item-4 definition above, not a converter gap. The pin for
+  item 4 is now the layout hash (`sha256:e1139762…`, the extracted netlist),
+  because a completed `klt lvs` records its input. The compare against the
+  LibreLane post-route reference stays `match` with `power_connectivity`
+  `match`, informational and uncited; whether item 4 should be defined against
+  it is still the open question for the issue owner. `klt extract` was not
+  re-run (the frozen netlist extracted at `f979a965` is the LVS input); the
+  record says so. The pin bump staled the eight live records that hash
+  `layout/toolchain.json`; each is superseded by a `20261017-1925xx-fef7ac1`
+  record (synthesis figures and netlists unchanged; the die-area and STA legs
+  stay BLOCKED on klayout-tools#2635, which this host could not re-observe
+  because its OpenROAD container runtime is unreachable). Baselines:
+  `signoff-baseline` records `20261017-192534-fef7ac1` to
+  `20261017-192541-fef7ac1` (one per live head), **5 of 11**, unchanged.
+- **2026-10-27 (issue #356): klt moves to the PyPI release `klayout-tools==0.8.0`; item 3 goes from `met` to `unmet`.**
+  Items 3 and 4 now cite the `0.8.0` envelopes of `librelane-gds-signoff-check`
+  `20261027-190021-1ec5186` (same GDS and layout hashes, so the pins are
+  unchanged); item 9's pin follows the edited `testbenches.txt`. The `0.8.0` deck
+  checks 33 rules (26 before) and reports 4,484 violations, all inside the
+  foundry SRAM macro (`nwell.enclosing.pactiv.1` 4,352, `nwell.space.2` 132), so
+  item 3 renders `unmet` / `check_failed` and the met count moves from 5 to
+  **4** (items 1, 2, 9, 10). Nothing waives them; keeping the old `clean`
+  envelope cited would have graded stale-toolchain evidence as current. Item 4
+  is unchanged (`mismatch`, 88 errors, same cause). Item 6 does not grade
+  `not_applicable` with the present manifest (#348 is unblocked by the bump, not
+  resolved by it). The grader's `grading_ruleset_id` moved to `sha256:46c446d8…`.
+  The die-area and STA legs are still BLOCKED on the program-memory hard macro:
+  klayout-tools#2635 closed today by PR #2645, which is 146 commits past
+  `v0.8.0`, so it is not in this pin; `ORD-2013` was re-observed at `0.8.0`.
+  Baselines: `signoff-baseline` `20261027-190041-1ec5186` to
+  `20261027-190048-1ec5186` (one per live head), **4 of 11**.
+- **2026-10-28 (issue #361): items 1, 9 and 10 move onto `klt signoff
+  --attest` envelopes; no verdict changes.** The three hand-written
+  `kind: generic` envelopes (two still stamped `klt_version` `0.7.0`) are
+  replaced by tool-produced ones from `manifests/attest/item{1,9,10}.json`
+  (17, 98 and 15 checks, all passed), each citing the inventory as its input
+  and carrying `artifact_binding.attestation`. The pins of items 1, 9 and 10
+  are the inventories' hashes. The `signoff` CI job re-attests each before the
+  tier re-render. Baselines: `signoff-baseline` `20261028-183910-18198b7` to
+  `20261028-183917-18198b7` (one per live head), still **4 of 11**.
+- **2026-11-14 (issue #371): this repo stops pinning klayout-tools and tracks
+  the fleet version; item 7 goes `unmet` -> `met`; 4 of 11 becomes 5 of 11.**
+  Per the 2026-11-09 operator ruling (2AMLogic/2am#7038), `layout/toolchain.json`
+  declares no klayout-tools version and `klt_last_verified_commit` is gone;
+  `scripts/signoff-report.sh`'s commit-equality gate is replaced by recording
+  the grading build, and CI prints `klt --version` instead of asserting one.
+  Under the ruling an evidence record **keeps the version that produced it**, so
+  no record was re-minted for the version move itself, and
+  `verification/check_records.py` no longer compares this file's hash when
+  grading provenance freshness.
+  Items 9 and 10 WERE re-attested, because their envelopes pin by content hash
+  files this change edits (`scripts/setup-env.sh` and `scripts/signoff-report.sh`
+  for item 9; `.github/workflows/ci.yml`, `docs/environment.md`,
+  `verification/check_records.py` and `manifests/evidence/testbenches.txt` for
+  item 10). Both pass at klt `0.9.0`: item 9 with all 27 RTL benches green on
+  the cold start, item 10 with 15 of 15 checks. `manifests/attest/item9.json`'s
+  `pins.tools.klt` now names the version that produced the attestation rather
+  than a repo pin, and its `cold_start` declares a `timeout_s` (the sequential
+  Icarus run does not fit klt's 1800 s default on a shared worker). Item 8's pin
+  follows the regenerated characterization report; item 10's pin is unchanged
+  (its inventory bytes did not move).
+  **The one verdict movement, recorded and not silently adopted: T1 item 7
+  (Post-layout verification) goes `unmet`/`unverifiable_provenance` -> `met`.**
+  The two bullets above both recorded item 7 as stuck because a
+  `functional-verification` envelope carries no `provenance.input.content_hash`
+  for the manifest pin to be compared against, and both said the only levers
+  were an upstream binding or #275 superseding the envelope. The upstream
+  binding landed: klayout-tools#4893 closed 2026-11-04, before v0.9.0 was
+  tagged 2026-11-05, and the grader can now re-hash the cited evidence file.
+  The same citation and the same pin (`sha256:dfb3fe29...`) render `met` with
+  `content_hash_basis: "evidence_file"`, `input_verified: true`. The pin was
+  NOT dropped and no ratified value was relaxed -- the grader checks more than
+  it did, not less. Item 7's body-bias disclosure note is unchanged and stays
+  claimant-enforced. Items 3, 4, 5, 6, 8 and 11 are byte-identical on status
+  and reason; `tier` stays `null`.
+  **Second recorded movement, in envelope SHAPE rather than verdict: T1 item
+  1's envelope and its manifest pin changed basis.** At klt 0.8.0 item 1's
+  envelope recorded `provenance.input` = the inventory, so the manifest pin
+  was `manifests/attest/item1.json`'s hash (the bullet above, 2026-10-28,
+  says "the pins of items 1, 9 and 10 are the inventories' hashes" -- that is
+  now true of items 9 and 10 only). At 0.9.0 the envelope records
+  `provenance.input.paths`, every inventoried file with its own hash, and
+  `provenance.input.content_hash` is a digest over the whole set; item 1's pin
+  is that digest. Nothing about item 1's evidence changed -- its re-attest is
+  17 of 17 checks passed, as before -- but the committed 0.8.0-shaped envelope
+  `--check`s as `drifted` against a 0.9.0 producer, so it had to be
+  regenerated. `scripts/check_evidence_inventories.py` only understood the
+  single-file shape and now reads both, verifying each set member against its
+  own recorded hash and leaving the set digest to `klt signoff --attest
+  --check`, which is what derives it;
+  `scripts/test_check_evidence_inventories.py` covers the new shape.
+  Baselines: `signoff-baseline` `20261114-021001-2ad8b1c` to
+  `20261114-021008-2ad8b1c` (one per live head), **5 of 11**, superseding the
+  `20261108-1200xx-79d0aef` heads directly.
+  **Ordering note for the next person who refreshes these envelopes.** The
+  baseline had to be rendered twice to get here, and only the second render
+  landed. `klt signoff --attest 10` runs `npm run lint`, which runs the record
+  linter, and `-o` writes nothing when a check fails (klayout-tools#5538). So
+  when a file is BOTH an item-10 input and a `signoff-baseline` input --
+  `manifests/evidence/testbenches.txt` and `scripts/check_evidence_inventories.py`
+  both are -- editing it stales the baseline, which fails the linter, which
+  blocks the attestation that has to pin the edited file. The way through is
+  to mint a throwaway baseline round, re-attest item 10, then delete that
+  round and mint the real one: a record added and deleted on the same branch
+  leaves no append-only violation, so no scaffolding evidence lands. The
+  2026-10-28 bullet's "re-mint item 10 FIRST, on a tree whose baseline still
+  holds" only works when nothing else has already staled the baseline.
+  A second attest-time gap found here is filed as klayout-tools#5602: a
+  declared check that invokes `klt` resolves the host's klt, not the attesting
+  one, because the attesting venv's `bin` is stripped from the check's `PATH`.
+- **Items 1, 2, 7, 8, 9 and 10, state as of 2026-11-19 (PR #399, the rebase
+  onto `main`).** Append-only; the bullets above are the earlier states. The
+  branch rebased onto `main` (81 commits after the merge base), merging
+  `main`'s tree: new `firmware-uart-rx` records, the firmware-midi bench set,
+  DR 0010/0024, and `main`'s own baseline round
+  (`20261119-16260N-3e50769`, 4 of 11 at the pre-migration grader). No
+  verdict moved in the merge: the characterization report and envelope were
+  regenerated on the merged tree (`scripts/characterization_report.py`; the
+  regenerated report is byte-identical to the merge's own output -- the
+  report's rows and the `klt_timing` provenance prose are unchanged), the
+  manifest's item-8 pin follows the regenerated envelope, and T1 item 10 was
+  re-attested at klt `0.9.0` because its envelope pinned pre-rebase hashes of
+  `.github/workflows/ci.yml` and `verification/check_records.py` (both files
+  changed on `main`; `--check` reported `drifted`; 15 of 15 checks after
+  re-attest). Items 1 and 9 still re-produce (`--check` status `match`) and
+  their pins are unchanged. **The round superseding both stale rounds
+  (`20261114-02100N-2ad8b1c` and `20261119-16260N-3e50769`) is
+  `signoff-baseline 20261119-174650` .. `20261119-174705-db962c6`, 5 of 11 at
+  klt `0.9.0`** -- the same five items as the branch's 2026-11-14 round, and
+  one
+  more than `main`'s (item 7, the grader change already recorded above; no
+  new evidence). The #5538 ordering was needed again and followed: a
+  throwaway round was minted first so the record linter passed inside the
+  item-10 attestation, then deleted unlanded before this round was minted.
+  Both docs citing a baseline (`docs/submission/verification.md`,
+  `docs/ROADMAP.md`) were re-pointed at this round in the same change.
+- **Items 1, 2, 7, 8, 9 and 10, state as of 2026-11-19 (PR #399, the
+  post-#461 merge).** Append-only; the bullets above are the earlier states.
+  `main` moved again after the rebase round above (PR #461: the
+  firmware-dmx512 bench set, DR-0010 edits and
+  `scripts/check_protocol_pin_roles.py` changes), GitHub reported the PR
+  `CONFLICTING`, and the claim-reconciliation pass routed it to Doctor. The
+  merge changed `manifests/evidence/testbenches.txt` (both sides edited it)
+  and, through the item-10 envelope, `manifests/evidence/hygiene.json`: the
+  merge's conflict resolution set the envelope's `testbenches.txt` pin to the
+  merged file's hash, and the committed envelope re-produces **in place**
+  (`klt signoff --attest 10 --check` status `match` at klt `0.9.0`, 15 of 15
+  checks) -- no re-attest, so the #5538 throwaway ordering did not apply this
+  time. Items 1 and 9 also still re-produce (`--check` status `match`), and
+  `scripts/characterization_report.py --check` passes on the merged tree (the
+  merge changed none of its inputs; nothing was regenerated). **The round
+  superseding both stale rounds (the branch's own
+  `20261119-174650`..`-174705-db962c6` and `main`'s post-#461
+  `20261119-174501`..`-174516-a4bb6ba`) is `signoff-baseline
+  20261119-190101` .. `20261119-190132-7472e91`, 5 of 11 at klt `0.9.0`**
+  -- thirty-two records, one per live record of the two stale rounds. No
+  verdict moves against the branch's own round (the merge moved envelope
+  bytes only); against `main`'s the one-item difference (item 7, the grader
+  change recorded in the bullets above) is the rebase round's recorded
+  finding, not a new one. Both docs citing a baseline
+  (`docs/submission/verification.md`, `docs/ROADMAP.md`) were re-pointed at
+  this round in the same change.
+- **Items 1, 2, 7, 8, 9 and 10, state as of 2026-11-19 (PR #399, the second
+  post-merge round, after PR #457).** Append-only; the bullets above are the
+  earlier states. `main` moved once more after the post-#461 round above
+  (PR #457: the protocol-catalog docs -- `docs/protocols.md`, `README.md`,
+  `docs/info.md` and the two baseline-pointer edits -- plus its item-10
+  envelope re-mint for the README edit and its own three baseline rounds),
+  GitHub reported the PR `CONFLICTING` again, and the claim-reconciliation
+  pass routed it back to Doctor. The merge's two content conflicts
+  (`docs/ROADMAP.md`, `docs/submission/verification.md`) kept this branch's
+  5-of-11 pointers; `manifests/evidence/hygiene.json` merged clean -- the
+  merge took `main`'s re-minted envelope and its `README.md` pin matches the
+  merged README byte for byte, so every item-1/2/9/10 pin verifies against
+  the merged tree (`scripts/check_evidence_inventories.py` PASS) and **no
+  envelope was re-attested; the #5538 throwaway ordering did not apply this
+  time either**. `scripts/characterization_report.py --check` passes on the
+  merged tree (the merge changed none of its inputs; nothing regenerated).
+  **The round superseding both stale rounds (the branch's own
+  `20261119-190101`..`-190132-7472e91`, stale on `hygiene.json` only, and
+  `main`'s post-#457 `20261119-183553`..`-183624-872af7d`, graded at the
+  pre-migration klt 0.8.0 and stale on the branch's pre-#457 inputs) is
+  `signoff-baseline 20261119-193301` .. `20261119-193404-c99dfbf`, 5 of 11
+  at klt `0.9.0`** -- sixty-four records, one per live record of the two
+  stale rounds. No verdict moves against the branch's own round; against
+  `main`'s the one-item difference is the same recorded grader change
+  (item 7, klayout-tools#4893), not new evidence. Both docs citing a
+  baseline (`docs/submission/verification.md`, `docs/ROADMAP.md`) were
+  re-pointed at this round in the same change.
+- **2026-11-19 (issue #348): item 6 cites the `not_applicable` form and
+  renders `not_applicable`.** The manifest's item 6 now carries the
+  klayout-tools #2865 form: a `not_applicable` object binding two JSON
+  documents by content hash — `spec/target-spec-ratified.json` (the spec
+  companion: `status: ratified`, rows `1`–`12`, **ids only**) and
+  `spec/statistical-claims-na.json` (the statement: one
+  `id`/`class`/`reason` entry per ratified row). The human-readable
+  statement walking all fourteen rows is `spec/statistical-claims-na.md`;
+  see the item-6 bullet below for the binding chain and the freeze it puts
+  on `spec/target-spec.md`. No other item moves: `t1_met_count` stays 4
+  (items 1, 2, 9, 10) and the report gains
+  `t1_not_applicable_count: 1`; `tier` stays `null`. Baselines:
+  `signoff-baseline` `20261119-183018-6d6fc00` to `20261119-183025-6d6fc00`
+  (one per live head), **4 of 11 met, 1 not applicable**. Sequencing note:
+  PR #399 also re-mints the baseline; whichever lands second re-mints again
+  — that is this treadmill working as designed, not a conflict.
+- **2026-11-19, correction to the account of PR #399's post-#457 merge.**
+  Taking the branch's version of `docs/submission/verification.md` kept
+  its 5-of-11 pointer and also carried forward obsolete STA text from
+  `db962c6b`. That text reversed `main`'s correction in `4db5c6d6`.
+  The verification matrix and limitations now cite the live klt (OpenSTA)
+  result again. The netlist estimate closes setup at 20 ns and fails hold at
+  all three macro-characterized corners. LibreLane closes hold after routing.
+- **2026-11-19, PR #399 after the item 6 merge (#467).** The fleet advanced
+  to klt `0.9.2` in 2AMLogic/2am commit `6e7c7778`. The [merged verdict](../verification/records/signoff-baseline/artifacts/20261119-203123-b9a3cc3/signoff-report.json)
+  grades **5 of 11 met and 1 not applicable**. Item 6 gained the hash-bound
+  statement from #348. Item 7 still verifies its existing evidence file.
+  These account for the differences from the two parent rounds. The render
+  at `b9a3cc37` supplies `20261119-202924-b9a3cc3` through `20261119-203123-b9a3cc3`,
+  superseding all 64 branch and 56 main signoff records individually.
+  Item 9 was refreshed because its inventory hashes the signoff script,
+  including the rewrapped comment. klt carried the existing local-only RTL
+  cold-start result and recomputed the other checks. Item 1 and item 10
+  reproduced with their existing envelopes.
+- **2026-11-19 (PR #399, the post-#484 round).** `main` moved twice more
+  after the item 6 round above (PR #468's MIDI re-filing, three merges of
+  PR #462/#452 legs, and PR #484), the claim-reconciliation pass routed the
+  PR back to Doctor as `CONFLICTING`, and the conflict-only merge
+  `e4ca4ab6` kept this branch's 5-of-11 doc pointers while taking main's
+  `firmware-midi` testbench line and characterization row updates. The
+  three manifest content-hash conflicts (`manifests/sg13cmos5l-protocol-emulator.json`
+  item 8, `manifests/evidence/characterization.json`'s input pin,
+  `manifests/evidence/hygiene.json`'s testbenches pin) were re-bound to the
+  merged bytes -- the merged `measurements/characterization.md` and
+  `manifests/evidence/testbenches.txt` hash to neither parent's pin --
+  and `scripts/check_evidence_inventories.py` PASSES on the merged tree
+  (no envelope was re-attested; the pins moved because their inputs are
+  unions, not because any audit changed). The round superseding both live
+  sets (the branch's 120 `20261119-2029xx..203123-b9a3cc3` and main's 112
+  `20261119-2035xx..203629-175a284`, graded at the retired klt `0.8.0` pin)
+  is `signoff-baseline 20261119-223829` .. `20261119-224220-e4ca4ab`, 232
+  records, one per live predecessor, **5 of 11 met, 1 not applicable, at
+  the fleet klt `0.9.2`** (the same release build, git commit
+  `046ba74652fc096bd97071fc3237f7159dd40183`, as the previous branch
+  round, provisioned in a throwaway venv outside the repository). The
+  render is byte-identical to `20261119-203123-b9a3cc3`'s artifact -- the
+  merge moved no graded field; against main's 0.8.0 round the only status
+  difference remains item 7 (the recorded grader change,
+  klayout-tools#4893), not new evidence. Both docs citing a baseline
+  (`docs/submission/verification.md`, `docs/ROADMAP.md`) were re-pointed
+  at this round in the same change.
+- **2026-11-20 (issue #482): the externally-triggered red — a new
+  klayout-tools release stales the baseline with no repo change and no PR
+  in flight, and that is not a regression.** Since the 2026-11-14 ruling
+  (issue #371) `layout/toolchain.json` declares the bare requirement
+  `klayout-tools`, so CI provisions whatever release is current and the
+  grader version moves when PyPI moves, not only when this repo does. A red
+  `signoff` job in CI, or a local `./scripts/signoff-report.sh
+  --check-latest` exiting 1, on a tree with no repo change and no PR in
+  flight therefore reads as: a newer klayout-tools changed the report's
+  shape. That is the documented intended signal — the `ci.yml` comment at
+  the version-print step (`.github/workflows/ci.yml`) says a release that
+  changes a verdict, a rule id or a report shape fails `--check` with the
+  grader's own diff rather than being pre-empted by a version mismatch.
+  Recognise it in one read: the `drifted:` lines name the moved fields, and
+  the decisive question is whether any item **`status` or `reason`** moved.
+  Worked case, observed 2026-11-19 during #399's review: the committed
+  baseline, graded at fleet klt `0.9.2`, against a newer
+  `0.9.3.dev1971+g49a94b0ec95d` reports
+  `drifted: items.{2,3,7}.detail.content_hash_pin: committed=None
+  fresh='verified'` — three `detail` additions, no status or reason moved.
+  Standing response: read the `drifted:` lines first. If no status or
+  reason moved, it is a pure shape addition — re-mint the baseline at the
+  new release per rule 2 of the ruling (2AMLogic/2am#7038): existing
+  records under `verification/records/signoff-baseline/` keep the version
+  that produced them, and one fresh round supersedes the live heads
+  one-for-one (as #399 did four times on 2026-11-19). If a status or a
+  reason moved, it is a real finding — record it and do not re-mint over
+  it; say which of the two cases held in the PR that re-mints. A version
+  ceiling on `klt_install` (`klayout-tools~=0.9.0`) was considered for
+  #399 and rejected as a repo-local version declaration of exactly the kind
+  the ruling removes; the red is accepted instead (recorded here for the
+  trade-off only, decided in `layout/toolchain.json`'s own history).
+- **2026-11-20, correction to the count of #399's one-for-one rounds
+  (issue #494).** The November 20 note above says one fresh round supersedes
+  the live heads one-for-one "(as #399 did four times on 2026-11-19)". That
+  figure is issue #482's, measured at PR #399's then head `7d081f67`, where
+  exactly four complete rounds had landed: `ddfaa191`, `99648430`,
+  `49733137` and `7d081f67`, whose 16, 32, 64 and 120 successors each name
+  every then-live head exactly once. A fifth round landed before #399
+  merged at `5cd78a4e`: `85887e10` superseded all **232** then-live heads
+  one-for-one (the branch's 120 and main's 112 -- the round the post-#484
+  entry above records as `signoff-baseline 20261119-223829` ..
+  `20261119-224220-e4ca4ab`). A reader counting baseline commits with
+  `git log` finds six, not five: `db962c6b`'s eight added records carry
+  November 14 record IDs (`20261114-021001`..`-021008-2ad8b1c`; author
+  date 2026-11-14, committer date 2026-11-19 from the rebase) and supersede
+  November 8 predecessors that were no longer live in its rebase parent,
+  so it is not a one-for-one round of the live heads. Four at #482's
+  snapshot, five by the merge; the November 20 note and its standing
+  response stand unchanged.
+- **2026-11-20 (issue #507): the attestation-pin drift check — an edit to
+  an attested file now fails `npm run lint` locally, not CI's re-attest.**
+  `scripts/check_evidence_inventories.py`'s unrestricted run (the one
+  `npm run lint` and the CI records job use) gained check 5: every
+  per-file pin inside an envelope's `attestation.checks` is re-hashed
+  against the tree, and a mismatch names the file and the re-mint command
+  (`klt signoff --attest N --inventory manifests/attest/itemN.json -o
+  <envelope> --skip-local-only`, then the baseline round it stales). The
+  recurring case is `README.md`: it is hash-pinned T1 item-10 evidence,
+  and a Guide document-maintenance PR that edits it used to pass
+  everything local and fail only CI's `Re-attest T1 item 10` step (exit
+  3), costing a Doctor round, an item-10 re-attest and a baseline round;
+  `CLAUDE.md` now carries the rule that README changes arrive via an
+  issue -> Builder PR that re-attests item 10. The `--inventory`
+  restricted run an attestation itself invokes is deliberately unchanged,
+  so a re-mint never trips on the very pins it is refreshing. Editing the
+  checker stales both envelopes that pin it, so items 9 and 10 were
+  re-attested at the fleet klt `0.9.2` (`--skip-local-only`: same checks
+  and outcomes, only the checker's `content_hash` moved) — the #5538
+  throwaway-baseline ordering was not needed, because `--skip-local-only`
+  carries the `lint` outcome and the attestation never runs the record
+  linter. **The round superseding all 2,760 live `6f54f56` heads
+  one-for-one is `signoff-baseline 20261120-092144` ..
+  `20261120-100743-c749775`, 5 of 11 met, 1 not applicable, at klt
+  `0.9.2`**; the fresh render matches the previous round's committed
+  artifact (`--check`: `match`, no checklist movement) — only the two
+  envelope files' bytes moved, no graded field. Both docs citing a
+  baseline (`docs/submission/verification.md`, `docs/ROADMAP.md`) were
+  re-pointed at this round in the same change. **PR #506 (main's own
+  README edit and item-10 re-attest) merged mid-flight, so the branch's
+  round and main's `4c3027e` round were both staled by the merge; the
+  round that lands is `signoff-baseline 20261120-103600` ..
+  `20261120-120759-1bdad204`, 5,520 successors — one per live record of
+  BOTH parent rounds — sharing one klt `0.9.2` render at the merge, which
+  matches both parents' artifacts (no graded field moved; the merge
+  combined the two one-line envelope re-attests, and the fresh
+  re-attest on the merged tree wrote byte-identical bytes).**
+- **2026-11-20 (issue #481): the "(in the pinned `klayout-tools==0.8.0`)"
+  parenthetical at `spec/statistical-claims-na.md:9` is historical, and the
+  hash-bound statement is deliberately left byte-identical.** The statement
+  landed 2026-11-19 (`6d6fc00b`, issue #348, PR #467) while the repo still
+  pinned `klayout-tools==0.8.0`, so the parenthetical was true when written;
+  PR #399 (issue #371, merged hours later, `5cd78a4e`) removed the pin and
+  staled it. #399's pin-prose enumeration ran 2026-11-14 against a `main`
+  that did not yet have this file, so it was never on that PR's list. Read
+  it as dated context, the way the rest of the repo's pin prose reads:
+  klayout-tools #2865 first shipped in release 0.8.0, and this repo has not
+  pinned klt since #371 (`klt-pin: historical`). **Item 6's
+  `not_applicable` verdict does not depend on the parenthetical** — the
+  substance is "#2865 made `not_applicable` renderable", and 0.8.0 is just
+  the release it shipped in. The statement is not corrected in place
+  because it is hash-bound (`statement_content_hash` in
+  `spec/statistical-claims-na.json`, cited by the manifest's item 6): a
+  prose edit forces a statement re-bind, a manifest re-cite and a
+  signoff-baseline re-mint through the spec two-key gate, which is not
+  worth it for a parenthetical the verdict does not rely on (issue #481
+  option 2). The one other present-tense site the review found —
+  `docs/submission/README.md`'s klt-deck provenance line — already reads
+  `klt 0.8.0` — `klt-pin: historical` on current `main`; the spec file was
+  the only hash-bound straggler.
+
+- **2026-11-21 (issue #523): T1 item 11's three parts, state of. Append-only;
+  the bullets above are the earlier states.** klayout-tools#2635 (no way to
+  declare a hard macro) and #4193 (no partial item-11 citation) are both
+  CLOSED, and the paragraph above saying the klt flow "cannot place this
+  design" is history: `die-area-baseline` `20261120-021530-bbbae57` placed
+  both tops through `request.macros`, and this change adds the power leg.
+  **Part 1 (ERC supply) exists and was re-minted**: `librelane-erc`
+  `20261121-002540-47e264ebc` supersedes `20261027-190031-1ec5186` with
+  substance unchanged — the re-mint carries two mechanical changes, the
+  spec stackup names renamed to the LEF spelling (`Metal1`..`Metal4`, so a
+  `power.straps[].layer` matches by exact string the way item 11's grader
+  requires) and a new `--deck sg13cmos5l` on the erc command (a deckless
+  klt 0.9.2 run discloses the substrate-path supply short as
+  `substrate_isolation_undecidable`, klayout-tools#5346, which signoff
+  gates item 11 on; with the deck the substrate pass evaluates — this GDS
+  draws no `nbulay` 32/0, so the substrate is shared and provably
+  un-isolated). **Part 2 (P&R power grid) exists**: `power-par-pdn`
+  `20261121-002216-47e264ebc` is a `klt place-and-route` run of the
+  macro-backed top with a `request.power` block — `power.pdn: true`, straps
+  Metal1 (followpin rail) + Metal4, `power.placed.status: "complete"` with
+  `missing: []` (no warnings), both strap layers covered by the cited ERC
+  spec's stackup. **Part 2's tap-cell statement is the one open gap**: the
+  response renders `tapcell_master: null` with `tapless: false` —
+  `sg13cmos5l_stdcell` ships no tap/endcap master (its own PDK librelane
+  config says so) but is not in klt's `_NO_TAPCELL_LIBRARIES` allowlist,
+  and the request-side `request.library.tapcell: null` declaration does
+  not set `tapless`; filed as klayout-tools#6993. **Part 3 (LVS
+  `power_connectivity.status: "match"`) still waits on #329**, unchanged.
+  **The manifest's item 11 now cites parts 1 and 2** (the two-part
+  evidence list), because the fleet grader renders that partial citation
+  `unmet` / `power_delivery_parts_missing` with `missing_parts: ["lvs"]`
+  (klayout-tools#4193, in klt since 0.9.0) — no longer `wrong_kind`, so
+  the citation states exactly what exists and what is missing; verified by
+  render before committing. `t1_met_count` is unchanged (5): the item is
+  `unmet` either way, and #350 owns the final compound citation once #329
+  lands and #6993 resolves the tap-cell statement. The round superseding
+  the staled `20261120-164259-6fb3838` head is `signoff-baseline
+  20261121-010127-b6c83b033`, minted in the same change; items 9 and 10 were
+  re-attested first (`--skip-local-only`, same checks and outcomes) because
+  item 9's inventory gained `flow/run-power-par.sh` and the
+  `librelane-erc` cold-start row gained `--deck`, and item 10 pins
+  `manifests/evidence/testbenches.txt`.
+
 - **Every citation pins a `content_hash`**, and what it is the hash of
   depends on the cited envelope (clarified 2026-10-10, issue #168; the
   manifests on `main` have always followed this, the sentence here did
@@ -367,8 +875,23 @@ capture, PVT corner sweeps, or Monte Carlo.
   issues: no RTL yet for the ISA core (#18/#19), no layout/DRC/LVS at all
   (items 2–4, none filed yet — downstream of item 1), no timing evidence
   (#20) and an unratified spec (#17) behind item 5, no characterization
-  numbers (#21) for item 8, and no power grid (item 11 — `klayout-tools`
-  #2025's new power-delivery item; nothing to cite yet, no layout exists).
+  numbers (#21) for item 8, and item 11 (`klayout-tools` #2025's
+  power-delivery item), which is deliberately uncited and renders
+  `no_evidence` for a tool reason, not for lack of work: its first part
+  now exists (issue #350, `klt erc` supply spec `flow/erc-librelane-gds.json`,
+  record `verification/records/librelane-erc/records/20261027-014500-5ee7356.md`),
+  but the grader (`signoff_power_delivery.py`) grades item 11 as a compound
+  of an `erc`, an `lvs` and, for an RTL-flow block, a `place-and-route`
+  citation, and a list holding the `erc` part alone renders `wrong_kind`
+  (tried at the pin, not committed), so there is no partial citation that
+  would name the missing parts. The missing parts are: **part 3**, item 4's
+  LVS with `power_connectivity.status: "match"` (waits on #329, the revised
+  LVS evidence contract), and **part 2**, a `klt place-and-route` response
+  with `power.pdn: true` and a `power.tapcell_master` (the klt flow cannot
+  place this design, `klayout-tools`#2635; LibreLane, the flow of record per
+  DR 0002, routes it and yields no `klt place-and-route`-shaped statement, so
+  no LibreLane file is cited in its place). Item 11 stays `unmet` until
+  both exist; track it on #351.
   Do not cite an envelope that does not actually support an item just to
   change a reason string — the tracker's linked issues are the
   per-item "why", the manifest's rendered reasons are the mechanical
@@ -405,12 +928,37 @@ capture, PVT corner sweeps, or Monte Carlo.
   belongs; when `2AMLogic/klayout-tools#2635` closes and the klt leg can
   produce a `klt sta` report for the macro-backed core, *that* report is the
   citation this item has been waiting for.
-- **Item 6 is uncited by explicit statement, not omission**: this block's
-  spec table (`spec/target-spec.md`) has **no statistical row** — every
-  row is a deterministic protocol-timing, area, or pin-budget bound — so
-  the checklist's own text ("a block whose spec has no statistical row
-  must say so explicitly rather than omitting the item") is satisfied by
-  this paragraph (and tracker issue #27's item-6 row), not by a citation.
+- **Item 6 is cited in the `not_applicable` form (2026-11-19, issue #348;
+  before that it was uncited by explicit statement in this README — prose
+  that bound nothing)**: this block's spec table (`spec/target-spec.md`)
+  has **no statistical row** — every row is a deterministic
+  protocol-timing, area, or pin-budget bound — so per the checklist's own
+  text ("a block whose spec has no statistical row must say so explicitly
+  rather than omitting the item") and klayout-tools #2865's form, the
+  manifest's item 6 carries a `not_applicable` citation binding two JSON
+  documents by content hash:
+  `spec/target-spec-ratified.json` (the spec companion:
+  `status: "ratified"`, one row per **ratified** spec row — rows 1–12,
+  carrying **ids only**, because the grader's conservative statistical scan
+  refuses a spec row that so much as mentions accuracy, matching, offset,
+  yield, sigma or Monte Carlo, and row 10 is *titled* "UART bit-timing
+  accuracy") and `spec/statistical-claims-na.json` (the statement: one
+  `id`/`class`/`reason` entry per ratified row). The human-readable
+  statement walking all fourteen rows — including the unratified 13–14,
+  which the hash-bound claim deliberately does **not** cover — is
+  `spec/statistical-claims-na.md`. `klt signoff` renders the item
+  `not_applicable`, never `met`, and counts it toward T1 separately
+  (`t1_not_applicable_count`, never folded into `t1_met_count`). **The
+  claim freezes `spec/target-spec.md`**, which takes frequent dated-note
+  edits: the statement JSON embeds the spec markdown's sha256 and its own
+  markdown's sha256, `scripts/check_statistical_claims_na.py`
+  (`npm run lint`, CI's records job) fails if either embed drifts, and the
+  live `signoff-baseline` records pin both markdowns — so **any edit to
+  `spec/target-spec.md` or `spec/statistical-claims-na.md` needs the
+  companions' embedded hashes updated and the baseline re-minted**, exactly
+  like any other citation rot. When rows 13 and 14 ratify, extend the spec
+  companion's `rows`, extend the statement to cover them (the grader
+  requires exact agreement between the two), and re-mint.
 
 ## Items 1, 2, 9 and 10: artifact-anchored attestations (issue #83)
 
@@ -446,6 +994,32 @@ checks that each envelope, its artifact and the manifest pin agree.
 sections and bench lines), not bytes, so a routine README or bench edit does
 not force a re-mint; `design-sources.txt` and the GDS binding pin bytes,
 because "regenerated on design change" is what items 1 and 2 claim.
+
+**Attested envelopes for items 1, 9 and 10 (issue #361).** The envelopes
+`design-sources.json`, `testbenches.json` and `hygiene.json` are produced by
+`klt signoff --attest N --inventory manifests/attest/itemN.json -o
+manifests/evidence/<name>.json` (klt `0.8.0`, `attestation.producer: "klt
+signoff --attest"`), not written by hand. The inventories name the files
+(`sources`, `testbenches`, `hygiene`) and the commands that must exit 0; the
+`.txt` lists stay as the audit prose and as the byte pins, and the attested
+`derived[].check` / `checks[]` commands invoke
+`scripts/check_evidence_inventories.py --inventory <name>.txt`. The manifest
+pin for each of these items is the envelope's `provenance.input.content_hash`,
+i.e. the hash of the inventory, so editing an inventory needs a re-mint.
+CI's `signoff` job runs `klt signoff --attest N --inventory ... --check
+manifests/evidence/<name>.json` for N in 1, 9, 10 before the tier re-render; it
+fails on a change to an inventory, to an inventoried file's bytes (the per-file
+hashes are in the envelope) or to a command's outcome. Commands marked
+`local_only` (the bench cold start needs iverilog; `npm run lint`) are listed
+as `[SKIP]` there with their committed outcome carried through, and run in the
+`rtl-benches` and `records` jobs. Two traps when re-minting: (1) a `klt
+signoff --attest` path may not traverse a symlink, so item 1 names the
+`rtl/` targets, not the `src/protocol_*.v` links; (2) the `lint` check fails on
+any tree whose `signoff-baseline` record is stale (that record cites the item
+10 envelope), so re-mint item 10 FIRST, on a tree whose baseline still holds,
+then items 1 and 9, the manifest pins, and last the baseline record. Item 1's
+derived-netlist freshness is the sha256 pin, not a re-synthesis compare (not
+byte-stable across Yosys versions, `layout/toolchain.json` 2026-10-12).
 
 **Refreshing after a design change** (all in the PR that changes the design):
 mint the new synthesis and `librelane-gds-signoff-check` records (as
@@ -519,6 +1093,47 @@ issue #49's klt pin bump by the time this retirement landed, and that
 record still cited the vendored file by content hash, so it is the one this
 retirement's supersession chain must extend).
 
+**Refresh disclosure rule (issue #403).** Across the committed 0.8.0 and
+0.9.0 reports, T1 item 7 changed from `unmet` to `met` and `t1_met_count`
+rose from 4 to 5. Both reports name the same `source_doc` path. Its
+`source_doc_content_hash` changed, as did the `text` of T1 items 3, 4, 5,
+6, 8 and 11. Only item 6 changed its `notes`.
+
+A signoff-baseline refresh record must give both full hashes whenever
+`source_doc_content_hash` changes and list every changed `text` or `notes`
+field by tier and item ID, alongside `grading_ruleset_id` and graded changes.
+The exit status of `klt signoff --check` reflects graded drift — checklist
+movement alone leaves a graded match successful. Builds that emit the
+optional `doc_drift` / `doc_drift_fields` keys report that movement during
+a live check even when grades match; older builds simply omit the keys
+(the exit-code section's "Non-graded checklist movement" paragraph records
+the observed behavior). Distinguish the three comparisons:
+`scripts/signoff-report.sh --check-latest` re-grades the current manifest
+against the latest committed record; its `--diff-vs <record-id>` compares
+a fresh render against a chosen record; and
+`scripts/signoff_movement_diff.py OLD.json NEW.json` compares two
+already-saved reports — the one comparison the live check cannot make,
+since no live manifest sits behind the pair. Generate the disclosure
+directly from the two reports with either command below. [Upstream issue #6850](https://github.com/2AMLogic/klayout-tools/issues/6850)
+
+```bash
+scripts/signoff-report.sh --diff-vs <record-id>   # fresh render vs that
+                                                  # record's committed
+                                                  # artifact; no arg = the
+                                                  # latest record, the same
+                                                  # one --check-latest
+                                                  # selects
+python3 scripts/signoff_movement_diff.py OLD.json NEW.json   # any two
+                                                  # report files directly
+```
+
+The comparison prints each non-graded movement (source doc/hash
+before → after, per-item text/notes with old/new character counts and a
+short excerpt, added/removed items keyed by tier and id — matching items
+by tier+id regardless of row order) or a single "no non-graded movement"
+line; it is information, not a gate, so it exits 0 whether fields moved
+or matched. Paste its output into the record being minted.
+
 ## Companion links
 
 - Fleet roll-up design (consumes this file): `2AMLogic/2am`#956.
@@ -527,6 +1142,18 @@ retirement's supersession chain must extend).
   above) and `docs/cli/signoff.md`.
 - Gap-to-T1 tracker (issue #27) — the living checklist that points at
   this manifest's committed report as the verdict of record.
-- Toolchain pin: `layout/toolchain.json` (`klt_install`,
-  `klt_last_verified_commit`); provisioning: `scripts/setup-env.sh`;
-  environment record: `docs/environment.md`.
+- Toolchain declaration: `layout/toolchain.json` (`klt_install`,
+  `klt_required_commands`) — a bare `klayout-tools` requirement since
+  2026-11-14, not a pin, and `klt_last_verified_commit` is gone with it
+  (issue #371, per 2AMLogic/2am#7038); provisioning:
+  `scripts/setup-env.sh`; environment record: `docs/environment.md`.
+
+## Item 8: characterization report (issue #349)
+
+Item 8 cites `evidence/characterization.json`, a `generic` envelope bound to
+`measurements/characterization.md`, which `scripts/characterization_report.py`
+regenerates from the committed records and the tracker digest (`--check` runs
+in `npm run lint`). The envelope's `status` is `pass` only when no spec row
+fails; while any does, it says `fail` and the item renders
+`unmet` / `check_failed`, as intended. `scripts/check_evidence_inventories.py`
+accepts `fail` for item 8 only.

@@ -7,12 +7,12 @@ A linter that silently stops catching a violation class is worse than no
 linter, so each violation class the convention names in
 `verification/README.md` gets an executable negative test here.
 
-Method: build a throwaway git repo in a temp dir, copy the *real*
-`check_records.py` into its `verification/` directory (the linter resolves
-its repo root from `__file__`, so the copy lints the fixture repo), and run
-it as a subprocess exactly the way `npm run lint` and CI do. Nothing is
-monkeypatched, so this exercises the shipped entry point rather than a
-stand-in.
+Method: build a throwaway git repo in a temp dir (one baseline, copied into
+a fresh directory per case) with the *real* `check_records.py` in its
+`verification/` directory (the linter resolves its repo root from
+`__file__`, so the copy lints the fixture repo), and run it as a subprocess
+exactly the way `npm run lint` and CI do. Nothing is monkeypatched, so this
+exercises the shipped entry point rather than a stand-in.
 
 Zero dependencies beyond the Python 3 standard library and `git`.
 
@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -75,10 +76,15 @@ def make_record(
     supersedes=None,
     omit_field: str | None = None,
     omit_provenance_key: str | None = None,
+    links: str | None = None,
+    prose_extra: str = "",
 ) -> str:
     """Render a record that satisfies the convention in
     `verification/README.md`, optionally omitting one required prose field
-    so a negative case can be built from it."""
+    so a negative case can be built from it. `links` overrides the default
+    **Links** value and `prose_extra` appends extra prose (e.g. indented
+    sub-bullets) after the field bullets, for the artifact-link cases
+    (#545)."""
     meta = {
         "record_id": record_id,
         "experiment": experiment,
@@ -96,6 +102,12 @@ def make_record(
     }
     if omit_provenance_key is not None:
         meta["provenance"].pop(omit_provenance_key)
+    if isinstance(supersedes, list):
+        supersedes_prose = ", ".join(str(s) for s in supersedes)
+    elif isinstance(supersedes, str):
+        supersedes_prose = supersedes
+    else:
+        supersedes_prose = "none"
     fields = [
         ("Record ID", record_id),
         ("Claim", "`docs/baseline.md#the-measurement` -- fixture claim"),
@@ -104,9 +116,9 @@ def make_record(
         ("Statistical convention", "N/A (fixture)"),
         ("Result", "**Overall: PASS** (fixture)"),
         ("klt provenance", "klt 0.0.0-selftest; PDK: n/a; deck content_hash: n/a"),
-        ("Links", "Design under test: `rtl/dut.v`"),
+        ("Links", links if links is not None else "Design under test: `rtl/dut.v`"),
         ("Timestamp / author", "2026-01-01T00:00:00Z, selftest"),
-        ("Supersedes", supersedes if isinstance(supersedes, str) else "none"),
+        ("Supersedes", supersedes_prose),
     ]
     bullets = "\n".join(
         f"- **{name}**: {value}" for name, value in fields if name != omit_field
@@ -118,6 +130,7 @@ def make_record(
         + f"# Record {record_id}\n\n"
         + bullets
         + "\n"
+        + prose_extra
     )
 
 
@@ -142,13 +155,21 @@ def build_fixture_repo(tmp: Path) -> Path:
     ).write_text(record, encoding="utf-8")
 
     _git(repo, "init", "--quiet")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: initial record")
+    _commit(repo, "fixture: initial record")
     _git(repo, "update-ref", BASE_REF, "HEAD")
     return repo
 
 
-def run_linter(repo: Path) -> tuple[int, str]:
+def _clone_fixture(tmp: Path, template: Path) -> Path:
+    """A throwaway copy of `template`, the once-built fixture: the same
+    commit and `BASE_REF` in its own `.git`, so every case still lints a
+    repo nothing else touches."""
+    repo = tmp / "fixture"
+    shutil.copytree(template, repo, symlinks=True)
+    return repo
+
+
+def run_linter(repo: Path, *extra_args: str) -> tuple[int, str]:
     result = subprocess.run(
         [
             sys.executable,
@@ -156,6 +177,7 @@ def run_linter(repo: Path) -> tuple[int, str]:
             "--base-ref",
             BASE_REF,
             "--require-append-only",
+            *extra_args,
         ],
         cwd=repo,
         capture_output=True,
@@ -170,6 +192,79 @@ def record_path(repo: Path, experiment: str, record_id: str) -> Path:
     )
 
 
+NEW_ID = "20260102-000000-abc1234"  # the id a case mints its "new" record under
+
+
+def _commit(repo: Path, msg: str) -> None:
+    """Stage everything and commit -- the fixture cases' shared epilogue."""
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "--quiet", "-m", msg)
+
+
+def _write_record(
+    repo: Path,
+    record_id: str = NEW_ID,
+    *,
+    experiment: str = "demo",
+    meta_experiment: str | None = None,
+    inputs: list[tuple] | None = None,
+    **make_kwargs,
+) -> None:
+    """Render a record with `make_record` (inputs default to the fixture's
+    `rtl/dut.v`; `meta_experiment` overrides the experiment baked into the
+    record so it can disagree with the directory it lands in) and write it
+    under `experiment`'s records directory, leaving it for a `_commit`."""
+    record = make_record(
+        record_id,
+        meta_experiment if meta_experiment is not None else experiment,
+        inputs=(
+            inputs if inputs is not None else [("rtl/dut.v", _sha256_text(DUMMY_RTL))]
+        ),
+        **make_kwargs,
+    )
+    path = record_path(repo, experiment, record_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(record, encoding="utf-8")
+
+
+def _commit_record(
+    repo: Path,
+    record_id: str = NEW_ID,
+    *,
+    experiment: str = "demo",
+    meta_experiment: str | None = None,
+    inputs: list[tuple] | None = None,
+    msg: str = "fixture: add record",
+    **make_kwargs,
+) -> None:
+    """`_write_record` followed by `_commit` (#565)."""
+    _write_record(
+        repo,
+        record_id,
+        experiment=experiment,
+        meta_experiment=meta_experiment,
+        inputs=inputs,
+        **make_kwargs,
+    )
+    _commit(repo, msg)
+
+
+def _record_case(*record_args, **record_kwargs):
+    """A mutation that is one `_commit_record(repo, *record_args,
+    **record_kwargs)`, for a CASES row adding exactly one record."""
+    def mutate(repo: Path) -> None:
+        _commit_record(repo, *record_args, **record_kwargs)
+    return mutate
+
+
+def _update_rtl(repo: Path, suffix: str = "// v2\n") -> list[tuple]:
+    """Overwrite the fixture's dummy Verilog with `DUMMY_RTL + suffix` and
+    return the record-inputs pair citing the new content."""
+    new_rtl = DUMMY_RTL + suffix
+    (repo / "rtl" / "dut.v").write_text(new_rtl, encoding="utf-8")
+    return [("rtl/dut.v", _sha256_text(new_rtl))]
+
+
 # --- cases -----------------------------------------------------------------
 # Each case mutates a fresh fixture repo and returns nothing; the harness
 # asserts the expected exit code and a substring of the linter's output.
@@ -180,45 +275,13 @@ def case_valid(repo: Path) -> None:
     would pass for the wrong reason."""
 
 
-def case_missing_required_field(repo: Path) -> None:
-    new_id = "20260102-000000-abc1234"
-    path = record_path(repo, "demo", new_id)
-    path.write_text(
-        make_record(
-            new_id,
-            "demo",
-            inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL))],
-            omit_field="Claim",
-        ),
-        encoding="utf-8",
-    )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: record missing Claim")
-
-
-def case_missing_required_meta_key(repo: Path) -> None:
-    new_id = "20260102-000000-abc1234"
-    record_path(repo, "demo", new_id).write_text(
-        make_record(
-            new_id,
-            "demo",
-            inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL))],
-            omit_provenance_key="klt_version",
-        ),
-        encoding="utf-8",
-    )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: record missing klt_version")
-
-
 def case_edited_existing_record(repo: Path) -> None:
     path = record_path(repo, "demo", "20260101-000000-abc1234")
     path.write_text(
         path.read_text(encoding="utf-8").replace("fixture claim", "edited claim"),
         encoding="utf-8",
     )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: edit an existing record")
+    _commit(repo, "fixture: edit an existing record")
 
 
 def case_deleted_existing_record(repo: Path) -> None:
@@ -228,35 +291,26 @@ def case_deleted_existing_record(repo: Path) -> None:
         "--quiet",
         "verification/records/demo/records/20260101-000000-abc1234.md",
     )
-    _git(repo, "commit", "--quiet", "-m", "fixture: delete an existing record")
+    _commit(repo, "fixture: delete an existing record")
 
 
 def case_stale_provenance_hash(repo: Path) -> None:
-    (repo / "rtl" / "dut.v").write_text(
-        DUMMY_RTL + "// the RTL changed after the record was minted\n",
-        encoding="utf-8",
-    )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: change the cited source")
+    _update_rtl(repo, "// the RTL changed after the record was minted\n")
+    _commit(repo, "fixture: change the cited source")
+
+
+def _supersede_first_record(repo: Path) -> None:
+    """Edit `rtl/dut.v` and write, uncommitted, the record superseding the
+    fixture's initial record with the edit cited."""
+    _write_record(repo, "20260103-000000-abc1234", inputs=_update_rtl(repo),
+                  supersedes="20260101-000000-abc1234")
 
 
 def case_superseded_record_exempt_from_freshness(repo: Path) -> None:
     """A superseded record is frozen history: it may legitimately cite a
     source that has since changed. Only the live record must be fresh."""
-    new_rtl = DUMMY_RTL + "// v2\n"
-    (repo / "rtl" / "dut.v").write_text(new_rtl, encoding="utf-8")
-    new_id = "20260103-000000-abc1234"
-    record_path(repo, "demo", new_id).write_text(
-        make_record(
-            new_id,
-            "demo",
-            inputs=[("rtl/dut.v", _sha256_text(new_rtl))],
-            supersedes="20260101-000000-abc1234",
-        ),
-        encoding="utf-8",
-    )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: supersede the first record")
+    _supersede_first_record(repo)
+    _commit(repo, "fixture: supersede the first record")
 
 
 def case_shared_id_superseded_elsewhere_still_checked(repo: Path) -> None:
@@ -265,16 +319,10 @@ def case_shared_id_superseded_elsewhere_still_checked(repo: Path) -> None:
     freshness exemption must be keyed on (experiment, record_id), so that
     superseding experiment A's copy of an ID does not also exempt experiment
     B's still-live copy of that ID (#157)."""
-    shared_id = "20260101-000000-abc1234"
-    (repo / "verification" / "records" / "other" / "records").mkdir(parents=True)
-    record_path(repo, "other", shared_id).write_text(
-        make_record(shared_id, "other", inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL))]),
-        encoding="utf-8",
-    )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: second experiment, same id")
+    _write_record(repo, "20260101-000000-abc1234", experiment="other")
     # Supersede only `demo`'s copy, then change the cited source.
-    case_superseded_record_exempt_from_freshness(repo)
+    _supersede_first_record(repo)
+    _commit(repo, "fixture: second experiment shares the id; demo's copy superseded")
 
 
 ZEROED_HASH = "sha256:" + "0" * 64
@@ -286,7 +334,7 @@ def case_nested_copy_not_exempted_by_leaf_name(repo: Path) -> None:
     matches a real experiment, `verification/records/zz/demo/records/`. The
     genuine `demo` supersession must not exempt it -- and nested experiment
     directories are rejected outright, so the leaf name can never alias."""
-    case_superseded_record_exempt_from_freshness(repo)  # demo: B supersedes A
+    _supersede_first_record(repo)  # demo: B supersedes A
     old_id = "20260101-000000-abc1234"
     nested = repo / "verification" / "records" / "zz" / "demo" / "records"
     nested.mkdir(parents=True)
@@ -294,21 +342,55 @@ def case_nested_copy_not_exempted_by_leaf_name(repo: Path) -> None:
         make_record(old_id, "demo", inputs=[("rtl/dut.v", ZEROED_HASH)]),
         encoding="utf-8",
     )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: tampered nested copy")
+    _commit(repo, "fixture: tampered nested copy")
+
+
+def case_nested_below_inner_records_dir(repo: Path) -> None:
+    """A tracked copy BELOW the inner `records/` directory is still selected
+    by the discovery pathspec and named in a layout error (#723)."""
+    src = record_path(repo, "demo", "20260101-000000-abc1234")
+    sub = src.parent / "subdir"
+    sub.mkdir()
+    shutil.copyfile(src, sub / src.name)
+    _commit(repo, "fixture: copy below the inner records directory")
+
+
+NOTES_NAME = ":notes.txt"
+NOTES_BODY = "notes\n"
+
+
+def case_unrelated_non_utf8_name(repo: Path) -> None:
+    (repo / os.fsdecode(b"unrelated-\xe9")).touch()
+    _commit(repo, "fixture: track an unrelated non-UTF-8 filename")
+
+
+def case_untracked_whitespace_alias(repo: Path) -> None:
+    (repo / " notes.txt").write_text(NOTES_BODY, encoding="utf-8")
+    _commit_record(repo, inputs=[("notes.txt", _sha256_text(NOTES_BODY))])
+    (repo / "notes.txt").write_text(NOTES_BODY, encoding="utf-8")
+
+
+def _write_pathspec_pair(repo: Path) -> None:
+    """Track `:notes.txt` and write two live records citing it with its
+    correct hash; not committed (#723)."""
+    (repo / NOTES_NAME).write_text(NOTES_BODY, encoding="utf-8")
+    inputs = [(NOTES_NAME, _sha256_text(NOTES_BODY))]
+    _write_record(repo, "20260102-000000-abc1234", inputs=inputs)
+    _write_record(repo, "20260103-000000-abc1234", inputs=inputs)
+
+
+def case_pathspec_input_two_records(repo: Path) -> None:
+    """Two live records cite the pathspec-sensitive spelling `:notes.txt`
+    (a committed regular file) with its correct hash (#723)."""
+    _write_pathspec_pair(repo)
+    _commit(repo, "fixture: two records citing a pathspec-sensitive name")
 
 
 def case_self_supersession_rejected(repo: Path) -> None:
     """A record that lists its own ID in `supersedes` must not exempt itself
     from the freshness check (#183 review)."""
-    rid = "20260102-000000-abc1234"
-    (repo / "verification" / "records" / "selfsup" / "records").mkdir(parents=True)
-    record_path(repo, "selfsup", rid).write_text(
-        make_record(rid, "selfsup", inputs=[("rtl/dut.v", ZEROED_HASH)], supersedes=rid),
-        encoding="utf-8",
-    )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: record supersedes itself")
+    _commit_record(repo, experiment="selfsup", inputs=[("rtl/dut.v", ZEROED_HASH)],
+                   supersedes=NEW_ID, msg="fixture: record supersedes itself")
 
 
 def case_supersession_cycle_rejected(repo: Path) -> None:
@@ -316,77 +398,68 @@ def case_supersession_cycle_rejected(repo: Path) -> None:
     the other. A record may only supersede a strictly earlier ID, so a cycle
     cannot be expressed (#183 review)."""
     a, b = "20260102-000000-abc1234", "20260103-000000-abc1234"
-    (repo / "verification" / "records" / "cyc" / "records").mkdir(parents=True)
-    record_path(repo, "cyc", a).write_text(
-        make_record(a, "cyc", inputs=[("rtl/dut.v", ZEROED_HASH)], supersedes=b),
-        encoding="utf-8",
-    )
-    record_path(repo, "cyc", b).write_text(
-        make_record(b, "cyc", inputs=[("rtl/dut.v", ZEROED_HASH)], supersedes=a),
-        encoding="utf-8",
-    )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: supersession cycle")
-
-
-def case_bad_record_id_grammar(repo: Path) -> None:
-    bad = record_path(repo, "demo", "not-a-record-id")
-    bad.write_text(
-        make_record(
-            "not-a-record-id",
-            "demo",
-            inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL))],
-        ),
-        encoding="utf-8",
-    )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: malformed record id")
-
-
-def case_dangling_supersedes(repo: Path) -> None:
-    new_id = "20260104-000000-abc1234"
-    record_path(repo, "demo", new_id).write_text(
-        make_record(
-            new_id,
-            "demo",
-            inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL))],
-            supersedes="20250101-000000-deadbee",
-        ),
-        encoding="utf-8",
-    )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: supersedes a nonexistent record")
+    inputs = [("rtl/dut.v", ZEROED_HASH)]
+    _write_record(repo, a, experiment="cyc", inputs=inputs, supersedes=b)
+    _write_record(repo, b, experiment="cyc", inputs=inputs, supersedes=a)
+    _commit(repo, "fixture: supersession cycle")
 
 
 def case_new_record_is_a_pure_addition(repo: Path) -> None:
     """Adding a record must NOT trip the append-only check -- otherwise the
     convention would forbid the very thing it exists to allow."""
-    new_id = "20260105-000000-abc1234"
-    record_path(repo, "demo", new_id).write_text(
-        make_record(
-            new_id, "demo", inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL))]
-        ),
-        encoding="utf-8",
-    )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: add a new record")
+    _commit_record(repo, "20260105-000000-abc1234", msg="fixture: add a new record")
 
 
 # --- #183 second review: symlinks, degenerate inputs, crash cases ----------
 
-NEW_ID = "20260102-000000-abc1234"
+
+# --- #371 / 2AMLogic/2am#7038: the exempt toolchain input path -------------
+
+TOOLCHAIN_PATH = "layout/toolchain.json"
+TOOLCHAIN_PINNED = '{"klt_install": "klayout-tools==0.8.0"}\n'
+TOOLCHAIN_FLEET = '{"klt_install": "klayout-tools (fleet version)"}\n'
+TOOLCHAIN_INPUTS = [("rtl/dut.v", _sha256_text(DUMMY_RTL)),
+                    (TOOLCHAIN_PATH, _sha256_text(TOOLCHAIN_PINNED))]
 
 
-def _add_record(repo: Path, experiment: str, record_id: str, text: str, msg: str) -> None:
-    path = record_path(repo, experiment, record_id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", msg)
+def _write_stale_toolchain_record(repo: Path) -> None:
+    """Write `layout/toolchain.json` at its pinned content, a live record
+    citing that pin, then the fleet spelling in its place -- uncommitted, so
+    the record's toolchain hash is stale."""
+    (repo / "layout").mkdir(exist_ok=True)
+    (repo / "layout" / "toolchain.json").write_text(TOOLCHAIN_PINNED, encoding="utf-8")
+    _write_record(repo, inputs=TOOLCHAIN_INPUTS)
+    (repo / "layout" / "toolchain.json").write_text(TOOLCHAIN_FLEET, encoding="utf-8")
 
 
-def _add_record_with_inputs(repo: Path, inputs: list[tuple], msg: str) -> None:
-    _add_record(repo, "demo", NEW_ID, make_record(NEW_ID, "demo", inputs=inputs), msg)
+def case_stale_toolchain_hash_is_exempt(repo: Path) -> None:
+    """The 2026-11-09 fleet-version ruling (2AMLogic/2am#7038, issue #371):
+    editing `layout/toolchain.json` must NOT stale a live record that cites
+    it. The recorded hash stays as frozen provenance -- a record keeps the
+    toolchain version that produced it -- rather than forcing a repo-wide
+    re-mint on every fleet bump."""
+    _write_stale_toolchain_record(repo)
+    _commit(repo, "fixture: live record citing the pin, then the fleet bump")
+
+
+def case_other_input_still_checked_on_exempt_record(repo: Path) -> None:
+    """The exemption is per-PATH, never a per-record opt-out: a record that
+    cites the exempt toolchain file must still fail on a stale hash for any
+    other input it cites."""
+    _write_stale_toolchain_record(repo)
+    _update_rtl(repo)
+    _commit(repo, "fixture: fleet bump plus a stale ordinary input")
+
+
+def case_exempt_input_hash_must_still_be_wellformed(repo: Path) -> None:
+    """Exempt from the comparison, not from check 7's grammar: an empty
+    content_hash on the toolchain input is still an error, so the exemption
+    cannot be used to smuggle in an unverifiable entry."""
+    (repo / "layout").mkdir(exist_ok=True)
+    (repo / "layout" / "toolchain.json").write_text(TOOLCHAIN_PINNED, encoding="utf-8")
+    _commit_record(repo, inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL)),
+                                 (TOOLCHAIN_PATH, "")],
+                   msg="fixture: toolchain input with an empty content_hash")
 
 
 def case_symlinked_record_file(repo: Path) -> None:
@@ -399,8 +472,7 @@ def case_symlinked_record_file(repo: Path) -> None:
         encoding="utf-8",
     )
     record_path(repo, "demo", NEW_ID).symlink_to("../../../../docs/evil-record.md")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "--quiet", "-m", "fixture: symlinked record file")
+    _commit(repo, "fixture: symlinked record file")
 
 
 def case_symlinked_experiment_dir(repo: Path) -> None:
@@ -410,31 +482,13 @@ def case_symlinked_experiment_dir(repo: Path) -> None:
     case_stale_provenance_hash(repo)
 
 
-def case_empty_content_hash(repo: Path) -> None:
-    _add_record_with_inputs(repo, [("rtl/dut.v", "")], "fixture: empty hash")
-
-
-def case_null_content_hash(repo: Path) -> None:
-    _add_record_with_inputs(repo, [("rtl/dut.v", None)], "fixture: null hash")
-
-
-def case_empty_input_path(repo: Path) -> None:
-    _add_record_with_inputs(repo, [("", ZEROED_HASH)], "fixture: empty path")
-
-
-def case_dev_null_input_path(repo: Path) -> None:
-    _add_record_with_inputs(
-        repo, [("/dev/null", _sha256_text(""))], "fixture: /dev/null input"
-    )
-
-
 def case_absolute_input_path(repo: Path) -> None:
     """An absolute path to a real file with the right hash: it passed the
     freshness check before, but it is not a repo-relative input."""
-    _add_record_with_inputs(
+    _commit_record(
         repo,
-        [(str((repo / "rtl" / "dut.v").resolve()), _sha256_text(DUMMY_RTL))],
-        "fixture: absolute input path",
+        inputs=[(str((repo / "rtl" / "dut.v").resolve()), _sha256_text(DUMMY_RTL))],
+        msg="fixture: absolute input path",
     )
 
 
@@ -442,38 +496,72 @@ def case_dotdot_escape_input_path(repo: Path) -> None:
     """A `..` path to a real file outside the repo, with the right hash."""
     outside = "outside the repo\n"
     (repo.parent / "outside.txt").write_text(outside, encoding="utf-8")
-    _add_record_with_inputs(
-        repo, [("../outside.txt", _sha256_text(outside))], "fixture: .. escape"
-    )
+    _commit_record(repo, inputs=[("../outside.txt", _sha256_text(outside))],
+                   msg="fixture: .. escape")
 
 
-def case_unicode_lookalike_experiment(repo: Path) -> None:
-    """The Judge's A9c: an experiment named with a Cyrillic look-alike letter.
-    It used to crash the linter (git octal-quotes non-ASCII paths)."""
-    name = "d\u0435mo"  # Cyrillic small ie, not Latin e
-    _add_record(
-        repo,
-        name,
-        NEW_ID,
-        make_record(NEW_ID, name, inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL))]),
-        "fixture: unicode look-alike experiment",
-    )
+# --- #472: the list form of `supersedes` -------------------------------------
+# One record may supersede several earlier leaves at once (a collapse
+# re-mint), so parallel branches stop doubling the live-leaf count. Every
+# entry obeys the same rules as the scalar form, judged per entry.
 
 
-def case_supersedes_is_a_list(repo: Path) -> None:
-    """The Judge's A8g: `supersedes` given as a list used to raise TypeError."""
-    _add_record(
-        repo,
-        "demo",
-        NEW_ID,
-        make_record(
-            NEW_ID,
-            "demo",
-            inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL))],
-            supersedes=["20260101-000000-abc1234"],
-        ),
-        "fixture: supersedes is a list",
-    )
+LEAF_1 = "20260101-000000-abc1234"  # the fixture repo's initial record
+LEAF_2 = "20260101-000005-abc1234"
+LATER = "20260103-000000-abc1234"
+COLLAPSER = "20260102-000000-abc1234"
+
+
+def _collapse(
+    repo: Path, supersedes: list, *, extra_ids=(LEAF_2,), stale_rtl: bool = False
+) -> None:
+    """Write the leaf records `extra_ids`, then COLLAPSER with `supersedes`,
+    in one commit. `stale_rtl` edits `rtl/dut.v` first and has COLLAPSER cite
+    the edit, so every listed leaf is genuinely stale."""
+    for rid in extra_ids:
+        _write_record(repo, rid)
+    inputs = _update_rtl(repo) if stale_rtl else None
+    _write_record(repo, COLLAPSER, supersedes=supersedes, inputs=inputs)
+    _commit(repo, "fixture: one record superseding several leaves")
+
+
+def _collapser_case(supersedes: list, **collapse_kwargs):
+    """A `_collapse` mutation for a CASES row."""
+    def mutate(repo: Path) -> None:
+        _collapse(repo, supersedes, **collapse_kwargs)
+    return mutate
+
+
+def _stale_leaf_with_sibling_list(repo: Path, siblings: list) -> None:
+    """LEAF_1 is stale (rtl changed) and listed beside invalid `siblings`
+    by a fresh collapser: LEAF_1's supersession must still take effect."""
+    extra_ids = (LEAF_2,) if LEAF_2 in siblings else ()
+    _collapse(repo, [LEAF_1, *siblings], extra_ids=extra_ids, stale_rtl=True)
+
+
+def case_supersedes_list_valid_beside_int(repo: Path) -> None:
+    _stale_leaf_with_sibling_list(repo, [7])
+
+
+def case_supersedes_list_valid_beside_nulls(repo: Path) -> None:
+    _stale_leaf_with_sibling_list(repo, [None, None])
+
+
+def case_supersedes_list_valid_beside_duplicates(repo: Path) -> None:
+    _stale_leaf_with_sibling_list(repo, [LEAF_1, LEAF_2])
+
+
+def case_scalar_and_list_supersede_mixed(repo: Path) -> None:
+    """Scalar and list supersessions coexist in one experiment, and a list
+    may name a record another record already supersedes (#472 test-plan
+    edge): the double-naming exempts nothing beyond the named ids, and the
+    stale leaves are exempt while both naming records stay live and fresh."""
+    inputs = _update_rtl(repo)
+    _write_record(repo, LEAF_2)
+    _write_record(repo, "20260104-000000-abc1234", inputs=inputs, supersedes=LEAF_1)
+    _write_record(repo, "20260105-000000-abc1234", inputs=inputs,
+                  supersedes=[LEAF_1, LEAF_2])
+    _commit(repo, "fixture: scalar and list supersessions of the same leaf")
 
 
 def case_gitlink_record(repo: Path) -> None:
@@ -495,14 +583,100 @@ def case_gitlink_record_empty_dir(repo: Path) -> None:
     record_path(repo, "demo", NEW_ID).mkdir()
 
 
-def case_experiment_mismatch(repo: Path) -> None:
-    _add_record(
-        repo,
-        "demo",
-        NEW_ID,
-        make_record(NEW_ID, "other", inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL))]),
-        "fixture: experiment disagrees with directory",
+# --- #545: a record's artifact links must resolve -----------------------------
+#
+# PR #455 shipped a record whose **Links** row cited `test_icarus.log`
+# alongside two tracked sibling files, with the log itself absent from the
+# tree; the linter passed it. The cases below pin the regression: the mixed
+# row (so a dangling destination cannot hide behind siblings that resolve),
+# the untracked-local-file loophole, the directory / shared-run / external
+# pass forms, indented links outside **Links**, and superseded records.
+
+LINK_ID = "20260106-000000-abc1234"  # the record under test's own run
+SHARED_ID = "20260105-000000-abc1234"  # a sibling run sharing the artifacts tree
+
+
+def _artifact_dir(repo: Path, experiment: str, run_id: str) -> Path:
+    d = repo / "verification" / "records" / experiment / "artifacts" / run_id
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _mixed_links_row(run_id: str) -> str:
+    return (
+        f"[envelope](../artifacts/{run_id}/klt-functional-verification.json), "
+        f"[results](../artifacts/{run_id}/results_icarus.xml), "
+        f"[pad measurements](../artifacts/{run_id}/test_icarus.log)"
     )
+
+
+def _write_mixed_artifact_record(repo: Path, *, include_log: bool = False) -> None:
+    """Write the two tracked sibling artifacts of LINK_ID's run and LINK_ID's
+    record whose mixed **Links** row cites them and `test_icarus.log`; the
+    log is written as well only when `include_log` is set, so that the row's
+    third link resolves. Not committed."""
+    art = _artifact_dir(repo, "demo", LINK_ID)
+    (art / "klt-functional-verification.json").write_text("{}\n", encoding="utf-8")
+    (art / "results_icarus.xml").write_text("<results/>\n", encoding="utf-8")
+    if include_log:
+        (art / "test_icarus.log").write_text("pad measurements\n", encoding="utf-8")
+    _write_record(repo, LINK_ID, links=_mixed_links_row(LINK_ID))
+
+
+def case_artifact_link_missing_log_fails(repo: Path) -> None:
+    """The PR #455 shape: a mixed **Links** row citing two tracked sibling
+    artifacts and one log that is not in the tree at all."""
+    _write_mixed_artifact_record(repo)
+    _commit(repo, "fixture: record citing a missing artifact log")
+
+
+def case_artifact_link_untracked_log_fails(repo: Path) -> None:
+    """The log exists on disk but was never committed: an untracked local
+    file cannot substantiate the citation (the linter reads the git
+    inventory, not the working tree)."""
+    case_artifact_link_missing_log_fails(repo)
+    (
+        _artifact_dir(repo, "demo", LINK_ID) / "test_icarus.log"
+    ).write_text("pad measurements\n", encoding="utf-8")  # deliberately untracked
+
+
+def case_artifact_link_tracked_log_passes(repo: Path) -> None:
+    _write_mixed_artifact_record(repo, include_log=True)
+    _commit(repo, "fixture: record with every cited artifact tracked")
+
+
+def case_artifact_link_valid_forms_pass(repo: Path) -> None:
+    """The legitimate forms a strict checker must not reject: a
+    whole-run-directory link (`[run artifacts](../artifacts/<id>/)`, the
+    `firmware-nec-ir` shape), a shared artifact under a sibling record id,
+    an indented link outside **Links**, an external URL, a fragment-only
+    link, a non-artifact link that does not resolve, and a would-be-dangling
+    artifact path that appears only as inline code."""
+    own = _artifact_dir(repo, "demo", LINK_ID)
+    (own / "klt-functional-verification.json").write_text("{}\n", encoding="utf-8")
+    (own / "test_icarus.log").write_text("pad measurements\n", encoding="utf-8")
+    shared = _artifact_dir(repo, "demo", SHARED_ID)
+    (shared / "results_icarus.xml").write_text("<results/>\n", encoding="utf-8")
+    links = (
+        f"[run artifacts](../artifacts/{LINK_ID}/), "
+        f"[shared results](../artifacts/{SHARED_ID}/results_icarus.xml), "
+        f"[spec](https://example.com/target-spec), [this record](#record), "
+        f"[unrelated](../../../../README-not-committed)"
+    )
+    prose_extra = (
+        f"  - indented bullet: [log](../artifacts/{LINK_ID}/test_icarus.log)\n"
+        f"  - code span, not a link: `../artifacts/{LINK_ID}/never-committed.log`\n"
+    )
+    _commit_record(repo, LINK_ID, links=links, prose_extra=prose_extra,
+                   msg="fixture: every legitimate artifact-link form")
+
+
+def case_superseded_record_artifact_link_checked(repo: Path) -> None:
+    """Supersession freezes a record's provenance hashes, not its
+    citations: a superseded record's dangling artifact link still fails."""
+    _write_mixed_artifact_record(repo)
+    _write_record(repo, "20260107-000000-abc1234", supersedes=LINK_ID)
+    _commit(repo, "fixture: supersede the record with the dangling artifact link")
 
 
 CASES = [
@@ -520,21 +694,83 @@ CASES = [
     ),
     (
         "a record whose experiment disagrees with its directory fails",
-        case_experiment_mismatch,
+        _record_case(meta_experiment="other",
+                     msg="fixture: experiment disagrees with directory"),
         1,
         "experiment `other` disagrees with its directory `demo`",
+    ),
+    # --- #545: artifact links must resolve ---
+    (
+        "a mixed Links row with one missing artifact fails",
+        case_artifact_link_missing_log_fails,
+        1,
+        "demo/records/20260106-000000-abc1234.md: artifact link "
+        "`(../artifacts/20260106-000000-abc1234/test_icarus.log)` does not resolve",
+    ),
+    (
+        "an untracked local log does not satisfy the citation",
+        case_artifact_link_untracked_log_fails,
+        1,
+        "demo/records/20260106-000000-abc1234.md: artifact link "
+        "`(../artifacts/20260106-000000-abc1234/test_icarus.log)` does not resolve",
+    ),
+    (
+        "a mixed Links row with every artifact tracked passes",
+        case_artifact_link_tracked_log_passes,
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "every legitimate artifact-link form passes",
+        case_artifact_link_valid_forms_pass,
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "a dangling artifact link in an indented bullet fails",
+        _record_case(
+            LINK_ID,
+            links="Design under test: `rtl/dut.v`",
+            msg="fixture: indented bullet cites a missing artifact log",
+            prose_extra=(
+                f"  - indented bullet: [log](../artifacts/{LINK_ID}/test_icarus.log)\n"
+            ),
+        ),
+        1,
+        "demo/records/20260106-000000-abc1234.md: artifact link "
+        "`(../artifacts/20260106-000000-abc1234/test_icarus.log)` does not resolve",
+    ),
+    (
+        "a superseded record's artifact links are still checked",
+        case_superseded_record_artifact_link_checked,
+        1,
+        "demo/records/20260106-000000-abc1234.md: artifact link "
+        "`(../artifacts/20260106-000000-abc1234/test_icarus.log)` does not resolve",
     ),
     # (name, mutation, expected_exit, expected_substring)
     ("valid record passes", case_valid, 0, "PASS: all records valid"),
     (
+        "an unrelated non-UTF-8 filename leaves a valid record lintable",
+        case_unrelated_non_utf8_name,
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "a tracked name with a leading space cannot satisfy an untracked input",
+        case_untracked_whitespace_alias,
+        1,
+        "input `notes.txt` is not tracked by git",
+    ),
+    (
         "record missing a required prose field fails",
-        case_missing_required_field,
+        _record_case(omit_field="Claim", msg="fixture: record missing Claim"),
         1,
         "missing required field bullet `- **Claim**:`",
     ),
     (
         "record missing a required provenance key fails",
-        case_missing_required_meta_key,
+        _record_case(omit_provenance_key="klt_version",
+                     msg="fixture: record missing klt_version"),
         1,
         "provenance missing required key `klt_version`",
     ),
@@ -600,13 +836,15 @@ CASES = [
     ),
     (
         "malformed record id fails",
-        case_bad_record_id_grammar,
+        _record_case("not-a-record-id", msg="fixture: malformed record id"),
         1,
         "is not a valid record-id",
     ),
     (
         "supersedes naming a nonexistent record fails",
-        case_dangling_supersedes,
+        _record_case("20260104-000000-abc1234",
+                     supersedes="20250101-000000-deadbee",
+                     msg="fixture: supersedes a nonexistent record"),
         1,
         "which has no record",
     ),
@@ -636,25 +874,26 @@ CASES = [
     ),
     (
         "an empty input content_hash fails",
-        case_empty_content_hash,
+        _record_case(inputs=[("rtl/dut.v", "")], msg="fixture: empty hash"),
         1,
         "has content_hash ''",
     ),
     (
         "a null input content_hash fails",
-        case_null_content_hash,
+        _record_case(inputs=[("rtl/dut.v", None)], msg="fixture: null hash"),
         1,
         "has content_hash None",
     ),
     (
         "an empty input path fails",
-        case_empty_input_path,
+        _record_case(inputs=[("", ZEROED_HASH)], msg="fixture: empty path"),
         1,
         "has an empty or non-string path ''",
     ),
     (
         "a /dev/null input path fails",
-        case_dev_null_input_path,
+        _record_case(inputs=[("/dev/null", _sha256_text(""))],
+                     msg="fixture: /dev/null input"),
         1,
         "path `/dev/null` is absolute",
     ),
@@ -672,17 +911,294 @@ CASES = [
     ),
     (
         "a unicode look-alike experiment name fails cleanly",
-        case_unicode_lookalike_experiment,
+        _record_case(experiment="d\u0435mo",  # Cyrillic small ie, not Latin e
+                     msg="fixture: unicode look-alike experiment"),
         1,
         "must match `[a-z0-9][a-z0-9._-]*`",
     ),
     (
-        "a list in supersedes fails cleanly",
-        case_supersedes_is_a_list,
+        "a supersedes list with a non-string entry fails cleanly",
+        _record_case(supersedes=[LEAF_1, 123],
+                     msg="fixture: supersedes list with a non-string entry"),
         1,
-        "`supersedes` must be a record-id string or null, not list",
+        "list entries must be record-id strings, not int",
+    ),
+    # --- #472: the list form of `supersedes` ---
+    (
+        "a list of a valid id and nulls reports the nulls without crashing",
+        case_supersedes_list_valid_beside_nulls,
+        1,
+        "list entries must be record-id strings, not NoneType",
+    ),
+    (
+        "a valid id beside a non-string entry is still superseded (no stale error)",
+        case_supersedes_list_valid_beside_int,
+        1,
+        "not int",
+    ),
+    (
+        "a supersedes list of two valid earlier records passes",
+        _collapser_case([LEAF_1, LEAF_2]),
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "every id in a supersedes list is exempt from freshness",
+        _collapser_case([LEAF_1, LEAF_2], stale_rtl=True),
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "a supersedes list entry naming a nonexistent record fails",
+        _collapser_case([LEAF_1, "20250101-000000-deadbee"]),
+        1,
+        "which has no record",
+    ),
+    (
+        "a supersedes list entry naming its own record fails",
+        _collapser_case([LEAF_1, COLLAPSER]),
+        1,
+        "supersedes itself",
+    ),
+    (
+        "a supersedes list entry naming a later record fails",
+        _collapser_case([LEAF_1, LATER], extra_ids=(LEAF_2, LATER)),
+        1,
+        "does not sort strictly earlier",
+    ),
+    (
+        "a supersedes list naming the same record twice fails",
+        _collapser_case([LEAF_1, LEAF_1]),
+        1,
+        "names duplicate id(s)",
+    ),
+    (
+        "an empty supersedes list fails",
+        _record_case(COLLAPSER, supersedes=[], msg="fixture: empty supersedes list"),
+        1,
+        "must not be an empty list",
+    ),
+    (
+        "scalar and list supersessions coexist; double-naming is harmless",
+        case_scalar_and_list_supersede_mixed,
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "a stale layout/toolchain.json hash is exempt from freshness",
+        case_stale_toolchain_hash_is_exempt,
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "a stale non-exempt input still fails on a record citing the toolchain",
+        case_other_input_still_checked_on_exempt_record,
+        1,
+        "demo/records/20260102-000000-abc1234.md: provenance hash for `rtl/dut.v` is stale",
+    ),
+    (
+        "the exempt toolchain input must still be a tracked file",
+        _record_case(inputs=TOOLCHAIN_INPUTS,
+                     msg="fixture: cite a toolchain file that was never committed"),
+        1,
+        "input `layout/toolchain.json` no longer exists in the working tree",
+    ),
+    (
+        "the exempt toolchain input must still carry a well-formed hash",
+        case_exempt_input_hash_must_still_be_wellformed,
+        1,
+        "`layout/toolchain.json` has content_hash ''",
+    ),
+    (
+        "tracked record below the inner records/ directory fails its layout check",
+        case_nested_below_inner_records_dir,
+        1,
+        "demo/records/subdir/20260101-000000-abc1234.md: record must sit at",
+    ),
+    (
+        "pathspec-sensitive input spelling is reported untracked per record",
+        case_pathspec_input_two_records,
+        1,
+        "20260102-000000-abc1234.md: input `:notes.txt` is not tracked by git",
     ),
 ]
+
+# --- --base-sha: the merge queue's entry point (issue #432) ----------------
+# The workflow passes github.event.merge_group.base_sha as an explicit base
+# commit; the linter must diff directly against it and fail explicitly when
+# it is absent or unavailable. Each entry adds a base resolver run against
+# the fixture repo before the linter is invoked.
+
+BASE_SHA_UNAVAILABLE = "0" * 40
+
+
+def _base_sha_of_fixture(repo: Path) -> str:
+    return _git(repo, "rev-parse", BASE_REF).strip()
+
+
+BASE_SHA_CASES = [
+    (
+        "an unavailable --base-sha commit fails explicitly",
+        case_valid,
+        lambda repo: BASE_SHA_UNAVAILABLE,
+        1,
+        "append-only check: base commit `" + BASE_SHA_UNAVAILABLE + "` is not available",
+    ),
+    (
+        "an empty --base-sha fails explicitly (a payload without a base)",
+        case_valid,
+        lambda repo: "",
+        1,
+        "append-only check: base commit `` is not available",
+    ),
+    (
+        "a record modified relative to --base-sha fails (append-only)",
+        case_edited_existing_record,
+        _base_sha_of_fixture,
+        1,
+        "append-only violation",
+    ),
+    (
+        "adding a new record is allowed against --base-sha",
+        case_new_record_is_a_pure_addition,
+        _base_sha_of_fixture,
+        0,
+        "no append-only violations",
+    ),
+]
+
+
+def _linter_problems(
+    exit_code: int, output: str, expected_exit: int, expected_substring: str = ""
+) -> list[str]:
+    """Problems with one linter run; empty means it behaved as specified."""
+    problems = []
+    if exit_code != expected_exit:
+        problems.append(f"exit {exit_code}, expected {expected_exit}")
+    if expected_substring and expected_substring not in output:
+        problems.append(f"output missing {expected_substring!r}")
+    if "Traceback (most recent call last)" in output:
+        problems.append("linter crashed with a traceback")
+    return problems
+
+
+def _report_case(name: str, problems: list[str], output: str) -> bool:
+    """Report one self-test case; False when it did not behave as specified."""
+    if problems:
+        print(f"FAIL: {name}")
+        for problem in problems:
+            print(f"  - {problem}")
+        print("  --- linter output ---")
+        for line in output.splitlines():
+            print(f"  | {line}")
+        return False
+    print(f"OK:   {name}")
+    return True
+
+
+def _run_fixture(mutate, template: Path, extra_args_fn=None) -> tuple[int, str]:
+    """Clone `template`, the once-built baseline fixture, into a fresh
+    throwaway directory, apply `mutate`, and run the linter on it
+    (`extra_args_fn`, when given, returns the extra argv to append, e.g.
+    `("--base-sha", <sha>)`). Returns (exit_code, output)."""
+    with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
+        repo = _clone_fixture(Path(tmpdir), template)
+        mutate(repo)
+        extra_args = extra_args_fn(repo) if extra_args_fn is not None else ()
+        return run_linter(repo, *extra_args)
+
+
+PROBE = r"""
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import check_records as cr
+calls = {"git": [], "sha": []}
+def count_git(event, args):
+    if event == "subprocess.Popen" and args[0] == "git":
+        calls["git"].append(args[1][1:])
+sys.addaudithook(count_git)
+orig_sha = cr.sha256_of
+def sha(p):
+    calls["sha"].append(str(p)); return orig_sha(p)
+cr.sha256_of = sha
+ctx = cr.InputContext()
+out = []
+for r in map(Path, sys.argv[2:4]):
+    meta = cr._extract_meta_block(r.read_text(encoding="utf-8"), r)
+    out.append(cr.check_hash_freshness(r, set(), meta, ctx))
+print(json.dumps({**calls, "errors": out, "inventory": sorted(ctx.inventory)}))
+"""
+
+
+def pathspec_scenarios(template: Path) -> list[tuple[str, list[str], str]]:
+    """Cases needing more than the linter CLI: the re-mint report on the
+    pathspec fixture, and operation counts of the optimized linter (#723)."""
+    results = []
+    with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
+        repo = _clone_fixture(Path(tmpdir), template)
+        shutil.copyfile(SCRIPT_DIR / "remint_records.py",
+                        repo / "verification" / "remint_records.py")
+        _write_pathspec_pair(repo)
+        (repo / NOTES_NAME).write_text("changed\n", encoding="utf-8")
+        _commit(repo, "fixture: two records citing a changed pathspec-named input")
+        code, out = run_linter(repo)
+        problems = []
+        if code != 1 or out.count("input `:notes.txt` is not tracked by git") != 2:
+            problems.append("linter must report the tracking error once per record, exit 1")
+        res = subprocess.run(
+            [sys.executable, str(repo / "verification" / "remint_records.py")],
+            cwd=repo, capture_output=True, text=True)
+        rout = res.stdout + res.stderr
+        if res.returncode != 0 or "no stale live records" not in rout:
+            problems.append("re-mint report must print `no stale live records`, exit 0")
+        results.append(("pathspec input: linter and re-mint report", problems, out + rout))
+
+    with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
+        repo = _clone_fixture(Path(tmpdir), template)
+        (repo / NOTES_NAME).write_text(NOTES_BODY, encoding="utf-8")
+        (repo / " notes.txt").touch()
+        (repo / "record\rname.txt").touch()
+        (repo / os.fsdecode(b"unrelated-\xe9")).touch()
+        ids = ["20260102-000000-abc1234", "20260103-000000-abc1234"]
+        inputs = [("rtl/dut.v", _sha256_text(DUMMY_RTL)),
+                  (NOTES_NAME, _sha256_text(NOTES_BODY))]
+        for rid in ids:
+            _write_record(repo, rid, inputs=inputs)
+        _commit(repo, "fixture: two records sharing inputs")
+        paths = [str(record_path(repo, "demo", rid)) for rid in ids]
+
+        def probe() -> dict:
+            res = subprocess.run(
+                [sys.executable, "-c", PROBE, str(repo / "verification"), *paths],
+                cwd=repo, capture_output=True, text=True)
+            return json.loads(res.stdout) if res.returncode == 0 else {"fail": res.stderr}
+
+        first = probe()
+        problems = []
+        if "fail" in first:
+            problems.append(first["fail"])
+        else:
+            raw_names = subprocess.check_output(["git", "ls-files", "-z"], cwd=repo)
+            expected_names = sorted(os.fsdecode(name) for name in raw_names.split(b"\0") if name)
+            if first["inventory"] != expected_names:
+                problems.append("inventory must preserve the exact names in the Git index")
+            lookups = [c for c in first["git"] if "--error-unmatch" in c]
+            if [c for c in first["git"] if c == ["ls-files", "-z"]] != [["ls-files", "-z"]]:
+                problems.append("expected exactly one repository inventory call")
+            if len(lookups) != 1 or lookups[0][-1] != NOTES_NAME:
+                problems.append(f"expected one fallback lookup for {NOTES_NAME}, got {lookups}")
+            if len([p for p in first["sha"] if p.endswith("dut.v")]) != 1:
+                problems.append("expected one content hash for the ordinary input")
+            if sum("is not tracked" in e for errs in first["errors"] for e in errs) != 2:
+                problems.append("each record must report the untracked pathspec input")
+        (repo / "rtl" / "dut.v").write_text(DUMMY_RTL + "// v2\n", encoding="utf-8")
+        second = probe()
+        if "fail" in second or sum(
+                "rtl/dut.v` is stale" in e for errs in second["errors"] for e in errs) != 2:
+            problems.append("both records must name the edited ordinary input as stale")
+        results.append(("operation counts on shared inputs", problems, json.dumps(first)))
+    return results
 
 
 def main() -> int:
@@ -693,38 +1209,66 @@ def main() -> int:
         print(f"FATAL: {REPO_UTILS} not found", file=sys.stderr)
         return 1
 
-    print(f"== check_records.py self-test ({len(CASES)} cases) ==")
+    # Per-entry rule (#472): an invalid sibling is reported but never makes
+    # the valid entry's target look live (stale) again. These cases keep
+    # their specialized per-record stale-ID comparisons (#542) and count in
+    # the banner and summary totals.
+    stale_cases = (
+        ("valid id beside an int stays superseded", case_supersedes_list_valid_beside_int, set()),
+        ("valid id beside nulls stays superseded", case_supersedes_list_valid_beside_nulls, set()),
+        ("duplicate list leaves the uniquely named sibling superseded",
+         case_supersedes_list_valid_beside_duplicates, {LEAF_1}),
+    )
+    total = len(stale_cases) + len(CASES) + len(BASE_SHA_CASES) + 2
     failures = 0
-    for name, mutate, expected_exit, expected_substring in CASES:
-        with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
-            repo = build_fixture_repo(Path(tmpdir))
-            mutate(repo)
-            exit_code, output = run_linter(repo)
 
+    print(f"== check_records.py self-test ({total} cases) ==")
+
+    # The baseline fixture is built once and cloned per case. Five mutations
+    # carry two default-argument assertions each, so a mutation's plain
+    # linter run is shared by every row that names it.
+    runs = {}
+    with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
+        template = build_fixture_repo(Path(tmpdir))
+
+        for name, mutate, expected_stale in stale_cases:
+            if mutate not in runs:
+                runs[mutate] = _run_fixture(mutate, template)
+            exit_code, output = runs[mutate]
+            stale_ids = {rid for rid in (LEAF_1, LEAF_2) for line in output.splitlines()
+                         if f"{rid}.md:" in line and "is stale" in line}
             problems = []
-            if exit_code != expected_exit:
-                problems.append(f"exit {exit_code}, expected {expected_exit}")
-            if expected_substring not in output:
-                problems.append(f"output missing {expected_substring!r}")
-            if "Traceback (most recent call last)" in output:
-                problems.append("linter crashed with a traceback")
-
-            if problems:
+            if stale_ids != expected_stale:
+                problems.append(
+                    f"stale records {sorted(stale_ids)}, expected {sorted(expected_stale)}")
+            problems.extend(_linter_problems(exit_code, output, expected_exit=1))
+            if not _report_case(name, problems, output):
                 failures += 1
-                print(f"FAIL: {name}")
-                for problem in problems:
-                    print(f"  - {problem}")
-                print("  --- linter output ---")
-                for line in output.splitlines():
-                    print(f"  | {line}")
-            else:
-                print(f"OK:   {name}")
+
+        for name, mutate, expected_exit, expected_substring in CASES:
+            if mutate not in runs:
+                runs[mutate] = _run_fixture(mutate, template)
+            exit_code, output = runs[mutate]
+            problems = _linter_problems(exit_code, output, expected_exit, expected_substring)
+            if not _report_case(name, problems, output):
+                failures += 1
+
+        for name, mutate, base_sha_of, expected_exit, expected_substring in BASE_SHA_CASES:
+            exit_code, output = _run_fixture(
+                mutate, template, lambda repo, b=base_sha_of: ("--base-sha", b(repo)))
+            problems = _linter_problems(exit_code, output, expected_exit, expected_substring)
+            if not _report_case(name, problems, output):
+                failures += 1
+
+        for name, problems, output in pathspec_scenarios(template):
+            if not _report_case(name, problems, output):
+                failures += 1
 
     print()
     if failures:
-        print(f"FAIL: {failures}/{len(CASES)} self-test case(s) did not behave as specified")
+        print(f"FAIL: {failures}/{total} self-test case(s) did not behave as specified")
         return 1
-    print(f"PASS: all {len(CASES)} self-test cases behaved as specified")
+    print(f"PASS: all {total} self-test cases behaved as specified")
     return 0
 
 

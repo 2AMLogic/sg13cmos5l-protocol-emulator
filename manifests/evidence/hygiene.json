@@ -3,16 +3,156 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 10,
-  "summary": "Repo hygiene: README sections (what the block is, the spec table link, how to reproduce every result), the Apache-2.0 LICENSE, and the CI jobs that keep the records, harness and evidence formats valid. Audited 2026-10-10, issue #83.",
-  "source": "manifests/evidence/hygiene.txt",
+  "summary": "T1 item 10 (Repo hygiene): 15/15 attestation checks passed (klt signoff --attest)",
+  "source": "manifests/attest/item10.json",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "inventory_schema_version": 1,
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 15,
+    "passed_count": 15,
+    "checks": [
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/ci.yml",
+        "passed": true,
+        "content_hash": "sha256:b5d7bfc1bf9b87c9a1879aba39bb231752766bab16a965cd5eb2cef2cb7c7e4f"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/gds.yaml",
+        "passed": true,
+        "content_hash": "sha256:c17fca9a3cac2d7da4d7cd395423735de05b7bd9c1f7c8a9dfdf56ff19a1175d"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/test.yaml",
+        "passed": true,
+        "content_hash": "sha256:d613b0024972cc2fd6405a32eec8a275f1accd3b0532833a18905fce2dbb277c"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "LICENSE",
+        "passed": true,
+        "content_hash": "sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "README.md",
+        "passed": true,
+        "content_hash": "sha256:20a53aa23b96b7399d4b38850a8653c5063cde59493ed4d884ae87d0e6064b84"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "docs/environment.md",
+        "passed": true,
+        "content_hash": "sha256:dec6a13a1f53bb85ac9473257a7b5a0b82b55ec3edbeae516f7521f01f01d265"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "manifests/evidence/design-sources.txt",
+        "passed": true,
+        "content_hash": "sha256:28cd062da1b590127bc6904c782323af9e9f7a31a7ab7d44baed14b2907b3423"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "manifests/evidence/hygiene.txt",
+        "passed": true,
+        "content_hash": "sha256:df6f2b9221feeda4f5577acfa9714289429b0d0e562ac43579faf75f8756b229"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "manifests/evidence/testbenches.txt",
+        "passed": true,
+        "content_hash": "sha256:98c84d2b8c1be3c554de0d0ea7bc0f992e64873cfeb65a07b7220b16d2940599"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "scripts/check_evidence_inventories.py",
+        "passed": true,
+        "content_hash": "sha256:23601f7131b3ac5a1bbf2ec63e2d0782edc9e93e1df98e0df3166d47d5a6b087"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "spec/target-spec.md",
+        "passed": true,
+        "content_hash": "sha256:3c5d49aac6e20118cfeb3d2ff464bd7b0640a37c7d15e9fb416655d14a344707"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "verification/check_records.py",
+        "passed": true,
+        "content_hash": "sha256:4bbcf239dfd4852e231d6524375cf0055c0525b1e6f0c7a33443ddda8eae4f54"
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "evidence-inventories",
+        "argv": [
+          "python3",
+          "scripts/check_evidence_inventories.py",
+          "--inventory",
+          "design-sources.txt",
+          "--inventory",
+          "testbenches.txt",
+          "--inventory",
+          "hygiene.txt"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "firmware-fresh",
+        "argv": [
+          "python3",
+          "firmware/tools/check_firmware.py"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "lint",
+        "argv": [
+          "npm",
+          "run",
+          "lint"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true,
+        "local_only": true
+      }
+    ]
+  },
   "provenance": {
-    "klt_version": "0.7.0",
-    "klayout_version": "0.30.12",
+    "klt_version": "0.9.2",
+    "klayout_version": null,
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:df6f2b9221feeda4f5577acfa9714289429b0d0e562ac43579faf75f8756b229",
-      "path": "hygiene.txt"
+      "path": {
+        "path": "manifests/attest/item10.json",
+        "scope": "repo"
+      },
+      "content_hash": "sha256:44d194601d68b448aef6e4ca3e2e69cc436f78a15336281965d0c3e432f961c6"
     }
   }
 }

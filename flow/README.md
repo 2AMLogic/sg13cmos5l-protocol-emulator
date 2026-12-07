@@ -9,12 +9,12 @@ recorded rather than silently resolved.
 
 ## Contents
 
-- `_klt.sh` — sourced-not-executed helper shared by the three bash runners
+- `_klt.sh` — sourced-not-executed helper shared by the bash runners
   below (`run-sta-corner-sweep.sh`, `run-die-area-par.sh`,
-  `run-post-layout-sdf.sh`): `klt_resolve`, `klt_require_verbs`,
-  `klt_export_pdk_root`, and `klt_response_path` (the `{path, scope}` /
-  `2AMLogic/klayout-tools#2073` unwrap, named in exactly this one place —
-  issue #47).
+  `run-power-par.sh`, `run-post-layout-sdf.sh`): `klt_resolve`,
+  `klt_require_verbs`, `klt_export_pdk_root`, and `klt_response_path`
+  (the `{path, scope}` / `2AMLogic/klayout-tools#2073` unwrap, named in
+  exactly this one place — issue #47).
 - `synthesize-protocol-emulator.json` — a `klt.synthesize.request/1` recipe
   synthesizing `src/tt_um_2amlogic_protocol_emulator.v` against
   `sg13cmos5l_stdcell` via Yosys.
@@ -44,14 +44,21 @@ recorded rather than silently resolved.
   `klt place-and-route` on each with `target_stage: "place"` (floorplan at
   a stated utilization **through legalized placement** — one stage past
   the floorplan minimum issue #21's dependency note asks for, so the
-  utilization figure is a placed one), and folds the numbers plus the
-  tile-budget arithmetic (1 tile ≈ 167 × 108 µm per the template's
-  `info.yaml`) into `flow/die-area-par-results.json`. **That tile constant is
-  superseded** (2026-09-25, issue #39): the flow of record sizes the die from
-  `tile_sizes.yaml`, vendored in `flow/tt-cmos5l-reference.json`, and the
-  corrected arithmetic lives in `run-sram-macro-feasibility.py` below. This
-  runner's *measured* die/cell areas are unaffected and still stand; only the
-  tile comparison it derives from them is wrong. First P&R run of
+  utilization figure is a placed one), then hands the requests and responses
+  to `die_area_summary.py` (next entry), which writes
+  `flow/die-area-par-results.json`. **Reference windows, not a tile pitch**
+  (issue #752): the summary compares klt's measured die area against two
+  windows looked up by name in `flow/tt-cmos5l-reference.json` — the `2x2`
+  row-7 target and the `8x4` competition maximum — each the area
+  `(urx − llx) × (ury − lly)` of the DIE_AREA the flow of record hardens a
+  `tiles` value into, and sets the occupied-core estimate (core area ×
+  placed utilization) against the `2x2` reference core. Until 2026-12 the
+  runner instead multiplied the template comment's ≈167 × 108 µm tile by a
+  tile count (issue #39 found the constant superseded; PR #689's review
+  found the runner still emitting it), reading a die that is 1.23× the 2×2
+  window as 2.24× a 72,144 µm² "budget"; the records up to
+  `20261120-021531-bbbae57` stand as history of the measurement, not of
+  that comparison. First P&R run of
   this flow against this PDK — the enabling pin verification is
   `layout/toolchain.json`'s 2026-09-22 paragraph (`place-and-route` added
   to `klt_required_commands`). `cts`/`route` are **not** reached:
@@ -59,6 +66,41 @@ recorded rather than silently resolved.
   table entry in klt at this pin (a klayout-tools capability gap, recorded
   in the die-area record — not worked around). Same environment
   requirements as the corner sweep (`PDK_ROOT`, `KLT_BIN`,
+  docker-wrapped `openroad`).
+- `die_area_summary.py` — the JSON writer behind `run-die-area-par.sh`
+  (issue #752): reads each design's request and klt responses out of the
+  runner's scratch directory and owns every decision in the summary that
+  has to be testable without a PDK — the per-name window lookup and
+  rectangle area, the reference core (the feasibility probe's own
+  `core_box` margin model, imported so the two cannot drift, over the SITE
+  dimensions read from the stdcell LEF), the occupied-core estimate
+  `core_area_um2 * utilization_pct_at_stage / 100`, and the comparisons,
+  each labelled with its window and units. It refuses to emit the retired
+  pitch-derived fields (`RETIRED_KEYS`). Self-test without a PDK, klt or
+  OpenROAD: `python3 flow/test_die_area_summary.py` (in `npm run lint`),
+  which replays the archived responses of record
+  `20261120-021531-bbbae57` through the writer and through the real
+  runner over a fake `klt`.
+- `run-power-par.sh` — the T1 item-11 part-2 power-PDN leg (issue #523):
+  a separate `klt place-and-route` run of the macro-backed top
+  (`tt_um_2amlogic_protocol_emulator`) carrying a `request.power` block,
+  so the response states the grid the klt flow builds (`power.pdn`, the
+  tap-cell statement, every `straps[].layer`, the DEF-measured
+  `power.placed` audit). `run-die-area-par.sh` above is deliberately
+  untouched — its byte-stable die-area numbers are the measurement of
+  record — and this runner's floorplan/synthesis inputs are a copy of
+  that runner's for the top only. Two steps: a probe (the same request
+  minus `request.library`, rejected up front with the missing-input
+  diagnostic — `sg13cmos5l_stdcell` has no built-in klt power table) and
+  the full run (`power` + `library`: explicit Metal1 followpin rail +
+  Metal4 straps mirroring `src/pdn_cfg.tcl`/`src/config.json`, nothing
+  above Metal4; `power_pins` for the cells' VDD/VSS and the macro's
+  VDD!/VDDARRAY!/VSS!; `tapcell: null` per the PDK's own "no endcap and
+  welltie cells in ihp-sg13cmos5l"; PDK `FILL_CELLS` fillers, inert at
+  `target_stage: "place"`). The summary cross-checks every strap layer
+  against the ERC spec's stackup (`flow/erc-librelane-gds.json`, whose
+  stackup names use the LEF spelling for exactly this comparison). Same
+  environment requirements as the die-area runner (`PDK_ROOT`, `KLT_BIN`,
   docker-wrapped `openroad`).
 - `run-post-layout-sdf.sh` — the T1 item-7 post-route SDF regression
   runner (issue #26): downloads the `gds` workflow's `tt_submission` +
@@ -135,7 +177,9 @@ recorded rather than silently resolved.
   flow of record actually hardens into** — not the template comment's
   order-of-magnitude 167 × 108 µm tile), `precheck/tech_data.py`'s
   `valid_layers_ihp_sg13cmos5l` allowlist, this repo's own `src/config.json`
-  margins, and how `tt-gds-action@ihp-cmos5l` materializes the PDK. Both
+  margins, and how `tt-gds-action@ihp-cmos5l` materializes the PDK. Read by
+  `run-sram-macro-feasibility.py` (every `tiles` value) and, since issue
+  #752, by `die_area_summary.py` (the `2x2` and `8x4` windows). Both
   upstream files are taken at the `ihp-sg13cmos5l` branch of
   `TinyTapeout/tt-support-tools`, which is the ref
   `tt-gds-action@ihp-cmos5l` defaults `tools-ref` to — i.e. the ref this
@@ -191,6 +235,32 @@ It writes scratch under `flow/.klt/`, `flow/par-scratch/`, and
 `flow/die-area-par-results.json` (all gitignored); the evidence record
 under `verification/records/die-area-baseline/artifacts/` freezes the
 copies that constitute the claim.
+
+Each design in `flow/die-area-par-results.json` reports three utilization
+figures under `place_and_route`. The `requested_utilization_pct` comes from
+the request's `floorplan.utilization_pct` (40% for both designs).
+`floorplan_utilization_pct` is klt's measurement at the named `floorplan`
+stage. `utilization_pct_at_stage` is klt's measurement at `stage_reached`
+(legalized placement for this run). The measured `die_area_um2` and
+`core_area_um2` also come from the placement response.
+`occupied_core_area_um2_estimate` equals `core_area_um2 × utilization_pct_at_stage / 100`.
+
+Each entry in `die_area_vs_reference_windows[]` gives the window's
+`window`, `role`, `units` and `window_die_area_um2`, plus the measured
+die's `ratio` and `percent` of that area. `occupied_core_vs_reference_core`
+compares the occupied-core estimate with the `window_core_area_um2` of
+the `2x2` window. At the top level:
+`reference_geometry` (the `source`, the vendored provenance of the table,
+the `site`, and each window's `die_um`, `die_area_um2`, `core_um` and
+`core_area_um2`), `floorplan_inputs` (read back from the request the
+runner sent to klt), `scope` (the `conclusion_stage`: a utilization-sized
+floorplan at legalized placement, not a fixed-window fit) and
+`denominators` (the request, the measured utilization, the die/window
+ratios and the occupied-core ratio do not share one). The writer refuses
+the retired fields (`tile_budget` and all it held). Without a PDK,
+`python3 flow/test_die_area_summary.py` (in `npm run lint`) replays the
+archived responses of record `20261120-021531-bbbae57` through the writer
+and the real runner over a fake `klt`.
 
 Run the program-memory macro feasibility probe (issue #39) with:
 
