@@ -23,6 +23,13 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ### 2026-12-07
 
+- **PR #783**: perf(signoff): reuse klt --check's fresh report in --check-latest
+- **PR #785**: chore(loom): resync installed Loom to v0.20.101
+- **PR #781**: chore: drop T1 item 9's klt entry and re-mint the signoff baseline
+- **PR #780**: fix: normalize the SHF direction in the pin-role parser
+- **Issue #774** (closed): klt 0.10.0 gates T1 item 9 on the inventory's klt entry: every fleet release re-reds the signoff job until it is advanced
+- **Issue #779** (closed): Reuse the fresh report from klt signoff --check
+- **Issue #765** (closed): Normalize SHF direction once so DALI accepts lowercase right
 - **Issue #642** (closed): Publish refreshed routed and random-regression evidence for the UART decoder fix on #539
 
 ### 2026-12-06
