@@ -41,8 +41,8 @@ rising edges, 1,182 model edges. Review of PR #501 then added the ACK branch
 (a WAIT or FAULT must end the transfer, not clock a data phase that is not
 there), so the fallback program was **227 words, 218 SWCLK rising edges
 on the OK path, 1,179 model edges**; the 201-word figures are the first
-revision's, kept in its superseded record. Issue #500 then measured the
-open question that note left: a **table-driven** probe, with the five
+revision's, kept in its superseded record. Issue #500 then answered the
+question that note left: a **table-driven** probe, with the five
 transactions of a memory-word read, was **245 words** (105 code, 140 table),
 **356 SWCLK rising edges**, with 11 words spare; the review's full-ACK check
 (a silent or invalid ACK never gets write data) uses them: **256 words**
@@ -62,7 +62,7 @@ no RTL, assembler or ISA-model byte changed.
 | Bench | [`verification/test_firmware_swd.py`](../../verification/test_firmware_swd.py) |
 | Pad model | [`verification/uio_pads.py`](../../verification/uio_pads.py): pull-up on SWDIO (ADIv5 requires one), SWCLK pulled low, the other six `uio` pins tied low; contention is flagged, so a probe that keeps SWDIO driven into a response phase is caught electrically |
 | Pin roles | `swd` phase in [DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md): SWCLK `uio[2]`, SWDIO `uio[3]`, `pin_modes` UIO_DIR 0x0C / UIO_OD 0x00, held by the checker's `swd` profile |
-| RTL evidence | [`firmware-swd` 20261124-151332-ddf433e](../../verification/records/firmware-swd/records/20261124-151332-ddf433e.md) — no gate-level run is claimed for this leg |
+| RTL evidence | [`firmware-swd` 20261201-062418-49076b8](../../verification/records/firmware-swd/records/20261201-062418-49076b8.md) — no gate-level run is claimed for this leg |
 
 ## What was measured
 

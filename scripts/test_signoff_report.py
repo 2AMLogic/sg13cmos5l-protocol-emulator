@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Self-test for scripts/signoff-report.sh --check-latest's reporting of the
-optional doc_drift / doc_drift_fields check-envelope keys (issue #502) and
---diff-vs baseline selection and output protection (issue #403). Drives
-the shell entry point with a fixture klt whose responses are scripted per
-case; the repo's own latest committed signoff-baseline record supplies the
---check target (the fixture ignores it). Standard library only.
+optional doc_drift / doc_drift_fields check-envelope keys (issue #502), its
+reuse of the check envelope's `fresh` report as the render -- one grading
+pass (issue #779) -- and --diff-vs baseline selection and output protection
+(issue #403). Drives the shell entry point with a fixture klt whose
+responses are scripted per case and which logs every `klt signoff` argv, so
+a test can count grading passes; the repo's own latest committed
+signoff-baseline record supplies the --check target (the fixture ignores
+it). Standard library only.
 """
 
 import json
@@ -20,7 +23,8 @@ SCRIPT = Path(__file__).resolve().parent / "signoff-report.sh"
 
 # The fixture stands in for every klt invocation the runner makes. The
 # --check envelope is fully scripted from the environment per test case, so
-# the wrapper's envelope handling is what is under test, not klt.
+# the wrapper's envelope handling is what is under test, not klt. Every
+# `klt signoff` argv is appended to $KLT_FIXTURE_LOG as one JSON line.
 FIXTURE_KLT = r'''#!/usr/bin/env python3
 import json, os, sys
 
@@ -38,6 +42,10 @@ if args[:1] == ["--help"]:
     print("usage: klt [--help] {version,signoff,...}  (signoff: grade/compare)")
     raise SystemExit(0)
 if args[:1] == ["signoff"]:
+    log = os.environ.get("KLT_FIXTURE_LOG")
+    if log:
+        with open(log, "a") as f:
+            f.write(json.dumps(args) + "\n")
     if "--check" in args:
         expected = os.environ.get("KLT_FIXTURE_CHECK_PATH")
         if expected and not os.path.samefile(expected, args[args.index("--check") + 1]):
@@ -54,27 +62,57 @@ raise SystemExit(2)
 
 RENDER_REPORT = '{"schema_version": 1, "status": "self-test render", "items": []}'
 
+# The report a klt build returns in its --check envelope as `fresh`. It is
+# deliberately not RENDER_REPORT, so a test can tell which grading pass
+# produced the wrapper's output.
+FRESH_REPORT = {
+    "schema_version": 1,
+    "status": "graded by the check",
+    "source_doc": "check fresh",
+    "items": [],
+}
+FRESH_REPORT_TEXT = json.dumps(FRESH_REPORT, indent=2) + "\n"
+GRADED_DRIFT = [{"field": "t1_met_count", "committed": 1, "fresh": 2}]
+
 
 def run_wrapper(envelope, check_rc, render_rc=0, *, args=("--check-latest",),
                 script=SCRIPT, check_path=""):
-    """Run the signoff wrapper against a scripted klt."""
+    """Run the signoff wrapper against a scripted klt.
+
+    `envelope` is what the fixture's --check prints; None prints nothing
+    (a klt that reports its failure on stderr only). The result is the
+    completed process with one attribute added, `signoff_calls`: the argv
+    of every `klt signoff` grading invocation, in order.
+    """
     with tempfile.TemporaryDirectory() as d:
         klt = Path(d) / "klt-fixture"
         klt.write_text(FIXTURE_KLT)
         klt.chmod(0o755)
+        log = Path(d) / "signoff-calls.jsonl"
         env = dict(
             os.environ,
             KLT_BIN=str(klt),
-            KLT_FIXTURE_CHECK_STDOUT=json.dumps(envelope),
+            KLT_FIXTURE_LOG=str(log),
+            KLT_FIXTURE_CHECK_STDOUT="" if envelope is None else json.dumps(envelope),
             KLT_FIXTURE_CHECK_RC=str(check_rc),
             KLT_FIXTURE_CHECK_PATH=str(check_path),
             KLT_FIXTURE_RENDER_STDOUT=RENDER_REPORT,
             KLT_FIXTURE_RENDER_RC=str(render_rc),
         )
-        return subprocess.run(
+        res = subprocess.run(
             [str(script), *map(str, args)],
             cwd=str(REPO_ROOT), env=env, capture_output=True,
             text=True, timeout=300)
+        res.signoff_calls = (
+            [json.loads(line) for line in log.read_text().splitlines()]
+            if log.exists() else [])
+        return res
+
+
+def grading_passes(res):
+    """(checks, standalone renders): the grading passes the wrapper ran."""
+    checks = sum(1 for argv in res.signoff_calls if "--check" in argv)
+    return checks, len(res.signoff_calls) - checks
 
 
 class CheckLatestTests(unittest.TestCase):
@@ -192,6 +230,137 @@ class CheckLatestTests(unittest.TestCase):
             "checklist wording moved: grader set doc_drift "
             "but supplied no field details", res.stderr)
 
+    # --- the check's own `fresh` report is the render (issue #779) ---
+
+    def test_matching_check_prints_the_graders_own_report_in_one_grading_pass(self):
+        envelope = {"status": "match", "drift": [], "fresh": FRESH_REPORT}
+        res = run_wrapper(envelope, check_rc=0)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(grading_passes(res), (1, 0))
+        self.assertEqual(res.stdout, FRESH_REPORT_TEXT)
+        self.assertIn("replaces the standalone render", res.stderr)
+        self.assertNotIn("rendered OK", res.stderr)
+        self.assertIn("-- no drift (", res.stderr)
+
+    def test_match_with_wording_movement_also_prints_the_graders_own_report(self):
+        envelope = {
+            "status": "match",
+            "doc_drift": True,
+            "doc_drift_fields": [
+                {"field": "items.0.text", "committed": "wording v1", "fresh": "wording v2"},
+            ],
+            "drift": [],
+            "fresh": FRESH_REPORT,
+        }
+        res = run_wrapper(envelope, check_rc=0)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(grading_passes(res), (1, 0))
+        self.assertEqual(res.stdout, FRESH_REPORT_TEXT)
+        self.assert_doc_entry(res.stderr, "items.0.text", "wording v1", "wording v2")
+
+    def test_match_envelope_without_fresh_report_falls_back_to_the_standalone_render(self):
+        envelope = {"status": "match", "drift": []}
+        res = run_wrapper(envelope, check_rc=0)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(grading_passes(res), (1, 1))
+        self.assertEqual([("--check" in argv) for argv in res.signoff_calls],
+                         [True, False])
+        self.assertEqual(res.stdout, RENDER_REPORT)
+
+    def test_match_envelope_whose_fresh_is_not_a_report_falls_back_to_the_render(self):
+        for fresh in ["not a report", None, []]:
+            with self.subTest(fresh=fresh):
+                res = run_wrapper({"status": "match", "drift": [], "fresh": fresh},
+                                  check_rc=0)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(grading_passes(res), (1, 1))
+                self.assertEqual(res.stdout, RENDER_REPORT)
+
+    def test_drifted_check_reports_both_categories_without_a_standalone_render(self):
+        envelope = {
+            "status": "drifted",
+            "doc_drift": True,
+            "doc_drift_fields": [
+                {"field": "items.0.text", "committed": "a", "fresh": "b"},
+            ],
+            "drift": GRADED_DRIFT,
+            "fresh": FRESH_REPORT,
+        }
+        res = run_wrapper(envelope, check_rc=3)
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertEqual(grading_passes(res), (1, 0))
+        self.assertEqual(res.stdout, "")
+        self.assertIn("no longer reproduces", res.stderr)
+        self.assertIn("drifted: t1_met_count: committed=1 fresh=2", res.stderr)
+        self.assert_doc_entry(res.stderr, "items.0.text", "a", "b")
+
+    def test_drifted_check_without_fresh_report_needs_no_standalone_render(self):
+        envelope = {"status": "drifted", "drift": GRADED_DRIFT}
+        res = run_wrapper(envelope, check_rc=3)
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertEqual(grading_passes(res), (1, 0))
+        self.assertEqual(res.stdout, "")
+        self.assertIn("drifted: t1_met_count: committed=1 fresh=2", res.stderr)
+
+    def test_unreadable_committed_report_fails_without_a_standalone_render(self):
+        res = run_wrapper(None, check_rc=1)
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertEqual(grading_passes(res), (1, 0))
+        self.assertEqual(res.stdout, "")
+        self.assertIn("klt signoff --check exitted 1", res.stderr)
+
+
+class CheckLatestOutTests(unittest.TestCase):
+    """--out with --check-latest serves the requested report whether the
+    check passes or fails (issue #779: without a second grading pass when
+    the check carried its own report)."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.out = Path(temp.name) / "new.json"
+
+    def run_out(self, envelope, check_rc):
+        return run_wrapper(envelope, check_rc,
+                           args=("--check-latest", "--out", self.out))
+
+    def test_out_receives_the_graders_own_report(self):
+        res = self.run_out({"status": "match", "drift": [], "fresh": FRESH_REPORT}, 0)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(grading_passes(res), (1, 0))
+        self.assertEqual(self.out.read_text(), FRESH_REPORT_TEXT)
+        self.assertEqual(res.stdout, "")
+
+    def test_drifted_check_still_serves_out_with_its_own_report_and_fails(self):
+        res = self.run_out(
+            {"status": "drifted", "drift": GRADED_DRIFT, "fresh": FRESH_REPORT}, 3)
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertEqual(grading_passes(res), (1, 0))
+        self.assertEqual(self.out.read_text(), FRESH_REPORT_TEXT)
+        self.assertIn("no longer reproduces", res.stderr)
+
+    def test_failed_check_does_not_reuse_the_envelope_report(self):
+        # Exit 1 is a failure to verify: its envelope is not a grading pass
+        # the output can be trusted to, `fresh` key or not.
+        res = self.run_out({"status": "error", "fresh": FRESH_REPORT}, 1)
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertEqual(grading_passes(res), (1, 1))
+        self.assertEqual(self.out.read_text(), RENDER_REPORT)
+
+    def test_drifted_check_without_a_report_serves_out_from_the_standalone_render(self):
+        res = self.run_out({"status": "drifted", "drift": GRADED_DRIFT}, 3)
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertEqual(grading_passes(res), (1, 1))
+        self.assertEqual(self.out.read_text(), RENDER_REPORT)
+
+    def test_unreadable_baseline_still_serves_out_and_fails(self):
+        res = self.run_out(None, 1)
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertEqual(grading_passes(res), (1, 1))
+        self.assertEqual(self.out.read_text(), RENDER_REPORT)
+        self.assertIn("klt signoff --check exitted 1", res.stderr)
+        self.assertEqual(res.stdout, "")
+
 
 class ComparisonInputTests(unittest.TestCase):
     def setUp(self):
@@ -218,9 +387,9 @@ class ComparisonInputTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         subprocess.run(["git", "add", "."], cwd=self.root, check=True)
 
-    def invoke(self, *args):
-        return run_wrapper({"status": "match"}, 0, args=args, script=self.script,
-                           check_path=self.report)
+    def invoke(self, *args, envelope=None):
+        return run_wrapper({"status": "match"} if envelope is None else envelope, 0,
+                           args=args, script=self.script, check_path=self.report)
 
     def test_record_id_and_default_compare_the_linked_shared_report(self):
         path = self.invoke("--diff-vs", self.report)
@@ -247,6 +416,64 @@ class ComparisonInputTests(unittest.TestCase):
                 by_id = self.invoke("--diff-vs", self.record_id)
                 self.assertEqual(by_id.returncode, 0, by_id.stderr)
                 self.assertEqual(by_id.stdout, path.stdout)
+
+    def test_check_latest_diff_vs_compares_the_graders_own_report(self):
+        envelope = {"status": "match", "drift": [], "fresh": FRESH_REPORT}
+        result = self.invoke("--check-latest", "--diff-vs", envelope=envelope)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(grading_passes(result), (1, 0))
+        self.assertIn("moved source_doc: older checklist -> check fresh",
+                      result.stdout)
+        self.assertNotIn("rendered OK", result.stderr)
+
+    def test_check_latest_diff_vs_serves_out_from_the_same_single_pass(self):
+        out = self.root / "new.json"
+        envelope = {"status": "match", "drift": [], "fresh": FRESH_REPORT}
+        result = self.invoke("--check-latest", "--diff-vs", "--out", out,
+                             envelope=envelope)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(grading_passes(result), (1, 0))
+        self.assertIn("moved source_doc: older checklist -> check fresh",
+                      result.stdout)
+        self.assertEqual(out.read_text(), FRESH_REPORT_TEXT)
+        self.assertEqual(self.report.read_bytes(), self.original)
+
+    def test_check_latest_diff_vs_without_fresh_report_keeps_the_standalone_render(self):
+        for extra in [(), ("--out", self.root / "fallback.json")]:
+            with self.subTest(extra=extra):
+                result = self.invoke("--check-latest", "--diff-vs", *extra)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(grading_passes(result), (1, 1))
+                self.assertIn("moved source_doc: older checklist", result.stdout)
+                self.assertNotIn("check fresh", result.stdout)
+        self.assertEqual((self.root / "fallback.json").read_text(), RENDER_REPORT)
+
+    def test_missing_baseline_record_fails_before_any_check_or_output(self):
+        subprocess.run(["git", "rm", "-q", "--cached",
+                        str(self.record.relative_to(self.root))],
+                       cwd=self.root, check=True)
+        out = self.root / "new.json"
+        for args in [("--check-latest",), ("--check-latest", "--out", out)]:
+            with self.subTest(args=args):
+                result = self.invoke(*args)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("no signoff-baseline evidence record committed",
+                              result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertFalse(out.exists())
+                self.assertEqual([a for a in result.signoff_calls if "--check" in a], [])
+
+    def test_unreadable_baseline_report_fails_before_any_check_or_output(self):
+        self.report.unlink()
+        out = self.root / "new.json"
+        for args in [("--check-latest",), ("--check-latest", "--out", out)]:
+            with self.subTest(args=args):
+                result = self.invoke(*args)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("has no report artifact", result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertFalse(out.exists())
+                self.assertEqual([a for a in result.signoff_calls if "--check" in a], [])
 
     def test_distinct_output_receives_the_fresh_render(self):
         out = self.root / "new.json"

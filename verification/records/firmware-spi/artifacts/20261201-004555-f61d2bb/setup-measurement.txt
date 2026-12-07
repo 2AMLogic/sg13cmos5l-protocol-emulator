@@ -1,0 +1,20 @@
+Bench log lines (klt functional-verification, request-firmware-spi-burst.json):
+
+    0.00ns INFO     ..tt_um_2amlogic_protocol_emulator spi_mode0_burst3: 113 words, 136 cycles to execute
+    39261.00ns INFO     ..tt_um_2amlogic_protocol_emulator spi_mode0_burst3 burst: SpiReport(mosi=['0xa5', '0x3c', '0xd2'], miso=['0xc3', '0x5a', '0x96'], sclk_period=80.000ns, violations=[])
+    39261.00ns INFO     ..tt_um_2amlogic_protocol_emulator spi_mode0_burst3: inter-byte SCLK gap (last trailing edge -> next leading edge) = [2, 2] cycles at the 2 byte boundaries; within-byte half-period = 2; across-boundary leading-to-leading periods = [4, 4]; asserted bound <= 2 cycles
+    39261.00ns INFO     ..tt_um_2amlogic_protocol_emulator spi_mode0_burst3 MOSI timing: setup [5, 2, 2, 2, 6, 2, 2, 2, 2, 6, 2, 6, 10, 14, 2, 6, 2, 6, 2, 2, 2, 6, 2, 2] / hold [2, 2, 2, 6, 2, 2, 2, 2, 6, 2, 14, 10, 6, 2, 6, 2, 6, 2, 2, 2, 6, 2, 2, 9] core cycles at the 24 sampling edges (minimum asserted: 2 cycles = half the SCLK period = 40 ns at the nominal clock); MOSI stable at each edge decodes ['0xa5', '0x3c', '0xd2']
+    77522.00ns INFO     ..tt_um_2amlogic_protocol_emulator zero-setup fixture, model: SpiReport(mosi=['0xa5', '0x3c', '0xd2'], miso=['0xc3', '0x5a', '0x96'], sclk_period=80.000ns, violations=[])
+    77522.00ns INFO     ..tt_um_2amlogic_protocol_emulator zero-setup fixture, MOSI timing: MosiTimingReport(edges=24, mosi=['0x00', '0x00', '0x00'], min_setup=0, min_hold=0, minimum=2 cycles, violations=['MOSI changes at sampling edge 0 (cycle 28): no setup, no hold', 'MOSI changes at sampling edge 2 (cycle 36): no setup, no hold', 'MOSI changes at sampling edge 5 (cycle 48): no setup, no hold', 'MOSI changes at sampling edge 7 (cycle 56): no setup, no hold', 'MOSI changes at sampling edge 10 (cycle 68): no setup, no hold', 'MOSI changes at sampling edge 11 (cycle 72): no setup, no hold', 'MOSI changes at sampling edge 12 (cycle 76): no setup, no hold', 'MOSI changes at sampling edge 13 (cycle 80): no setup, no hold', 'MOSI changes at sampling edge 16 (cycle 92): no setup, no hold', 'MOSI changes at sampling edge 17 (cycle 96): no setup, no hold', 'MOSI changes at sampling edge 19 (cycle 104): no setup, no hold', 'MOSI changes at sampling edge 22 (cycle 116): no setup, no hold'])
+
+
+Mutants (python3 verification/spi_burst_mutants.py --out <dir>; golden run then six mutants, sequentially):
+
+ok   golden (unmodified copy): 4/4 passed
+ok   drop-bit-at-boundary-0-1: 2/4 tests failed -- the last bit of byte 0 is not clocked: 23 SCLK periods, every later bit shifts one place
+ok   repeat-bit-at-boundary-0-1: 2/4 tests failed -- the last bit of byte 0 is clocked twice: 25 SCLK periods, every later bit shifts one place
+ok   drop-bit-at-boundary-1-2: 2/4 tests failed -- the last bit of byte 1 is not clocked
+ok   repeat-bit-at-boundary-1-2: 2/4 tests failed -- the last bit of byte 1 is clocked twice
+ok   extra-cycle-between-bytes: 2/4 tests failed -- one NOP between byte 0 and byte 1: the inter-byte SCLK gap is 3 cycles, not the 2-cycle half-period
+ok   mosi-setup-lost-at-boundary-0-1: 1/4 tests failed -- byte 0 bit 7's trailing edge keeps MOSI high instead of moving it to byte 1 bit 0 (0): MOSI changes on byte 1 bit 0's sampling edge (no setup, no hold there -- the pre-#674 defect) while the cycle count, the SCLK cadence and the model's decode stay intact
+RESULT: golden passes and every mutant is caught by a test meant to catch it

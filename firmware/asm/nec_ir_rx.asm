@@ -62,7 +62,11 @@
 ; silence check -- which now reads HIGH (silence) and leaves the loop
 ; through `anom`: if PM_ADDR reads SCRATCH+33 the frame was whole,
 ; otherwise (a mid-frame silence) it was broken and is discarded. No
-; register is spent on counting.
+; register is spent on counting. Before either spill, the loop checks
+; the next PM_ADDR against the exclusive end (161). It starts at 128
+; and advances by one per spill, so reaching 161 discards an overlong
+; frame before a write can leave words 128..160. Wait for an idle gap
+; longer than any bit space before looking for a fresh leader.
 ;
 ; Result reporting (the nec_ir_rx_result phase, DR 0010): a valid frame
 ; writes the ADDRESS byte to uo_out first and the COMMAND byte a few
@@ -93,13 +97,13 @@
 ; granularity is the only jitter). WCTL PM_DATA_LO takes 2 cycles (DR
 ; 0012) and is counted in the silence-check delay.
 ;
-; Lint. The assembler reports exactly fifteen data-dependent-branch
+; Lint. The assembler reports exactly sixteen data-dependent-branch
 ; warnings: eleven pin-handshake polls (sync0, hl, the width probe, cle,
-; the split probe, fb, fe, wh, zh, rep, the silence check), the sample
+; the split probe, fb, fe, wh, the idle-gap poll, rep, the silence check), the sample
 ; branch itself (the pulse-distance encoding's own data dependence, the
-; transmitter's `BZ bit0` analogue), and the three readback branches
-; (anom's word count, the two complement checks) -- all taken outside the
-; mark-end-to-sample window, so no sample instant depends on data
+; transmitter's `BZ bit0` analogue), the scratch-full guard and three readback branches
+; (anom's word count and the two complement checks). The guard either
+; discards or takes five fixed cycles, so no sample instant depends on data
 ; (DR 0001 'Timing model').
 
 ; ------------------------------------------------------------------ setup
@@ -164,13 +168,18 @@ fe:     IN    R2, UI_IN       ; wait out the mark (line high)
         LDI   R0, 0           ; byte accumulator, bits enter at bit 7
 
 ; ------------------------------------------------------- the 32 bits (x33)
-loop:   LDI   R2, 158         ; 158 x 258 = 40,764
+loop:   RCTL  R2, PM_ADDR     ; next spill address, shared by both bit paths
+        LDI   R3, 161         ; one past the last scratch word
+        SUB   R2, R3
+        LDI   R3, 1           ; restore the decrement (LDI preserves Z)
+        BZ    drain           ; scratch full: discard through the inter-frame gap
+        LDI   R2, 158         ; 158 x 258 = 40,764
 .cyclesec nec_ir_rx_sample_wait
 sd:     WAIT  255             ; 256
         SUB   R2, R3          ; 1
         BNZ   sd              ; 1   258 per iteration
 .endcyclesec
-        WAIT  11              ; 12   2+1+40,764+12+1 = 40,781 from the IN
+        WAIT  6               ; 7    five guard cycles replace five pad cycles
         IN    R2, UI_IN       ; SAMPLE mid-space: low = 0, high = 1
         AND   R2, R1
         BZ    bit0
@@ -201,16 +210,27 @@ wh:     IN    R2, UI_IN       ; wait out the running mark (line high)
 ; bit = 0: the sample sat inside the next mark; enter the 0 and wait it out
 bit0:   SHF   R0, RIGHT       ; make room; the 0 enters as nothing
         WCTL  PM_DATA_LO, R0  ; spill the partial byte; PM_ADDR++
-zh:     IN    R2, UI_IN       ; wait out the running mark (line high)
-        AND   R2, R1
-        BZ    zh
-        JMP   loop
+        JMP   wh              ; wait out the same running mark as on the 1 path
 
 ; ------------------------------------------------- a repeat: no result write
 rep:    IN    R2, UI_IN       ; the repeat's bit mark is running
         AND   R2, R1
         BZ    rep             ; wait it out
         JMP   hunt            ; then hunt the next leader; uo_out untouched
+
+; The rest of an overlong frame can still contain ordinary bit marks.
+; Require 200 consecutive high polls spaced 517 cycles apart: ~2.06 ms
+; at 50 MHz, longer than the longest legal bit space (1.85625 ms) and
+; shorter than the minimum inter-frame silence (3.645 ms).
+drain:  LDI   R0, 200
+quiet:  IN    R2, UI_IN
+        AND   R2, R1
+        BZ    drain           ; another mark resets the idle timer
+        WAIT  255
+        WAIT  255
+        SUB   R0, R3
+        BNZ   quiet
+        JMP   hunt
 
 ; ------------------------------------------- frame end: count, check, report
 anom:   RCTL  R2, PM_ADDR     ; SCRATCH + words spilled (33 = whole frame)

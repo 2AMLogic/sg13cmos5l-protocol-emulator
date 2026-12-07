@@ -1,5 +1,6 @@
 """DUT-facing multi-byte SPI burst bench (issue #286; target-spec row 11's
-"multi-byte bursts under one CS are untested" caveat).
+"multi-byte bursts under one CS are untested" caveat), with the MOSI
+setup/hold grade at the sampling edge (issue #674).
 
 Every program `test_firmware_spi.py` grades clocks one byte per CS-low
 window. This bench grades the committed `firmware/asm/spi_mode0_burst3.asm`
@@ -25,6 +26,45 @@ cycles, logged and bounded by `BURST3_MAX_BOUNDARY_GAP_CYCLES`. If a
 program ever exceeds the bound, the right response is a recorded finding,
 not a raised bound: row 11 is not relaxed.
 
+MOSI setup and hold at the sampling edge (issue #674)
+-----------------------------------------------------
+`check_burst` samples with `Signal.value_at`, which reads the POST-transition
+value at an equal timestamp. A MOSI line that moves in the same cycle as
+the sampling edge therefore decodes correctly, and the model alone cannot
+tell a transmitter that sets MOSI up before the edge from one that moves
+it ON the edge (zero setup: decodable only by a receiver sampling exactly
+at the edge). The first form of `spi_mode0_burst3.asm` did exactly that --
+12 of its 24 rising sampling edges carried the MOSI change -- while the
+model decoded `A5 3C D2`; sampled immediately before each edge it reads
+`00 00 00`. `grade_mosi_timing` (`verification/spi_mosi_timing.py`, the
+grade `test_firmware_spi.py` asserts with too, issue #675) closes that gap from the captured
+waveform alone, assuming no program structure: for every sampling edge in
+the CS window it measures, in core cycles, how long MOSI has been stable
+before the edge (setup) and how long it stays stable after it (hold), and
+decodes the MOSI level that is stable at each edge -- what a receiver with
+a finite setup requirement reads. The minimum is `MOSI_MIN_SETUP_HOLD_CYCLES`
+= half an SCLK period, the CPHA=0 data-to-clock timing the independent
+model's own TRANSMITTER (`encode_burst`) emits; at the ceiling that is
+2 cycles (40 ns at the nominal, unconfirmed 20 ns clock -- the cycle count
+is the measurement, the ns figure is arithmetic). The re-timed program
+meets it at every edge, so the f_clk/4 cadence claim stands with positive
+MOSI setup; nothing in the spec or the model is relaxed.
+
+Negative controls for the grade (a grade that cannot fail cannot cite its
+pass):
+
+1. the pre-#674 zero-setup program, kept byte for byte as
+   `verification/fixtures/spi_mode0_burst3_zero_setup.asm` (it assembles to
+   the very image the superseded record hashed), is loaded and executed
+   like the committed one: the model decodes it and its cadence is
+   identical, and the grade REJECTS it -- no setup at every edge where MOSI
+   moves, and the stable-at-edge decode reads `00 00 00`;
+2. a source mutant that moves one bit's MOSI change back onto the sampling
+   edge (`verification/spi_burst_mutants.py`) is caught by the burst test;
+3. synthetic waveforms built with the model's own `encode_burst` pass the
+   grade in all four modes, and copies with MOSI moved onto the sampling
+   edge, one cycle short of the minimum, or held one cycle after it fail.
+
 Flow: cocotb + Icarus RTL simulation driven by `klt functional-verification`
 (`verification/request-firmware-spi-burst.json`). No synthesis, timing or
 gate-level number is claimed here; the cycle counts are cycles of the
@@ -37,7 +77,8 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ReadOnly, RisingEdge, Timer
 
-from reference_models.spi import MODES, check_burst
+from reference_models.spi import MODES, check_burst, encode_burst
+from reference_models.waveform import Signal
 from firmware_artifacts import parse_cycle_sections, parse_hex_image, total_cycles
 from repo_root import find_repo_root
 from test_firmware_spi import (
@@ -79,6 +120,46 @@ BURST3_MAX_BOUNDARY_GAP_CYCLES = CEIL_CYCLES_PER_BIT // 2
 SRC = REPO_ROOT / "firmware" / "asm" / f"{BURST3_NAME}.asm"
 HEX = REPO_ROOT / "firmware" / "build" / f"{BURST3_NAME}.hex"
 CYCLES = REPO_ROOT / "firmware" / "build" / f"{BURST3_NAME}.cycles.txt"
+#: The pre-#674 program of issue #674's finding (MOSI moved on the sampling
+#: edge), kept byte for byte as the grade's negative control.
+ZERO_SETUP_FIXTURE = REPO_ROOT / "verification" / "fixtures" / f"{BURST3_NAME}_zero_setup.asm"
+
+# --- MOSI setup and hold at the sampling edge (issue #674) ---------------
+#: The minimum time MOSI must be stable before, AND after, every sampling
+#: edge, in core cycles: HALF the SCLK period -- 2 cycles at the 4-cycle
+#: ceiling, 40 ns at the nominal 20 ns clock (arithmetic at an unconfirmed
+#: clock; the cycle count is the measurement).
+#: Source: the CPHA=0 data-to-clock timing the independent model's own
+#: TRANSMITTER emits. `reference_models.spi.encode_burst` puts bit i on MOSI
+#: at the previous trailing edge (`leading - half`): half a period of setup
+#: and half a period of hold to its sampling edge, the Motorola convention
+#: that a CPHA=0 controller changes data on the trailing edge and the
+#: peripheral samples on the leading edge. The grade requires the same of
+#: the DUT. It is also the most the 4-cycle budget can give: a MOSI change
+#: one cycle earlier lengthens the next bit's setup by shortening the
+#: current bit's hold by exactly as much.
+# The grade is the one `test_firmware_spi.py` asserts with too: issue #675
+# lifted this bench's first inline copy into `verification/spi_mosi_timing.py`
+# so both SPI benches share one grade and one stated minimum, and issue #749
+# moved the synthetic waveforms that exercise the grade here onto the same
+# module's `model_burst` / `grade_model_burst`: one statement of how a MOSI
+# bit is placed relative to its sampling edge, shared by both benches.
+from spi_mosi_timing import (  # noqa: E402
+    MosiEdgeTiming,
+    MosiTimingReport,
+    grade_model_burst,
+    grade_mosi_timing,
+    min_setup_hold_cycles,
+    model_burst,
+)
+
+MOSI_MIN_SETUP_HOLD_CYCLES = min_setup_hold_cycles(CEIL_CYCLES_PER_BIT)
+
+def zero_setup_program():
+    """The pre-#674 program, assembled from the byte-for-byte fixture."""
+    program = asm.assemble_file(ZERO_SETUP_FIXTURE)
+    assert program.warnings == [], "the zero-setup fixture must be lint-clean"
+    return program
 
 
 async def drive_miso_stream(dut, pads, mode, miso_bytes, cycles: int):
@@ -181,6 +262,13 @@ async def test_mode0_three_byte_burst_under_one_cs(dut):
     each byte boundary is MEASURED from the captured edges, logged, and
     bounded by `BURST3_MAX_BOUNDARY_GAP_CYCLES` (a finding is recorded,
     never a loosened bound, if it ever exceeds that).
+
+    Issue #674: at every one of the 24 sampling edges MOSI is MEASURED, in
+    core cycles, to be stable for at least `MOSI_MIN_SETUP_HOLD_CYCLES`
+    (half the SCLK period) before and after the edge (`grade_mosi_timing`),
+    and the MOSI level stable at the edges decodes the committed payload --
+    what a receiver with a finite setup requirement reads, which the
+    model's equal-timestamp read cannot tell from a zero-setup transmitter.
     """
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
     mode = MODES[0]
@@ -258,6 +346,32 @@ async def test_mode0_three_byte_burst_under_one_cs(dut):
         "(the 4-cycle ceiling is broken at the byte boundary)"
     )
 
+    # MOSI setup and hold at every sampling edge (issue #674), graded from
+    # the captured transitions alone, and the MOSI a receiver with that
+    # setup requirement reads.
+    timing = grade_mosi_timing(sclk, mosi, mode, windows[0], MOSI_MIN_SETUP_HOLD_CYCLES)
+    dut._log.info(
+        f"{BURST3_NAME} MOSI timing: setup {[e.setup for e in timing.edges]} / "
+        f"hold {[e.hold for e in timing.edges]} core cycles at the "
+        f"{len(timing.edges)} sampling edges (minimum asserted: "
+        f"{MOSI_MIN_SETUP_HOLD_CYCLES} cycles = half the SCLK period = "
+        f"{MOSI_MIN_SETUP_HOLD_CYCLES * CLK_PERIOD_NS:.0f} ns at the nominal "
+        f"clock); MOSI stable at each edge decodes "
+        f"{[f'0x{b:02x}' for b in timing.mosi_bytes]}"
+    )
+    assert len(timing.edges) == 8 * BURST3_N, (
+        f"{len(timing.edges)} sampling edges graded, expected {8 * BURST3_N}"
+    )
+    assert timing.ok, (
+        f"FINDING: {BURST3_NAME} MOSI lacks setup or hold at a sampling "
+        f"edge: {timing.violations}"
+    )
+    assert timing.mosi_bytes == BURST3_TX, (
+        f"MOSI stable at the sampling edges decodes "
+        f"{[hex(b) for b in timing.mosi_bytes]}, the committed program "
+        f"transmits {[hex(b) for b in BURST3_TX]}"
+    )
+
     # Negative control on the DUT's own capture: the burst is mode 0 only.
     for wrong in MODES[1:]:
         wrong_report = check_burst(
@@ -268,3 +382,177 @@ async def test_mode0_three_byte_burst_under_one_cs(dut):
             f"NEGATIVE CONTROL FAILED TO FAIL: captured burst round-tripped "
             f"under wrong mode {wrong.number}: {wrong_report}"
         )
+
+
+@cocotb.test()
+async def test_zero_setup_program_is_rejected_negative_control(dut):
+    """NEGATIVE CONTROL (issue #674): the pre-#674 program -- MOSI moved in
+    the same OUT that raises SCLK -- is kept byte for byte as
+    `verification/fixtures/spi_mode0_burst3_zero_setup.asm` and here loaded
+    and executed exactly like the committed one.
+
+    It shows what the model cannot see, and that the grade can fail. The
+    model decodes the payload (its sample reads the post-transition value
+    at the edge's own timestamp) and the SCLK cadence is the identical
+    4 cycles/bit with 2-cycle half-periods throughout. The grade REJECTS
+    it: MOSI moves on every sampling edge of a 1 bit (12 of 24), with no
+    setup and no hold there, and the MOSI stable at the edges decodes
+    `00 00 00`, not the payload.
+    """
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    mode = MODES[0]
+    program = zero_setup_program()
+    run_cycles = program.total_cycles + CAPTURE_MARGIN_CYCLES
+    caps = await run_burst3(dut, program.words, mode, run_cycles)
+    cs, sclk, mosi, miso = caps["cs"], caps["sclk"], caps["mosi"], caps["miso"]
+
+    windows = burst_windows(cs)
+    assert len(windows) == 1, (
+        f"zero-setup fixture: {len(windows)} CS windows, expected 1"
+    )
+    tf, tr, _cf, _cr = windows[0]
+    report = check_burst(
+        sclk.signal, mosi.signal, miso.signal, cs.signal, mode, F_CLK_HZ,
+        t0=tf, t1=tr,
+    )
+    dut._log.info(f"zero-setup fixture, model: {report}")
+    assert report.ok and report.mosi_bytes == BURST3_TX, (
+        "the zero-setup fixture is not the pre-#674 program: the model did "
+        f"not decode the payload from it: {report}"
+    )
+    edge_cycles = cycles_between(sclk, tf, tr)
+    gaps = [b - a for a, b in zip(edge_cycles, edge_cycles[1:])]
+    assert len(edge_cycles) == 2 * 8 * BURST3_N and all(
+        g == CEIL_CYCLES_PER_BIT // 2 for g in gaps
+    ), (
+        "the zero-setup fixture's SCLK cadence differs from the committed "
+        f"program's: {len(edge_cycles)} edges, gaps {gaps}"
+    )
+
+    timing = grade_mosi_timing(sclk, mosi, mode, windows[0], MOSI_MIN_SETUP_HOLD_CYCLES)
+    dut._log.info(f"zero-setup fixture, MOSI timing: {timing}")
+    one_bits = [
+        k for k in range(8 * BURST3_N) if (BURST3_TX[k // 8] >> (7 - k % 8)) & 1
+    ]
+    moved_on = [e.index for e in timing.edges if e.setup == 0 and e.hold == 0]
+    assert moved_on == one_bits, (
+        f"MOSI moved at sampling edges {moved_on}; the pre-#674 program moves "
+        f"it at the edge of every 1 bit, {one_bits}"
+    )
+    assert timing.mosi_bytes == [0x00, 0x00, 0x00], (
+        f"MOSI stable before each sampling edge decodes "
+        f"{[hex(b) for b in timing.mosi_bytes]}, expected 00 00 00 from the "
+        "zero-setup program (MOSI low for the whole trailing phase)"
+    )
+    assert not timing.ok, (
+        "NEGATIVE CONTROL FAILED TO FAIL: the zero-setup program passed the "
+        f"MOSI setup/hold grade: {timing}"
+    )
+    assert all("no setup, no hold" in v for v in timing.violations), (
+        f"expected only at-the-edge MOSI changes to be flagged: {timing.violations}"
+    )
+
+
+def _encoder_mosi(mode) -> Signal:
+    """The MOSI line the independent `encode_burst` itself transmits for the
+    bench's payloads at the ceiling period (t0 = 0): the reference the
+    shared `model_burst`'s synthetic MOSI is compared against, called
+    directly here so that comparison does not rest on the shared builder."""
+    encoder_mosi, miso, cs = Signal(0, "mosi"), Signal(0, "miso"), Signal(1, "cs")
+    encode_burst(
+        BURST3_TX, BURST3_MISO, mode, CEIL_CYCLES_PER_BIT * CLK_PERIOD_NS,
+        Signal(mode.idle, "sclk"), encoder_mosi, miso, cs,
+    )
+    return encoder_mosi
+
+
+@cocotb.test()
+async def test_mosi_timing_grade_on_model_waveforms(dut):
+    """The grade itself, on synthetic waveforms built from the independent
+    model's own transmitter (`encode_burst`; the DUT is not driven), through
+    the builder the single-byte bench shares (`spi_mosi_timing.model_burst`).
+
+    1. In all four modes the model's waveform -- CPHA=0 data placed at the
+       previous trailing edge, CPHA=1 at the leading edge, both half a
+       period before the sampling edge -- passes with the half-period
+       minimum and decodes the payload, measuring exactly
+       `MOSI_MIN_SETUP_HOLD_CYCLES` of setup and of hold wherever MOSI
+       moves. This is the minimum's source: the grade asks of the DUT what
+       the model's transmitter emits. In every mode the synthetic MOSI line's
+       transitions equal those of a direct `encode_burst` call: the shared
+       builder's placement IS the independent encoder's.
+    2. The same waveforms with every MOSI change moved onto its sampling
+       edge are rejected, in every mode, at exactly the edges where MOSI
+       moves, and no longer decode the payload when read at the edge.
+    3. Mode 0 with MOSI one cycle before the sampling edge (decodable, but
+       setup 1) is rejected on setup only; with MOSI one cycle after the
+       previous sampling edge (decodable, but hold 1) it is rejected on
+       hold only.
+    4. The minimum bites: the model's own mode-0 waveform is rejected at a
+       minimum of 3 cycles, on exactly the edges that measure 2.
+    """
+    half = CEIL_CYCLES_PER_BIT // 2
+    minimum = MOSI_MIN_SETUP_HOLD_CYCLES
+    assert minimum == half, "the grade's minimum is half the SCLK period"
+    bits = [(BURST3_TX[k // 8] >> (7 - k % 8)) & 1 for k in range(8 * BURST3_N)]
+    _moving_edges = [k for k, b in enumerate(bits) if b != (bits[k - 1] if k else 0)]
+    assert len(_moving_edges) == 16, _moving_edges
+    for mode in MODES:
+        sclk, mosi, _cs, window = model_burst(
+            BURST3_TX, BURST3_MISO, mode, CEIL_CYCLES_PER_BIT, CLK_PERIOD_NS, -half
+        )
+        assert mosi.signal.transitions == _encoder_mosi(mode).transitions, (
+            f"mode {mode.number}: the shared builder's MOSI placement differs "
+            f"from `encode_burst`: {mosi.signal.transitions} vs "
+            f"{_encoder_mosi(mode).transitions}"
+        )
+        good = grade_mosi_timing(sclk, mosi, mode, window, minimum)
+        assert good.ok and good.mosi_bytes == BURST3_TX, (
+            f"mode {mode.number}: the model's own waveform failed the grade: {good}"
+        )
+        # The encoder moves MOSI before every bit that differs from the one
+        # before it (the first bit differs from the released line's 0).
+        moving = [e.index for e in good.edges if e.setup == half]
+        assert moving == _moving_edges, (
+            f"mode {mode.number}: MOSI moves before edges {moving}, the "
+            f"payload says {_moving_edges}"
+        )
+        assert good.min_setup == half and good.min_hold == half, good
+
+        on_edge = grade_model_burst(
+            BURST3_TX, mode, CEIL_CYCLES_PER_BIT, CLK_PERIOD_NS, minimum, 0
+        )
+        flagged = [e.index for e in on_edge.edges if e.setup == 0 and e.hold == 0]
+        assert not on_edge.ok and flagged == moving and len(on_edge.violations) == len(moving), (
+            f"mode {mode.number}: MOSI moved onto the sampling edge was not "
+            f"rejected at exactly the moving edges: {on_edge}"
+        )
+        assert all("no setup, no hold" in v for v in on_edge.violations), on_edge.violations
+        assert on_edge.mosi_bytes != BURST3_TX, (
+            f"mode {mode.number}: MOSI moving on the sampling edge still decodes "
+            f"the payload when read at the edge: {on_edge}"
+        )
+
+    mode = MODES[0]
+    short = grade_model_burst(
+        BURST3_TX, mode, CEIL_CYCLES_PER_BIT, CLK_PERIOD_NS, minimum, -1
+    )
+    assert short.mosi_bytes == BURST3_TX, short
+    assert not short.ok and [e.index for e in short.edges if e.setup == 1] == _moving_edges, short
+    assert all("setup 1 cycle" in v for v in short.violations), short.violations
+    brief = grade_model_burst(
+        BURST3_TX, mode, CEIL_CYCLES_PER_BIT, CLK_PERIOD_NS, minimum, -(half + 1)
+    )
+    assert brief.mosi_bytes == BURST3_TX, brief
+    assert not brief.ok and all("hold 1 cycle" in v for v in brief.violations), brief
+    # Every late change sits one cycle after the previous edge: it cuts that
+    # edge's hold to 1 and buys the next edge one cycle more setup.
+    assert [e.index for e in brief.edges if e.hold == 1] == [i - 1 for i in _moving_edges[1:]], brief
+    assert [e.index for e in brief.edges if e.setup == half + 1] == _moving_edges[1:], brief
+    strict = grade_model_burst(BURST3_TX, mode, CEIL_CYCLES_PER_BIT, CLK_PERIOD_NS, minimum + 1)
+    assert not strict.ok, strict
+    assert [e.index for e in strict.edges if e.setup == half] == _moving_edges, strict
+    assert sum("setup 2 cycle" in v for v in strict.violations) == len(_moving_edges), strict
+    assert sum("hold 2 cycle" in v for v in strict.violations) == sum(
+        e.hold == half for e in strict.edges
+    ), strict

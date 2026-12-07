@@ -121,18 +121,19 @@ reports but is not a required check on `main`.
   [record](../../verification/records/post-layout-sdf-regression/records/20261010-102552-d43f89c.md) <!-- superseded-ok: history of the failed-then-fixed record chain -->.
   That record supersedes the last failing one
   ([`704a3fb`](../../verification/records/post-layout-sdf-regression/records/20261010-083555-704a3fb.md) <!-- superseded-ok: history of the failed-then-fixed record chain -->),
-  whose netlist it shares, and states what it still does not show. A later
-  record on a newer netlist
-  ([`e5a0bae`](../../verification/records/post-layout-sdf-regression/records/20261011-114802-e5a0bae.md))
-  has since superseded it, still passing.
+  whose netlist it shares. That core regression used GDS run 38044212536
+  (netlist SHA-256 `027f17bd…`). The later protocol regression ran UART TX,
+  SPI and I²C on the netlist from GDS run 38136727636 (`fbc7bc30…`).
+  All three protocols passed at all three corners. [Protocol regression
+  record](../../verification/records/post-layout-sdf-regression/records/20261201-213415-7ce27e41.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
-  ([record](../../verification/records/protocol-reference-models/records/20261010-180436-9fb7815.md)).
+  ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).
   The core is checked edge by edge against an independent instruction-set
   simulator written from the decision records (PR #204,
   [record](../../verification/records/isa-lockstep/records/20261011-182004-080e6be.md) <!-- superseded-ok: the record live at the main this page reviews; re-minted for issue #271 when DR 0001 gained dated notes -->).
   The control space is checked with mutants
-  ([record](../../verification/records/control-space/records/20261014-115627-25a41c3.md)).
+  ([record](../../verification/records/control-space/records/20261201-062313-49076b8.md)).
 - **Two flows, both named.** Every number is attributed either to the
   competition's LibreLane flow or to this program's klt flow, per
   [DR 0002](../../spec/decision-records/0002-flow-of-record.md).
@@ -215,7 +216,7 @@ design detail. Representative issues:
   reduce this risk; they do not remove it.
 - **No human or silicon ground truth.** Nothing has been taped out or measured.
   Pad electrical timing is not characterised: the
-  [pad model](../../verification/records/uio-pad-model/records/20261014-115808-25a41c3.md)
+  [pad model](../../verification/records/uio-pad-model/records/20261201-062449-49076b8.md)
   is logical and zero-delay. Post-layout simulation runs the SRAM as a
   zero-delay functional model, so its read timing is evidenced only by STA.
 - **Partly unratified targets.** Rows 13 and 14, and the decision records

@@ -1926,8 +1926,11 @@ the table (the `LDI R1` mask, the `IN/AND` sample sites, a computed byte
 reaching `nec_ir_rx_result`'s port, no other port touched) and the bench's
 `RX_PIN, RX_BIT` by the `bench_nec_ir_rx` profile. The program writes no
 pin-mode register, so like its siblings it has no `pin_modes` entry; the
-scratch it uses for the received bits is its own program memory (DR 0012's
-`PM_DATA_*`), not a pin.
+firmware stores samples in program-memory words 128 through 160 using
+DR 0012's `PM_DATA_*`. Once full, it discards an overlong frame and waits
+for an idle gap before accepting another leader. For a complete frame,
+the firmware checks for silence 97,266 cycles after the final mark ends
+(1.945 ms at the nominal 50 MHz). The reference decoder waits 3.645 ms.
 
 ### SWD probe, multi-protocol extra credit (added by #452)
 

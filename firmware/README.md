@@ -73,7 +73,7 @@ firmware/
                          on-frame complement checks, then the address byte
                          and the command byte on uo_out -- the
                          nec_ir_rx_result phase; repeats, bad complements
-                         and truncated frames write nothing (issue #488;
+                         and truncated or overlong frames write nothing (issue #488;
                          firmware on the frozen DR 0017 ISA)
     swd_probe.asm        SWD debug PROBE (host) on uio[2] (SWCLK) and
                          uio[3] (SWDIO), push-pull with SWDIO released at
@@ -605,10 +605,20 @@ bit in both), both graded by the independent model in
 1. **Ceiling burst** — exactly **4 core cycles per SCLK period**
    (SCLK = f_clk/4, DR 0001's ceiling; 2-cycle half-periods, zero `WAIT`),
    32 instructions for 8 bits (`.cyclesec spi_mode*_ceil`, straight-line,
-   no branches). The write on the mode's sampling edge carries the data
-   bit; the other phase's write is a static register image (MOSI low
-   there) — the model samples only on the mode-correct edges, so the
-   sampled value is the data bit with a half-period of setup.
+   no branches). In every mode the four (SCLK, MOSI) images sit in
+   `R0..R3` and each bit is `OUT` leading image / `IN` / `OUT` trailing
+   image / `LDI` (restoring the image the `IN` overwrote); which edge
+   carries the data is the mode's: in the CPHA=0 programs (modes 0 and 2,
+   issue #675) the **trailing** `OUT` moves MOSI and the leading one
+   holds it; in the CPHA=1 programs (modes 1 and 3, issue #679) the roles
+   are mirrored — the **leading** `OUT` moves MOSI and the trailing one
+   holds it — so bit 0 needs no preload. Either way MOSI changes on the
+   data edge and is stable for the whole half-period (2 cycles) before
+   and after every sampling edge — the data-to-clock timing the
+   independent model's own encoder emits, measured and asserted by the
+   bench (`verification/spi_mosi_timing.py`), with the earlier programs
+   (MOSI written on the sampling edge) kept as negative controls
+   (`verification/fixtures/spi_mode{0,1,2,3}_zero_setup.asm`).
 2. **Functional burst** — 10 cycles/bit (under the ceiling;
    `.cyclesec spi_mode*_func`, 80 cycles), the same full-duplex shape plus
    MISO extraction and assembly (`IN`+`AND`+2x`SHF`+`SHF`+`OR` per bit —
@@ -616,6 +626,14 @@ bit in both), both graded by the independent model in
    assembled byte is echoed on `uo_out[7:0]` once CS releases. MISO on
    `uio[2]` needs two right shifts per bit to reach bit 0; on `uio[0]`
    (before issue #155) it needed none and the burst ran at 8 cycles/bit.
+   MOSI moves on the data edge here too (issue #679): each bit's two
+   `OUT`s write that bit's (SCLK, MOSI) images, `SCLK active|MOSI bit`
+   on the leading edge and `SCLK idle|MOSI bit` on the trailing one, each
+   loaded by the `LDI` in the slot before it, so the data moves at the
+   data edge and stays through the sampling edge with every `OUT` at its
+   original cycle. Until #679 the sampling edge's image carried the data
+   bit and the other edge's image held MOSI low: zero setup at every
+   1 bit, in all four modes.
 
 **MISO sample placement (modes 1 and 3, issue #309).** In the CPHA=1
 modes the peripheral launches MISO on the leading edge, so the functional
@@ -630,10 +648,20 @@ dated entry of 2026-10-14 for the margin statement and its t_V assumption.
 **Measured at the pin** (record
 `verification/records/firmware-spi/`): SCLK period exactly 4 cycles
 (80.000 ns at the bench's nominal-only 20 ns clock) on the ceiling burst
-in all four modes, both data streams decoded byte-exact by the
-independent `check_burst` in all four modes, and the echoed assembled RX
-byte matching the peripheral's byte in all four modes. As with UART, the
-cycle counts are the claim; any MHz figure is arithmetic at
+in all four modes and exactly 10 on the functional burst, both data
+streams decoded byte-exact by the independent `check_burst` in all four
+modes, and the echoed assembled RX byte matching the peripheral's byte in
+all four modes. On both bursts MOSI is measured stable for at least the
+half-period minimum before and after every sampling edge wherever it
+moves, and longer where it does not: on the CPHA=0 ceiling bursts setup
+is 5 cycles at the first edge and 6 where a bit repeats, hold 6 where the
+next bit repeats and 9 at the last edge (issue #675); on the CPHA=1 ones
+the rows are the mirror image, 2 at every edge that moves with 6 where a
+bit repeats and 7 at the last edge (issue #679); on the functional bursts
+(minimum 5) setup and hold run 5 to 35 cycles. The MOSI level stable at
+the edges decodes the payload; the earlier programs, run as negative
+controls, decode `0x00` there while the model decodes the byte. As with
+UART, the cycle counts are the claim; any MHz figure is arithmetic at
 target-spec row 4's **unconfirmed** clock.
 
 **ISA finding** (recorded as a dated note in the evidence record, per
@@ -642,9 +670,10 @@ target-spec row 4's **unconfirmed** clock.
 instruction sketch does not: the sketch's one `SHF` ("shift in sampled
 bit, shift out next TX bit") presumes a shift the ISA does not have (the
 real `SHF` shifts one register, fills with 0, and there is no immediate
-ALU form), so the data-bearing phase write is built from per-bit `LDI`
-immediates instead. RX **assembly** costs a further 4 ops/bit and does
-not fit at 4 cycles/bit — hence the 8-cycle functional burst.
+ALU form), so the data-bearing phase write is built from four preloaded
+register images and a per-bit restore instead (CPHA=0 since issue #675,
+CPHA=1 since issue #679). RX **assembly** costs a further 4 ops/bit and
+does not fit at 4 cycles/bit — hence the 10-cycle functional burst.
 
 Run the DUT-facing bench with:
 
@@ -759,12 +788,21 @@ in a poll loop. Bench: `verification/test_firmware_i2c_sr.py`
 klt functional-verification verification/request-firmware-spi.json --format json
 ```
 
-**Multi-byte burst under one CS (issue #286).** `spi_mode0_burst3.asm`
-clocks three bytes (MOSI `0xA5`, `0x3C`, `0xD2`) in one CS-low window at
-the 4-cycle/bit ceiling, mode 0 only, straight-line (a loop does not fit
-the 4-instruction-per-bit budget). Bench `verification/test_firmware_spi_burst.py`
+**Multi-byte burst under one CS (issue #286; MOSI setup, issue #674).**
+`spi_mode0_burst3.asm` clocks three bytes (MOSI `0xA5`, `0x3C`, `0xD2`) in
+one CS-low window at the 4-cycle/bit ceiling, mode 0 only, straight-line (a
+loop does not fit the 4-instruction-per-bit budget). MOSI changes on the
+trailing edge, never on the sampling edge: the four (SCLK, MOSI) images sit
+in `R0`–`R3`, loaded once, and each bit is `OUT` leading image / `IN` /
+`OUT` trailing image (SCLK falls and MOSI moves to the next bit) / `LDI`
+restoring the image the `IN` overwrote, so MOSI is stable for the
+half-period (2 cycles) before and after every rising edge. Bench
+`verification/test_firmware_spi_burst.py`
 (`klt functional-verification verification/request-firmware-spi-burst.json
---format json`) measures the SCLK gap at each byte boundary; mutants:
+--format json`) measures the SCLK gap at each byte boundary and grades MOSI
+setup and hold at every sampling edge; the zero-setup program it replaced is
+kept, byte for byte, as `verification/fixtures/spi_mode0_burst3_zero_setup.asm`,
+that grade's negative control. Mutants:
 `python3 verification/spi_burst_mutants.py --out <dir>`.
 
 
@@ -1328,15 +1366,22 @@ The image is **253 words** of the 256-word store (assembler:
 `python3 firmware/tools/check_firmware.py`; report
 `firmware/build/can_2a.cycles.txt`). Every path through a bit window --
 recessive or dominant, consumed or stuff slot, byte boundary or not -- is
-padded to the same 400-cycle OUT-to-OUT span; the generator derives each
-`WAIT` from the path's instruction count, and its host-side
-cycle-accurate simulation (`firmware/tools/test_gen_can_2a.py`) is its
-gate.
+padded to the same 400-cycle OUT-to-OUT span. The generator does not
+solve for that span: it emits a fixed table of `WAIT` literals sized for
+this one bit period, and the host-side cycle-accurate simulation
+(`firmware/tools/test_gen_can_2a.py`) is its gate -- it runs the
+assembled image and checks the resulting waveform against the `BIT` and
+`SP` constants.
 
-**Highest sustained rate recorded: 125 kbit/s** (400 cycles/bit, the
-issue's start rate), the benched claim. The generator's static solver
-closes the same instruction stream at 100 cycles/bit, but no 500 kbit/s
-claim is made without a bench -- it is left unclaimed, not asserted.
+**Highest sustained rate recorded: 125 kbit/s** -- a measured 400-cycle
+bit period with the sample point at offset 300 (the issue's start rate),
+which is 125 kbit/s at the nominal, unconfirmed 50 MHz. The RTL
+simulation record reports both
+(`verification/records/firmware-can/records/20261204-004900-01c0c1c.md`).
+#450's 500 kbit/s (100 cycles/bit, the top of its 125–500 kbit/s range)
+is a target, not a result: this image's `WAIT` table is fixed at 400
+cycles/bit, and no faster rate is claimed without a bench -- it is left
+unclaimed, not asserted.
 
 **Status words** on `uo_out` (bit 0 is CAN_TXD and stays recessive in
 every one): `0x41` / `0x61` after the transmit (ACK seen / not), and at
@@ -1613,7 +1658,7 @@ instruction and the 16-opcode table is exactly full.
 
 ## DALI lighting control
 
-The [226-word image](build/dali_master.cycles.txt) sends direct arc power
+The [230-word image](build/dali_master.cycles.txt) sends direct arc power
 `0x54` to short address zero (`0x0054`), then repeats QUERY ACTUAL LEVEL
 (`0x01A0`). Each valid eight-bit answer appears on `uo_out[7:0]` after its
 stop bits. Until the first answer RESULT is zero. An early, malformed or
@@ -1627,7 +1672,9 @@ throughout. The receiver times each visible edge. After a mid-bit edge it
 accepts a boundary one half-bit later or the next mid-bit edge two halves
 later. After a boundary it requires a mid-bit edge one half-bit later.
 It polls every 24 cycles in the one-half-bit window and every 34 cycles in
-the two-half-bit window. These intervals set the sampling resolution.
+the two-half-bit window. The start-low loop polls every 25 cycles. Between
+blocks of 250 polls, the outer counter decrement, branch and reload make
+the interval 28 cycles.
 The only control-space registers used are `UIO_DIR`, `UIO_OD` and
 `PM_ADDR` (one scratch byte). No Manchester primitive is used.
 
@@ -1644,26 +1691,58 @@ from the end of both stop bits. [Microchip AN1465, pp. 4–6, figures 7–10](ht
 |---|---:|---:|
 | Forward isolated half-bit | 18,940–23,148 | 20,823–20,837 |
 | Forward two adjacent equal halves | 37,879–46,296 | 41,666–41,669 |
-| Forward stops (4 Te) + gap to next forward (≥22 Te) | ≥541,667 nominal | 541,878 after direct arc, 541,796 on no reply |
+| Forward stops (4 Te) + gap to next forward (≥22 Te) | ≥541,667 nominal | 541,878 after direct arc, 541,698 on no reply |
 | Query EOF to backward start | 7–22 Te | 145,834 and 458,333 at the two endpoints, rounded to a clock |
 | Backward stops | 4 sender Te, idle high | 75,760 / 83,332 / 92,592 for the fast / nominal / slow gear |
-| Backward EOF to next forward | ≥458,334 nominal | 460,313–477,021 for the three valid replies of the main sequence (`0x81`, `0xA7`, `0x54`) |
+| Backward EOF to next forward | ≥458,334 nominal | 460,315–477,039 for the three valid replies of the main sequence (`0x81`, `0xA7`, `0x54`) |
 
 The pad bench shifts a single payload boundary by 8,000 cycles in each
 polarity, keeping its neighboring mid-bit edges on time. RESULT holds
 `0x54` through those replies, an early boundary and a late mid-bit edge,
 then updates to `0xA7` on a valid reply. The bench also covers a low final
 stop half, a shortened start, an early reply and silence.
-The receiver's lower bound on the start low and on the final zero's low
-half is tight to the 18,940-cycle minimum. Its last guard poll lands
-18,660–18,910 cycles after the fall on the start path and 18,816–18,859 on
-the final-zero path. The bench shortens each of those two lows to 18,600
-cycles at start-poll offsets of 0, 75, 150 and 225 cycles. RESULT holds in
-all eight runs. Valid 18,940-cycle halves still decode at the same offsets. Its TX
+The deadlines below count from the `IN` that first sees the fall. To obtain
+the deadline from the **pad edge**, add the fall-to-sample delay. For
+example, a fall 1 ns after a sample in a 25-cycle loop adds just under 25
+cycles. The table rounds elapsed time up to whole core cycles.
+
+| Falling edge | Maximum delay to detecting IN inside the loop | Last low-guard IN after detection | Last rise IN after detection |
+|---|---:|---:|---:|
+| Start low | 25 cycles, 28 at a block rollover | 18,660 | 23,177 |
+| Final zero after a boundary (24-cycle window) | 24 cycles | 18,820 | 23,168 |
+| Final zero after a mid-bit edge (34-cycle window) | 34 cycles | 18,816 | 23,164 |
+
+The first guard sample follows start detection by 410 cycles. On a final
+zero, the 24-cycle and 34-cycle paths execute eight and four instructions
+respectively to reach `mid_edge`, then take the same 17 instructions,
+300 cycles in `final_low`, and 245 cycles for the guard wait and sample.
+Adding 73 more 250-cycle guard intervals gives the third column.
+The first rise sample follows the last guard sample by 29 cycles on the
+start path or 28 on either final-zero path. With the selected poll counts
+the last rise samples are `18,660 + 29 + 187 × 24` for start and
+`last guard + 28 + 180 × 24` for final zero.
+
+Each deadline extends past the model maximum of 23,148 cycles even at zero
+detection lag. At the latest phase in the loops, the last rise sample can
+fall at cycle 23,205 (start rollover), 23,192 (24-cycle final zero), or
+23,198 (34-cycle final zero). The transition from the preceding guard to the
+first window sample takes 29, 25, or 35 cycles respectively,
+giving absolute ceilings of 23,206, 23,193, and 23,199. An over-limit low
+can still publish if its rise precedes the last sample and the rest of the
+frame is valid. In all cases the 18,600-cycle low rises before the last
+guard, 18,940 rises after it, and 23,250 rises after the last rise sample.
+
+In the RTL bench the original offsets of 0, 75, 150 and 225 cycles at a
+12-Te reply gap all give a three-cycle start detection lag. Offsets 1, 4
+and 14 give lags of 2, 24 and 14. At offset 1,978 (query stop + 335,312),
+the trace measures 28 cycles to detection, 18,688 to the last guard and
+23,205 to the last rise sample. The bench checks both final-zero paths,
+holds RESULT for a single 23,250-cycle low, and checks that distinct
+23,148-cycle replies ending in zero publish at all eight offsets. The TX
 negative control shortens the first half to 13,232 cycles. Reproduce with
 `python3 verification/test_dali_model.py` and
 `klt functional-verification verification/request-firmware-dali.json --format json`
-from the repository root. [RTL evidence](../verification/records/firmware-dali/records/20261123-032854-a42f198.md)
+from the repository root. [RTL evidence](../verification/records/firmware-dali/records/20261201-062326-49076b8.md)
 
 ### Pmod wiring
 

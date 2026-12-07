@@ -164,27 +164,21 @@ def stuff_bits(bits: list[int]) -> list[int]:
 class E:
     def __init__(self):
         self.lines: list[str] = []
-        self.labels: dict[str, int] = {}
-        self.n = 0
+        self.labels: set[str] = set()
 
     def raw(self, text: str = ""):
         self.lines.append(text)
 
     def label(self, name: str):
         assert name not in self.labels, name
-        self.labels[name] = self.n
+        self.labels.add(name)
         self.raw(f"{name}:")
 
-    def op(self, text: str) -> int:
-        cycles = 2 if text.upper().replace(" ", "").endswith(",PM_DATA_HI") else 1
+    def op(self, text: str):
         self.lines.append("\t" + text)
-        self.n += 1
-        return cycles
 
     def wait(self, name: str, comment: str = ""):
         self.lines.append(f"\tWAIT  <{name}>{f'\t; {comment}' if comment else ''}")
-        self.n += 1
-        return 1  # placeholder cycle count; waits are solved separately
 
     def sec(self, name: str):
         self.raw(f"\t.cyclesec {name}")
@@ -566,15 +560,14 @@ def generate() -> str:
     e.raw("; ---- MSB-first packed then bit-reversed so SHF RIGHT presents the")
     e.raw("; ---- earliest bit from bit 0). Each is a WAIT word: never executed,")
     e.raw("; ---- only read as data through PM_DATA_HI + PM_DATA_LO (DR 0012).")
-    tbl_addr = e.n
     e.label("tx_table")
     for b in tx_table_bytes():
         e.op(f"WAIT  0x{bitrev8(b):02X}")
 
     text = e.render(W)
-    # The rendered WAIT splits may add words beyond e.n's one-per-wait
-    # count, so derive the table address from the rendered instruction
-    # count (the LDI's own width never changes, so one patch is a fixpoint).
+    # A rendered WAIT may expand to several words, so derive the table
+    # address from the rendered instruction count (the LDI's own width
+    # never changes, so one patch is a fixpoint).
     n_words = sum(1 for ln in text.splitlines()
                   if ln.startswith("\t") and not ln.startswith("\t."))
     tbl_addr = n_words - len(tx_table_bytes())

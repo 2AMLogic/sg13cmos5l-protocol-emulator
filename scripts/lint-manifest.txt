@@ -12,11 +12,14 @@ python3 verification/check_docs_records.py
 python3 verification/check_docs_records.py --docs docs
 python3 verification/test_remint_records.py
 python3 flow/test_post_layout_protocols.py
+python3 flow/test_die_area_summary.py
+python3 verification/test_sdf_tx_edges.py
 python3 verification/test_reset_coverage.py
 python3 verification/test_firmware_templates.py
 python3 verification/test_isa_model.py
 python3 verification/test_uio_pad_resolution.py
 python3 verification/test_spi_flash_model.py
+python3 verification/test_spi_mosi_timing.py
 python3 verification/test_ws2812_model.py
 python3 verification/test_dmx512_model.py
 python3 verification/test_i2s_model.py

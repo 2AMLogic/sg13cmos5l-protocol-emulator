@@ -1,0 +1,95 @@
+{
+  "schema_version": 2,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_can",
+  "status": "pass",
+  "test_count": 9,
+  "passed_count": 9,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.001
+    },
+    {
+      "name": "test_can_tx_frame_acked",
+      "status": "passed",
+      "sim_time_ns": 993190.0,
+      "real_time_s": 1.216
+    },
+    {
+      "name": "test_can_tx_noack",
+      "status": "passed",
+      "sim_time_ns": 993190.0000000001,
+      "real_time_s": 1.162
+    },
+    {
+      "name": "test_can_arbitration",
+      "status": "passed",
+      "sim_time_ns": 1721190.0,
+      "real_time_s": 2.005
+    },
+    {
+      "name": "test_can_rx_ok_and_ack",
+      "status": "passed",
+      "sim_time_ns": 1745189.9999999995,
+      "real_time_s": 1.885
+    },
+    {
+      "name": "test_can_rx_crc_error",
+      "status": "passed",
+      "sim_time_ns": 1745190.0,
+      "real_time_s": 1.957
+    },
+    {
+      "name": "test_can_rx_stuff_error",
+      "status": "passed",
+      "sim_time_ns": 1745189.999999999,
+      "real_time_s": 1.865
+    },
+    {
+      "name": "test_transmit_sample_point",
+      "status": "passed",
+      "sim_time_ns": 2018390.0,
+      "real_time_s": 2.269
+    },
+    {
+      "name": "test_rx_bit_rate_tolerance",
+      "status": "passed",
+      "sim_time_ns": 3962430.0,
+      "real_time_s": 4.133
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:1d2b8f9441f4f082e4fb5f4e0b066ab7daa713f53e53555ba5a8b7c02c3ef332"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:7e69135777c13d3a6d40144d61708e28d88d9accc39f9e6fef06824cfb1bdd95"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": {},
+    "env": {},
+    "initial_state": null,
+    "sdf": null
+  }
+}

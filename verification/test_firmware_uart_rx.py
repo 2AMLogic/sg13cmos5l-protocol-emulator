@@ -71,7 +71,6 @@ Negative controls (a suite that cannot fail cannot cite its passes)
 
 import math
 import random
-import re
 import sys
 from pathlib import Path
 
@@ -112,6 +111,7 @@ def _find_repo_root() -> Path:
 REPO_ROOT = _find_repo_root()
 sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 import asm  # noqa: E402
+from firmware_artifacts import bit_period_header, parse_hex_image  # noqa: E402
 
 # Non-test helper only (cocotb discovers tests by scanning this module's own
 # namespace, so importing a helper function registers nothing).
@@ -162,20 +162,13 @@ PROBE_BYTES = (0xA5, 0x5A, 0x00, 0xFF, 0x80, 0x01, 0x55, 0xAA, 0x40, 0xC3)
 
 
 def load_image(stem: str) -> list:
-    words = []
-    for line in (BUILD_DIR / f"{stem}.hex").read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line:
-            words.append(int(line, 16))
-    assert words, f"{stem}: committed image is empty"
-    return words
+    return parse_hex_image(BUILD_DIR / f"{stem}.hex")
 
 
 def header_bit_period(stem: str) -> int:
-    text = (ASM_DIR / f"{stem}.asm").read_text(encoding="utf-8")
-    match = re.search(r"^; BIT-PERIOD-CYCLES (\d+)$", text, re.M)
-    assert match, f"{stem}.asm has no '; BIT-PERIOD-CYCLES n' header line"
-    return int(match.group(1))
+    period = bit_period_header((ASM_DIR / f"{stem}.asm").read_text(encoding="utf-8"))
+    assert period is not None, f"{stem}.asm has no '; BIT-PERIOD-CYCLES n' header line"
+    return period
 
 
 def baud_of(period_cycles: int) -> float:

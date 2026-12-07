@@ -16,7 +16,250 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ## Archives
 
+- [2026-10](work_log/WORK_LOG_2026-10.md)
 - [2026-09](work_log/WORK_LOG_2026-09.md)
+
+## Entries
+
+### 2026-12-07
+
+- **Issue #642** (closed): Publish refreshed routed and random-regression evidence for the UART decoder fix on #539
+
+### 2026-12-06
+
+- **Issue #262** (closed): Re-run the firmware gate-level suite on the post-#258 I2C images
+
+### 2026-12-05
+
+- **PR #776**: chore(loom): resync installed Loom to v0.20.92
+- **Issue #678** (closed): spec/target-spec.md row 11 State cell still says multi-byte bursts under one CS are untested
+- **PR #680**: docs: append a dated note to target-spec row 11 for the single-CS burst record
+- **Issue #773** (closed): CI: T1 item-9 re-attest drifts under fleet klt 0.10.0 (committed envelope pins 0.9.2), failing every PR's signoff job
+- **PR #775**: chore: re-attest T1 item 9 at fleet klt 0.10.0 and re-mint the signoff baseline
+
+### 2026-12-04
+
+- **PR #772**: Install Repo Skills 0.27.8
+- **Issue #770** (closed): Consolidate the historical zero-setup fixture in the simulator-free SPI tests
+- **PR #771**: refactor: share the historical zero-setup SPI waveform across modes and periods
+- **Issue #752** (closed): Use the flow-of-record die bounds in the klt area runner
+- **Issue #767** (closed): Use the derived pin-mode profiles to select firmware for runtime checks
+- **PR #768**: refactor: select runtime pin-mode firmware by the derived pin modes
+- **Issue #755** (closed): manifests/evidence/testbenches.txt still marks the die-area-baseline and sta-corner-sweep benches BLOCKED on klayout-tools#2635
+- **PR #760**: docs(evidence): index the die-area and STA benches as runnable and re-attest item 10
+- **Issue #762** (closed): Remove unused address and cycle bookkeeping from the CAN firmware generator
+- **PR #764**: refactor: drop the unused address and cycle bookkeeping from the CAN firmware generator
+- **Issue #756** (closed): README's die-area record link points at the superseded 20261120-021531-bbbae57
+- **PR #761**: docs: link the README to the corrected die-area record
+
+### 2026-12-03
+
+- **Issue #754** (closed): docs cite superseded signoff-baseline 20261201-214135-7ce27e41; its 8-hex id is invisible to check_docs_records.py
+- **PR #758**: fix: widen the docs record-citation grammar to 7-40 hex digits and realign the four stale signoff and SDF citations
+- **Issue #757** (closed): Use one helper to assert a single pin-role diagnostic for interrupted IN sequences
+- **PR #759**: test: fold sample_case into recipe_gap_case with a one-error check
+- **PR #753**: fix(flow): compare the die-area summary against the flow-of-record windows
+- **Issue #749** (closed): Reuse the shared MOSI waveform builder in the three-byte SPI bench
+- **PR #750**: refactor: use the shared MOSI waveform builder in the SPI burst bench
+- **Issue #742** (closed): Simplify scripts/test_check_protocol_pin_roles.py: lazy Fixture with reset(), return stdout from expect_fail(), and dedupe table-move / WCTL-index cases
+- **PR #746**: refactor: lazy Fixture with reset and case dedupe in pin-role self-test
+- **Issue #744** (closed): Simplify verification/test_check_records.py: share template git fixture, cache duplicate linter runs, collapse multi-commit mutations, and fold boilerplate cases
+- **PR #747**: refactor: clone a shared baseline fixture and commit once per case in the record-linter self-test
+- **Issue #739** (closed): Simplify verification/test_remint_records.py: share template git fixtures, collapse leaf-edit commits, and dedupe results_xml cases
+- **PR #743**: refactor: share git fixture templates in the remint records self-test
+- **Issue #721** (closed): Read generator f-strings once in the pin-role checker so the idle write cannot displace START
+- **PR #722**: fix: read each generator f-string once in the pin-role checker
+- **Issue #740** (closed): CI: evidence records (lint + append-only) failing on main in check_records.py and test_check_records.py
+- **PR #741**: fix: ask Git for pathspec-spelled inputs in the re-mint report
+- **Issue #736** (closed): Fix vacuous recovery-short check and simplify helpers in verification/test_onewire_model.py
+- **PR #738**: test: exercise 1-Wire recovery timing on the next falling edge
+- **Issue #725** (closed): Fix vacuous arbitration-silence check and drop 1.08M wasted idle cycles in firmware/tools/test_gen_can_2a.py
+- **PR #731**: test: verify the CAN arbitration retry and stop at TX status
+- **Issue #734** (closed): Simplify scripts/test_check_ratification_gate.py: share template git fixtures, drop vacuous review lambdas, and fold single-file cases
+- **PR #735**: refactor: share template git fixtures in ratification gate self-test
+- **Issue #723** (closed): Eliminate triple record reads and per-input git subprocesses in verification/check_records.py
+- **PR #730**: perf: read each record once and share one tracked-input inventory in the record linter
+
+### 2026-12-02
+
+- **Issue #724** (closed): Scope live_records by experiment and batch tracked-file/hash checks in verification/remint_records.py
+- **PR #729**: perf: scope record discovery and hash shared inputs once per report
+- **Issue #659** (closed): Normalize IN and OUT port names once so DALI checks every pin access
+- **PR #728**: fix: canonicalize port names in the pin-role parser
+- **Issue #726** (closed): Simplify scripts/test_check_isa_freeze.py: share template git fixture, dedupe run_main assertions, and reuse amend() for pin/unpin
+- **PR #727**: refactor: reuse the baseline Git fixture in ISA freeze tests
+- **Issue #580** (closed): Dedupe 11 identical start_clock helpers in cocotb benches into verification/_dut.py
+- **Issue #714** (closed): Dedupe open-issue classification, memoize gh_lookup, and unify CLI error handling in scripts/check_docs_issue_states.py
+- **PR #715**: refactor: dedupe check_docs_issue_states, memoize gh lookups
+- **Issue #716** (closed): Simplify scripts/test_check_protocol_pin_roles.py: context-manager Fixture, cached clean baseline, shared anchor helper, and 25 single-edit cases
+- **PR #717**: refactor: share fixture setup and baseline in pin-role self-test
+- **Issue #711** (closed): Dedupe WCTL control-register matching in check_protocol_pin_roles.py onto one shared helper
+- **PR #713**: fix: match WCTL control-register operands by index in the pin-role checker
+- **Issue #708** (closed): Dedupe record rendering and meta-header rewriting in verification/remint_records.py
+- **PR #710**: refactor: dedupe the re-mint record renderers; re-attest item 9 and re-mint the signoff baseline
+- **Issue #709** (closed): Update docs/ROADMAP.md row-4 line after PR #538 (reverted during conflict merge)
+- **Issue #702** (closed): Dedupe first-LDI mask, required IN/AND sample, and bench-bit helpers in check_protocol_pin_roles.py
+- **PR #706**: fix: dedupe pin-role checks; SPI MISO checked on the table's port
+
+### 2026-12-01
+
+- **Issue #701** (closed): Reuse check_gap_digest and check_records parsers in characterization_report.py and check_docs_records.py
+- **PR #704**: refactor: read the gap digest and record-meta through the shared check_gap_digest and check_records parsers
+- **Issue #690** (closed): SpiCeilingControlGateTests detects the #686 regression only ~60% of runs (allocator-dependent)
+- **PR #703**: test: make SpiCeilingControlGateTests deterministic and re-mint the staled SDF record chain
+- **Issue #707** (closed): docs: update stale link labels for post-layout-sdf-regression in docs/submission/verification.md
+- **Issue #700** (closed): Reuse check_ratification_gate status parser in check_ratification_batch.py
+- **PR #705**: refactor: use check_ratification_gate for batch DR Status parsing
+- **Issue #686** (closed): SPI ceiling control's run count varies with Python object-address reuse (id(sclk) in captured), not with the design
+- **PR #687**: fix: retain captured signals in routed SPI ceiling-control gate
+- **Issue #698** (closed): Dedupe bench-pin and I2C nearest-write helpers and drop dead parameters in check_protocol_pin_roles.py
+- **PR #699**: refactor: take the i2c idle/START sites by position and share one bench-pin helper in the pin-role checker
+- **Issue #694** (closed): check_docs_records label-vs-target rule misses a markdown link wrapped across two lines
+- **PR #695**: fix: check wrapped markdown link text against its record target
+- **Issue #691** (closed): Submission-doc record links: 11 display labels name a different record id than the URL they point at
+- **PR #693**: fix: fail check_docs_records when a link's text names another record than its target, and realign the 22 drifted labels
+- **Issue #683** (closed): Share the BIT-PERIOD-CYCLES header reader and hex-image parse in firmware_artifacts
+- **PR #692**: refactor: share the BIT-PERIOD-CYCLES header reader and route the four bypassing hex loads through parse_hex_image
+- **Issue #679** (closed): SPI: MOSI also moves on the sampling edge in the CPHA=1 ceiling bursts, every 10-cycle functional burst and the random SPI template (zero setup, ungraded)
+- **PR #685**: fix: move MOSI to the data edge in the CPHA=1 SPI ceiling bursts and every functional burst, and grade it
+- **Issue #675** (closed): SPI single-byte CPHA=0 ceiling bursts (modes 0 and 2) move MOSI on the sampling edge: zero setup, not graded
+- **PR #681**: fix: move MOSI to the trailing edge in the CPHA=0 SPI ceiling bursts and grade its setup
+
+### 2026-11-30
+
+- **Issue #674** (closed): SPI mode-0 ceiling burst drives MOSI with zero setup to the rising SCLK edge (row 11)
+- **PR #676**: fix: re-time the SPI ceiling burst for MOSI setup and grade it
+- **Issue #531** (closed): UART: measure bit period and per-frame drift in time units from the SDF-annotated post-route netlist (characterization row 10)
+- **PR #539**: measure UART TX bit period and per-frame drift in time units from the SDF post-route netlist (row 10)
+- **PR #661**: chore(loom): resync installed Loom to v0.20.59
+- **Issue #672** (closed): Skip uncited experiments and non-superseding history in check_docs_records.py
+- **PR #673**: refactor: read only the records that can settle a citation in the docs record check
+- **Issue #669** (closed): Dedupe the swd/can IN-AND sample checks in check_protocol_pin_roles.py
+- **PR #671**: refactor: dedupe the swd/can IN-then-AND sample checks into sample_masks
+
+### 2026-11-29
+
+- **Issue #668** (closed): check_protocol_pin_roles: the CAN UIO_DIR setup check accepts a WAIT between the LDI and the WCTL and rejects a MOV
+- **PR #670**: fix: reject a WAIT between the LDI and the first WCTL UIO_DIR at the pin-role setup check
+- **Issue #665** (closed): check_protocol_pin_roles: the ps2 shift-signature scan and the dali RX tail check accept a WAIT-separated IN/recipe and reject a MOV-separated one
+- **PR #667**: fix: honour the instruction-gap flag in the ps2 shift scan and the dali RX tail check
+- **Issue #664** (closed): check_protocol_pin_roles: the swd_sample / can_sample requirement checks accept a WAIT-separated IN/AND and reject a MOV-separated one
+- **PR #666**: fix: reject a WAIT between the IN and its AND at the pin-role sample checks
+- **Issue #662** (closed): Pin-role checker honours the new instruction-gap adjacency model at only one of six sites
+- **PR #663**: fix: honour the instruction-gap flag at every pin-role adjacency site
+- **Issue #644** (closed): Pin-role checker skips an adjacent I2C mask when the ALU register uses mixed case
+- **PR #645**: fix: compare adjacent LDI/ALU mask registers case-insensitively
+
+### 2026-11-27
+
+- **Issue #657** (closed): Simplify scripts/test_check_test_results.py: dedupe subprocess.run sites and table-drive 18 XML cases
+- **PR #658**: refactor: table-drive XML fixtures in the results checker self-test
+- **Issue #649** (closed): Trim the ratification gate docstring and point readers to the authoritative guide
+- **PR #651**: docs: trim ratification gate docstring to pointer and usage recipes
+- **Issue #653** (closed): Pin-role checker still compares register operands case-sensitively outside check_mask_sites
+- **PR #654**: fix: normalize register operands in the pin-role checker
+- **Issue #648** (closed): Simplify verification/test_remint_records.py: remove unused TOOL and dedupe fixture, commit, and lint boilerplate
+- **PR #650**: refactor: share fixture, commit and lint helpers in remint self-test
+- **Issue #652** (closed): Reuse decoded character starts in the Modbus RTU spacing check
+- **Issue #643** (closed): Reduce boilerplate in 63 single-edit pin-role tests
+- **PR #647**: refactor: register single-edit pin-role cases with a shared helper
+- **Issue #641** (closed): Share the repeated bus setup in three CAN receive tests
+- **PR #646**: refactor: share the nominal CAN receive stimulus
+- **Issue #638** (closed): Pin-role checker silently skips an IN/AND sample site whose mask register is overwritten
+- **PR #640**: fix: report an IN/AND sample whose mask register is overwritten
+
+### 2026-11-26
+
+- **Issue #635** (closed): Reuse the nearest register write when checking firmware pin-mode masks
+- **PR #637**: fix: flag a pin-mode mask whose register is overwritten before WCTL
+- **Issue #636** (closed): I2C clock-stretch check credits an SCL poll mask from an overwritten R3
+- **PR #639**: fix: credit the I2C SCL poll mask only from R3's nearest writer
+- **Issue #629** (closed): Remove the unsupported 100-cycle CAN timing solver claim
+- **PR #632**: docs: replace CAN solver claim with recorded 400-cycle timing
+- **Issue #633** (closed): Submission docs scan misreads “open question” as the state of closed issue #500
+- **PR #634**: docs: reword row 13 sentence so the state scan stops misreading #500
+- **Issue #546** (closed): DALI receiver: upper tolerance bound on the start-low and final-zero-low paths is looser than the model's maximum
+- **PR #609**: fix: bound DALI receiver upper sampling window on start and final-zero lows
+- **Issue #622** (closed): Sync the upstream Loom resolver fix for config tiers over 128 KiB
+- **PR #623**: fix: stream config tiers to jq on stdin in config-resolver.sh
+- **Issue #625** (closed): Skip uncited experiments when building the characterization report
+- **PR #628**: refactor: resolve live records only for the experiments the report cites
+- **Issue #626** (closed): Pin-role self-test has no case for the table.phases vocabulary diagnostics
+- **PR #630**: test: verify CAN and Modbus phase vocabulary diagnostics
+- **Issue #631** (closed): Champion: Merge-Risk Hold Digest
+- **Issue #624** (closed): Remove the duplicate list of protocol phase names from the pin-role checker
+- **PR #627**: refactor: replace pin-role checker's PHASES tuple with PHASE_VOCAB
+- **Issue #620** (closed): Simplify check_ports so firmware profiles specify each required port set once
+- **PR #621**: refactor: simplify check_ports to one required port set per direction
+- **Issue #617** (closed): signoff-baseline record 20261126-070604 names the wrong merged main revision in its Run configuration
+- **PR #619**: docs: identify the merged main revision in re-minted records
+- **Issue #616** (closed): Simplify the pin-role classification test and exercise missing-file routing
+- **PR #618**: test: exercise missing-file routing in the pin-role self-test
+- **Issue #614** (closed): Remove unused SPI result-pin lookups from six firmware checks
+- **PR #615**: refactor: request only consumed pin ports through one phase lookup
+- **Issue #612** (closed): Remove remaining pre-#371 klt pin wording from manifests/README.md and verification/README.md
+- **PR #613**: docs: describe the bare klt_install requirement in setup and signoff notes
+- **Issue #610** (closed): Remove obsolete pinning instructions from setup-env.sh help
+- **PR #611**: scripts: replace setup-env.sh's stale pin-era help with a usage message
+
+### 2026-11-25
+
+- **Issue #604** (closed): Avoid copying the verification tree for each datasheet drift test
+- **PR #605**: test: symlink the verification tree in the datasheet drift fixture
+- **Issue #607** (closed): firmware/README.md: DALI 'Backward EOF to next forward' row quotes the superseded run's figures
+- **PR #608**: docs: correct DALI backward-EOF interval to live record figures
+- **Issue #596** (closed): remint_records.py: a re-mint does not repair an H1 that already names a grand-predecessor
+- **PR #606**: fix: rewrite re-mint H1 when predecessor heading names a grand-predecessor
+- **Issue #449** (closed): Firmware: DALI on the existing ISA (multi-protocol extra credit)
+- **PR #455**: feat: send DALI commands and decode ballast replies in firmware
+
+### 2026-11-24
+
+- **Issue #589** (closed): remint_records.py: a plain re-mint leaves the predecessor's record ID as the new record's H1 heading
+- **PR #592**: fix: rewrite the # Record heading to the new ID on a plain re-mint
+- **Issue #602** (closed): docs/protocols.md: CAN 2.0A row's Built verdict gives 400 cycles/bit without naming the 125 kbit/s it implies
+- **PR #603**: docs: name the 125 kbit/s rate in the CAN 2.0A Built verdict cell
+- **Issue #594** (closed): docs(verification): test_firmware_onewire.py module docstring says three negative controls; five exist
+- **PR #598**: docs(verification): name all five onewire bench mutants and re-mint the record
+- **Issue #600** (closed): docs: four built Build-table rows still read "Build — #N" with estimated word counts
+- **PR #601**: docs: mark MIDI, DMX512, CAN 2.0A and SWD catalog rows Built with assembled word counts
+- **Issue #597** (closed): docs: protocol catalog's "Program memory (est.)" column still shows estimates for already-built rows
+- **PR #599**: docs: carry assembled word counts in the catalog Build table's program-memory column
+- **Issue #588** (closed): firmware-swd records: re-minted Links point at the superseded run's artifacts (remint --rerun does not retarget Links)
+- **PR #591**: fix: retarget artifact links on --rerun re-mints; supersede the stale-linked firmware-swd records
+- **Issue #470** (closed): docs: add the 1-Wire row to the protocol catalog once #443 lands
+- **PR #595**: docs: mark the 1-Wire catalog row built with the 252-word master
+- **Issue #585** (closed): SWD probe: two stale count annotations (asm section comment, row13 line-reset row)
+- **PR #593**: docs: fix SWD second-reset annotations and re-mint firmware-swd record
+- **Issue #447** (closed): Firmware: 1-Wire on the existing ISA (multi-protocol extra credit)
+- **PR #471**: feat(firmware): 1-Wire bus master for one DS18B20 on the frozen ISA
+- **Issue #581** (closed): Modbus bench: negative-control scale documented as 1.051x, code uses 1.04
+- **PR #583**: fix: correct Modbus bench docstring retime factor to 1.04x and re-mint record
+- **Issue #587** (closed): Simplify firmware/tools/test_gen_can_2a.py: reuse reference_models/isa.py and can_2a.py (~295 LOC, zero re-mint)
+- **PR #590**: refactor: reuse reference ISA and CAN 2.0A models in test_gen_can_2a
+- **Issue #500** (closed): Firmware: SWD probe AP memory-word read via the table-driven write shape (follow-up to #452)
+- **PR #572**: firmware: table-driven SWD probe reads one AP memory word
+- **Issue #584** (closed): Add negative mutation cases for prof_can's CAN_UIO_DIR_WRITE_SITES / CAN_UIO_DIR_SETUP checks
+- **PR #586**: test: add CAN UIO_DIR scratch mutation cases to the pin-roles self-test
+- **Issue #574** (closed): CAN docs: correct UIO_DIR CRC-check hold duration in firmware/README.md and DR 0010
+- **PR #576**: docs: correct CAN CRC-check UIO_DIR hold duration in firmware README and DR 0010
+- **Issue #446** (closed): Firmware: Modbus RTU on the existing ISA (multi-protocol extra credit)
+- **PR #541**: firmware: Modbus RTU server on the frozen ISA
+- **Issue #536** (closed): Re-check characterization owner links against the live tracker; owner openness is verified once and never again
+- **PR #577**: Add on-demand owner audit for characterization sources
+- **Issue #520** (closed): remint_records --collapse: three continuation shapes escape the interchangeable-leaf field comparison
+- **PR #534**: fix: refuse ambiguous field continuations during record collapse
+- **Issue #451** (closed): Firmware: I2S on the existing ISA (multi-protocol extra credit)
+- **PR #578**: feat: add Philips I2S stereo transmitter firmware and RTL bench
+
+### 2026-11-23
+
+- **Issue #571** (closed): Tracker #351 item 8 cites the unlanded signoff record 20261120-230840-879ad91
+- **Issue #450** (closed): Firmware: CAN 2.0A on the existing ISA (multi-protocol extra credit)
+- **PR #537**: firmware: CAN 2.0A node on the frozen ISA (arbitrated TX, RX with CRC-15 and ACK)
+- **Issue #524** (closed): T1 item 8: map failing characterization rows to open evidence issues or ratification waits
+- **PR #532**: feat: map every failing characterization row to an open owner or ratification wait
+
 
 ### 2026-11-23
 
@@ -456,100 +699,4 @@ Chronological record of merged pull requests and closed issues, newest first.
 - **PR #119**: refactor(verification): share firmware-bench repo-root discovery
 - **PR #120**: spec: Proposed DR 0010 protocol pin roles plus drift checker
 - **PR #121**: ci: run the RTL-level cocotb benches (no PDK) on every PR
-
-### 2026-10-07
-
-- **PR #80**: chore: delete retired direct-Yosys synthesis stopgap
-- **Issue #32** (closed): Remove flow/run_synthesize_direct_yosys.py (retired stopgap) and its stale doc references
-
-### 2026-10-04
-
-- **Issue #23** (closed): Firmware: UART, SPI and I2C programs from DR 0001's cycle-budget sketches (target-spec rows 1, 10, 11, 12)
-
-### 2026-10-03
-
-- **PR #79**: spec: propose DR 0008 for silicon-true open-drain uio_oe wiring
-- **Issue #75** (closed): Pin-plan decision record: silicon-true open-drain SCL/SDA needs uio_oe wiring (DR 0001's flagged open question, surfaced by the I2C firmware)
-
-### 2026-10-02
-
-- **PR #78**: spec: propose DR 0007 — row 4's corner set under the 3-corner macro
-- **PR #77**: feat: add four-mode SPI controller firmware and its DUT-facing bench
-- **PR #76**: feat: add bit-banged I2C controller firmware for both speed grades and its DUT-facing bench
-- **PR #74**: feat: bit-banged 8N1 UART TX firmware with reference-model-graded bench
-- **PR #70**: evidence: row-4 timing on the LibreLane leg (partial: 3 of 6 corners)
-- **Issue #73** (closed): Firmware: I2C program(s) + DUT-facing bench for row 1/12, Standard+Fast mode (part of #23)
-- **Issue #72** (closed): Firmware: SPI program(s) + DUT-facing bench for row 1/11, all four modes (part of #23)
-- **Issue #71** (closed): Firmware: UART program + DUT-facing bench for row 1/10 (part of #23)
-- **Issue #69** (closed): Decision record needed: target-spec row 4's corner-set bar is unreachable by construction for the macro-backed design (3 characterized corners vs 6 declared)
-
-### 2026-10-01
-
-- **PR #68**: docs(records): klt drc/extract/lvs against the LibreLane routed GDS; manifest items 3/4 cited
-- **PR #67**: fix: stop SHF from erasing the lint's governing-flag record
-- **PR #64**: fix(librelane): bridge the SRAM macro's Metal4-only power pins with a same-layer PDN
-- **PR #63**: chore: drop unused pytest pin from test requirements
-- **PR #61**: ci: drop the dead workflow_dispatch trigger from the ratification gate
-- **Issue #66** (closed): Remove asm.py's dead FLAG_SETTING_OPS and the SHF flag-setter branch: SHF writes C only, and that branch silences the data-dependent-latency lint
-- **Issue #65** (closed): T1 items 3/4: run klt drc/extract/lvs against the LibreLane-produced macro-backed GDS (#60 unblocked this, klayout-tools#2635 does not block it)
-- **Issue #62** (closed): Remove unused pytest dependency from test/requirements.txt
-- **Issue #60** (closed): LibreLane: PDN cannot reach the SRAM macro's Metal4-only power pins — gds blocked at OpenROAD.GeneratePDN
-- **Issue #51** (closed): ratification-gate.yml's workflow_dispatch trigger is dead: job condition excludes it
-
-### 2026-09-30
-
-- **PR #59**: RTL: ISA core datapath per DR 0001 + SRAM-macro program memory per DR 0005 (first RTL in this repo)
-- **PR #48**: feat: enforce the two-key RATIFY-KEY gate on spec Status flips
-- **Issue #45** (closed): The two-key ratification mechanism has no enforcement hook: a spec Status flip can merge with zero RATIFY-KEY reviews
-- **Issue #18** (closed): RTL: core datapath per DR 0001 — registers, pin ports, fetch/execute (first RTL in this repo)
-
-### 2026-09-27
-
-- **PR #58**: chore: retire vendored manifests/design-evidence-tiers.md
-- **PR #57**: fix: verify signoff baseline via klt signoff --check at v0.6.0 pin
-- **PR #56**: chore: replace CI compileall file list with directory form
-- **PR #55**: refactor: dedupe flow runners' klt preamble into flow/_klt.sh
-- **PR #54**: fix: replace vacuous test-result assertion in npm run test
-- **Issue #53** (closed): Replace ci.yml's hand-enumerated compileall file list with directories: it has drifted and skips 2 of 18 scripts
-- **Issue #52** (closed): Retire the vendored manifests/design-evidence-tiers.md: the pinned klt now bundles all 11 T1 items
-- **Issue #50** (closed): npm run test always exits 1: '! grep -q failure results.xml' matches the failures="0" attribute name
-- **Issue #49** (closed): CI job 'klt signoff manifest re-run' has been red on main since before 2026-09-26: a dirty-build fingerprint, not a real drift
-- **Issue #47** (closed): Deduplicate the flow runners' klt preamble and netlist-path resolution into one sourced flow/ helper
-
-### 2026-09-26
-
-- **PR #46**: spec: record that the two-key ratification act never ran; reconcile every Status line
-
-### 2026-09-25
-
-- **PR #43**: spec: add DR 0005 taking the SRAM-macro path for program memory
-- **Issue #39** (closed): Decision record: program-memory implementation vs the ratified area budget (rows 6/7) — the FF 256x16 memory cannot fit any legal tile count
-
-### 2026-09-23
-
-- **PR #42**: docs: embed fleet burndown chart in README
-- **Issue #41** (closed): README: embed the fleet burndown chart (one line)
-
-### 2026-09-22
-
-- **PR #40**: feat(formal): add no_data_dependent_latency formal property with qualification harness
-- **PR #37**: feat: add independent UART/SPI/I2C reference models with constrained-random validation (plan section 4)
-- **PR #36**: feat(flow): measure the first die-area number via klt place-and-route (row 7)
-- **PR #35**: feat(verification): SDF-annotated post-route functional regression (T1 item 7)
-- **PR #34**: feat: add DR 0003 firmware assembler with RTL round-trip bench
-- **Issue #26** (closed): T1 item 7: the passing gl_test is zero-delay — an SDF-annotated regression is what item 7 actually requires
-- **Issue #25** (closed): Verification plan section 4: constrained-random suites and reference models (T1 item 5's bit-exact functional suite)
-- **Issue #24** (closed): Verification plan section 2: write the formal properties, starting with no_data_dependent_latency (target-spec row 3)
-- **Issue #22** (closed): Firmware: create firmware/ and the assembler per DR 0003 (neither exists)
-- **Issue #21** (closed): Target-spec row 7: no die-area number exists on either flow — the <=2x2 tile budget is unverified
-
-### 2026-09-21
-
-- **PR #31**: feat(flow): declare the CMOS5L sta corner set and wire a klt sta corner sweep
-- **PR #30**: feat: add 256x16 program memory with serial load-phase protocol and cocotb load test
-- **PR #29**: spec: ratify target spec and DRs; install the two-key reviewer variant
-- **PR #28**: feat: grade this block's T1 state mechanically via a klt signoff block manifest
-- **Issue #19** (closed): RTL: 256x16 program memory + serial load-phase shift-in logic (target-spec row 6)
-- **Issue #17** (closed): Ratify the target spec and DR 0001/0002/0003 via the two-key mechanism (T1 item 5's precondition) — and install the ratification tree this repo lacks
-- **Issue #16** (closed): Commit a klt signoff block manifest so this block's T1 state is graded, not hand-read
 

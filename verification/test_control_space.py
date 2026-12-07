@@ -83,6 +83,7 @@ REPO_ROOT = find_repo_root(__file__)
 sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 
 import asm  # noqa: E402  (the DR 0003 assembler)
+from firmware_artifacts import parse_hex_image  # noqa: E402
 
 CLK_PERIOD_NS = 10
 RUN_ENTRY_EDGES = 2  # DR 0005: edge 1 primes the fetch, edge 2 retires pc=0
@@ -939,8 +940,7 @@ async def test_i2c_images_open_drain_preamble(dut):
     start_clock(dut)
     for name in ("i2c_fast", "i2c_std", "i2c_fast_sr", "i2c_fast_sr_poll",
                  "i2c_std_sr", "i2c_std_sr_poll"):
-        text = (REPO_ROOT / "firmware" / "build" / f"{name}.hex").read_text()
-        words = [int(line, 16) for line in text.split()]
+        words = parse_hex_image(REPO_ROOT / "firmware" / "build" / f"{name}.hex")
         wctl = (OP_OUT << 12) | (3 << 10) | UIO_OD   # WCTL UIO_OD, R3
         assert words.count(wctl) == 1, f"{name}: expected exactly one WCTL UIO_OD, R3"
         pre = words.index(wctl)

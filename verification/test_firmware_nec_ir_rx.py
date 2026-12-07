@@ -2,7 +2,7 @@
 to the #448 transmitter).
 
 The claim: the committed program `firmware/asm/nec_ir_rx.asm` (image
-`firmware/build/nec_ir_rx.hex`, 115 words of the 256-word store), loaded
+`firmware/build/nec_ir_rx.hex`, 126 words of the 256-word store), loaded
 over the real serial load-phase pins onto the real top
 (`tt_um_2amlogic_protocol_emulator`) and executed by the ISA core, decodes
 NEC infrared frames **from the demodulating receiver module wired to
@@ -405,16 +405,15 @@ async def test_committed_image_is_fresh(dut):
     """The committed build artifacts match the committed `.asm` source;
     the image fits the 256-word store AND leaves the spill region (word
     128 up) free of code; the four delay sections report their exact
-    bodies; and the assembler's fifteen data-dependent-branch warnings
+    bodies; and the assembler's sixteen data-dependent-branch warnings
     are exactly the documented handshake/data sites (see the program
-    header: eleven polls, the sample branch, the word-count check and
-    the two complement checks -- never between a mark end and its
-    sample)."""
+    header: eleven polls, the sample branch, the scratch-full guard, the word-count check and
+    the two complement checks)."""
     program = asm.assemble_file(SRC)
     drift = asm.check_against(program, HEX.parent)
     assert not drift, f"committed firmware/build/ artifacts drifted: {drift}"
     words = parse_hex_image(HEX)
-    assert len(words) == 115, f"word count drifted: {len(words)}"
+    assert len(words) == 126, f"word count drifted: {len(words)}"
     assert len(words) <= SCRATCH, \
         f"image is {len(words)} words; code must end before the spill region at {SCRATCH}"
     sections = {}
@@ -428,7 +427,7 @@ async def test_committed_image_is_fresh(dut):
         want = 514 if "probe" in name else 258
         assert cycles == want, f"section {name}: {cycles} cycles, expected {want}"
         assert branches == "true", f"section {name} lost its branch"
-    assert len(program.warnings) == 15, program.warnings
+    assert len(program.warnings) == 16, program.warnings
     assert all("IN-sampled" in w for w in program.warnings), program.warnings
     # the sample point sits inside the documented decision interval
     assert DECISION_LO_CYCLES < SAMPLE_CYCLES < DECISION_HI_CYCLES
@@ -437,6 +436,41 @@ async def test_committed_image_is_fresh(dut):
         f"{SCRATCH + SPILL_WORDS - 1}, sample at {SAMPLE_CYCLES} cycles "
         f"(interval {DECISION_LO_CYCLES}..{DECISION_HI_CYCLES}), "
         f"{len(program.warnings)} documented branch warnings")
+
+
+@cocotb.test()
+async def test_overlong_frame_write_bounds(dut):
+    """Both extra-bit polarities must discard before writing past scratch.
+    Keep the image and canaries loaded across the discards and recovery."""
+    start_clock(dut)
+    words = parse_hex_image(HEX)
+    words.extend(0xA500 | i for i in range(len(words), 256))
+    line = Signal(1, name="overlong then valid")
+    end = LEAD_NS
+    for extra_space in (SPACE0_NS, SPACE1_NS):
+        carrier = Signal(0)
+        end = encode_frame(carrier, 0xA5, 0x3C, t0=end, lead_ns=0)
+        for t, level in envelope_of(carrier).transitions:
+            line.add(t, level)
+        # Continue past the nominal final mark, with both possible values
+        # at the first sample that would need an out-of-range spill.
+        for space in (extra_space, extra_space, SPACE0_NS, SPACE1_NS):
+            end += space
+            line.add(end, 0)
+            end += BIT_MARK_NS
+            line.add(end, 1)
+        end += GAP_NS
+
+    good = Stimulus().frame(0x5A, 0xC3, gap=end, lead_ns=0)
+    for t, level in good.envelope(lead_ns=0).transitions:
+        line.add(t, level)
+    events = await run_rx(dut, line, good.cycles(lead_ns=0), words=words)
+    assert [value for _, value in events] == [0, 0x5A, 0xC3], (
+        f"expected only the boot clear and the recovery frame, got {events}")
+    memory = dut.u_prog_mem.u_sram.i_SRAM_1P_behavioral_bm_bist.memory
+    for addr, initial in enumerate(words):
+        if not SCRATCH <= addr < SCRATCH + SPILL_WORDS:
+            assert int(memory[addr].value) == initial, f"PM[{addr}] changed"
 
 
 @cocotb.test()
@@ -573,12 +607,12 @@ async def test_negative_mutated_sample_point(dut):
     text = SRC.read_text(encoding="utf-8")
     n_count = text.count("LDI   R2, 158")
     assert n_count == 1, f"expected 1 sample-count LDI, found {n_count}"
-    # 2 + 1 + 213*258 + (WAIT 41 = 42) + 1 = 55,000 cycles to the sample
+    # 2 + 5 + 1 + 213*258 + (WAIT 36 = 37) + 1 = 55,000 cycles to the sample
     mutant_text = (text.replace("LDI   R2, 158", "LDI   R2, 213")
-                       .replace("WAIT  11              ; 12", "WAIT  41              ; 42"))
-    assert "WAIT  41" in mutant_text, "sample pad site not found"
+                       .replace("WAIT  6               ; 7", "WAIT  36              ; 37"))
+    assert "WAIT  36" in mutant_text, "sample pad site not found"
     program = asm.assemble_text(mutant_text, source_name="<mutant 1.1ms sample>")
-    assert len(program.words) == 115
+    assert len(program.words) == 126
     stim = Stimulus()
     stim.frame(0xA5, 0x3C, name="razor frame vs 1.1 ms mutant",
                space0_ns=SPACE0_NS * 0.9, bit_mark_ns=BIT_MARK_NS * 0.9)
