@@ -77,21 +77,18 @@ jobs:
       - name: Record linter + its self-test (npm run lint)
         run: npm run lint
 
-      # Append-only base: on a merge_group run the diff is against the
-      # queue's trial-merge base (github.event.merge_group.base_sha), NOT a
-      # moving origin/main merge-base; on pull_request/push the command is
-      # byte-unchanged. An absent base_sha (a payload without one) is an
-      # explicit failure via --require-append-only, never a silent pass
-      # against the wrong base. Pattern per sky130-comparator#332.
+      # Lint has already validated the record contents. Require the Git diff
+      # against the queue's explicit base SHA or the origin/main merge base
+      # for pull requests and pushes. An empty queue SHA fails the check.
       - name: Record linter, strict append-only against origin/main
         env:
           MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           if [ "${{ github.event_name }}" = "merge_group" ]; then
-            python3 verification/check_records.py --require-append-only \
+            python3 verification/check_records.py --append-only --require-append-only \
               --base-ref origin/main --base-sha "$MG_BASE_SHA"
           else
-            python3 verification/check_records.py --require-append-only --base-ref origin/main
+            python3 verification/check_records.py --append-only --require-append-only --base-ref origin/main
           fi
 
   # klt signoff --manifest re-run (issue #16): CI re-renders this block's

@@ -876,6 +876,19 @@ capture, PVT corner sweeps, or Monte Carlo.
   `librelane-erc` cold-start row gained `--deck`, and item 10 pins
   `manifests/evidence/testbenches.txt`.
 
+- **2026-12-07 (issue #799): the two docs citing a baseline no longer name
+  a record id.** Append-only; the "re-pointed at this round" bullets above
+  are the earlier practice. `docs/ROADMAP.md` and
+  `docs/submission/verification.md` now point at
+  `verification/records/signoff-baseline/records/` and say "latest record"
+  (the one `scripts/signoff-report.sh --check-latest` verifies).
+  `verification/check_docs_records.py` stales every cited id that a later
+  record supersedes, so a hand-pinned id made each re-attesting PR edit the
+  same two lines and conflict with `main` on every new baseline. A re-mint
+  does not edit either doc, and an id must not be added back. The verdict
+  counts in those lines remain hand-written; no check compares them with
+  the record (this issue's scope was the pointer alone).
+
 - **Every citation pins a `content_hash`**, and what it is the hash of
   depends on the cited envelope (clarified 2026-10-10, issue #168; the
   manifests on `main` have always followed this, the sentence here did
