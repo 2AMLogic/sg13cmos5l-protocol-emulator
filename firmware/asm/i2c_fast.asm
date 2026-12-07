@@ -109,7 +109,7 @@
         LDI   R3, 0x04        ; SCL high, SDA low
 .cyclesec i2c_start
         OUT   UIO_OUT, R3     ; START: SDA falls while SCL high
-        WAIT  56              ; 61 cycles
+        WAIT  56              ; 57 cycles
         LDI   R0, 0xA0        ; address byte 0x50<<1|W, MSB first
         MOV   R3, R0
         SHF   R3, RIGHT
@@ -258,14 +258,14 @@
                                ; for the whole high phase
         WAIT  28              ; 29 cycles
         IN    R3, UIO_IN      ; sample the bus at high offset 30: 30
-                               ; cycles after the rise, 30 before the
+                               ; cycles after the rise, 25 before the
                                ; fall (taints R3; the rise pins in R3 are
                                ; already on the pads)
         AND   R3, R1          ; isolate SDA (bit 3); sets Z. Nothing from
                                ; here to the BNZ writes the flags (WAIT
                                ; does not)
-        WAIT  14              ; 15 cycles: the BNZ keeps its offset (47),
-                               ; so both branch paths below are unchanged
+        WAIT  14              ; 15 cycles: the BNZ is at offset 47,
+                               ; then either path takes seven cycles
         BNZ   stop_from_addr  ; SDA read 1 = NACK -> STOP. The one
                                ; sanctioned data-dependent branch; the
                                ; assembler warns about exactly this line
