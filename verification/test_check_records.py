@@ -36,7 +36,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 LINTER = SCRIPT_DIR / "check_records.py"
 REPO_UTILS = SCRIPT_DIR / "_repo_utils.py"
 
-BASE_REF = "refs/heads/fixture-base"
+BASE_REF = "refs/remotes/origin/main"
 
 DUMMY_RTL = "module dut(input wire clk); endmodule\n"
 
@@ -174,8 +174,6 @@ def run_linter(repo: Path, *extra_args: str) -> tuple[int, str]:
         [
             sys.executable,
             str(repo / "verification" / "check_records.py"),
-            "--base-ref",
-            BASE_REF,
             "--require-append-only",
             *extra_args,
         ],
@@ -1023,11 +1021,8 @@ CASES = [
     ),
 ]
 
-# --- --base-sha: the merge queue's entry point (issue #432) ----------------
-# The workflow passes github.event.merge_group.base_sha as an explicit base
-# commit; the linter must diff directly against it and fail explicitly when
-# it is absent or unavailable. Each entry adds a base resolver run against
-# the fixture repo before the linter is invoked.
+# The merge queue diffs against its explicit SHA. Pull requests and pushes
+# use the merge base with origin/main. Exercise both CLI modes on both paths.
 
 BASE_SHA_UNAVAILABLE = "0" * 40
 
@@ -1036,7 +1031,15 @@ def _base_sha_of_fixture(repo: Path) -> str:
     return _git(repo, "rev-parse", BASE_REF).strip()
 
 
-BASE_SHA_CASES = [
+def case_diverged_additions(repo: Path) -> None:
+    """The upstream and topic commits each add a different record."""
+    case_new_record_is_a_pure_addition(repo)
+    _git(repo, "update-ref", BASE_REF, "HEAD")
+    _git(repo, "checkout", "--quiet", "--detach", "HEAD^")
+    _commit_record(repo, msg="fixture: add a record on the topic branch")
+
+
+STRICT_DIFF_CASES = [
     (
         "an unavailable --base-sha commit fails explicitly",
         case_valid,
@@ -1064,6 +1067,27 @@ BASE_SHA_CASES = [
         _base_sha_of_fixture,
         0,
         "no append-only violations",
+    ),
+    (
+        "the origin/main merge base rejects edits to existing records",
+        case_edited_existing_record,
+        None,
+        1,
+        "append-only violation",
+    ),
+    (
+        "the origin/main merge base allows additions on diverged branches",
+        case_diverged_additions,
+        None,
+        0,
+        "no append-only violations relative to origin/main",
+    ),
+    (
+        "an explicit queue SHA detects a record missing from the trial merge",
+        case_diverged_additions,
+        _base_sha_of_fixture,
+        1,
+        "append-only violation",
     ),
 ]
 
@@ -1096,16 +1120,14 @@ def _report_case(name: str, problems: list[str], output: str) -> bool:
     return True
 
 
-def _run_fixture(mutate, template: Path, extra_args_fn=None) -> tuple[int, str]:
-    """Clone `template`, the once-built baseline fixture, into a fresh
-    throwaway directory, apply `mutate`, and run the linter on it
-    (`extra_args_fn`, when given, returns the extra argv to append, e.g.
-    `("--base-sha", <sha>)`). Returns (exit_code, output)."""
+def _run_fixture(mutate, template: Path, *options: str, base_sha_of=None) -> tuple[int, str]:
+    """Apply the mutation to a fresh fixture and run the requested CLI mode."""
     with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
         repo = _clone_fixture(Path(tmpdir), template)
         mutate(repo)
-        extra_args = extra_args_fn(repo) if extra_args_fn is not None else ()
-        return run_linter(repo, *extra_args)
+        if base_sha_of is not None:
+            options += ("--base-sha", base_sha_of(repo))
+        return run_linter(repo, *options)
 
 
 PROBE = r"""
@@ -1219,7 +1241,8 @@ def main() -> int:
         ("duplicate list leaves the uniquely named sibling superseded",
          case_supersedes_list_valid_beside_duplicates, {LEAF_1}),
     )
-    total = len(stale_cases) + len(CASES) + len(BASE_SHA_CASES) + 2
+    diff_modes = [(), ("--append-only",)]
+    total = len(stale_cases) + len(CASES) + len(diff_modes) * len(STRICT_DIFF_CASES) + 2
     failures = 0
 
     print(f"== check_records.py self-test ({total} cases) ==")
@@ -1253,12 +1276,15 @@ def main() -> int:
             if not _report_case(name, problems, output):
                 failures += 1
 
-        for name, mutate, base_sha_of, expected_exit, expected_substring in BASE_SHA_CASES:
-            exit_code, output = _run_fixture(
-                mutate, template, lambda repo, b=base_sha_of: ("--base-sha", b(repo)))
-            problems = _linter_problems(exit_code, output, expected_exit, expected_substring)
-            if not _report_case(name, problems, output):
-                failures += 1
+        for mode in diff_modes:
+            mode_name = " ".join(mode) or "full check"
+            for name, mutate, base_sha_of, expected_exit, expected_substring in STRICT_DIFF_CASES:
+                exit_code, output = _run_fixture(mutate, template, *mode, base_sha_of=base_sha_of)
+                problems = _linter_problems(exit_code, output, expected_exit, expected_substring)
+                if mode and "== linting " in output:
+                    problems.append("--append-only ran the record corpus checks")
+                if not _report_case(f"{mode_name}: {name}", problems, output):
+                    failures += 1
 
         for name, problems, output in pathspec_scenarios(template):
             if not _report_case(name, problems, output):

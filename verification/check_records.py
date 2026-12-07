@@ -89,6 +89,7 @@ Usage:
     python3 verification/check_records.py --require-append-only
     python3 verification/check_records.py --base-ref origin/main
     python3 verification/check_records.py --require-append-only --base-sha <commit>
+    python3 verification/check_records.py --append-only --require-append-only
 
 Exit codes: 0 pass, 1 a check failed.
 """
@@ -764,8 +765,21 @@ def check_append_only(
     return errors
 
 
+def report_append_only(args: argparse.Namespace) -> list[str]:
+    print("== append-only check ==")
+    errors = check_append_only(args.base_ref, args.require_append_only, args.base_sha)
+    for error in errors:
+        print(f"  - {error}")
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--append-only",
+        action="store_true",
+        help="run only the Git diff check, skipping record content validation",
+    )
     parser.add_argument(
         "--base-ref",
         default="origin/main",
@@ -787,6 +801,9 @@ def main() -> int:
         ),
     )
     args = parser.parse_args()
+
+    if args.append_only:
+        return int(bool(report_append_only(args)))
 
     all_errors: list[str] = []
 
@@ -870,13 +887,7 @@ def main() -> int:
         all_errors.extend(errors)
 
     print()
-    print("== append-only check ==")
-    append_errors = check_append_only(
-        args.base_ref, args.require_append_only, args.base_sha
-    )
-    for e in append_errors:
-        print(f"  - {e}")
-    all_errors.extend(append_errors)
+    all_errors.extend(report_append_only(args))
 
     print()
     if all_errors:
