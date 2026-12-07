@@ -19,6 +19,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_evidence_hostnames as ceh  # noqa: E402
@@ -130,6 +131,26 @@ class EvidenceHostnameCheck(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(f"{rec}: line 3", output)
 
+    def test_quoted_greater_than_preserves_tag_context(self) -> None:
+        report = junit(attribute(HOST)).replace('name="test_demo"', 'name="pulse > 0"')
+        record = "verification/records/demo/records/quoted.md"
+        self.write(XML, report)
+        self.write(record, "# Record\n\n```xml\n" + report.splitlines()[2] + "\n```\n")
+        code, output = self.run_main("--require-base", "--base-sha", self.base)
+        self.assertEqual(code, 1)
+        self.assertIn(f"{XML}: line 3", output)
+        self.assertIn(f"{record}: line 4", output)
+        self.assertNotIn(HOST, output)
+
+    def test_attribute_examples_in_comments_cdata_and_values_pass(self) -> None:
+        tag = "<testsuite " + attribute(HOST) + ">"
+        report = junit(attribute("")).replace(
+            '<testsuite name="test_demo"',
+            "<testsuite name='example " + attribute(HOST) + "'",
+        ).replace("</testsuite>", f"<!-- {tag} --><system-out><![CDATA[{tag}]]></system-out></testsuite>")
+        self.write(XML, report)
+        self.assertEqual(self.run_main()[0], 0)
+
     def test_single_quoted_hostname_fails(self) -> None:
         self.write(XML, junit("hostname=" + repr(HOST)))
         self.commit()
@@ -179,6 +200,34 @@ class EvidenceHostnameCheck(unittest.TestCase):
 
     def test_bad_git_invocation_is_an_error_not_a_pass(self) -> None:
         self.assertEqual(self.run_main("--base-sha", "--output=/dev/null")[0], 2)
+
+    def test_corrupt_index_fails_the_scan(self) -> None:
+        (self.repo / ".git/index").write_bytes(b"invalid index")
+        code, output = self.run_main("--base-sha", self.base)
+        self.assertEqual(code, 2)
+        self.assertIn("git diff", output)
+
+    def test_untracked_path_enumeration_failure_fails_the_scan(self) -> None:
+        run = subprocess.run
+
+        def run_git(args, **kwargs):
+            if "ls-files" in args:
+                return subprocess.CompletedProcess(args, 128, b"", HOST.encode())
+            return run(args, **kwargs)
+
+        with patch("check_evidence_hostnames.subprocess.run", side_effect=run_git):
+            code, output = self.run_main("--base-sha", self.base)
+        self.assertEqual(code, 2)
+        self.assertIn("git ls-files", output)
+        self.assertNotIn(HOST, output)
+
+    def test_report_read_error_fails_without_echoing_contents(self) -> None:
+        self.write(XML, junit(attribute(HOST)))
+        with patch.object(Path, "read_bytes", side_effect=PermissionError(13, "Permission denied")):
+            code, output = self.run_main("--require-base", "--base-sha", self.base)
+        self.assertEqual(code, 2)
+        self.assertIn(XML, output)
+        self.assertNotIn(HOST, output)
 
     # --- positive cases: the check must pass -------------------------------
 

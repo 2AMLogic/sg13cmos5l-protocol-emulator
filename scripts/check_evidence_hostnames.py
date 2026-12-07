@@ -39,10 +39,9 @@ What it does
     only: the host name does not reach a CI log either.
 
 Fixing a failure
-    Blank the report before committing:
-    `python3 verification/results_report.py normalize <file-or-directory>`.
-    Do not edit a committed record to make this pass -- evidence there is
-    append-only.
+    Follow the JUnit publication procedure in verification/README.md to
+    freeze a new report with its matching envelope, or normalize standalone
+    XML. Previously committed evidence is append-only.
 
 Usage
     python3 scripts/check_evidence_hostnames.py                        # local
@@ -51,47 +50,43 @@ Usage
 
 Zero dependencies beyond the Python 3 standard library and `git`.
 Exit codes: 0 pass (or SKIP), 1 a file failed or a required base is missing,
-2 usage or git error.
+2 usage, Git or file-read error.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
-import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "verification"))
+from results_report import hostname_spans  # noqa: E402
 
 # Vendored tooling, overwritten on resync from its own repository.
 EXCLUDED_DIRS = (".loom/", ".claude/", ".agents/")
-
-# A `hostname` attribute inside an XML start tag, in either quote style. The
-# tag context is what makes it an attribute; `[^<>]` also spans a newline, so
-# an attribute written on its own line inside a multi-line tag is found. The
-# single `\s` before the group is not part of it: `attr` starts at `hostname`
-# itself, so a newline that ends the previous line never moves the report.
-_ATTR_RE = re.compile(
-    r"<[A-Za-z][^<>]*?\s(?P<attr>hostname\s*=\s*)"
-    r"(?:\"(?P<double>[^\"]*)\"|'(?P<single>[^']*)')"
-)
 
 # A NUL byte in this prefix marks a file as binary: no report is one.
 _SNIFF = 8192
 
 
-class GitError(Exception):
+class CheckError(Exception):
     pass
 
 
-def _git(repo: Path, *args: str) -> tuple[int, bytes]:
+def _git(repo: Path, *args: str, allow_missing: bool = False) -> bytes:
     try:
         proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=False)
     except OSError as exc:
-        raise GitError(str(exc)) from exc
-    return proc.returncode, proc.stdout
+        raise CheckError(f"could not start git {args[0]}: {exc.strerror}") from exc
+    if allow_missing and proc.returncode == 1:
+        return b""
+    if proc.returncode != 0:
+        raise CheckError(f"git {args[0]} exited {proc.returncode}")
+    return proc.stdout
 
 
 def resolve_base(repo: Path, base_ref: str, base_sha: str | None) -> str | None:
@@ -99,41 +94,34 @@ def resolve_base(repo: Path, base_ref: str, base_sha: str | None) -> str | None:
     merge-base), else the merge-base of `base_ref` and HEAD. None when
     neither resolves; a git failure that is not "no such ref" raises."""
     if base_sha is not None:
-        code, out = _git(repo, "rev-parse", "--verify", "--quiet", f"{base_sha}^{{commit}}")
-        if code == 0:
-            return os.fsdecode(out).strip()
+        out = _git(repo, "rev-parse", "--verify", "--quiet", "--end-of-options",
+                   f"{base_sha}^{{commit}}", allow_missing=True)
+        return os.fsdecode(out).strip() or None
+    if not _git(repo, "rev-parse", "--verify", "--quiet", "--end-of-options",
+                base_ref, allow_missing=True):
         return None
-    code, _ = _git(repo, "rev-parse", "--verify", "--quiet", base_ref)
-    if code != 0:
-        return None
-    code, out = _git(repo, "merge-base", base_ref, "HEAD")
-    if code != 0:
-        raise GitError(f"git merge-base {base_ref} HEAD exited {code}")
-    return os.fsdecode(out).strip() or None
+    return os.fsdecode(_git(repo, "merge-base", "--", base_ref, "HEAD")).strip() or None
 
 
 def changed_paths(repo: Path, base: str) -> set[str]:
     """Paths added or changed between `base` and the working tree (so an
     uncommitted edit counts), plus every untracked file; vendored tooling
     is left out. A deleted path is not a file anybody can read."""
-    _, out = _git(repo, "diff", "--name-status", "--no-renames", "--diff-filter=ACMT",
-                  "-z", base, "--")
-    # `-z --name-status` prints `status\0path\0` per entry; no rename
-    # detection means no entry carries two paths.
-    fields = os.fsdecode(out).split("\0")
-    paths = {fields[i + 1] for i in range(0, len(fields) - 1, 2)}
-    _, out = _git(repo, "ls-files", "-z", "--others", "--exclude-standard")
-    paths.update(p for p in os.fsdecode(out).split("\0") if p)
-    return {p for p in paths if not p.startswith(EXCLUDED_DIRS)}
+    changed = _git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=ACMT",
+                   "-z", base, "--")
+    untracked = _git(repo, "ls-files", "-z", "--others", "--exclude-standard")
+    paths = os.fsdecode(changed + untracked).split("\0")
+    return {p for p in paths if p and not p.startswith(EXCLUDED_DIRS)}
 
 
 def hostname_lines(text: str) -> list[int]:
     """Line numbers of the non-empty `hostname` attributes in `text`."""
     lines = []
-    for m in _ATTR_RE.finditer(text):
-        value = m.group("double") if m.group("double") is not None else m.group("single")
-        if value:
-            lines.append(text.count("\n", 0, m.start("attr")) + 1)
+    offset, line = 0, 1
+    for start, _ in hostname_spans(text):
+        line += text.count("\n", offset, start)
+        lines.append(line)
+        offset = start
     return lines
 
 
@@ -143,11 +131,11 @@ def scan(repo: Path, paths: set[str]) -> dict[str, list[int]]:
     for rel in sorted(paths):
         path = repo / rel
         try:
-            if path.is_symlink() or not path.is_file():
+            if not stat.S_ISREG(path.lstat().st_mode):
                 continue
             data = path.read_bytes()
-        except OSError:
-            continue
+        except OSError as exc:
+            raise CheckError(f"could not read {rel!r}: {exc.strerror}") from exc
         if b"\0" in data[:_SNIFF] or b"hostname" not in data:
             continue
         lines = hostname_lines(data.decode("utf-8", errors="replace"))
@@ -199,8 +187,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         paths = changed_paths(args.repo, base)
         hits = scan(args.repo, paths)
-    except GitError as exc:
-        print(f"ERROR: hostname check could not run git: {exc}", file=sys.stderr)
+    except CheckError as exc:
+        print(f"ERROR: hostname check: {exc}", file=sys.stderr)
         return 2
 
     if hits:
@@ -212,9 +200,8 @@ def main(argv: list[str] | None = None) -> int:
         for path, lines in hits.items():
             print(f"  {path}: line {_format_lines(lines)}", file=sys.stderr)
         print(
-            "Blank it before committing: python3 verification/results_report.py "
-            "normalize <file>. A committed record is append-only; see "
-            "scripts/check_evidence_hostnames.py.",
+            "See verification/README.md for publishing a report with its matching "
+            "envelope or normalizing standalone XML.",
             file=sys.stderr,
         )
         return 1

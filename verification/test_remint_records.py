@@ -93,11 +93,11 @@ def junit(hostname: str | None = HOST_NAME) -> str:
     )
 
 
-def stub_with_junit(doc: str) -> str:
+def stub_with_junit(doc: str, report: str | None = None) -> str:
     """A klt stub that writes a real JUnit report naming the run host and
     reports the simulator toolchain plus `doc` as `environment.results_xml`."""
     import base64
-    payload = base64.b64encode(junit().encode("utf-8")).decode("ascii")
+    payload = base64.b64encode((junit() if report is None else report).encode("utf-8")).decode("ascii")
     return ("#!/bin/sh\n"
             "case \"$1\" in --version) echo \"klt 9.9.9\"; exit 0;; esac\n"
             "mkdir -p verification/.klt\n"
@@ -1076,13 +1076,21 @@ def published_report_cases(failures: list) -> None:
     from the run's toolchain and CPU count instead of inheriting the
     predecessor's prose, which may describe the worker it ran on."""
     import hashlib
-    import re
     import xml.etree.ElementTree as ET
 
     cpus = f"{_machine_cpus()} CPU" + ("" if _machine_cpus() == 1 else "s")
     doc = '{"path":"verification/.klt/results.xml","scope":"repo","sha256":"sha256:0000"}'
+    raw = junit().replace('name="test_demo"', 'name="pulse > 0"')
+    example = " hostname=" + repr(HOST_NAME)
+    tag = "<testsuite" + example + ">"
+    output = (
+        f"  <!-- {tag} -->\r\n"
+        f"  <system-out>example:{example}\r\n<![CDATA[{tag}]]></system-out>\r\n"
+    )
+    raw = raw.replace("</testsuite>", output + "</testsuite>")
+    expected_report = blank(raw).encode("utf-8")
     with fixture_repo(build, make_stale=True) as repo:
-        (repo / "klt-stub").write_text(stub_with_junit(doc), encoding="utf-8")
+        (repo / "klt-stub").write_text(stub_with_junit(doc, raw), encoding="utf-8")
         code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"))
         new = [r for r in records(repo) if r != OLD_ID]
         check("re-mint through a klt whose report names the run host succeeds",
@@ -1092,20 +1100,18 @@ def published_report_cases(failures: list) -> None:
         art = repo / "verification/records/demo/artifacts" / new[0]
         published = (art / "results_icarus.xml").read_bytes()
         report = published.decode("utf-8")
-        check("the published report carries an empty hostname and none other",
-              BLANK_ATTRIBUTE in report
-              and not re.search(r"hostname\s*=\s*[\"'][^\"']+[\"']", report), report, failures)
         try:
             root = ET.fromstring(published)
             cases = [(c.get("name"), c.get("time")) for c in root.iter("testcase")]
             suite = next(root.iter("testsuite"))
-            counts = (suite.get("tests"), suite.get("failures"), suite.get("time"))
+            counts = (suite.get("tests"), suite.get("failures"), suite.get("time"), suite.get("hostname"))
         except ET.ParseError as exc:
             root, cases, counts = None, [], repr(exc)
-        check("the published report parses with its cases, counts and timing intact",
+        check("the parsed report has an empty hostname with cases, counts and timing intact",
               root is not None and cases == [("test_a", "0.010"), ("test_b", "0.020")]
-              and counts == ("2", "0", "0.030"), f"{cases} {counts}", failures)
-        check("nothing but the hostname moved", report == blank(junit()), report, failures)
+              and counts == ("2", "0", "0.030", ""), f"{cases} {counts}", failures)
+        check("re-mint keeps comments, logs and CDATA byte-for-byte", published == expected_report,
+              report, failures)
         envelope = json.loads((art / "klt-functional-verification.json").read_text(encoding="utf-8"))
         recorded = envelope["environment"]["results_xml"]["sha256"]
         check("the envelope's results_xml digest describes the published bytes",
@@ -1130,13 +1136,40 @@ def published_report_cases(failures: list) -> None:
         # The CLI the shell runners and a hand-frozen evidence tree use.
         cli = [sys.executable, str(repo / "verification" / "results_report.py")]
         env_path, dst = repo / "envelope.json", repo / "frozen" / "results_icarus.xml"
-        env_path.write_text(json.dumps({"environment": {"results_xml": json.loads(doc)}}),
-                            encoding="utf-8")
+        raw_path = repo / "verification/.klt/results.xml"
+        raw_digest = "sha256:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()
+        source_envelope = json.loads(doc)
+        source_envelope["sha256"] = raw_digest
+        original_envelope = json.dumps({"status": "pass", "environment": {"results_xml": source_envelope}})
+        env_path.write_text(original_envelope, encoding="utf-8")
         r = subprocess.run([*cli, "copy", "--envelope", str(env_path), str(dst)],
                            cwd=repo, capture_output=True, text=True, check=False)
-        check("CLI copy --envelope publishes the report klt named, blanked",
-              r.returncode == 0 and dst.is_file() and dst.read_bytes() == blank(junit()).encode("utf-8"),
+        check("CLI copy --envelope blanks the attribute and keeps comments, logs and CDATA",
+              r.returncode == 0 and dst.is_file() and dst.read_bytes() == expected_report,
               r.stdout + r.stderr, failures)
+        frozen_env = dst.with_name("klt-functional-verification.json")
+        r = subprocess.run([*cli, "copy", "--envelope", str(env_path),
+                            "--output-envelope", str(frozen_env), str(dst)],
+                           cwd=repo, capture_output=True, text=True, check=False)
+        frozen = json.loads(frozen_env.read_text(encoding="utf-8")) if frozen_env.is_file() else {}
+        expected_digest = "sha256:" + hashlib.sha256(expected_report).hexdigest()
+        check("CLI manual freeze publishes a report and envelope with matching path and digest",
+              r.returncode == 0 and dst.is_file() and dst.read_bytes() == expected_report
+              and frozen == {"status": "pass", "environment": {"results_xml": {
+                  "path": "frozen/results_icarus.xml", "scope": "repo", "sha256": expected_digest}}},
+              r.stdout + r.stderr, failures)
+        check("CLI manual freeze preserves source report and envelope",
+              raw_path.is_file() and raw_path.read_bytes() == raw.encode("utf-8")
+              and env_path.read_text(encoding="utf-8") == original_envelope, r.stderr, failures)
+        env_path.write_text(original_envelope.replace(raw_digest, expected_digest), encoding="utf-8")
+        bad_report = dst.with_name("unmatched.xml")
+        bad_envelope = dst.with_name("unmatched.json")
+        r = subprocess.run([*cli, "copy", "--envelope", str(env_path),
+                            "--output-envelope", str(bad_envelope), str(bad_report)],
+                           cwd=repo, capture_output=True, text=True, check=False)
+        check("CLI manual freeze rejects a changed source report before publishing",
+              r.returncode == 1 and "does not match" in r.stderr
+              and not bad_report.exists() and not bad_envelope.exists(), r.stdout + r.stderr, failures)
         env_path.write_text(json.dumps({"environment": {"results_xml": {"path": None, "scope": "absent"}}}),
                             encoding="utf-8")
         dst.unlink(missing_ok=True)
@@ -1154,14 +1187,14 @@ def published_report_cases(failures: list) -> None:
               r.stdout + r.stderr, failures)
         scratch = repo / "scratch"
         (scratch / "a").mkdir(parents=True)
-        (scratch / "a" / "results.xml").write_text(junit(), encoding="utf-8")
+        (scratch / "a" / "results.xml").write_bytes(raw.encode("utf-8"))
         (scratch / "b.xml").write_text(junit(None), encoding="utf-8")
         (scratch / "bin.xml").write_bytes(b"\0" + junit().encode("utf-8"))
         r = subprocess.run([*cli, "normalize", str(scratch)], cwd=repo, capture_output=True, text=True,
                            check=False)
         check("CLI normalize blanks every report under a directory in place and leaves the rest",
               r.returncode == 0
-              and (scratch / "a" / "results.xml").read_text(encoding="utf-8") == blank(junit())
+              and (scratch / "a" / "results.xml").read_bytes() == expected_report
               and (scratch / "b.xml").read_text(encoding="utf-8") == junit(None)
               and (scratch / "bin.xml").read_bytes() == b"\0" + junit().encode("utf-8")
               and " 1 " in r.stdout, r.stdout + r.stderr, failures)

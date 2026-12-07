@@ -963,16 +963,23 @@ are left as they are.
   `environment.results_xml.sha256` over the published bytes, so that digest
   identifies the committed file; the artifact-store manifest taken afterwards
   digests the same bytes. The shell runners under `flow/` leave their scratch
-  reports as klt wrote them, so a report frozen from `flow/<scratch>/` into
-  `artifacts/<record-id>/` goes through the CLI first:
+  reports as klt wrote them. To freeze a report with its klt envelope, run
+  this from the repository root with the original scratch report in place:
 
   ```sh
-  # the report klt's envelope names (repo-scoped or legacy path), blanked
-  python3 verification/results_report.py copy --envelope <run>/klt-functional-verification.json \
-      artifacts/<record-id>/results_icarus.xml
-  # every .xml report under a scratch tree, in place
-  python3 verification/results_report.py normalize flow/<scratch-dir>/
+  python3 verification/results_report.py copy \
+      --envelope "$run/klt-functional-verification.json" \
+      --output-envelope "$artifacts/klt-functional-verification.json" \
+      "$artifacts/results_icarus.xml"
   ```
+
+  Set `run` to the scratch directory and `artifacts` to the new record's
+  artifact directory inside the repository. The command checks the original
+  report against its source digest when present, blanks the report, and
+  writes a copy of the envelope with the published report's repo-relative
+  path and SHA-256. Freeze the two output files after the command succeeds.
+  For standalone XML with no accompanying envelope, use `normalize` on a
+  file or scratch directory before freezing the report.
 
 - **A record states the toolchain and the CPU count, never the host.**
   **Run configuration** names what the run used, not where it ran: no worker
