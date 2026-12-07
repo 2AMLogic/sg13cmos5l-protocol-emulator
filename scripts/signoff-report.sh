@@ -31,11 +31,19 @@
 #   0  Report rendered (klt exitted 0 = every item met, or 3 = at least one
 #      unmet -- see manifests/README.md's "Exit-code semantics" for why an
 #      all-unmet render is the normal gap state, not an error). With
-#      --check-latest: the latest committed record also still reproduces
-#      (`klt signoff --check` reported status "match" -- the grader re-graded
-#      the manifest and found that the graded fields matched, so the
+#      --check-latest there is ONE grading pass (issue #779): `klt signoff
+#      --check` re-grades the manifest and its JSON envelope carries that
+#      grading as `fresh`, so that report is the render (stdout, --out, and
+#      --diff-vs's fresh side) -- the JSON is the report the grader actually
+#      compared, serialized as klt serializes a standalone render. The
+#      latest committed record also still reproduces
+#      (`klt signoff --check` reported status "match" -- the grader found
+#      that the graded fields matched, so the
 #      same pinned commit verifies from any provisioning
-#      route; klayout-tools #2249/#2258). A newer klt may additionally
+#      route; klayout-tools #2249/#2258). An envelope without `fresh` (an
+#      older klt) falls back to the standalone render, and so does a failed
+#      check when --out asked for a file (the requested report is written
+#      even then). A newer klt may additionally
 #      report non-graded checklist movement in the same check envelope
 #      (optional doc_drift / doc_drift_fields keys, issue #502); the runner
 #      prints every supplied entry on stderr and STILL exits 0 -- that
@@ -63,12 +71,13 @@
 # Usage:
 #   scripts/signoff-report.sh                 # render to stdout (JSON)
 #   scripts/signoff-report.sh --out FILE     # write the JSON report to FILE
-#   scripts/signoff-report.sh --check-latest # re-grade and verify against
-#                                            # the latest evidence record's
-#                                            # committed artifact via
-#                                            # `klt signoff --check` (the
-#                                            # grader's own comparison, not
-#                                            # a byte-compare)
+#   scripts/signoff-report.sh --check-latest # verify the latest evidence
+#                                            # record's committed artifact
+#                                            # via `klt signoff --check`
+#                                            # (the grader's own comparison,
+#                                            # not a byte-compare) and print
+#                                            # the report that same check
+#                                            # graded -- one grading pass
 #   scripts/signoff-report.sh --diff-vs [X]  # render, then print the
 #                                            # NON-GRADED movement (tiers
 #                                            # doc hash, item text/notes,
@@ -188,24 +197,55 @@ if ! "$KLT_BIN" --help 2>&1 | grep -q "signoff"; then
 fi
 
 # --- grade ---
+# Two klt invocations can produce the report: the standalone render below,
+# and `klt signoff --check`, which re-grades the manifest and carries that
+# grading in its JSON envelope as `fresh` (issue #779). A --check-latest run
+# grades ONCE: the check's own report is the render, so the JSON printed or
+# written is the report the grader actually compared. The standalone render
+# serves the modes that run no check, an older envelope without `fresh`, and
+# a failed check when --out still asked for a file.
 FRESH="$(mktemp)"
-trap 'rm -f "$FRESH"' EXIT
-set +e
-"$KLT_BIN" signoff --manifest "$MANIFEST" --format json >"$FRESH"
-KLT_RC=$?
-set -e
+CHECK_OUT=""
+trap 'rm -f "$FRESH" ${CHECK_OUT:+"$CHECK_OUT"}' EXIT
 
-case "$KLT_RC" in
-  0|3) ;; # rendered; the tier/status payload itself is the verdict (3 = at least one unmet)
-  1|2)
-    echo "error: klt signoff exitted $KLT_RC (see stderr above or manifests/README.md's exit-code table)." >&2
-    exit 1 ;;
-  *)
-    echo "error: klt signoff exitted $KLT_RC (unknown)." >&2
-    exit 1 ;;
-esac
+render_fresh() {
+  set +e
+  "$KLT_BIN" signoff --manifest "$MANIFEST" --format json >"$FRESH"
+  KLT_RC=$?
+  set -e
 
-echo "klt signoff rendered OK (exit $KLT_RC; grader: $GRADER_ID)" >&2
+  case "$KLT_RC" in
+    0|3) ;; # rendered; the tier/status payload itself is the verdict (3 = at least one unmet)
+    1|2)
+      echo "error: klt signoff exitted $KLT_RC (see stderr above or manifests/README.md's exit-code table)." >&2
+      exit 1 ;;
+    *)
+      echo "error: klt signoff exitted $KLT_RC (unknown)." >&2
+      exit 1 ;;
+  esac
+
+  echo "klt signoff rendered OK (exit $KLT_RC; grader: $GRADER_ID)" >&2
+}
+
+# Write the check envelope's `fresh` report to $2 exactly as klt writes a
+# standalone render: two-space indent, ASCII escapes, key order kept and a
+# trailing newline (byte-identical to the standalone render on klt 0.10.0).
+# Fails when the envelope is unreadable or carries no report.
+extract_fresh() {
+  python3 - "$1" "$2" <<'PYFRESH'
+import json, sys
+try:
+    with open(sys.argv[1]) as f:
+        envelope = json.load(f)
+except (OSError, ValueError):
+    sys.exit(1)
+fresh = envelope.get("fresh")
+if not isinstance(fresh, dict):
+    sys.exit(1)
+with open(sys.argv[2], "w") as f:
+    f.write(json.dumps(fresh, indent=2) + "\n")
+PYFRESH
+}
 
 # Older records use a code span for the artifact directory or report. Newer
 # records use a Markdown link; several records can share one rendered report.
@@ -241,6 +281,40 @@ if [[ "$CHECK_LATEST" -eq 1 || ( "$DIFF_VS" -eq 1 && -z "$DIFF_VS_TARGET" ) ]]; 
   COMMITTED="$(resolve_record_report "$RECORD_ID")"
 fi
 
+# --- check ---
+# The grader's own comparison (klt signoff --check, klayout-tools #2258):
+# re-grades the manifest and diffs the fresh result against the committed
+# report EXCLUDING the build-identity block, so two legitimate installs of
+# the same pinned commit -- one clean-tree, one whose build stamped .dirty
+# -- both verify (the byte-compare this replaces failed on exactly that
+# provisioning-route difference, #2249). Exit-code trap: under --check,
+# klt's 0 = "match", 3 = "drifted" (a graded field outside build moved),
+# 1/2 = missing/unparseable committed report or real error. The render
+# mode's `0|3) ;;` mapping in render_fresh MUST NOT be reused here:
+# --check's 3 is drift, a hard failure -- mapping it to success would leave
+# this gate permanently green and blind to the manifest rot it exists to
+# catch.
+#
+# The check is the grading pass (issue #779): on 0 and 3 its envelope
+# carries the re-graded report as `fresh`, which becomes $FRESH, so what
+# this script prints or writes is the report the grader compared, and the
+# standalone render below stays unused. The diagnostics and the exit code
+# are decided further down, after --out is served.
+CHECK_RC=""
+FRESH_FROM_CHECK=0
+if [[ "$CHECK_LATEST" -eq 1 ]]; then
+  CHECK_OUT="$(mktemp)"
+  set +e
+  "$KLT_BIN" signoff --manifest "$MANIFEST" --format json \
+    --check "$COMMITTED" >"$CHECK_OUT"
+  CHECK_RC=$?
+  set -e
+  if [[ "$CHECK_RC" -eq 0 || "$CHECK_RC" -eq 3 ]] && extract_fresh "$CHECK_OUT" "$FRESH"; then
+    FRESH_FROM_CHECK=1
+    echo "klt signoff --check re-graded the manifest (exit $CHECK_RC; grader: $GRADER_ID); its fresh report replaces the standalone render" >&2
+  fi
+fi
+
 if [[ "$DIFF_VS" -eq 1 ]]; then
   if [[ -z "$DIFF_VS_TARGET" ]]; then
     BASELINE="$COMMITTED"
@@ -252,6 +326,15 @@ if [[ "$DIFF_VS" -eq 1 ]]; then
     BASELINE="$(resolve_record_report "$DIFF_VS_TARGET")"
     BASELINE_LABEL="record $DIFF_VS_TARGET"
   fi
+fi
+
+# The standalone render serves every run without --check-latest, and under
+# it a check that carried no `fresh` report while the report is still
+# wanted: for --out whatever the check said (the requested report is written
+# even when the check fails), or for stdout / --diff-vs when the check
+# matched. A failed check with no report and no --out needs no render.
+if [[ "$FRESH_FROM_CHECK" -eq 0 && ( "$CHECK_LATEST" -eq 0 || -n "$OUT" || "$CHECK_RC" -eq 0 ) ]]; then
+  render_fresh
 fi
 
 if [[ -n "$OUT" ]]; then
@@ -267,23 +350,6 @@ if [[ -n "$OUT" ]]; then
 fi
 
 if [[ "$CHECK_LATEST" -eq 1 ]]; then
-  # The grader's own comparison (klt signoff --check, klayout-tools #2258):
-  # re-grades the manifest and diffs the fresh result against the committed
-  # report EXCLUDING the build-identity block, so two legitimate installs of
-  # the same pinned commit -- one clean-tree, one whose build stamped .dirty
-  # -- both verify (the byte-compare this replaces failed on exactly that
-  # provisioning-route difference, #2249). Exit-code trap: under --check,
-  # klt's 0 = "match", 3 = "drifted" (a graded field outside build moved),
-  # 1/2 = missing/unparseable committed report or real error. The render
-  # mode's `0|3) ;;` mapping above MUST NOT be reused here: --check's 3 is
-  # drift, a hard failure -- mapping it to success would leave this gate
-  # permanently green and blind to the manifest rot it exists to catch.
-  CHECK_OUT="$(mktemp)"
-  set +e
-  "$KLT_BIN" signoff --manifest "$MANIFEST" --format json \
-    --check "$COMMITTED" >"$CHECK_OUT"
-  CHECK_RC=$?
-  set -e
   # Non-graded checklist movement rides in the same envelope (issue #502):
   # klt builds emit it as two OPTIONAL keys, doc_drift (bool) and
   # doc_drift_fields (list of {field, committed, fresh} -- measured on
