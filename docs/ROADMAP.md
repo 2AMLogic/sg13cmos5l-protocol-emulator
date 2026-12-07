@@ -33,7 +33,7 @@ with an estimated 51.6% of the 2x2 core occupied; not a fixed-window fit,
 and the tracker keeps the row unmet).
 
 **T1 checklist** (`klt signoff`, record
-`verification/records/signoff-baseline/records/20261207-002700-29d2280.md`,
+`verification/records/signoff-baseline/records/20261207-015557-2e7686a.md`,
 klt 0.10.0): **5 of 11 met, 1 `not_applicable`**.
 
 | Item | Verdict | What moves it |
