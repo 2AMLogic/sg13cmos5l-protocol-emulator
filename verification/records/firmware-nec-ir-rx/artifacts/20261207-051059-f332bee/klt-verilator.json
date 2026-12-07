@@ -1,0 +1,136 @@
+{
+  "schema_version": 4,
+  "engine": "verilator",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_nec_ir_rx",
+  "status": "pass",
+  "test_count": 8,
+  "passed_count": 8,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_envelope_self_check",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.002
+    },
+    {
+      "name": "test_committed_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.001
+    },
+    {
+      "name": "test_overlong_frame_write_bounds",
+      "status": "passed",
+      "sim_time_ns": 236107401.0,
+      "real_time_s": 11.402
+    },
+    {
+      "name": "test_good_frames",
+      "status": "passed",
+      "sim_time_ns": 288565821.0,
+      "real_time_s": 13.901
+    },
+    {
+      "name": "test_discard_policy_and_resync",
+      "status": "passed",
+      "sim_time_ns": 475732480.99999994,
+      "real_time_s": 22.428
+    },
+    {
+      "name": "test_timing_edges",
+      "status": "passed",
+      "sim_time_ns": 738994042.0000001,
+      "real_time_s": 35.191
+    },
+    {
+      "name": "test_early_life_and_back_to_back",
+      "status": "passed",
+      "sim_time_ns": 195130721.0,
+      "real_time_s": 9.223
+    },
+    {
+      "name": "test_negative_mutated_sample_point",
+      "status": "passed",
+      "sim_time_ns": 97858801.0,
+      "real_time_s": 4.695
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "verilator",
+    "engine_version": "5.050",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:60e72a3b24ce6581858c10cd52dbb922d3024a65d86f4cea80b7832cd3589204"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:5e7e58398d063efffcd82414838dbf65c33f8f9844fbe1389dcb1899296aceea"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:f6e80edf43e42c31ec86897ce01db89933c783ac046ed4d2f7ff61d83d0e31ed"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "8c380b9165a09a60e6be8d8546eac360a733317253f152c15faaa13489e94a29"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "2b08865ab24d6bac84b390dfa76bab6686b572ba8f19124130bfc34e93dff637"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.0",
+    "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
+    "klt_reinstall_spec": "klayout-tools==0.10.0",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:1df6bb47bbd2129244c779e49715ce7a290cf179b60afe92317041e01e9eae56"
+    },
+    "request_sha256": "f5426237856e8872c1034a2106cd22a784d6a0be0fdb87efbdceda0285613b02"
+  }
+}
