@@ -151,6 +151,16 @@
       "sha256_after": "818ef8c44db135e3e52bbb9fa4671be4e53bb240e4e02f0cc12bfdb7b93aeadb",
       "ref": "#271",
       "summary": "two dated notes from the two-key reviews' non-blocking findings on PR #242 (issue #271): a gloss that `uio_out` in the port-11 amendment's 'OUT to port 11 still writes uio_out' is the ISA's port-11 register (as DR 0020 Consequences reads it), not necessarily the top's pad-data net, nothing observable differs; and a citation note that the I2C Fast-mode sketch's UM10204 Rev. 6 Table 10 is Table 11 in Rev. 7.0 with the same t_LOW/t_HIGH minimums. Existing text preserved verbatim; no instruction, control index, latency, flag, reset value or assembler rule changes."
+    },
+    {
+      "path": "spec/decision-records/0005-program-memory-implementation.md",
+      "op": "modify",
+      "kind": "no-behaviour-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "66b27c41a0bfbfab19869c79ac2db8d6aacf87bfc5b6fa888da9bed0a22685ab",
+      "sha256_after": "3be863d3ab1b9f24c338b5f6edfc157baf1b6091803f0bc75281f248a67fc193",
+      "ref": "#787",
+      "summary": "dated 2026-12-07 note under open item 5 closing it as moot: the unread klt_required_commands key is removed from layout/toolchain.json instead of grown to the feasibility runner's verbs (operator ruling on issue #787); the item's text is preserved verbatim; a tooling declaration only, no instruction, timing or interface change"
     }
   ],
   "row13_excluded_protocols": {
