@@ -1001,17 +1001,33 @@ on:
   the current working tree (a record is "live" unless a valid supersession
   in its own experiment directory names it; the same record ID superseded in
   a different experiment, or in a directory that merely shares the
-  experiment's leaf name, does not count, #157) — **with one exempt path**,
-  `layout/toolchain.json`: its recorded hash stays in the record as frozen
-  provenance but is not compared against the working tree. The 2026-11-09
-  operator ruling (2AMLogic/2am#7038) retires per-repo klayout-tools pins in
-  favour of one fleet version, and under it a record keeps the toolchain
-  version that produced it instead of being re-minted when the declaration
-  moves; comparing the hash made every edit to that file stale every live
-  record citing it (issue #371). The exemption is per-path, never per-record:
-  every other input of a live record is still compared, and this path is
-  still required to be well-formed and git-tracked. The list is
-  `FRESHNESS_EXEMPT_INPUT_PATHS` in `check_records.py`;
+  experiment's leaf name, does not count, #157) — **with seven exempt
+  paths**, the list `FRESHNESS_EXEMPT_INPUT_PATHS` in `check_records.py`.
+  Their recorded hashes stay in the record as frozen provenance but are not
+  compared against the working tree. `layout/toolchain.json` is one: the
+  2026-11-09 operator ruling (2AMLogic/2am#7038) retires per-repo
+  klayout-tools pins in favour of one fleet version, and under it a record
+  keeps the toolchain version that produced it instead of being re-minted
+  when the declaration moves; comparing the hash made every edit to that
+  file stale every live record citing it (issue #371). The other six are the
+  decision records the submission ISA freeze pins (the
+  `spec/decision-records/` entries of `pins` in `spec/isa-freeze.json`;
+  DR 0017): `0001-isa.md`, `0005-program-memory-implementation.md`,
+  `0012-control-space-and-runtime-pin-direction.md`, `0013-program-loading.md`,
+  `0015-stretch-protocols-with-neutral-primitives.md` and
+  `0016-isa-flag-and-shift-details.md`. DR 0017 pins them whole and
+  classifies every edit through its append-only amendment chain
+  (`scripts/check_isa_freeze.py`), and nothing a run executes reads a
+  decision record. The 2026-12-06 operator ruling on issue #786 makes that
+  chain the single owner of a change to a pinned record: comparing the hash
+  made every amended edit re-mint each live record listing the record, for
+  an identical run (54 re-mints in `isa-lockstep` for DR 0001, each the same
+  request at the same seed with every test ending at the same simulated time;
+  96 live records listed DR 0012 on 2026-12-07). The freeze's five other
+  pins are executed by the benches and stay compared. For every exempt path
+  the exemption is per-path, never per-record: every other input of a live
+  record is still compared, and the path is still required to be
+  well-formed and git-tracked;
 - an inline Markdown link, anywhere in a record's body (indented bullets
   included), whose relative destination points into the record's own
   experiment `artifacts/` tree but does not resolve from the record's

@@ -307,6 +307,21 @@ stays reachable from `main`.
   0018 or later. That is the point: such changes should be rare and visible.
   A change nothing can observe costs one JSON entry that cites its issue or
   PR.
+  *Dated note 2026-12-07 (issue #786, operator ruling of 2026-12-06):* until
+  this date the last sentence understated that cost. Check 4 of
+  `verification/check_records.py` compared every live evidence record's
+  recorded hash of a pinned record against the working tree, so an amended
+  edit that nothing can observe also re-minted each live record listing that
+  record: 54 re-mints in `isa-lockstep` for the DR 0001 amendments, each the
+  same request at the same seed, with every test ending at the same simulated
+  time as in the record it superseded, and 96 live records would have been
+  re-minted to flip DR 0012's Status line. No bench, reference model,
+  generator or runner reads a decision record at run time. The six pinned
+  records are now in the linter's `FRESHNESS_EXEMPT_INPUT_PATHS`, beside
+  `layout/toolchain.json`: a record keeps the hash it was minted against as
+  provenance, this record's amendment chain is the single owner of a change
+  to a pinned record, and the five pinned files a bench executes are still
+  compared. Sections 4 and 5 are unchanged.
 
 ## Open items
 

@@ -45,11 +45,12 @@ Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
    experiment directory: record IDs are not unique across experiments (a
    batch mint stamps one ID on many), so the exemption is keyed on
    `(experiment, record_id)`, never on the ID alone (#157).
-   One input path is exempt from the *comparison* (but not from the
-   well-formedness and tracked-file checks): `layout/toolchain.json`, per the
-   2026-11-09 fleet-version ruling (2AMLogic/2am#7038) -- see
-   `FRESHNESS_EXEMPT_INPUT_PATHS` for the reason. Every other input of a live
-   record is still compared.
+   Some input paths are exempt from the *comparison* (but not from the
+   well-formedness and tracked-file checks): `layout/toolchain.json`, per
+   the 2026-11-09 fleet-version ruling (2AMLogic/2am#7038), and the six
+   decision records the submission ISA freeze pins, per the 2026-12-06
+   ruling on issue #786 -- see `FRESHNESS_EXEMPT_INPUT_PATHS` for the
+   reasons. Every other input of a live record is still compared.
 5. **Append-only** -- every path under `verification/records/` must be
    either untracked-before (a pure addition) or unchanged, relative to the
    merge-base with `origin/main` (or `--base-ref`). Any modification,
@@ -120,7 +121,7 @@ EXPERIMENT_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 CONTENT_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 # Input paths whose recorded `content_hash` is kept as frozen provenance but is
-# NOT compared against the working tree (check 4). One entry, with its reason:
+# NOT compared against the working tree (check 4). Each entry, with its reason:
 #
 #   `layout/toolchain.json` -- the operator ruling of 2026-11-09
 #   (2AMLogic/2am#7038) retires per-repo klayout-tools pins: chip repos track
@@ -133,11 +134,31 @@ CONTENT_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 #   the per-chip loop the ruling exists to delete, and what turned PR #390's
 #   CI red (issue #371).
 #
+#   the six `spec/decision-records/` paths pinned in `spec/isa-freeze.json` --
+#   the operator ruling of 2026-12-06 on issue #786 (option a). DR 0017 pins
+#   those records whole and classifies every edit in its append-only amendment
+#   chain (`scripts/check_isa_freeze.py`), yet this check made each amended
+#   edit also re-mint every live record listing the DR -- one bench re-run
+#   each, for an identical run, since nothing a run executes reads a
+#   decision record (54 DR 0001 re-mints in `isa-lockstep`, each an
+#   identical re-run; 96 live records listed DR 0012 on 2026-12-07). The
+#   amendment chain is now the one owner of a change to a pinned record. The
+#   five other pins (RTL, top, assembler, reference model) are executed by
+#   the benches and stay compared. Dated note in DR 0017's Consequences.
+#
 # The exemption is deliberately per-path and not a per-record opt-out: every
 # OTHER input of every live record is still compared, so a stale RTL, netlist
-# or GDS hash still fails. Records already citing this file keep their
-# (now inert) entry unedited; new records simply need not list it.
-FRESHNESS_EXEMPT_INPUT_PATHS = frozenset({"layout/toolchain.json"})
+# or GDS hash still fails. Records already citing these files keep their
+# (now inert) entry unedited; new records simply need not list them.
+FRESHNESS_EXEMPT_INPUT_PATHS = frozenset({
+    "layout/toolchain.json",
+    "spec/decision-records/0001-isa.md",
+    "spec/decision-records/0005-program-memory-implementation.md",
+    "spec/decision-records/0012-control-space-and-runtime-pin-direction.md",
+    "spec/decision-records/0013-program-loading.md",
+    "spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md",
+    "spec/decision-records/0016-isa-flag-and-shift-details.md",
+})
 
 REQUIRED_META_KEYS = (
     "record_id",
@@ -692,7 +713,8 @@ def check_hash_freshness(
             continue
         if rel_path in FRESHNESS_EXEMPT_INPUT_PATHS:
             # Recorded for provenance, not asserted -- see
-            # FRESHNESS_EXEMPT_INPUT_PATHS (2AMLogic/2am#7038, issue #371).
+            # FRESHNESS_EXEMPT_INPUT_PATHS (2AMLogic/2am#7038 issue #371;
+            # issue #786).
             continue
         current_hash = ctx.sha256(rel_path) if ctx else sha256_of(REPO_ROOT / rel_path)
         if current_hash != recorded_hash:

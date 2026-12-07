@@ -460,6 +460,92 @@ def case_exempt_input_hash_must_still_be_wellformed(repo: Path) -> None:
                    msg="fixture: toolchain input with an empty content_hash")
 
 
+# --- #786: the six freeze-pinned decision records are exempt input paths ----
+
+# The `spec/decision-records/` paths `spec/isa-freeze.json` pins, spelled as
+# literally as in check_records.FRESHNESS_EXEMPT_INPUT_PATHS.
+PINNED_DR_PATHS = (
+    "spec/decision-records/0001-isa.md",
+    "spec/decision-records/0005-program-memory-implementation.md",
+    "spec/decision-records/0012-control-space-and-runtime-pin-direction.md",
+    "spec/decision-records/0013-program-loading.md",
+    "spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md",
+    "spec/decision-records/0016-isa-flag-and-shift-details.md",
+)
+UNPINNED_DR_PATH = "spec/decision-records/0017-submission-isa-freeze.md"
+DR_BEFORE = "# DR\n\nStatus: Proposed.\n"
+DR_AMENDED = "# DR\n\nStatus: Proposed.\n\nDated note: amended (#786 fixture).\n"
+PINNED_DR_INPUTS = [("rtl/dut.v", _sha256_text(DUMMY_RTL))] + [
+    (path, _sha256_text(DR_BEFORE)) for path in PINNED_DR_PATHS
+]
+
+
+def _write_dr(repo: Path, rel: str, text: str) -> None:
+    path = repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _write_stale_pinned_dr_record(repo: Path) -> None:
+    """Write all six pinned DRs at their pre-amendment content, a live record
+    citing them beside the RTL at those hashes, then each file's amended
+    content in its place -- uncommitted, so the record's six DR hashes are
+    stale while its RTL hash still matches."""
+    for rel in PINNED_DR_PATHS:
+        _write_dr(repo, rel, DR_BEFORE)
+    _write_record(repo, inputs=PINNED_DR_INPUTS)
+    for rel in PINNED_DR_PATHS:
+        _write_dr(repo, rel, DR_AMENDED)
+
+
+def case_stale_pinned_dr_hash_is_exempt(repo: Path) -> None:
+    """The 2026-12-06 operator ruling on issue #786: an amended edit to a
+    decision record the submission ISA freeze pins must NOT stale a live
+    record that cites it. DR 0017's amendment chain owns the change; the
+    recorded hash stays as frozen provenance of the text the record was
+    minted against, and no bench reads a decision record at run time."""
+    _write_stale_pinned_dr_record(repo)
+    _commit(repo, "fixture: live record citing six pinned DRs, then amendments")
+
+
+def case_other_input_still_checked_on_pinned_dr_record(repo: Path) -> None:
+    """Per-PATH, never per-record: a record exempt for six pinned DRs must
+    still fail on a stale hash for any other input it cites."""
+    _write_stale_pinned_dr_record(repo)
+    _update_rtl(repo)
+    _commit(repo, "fixture: DR amendments plus a stale ordinary input")
+
+
+def case_unpinned_dr_hash_still_fails(repo: Path) -> None:
+    """The exemption is six listed paths, not the `spec/decision-records/`
+    directory: DR 0017 is the freeze's own record and is not pinned, so a
+    live record citing it goes stale when it changes, exactly as before."""
+    _write_dr(repo, UNPINNED_DR_PATH, DR_BEFORE)
+    _write_record(repo, inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL)),
+                                (UNPINNED_DR_PATH, _sha256_text(DR_BEFORE))])
+    _write_dr(repo, UNPINNED_DR_PATH, DR_AMENDED)
+    _commit(repo, "fixture: live record citing an unpinned DR, then an edit")
+
+
+def case_untracked_pinned_dr_input_still_fails(repo: Path) -> None:
+    """The exemption sits behind the tracked-file check: a pinned DR that
+    sits only in the working tree, with the very hash the record cites,
+    is still an untracked input."""
+    _commit_record(repo, inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL)),
+                                 (PINNED_DR_PATHS[0], _sha256_text(DR_BEFORE))],
+                   msg="fixture: cite a pinned DR before it is committed")
+    _write_dr(repo, PINNED_DR_PATHS[0], DR_BEFORE)
+
+
+def case_exempt_pinned_dr_hash_must_still_be_wellformed(repo: Path) -> None:
+    """Exempt from the comparison, not from check 7's grammar: an empty
+    content_hash on a pinned-DR input is still an error."""
+    _write_dr(repo, PINNED_DR_PATHS[0], DR_BEFORE)
+    _commit_record(repo, inputs=[("rtl/dut.v", _sha256_text(DUMMY_RTL)),
+                                 (PINNED_DR_PATHS[0], "")],
+                   msg="fixture: pinned-DR input with an empty content_hash")
+
+
 def case_symlinked_record_file(repo: Path) -> None:
     """The Judge's A2: a record file that is a symlink to a file outside
     `verification/records/`. git versions only the link text, so the target
@@ -1006,6 +1092,37 @@ CASES = [
         case_exempt_input_hash_must_still_be_wellformed,
         1,
         "`layout/toolchain.json` has content_hash ''",
+    ),
+    (
+        "a stale hash for a freeze-pinned decision record is exempt from freshness",
+        case_stale_pinned_dr_hash_is_exempt,
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "a stale non-exempt input still fails on a record citing the pinned DRs",
+        case_other_input_still_checked_on_pinned_dr_record,
+        1,
+        "demo/records/20260102-000000-abc1234.md: provenance hash for `rtl/dut.v` is stale",
+    ),
+    (
+        "a stale hash for an unpinned decision record still fails",
+        case_unpinned_dr_hash_still_fails,
+        1,
+        "demo/records/20260102-000000-abc1234.md: provenance hash for "
+        "`spec/decision-records/0017-submission-isa-freeze.md` is stale",
+    ),
+    (
+        "an untracked pinned decision record still fails",
+        case_untracked_pinned_dr_input_still_fails,
+        1,
+        "input `spec/decision-records/0001-isa.md` is not tracked by git",
+    ),
+    (
+        "the exempt pinned decision record must still carry a well-formed hash",
+        case_exempt_pinned_dr_hash_must_still_be_wellformed,
+        1,
+        "`spec/decision-records/0001-isa.md` has content_hash ''",
     ),
     (
         "tracked record below the inner records/ directory fails its layout check",
