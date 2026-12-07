@@ -1137,8 +1137,8 @@ def pathspec_scenarios(template: Path) -> list[tuple[str, list[str], str]]:
     results = []
     with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
         repo = _clone_fixture(Path(tmpdir), template)
-        shutil.copyfile(SCRIPT_DIR / "remint_records.py",
-                        repo / "verification" / "remint_records.py")
+        for name in ("remint_records.py", "results_report.py"):
+            shutil.copyfile(SCRIPT_DIR / name, repo / "verification" / name)
         _write_pathspec_pair(repo)
         (repo / NOTES_NAME).write_text("changed\n", encoding="utf-8")
         _commit(repo, "fixture: two records citing a changed pathspec-named input")
