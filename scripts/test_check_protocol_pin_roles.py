@@ -1347,6 +1347,10 @@ operand_spelling_case("WS2812 DIN image accepts a lowercase LDI destination",
 operand_spelling_case("I2C generator idle OUT accepts a lowercase image register",
                       "firmware/tools/gen_i2c_sr.py", '"        OUT   UIO_OUT, R3"',
                       '"        OUT   UIO_OUT, r3"')
+UART_RX_FRAME_ERROR = "SHF   R2, LEFT         ; -> UIO_OUT bit 2 (SHF leaves Z alone)"
+operand_spelling_case("UART RX frame-error flag accepts a lowercase shift direction",
+                      "firmware/asm/uart_rx.asm", UART_RX_FRAME_ERROR,
+                      UART_RX_FRAME_ERROR.replace("LEFT", "left"))
 
 
 @case("SPI reports the incorrect idle image at its LDI with either OUT spelling")
@@ -1637,14 +1641,14 @@ def _(fx):
     ], layer.errors
 
 
-@case("parse_lines: IN and OUT ports compare in uppercase and display as written")
+@case("parse_lines: IN and OUT ports and the SHF direction compare in uppercase and display as written")
 def _(fx):
     mod = load_checker()
     ck = mod.Checker(REPO_ROOT, RECORD)
     lines = ["IN r1, uio_in", "OUT uio_out, r2", "IN r0, Ui_In", "OUT Uo_OuT, r3",
-             "SHF r1, right", "WCTL uio_dir, r2", "LDI r3, 0xaB"]
+             "SHF r1, right", "SHF R2, LeFt", "WCTL uio_dir, r2", "LDI r3, 0xaB"]
     expected = [["R1", "UIO_IN"], ["UIO_OUT", "R2"], ["R0", "UI_IN"], ["UO_OUT", "R3"],
-                ["R1", "right"], ["uio_dir", "R2"], ["R3", "0xaB"]]
+                ["R1", "RIGHT"], ["R2", "LEFT"], ["uio_dir", "R2"], ["R3", "0xaB"]]
     for ins in (ck.asm_instrs("\n".join(lines)), ck.gen_instrs(repr(lines))):
         assert [i["ops"] for i in ins] == expected, ins
         assert [mod.format_instr(i) for i in ins] == lines, ins
@@ -1794,6 +1798,13 @@ recipe_gap_case(
     "firmware/asm/ps2_device.asm", PS2_TX_POLL,
     "IN UIO_IN is followed by shifts [('LEFT', 1)]", after=2,
 )
+PS2_CLK_ALONE = ("        SHF   R3, LEFT         ; CLK (bit 2) -> bit 7\n"
+                 "        SHF   R3, RIGHT\n        SHF   R3, RIGHT\n        SHF   R3, RIGHT\n"
+                 "        SHF   R3, RIGHT\n        SHF   R3, RIGHT\n        SHF   R3, RIGHT\n"
+                 "        SHF   R3, RIGHT        ; R3 = CLK\n")
+operand_spelling_case("PS/2 shift recipe accepts lowercase shift directions",
+                      "firmware/asm/ps2_device.asm", PS2_CLK_ALONE,
+                      PS2_CLK_ALONE.replace("LEFT", "left").replace("RIGHT", "right"))
 DALI_EARLY_SAMPLE = ("early_poll:\n        WAIT  243\n        IN    R3, UIO_IN\n"
                      "        SHF   R3, RIGHT\n        AND   R3, R1")
 DALI_ASM = "firmware/asm/dali_master.asm"
@@ -1812,6 +1823,30 @@ operand_spelling_case("DALI counts the first TX write with a lowercase output po
                       DALI_ASM, "OUT   UIO_OUT, R1", "OUT   uio_out, R1")
 operand_spelling_case("DALI counts the early RX sample with a lowercase input port",
                       DALI_ASM, DALI_EARLY_SAMPLE, DALI_EARLY_SAMPLE.replace("UIO_IN", "uio_in"))
+operand_spelling_case("DALI counts the early RX sample with a lowercase shift direction",
+                      DALI_ASM, DALI_EARLY_SAMPLE, DALI_EARLY_SAMPLE.replace("RIGHT", "right"))
+operand_spelling_case("DALI counts the early RX sample with a mixed-case shift direction",
+                      DALI_ASM, DALI_EARLY_SAMPLE, DALI_EARLY_SAMPLE.replace("RIGHT", "RiGhT"))
+
+DALI_SHIFT_DIRECTIONS = ("RIGHT", "right", "RiGhT")
+DALI_RX_ERROR = "RX sample must isolate the table's dali.RX bit"
+
+
+@case("DALI shift direction: every spelling assembles to the committed hex")
+def _(fx):
+    committed = (REPO_ROOT / "firmware/build/dali_master.hex").read_text(encoding="utf-8")
+    for direction in DALI_SHIFT_DIRECTIONS:
+        fx.reset()
+        fx.mutate(DALI_ASM, DALI_EARLY_SAMPLE, DALI_EARLY_SAMPLE.replace("RIGHT", direction))
+        with tempfile.TemporaryDirectory() as out_dir:
+            proc = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "firmware/tools/asm.py"),
+                 str(fx.path(DALI_ASM)), "--out-dir", out_dir],
+                capture_output=True, text=True, check=False,
+            )
+            assert proc.returncode == 0, (direction, proc.stderr[-1500:])
+            image = (Path(out_dir) / "dali_master.hex").read_text(encoding="utf-8")
+        assert image == committed, direction
 
 
 def dali_port_fault_case(name: str, anchor: str, port: str, old: str, new: str, error: str) -> None:
@@ -1835,6 +1870,19 @@ dali_port_fault_case(
     "DALI rejects a reversed RX shift at the IN with either port spelling",
     DALI_EARLY_SAMPLE, "UIO_IN", "RIGHT", "LEFT", "RX sample must isolate the table's dali.RX bit",
 )
+
+
+@case("DALI rejects a left shift at the IN with either direction or port spelling")
+def _(fx):
+    path, original, in_no = anchor_site(
+        fx, DALI_ASM, DALI_EARLY_SAMPLE, "early_poll:\n        WAIT  243\n")
+    for left in ("LEFT", "left"):
+        for port in ("UIO_IN", "uio_in"):
+            faulty = DALI_EARLY_SAMPLE.replace("RIGHT", left).replace("UIO_IN", port)
+            path.write_text(original.replace(DALI_EARLY_SAMPLE, faulty), encoding="utf-8")
+            out = expect_fail(fx, f"{DALI_ASM}:{in_no}: {DALI_RX_ERROR}",
+                              "concrete-firmware-bench", "--require-implemented")
+            assert concrete_errors(out) == [f"{DALI_ASM}:{in_no}: {DALI_RX_ERROR}"], (left, port, out)
 
 
 # CAN 2.0A (issue #584): DR 0010's can section records that the image uses
