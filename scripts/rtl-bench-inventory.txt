@@ -6,42 +6,43 @@
 #   include <name>             run verification/request-<name>.json in the gate
 #   exclude <name> :: <why>    deliberately not in the per-PR gate, with a reason
 # Every request-*.json must be classified exactly once, and every entry must
-# name an existing request file. Order of `include` lines is run order.
+# name an existing request file. Order of `include` lines is run order, sorted
+# longest-first (LPT) so parallel runs avoid late straggler tails.
 
-include protocol-emulator
+include firmware-nec-ir-rx
+include boot-uart
+include firmware-nec-ir
+include firmware-dali
+include firmware-onewire
+include boot-spi
+include random-regression
+include firmware-ps2
+include firmware-modbus
+include firmware-dmx512
+include firmware-can
+include firmware-ws2812
+include firmware-uart-rx
+include boot-uart-count-alias
+include firmware-midi
+include firmware-i2c-sr
+include firmware-swd
+include isa-lockstep
+include boot-rom
+include firmware-i2s
+include firmware-spi-miso-delay
+include firmware-i2c-ack
+include firmware-i2c
+include load-integrity
+include loadseq
 include control-space
 include primitives
-include boot-rom
-include boot-spi
-include boot-uart
-include boot-uart-count-alias
-include load-integrity
+include firmware-spi-burst
+include reset-release-offsets
+include protocol-emulator
 include program-memory
 include protocol-models
 include firmware-uart
-include firmware-uart-rx
-include firmware-midi
 include firmware-spi
-include firmware-spi-burst
-include firmware-spi-miso-delay
 include uio-pads
-include firmware-i2c
-include firmware-i2c-sr
-include firmware-i2c-ack
 include firmware-roundtrip
-include firmware-ws2812
-include firmware-ps2
-include firmware-dali
-include firmware-swd
-include firmware-can
-include firmware-onewire
-include random-regression
-include isa-lockstep
-include loadseq
 include loadseq-top
-include reset-release-offsets
-include firmware-dmx512
-include firmware-nec-ir
-include firmware-nec-ir-rx
-include firmware-modbus
-include firmware-i2s
