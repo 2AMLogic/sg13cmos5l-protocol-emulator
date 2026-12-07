@@ -58,8 +58,10 @@ Its output is committed as an append-only evidence record under
 `verification/records/signoff-baseline/` — the **committed report is the
 verdict of record** for this block's T1 state; the gap-to-T1 tracker (issue
 #27) points at it and must not re-derive grades by hand. `--check-latest`
-re-runs the grading and verifies the committed record still reproduces via
+re-runs the grading once and verifies the committed record still reproduces via
 `klt signoff --check` (klayout-tools #2258) — the grader's own comparison,
+whose freshly graded report is also the runner's output (issue #779, see
+"one grading pass" below), and
 which excludes the report's `build` block: the producer identity recorded
 there is not compared, so a grading build verifies from any provisioning
 route (clean-tree or `.dirty`-stamped, klayout-tools #2249), and a `klt`
@@ -112,6 +114,24 @@ manifest against the latest committed record**: comparing two already-saved
 reports (a refresh between records, with no live manifest behind the pair)
 is beyond it, so a refresh author still compares the saved reports
 themselves (issue #403).
+
+**One grading pass under `--check-latest` (issue #779).** `klt signoff
+--check` re-grades the manifest, and its JSON envelope carries that grading
+as `fresh`, the full freshly graded report. `scripts/signoff-report.sh
+--check-latest` takes its output — the JSON on stdout, the `--out` file and
+the fresh side of `--diff-vs` — from that report, so what the runner prints
+is the report the grader actually compared, and a matching check costs one
+`klt signoff` grading pass where it used to cost two (the `signoff` CI job
+and `npm run check:all` both run this mode). Measured 2026-12-07 on
+`7ef62a390` with klt 0.10.0: the envelope's `fresh` is byte-identical to the
+standalone render once serialized with two-space indentation, ASCII escapes,
+kept key order and a trailing newline, which is how the runner writes it.
+Two fallbacks keep the output contract: an envelope without `fresh` (an
+older klt) still gets the standalone render, and so does a failed check when
+`--out` asked for a file — the requested report is written even when the
+check fails, as before. A failed check with no report and no `--out` renders
+nothing. The gate still exits `1` on a drift, a missing record or an
+unreadable committed report.
 
 ## What the manifest currently declares, and why every row is `unmet`
 

@@ -115,7 +115,7 @@
         "role": "testbench",
         "path": "scripts/signoff-report.sh",
         "passed": true,
-        "content_hash": "sha256:02cb739ff35219216039b5cc0c30dc054df5997f1a0001407ca52129db800c93"
+        "content_hash": "sha256:3f67b782d8441036305a5a93d75bf1cd5f7704e1e941b5cd7d1eb817b0a71aca"
       },
       {
         "check": "present",
@@ -1593,11 +1593,6 @@
         "scope": "repo"
       },
       "content_hash": "sha256:650727173a5e53af3d22390bcff85e5b314ccb1454b38cc682c42626dd543ae4"
-    },
-    "tool_pin_bump": {
-      "tool": "klt",
-      "from": "0.9.2",
-      "to": "0.10.0"
     }
   }
 }
