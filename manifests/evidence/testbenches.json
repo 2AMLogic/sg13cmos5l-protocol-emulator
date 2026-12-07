@@ -598,14 +598,14 @@
         "role": "testbench",
         "path": "verification/test_firmware_i2c.py",
         "passed": true,
-        "content_hash": "sha256:bbb6a9cefac909a37ad8d8d14c0137c18cb9d76caf7a3ffd81eb02f5aad3eb35"
+        "content_hash": "sha256:c13990f72f3d62c71f50d833eeaba45987c3b1c68b7309149b5eea36c295afe1"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/test_firmware_i2c_ack.py",
         "passed": true,
-        "content_hash": "sha256:ea3f3ec521862a6f07eb40fe8ada74c0b43f21d85270181f7deaec7fa0128081"
+        "content_hash": "sha256:afcb314d6c51fa0d893eac3a8a66ccd92a3c4ec94dfb428f64fc31ebbacd536f"
       },
       {
         "check": "present",
