@@ -73,19 +73,11 @@ def die(msg: str) -> "None":
     raise SystemExit(1)
 
 
-# Verbs this runner invokes, checked the way layout/toolchain.json's contract
-# asks: look each one up in `klt --help` before doing anything, and fail loudly
-# naming the missing verb rather than skipping the check silently.
-#
-# These three are deliberately NOT added to that file's
-# `klt_required_commands` list by this issue: `layout/toolchain.json` is a
-# provenance input of two already-committed records
-# (`die-area-baseline/20260922-012402-420c370`,
-# `sta-corner-sweep/20260922-012909-420c370`), so editing it invalidates their
-# content hashes and `verification/check_records.py` correctly demands those
-# records be re-minted -- i.e. a fresh multi-corner `klt sta` sweep and two
-# `klt place-and-route` runs, which is not this issue's scope. Tracked as an
-# open item in `spec/decision-records/0005-program-memory-implementation.md`.
+# Verbs this runner invokes, checked here and nowhere else: look each one up
+# in `klt --help` before doing anything, and fail loudly naming the missing
+# verb rather than skipping the check silently. No file declares this list.
+# Decision record 0005's open item 5, which asked that a shared list grow to
+# these three verbs, is closed as moot by that record's dated 2026-12-07 note.
 REQUIRED_KLT_COMMANDS = ("pdk", "stats", "layers")
 
 
@@ -104,8 +96,7 @@ def assert_klt_commands() -> None:
         if not re.search(rf"^\s+{re.escape(verb)}\b", help_text, re.M):
             die(
                 f"`{klt_bin()} --help` does not list '{verb}' -- this install lacks a "
-                "verb this runner needs (layout/toolchain.json's "
-                "klt_required_commands contract)"
+                "verb this runner needs"
             )
 
 

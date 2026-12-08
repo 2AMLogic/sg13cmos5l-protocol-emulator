@@ -142,8 +142,8 @@ EXPECTED_CORNERS="nom_typ_1p20V_25C nom_slow_1p08V_125C nom_fast_1p32V_m40C"
 source "${REPO_ROOT}/flow/_klt.sh"
 
 klt_resolve
-# Required-command check per layout/toolchain.json's contract: fail loudly
-# naming the missing verb, never skip silently.
+# Required-command check: fail loudly naming the missing verb, never skip
+# silently.
 klt_require_verbs "functional-verification"
 
 RUN_ID_ARG=""
