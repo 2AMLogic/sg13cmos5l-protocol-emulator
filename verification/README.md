@@ -852,7 +852,11 @@ Each record is a markdown file, `records/<record-id>.md`, with two parts:
      once post-synthesis/post-P&R records exist, `netlist` (post-synthesis)
      or `layout` (post-P&R, extracted) analogous to `sky130-modexp`'s
      convention.
-   - **Run configuration** — the exact tool invocation and settings.
+   - **Run configuration** — the exact tool invocation and settings: the
+     toolchain (klt, simulator and cocotb versions) and the CPU count only.
+     Never the run host's name, the hosting provider or the instance type
+     (#789, operator ruling 2026-12-06): this is a public repository, and
+     its evidence does not describe its infrastructure.
    - **Statistical convention** — sample size / seed for a randomized claim,
      or `N/A` for a single deterministic run.
    - **Result** — the measured outcome(s) and an overall pass/fail against
@@ -886,9 +890,13 @@ produced it. `--rerun [--only EXPERIMENT] [--klt CMD]` re-runs just those
 requests with `klt functional-verification` and mints superseding records
 (new ID, `supersedes` = the stale record, artifacts under `artifacts/<new-id>/`).
 Old records are never touched. The new prose is copied from the old record
-with Record ID, Result, Timestamp and Supersedes rewritten and the Links
-block's `artifacts/<old-id>/` references retargeted to `artifacts/<new-id>/`
-(#588); review the Claim and Run configuration before committing. Records
+with Record ID, Result, Run configuration, Timestamp and Supersedes rewritten
+and the Links block's `artifacts/<old-id>/` references retargeted to
+`artifacts/<new-id>/` (#588). **Run configuration** is generated from this
+run -- the request(s) re-run, the toolchain the envelopes report and the CPU
+count -- and never inherited, since the predecessor's may describe the worker
+it ran on (#789). The results XML is published with its `hostname` blanked
+(see "Run-host names" below); review the Claim before committing. Records
 with no request file are reported and must be re-minted by hand. Self-test:
 `test_remint_records.py`.
 
@@ -935,6 +943,65 @@ git rev-parse --verify "${merge_commit}^2"
 Use the returned SHA wherever **Run configuration** or **Design provenance**
 names the merged main revision. Cite a predecessor baseline separately by its
 record ID and minting commit (here, `20261126-042412-9d61011` at `3329d73be`).
+
+## Run-host names: blanked on publish, checked forward (#789)
+
+cocotb writes the machine's name into every JUnit report, as the `hostname`
+attribute of its `testsuite` element. An operator ruling of 2026-12-06 (on
+PR #274) took that off the public record: a worker name, a container id or a
+private instance name is infrastructure detail, and a public repository's
+evidence does not describe its infrastructure. Three rules, all forward
+only -- the reports already committed are append-only and hash-pinned, and
+are left as they are.
+
+- **Blanked where evidence is written, before anything digests it.**
+  `verification/results_report.py` is the one implementation.
+  `blank_hostname(text)` sets every `hostname` attribute to `""` and changes
+  no other byte: the report is never re-serialised, and one that parses is
+  checked to still parse to the same tree. `remint_records.py --rerun`
+  publishes its `results_*.xml` through it and recomputes the envelope's
+  `environment.results_xml.sha256` over the published bytes, so that digest
+  identifies the committed file; the artifact-store manifest taken afterwards
+  digests the same bytes. The shell runners under `flow/` leave their scratch
+  reports as klt wrote them. To freeze a report with its klt envelope, run
+  this from the repository root with the original scratch report in place:
+
+  ```sh
+  python3 verification/results_report.py copy \
+      --envelope "$run/klt-functional-verification.json" \
+      --output-envelope "$artifacts/klt-functional-verification.json" \
+      "$artifacts/results_icarus.xml"
+  ```
+
+  Set `run` to the scratch directory and `artifacts` to the new record's
+  artifact directory inside the repository. The command checks the original
+  report against its source digest when present, blanks the report, and
+  writes a copy of the envelope with the published report's repo-relative
+  path and SHA-256. Freeze the two output files after the command succeeds.
+  For standalone XML with no accompanying envelope, use `normalize` on a
+  file or scratch directory before freezing the report.
+
+- **A record states the toolchain and the CPU count, never the host.**
+  **Run configuration** names what the run used, not where it ran: no worker
+  name, hosting provider or instance type. `remint_records.py` generates the
+  field for the records it mints; a hand-written record follows the same
+  rule.
+
+- **Checked on new and changed files only.** `scripts/check_evidence_hostnames.py`
+  fails when a file added or changed since a base commit carries a non-empty
+  `hostname` attribute in an XML tag, and prints the file and line, never
+  the value. Locally it is `npm run lint` (the merge-base with `origin/main`;
+  uncommitted and untracked files included). In CI it is a step of the
+  records job in `.github/workflows/ci.yml`, where the base is the merge
+  queue's trial-merge base or, for a push to `main`, the pre-push commit, and
+  a base that cannot be resolved fails instead of skipping (`--require-base`).
+
+  ```sh
+  python3 scripts/check_evidence_hostnames.py
+  python3 scripts/check_evidence_hostnames.py --require-base --base-sha <commit>
+  ```
+
+  Self-test: `scripts/test_check_evidence_hostnames.py`.
 
 ## Bulk evidence bytes: artifact store, manifest in git (#344)
 

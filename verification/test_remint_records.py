@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import contextlib
 import datetime as datetime_mod
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -28,7 +30,12 @@ import test_check_records as T
 REQ = "verification/request-demo.json"
 OLD_ID = "20260101-000000-abc1234"
 NEW_RTL = T.DUMMY_RTL + "// changed\n"
-SCRIPTS = ("check_records.py", "_repo_utils.py", "remint_records.py")
+SCRIPTS = ("check_records.py", "_repo_utils.py", "remint_records.py", "results_report.py")
+# A run-host name no real machine has, assembled at run time so this file
+# never carries the attribute `scripts/check_evidence_hostnames.py` fails on.
+HOST_NAME = "dispatch-" + "box-7"
+HOST_ATTRIBUTE = "hostname=" + json.dumps(HOST_NAME)
+BLANK_ATTRIBUTE = "hostname=" + json.dumps("")
 
 STUB_PASS = """#!/bin/sh
 case "$1" in --version) echo "klt 9.9.9"; exit 0;; esac
@@ -65,6 +72,39 @@ def stub_with_results(env_results: str, create: bool = True) -> str:
             + write
             + "echo '{\"status\":\"pass\",\"engine\":\"icarus\",\"test_count\":1,"
               "\"passed_count\":1,\"environment\":{\"results_xml\":" + env_results + "}}'\n")
+
+
+def blank(raw: str) -> str:
+    """`raw` with every hostname attribute of this file's fixtures emptied."""
+    return raw.replace(HOST_ATTRIBUTE, BLANK_ATTRIBUTE)
+
+
+def junit(hostname: str | None = HOST_NAME) -> str:
+    """A cocotb-style JUnit report whose testsuite names `hostname` in its
+    attribute (no attribute when `None`)."""
+    attr = "" if hostname is None else "hostname=" + json.dumps(hostname)
+    return (
+        "<?xml version='1.0' encoding='utf-8'?>\n"
+        '<testsuites name="cocotb tests">\n'
+        f'<testsuite name="test_demo" tests="2" failures="0" time="0.030" {attr}>\n'
+        '<testcase classname="test_demo" name="test_a" time="0.010" />\n'
+        '<testcase classname="test_demo" name="test_b" time="0.020" />\n'
+        "</testsuite>\n</testsuites>\n"
+    )
+
+
+def stub_with_junit(doc: str, report: str | None = None) -> str:
+    """A klt stub that writes a real JUnit report naming the run host and
+    reports the simulator toolchain plus `doc` as `environment.results_xml`."""
+    import base64
+    payload = base64.b64encode((junit() if report is None else report).encode("utf-8")).decode("ascii")
+    return ("#!/bin/sh\n"
+            "case \"$1\" in --version) echo \"klt 9.9.9\"; exit 0;; esac\n"
+            "mkdir -p verification/.klt\n"
+            f"printf '%s' '{payload}' | base64 -d > verification/.klt/results.xml\n"
+            "echo '{\"status\":\"pass\",\"engine\":\"icarus\",\"test_count\":2,\"passed_count\":2,"
+            "\"environment\":{\"engine\":\"icarus\",\"engine_version\":\"13.0\","
+            "\"cocotb_version\":\"2.1.0\",\"results_xml\":" + doc + "}}'\n")
 
 
 def records_dir(repo: Path, experiment: str) -> Path:
@@ -859,14 +899,17 @@ SHARED_NEW_ID = "20260102-000000-abc1234"
 RENDER_NOW = datetime_mod.datetime(2026, 1, 2, tzinfo=datetime_mod.timezone.utc)
 RENDER_REVISION = "1" * 40
 # Digests of the six renders in `_render_variants`, with the live hash of
-# `rtl/protocol_core.v` replaced by `<live-hash>`. Captured from the two
-# renderers BEFORE #708 deduplicated them (b93a1a547), so they pin the
-# byte-for-byte contract the shared helper has to keep.
+# `rtl/protocol_core.v` replaced by `<live-hash>`. The collapse renders still
+# carry the bytes captured BEFORE #708 deduplicated the two renderers
+# (b93a1a547), so they pin the contract the shared helper has to keep. The
+# rerun renders were re-pinned for #789, when **Run configuration** stopped
+# being inherited and became generated from the run (pinned at 8 CPUs here so
+# the digest does not depend on the machine); nothing else in them moved.
 GOLDEN_DIGESTS = {
-    "rerun-own": "0429ad14182b6a23fb25ac1def4d8f932f0490f1a8fd191298b296ef610c78a4",
-    "rerun-grand": "0429ad14182b6a23fb25ac1def4d8f932f0490f1a8fd191298b296ef610c78a4",
-    "stored-multi-own": "73c455af375ab985166500089e77302fae298e7493f09eb9fc01d3c3142149fc",
-    "stored-multi-grand": "73c455af375ab985166500089e77302fae298e7493f09eb9fc01d3c3142149fc",
+    "rerun-own": "6a073e9e7700ea0199c9d72ddbefe4d1f3517226bd1db71a76d3c875dd4cfe5f",
+    "rerun-grand": "6a073e9e7700ea0199c9d72ddbefe4d1f3517226bd1db71a76d3c875dd4cfe5f",
+    "stored-multi-own": "d32d0eed221ef435971608f321830084a8f77fc0513cea4a01cd98dca4019f45",
+    "stored-multi-grand": "d32d0eed221ef435971608f321830084a8f77fc0513cea4a01cd98dca4019f45",
     "collapse-own": "a21cc41434a02e3b068d0777fc0505f0693c0985b570d9b6d493954ead958500",
     "collapse-grand": "a21cc41434a02e3b068d0777fc0505f0693c0985b570d9b6d493954ead958500",
 }
@@ -907,7 +950,8 @@ def render_variants(rr) -> dict[str, str]:
     two supersedes ids and no klt version, and a collapse mint -- each over
     a record whose H1 names its own id and one whose H1 names a
     grand-predecessor. `rr` is the module to exercise, so the same calls
-    render through the pre-#708 and the deduplicated code."""
+    render through the pre-#708 and the deduplicated code. The rerun renders
+    pin the CPU count to 8: it is the one input that varies by machine."""
     req = "verification/request-demo.json"
     env = {req: {"status": "pass", "passed_count": 1, "test_count": 1}}
     names = {req: ["klt-functional-verification.json", "results_icarus.xml"]}
@@ -917,11 +961,11 @@ def render_variants(rr) -> dict[str, str]:
         text, meta = shared_renderer_fixture(h1)
         out[f"rerun-{label}"] = rr.render_record(
             text, meta, SHARED_NEW_ID, RENDER_REVISION, env, names, RENDER_NOW,
-            stale, "9.9.9")
+            stale, "9.9.9", cpus=8)
         out[f"stored-multi-{label}"] = rr.render_record(
             text, meta, SHARED_NEW_ID, RENDER_REVISION, env, names, RENDER_NOW,
             stale, None, "manifests/artifacts/demo-x.manifest.json",
-            supersede_ids=[OLD_ID, OTHER_ID])
+            supersede_ids=[OLD_ID, OTHER_ID], cpus=8)
         out[f"collapse-{label}"] = rr.render_collapsed_record(
             text, meta, SHARED_NEW_ID, [OLD_ID, OTHER_ID], RENDER_REVISION,
             RENDER_NOW, stale)
@@ -1010,6 +1054,212 @@ def shared_renderer_cases(failures: list) -> None:
               repr(fingerprint), failures)
     finally:
         rr._split_blocks = real_split
+
+
+def _machine_cpus() -> int:
+    """The CPU count the renderer is expected to state: what this process may
+    use, or the machine's count where the platform has no affinity mask."""
+    try:
+        return len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        return os.cpu_count()
+
+
+def _run_configuration(rendered: str) -> str:
+    found = re.search(r"^\s*-\s+\*\*Run configuration\*\*:(.*)$", rendered, re.M)
+    return found.group(1).strip() if found else "(no Run configuration field)"
+
+
+def published_report_cases(failures: list) -> None:
+    """#789: a re-mint publishes its results XML with an empty `hostname`
+    before any digest of it is taken, and writes its own **Run configuration**
+    from the run's toolchain and CPU count instead of inheriting the
+    predecessor's prose, which may describe the worker it ran on."""
+    import hashlib
+    import xml.etree.ElementTree as ET
+
+    cpus = f"{_machine_cpus()} CPU" + ("" if _machine_cpus() == 1 else "s")
+    doc = '{"path":"verification/.klt/results.xml","scope":"repo","sha256":"sha256:0000"}'
+    raw = junit().replace('name="test_demo"', 'name="pulse > 0"')
+    example = " hostname=" + repr(HOST_NAME)
+    tag = "<testsuite" + example + ">"
+    output = (
+        f"  <!-- {tag} -->\r\n"
+        f"  <system-out>example:{example}\r\n<![CDATA[{tag}]]></system-out>\r\n"
+    )
+    raw = raw.replace("</testsuite>", output + "</testsuite>")
+    expected_report = blank(raw).encode("utf-8")
+    with fixture_repo(build, make_stale=True) as repo:
+        (repo / "klt-stub").write_text(stub_with_junit(doc, raw), encoding="utf-8")
+        code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"))
+        new = [r for r in records(repo) if r != OLD_ID]
+        check("re-mint through a klt whose report names the run host succeeds",
+              code == 0 and len(new) == 1, out, failures)
+        if not new:
+            return
+        art = repo / "verification/records/demo/artifacts" / new[0]
+        published = (art / "results_icarus.xml").read_bytes()
+        report = published.decode("utf-8")
+        try:
+            root = ET.fromstring(published)
+            cases = [(c.get("name"), c.get("time")) for c in root.iter("testcase")]
+            suite = next(root.iter("testsuite"))
+            counts = (suite.get("tests"), suite.get("failures"), suite.get("time"), suite.get("hostname"))
+        except ET.ParseError as exc:
+            root, cases, counts = None, [], repr(exc)
+        check("the parsed report has an empty hostname with cases, counts and timing intact",
+              root is not None and cases == [("test_a", "0.010"), ("test_b", "0.020")]
+              and counts == ("2", "0", "0.030", ""), f"{cases} {counts}", failures)
+        check("re-mint keeps comments, logs and CDATA byte-for-byte", published == expected_report,
+              report, failures)
+        envelope = json.loads((art / "klt-functional-verification.json").read_text(encoding="utf-8"))
+        recorded = envelope["environment"]["results_xml"]["sha256"]
+        check("the envelope's results_xml digest describes the published bytes",
+              recorded == "sha256:" + hashlib.sha256(published).hexdigest(), recorded, failures)
+        prose = T.record_path(repo, "demo", new[0]).read_text(encoding="utf-8").split("-->", 1)[1]
+        expected = (f"`klt functional-verification {REQ} --format json`; klt 9.9.9; "
+                    f"(icarus 13.0, cocotb 2.1.0); {cpus}.")
+        check("Run configuration names the request, the toolchain and this machine's CPU count",
+              _run_configuration(prose) == expected, _run_configuration(prose), failures)
+        check("Run configuration is not inherited from the predecessor",
+              "fixture run, no real simulator invoked" not in _run_configuration(prose),
+              _run_configuration(prose), failures)
+        check("the other fields are still the predecessor's",
+              "- **Statistical convention**: N/A (fixture)" in prose
+              and "- **Claim**: `docs/baseline.md#the-measurement` -- fixture claim" in prose,
+              prose, failures)
+        T._commit(repo, "remint")
+        r = lint(repo)
+        check("the re-minted tree with the blank report passes the real linter",
+              r.returncode == 0, r.stdout + r.stderr, failures)
+
+        # The CLI the shell runners and a hand-frozen evidence tree use.
+        cli = [sys.executable, str(repo / "verification" / "results_report.py")]
+        env_path, dst = repo / "envelope.json", repo / "frozen" / "results_icarus.xml"
+        raw_path = repo / "verification/.klt/results.xml"
+        raw_digest = "sha256:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()
+        source_envelope = json.loads(doc)
+        source_envelope["sha256"] = raw_digest
+        original_envelope = json.dumps({"status": "pass", "environment": {"results_xml": source_envelope}})
+        env_path.write_text(original_envelope, encoding="utf-8")
+        r = subprocess.run([*cli, "copy", "--envelope", str(env_path), str(dst)],
+                           cwd=repo, capture_output=True, text=True, check=False)
+        check("CLI copy --envelope blanks the attribute and keeps comments, logs and CDATA",
+              r.returncode == 0 and dst.is_file() and dst.read_bytes() == expected_report,
+              r.stdout + r.stderr, failures)
+        frozen_env = dst.with_name("klt-functional-verification.json")
+        r = subprocess.run([*cli, "copy", "--envelope", str(env_path),
+                            "--output-envelope", str(frozen_env), str(dst)],
+                           cwd=repo, capture_output=True, text=True, check=False)
+        frozen = json.loads(frozen_env.read_text(encoding="utf-8")) if frozen_env.is_file() else {}
+        expected_digest = "sha256:" + hashlib.sha256(expected_report).hexdigest()
+        check("CLI manual freeze publishes a report and envelope with matching path and digest",
+              r.returncode == 0 and dst.is_file() and dst.read_bytes() == expected_report
+              and frozen == {"status": "pass", "environment": {"results_xml": {
+                  "path": "frozen/results_icarus.xml", "scope": "repo", "sha256": expected_digest}}},
+              r.stdout + r.stderr, failures)
+        check("CLI manual freeze preserves source report and envelope",
+              raw_path.is_file() and raw_path.read_bytes() == raw.encode("utf-8")
+              and env_path.read_text(encoding="utf-8") == original_envelope, r.stderr, failures)
+        env_path.write_text(original_envelope.replace(raw_digest, expected_digest), encoding="utf-8")
+        bad_report = dst.with_name("unmatched.xml")
+        bad_envelope = dst.with_name("unmatched.json")
+        r = subprocess.run([*cli, "copy", "--envelope", str(env_path),
+                            "--output-envelope", str(bad_envelope), str(bad_report)],
+                           cwd=repo, capture_output=True, text=True, check=False)
+        check("CLI manual freeze rejects a changed source report before publishing",
+              r.returncode == 1 and "does not match" in r.stderr
+              and not bad_report.exists() and not bad_envelope.exists(), r.stdout + r.stderr, failures)
+        env_path.write_text(json.dumps({"environment": {"results_xml": {"path": None, "scope": "absent"}}}),
+                            encoding="utf-8")
+        dst.unlink(missing_ok=True)
+        r = subprocess.run([*cli, "copy", "--envelope", str(env_path), str(dst)],
+                           cwd=repo, capture_output=True, text=True, check=False)
+        check("CLI copy writes nothing when the envelope names no report",
+              r.returncode == 0 and not dst.exists(), r.stdout + r.stderr, failures)
+        env_path.write_text(json.dumps({"environment": {
+            "results_xml": {"path": "verification/.klt/never-written.xml", "scope": "repo"}}}),
+            encoding="utf-8")
+        r = subprocess.run([*cli, "copy", "--envelope", str(env_path), str(dst)],
+                           cwd=repo, capture_output=True, text=True, check=False)
+        check("CLI copy fails when the report the envelope names is missing",
+              r.returncode == 1 and not dst.exists() and "never-written" in r.stderr,
+              r.stdout + r.stderr, failures)
+        scratch = repo / "scratch"
+        (scratch / "a").mkdir(parents=True)
+        (scratch / "a" / "results.xml").write_bytes(raw.encode("utf-8"))
+        (scratch / "b.xml").write_text(junit(None), encoding="utf-8")
+        (scratch / "bin.xml").write_bytes(b"\0" + junit().encode("utf-8"))
+        r = subprocess.run([*cli, "normalize", str(scratch)], cwd=repo, capture_output=True, text=True,
+                           check=False)
+        check("CLI normalize blanks every report under a directory in place and leaves the rest",
+              r.returncode == 0
+              and (scratch / "a" / "results.xml").read_bytes() == expected_report
+              and (scratch / "b.xml").read_text(encoding="utf-8") == junit(None)
+              and (scratch / "bin.xml").read_bytes() == b"\0" + junit().encode("utf-8")
+              and " 1 " in r.stdout, r.stdout + r.stderr, failures)
+
+    # The renderer alone: what **Run configuration** says for each shape of run.
+    import remint_records as rr
+    text, meta = shared_renderer_fixture(OLD_ID)
+    toolchain = {"engine": "icarus", "engine_version": "13.0", "cocotb_version": "2.1.0"}
+    rendered = rr.render_record(text, meta, SHARED_NEW_ID, RENDER_REVISION,
+                                {REQ: {"status": "pass", "environment": toolchain}}, {}, RENDER_NOW,
+                                ["rtl/protocol_core.v"], "9.9.9")
+    check("renderer: one request, every toolchain fact, the CPU count, nothing about the host",
+          _run_configuration(rendered) == f"`klt functional-verification {REQ} --format json`; "
+          f"klt 9.9.9; (icarus 13.0, cocotb 2.1.0); {cpus}.", _run_configuration(rendered), failures)
+    rendered = rr.render_record(text, meta, SHARED_NEW_ID, RENDER_REVISION,
+                                {"verification/request-a.json": {"status": "pass"},
+                                 "verification/request-b.json": {"status": "pass", "environment": toolchain}},
+                                {}, RENDER_NOW, [], None)
+    check("renderer: several requests, no klt version, a toolchain stated once",
+          _run_configuration(rendered) == "`klt functional-verification verification/request-a.json "
+          "--format json`; `klt functional-verification verification/request-b.json --format json`; "
+          f"(icarus 13.0, cocotb 2.1.0); {cpus}.", _run_configuration(rendered), failures)
+    rendered = rr.render_record(text, meta, SHARED_NEW_ID, RENDER_REVISION,
+                                {REQ: {"status": "pass"}}, {}, RENDER_NOW, [], None)
+    check("renderer: no klt version and no toolchain still names the request and the CPUs",
+          _run_configuration(rendered) == f"`klt functional-verification {REQ} --format json`; {cpus}.",
+          _run_configuration(rendered), failures)
+
+    # The normalizer itself.
+    sys.path.insert(0, str(T.SCRIPT_DIR))
+    try:
+        import results_report as rs
+    except ImportError as exc:
+        check("verification/results_report.py is importable", False, str(exc), failures)
+        return
+    raw = junit()
+    check("blank_hostname empties the attribute and keeps every other byte",
+          rs.blank_hostname(raw) == blank(raw), rs.blank_hostname(raw), failures)
+    check("blank_hostname is idempotent", rs.blank_hostname(blank(raw)) == blank(raw), "", failures)
+    for label, unchanged in (("absent", junit(None)), ("already empty", blank(raw)),
+                             ("single-quoted empty", raw.replace(HOST_ATTRIBUTE, "hostname=" + repr("")))):
+        check(f"a report with the hostname {label} is returned unchanged",
+              rs.blank_hostname(unchanged) == unchanged, unchanged, failures)
+    single = rs.blank_hostname(raw.replace(HOST_ATTRIBUTE, "hostname=" + repr(HOST_NAME)))
+    check("a single-quoted hostname is blanked", single == blank(raw), single, failures)
+    wrapped = raw.replace(HOST_ATTRIBUTE, "\n      " + HOST_ATTRIBUTE)
+    check("an attribute on its own line of a multi-line tag is blanked",
+          rs.blank_hostname(wrapped) == blank(wrapped), rs.blank_hostname(wrapped), failures)
+    broken = "<testsuites><testsuite " + HOST_ATTRIBUTE  # never closed: unparseable
+    check("a report that does not parse passes through with the attribute blanked",
+          rs.blank_hostname(broken) == blank(broken), rs.blank_hostname(broken), failures)
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = Path(d) / "results.xml", Path(d) / "out.xml"
+        src.write_text(raw, encoding="utf-8")
+        digest = rs.publish(src, dst)
+        check("publish writes the blanked bytes and returns their digest",
+              dst.read_bytes() == blank(raw).encode("utf-8")
+              and digest == "sha256:" + hashlib.sha256(dst.read_bytes()).hexdigest(), digest, failures)
+    check("resolve_results_xml anchors a repo-scoped path on the repo root",
+          rs.resolve_results_xml(json.loads(doc)) == rs.REPO_ROOT / "verification/.klt/results.xml",
+          repr(rs.resolve_results_xml(json.loads(doc))), failures)
+    check("resolve_results_xml: an absent document is None, a legacy string resolves",
+          rs.resolve_results_xml({"path": None, "scope": "absent"}) is None
+          and rs.resolve_results_xml("verification/.klt/results.xml")
+          == rs.REPO_ROOT / "verification/.klt/results.xml", "", failures)
 
 
 def run_cases(failures: list) -> int:
@@ -1143,6 +1393,7 @@ def run_cases(failures: list) -> int:
     check("plain _sanitize (JSON/text path) still writes the literal <repo>",
           rr._sanitize(f"{rr.REPO_ROOT}/a") == "<repo>/a", "", failures)
 
+    published_report_cases(failures)
     scoped_report_cases(failures)
     input_path_spelling_cases(failures)
     pathspec_report_cases(failures)
