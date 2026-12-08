@@ -113,6 +113,12 @@
 # per-corner matrix, every run's entry, and the SRAM / pad / scope
 # limitations. Exits non-zero unless every (corner, protocol) cell passed.
 # The core results file is not written in this mode.
+#
+# Every klt run's JUnit report is published beside its envelope as
+# results_icarus.xml through verification/results_report.py, which blanks the
+# run host's `hostname` attribute (#789); the sibling *.published.json is
+# klt's envelope with that report's path and digest. A run klt passed whose
+# report cannot be published is a FAILURE.
 
 set -euo pipefail
 
@@ -156,7 +162,7 @@ while [ $# -gt 0 ]; do
     --protocol)
       PROTOCOL_ARGS+=("$2"); shift 2 ;;
     -h|--help)
-      sed -n '2,115p' "${BASH_SOURCE[0]}"; exit 0 ;;
+      sed -n '2,120p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *)
       CORNERS+=("$1"); shift ;;
   esac
@@ -611,6 +617,24 @@ check_corner_sdf() {  # check_corner_sdf <corner>: FATAL if no SDF was emitted f
   fi
 }
 
+# publish_results_xml <klt-envelope.json> <dst.xml> <klt-rc>: the JUnit report
+# klt's envelope names, published to <dst.xml> through verification/
+# results_report.py, which blanks the run host's `hostname` attribute and
+# writes <klt-envelope>.published.json, a copy of the envelope whose
+# results_xml path and digest are the published report's (#789). A run klt
+# failed may have left no parsable envelope or no report; that run is
+# already a graded failure, so nothing is published and the sweep goes on.
+# A run klt passed whose report is not published is FATAL.
+publish_results_xml() {
+  local publish_rc=0
+  python3 "${REPO_ROOT}/verification/results_report.py" copy \
+    --envelope "$1" --output-envelope "${1%.json}.published.json" "$2" || publish_rc=$?
+  if [ "$publish_rc" -ne 0 ] && [ "$3" -eq 0 ]; then
+    echo "FATAL: klt exited 0 but its results XML was not published to $2 (verification/results_report.py exit ${publish_rc})." >&2
+    exit 1
+  fi
+}
+
 # --- Protocol suite (issue #217): one klt run per (corner, protocol) -------
 if [ "$SUITE" = "protocols" ]; then
   PROTOCOL_RESULTS_FILE="${REPO_ROOT}/flow/post-layout-sdf-protocol-results.json"
@@ -638,14 +662,8 @@ if [ "$SUITE" = "protocols" ]; then
       run_rc=$?
       set -e
       elapsed=$(( $(date +%s) - start_ts ))
-      results_xml="$(python3 -c 'import json,sys
-try:
-    print((json.load(open(sys.argv[1])).get("environment") or {}).get("results_xml") or "")
-except Exception:
-    print("")' "${run_dir}/klt-functional-verification.json")"
-      if [ -n "$results_xml" ] && [ -f "$results_xml" ]; then
-        cp "$results_xml" "${run_dir}/results_icarus.xml"
-      fi
+      publish_results_xml "${run_dir}/klt-functional-verification.json" \
+        "${run_dir}/results_icarus.xml" "$run_rc"
       if ! python3 "$PROTOCOL_HELPER" grade --protocol "$proto" --corner "$corner" \
           --envelope "${run_dir}/klt-functional-verification.json" --rc "$run_rc" \
           --report "$report" --elapsed "$elapsed" \
@@ -702,7 +720,6 @@ for corner in "${CORNERS[@]}"; do
   annotated="false"
   status="failed"
   tests_json="null"
-  results_xml=""
   if python3 - "${corner_dir}/klt-functional-verification.json" <<'PYEOF'
 import json
 import sys
@@ -724,13 +741,10 @@ with open(sys.argv[1], encoding="utf-8") as handle:
     doc = json.load(handle)
 print(f"status={shlex.quote(str(doc.get('status')))}")
 print(f"tests_json={shlex.quote(json.dumps({'test_count': doc.get('test_count'), 'passed_count': doc.get('passed_count'), 'failed_count': doc.get('failed_count'), 'skipped_count': doc.get('skipped_count')}))}")
-env = doc.get("environment") or {}
-print(f"results_xml={shlex.quote(str(env.get('results_xml') or ''))}")
 PYEOF
 )"
-    if [ -n "$results_xml" ] && [ -f "$results_xml" ]; then
-      cp "$results_xml" "${corner_dir}/results_icarus.xml"
-    fi
+    publish_results_xml "${corner_dir}/klt-functional-verification.json" \
+      "${corner_dir}/results_icarus.xml" "$run_rc"
   fi
   echo "   rc=${run_rc} annotated=${annotated} status=${status} elapsed_s=${elapsed}" >&2
 
