@@ -962,8 +962,14 @@ are left as they are.
   publishes its `results_*.xml` through it and recomputes the envelope's
   `environment.results_xml.sha256` over the published bytes, so that digest
   identifies the committed file; the artifact-store manifest taken afterwards
-  digests the same bytes. The shell runners under `flow/` leave their scratch
-  reports as klt wrote them. To freeze a report with its klt envelope, run
+  digests the same bytes. `flow/run-post-layout-sdf.sh` and
+  `flow/run-post-layout-sdf-reset-offsets.sh` publish each run's report the
+  same way: `results_icarus.xml` beside klt's own envelope, and a
+  `klt-functional-verification.published.json` copy of that envelope whose
+  `results_xml` names the published file and its digest. A run klt passed
+  without a publishable report is fatal. The other shell runners under
+  `flow/` leave their scratch reports as klt wrote them. To freeze such a
+  report with its klt envelope, run
   this from the repository root with the original scratch report in place:
 
   ```sh

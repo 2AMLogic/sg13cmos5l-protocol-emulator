@@ -429,7 +429,7 @@ measurement:
   [`post-layout-sdf-regression`](../../verification/records/post-layout-sdf-regression/)
   (the pre-fix failures in the superseded `20261011-114800-e5a0bae` chain <!-- superseded-ok: frozen history of the #244 negative control -->
   and the fixed-netlist pass in the live
-  [`20261201-213415-7ce27e41`](../../verification/records/post-layout-sdf-regression/records/20261201-213415-7ce27e41.md),
+  [`20261208-023253-52b556794`](../../verification/records/post-layout-sdf-regression/records/20261208-023253-52b556794.md),
   which supersedes it). The Tiny Tapeout
   IO cell and mux are outside the netlist, so this is the design's boundary,
   not a pad waveform. One case is left to firmware: writing `UIO_OD` on a pin
