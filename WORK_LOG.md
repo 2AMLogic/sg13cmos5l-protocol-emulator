@@ -23,6 +23,11 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ### 2026-12-08
 
+- **PR #812**: docs(flow): reword stale klt_required_commands text in the three flow runners, with the coupled re-mints
+- **PR #811**: docs(flow): reword stale klt_required_commands text in signoff-report.sh (part of #801)
+- **Issue #801** (closed): Reword the stale klt_required_commands references left by #787 (four files, each gated on its own re-mint)
+- **PR #796**: build: remove the unread klt_required_commands key from toolchain.json
+- **Issue #787** (closed): layout/toolchain.json: klt_required_commands is read by nothing — nine pin paragraphs and DR 0005 open item 5 keep a list that gates no runner
 - **PR #809**: chore(loom): resync installed Loom to v0.20.112
 - **PR #808**: fix: blank hostnames in SDF runner JUnit reports and re-mint records
 - **PR #793**: feat: publish JUnit evidence without the run host, checked forward
