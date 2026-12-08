@@ -3,7 +3,7 @@
 This roadmap is generated from the current GitHub label state.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-08T00:42:03Z (snapshot; compare against live labels)_
+_Generated: 2026-12-08T10:41:57Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -27,7 +27,6 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 - **#465**: Supersede floorplan, die-area and T1 evidence tied to the 2×2 layout using the accepted 8×4 GDS *(held)*
 - **#522**: T1 item 5: produce a post-route klt sta corner sweep (real clock tree, parasitics, complete IO constraints) as the klt timing evidence row 4 and DR 0007 are waiting on *(held)*
 - **#529**: Formal: re-prove no_data_dependent_latency on a second engine and model the serial-load shift-in (characterization row 3)
-- **#789**: Verification runners: blank the cocotb XML hostname and drop host descriptions from records (forward only)
 
 ## Ready
 
@@ -55,7 +54,6 @@ Issues currently being built (`loom:building`).
 - **#684**: Re-measure the routed protocol suite on the merged tree to unblock PR #682 (merge with #681 stales both live post-layout-sdf-regression records)
 - **#688**: Re-derive #397 evidence on re-timed SPI programs (PR #497 conflicts with #685)
 - **#787**: layout/toolchain.json: klt_required_commands is read by nothing — nine pin paragraphs and DR 0005 open item 5 keep a list that gates no runner
-- **#789**: Verification runners: blank the cocotb XML hostname and drop host descriptions from records (forward only)
 - **#795**: check_lint_inventory.py does not enforce the non-test_ manifest entries, so check_firmware.py / check_datasheet.py can leave the lint manifest unnoticed
 
 ## PRs Awaiting Review
@@ -63,8 +61,6 @@ Issues currently being built (`loom:building`).
 PRs waiting on Judge (`loom:review-requested`).
 
 - **#483**: feat(spec): adopt the 8x4 allocation the rules set (DR 0026, two-key gate) on the template main flow *(held)*
-- **#543**: firmware, bench, spec, records: NEC infrared RX decoder on the frozen ISA *(held)*
-- **#793**: feat: publish JUnit evidence without the run host, checked forward
 
 ## Approved (Awaiting Merge)
 
@@ -94,7 +90,6 @@ Issues carrying `loom:curated`.
 - **#684**: Re-measure the routed protocol suite on the merged tree to unblock PR #682 (merge with #681 stales both live post-layout-sdf-regression records) *(curated)*
 - **#688**: Re-derive #397 evidence on re-timed SPI programs (PR #497 conflicts with #685) *(curated)*
 - **#787**: layout/toolchain.json: klt_required_commands is read by nothing — nine pin paragraphs and DR 0005 open item 5 keep a list that gates no runner *(curated)*
-- **#789**: Verification runners: blank the cocotb XML hostname and drop host descriptions from records (forward only) *(curated)*
 - **#795**: check_lint_inventory.py does not enforce the non-test_ manifest entries, so check_firmware.py / check_datasheet.py can leave the lint manifest unnoticed *(curated)*
 
 ## Proposed (Architect / Hermit)
@@ -113,13 +108,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 1 |
 | Very important | 1 |
-| Important | 8 |
+| Important | 7 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 12 |
+| In Progress (`loom:building`) | 11 |
 | Held, no other bucket | 11 |
-| PRs awaiting review | 3 |
+| PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 1 |
-| Curated | 20 |
+| Curated | 19 |
 | Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

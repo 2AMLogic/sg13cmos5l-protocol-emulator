@@ -21,6 +21,13 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ## Entries
 
+### 2026-12-08
+
+- **PR #809**: chore(loom): resync installed Loom to v0.20.112
+- **PR #808**: fix: blank hostnames in SDF runner JUnit reports and re-mint records
+- **PR #793**: feat: publish JUnit evidence without the run host, checked forward
+- **Issue #789** (closed): Verification runners: blank the cocotb XML hostname and drop host descriptions from records (forward only)
+
 ### 2026-12-07
 
 - **PR #806**: chore(loom): resync installed Loom to v0.20.108
