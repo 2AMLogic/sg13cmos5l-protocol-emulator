@@ -15,15 +15,21 @@ Two layers, both runnable on any host with Python 3 and bash:
    checks against the committed benches, wrappers and
    `flow/run-firmware-gate-level.sh`.
 
-2. The *real* `flow/run-post-layout-sdf.sh`, copied into a temporary repo
-   root with a fake `klt` (`KLT_BIN`) and a synthetic `--from` artifact set
-   (netlist with one SRAM macro, two SDF corners, an SDC). The fake klt
-   logs every invocation and answers each (corner, testbench module) as a
-   per-test plan says. Checked: the default core suite still runs
-   `sdf_alignment` once per corner with the frozen request shape and never
-   writes the protocol results; option validation; serial, corner-major
-   dispatch; nonzero exit on each failure class while the rest of the
-   matrix still runs.
+2. The *real* `flow/run-post-layout-sdf.sh` (and, for the published-report
+   checks, `flow/run-post-layout-sdf-reset-offsets.sh`), copied into a
+   temporary repo root with a fake `klt` (`KLT_BIN`) and a synthetic `--from`
+   artifact set (netlist with one SRAM macro, two SDF corners, an SDC). The
+   fake klt logs every invocation, writes a JUnit report carrying a hostname
+   beside each request the way klt >= 0.9 does, and answers each (corner,
+   testbench module) as a per-test plan says. Checked: the default core
+   suite still runs `sdf_alignment` once per corner with the frozen request
+   shape and never writes the protocol results; option validation; serial,
+   corner-major dispatch; nonzero exit on each failure class while the rest
+   of the matrix still runs; and, per run, the report the runner publishes
+   has its `hostname` blanked with no other byte changed, next to a copy of
+   the envelope whose `results_xml` digest is the published report's
+   (#789) -- a run klt passed without a publishable report is fatal, a run
+   klt failed without one does not stop the sweep.
 
 Zero dependencies beyond the Python 3 standard library.
 
@@ -35,6 +41,7 @@ Exit codes: 0 all cases pass, 1 otherwise.
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import os
 import re
@@ -45,6 +52,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 FLOW = Path(__file__).resolve().parent
@@ -434,9 +442,13 @@ class InventoryTests(unittest.TestCase):
 
 TOP = "tt_um_2amlogic_protocol_emulator"
 MACRO = "RM_FAKEMACRO_1"
+OFFSET_MODULE = "sdf_reset_release_offsets"
+# The run-host name the fake klt's JUnit reports carry until the runner
+# blanks them (#789).
+HOSTNAME = "fake-worker-7"
 
 FAKE_KLT = r'''#!/usr/bin/env python3
-import json, os, sys, time
+import hashlib, json, os, sys, time
 root = os.environ["FAKE_KLT_ROOT"]
 args = sys.argv[1:]
 if args[:1] == ["--help"]:
@@ -470,6 +482,29 @@ elif action == "not_annotated":
     envelope["environment"]["sdf"]["annotated"] = False
 elif action == "rc1":
     rc = 1
+# One JUnit report per run, beside the request, named in the envelope as
+# klt >= 0.9 names it: a repo-scoped document with the raw file's digest.
+hostname = os.environ["FAKE_KLT_HOSTNAME"]
+raw = (
+    "<?xml version='1.0' encoding='utf-8'?>\n"
+    f'<testsuites name="cocotb tests"><testsuite name="{module}" errors="0" failures="0" '
+    f'skipped="0" tests="1" time="0.012" timestamp="2026-12-08T00:00:00.000000+00:00" '
+    f'hostname="{hostname}"><testcase classname="{module}" name="t" time="0.012">'
+    '<properties><property name="random_seed" value="1" /></properties></testcase>'
+    "</testsuite></testsuites>\n"
+)
+xml_path = os.path.join(os.path.dirname(req_path), ".klt", "functional-verification", "results_icarus.xml")
+os.makedirs(os.path.join(root, "raw"), exist_ok=True)
+with open(os.path.join(root, "raw", f"{corner}__{module}.xml"), "w") as h:
+    h.write(raw)
+if action != "no_xml":
+    os.makedirs(os.path.dirname(xml_path), exist_ok=True)
+    with open(xml_path, "w") as h:
+        h.write(raw)
+rel = os.path.relpath(xml_path, os.path.join(root, "repo"))
+envelope["environment"]["results_xml"] = (
+    xml_path if os.environ.get("FAKE_KLT_XML_SHAPE") == "string" else
+    {"path": rel, "scope": "repo", "sha256": "sha256:" + hashlib.sha256(raw.encode()).hexdigest()})
 if action == "no_output":
     rc = 1
 else:
@@ -521,9 +556,12 @@ class RunnerTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="pe217-"))
         self.root = self.tmp / "repo"
         (self.root / "flow").mkdir(parents=True)
-        for name in ("run-post-layout-sdf.sh", "_klt.sh", "post_layout_protocols.py"):
+        for name in ("run-post-layout-sdf.sh", "_klt.sh", "post_layout_protocols.py",
+                     "run-post-layout-sdf-reset-offsets.sh"):
             shutil.copy2(FLOW / name, self.root / "flow" / name)
         (self.root / "verification").mkdir()
+        for name in ("results_report.py", "_repo_utils.py"):
+            shutil.copy2(FLOW.parent / "verification" / name, self.root / "verification" / name)
         (self.root / "rtl" / "vendor").mkdir(parents=True)
         (self.root / "rtl" / "vendor" / f"{MACRO}.v").write_text(f"module {MACRO}(); endmodule\n")
         cells = self.tmp / "pdk" / "ihp-sg13cmos5l" / "libs.ref" / "sg13cmos5l_stdcell" / "verilog"
@@ -552,10 +590,16 @@ class RunnerTests(unittest.TestCase):
         klt.write_text(FAKE_KLT)
         klt.chmod(klt.stat().st_mode | stat.S_IEXEC)
         self.klt = klt
-        answers = {"sdf_alignment": {"envelope": {
+        answers = {}
+        answers["sdf_alignment"] = {"envelope": {
             "status": "pass", "testbench": "sdf_alignment", "test_count": 1, "passed_count": 1,
             "failed_count": 0, "skipped_count": 0, "tests": [{"name": "t", "status": "passed"}],
-            "environment": {"sdf": {"annotated": True}}}, "report": None}}
+            "environment": {"sdf": {"annotated": True}}}, "report": None}
+        answers[OFFSET_MODULE] = {"envelope": {
+            "status": "pass", "testbench": OFFSET_MODULE, "test_count": 1, "passed_count": 1,
+            "failed_count": 0, "skipped_count": 0,
+            "tests": [{"name": "test_reset_release_offsets", "status": "passed"}],
+            "environment": {"sdf": {"annotated": True}}}, "report": None}
         for protocol, spec in plp.PROTOCOLS.items():
             answers[spec["testbench_module"]] = {"envelope": good_envelope(protocol),
                                                  "report": good_report(protocol)}
@@ -568,13 +612,14 @@ class RunnerTests(unittest.TestCase):
     def plan(self, plan):
         (self.tmp / "plan.json").write_text(json.dumps(plan))
 
-    def run_runner(self, *args):
-        env = dict(os.environ, KLT_BIN=str(self.klt), FAKE_KLT_ROOT=str(self.tmp))
+    def run_runner(self, *args, script="run-post-layout-sdf.sh", **extra_env):
+        env = dict(os.environ, KLT_BIN=str(self.klt), FAKE_KLT_ROOT=str(self.tmp),
+                   FAKE_KLT_HOSTNAME=HOSTNAME, **extra_env)
         for key in ("PE_ALIGN_CLK_PERIOD_NS", "PE_ALIGN_DRIVE_OFFSET_NS",
                     "PE_ALIGN_SAMPLE_OFFSET_NS", "PE_SDF_PROTOCOL_REPORT"):
             env.pop(key, None)
         return subprocess.run(
-            ["bash", str(self.root / "flow" / "run-post-layout-sdf.sh"), "--from", str(self.art), *args],
+            ["bash", str(self.root / "flow" / script), "--from", str(self.art), *args],
             capture_output=True, text=True, env=env, timeout=300,
         )
 
@@ -699,6 +744,96 @@ class RunnerTests(unittest.TestCase):
 
     def test_klt_error_exit_propagates(self):
         self.check_failure("rc1", "corner_a", "spi", "klt exited 1")
+
+    # -- the published JUnit report (#789) ----------------------------------
+
+    def scratch(self, *parts):
+        return self.root.joinpath("flow", "post-layout-sdf", *parts)
+
+    def assert_published_blanked(self, corner, module, *run_dir):
+        """`run_dir` holds klt's raw report of (corner, module) published as
+        results_icarus.xml: parseable, its `hostname` attribute emptied, no
+        other byte changed, beside a copy of klt's envelope whose
+        `results_xml` names that file and its digest; klt's own envelope is
+        as klt wrote it (#789)."""
+        published = self.scratch(*run_dir, "results_icarus.xml")
+        self.assertTrue(published.is_file(), f"{'/'.join(run_dir)}: results_icarus.xml was not published")
+        raw = (self.tmp / "raw" / f"{corner}__{module}.xml").read_text()
+        carrying = f'hostname="{HOSTNAME}"'
+        self.assertIn(carrying, raw)
+        text = published.read_text()
+        self.assertEqual(text, raw.replace(carrying, 'hostname=""'))
+        for element in ET.fromstring(text).iter():
+            self.assertIn(element.get("hostname"), (None, ""))
+        published_envelope = self.scratch(*run_dir, "klt-functional-verification.published.json")
+        results_xml = json.loads(published_envelope.read_text())["environment"]["results_xml"]
+        self.assertEqual(results_xml["path"], published.relative_to(self.root).as_posix())
+        self.assertEqual(results_xml["scope"], "repo")
+        self.assertEqual(results_xml["sha256"], "sha256:" + hashlib.sha256(text.encode()).hexdigest())
+        klt_results_xml = json.loads(self.scratch(*run_dir, "klt-functional-verification.json")
+                                     .read_text())["environment"]["results_xml"]
+        if isinstance(klt_results_xml, dict):
+            self.assertEqual(klt_results_xml["sha256"],
+                             "sha256:" + hashlib.sha256(raw.encode()).hexdigest())
+
+    def test_core_suite_publishes_each_report_with_the_hostname_blanked(self):
+        proc = self.run_runner()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        for corner in CORNERS:
+            self.assert_published_blanked(corner, "sdf_alignment", corner)
+
+    def test_core_suite_publishes_from_a_legacy_string_results_xml(self):
+        proc = self.run_runner(FAKE_KLT_XML_SHAPE="string")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        for corner in CORNERS:
+            self.assert_published_blanked(corner, "sdf_alignment", corner)
+
+    def test_protocol_suite_publishes_each_report_with_the_hostname_blanked(self):
+        proc = self.run_runner("--suite", "protocols")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        for corner in CORNERS:
+            for protocol in plp.DEFAULT_ORDER:
+                self.assert_published_blanked(corner, plp.PROTOCOLS[protocol]["testbench_module"],
+                                              "protocols", corner, protocol)
+
+    def test_reset_offsets_publish_each_report_with_the_hostname_blanked(self):
+        proc = self.run_runner(script="run-post-layout-sdf-reset-offsets.sh")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        for corner in CORNERS:
+            self.assert_published_blanked(corner, "sdf_alignment", corner)
+            self.assert_published_blanked(corner, OFFSET_MODULE, f"{corner}-reset-offsets")
+        results = json.loads((self.root / "flow" / "post-layout-sdf-reset-offsets-results.json").read_text())
+        self.assertEqual([r["corner"] for r in results], list(CORNERS))
+        self.assertTrue(all(r["status"] == "pass" and r["sdf_annotated"] for r in results))
+
+    def test_passed_run_whose_report_is_not_published_is_fatal(self):
+        # (runner, runner arguments, the cell klt answers without a report,
+        # the cells klt started when the sweep stopped: the failing cell's
+        # own start included, no cell after it)
+        cases = (("run-post-layout-sdf.sh", [], "corner_b/sdf_alignment", 2),
+                 ("run-post-layout-sdf.sh", ["--suite", "protocols"], "corner_a/sdf_protocol_spi", 2),
+                 ("run-post-layout-sdf-reset-offsets.sh", [], f"corner_a/{OFFSET_MODULE}", 3))
+        for script, args, cell, started in cases:
+            with self.subTest(script=script, cell=cell):
+                (self.tmp / "klt.log").unlink(missing_ok=True)
+                self.plan({cell: "no_xml"})
+                proc = self.run_runner(*args, script=script)
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertIn("FATAL: klt exited 0 but its results XML was not published", proc.stderr)
+                self.assertEqual(len(self.starts()), started)
+
+    def test_failed_run_without_a_report_does_not_stop_the_sweep(self):
+        self.plan({f"corner_a/{plp.PROTOCOLS['spi']['testbench_module']}": "no_output"})
+        proc = self.run_runner("--suite", "protocols")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertEqual(len(self.starts()), 6, "every cell still runs after a failure")
+        self.assertNotIn("was not published", proc.stderr)
+        self.assertFalse(self.scratch("protocols", "corner_a", "spi", "results_icarus.xml").exists())
+        for corner in CORNERS:
+            for protocol in plp.DEFAULT_ORDER:
+                if (corner, protocol) != ("corner_a", "spi"):
+                    self.assert_published_blanked(corner, plp.PROTOCOLS[protocol]["testbench_module"],
+                                                  "protocols", corner, protocol)
 
 
 class SpiCeilingControlGateTests(unittest.TestCase):

@@ -23,9 +23,13 @@
 #   ./flow/run-post-layout-sdf-reset-offsets.sh --from <dir> nom_typ_1p20V_25C
 #
 # Writes flow/post-layout-sdf-reset-offsets-results.json (gitignored) and
-# per-corner artifacts under flow/post-layout-sdf/<corner>-reset-offsets/.
-# Corners run strictly one at a time. Exit non-zero if the runner fails, a
-# run is not SDF-annotated, or any run's status is not pass.
+# per-corner artifacts under flow/post-layout-sdf/<corner>-reset-offsets/,
+# each run's JUnit report among them as results_icarus.xml, published through
+# verification/results_report.py with the run host's `hostname` blanked, and
+# a copy of the envelope carrying the published report's path and digest
+# (#789). Corners run strictly one at a time. Exit non-zero if the runner
+# fails, a run is not SDF-annotated, any run's status is not pass, or a run
+# that passed has no published report.
 
 set -euo pipefail
 
@@ -44,7 +48,7 @@ i=0
 while [ $i -lt ${#args[@]} ]; do
   case "${args[$i]}" in
     --run-id|--from|--suite|--protocol) i=$((i + 2)) ;;
-    -h|--help) sed -n '2,29p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) CORNERS+=("${args[$i]}"); i=$((i + 1)) ;;
   esac
 done
@@ -99,20 +103,28 @@ PYEOF
   elapsed=$(( $(date +%s) - start_ts ))
   [ "$first" -eq 0 ] && echo "," >> "$RESULTS_FILE"
   first=0
-  python3 - "$corner" "${run_dir}/klt-functional-verification.json" "$run_rc" "$elapsed" "$run_dir" >> "$RESULTS_FILE" <<'PYEOF' || FAILED=1
-import json, shutil, sys
-corner, path, rc, elapsed, run_dir = sys.argv[1:6]
+  # The JUnit report klt's envelope names, published through verification/
+  # results_report.py with the run host's `hostname` blanked, beside a copy
+  # of the envelope carrying the published report's path and digest (#789).
+  # A run klt failed may have left nothing to publish (the entry below fails
+  # that corner); a run klt passed whose report is not published is FATAL.
+  publish_rc=0
+  python3 "${REPO_ROOT}/verification/results_report.py" copy \
+    --envelope "${run_dir}/klt-functional-verification.json" \
+    --output-envelope "${run_dir}/klt-functional-verification.published.json" \
+    "${run_dir}/results_icarus.xml" || publish_rc=$?
+  if [ "$publish_rc" -ne 0 ] && [ "$run_rc" -eq 0 ]; then
+    echo "FATAL: klt exited 0 but its results XML was not published to ${run_dir}/results_icarus.xml (verification/results_report.py exit ${publish_rc})." >&2
+    exit 1
+  fi
+  python3 - "$corner" "${run_dir}/klt-functional-verification.json" "$run_rc" "$elapsed" >> "$RESULTS_FILE" <<'PYEOF' || FAILED=1
+import json, sys
+corner, path, rc, elapsed = sys.argv[1:5]
 try:
     doc = json.load(open(path, encoding="utf-8"))
 except (OSError, json.JSONDecodeError):
     doc = None
 env = (doc or {}).get("environment") or {}
-xml = env.get("results_xml")
-if xml:
-    try:
-        shutil.copy(xml, run_dir + "/results_icarus.xml")
-    except OSError:
-        pass
 annotated = bool((env.get("sdf") or {}).get("annotated") is True)
 status = (doc or {}).get("status")
 entry = {"corner": corner, "run_rc": int(rc), "sdf_annotated": annotated, "status": status,
