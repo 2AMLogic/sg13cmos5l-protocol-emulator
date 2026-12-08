@@ -3,12 +3,12 @@
 This roadmap is generated from the current GitHub label state.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-08T10:41:57Z (snapshot; compare against live labels)_
+_Generated: 2026-12-08T20:12:52Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#796**: build: remove the unread klt_required_commands key from toolchain.json *(held: champion ratification hold)*
+_None._
 
 ## Very Important
 
@@ -53,7 +53,6 @@ Issues currently being built (`loom:building`).
 - **#656**: Distinguish the 3 ns observe point from the 16 ns sample point in the routed UART record
 - **#684**: Re-measure the routed protocol suite on the merged tree to unblock PR #682 (merge with #681 stales both live post-layout-sdf-regression records)
 - **#688**: Re-derive #397 evidence on re-timed SPI programs (PR #497 conflicts with #685)
-- **#787**: layout/toolchain.json: klt_required_commands is read by nothing — nine pin paragraphs and DR 0005 open item 5 keep a list that gates no runner
 - **#795**: check_lint_inventory.py does not enforce the non-test_ manifest entries, so check_firmware.py / check_datasheet.py can leave the lint manifest unnoticed
 
 ## PRs Awaiting Review
@@ -66,7 +65,7 @@ PRs waiting on Judge (`loom:review-requested`).
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#796**: build: remove the unread klt_required_commands key from toolchain.json — closes #787 *(held: champion ratification hold)*
+_None._
 
 ## Proposed
 
@@ -89,8 +88,8 @@ Issues carrying `loom:curated`.
 - **#656**: Distinguish the 3 ns observe point from the 16 ns sample point in the routed UART record *(curated)*
 - **#684**: Re-measure the routed protocol suite on the merged tree to unblock PR #682 (merge with #681 stales both live post-layout-sdf-regression records) *(curated)*
 - **#688**: Re-derive #397 evidence on re-timed SPI programs (PR #497 conflicts with #685) *(curated)*
-- **#787**: layout/toolchain.json: klt_required_commands is read by nothing — nine pin paragraphs and DR 0005 open item 5 keep a list that gates no runner *(curated)*
 - **#795**: check_lint_inventory.py does not enforce the non-test_ manifest entries, so check_firmware.py / check_datasheet.py can leave the lint manifest unnoticed *(curated)*
+- **#813**: Three flow runners still tell operators to install `klt` "at the exact commit layout/toolchain.json pins" — the pin was removed by #371 *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
@@ -106,14 +105,14 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 0 |
 | Very important | 1 |
 | Important | 7 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 11 |
-| Held, no other bucket | 11 |
+| In Progress (`loom:building`) | 10 |
+| Held, no other bucket | 10 |
 | PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 1 |
+| Approved PRs awaiting merge | 0 |
 | Curated | 19 |
 | Architect / Hermit proposals | 3 |
 | Active epics | 0 |
