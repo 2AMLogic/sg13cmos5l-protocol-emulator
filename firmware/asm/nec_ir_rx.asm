@@ -111,8 +111,7 @@
         LDI   R3, 1           ; the loop decrement
         LDI   R0, 0           ;
         OUT   UO_OUT, R0      ; result bus starts at 0
-        LDI   R2, 0           ;
-        WCTL  PM_DATA_HI, R2  ; every spill word's high byte latched to 0
+        WCTL  PM_DATA_HI, R0  ; every spill word's high byte latched to 0
 
 ; -------------------------------- idle: wait for an idle-high line at boot
 sync0:  IN    R2, UI_IN       ; a receiver module idles high
@@ -157,9 +156,28 @@ cw:     WAIT  255             ; 256
         BZ    rep             ; high = the frame's leader space
 
 ; ---------------------------------------------------------- frame: bit 0 on
-fb:     IN    R2, UI_IN       ; wait for bit 0's mark (line low)
+; Wait for bit 0's mark, but only as long as a legal frame can: the
+; leader space is at most 4.95 ms (247,500 cycles), 125,003 of which are
+; already spent, and 240 polls at 517 cycles reach 248,566. A frame that
+; stopped after its leader (nothing follows the space) would otherwise
+; swallow the NEXT frame's leader as "bit 0's mark". On timeout the line
+; is high, so control falls into `rep`'s wait (which is already past) and
+; on to `hunt`: nothing is written.
+        LDI   R0, 240
+fb:     IN    R2, UI_IN       ; line low = bit 0's mark has started
         AND   R2, R1
-        BNZ   fb
+        BZ    fe
+        WAIT  255             ; 256
+        WAIT  255             ; 256   517 cycles per poll
+        SUB   R0, R3
+        BNZ   fb              ; timed out: fall into rep -> hunt
+
+; ------------------------------------------------- a repeat: no result write
+rep:    IN    R2, UI_IN       ; the repeat's bit mark is running
+        AND   R2, R1
+        BZ    rep             ; wait it out
+        JMP   hunt            ; then hunt the next leader; uo_out untouched
+
 fe:     IN    R2, UI_IN       ; wait out the mark (line high)
         AND   R2, R1
         BZ    fe
@@ -185,9 +203,7 @@ sd:     WAIT  255             ; 256
         BZ    bit0
 
 ; bit = 1: enter it at bit 7, spill, then the silence check at +97,266
-        SHF   R2, LEFT        ; 0x20
-        SHF   R2, LEFT        ; 0x40
-        SHF   R2, LEFT        ; 0x80
+        LDI   R2, 0x80        ; the 1 enters at bit 7 (R2 was 0x10)
         SHF   R0, RIGHT       ; make room at bit 7
         OR    R0, R2          ; the bit enters
         WCTL  PM_DATA_LO, R0  ; spill the partial byte (2 cycles); PM_ADDR++
@@ -197,7 +213,7 @@ an:     WAIT  255             ; 256
         SUB   R2, R3          ; 1
         BNZ   an              ; 1   258 per iteration
 .endcyclesec
-        WAIT  228             ; 229  10+56,244+229+1 = 56,485 after the
+        WAIT  230             ; 231  8+56,244+231+1 = 56,484 (as before the LDI 0x80 saved 2) after the
                                ;      sample: 40,781 + 56,485 = 97,266
         IN    R2, UI_IN       ; high = silence: the frame ended or broke
         AND   R2, R1
@@ -211,12 +227,6 @@ wh:     IN    R2, UI_IN       ; wait out the running mark (line high)
 bit0:   SHF   R0, RIGHT       ; make room; the 0 enters as nothing
         WCTL  PM_DATA_LO, R0  ; spill the partial byte; PM_ADDR++
         JMP   wh              ; wait out the same running mark as on the 1 path
-
-; ------------------------------------------------- a repeat: no result write
-rep:    IN    R2, UI_IN       ; the repeat's bit mark is running
-        AND   R2, R1
-        BZ    rep             ; wait it out
-        JMP   hunt            ; then hunt the next leader; uo_out untouched
 
 ; The rest of an overlong frame can still contain ordinary bit marks.
 ; Require 200 consecutive high polls spaced 517 cycles apart: ~2.06 ms

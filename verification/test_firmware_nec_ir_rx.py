@@ -2,7 +2,7 @@
 to the #448 transmitter).
 
 The claim: the committed program `firmware/asm/nec_ir_rx.asm` (image
-`firmware/build/nec_ir_rx.hex`, 126 words of the 256-word store), loaded
+`firmware/build/nec_ir_rx.hex`, 128 words of the 256-word store), loaded
 over the real serial load-phase pins onto the real top
 (`tt_um_2amlogic_protocol_emulator`) and executed by the ISA core, decodes
 NEC infrared frames **from the demodulating receiver module wired to
@@ -353,6 +353,26 @@ def check_writes(dut, events, stim, label):
         f"{len(stim.label) - len(stim.expect)} discard event(s)")
 
 
+def not_decoded(values, pair, boot_clear=True):
+    """The negative-control predicate: True iff `values` (the uo_out
+    write values of a capture) do NOT contain the driven (address,
+    command) `pair`. When the capture began at the load (`boot_clear`),
+    the first write must be the boot clear 0x00 and is checked
+    separately -- comparing the raw list to the pair would pass a correct
+    decode, since the boot clear alone makes the lists differ."""
+    values = list(values)
+    if boot_clear:
+        assert values and values[0] == 0x00, f"boot clear missing: {values}"
+        values = values[1:]
+    return values != list(pair)
+
+
+#: Deadline margin after the last line transition for a frame's result to
+#: be published: the commit sits 97,266 cycles (1.945 ms) after the final
+#: mark ends, plus the readback and OUTs -- 3 ms covers it with room.
+PUBLISH_NS = 3_000_000
+
+
 def start_clock(dut):
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
 
@@ -413,7 +433,7 @@ async def test_committed_image_is_fresh(dut):
     drift = asm.check_against(program, HEX.parent)
     assert not drift, f"committed firmware/build/ artifacts drifted: {drift}"
     words = parse_hex_image(HEX)
-    assert len(words) == 126, f"word count drifted: {len(words)}"
+    assert len(words) == 128, f"word count drifted: {len(words)}"
     assert len(words) <= SCRATCH, \
         f"image is {len(words)} words; code must end before the spill region at {SCRATCH}"
     sections = {}
@@ -498,8 +518,10 @@ async def test_discard_policy_and_resync(dut):
     """Every discard case by name, in one stream: a repeat before any
     valid frame (no write at all), a valid frame, a repeat after it (the
     earlier result must survive), a bad address complement, a bad
-    command complement, a 16-bit truncated frame (each: no write), and a
-    final good frame proving the decoder resynchronised after every
+    command complement, a 16-bit truncated frame and a leader-only frame
+    (each: no write; the leader-only case checks the first-data-mark wait
+    is bounded, so the next frame's leader is not swallowed as bit 0's
+    mark), and a final good frame proving the decoder resynchronised after every
     discard. `uo_out` must change exactly four times in the whole
     capture: frame A's two bytes and frame B's two."""
     start_clock(dut)
@@ -510,6 +532,8 @@ async def test_discard_policy_and_resync(dut):
     stim.broken(0x77, 0x88, name="bad ~addr", inv_addr=0x00)
     stim.broken(0x77, 0x88, name="bad ~cmd", inv_cmd=0x00)
     stim.broken(0x77, 0x88, name="truncated at 16 bits", stop_after_bits=16)
+    stim.broken(0x77, 0x88, name="leader only (stops after the leader)",
+                stop_after_bits=0)
     stim.frame(0x5A, 0xC3, name="frame B after discards")
     events = await run_rx(dut, stim.envelope(), stim.cycles())
     check_writes(dut, events, stim, "discard policy")
@@ -563,10 +587,16 @@ async def test_timing_edges(dut):
     env = stretched(stretched_stim.envelope(), 1.5)
     base_ns = float(get_sim_time("ns"))
     cocotb.start_soon(drive_line(dut, env, base_ns))
-    cycles = int(stretched_stim.t * 1.5 / CLK_PERIOD_NS) + 4_000
-    uo = await capture_writes(dut, base_ns, base_ns + cycles * CLK_PERIOD_NS)
+    # Capture to the stretched waveform's ACTUAL last transition plus the
+    # full publication interval, so a late-but-correct decode is seen.
+    end_ns = base_ns + env.transitions[-1][0] + PUBLISH_NS
+    uo = await capture_writes(dut, base_ns, end_ns)
     got = [v for (_e, v) in write_events(uo)]
-    assert got != [0xA5, 0x3C], (
+    # No boot clear in this capture (the DUT was already running). The
+    # predicate must flag a correct decode:
+    assert not not_decoded([0xA5, 0x3C], (0xA5, 0x3C), boot_clear=False), \
+        "control predicate cannot detect a correct decode"
+    assert not_decoded(got, (0xA5, 0x3C), boot_clear=False), (
         "NEGATIVE CONTROL FAILED TO FAIL: the x1.5-stretched frame came "
         f"back correct ({[f'{v:02X}' for v in got]})")
     dut._log.info(
@@ -585,7 +615,15 @@ async def test_early_life_and_back_to_back(dut):
     start_clock(dut)
     stim = Stimulus()
     stim.frame(0x5C, 0x6D, name="first frame after a low start")
-    stim.frame(0x33, 0x44, name="back-to-back, 5 ms gap", gap=5_000_000.0)
+    end1 = stim.t
+    # lead_ns=0: the encoder's default 20 ms lead-in would otherwise be
+    # added on top of the requested gap.
+    stim.frame(0x33, 0x44, name="back-to-back, 5 ms gap", gap=5_000_000.0,
+               lead_ns=0)
+    leader2 = min(t for (t, v) in stim.carrier.transitions
+                  if v == 1 and t > end1)
+    assert abs((leader2 - end1) - 5_000_000.0) < 1.0, \
+        f"generated inter-frame gap is {leader2 - end1} ns, not 5 ms"
     lead = 2_000_000.0
     env = stim.envelope(lead_ns=lead)
     stuck = Signal(1, name="line-with-low-start")
@@ -612,13 +650,17 @@ async def test_negative_mutated_sample_point(dut):
                        .replace("WAIT  6               ; 7", "WAIT  36              ; 37"))
     assert "WAIT  36" in mutant_text, "sample pad site not found"
     program = asm.assemble_text(mutant_text, source_name="<mutant 1.1ms sample>")
-    assert len(program.words) == 126
+    assert len(program.words) == 128
     stim = Stimulus()
     stim.frame(0xA5, 0x3C, name="razor frame vs 1.1 ms mutant",
                space0_ns=SPACE0_NS * 0.9, bit_mark_ns=BIT_MARK_NS * 0.9)
     uo = await run_rx(dut, stim.envelope(), stim.cycles(), words=program.words)
     got = [v for (_e, v) in write_events(uo)]
-    assert got != [0xA5, 0x3C], (
+    # The predicate must fail on a successful decode: the unmodified image
+    # on this frame yields [0x00, 0xA5, 0x3C] (boot clear + the pair).
+    assert not not_decoded([0x00, 0xA5, 0x3C], (0xA5, 0x3C)), \
+        "control predicate cannot detect a correct decode"
+    assert not_decoded(got, (0xA5, 0x3C)), (
         "NEGATIVE CONTROL FAILED TO FAIL: the 1.1 ms-sample mutant decoded "
         f"the razor frame correctly ({[f'{v:02X}' for v in got]})")
     dut._log.info(
