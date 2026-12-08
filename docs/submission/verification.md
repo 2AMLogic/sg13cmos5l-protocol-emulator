@@ -86,7 +86,7 @@ not interchangeable, so the matrix in section 3 names one for every row.
 | **Formal** | Yosys + `yosys-smtbmc`/Z3, and `yosys-abc` (`scorr` + `pdr`) | none | Proofs hold for the *harness model* only (section 4). |
 | **Zero-delay gate level** | Icarus + cocotb on the **LibreLane** routed netlist (`flow/run-firmware-gate-level.sh`, `flow/run-reset-power-up-gate-level.sh`) | none | Catches synthesis divergence (X-propagation, inferred state). Says nothing about timing. |
 | **SDF-annotated routed simulation** | Same netlist with the LibreLane post-route SDF, three PVT corners (`flow/run-post-layout-sdf.sh`) | back-annotated, with omissions (section 5) | Does a bench's outcome change with real delay. The core bench and three protocol benches only (section 5). |
-| **STA** | **LibreLane** post-route OpenSTA, 20 ns clock, three corners; separately **klt**/OpenSTA (`klt sta`, netlist estimate) at the three macro-characterized corners | n/a | The LibreLane post-route numbers are the timing of record. The klt leg is a second, independent number at an earlier geometry stage (pre-CTS, pre-route, ideal clock, no hold repair): setup closes at 20 ns, hold fails at all three corners ([record](../../verification/records/sta-corner-sweep/records/20261120-031100-51b7eac.md)). The two flows disagree on hold; recorded as a finding, never merged (section 3.6). |
+| **STA** | **LibreLane** post-route OpenSTA, 20 ns clock, three corners; separately **klt**/OpenSTA (`klt sta`, netlist estimate) at the three macro-characterized corners | n/a | The LibreLane post-route numbers are the timing of record. The klt leg is a second, independent number at an earlier geometry stage (pre-CTS, pre-route, ideal clock, no hold repair): setup closes at 20 ns, hold fails at all three corners ([record](../../verification/records/sta-corner-sweep/records/20261208-143953-1e3d0f2.md)). The two flows disagree on hold; recorded as a finding, never merged (section 3.6). |
 | **Physical signoff** | The Tiny Tapeout `gds`/`precheck` workflow (LibreLane); klt DRC/extract/LVS as a second opinion | n/a | See section 6. |
 | **Synthesis area** | **klt/Yosys** flow (`synthesis-baseline`) and, separately, LibreLane's own synthesis | n/a | Two flows, two numbers, never merged. |
 
@@ -161,8 +161,8 @@ failing `.asm` byte for byte.
 | Claim | Oracle | Level / flow | Record | Repro | Limits |
 |---|---|---|---|---|---|
 | The directed firmware benches (UART TX 3, UART RX 11, SPI 5, I2C 4, I2C Sr 5), control space (10), boot ROM (7), SPI boot (6), primitives (11), UART boot (8, pin-only) and load integrity (9, pin-only) pass on the routed netlist; each of the eleven modules fails on its own stuck-at fault (and the SPI/I2C modules on a `uio_oe[3]` stuck-at-0) | The same oracles as RTL | **Zero-delay**, LibreLane netlist of gds run 38136727636 (`6dd0e9d`) | [firmware-gate-level 20261201-065511](../../verification/records/firmware-gate-level/records/20261201-065511-49076b8.md): 25 rows, `as_required` on every row | `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` | `test_boot_uart` is pin-only on gates (white-box reads and two long runs are skipped). No SDF, no SRAM timing, no pad characterization. Not the constrained-random regression. |
-| The core bench (12 pin-observing tests, 1 skipped) passes at all three corners with real post-route delay | Same bench file, drive/sample aligned to the SDC (`verification/sdf_alignment.py`) | **SDF-annotated**, LibreLane netlist + SDF | [post-layout-sdf-regression 20261208-023250](../../verification/records/post-layout-sdf-regression/records/20261208-023250-52b556794.md): 12 passed, 0 failed, 1 skipped at each corner | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --from <download>`, where `<download>` is the `GDS_logs` and `tt_submission` artifacts of gds run 38136727636 | Section 5. The skipped test is white-box and is *skipped, not passed*. |
-| UART TX, SPI modes 0-3 and I2C write / repeated START / read / clock stretch pass in all nine (corner, protocol) cells with real post-route delay; the SPI timing negative control fails as required; the I2C repeated-START run fails on the pre-DR 0020 netlist (#244) | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, LibreLane netlist + SDF of gds run 38136727636 | [post-layout-sdf-regression 20261208-023253](../../verification/records/post-layout-sdf-regression/records/20261208-023253-52b556794.md): runner exit 0, nine of nine cells pass (UART TX 4/4 since #531, which added the time-unit drift measurement) | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | Section 5. Boot programs, UART RX, PS/2, WS2812 and the random regression have no SDF run. |
+| The core bench (12 pin-observing tests, 1 skipped) passes at all three corners with real post-route delay | Same bench file, drive/sample aligned to the SDC (`verification/sdf_alignment.py`) | **SDF-annotated**, LibreLane netlist + SDF | [post-layout-sdf-regression 20261208-144410](../../verification/records/post-layout-sdf-regression/records/20261208-144410-1e3d0f2.md): 12 passed, 0 failed, 1 skipped at each corner | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --from <download>`, where `<download>` is the `GDS_logs` and `tt_submission` artifacts of gds run 38136727636 | Section 5. The skipped test is white-box and is *skipped, not passed*. |
+| UART TX, SPI modes 0-3 and I2C write / repeated START / read / clock stretch pass in all nine (corner, protocol) cells with real post-route delay; the SPI timing negative control fails as required; the I2C repeated-START run fails on the pre-DR 0020 netlist (#244) | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, LibreLane netlist + SDF of gds run 38136727636 | [post-layout-sdf-regression 20261208-144827](../../verification/records/post-layout-sdf-regression/records/20261208-144827-1e3d0f2.md): runner exit 0, nine of nine cells pass (UART TX 4/4 since #531, which added the time-unit drift measurement) | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | Section 5. Boot programs, UART RX, PS/2, WS2812 and the random regression have no SDF run. |
 
 The `6dd0e9d` netlist is current for the design (gds run 38136727636, the
 DR 0020 open-drain fix and the #246 timing-repair config): `git diff
@@ -178,7 +178,7 @@ cited gate-level records and the runner's `NETLIST` default
 | 20 ns (50 MHz) closes at all three corners, 0 setup and 0 hold violations. Worst setup +5.785 ns (`nom_slow_1p08V_125C`), worst hold +0.0830 ns (`nom_fast_1p32V_m40C`). Max-slew and max-cap violations: 0 at every corner. | **LibreLane**, post-route OpenSTA | [librelane-corner-timing 20261011-144900](../../verification/records/librelane-corner-timing/records/20261011-144900-e5a0bae.md) |
 | Top: 2,526 instances, 35,224.3836 um^2 | **klt/Yosys** synthesis (typ corner deck, 20 ns recipe) | [synthesis-baseline 20261027-190001](../../verification/records/synthesis-baseline/records/20261027-190001-1ec5186.md) |
 | Placed standard-cell area 46,047.7 um^2 (3,414 instances); LibreLane's own synthesis step reports 2,586 cells, 35,897.26 um^2 | **LibreLane** | the corner-timing record above |
-| klt STA over the three macro-characterized corners (netlist estimate, no placement/CTS/hold repair) | klt | [sta-corner-sweep 20261120-031100](../../verification/records/sta-corner-sweep/records/20261120-031100-51b7eac.md): setup at 20 ns closes at all three (worst +2.867 ns); **hold fails** at all three (worst -0.2266 ns, 23 endpoints each). Produced by the fleet klt `0.9.2` over IHP-Open-PDK `f7bca326`; every figure byte-identical to the klt `0.8.1.dev146` record it supersedes. LibreLane closes hold after routing. |
+| klt STA over the three macro-characterized corners (netlist estimate, no placement/CTS/hold repair) | klt | [sta-corner-sweep 20261208-143953](../../verification/records/sta-corner-sweep/records/20261208-143953-1e3d0f2.md): setup at 20 ns closes at all three (worst +2.867 ns); **hold fails** at all three (worst -0.2266 ns, 23 endpoints each). Produced by the fleet klt `0.10.0` over IHP-Open-PDK `f7bca326`; every figure byte-identical to the klt `0.9.2` record it supersedes. LibreLane closes hold after routing. |
 
 The two area numbers come from different synthesis tools and are reported side
 by side; a mismatch is a finding, not a figure to choose between.
@@ -207,7 +207,7 @@ by side; a mismatch is a finding, not a figure to choose between.
 
 ## 5. SDF-annotated run: what the annotation does and does not cover
 
-From [`post-layout-sdf-regression 20261208-023253`](../../verification/records/post-layout-sdf-regression/records/20261208-023253-52b556794.md)
+From [`post-layout-sdf-regression 20261208-144827`](../../verification/records/post-layout-sdf-regression/records/20261208-144827-1e3d0f2.md)
 and the header of `flow/run-post-layout-sdf.sh`:
 
 - **SRAM timing is omitted.** The macro runs as a zero-delay `FUNCTIONAL`
@@ -219,7 +219,7 @@ and the header of `flow/run-post-layout-sdf.sh`:
 - **The core bench and three protocol benches run.** Since 2026-10-11 the
   UART TX, SPI and I2C repeated-START firmware benches run on the routed
   netlist with SDF delays at all three corners
-  ([record](../../verification/records/post-layout-sdf-regression/records/20261208-023253-52b556794.md),
+  ([record](../../verification/records/post-layout-sdf-regression/records/20261208-144827-1e3d0f2.md),
   #217's harness). The boot programs, UART RX, PS/2, WS2812 and the
   constrained-random regression have no SDF run.
 - **C-flag semantics** have no post-layout evidence: the white-box test is
@@ -312,14 +312,15 @@ and the header of `flow/run-post-layout-sdf.sh`:
   session (DR 0009's recorded limit on independence); no independent human
   engineering review has taken place.
 - The macro-backed klt die-area run is outstanding (#389). For STA, klt (OpenSTA)
-  `0.9.2` (the fleet version, re-minted by issue #394 over the klt
-  `0.8.1.dev146` record with every figure byte-identical) produced a pre-CTS,
+  `0.10.0` (the fleet version; re-minted by issue #801 over the klt `0.9.2` record,
+  itself issue #394's re-mint over `0.8.1.dev146`, with every figure byte-identical)
+  produced a pre-CTS,
   pre-route netlist estimate. Setup closes at 20 ns and hold fails at all three
-  macro-characterized corners. The run stamps the PDK commit (`f7bca326`,
-  read from the install's `.pdk-store.json` because `klt pdk find` prints no
-  version for a bundle-store install).
+  macro-characterized corners. The run stamps the PDK commit (`f7bca326`;
+  at klt 0.10.0 `klt pdk find` and the response's provenance both report it for
+  this bundle-store install).
   LibreLane closes hold after routing and supplies the timing of record. Section 3.6
-  records the disagreement. [klt STA record](../../verification/records/sta-corner-sweep/records/20261120-031100-51b7eac.md)
+  records the disagreement. [klt STA record](../../verification/records/sta-corner-sweep/records/20261208-143953-1e3d0f2.md)
 
 ## Spec grades are unchanged
 

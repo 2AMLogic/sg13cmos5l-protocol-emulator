@@ -125,7 +125,7 @@ reports but is not a required check on `main`.
   (netlist SHA-256 `027f17bd…`). The later protocol regression ran UART TX,
   SPI and I²C on the netlist from GDS run 38136727636 (`fbc7bc30…`).
   All three protocols passed at all three corners. [Protocol regression
-  record](../../verification/records/post-layout-sdf-regression/records/20261208-023253-52b556794.md).
+  record](../../verification/records/post-layout-sdf-regression/records/20261208-144827-1e3d0f2.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
   ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).
@@ -194,7 +194,7 @@ design detail. Representative issues:
     2026-10-27). The klt STA leg has since run on the macro-backed design:
     setup closes at 20 ns at the three macro-characterized corners and hold
     fails at all three, a pre-CTS, pre-route netlist estimate
-    ([record](../../verification/records/sta-corner-sweep/records/20261120-031100-51b7eac.md)).
+    ([record](../../verification/records/sta-corner-sweep/records/20261208-143953-1e3d0f2.md)).
     The GDS still comes from LibreLane alone — the klt place-and-route leg has
     not been run on this design (#389) — and timing now has a klt number that
     disagrees with LibreLane on hold, recorded as a finding.

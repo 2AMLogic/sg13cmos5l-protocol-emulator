@@ -227,11 +227,11 @@ independent reference model, in **RTL simulation (Icarus 13.0 driven by
 claim; any baud/MHz reading is arithmetic at target-spec row 4's 50 MHz
 clock, which is **unconfirmed on the klt flow**: `klt sta` closes setup at
 20 ns at the three macro-characterized corners but **hold fails at all three**
-([record](../verification/records/sta-corner-sweep/records/20261120-031100-51b7eac.md)),
+([record](../verification/records/sta-corner-sweep/records/20261208-143953-1e3d0f2.md)),
 a pre-CTS, pre-route netlist estimate with an ideal clock and no hold repair,
-run at the fleet klt `0.9.2` in a throwaway environment and stamped with the
-PDK commit `f7bca326` (re-minted by #394; every figure byte-identical to the
-klt `0.8.1.dev146` record it supersedes),
+run at the fleet klt `0.10.0` in a throwaway environment and stamped with the
+PDK commit `f7bca326` (re-minted by #801 over the klt `0.9.2` record, itself
+#394's re-mint; every figure byte-identical),
 so no wall-clock rate is claimed here. Nothing in this table was run on
 the Tiny Tapeout LibreLane flow or on silicon (see the
 "Evidence not yet in hand" section below).
@@ -543,7 +543,7 @@ No pin claim here is backed by silicon or by the LibreLane flow.
 ## Evidence not yet in hand
 
 - **Tiny Tapeout LibreLane flow.** The routed-netlist SDF regression of the
-  submitted core ([record](../verification/records/post-layout-sdf-regression/records/20261208-023250-52b556794.md),
+  submitted core ([record](../verification/records/post-layout-sdf-regression/records/20261208-144410-1e3d0f2.md),
   LibreLane run 38136727636, with DR 0015's P1 and P2, the UART-load boot ROM with its count-complement check, the load check's readout and DR 0020's open-drain pad data) passes at all three corners: 12 of the core
   bench's 13 tests pass and the white-box flag test is skipped (it reads
   core internals a flattened netlist does not have), so the C flag has no
@@ -592,7 +592,7 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   reports 0 setup and 0 hold violations at the three corners, while the klt
   leg's pre-CTS, pre-route netlist estimate closes setup at 20 ns and fails
   hold at all three
-  ([record](../verification/records/sta-corner-sweep/records/20261120-031100-51b7eac.md)).
+  ([record](../verification/records/sta-corner-sweep/records/20261208-143953-1e3d0f2.md)).
   Per the project rule that mismatch is a finding, not a number to pick from;
   the two are different geometry stages, so it is not shown to be a tool
   disagreement about the same design state, and neither number is merged with
