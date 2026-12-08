@@ -52,8 +52,8 @@ and, before grading, reports the producing `klt` build's identity -- `klt
 version --format json`'s version, git commit, release tag and grading
 ruleset, printed to stderr and carried in the rendered report's `build`
 block (recorded, not asserted, since issue #371) -- and checks that the
-installed `klt` exposes the `signoff` subcommand that
-`layout/toolchain.json`'s `klt_required_commands` names.
+installed `klt` exposes the `signoff` subcommand it grades with (the
+runner's own check: no file declares the verb list, issue #787).
 Its output is committed as an append-only evidence record under
 `verification/records/signoff-baseline/` — the **committed report is the
 verdict of record** for this block's T1 state; the gap-to-T1 tracker (issue
@@ -1155,11 +1155,13 @@ or matched. Paste its output into the record being minted.
   above) and `docs/cli/signoff.md`.
 - Gap-to-T1 tracker (issue #27) — the living checklist that points at
   this manifest's committed report as the verdict of record.
-- Toolchain declaration: `layout/toolchain.json` (`klt_install`,
-  `klt_required_commands`) — a bare `klayout-tools` requirement since
-  2026-11-14, not a pin, and `klt_last_verified_commit` is gone with it
-  (issue #371, per 2AMLogic/2am#7038); provisioning:
-  `scripts/setup-env.sh`; environment record: `docs/environment.md`.
+- Toolchain declaration: `layout/toolchain.json` (`klt_install`) — a bare
+  `klayout-tools` requirement since 2026-11-14, not a pin;
+  `klt_last_verified_commit` is gone with it (issue #371, per
+  2AMLogic/2am#7038), and `klt_required_commands` since 2026-12-07 (issue
+  #787: no program read it; each runner checks the verbs it invokes);
+  provisioning: `scripts/setup-env.sh`; environment record:
+  `docs/environment.md`.
 
 ## Item 8: characterization report (issue #349)
 

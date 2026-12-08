@@ -60,8 +60,8 @@ recorded rather than silently resolved.
   `20261120-021531-bbbae57` stand as history of the measurement, not of
   that comparison. First P&R run of
   this flow against this PDK — the enabling pin verification is
-  `layout/toolchain.json`'s 2026-09-22 paragraph (`place-and-route` added
-  to `klt_required_commands`). `cts`/`route` are **not** reached:
+  `layout/toolchain.json`'s 2026-09-22 paragraph (`klt place-and-route`
+  verified live at that pin). `cts`/`route` are **not** reached:
   `sg13cmos5l_stdcell` has no verified CTS-buffer/routing-layer/antenna
   table entry in klt at this pin (a klayout-tools capability gap, recorded
   in the die-area record — not worked around). Same environment

@@ -400,6 +400,21 @@ STA run over the real core says otherwise.
    leaves `functional-verification` off that list, so this is a standing
    property of the convention rather than a new debt.
 
+   > **Dated note 2026-12-07 (issue #787): this item is closed as moot. The
+   > text above is kept as written.** `klt_required_commands` is removed
+   > from `layout/toolchain.json`, not grown. The key was read by no program
+   > — the only reader of that file, `scripts/setup-env.sh`, reads
+   > `klt_install` alone — so the list never gated a runner: `drc` and `sta`
+   > were on it and checked nowhere, while `pdk`, `stats` and `layers` (like
+   > `functional-verification` and `synthesize`) were checked by their
+   > runners and never listed. The feasibility runner's own check is
+   > unchanged; it was always the thing that enforced this. The coupling
+   > that deferred the edit is gone too, since 2026-11-14 (issue #371): an
+   > edit to that file stales no record (`verification/check_records.py`,
+   > `FRESHNESS_EXEMPT_INPUT_PATHS`). Decision: operator ruling recorded on
+   > issue #787, carried as a `no-behaviour-change` amendment in
+   > `spec/isa-freeze.json`. Nothing else in this record changes.
+
 ## Alternatives considered
 
 **Keep flip-flops and revise `tiles` to 8×4.** Rejected — see "Why the macro"
