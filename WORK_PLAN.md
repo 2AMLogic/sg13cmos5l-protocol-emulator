@@ -3,12 +3,12 @@
 This roadmap is generated from the current GitHub label state.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-07T06:17:52Z (snapshot; compare against live labels)_
+_Generated: 2026-12-08T00:42:03Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#796**: build: remove the unread klt_required_commands key from toolchain.json *(held: champion ratification hold)*
 
 ## Very Important
 
@@ -27,13 +27,13 @@ _None._
 - **#465**: Supersede floorplan, die-area and T1 evidence tied to the 2×2 layout using the accepted 8×4 GDS *(held)*
 - **#522**: T1 item 5: produce a post-route klt sta corner sweep (real clock tree, parasitics, complete IO constraints) as the klt timing evidence row 4 and DR 0007 are waiting on *(held)*
 - **#529**: Formal: re-prove no_data_dependent_latency on a second engine and model the serial-load shift-in (characterization row 3)
+- **#789**: Verification runners: blank the cocotb XML hostname and drop host descriptions from records (forward only)
 
 ## Ready
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#788**: ci.yml: the records job runs six stdlib checks twice — drop the "Firmware assembler tests" and "Datasheet image table" steps, whose commands all run again in its npm run lint step
-- **#789**: Verification runners: blank the cocotb XML hostname and drop host descriptions from records (forward only)
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -54,6 +54,9 @@ Issues currently being built (`loom:building`).
 - **#656**: Distinguish the 3 ns observe point from the 16 ns sample point in the routed UART record
 - **#684**: Re-measure the routed protocol suite on the merged tree to unblock PR #682 (merge with #681 stales both live post-layout-sdf-regression records)
 - **#688**: Re-derive #397 evidence on re-timed SPI programs (PR #497 conflicts with #685)
+- **#787**: layout/toolchain.json: klt_required_commands is read by nothing — nine pin paragraphs and DR 0005 open item 5 keep a list that gates no runner
+- **#789**: Verification runners: blank the cocotb XML hostname and drop host descriptions from records (forward only)
+- **#795**: check_lint_inventory.py does not enforce the non-test_ manifest entries, so check_firmware.py / check_datasheet.py can leave the lint manifest unnoticed
 
 ## PRs Awaiting Review
 
@@ -61,12 +64,13 @@ PRs waiting on Judge (`loom:review-requested`).
 
 - **#483**: feat(spec): adopt the 8x4 allocation the rules set (DR 0026, two-key gate) on the template main flow *(held)*
 - **#543**: firmware, bench, spec, records: NEC infrared RX decoder on the frozen ISA *(held)*
+- **#793**: feat: publish JUnit evidence without the run host, checked forward
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-_None._
+- **#796**: build: remove the unread klt_required_commands key from toolchain.json — closes #787 *(held: champion ratification hold)*
 
 ## Proposed
 
@@ -89,17 +93,15 @@ Issues carrying `loom:curated`.
 - **#656**: Distinguish the 3 ns observe point from the 16 ns sample point in the routed UART record *(curated)*
 - **#684**: Re-measure the routed protocol suite on the merged tree to unblock PR #682 (merge with #681 stales both live post-layout-sdf-regression records) *(curated)*
 - **#688**: Re-derive #397 evidence on re-timed SPI programs (PR #497 conflicts with #685) *(curated)*
-- **#786**: Evidence freshness re-mints live records for edits to ISA-frozen decision records: 54 identical-digest re-mints for DR 0001 notes, and DR 0012 now exposes 96 live records *(curated)*
 - **#787**: layout/toolchain.json: klt_required_commands is read by nothing — nine pin paragraphs and DR 0005 open item 5 keep a list that gates no runner *(curated)*
 - **#789**: Verification runners: blank the cocotb XML hostname and drop host descriptions from records (forward only) *(curated)*
+- **#795**: check_lint_inventory.py does not enforce the non-test_ manifest entries, so check_firmware.py / check_datasheet.py can leave the lint manifest unnoticed *(curated)*
 
 ## Proposed (Architect / Hermit)
 
 - **#304**: Verification: I2C pad model has no pull-up rise time, so fixed-count firmware margins are graded as if t_r = 0 *(architect)* *(held)*
 - **#404**: Dedupe the two single-protocol gate-level runners: 78 of 82 body lines are identical *(hermit)* *(held)*
 - **#405**: flow/: run-ps2-gate-level.sh and run-ws2812-gate-level.sh are 74 of 80 executable lines identical — consolidate, or record why not *(hermit)* *(held)*
-- **#786**: Evidence freshness re-mints live records for edits to ISA-frozen decision records: 54 identical-digest re-mints for DR 0001 notes, and DR 0012 now exposes 96 live records *(hermit)*
-- **#787**: layout/toolchain.json: klt_required_commands is read by nothing — nine pin paragraphs and DR 0005 open item 5 keep a list that gates no runner *(hermit)*
 
 ## Epics
 
@@ -109,15 +111,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 0 |
+| Operator merge-risk holds | 1 |
 | Very important | 1 |
-| Important | 7 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 2 |
-| In Progress (`loom:building`) | 9 |
-| Held, no other bucket | 10 |
-| PRs awaiting review | 2 |
-| Approved PRs awaiting merge | 0 |
+| Important | 8 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 12 |
+| Held, no other bucket | 11 |
+| PRs awaiting review | 3 |
+| Approved PRs awaiting merge | 1 |
 | Curated | 20 |
-| Architect / Hermit proposals | 5 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
