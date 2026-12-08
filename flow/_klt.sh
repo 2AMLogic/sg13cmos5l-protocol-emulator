@@ -42,10 +42,11 @@ klt_resolve() {
 # --- klt_require_verbs ---------------------------------------------------
 # klt_require_verbs <verb> [<verb> ...]
 # For each <verb>, FATALs (exit 1) naming the missing verb if `klt --help`
-# does not list it -- the layout/toolchain.json `klt_required_commands`
-# contract: a missing verb is a tooling error every runner that needs it
-# must fail loudly on, never skip silently. Requires $KLT to already be set
-# (call klt_resolve first). Previously only run-post-layout-sdf.sh performed
+# does not list it: a missing verb is a tooling error every runner that
+# needs it must fail loudly on, never skip silently. The verbs checked are
+# the ones the calling runner passes here; no file declares them. Requires
+# $KLT to already be set (call klt_resolve first). Previously only
+# run-post-layout-sdf.sh performed
 # this check (for "functional-verification"); the other two runners did not
 # call the equivalent check for their own verbs (`sta` / `place-and-route`)
 # before this consolidation and still don't call klt_require_verbs today --
@@ -57,7 +58,7 @@ klt_require_verbs() {
   local verb
   for verb in "$@"; do
     if ! "$KLT" --help 2>/dev/null | grep -q "$verb"; then
-      echo "FATAL: '$KLT --help' does not list '$verb' -- the install at '$KLT' lacks the verb this runner needs (layout/toolchain.json's klt_required_commands contract)." >&2
+      echo "FATAL: '$KLT --help' does not list '$verb' -- the install at '$KLT' lacks the verb this runner needs." >&2
       exit 1
     fi
   done
