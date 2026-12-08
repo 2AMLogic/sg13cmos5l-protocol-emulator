@@ -25,12 +25,17 @@ With `--rerun`, for every stale record that names request file(s):
 2. if every request passes, writes a NEW record
    `<experiment>/records/<new-id>.md` plus `artifacts/<new-id>/` (the klt
    envelope and its results XML, absolute paths replaced by `<repo>`/`<home>`; in the XML as
-   `&lt;repo&gt;`/`&lt;home&gt;` so it stays well-formed),
+   `&lt;repo&gt;`/`&lt;home&gt;` so it stays well-formed; the XML's run-host
+   `hostname` blanked before any digest of it is taken, and the envelope's
+   `results_xml` digest recomputed over the published bytes, #789),
    with `supersedes` = the stale record's ID, `git_revision` = HEAD, and every
    input hash recomputed from the tree. The old record is never edited or
    deleted. The new record's prose is the old record's, with the
-   `# Record` heading, Record ID, Result, Timestamp / author and Supersedes
-   rewritten, the copied Links block's `artifacts/<old-id>/` references
+   `# Record` heading, Record ID, Result, Run configuration, Timestamp / author
+   and Supersedes rewritten (Run configuration is generated from this run's
+   toolchain and CPU count, never inherited from the predecessor, which may
+   describe the worker it ran on, #789), the copied Links block's
+   `artifacts/<old-id>/` references
    retargeted to `artifacts/<new-id>/` (#588; inherited `Re-mint of` lineage
    bullets are left byte-identical), and a "Re-mint" note added to Links --
    review it, and edit the Claim if the claim moved, before committing. A
@@ -68,6 +73,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import posixpath
@@ -80,6 +86,7 @@ from pathlib import Path
 
 import check_records as cr
 from _repo_utils import REPO_ROOT, run_git, sha256_of
+from results_report import blank_hostname, resolve_results_xml
 
 # Experiments whose raw run output is large; their bytes go to the artifact store.
 ARTIFACT_STORE_EXPERIMENTS = frozenset({
@@ -246,52 +253,15 @@ def _sanitize_xml(text: str) -> str:
     return escape_placeholders(_sanitize(text))
 
 
-def _resolve_results_xml(xml: object) -> Path | None:
-    """Anchor klt's `environment.results_xml` on REPO_ROOT (#552).
-
-    klt >= 0.9 reports a `{path, scope, sha256}` document: `scope: "repo"`
-    means `path` is relative to the repo (never this process's cwd), and
-    `scope: "absent"` with a null path means no XML was produced. klt < 0.9
-    reported a bare string (absolute, or repo-relative). Everything else --
-    an unreadable or missing scope, a non-string/empty/absolute repo path,
-    a path escaping REPO_ROOT, a non-string/non-dict value -- raises: klt
-    named the results, so silently dropping them would mint a record that
-    looks complete but is not. Returns None only for a missing value or an
-    explicit absent document."""
-    if xml is None:
-        return None
-    if isinstance(xml, dict):
-        scope, path = xml.get("scope"), xml.get("path")
-        if scope == "absent" and path is None:
-            return None
-        if scope == "repo":
-            if not isinstance(path, str) or not path:
-                raise RuntimeError(f"results_xml: 'repo' scope without a usable path: {xml!r}")
-            rel = Path(path)
-            if rel.is_absolute():
-                raise RuntimeError(f"results_xml: 'repo' scope path is absolute: {xml!r}")
-            target = (REPO_ROOT / rel).resolve()
-            if not target.is_relative_to(REPO_ROOT.resolve()):
-                raise RuntimeError(f"results_xml: 'repo' scope path escapes the repo root: {xml!r}")
-            return target
-        raise RuntimeError(f"results_xml: unreadable scope {scope!r}: {xml!r}")
-    if isinstance(xml, str):
-        if not xml:
-            raise RuntimeError("results_xml: empty path")
-        p = Path(xml)
-        return p if p.is_absolute() else REPO_ROOT / p
-    raise RuntimeError(f"results_xml: unexpected value: {xml!r}")
-
-
 def run_request(klt: list[str], request: str) -> tuple[dict, str | None]:
     """Run one request; return (parsed klt envelope, results-XML text).
 
     The XML is read immediately: klt reuses one `results_xml` path across
     requests, so a later request overwrites it. The snapshot travels with the
     envelope (and into the cache). Raises on no JSON, on a `results_xml`
-    that cannot be resolved (see `_resolve_results_xml`), and on a reported
-    XML missing from disk -- a miss is a real failure, not an optional
-    extra."""
+    that cannot be resolved (see `results_report.resolve_results_xml`), and
+    on a reported XML missing from disk -- a miss is a real failure, not an
+    optional extra."""
     proc = subprocess.run(
         [*klt, "functional-verification", request, "--format", "json"],
         cwd=REPO_ROOT, capture_output=True, text=True,
@@ -305,14 +275,14 @@ def run_request(klt: list[str], request: str) -> tuple[dict, str | None]:
         )
     xml_text = None
     xml = (env.get("environment") or {}).get("results_xml") if isinstance(env, dict) else None
-    target = _resolve_results_xml(xml)
+    target = resolve_results_xml(xml)
     if target is not None:
         if not target.is_file():
             raise RuntimeError(
                 f"klt reported results_xml at {target} for {request}, but no such "
                 f"file exists; refusing to mint a record without its per-test results"
             )
-        xml_text = target.read_text(encoding="utf-8")
+        xml_text = target.read_bytes().decode("utf-8")
     return env, xml_text
 
 
@@ -511,11 +481,69 @@ def _rewrite_record(old_text: str, old_meta: dict, *, new_id: str, supersedes,
             + "\n".join(out).rstrip("\n") + "\n")
 
 
+def usable_cpus() -> int | None:
+    """The CPU count a record states: what this process may use (its affinity
+    mask -- a container limited to a few CPUs reports fewer than the machine
+    has), else the machine's count. With the toolchain it is the only host
+    fact a **Run configuration** carries (#789)."""
+    try:
+        return len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        return os.cpu_count()
+
+
+def run_configuration(envelopes: dict[str, dict], klt_version: str | None,
+                      cpus: int | None) -> str:
+    """The **Run configuration** bullet of a re-minted record, generated from
+    this run: the requests the tool re-ran, the toolchain the envelopes
+    report and the CPU count. Never inherited from the predecessor, whose
+    prose may describe the worker it ran on (#789); the `--klt` command is
+    not echoed either, since it can name a path on the machine."""
+    parts = ["; ".join(f"`klt functional-verification {req} --format json`" for req in envelopes)]
+    if klt_version:
+        parts.append(f"klt {klt_version}")
+    toolchains: list[str] = []
+    for env in envelopes.values():
+        reported = env.get("environment") or {}
+        bits = []
+        engine = reported.get("engine") or env.get("engine")
+        if engine:
+            version = reported.get("engine_version")
+            bits.append(f"{engine} {version}" if version else str(engine))
+        if reported.get("cocotb_version"):
+            bits.append(f"cocotb {reported['cocotb_version']}")
+        if bits and ", ".join(bits) not in toolchains:
+            toolchains.append(", ".join(bits))
+    if toolchains:
+        parts.append(f"({'; '.join(toolchains)})")
+    if cpus:
+        parts.append(f"{cpus} CPU" + ("s" if cpus != 1 else ""))
+    return f"- **Run configuration**: {'; '.join(p for p in parts if p)}."
+
+
+def _published_envelope(env: dict, report: str | None) -> dict:
+    """A copy of klt's envelope for the artifact directory (#789). klt >= 0.9
+    reports a `{path, scope, sha256}` results XML whose digest is of klt's own
+    file; the committed report is that file with the hostname blanked and the
+    placeholders substituted, so the digest is recomputed over the bytes
+    actually published and identifies the committed file. The caller's
+    envelope is left as klt wrote it -- the re-run cache shares it between
+    records."""
+    env = json.loads(json.dumps(env))
+    doc = (env.get("environment") or {}).get("results_xml")
+    if report is not None and isinstance(doc, dict) and isinstance(doc.get("sha256"), str):
+        scheme, sep, _ = doc["sha256"].partition(":")
+        doc["sha256"] = (scheme + sep if sep else "") + hashlib.sha256(
+            report.encode("utf-8")).hexdigest()
+    return env
+
+
 def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
                   envelopes: dict[str, dict], artifact_names: dict[str, list[str]],
                   now: dt.datetime, stale_inputs: list[str], klt_version: str | None,
                   stored: str | None = None,
-                  supersede_ids: list[str] | None = None) -> str:
+                  supersede_ids: list[str] | None = None,
+                  cpus: int | None = None) -> str:
     old_id = old_meta["record_id"]
     old_ids = [old_id] if supersede_ids is None else list(supersede_ids)
 
@@ -533,6 +561,8 @@ def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
     ids_listed = ", ".join(f"`{i}`" for i in old_ids)
     replacements = {
         "Record ID": f"- **Record ID**: {new_id}",
+        "Run configuration": run_configuration(
+            envelopes, klt_version, usable_cpus() if cpus is None else cpus),
         "Result": (
             f"- **Result**: {'; '.join(result_bits)}. {where}. Machine-generated by "
             f"`verification/remint_records.py`; per-case detail is in the envelope."
@@ -581,14 +611,18 @@ def mint(entry: dict, envelopes: dict[str, dict], xmls: dict[str, str | None],
     for req, env in envelopes.items():
         suffix = "-" + Path(req).stem.removeprefix("request-") if multi else ""
         files = []
+        # The report is blanked before anything digesting it exists: the
+        # envelope below, then the artifact-store manifest (#789).
+        xml_text = xmls.get(req)
+        report = _sanitize_xml(blank_hostname(xml_text)) if xml_text is not None else None
         env_name = f"klt-functional-verification{suffix}.json"
         (art_dir / env_name).write_text(
-            _sanitize(json.dumps(env, indent=2)) + "\n", encoding="utf-8")
+            _sanitize(json.dumps(_published_envelope(env, report), indent=2)) + "\n",
+            encoding="utf-8")
         files.append(env_name)
-        xml_text = xmls.get(req)
-        if xml_text is not None:
+        if report is not None:
             x_name = f"results_{env.get('engine', 'sim')}{suffix}.xml"
-            (art_dir / x_name).write_text(_sanitize_xml(xml_text), encoding="utf-8")
+            (art_dir / x_name).write_bytes(report.encode("utf-8"))
             files.append(x_name)
         names[req] = files
     old_text = path.read_text(encoding="utf-8")

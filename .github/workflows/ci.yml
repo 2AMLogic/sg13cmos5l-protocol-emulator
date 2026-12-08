@@ -91,6 +91,27 @@ jobs:
             python3 verification/check_records.py --append-only --require-append-only --base-ref origin/main
           fi
 
+      # Run-host names in evidence (#789) are checked forward only, so this
+      # needs the base discipline of the append-only step above: the merge
+      # queue's explicit trial-merge base, and on a push to main the
+      # pre-push commit (github.event.before) -- by the time this job runs
+      # origin/main has already advanced to HEAD, and a merge-base diff would
+      # be empty. A push with no pre-push commit (branch creation, force
+      # push) falls back to the merge-base. --require-base: a base that
+      # cannot be resolved fails, it never passes silently.
+      - name: Evidence reports carry no run-host name
+        env:
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
+        run: |
+          base=(--require-base)
+          if [ "${{ github.event_name }}" = "merge_group" ]; then
+            base+=(--base-sha "$MG_BASE_SHA")
+          elif [ "${{ github.event_name }}" = "push" ] && [ "$PUSH_BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            base+=(--base-sha "$PUSH_BASE_SHA")
+          fi
+          python3 scripts/check_evidence_hostnames.py "${base[@]}"
+
   # klt signoff --manifest re-run (issue #16): CI re-renders this block's
   # T1 tier-verdict report from the committed block manifest against the
   # pinned klt and verifies the latest committed evidence record under
