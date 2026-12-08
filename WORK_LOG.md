@@ -23,6 +23,19 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ### 2026-12-07
 
+- **PR #806**: chore(loom): resync installed Loom to v0.20.108
+- **PR #798**: ci: run only the append-only diff after record lint
+- **PR #802**: docs: stop hand-pinning the T1 signoff-baseline record id in two prose docs
+- **PR #803**: ci: parallelize PDK-free RTL cocotb benches with isolated outdirs
+- **PR #794**: fix(records): stop re-minting evidence for freeze-pinned DR edits
+- **PR #797**: chore(loom): resync installed Loom to v0.20.103
+- **PR #792**: ci: run firmware and datasheet checks once in the records job
+- **Issue #791** (closed): Run only the append-only diff in the strict evidence CI step
+- **Issue #805** (closed): records: signoff-baseline supersession mints one record per superseded record (33,261 files on main, 31,749 on one date); growth is unbounded
+- **Issue #804** (closed): ci: Actions runs conclude startup_failure with zero check-runs; required contexts never report (observed 2026-12-07 19:17-19:30Z)
+- **Issue #799** (closed): The T1-verdict-of-record signoff-baseline pointer is hand-pinned in two prose docs, so every evidence-touching PR conflicts with main
+- **Issue #786** (closed): Evidence freshness re-mints live records for edits to ISA-frozen decision records: 54 identical-digest re-mints for DR 0001 notes, and DR 0012 now exposes 96 live records
+- **Issue #788** (closed): ci.yml: the records job runs six stdlib checks twice — drop the "Firmware assembler tests" and "Datasheet image table" steps, whose commands all run again in its npm run lint step
 - **PR #783**: perf(signoff): reuse klt --check's fresh report in --check-latest
 - **PR #785**: chore(loom): resync installed Loom to v0.20.101
 - **PR #781**: chore: drop T1 item 9's klt entry and re-mint the signoff baseline
