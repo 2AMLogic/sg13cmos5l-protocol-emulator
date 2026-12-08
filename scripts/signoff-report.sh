@@ -190,9 +190,9 @@ print('version {} (git_commit {}, tag {}, is_release {}, grading_ruleset_id {})'
 ")" || { echo "error: could not read '$KLT_BIN version --format json'" >&2; exit 1; }
 echo "-- grading klt: $GRADER_ID" >&2
 
-# --- capability check: layout/toolchain.json's own drift-detect pattern ---
+# --- capability check: this script's own lookup of the `signoff` verb ---
 if ! "$KLT_BIN" --help 2>&1 | grep -q "signoff"; then
-  echo "error: '$KLT_BIN' does not list a 'signoff' subcommand (the provisioned build is missing a capability layout/toolchain.json's klt_required_commands names). Provisioned build: $GRADER_ID" >&2
+  echo "error: '$KLT_BIN' does not list a 'signoff' subcommand (the provisioned build is missing the verb this script needs). Provisioned build: $GRADER_ID" >&2
   exit 1
 fi
 
