@@ -1,0 +1,18 @@
+VERSION 5.7 ;
+BUSBITCHARS "[]" ;
+DIVIDERCHAR "/" ;
+
+MACRO tt_2am_owl_emblem
+  CLASS BLOCK ;
+  ORIGIN 0.000 0.000 ;
+  FOREIGN tt_2am_owl_emblem 0.000 0.000 ;
+  SIZE 288.000 BY 264.600 ;
+  SYMMETRY X Y ;
+  OBS
+    LAYER Metal2 ;
+      RECT 0.000 0.000 288.000 264.600 ;
+    LAYER Metal3 ;
+      RECT 0.000 0.000 288.000 264.600 ;
+  END
+END tt_2am_owl_emblem
+END LIBRARY

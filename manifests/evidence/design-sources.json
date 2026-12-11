@@ -45,7 +45,7 @@
         "role": "source",
         "path": "info.yaml",
         "passed": true,
-        "content_hash": "sha256:038e3988c7d4eaa54a228ad9d9d94fd998504317e3dc2ba98a9117c63cc44b24"
+        "content_hash": "sha256:1bdc562fc8007e87bf7c73b96488b4a344f36de64b68706d414528a6a5199230"
       },
       {
         "check": "present",
@@ -147,11 +147,14 @@
         "exit_status": 0,
         "passed": true
       }
-    ]
+    ],
+    "description": "T1 item 1 (Design sources). sources: the committed RTL (rtl/ targets: klt refuses paths through the src/protocol_*.v symlinks, whose targets these are), the boot-ROM generator chain, the klt/Yosys request, the LibreLane configuration and the PDK black-box/vendored SRAM models. derived: the two gate-level netlists of record. Their freshness check is the sha256 pin in manifests/evidence/design-sources.txt, verified by scripts/check_evidence_inventories.py --inventory design-sources.txt (a re-synthesis compare is not byte-stable across Yosys versions, layout/toolchain.json 2026-10-12). The .txt keeps the audit prose; firmware/tools/check_firmware.py (CI records job) checks the boot-ROM chain link by link."
   },
   "provenance": {
-    "klt_version": "0.9.2",
-    "klayout_version": null,
+    "klt_version": "0.10.0",
+    "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
+    "klt_reinstall_spec": "klayout-tools==0.10.0",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
     "input": {
@@ -189,7 +192,7 @@
             "path": "info.yaml",
             "scope": "repo"
           },
-          "content_hash": "sha256:038e3988c7d4eaa54a228ad9d9d94fd998504317e3dc2ba98a9117c63cc44b24"
+          "content_hash": "sha256:1bdc562fc8007e87bf7c73b96488b4a344f36de64b68706d414528a6a5199230"
         },
         {
           "path": {
@@ -269,7 +272,7 @@
           "content_hash": "sha256:7c9c4611974c554c738840692e3d4f7c0bac82f3bd649eb70545f62306add2ed"
         }
       ],
-      "content_hash": "sha256:a6bd1d9f573745aa12c65465893a6bd81040a3b966e69f44acb3190270f98bfa"
+      "content_hash": "sha256:1130832fd7dfbc79d52c9a4091026740af6c128000929c5deec5427fc3e1508e"
     }
   }
 }

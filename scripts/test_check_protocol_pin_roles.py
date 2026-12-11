@@ -291,7 +291,7 @@ def _(fx):
     # The old top: the core's register straight onto the pads and the
     # open-drain enable derived from it. Under routed delays the pad saw
     # oe=1 with out=1 for about 100 ps on every release.
-    fx.mutate(TOP, ".port_uio_out(core_uio_out),", ".port_uio_out(uio_out),")
+    fx.mutate(TOP, ".port_uio_out (eng0_core_uio_out),", ".port_uio_out (uio_out),")
     fx.mutate(TOP, PAD_DATA + "\n", "")
     fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = (uio_od & ~uio_out) | (~uio_od & uio_dir);")
     expect_fail(fx, "is the pre-DR-0020 wiring", "concrete-firmware-bench")
@@ -335,14 +335,14 @@ def _(fx):
 @case("load CRC readout: a direct core-to-uo_out connection fails while the table declares CRC_READOUT")
 def _(fx):
     # no special case for the readout: the table says uo_out is read out in load
-    fx.mutate(TOP, ".port_uo_out (core_uo_out),", ".port_uo_out (uo_out),")
+    fx.mutate(TOP, ".port_uo_out  (eng0_core_uo_out),", ".port_uo_out  (uo_out),")
     fx.mutate(TOP, UO_MUX_HEAD, "wire [7:0] unused_readout = run_phase ? core_uo_out :")
     expect_fail(fx, "the table gives uo_out the CRC_READOUT load role", "metadata-capability")
 
 
 @case("load CRC readout: a direct connection is accepted when the table has no readout roles")
 def _(fx):
-    fx.mutate(TOP, ".port_uo_out (core_uo_out),", ".port_uo_out (uo_out),")
+    fx.mutate(TOP, ".port_uo_out  (eng0_core_uo_out),", ".port_uo_out  (uo_out),")
     fx.mutate(TOP, UO_MUX_HEAD, "wire [7:0] unused_readout = run_phase ? core_uo_out :")
 
     def drop(t):
@@ -730,6 +730,42 @@ concrete_mutation_case(
 
 table_move_case("Modbus DE moved in the table alone", "modbus",
                 "uo_out[1]", "uo_out[2]", "DE", "firmware/asm/modbus_rtu.asm")
+
+
+concrete_mutation_case(
+    "USB LS idle-J pin image LDI mutated to Full-Speed polarity",
+    "firmware/asm/usb_ls_tx.asm",
+    "        LDI   R1, 0x02          ; Low-Speed idle J: D- = 1 (bit 1), D+ = 0 (bit 0)",
+    "        LDI   R1, 0x01          ; MUTATED: Full-Speed J",
+    "Low-Speed idle-J pin image LDI R1, 0x01",
+)
+
+concrete_mutation_case(
+    "USB LS LINE_CFG initial polarity mutated",
+    "firmware/asm/usb_ls_tx.asm",
+    "        LDI   R0, 0x65          ; P2: NRZI toggle-on-0, stuff-0-after-6-ones, lvl=0 (J)",
+    "        LDI   R0, 0xE5          ; MUTATED: lvl=1",
+    "`WCTL LINE_CFG` writes 0xE5, expected 0x65",
+)
+
+concrete_mutation_case(
+    "USB LS pin driven from a register other than R1",
+    "firmware/asm/usb_ls_tx.asm",
+    "        OUT   UO_OUT, R1        ; drive idle J before configuring primitives",
+    "        OUT   UO_OUT, R0        ; MUTATED: wrong register",
+    "OUT UO_OUT from R0",
+)
+
+concrete_mutation_case(
+    "USB LS bench DM pin mutated",
+    "verification/test_firmware_usb_ls.py",
+    'DM_PIN, DM_BIT = "uo_out", 1',
+    'DM_PIN, DM_BIT = "uo_out", 2',
+    "DM_PIN/DM_BIT is uo_out[2]",
+)
+
+table_move_case("USB LS DM moved in the table alone", "usb_ls_tx",
+                "uo_out[1]", "uo_out[2]", "USB_DM", "firmware/asm/usb_ls_tx.asm")
 
 
 concrete_mutation_case(
@@ -2100,8 +2136,8 @@ def _(fx):
 concrete_mutation_case(
     "top-level program-load wiring mutated",
     "src/tt_um_2amlogic_protocol_emulator.v",
-    ".serial_in (ui_in[0])",
-    ".serial_in (ui_in[1])",
+    ".serial_in    (ui_in[0])",
+    ".serial_in    (ui_in[1])",
     "PROG_SER wired to ui_in[1]",
     layer="metadata-capability",
 )
@@ -2448,12 +2484,14 @@ def _(fx):
     concrete = {
         "prof_uart_tx", "prof_uart_rx", "prof_spi", "prof_i2c", "prof_i2c_gen",
         "prof_demo", "prof_ws2812", "prof_ps2", "prof_onewire", "prof_dmx512", "prof_nec_ir",
+        "prof_nec_ir_rx",
         "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
         "prof_bench_can", "prof_bench_uart", "prof_bench_dmx512", "prof_bench_ws2812",
-        "prof_bench_nec_ir", "prof_bench_modbus",
+        "prof_bench_nec_ir", "prof_bench_nec_ir_rx", "prof_bench_modbus",
         "prof_bench_ps2", "prof_bench_onewire", "prof_bench_swd", "prof_bench_spi",
         "prof_bench_i2c", "prof_bench_i2c_sr", "prof_bench_load", "prof_top",
         "prof_core", "prof_isa_ports", "prof_dali", "prof_bench_dali",
+        "prof_usb_ls_tx", "prof_bench_usb_ls",
     }
 
     classified = metadata | concrete

@@ -62,15 +62,22 @@ that are not themselves the Tiny Tapeout top:
   (`pm_fetch` → `fetch_en`). A serial load never decodes it. Checked by
   `verification/test_boot_rom.py` on the top, with
   `verification/boot_rom_mutants.py` as its negative controls.
+- `protocol_engine_shim.v` — per-engine zero-touch control-space shim of
+  DR 0027 (`0x1A`–`0x1F`: `ENG_CTRL`, `PIN_UO_MASK`, `PIN_UIO_MASK`,
+  `MBOX_DATA`, `MBOX_STATUS`, `SEC_PM_LO`). Tracks `protocol_core`'s
+  `executing` signal cycle for cycle, emits 1-cycle `WCTL` strobes while
+  snooping `pm_wdata[7:0]`, and combinationally substitutes `OP_LDI Rd, rdata`
+  for 1-cycle `RCTL` reads in `0x1A`–`0x1F` so `rtl/protocol_core.v` stays
+  byte-identical.
 - `vendor/` — the SRAM macro's behavioural model, vendored byte-for-byte from
   the PDK with provenance and licence in `vendor/README.md`. Simulation only:
   the macro is a hard block, blackboxed by LibreLane against the LEF/liberty
   in `src/config.json` and by the klt/Yosys leg against
   `flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v`.
 
-All three modules reach the Tiny Tapeout flow through symlinks in `src/`
+All four RTL modules reach the Tiny Tapeout flow through symlinks in `src/`
 (`src/protocol_core.v`, `src/protocol_program_memory.v`,
-`src/protocol_boot_rom.v`), so the template's
+`src/protocol_boot_rom.v`, `src/protocol_engine_shim.v`), so the template's
 "sources live in `./src`" rule and this file's one-copy rule above both hold
 without a second copy of anything.
 

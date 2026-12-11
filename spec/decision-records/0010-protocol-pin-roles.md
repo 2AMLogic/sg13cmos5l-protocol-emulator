@@ -467,6 +467,16 @@ inventory is a hard failure.
     "nec_ir_rx": [
       "IR_RX"
     ],
+    "nec_ir_rx_result": [
+      "RESULT[0]",
+      "RESULT[1]",
+      "RESULT[2]",
+      "RESULT[3]",
+      "RESULT[4]",
+      "RESULT[5]",
+      "RESULT[6]",
+      "RESULT[7]"
+    ],
     "swd": [
       "SWCLK",
       "SWDIO"
@@ -479,6 +489,10 @@ inventory is a hard failure.
       "RX",
       "TX",
       "DE"
+    ],
+    "usb_ls_tx": [
+      "USB_DP",
+      "USB_DM"
     ]
   },
   "pins": [
@@ -507,9 +521,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "CAN_RXD",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": "PROG_SER during the load phase; CAN_RXD (run phase) is the CAN transceiver's R output read by the issue #450 image -- the load phase ends before any protocol image runs, so the two roles never coincide"
     },
@@ -538,9 +554,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "RX"
+        "modbus": "RX",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -569,9 +587,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -600,9 +620,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -631,9 +653,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "IR_RX",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -662,9 +686,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -693,9 +719,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -724,9 +752,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -755,11 +785,13 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "RESULT[0]",
         "swd": "unused",
         "can": "CAN_TXD",
-        "modbus": "TX"
+        "modbus": "TX",
+        "usb_ls_tx": "USB_DP"
       },
-      "shared_pin_rationale": "One image runs at a time: the UART/DMX512 transmitters and the CAN node (issue #450) each drive this pad from their own image; the result[0] role belongs to the echo images"
+      "shared_pin_rationale": "One image runs at a time: the UART/DMX512 transmitters, the Low-Speed USB 1.1 transmitter (USB_DP) and the CAN node (issue #450) each drive this pad from their own image; the result[0] role belongs to the echo images"
     },
     {
       "pin": "uo_out[1]",
@@ -786,11 +818,13 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "RESULT[1]",
         "swd": "unused",
         "can": "unused",
-        "modbus": "DE"
+        "modbus": "DE",
+        "usb_ls_tx": "USB_DM"
       },
-      "shared_pin_rationale": ""
+      "shared_pin_rationale": "One image runs at a time: Modbus DE (issue #446) and Low-Speed USB 1.1 D- (USB_DM) each drive this pad from their own image; the result[1] role belongs to the echo images"
     },
     {
       "pin": "uo_out[2]",
@@ -817,9 +851,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "RESULT[2]",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -848,9 +884,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "RESULT[3]",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -879,9 +917,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "RESULT[4]",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -910,9 +950,11 @@ inventory is a hard failure.
         "i2s": "WS",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "RESULT[5]",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -941,9 +983,11 @@ inventory is a hard failure.
         "i2s": "BCLK",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "RESULT[6]",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -972,9 +1016,11 @@ inventory is a hard failure.
         "i2s": "SD",
         "nec_ir_tx": "IR_TX",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "RESULT[7]",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1003,9 +1049,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1034,9 +1082,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": "The SPI image drives MOSI. The DALI image samples the isolated receiver here with UIO_DIR bit 1 clear."
     },
@@ -1065,9 +1115,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "SWCLK",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": "Standard SPI and I2C Pmod rows overlap here by Tiny Tapeout's design: one row carries one protocol and one firmware image is loaded per run. The SPI images leave the pin an input (UIO_DIR bit 2 = 0, UIO_OD bit 2 = 0) and sample MISO on uio_in[2]; the I2C images make it open-drain SCL (UIO_OD bit 2); the SWD images drive it push-pull as SWCLK (UIO_DIR bit 2). DR 0012 sets the mode per image, so no image sees the other's role."
     },
@@ -1096,9 +1148,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "SWDIO",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": "Push-pull SCLK (SCK) in the SPI images (UIO_DIR bit 3), open-drain SDA in the I2C images (UIO_OD bit 3), and SWDIO in the SWD images -- push-pull while the probe drives it (UIO_DIR bit 3), released for the target's response phases (added by #452): several electrical roles on one pad, legal only because DR 0012 sets the pin mode at run time per image and one image is loaded per run. No role exists while another profile runs."
     },
@@ -1127,9 +1181,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1158,9 +1214,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1189,9 +1247,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1220,9 +1280,11 @@ inventory is a hard failure.
         "i2s": "unused",
         "nec_ir_tx": "unused",
         "nec_ir_rx": "unused",
+        "nec_ir_rx_result": "unused",
         "swd": "unused",
         "can": "unused",
-        "modbus": "unused"
+        "modbus": "unused",
+        "usb_ls_tx": "unused"
       },
       "shared_pin_rationale": ""
     }
@@ -1593,6 +1655,21 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/nec_ir_rx.asm",
+      "profile": "nec_ir_rx",
+      "patterns": [
+        "asm_ports",
+        "nec_ir_rx_mask"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_nec_ir_rx.py",
+      "profile": "bench_nec_ir_rx",
+      "patterns": [
+        "bench_nec_ir_rx"
+      ]
+    },
+    {
       "file": "verification/test_protocol_emulator.py",
       "profile": "bench_load",
       "patterns": [
@@ -1637,6 +1714,21 @@ inventory is a hard failure.
       "patterns": [
         "bench_can"
       ]
+    },
+    {
+      "file": "firmware/asm/usb_ls_tx.asm",
+      "profile": "usb_ls_tx",
+      "patterns": [
+        "asm_ports",
+        "usb_ls_images"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_usb_ls.py",
+      "profile": "bench_usb_ls",
+      "patterns": [
+        "bench_usb_ls"
+      ]
     }
   ]
 }
@@ -1649,6 +1741,7 @@ inventory is a hard failure.
 | `asm_ports` | the set of `OUT` / `IN` port names; must match the ports of the table's pins for the profile |
 | `uart_tx_mask` | first `LDI R1, imm` in `uart_tx.asm` / `uart_tx_9600.asm` (the TX bit mask and idle level) and every `LDI` immediately feeding `AND`/`OR`/`XOR` |
 | `uart_rx_mask` | first `LDI R1, imm` in `uart_rx*.asm` (the RX bit mask), every `LDI` immediately feeding `AND`/`OR`/`XOR`, and, as `spi_miso_mask`, the mask of each `IN Rx, <RX port>` sample; at least one such sample site must exist |
+| `nec_ir_rx_mask` | in `nec_ir_rx.asm`: the first `LDI R1, imm` is the IR_RX bit mask, each `IN Rx, UI_IN` sample is masked by an `AND Rx, Ry` whose nearest `LDI Ry` is that mask, and at least one `OUT UO_OUT` carries a computed (non-constant) byte — the decoded result (added by #488) |
 | `uart_rx_debug` | every `OUT UIO_OUT, Rx` in `uart_rx*.asm`: the source must be an `LDI` constant, a `SUB` countdown followed by `BNZ` (zero on loop exit), or the frame-error shape `IN`/`AND`/`XOR`/`SHF LEFT` on the RX mask register. Values are limited to 0 and the two `bench_debug.uart_rx` bits, both bits must be written, and one `OUT` to the result port must carry a non-constant value |
 | `spi_images` | each `LDI R2, imm` immediately followed by `OUT <port>, R2`, where `<port>` is the output port the table puts CS/SCLK/MOSI on (`UIO_OUT` since #155): the first is the idle image (CS high, SCLK at CPOL), every image may use only CS/SCLK/MOSI bits, and no constant image goes to any other port |
 | `spi_miso_mask` | for `IN Rx, UIO_IN`, the nearest `LDI Ry` before the next `AND Rx, Ry` must equal the MISO bit mask |
@@ -1665,7 +1758,9 @@ inventory is a hard failure.
 | `swd_sample` | each `IN Rx, UIO_IN` in `swd_probe.asm` is followed by `AND Rx, R0`, the SWDIO-mask register that isolates the sampled bit (added by #452) |
 | `modbus_images` | in `modbus_rtu.asm`: the first `LDI R1, imm` is the `RX` bit mask, each `IN Rx, UI_IN` sample has its `AND Rx, Ry` mask from the nearest `LDI Ry`, and every `OUT UO_OUT, Rx` is a recognised image -- a constant (`LDI`: the idle `TX`, driver-enable `DE`, or stop `TX\|DE` image) or the isolated-TX-bit OR of a driver image -- whose values use only the TX and DE bits (added by #446) |
 | `bench_modbus` | the Modbus bench's `RX_BIT` and `TX_BIT, DE_BIT` constants name the table's `modbus` pins (added by #446) |
-| `bench_*` | the named module-level constants and capture specs of each bench (`TX_PIN/TX_BIT`, `CS_BIT…`, `MISO_PIN/MISO_BIT`, `SCL_PIN/SDA_PIN`, `DIN_PIN/DIN_BIT` (#141), `CLK_BIT/DATA_BIT` (#235), `SWCLK_BIT/SWDIO_BIT` (#452), `BCLK_PIN/BCLK_BIT`, `WS_PIN/WS_BIT`, `SD_PIN/SD_BIT` (#451); since issue #136 also `LINE_PIN`, `CAPTURE_SPECS`, the `i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)` wiring of the pad model, and every `pads.*` call naming a pad as `SCL_BIT`/`SDA_BIT`, in place of the removed `_RELEASED`, `_ACK_PULL`, `(sda_drive << N)` and `per_scl`/`per_sda`; since issue #155 the SPI bench's `CAPTURE_SPECS` port and bit for CS/SCLK/MOSI, `LINE_PIN`, the `spi_board(dut, cs=CS_BIT, sclk=SCLK_BIT, mosi=MOSI_BIT, miso=MISO_BIT)` wiring and its `pads.*` calls by named bit), and `load_program`'s `ui_in` assignments |
+| `usb_ls_images` | in `usb_ls_tx.asm`: `USB_DP` and `USB_DM` sit on `uo_out[1:0]`, the first `LDI R1, imm` is the Low-Speed idle-`J` image (`USB_DM`, `D- = 1, D+ = 0`), every `OUT UO_OUT` comes from `R1` (written by `RCTL R1, LINE_OUT`, `LDI R1` of `0`/idle-`J`, or `XOR R1, R1` for `SE0`), every `WCTL LINE_CFG` configures NRZI zero-toggles + 6-ones stuffing with the initial line level matching Low-Speed idle `J`, and neither `UIO_DIR` nor `UIO_OD` is written |
+| `bench_usb_ls` | the Low-Speed USB bench's `DP_PIN, DP_BIT` and `DM_PIN, DM_BIT` constants name the table's `usb_ls_tx` pins |
+| `bench_*` | the named module-level constants and capture specs of each bench (`TX_PIN/TX_BIT`, `CS_BIT…`, `MISO_PIN/MISO_BIT`, `SCL_PIN/SDA_PIN`, `DIN_PIN/DIN_BIT` (#141), `CLK_BIT/DATA_BIT` (#235), `SWCLK_BIT/SWDIO_BIT` (#452), `BCLK_PIN/BCLK_BIT`, `WS_PIN/WS_BIT`, `SD_PIN/SD_BIT` (#451); since issue #136 also `LINE_PIN`, `CAPTURE_SPECS`, the `i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)` wiring of the pad model, and every `pads.*` call naming a pad as `SCL_BIT`/`SDA_BIT`, in place of the removed `_RELEASED`, `_ACK_PULL`, `(sda_drive << N)` and `per_scl`/`per_sda`; since issue #155 the SPI bench's `CAPTURE_SPECS` port and bit for CS/SCLK/MOSI, `LINE_PIN`, the `spi_board(dut, cs=CS_BIT, sclk=SCLK_BIT, mosi=MOSI_BIT, miso=MISO_BIT)` wiring and its `pads.*` calls by named bit; since issue #488 the NEC IR RX bench's `RX_PIN/RX_BIT`), and `load_program`'s `ui_in` assignments |
 | `top_load_wiring` / `top_uio_oe` / `top_port_passthrough` | `.mode_pin(ui_in[n])`, `.serial_in(ui_in[n])`, `assign uio_oe = …;`, whole-bus `.port_*` connections |
 | `core_uio_out_reset` | the `port_uio_out <= 8'hXX;` reset literal |
 | `isa_port_table` | `firmware/tools/asm.py` port codes 00/01/10/11 |
@@ -1848,12 +1943,52 @@ the `ws2812_din` trick). The receiving side is board wiring, not firmware
 in this image: a 38 kHz demodulating receiver module's output (idle high,
 active low) connects to `IR_RX` = `ui_in[4]`, recorded as the `nec_ir_rx`
 phase (a sampled role) so the pin plan for the pair is stated once here.
-The RX decode firmware is a follow-up; no committed image reads the pin,
+The RX decode runs in the separate `nec_ir_rx.asm` image (#488); this TX
+image reads no pin,
 and the `nec_ir` profile (the `dmx512` shape: the first `LDI R1, imm` is
 the carrier-high image, every ALU-mask LDI is a pin mask, an `AND Rx, R1`
 isolation site exists) allows no IN port. The bench's `TX_PIN, TX_BIT` is
 checked by the `bench_nec_ir` profile. Like its siblings the program
 writes no pin-mode register, so no `pin_modes` entry.
+
+### NEC infrared receiver, multi-protocol extra credit (added by #488)
+
+`nec_ir_rx.asm` is the receiver half (issue #488, the follow-up #448
+deferred to): it decodes the demodulating receiver module's envelope on
+`IR_RX` = `ui_in[4]` — the `nec_ir_rx` phase's sampled role, first
+exercised by a committed image — and publishes each valid frame on all of
+`uo_out`, recorded as the `nec_ir_rx_result` phase (`RESULT[n]` on
+`uo_out[n]`, the `uart_rx_result` precedent: the result bus is
+time-multiplexed by firmware profile, push-pull in every phase, no
+electrical conflict). The publication order is **address byte first,
+command byte second**, a few cycles apart; the command stays on the bus
+until the next valid frame. No flag bit is needed. A bad complement
+(either pair), a repeat code, and a truncated or mid-frame-silence broken
+frame write **nothing** — the frame is discarded at the complement check
+or never reaches it — so a repeat leaves the previous result intact; the
+issue chose this policy and the firmware implements it without a word of
+slack being spent on a flag. The `nec_ir_rx` profile holds the image to
+the table (the `LDI R1` mask, the `IN/AND` sample sites, a computed byte
+reaching `nec_ir_rx_result`'s port, no other port touched) and the bench's
+`RX_PIN, RX_BIT` by the `bench_nec_ir_rx` profile. The program writes no
+pin-mode register, so like its siblings it has no `pin_modes` entry; the
+139-word image stores samples in program-memory words 144 through 176 using
+DR 0012's `PM_DATA_*`. Once full, it discards an overlong frame and waits
+for an idle gap before accepting another leader; a leader-length mark seen
+during the first-data-mark wait (`fe`, ≥ 100,152 cycles) re-enters leader
+classification (`cle`) rather than being consumed as bit 0. Stepped on
+`verification/reference_models/isa.py::Machine` from the `IN` observing
+each mark end, bit 0 (`fe`, 0..8 cycles poll skew) samples at 40,783 cycles
+and checks 1-space silence at 97,267 cycles; bits 1..31 and the 33rd
+post-final-mark termination sample (`wh`, 0..2 cycles poll skew) sample at
+40,781 cycles and check 1-space silence at 97,265 cycles (1.94530 ms at the
+nominal 50 MHz), publishing the valid frame's address and command `OUT`s at
+97,302 and 97,303 cycles (1.94604 / 1.94606 ms) because the 1-space silence
+check doubles as frame termination. By contrast, `NecIrDecoder` latches a
+complete frame inclusively at `FRAME_SILENCE_MIN_NS` = 4,500,000 ns × 0.90
+= 4,050,000 ns (4.050 ms after the final carrier fall); the ~1.95–4.050 ms
+window is an artifact of that counter reuse, and the bench drives ≥ 5.0 ms
+inter-frame gaps (#569).
 
 ### SWD probe, multi-protocol extra credit (added by #452)
 
@@ -2053,3 +2188,17 @@ interface returns the bus level on `uio[1]` (RX). The other six pins are
 inputs. A valid backward frame publishes its byte on `uo_out[7:0]`.
 The `dali_levels` inventory pattern checks the TX levels and RX bit extraction.
 The `bench_dali` pattern checks the bench's TX and RX assignments.
+
+## Update of 2026-12-11 — Low-Speed USB 1.1 transmitter (DR 0015 P1 + P2)
+
+`usb_ls_tx.asm` drives a Low-Speed USB 1.1 differential pair on dedicated
+push-pull outputs: `USB_DP` (`D+`) on `uo_out[0]` and `USB_DM` (`D-`) on
+`uo_out[1]`. Under USB 1.1 §7.1.7.1 Low-Speed signaling, idle `J` is
+`D- = 1, D+ = 0` (`0x02`), `K` is `D- = 0, D+ = 1` (`0x01`), and `SE0` is
+`D- = 0, D+ = 0` (`0x00`). Because DR 0015's P2 `RCTL Rd, LINE_OUT` returns
+`{6'b0, ~line_lvl, line_lvl}`, initializing `LINE_CFG = 0x65` (`line_lvl = 0`,
+NRZI zero-toggles, 6-ones stuffing) aligns `LINE_OUT` directly with
+`{USB_DM, USB_DP}` so one `OUT UO_OUT, R1` drives both lines with zero bit
+swapping. Every `uio` pad stays an input (`UIO_DIR = UIO_OD = 0x00`), so
+`usb_ls_tx` needs no `pin_modes` entry. The `usb_ls_images` and `bench_usb_ls`
+patterns hold the firmware and cocotb bench to this assignment.

@@ -6,7 +6,7 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = tt_um_2amlogic_protocol_emulator.v protocol_core.v protocol_program_memory.v protocol_boot_rom.v
+PROJECT_SOURCES = tt_um_2amlogic_protocol_emulator.v protocol_core.v protocol_program_memory.v protocol_boot_rom.v protocol_engine_shim.v
 
 # Behavioural model of the RM_IHPSG13_1P_256x16_c2_bm_bist SRAM macro the
 # program memory is built on (spec/decision-records/0005-...). Vendored
@@ -42,6 +42,7 @@ VERILOG_SOURCES += $(PDK_ROOT)/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg1
 VERILOG_SOURCES += $(PDK_ROOT)/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v
 VERILOG_SOURCES += $(PDK_ROOT)/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v
 VERILOG_SOURCES += $(addprefix $(SRAM_DIR)/,$(SRAM_MODELS))
+VERILOG_SOURCES += $(PWD)/../art/tt_2am_owl_emblem.v
 
 # this gets copied in by the GDS action workflow. GATE_LEVEL_NETLIST may be
 # overridden on the command line (flow/run-firmware-gate-level.sh, issue #108,

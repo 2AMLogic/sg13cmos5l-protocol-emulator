@@ -29,6 +29,7 @@ python3 verification/test_dali_model.py
 python3 verification/test_swd_model.py
 python3 verification/test_modbus_rtu_model.py
 python3 verification/test_can_2a_model.py
+python3 verification/test_usb_ls_model.py
 python3 verification/test_onewire_model.py
 python3 firmware/tools/test_mkflash.py
 python3 verification/test_firmware_artifacts.py
@@ -73,5 +74,7 @@ python3 scripts/check_artifact_manifests.py
 python3 scripts/test_check_lint_inventory.py
 python3 scripts/check_lint_inventory.py
 python3 scripts/test_signoff_movement_diff.py
+python3 scripts/test_cmos5l_artwork.py
+python3 scripts/test_multi_engine_dr0027.py
 python3 scripts/test_digital_twin_hil.py --allow-no-simulator
 python3 scripts/check_ratification_gate.py --base-ref origin/main
