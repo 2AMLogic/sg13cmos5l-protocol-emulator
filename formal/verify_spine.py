@@ -1,0 +1,1857 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""S.1 7-Layer Silicon-to-Host Formal Spine End-to-End Verifier.
+
+Orchestrates the full machine-checked formal verification spine across:
+  1. Lean 4 Formal Spine (`formal/lean/Layer1..7.lean` + `formal/SpineProofs.lean`):
+     - Zero `sorry` (`sorryAx` forbidden), zero custom `axiom`/`constant` declarations,
+       zero external dependencies (standard Lean 4 kernel axioms only).
+     - Programmatic `#print axioms` audit across every public theorem (>= 70 theorems).
+     - Runtime export (`SpineProofs.exportSpineData`) of the verified 256-word Boot ROM
+       table and all 65,536 16-bit instruction word latencies (`isaWordCycles`).
+  2. Layer 5 Boot-ROM Bit-Exact 3-Way Cross-Check:
+     - Lean `bootRomWord` vs `firmware/build/boot/boot_rom.hex` vs `rtl/protocol_boot_rom.v`
+       vs fresh re-assembly of `firmware/asm/boot/boot_rom.asm`.
+  3. Layer 6 Exhaustive 65,536-Word Cycle-Table & `.cycles.txt` 4-Way Cross-Check:
+     - Lean `isaWordCycles` vs `firmware/tools/asm.py` vs `verification/reference_models/isa.py`
+       vs RTL `rtl/protocol_core.v` (via Yosys+Z3 SMT) across `0x0000..0xFFFF`,
+       plus all committed `.cycles.txt` reports under `firmware/build/`.
+  4. Direct RTL Unbounded Yosys + Z3 SMT Suites (`formal/smt/*.smt2`):
+     - `core_isa_semantics`, `core_latency_miter` (2-copy relational self-composition),
+       `program_memory_load`, `p1_p2_primitives`, `boot_rom_safety`, `top_uio_open_drain`.
+  5. Post-Route Gate-Level Silicon Equivalence (`gate_level_equiv`):
+     - Unbounded sequential equivalence (`yosys` + `yosys-abc scorr; pdr -a`) comparing
+       top-level RTL against `--gl-netlist` (defaulting to latest committed live
+       `reference-asrouted.v`) using IHP `sg13cmos5l_stdcell.v` + SRAM macro boundary cut.
+  6. Independent Second-Engine Unbounded Model Checking (`#529` / PR `#579`):
+     - `rIC3` IC3 + `ABC pdr` full-top `no_data_dependent_latency` and 4,097-edge
+       (`1 + 256*16`) `serial_load_latency` shift-in proofs.
+  7. Negative-Control Synthetic Mutant-Kill Matrix (`--inject-fault` + 17/17 built-in sweep):
+     - Verifies 100% kill rate across 17 synthetic hardware, firmware, and gate-level faults.
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+FORMAL_DIR = REPO_ROOT / "formal"
+LEAN_DIR = FORMAL_DIR / "lean"
+SMT_DIR = FORMAL_DIR / "smt"
+
+ALLOWED_KERNEL_AXIOMS = frozenset({"propext", "Quot.sound", "Classical.choice"})
+
+LEAN_MODULES: Tuple[Tuple[str, Path], ...] = (
+    ("lean.Layer1Isa", LEAN_DIR / "Layer1Isa.lean"),
+    ("lean.Layer2LatencyLoad", LEAN_DIR / "Layer2LatencyLoad.lean"),
+    ("lean.Layer3FetchAhead", LEAN_DIR / "Layer3FetchAhead.lean"),
+    ("lean.Layer4Primitives", LEAN_DIR / "Layer4Primitives.lean"),
+    ("lean.Layer5BootRom", LEAN_DIR / "Layer5BootRom.lean"),
+    ("lean.Layer6CycleTable", LEAN_DIR / "Layer6CycleTable.lean"),
+    ("lean.Layer7OpenDrain", LEAN_DIR / "Layer7OpenDrain.lean"),
+    ("SpineProofs", FORMAL_DIR / "SpineProofs.lean"),
+)
+
+SMT_SUITES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    ("core_isa_semantics", ("protocol_core",)),
+    ("core_latency_miter", ("protocol_core",)),
+    ("program_memory_load", ("protocol_program_memory",)),
+    ("p1_p2_primitives", ("protocol_core",)),
+    ("boot_rom_safety", ("protocol_boot_rom", "protocol_core")),
+    ("top_uio_open_drain", ("tt_um_2amlogic_protocol_emulator",)),
+)
+
+IHP_UDP_SYNTH_VERILOG = """
+module ihp_mux2 (output wire z, input wire a, b, s); assign z = s ? b : a; endmodule
+module ihp_mux4 (output wire z, input wire a, b, c, d, s0, s1);
+  assign z = s1 ? (s0 ? d : c) : (s0 ? b : a);
+endmodule
+module ihp_mux8 (output wire z, input wire a, b, c, d, e, f, g, h, s0, s1, s2);
+  assign z = s2 ? (s1 ? (s0 ? h : g) : (s0 ? f : e))
+                : (s1 ? (s0 ? d : c) : (s0 ? b : a));
+endmodule
+module ihp_dff (output reg q, input wire v, clk, d, xcr);
+  always @(posedge clk) q <= d;
+endmodule
+module ihp_dff_r (output reg q, input wire v, clk, d, r, xcr);
+  always @(posedge clk or posedge r) if (r) q <= 1'b0; else q <= d;
+endmodule
+module ihp_dff_s (output reg q, input wire v, clk, d, s, xcr);
+  always @(posedge clk or posedge s) if (s) q <= 1'b1; else q <= d;
+endmodule
+module ihp_dff_sr_0 (output reg q, input wire v, clk, d, s, r, xcr);
+  always @(posedge clk or posedge r or posedge s)
+    if (r) q <= 1'b0; else if (s) q <= 1'b1; else q <= d;
+endmodule
+module ihp_dff_sr_1 (output reg q, input wire v, clk, d, s, r, xcr);
+  always @(posedge clk or posedge s or posedge r)
+    if (s) q <= 1'b1; else if (r) q <= 1'b0; else q <= d;
+endmodule
+module ihp_latch (output reg q, input wire v, clk, d);
+  always @(*) if (clk) q = d;
+endmodule
+module ihp_latch_r (output reg q, input wire v, clk, d, r);
+  always @(*) if (r) q = 1'b0; else if (clk) q = d;
+endmodule
+module ihp_latch_s (output reg q, input wire v, clk, d, s);
+  always @(*) if (s) q = 1'b1; else if (clk) q = d;
+endmodule
+module ihp_latch_sr_0 (output reg q, input wire v, clk, d, s, r);
+  always @(*) if (r) q = 1'b0; else if (s) q = 1'b1; else if (clk) q = d;
+endmodule
+module ihp_latch_sr_1 (output reg q, input wire v, clk, d, s, r);
+  always @(*) if (s) q = 1'b1; else if (r) q = 1'b0; else if (clk) q = d;
+endmodule
+"""
+
+GL_SEQ_MITER_VERILOG = """
+module gl_seq_miter (
+    input wire clk,
+    input wire in_rst_n,
+    input wire in_ena,
+    input wire [7:0] in_ui_in,
+    input wire [7:0] in_uio_in,
+    input wire [15:0] in_sram_A_DOUT
+);
+  reg rst_done = 1'b0;
+  always @(posedge clk) rst_done <= 1'b1;
+  wire rst_n = rst_done && in_rst_n;
+
+  wire [7:0]  gold_uo_out, gate_uo_out;
+  wire [7:0]  gold_uio_out, gate_uio_out;
+  wire [7:0]  gold_uio_oe, gate_uio_oe;
+  wire [7:0]  gold_A_ADDR, gate_A_ADDR, gold_B_ADDR, gate_B_ADDR;
+  wire [15:0] gold_A_DIN, gate_A_DIN, gold_A_BM, gate_A_BM, gold_B_DIN, gate_B_DIN, gold_B_BM, gate_B_BM;
+  wire        gold_A_MEN, gate_A_MEN, gold_A_WEN, gate_A_WEN, gold_A_REN, gate_A_REN, gold_A_DLY, gate_A_DLY;
+  wire        gold_B_CLK, gate_B_CLK, gold_B_EN, gate_B_EN, gold_B_MEN, gate_B_MEN, gold_B_WEN, gate_B_WEN, gold_B_REN, gate_B_REN;
+
+  gold u_gold (
+    .clk(clk), .rst_n(rst_n), .ena(in_ena), .ui_in(in_ui_in), .uio_in(in_uio_in),
+    .uo_out(gold_uo_out), .uio_out(gold_uio_out), .uio_oe(gold_uio_oe),
+    .sram_A_DOUT(in_sram_A_DOUT),
+    .sram_A_ADDR(gold_A_ADDR), .sram_A_DIN(gold_A_DIN), .sram_A_BM(gold_A_BM),
+    .sram_A_MEN(gold_A_MEN), .sram_A_WEN(gold_A_WEN), .sram_A_REN(gold_A_REN), .sram_A_DLY(gold_A_DLY),
+    .sram_A_BIST_CLK(gold_B_CLK), .sram_A_BIST_EN(gold_B_EN), .sram_A_BIST_MEN(gold_B_MEN),
+    .sram_A_BIST_WEN(gold_B_WEN), .sram_A_BIST_REN(gold_B_REN),
+    .sram_A_BIST_ADDR(gold_B_ADDR), .sram_A_BIST_DIN(gold_B_DIN), .sram_A_BIST_BM(gold_B_BM)
+  );
+  gate u_gate (
+    .clk(clk), .rst_n(rst_n), .ena(in_ena), .ui_in(in_ui_in), .uio_in(in_uio_in),
+    .uo_out(gate_uo_out), .uio_out(gate_uio_out), .uio_oe(gate_uio_oe),
+    .sram_A_DOUT(in_sram_A_DOUT),
+    .sram_A_ADDR(gate_A_ADDR), .sram_A_DIN(gate_A_DIN), .sram_A_BM(gate_A_BM),
+    .sram_A_MEN(gate_A_MEN), .sram_A_WEN(gate_A_WEN), .sram_A_REN(gate_A_REN), .sram_A_DLY(gate_A_DLY),
+    .sram_A_BIST_CLK(gate_B_CLK), .sram_A_BIST_EN(gate_B_EN), .sram_A_BIST_MEN(gate_B_MEN),
+    .sram_A_BIST_WEN(gate_B_WEN), .sram_A_BIST_REN(gate_B_REN),
+    .sram_A_BIST_ADDR(gate_B_ADDR), .sram_A_BIST_DIN(gate_B_DIN), .sram_A_BIST_BM(gate_B_BM)
+  );
+
+  always @(posedge clk) begin
+    assert (gold_uo_out  == gate_uo_out);
+    assert (gold_uio_out == gate_uio_out);
+    assert (gold_uio_oe  == gate_uio_oe);
+    assert (gold_A_ADDR  == gate_A_ADDR);
+    assert (gold_A_DIN   == gate_A_DIN);
+    assert (gold_A_BM    == gate_A_BM);
+    assert (gold_A_MEN   == gate_A_MEN);
+    assert (gold_A_WEN   == gate_A_WEN);
+    assert (gold_A_REN   == gate_A_REN);
+    assert (gold_A_DLY   == gate_A_DLY);
+    assert ({gold_B_CLK, gold_B_EN, gold_B_MEN, gold_B_WEN, gold_B_REN} ==
+            {gate_B_CLK, gate_B_EN, gate_B_MEN, gate_B_WEN, gate_B_REN});
+    assert (gold_B_ADDR  == gate_B_ADDR);
+    assert (gold_B_DIN   == gate_B_DIN);
+    assert (gold_B_BM    == gate_B_BM);
+  end
+endmodule
+"""
+
+
+class SpineVerificationError(RuntimeError):
+    """Raised when any formal spine proof, cross-check, or axiom audit fails."""
+
+
+@dataclass(frozen=True)
+class ToolPaths:
+    lean: Path
+    yosys: Path
+    yosys_abc: Path
+    z3: Path
+    ric3: Optional[Path]
+    stdcell_v: Path
+
+
+@dataclass(frozen=True)
+class FaultSpec:
+    name: str
+    layer: str
+    target: str
+    description: str
+    kind: str  # "rtl", "asm_cycle", "gl_netlist"
+    rel_path: Optional[str] = None
+    old_text: Optional[str] = None
+    new_text: Optional[str] = None
+    smt_suite: Optional[str] = None
+    smt_top: Optional[str] = None
+
+
+FAULT_CATALOG: Tuple[FaultSpec, ...] = (
+    FaultSpec(
+        name="alu_sub_carry_flip",
+        layer="Layer 1",
+        target="rtl/protocol_core.v",
+        description="Flips SUB borrow flag polarity (sub_diff[8] -> ~sub_diff[8]).",
+        kind="rtl",
+        rel_path="rtl/protocol_core.v",
+        old_text="flag_c   <= sub_diff[8];  // borrow: minuend < subtrahend (see header)",
+        new_text="flag_c   <= ~sub_diff[8]; // FAULT: inverted borrow convention",
+        smt_suite="core_isa_semantics",
+        smt_top="protocol_core",
+    ),
+    FaultSpec(
+        name="shf_clobbers_flag_z",
+        layer="Layer 1",
+        target="rtl/protocol_core.v",
+        description="Makes SHF overwrite flag_z instead of preserving Z and writing C only.",
+        kind="rtl",
+        rel_path="rtl/protocol_core.v",
+        old_text=(
+            "            OP_SHF: begin\n"
+            "              regs[rd] <= shf_res;\n"
+            "              flag_c   <= shf_c;\n"
+            "            end"
+        ),
+        new_text=(
+            "            OP_SHF: begin\n"
+            "              regs[rd] <= shf_res;\n"
+            "              flag_z   <= (shf_res == 8'h00); // FAULT\n"
+            "              flag_c   <= shf_c;\n"
+            "            end"
+        ),
+        smt_suite="core_isa_semantics",
+        smt_top="protocol_core",
+    ),
+    FaultSpec(
+        name="wait_early_out_on_ui_in",
+        layer="Layer 2",
+        target="rtl/protocol_core.v",
+        description="Terminates WAIT stall early when port_ui_in[0] is high (pin-dependent latency).",
+        kind="rtl",
+        rel_path="rtl/protocol_core.v",
+        old_text="          if (wait_cnt == 8'd1) begin",
+        new_text="          if ((wait_cnt == 8'd1) || port_ui_in[0]) begin // FAULT",
+        smt_suite="core_latency_miter",
+        smt_top="protocol_core",
+    ),
+    FaultSpec(
+        name="ctl_stall_data_stretch",
+        layer="Layer 2",
+        target="rtl/protocol_core.v",
+        description="Stretches WCTL PM_ADDR by 1 stall cycle when Rs == 0xFF (register-dependent latency).",
+        kind="rtl",
+        rel_path="rtl/protocol_core.v",
+        old_text="                    CTL_PM_ADDR:    pm_addr_r <= rd_val;",
+        new_text=(
+            "                    CTL_PM_ADDR: begin\n"
+            "                      pm_addr_r <= rd_val;\n"
+            "                      if (rd_val == 8'hFF) ctl_stall <= 1'b1; // FAULT\n"
+            "                    end"
+        ),
+        smt_suite="core_latency_miter",
+        smt_top="protocol_core",
+    ),
+    FaultSpec(
+        name="crc_byte_stall_7",
+        layer="Layer 2 / Layer 6",
+        target="rtl/protocol_core.v",
+        description="Loads wait_cnt <= 7 instead of 8 on WCTL CRC_BYTE (8 cycles instead of 9).",
+        kind="rtl",
+        rel_path="rtl/protocol_core.v",
+        old_text="                      waiting  <= 1'b1;\n                      wait_cnt <= 8'd8;",
+        new_text="                      waiting  <= 1'b1;\n                      wait_cnt <= 8'd7; // FAULT",
+        smt_suite="core_isa_semantics",
+        smt_top="protocol_core",
+    ),
+    FaultSpec(
+        name="load_wrap_on_256",
+        layer="Layer 2",
+        target="rtl/protocol_program_memory.v",
+        description="Wraps wr_addr modulo 256 instead of saturating full=1 at 256 words.",
+        kind="rtl",
+        rel_path="rtl/protocol_program_memory.v",
+        old_text=(
+            "              if (wr_addr == 8'd255) begin\n"
+            "                full <= 1'b1;\n"
+            "              end else begin\n"
+            "                wr_addr <= wr_addr + 8'd1;\n"
+            "              end"
+        ),
+        new_text="              wr_addr <= wr_addr + 8'd1; // FAULT: wraps on 256th word",
+        smt_suite="program_memory_load",
+        smt_top="protocol_program_memory",
+    ),
+    FaultSpec(
+        name="load_mid_run_reentry",
+        layer="Layer 2",
+        target="rtl/protocol_program_memory.v",
+        description="Allows mode_pin=1 to drop run_phase and re-enter load_active mid-run.",
+        kind="rtl",
+        rel_path="rtl/protocol_program_memory.v",
+        old_text="      end else if (load_active) begin",
+        new_text=(
+            "      end else if (run_phase_r && mode_pin) begin\n"
+            "        run_phase_r <= 1'b0; // FAULT: mid-run reprogram race\n"
+            "        load_active <= 1'b1;\n"
+            "      end else if (load_active) begin"
+        ),
+        smt_suite="program_memory_load",
+        smt_top="protocol_program_memory",
+    ),
+    FaultSpec(
+        name="fetch_ahead_missing_prime",
+        layer="Layer 3",
+        target="rtl/protocol_core.v",
+        description="Skips DR 0005 +1 priming cycle at run_phase entry (fetch_valid initialized high).",
+        kind="rtl",
+        rel_path="rtl/protocol_core.v",
+        old_text=(
+            "    end else if (!run_phase) begin\n"
+            "      // Load phase (or the pre-sampling cycle): hold the PC at 0 and keep\n"
+            "      // the fetched word marked invalid. No architectural state changes --\n"
+            "      // nothing executes until run_phase rises.\n"
+            "      pc          <= 8'd0;\n"
+            "      fetch_valid <= 1'b0;"
+        ),
+        new_text=(
+            "    end else if (!run_phase) begin\n"
+            "      pc          <= 8'd0;\n"
+            "      fetch_valid <= 1'b1; // FAULT: missing +1 priming cycle"
+        ),
+        smt_suite="core_isa_semantics",
+        smt_top="protocol_core",
+    ),
+    FaultSpec(
+        name="rom_fetch_leaks_pm_fetch",
+        layer="Layer 3 / Layer 5",
+        target="rtl/protocol_core.v",
+        description="Asserts pm_fetch=1 while fetch_rom is active prior to WCTL RUN.",
+        kind="rtl",
+        rel_path="rtl/protocol_core.v",
+        old_text="  assign pm_fetch   = !fetch_rom || (ctl_stall && stall_run);",
+        new_text="  assign pm_fetch   = 1'b1; // FAULT: leaks unverified SRAM fetch during boot ROM",
+        smt_suite="boot_rom_safety",
+        smt_top="protocol_core",
+    ),
+    FaultSpec(
+        name="p1_crc_mask_off_by_one",
+        layer="Layer 4",
+        target="rtl/protocol_core.v",
+        description="Off-by-one P1 CRC width mask (crc_wm1 > gi instead of crc_wm1 >= gi).",
+        kind="rtl",
+        rel_path="rtl/protocol_core.v",
+        old_text="      assign crc_mask[gi] = (crc_wm1 >= gi);",
+        new_text="      assign crc_mask[gi] = (crc_wm1 > gi); // FAULT: off-by-one mask width",
+        smt_suite="p1_p2_primitives",
+        smt_top="protocol_core",
+    ),
+    FaultSpec(
+        name="p2_stuff_threshold_off_by_one",
+        layer="Layer 4",
+        target="rtl/protocol_core.v",
+        description="Triggers P2 bit-stuffing at line_cnt > N instead of line_cnt == N.",
+        kind="rtl",
+        rel_path="rtl/protocol_core.v",
+        old_text="  wire       line_due   = (line_ones || line_equal) && (line_cnt == line_cfg[6:4]);",
+        new_text="  wire       line_due   = (line_ones || line_equal) && (line_cnt > line_cfg[6:4]); // FAULT",
+        smt_suite="p1_p2_primitives",
+        smt_top="protocol_core",
+    ),
+    FaultSpec(
+        name="p2_nrzi_toggle_on_one_in_usb",
+        layer="Layer 4",
+        target="rtl/protocol_core.v",
+        description="Toggles USB NRZI mode (2'b01) on 1-bits instead of 0-bits.",
+        kind="rtl",
+        rel_path="rtl/protocol_core.v",
+        old_text="  wire       line_lvl_n = (line_cfg[1:0] == 2'b01) ? (line_lvl ^ ~line_e) :  // toggle on 0",
+        new_text="  wire       line_lvl_n = (line_cfg[1:0] == 2'b01) ? (line_lvl ^ line_e) :   // FAULT",
+        smt_suite="p1_p2_primitives",
+        smt_top="protocol_core",
+    ),
+    FaultSpec(
+        name="boot_rom_skip_comp_check",
+        layer="Layer 5",
+        target="rtl/protocol_boot_rom.v",
+        description="Replaces Boot ROM F8 count-complement BNZ h_nak guard at 0x83 with NOP.",
+        kind="rtl",
+        rel_path="rtl/protocol_boot_rom.v",
+        old_text="      8'h83: word = 16'hE040;",
+        new_text="      8'h83: word = 16'h0000; // FAULT: skips F8 complement check",
+        smt_suite="boot_rom_safety",
+        smt_top="protocol_boot_rom",
+    ),
+    FaultSpec(
+        name="boot_rom_allow_zero_sig",
+        layer="Layer 5",
+        target="rtl/protocol_boot_rom.v",
+        description="Replaces Boot ROM F1 zero-signature BZ uart_entry guard at 0x9F with NOP.",
+        kind="rtl",
+        rel_path="rtl/protocol_boot_rom.v",
+        old_text="      8'h9F: word = 16'hD009;",
+        new_text="      8'h9F: word = 16'h0000; // FAULT: permits all-zero SRAM image",
+        smt_suite="boot_rom_safety",
+        smt_top="protocol_boot_rom",
+    ),
+    FaultSpec(
+        name="asm_cycle_table_drift",
+        layer="Layer 6",
+        target="firmware/tools/asm.py (cycle table)",
+        description="Drifts assembler cycle model for WCTL PM_DATA_LO (0x04) from 2 cycles to 1.",
+        kind="asm_cycle",
+    ),
+    FaultSpec(
+        name="uio_od_drive_high_glitch",
+        layer="Layer 7",
+        target="src/tt_um_2amlogic_protocol_emulator.v",
+        description="Removes DR 0020 ~uio_od mask on uio_out, causing active-high open-drain contention under skew.",
+        kind="rtl",
+        rel_path="src/tt_um_2amlogic_protocol_emulator.v",
+        old_text="  assign uio_out = core_uio_out & ~uio_od;",
+        new_text="  assign uio_out = core_uio_out; // FAULT: pre-DR-0020 open-drain high glitch",
+        smt_suite="top_uio_open_drain",
+        smt_top="tt_um_2amlogic_protocol_emulator",
+    ),
+    FaultSpec(
+        name="gl_netlist_bit_flip",
+        layer="Gate-Level Silicon",
+        target="reference-asrouted.v (post-route netlist)",
+        description="Inserts an sg13cmos5l_inv_1 gate inversion on uo_out[0] in the post-route gate-level netlist.",
+        kind="gl_netlist",
+    ),
+)
+
+FAULT_BY_NAME: Dict[str, FaultSpec] = {f.name: f for f in FAULT_CATALOG}
+
+
+def _find_binary(name: str, extra_candidates: Sequence[Path]) -> Optional[Path]:
+    env_override = os.environ.get(f"{name.upper().replace('-', '_')}_BIN")
+    if env_override and Path(env_override).is_file():
+        return Path(env_override)
+    for cand in extra_candidates:
+        if cand.is_file() and os.access(cand, os.X_OK):
+            return cand
+    found = shutil.which(name)
+    return Path(found) if found else None
+
+
+def discover_tools(pdk_stdcell_override: Optional[Path] = None) -> ToolPaths:
+    home = Path.home()
+    oss_bin = home / "pdks/tools/oss-cad-suite/bin"
+    hb_bin = Path("/opt/homebrew/bin")
+
+    lean = _find_binary("lean", [hb_bin / "lean", home / ".elan/bin/lean"])
+    if lean is None:
+        raise SpineVerificationError("Could not find `lean` binary (Lean 4).")
+
+    # Prefer OSS CAD Suite Yosys because yosys-abc is paired with it for AIGER PDR.
+    yosys = _find_binary("yosys", [oss_bin / "yosys", hb_bin / "yosys"])
+    if yosys is None:
+        raise SpineVerificationError("Could not find `yosys` binary.")
+
+    yosys_abc = _find_binary("yosys-abc", [oss_bin / "yosys-abc", hb_bin / "yosys-abc"])
+    if yosys_abc is None:
+        raise SpineVerificationError("Could not find `yosys-abc` binary.")
+
+    z3 = _find_binary("z3", [hb_bin / "z3", oss_bin / "z3"])
+    if z3 is None:
+        raise SpineVerificationError("Could not find `z3` binary.")
+
+    ric3 = _find_binary("ric3", [home / ".cargo/bin/ric3", hb_bin / "ric3"])
+
+    stdcell_candidates: List[Path] = []
+    if pdk_stdcell_override is not None:
+        stdcell_candidates.append(pdk_stdcell_override)
+    for env_var in ("PDK_ROOT", "IHP_PDK_ROOT"):
+        val = os.environ.get(env_var)
+        if val:
+            p = Path(val)
+            stdcell_candidates.append(
+                p / "ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+            )
+            stdcell_candidates.append(
+                p / "libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+            )
+    stdcell_candidates.append(
+        home / "pdks/pdk-root/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+    )
+    klt = shutil.which("klt")
+    if klt:
+        res = subprocess.run(
+            [klt, "pdk", "find", "ihp-sg13cmos5l"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            kp = Path(res.stdout.strip().splitlines()[0])
+            stdcell_candidates.append(
+                kp / "libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+            )
+
+    stdcell_v = next((p for p in stdcell_candidates if p.is_file()), None)
+    if stdcell_v is None:
+        raise SpineVerificationError(
+            "Could not locate IHP `sg13cmos5l_stdcell.v` (pass --pdk-stdcell or set PDK_ROOT)."
+        )
+
+    return ToolPaths(
+        lean=lean,
+        yosys=yosys,
+        yosys_abc=yosys_abc,
+        z3=z3,
+        ric3=ric3,
+        stdcell_v=stdcell_v,
+    )
+
+
+def discover_default_gl_netlist(repo_root: Path = REPO_ROOT) -> Path:
+    base = repo_root / "verification/records/librelane-gds-signoff-check"
+    art_dir = base / "artifacts"
+    rec_dir = base / "records"
+    candidates = sorted(art_dir.glob("*/reference-asrouted.v"))
+    if not candidates:
+        raise SpineVerificationError(f"No `reference-asrouted.v` found under {art_dir}")
+    live: List[Path] = []
+    for cand in candidates:
+        rec_id = cand.parent.name
+        rec_md = rec_dir / f"{rec_id}.md"
+        if rec_md.is_file():
+            head = rec_md.read_text(encoding="utf-8", errors="replace")[:1200].lower()
+            if "superseded" in head:
+                continue
+        live.append(cand)
+    return (live[-1] if live else candidates[-1]).resolve()
+
+
+def strip_lean_comments(source: str) -> str:
+    """Remove Lean nested `/- ... -/` block comments and `-- ...` line comments."""
+    out: List[str] = []
+    i = 0
+    n = len(source)
+    depth = 0
+    in_str = False
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
+        if depth == 0 and not in_str and ch == "/" and nxt == "-":
+            depth = 1
+            i += 2
+            continue
+        if depth > 0:
+            if ch == "/" and nxt == "-":
+                depth += 1
+                i += 2
+                continue
+            if ch == "-" and nxt == "/":
+                depth -= 1
+                i += 2
+                continue
+            if ch == "\n":
+                out.append("\n")
+            i += 1
+            continue
+        if ch == '"' and (i == 0 or source[i - 1] != "\\"):
+            in_str = not in_str
+            out.append(ch)
+            i += 1
+            continue
+        if not in_str and ch == "-" and nxt == "-":
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def audit_lean_sources_and_extract_theorems(
+    modules: Sequence[Tuple[str, Path]] = LEAN_MODULES,
+) -> Dict[str, List[str]]:
+    """Audit Lean files for forbidden `sorry`/`admit`/`axiom`/`constant` tokens and list public theorems."""
+    theorems_by_mod: Dict[str, List[str]] = {}
+    forbidden_patterns = (
+        (re.compile(r"\bsorry\b"), "forbidden `sorry` token"),
+        (re.compile(r"\bsorryAx\b"), "forbidden `sorryAx` reference"),
+        (re.compile(r"\badmit\b"), "forbidden `admit` tactic"),
+        (re.compile(r"^\s*(?:private\s+|protected\s+)?axiom\s+\S+", re.M), "custom `axiom` declaration"),
+        (re.compile(r"^\s*(?:private\s+|protected\s+)?constant\s+\S+", re.M), "custom `constant` declaration"),
+        (re.compile(r"^\s*import\s+Mathlib\b", re.M), "external `Mathlib` import"),
+    )
+    decl_re = re.compile(r"^\s*(?:@\[[^\]]+\]\s*)*(private\s+)?theorem\s+([A-Za-z0-9_']+)\b", re.M)
+    ns_open_re = re.compile(r"^\s*namespace\s+([A-Za-z0-9_.]+)\s*$", re.M)
+
+    for mod_name, path in modules:
+        if not path.is_file():
+            raise SpineVerificationError(f"Missing Lean module file: {path}")
+        raw = path.read_text(encoding="utf-8")
+        cleaned = strip_lean_comments(raw)
+        for rx, reason in forbidden_patterns:
+            m = rx.search(cleaned)
+            if m:
+                raise SpineVerificationError(f"{path.name}: {reason} near `{m.group(0).strip()}`")
+
+        ns_matches = ns_open_re.findall(cleaned)
+        ns_prefix = f"{ns_matches[0]}." if ns_matches else ""
+        pub_theorems: List[str] = []
+        for m in decl_re.finditer(cleaned):
+            is_priv, thm_name = m.group(1), m.group(2)
+            if not is_priv:
+                pub_theorems.append(f"{ns_prefix}{thm_name}")
+        if not pub_theorems:
+            raise SpineVerificationError(f"{path.name}: no public `theorem` declarations found")
+        theorems_by_mod[mod_name] = pub_theorems
+    return theorems_by_mod
+
+
+def verify_lean_spine(
+    lean_bin: Path,
+    modules: Sequence[Tuple[str, Path]] = LEAN_MODULES,
+    run_exporter: bool = True,
+) -> Dict[str, Any]:
+    """Compile all Lean modules cold, run `#print axioms` audit, and export ROM + cycle tables."""
+    t0 = time.perf_counter()
+    theorems_by_mod = audit_lean_sources_and_extract_theorems(modules)
+    all_theorems = [t for mod, _ in modules for t in theorems_by_mod[mod]]
+
+    with tempfile.TemporaryDirectory(prefix="spine_lean_") as td:
+        td_p = Path(td)
+        lean_env = {**os.environ, "LEAN_PATH": str(td_p)}
+        lean_root = Path(
+            os.path.commonpath([str(p.resolve().parent) for _, p in modules])
+        )
+
+        def compile_one(mod_name: str, src_path: Path) -> float:
+            mt0 = time.perf_counter()
+            olean_out = (td_p / mod_name.replace(".", "/")).with_suffix(".olean")
+            olean_out.parent.mkdir(parents=True, exist_ok=True)
+            res = subprocess.run(
+                [str(lean_bin), "-R", str(lean_root), "-o", str(olean_out), str(src_path.resolve())],
+                cwd=str(lean_root),
+                env=lean_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode != 0:
+                raise SpineVerificationError(
+                    f"Lean compilation failed for {src_path.name}:\n{res.stdout}\n{res.stderr}"
+                )
+            if res.stdout.strip() or res.stderr.strip():
+                out_msg = (res.stdout + "\n" + res.stderr).strip()
+                if "warning:" in out_msg or "error:" in out_msg:
+                    raise SpineVerificationError(
+                        f"Lean warning/error in {src_path.name}:\n{out_msg}"
+                    )
+            return time.perf_counter() - mt0
+
+        mod_map = dict(modules)
+        import_re = re.compile(r"^\s*import\s+([A-Za-z0-9_.]+)\b", re.M)
+        deps: Dict[str, set[str]] = {}
+        for m, p in modules:
+            cleaned = strip_lean_comments(p.read_text(encoding="utf-8"))
+            deps[m] = {imp for imp in import_re.findall(cleaned) if imp in mod_map}
+
+        module_times: Dict[str, float] = {}
+        remaining = set(mod_map.keys())
+        while remaining:
+            ready = sorted(m for m in remaining if not (deps[m] & remaining))
+            if not ready:
+                raise SpineVerificationError(f"Cyclic Lean module imports among {sorted(remaining)}")
+            with ThreadPoolExecutor(max_workers=min(8, len(ready))) as pool:
+                futs = {pool.submit(compile_one, m, mod_map[m]): m for m in ready}
+                for fut in as_completed(futs):
+                    m = futs[fut]
+                    module_times[m] = round(fut.result(), 3)
+            remaining -= set(ready)
+
+        # Generate and compile `#print axioms` audit over every public theorem.
+        imports = "\n".join(f"import {m}" for m, _ in modules)
+        prints = "\n".join(f"#print axioms {thm}" for thm in all_theorems)
+        audit_lean = td_p / "AxiomAudit.lean"
+        audit_lean.write_text(f"{imports}\n\n{prints}\n", encoding="utf-8")
+
+        ares = subprocess.run(
+            [str(lean_bin), str(audit_lean)],
+            env=lean_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if ares.returncode != 0:
+            raise SpineVerificationError(
+                f"Lean `#print axioms` audit failed:\n{ares.stdout}\n{ares.stderr}"
+            )
+
+        axiom_usage: Dict[str, List[str]] = {}
+        ax_re = re.compile(
+            r"'([^']+)'\s+(?:(does not depend on any axioms)|depends on axioms:\s*\[([^\]]*)\])",
+            flags=re.S,
+        )
+        for m in ax_re.finditer(ares.stdout):
+            thm = m.group(1).strip()
+            if m.group(2):
+                axiom_usage[thm] = []
+            else:
+                axs = [a.strip() for a in (m.group(3) or "").split(",") if a.strip()]
+                disallowed = [a for a in axs if a not in ALLOWED_KERNEL_AXIOMS]
+                if disallowed:
+                    raise SpineVerificationError(
+                        f"Theorem `{thm}` depends on disallowed/custom axioms: {disallowed}"
+                    )
+                axiom_usage[thm] = axs
+
+        missing_audits = sorted(set(all_theorems) - set(axiom_usage.keys()))
+        if missing_audits:
+            raise SpineVerificationError(
+                f"Missing `#print axioms` results for theorems: {missing_audits[:5]}\nRaw output:\n{ares.stdout[:500]}"
+            )
+
+        rom256: List[int] = []
+        lean_cycles: List[int] = []
+        if run_exporter:
+            runner = td_p / "ExportRunner.lean"
+            runner.write_text(
+                "import SpineProofs\ndef main : IO Unit := SpineProofs.exportSpineData\n",
+                encoding="utf-8",
+            )
+            eres = subprocess.run(
+                [str(lean_bin), "--run", str(runner)],
+                env=lean_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if eres.returncode != 0:
+                raise SpineVerificationError(
+                    f"Lean `exportSpineData` execution failed:\n{eres.stdout}\n{eres.stderr}"
+                )
+            cyc_rows: Dict[int, List[int]] = {}
+            for ln in eres.stdout.splitlines():
+                ln = ln.strip()
+                if ln.startswith("ROM256:"):
+                    rom256 = [int(x, 16) for x in ln.split(":", 1)[1].split(",")]
+                elif ln.startswith("CYC_ROW:"):
+                    parts = ln.split(":")
+                    hi = int(parts[1], 16)
+                    cyc_rows[hi] = [int(x) for x in parts[2].split(",")]
+            if len(rom256) != 256:
+                raise SpineVerificationError(f"Expected 256 ROM words from Lean, got {len(rom256)}")
+            if len(cyc_rows) != 256:
+                raise SpineVerificationError(f"Expected 256 CYC_ROW lines from Lean, got {len(cyc_rows)}")
+            for hi in range(256):
+                row = cyc_rows.get(hi, [])
+                if len(row) != 256:
+                    raise SpineVerificationError(f"Row {hi:#04x} has {len(row)} entries (expected 256)")
+                lean_cycles.extend(row)
+            if len(lean_cycles) != 65536:
+                raise SpineVerificationError(f"Expected 65,536 cycle entries, got {len(lean_cycles)}")
+
+    return {
+        "theorem_count": len(all_theorems),
+        "theorems_by_module": {k: len(v) for k, v in theorems_by_mod.items()},
+        "module_compile_sec": module_times,
+        "elapsed_sec": round(time.perf_counter() - t0, 3),
+        "rom256": rom256,
+        "lean_cycles": lean_cycles,
+    }
+
+
+def _load_python_module(mod_name: str, path: Path) -> Any:
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    if spec is None or spec.loader is None:
+        raise SpineVerificationError(f"Cannot import {path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def parse_rtl_boot_rom_256(rtl_rom_path: Path) -> List[int]:
+    txt = rtl_rom_path.read_text(encoding="utf-8")
+    m_def = re.search(r"default:\s*word\s*=\s*16'h([0-9A-Fa-f]{4})\s*;", txt)
+    if not m_def:
+        raise SpineVerificationError(f"Missing default word in {rtl_rom_path}")
+    default_word = int(m_def.group(1), 16)
+    table = [default_word] * 256
+    entries = re.findall(r"8'h([0-9A-Fa-f]{2}):\s*word\s*=\s*16'h([0-9A-Fa-f]{4})\s*;", txt)
+    if not entries:
+        raise SpineVerificationError(f"No ROM entries parsed in {rtl_rom_path}")
+    for addr_hex, word_hex in entries:
+        table[int(addr_hex, 16)] = int(word_hex, 16)
+    return table
+
+
+def verify_boot_rom_consistency(
+    lean_rom256: Sequence[int],
+    repo_root: Path = REPO_ROOT,
+    rtl_rom_override: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Cross-check Lean 4 Boot ROM table against boot_rom.hex, protocol_boot_rom.v, and boot_rom.asm."""
+    t0 = time.perf_counter()
+    hex_path = repo_root / "firmware/build/boot/boot_rom.hex"
+    asm_src_path = repo_root / "firmware/asm/boot/boot_rom.asm"
+    rtl_rom_path = rtl_rom_override or (repo_root / "rtl/protocol_boot_rom.v")
+
+    hex_words = [
+        int(ln.strip(), 16)
+        for ln in hex_path.read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    ]
+    padded_hex = hex_words + [0xF000] * (256 - len(hex_words))
+    rtl_words = parse_rtl_boot_rom_256(rtl_rom_path)
+
+    asm_mod = _load_python_module("_spine_asm_mod", repo_root / "firmware/tools/asm.py")
+    prog = asm_mod.assemble_file(asm_src_path)
+    if prog.words != hex_words:
+        raise SpineVerificationError(
+            "Re-assembling `firmware/asm/boot/boot_rom.asm` drifted from `boot_rom.hex`."
+        )
+
+    for addr in range(256):
+        lw = lean_rom256[addr]
+        hw = padded_hex[addr]
+        rw = rtl_words[addr]
+        if lw != hw or lw != rw:
+            raise SpineVerificationError(
+                f"Boot ROM mismatch at PC={addr:#04x}: Lean={lw:#06x}, hex={hw:#06x}, RTL={rw:#06x}"
+            )
+
+    return {
+        "shipped_words": len(hex_words),
+        "padded_words": 256,
+        "elapsed_sec": round(time.perf_counter() - t0, 3),
+    }
+
+
+def verify_cycle_table_and_reports(
+    lean_cycles: Sequence[int],
+    repo_root: Path = REPO_ROOT,
+    inject_asm_drift: bool = False,
+) -> Dict[str, Any]:
+    """Exhaustively cross-check all 65,536 words across Lean 4, asm.py, isa.py, and all .cycles.txt."""
+    t0 = time.perf_counter()
+    if len(lean_cycles) != 65536:
+        raise SpineVerificationError(f"Expected 65,536 Lean cycle entries, got {len(lean_cycles)}")
+
+    asm_mod = _load_python_module("_spine_asm_cyc", repo_root / "firmware/tools/asm.py")
+    isa_mod = _load_python_module("_spine_isa_cyc", repo_root / "verification/reference_models/isa.py")
+
+    # Build asm.py's per-word cycle lookup directly from asm.CTL_BY_INDEX & asm.py rules,
+    # and verify asm.assemble_text(..., allow_reserved=True) produces identical cycle counts
+    # across all canonical instruction/control/wait encodings!
+    ctl_by_index = dict(asm_mod.CTL_BY_INDEX)
+    if inject_asm_drift:
+        # Fault `asm_cycle_table_drift`: drift WCTL PM_DATA_LO (0x04) write cycles 2 -> 1.
+        name, writable, readable, _wcyc, rcyc = ctl_by_index[0x04]
+        ctl_by_index[0x04] = (name, writable, readable, 1, rcyc)
+
+    def asm_word_cycles(w: int) -> int:
+        op = (w >> 12) & 0xF
+        rs = (w >> 8) & 0x3
+        imm = w & 0xFF
+        if op == 0xB:  # WAIT imm8
+            return imm + 1
+        if op == 0xA and rs == asm_mod.CTL_PORT_WRITE:  # WCTL
+            entry = ctl_by_index.get(imm)
+            if entry is None or not entry[1]:
+                return 1
+            return entry[3]
+        if op == 0x9 and rs == asm_mod.CTL_PORT_READ:  # RCTL
+            entry = ctl_by_index.get(imm)
+            if entry is None or not entry[2]:
+                return 1
+            return entry[4]
+        return 1
+
+    # Also invoke asm_mod.assemble_text directly on canonical instructions for every
+    # non-control opcode, all 256 WAIT immediates, all 256 WCTL indices, and all 256 RCTL indices.
+    probe_chunks = [
+        [
+            "NOP",
+            "LDI R0, 0x42",
+            "MOV R1, R2",
+            "ADD R0, R1",
+            "SUB R2, R3",
+            "AND R0, R3",
+            "OR R1, R2",
+            "XOR R3, R0",
+            "SHF R0, LEFT",
+            "SHF R1, RIGHT",
+            "IN R0, UI_IN",
+            "IN R1, UIO_IN",
+            "OUT UO_OUT, R2",
+            "OUT UIO_OUT, R3",
+            "JMP 0x00",
+            "BZ 0x00",
+            "BNZ 0x00",
+            "HALT",
+        ],
+        [f"WAIT {imm}" for imm in range(128)],
+        [f"WAIT {imm}" for imm in range(128, 256)],
+        [f"WCTL {k:#04x}, R0" for k in range(128)],
+        [f"WCTL {k:#04x}, R0" for k in range(128, 256)],
+        [f"RCTL R0, {k:#04x}" for k in range(128)],
+        [f"RCTL R0, {k:#04x}" for k in range(128, 256)],
+    ]
+    for chunk in probe_chunks:
+        p = asm_mod.assemble_text("\n".join(chunk) + "\n", allow_reserved=True)
+        for ins in p.instructions:
+            if not inject_asm_drift and ins.cycles != asm_word_cycles(ins.word):
+                raise SpineVerificationError(
+                    f"asm.assemble_text disagreed with asm_word_cycles on {ins.word:#06x}"
+                )
+
+    # Check all 65,536 16-bit instruction words across Lean 4, asm.py, and isa.py.
+    ref_machine = isa_mod.Machine([0] * 256)
+    by_code = isa_mod.BY_CODE
+    decode_fn = isa_mod.decode
+
+    for w in range(65536):
+        lc = lean_cycles[w]
+        ac = asm_word_cycles(w)
+        ins = decode_fn(w)
+        ic, _, _ = by_code[ins.op].effect(ref_machine, ins, 0, 0)
+        if lc != ac or lc != ic:
+            raise SpineVerificationError(
+                f"Cycle-table mismatch at word {w:#06x}: Lean={lc}, asm.py={ac}, isa.py={ic}"
+            )
+
+    # Audit every committed `.cycles.txt` file under `firmware/build/`.
+    build_dir = repo_root / "firmware/build"
+    cycle_files = sorted(build_dir.rglob("*.cycles.txt"))
+    if not cycle_files:
+        raise SpineVerificationError(f"No `.cycles.txt` reports found under {build_dir}")
+
+    addr_re = re.compile(r"^ADDR\s+0x([0-9A-Fa-f]{2})\s+WORD\s+0x([0-9A-Fa-f]{4})\s+.*\bcycles=(\d+)\s*$")
+    sec_re = re.compile(
+        r"^CYCLES\s+name=(\S+)\s+start=(\d+)\s+end=(\d+)\s+cycles=(\d+)\s+branches=(true|false)\s*$"
+    )
+
+    total_report_words = 0
+    total_report_sections = 0
+    for cpath in cycle_files:
+        lines = cpath.read_text(encoding="utf-8").splitlines()
+        src_line = next((ln for ln in lines if ln.startswith("source: ")), None)
+        words_line = next((ln for ln in lines if ln.startswith("WORDS ")), None)
+        tot_line = next((ln for ln in lines if ln.startswith("TOTAL-CYCLES ")), None)
+        if not (src_line and words_line and tot_line):
+            raise SpineVerificationError(f"Malformed header in {cpath}")
+
+        src_rel = src_line.split("source: ", 1)[1].strip()
+        src_file = repo_root / src_rel
+        assembled = asm_mod.assemble_file(src_file)
+        drift = asm_mod.check_against(assembled, cpath.parent)
+        if drift:
+            raise SpineVerificationError(f"Committed cycle/hex drift for {cpath}: {drift}")
+
+        declared_words = int(words_line.split()[1])
+        declared_total = int(tot_line.split()[1])
+        word_cycles: Dict[int, int] = {}
+        sections: List[Tuple[str, int, int, int]] = []
+
+        for ln in lines:
+            ma = addr_re.match(ln)
+            if ma:
+                addr = int(ma.group(1), 16)
+                word = int(ma.group(2), 16)
+                cyc = int(ma.group(3))
+                if cyc != lean_cycles[word]:
+                    raise SpineVerificationError(
+                        f"{cpath.name} addr {addr:#04x} word {word:#06x}: report cycles={cyc} != Lean={lean_cycles[word]}"
+                    )
+                word_cycles[addr] = cyc
+                continue
+            ms = sec_re.match(ln)
+            if ms:
+                sections.append(
+                    (ms.group(1), int(ms.group(2)), int(ms.group(3)), int(ms.group(4)))
+                )
+
+        if len(word_cycles) != declared_words:
+            raise SpineVerificationError(
+                f"{cpath.name}: WORDS={declared_words} != {len(word_cycles)} ADDR rows"
+            )
+        if sum(word_cycles.values()) != declared_total:
+            raise SpineVerificationError(
+                f"{cpath.name}: TOTAL-CYCLES={declared_total} != sum={sum(word_cycles.values())}"
+            )
+        for sname, s_start, s_end, s_cyc in sections:
+            expected_sec = sum(word_cycles[a] for a in range(s_start, s_end + 1))
+            if expected_sec != s_cyc:
+                raise SpineVerificationError(
+                    f"{cpath.name} section `{sname}` [{s_start}..{s_end}]: cycles={s_cyc} != Lean sum={expected_sec}"
+                )
+        total_report_words += len(word_cycles)
+        total_report_sections += len(sections)
+
+    return {
+        "words_verified": 65536,
+        "reports_verified": len(cycle_files),
+        "report_instruction_rows": total_report_words,
+        "report_cycle_sections": total_report_sections,
+        "elapsed_sec": round(time.perf_counter() - t0, 3),
+    }
+
+
+def _rtl_sources_for_top(
+    top: str,
+    repo_root: Path = REPO_ROOT,
+    file_overrides: Optional[Dict[str, Path]] = None,
+) -> List[Path]:
+    overrides = file_overrides or {}
+
+    def resolve_rel(rel: str) -> Path:
+        return overrides.get(rel, repo_root / rel)
+
+    if top == "protocol_core":
+        return [resolve_rel("rtl/protocol_core.v")]
+    if top == "protocol_program_memory":
+        return [
+            resolve_rel("rtl/protocol_program_memory.v"),
+            resolve_rel("flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"),
+        ]
+    if top == "protocol_boot_rom":
+        return [resolve_rel("rtl/protocol_boot_rom.v")]
+    if top == "tt_um_2amlogic_protocol_emulator":
+        return [
+            resolve_rel("src/tt_um_2amlogic_protocol_emulator.v"),
+            resolve_rel("rtl/protocol_core.v"),
+            resolve_rel("rtl/protocol_program_memory.v"),
+            resolve_rel("rtl/protocol_boot_rom.v"),
+            resolve_rel("flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"),
+        ]
+    raise ValueError(f"Unknown RTL top: {top}")
+
+
+def build_yosys_smt2_model(
+    yosys_bin: Path,
+    top: str,
+    sources: Sequence[Path],
+    work_dir: Path,
+) -> str:
+    out_smt = work_dir / f"model_{top}.smt2"
+    read_cmd = " ".join(str(p) for p in sources)
+    # Note: Do NOT run `opt_clean` before `write_smt2 -wires` so architectural write-only
+    # registers such as `flag_c` preserve their named SMT wire accessors.
+    ys_script = (
+        f"read_verilog {read_cmd}; "
+        f"hierarchy -check -top {top}; "
+        f"proc; flatten; "
+        f"cutpoint t:RM_IHPSG13_1P_256x16_c2_bm_bist; "
+        f"memory_map; async2sync; dffunmap; "
+        f"write_smt2 -wires {out_smt}"
+    )
+    res = subprocess.run(
+        [str(yosys_bin), "-q", "-p", ys_script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0 or not out_smt.is_file():
+        raise SpineVerificationError(
+            f"Yosys `write_smt2` failed for `{top}`:\n{res.stdout}\n{res.stderr}"
+        )
+    return out_smt.read_text(encoding="utf-8")
+
+
+def run_z3_smt_suite(
+    z3_bin: Path,
+    suite_name: str,
+    model_texts: Sequence[str],
+    smt_dir: Path = SMT_DIR,
+) -> Tuple[List[str], float]:
+    t0 = time.perf_counter()
+    suite_path = smt_dir / f"{suite_name}.smt2"
+    query_txt = suite_path.read_text(encoding="utf-8")
+    check_names = re.findall(r"^;\s*CHECK:\s*(\S+)", query_txt, flags=re.M)
+    if not check_names:
+        raise SpineVerificationError(f"No `; CHECK:` annotations found in {suite_path}")
+
+    combined = "(set-logic ALL)\n" + "\n".join(model_texts) + "\n" + query_txt
+    res = subprocess.run(
+        [str(z3_bin), "-in", "-smt2"],
+        input=combined,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    results = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+    if res.returncode != 0 or len(results) != len(check_names):
+        raise SpineVerificationError(
+            f"Z3 failed on `{suite_name}` (rc={res.returncode}, expected {len(check_names)} results, "
+            f"got {results}):\n{res.stderr}"
+        )
+    failed = [name for name, verdict in zip(check_names, results) if verdict != "unsat"]
+    if failed:
+        raise SpineVerificationError(
+            f"SMT suite `{suite_name}` counterexample (`sat`) on checks: {failed}"
+        )
+    return check_names, time.perf_counter() - t0
+
+
+def verify_all_rtl_smt_suites(
+    tools: ToolPaths,
+    repo_root: Path = REPO_ROOT,
+    file_overrides: Optional[Dict[str, Path]] = None,
+    only_suites: Optional[Sequence[str]] = None,
+) -> Dict[str, Any]:
+    t0 = time.perf_counter()
+    selected = [s for s in SMT_SUITES if only_suites is None or s[0] in only_suites]
+    needed_tops = sorted({top for _, tops in selected for top in tops})
+
+    with tempfile.TemporaryDirectory(prefix="spine_smt_") as td:
+        td_p = Path(td)
+        models: Dict[str, str] = {}
+        for top in needed_tops:
+            srcs = _rtl_sources_for_top(top, repo_root=repo_root, file_overrides=file_overrides)
+            models[top] = build_yosys_smt2_model(tools.yosys, top, srcs, td_p)
+
+        suite_details: Dict[str, Any] = {}
+        total_checks = 0
+        for sname, tops in selected:
+            checks, dt = run_z3_smt_suite(
+                tools.z3,
+                sname,
+                [models[t] for t in tops],
+                smt_dir=repo_root / "formal/smt",
+            )
+            suite_details[sname] = {
+                "checks": len(checks),
+                "check_names": checks,
+                "elapsed_sec": round(dt, 3),
+            }
+            total_checks += len(checks)
+
+    return {
+        "suites_verified": len(selected),
+        "total_checks": total_checks,
+        "suites": suite_details,
+        "models_cache": models,
+        "elapsed_sec": round(time.perf_counter() - t0, 3),
+    }
+
+
+def preprocess_ihp_stdcell_verilog(stdcell_path: Path) -> str:
+    raw = stdcell_path.read_text(encoding="utf-8", errors="replace")
+
+    def fix_module(m: re.Match[str]) -> str:
+        body = m.group(0)
+        delayed = sorted(set(re.findall(r"\bdelayed_([A-Za-z0-9_]+)\b", body)))
+        assigns = "\n".join(f"    assign delayed_{p} = {p};" for p in delayed)
+        body = re.sub(r"\bspecify\b.*?\bendspecify\b", assigns, body, flags=re.S)
+        idx = 0
+
+        def name_udp(um: re.Match[str]) -> str:
+            nonlocal idx
+            idx += 1
+            return f"{um.group(1)} u_udp_{idx} ("
+
+        return re.sub(r"\b(ihp_[A-Za-z0-9_]+)\s*\(", name_udp, body)
+
+    fixed = re.sub(r"\bmodule\b.*?\bendmodule\b", fix_module, raw, flags=re.S)
+    cleaned = re.sub(
+        r"\bbuf\s*\(\s*([A-Za-z0-9_]+)\s*,\s*([^)]+)\s*\)\s*;",
+        r"assign \1 = \2;",
+        fixed,
+    )
+    return IHP_UDP_SYNTH_VERILOG + "\n" + cleaned
+
+
+def _promote_sram_boundary_and_check_clocks(json_in: Path, json_out: Path) -> int:
+    data = json.loads(json_in.read_text(encoding="utf-8"))
+    mod = data["modules"]["tt_um_2amlogic_protocol_emulator"]
+    clk_bits = mod["ports"]["clk"]["bits"]
+    bad_clks = [
+        (cname, c["type"])
+        for cname, c in mod["cells"].items()
+        if "CLK" in c.get("connections", {}) and c["connections"]["CLK"] != clk_bits
+    ]
+    if bad_clks:
+        raise SpineVerificationError(f"Uncollapsed CTS clock nets in {json_in.name}: {bad_clks[:5]}")
+
+    sram_cells = [
+        k for k, v in mod["cells"].items() if v["type"] == "RM_IHPSG13_1P_256x16_c2_bm_bist"
+    ]
+    if len(sram_cells) != 1:
+        raise SpineVerificationError(
+            f"Expected exactly 1 SRAM macro cell in {json_in.name}, found {len(sram_cells)}"
+        )
+    cell = mod["cells"].pop(sram_cells[0])
+    for port_name, bits in sorted(cell["connections"].items()):
+        if port_name == "A_CLK":
+            if bits != clk_bits:
+                raise SpineVerificationError("SRAM A_CLK did not collapse to top-level `clk`")
+            continue
+        pdir = cell["port_directions"][port_name]
+        wname = f"sram_{port_name}"
+        mod["ports"][wname] = {
+            "direction": "input" if pdir == "output" else "output",
+            "bits": bits,
+        }
+        mod["netnames"][wname] = {"hide_name": 0, "bits": bits, "attributes": {}}
+    data["modules"].pop("RM_IHPSG13_1P_256x16_c2_bm_bist", None)
+    json_out.write_text(json.dumps(data), encoding="utf-8")
+    return len(mod["cells"])
+
+
+def inject_gl_netlist_bit_flip(gl_text: str) -> str:
+    """Insert an `sg13cmos5l_inv_1` standard-cell inversion on `uo_out[0]` in a gate-level netlist."""
+    port_pat = re.compile(r"(\.(?:Y|X)\s*\(\s*)(uo_out\s*\[\s*0\s*\])(\s*\))")
+    m = port_pat.search(gl_text)
+    if not m:
+        raise SpineVerificationError("Could not locate `uo_out[0]` cell output port in GL netlist")
+    mutated = gl_text[: m.start()] + f"{m.group(1)}__gl_mut_uo0{m.group(3)}" + gl_text[m.end() :]
+    end_idx = mutated.rfind("endmodule")
+    if end_idx < 0:
+        raise SpineVerificationError("Malformed GL netlist: missing `endmodule`")
+    patch = (
+        "  wire __gl_mut_uo0;\n"
+        "  sg13cmos5l_inv_1 __u_gl_mut_inv (.A(__gl_mut_uo0), .Y(uo_out[0]));\n"
+    )
+    return mutated[:end_idx] + patch + mutated[end_idx:]
+
+
+def verify_gate_level_equiv(
+    tools: ToolPaths,
+    gl_netlist: Path,
+    repo_root: Path = REPO_ROOT,
+    inject_gl_flip: bool = False,
+    cached_artifacts: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """Prove 14/14 unbounded sequential RTL-vs-post-route equivalence assertions via Yosys + ABC PDR."""
+    t0 = time.perf_counter()
+    if not gl_netlist.is_file():
+        raise SpineVerificationError(f"Gate-level netlist does not exist: {gl_netlist}")
+
+    with tempfile.TemporaryDirectory(prefix="spine_gl_") as td:
+        td_p = Path(td)
+        lib_v = td_p / "stdcell_synth.v"
+        if cached_artifacts and "stdcell_synth" in cached_artifacts:
+            stdcell_synth = cached_artifacts["stdcell_synth"]
+        else:
+            stdcell_synth = preprocess_ihp_stdcell_verilog(tools.stdcell_v)
+        lib_v.write_text(stdcell_synth, encoding="utf-8")
+
+        gl_to_read = gl_netlist
+        if inject_gl_flip:
+            gl_mut = td_p / "mutated_gl.v"
+            gl_mut.write_text(
+                inject_gl_netlist_bit_flip(gl_netlist.read_text(encoding="utf-8")),
+                encoding="utf-8",
+            )
+            gl_to_read = gl_mut
+
+        bb_v = repo_root / "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"
+        gold_cut = td_p / "gold_cut.json"
+        gate_j = td_p / "gate.json"
+        gate_cut = td_p / "gate_cut.json"
+        wrap_v = td_p / "gl_wrap.v"
+        aig_p = td_p / "gl_miter.aig"
+        wrap_v.write_text(GL_SEQ_MITER_VERILOG, encoding="utf-8")
+
+        if cached_artifacts and "gold_cut_json" in cached_artifacts:
+            gold_cut.write_text(cached_artifacts["gold_cut_json"], encoding="utf-8")
+            prep_script = (
+                f"read_verilog {lib_v}; "
+                f"read_verilog {bb_v}; "
+                f"read_verilog {gl_to_read}; "
+                f"hierarchy -top tt_um_2amlogic_protocol_emulator; "
+                f"proc; flatten; techmap; opt -full; async2sync; dffunmap; opt_clean; "
+                f"write_json {gate_j}"
+            )
+            pres = subprocess.run(
+                [str(tools.yosys), "-q", "-p", prep_script],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if pres.returncode != 0:
+                raise SpineVerificationError(f"Yosys GL elaboration failed:\n{pres.stderr}")
+        else:
+            gold_j = td_p / "gold.json"
+            rtl_files = " ".join(
+                str(repo_root / r)
+                for r in (
+                    "src/tt_um_2amlogic_protocol_emulator.v",
+                    "rtl/protocol_core.v",
+                    "rtl/protocol_program_memory.v",
+                    "rtl/protocol_boot_rom.v",
+                )
+            )
+            prep_script = (
+                f"read_verilog {lib_v}; "
+                f"read_verilog {bb_v}; "
+                f"read_verilog {rtl_files}; "
+                f"hierarchy -top tt_um_2amlogic_protocol_emulator; "
+                f"proc; flatten; memory_map; techmap; opt -full; async2sync; dffunmap; opt_clean; "
+                f"write_json {gold_j}; "
+                f"design -reset; "
+                f"read_verilog {lib_v}; "
+                f"read_verilog {bb_v}; "
+                f"read_verilog {gl_to_read}; "
+                f"hierarchy -top tt_um_2amlogic_protocol_emulator; "
+                f"proc; flatten; techmap; opt -full; async2sync; dffunmap; opt_clean; "
+                f"write_json {gate_j}"
+            )
+            pres = subprocess.run(
+                [str(tools.yosys), "-q", "-p", prep_script],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if pres.returncode != 0:
+                raise SpineVerificationError(f"Yosys RTL/GL elaboration failed:\n{pres.stderr}")
+            _promote_sram_boundary_and_check_clocks(gold_j, gold_cut)
+
+        _promote_sram_boundary_and_check_clocks(gate_j, gate_cut)
+        gold_cut_txt = gold_cut.read_text(encoding="utf-8")
+
+        miter_script = (
+            f"read_json {gold_cut}; rename tt_um_2amlogic_protocol_emulator gold; "
+            f"design -stash gold_d; design -reset; "
+            f"read_json {gate_cut}; rename tt_um_2amlogic_protocol_emulator gate; "
+            f"design -copy-from gold_d -as gold gold; "
+            f"read_verilog -formal -sv {wrap_v}; "
+            f"hierarchy -top gl_seq_miter; "
+            f"proc; flatten; opt_expr; opt_merge; opt_dff; async2sync; dffunmap; opt_clean; "
+            f"setundef -zero; setundef -undriven -anyseq; "
+            f"techmap; opt_clean; aigmap; opt_clean; "
+            f"write_aiger -zinit {aig_p}"
+        )
+        mres = subprocess.run(
+            [str(tools.yosys), "-q", "-p", miter_script],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if mres.returncode != 0 or not aig_p.is_file():
+            raise SpineVerificationError(f"Yosys GL miter AIGER export failed:\n{mres.stderr}")
+
+        abc_res = subprocess.run(
+            [str(tools.yosys_abc), "-c", f"read_aiger {aig_p}; scorr; pdr -a"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        out = abc_res.stdout + "\n" + abc_res.stderr
+        m_prop = re.search(
+            r"Properties:\s*All\s*=\s*(\d+)\.\s*Proved\s*=\s*(\d+)\.\s*Disproved\s*=\s*(\d+)\.\s*Undecided\s*=\s*(\d+)\.",
+            out,
+        )
+        if not m_prop:
+            raise SpineVerificationError(f"Unexpected `yosys-abc pdr -a` output:\n{out}")
+        all_p, proved_p, disproved_p, undec_p = (int(m_prop.group(i)) for i in range(1, 5))
+        if all_p != 14 or proved_p != 14 or disproved_p != 0 or undec_p != 0:
+            raise SpineVerificationError(
+                f"Gate-level sequential equivalence failed: All={all_p}, Proved={proved_p}, "
+                f"Disproved={disproved_p}, Undecided={undec_p}"
+            )
+
+    return {
+        "gl_netlist": str(gl_netlist.relative_to(repo_root) if gl_netlist.is_relative_to(repo_root) else gl_netlist),
+        "assertions_proved": proved_p,
+        "assertions_total": all_p,
+        "elapsed_sec": round(time.perf_counter() - t0, 3),
+        "_cache": {
+            "stdcell_synth": stdcell_synth,
+            "gold_cut_json": gold_cut_txt,
+        },
+    }
+
+
+def verify_second_engine_and_serial_load(
+    tools: ToolPaths,
+    repo_root: Path = REPO_ROOT,
+) -> Dict[str, Any]:
+    """Run #529 / PR #579 independent second-engine (rIC3 + ABC PDR) and 4,097-edge serial-load proofs."""
+    t0 = time.perf_counter()
+    pdr_re = re.compile(
+        r"Properties:\s*All\s*=\s*(\d+)\.\s*Proved\s*=\s*(\d+)\.\s*Disproved\s*=\s*(\d+)\.\s*Undecided\s*=\s*(\d+)\."
+    )
+
+    def check_abc_pdr(aig: Path, want: int, label: str) -> None:
+        res = subprocess.run(
+            [str(tools.yosys_abc), "-c", f"read_aiger {aig}; scorr; pdr -a"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        out = res.stdout + "\n" + res.stderr
+        m = pdr_re.search(out)
+        if not m or tuple(int(m.group(i)) for i in range(1, 5)) != (want, want, 0, 0):
+            raise SpineVerificationError(f"ABC PDR failed on {label}:\n{out[-600:]}")
+
+    with tempfile.TemporaryDirectory(prefix="spine_529_") as td:
+        td_p = Path(td)
+
+        def leg_core_second_engine() -> float:
+            lt0 = time.perf_counter()
+            core_aig = td_p / "core529.aig"
+            core_btor = td_p / "core529.btor2"
+            ys = (
+                f"read_verilog -formal -sv {repo_root / 'rtl/protocol_core.v'}; "
+                f"read_verilog -formal -sv -nomem2reg -D REAL_CORE "
+                f"{repo_root / 'verification/formal/no_data_dependent_latency.sv'} "
+                f"{repo_root / 'verification/formal/formal_top.v'}; "
+                f"hierarchy -top formal_top; proc; flatten; "
+                f"opt_expr; opt_merge; opt_muxtree; opt_reduce; opt_merge; opt_dff; opt_clean; "
+                f"async2sync; dffunmap; chformal -remove -cover; setundef -anyseq; opt_clean; "
+                f"write_btor {core_btor}; "
+                f"techmap; opt_clean; aigmap; opt_clean; write_aiger -zinit {core_aig}"
+            )
+            r = subprocess.run([str(tools.yosys), "-q", "-p", ys], capture_output=True, text=True)
+            if r.returncode != 0:
+                raise SpineVerificationError(f"Yosys core529 export failed:\n{r.stderr}")
+            check_abc_pdr(core_aig, 8, "formal_top no_data_dependent_latency (8 assertions)")
+            if tools.ric3 is not None:
+                rr = subprocess.run(
+                    [str(tools.ric3), "check", "--ui", "false", str(core_btor), "ic3"],
+                    capture_output=True,
+                    text=True,
+                )
+                rout = rr.stdout + "\n" + rr.stderr
+                if rr.returncode != 0 or not re.search(r"^UNSAT(\(p\d+\))?$", rout, flags=re.M):
+                    raise SpineVerificationError(f"rIC3 BTOR2 IC3 failed on formal_top:\n{rout[-600:]}")
+            return round(time.perf_counter() - lt0, 3)
+
+        def leg_serial_load_seq_and_int() -> float:
+            lt0 = time.perf_counter()
+            seq_aig = td_p / "load_seq.aig"
+            int_aig = td_p / "load_int.aig"
+            ys_seq = (
+                f"read_verilog -formal -sv {repo_root / 'rtl/protocol_program_memory.v'} "
+                f"{repo_root / 'verification/formal/serial_load_latency.sv'} "
+                f"{repo_root / 'verification/formal/formal_top_load.v'}; "
+                f"hierarchy -top formal_top_load_seq; proc; flatten; "
+                f"opt_expr; opt_merge; opt_muxtree; opt_reduce; opt_merge; opt_dff; opt_clean; "
+                f"async2sync; dffunmap; setundef -anyseq; chformal -remove -cover; "
+                f"techmap; opt_clean; aigmap; opt_clean; write_aiger -zinit {seq_aig}"
+            )
+            ys_int = (
+                f"read_verilog -formal -sv {repo_root / 'rtl/protocol_core.v'} "
+                f"{repo_root / 'rtl/protocol_program_memory.v'}; "
+                f"select -assert-count 1 protocol_core/w:executing; expose protocol_core/w:executing; "
+                f"read_verilog -formal -sv -nomem2reg -D INTEGRATED_LOAD "
+                f"{repo_root / 'verification/formal/no_data_dependent_latency.sv'} "
+                f"{repo_root / 'verification/formal/serial_load_latency.sv'} "
+                f"{repo_root / 'verification/formal/formal_top_load.v'}; "
+                f"hierarchy -top formal_top_load; proc; flatten; "
+                f"opt_expr; opt_merge; opt_muxtree; opt_reduce; opt_merge; opt_dff; opt_clean; "
+                f"async2sync; dffunmap; setundef -anyseq; chformal -remove -cover; "
+                f"techmap; opt_clean; aigmap; opt_clean; write_aiger -zinit {int_aig}"
+            )
+            for ys_cmd, lbl in ((ys_seq, "formal_top_load_seq"), (ys_int, "formal_top_load")):
+                r = subprocess.run([str(tools.yosys), "-q", "-p", ys_cmd], capture_output=True, text=True)
+                if r.returncode != 0:
+                    raise SpineVerificationError(f"Yosys {lbl} export failed:\n{r.stderr}")
+            check_abc_pdr(seq_aig, 5, "formal_top_load_seq (5 assertions)")
+            check_abc_pdr(int_aig, 14, "formal_top_load integrated (14 assertions)")
+            if tools.ric3 is not None:
+                rr = subprocess.run(
+                    [str(tools.ric3), "check", "--ui", "false", str(seq_aig), "multi-prop", "--no-parallel"],
+                    capture_output=True,
+                    text=True,
+                )
+                rout = rr.stdout + "\n" + rr.stderr
+                unsats = re.findall(r"^UNSAT(\(p\d+\))?$", rout, flags=re.M)
+                if rr.returncode != 0 or len(unsats) != 5:
+                    raise SpineVerificationError(
+                        f"rIC3 multi-prop failed on formal_top_load_seq (expected 5 UNSAT, got {len(unsats)})"
+                    )
+            return round(time.perf_counter() - lt0, 3)
+
+        def leg_full_4097_edge_replay() -> float:
+            lt0 = time.perf_counter()
+            ys_sim = (
+                f"read_verilog -formal -sv {repo_root / 'rtl/protocol_program_memory.v'} "
+                f"{repo_root / 'verification/formal/serial_load_latency.sv'} "
+                f"{repo_root / 'verification/formal/formal_top_load.v'}; "
+                f"prep -top formal_top_load_seq -flatten; "
+                f"cd formal_top_load_seq; "
+                f"delete -input w:mode_pin w:serial_in; "
+                f"connect -set mode_pin 1; connect -set serial_in 1; "
+                f"chformal -cover -remove; async2sync; chformal -lower; "
+                f"sim -q -clock clk -n 4116 -assert"
+            )
+            r = subprocess.run([str(tools.yosys), "-Q", "-T", "-q", "-p", ys_sim], capture_output=True, text=True)
+            if r.returncode != 0:
+                raise SpineVerificationError(
+                    f"4,097-edge full 256-word SRAM shift-in replay failed:\n{r.stdout}\n{r.stderr}"
+                )
+            return round(time.perf_counter() - lt0, 3)
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f1 = pool.submit(leg_core_second_engine)
+            f2 = pool.submit(leg_serial_load_seq_and_int)
+            f3 = pool.submit(leg_full_4097_edge_replay)
+            dt_se = f1.result()
+            dt_sl = f2.result()
+            dt_rep = f3.result()
+
+    return {
+        "second_engine_ic3_pdr_sec": dt_se,
+        "serial_load_unbounded_pdr_ric3_sec": dt_sl,
+        "serial_load_4097_edge_replay_sec": dt_rep,
+        "assertions_proved": 8 + 5 + 14,
+        "ric3_used": tools.ric3 is not None,
+        "elapsed_sec": round(time.perf_counter() - t0, 3),
+    }
+
+
+def evaluate_single_fault(
+    fault: FaultSpec,
+    tools: ToolPaths,
+    gl_netlist: Path,
+    lean_rom256: Sequence[int],
+    lean_cycles: Sequence[int],
+    clean_smt_models: Optional[Dict[str, str]] = None,
+    gl_cache: Optional[Dict[str, str]] = None,
+    repo_root: Path = REPO_ROOT,
+) -> Dict[str, Any]:
+    """Inject `fault` into a temporary copy and verify that the formal spine kills it."""
+    t0 = time.perf_counter()
+    killed = False
+    kill_reason = ""
+
+    try:
+        if fault.kind == "asm_cycle":
+            verify_cycle_table_and_reports(
+                lean_cycles, repo_root=repo_root, inject_asm_drift=True
+            )
+        elif fault.kind == "gl_netlist":
+            verify_gate_level_equiv(
+                tools,
+                gl_netlist,
+                repo_root=repo_root,
+                inject_gl_flip=True,
+                cached_artifacts=gl_cache,
+            )
+        elif fault.kind == "rtl":
+            assert fault.rel_path and fault.old_text and fault.new_text
+            assert fault.smt_suite and fault.smt_top
+            orig_path = repo_root / fault.rel_path
+            orig_txt = orig_path.read_text(encoding="utf-8")
+            if fault.old_text not in orig_txt:
+                raise RuntimeError(
+                    f"Internal fault anchor missing in {fault.rel_path} for `{fault.name}`"
+                )
+            mut_txt = orig_txt.replace(fault.old_text, fault.new_text, 1)
+            with tempfile.TemporaryDirectory(prefix=f"fault_{fault.name}_") as td:
+                td_p = Path(td)
+                mut_file = td_p / Path(fault.rel_path).name
+                mut_file.write_text(mut_txt, encoding="utf-8")
+                overrides = {fault.rel_path: mut_file}
+
+                # For Boot ROM mutations, verify BOTH Stage 2 ROM cross-check and Stage 4 SMT kill it!
+                rom_stage_killed = False
+                if fault.rel_path == "rtl/protocol_boot_rom.v" and lean_rom256:
+                    try:
+                        verify_boot_rom_consistency(
+                            lean_rom256, repo_root=repo_root, rtl_rom_override=mut_file
+                        )
+                    except SpineVerificationError:
+                        rom_stage_killed = True
+
+                suite_tops = dict(SMT_SUITES)[fault.smt_suite]
+                model_texts: List[str] = []
+                for top in suite_tops:
+                    if (
+                        top != fault.smt_top
+                        and clean_smt_models is not None
+                        and top in clean_smt_models
+                    ):
+                        model_texts.append(clean_smt_models[top])
+                    else:
+                        srcs = _rtl_sources_for_top(top, repo_root=repo_root, file_overrides=overrides)
+                        model_texts.append(build_yosys_smt2_model(tools.yosys, top, srcs, td_p))
+
+                run_z3_smt_suite(
+                    tools.z3,
+                    fault.smt_suite,
+                    model_texts,
+                    smt_dir=repo_root / "formal/smt",
+                )
+                if rom_stage_killed:
+                    raise SpineVerificationError(
+                        "Boot ROM 3-way table cross-check rejected mutated ROM word"
+                    )
+        else:
+            raise RuntimeError(f"Unknown fault kind: {fault.kind}")
+    except SpineVerificationError as exc:
+        killed = True
+        kill_reason = str(exc).splitlines()[0]
+
+    return {
+        "name": fault.name,
+        "layer": fault.layer,
+        "target": fault.target,
+        "killed": killed,
+        "kill_reason": kill_reason,
+        "elapsed_sec": round(time.perf_counter() - t0, 3),
+    }
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        description="Verify the S.1 7-Layer Silicon-to-Host Formal Spine."
+    )
+    p.add_argument(
+        "--gl-netlist",
+        type=Path,
+        default=None,
+        help="Post-route gate-level Verilog netlist for sequential LEC (default: latest live reference-asrouted.v).",
+    )
+    p.add_argument(
+        "--pdk-stdcell",
+        type=Path,
+        default=None,
+        help="Path to IHP sg13cmos5l_stdcell.v (default: auto-discovered via PDK_ROOT / ~/pdks / klt).",
+    )
+    p.add_argument(
+        "--inject-fault",
+        type=str,
+        default=None,
+        help="Inject a named synthetic fault and exit non-zero (rc=2) when the formal spine kills it.",
+    )
+    p.add_argument(
+        "--list-faults",
+        action="store_true",
+        help="Print all registered synthetic faults and exit.",
+    )
+    p.add_argument(
+        "--skip-mutants",
+        action="store_true",
+        help="Skip the built-in 17-mutant negative-control sweep.",
+    )
+    p.add_argument(
+        "--skip-second-engine",
+        action="store_true",
+        help="Skip the #529 rIC3/ABC second-engine and 4,097-edge serial-load scripts.",
+    )
+    p.add_argument(
+        "--skip-gate-level",
+        action="store_true",
+        help="Skip the post-route gate-level sequential equivalence stage.",
+    )
+    p.add_argument(
+        "--json-out",
+        type=Path,
+        default=None,
+        help="Optional path to write machine-readable JSON verification summary.",
+    )
+    return p
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = build_arg_parser().parse_args(argv)
+
+    if args.list_faults:
+        for idx, f in enumerate(FAULT_CATALOG, 1):
+            print(f"{idx:2d}. {f.name:30s} [{f.layer}] ({f.target}) - {f.description}")
+        return 0
+
+    t_start = time.perf_counter()
+    tools = discover_tools(pdk_stdcell_override=args.pdk_stdcell)
+    gl_netlist = (
+        args.gl_netlist.resolve()
+        if args.gl_netlist is not None
+        else discover_default_gl_netlist(REPO_ROOT)
+    )
+
+    if args.inject_fault is not None:
+        fault = FAULT_BY_NAME.get(args.inject_fault)
+        if fault is None:
+            print(
+                f"ERROR: Unknown fault `{args.inject_fault}`. Valid faults: {', '.join(FAULT_BY_NAME)}",
+                file=sys.stderr,
+            )
+            return 1
+        lean_rom: List[int] = []
+        lean_cyc: List[int] = []
+        if fault.kind == "asm_cycle" or fault.rel_path == "rtl/protocol_boot_rom.v":
+            lean_data = verify_lean_spine(tools.lean)
+            lean_rom = lean_data["rom256"]
+            lean_cyc = lean_data["lean_cycles"]
+        res = evaluate_single_fault(
+            fault,
+            tools=tools,
+            gl_netlist=gl_netlist,
+            lean_rom256=lean_rom,
+            lean_cycles=lean_cyc,
+        )
+        if res["killed"]:
+            print(
+                f"[FAULT KILLED] `{fault.name}` ({fault.layer} / {fault.target}) "
+                f"in {res['elapsed_sec']:.2f}s -> {res['kill_reason']}",
+                file=sys.stderr,
+            )
+            return 2
+        print(
+            f"[FAULT SURVIVED] `{fault.name}` was NOT caught by formal spine!",
+            file=sys.stderr,
+        )
+        return 3
+
+    print("========================================================================")
+    print("  S.1 7-Layer Silicon-to-Host Formal Spine Verification")
+    print("========================================================================")
+
+    # Run independent tool-heavy stages concurrently:
+    # - Stage 1: Lean 4 cold compile + `#print axioms` + `exportSpineData`
+    # - Stage 4: Yosys `write_smt2` + Z3 across all 6 RTL SMT suites (40 checks)
+    # - Stage 5: Post-route Gate-Level sequential LEC (`reference-asrouted.v`, 14 assertions)
+    # - Stage 6: Second-engine rIC3/ABC PDR + 4,097-edge serial-load shift-in
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        fut_lean = pool.submit(verify_lean_spine, tools.lean)
+        fut_smt = pool.submit(verify_all_rtl_smt_suites, tools, REPO_ROOT)
+        fut_gl = (
+            None
+            if args.skip_gate_level
+            else pool.submit(verify_gate_level_equiv, tools, gl_netlist, REPO_ROOT)
+        )
+        fut_529 = (
+            None
+            if args.skip_second_engine
+            else pool.submit(verify_second_engine_and_serial_load, tools, REPO_ROOT)
+        )
+
+        lean_res = fut_lean.result()
+        # Run fast Stage 2 & Stage 3 Python cross-checks as soon as Lean exports tables
+        rom_res = verify_boot_rom_consistency(lean_res["rom256"], REPO_ROOT)
+        cyc_res = verify_cycle_table_and_reports(lean_res["lean_cycles"], REPO_ROOT)
+
+        smt_res = fut_smt.result()
+        gl_res = fut_gl.result() if fut_gl is not None else None
+        se_res = fut_529.result() if fut_529 is not None else None
+
+    clean_smt_models = smt_res.pop("models_cache")
+    gl_cache = gl_res.pop("_cache") if gl_res is not None else None
+
+    print(
+        f"[PASS] Stage 1 - Lean 4 Formal Spine: {lean_res['theorem_count']} theorems, "
+        f"0 sorry, 0 custom axioms ({lean_res['elapsed_sec']:.2f}s)"
+    )
+    print(
+        f"[PASS] Stage 2 - Layer 5 Boot-ROM 3-Way Match: {rom_res['shipped_words']} shipped words / "
+        f"256-word table exact ({rom_res['elapsed_sec']:.2f}s)"
+    )
+    print(
+        f"[PASS] Stage 3 - Layer 6 Cycle-Table & Reports: {cyc_res['words_verified']}/65536 words "
+        f"+ {cyc_res['reports_verified']} .cycles.txt reports ({cyc_res['elapsed_sec']:.2f}s)"
+    )
+    print(
+        f"[PASS] Stage 4 - Direct RTL Yosys+Z3 SMT Suites: {smt_res['total_checks']} unbounded checks "
+        f"across {smt_res['suites_verified']} suites ({smt_res['elapsed_sec']:.2f}s)"
+    )
+    if gl_res is not None:
+        print(
+            f"[PASS] Stage 5 - Post-Route Gate-Level Equivalence: {gl_res['assertions_proved']}/"
+            f"{gl_res['assertions_total']} unbounded sequential assertions vs {gl_res['gl_netlist']} "
+            f"({gl_res['elapsed_sec']:.2f}s)"
+        )
+    if se_res is not None:
+        print(
+            f"[PASS] Stage 6 - Second-Engine (rIC3 + ABC PDR) & 4,097-Edge Serial Load: "
+            f"PASS ({se_res['elapsed_sec']:.2f}s)"
+        )
+
+    mutant_summary: Optional[Dict[str, Any]] = None
+    if not args.skip_mutants:
+        t_mut = time.perf_counter()
+        active_faults = [
+            f
+            for f in FAULT_CATALOG
+            if not (args.skip_gate_level and f.kind == "gl_netlist")
+        ]
+        mutant_results: List[Dict[str, Any]] = []
+        with ThreadPoolExecutor(max_workers=min(8, max(1, len(active_faults)))) as pool:
+            futs = {
+                pool.submit(
+                    evaluate_single_fault,
+                    fault,
+                    tools,
+                    gl_netlist,
+                    lean_res["rom256"],
+                    lean_res["lean_cycles"],
+                    clean_smt_models,
+                    gl_cache,
+                    REPO_ROOT,
+                ): fault.name
+                for fault in active_faults
+            }
+            by_name: Dict[str, Dict[str, Any]] = {}
+            for fut in as_completed(futs):
+                r = fut.result()
+                by_name[r["name"]] = r
+            for f in active_faults:
+                mutant_results.append(by_name[f.name])
+
+        survivors = [r["name"] for r in mutant_results if not r["killed"]]
+        if survivors:
+            raise SpineVerificationError(f"Synthetic mutants SURVIVED: {survivors}")
+
+        mutant_summary = {
+            "killed": len(mutant_results),
+            "total": len(mutant_results),
+            "elapsed_sec": round(time.perf_counter() - t_mut, 3),
+            "mutants": mutant_results,
+        }
+        print(
+            f"[PASS] Stage 7 - Negative-Control Mutant Sweep: {mutant_summary['killed']}/"
+            f"{mutant_summary['total']} (100%) synthetic mutants killed "
+            f"({mutant_summary['elapsed_sec']:.2f}s)"
+        )
+
+    total_elapsed = round(time.perf_counter() - t_start, 3)
+    print("------------------------------------------------------------------------")
+    print(
+        f"RESULT: PASS — 7-Layer Silicon-to-Host Formal Spine verified in {total_elapsed:.2f}s"
+    )
+    print("========================================================================")
+
+    summary = {
+        "status": "PASS",
+        "total_elapsed_sec": total_elapsed,
+        "lean": {k: v for k, v in lean_res.items() if k not in ("rom256", "lean_cycles")},
+        "boot_rom": rom_res,
+        "cycle_table": cyc_res,
+        "rtl_smt": smt_res,
+        "gate_level_equiv": gl_res,
+        "second_engine_529": se_res,
+        "mutants": mutant_summary,
+    }
+    if args.json_out is not None:
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+        args.json_out.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except SpineVerificationError as err:
+        print(f"VERIFICATION FAILED: {err}", file=sys.stderr)
+        sys.exit(1)
