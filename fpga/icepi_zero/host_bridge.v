@@ -6,33 +6,39 @@
  * Logic-Analyzer Bridge for the Icepi Zero ECP5 FPGA Twin (`fpga/icepi_zero/`).
  *
  * Lives strictly OUTSIDE `tt_um_2amlogic_protocol_emulator` as testbench-on-FPGA
- * bench instrumentation (no target-protocol hardware assist; the DUT executes
- * unmodified firmware at the native 50 MHz / 20 ns ASIC clock).
+ * bench instrumentation (no target-protocol hardware assist; the 4-engine DR 0027
+ * DUT executes unmodified firmware at the native 50 MHz / 20 ns ASIC clock).
  *
  * Capabilities over the Icepi Zero's single onboard FT231X USB-C UART:
- *   1. Stage 1..1024 16-bit firmware words into an ECP5 `DP16KD` staging BRAM
- *      with hardware CRC-16/XMODEM link verification (`CMD_STAGE_PROG`).
- *      Supports both 256-word single-engine images and multi-engine images.
- *   2. Deterministically pulse `dut_rst_n`, drive `ui_in[7]` (`MODE`) and
- *      `ui_in[0]` (`serial_in`) at 1 bit per 50 MHz clock, read back both
- *      bytes of the DUT's hardware `PM_CRC` from `dut_uo_out[7:0]` via
- *      `ui_in[1]` = 0/1, and abort before `run_phase` if `PM_CRC` fails to
- *      match (`CMD_EXEC`).
- *   3. Release into `run_phase` (either after serial load or directly into the
- *      on-chip Boot ROM under any of the 4 `ui_in[6:5]` straps) and capture a
- *      lossless, cycle-exact 24-bit `{uio_oe[7:0], uio_out[7:0], uo_out[7:0]}`
- *      run-length-encoded (RLE) waveform trace into ECP5 `DP16KD` trace BRAM.
+ *   1. Stage 1..256 16-bit firmware words into any of the 4 engine banks (`0..3`)
+ *      of a 1024x16 ECP5 `DP16KD` staging BRAM with hardware CRC-16/XMODEM link
+ *      verification (`CMD_STAGE_PROG` for single-bank 0, `CMD_STAGE_BANK` for
+ *      arbitrary DR 0027 multi-engine banks `0..3`).
+ *   2. Deterministically pulse `dut_rst_n`, drive `ui_in[7]` (`MODE`),
+ *      `ui_in[3:2]` (DR 0027 SRAM bank select `0..3`), and `ui_in[0]`
+ *      (`serial_in`) at 1 bit per 50 MHz clock with zero inter-bank stray shift
+ *      clocks, read back both bytes of each loaded bank's hardware `PM_CRC` from
+ *      `dut_uo_out[7:0]` via `ui_in[1]` = 0/1, fold them into a verified digest,
+ *      and abort before `run_phase` on any CRC mismatch (`CMD_EXEC`).
+ *   3. Release into `run_phase` (either after single/multi-bank serial load or
+ *      directly into the on-chip Boot ROM under any of the 4 `ui_in[6:5]` straps)
+ *      and capture a lossless, cycle-exact 24-bit `{uio_oe[7:0], uio_out[7:0],
+ *      uo_out[7:0]}` run-length-encoded (RLE) waveform trace into ECP5 `DP16KD`
+ *      trace BRAM.
  *   4. Stream checksummed 40-bit RLE transition records (`{run16, uio_oe8,
  *      uio_out8, uo_out8}`) back to the host for grading by
  *      `verification/reference_models/` (`CMD_READ_TRACE`).
  *
  * Wire framing (8N1, default 1,000,000 baud @ 50 MHz -> CLKS_PER_BIT = 50):
  *   Host -> Bridge requests start with sync byte `0xA5`, command byte:
- *     0x01 CMD_PING       : [A5 01] -> [5A 81 'I' 'C' 'P' '2' 01 status]
+ *     0x01 CMD_PING       : [A5 01] -> [5A 81 'I' 'C' 'P' '2' 02 status]
  *     0x02 CMD_SET_CFG    : [A5 02 load_ui run_ui host_mask]
  *                           -> [5A 82 load_ui run_ui host_mask]
  *     0x10 CMD_STAGE_PROG : [A5 10 cnt_hi cnt_lo (word_hi word_lo)*cnt]
  *                           -> [5A 90 cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
+ *     0x11 CMD_STAGE_BANK : [A5 11 bank_flags cnt_hi cnt_lo (word_hi word_lo)*cnt]
+ *                           (`bank_flags[1:0]` = bank 0..3; `bank_flags[7]=1` clears other banks)
+ *                           -> [5A 91 bank_id cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
  *     0x20 CMD_EXEC       : [A5 20 flags exp_crc_hi exp_crc_lo cap3 cap2 cap1 cap0]
  *                           -> [5A A0 status hw_crc_hi hw_crc_lo rle_hi rle_lo]
  *     0x30 CMD_READ_TRACE : [A5 30 start_hi start_lo cnt_hi cnt_lo]
@@ -44,8 +50,8 @@
 
 module host_bridge #(
     parameter integer CLKS_PER_BIT = 50,    // 50 MHz / 1,000,000 baud = 50 exact
-    parameter integer PROG_DEPTH   = 1024,  // up to 1024 x 16-bit words (single or multi-engine)
-    parameter integer TRACE_DEPTH  = 2048   // 2048 x 40-bit RLE records in DP16KD EBR
+    parameter integer PROG_DEPTH   = 1024,  // 4 banks x 256 x 16-bit words (1 DP16KD)
+    parameter integer TRACE_DEPTH  = 2048   // 2048 x 40-bit RLE records (5 DP16KDs)
 ) (
     input  wire        clk,
     input  wire        sys_rst_n,
@@ -264,8 +270,8 @@ module host_bridge #(
   endfunction
 
   // =========================================================================
-  // 4. Program Staging BRAM (1024 x 16-bit -> 1 ECP5 DP16KD)
-  //    & RLE Trace Capture BRAM (2048 x 40-bit -> 5 ECP5 DP16KDs)
+  // 4. Program Staging BRAM (4 banks x 256 x 16-bit = 1024 x 16 -> 1 DP16KD)
+  //    & RLE Trace Capture BRAM (2048 x 40-bit -> 5 DP16KDs)
   // =========================================================================
   reg [15:0] prog_ram [0:PROG_DEPTH-1];
   reg        prog_we;
@@ -296,13 +302,14 @@ module host_bridge #(
   end
 
   // =========================================================================
-  // 5. Command Parser, Deterministic Serial Loader & RLE Capture FSM
+  // 5. Command Parser, Multi-Bank Serial Loader & RLE Capture FSM
   // =========================================================================
   localparam [7:0] SYNC_REQ       = 8'hA5,
                    SYNC_RSP       = 8'h5A,
                    CMD_PING       = 8'h01,
                    CMD_SET_CFG    = 8'h02,
                    CMD_STAGE_PROG = 8'h10,
+                   CMD_STAGE_BANK = 8'h11,
                    CMD_EXEC       = 8'h20,
                    CMD_READ_TRACE = 8'h30,
                    CMD_SOFT_RESET = 8'h40;
@@ -311,26 +318,27 @@ module host_bridge #(
       ST_WAIT_SYNC     = 5'd0,
       ST_WAIT_CMD      = 5'd1,
       ST_CFG_RX        = 5'd2,
-      ST_STAGE_HDR     = 5'd3,
-      ST_STAGE_WORDS   = 5'd4,
-      ST_EXEC_HDR      = 5'd5,
-      ST_EXEC_RST      = 5'd6,
-      ST_EXEC_BOOT_SMP = 5'd7,
-      ST_EXEC_MODE_SMP = 5'd8,
-      ST_EXEC_SHIFT    = 5'd9,
-      ST_EXEC_CRC_LO   = 5'd10,
-      ST_EXEC_CRC_HI   = 5'd11,
-      ST_EXEC_DROP_MD  = 5'd12,
-      ST_EXEC_CAPTURE  = 5'd13,
-      ST_EXEC_FLUSH    = 5'd14,
-      ST_TRACE_HDR     = 5'd15,
-      ST_TRACE_TX_HDR  = 5'd16,
-      ST_TRACE_RD_WAIT = 5'd17,
-      ST_TRACE_RD_LAT  = 5'd18,
-      ST_TRACE_TX_REC  = 5'd19,
-      ST_TRACE_TX_CKS  = 5'd20,
-      ST_SRST_RX       = 5'd21,
-      ST_TX_BUF        = 5'd22;
+      ST_STAGE_BANK_ID = 5'd3,
+      ST_STAGE_HDR     = 5'd4,
+      ST_STAGE_WORDS   = 5'd5,
+      ST_EXEC_HDR      = 5'd6,
+      ST_EXEC_RST      = 5'd7,
+      ST_EXEC_BOOT_SMP = 5'd8,
+      ST_EXEC_MODE_SMP = 5'd9,
+      ST_EXEC_SHIFT    = 5'd10,
+      ST_EXEC_CRC_LO   = 5'd11,
+      ST_EXEC_CRC_HI   = 5'd12,
+      ST_EXEC_DROP_MD  = 5'd13,
+      ST_EXEC_CAPTURE  = 5'd14,
+      ST_EXEC_FLUSH    = 5'd15,
+      ST_TRACE_HDR     = 5'd16,
+      ST_TRACE_TX_HDR  = 5'd17,
+      ST_TRACE_RD_WAIT = 5'd18,
+      ST_TRACE_RD_LAT  = 5'd19,
+      ST_TRACE_TX_REC  = 5'd20,
+      ST_TRACE_TX_CKS  = 5'd21,
+      ST_SRST_RX       = 5'd22,
+      ST_TX_BUF        = 5'd23;
 
   reg [4:0]  state;
 
@@ -339,26 +347,32 @@ module host_bridge #(
   reg [7:0]  run_ui_cfg;
   reg [7:0]  ui_host_mask;
 
-  // Staged program metadata
-  reg [10:0] staged_len;
+  // Multi-bank staged program metadata (`0..256` words per bank `0..3`)
+  reg [8:0]  bank_len_0, bank_len_1, bank_len_2, bank_len_3;
+  reg        stage_is_bank_cmd;
+  reg [1:0]  stage_bank_sel;
+  reg [8:0]  staged_len;
   reg [15:0] staged_crc;
-  reg [10:0] stage_idx;
+  reg [8:0]  stage_idx;
   reg        stage_half;
   reg [7:0]  stage_hi_byte;
   reg [2:0]  hdr_idx;
 
-  // Exec parameters & load-phase state
+  // Exec parameters & multi-bank load-phase state
   reg [7:0]  exec_flags;
   reg [15:0] exec_exp_crc;
   reg [31:0] exec_cap_cycles;
   reg [3:0]  rst_cnt;
   reg        load_mode_active;
   reg        load_drop_cycle;
+  reg [1:0]  load_bank;
+  reg        first_bank_crc;
   reg        dut_serial_bit;
   reg        dut_crc_hi_sel;
-  reg [10:0] load_word_idx;
+  reg [8:0]  load_word_idx;
   reg [3:0]  load_bit_idx;
   reg [15:0] load_shift_word;
+  reg [7:0]  cur_crc_lo;
   reg [15:0] hw_crc;
   reg        crc_match_flag;
   reg        crc_abort_flag;
@@ -391,8 +405,46 @@ module host_bridge #(
   wire exec_run_cap     = exec_flags[2];
   wire exec_hold_rst    = exec_flags[3];
 
+  // First non-empty bank selector (`0..3`) & next non-empty bank after `load_bank`
+  wire any_bank_staged = (bank_len_0 != 9'd0) || (bank_len_1 != 9'd0) ||
+                         (bank_len_2 != 9'd0) || (bank_len_3 != 9'd0);
+  wire [1:0] first_nonempty_bank = (bank_len_0 != 9'd0) ? 2'd0 :
+                                   (bank_len_1 != 9'd0) ? 2'd1 :
+                                   (bank_len_2 != 9'd0) ? 2'd2 :
+                                                          2'd3;
+
+  reg        has_next_bank;
+  reg [1:0]  next_bank;
+  reg [8:0]  cur_bank_len;
+  always @(*) begin
+    case (load_bank)
+      2'd0: begin
+        cur_bank_len  = bank_len_0;
+        has_next_bank = (bank_len_1 != 9'd0) || (bank_len_2 != 9'd0) || (bank_len_3 != 9'd0);
+        next_bank     = (bank_len_1 != 9'd0) ? 2'd1 :
+                        (bank_len_2 != 9'd0) ? 2'd2 : 2'd3;
+      end
+      2'd1: begin
+        cur_bank_len  = bank_len_1;
+        has_next_bank = (bank_len_2 != 9'd0) || (bank_len_3 != 9'd0);
+        next_bank     = (bank_len_2 != 9'd0) ? 2'd2 : 2'd3;
+      end
+      2'd2: begin
+        cur_bank_len  = bank_len_2;
+        has_next_bank = (bank_len_3 != 9'd0);
+        next_bank     = 2'd3;
+      end
+      default: begin
+        cur_bank_len  = bank_len_3;
+        has_next_bank = 1'b0;
+        next_bank     = 2'd3;
+      end
+    endcase
+  end
+
   wire [7:0] merged_run_ui = (run_ui_cfg & ui_host_mask) | (ui_ext_sync & ~ui_host_mask);
-  assign dut_ui_in = load_mode_active ? {1'b1, load_ui_cfg[6:2], dut_crc_hi_sel, dut_serial_bit} :
+  // During MODE=1 serial load, ui_in[3:2] carries DR 0027's SRAM bank selector `load_bank`.
+  assign dut_ui_in = load_mode_active ? {1'b1, load_ui_cfg[6:4], load_bank, dut_crc_hi_sel, dut_serial_bit} :
                      load_drop_cycle  ? {1'b0, merged_run_ui[6:0]} :
                                         merged_run_ui;
 
@@ -405,8 +457,14 @@ module host_bridge #(
   wire [11:0] tr_avail        = (tr_start >= trace_count) ? 12'd0 : (trace_count - tr_start);
   wire [11:0] tr_eff_cnt      = (tr_req_raw > tr_avail)   ? tr_avail : tr_req_raw;
 
-  wire [15:0] live_crc_full = {dut_uo_out, hw_crc[7:0]};
-  wire        live_crc_ok   = (live_crc_full == exec_exp_crc);
+  // Fold per-bank hardware PM_CRCs: for a single loaded bank, `folded_hw_crc`
+  // equals that bank's 16-bit `PM_CRC` directly; for >= 2 loaded banks, each
+  // subsequent bank's `PM_CRC` is folded big-endian via CRC-16/XMODEM.
+  wire [15:0] bank_hw_crc    = {dut_uo_out, cur_crc_lo};
+  wire [15:0] folded_step_hi = crc16_byte(hw_crc, dut_uo_out);
+  wire [15:0] folded_step_lo = crc16_byte(folded_step_hi, cur_crc_lo);
+  wire [15:0] folded_hw_crc  = first_bank_crc ? bank_hw_crc : folded_step_lo;
+  wire        final_crc_ok   = (folded_hw_crc == exec_exp_crc);
 
   wire [7:0] bridge_status_byte = {
       3'b000,
@@ -430,58 +488,67 @@ module host_bridge #(
 
   always @(posedge clk or negedge sys_rst_n) begin
     if (!sys_rst_n) begin
-      state            <= ST_WAIT_SYNC;
-      dut_rst_n        <= 1'b0;
-      dut_in_run       <= 1'b0;
-      capture_done     <= 1'b0;
-      load_ui_cfg      <= 8'h00;
-      run_ui_cfg       <= 8'h00;
-      ui_host_mask     <= 8'hFF;
-      staged_len       <= 11'd0;
-      staged_crc       <= 16'h0000;
-      stage_idx        <= 11'd0;
-      stage_half       <= 1'b0;
-      stage_hi_byte    <= 8'h00;
-      hdr_idx          <= 3'd0;
-      exec_flags       <= 8'h00;
-      exec_exp_crc     <= 16'h0000;
-      exec_cap_cycles  <= 32'd0;
-      rst_cnt          <= 4'd0;
-      load_mode_active <= 1'b0;
-      load_drop_cycle  <= 1'b0;
-      dut_serial_bit   <= 1'b0;
-      dut_crc_hi_sel   <= 1'b0;
-      load_word_idx    <= 11'd0;
-      load_bit_idx     <= 4'd0;
-      load_shift_word  <= 16'h0000;
-      hw_crc           <= 16'h0000;
-      crc_match_flag   <= 1'b0;
-      crc_abort_flag   <= 1'b0;
-      ran_flag         <= 1'b0;
-      cap_first        <= 1'b0;
-      cap_idx          <= 32'd0;
-      rle_val          <= 24'h000000;
-      rle_run          <= 16'd0;
-      trace_count      <= 12'd0;
-      trace_overflow   <= 1'b0;
-      tr_start         <= 12'd0;
-      tr_rem           <= 12'd0;
-      tr_req_cnt       <= 12'd0;
-      tr_entry_buf     <= 40'd0;
-      tr_byte_idx      <= 3'd0;
-      tr_cksum         <= 8'h00;
-      rsp_len          <= 4'd0;
-      rsp_idx          <= 4'd0;
-      tx_req           <= 1'b0;
-      tx_req_byte      <= 8'h00;
-      prog_we          <= 1'b0;
-      prog_wr_addr     <= 10'd0;
-      prog_wr_data     <= 16'h0000;
-      prog_rd_addr     <= 10'd0;
-      trace_we         <= 1'b0;
-      trace_wr_addr    <= 11'd0;
-      trace_wr_data    <= 40'd0;
-      trace_rd_addr    <= 11'd0;
+      state             <= ST_WAIT_SYNC;
+      dut_rst_n         <= 1'b0;
+      dut_in_run        <= 1'b0;
+      capture_done      <= 1'b0;
+      load_ui_cfg       <= 8'h00;
+      run_ui_cfg        <= 8'h00;
+      ui_host_mask      <= 8'hFF;
+      bank_len_0        <= 9'd0;
+      bank_len_1        <= 9'd0;
+      bank_len_2        <= 9'd0;
+      bank_len_3        <= 9'd0;
+      stage_is_bank_cmd <= 1'b0;
+      stage_bank_sel    <= 2'd0;
+      staged_len        <= 9'd0;
+      staged_crc        <= 16'h0000;
+      stage_idx         <= 9'd0;
+      stage_half        <= 1'b0;
+      stage_hi_byte     <= 8'h00;
+      hdr_idx           <= 3'd0;
+      exec_flags        <= 8'h00;
+      exec_exp_crc      <= 16'h0000;
+      exec_cap_cycles   <= 32'd0;
+      rst_cnt           <= 4'd0;
+      load_mode_active  <= 1'b0;
+      load_drop_cycle   <= 1'b0;
+      load_bank         <= 2'd0;
+      first_bank_crc    <= 1'b1;
+      dut_serial_bit    <= 1'b0;
+      dut_crc_hi_sel    <= 1'b0;
+      load_word_idx     <= 9'd0;
+      load_bit_idx      <= 4'd0;
+      load_shift_word   <= 16'h0000;
+      cur_crc_lo        <= 8'h00;
+      hw_crc            <= 16'h0000;
+      crc_match_flag    <= 1'b0;
+      crc_abort_flag    <= 1'b0;
+      ran_flag          <= 1'b0;
+      cap_first         <= 1'b0;
+      cap_idx           <= 32'd0;
+      rle_val           <= 24'h000000;
+      rle_run           <= 16'd0;
+      trace_count       <= 12'd0;
+      trace_overflow    <= 1'b0;
+      tr_start          <= 12'd0;
+      tr_rem            <= 12'd0;
+      tr_req_cnt        <= 12'd0;
+      tr_entry_buf      <= 40'd0;
+      tr_byte_idx       <= 3'd0;
+      tr_cksum          <= 8'h00;
+      rsp_len           <= 4'd0;
+      rsp_idx           <= 4'd0;
+      tx_req            <= 1'b0;
+      tx_req_byte       <= 8'h00;
+      prog_we           <= 1'b0;
+      prog_wr_addr      <= 10'd0;
+      prog_wr_data      <= 16'h0000;
+      prog_rd_addr      <= 10'd0;
+      trace_we          <= 1'b0;
+      trace_wr_addr     <= 11'd0;
+      trace_wr_data     <= 40'd0;
+      trace_rd_addr     <= 11'd0;
     end else begin
       tx_req   <= 1'b0;
       prog_we  <= 1'b0;
@@ -508,7 +575,7 @@ module host_bridge #(
                 rsp_buf[3] <= "C";
                 rsp_buf[4] <= "P";
                 rsp_buf[5] <= "2";
-                rsp_buf[6] <= 8'h01;
+                rsp_buf[6] <= 8'h02;  // v2: 4-engine DR 0027 multi-bank host bridge
                 rsp_buf[7] <= bridge_status_byte;
                 rsp_len    <= 4'd8;
                 rsp_idx    <= 4'd0;
@@ -518,7 +585,16 @@ module host_bridge #(
                 state <= ST_CFG_RX;
               end
               CMD_STAGE_PROG: begin
-                state <= ST_STAGE_HDR;
+                stage_is_bank_cmd <= 1'b0;
+                stage_bank_sel    <= 2'd0;
+                bank_len_1        <= 9'd0;
+                bank_len_2        <= 9'd0;
+                bank_len_3        <= 9'd0;
+                state             <= ST_STAGE_HDR;
+              end
+              CMD_STAGE_BANK: begin
+                stage_is_bank_cmd <= 1'b1;
+                state             <= ST_STAGE_BANK_ID;
               end
               CMD_EXEC: begin
                 state <= ST_EXEC_HDR;
@@ -569,28 +645,59 @@ module host_bridge #(
         end
 
         // -------------------------------------------------------------------
-        // CMD_STAGE_PROG: [cnt_hi, cnt_lo, word0_hi, word0_lo, ...]
+        // CMD_STAGE_PROG (`0x10`) & CMD_STAGE_BANK (`0x11`)
         // -------------------------------------------------------------------
+        ST_STAGE_BANK_ID: begin
+          if (rx_valid) begin
+            stage_bank_sel <= rx_byte[1:0];
+            if (rx_byte[7]) begin
+              bank_len_0 <= 9'd0;
+              bank_len_1 <= 9'd0;
+              bank_len_2 <= 9'd0;
+              bank_len_3 <= 9'd0;
+            end
+            hdr_idx <= 3'd0;
+            state   <= ST_STAGE_HDR;
+          end
+        end
+
         ST_STAGE_HDR: begin
           if (rx_valid) begin
             if (hdr_idx == 3'd0) begin
-              staged_len[10:8] <= rx_byte[2:0];
-              hdr_idx          <= 3'd1;
+              staged_len[8] <= rx_byte[0];
+              hdr_idx       <= 3'd1;
             end else begin
               staged_len[7:0] <= rx_byte;
               staged_crc      <= 16'h0000;
-              stage_idx       <= 11'd0;
+              stage_idx       <= 9'd0;
               stage_half      <= 1'b0;
-              if ({staged_len[10:8], rx_byte} == 11'd0) begin
-                rsp_buf[0] <= SYNC_RSP;
-                rsp_buf[1] <= 8'h90;
-                rsp_buf[2] <= 8'h00;
-                rsp_buf[3] <= 8'h00;
-                rsp_buf[4] <= 8'h00;
-                rsp_buf[5] <= 8'h00;
-                rsp_len    <= 4'd6;
-                rsp_idx    <= 4'd0;
-                state      <= ST_TX_BUF;
+              case (stage_bank_sel)
+                2'd0: bank_len_0 <= {staged_len[8], rx_byte};
+                2'd1: bank_len_1 <= {staged_len[8], rx_byte};
+                2'd2: bank_len_2 <= {staged_len[8], rx_byte};
+                default: bank_len_3 <= {staged_len[8], rx_byte};
+              endcase
+              if ({staged_len[8], rx_byte} == 9'd0) begin
+                if (stage_is_bank_cmd) begin
+                  rsp_buf[0] <= SYNC_RSP;
+                  rsp_buf[1] <= 8'h91;
+                  rsp_buf[2] <= {6'd0, stage_bank_sel};
+                  rsp_buf[3] <= 8'h00;
+                  rsp_buf[4] <= 8'h00;
+                  rsp_buf[5] <= 8'h00;
+                  rsp_buf[6] <= 8'h00;
+                  rsp_len    <= 4'd7;
+                end else begin
+                  rsp_buf[0] <= SYNC_RSP;
+                  rsp_buf[1] <= 8'h90;
+                  rsp_buf[2] <= 8'h00;
+                  rsp_buf[3] <= 8'h00;
+                  rsp_buf[4] <= 8'h00;
+                  rsp_buf[5] <= 8'h00;
+                  rsp_len    <= 4'd6;
+                end
+                rsp_idx <= 4'd0;
+                state   <= ST_TX_BUF;
               end else begin
                 state <= ST_STAGE_WORDS;
               end
@@ -606,23 +713,34 @@ module host_bridge #(
               stage_half    <= 1'b1;
             end else begin
               stage_half <= 1'b0;
-              if (stage_idx < PROG_DEPTH[10:0]) begin
+              if (stage_idx < 9'd256) begin
                 prog_we      <= 1'b1;
-                prog_wr_addr <= stage_idx[9:0];
+                prog_wr_addr <= {stage_bank_sel, stage_idx[7:0]};
                 prog_wr_data <= {stage_hi_byte, rx_byte};
               end
-              if (stage_idx + 11'd1 >= staged_len) begin
-                rsp_buf[0] <= SYNC_RSP;
-                rsp_buf[1] <= 8'h90;
-                rsp_buf[2] <= {5'b00000, staged_len[10:8]};
-                rsp_buf[3] <= staged_len[7:0];
-                rsp_buf[4] <= next_staged_crc[15:8];
-                rsp_buf[5] <= next_staged_crc[7:0];
-                rsp_len    <= 4'd6;
-                rsp_idx    <= 4'd0;
-                state      <= ST_TX_BUF;
+              if (stage_idx + 9'd1 >= staged_len) begin
+                if (stage_is_bank_cmd) begin
+                  rsp_buf[0] <= SYNC_RSP;
+                  rsp_buf[1] <= 8'h91;
+                  rsp_buf[2] <= {6'd0, stage_bank_sel};
+                  rsp_buf[3] <= {7'd0, staged_len[8]};
+                  rsp_buf[4] <= staged_len[7:0];
+                  rsp_buf[5] <= next_staged_crc[15:8];
+                  rsp_buf[6] <= next_staged_crc[7:0];
+                  rsp_len    <= 4'd7;
+                end else begin
+                  rsp_buf[0] <= SYNC_RSP;
+                  rsp_buf[1] <= 8'h90;
+                  rsp_buf[2] <= {7'd0, staged_len[8]};
+                  rsp_buf[3] <= staged_len[7:0];
+                  rsp_buf[4] <= next_staged_crc[15:8];
+                  rsp_buf[5] <= next_staged_crc[7:0];
+                  rsp_len    <= 4'd6;
+                end
+                rsp_idx <= 4'd0;
+                state   <= ST_TX_BUF;
               end else begin
-                stage_idx <= stage_idx + 11'd1;
+                stage_idx <= stage_idx + 9'd1;
               end
             end
           end
@@ -642,16 +760,18 @@ module host_bridge #(
               3'd5: begin exec_cap_cycles[15:8]   <= rx_byte; hdr_idx <= 3'd6; end
               default: begin
                 exec_cap_cycles[7:0] <= rx_byte;
-                // Begin deterministic reset sequence
                 dut_rst_n        <= 1'b0;
                 dut_in_run       <= 1'b0;
                 capture_done     <= 1'b0;
                 load_mode_active <= exec_flags[0];
                 load_drop_cycle  <= 1'b0;
+                load_bank        <= first_nonempty_bank;
+                first_bank_crc   <= 1'b1;
                 dut_serial_bit   <= 1'b0;
                 dut_crc_hi_sel   <= 1'b0;
-                prog_rd_addr     <= 10'd0;
+                prog_rd_addr     <= {first_nonempty_bank, 8'd0};
                 rst_cnt          <= 4'd0;
+                cur_crc_lo       <= 8'h00;
                 hw_crc           <= 16'h0000;
                 crc_match_flag   <= 1'b0;
                 crc_abort_flag   <= 1'b0;
@@ -665,7 +785,7 @@ module host_bridge #(
         end
 
         ST_EXEC_RST: begin
-          // Hold dut_rst_n low for 8 clock cycles while prog_rd_data settles on prog_ram[0]
+          // Hold dut_rst_n low for 8 clocks while prog_rd_data settles on first_nonempty_bank[0]
           if (rst_cnt < 4'd7) begin
             rst_cnt <= rst_cnt + 4'd1;
           end else begin
@@ -676,8 +796,8 @@ module host_bridge #(
             end else begin
               load_mode_active <= 1'b1;
               load_shift_word  <= prog_rd_data;
-              prog_rd_addr     <= 10'd1;
-              load_word_idx    <= 11'd0;
+              prog_rd_addr     <= {load_bank, 8'd1};
+              load_word_idx    <= 9'd0;
               load_bit_idx     <= 4'd0;
               state            <= ST_EXEC_MODE_SMP;
             end
@@ -695,15 +815,15 @@ module host_bridge #(
             trace_overflow <= 1'b0;
             state          <= ST_EXEC_CAPTURE;
           end else begin
-            dut_in_run   <= 1'b1;
-            ran_flag     <= 1'b1;
-            state        <= ST_EXEC_FLUSH;
+            dut_in_run <= 1'b1;
+            ran_flag   <= 1'b1;
+            state      <= ST_EXEC_FLUSH;
           end
         end
 
-        // Serial-load path: on this rising edge DUT latches MODE==1 and sets load_active<=1
+        // Serial-load path: on this rising edge all 4 PMs latch MODE==1 (no bit shifted yet)
         ST_EXEC_MODE_SMP: begin
-          if (staged_len == 11'd0) begin
+          if (!any_bank_staged) begin
             dut_crc_hi_sel <= 1'b0;
             state          <= ST_EXEC_CRC_LO;
           end else begin
@@ -713,57 +833,70 @@ module host_bridge #(
           end
         end
 
-        // Shift 1 bit per 50 MHz clock MSB-first; commit occurs on bit_idx == 15
+        // Shift 1 bit per 50 MHz clock MSB-first into `load_bank`; commit on bit_idx == 15
         ST_EXEC_SHIFT: begin
           if (load_bit_idx < 4'd15) begin
             dut_serial_bit <= load_shift_word[4'd14 - load_bit_idx];
             load_bit_idx   <= load_bit_idx + 4'd1;
           end else begin
-            // Word `load_word_idx` commits to DUT SRAM + PM_CRC on THIS rising edge
-            if (load_word_idx + 11'd1 < staged_len) begin
+            // Word `load_word_idx` commits to `load_bank` SRAM + PM_CRC on THIS rising edge
+            if (load_word_idx + 9'd1 < cur_bank_len) begin
               dut_serial_bit  <= prog_rd_data[15];
               load_shift_word <= prog_rd_data;
-              load_word_idx   <= load_word_idx + 11'd1;
-              prog_rd_addr    <= load_word_idx[9:0] + 10'd2;
+              load_word_idx   <= load_word_idx + 9'd1;
+              prog_rd_addr    <= {load_bank, load_word_idx[7:0] + 8'd2};
               load_bit_idx    <= 4'd0;
             end else begin
-              // All words committed: read back PM_CRC low byte (ui_in[1] = 0)
+              // Bank `load_bank` complete: pre-fetch next_bank[0] while reading PM_CRC lo/hi!
               dut_serial_bit <= 1'b0;
               dut_crc_hi_sel <= 1'b0;
+              prog_rd_addr   <= {next_bank, 8'd0};
               state          <= ST_EXEC_CRC_LO;
             end
           end
         end
 
         ST_EXEC_CRC_LO: begin
-          hw_crc[7:0]    <= dut_uo_out;
+          cur_crc_lo     <= dut_uo_out;
           dut_crc_hi_sel <= 1'b1;
           state          <= ST_EXEC_CRC_HI;
         end
 
         ST_EXEC_CRC_HI: begin
-          hw_crc[15:8]   <= dut_uo_out;
-          crc_match_flag <= live_crc_ok;
+          hw_crc         <= folded_hw_crc;
+          first_bank_crc <= 1'b0;
           dut_crc_hi_sel <= 1'b0;
 
-          if (exec_check_crc && !live_crc_ok) begin
-            // Abort before run_phase per DR 0013
-            dut_rst_n        <= 1'b0;
-            load_mode_active <= 1'b0;
-            crc_abort_flag   <= 1'b1;
-            ran_flag         <= 1'b0;
-            state            <= ST_EXEC_FLUSH;
-          end else if (!exec_run_cap) begin
-            // Load-and-verify only: hold reset so SRAM stays intact for warm-start tests
-            dut_rst_n        <= 1'b0;
-            load_mode_active <= 1'b0;
-            ran_flag         <= 1'b0;
-            state            <= ST_EXEC_FLUSH;
+          if (has_next_bank) begin
+            // Atomically switch ui_in[3:2] to `next_bank` with its Word 0 MSB already on ui_in[0]!
+            load_bank       <= next_bank;
+            dut_serial_bit  <= prog_rd_data[15];
+            load_shift_word <= prog_rd_data;
+            prog_rd_addr    <= {next_bank, 8'd1};
+            load_word_idx   <= 9'd0;
+            load_bit_idx    <= 4'd0;
+            state           <= ST_EXEC_SHIFT;
           end else begin
-            // Drop MODE to transition DUT from load_active to run_phase on next edge
-            load_mode_active <= 1'b0;
-            load_drop_cycle  <= 1'b1;
-            state            <= ST_EXEC_DROP_MD;
+            crc_match_flag <= final_crc_ok;
+            if (exec_check_crc && !final_crc_ok) begin
+              // Abort before run_phase per DR 0013
+              dut_rst_n        <= 1'b0;
+              load_mode_active <= 1'b0;
+              crc_abort_flag   <= 1'b1;
+              ran_flag         <= 1'b0;
+              state            <= ST_EXEC_FLUSH;
+            end else if (!exec_run_cap) begin
+              // Load-and-verify only: hold reset so SRAM stays intact
+              dut_rst_n        <= 1'b0;
+              load_mode_active <= 1'b0;
+              ran_flag         <= 1'b0;
+              state            <= ST_EXEC_FLUSH;
+            end else begin
+              // Drop MODE to transition all loaded engines into run_phase on next edge
+              load_mode_active <= 1'b0;
+              load_drop_cycle  <= 1'b1;
+              state            <= ST_EXEC_DROP_MD;
+            end
           end
         end
 
@@ -832,7 +965,6 @@ module host_bridge #(
             dut_in_run <= 1'b0;
           end
 
-          // Prepare 7-byte CMD_EXEC response
           rsp_buf[0] <= SYNC_RSP;
           rsp_buf[1] <= 8'hA0;
           rsp_buf[2] <= {
@@ -898,7 +1030,6 @@ module host_bridge #(
         end
 
         ST_TRACE_RD_WAIT: begin
-          // 1 cycle for synchronous BRAM output `trace_rd_data` from `trace_rd_addr`
           state <= ST_TRACE_RD_LAT;
         end
 

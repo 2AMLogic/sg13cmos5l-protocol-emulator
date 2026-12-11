@@ -7,47 +7,48 @@
   "speed_grade": 6,
   "top_module": "icepi_zero_top",
   "dut_module": "tt_um_2amlogic_protocol_emulator",
+  "architecture": "DR 0027 4-engine concurrent protocol emulator (4 x 256x16 SRAM)",
+  "engine_count": 4,
   "clock": {
     "port": "clk_50mhz",
     "site": "M1",
     "net": "$glbnet$clk_50mhz$TRELLIS_IO_IN",
     "target_mhz": 50.0,
-    "fmax_mhz": 63.873,
-    "slack_ns": 4.344,
+    "fmax_mhz": 51.232,
+    "slack_ns": 0.481,
     "meets_50mhz": true
   },
   "summary": {
-    "lut4": 2480,
-    "trellis_comb": 2936,
-    "trellis_ff": 1044,
-    "dp16kd_ebr": 8,
+    "lut4": 7938,
+    "trellis_comb": 7940,
+    "trellis_ff": 1996,
+    "dp16kd_ebr": 11,
     "trellis_io": 38,
     "latch_count": 0
   },
   "yosys_cells": {
-    "CCU2C": 167,
-    "DP16KD": 8,
-    "L6MUX21": 260,
-    "LUT4": 2480,
-    "PFUMX": 573,
-    "TRELLIS_FF": 1044,
+    "DP16KD": 11,
+    "L6MUX21": 749,
+    "LUT4": 7938,
+    "PFUMX": 2096,
+    "TRELLIS_FF": 1996,
     "TRELLIS_IO": 8
   },
   "nextpnr_utilization": {
     "TRELLIS_COMB": {
-      "used": 2936,
+      "used": 7940,
       "available": 24288,
-      "utilization_pct": 12.09
+      "utilization_pct": 32.69
     },
     "TRELLIS_FF": {
-      "used": 1044,
+      "used": 1996,
       "available": 24288,
-      "utilization_pct": 4.3
+      "utilization_pct": 8.22
     },
     "DP16KD": {
-      "used": 8,
+      "used": 11,
       "available": 56,
-      "utilization_pct": 14.29
+      "utilization_pct": 19.64
     },
     "TRELLIS_IO": {
       "used": 38,
@@ -73,8 +74,8 @@
   "bitstream": {
     "path": "fpga/icepi_zero/build/icepi_zero.bit",
     "compressed": true,
-    "size_bytes": 163875,
-    "sha256": "658dc8bf92b235958368478122b1d7a8d6013bc3da8a03bdc16e4757c195d04e"
+    "size_bytes": 237167,
+    "sha256": "eedd851e2413c6d2c0ae277a76272411cdcfcf6e78834a4ae538292b1d75b255"
   },
   "toolchain": {
     "yosys": "Yosys 0.69+272 (git sha1 230fb23f8, Release, Clang /usr/local/osxcross/target/bin/aarch64-apple-darwin25.5-clang++ 21.1.8)",

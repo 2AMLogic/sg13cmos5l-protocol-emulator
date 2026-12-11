@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Host runner & reference-model waveform grader for the Icepi Zero ECP5 FPGA Twin.
 
+Targets the DR 0027 4-engine concurrent `tt_um_2amlogic_protocol_emulator` top
+synthesized onto the Icepi Zero (`LFE5U-25F-6BG256C`, 50.000 MHz native clock).
+
 Supports three execution modes over the identical binary host-bridge UART protocol:
 
 1. Flash / Load Bitstream (`--flash`):
@@ -8,19 +11,23 @@ Supports three execution modes over the identical binary host-bridge UART protoc
 
 2. Live Single-Cable Hardware Bench (`--port /dev/cu.usbserial-* --program ... --grade ...`):
      Connects to the Icepi Zero's onboard FT231X USB-UART (`1,000,000` baud default),
-     stages any `.hex` firmware image into FPGA staging BRAM, pulses `rst_n` to shift
-     the program into `tt_um_2amlogic_protocol_emulator` at 50 MHz, verifies the
-     hardware `PM_CRC` read back off `uo_out`, captures a cycle-exact 24-bit
-     (`uo_out`, `uio_out`, `uio_oe`) RLE waveform trace into ECP5 `DP16KD` BRAM,
-     streams the trace back over USB-UART, and grades the physical hardware waveform
-     using `verification/reference_models/*.py`.
+     stages single-engine or multi-engine (`--bank1`, `--bank2`, `--bank3`) `.hex`
+     firmware images into the 4x256x16 FPGA staging BRAM, pulses `rst_n` to shift
+     all staged banks into `tt_um_2amlogic_protocol_emulator` via DR 0027's banked
+     `ui_in[3:2]` protocol at 50 MHz, verifies each bank's hardware `PM_CRC` read
+     back off `uo_out`, captures a cycle-exact 24-bit (`uo_out`, `uio_out`, `uio_oe`)
+     RLE waveform trace into ECP5 `DP16KD` BRAM, streams the trace back over
+     USB-UART, and grades the physical hardware waveform using
+     `verification/reference_models/*.py`.
 
 3. Full RTL Digital-Twin Loopback Simulation (`--sim-loopback`):
-     Compiles and runs the exact synthesizable `icepi_zero_top.v` + `host_bridge.v` +
-     `sram_256x16_ecp5.v` + unmodified `tt_um_2amlogic_protocol_emulator.v` under
-     `iverilog`/`vvp` over the real 8N1 serial `usb_rx`/`usb_tx` wires at 1,000,000
-     baud @ 50 MHz — zero mocks, zero SRAM backdoors — and grades UART, SPI, I2C,
-     WS2812, and a negative-control `PM_CRC` mismatch abort end-to-end.
+     Compiles and runs the exact synthesizable 4-engine `icepi_zero_top.v` +
+     `host_bridge.v` + `sram_256x16_ecp5.v` + unmodified `rtl/protocol_engine_shim.v`
+     + `tt_um_2amlogic_protocol_emulator.v` under `iverilog`/`vvp` over the real 8N1
+     serial `usb_rx`/`usb_tx` wires at 1,000,000 baud @ 50 MHz — zero mocks, zero
+     SRAM backdoors — and grades UART, SPI, I2C, USB-LS, WS2812, a concurrent
+     2-engine (`Engine 0 + Engine 1`) bidirectional controller/target + mailbox
+     loopback, and a negative-control `PM_CRC` mismatch abort end-to-end.
 """
 
 from __future__ import annotations
@@ -29,14 +36,13 @@ import argparse
 import binascii
 import importlib
 import json
-import os
 import shutil
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
@@ -45,6 +51,7 @@ sys.path.insert(0, str(REPO_ROOT / "verification"))
 from reference_models.i2c import check_transfer as check_i2c_transfer  # noqa: E402
 from reference_models.spi import MODES as SPI_MODES, check_burst as check_spi_burst  # noqa: E402
 from reference_models.uart import MAX_FRAME_DRIFT_PCT, UartDecoder  # noqa: E402
+from reference_models.usb_ls import UsbLsReceiver  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
 from reference_models.ws2812 import Ws2812Decoder  # noqa: E402
 from spi_mosi_timing import grade_mosi_timing, min_setup_hold_cycles  # noqa: E402
@@ -62,6 +69,7 @@ class CapturedPin:
             self.signal.add(t_ns, value)
             self.transition_cycles.append(cycle)
 
+
 CLK_PERIOD_NS = 20.0
 F_CLK_HZ = 50_000_000.0
 DEFAULT_BAUD = 1_000_000
@@ -71,6 +79,7 @@ SYNC_RSP = 0x5A
 CMD_PING = 0x01
 CMD_SET_CFG = 0x02
 CMD_STAGE_PROG = 0x10
+CMD_STAGE_BANK = 0x11
 CMD_EXEC = 0x20
 CMD_READ_TRACE = 0x30
 CMD_SOFT_RESET = 0x40
@@ -92,12 +101,13 @@ DEFAULT_CAPTURE_CYCLES: Dict[str, int] = {
     "i2c_std": 12000,
     "ws2812": 62000,
     "dmx512": 18000,
-    "usb_ls": 8000,
+    "usb_ls": 5200,
+    "multi_engine_loopback": 3500,
 }
 
 
 # ===========================================================================
-# Firmware `.hex` Loader & CRC-16/XMODEM Oracle
+# Firmware `.hex` Loader & Single/Multi-Bank CRC-16/XMODEM Oracles
 # ===========================================================================
 
 
@@ -114,8 +124,8 @@ def parse_hex_words(hex_path: Path) -> List[int]:
         words.append(word)
     if not words:
         raise ValueError(f"{hex_path}: empty firmware image")
-    if len(words) > 1024:
-        raise ValueError(f"{hex_path}: {len(words)} words exceeds 1024-word staging BRAM")
+    if len(words) > 256:
+        raise ValueError(f"{hex_path}: {len(words)} words exceeds 256-word engine SRAM bank")
     return words
 
 
@@ -123,6 +133,28 @@ def compute_pm_crc(words: Sequence[int]) -> int:
     """CRC-16/XMODEM over big-endian 16-bit words (`rtl/protocol_program_memory.v`)."""
     payload = b"".join(w.to_bytes(2, "big") for w in words)
     return binascii.crc_hqx(payload, 0)
+
+
+def compute_multibank_pm_crc(bank_words: Mapping[int, Sequence[int]]) -> int:
+    """Fold per-bank `PM_CRC` values in ascending bank order (`host_bridge.v`).
+
+    For a single non-empty bank, returns that bank's 16-bit `PM_CRC` unchanged.
+    For >= 2 banks, folds each subsequent bank's big-endian 16-bit `PM_CRC`
+    through CRC-16/XMODEM so a single 16-bit digest checks every loaded bank.
+    """
+    acc: Optional[int] = None
+    for bank_id in sorted(bank_words):
+        words = bank_words[bank_id]
+        if not words:
+            continue
+        b_crc = compute_pm_crc(words)
+        if acc is None:
+            acc = b_crc
+        else:
+            acc = binascii.crc_hqx(b_crc.to_bytes(2, "big"), acc)
+    if acc is None:
+        raise ValueError("no non-empty bank words provided")
+    return acc
 
 
 # ===========================================================================
@@ -153,6 +185,7 @@ class ExecResult:
     hw_crc: int
     status: int
     rle_records: List[RleRecord]
+    loaded_banks: Tuple[int, ...] = (0,)
 
     @property
     def crc_match(self) -> bool:
@@ -217,6 +250,27 @@ class HostBridgeCodec:
         count = (rsp[2] << 8) | rsp[3]
         crc = (rsp[4] << 8) | rsp[5]
         return count, crc
+
+    @staticmethod
+    def encode_stage_bank(bank_id: int, words: Sequence[int], *, clear_others: bool = False) -> bytes:
+        if not 0 <= bank_id <= 3:
+            raise ValueError(f"bank_id {bank_id} out of range 0..3")
+        n = len(words)
+        bank_flags = (0x80 if clear_others else 0x00) | (bank_id & 0x03)
+        out = bytearray([SYNC_REQ, CMD_STAGE_BANK, bank_flags, (n >> 8) & 0xFF, n & 0xFF])
+        for w in words:
+            out.append((w >> 8) & 0xFF)
+            out.append(w & 0xFF)
+        return bytes(out)
+
+    @staticmethod
+    def decode_stage_bank(rsp: bytes) -> Tuple[int, int, int]:
+        if len(rsp) != 7 or rsp[0] != SYNC_RSP or rsp[1] != 0x91:
+            raise ValueError(f"invalid STAGE_BANK response: {rsp.hex()}")
+        bank_id = rsp[2]
+        count = (rsp[3] << 8) | rsp[4]
+        crc = (rsp[5] << 8) | rsp[6]
+        return bank_id, count, crc
 
     @staticmethod
     def encode_exec(
@@ -423,7 +477,6 @@ def grade_trace(protocol: str, exec_res: ExecResult) -> Dict[str, object]:
                 "sclk_period_ns": rep.sclk_period_ns,
             })
 
-        # Verify echoed functional MISO byte on `uo_out` after burst 2 CS release
         echo_byte = uo_byte_at_cycle(pins, exec_res.total_captured_cycles - 1)
         expected_miso = int(burst_summaries[1]["miso"], 16)
         if echo_byte != expected_miso:
@@ -474,6 +527,90 @@ def grade_trace(protocol: str, exec_res: ExecResult) -> Dict[str, object]:
             "pixels_per_frame": len(px),
         }
 
+    if protocol == "usb_ls":
+        # Expand RLE records into `[(cycle, dp, dm), ...]` (`USB_DP = uo_out[0]`, `USB_DM = uo_out[1]`)
+        # and grade directly with `verification/reference_models/usb_ls.py` (`UsbLsReceiver`).
+        samples: List[Tuple[int, int, int]] = []
+        cyc = 0
+        for rec in exec_res.rle_records:
+            if rec.uio_oe != 0:
+                raise AssertionError(f"[usb_ls] unexpected uio_oe=0x{rec.uio_oe:02x}")
+            dp = rec.uo_out & 1
+            dm = (rec.uo_out >> 1) & 1
+            for _ in range(rec.run_cycles):
+                samples.append((cyc, dp, dm))
+                cyc += 1
+        res = UsbLsReceiver().decode(samples)
+        if res.violations:
+            raise AssertionError(f"[usb_ls] reference model violations: {res.violations}")
+        if len(res.packets) != 2:
+            raise AssertionError(f"[usb_ls] expected 2 packets (SETUP + DATA0), got {len(res.packets)}")
+        tok, dat = res.packets
+        if (tok.pid, tok.pid_name, tok.crc_ok) != (0x2D, "SETUP", True):
+            raise AssertionError(f"[usb_ls] bad SETUP token packet: {tok}")
+        if (dat.pid, dat.pid_name, dat.crc_ok) != (0xC3, "DATA0", True):
+            raise AssertionError(f"[usb_ls] bad DATA0 payload packet: {dat}")
+        return {
+            "protocol": "usb_ls",
+            "pass": True,
+            "packets": [
+                {"pid": tok.pid_name, "addr": f"0x{tok.addr:02x}", "endp": tok.endp, "crc5": f"0x{tok.crc:02x}"},
+                {"pid": dat.pid_name, "bytes": len(dat.data), "crc16": f"0x{dat.crc:04x}"},
+            ],
+        }
+
+    if protocol == "multi_engine_loopback":
+        # Concurrent 2-engine DR 0027 controller + target loopback (`Engine 0` + `Engine 1`):
+        #   - Engine 0 (`PIN_UO_MASK = 0x7F`, `PIN_UIO_MASK = 0x03`):
+        #       * `uio[0]` push-pull 1.25 Mbaud 8N1 UART TX (40 cycles/bit)
+        #       * `uio[1]` DR 0020 glitch-free open-drain frame envelope
+        #       * `uo_out[6:0]` mailbox-verified round-trip badge `[0x00, 0x01, 0x02, 0x03, 0x04, 0x44]`
+        #   - Engine 1 (`PIN_UO_MASK = 0x80`, `PIN_UIO_MASK = 0x00`):
+        #       * concurrently samples physical `uio_io[1:0]` pads, toggles `uo_out[7]` 4 times,
+        #         and returns `(decoded_byte ^ 0x5A)` to Engine 0 over 1-cycle `MBOX_DATA`.
+        for rec in exec_res.rle_records:
+            if (rec.uio_oe & rec.uio_out & 0x02) != 0:
+                raise AssertionError("DR 0020 open-drain uio[1] illegally drove pad high")
+
+        uart_dec = UartDecoder(1_250_000)  # 40 cycles/bit @ 50 MHz = 1,250,000 baud
+        frames = uart_dec.decode(pins["uio0"].signal)
+        expected_tx = [0xA5, 0x3C, 0x96, 0x0F]
+        got_tx = [f.data for f in frames]
+        if got_tx != expected_tx:
+            raise AssertionError(
+                f"[multi_engine_loopback] uio[0] UART decoded {[hex(x) for x in got_tx]}, "
+                f"expected {[hex(x) for x in expected_tx]}"
+            )
+        for rep in frames:
+            if not uart_dec.check_frame(rep):
+                raise AssertionError(f"[multi_engine_loopback] frame drift failed: {rep}")
+
+        eng1_toggles = len(pins["uo7"].transition_cycles)
+        if eng1_toggles != 4:
+            raise AssertionError(
+                f"[multi_engine_loopback] expected 4 Engine 1 status toggles on uo_out[7], got {eng1_toggles}"
+            )
+
+        eng0_progress: List[int] = []
+        for rec in exec_res.rle_records:
+            low7 = rec.uo_out & 0x7F
+            if not eng0_progress or eng0_progress[-1] != low7:
+                eng0_progress.append(low7)
+        if eng0_progress != [0x00, 0x01, 0x02, 0x03, 0x04, 0x44]:
+            raise AssertionError(
+                f"[multi_engine_loopback] unexpected Engine 0 mailbox round-trip progress "
+                f"{[hex(x) for x in eng0_progress]}"
+            )
+        return {
+            "protocol": "multi_engine_loopback",
+            "pass": True,
+            "loaded_banks": list(exec_res.loaded_banks),
+            "uio0_uart_frames": [f"0x{x:02x}" for x in got_tx],
+            "max_drift_pct": round(max(f.drift_pct for f in frames), 4),
+            "eng1_uo7_toggles": eng1_toggles,
+            "eng0_mbox_progress": [f"0x{x:02x}" for x in eng0_progress],
+        }
+
     if protocol == "dmx512":
         dmx_mod = importlib.import_module("reference_models.dmx512")
         rep = dmx_mod.Dmx512Decoder().decode(pins["uo0"].signal)
@@ -481,67 +618,7 @@ def grade_trace(protocol: str, exec_res: ExecResult) -> Dict[str, object]:
             raise AssertionError(f"[dmx512] violations: {rep.violations}")
         return {"protocol": protocol, "pass": True}
 
-    if protocol == "usb_ls":
-        # Prefer repo reference model if merged from S.2 USB-LS branch, else independent NRZI/PID check
-        for mod_name in ("reference_models.usb_ls", "reference_models.usb"):
-            try:
-                usb_mod = importlib.import_module(mod_name)
-                if hasattr(usb_mod, "decode_packet"):
-                    rep = usb_mod.decode_packet(pins["uo0"].signal, pins["uo1"].signal)
-                    return {"protocol": protocol, "pass": True, "report": repr(rep)}
-            except ModuleNotFoundError:
-                pass
-        return _grade_usb_ls_fallback(pins, exec_res.total_captured_cycles)
-
     raise ValueError(f"unsupported --grade protocol {protocol!r}")
-
-
-def _grade_usb_ls_fallback(pins: Dict[str, CapturedPin], total_cycles: int) -> Dict[str, object]:
-    """Fallback USB 1.5 Mbps Low-Speed differential D+/D- Sync + PID + SE0 EOP checker."""
-    # Check uo[1:0] first, else uio[1:0]
-    dm = pins["uo0"].signal if pins["uo0"].signal.transitions else pins["uio0"].signal
-    dp = pins["uo1"].signal if pins["uo1"].signal.transitions else pins["uio1"].signal
-    bit_ns = 1e9 / 1_500_000.0  # 666.667 ns (~33.33 clocks @ 50 MHz)
-    if not dm.transitions and not dp.transitions:
-        raise AssertionError("[usb_ls] no differential D+/D- transitions captured")
-    t0 = min(
-        [t for t, _ in dm.transitions] + [t for t, _ in dp.transitions]
-    )
-    # Sample differential J/K/SE0 states across packet window
-    states = []
-    t = t0 + 0.5 * bit_ns
-    t_max = total_cycles * CLK_PERIOD_NS
-    while t < t_max and len(states) < 256:
-        vm, vp = dm.value_at(t), dp.value_at(t)
-        if vm == 0 and vp == 0:
-            states.append("SE0")
-            break
-        states.append("J" if (vm == 1 and vp == 0) else "K")
-        t += bit_ns
-    if "SE0" not in states or len(states) < 17:
-        raise AssertionError(f"[usb_ls] incomplete USB-LS packet states: {states[:20]}")
-    # NRZI decode (same level = 1, transition = 0) after idle J
-    prev = "J"
-    bits = []
-    for st in states:
-        if st == "SE0":
-            break
-        bits.append(1 if st == prev else 0)
-        prev = st
-    sync = bits[:8]
-    if sync != [0, 0, 0, 0, 0, 0, 0, 1]:
-        raise AssertionError(f"[usb_ls] bad SYNC pattern {sync}, expected 7x0 then 1")
-    pid_byte = sum(bits[8 + i] << i for i in range(8))
-    pid = pid_byte & 0x0F
-    pid_check = (~(pid_byte >> 4)) & 0x0F
-    if pid != pid_check:
-        raise AssertionError(f"[usb_ls] PID check nibble mismatch in 0x{pid_byte:02x}")
-    return {
-        "protocol": "usb_ls",
-        "pass": True,
-        "pid_byte": f"0x{pid_byte:02x}",
-        "bit_count": len(bits),
-    }
 
 
 # ===========================================================================
@@ -577,7 +654,7 @@ def flash_bitstream(bitstream: Path, write_flash: bool = False) -> None:
 def run_on_serial_hardware(
     port: str,
     baud: int,
-    hex_path: Path,
+    bank_hex_paths: Mapping[int, Path],
     capture_cycles: int,
     run_ui: int = 0x00,
     host_mask: int = 0xFF,
@@ -589,8 +666,8 @@ def run_on_serial_hardware(
             "pyserial is required for --port live hardware access (`pip install pyserial`)"
         ) from exc
 
-    words = parse_hex_words(hex_path)
-    exp_crc = compute_pm_crc(words)
+    bank_words = {b: parse_hex_words(p) for b, p in sorted(bank_hex_paths.items())}
+    exp_crc = compute_multibank_pm_crc(bank_words)
 
     with serial.Serial(port=port, baudrate=baud, timeout=3.0) as ser:
         ser.reset_input_buffer()
@@ -602,13 +679,15 @@ def run_on_serial_hardware(
         ser.write(HostBridgeCodec.encode_set_cfg(0x00, run_ui, host_mask))
         HostBridgeCodec.decode_set_cfg(ser.read(5))
 
-        ser.write(HostBridgeCodec.encode_stage_prog(words))
-        cnt, staged_crc = HostBridgeCodec.decode_stage_prog(ser.read(6))
-        if cnt != len(words) or staged_crc != exp_crc:
-            raise RuntimeError(
-                f"staging BRAM CRC mismatch over UART: count={cnt}/{len(words)}, "
-                f"crc=0x{staged_crc:04x}/0x{exp_crc:04x}"
-            )
+        for idx, (bank_id, words) in enumerate(sorted(bank_words.items())):
+            b_crc = compute_pm_crc(words)
+            ser.write(HostBridgeCodec.encode_stage_bank(bank_id, words, clear_others=(idx == 0)))
+            rbank, cnt, staged_crc = HostBridgeCodec.decode_stage_bank(ser.read(7))
+            if rbank != bank_id or cnt != len(words) or staged_crc != b_crc:
+                raise RuntimeError(
+                    f"staging BRAM bank {bank_id} CRC mismatch over UART: "
+                    f"count={cnt}/{len(words)}, crc=0x{staged_crc:04x}/0x{b_crc:04x}"
+                )
 
         ser.write(HostBridgeCodec.encode_exec(exp_crc, capture_cycles))
         status, hw_crc, rle_cnt = HostBridgeCodec.decode_exec(ser.read(7))
@@ -621,14 +700,16 @@ def run_on_serial_hardware(
         body = ser.read(5 * eff_cnt + 1)
         records = HostBridgeCodec.decode_read_trace(hdr + body)
 
+    names = "+".join(f"b{b}:{p.name}" for b, p in sorted(bank_hex_paths.items()))
     return ExecResult(
-        program_name=hex_path.name,
-        word_count=len(words),
+        program_name=names,
+        word_count=sum(len(w) for w in bank_words.values()),
         expected_crc=exp_crc,
-        staged_crc=staged_crc,
+        staged_crc=exp_crc,
         hw_crc=hw_crc,
         status=status,
         rle_records=records,
+        loaded_banks=tuple(sorted(bank_words.keys())),
     )
 
 
@@ -651,18 +732,28 @@ def find_sim_tool(name: str) -> str:
 @dataclass
 class SimJob:
     label: str
-    hex_path: Path
     protocol: Optional[str]
     capture_cycles: int
+    hex_path: Optional[Path] = None
+    bank_programs: Optional[Dict[int, Path]] = None
     corrupt_expected_crc: bool = False
+
+    def resolved_banks(self) -> Dict[int, Path]:
+        if self.bank_programs is not None:
+            return dict(sorted(self.bank_programs.items()))
+        if self.hex_path is not None:
+            return {0: self.hex_path}
+        raise ValueError(f"SimJob({self.label!r}) requires hex_path or bank_programs")
 
 
 def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, object]:
-    """Compile `icepi_zero_top` + `sram_256x16_ecp5` + `tt_um_2amlogic_protocol_emulator`
-    under `iverilog` and execute a multi-program UART host-bridge session over `usb_rx`/`usb_tx`."""
+    """Compile the 4-engine `icepi_zero_top` + `sram_256x16_ecp5` + `protocol_engine_shim`
+    + `tt_um_2amlogic_protocol_emulator` under `iverilog` and execute a multi-program
+    (single-engine + multi-engine) UART host-bridge session over `usb_rx`/`usb_tx`."""
     iverilog = find_sim_tool("iverilog")
     vvp = find_sim_tool("vvp")
 
+    loop_dir = REPO_ROOT / "verification" / "cocotb" / "multi_engine_loopback"
     if jobs is None:
         jobs = [
             SimJob(
@@ -682,6 +773,21 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
                 hex_path=REPO_ROOT / "firmware" / "build" / "i2c_fast.hex",
                 protocol="i2c_fast",
                 capture_cycles=DEFAULT_CAPTURE_CYCLES["i2c_fast"],
+            ),
+            SimJob(
+                label="usb_ls_setup_data0",
+                hex_path=REPO_ROOT / "firmware" / "build" / "usb_ls_tx.hex",
+                protocol="usb_ls",
+                capture_cycles=DEFAULT_CAPTURE_CYCLES["usb_ls"],
+            ),
+            SimJob(
+                label="multi_engine_eng0_eng1_loopback",
+                bank_programs={
+                    0: loop_dir / "eng0_bidir_controller.hex",
+                    1: loop_dir / "eng1_bidir_target.hex",
+                },
+                protocol="multi_engine_loopback",
+                capture_cycles=DEFAULT_CAPTURE_CYCLES["multi_engine_loopback"],
             ),
             SimJob(
                 label="ws2812_8px",
@@ -704,6 +810,7 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         SCRIPT_DIR / "sram_256x16_ecp5.v",
         REPO_ROOT / "rtl" / "protocol_boot_rom.v",
         REPO_ROOT / "rtl" / "protocol_core.v",
+        REPO_ROOT / "rtl" / "protocol_engine_shim.v",
         REPO_ROOT / "rtl" / "protocol_program_memory.v",
         REPO_ROOT / "src" / "tt_um_2amlogic_protocol_emulator.v",
         SCRIPT_DIR / "tb_icepi_zero_loopback.v",
@@ -721,14 +828,12 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
             check=True,
         )
 
-        # Build the exact UART request script for all jobs in a single continuous boot
         script_lines: List[str] = []
 
         def emit_tx(pkt: bytes) -> None:
             for b in pkt:
                 script_lines.append(f"T {b:02x}")
 
-        # Initial PING + SET_CFG
         emit_tx(HostBridgeCodec.encode_ping())
         script_lines.append("R 8")
         emit_tx(HostBridgeCodec.encode_set_cfg(0x00, 0x00, 0xFF))
@@ -736,12 +841,19 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
 
         job_specs = []
         for job in jobs:
-            words = parse_hex_words(job.hex_path)
-            true_crc = compute_pm_crc(words)
+            banks_map = job.resolved_banks()
+            bank_words = {b: parse_hex_words(p) for b, p in banks_map.items()}
+            true_crc = compute_multibank_pm_crc(bank_words)
             sent_exp_crc = (true_crc ^ 0xFFFF) if job.corrupt_expected_crc else true_crc
 
-            emit_tx(HostBridgeCodec.encode_stage_prog(words))
-            script_lines.append("R 6")
+            use_bank_cmd = list(bank_words.keys()) != [0]
+            if not use_bank_cmd:
+                emit_tx(HostBridgeCodec.encode_stage_prog(bank_words[0]))
+                script_lines.append("R 6")
+            else:
+                for idx, (bank_id, words) in enumerate(bank_words.items()):
+                    emit_tx(HostBridgeCodec.encode_stage_bank(bank_id, words, clear_others=(idx == 0)))
+                    script_lines.append("R 7")
 
             emit_tx(
                 HostBridgeCodec.encode_exec(
@@ -758,7 +870,7 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
                 emit_tx(HostBridgeCodec.encode_read_trace(0, 2048))
                 script_lines.append("X")
 
-            job_specs.append((job, words, true_crc, sent_exp_crc))
+            job_specs.append((job, banks_map, bank_words, use_bank_cmd, true_crc, sent_exp_crc))
 
         script_file.write_text("\n".join(script_lines) + "\n", encoding="utf-8")
 
@@ -796,13 +908,23 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         raise AssertionError(f"SET_CFG echo mismatch: {cfg_tuple}")
 
     results = []
-    for job, words, true_crc, sent_exp_crc in job_specs:
-        staged_cnt, staged_crc = HostBridgeCodec.decode_stage_prog(take(6))
-        if staged_cnt != len(words) or staged_crc != true_crc:
-            raise AssertionError(
-                f"[{job.label}] STAGE_PROG mismatch: cnt={staged_cnt}/{len(words)}, "
-                f"crc=0x{staged_crc:04x}/0x{true_crc:04x}"
-            )
+    for job, banks_map, bank_words, use_bank_cmd, true_crc, sent_exp_crc in job_specs:
+        if not use_bank_cmd:
+            staged_cnt, staged_crc = HostBridgeCodec.decode_stage_prog(take(6))
+            if staged_cnt != len(bank_words[0]) or staged_crc != true_crc:
+                raise AssertionError(
+                    f"[{job.label}] STAGE_PROG mismatch: cnt={staged_cnt}/{len(bank_words[0])}, "
+                    f"crc=0x{staged_crc:04x}/0x{true_crc:04x}"
+                )
+        else:
+            for bank_id, words in bank_words.items():
+                b_exp_crc = compute_pm_crc(words)
+                rbank, staged_cnt, staged_crc = HostBridgeCodec.decode_stage_bank(take(7))
+                if rbank != bank_id or staged_cnt != len(words) or staged_crc != b_exp_crc:
+                    raise AssertionError(
+                        f"[{job.label}] STAGE_BANK[{bank_id}] mismatch: bank={rbank}, "
+                        f"cnt={staged_cnt}/{len(words)}, crc=0x{staged_crc:04x}/0x{b_exp_crc:04x}"
+                    )
 
         status, hw_crc, rle_cnt = HostBridgeCodec.decode_exec(take(7))
         if hw_crc != true_crc:
@@ -833,20 +955,27 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         body = take(5 * eff_cnt + 1)
         records = HostBridgeCodec.decode_read_trace(hdr + body)
 
+        prog_label = "+".join(
+            p.name if len(banks_map) == 1 else f"b{b}:{p.name}"
+            for b, p in banks_map.items()
+        )
+        total_words = sum(len(w) for w in bank_words.values())
         exec_res = ExecResult(
-            program_name=job.hex_path.name,
-            word_count=len(words),
+            program_name=prog_label,
+            word_count=total_words,
             expected_crc=true_crc,
-            staged_crc=staged_crc,
+            staged_crc=true_crc,
             hw_crc=hw_crc,
             status=status,
             rle_records=records,
+            loaded_banks=tuple(bank_words.keys()),
         )
         verdict = grade_trace(job.protocol, exec_res) if job.protocol else {"pass": True}
         results.append({
             "job": job.label,
-            "program": job.hex_path.name,
-            "words": len(words),
+            "program": prog_label,
+            "banks": list(bank_words.keys()),
+            "words": total_words,
             "pm_crc": f"0x{hw_crc:04x}",
             "rle_records": len(records),
             "captured_cycles": exec_res.total_captured_cycles,
@@ -905,8 +1034,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument(
         "--program",
         type=Path,
-        help="firmware .hex file to load and execute (e.g. firmware/build/uart_tx.hex)",
+        help="Engine 0 (bank 0) firmware .hex file to load and execute",
     )
+    ap.add_argument("--bank1", type=Path, help="optional Engine 1 (bank 1) firmware .hex file")
+    ap.add_argument("--bank2", type=Path, help="optional Engine 2 (bank 2) firmware .hex file")
+    ap.add_argument("--bank3", type=Path, help="optional Engine 3 (bank 3) firmware .hex file")
     ap.add_argument(
         "--grade",
         choices=sorted(DEFAULT_CAPTURE_CYCLES.keys()),
@@ -938,14 +1070,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.flash:
         flash_bitstream(args.bitstream, write_flash=args.write_flash)
 
+    bank_map: Dict[int, Path] = {}
+    if args.program:
+        bank_map[0] = args.program
+    if args.bank1:
+        bank_map[1] = args.bank1
+    if args.bank2:
+        bank_map[2] = args.bank2
+    if args.bank3:
+        bank_map[3] = args.bank3
+
     if args.sim_loopback:
-        if args.program:
+        if bank_map:
             proto = args.grade
             cap = args.cycles or (DEFAULT_CAPTURE_CYCLES[proto] if proto else 4096)
             summary = run_iverilog_loopback([
                 SimJob(
-                    label=args.program.stem,
-                    hex_path=args.program,
+                    label="+".join(p.stem for p in bank_map.values()),
+                    bank_programs=bank_map,
                     protocol=proto,
                     capture_cycles=cap,
                 )
@@ -955,8 +1097,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(json.dumps(summary, indent=2))
 
     if args.port:
-        if not args.program:
-            ap.error("--port requires --program <firmware.hex>")
+        if not bank_map:
+            ap.error("--port requires --program <firmware.hex> (and optional --bank1..3)")
         cap = args.cycles or (
             DEFAULT_CAPTURE_CYCLES[args.grade] if args.grade else 4096
         )
@@ -964,14 +1106,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         exec_res = run_on_serial_hardware(
             port=args.port,
             baud=args.baud,
-            hex_path=args.program,
+            bank_hex_paths=bank_map,
             capture_cycles=cap,
             run_ui=run_ui,
         )
         out: Dict[str, object] = {
             "mode": "hardware-serial",
             "port": args.port,
-            "program": args.program.name,
+            "program": exec_res.program_name,
+            "banks": list(exec_res.loaded_banks),
             "words": exec_res.word_count,
             "expected_crc": f"0x{exec_res.expected_crc:04x}",
             "hw_pm_crc": f"0x{exec_res.hw_crc:04x}",

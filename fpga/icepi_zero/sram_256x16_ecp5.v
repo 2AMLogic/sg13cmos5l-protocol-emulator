@@ -79,4 +79,9 @@ module RM_IHPSG13_1P_256x16_c2_bm_bist (
 
 endmodule
 
+// Passive SG13CMOS5L Metal2/Metal3 silicon artwork macro no-op shim for FPGA
+// synthesis and digital-twin simulation (keeps `src/` and `rtl/` unmodified).
+module tt_2am_owl_emblem ();
+endmodule
+
 `default_nettype wire

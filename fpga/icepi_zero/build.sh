@@ -39,13 +39,14 @@ VERILOG_SRCS=(
   "icepi_zero_top.v"
   "../../rtl/protocol_boot_rom.v"
   "../../rtl/protocol_core.v"
+  "../../rtl/protocol_engine_shim.v"
   "../../rtl/protocol_program_memory.v"
   "../../src/tt_um_2amlogic_protocol_emulator.v"
 )
 
-echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -top icepi_zero_top)"
+echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 -top icepi_zero_top)"
 "${YOSYS}" -l build/yosys.log \
-  -p "synth_ecp5 -top icepi_zero_top -json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json" \
+  -p "scratchpad -set abc9.D 1000; synth_ecp5 -noccu2 -top icepi_zero_top; delete t:tt_2am_owl_emblem; write_json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json" \
   "${VERILOG_SRCS[@]}"
 
 echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz)"
@@ -54,6 +55,7 @@ echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz)"
   --package CABGA256 \
   --speed 6 \
   --seed 1 \
+  --placer-heap-timingweight 40 \
   --json build/icepi_zero.json \
   --lpf icepi_zero.lpf \
   --textcfg build/icepi_zero.config \
@@ -135,6 +137,8 @@ metrics = {
     "speed_grade": 6,
     "top_module": "icepi_zero_top",
     "dut_module": "tt_um_2amlogic_protocol_emulator",
+    "architecture": "DR 0027 4-engine concurrent protocol emulator (4 x 256x16 SRAM)",
+    "engine_count": 4,
     "clock": {
         "port": "clk_50mhz",
         "site": "M1",
@@ -172,6 +176,12 @@ metrics = {
 
 out_path = script_dir / "build_metrics.json"
 out_path.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+
+docs_data_dir = repo_root / "docs" / "data"
+docs_data_dir.mkdir(parents=True, exist_ok=True)
+(docs_data_dir / "icepi_zero_fpga.json").write_text(
+    json.dumps(metrics, indent=2) + "\n", encoding="utf-8"
+)
 print(
     f"OK: LFE5U-25F-6BG256C bitstream built — "
     f"LUT4={lut4_count}, TRELLIS_FF={trellis_ff_count}, DP16KD={dp16kd_count}, "
