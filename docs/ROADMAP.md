@@ -30,10 +30,10 @@ rows 2, 13 and 14 `proposed`; the other nine `unmet`. Most of those reasons are
 limits no simulation closes (no silicon clock, no pad characterization). Work
 can move row 4 (50 MHz closes on 3 of 6 corners on LibreLane; the klt netlist
 estimate closes setup but fails hold), row 12 (stale gate-level and SDF records
-for the Fast-mode I2C images) and row 7 (klt place-and-route measures a
-utilization-sized die 1.23x the 2x2 window at 41.83% placed utilization,
-with an estimated 51.6% of the 2x2 core occupied; not a fixed-window fit,
-and the tracker keeps the row unmet).
+for the Fast-mode I2C images) and row 7 (klt place-and-route now measures
+a utilization-sized die of 161,592 µm² at placement, 1.23× the 2×2 die.
+At 41.83 % placed utilization, its estimated occupied area is 51.6 % of
+the fixed 2×2 core. The klt flow has yet to demonstrate fixed-window fit).
 
 **T1 checklist** (`klt signoff`, klt 0.10.0; the verdict of record is the
 latest record under `verification/records/signoff-baseline/records/`, the
@@ -58,11 +58,6 @@ The body of #351 predates the klt 0.8.0 deck: it ticks item 3 and points items
 - **Move off the per-repo klayout-tools pin (#371, in progress).** Done when
   `npm run lint` and `scripts/signoff-report.sh --check-latest` pass on the
   merged change. Most of Next waits on this.
-- **Reconcile digest rows 7 and 11 (#397, `loom:blocked`).** Row 11 still says
-  multi-byte bursts under one CS are untested, though #286 landed that bench;
-  row 7 still names klayout-tools#2635, closed upstream on 2026-10-27. Done
-  when both rows carry a dated note, `scripts/check_gap_digest.py` passes and
-  the characterization report and signoff baseline are re-minted (as in #386).
 
 ## Next
 
@@ -111,19 +106,17 @@ Unblocked once the netlist evidence refresh (#265) lands and PR #263 merges:
   a question for the organizers; no agent can send it. Gates row 7, DR 0014.
   **Answered 2026-11-19:** the published rules now direct 8x4 ("Update November
   9th", confirmed final for the March 2027 shuttle), settling #273; DR 0026
-  (ratified on its carrying PR) supersedes row 7's Target and `info.yaml`
-  declares `8x4` (issue #464).
+  (ratified on its carrying PR) supersedes row 7's Target, `info.yaml`
+  declares `8x4` (issue #464), and issue #465 tracks the 8×4 layout evidence refresh.
 - **Item 4 acceptance (#329)** waits on review of the contract and evidence.
 - **Second ratification act.** Rows 13 and 14 and the `Proposed` DRs wait for
   two `RATIFY-KEY` reviews on `spec/ratification-batch-2.md`.
 
 Dispatchability changes faster than this file; check the tracker before
-dispatching. The Now list is #371 (in progress) and #397 (blocked on the
-upstream reconciliation).
+dispatching.
 
 ## Not planned
 
 Fixed-function UART, SPI or I2C peripherals in RTL (CLAUDE.md); 10BASE-T
-transmit and all stretch-protocol receive (deferred by DR 0015); a die larger
-than 2×2 unless #273's answer forces it (DR 0014); a two-flop input
+transmit and all stretch-protocol receive (deferred by DR 0015); a two-flop input
 synchronizer (deferred in DR 0021); silicon measurements before a chip exists.
