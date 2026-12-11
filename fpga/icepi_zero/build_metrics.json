@@ -1,0 +1,83 @@
+{
+  "schema": "icepi-zero-fpga-build-metrics/v1",
+  "flow": "oss-cad-suite-ecp5 (yosys synth_ecp5 + nextpnr-ecp5 + ecppack)",
+  "board": "Icepi Zero v1.3 / v1.4",
+  "device": "LFE5U-25F-6BG256C",
+  "package": "CABGA256",
+  "speed_grade": 6,
+  "top_module": "icepi_zero_top",
+  "dut_module": "tt_um_2amlogic_protocol_emulator",
+  "clock": {
+    "port": "clk_50mhz",
+    "site": "M1",
+    "net": "$glbnet$clk_50mhz$TRELLIS_IO_IN",
+    "target_mhz": 50.0,
+    "fmax_mhz": 63.873,
+    "slack_ns": 4.344,
+    "meets_50mhz": true
+  },
+  "summary": {
+    "lut4": 2480,
+    "trellis_comb": 2936,
+    "trellis_ff": 1044,
+    "dp16kd_ebr": 8,
+    "trellis_io": 38,
+    "latch_count": 0
+  },
+  "yosys_cells": {
+    "CCU2C": 167,
+    "DP16KD": 8,
+    "L6MUX21": 260,
+    "LUT4": 2480,
+    "PFUMX": 573,
+    "TRELLIS_FF": 1044,
+    "TRELLIS_IO": 8
+  },
+  "nextpnr_utilization": {
+    "TRELLIS_COMB": {
+      "used": 2936,
+      "available": 24288,
+      "utilization_pct": 12.09
+    },
+    "TRELLIS_FF": {
+      "used": 1044,
+      "available": 24288,
+      "utilization_pct": 4.3
+    },
+    "DP16KD": {
+      "used": 8,
+      "available": 56,
+      "utilization_pct": 14.29
+    },
+    "TRELLIS_IO": {
+      "used": 38,
+      "available": 197,
+      "utilization_pct": 19.29
+    },
+    "DCCA": {
+      "used": 1,
+      "available": 56,
+      "utilization_pct": 1.79
+    },
+    "EHXPLLL": {
+      "used": 0,
+      "available": 2,
+      "utilization_pct": 0.0
+    },
+    "MULT18X18D": {
+      "used": 0,
+      "available": 28,
+      "utilization_pct": 0.0
+    }
+  },
+  "bitstream": {
+    "path": "fpga/icepi_zero/build/icepi_zero.bit",
+    "compressed": true,
+    "size_bytes": 163875,
+    "sha256": "658dc8bf92b235958368478122b1d7a8d6013bc3da8a03bdc16e4757c195d04e"
+  },
+  "toolchain": {
+    "yosys": "Yosys 0.69+272 (git sha1 230fb23f8, Release, Clang /usr/local/osxcross/target/bin/aarch64-apple-darwin25.5-clang++ 21.1.8)",
+    "nextpnr_ecp5": "\"nextpnr-ecp5\" -- Next Generation Place and Route (Version nextpnr-0.11.1-54-g861c57be)"
+  }
+}

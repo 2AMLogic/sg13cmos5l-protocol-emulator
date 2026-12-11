@@ -1,0 +1,980 @@
+/*
+ * Copyright (c) 2026 2AMLogic
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Protocol-neutral USB-UART Host Control & 24-Channel Cycle-Exact RLE
+ * Logic-Analyzer Bridge for the Icepi Zero ECP5 FPGA Twin (`fpga/icepi_zero/`).
+ *
+ * Lives strictly OUTSIDE `tt_um_2amlogic_protocol_emulator` as testbench-on-FPGA
+ * bench instrumentation (no target-protocol hardware assist; the DUT executes
+ * unmodified firmware at the native 50 MHz / 20 ns ASIC clock).
+ *
+ * Capabilities over the Icepi Zero's single onboard FT231X USB-C UART:
+ *   1. Stage 1..1024 16-bit firmware words into an ECP5 `DP16KD` staging BRAM
+ *      with hardware CRC-16/XMODEM link verification (`CMD_STAGE_PROG`).
+ *      Supports both 256-word single-engine images and multi-engine images.
+ *   2. Deterministically pulse `dut_rst_n`, drive `ui_in[7]` (`MODE`) and
+ *      `ui_in[0]` (`serial_in`) at 1 bit per 50 MHz clock, read back both
+ *      bytes of the DUT's hardware `PM_CRC` from `dut_uo_out[7:0]` via
+ *      `ui_in[1]` = 0/1, and abort before `run_phase` if `PM_CRC` fails to
+ *      match (`CMD_EXEC`).
+ *   3. Release into `run_phase` (either after serial load or directly into the
+ *      on-chip Boot ROM under any of the 4 `ui_in[6:5]` straps) and capture a
+ *      lossless, cycle-exact 24-bit `{uio_oe[7:0], uio_out[7:0], uo_out[7:0]}`
+ *      run-length-encoded (RLE) waveform trace into ECP5 `DP16KD` trace BRAM.
+ *   4. Stream checksummed 40-bit RLE transition records (`{run16, uio_oe8,
+ *      uio_out8, uo_out8}`) back to the host for grading by
+ *      `verification/reference_models/` (`CMD_READ_TRACE`).
+ *
+ * Wire framing (8N1, default 1,000,000 baud @ 50 MHz -> CLKS_PER_BIT = 50):
+ *   Host -> Bridge requests start with sync byte `0xA5`, command byte:
+ *     0x01 CMD_PING       : [A5 01] -> [5A 81 'I' 'C' 'P' '2' 01 status]
+ *     0x02 CMD_SET_CFG    : [A5 02 load_ui run_ui host_mask]
+ *                           -> [5A 82 load_ui run_ui host_mask]
+ *     0x10 CMD_STAGE_PROG : [A5 10 cnt_hi cnt_lo (word_hi word_lo)*cnt]
+ *                           -> [5A 90 cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
+ *     0x20 CMD_EXEC       : [A5 20 flags exp_crc_hi exp_crc_lo cap3 cap2 cap1 cap0]
+ *                           -> [5A A0 status hw_crc_hi hw_crc_lo rle_hi rle_lo]
+ *     0x30 CMD_READ_TRACE : [A5 30 start_hi start_lo cnt_hi cnt_lo]
+ *                           -> [5A B0 cnt_hi cnt_lo (run_hi run_lo oe out uo)*cnt xor_cksum]
+ *     0x40 CMD_SOFT_RESET : [A5 40 hold_rst] -> [5A C0 hold_rst]
+ */
+
+`default_nettype none
+
+module host_bridge #(
+    parameter integer CLKS_PER_BIT = 50,    // 50 MHz / 1,000,000 baud = 50 exact
+    parameter integer PROG_DEPTH   = 1024,  // up to 1024 x 16-bit words (single or multi-engine)
+    parameter integer TRACE_DEPTH  = 2048   // 2048 x 40-bit RLE records in DP16KD EBR
+) (
+    input  wire        clk,
+    input  wire        sys_rst_n,
+
+    // Onboard FT231X USB-UART
+    input  wire        uart_rx,
+    output wire        uart_tx,
+
+    // Synchronized external 40-pin GPIO header dedicated inputs
+    input  wire [7:0]  ui_ext_in,
+
+    // Control + observation interface to `tt_um_2amlogic_protocol_emulator`
+    output reg         dut_rst_n,
+    output wire [7:0]  dut_ui_in,
+    input  wire [7:0]  dut_uo_out,
+    input  wire [7:0]  dut_uio_out,
+    input  wire [7:0]  dut_uio_oe,
+
+    // Live status flags for onboard LEDs and oscilloscope trigger probes
+    output wire        bridge_busy,
+    output wire        capture_active,
+    output reg         capture_done,
+    output reg         dut_in_run
+);
+
+  // =========================================================================
+  // 1. 8N1 UART Receiver (2-FF input synchronizer + mid-bit sampling)
+  // =========================================================================
+  reg rx_meta, rx_sync;
+  always @(posedge clk or negedge sys_rst_n) begin
+    if (!sys_rst_n) begin
+      rx_meta <= 1'b1;
+      rx_sync <= 1'b1;
+    end else begin
+      rx_meta <= uart_rx;
+      rx_sync <= rx_meta;
+    end
+  end
+
+  localparam [1:0] RX_IDLE  = 2'd0,
+                   RX_START = 2'd1,
+                   RX_DATA  = 2'd2,
+                   RX_STOP  = 2'd3;
+
+  reg [1:0]  rx_state;
+  reg [15:0] rx_clk_cnt;
+  reg [2:0]  rx_bit_idx;
+  reg [7:0]  rx_shift;
+  reg [7:0]  rx_byte;
+  reg        rx_valid;
+
+  localparam [15:0] BIT_MAX  = CLKS_PER_BIT[15:0] - 16'd1;
+  localparam [15:0] BIT_HALF = (CLKS_PER_BIT[15:0] >> 1) - 16'd1;
+
+  always @(posedge clk or negedge sys_rst_n) begin
+    if (!sys_rst_n) begin
+      rx_state   <= RX_IDLE;
+      rx_clk_cnt <= 16'd0;
+      rx_bit_idx <= 3'd0;
+      rx_shift   <= 8'h00;
+      rx_byte    <= 8'h00;
+      rx_valid   <= 1'b0;
+    end else begin
+      rx_valid <= 1'b0;
+      case (rx_state)
+        RX_IDLE: begin
+          rx_clk_cnt <= 16'd0;
+          rx_bit_idx <= 3'd0;
+          if (!rx_sync) begin
+            rx_state <= RX_START;
+          end
+        end
+        RX_START: begin
+          if (rx_clk_cnt == BIT_HALF) begin
+            if (!rx_sync) begin
+              rx_clk_cnt <= 16'd0;
+              rx_state   <= RX_DATA;
+            end else begin
+              rx_state <= RX_IDLE;
+            end
+          end else begin
+            rx_clk_cnt <= rx_clk_cnt + 16'd1;
+          end
+        end
+        RX_DATA: begin
+          if (rx_clk_cnt == BIT_MAX) begin
+            rx_clk_cnt <= 16'd0;
+            rx_shift   <= {rx_sync, rx_shift[7:1]};
+            if (rx_bit_idx == 3'd7) begin
+              rx_state <= RX_STOP;
+            end else begin
+              rx_bit_idx <= rx_bit_idx + 3'd1;
+            end
+          end else begin
+            rx_clk_cnt <= rx_clk_cnt + 16'd1;
+          end
+        end
+        RX_STOP: begin
+          if (rx_clk_cnt == BIT_MAX) begin
+            rx_clk_cnt <= 16'd0;
+            rx_state   <= RX_IDLE;
+            if (rx_sync) begin
+              rx_byte  <= rx_shift;
+              rx_valid <= 1'b1;
+            end
+          end else begin
+            rx_clk_cnt <= rx_clk_cnt + 16'd1;
+          end
+        end
+      endcase
+    end
+  end
+
+  // =========================================================================
+  // 2. 8N1 UART Transmitter
+  // =========================================================================
+  localparam [1:0] TX_IDLE  = 2'd0,
+                   TX_START = 2'd1,
+                   TX_DATA  = 2'd2,
+                   TX_STOP  = 2'd3;
+
+  reg [1:0]  tx_state;
+  reg [15:0] tx_clk_cnt;
+  reg [2:0]  tx_bit_idx;
+  reg [7:0]  tx_shift;
+  reg        tx_pin;
+
+  reg        tx_req;
+  reg [7:0]  tx_req_byte;
+  wire       tx_ready = (tx_state == TX_IDLE) && !tx_req;
+
+  assign uart_tx = tx_pin;
+
+  always @(posedge clk or negedge sys_rst_n) begin
+    if (!sys_rst_n) begin
+      tx_state   <= TX_IDLE;
+      tx_clk_cnt <= 16'd0;
+      tx_bit_idx <= 3'd0;
+      tx_shift   <= 8'h00;
+      tx_pin     <= 1'b1;
+    end else begin
+      case (tx_state)
+        TX_IDLE: begin
+          tx_pin     <= 1'b1;
+          tx_clk_cnt <= 16'd0;
+          tx_bit_idx <= 3'd0;
+          if (tx_req) begin
+            tx_shift <= tx_req_byte;
+            tx_pin   <= 1'b0;
+            tx_state <= TX_START;
+          end
+        end
+        TX_START: begin
+          tx_pin <= 1'b0;
+          if (tx_clk_cnt == BIT_MAX) begin
+            tx_clk_cnt <= 16'd0;
+            tx_pin     <= tx_shift[0];
+            tx_state   <= TX_DATA;
+          end else begin
+            tx_clk_cnt <= tx_clk_cnt + 16'd1;
+          end
+        end
+        TX_DATA: begin
+          tx_pin <= tx_shift[tx_bit_idx];
+          if (tx_clk_cnt == BIT_MAX) begin
+            tx_clk_cnt <= 16'd0;
+            if (tx_bit_idx == 3'd7) begin
+              tx_pin   <= 1'b1;
+              tx_state <= TX_STOP;
+            end else begin
+              tx_bit_idx <= tx_bit_idx + 3'd1;
+            end
+          end else begin
+            tx_clk_cnt <= tx_clk_cnt + 16'd1;
+          end
+        end
+        TX_STOP: begin
+          tx_pin <= 1'b1;
+          if (tx_clk_cnt == BIT_MAX) begin
+            tx_clk_cnt <= 16'd0;
+            tx_state   <= TX_IDLE;
+          end else begin
+            tx_clk_cnt <= tx_clk_cnt + 16'd1;
+          end
+        end
+      endcase
+    end
+  end
+
+  // =========================================================================
+  // 3. Synchronized External `ui_ext_in` & CRC-16/XMODEM Helper
+  // =========================================================================
+  reg [7:0] ui_ext_meta, ui_ext_sync;
+  always @(posedge clk or negedge sys_rst_n) begin
+    if (!sys_rst_n) begin
+      ui_ext_meta <= 8'h00;
+      ui_ext_sync <= 8'h00;
+    end else begin
+      ui_ext_meta <= ui_ext_in;
+      ui_ext_sync <= ui_ext_meta;
+    end
+  end
+
+  function [15:0] crc16_byte;
+    input [15:0] crc_in;
+    input [7:0]  data;
+    integer i;
+    reg [15:0] c;
+    begin
+      c = crc_in;
+      for (i = 7; i >= 0; i = i - 1) begin
+        c = {c[14:0], 1'b0} ^ ((c[15] ^ data[i]) ? 16'h1021 : 16'h0000);
+      end
+      crc16_byte = c;
+    end
+  endfunction
+
+  // =========================================================================
+  // 4. Program Staging BRAM (1024 x 16-bit -> 1 ECP5 DP16KD)
+  //    & RLE Trace Capture BRAM (2048 x 40-bit -> 5 ECP5 DP16KDs)
+  // =========================================================================
+  reg [15:0] prog_ram [0:PROG_DEPTH-1];
+  reg        prog_we;
+  reg [9:0]  prog_wr_addr;
+  reg [15:0] prog_wr_data;
+  reg [9:0]  prog_rd_addr;
+  reg [15:0] prog_rd_data;
+
+  always @(posedge clk) begin
+    if (prog_we) begin
+      prog_ram[prog_wr_addr] <= prog_wr_data;
+    end
+    prog_rd_data <= prog_ram[prog_rd_addr];
+  end
+
+  reg [39:0] trace_ram [0:TRACE_DEPTH-1];
+  reg        trace_we;
+  reg [10:0] trace_wr_addr;
+  reg [39:0] trace_wr_data;
+  reg [10:0] trace_rd_addr;
+  reg [39:0] trace_rd_data;
+
+  always @(posedge clk) begin
+    if (trace_we) begin
+      trace_ram[trace_wr_addr] <= trace_wr_data;
+    end
+    trace_rd_data <= trace_ram[trace_rd_addr];
+  end
+
+  // =========================================================================
+  // 5. Command Parser, Deterministic Serial Loader & RLE Capture FSM
+  // =========================================================================
+  localparam [7:0] SYNC_REQ       = 8'hA5,
+                   SYNC_RSP       = 8'h5A,
+                   CMD_PING       = 8'h01,
+                   CMD_SET_CFG    = 8'h02,
+                   CMD_STAGE_PROG = 8'h10,
+                   CMD_EXEC       = 8'h20,
+                   CMD_READ_TRACE = 8'h30,
+                   CMD_SOFT_RESET = 8'h40;
+
+  localparam [4:0]
+      ST_WAIT_SYNC     = 5'd0,
+      ST_WAIT_CMD      = 5'd1,
+      ST_CFG_RX        = 5'd2,
+      ST_STAGE_HDR     = 5'd3,
+      ST_STAGE_WORDS   = 5'd4,
+      ST_EXEC_HDR      = 5'd5,
+      ST_EXEC_RST      = 5'd6,
+      ST_EXEC_BOOT_SMP = 5'd7,
+      ST_EXEC_MODE_SMP = 5'd8,
+      ST_EXEC_SHIFT    = 5'd9,
+      ST_EXEC_CRC_LO   = 5'd10,
+      ST_EXEC_CRC_HI   = 5'd11,
+      ST_EXEC_DROP_MD  = 5'd12,
+      ST_EXEC_CAPTURE  = 5'd13,
+      ST_EXEC_FLUSH    = 5'd14,
+      ST_TRACE_HDR     = 5'd15,
+      ST_TRACE_TX_HDR  = 5'd16,
+      ST_TRACE_RD_WAIT = 5'd17,
+      ST_TRACE_RD_LAT  = 5'd18,
+      ST_TRACE_TX_REC  = 5'd19,
+      ST_TRACE_TX_CKS  = 5'd20,
+      ST_SRST_RX       = 5'd21,
+      ST_TX_BUF        = 5'd22;
+
+  reg [4:0]  state;
+
+  // Configuration registers
+  reg [7:0]  load_ui_cfg;
+  reg [7:0]  run_ui_cfg;
+  reg [7:0]  ui_host_mask;
+
+  // Staged program metadata
+  reg [10:0] staged_len;
+  reg [15:0] staged_crc;
+  reg [10:0] stage_idx;
+  reg        stage_half;
+  reg [7:0]  stage_hi_byte;
+  reg [2:0]  hdr_idx;
+
+  // Exec parameters & load-phase state
+  reg [7:0]  exec_flags;
+  reg [15:0] exec_exp_crc;
+  reg [31:0] exec_cap_cycles;
+  reg [3:0]  rst_cnt;
+  reg        load_mode_active;
+  reg        load_drop_cycle;
+  reg        dut_serial_bit;
+  reg        dut_crc_hi_sel;
+  reg [10:0] load_word_idx;
+  reg [3:0]  load_bit_idx;
+  reg [15:0] load_shift_word;
+  reg [15:0] hw_crc;
+  reg        crc_match_flag;
+  reg        crc_abort_flag;
+  reg        ran_flag;
+
+  // RLE capture state
+  wire [23:0] dut_pins = {dut_uio_oe, dut_uio_out, dut_uo_out};
+  reg         cap_first;
+  reg [31:0]  cap_idx;
+  reg [23:0]  rle_val;
+  reg [15:0]  rle_run;
+  reg [11:0]  trace_count;
+  reg         trace_overflow;
+
+  // Read-trace streaming state
+  reg [11:0]  tr_start;
+  reg [11:0]  tr_rem;
+  reg [11:0]  tr_req_cnt;
+  reg [39:0]  tr_entry_buf;
+  reg [2:0]   tr_byte_idx;
+  reg [7:0]   tr_cksum;
+
+  // Generic short response buffer (up to 8 bytes)
+  reg [7:0]   rsp_buf [0:7];
+  reg [3:0]   rsp_len;
+  reg [3:0]   rsp_idx;
+
+  wire exec_serial_load = exec_flags[0];
+  wire exec_check_crc   = exec_flags[1];
+  wire exec_run_cap     = exec_flags[2];
+  wire exec_hold_rst    = exec_flags[3];
+
+  wire [7:0] merged_run_ui = (run_ui_cfg & ui_host_mask) | (ui_ext_sync & ~ui_host_mask);
+  assign dut_ui_in = load_mode_active ? {1'b1, load_ui_cfg[6:2], dut_crc_hi_sel, dut_serial_bit} :
+                     load_drop_cycle  ? {1'b0, merged_run_ui[6:0]} :
+                                        merged_run_ui;
+
+  assign capture_active = (state == ST_EXEC_CAPTURE);
+  assign bridge_busy    = (state != ST_WAIT_SYNC) && (state != ST_WAIT_CMD);
+
+  wire [15:0] next_staged_crc = crc16_byte(staged_crc, rx_byte);
+  wire [11:0] trace_count_inc = trace_count + 12'd1;
+  wire [11:0] tr_req_raw      = {tr_req_cnt[11:8], rx_byte};
+  wire [11:0] tr_avail        = (tr_start >= trace_count) ? 12'd0 : (trace_count - tr_start);
+  wire [11:0] tr_eff_cnt      = (tr_req_raw > tr_avail)   ? tr_avail : tr_req_raw;
+
+  wire [15:0] live_crc_full = {dut_uo_out, hw_crc[7:0]};
+  wire        live_crc_ok   = (live_crc_full == exec_exp_crc);
+
+  wire [7:0] bridge_status_byte = {
+      3'b000,
+      capture_done,
+      crc_abort_flag,
+      trace_overflow,
+      ran_flag,
+      crc_match_flag
+  };
+
+  reg [7:0] tr_cur_byte;
+  always @(*) begin
+    case (tr_byte_idx)
+      3'd0:    tr_cur_byte = tr_entry_buf[39:32];
+      3'd1:    tr_cur_byte = tr_entry_buf[31:24];
+      3'd2:    tr_cur_byte = tr_entry_buf[23:16];
+      3'd3:    tr_cur_byte = tr_entry_buf[15:8];
+      default: tr_cur_byte = tr_entry_buf[7:0];
+    endcase
+  end
+
+  always @(posedge clk or negedge sys_rst_n) begin
+    if (!sys_rst_n) begin
+      state            <= ST_WAIT_SYNC;
+      dut_rst_n        <= 1'b0;
+      dut_in_run       <= 1'b0;
+      capture_done     <= 1'b0;
+      load_ui_cfg      <= 8'h00;
+      run_ui_cfg       <= 8'h00;
+      ui_host_mask     <= 8'hFF;
+      staged_len       <= 11'd0;
+      staged_crc       <= 16'h0000;
+      stage_idx        <= 11'd0;
+      stage_half       <= 1'b0;
+      stage_hi_byte    <= 8'h00;
+      hdr_idx          <= 3'd0;
+      exec_flags       <= 8'h00;
+      exec_exp_crc     <= 16'h0000;
+      exec_cap_cycles  <= 32'd0;
+      rst_cnt          <= 4'd0;
+      load_mode_active <= 1'b0;
+      load_drop_cycle  <= 1'b0;
+      dut_serial_bit   <= 1'b0;
+      dut_crc_hi_sel   <= 1'b0;
+      load_word_idx    <= 11'd0;
+      load_bit_idx     <= 4'd0;
+      load_shift_word  <= 16'h0000;
+      hw_crc           <= 16'h0000;
+      crc_match_flag   <= 1'b0;
+      crc_abort_flag   <= 1'b0;
+      ran_flag         <= 1'b0;
+      cap_first        <= 1'b0;
+      cap_idx          <= 32'd0;
+      rle_val          <= 24'h000000;
+      rle_run          <= 16'd0;
+      trace_count      <= 12'd0;
+      trace_overflow   <= 1'b0;
+      tr_start         <= 12'd0;
+      tr_rem           <= 12'd0;
+      tr_req_cnt       <= 12'd0;
+      tr_entry_buf     <= 40'd0;
+      tr_byte_idx      <= 3'd0;
+      tr_cksum         <= 8'h00;
+      rsp_len          <= 4'd0;
+      rsp_idx          <= 4'd0;
+      tx_req           <= 1'b0;
+      tx_req_byte      <= 8'h00;
+      prog_we          <= 1'b0;
+      prog_wr_addr     <= 10'd0;
+      prog_wr_data     <= 16'h0000;
+      prog_rd_addr     <= 10'd0;
+      trace_we         <= 1'b0;
+      trace_wr_addr    <= 11'd0;
+      trace_wr_data    <= 40'd0;
+      trace_rd_addr    <= 11'd0;
+    end else begin
+      tx_req   <= 1'b0;
+      prog_we  <= 1'b0;
+      trace_we <= 1'b0;
+
+      case (state)
+        // -------------------------------------------------------------------
+        // Idle & Command Dispatch
+        // -------------------------------------------------------------------
+        ST_WAIT_SYNC: begin
+          if (rx_valid && (rx_byte == SYNC_REQ)) begin
+            state <= ST_WAIT_CMD;
+          end
+        end
+
+        ST_WAIT_CMD: begin
+          if (rx_valid) begin
+            hdr_idx <= 3'd0;
+            case (rx_byte)
+              CMD_PING: begin
+                rsp_buf[0] <= SYNC_RSP;
+                rsp_buf[1] <= 8'h81;
+                rsp_buf[2] <= "I";
+                rsp_buf[3] <= "C";
+                rsp_buf[4] <= "P";
+                rsp_buf[5] <= "2";
+                rsp_buf[6] <= 8'h01;
+                rsp_buf[7] <= bridge_status_byte;
+                rsp_len    <= 4'd8;
+                rsp_idx    <= 4'd0;
+                state      <= ST_TX_BUF;
+              end
+              CMD_SET_CFG: begin
+                state <= ST_CFG_RX;
+              end
+              CMD_STAGE_PROG: begin
+                state <= ST_STAGE_HDR;
+              end
+              CMD_EXEC: begin
+                state <= ST_EXEC_HDR;
+              end
+              CMD_READ_TRACE: begin
+                state <= ST_TRACE_HDR;
+              end
+              CMD_SOFT_RESET: begin
+                state <= ST_SRST_RX;
+              end
+              SYNC_REQ: begin
+                state <= ST_WAIT_CMD;
+              end
+              default: begin
+                state <= ST_WAIT_SYNC;
+              end
+            endcase
+          end
+        end
+
+        // -------------------------------------------------------------------
+        // CMD_SET_CFG: [load_ui, run_ui, host_mask]
+        // -------------------------------------------------------------------
+        ST_CFG_RX: begin
+          if (rx_valid) begin
+            case (hdr_idx)
+              3'd0: begin
+                load_ui_cfg <= rx_byte;
+                hdr_idx     <= 3'd1;
+              end
+              3'd1: begin
+                run_ui_cfg <= rx_byte;
+                hdr_idx    <= 3'd2;
+              end
+              default: begin
+                ui_host_mask <= rx_byte;
+                rsp_buf[0]   <= SYNC_RSP;
+                rsp_buf[1]   <= 8'h82;
+                rsp_buf[2]   <= load_ui_cfg;
+                rsp_buf[3]   <= run_ui_cfg;
+                rsp_buf[4]   <= rx_byte;
+                rsp_len      <= 4'd5;
+                rsp_idx      <= 4'd0;
+                state        <= ST_TX_BUF;
+              end
+            endcase
+          end
+        end
+
+        // -------------------------------------------------------------------
+        // CMD_STAGE_PROG: [cnt_hi, cnt_lo, word0_hi, word0_lo, ...]
+        // -------------------------------------------------------------------
+        ST_STAGE_HDR: begin
+          if (rx_valid) begin
+            if (hdr_idx == 3'd0) begin
+              staged_len[10:8] <= rx_byte[2:0];
+              hdr_idx          <= 3'd1;
+            end else begin
+              staged_len[7:0] <= rx_byte;
+              staged_crc      <= 16'h0000;
+              stage_idx       <= 11'd0;
+              stage_half      <= 1'b0;
+              if ({staged_len[10:8], rx_byte} == 11'd0) begin
+                rsp_buf[0] <= SYNC_RSP;
+                rsp_buf[1] <= 8'h90;
+                rsp_buf[2] <= 8'h00;
+                rsp_buf[3] <= 8'h00;
+                rsp_buf[4] <= 8'h00;
+                rsp_buf[5] <= 8'h00;
+                rsp_len    <= 4'd6;
+                rsp_idx    <= 4'd0;
+                state      <= ST_TX_BUF;
+              end else begin
+                state <= ST_STAGE_WORDS;
+              end
+            end
+          end
+        end
+
+        ST_STAGE_WORDS: begin
+          if (rx_valid) begin
+            staged_crc <= next_staged_crc;
+            if (!stage_half) begin
+              stage_hi_byte <= rx_byte;
+              stage_half    <= 1'b1;
+            end else begin
+              stage_half <= 1'b0;
+              if (stage_idx < PROG_DEPTH[10:0]) begin
+                prog_we      <= 1'b1;
+                prog_wr_addr <= stage_idx[9:0];
+                prog_wr_data <= {stage_hi_byte, rx_byte};
+              end
+              if (stage_idx + 11'd1 >= staged_len) begin
+                rsp_buf[0] <= SYNC_RSP;
+                rsp_buf[1] <= 8'h90;
+                rsp_buf[2] <= {5'b00000, staged_len[10:8]};
+                rsp_buf[3] <= staged_len[7:0];
+                rsp_buf[4] <= next_staged_crc[15:8];
+                rsp_buf[5] <= next_staged_crc[7:0];
+                rsp_len    <= 4'd6;
+                rsp_idx    <= 4'd0;
+                state      <= ST_TX_BUF;
+              end else begin
+                stage_idx <= stage_idx + 11'd1;
+              end
+            end
+          end
+        end
+
+        // -------------------------------------------------------------------
+        // CMD_EXEC: [flags, exp_crc_hi, exp_crc_lo, cap3, cap2, cap1, cap0]
+        // -------------------------------------------------------------------
+        ST_EXEC_HDR: begin
+          if (rx_valid) begin
+            case (hdr_idx)
+              3'd0: begin exec_flags              <= rx_byte; hdr_idx <= 3'd1; end
+              3'd1: begin exec_exp_crc[15:8]      <= rx_byte; hdr_idx <= 3'd2; end
+              3'd2: begin exec_exp_crc[7:0]       <= rx_byte; hdr_idx <= 3'd3; end
+              3'd3: begin exec_cap_cycles[31:24]  <= rx_byte; hdr_idx <= 3'd4; end
+              3'd4: begin exec_cap_cycles[23:16]  <= rx_byte; hdr_idx <= 3'd5; end
+              3'd5: begin exec_cap_cycles[15:8]   <= rx_byte; hdr_idx <= 3'd6; end
+              default: begin
+                exec_cap_cycles[7:0] <= rx_byte;
+                // Begin deterministic reset sequence
+                dut_rst_n        <= 1'b0;
+                dut_in_run       <= 1'b0;
+                capture_done     <= 1'b0;
+                load_mode_active <= exec_flags[0];
+                load_drop_cycle  <= 1'b0;
+                dut_serial_bit   <= 1'b0;
+                dut_crc_hi_sel   <= 1'b0;
+                prog_rd_addr     <= 10'd0;
+                rst_cnt          <= 4'd0;
+                hw_crc           <= 16'h0000;
+                crc_match_flag   <= 1'b0;
+                crc_abort_flag   <= 1'b0;
+                ran_flag         <= 1'b0;
+                trace_count      <= 12'd0;
+                trace_overflow   <= 1'b0;
+                state            <= ST_EXEC_RST;
+              end
+            endcase
+          end
+        end
+
+        ST_EXEC_RST: begin
+          // Hold dut_rst_n low for 8 clock cycles while prog_rd_data settles on prog_ram[0]
+          if (rst_cnt < 4'd7) begin
+            rst_cnt <= rst_cnt + 4'd1;
+          end else begin
+            dut_rst_n <= 1'b1;
+            if (!exec_serial_load) begin
+              load_mode_active <= 1'b0;
+              state            <= ST_EXEC_BOOT_SMP;
+            end else begin
+              load_mode_active <= 1'b1;
+              load_shift_word  <= prog_rd_data;
+              prog_rd_addr     <= 10'd1;
+              load_word_idx    <= 11'd0;
+              load_bit_idx     <= 4'd0;
+              state            <= ST_EXEC_MODE_SMP;
+            end
+          end
+        end
+
+        // Boot-ROM path: on this rising edge DUT latches MODE==0 and sets run_phase_r<=1
+        ST_EXEC_BOOT_SMP: begin
+          if (exec_run_cap) begin
+            dut_in_run     <= 1'b1;
+            ran_flag       <= 1'b1;
+            cap_first      <= 1'b1;
+            cap_idx        <= 32'd0;
+            trace_count    <= 12'd0;
+            trace_overflow <= 1'b0;
+            state          <= ST_EXEC_CAPTURE;
+          end else begin
+            dut_in_run   <= 1'b1;
+            ran_flag     <= 1'b1;
+            state        <= ST_EXEC_FLUSH;
+          end
+        end
+
+        // Serial-load path: on this rising edge DUT latches MODE==1 and sets load_active<=1
+        ST_EXEC_MODE_SMP: begin
+          if (staged_len == 11'd0) begin
+            dut_crc_hi_sel <= 1'b0;
+            state          <= ST_EXEC_CRC_LO;
+          end else begin
+            dut_serial_bit <= load_shift_word[15];
+            load_bit_idx   <= 4'd0;
+            state          <= ST_EXEC_SHIFT;
+          end
+        end
+
+        // Shift 1 bit per 50 MHz clock MSB-first; commit occurs on bit_idx == 15
+        ST_EXEC_SHIFT: begin
+          if (load_bit_idx < 4'd15) begin
+            dut_serial_bit <= load_shift_word[4'd14 - load_bit_idx];
+            load_bit_idx   <= load_bit_idx + 4'd1;
+          end else begin
+            // Word `load_word_idx` commits to DUT SRAM + PM_CRC on THIS rising edge
+            if (load_word_idx + 11'd1 < staged_len) begin
+              dut_serial_bit  <= prog_rd_data[15];
+              load_shift_word <= prog_rd_data;
+              load_word_idx   <= load_word_idx + 11'd1;
+              prog_rd_addr    <= load_word_idx[9:0] + 10'd2;
+              load_bit_idx    <= 4'd0;
+            end else begin
+              // All words committed: read back PM_CRC low byte (ui_in[1] = 0)
+              dut_serial_bit <= 1'b0;
+              dut_crc_hi_sel <= 1'b0;
+              state          <= ST_EXEC_CRC_LO;
+            end
+          end
+        end
+
+        ST_EXEC_CRC_LO: begin
+          hw_crc[7:0]    <= dut_uo_out;
+          dut_crc_hi_sel <= 1'b1;
+          state          <= ST_EXEC_CRC_HI;
+        end
+
+        ST_EXEC_CRC_HI: begin
+          hw_crc[15:8]   <= dut_uo_out;
+          crc_match_flag <= live_crc_ok;
+          dut_crc_hi_sel <= 1'b0;
+
+          if (exec_check_crc && !live_crc_ok) begin
+            // Abort before run_phase per DR 0013
+            dut_rst_n        <= 1'b0;
+            load_mode_active <= 1'b0;
+            crc_abort_flag   <= 1'b1;
+            ran_flag         <= 1'b0;
+            state            <= ST_EXEC_FLUSH;
+          end else if (!exec_run_cap) begin
+            // Load-and-verify only: hold reset so SRAM stays intact for warm-start tests
+            dut_rst_n        <= 1'b0;
+            load_mode_active <= 1'b0;
+            ran_flag         <= 1'b0;
+            state            <= ST_EXEC_FLUSH;
+          end else begin
+            // Drop MODE to transition DUT from load_active to run_phase on next edge
+            load_mode_active <= 1'b0;
+            load_drop_cycle  <= 1'b1;
+            state            <= ST_EXEC_DROP_MD;
+          end
+        end
+
+        // On this rising edge DUT sees !mode_pin -> run_phase_r <= 1'b1 (Cycle 0 begins!)
+        ST_EXEC_DROP_MD: begin
+          load_drop_cycle <= 1'b0;
+          dut_in_run      <= 1'b1;
+          ran_flag        <= 1'b1;
+          cap_first       <= 1'b1;
+          cap_idx         <= 32'd0;
+          trace_count     <= 12'd0;
+          trace_overflow  <= 1'b0;
+          state           <= ST_EXEC_CAPTURE;
+        end
+
+        // Cycle-exact 24-bit RLE capture at full 50 MHz clock rate
+        ST_EXEC_CAPTURE: begin
+          if (cap_first) begin
+            rle_val   <= dut_pins;
+            rle_run   <= 16'd1;
+            cap_first <= 1'b0;
+            if (exec_cap_cycles == 32'd0) begin
+              state <= ST_EXEC_FLUSH;
+            end else begin
+              cap_idx <= 32'd1;
+            end
+          end else begin
+            if ((dut_pins == rle_val) && (rle_run != 16'hFFFF)) begin
+              rle_run <= rle_run + 16'd1;
+            end else begin
+              if (trace_count < TRACE_DEPTH[11:0]) begin
+                trace_we      <= 1'b1;
+                trace_wr_addr <= trace_count[10:0];
+                trace_wr_data <= {rle_run, rle_val};
+                trace_count   <= trace_count + 12'd1;
+              end else begin
+                trace_overflow <= 1'b1;
+              end
+              rle_val <= dut_pins;
+              rle_run <= 16'd1;
+            end
+
+            if (cap_idx >= exec_cap_cycles) begin
+              state <= ST_EXEC_FLUSH;
+            end else begin
+              cap_idx <= cap_idx + 32'd1;
+            end
+          end
+        end
+
+        ST_EXEC_FLUSH: begin
+          if (ran_flag && exec_run_cap) begin
+            if (trace_count < TRACE_DEPTH[11:0]) begin
+              trace_we      <= 1'b1;
+              trace_wr_addr <= trace_count[10:0];
+              trace_wr_data <= {rle_run, rle_val};
+              trace_count   <= trace_count + 12'd1;
+            end else begin
+              trace_overflow <= 1'b1;
+            end
+            capture_done <= 1'b1;
+          end
+
+          if (exec_hold_rst && ran_flag) begin
+            dut_rst_n  <= 1'b0;
+            dut_in_run <= 1'b0;
+          end
+
+          // Prepare 7-byte CMD_EXEC response
+          rsp_buf[0] <= SYNC_RSP;
+          rsp_buf[1] <= 8'hA0;
+          rsp_buf[2] <= {
+              3'b000,
+              (ran_flag && exec_run_cap),
+              crc_abort_flag,
+              (trace_overflow || (ran_flag && exec_run_cap && (trace_count >= TRACE_DEPTH[11:0]))),
+              ran_flag,
+              crc_match_flag
+          };
+          rsp_buf[3] <= hw_crc[15:8];
+          rsp_buf[4] <= hw_crc[7:0];
+          if (ran_flag && exec_run_cap && (trace_count < TRACE_DEPTH[11:0])) begin
+            rsp_buf[5] <= {4'b0000, trace_count_inc[11:8]};
+            rsp_buf[6] <= trace_count_inc[7:0];
+          end else begin
+            rsp_buf[5] <= {4'b0000, trace_count[11:8]};
+            rsp_buf[6] <= trace_count[7:0];
+          end
+          rsp_len <= 4'd7;
+          rsp_idx <= 4'd0;
+          state   <= ST_TX_BUF;
+        end
+
+        // -------------------------------------------------------------------
+        // CMD_READ_TRACE: [start_hi, start_lo, cnt_hi, cnt_lo]
+        // -------------------------------------------------------------------
+        ST_TRACE_HDR: begin
+          if (rx_valid) begin
+            case (hdr_idx)
+              3'd0: begin tr_start[11:8]   <= rx_byte[3:0]; hdr_idx <= 3'd1; end
+              3'd1: begin tr_start[7:0]    <= rx_byte;      hdr_idx <= 3'd2; end
+              3'd2: begin tr_req_cnt[11:8] <= rx_byte[3:0]; hdr_idx <= 3'd3; end
+              default: begin
+                tr_req_cnt    <= tr_eff_cnt;
+                tr_rem        <= tr_eff_cnt;
+                trace_rd_addr <= tr_start[10:0];
+                tr_cksum      <= {4'b0000, tr_eff_cnt[11:8]} ^ tr_eff_cnt[7:0];
+                hdr_idx       <= 3'd0;
+                state         <= ST_TRACE_TX_HDR;
+              end
+            endcase
+          end
+        end
+
+        ST_TRACE_TX_HDR: begin
+          if (tx_ready) begin
+            tx_req <= 1'b1;
+            case (hdr_idx)
+              3'd0: begin tx_req_byte <= SYNC_RSP;                    hdr_idx <= 3'd1; end
+              3'd1: begin tx_req_byte <= 8'hB0;                       hdr_idx <= 3'd2; end
+              3'd2: begin tx_req_byte <= {4'b0000, tr_req_cnt[11:8]}; hdr_idx <= 3'd3; end
+              default: begin
+                tx_req_byte <= tr_req_cnt[7:0];
+                if (tr_rem == 12'd0) begin
+                  state <= ST_TRACE_TX_CKS;
+                end else begin
+                  state <= ST_TRACE_RD_WAIT;
+                end
+              end
+            endcase
+          end
+        end
+
+        ST_TRACE_RD_WAIT: begin
+          // 1 cycle for synchronous BRAM output `trace_rd_data` from `trace_rd_addr`
+          state <= ST_TRACE_RD_LAT;
+        end
+
+        ST_TRACE_RD_LAT: begin
+          tr_entry_buf  <= trace_rd_data;
+          trace_rd_addr <= trace_rd_addr + 11'd1;
+          tr_byte_idx   <= 3'd0;
+          state         <= ST_TRACE_TX_REC;
+        end
+
+        ST_TRACE_TX_REC: begin
+          if (tx_ready) begin
+            tx_req      <= 1'b1;
+            tx_req_byte <= tr_cur_byte;
+            tr_cksum    <= tr_cksum ^ tr_cur_byte;
+            if (tr_byte_idx < 3'd4) begin
+              tr_byte_idx <= tr_byte_idx + 3'd1;
+            end else begin
+              if (tr_rem <= 12'd1) begin
+                state <= ST_TRACE_TX_CKS;
+              end else begin
+                tr_rem <= tr_rem - 12'd1;
+                state  <= ST_TRACE_RD_WAIT;
+              end
+            end
+          end
+        end
+
+        ST_TRACE_TX_CKS: begin
+          if (tx_ready) begin
+            tx_req      <= 1'b1;
+            tx_req_byte <= tr_cksum;
+            state       <= ST_WAIT_SYNC;
+          end
+        end
+
+        // -------------------------------------------------------------------
+        // CMD_SOFT_RESET: [hold_rst]
+        // -------------------------------------------------------------------
+        ST_SRST_RX: begin
+          if (rx_valid) begin
+            load_mode_active <= 1'b0;
+            load_drop_cycle  <= 1'b0;
+            dut_rst_n        <= (rx_byte == 8'h00);
+            dut_in_run       <= (rx_byte == 8'h00);
+            rsp_buf[0]       <= SYNC_RSP;
+            rsp_buf[1]       <= 8'hC0;
+            rsp_buf[2]       <= rx_byte;
+            rsp_len          <= 4'd3;
+            rsp_idx          <= 4'd0;
+            state            <= ST_TX_BUF;
+          end
+        end
+
+        // -------------------------------------------------------------------
+        // Generic Response Packet Streamer
+        // -------------------------------------------------------------------
+        ST_TX_BUF: begin
+          if (tx_ready) begin
+            tx_req      <= 1'b1;
+            tx_req_byte <= rsp_buf[rsp_idx[2:0]];
+            if (rsp_idx + 4'd1 >= rsp_len) begin
+              state <= ST_WAIT_SYNC;
+            end else begin
+              rsp_idx <= rsp_idx + 4'd1;
+            end
+          end
+        end
+
+        default: begin
+          state <= ST_WAIT_SYNC;
+        end
+      endcase
+    end
+  end
+
+endmodule
+
+`default_nettype wire
