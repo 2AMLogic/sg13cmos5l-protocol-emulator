@@ -88,6 +88,24 @@ REQUIRED_MARKER_FIELDS = ("verdict", "block", "reviewer", "date")
 PLACEHOLDER_RE = re.compile(r"^<.*>$")
 
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
+DESIGN_AUTHOR_LINE_RE = re.compile(
+    r"^[ \t]*Design-Authors?:[ \t]*(?P<authors>.*)$", re.IGNORECASE | re.MULTILINE
+)
+
+#: Trusted comment posters under 2am#6483 (`ratify-key.sh` posts `RATIFY-KEY`
+#: markers as PR comments carrying `sha=<40-hex>` and `reviewer=<session>`).
+TRUSTED_COMMENT_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+TRUSTED_COMMENT_BOTS = frozenset(
+    {
+        "loom-fleet-dispatch[bot]",
+        "loom-fleet-dispatch",
+        "2am-ee-key[bot]",
+        "2am-ee-key",
+        "2am-market-key[bot]",
+        "2am-market-key",
+    }
+)
 
 
 class GateError(Exception):
@@ -228,25 +246,76 @@ def find_flips(repo_root: Path, base: str) -> list[str]:
 # ----------------------------------------------------------- marker detection
 
 
-def parse_markers(reviews: list[dict]) -> tuple[list[dict], list[str]]:
-    """Return (well-formed markers, complaints about malformed ones)."""
+def parse_design_authors(pr_body: str) -> set[str]:
+    """Extract normalized `Design-Author:` / `Design-Authors:` tokens from PR body."""
+    authors: set[str] = set()
+    for match in DESIGN_AUTHOR_LINE_RE.finditer(pr_body or ""):
+        raw = match.group("authors").replace(",", " ").replace(";", " ")
+        for tok in raw.split():
+            norm = tok.strip().lstrip("@").lower()
+            if norm and norm != "null":
+                authors.add(norm)
+    return authors
+
+
+def is_trusted_comment_poster(comment: dict) -> bool:
+    assoc = str(comment.get("author_association") or "").upper()
+    login = str((comment.get("user") or {}).get("login") or "").strip().lower()
+    return assoc in TRUSTED_COMMENT_ASSOCIATIONS or login in TRUSTED_COMMENT_BOTS
+
+
+def parse_markers(
+    reviews: list[dict],
+    comments: list[dict] | None = None,
+    head_sha: str = "",
+) -> tuple[list[dict], list[str]]:
+    """Return (well-formed markers, complaints about malformed ones).
+
+    Supports both legacy PR reviews (`/pulls/<N>/reviews`) and 2am#6483
+    `ratify-key.sh` PR comments (`/issues/<N>/comments`). Comment markers count
+    only when posted by a trusted author and pinned to `sha=<head_sha>`.
+    """
     markers: list[dict] = []
     complaints: list[str] = []
-    for review in reviews:
-        state = str(review.get("state") or "").upper()
-        login = str((review.get("user") or {}).get("login") or "")
-        body = str(review.get("body") or "")
-        url = str(review.get("html_url") or "")
+    norm_head = head_sha.strip().lower()
+
+    entries: list[tuple[str, dict]] = [("review", r) for r in reviews]
+    if comments:
+        entries.extend(("comment", c) for c in comments)
+
+    for origin, item in entries:
+        state = str(item.get("state") or "").upper()
+        login = str((item.get("user") or {}).get("login") or "")
+        body = str(item.get("body") or "")
+        url = str(item.get("html_url") or "")
         for match in MARKER_RE.finditer(body):
             kind = match.group("kind").lower()
             fields = {
                 m.group("key").lower(): m.group("value")
                 for m in FIELD_RE.finditer(match.group("fields"))
             }
-            where = f"review by {login or '<unknown>'} ({url or 'no url'})"
-            if state == "DISMISSED":
+            where = f"{origin} by {login or '<unknown>'} ({url or 'no url'})"
+            if origin == "review" and state == "DISMISSED":
                 complaints.append(f"{where}: marker ignored, the review is DISMISSED")
                 continue
+            if origin == "comment":
+                if not is_trusted_comment_poster(item):
+                    complaints.append(
+                        f"{where}: comment marker ignored, poster is not a trusted repository actor"
+                    )
+                    continue
+                m_sha = fields.get("sha", "").lower()
+                if not SHA40_RE.match(m_sha):
+                    complaints.append(
+                        f"{where}: {kind} comment marker carries no 40-hex sha= field"
+                    )
+                    continue
+                if not norm_head or m_sha != norm_head:
+                    complaints.append(
+                        f"{where}: {kind} comment marker sha={m_sha[:12]} does not match "
+                        f"current head {(norm_head[:12] if norm_head else '<unknown>')}"
+                    )
+                    continue
             if kind not in KEY_KINDS:
                 complaints.append(f"{where}: unknown key kind {kind!r}")
                 continue
@@ -280,6 +349,8 @@ def parse_markers(reviews: list[dict]) -> tuple[list[dict], list[str]]:
                     "login": login,
                     "state": state,
                     "url": url,
+                    "origin": origin,
+                    "sha": fields.get("sha", ""),
                 }
             )
     return markers, complaints
@@ -289,6 +360,7 @@ def evaluate_keys(
     markers: list[dict],
     pr_author: str,
     *,
+    design_authors: set[str] | None = None,
     require_distinct_principals: bool,
 ) -> tuple[bool, list[str], list[str], dict[str, dict]]:
     """Apply requirements 1-4. Returns (ok, failures, notes, accepted-by-kind).
@@ -312,7 +384,10 @@ def evaluate_keys(
     """
     failures: list[str] = []
     notes: list[str] = []
-    author = pr_author.strip().lower()
+    author = pr_author.strip().lstrip("@").lower()
+    disqualified_sessions = ({author} if author else set()) | {
+        a.strip().lstrip("@").lower() for a in (design_authors or set()) if a.strip()
+    }
     accepted: dict[str, dict] = {}
 
     for kind in KEY_KINDS:
@@ -337,14 +412,23 @@ def evaluate_keys(
         usable: list[dict] = []
         rejections: list[str] = []
         for marker in operative.values():
-            reviewer = marker["reviewer"].strip().lower()
-            login = marker["login"].strip().lower()
-            if author and reviewer == author:
+            reviewer = marker["reviewer"].strip().lstrip("@").lower()
+            login = marker["login"].strip().lstrip("@").lower()
+            if reviewer in disqualified_sessions:
+                why = (
+                    "is the PR author"
+                    if author and reviewer == author
+                    else "is a declared Design-Author"
+                )
                 rejections.append(
-                    f"{kind} key rejected: reviewer={marker['reviewer']} is the PR author"
+                    f"{kind} key rejected: reviewer={marker['reviewer']} {why}"
                 )
                 continue
-            if author and login == author:
+            # Under 2am#6483 (`origin == "comment"`), distinct sessions post
+            # `RATIFY-KEY` comments via a shared forge principal (fleet App or
+            # attended operator `ratify-key.sh --session`), so authorship is
+            # decided on `reviewer=`. Legacy PR reviews keep the forge-login check.
+            if marker.get("origin", "review") == "review" and author and login == author:
                 rejections.append(
                     f"{kind} key rejected: review posted by the PR author ({marker['login']})"
                 )
@@ -411,16 +495,23 @@ def gh_json(repo_root: Path, *args: str) -> object:
 
 def fetch_pr_context(
     repo_root: Path, repo: str | None, pr: int
-) -> tuple[str, list[dict]]:
+) -> tuple[str, str, str, list[dict], list[dict]]:
     slug = repo or "{owner}/{repo}"
     pr_data = gh_json(repo_root, "api", f"repos/{slug}/pulls/{pr}")
     if not isinstance(pr_data, dict):
         raise GateError(f"unexpected response for PR #{pr}")
     author = str((pr_data.get("user") or {}).get("login") or "")
+    pr_body = str(pr_data.get("body") or "")
+    head_sha = str((pr_data.get("head") or {}).get("sha") or "")
     reviews = gh_json(repo_root, "api", "--paginate", f"repos/{slug}/pulls/{pr}/reviews")
     if not isinstance(reviews, list):
         raise GateError(f"unexpected reviews response for PR #{pr}")
-    return author, reviews
+    comments = gh_json(
+        repo_root, "api", "--paginate", f"repos/{slug}/issues/{pr}/comments"
+    )
+    if not isinstance(comments, list):
+        raise GateError(f"unexpected comments response for PR #{pr}")
+    return author, pr_body, head_sha, reviews, comments
 
 
 def discover_pr_number(repo_root: Path) -> int | None:
@@ -484,6 +575,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--reviews-file",
         help="JSON file shaped like /pulls/<N>/reviews (skips the gh lookup)",
+    )
+    parser.add_argument(
+        "--comments-file",
+        help="optional JSON file shaped like /issues/<N>/comments (2am#6483 offline testing)",
+    )
+    parser.add_argument(
+        "--head-sha",
+        help="explicit 40-hex PR head SHA for validating comment markers with --comments-file",
+    )
+    parser.add_argument(
+        "--pr-body",
+        default="",
+        help="optional PR body text for offline Design-Author: trailer testing",
     )
     parser.add_argument(
         "--require-distinct-principals",
@@ -554,16 +658,44 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         # Resolve review context.
-        if args.reviews_file is not None or args.pr_author is not None:
-            if args.reviews_file is None or args.pr_author is None:
-                raise GateError("--reviews-file and --pr-author must be given together")
-            reviews_raw = json.loads(
-                Path(args.reviews_file).read_text(encoding="utf-8") or "[]"
+        comments: list[dict] = []
+        pr_body = args.pr_body or ""
+        head_sha = (
+            args.head_sha
+            or run_git(repo_root, "rev-parse", "HEAD", check=False).strip()
+        )
+        if (
+            args.reviews_file is not None
+            or args.comments_file is not None
+            or args.pr_author is not None
+        ):
+            if args.pr_author is None or (
+                args.reviews_file is None and args.comments_file is None
+            ):
+                raise GateError(
+                    "--pr-author must be given together with --reviews-file and/or --comments-file"
+                )
+            reviews_raw = (
+                json.loads(Path(args.reviews_file).read_text(encoding="utf-8") or "[]")
+                if args.reviews_file is not None
+                else []
             )
             if not isinstance(reviews_raw, list):
                 raise GateError("--reviews-file must contain a JSON array")
+            if args.comments_file is not None:
+                comments_raw = json.loads(
+                    Path(args.comments_file).read_text(encoding="utf-8") or "[]"
+                )
+                if not isinstance(comments_raw, list):
+                    raise GateError("--comments-file must contain a JSON array")
+                comments = comments_raw
             pr_author, reviews = args.pr_author, reviews_raw
-            source = f"--reviews-file {args.reviews_file}"
+            src_parts = []
+            if args.reviews_file is not None:
+                src_parts.append(f"--reviews-file {args.reviews_file}")
+            if args.comments_file is not None:
+                src_parts.append(f"--comments-file {args.comments_file}")
+            source = ", ".join(src_parts)
         else:
             if args.merge_group:
                 pr_number = pr_number_from_head_ref(args.merge_group_head_ref)
@@ -586,14 +718,20 @@ def main(argv: list[str] | None = None) -> int:
                     '"ratification gate" workflow job, which always has PR context.'
                 )
                 return 0
-            pr_author, reviews = fetch_pr_context(repo_root, args.repo, pr_number)
-            source = f"PR #{pr_number} /pulls/{pr_number}/reviews"
+            pr_author, pr_body, head_sha, reviews, comments = fetch_pr_context(
+                repo_root, args.repo, pr_number
+            )
+            source = (
+                f"PR #{pr_number} (/pulls/{pr_number}/reviews + /issues/{pr_number}/comments)"
+            )
 
         print(f"  reviews source: {source}")
         print(f"  PR author: {pr_author or '<unknown>'}")
         print(f"  reviews on the PR: {len(reviews)}")
+        if comments:
+            print(f"  comments on the PR: {len(comments)}")
 
-        markers, complaints = parse_markers(reviews)
+        markers, complaints = parse_markers(reviews, comments=comments, head_sha=head_sha)
         print(f"  well-formed RATIFY-KEY markers: {len(markers)}")
         for complaint in complaints:
             print(f"  ignored marker: {complaint}")
@@ -601,6 +739,7 @@ def main(argv: list[str] | None = None) -> int:
         ok, failures, notes, accepted = evaluate_keys(
             markers,
             pr_author,
+            design_authors=parse_design_authors(pr_body),
             require_distinct_principals=args.require_distinct_principals,
         )
 

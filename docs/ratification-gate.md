@@ -65,26 +65,24 @@ a silent hole.
 ## What the gate requires when a flip is present
 
 All of the following, evaluated against the carrying PR's
-`/pulls/<N>/reviews`:
+`/pulls/<N>/reviews` and trusted `/issues/<N>/comments`:
 
 | # | Requirement |
 |---|---|
-| 1 | At least one `<!-- RATIFY-KEY: ee … -->` marker **and** at least one `<!-- RATIFY-KEY: market … -->` marker, each in a non-`DISMISSED` review, each well-formed per its skill's § "Output format" grammar — `verdict=`, `block=`, `reviewer=`, `date=` all present, none left as the skill's `<angle-bracket>` placeholder, `date=` ISO-8601. |
+| 1 | At least one `<!-- RATIFY-KEY: ee … -->` marker **and** at least one `<!-- RATIFY-KEY: market … -->` marker, each in a non-`DISMISSED` PR review or in a trusted PR comment (`author_association` in `OWNER` / `MEMBER` / `COLLABORATOR` or a registered repository automation app) carrying `sha=<40-hex>` equal to the PR's current head SHA, each well-formed per its skill's § "Output format" grammar — `verdict=`, `block=`, `reviewer=`, `date=` all present, none left as the skill's `<angle-bracket>` placeholder, `date=` ISO-8601. |
 | 2 | A **releasing verdict** on each: `ee` must be `approve`; `market` must be `competitive` or `adequate-for-catalog`. `request-changes` / `uncompetitive` / `escalate` is a review that happened, not a release. |
 | 3 | The two markers' `reviewer=` values **distinct** (case-insensitively) — two keys means two holders. |
-| 4 | **Neither key attributable to the PR author**: neither the review's forge login nor the marker's `reviewer=` value may equal the PR author's login. |
+| 4 | **Neither key attributable to the PR or design author**: neither marker's `reviewer=` session may equal the PR author's login or any declared `Design-Author:` trailer in the PR body (and for legacy PR reviews without session-pinned comment `sha=`, the review's forge login may not equal the PR author's login). |
 | 5 | The same diff must not modify the gate's own files (`scripts/check_ratification_gate.py`, `scripts/test_check_ratification_gate.py`, `.github/workflows/ratification-gate.yml`, `package.json` — where `npm run lint` invokes the gate). A PR may not ratify and rewrite its own gate in one move. |
 
-Marker grammar comes from the installed key skills, unchanged:
+Marker grammar comes from the installed key skills (with `sha=<40-hex head>` required on comment-carried markers):
 
 ```
-<!-- RATIFY-KEY: ee     verdict=<approve|request-changes> block=<repo>#<PR-or-issue> reviewer=<agent-id> date=<ISO-8601> -->
-<!-- RATIFY-KEY: market verdict=<competitive|adequate-for-catalog|uncompetitive|escalate> block=<repo>#<PR-or-issue> reviewer=<agent-id> date=<ISO-8601> -->
+<!-- RATIFY-KEY: ee     verdict=<approve|request-changes> block=<repo>#<PR-or-issue> [sha=<40-hex>] reviewer=<agent-id> date=<ISO-8601> -->
+<!-- RATIFY-KEY: market verdict=<competitive|adequate-for-catalog|uncompetitive|escalate> block=<repo>#<PR-or-issue> [sha=<40-hex>] reviewer=<agent-id> date=<ISO-8601> -->
 ```
 
-Only **reviews** count. A PR *comment* naming `RATIFY-KEY` is not a key — DR
-0006 § "One false positive to expect" names the two comments in this repo's
-history that mention the marker while explicitly disclaiming being one.
+An untrusted PR comment, or a PR comment without `sha=<current head>` (including historical prose comments that mention `RATIFY-KEY` while disclaiming being one, as noted in DR 0006 § "One false positive to expect"), is ignored and never counts as a key.
 
 ### A rejected candidate is not a veto
 

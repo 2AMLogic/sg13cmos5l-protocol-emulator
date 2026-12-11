@@ -118,7 +118,7 @@ def records(repo: Path, experiment: str = "demo") -> list[str]:
 def init_fixture_repo(tmp: Path, *scripts: str) -> Path:
     """A new, uncommitted repo under `tmp`: the dummy RTL on disk and the
     named scripts copied into `verification/` from SCRIPT_DIR."""
-    repo = tmp / "fixture"
+    repo = tmp.resolve() / "fixture"
     (repo / "rtl").mkdir(parents=True)
     (repo / "verification").mkdir()
     (repo / "rtl" / "dut.v").write_text(T.DUMMY_RTL, encoding="utf-8")
@@ -262,14 +262,16 @@ def pathspec_report_cases(failures: list) -> None:
               scans == [["git", "ls-files", "-z"]]
               and lookups == [["git", "ls-files", "-z", "--error-unmatch", "--", p]
                               for p in (T.NOTES_NAME, wildcard)]
-              and [c.args[0] for c in sha.call_args_list] == [repo / wildcard, repo / "rtl/dut.v"],
+              and [c.args[0].resolve() for c in sha.call_args_list]
+              == [(repo / wildcard).resolve(), (repo / "rtl/dut.v").resolve()],
               str((git.call_args_list, sha.call_args_list)), failures)
 
     pattern = ":*.txt"
     with fixture_repo(build, with_request=False, rtl_path=pattern) as repo:
         (repo / pattern).write_text(T.DUMMY_RTL, encoding="utf-8")
-        (repo / os.fsdecode(b"note\xff.txt")).touch()
-        T._commit(repo, "fixture: track a non-UTF-8 filename matching the input pathspec")
+        T._track_non_utf8_empty(
+            repo, b"note\xff.txt", "fixture: track a non-UTF-8 filename matching the input pathspec"
+        )
         code, out = T.run_linter(repo)
         check("linter accepts a pathspec with a non-UTF-8 match", code == 0, out, failures)
         code, out = tool(repo)
@@ -560,7 +562,7 @@ def fixture_repo(build, *args, make_stale: bool = False, **kwargs):
                     stale(variant)
                     templates[key] = variant
                 template = templates[key]
-            repo = shutil.copytree(template, Path(d) / "fixture", symlinks=True)
+            repo = shutil.copytree(template, Path(d).resolve() / "fixture", symlinks=True)
         yield repo
 
 

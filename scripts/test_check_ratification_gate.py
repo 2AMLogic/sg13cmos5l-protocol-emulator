@@ -323,6 +323,158 @@ def _merge_group_args(
 
 
 # --------------------------------------------------------------------- cases
+def _comment(
+    body: str,
+    login: str = "loom-fleet-dispatch[bot]",
+    author_association: str = "MEMBER",
+) -> dict:
+    return {
+        "author_association": author_association,
+        "user": {"login": login},
+        "body": body,
+        "html_url": f"https://example.invalid/comment/{login}",
+    }
+
+
+def _comment_marker(
+    kind: str,
+    verdict: str,
+    reviewer: str,
+    sha: str,
+    date: str = "2026-12-11T00:00:00Z",
+    block: str = "2AMLogic/sg13cmos5l-protocol-emulator#99",
+) -> str:
+    return (
+        f"<!-- RATIFY-KEY: {kind} verdict={verdict} block={block} "
+        f"sha={sha} reviewer={reviewer} date={date} -->\n"
+        f"## {kind}-key review\n\nProse.\n"
+    )
+
+
+@_flipped_fixture
+def case_trusted_sha_pinned_comments_release(repo: Path, _base_sha: str) -> tuple[bool, str]:
+    """Trusted RATIFY-KEY PR comments pinned to head sha with distinct non-author
+    reviewer sessions release a flip (session-based ratification)."""
+    head_sha = _rev_parse(repo, "HEAD")
+    comments_file = repo / "comments.json"
+    comments_file.write_text(
+        json.dumps(
+            [
+                _comment(
+                    _comment_marker("ee", "approve", "ee-session-1", head_sha),
+                    login=AUTHOR,
+                    author_association="OWNER",
+                ),
+                _comment(
+                    _comment_marker("market", "competitive", "market-session-2", head_sha),
+                    login=AUTHOR,
+                    author_association="OWNER",
+                ),
+            ]
+        )
+    )
+    res = _run_cli(
+        repo,
+        "--base-ref",
+        BASE_REF,
+        "--pr-author",
+        AUTHOR,
+        "--comments-file",
+        str(comments_file),
+        "--head-sha",
+        head_sha,
+    )
+    return _expect(res, 0, contain=("PASS", "ee-session-1", "market-session-2"), absent=("FAIL",))
+
+
+@_flipped_fixture
+def case_comment_markers_enforce_trust_sha_and_session(
+    repo: Path, _base_sha: str
+) -> tuple[bool, str]:
+    """Comment markers fail closed on untrusted poster, missing/stale sha=, or
+    self-session / Design-Author reviewer."""
+    head_sha = _rev_parse(repo, "HEAD")
+    stale_sha = "a" * 40 if head_sha != "a" * 40 else "b" * 40
+
+    # 1. Untrusted poster ignored -> FAIL
+    cf = repo / "comments.json"
+    cf.write_text(
+        json.dumps(
+            [
+                _comment(
+                    _comment_marker("ee", "approve", "ee-s1", head_sha),
+                    login="stranger",
+                    author_association="NONE",
+                ),
+                _comment(
+                    _comment_marker("market", "competitive", "mkt-s2", head_sha),
+                    login="owner",
+                    author_association="OWNER",
+                ),
+            ]
+        )
+    )
+    r_untrusted = _run_cli(
+        repo, "--base-ref", BASE_REF, "--pr-author", AUTHOR,
+        "--comments-file", str(cf), "--head-sha", head_sha,
+    )
+
+    # 2. Stale sha ignored -> FAIL
+    cf.write_text(
+        json.dumps(
+            [
+                _comment(
+                    _comment_marker("ee", "approve", "ee-s1", stale_sha),
+                    login="owner",
+                    author_association="OWNER",
+                ),
+                _comment(
+                    _comment_marker("market", "competitive", "mkt-s2", head_sha),
+                    login="owner",
+                    author_association="OWNER",
+                ),
+            ]
+        )
+    )
+    r_stale = _run_cli(
+        repo, "--base-ref", BASE_REF, "--pr-author", AUTHOR,
+        "--comments-file", str(cf), "--head-sha", head_sha,
+    )
+
+    # 3. Design-Author session disqualified -> FAIL
+    cf.write_text(
+        json.dumps(
+            [
+                _comment(
+                    _comment_marker("ee", "approve", "design-session-9", head_sha),
+                    login="owner",
+                    author_association="OWNER",
+                ),
+                _comment(
+                    _comment_marker("market", "competitive", "mkt-s2", head_sha),
+                    login="owner",
+                    author_association="OWNER",
+                ),
+            ]
+        )
+    )
+    r_design_author = _run_cli(
+        repo, "--base-ref", BASE_REF, "--pr-author", AUTHOR,
+        "--pr-body", "Summary\n\nDesign-Author: design-session-9\n",
+        "--comments-file", str(cf), "--head-sha", head_sha,
+    )
+
+    ok = (
+        r_untrusted.returncode == 1
+        and "not a trusted repository actor" in r_untrusted.stdout
+        and r_stale.returncode == 1
+        and "does not match current head" in r_stale.stdout
+        and r_design_author.returncode == 1
+        and "declared Design-Author" in r_design_author.stdout
+    )
+    return ok, "\n---\n".join((r_untrusted.stdout, r_stale.stdout, r_design_author.stdout))
+
+
 @_flipped_fixture
 def case_same_login_note_only(repo: Path, _base_sha: str) -> tuple[bool, str]:
     """Two keys, one forge login: a NOTE by default (DR 0006's open question)."""
@@ -621,6 +773,8 @@ FIXTURE_CASES: tuple[FixtureCase, ...] = (
         contain=("modifies the gate's own files", "package.json"),
     ),
     case_same_login_note_only,
+    case_trusted_sha_pinned_comments_release,
+    case_comment_markers_enforce_trust_sha_and_session,
     case_no_base_ref_skips,
     _flip_case(
         "case_merge_group_base_absent_fails",
