@@ -93,6 +93,11 @@ firmware/
                          to done, temperature + status published on uo_out
                          (multi-protocol extra credit, issue #447; the
                          catalog is #443; no ISA change -- DR 0017 froze it)
+    usb_ls_tx.asm        Low-Speed USB 1.1 TRANSMITTER on uo_out[0] (USB_DP)
+                         and uo_out[1] (USB_DM), 33 cycles/bit: SETUP token
+                         (live P1 CRC-5/USB) + DATA0 8-byte GET_DESCRIPTOR
+                         payload (live P1 CRC-16/USB) with P2 NRZI zero-toggles
+                         and live 6-ones bit stuffing on the frozen DR 0017 ISA
     boot/boot_rom.asm    the on-chip boot ROM's program (issues #138 and
                          #139, DR 0013 layer 2: warm start and UART load).
                          Not loaded into program memory: the ROM in
@@ -1755,3 +1760,64 @@ Connect the powered DALI pair to CN2. TX high releases the bus and TX low
 sinks it through U1/M1. RX high reports idle and RX low reports an asserted
 bus. The pad bench models these digital levels. Hardware and analogue
 timing have not been measured. [DALI Click manual, sections 5–6](https://download.mikroe.com/documents/add-on-boards/click/dali/dali-click-manual-v100.pdf)
+
+## `usb_ls_tx.asm` — Low-Speed USB 1.1 transmitter (DR 0015 P1 + P2)
+
+[`firmware/asm/usb_ls_tx.asm`](asm/usb_ls_tx.asm) (**247 words**, report
+[`firmware/build/usb_ls_tx.cycles.txt`](build/usb_ls_tx.cycles.txt)) demonstrates
+both DR 0015 protocol-neutral primitives (**P1** CRC/LFSR at `0x10..0x15` and
+**P2** NRZI + bit stuffing at `0x16..0x19`) working together end-to-end on the
+frozen DR 0017 ISA across a complete two-packet Low-Speed USB 1.1 control
+`SETUP` transaction.
+
+**Pin map and Low-Speed differential polarity (DR 0010 `usb_ls_tx` phase).**
+`USB_DP` (`D+`) sits on `uo_out[0]` and `USB_DM` (`D-`) sits on `uo_out[1]`;
+`uo_out[7:2]` stay `0`, no input pin is read, and neither `UIO_DIR` nor
+`UIO_OD` is written (every `uio` pad stays an input). Under USB 1.1 § 7.1.7.1
+Low-Speed signaling, idle `J` is `D- = 1, D+ = 0` (`0x02`), `K` is
+`D- = 0, D+ = 1` (`0x01`), and `SE0` is `D- = 0, D+ = 0` (`0x00`). Because P2's
+`RCTL Rd, LINE_OUT` returns `{6'b0, ~line_lvl, line_lvl}`, initializing
+`LINE_CFG = 0x65` (`[1:0] = 01` NRZI zero-toggles, `[3:2] = 01` stuff `0` after
+`N` ones, `[6:4] = 6`, `[7] = 0` initial `line_lvl = 0`) sets `LINE_OUT` to
+`0x02` (`{D- = 1, D+ = 0}` = Low-Speed `J`), so `RCTL R1, LINE_OUT` followed by
+`OUT UO_OUT, R1` drives the differential pair directly with zero bit-swapping
+overhead.
+
+**Deterministic 33-cycle bit budget.** Every path through every bit loop —
+normal unstuffed bits, `PM_DATA_HI`/`PM_DATA_LO` byte/field reloads, `CRC_NEXT`
+trailer handoffs, P2 `LINE_STUF == 1` stuffed-zero slots, and the USB 1.1
+§ 7.1.9 trailing stuffed-`0` probe before `SE0` — executes in **exactly 33 core
+cycles** (`OUT UO_OUT, R1` at slot cycle 2 on every path, zero data-dependent
+jitter). At target-spec row 4's unconfirmed 50 MHz clock (`20 ns`), 33 cycles
+is `660 ns` = `1.51515 Mbit/s` (`+1.0101 %` vs `1.50000 Mbit/s`, inside USB 1.1
+§ 7.1.11's `±1.50 %` Low-Speed transmit tolerance).
+
+**Transaction transmitted (from the host-replaceable `packet_table` at `0xE5`).**
+1. **Initial Low-Speed idle `J`**: 165 cycles (`5` bit times).
+2. **`SETUP` token packet**: `SYNC` (`0x80` LSB-first -> `KJKJKJKK`), `SETUP`
+   PID (`0x2D`), 7-bit `ADDR = 0x3F` (63) + 4-bit `ENDP = 0x0`, and live
+   **CRC-5/USB** = `0x0E` computed on-die by **P1** (`CRC_CFG = 0x64`,
+   reflected poly `0x14`, seed `0x1F`) over the 11 unstuffed bits (`CRC_BIT` sits
+   on the `LINE_STUF == 0` path only); **P2** inserts 1 live stuffed `0` bit at
+   wire bit 22; Low-Speed **EOP** (`66` cycles = `2` bit times of `SE0` followed
+   by `165` cycles = `5` bit times of EOP + inter-packet idle `J`).
+3. **`DATA0` Setup payload packet**: `SYNC` (`0x80`), `DATA0` PID (`0xC3`),
+   8-byte standard USB `GET_DESCRIPTOR(Device, index=0xFF, wLength=18)` payload
+   `80 06 FF 01 00 00 12 00`, and live **CRC-16/USB** = `0xFBF4` (wire bytes
+   `F4 FB`) computed on-die by **P1** (`CRC_CFG = 0x6F`, reflected poly
+   `0xA001`, seed `0xFFFF`) over the 64 unstuffed payload bits; **P2** inserts
+   2 live stuffed `0` bits (wire bit 38 inside `0xFF` and wire bit 91 across
+   `F4 FB`); Low-Speed **EOP** (`66` cycles `SE0` + `>= 3` bit times of idle
+   `J`) and `HALT`.
+
+**External interface.** USB 1.1 § 7.1.2 Low-Speed signaling uses 3.3 V CMOS
+levels through `24–44 Ω` series source-termination resistors on `D+`
+(`uo_out[0]`) and `D-` (`uo_out[1]`) with a downstream `15 kΩ` pull-down on
+each line (host side) and a `1.5 kΩ` pull-up to `3.3 V` on `D-` (Low-Speed
+speed-identification pull-up); load the image before attaching a live peer
+because `uo_out` carries `PM_CRC` during serial loading.
+
+```bash
+python3 verification/test_usb_ls_model.py
+klt functional-verification verification/request-firmware-usb-ls.json --format json
+```
