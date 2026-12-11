@@ -858,6 +858,20 @@ capture, PVT corner sweeps, or Monte Carlo.
   counts in those lines remain hand-written; no check compares them with
   the record (this issue's scope was the pointer alone).
 
+- **2026-12-11 (issue #261, ported onto current `main`): SRAM `A_DOUT`
+  max-capacitance buffers in `rtl/protocol_program_memory.v`.** One
+  `sg13cmos5l_buf_4` (`u_dout_buf_0..15`) is placed on each SRAM `A_DOUT` bit
+  under `ifdef __librelane__` only, so every macro output pin drives a
+  single-sink net and holds the macro liberty's 64 fF `max_capacitance` limit
+  by construction across placements (recorded as a `no-behaviour-change`
+  amendment in `spec/isa-freeze.json`). The `klt extract` 0.8.0 duplicate
+  macro bus-pin regression encountered during the earlier 2026-11-19 2x2 run
+  (PR #490) was filed and closed upstream as
+  [`2AMLogic/klayout-tools#6843`](https://github.com/2AMLogic/klayout-tools/issues/6843)
+  (resolved 2026-11-22, before fleet `klt 0.10.0`). Re-binding items 1–4 and
+  7–10 plus refreshing the netlist/SDF/random-regression/signoff-baseline
+  records follows the unified 8x4 GDS run.
+
 - **Every citation pins a `content_hash`**, and what it is the hash of
   depends on the cited envelope (clarified 2026-10-10, issue #168; the
   manifests on `main` have always followed this, the sentence here did

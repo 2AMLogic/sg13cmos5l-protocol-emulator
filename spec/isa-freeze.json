@@ -161,6 +161,16 @@
       "sha256_after": "3be863d3ab1b9f24c338b5f6edfc157baf1b6091803f0bc75281f248a67fc193",
       "ref": "#787",
       "summary": "dated 2026-12-07 note under open item 5 closing it as moot: the unread klt_required_commands key is removed from layout/toolchain.json instead of grown to the feasibility runner's verbs (operator ruling on issue #787); the item's text is preserved verbatim; a tooling declaration only, no instruction, timing or interface change"
+    },
+    {
+      "path": "rtl/protocol_program_memory.v",
+      "op": "modify",
+      "kind": "no-behaviour-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "2b08865ab24d6bac84b390dfa76bab6686b572ba8f19124130bfc34e93dff637",
+      "sha256_after": "d8d32e0b8b26745a77ce2a30024243c8cccb06d6ffa91d38d8cec303b2e33892",
+      "ref": "#261",
+      "summary": "LibreLane-flow-only (`ifdef __librelane__`) x4 buffer between each SRAM macro A_DOUT pin and instr_word, so a macro output always drives exactly one standard-cell input (the macro liberty's 64 fF max-capacitance limit); simulation and the klt/Yosys flow take the plain `assign instr_word = mem_dout`, a wire; no instruction, control index, latency, flag, reset value or readback changes, and a word appears on instr_word in the same cycle as before; plus the comment that says so"
     }
   ],
   "row13_excluded_protocols": {
