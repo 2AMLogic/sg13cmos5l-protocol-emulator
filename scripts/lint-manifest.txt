@@ -15,6 +15,7 @@ python3 flow/test_post_layout_protocols.py
 python3 flow/test_die_area_summary.py
 python3 flow/test_sdc_constraints.py
 python3 verification/test_sdf_tx_edges.py
+python3 verification/test_sdf_rx_samples.py
 python3 verification/test_reset_coverage.py
 python3 verification/test_firmware_templates.py
 python3 verification/test_isa_model.py
