@@ -461,9 +461,11 @@ python3 verification/midi_mutants.py
 
 The I2C third of issue #23's batch, implementing DR 0001's "Per-protocol
 cycle-budget sketch → I2C". `i2c_fast.asm` paces the Fast-mode budget
-(low = 65, high = 60 core cycles per SCL clock — the 125-cycle / 400 kHz
-period of the sketch, with t_LOW exactly at UM10204 Table 10's 1.3 µs
-floor); `i2c_std.asm` is the same instruction stream on the
+(low = 70, high = 55 core cycles per SCL clock — the 125-cycle / 400 kHz
+period of the sketch; t_LOW 1.40 µs against UM10204 Table 10's 1.3 µs
+floor, +7.7 %, and t_HIGH 1.10 µs against 0.6 µs. DR 0001's sketch and
+the program until issue #272 had 65 / 60, t_LOW exactly on the floor
+with zero margin); `i2c_std.asm` is the same instruction stream on the
 Standard-mode budget (low = 258, high = 242 — a 500-cycle clock, i.e. no
 faster than the 100 kHz Standard-mode ceiling at the unconfirmed nominal
 50 MHz clock; both phases clear UM10204 Table 10's t_LOW / t_HIGH minima of
@@ -510,7 +512,7 @@ with assemble-time `WAIT` literals.
 
 **Where the ACK is sampled (issue #258).** Both ACK slots are sampled in
 the middle of the ninth SCL **high** phase — the `IN` is 30 cycles after
-the rise and 30 before the fall on Fast, 121 / 121 on Standard — where
+the rise and 25 before the fall on Fast, 121 / 121 on Standard — where
 UM10204 requires SDA to be stable. The ACK low phases carry no sample: a
 peripheral may answer anywhere in them, up to t_SU;DAT before the rise.
 Until #258 the `IN` sat in the ACK *low* phase, 22 (Fast) / 32
@@ -518,7 +520,7 @@ Until #258 the `IN` sat in the ACK *low* phase, 22 (Fast) / 32
 a NACK (the address branch then sent STOP instead of the data byte); the
 benches' peripheral answered one cycle after the fall and never showed
 it. The address `BNZ` keeps its place in the high phase, so both branch
-paths keep the ninth high at exactly 60 / 242 cycles. Rederiving that
+paths keep the ninth high at exactly 55 / 242 cycles. Rederiving that
 for #258 found that Standard's NACK path had held it 284 cycles since
 issue #125 (a `WAIT 47` where `WAIT 5` belonged): legal, since UM10204
 sets no t_HIGH maximum, but not the stated budget, and invisible to the
@@ -546,11 +548,11 @@ state each phase's exact length — the bench cross-checks all 41):
 
 | Phase (Fast / Standard) | Instructions | Cycles |
 |---|---|---|
-| data-clock low | `OUT`+`WAIT 62`/`255`+`OR` | **65 / 258** |
-| data-clock high | `OUT`+`SHF`+`WAIT 51`/`233`+`MOV`+4x`SHF`+`AND` | **60 / 242** |
-| ACK low (no sample since issue #258) | `OUT`+`WAIT 62`/`255`+`LDI` | **65 / 258** |
-| address ACK high (incl. the `IN` sample), either branch path | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`BNZ`, then `LDI`+`MOV`+4x`SHF`+`AND` (ACK) or `LDI`+`WAIT 5` (NACK) | **60 / 242** |
-| data ACK high (incl. the `IN` sample) | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`LDI` | **60 / 242** |
+| data-clock low | `OUT`+`WAIT 67`/`255`+`OR` | **70 / 258** |
+| data-clock high | `OUT`+`SHF`+`WAIT 46`/`233`+`MOV`+4x`SHF`+`AND` | **55 / 242** |
+| ACK low (no sample since issue #258) | `OUT`+`WAIT 67`/`255`+`LDI` | **70 / 258** |
+| address ACK high (incl. the `IN` sample), either branch path | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`BNZ`, then `LDI`+`MOV`+4x`SHF`+`AND` (ACK) or `LDI`+`WAIT 5` (NACK) | **55 / 242** |
+| data ACK high (incl. the `IN` sample) | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`LDI` | **55 / 242** |
 | START hold (t_HD;STA) | `OUT`+`WAIT`+`LDI`+`MOV`+4x`SHF`+`AND` | **65 / 205** |
 | STOP setup (t_SU;STO) | `OUT`+`WAIT`+`LDI` | **60 / 205** |
 

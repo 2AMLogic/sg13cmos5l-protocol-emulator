@@ -173,13 +173,27 @@ class Session:
         self.cycle = 0                 # cycles since reset release, our own count
 
     # -- pins ---------------------------------------------------------------
+    def _record_pin(self, t_ns: float, name: str, val: int) -> None:
+        """Record a pin transition, coalescing zero-time delta-cycle
+        combinational intermediates that occur at the identical simulation
+        timestamp ``t_ns`` on gate-level netlists while keeping every
+        distinct timestamp."""
+        for idx in range(len(self.log) - 1, -1, -1):
+            lt, ln, _ = self.log[idx]
+            if lt < t_ns:
+                break
+            if lt == t_ns and ln == name:
+                self.log[idx] = (t_ns, name, val)
+                return
+        self.log.append((t_ns, name, val))
+
     async def _watch(self, name):
         sig = getattr(self.dut, name)
         while True:
             await Edge(sig)
             value = sig.value
             assert value.is_resolvable, f"{name} is {value} (X/Z on a pin) at {get_sim_time('ns')} ns"
-            self.log.append((float(get_sim_time("ns")), name, int(value)))
+            self._record_pin(float(get_sim_time("ns")), name, int(value))
 
     def start_watching(self):
         for name in ("uo_out", "uio_out", "uio_oe"):

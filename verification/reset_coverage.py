@@ -67,10 +67,19 @@ SEQ_UDP_RE = re.compile(r"^\s*(ihp_dff\w*|ihp_latch\w*)\s*\(", re.M)
 _MODULE_RE = re.compile(r"^module\s+(\w+)\s*\((.*?)\);(.*?)^endmodule", re.S | re.M)
 _DIR_RE = re.compile(r"^\s*(input|output)\s+([^;]+);", re.M)
 _PRIM_RE = re.compile(r"^\s*(buf|not)\s*\(\s*(\w+)\s*,\s*([^)\s]+)\s*\)\s*;", re.M)
+_POWER_IFDEF_RE = re.compile(
+    r"`ifdef\s+USE_POWER_PINS\b(.*?)(?:`else\b(.*?))?`endif\b", re.S
+)
 _INST_RE = re.compile(
     r"^\s*([A-Za-z_]\w*)\s+(\\\S+\s|[A-Za-z_]\w*)\s*\((.*?)\);", re.S | re.M
 )
 _PIN_RE = re.compile(r"\.(\w+)\s*\(\s*((?:\\\S+\s)|[^()]*?)\s*\)")
+
+
+def _strip_power_ifdefs(text: str) -> str:
+    """Evaluate `` `ifdef USE_POWER_PINS ... [`else ...] `endif `` with
+    ``USE_POWER_PINS`` undefined (matching ``-DFUNCTIONAL`` gate-level runs)."""
+    return _POWER_IFDEF_RE.sub(lambda m: m.group(2) or "", text)
 
 
 def norm(net: str) -> str:
@@ -89,24 +98,37 @@ def parse_cell_library(text: str) -> dict:
     from the PDK's functional Verilog models."""
     cells = {}
     for name, _ports, body in _MODULE_RE.findall(text):
+        clean_body = _strip_power_ifdefs(body)
         outputs, inputs = [], []
-        for direction, names in _DIR_RE.findall(body):
+        for direction, names in _DIR_RE.findall(clean_body):
             for pin in (p.strip() for p in names.split(",")):
                 if pin:
                     (outputs if direction == "output" else inputs).append(pin)
-        function = body.split("specify")[0]
+        function = clean_body.split("specify")[0]
         kind = "comb"
         prims = _PRIM_RE.findall(function)
         if SEQ_UDP_RE.search(function):
             kind = "seq"
-        elif len(prims) == 1 and len(outputs) == 1 and prims[0][1] == outputs[0]:
-            prim, _out, src = prims[0]
-            if src == "1'b1" and prim == "buf":
-                kind = "tie1"
-            elif src == "1'b0" and prim == "buf":
-                kind = "tie0"
-            elif src in inputs and len(inputs) == 1:
-                kind = "buf" if prim == "buf" else "inv"
+        elif prims and len(outputs) == 1:
+            prim_by_out = {out: (prim, src) for prim, out, src in prims}
+            if len(prim_by_out) == len(prims) and outputs[0] in prim_by_out:
+                cur = outputs[0]
+                inversions = 0
+                used = 0
+                seen = set()
+                while cur in prim_by_out and cur not in seen:
+                    seen.add(cur)
+                    prim, cur = prim_by_out[cur]
+                    used += 1
+                    if prim == "not":
+                        inversions += 1
+                if used == len(prims):
+                    if cur == "1'b1":
+                        kind = "tie1" if inversions % 2 == 0 else "tie0"
+                    elif cur == "1'b0":
+                        kind = "tie0" if inversions % 2 == 0 else "tie1"
+                    elif cur in inputs and len(inputs) == 1:
+                        kind = "buf" if inversions % 2 == 0 else "inv"
         cells[name] = {"kind": kind, "outputs": outputs, "inputs": inputs}
     if not cells:
         raise ValueError("no cell models parsed from the standard-cell library")

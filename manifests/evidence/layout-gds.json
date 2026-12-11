@@ -3,17 +3,17 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 2,
-  "summary": "Layout (Digital): the committed routed GDS of the LibreLane flow (gds workflow run 38136727636 at 6dd0e9d: TinyTapeout/tt-gds-action@ihp-cmos5l, LibreLane 3.1.0.dev3, IHP-Open-PDK 2bbec755), placed and routed from the LibreLane gate-level netlist reference-asrouted.v by the committed flow (.github/workflows/gds.yaml, src/config.json, src/pdn_cfg.tcl, info.yaml). The design carries DR 0015's P1/P2 (issue #208), the UART-load boot ROM (issue #139), the load-phase CRC readout on uo_out (issue #137), the UART load's count-complement check (issue #211, 232-word boot ROM), the open-drain pad-data fix of DR 0020 (issue #244) and the LibreLane timing-repair keys of issue #246. DRC/LVS of these bytes: librelane-gds-signoff-check 20261011-144308-e5a0bae. Refreshed for issues #208/#139, #137, #211 and #244/#246; first written by issue #83.",
-  "source": "verification/records/librelane-gds-signoff-check/records/20261011-144308-e5a0bae.md",
+  "summary": "Layout (Digital): the committed 8x4 routed GDS of the LibreLane flow (gds workflow run 48857420657 at fa1aee61f: TinyTapeout/tt-gds-action@ihp-cmos5l, ttihp27a, LibreLane 3.1.0rc1, IHP-Open-PDK e73adb404573, tiles 8x4 per DR 0026), placed and routed from the LibreLane gate-level netlist reference-asrouted.v by the committed flow (.github/workflows/gds.yaml, src/config.json, src/pdn_cfg.tcl, info.yaml). Carries the buffered SRAM A_DOUT[15:0] outputs of issue #261 (0 max_cap, 0 max_slew, 0 max_fanout across all 3 corners), DR 0015 P1/P2, the 232-word UART/SPI boot ROM, load-phase CRC readout, and DR 0020 open-drain pad-data tie-low. DRC/extract/LVS of these bytes: librelane-gds-signoff-check 20261211-203500-8902fe6.",
+  "source": "verification/records/librelane-gds-signoff-check/records/20261211-203500-8902fe6.md",
   "provenance": {
-    "klt_version": "0.7.0",
-    "klayout_version": "0.30.12",
+    "klt_version": "0.10.0",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:2c8fb81d18ab9d6cfd2ed0566e32f16d3cebdbbdff41520afbff29fa0e19c3af",
+      "content_hash": "sha256:ead9c23b65d798508318eb98fef01eff774f6233f9cc2dff16aa19093e554c60",
       "path": {
-        "path": "verification/records/librelane-gds-signoff-check/artifacts/20261011-144308-e5a0bae/tt_um_2amlogic_protocol_emulator.gds",
+        "path": "verification/records/librelane-gds-signoff-check/artifacts/20261211-203500-8902fe6/tt_um_2amlogic_protocol_emulator.gds",
         "scope": "repo"
       }
     }

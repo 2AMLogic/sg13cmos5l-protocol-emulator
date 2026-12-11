@@ -1,0 +1,136 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_nec_ir_rx",
+  "status": "pass",
+  "test_count": 8,
+  "passed_count": 8,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_envelope_self_check",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.002
+    },
+    {
+      "name": "test_committed_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 4.091
+    },
+    {
+      "name": "test_overlong_frame_write_bounds",
+      "status": "passed",
+      "sim_time_ns": 236107401.0,
+      "real_time_s": 129.191
+    },
+    {
+      "name": "test_good_frames",
+      "status": "passed",
+      "sim_time_ns": 288569981.0,
+      "real_time_s": 166.222
+    },
+    {
+      "name": "test_discard_policy_and_resync",
+      "status": "passed",
+      "sim_time_ns": 582789281.0,
+      "real_time_s": 342.163
+    },
+    {
+      "name": "test_timing_edges",
+      "status": "passed",
+      "sim_time_ns": 930698473.0,
+      "real_time_s": 533.751
+    },
+    {
+      "name": "test_early_life_and_back_to_back",
+      "status": "passed",
+      "sim_time_ns": 175134861.0,
+      "real_time_s": 95.841
+    },
+    {
+      "name": "test_negative_mutated_sample_point",
+      "status": "passed",
+      "sim_time_ns": 97776421.0,
+      "real_time_s": 52.386
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:3929a5b1316b65930cff0bf7b7e05eb6f7509c2cc23f9626d8ca4c9c6506b6ce"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:fe8d4566bcbbf876466e7e193e63c0121082c1a80b5beedb965b3c769a6359db"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "8c380b9165a09a60e6be8d8546eac360a733317253f152c15faaa13489e94a29"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "d8d32e0b8b26745a77ce2a30024243c8cccb06d6ffa91d38d8cec303b2e33892"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.0",
+    "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
+    "klt_reinstall_spec": "klayout-tools==0.10.0",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:32ff4ac0801c6daece34dfea26681a4fcd0b67c1051cf6a920d9b267a0ae2511"
+    },
+    "request_sha256": "d2f5d81eb8f406d0d217e90623f125072627debc33cba2d08a732e5640abe4ec"
+  }
+}

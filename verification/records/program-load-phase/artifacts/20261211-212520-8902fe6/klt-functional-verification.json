@@ -1,0 +1,109 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "protocol_program_memory",
+  "testbench": "test_program_memory",
+  "status": "pass",
+  "test_count": 6,
+  "passed_count": 6,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_mode_low_at_release_enters_immediate_run",
+      "status": "passed",
+      "sim_time_ns": 510.0,
+      "real_time_s": 0.001
+    },
+    {
+      "name": "test_single_word_bit_order_and_boundary_commit",
+      "status": "passed",
+      "sim_time_ns": 291.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_full_program_load_and_fetch",
+      "status": "passed",
+      "sim_time_ns": 43651.0,
+      "real_time_s": 0.058
+    },
+    {
+      "name": "test_partial_word_discarded_and_writer_realigns",
+      "status": "passed",
+      "sim_time_ns": 831.0,
+      "real_time_s": 0.001
+    },
+    {
+      "name": "test_no_midrun_reentry_without_reset",
+      "status": "passed",
+      "sim_time_ns": 981.0,
+      "real_time_s": 0.001
+    },
+    {
+      "name": "test_saturation_at_256_words_no_wraparound",
+      "status": "passed",
+      "sim_time_ns": 50691.00000000001,
+      "real_time_s": 0.064
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:2090a593c40ea7df4e3548906a4c20ea8cdaa1c1859a5fdbf09f03549ab6236c"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:6f33f638f4aebe65402fe882448df7c0aac21229b31f780cb13bbaa998510120"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "d8d32e0b8b26745a77ce2a30024243c8cccb06d6ffa91d38d8cec303b2e33892"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.0",
+    "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
+    "klt_reinstall_spec": "klayout-tools==0.10.0",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:4abccc1bf42a6190e5b1d2215aee4e95e0c65edc3c8c562ec077d52223e8931d"
+    },
+    "request_sha256": "25de07aeca7b0ea2103940af9302f0e8ccc7b92d931fe6302f347fd4790445ef"
+  }
+}

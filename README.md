@@ -42,29 +42,30 @@ now resolves the bus through the design's own `uio_oe` and `uio_out`; it does
 not characterize electrical pad timing. The
 [DR 0013 boot ROM](verification/records/boot-rom/records/20261010-004726-197191d.md)
 is implemented, with UART and SPI-flash boot loaders
-([UART record](verification/records/boot-uart/records/20261011-061439-6ea883e.md);
+([UART record](verification/records/boot-uart/records/20261211-213242-8902fe6.md);
 the count-byte aliasing of
 [DR 0013 finding F8](verification/records/boot-uart/records/20261010-164351-57c5c8c.md)
 is now rejected by a count-complement byte,
-[record](verification/records/boot-uart/records/20261011-061440-6ea883e.md), #211;
-[SPI-flash record](verification/records/boot-spi/records/20261010-132616-8372c57.md);
+[record](verification/records/boot-uart/records/20261211-213243-8902fe6.md), #211;
+[SPI-flash record](verification/records/boot-spi/records/20261211-204331-8902fe6.md);
 #139, #140). During serial load, the host can read both bytes of the running CRC on
-`uo_out` before switching to run mode ([load-integrity evidence](verification/records/load-integrity/records/20261014-115740-25a41c3.md)).
+`uo_out` before switching to run mode ([load-integrity evidence](verification/records/load-integrity/records/20261211-212515-8902fe6.md)).
 
-The competition's LibreLane flow has routed the macro-backed core in a 2×2
-Tiny Tapeout die. Its [committed PDN/area record](verification/records/librelane-pdn-bridge/records/20261001-085017-21a2a63.md)
-reports die area 131,620 µm² and passing `gds`, `precheck`, `gl_test`, and
+The competition's LibreLane flow has routed the macro-backed core in the 8×4
+Tiny Tapeout submission allocation (`1724.16 × 710.64 µm`, DR 0026). Its [committed PDN/area record](verification/records/librelane-pdn-bridge/records/20261211-203605-8902fe6.md)
+reports die area 1,225,257 µm² (6.92 % core occupancy, 0 max-cap, max-slew and max-fanout violations) and passing `gds`, `precheck`, `gl_test`, and
 `viewer` jobs. LibreLane timing evidence covers three macro-supported corners
 at the 20 ns (50 MHz) constraint; the remaining timing/specification gaps are
 tracked in [`spec/gap-to-submission.md`](spec/gap-to-submission.md).
 
-The November 20 klt STA run used klayout-tools 0.9.2 and IHP-Open-PDK
-`f7bca326`. With an ideal clock on the pre-route netlist, setup meets 20 ns
-at all three macro-characterized corners. Hold fails at all three. LibreLane
-provides the post-route timing of record. The [STA record](verification/records/sta-corner-sweep/records/20261120-031100-51b7eac.md)
+Post-route `klt sta` (`klt 0.10.0`, IHP-Open-PDK `e73adb404573`, def mode over the
+routed DEF and nominal-RC SPEF with propagated clock) also closes both setup and
+hold at 20 ns across all three macro-characterized corners, superseding the
+pre-CTS netlist estimate whose hold failed without CTS/hold repair. LibreLane
+provides the post-route timing of record. The [STA record](verification/records/sta-corner-sweep/records/20261211-203700-8902fe6.md)
 compares the two measurements. Issue #389 (macro-backed klt place-and-route) is closed; its
-[die-area record](verification/records/die-area-baseline/records/20261203-194536-9531c5d.md)
-holds the first measured die area.
+[die-area record](verification/records/die-area-baseline/records/20261211-203610-8902fe6.md)
+holds the utilization-sized placement measurement (160,268 µm², 13.08 % of the 8×4 die).
 Evidence from the two flows is recorded separately under
 [`spec/decision-records/0002-flow-of-record.md`](spec/decision-records/0002-flow-of-record.md).
 Nothing has been taped out or measured on silicon. Low-speed USB and

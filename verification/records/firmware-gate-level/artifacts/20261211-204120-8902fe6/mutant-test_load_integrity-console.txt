@@ -1,0 +1,114 @@
+rm -f results.xml
+mkdir -p <repo>/flow/firmware-gate-level/mutant/test_load_integrity/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/firmware-gate-level/mutant/test_load_integrity/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/firmware-gate-level/mutant/test_load_integrity/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/flow/firmware-gate-level/mutant-pm_crc0-stuck0.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_load_integrity COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog COCOTB_RANDOM_SEED=1      \
+		 /opt/homebrew/bin/vvp -m <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/firmware-gate-level/mutant/test_load_integrity/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at <home>/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_load_integrity.test_readout_equals_crc_hqx_for_random_images (1/9)
+                                                            Random images of 1, 2, 3, 16, 97 and 256 words, three seeds each:
+   592.00ns WARNING  cocotb.regression                  test_load_integrity.test_readout_equals_crc_hqx_for_random_images failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_load_integrity.py", line 187, in test_readout_equals_crc_hqx_for_random_images
+                                                            assert got == want, (
+                                                            ...<2 lines>...
+                                                            )
+                                                        AssertionError: seed 0x137a, 2 words: uo_out read 0xc116, binascii.crc_hqx says 0xd136
+                                                        assert 49430 == 53558
+   592.00ns INFO     cocotb.regression                  running test_load_integrity.test_readout_is_the_running_crc_and_only_moves_on_a_commit (2/9)
+                                                            Through a 24-word load: after each word's 16th edge the readout is
+   815.00ns WARNING  cocotb.regression                  test_load_integrity.test_readout_is_the_running_crc_and_only_moves_on_a_commit failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_load_integrity.py", line 226, in test_readout_is_the_running_crc_and_only_moves_on_a_commit
+                                                            assert got == want, (
+                                                            ...<2 lines>...
+                                                            )
+                                                        AssertionError: after word 0: readout 0x0f66, CRC of the first 1 words is 0x0f67
+                                                        assert 3942 == 3943
+   815.00ns INFO     cocotb.regression                  running test_load_integrity.test_byte_select_is_ui_in_1_alone_and_needs_no_clock (3/9)
+                                                            With the clock between edges, uo_out follows ui_in[1] back and
+  2156.10ns WARNING  cocotb.regression                  test_load_integrity.test_byte_select_is_ui_in_1_alone_and_needs_no_clock failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_load_integrity.py", line 257, in test_byte_select_is_ui_in_1_alone_and_needs_no_clock
+                                                            assert got == want, (
+                                                            ...<2 lines>...
+                                                            )
+                                                        AssertionError: ui_in 0x80, uio_in 0x00: uo_out 0x0c, want the low byte 0x6d
+                                                        assert 12 == 109
+  2156.10ns INFO     cocotb.regression                  running test_load_integrity.test_truncated_load_mismatches (4/9)
+                                                            A host that stops early -- a whole number of words short, or part
+  3618.10ns WARNING  cocotb.regression                  test_load_integrity.test_truncated_load_mismatches failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_load_integrity.py", line 278, in test_truncated_load_mismatches
+                                                            assert got == landed, (
+                                                            ...<2 lines>...
+                                                            )
+                                                        AssertionError: 16 words cut at bit 16: readout 0x21ca, the committed words' CRC is 0x21cb
+                                                        assert 8650 == 8651
+  3618.10ns INFO     cocotb.regression                  running test_load_integrity.test_dropped_clock_edge_mismatches (5/9)
+                                                            One clock edge lost anywhere in the load: every position of a
+  4310.10ns WARNING  cocotb.regression                  test_load_integrity.test_dropped_clock_edge_mismatches failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_load_integrity.py", line 320, in test_dropped_clock_edge_mismatches
+                                                            assert got == host_crc(landed), (
+                                                            ...<2 lines>...
+                                                            )
+                                                        AssertionError: 4 words, edge 0 dropped: readout 0x52a4, the committed words' CRC is 0x4285
+                                                        assert 21156 == 17029
+                                                         +  where 17029 = host_crc([47003, 22033, 21856])
+  4310.10ns INFO     cocotb.regression                  running test_load_integrity.test_doubled_clock_edge_mismatches (6/9)
+                                                            One clock edge seen twice anywhere in the load: every position of a
+  5022.10ns WARNING  cocotb.regression                  test_load_integrity.test_doubled_clock_edge_mismatches failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_load_integrity.py", line 356, in test_doubled_clock_edge_mismatches
+                                                            assert got == host_crc(landed), (
+                                                            ...<2 lines>...
+                                                            )
+                                                        AssertionError: 4 words, edge 0 doubled: readout 0x49cc, the committed words' CRC is 0xc48c
+                                                        assert 18892 == 50316
+                                                         +  where 50316 = host_crc([14739, 62377, 6018, 3276])
+  5022.10ns INFO     cocotb.regression                  running test_load_integrity.test_load_protocol_unchanged_by_the_readout (7/9)
+                                                            The same image, loaded three ways, runs on the same edges:
+ 10394.11ns WARNING  cocotb.regression                  test_load_integrity.test_load_protocol_unchanged_by_the_readout failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_load_integrity.py", line 459, in test_load_protocol_unchanged_by_the_readout
+                                                            assert got == crc
+                                                        AssertionError: assert 7196 == 39650
+ 10394.11ns INFO     cocotb.regression                  running test_load_integrity.test_no_readout_outside_the_load_phase (8/9)
+                                                            uo_out is 0x00 while reset is held and on the mode-sampling cycle,
+ 11416.11ns WARNING  cocotb.regression                  test_load_integrity.test_no_readout_outside_the_load_phase failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_load_integrity.py", line 494, in test_no_readout_outside_the_load_phase
+                                                            assert got == crc
+                                                        AssertionError: assert 15206 == 24341
+ 11416.11ns INFO     cocotb.regression                  running test_load_integrity.test_readout_holds_at_saturation (9/9)
+                                                            After 256 words the load saturates (DR 0001): further bits commit
+ 52438.11ns WARNING  cocotb.regression                  test_load_integrity.test_readout_holds_at_saturation failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_load_integrity.py", line 540, in test_readout_holds_at_saturation
+                                                            assert got == crc
+                                                        AssertionError: assert 16100 == 18962
+ 52438.11ns INFO     cocotb.regression                  ****************************************************************************************************************************************
+                                                        ** TEST                                                                            STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ****************************************************************************************************************************************
+                                                        ** test_load_integrity.test_readout_equals_crc_hqx_for_random_images                FAIL         592.00           0.00     126929.67  **
+                                                        ** test_load_integrity.test_readout_is_the_running_crc_and_only_moves_on_a_commit   FAIL         223.00           0.00     128793.19  **
+                                                        ** test_load_integrity.test_byte_select_is_ui_in_1_alone_and_needs_no_clock         FAIL        1341.10           0.01     187140.02  **
+                                                        ** test_load_integrity.test_truncated_load_mismatches                               FAIL        1462.00           0.01     181483.38  **
+                                                        ** test_load_integrity.test_dropped_clock_edge_mismatches                           FAIL         692.00           0.00     167265.92  **
+                                                        ** test_load_integrity.test_doubled_clock_edge_mismatches                           FAIL         712.00           0.00     179136.40  **
+                                                        ** test_load_integrity.test_load_protocol_unchanged_by_the_readout                  FAIL        5372.00           0.03     175950.63  **
+                                                        ** test_load_integrity.test_no_readout_outside_the_load_phase                       FAIL        1022.00           0.01     193915.64  **
+                                                        ** test_load_integrity.test_readout_holds_at_saturation                             FAIL       41022.00           0.21     197814.28  **
+                                                        ****************************************************************************************************************************************
+                                                        ** TESTS=9 PASS=0 FAIL=9 SKIP=0                                                                52438.11           0.28     188603.93  **
+                                                        ****************************************************************************************************************************************
+VCD info: dumping is suppressed.
+make: *** [results.xml] Error 9

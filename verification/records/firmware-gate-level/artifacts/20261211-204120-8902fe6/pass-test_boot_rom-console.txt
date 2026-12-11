@@ -1,0 +1,50 @@
+rm -f results.xml
+mkdir -p <repo>/flow/firmware-gate-level/pass/test_boot_rom/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/firmware-gate-level/pass/test_boot_rom/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/firmware-gate-level/pass/test_boot_rom/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_boot_rom COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog COCOTB_RANDOM_SEED=1      \
+		 /opt/homebrew/bin/vvp -m <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/firmware-gate-level/pass/test_boot_rom/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at <home>/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_boot_rom.test_boot_image_chain_and_model (1/7)
+                                                            The committed image is what the committed source assembles to, the
+     0.00ns INFO     cocotb.tb                          boot image: 232 of 256 words
+    10.00ns INFO     cocotb.regression                  test_boot_rom.test_boot_image_chain_and_model passed
+    10.00ns INFO     cocotb.regression                  running test_boot_rom.test_stub_straps_idle_on_unwritten_memory (2/7)
+                                                            Straps 00, 01 and 11 on a program memory nothing has written (this
+  1871.00ns INFO     cocotb.regression                  test_boot_rom.test_stub_straps_idle_on_unwritten_memory passed
+  1871.00ns INFO     cocotb.regression                  running test_boot_rom.test_mode_low_never_runs_unverified_memory (3/7)
+                                                            Target-spec row 14 (c). Program memory holds the canary image, then
+337372.00ns INFO     cocotb.regression                  test_boot_rom.test_mode_low_never_runs_unverified_memory passed
+337372.00ns INFO     cocotb.regression                  running test_boot_rom.test_warm_start_runs_a_verified_image (4/7)
+                                                            Strap 10 with a signed image: it runs from address 0, its first
+519433.00ns INFO     cocotb.regression                  test_boot_rom.test_warm_start_runs_a_verified_image passed
+519433.00ns INFO     cocotb.regression                  running test_boot_rom.test_warm_start_rejects_corrupted_images (5/7)
+                                                            Strap 10 with an image one defect away from a verified one: it is
+974644.00ns INFO     cocotb.regression                  test_boot_rom.test_warm_start_rejects_corrupted_images passed
+974644.00ns INFO     cocotb.regression                  running test_boot_rom.test_warm_start_refuses_a_zero_signature (6/7)
+                                                            DR 0013 Finding F1, closed by issue #168 (option 4). CRC-16/XMODEM
+1104705.00ns INFO     cocotb.regression                  test_boot_rom.test_warm_start_refuses_a_zero_signature passed
+1104705.00ns INFO     cocotb.regression                  running test_boot_rom.test_warm_start_runs_zero_padded_images (7/7)
+                                                            The refusal is of the word 0x0000 and nothing wider. The probe
+1299076.01ns INFO     cocotb.regression                  test_boot_rom.test_warm_start_runs_zero_padded_images passed
+1299076.01ns INFO     cocotb.regression                  ******************************************************************************************************************
+                                                        ** TEST                                                      STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ******************************************************************************************************************
+                                                        ** test_boot_rom.test_boot_image_chain_and_model              PASS          10.00           0.01       1504.22  **
+                                                        ** test_boot_rom.test_stub_straps_idle_on_unwritten_memory    PASS        1861.00           0.05      39233.32  **
+                                                        ** test_boot_rom.test_mode_low_never_runs_unverified_memory   PASS      335501.00           4.86      69067.31  **
+                                                        ** test_boot_rom.test_warm_start_runs_a_verified_image        PASS      182061.00           3.38      53806.82  **
+                                                        ** test_boot_rom.test_warm_start_rejects_corrupted_images     PASS      455211.00           6.50      70063.13  **
+                                                        ** test_boot_rom.test_warm_start_refuses_a_zero_signature     PASS      130061.00           2.15      60420.73  **
+                                                        ** test_boot_rom.test_warm_start_runs_zero_padded_images      PASS      194371.00           2.47      78751.13  **
+                                                        ******************************************************************************************************************
+                                                        ** TESTS=7 PASS=7 FAIL=0 SKIP=0                                        1299076.01          19.41      66911.59  **
+                                                        ******************************************************************************************************************
+VCD info: dumping is suppressed.

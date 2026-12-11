@@ -123,9 +123,9 @@ reports but is not a required check on `main`.
   ([`704a3fb`](../../verification/records/post-layout-sdf-regression/records/20261010-083555-704a3fb.md) <!-- superseded-ok: history of the failed-then-fixed record chain -->),
   whose netlist it shares. That core regression used GDS run 38044212536
   (netlist SHA-256 `027f17bd…`). The later protocol regression ran UART TX,
-  SPI and I²C on the netlist from GDS run 38136727636 (`fbc7bc30…`).
-  All three protocols passed at all three corners. [Protocol regression
-  record](../../verification/records/post-layout-sdf-regression/records/20261208-144827-1e3d0f2.md).
+  UART RX, SPI and I²C on the 8×4 netlist from GDS run 48857420657 (`af0a7fe5…`).
+  All four protocols passed at all three corners. [Protocol regression
+  record](../../verification/records/post-layout-sdf-regression/records/20261211-204010-8902fe6.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
   ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).
@@ -133,7 +133,7 @@ reports but is not a required check on `main`.
   simulator written from the decision records (PR #204,
   [record](../../verification/records/isa-lockstep/records/20261011-182004-080e6be.md) <!-- superseded-ok: the record live at the main this page reviews; re-minted for issue #271 when DR 0001 gained dated notes -->).
   The control space is checked with mutants
-  ([record](../../verification/records/control-space/records/20261201-062313-49076b8.md)).
+  ([record](../../verification/records/control-space/records/20261211-204829-8902fe6.md)).
 - **Two flows, both named.** Every number is attributed either to the
   competition's LibreLane flow or to this program's klt flow, per
   [DR 0002](../../spec/decision-records/0002-flow-of-record.md).
@@ -191,13 +191,24 @@ design detail. Representative issues:
     `mismatch` rather than a converter error)
   - request schemas could not declare a hard macro (LEF + liberty + GDS)
     ([#2635](https://github.com/2AMLogic/klayout-tools/issues/2635), closed
-    2026-10-27). The klt STA leg has since run on the macro-backed design:
-    setup closes at 20 ns at the three macro-characterized corners and hold
-    fails at all three, a pre-CTS, pre-route netlist estimate
-    ([record](../../verification/records/sta-corner-sweep/records/20261208-143953-1e3d0f2.md)).
-    The GDS still comes from LibreLane alone — the klt place-and-route leg has
-    not been run on this design (#389) — and timing now has a klt number that
-    disagrees with LibreLane on hold, recorded as a finding.
+    2026-10-27). The klt STA leg has since run on the macro-backed design,
+    first as a pre-CTS netlist estimate (hold failing at all three
+    macro-characterized corners) and since issue #522 post-route -- `klt
+    sta` def mode (OpenSTA) over the flow-of-record routed DEF and its
+    single nominal-RC extracted SPEF with timing-endpoint-complete SDC
+    boundary constraints: setup and hold both close at 20 ns at all three
+    corners
+    ([record](../../verification/records/sta-corner-sweep/records/20261211-203700-8902fe6.md)).
+    The GDS still comes from LibreLane alone — the klt place-and-route leg
+    stops at placement (#389) — and the earlier klt-vs-LibreLane hold
+    disagreement is closed as a geometry-stage artifact (no CTS, no routing,
+    no hold repair), recorded in the same record with the residual numeric
+    offset attributed to the SDC derate and clock-transition directives
+    `klt sta`'s request schema does not yet apply (klayout-tools
+    [#7025](https://github.com/2AMLogic/klayout-tools/issues/7025), closed
+    as a duplicate of
+    [#7014](https://github.com/2AMLogic/klayout-tools/issues/7014)/[#7015](https://github.com/2AMLogic/klayout-tools/issues/7015),
+    which landed upstream after `0.9.2`; adoption tracked in #556).
 - Still open:
   - no control over gate-level power-up state
     ([#2998](https://github.com/2AMLogic/klayout-tools/issues/2998))
@@ -216,7 +227,7 @@ design detail. Representative issues:
   reduce this risk; they do not remove it.
 - **No human or silicon ground truth.** Nothing has been taped out or measured.
   Pad electrical timing is not characterised: the
-  [pad model](../../verification/records/uio-pad-model/records/20261201-062449-49076b8.md)
+  [pad model](../../verification/records/uio-pad-model/records/20261211-212521-8902fe6.md)
   is logical and zero-delay. Post-layout simulation runs the SRAM as a
   zero-delay functional model, so its read timing is evidenced only by STA.
 - **Partly unratified targets.** Rows 13 and 14, and the decision records

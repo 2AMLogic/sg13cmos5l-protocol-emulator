@@ -145,8 +145,8 @@ for Partial.
   #246's slow-corner margin is +5.8 ns on the LibreLane flow (it was +1.9 ns),
   with no max-slew or max-capacitance violation, from five repair settings
   in `src/config.json`. Both are in the records of gds run 38136727636
-  (`librelane-corner-timing` `20261011-144900-e5a0bae`,
-  `post-layout-sdf-regression` `20261011-114800-e5a0bae` <!-- superseded-ok: the record that first carried this result; the chain tip is 20261208-144827-1e3d0f2 -->). #217 closed at
+  (`librelane-corner-timing` `20261011-144900-e5a0bae` <!-- superseded-ok: the 2026-10-11 record of gds run 38136727636; the chain tip is 20261211-203600-8902fe6 -->,
+  `post-layout-sdf-regression` `20261011-114800-e5a0bae` <!-- superseded-ok: the record that first carried this result; the chain tip is 20261211-204010-8902fe6 -->). #217 closed at
   2026-10-11T16:34Z on that evidence: UART TX, SPI and I2C repeated START
   have routed-SDF runs at all three corners; the boot programs, UART RX,
   PS/2, WS2812 and the random regression do not. D1 still has to be
@@ -496,9 +496,9 @@ the klt fetch at IHP-Open-PDK `dev` @ `f7bca326`, so the klt flow's revision
 will diverge from the flow of record at the klt pin bump (issue #289);
 reconciling the two (evidence re-runs and re-stamp) is issue #290. What is still
 missing is a per-run record: the klt DRC report's `provenance.pdk` is `null`
-(`verification/records/librelane-gds-signoff-check/artifacts/20261027-190021-1ec5186/klt-drc.json`,
-klt 0.8.0, KLayout 0.30.12), so the PDK a given klt run used is not
-machine-recorded, and nothing machine-checks that the local `PDK_ROOT` is
+(`verification/records/librelane-gds-signoff-check/artifacts/20261027-190021-1ec5186/klt-drc.json` <!-- superseded-ok: historical klt 0.8.0 DRC envelope where provenance.pdk was null; live 8x4 klt 0.10.0 DRC is 20261211-203500-8902fe6 -->,
+klt 0.8.0, KLayout 0.30.12), so the PDK a given klt run used was not
+machine-recorded there (`klt 0.10.0` now stamps `provenance.pdk.version`, see `20261211-203500-8902fe6`), and nothing machine-checks that the local `PDK_ROOT` is
 `2bbec755`. The klt DRC deck is
 klt's own `sg13cmos5l` deck (content hash `sha256:5a43b8eb…` as measured by the klt that produced the cited report, `klt 0.8.0` — `klt-pin: historical`; this repo no longer pins klt, issue #371, and the deck hash has moved at every version change, see `layout/toolchain.json`), not the IHP file
 precheck runs, so the two DRC results are different evidence.
@@ -506,15 +506,15 @@ precheck runs, so the two DRC results are different evidence.
 ### Coverage
 
 "Precheck" below means `ihp-sg13cmos5l.drc` plus the structural checks above
-(TT/LibreLane CI). klt evidence is the klt flow's `klt drc` report on the CI GDS,
-`verification/records/librelane-gds-signoff-check/artifacts/20261027-190021-1ec5186/klt-drc.json`
-(33 rules checked, 12 inapplicable, `status: violations`, 4,484 violations, every one inside the foundry SRAM macro: `nwell.enclosing.pactiv.1` 4,352 and `nwell.space.2` 132; the deck at the klt that produced this report (`0.8.0`) checks 33 rules where the version before it checked 26 and graded `clean`; see the record).
+(TT/LibreLane CI). klt evidence is the klt flow's `klt drc` report on the 8x4 CI GDS,
+`verification/records/librelane-gds-signoff-check/artifacts/20261211-203500-8902fe6/klt-drc.json`
+(`klt 0.10.0`, `status: violations`, 4,484 violations, every one inside the foundry SRAM macro: `nwell.enclosing.pactiv.1` 4,352 and `nwell.space.2` 132, 0 outside the macro; see the record).
 
 | Layout we draw | Checked by precheck | Absent from precheck | Evidence |
 |---|---|---|---|
-| **PDN bridges** (fixed Metal4 stripes from `src/pdn_cfg.tcl`, plus the Via1-3 stacks pdngen adds) | Metal4 width, space, wide-metal spacing; Via1/2/3 size, space, enclosure; Metal1-3 rails; offgrid and angle on all those layers; `TopMetal1.drawing` forbidden (the reason the bridges are Metal4-only). | **Opposite-net shorts and opens**: DRC is net-agnostic, so a merged opposite-net overlap is not a rule violation. Antenna. Metal density. | Deck source: `rule_decks/beol/5_17_metaln.drc`, `5_20_vian.drc`; run 38174354943 log. Net-level checks are on record from **TT/LibreLane CI** only: PSM "all shapes connected", `design__power_grid_violation__count` 0, LVS 0 (`librelane-pdn-bridge` record `20261011-145000-e5a0bae`). klt also reports Metal4 width and space clean on the same layout. |
+| **PDN bridges** (fixed Metal4 stripes from `src/pdn_cfg.tcl`, plus the Via1-3 stacks pdngen adds) | Metal4 width, space, wide-metal spacing; Via1/2/3 size, space, enclosure; Metal1-3 rails; offgrid and angle on all those layers; `TopMetal1.drawing` forbidden (the reason the bridges are Metal4-only). | **Opposite-net shorts and opens**: DRC is net-agnostic, so a merged opposite-net overlap is not a rule violation. Antenna. Metal density. | Deck source: `rule_decks/beol/5_17_metaln.drc`, `5_20_vian.drc`; run 48857420657 log. Net-level checks are on record from **TT/LibreLane CI** and `klt lvs`: PSM "all shapes connected", `design__power_grid_violation__count` 0, LVS 0 (`librelane-pdn-bridge` record `20261211-203605-8902fe6`). klt also reports Metal4 width and space clean on the same layout. |
 | **Signal routing** (Metal1-4, Via1-3, stdcell Cont/Activ/GatPoly) | The same width, space, enclosure, offgrid and angle rules, plus Cont, Activ, GatPoly, NWell, PWell-block, latch-up. | Antenna, density, and connectivity (LVS). | Same as above. In-flow antenna and LVS results are TT/LibreLane CI and klt records, not precheck. |
-| **Macro halo and boundary** (SRAM macro `RM_IHPSG13_1P_256x16_c2_bm_bist`; no `FP_MACRO_HORIZONTAL_HALO` or `ROUTING_OBSTRUCTIONS` set) | The macro is inside the hierarchy the deck processes in deep mode from the top cell, so macro-internal and macro-to-stdcell geometry (spacing, width) is checked by the same rules. Boundary check, `prBoundary` present, layer allowlist, pin check against the template DEF. | The halo is a placement keep-out, not a DRC rule, so it is **not covered**: a missing halo is only visible as a geometry violation. Macro-vs-Magic mismatch below. | `precheck.py` `boundary_check`, `layer_check`, `pin_check`. The macro is part of the 419.52 x 313.74 um design the deck read. |
+| **Macro halo and boundary** (SRAM macro `RM_IHPSG13_1P_256x16_c2_bm_bist`; no `FP_MACRO_HORIZONTAL_HALO` or `ROUTING_OBSTRUCTIONS` set) | The macro is inside the hierarchy the deck processes in deep mode from the top cell, so macro-internal and macro-to-stdcell geometry (spacing, width) is checked by the same rules. Boundary check, `prBoundary` present, layer allowlist, pin check against the template DEF. | The halo is a placement keep-out, not a DRC rule, so it is **not covered**: a missing halo is only visible as a geometry violation. Macro-vs-Magic mismatch below. | `precheck.py` `boundary_check`, `layer_check`, `pin_check`. The macro is part of the 1724.16 x 710.64 um 8x4 design the deck read. |
 
 **Open point, not resolved here: the Magic count.** The in-flow Magic DRC
 (TT/LibreLane CI) reported **29,296** errors on run 38174354943 (the R3 row

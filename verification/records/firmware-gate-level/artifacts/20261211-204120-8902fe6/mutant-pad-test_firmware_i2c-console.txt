@@ -1,0 +1,71 @@
+rm -f results.xml
+mkdir -p <repo>/flow/firmware-gate-level/mutant-pad/test_firmware_i2c/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/firmware-gate-level/mutant-pad/test_firmware_i2c/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/firmware-gate-level/mutant-pad/test_firmware_i2c/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/flow/firmware-gate-level/mutant-uio_oe3-stuck0.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_firmware_i2c COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog COCOTB_RANDOM_SEED=1      \
+		 /opt/homebrew/bin/vvp -m <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/firmware-gate-level/mutant-pad/test_firmware_i2c/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at <home>/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_i2c.test_committed_images_are_fresh (1/4)
+                                                            Both committed build artifacts match their committed `.asm`
+     0.00ns INFO     cocotb.tb                          i2c_fast: 245 words, 3360 fall-through cycles, 41 cycle sections at budget, 1 sanctioned warning
+     0.00ns INFO     cocotb.tb                          i2c_std: 245 words, 10916 fall-through cycles, 41 cycle sections at budget, 1 sanctioned warning
+     0.00ns INFO     cocotb.regression                  test_firmware_i2c.test_committed_images_are_fresh passed
+     0.00ns INFO     cocotb.regression                  running test_firmware_i2c.test_i2c_both_grades_pass_independent_reference_model (2/4)
+                                                            The claim: each committed program, loaded over the real
+     0.00ns INFO     cocotb.tb                          i2c_fast: capturing 3660 cycles, peripheral ACKs SCL falls [9]
+151821.00ns WARNING  py.warnings                        <repo>/verification/test_firmware_i2c.py:427: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          driver.kill()
+151821.00ns WARNING  py.warnings                        <repo>/verification/uio_pads.py:319: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          task.kill()
+151821.00ns WARNING  cocotb.regression                  test_firmware_i2c.test_i2c_both_grades_pass_independent_reference_model failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_i2c.py", line 572, in test_i2c_both_grades_pass_independent_reference_model
+                                                            caps = await run_program(dut, mode, ack_falls={9})
+                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<repo>/verification/test_firmware_i2c.py", line 445, in run_program
+                                                            caps, _pads = await run_words(dut, mode.name, words, run_cycles, ack_falls)
+                                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<repo>/verification/test_firmware_i2c.py", line 430, in run_words
+                                                            assert_i2c_open_drain(pads, tag)
+                                                            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+                                                          File "<repo>/verification/uio_pads.py", line 422, in assert_i2c_open_drain
+                                                            assert pads.oe_seen == mask, (
+                                                            ...<3 lines>...
+                                                            )
+                                                        AssertionError: i2c_fast: the design drove uio pins 0x04; an I2C controller must drive exactly SCL|SDA = 0x0c (0x00 means UIO_OD was never written: the chip cannot pull a line low)
+                                                        assert 4 == 12
+                                                         +  where 4 = <uio_pads.UioPads object at 0x10b9c70e0>.oe_seen
+151821.00ns INFO     cocotb.regression                  running test_firmware_i2c.test_uio_od_left_at_reset_cannot_drive_the_bus (3/4)
+                                                            Negative control for the pad path (issue #136): the committed
+303662.00ns INFO     cocotb.tb                          negative control (i2c_fast with UIO_OD at reset), lines: model rejected the lines: no START in window
+303662.00ns INFO     cocotb.tb                          negative control (i2c_fast with UIO_OD at reset), bench-composed from uio_out intent (pads ignored, NOT evidence): I2cReport(addr=0x50W, data=[], acks=[False], stretched=0, violations=[])
+606622.00ns INFO     cocotb.tb                          negative control (i2c_std with UIO_OD at reset), lines: model rejected the lines: no START in window
+606622.00ns INFO     cocotb.tb                          negative control (i2c_std with UIO_OD at reset), bench-composed from uio_out intent (pads ignored, NOT evidence): I2cReport(addr=0x50W, data=[], acks=[False], stretched=0, violations=[])
+606622.00ns INFO     cocotb.regression                  test_firmware_i2c.test_uio_od_left_at_reset_cannot_drive_the_bus passed
+606622.00ns INFO     cocotb.regression                  running test_firmware_i2c.test_reference_model_negative_control_still_fails (4/4)
+                                                            The reference model's own deterministic negative control, re-run
+606622.00ns INFO     cocotb.tb                          model nominal (i2c_fast): I2cReport(addr=0x50W, data=['0x5a'], acks=[True, False], stretched=0, violations=[])
+606622.00ns INFO     cocotb.tb                          model nominal (i2c_std): I2cReport(addr=0x50W, data=['0x5a'], acks=[True, False], stretched=0, violations=[])
+606622.00ns INFO     cocotb.tb                          negative control (short stop setup): I2cReport(addr=0x50W, data=['0x00'], acks=[True, True], stretched=0, violations=['t_SU;STO 2000.000ns < 4000.000ns minimum'])
+606622.00ns INFO     cocotb.tb                          negative control (overspeed, fast=False): I2cReport(addr=0x50W, data=['0x5a'], acks=[True, True], stretched=0, violations=['t_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum', 't_SCL period (f_SCL max) 8700.000ns < 10000.000ns minimum'])
+606622.00ns INFO     cocotb.tb                          negative control (overspeed, fast=True): I2cReport(addr=0x50W, data=['0x5a'], acks=[True, True], stretched=0, violations=['t_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum', 't_SCL period (f_SCL max) 1900.000ns < 2500.000ns minimum'])
+606622.00ns INFO     cocotb.regression                  test_firmware_i2c.test_reference_model_negative_control_still_fails passed
+606622.00ns INFO     cocotb.regression                  *********************************************************************************************************************************
+                                                        ** TEST                                                                     STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        *********************************************************************************************************************************
+                                                        ** test_firmware_i2c.test_committed_images_are_fresh                         PASS           0.00           0.00          0.00  **
+                                                        ** test_firmware_i2c.test_i2c_both_grades_pass_independent_reference_model   FAIL      151821.00           0.47     320370.21  **
+                                                        ** test_firmware_i2c.test_uio_od_left_at_reset_cannot_drive_the_bus          PASS      454801.00           1.23     370795.38  **
+                                                        ** test_firmware_i2c.test_reference_model_negative_control_still_fails       PASS           0.00           0.00          0.00  **
+                                                        *********************************************************************************************************************************
+                                                        ** TESTS=4 PASS=3 FAIL=1 SKIP=0                                                        606622.00           1.71     355135.23  **
+                                                        *********************************************************************************************************************************
+VCD info: dumping is suppressed.
+make: *** [results.xml] Error 1

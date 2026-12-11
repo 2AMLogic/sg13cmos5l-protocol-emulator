@@ -1,0 +1,11 @@
+--- golden.v
++++ mutant-wait_cnt0-stuck0.v
+@@ -107450,7 +107450,7 @@
+     .X(net647));
+  sg13cmos5l_dlygate4sd3_1 hold649 (.A(\u_core.fetch_valid ),
+     .X(net648));
+- sg13cmos5l_dlygate4sd3_1 hold650 (.A(\u_core.wait_cnt[0] ),
++ sg13cmos5l_dlygate4sd3_1 hold650 (.A(1'b0),
+     .X(net649));
+  sg13cmos5l_dlygate4sd3_1 hold651 (.A(serial_loaded),
+     .X(net650));

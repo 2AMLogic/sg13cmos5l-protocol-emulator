@@ -1,0 +1,100 @@
+rm -f results.xml
+mkdir -p <repo>/flow/firmware-gate-level/mutant-pad/test_firmware_i2c_sr/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/firmware-gate-level/mutant-pad/test_firmware_i2c_sr/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/firmware-gate-level/mutant-pad/test_firmware_i2c_sr/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/flow/firmware-gate-level/mutant-uio_oe3-stuck0.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_firmware_i2c_sr COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog COCOTB_RANDOM_SEED=1      \
+		 /opt/homebrew/bin/vvp -m <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/firmware-gate-level/mutant-pad/test_firmware_i2c_sr/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at <home>/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_i2c_sr.test_sr_images_fresh (1/5)
+                                                            Committed images/reports match the committed sources, the sources
+     0.00ns INFO     cocotb.tb                          i2c_fast_sr: 152/256 words, 22 sections at budget, 0 sanctioned warning(s)
+     0.00ns INFO     cocotb.tb                          i2c_fast_sr_poll: 192/256 words, 22 sections at budget, 10 sanctioned warning(s)
+     0.00ns INFO     cocotb.tb                          i2c_std_sr: 152/256 words, 22 sections at budget, 0 sanctioned warning(s)
+     0.00ns INFO     cocotb.tb                          i2c_std_sr_poll: 192/256 words, 22 sections at budget, 10 sanctioned warning(s)
+     0.00ns INFO     cocotb.regression                  test_firmware_i2c_sr.test_sr_images_fresh passed
+     0.00ns INFO     cocotb.regression                  running test_firmware_i2c_sr.test_sr_exact_programs_pass_model_with_negative_controls (2/5)
+                                                            EXACT programs, both grades: write -> Sr -> read passes the
+181461.00ns WARNING  py.warnings                        <repo>/verification/test_firmware_i2c_sr.py:265: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          driver.kill()
+181461.00ns WARNING  py.warnings                        <repo>/verification/uio_pads.py:319: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          task.kill()
+181461.00ns WARNING  cocotb.regression                  test_firmware_i2c_sr.test_sr_exact_programs_pass_model_with_negative_controls failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_i2c_sr.py", line 363, in test_sr_exact_programs_pass_model_with_negative_controls
+                                                            caps, uo = await run_words(dut, committed_words(v), v.run_cycles(),
+                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                                                       tag=v.name)
+                                                                                       ^^^^^^^^^^^
+                                                          File "<repo>/verification/test_firmware_i2c_sr.py", line 273, in run_words
+                                                            caps, uo, _pads = await run_on_pads(
+                                                                              ^^^^^^^^^^^^^^^^^^
+                                                                dut, tag, words, cycles, ACK_FALLS, READ_FALLS, stretches or {}
+                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                            )
+                                                            ^
+                                                          File "<repo>/verification/test_firmware_i2c_sr.py", line 268, in run_on_pads
+                                                            assert_i2c_open_drain(pads, tag)
+                                                            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+                                                          File "<repo>/verification/uio_pads.py", line 422, in assert_i2c_open_drain
+                                                            assert pads.oe_seen == mask, (
+                                                            ...<3 lines>...
+                                                            )
+                                                        AssertionError: i2c_fast_sr: the design drove uio pins 0x04; an I2C controller must drive exactly SCL|SDA = 0x0c (0x00 means UIO_OD was never written: the chip cannot pull a line low)
+                                                        assert 4 == 12
+                                                         +  where 4 = <uio_pads.UioPads object at 0x10c1af4d0>.oe_seen
+181461.00ns INFO     cocotb.regression                  running test_firmware_i2c_sr.test_sr_poll_programs_stretch (3/5)
+                                                            Poll programs, both grades: unstretched they are exact (rise phases
+377342.00ns WARNING  cocotb.regression                  test_firmware_i2c_sr.test_sr_poll_programs_stretch failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_i2c_sr.py", line 433, in test_sr_poll_programs_stretch
+                                                            caps_u, uo_u = await run_words(dut, committed_words(v), v.run_cycles())
+                                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<repo>/verification/test_firmware_i2c_sr.py", line 273, in run_words
+                                                            caps, uo, _pads = await run_on_pads(
+                                                                              ^^^^^^^^^^^^^^^^^^
+                                                                dut, tag, words, cycles, ACK_FALLS, READ_FALLS, stretches or {}
+                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                            )
+                                                            ^
+                                                          File "<repo>/verification/test_firmware_i2c_sr.py", line 268, in run_on_pads
+                                                            assert_i2c_open_drain(pads, tag)
+                                                            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+                                                          File "<repo>/verification/uio_pads.py", line 422, in assert_i2c_open_drain
+                                                            assert pads.oe_seen == mask, (
+                                                            ...<3 lines>...
+                                                            )
+                                                        AssertionError: i2c_sr: the design drove uio pins 0x04; an I2C controller must drive exactly SCL|SDA = 0x0c (0x00 means UIO_OD was never written: the chip cannot pull a line low)
+                                                        assert 4 == 12
+                                                         +  where 4 = <uio_pads.UioPads object at 0x10c1e3750>.oe_seen
+377342.00ns INFO     cocotb.regression                  running test_firmware_i2c_sr.test_sr_uio_od_left_at_reset_cannot_drive_the_bus (4/5)
+                                                            Negative control for the pad path (issue #136), all four images:
+558823.00ns INFO     cocotb.tb                          negative control (i2c_fast_sr with UIO_OD at reset): model rejected the lines: no START in window; uo_out=0xff
+754703.00ns INFO     cocotb.tb                          negative control (i2c_fast_sr_poll with UIO_OD at reset): model rejected the lines: no START in window; uo_out=0xff
+1255783.00ns INFO     cocotb.tb                          negative control (i2c_std_sr with UIO_OD at reset): model rejected the lines: no START in window; uo_out=0xff
+1771263.00ns INFO     cocotb.tb                          negative control (i2c_std_sr_poll with UIO_OD at reset): model rejected the lines: no START in window; uo_out=0xff
+1771263.00ns INFO     cocotb.regression                  test_firmware_i2c_sr.test_sr_uio_od_left_at_reset_cannot_drive_the_bus passed
+1771263.00ns INFO     cocotb.regression                  running test_firmware_i2c_sr.test_sr_model_nominal_repeated_start_passes (5/5)
+                                                            Calibration of the grader: the model's own nominal Sr transfer
+1771263.00ns INFO     cocotb.tb                          model nominal Sr (fast=True): I2cReport(addr=0x50W, data=['0x5a', '0xa0', '0xb4'], acks=[True, True, True, False], stretched=0, violations=[])
+1771263.00ns INFO     cocotb.tb                          model nominal Sr (fast=False): I2cReport(addr=0x50W, data=['0x5a', '0xa0', '0xb4'], acks=[True, True, True, False], stretched=0, violations=[])
+1771263.00ns INFO     cocotb.regression                  test_firmware_i2c_sr.test_sr_model_nominal_repeated_start_passes passed
+1771263.00ns INFO     cocotb.regression                  ***************************************************************************************************************************************
+                                                        ** TEST                                                                           STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ***************************************************************************************************************************************
+                                                        ** test_firmware_i2c_sr.test_sr_images_fresh                                       PASS           0.00           0.01          0.00  **
+                                                        ** test_firmware_i2c_sr.test_sr_exact_programs_pass_model_with_negative_controls   FAIL      181461.00           0.68     266806.07  **
+                                                        ** test_firmware_i2c_sr.test_sr_poll_programs_stretch                              FAIL      195881.00           0.76     257157.44  **
+                                                        ** test_firmware_i2c_sr.test_sr_uio_od_left_at_reset_cannot_drive_the_bus          PASS     1393921.00           4.74     294212.92  **
+                                                        ** test_firmware_i2c_sr.test_sr_model_nominal_repeated_start_passes                PASS           0.00           0.00          0.00  **
+                                                        ***************************************************************************************************************************************
+                                                        ** TESTS=5 PASS=3 FAIL=2 SKIP=0                                                             1771263.00           6.19     286140.11  **
+                                                        ***************************************************************************************************************************************
+VCD info: dumping is suppressed.
+make: *** [results.xml] Error 2
