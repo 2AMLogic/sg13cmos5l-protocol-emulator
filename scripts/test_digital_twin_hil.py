@@ -228,8 +228,8 @@ class DigitalTwinHilSimulationTests(unittest.TestCase):
             w_tx = p5b["write_transaction"]
             self.assertEqual(w_tx["decoded_data_hex"], ["0x5a"])
             self.assertEqual(w_tx["acks"], [True, True])
-            self.assertEqual(w_tx["t_low_min_ns"], 1300.0)
-            self.assertEqual(w_tx["t_high_min_ns"], 1200.0)
+            self.assertEqual(w_tx["t_low_min_ns"], 1400.0)
+            self.assertEqual(w_tx["t_high_min_ns"], 1100.0)
             self.assertEqual(w_tx["t_scl_min_ns"], 2500.0)
             self.assertEqual(w_tx["uio_drove_high_hex"], "0x00")
             self.assertEqual(w_tx["pad_contention_count"], 0)

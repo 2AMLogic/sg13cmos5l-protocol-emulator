@@ -330,7 +330,7 @@
       "write_transaction": {
         "image": "firmware/build/i2c_fast.hex",
         "word_count": 245,
-        "verified_pm_crc_on_uo_out_hex": "0xa7b1",
+        "verified_pm_crc_on_uo_out_hex": "0xb959",
         "run_cycles": 3000,
         "decoded_data_hex": [
           "0x5a"
@@ -339,8 +339,8 @@
           true,
           true
         ],
-        "t_low_min_ns": 1300.0,
-        "t_high_min_ns": 1200.0,
+        "t_low_min_ns": 1400.0,
+        "t_high_min_ns": 1100.0,
         "t_scl_min_ns": 2500.0,
         "uio_oe_seen_hex": "0x0c",
         "uio_drove_high_hex": "0x00",

@@ -437,8 +437,13 @@ def compose_annotated_overview(
     dw, dh = die_img.size
 
     # Overlay semi-transparent callout boxes onto a copy of the die image.
-    overlay = Image.new("RGBA", (dw, dh), (0, 0, 0, 0))
-    odraw = ImageDraw.Draw(overlay)
+    # Draw boxes onto `box_overlay` (largest background regions first) and
+    # composite pills onto `pill_overlay` separately so translucent box fills
+    # never erase or dim any callout badge!
+    box_overlay = Image.new("RGBA", (dw, dh), (0, 0, 0, 0))
+    bdraw = ImageDraw.Draw(box_overlay)
+    pill_overlay = Image.new("RGBA", (dw, dh), (0, 0, 0, 0))
+    pdraw = ImageDraw.Draw(pill_overlay)
 
     font_tag = _load_font(max(18, round(dh * 0.021)), bold=True)
     stroke_w = max(3, round(dh * 0.0032))
@@ -447,7 +452,7 @@ def compose_annotated_overview(
     def _rects_overlap(
         a: tuple[float, float, float, float],
         b: tuple[float, float, float, float],
-        pad_px: float = 6.0,
+        pad_px: float = 8.0,
     ) -> bool:
         return not (
             a[2] + pad_px <= b[0]
@@ -466,13 +471,18 @@ def compose_annotated_overview(
         dashed_only: bool = False,
     ) -> None:
         x0, y0, x1, y1 = um_to_pixel_rect(box, inspection.render_box, dw, dh)
-        odraw.rectangle(
+        layer = Image.new("RGBA", (dw, dh), (0, 0, 0, 0))
+        ldraw = ImageDraw.Draw(layer)
+        ldraw.rectangle(
             [x0, y0, x1, y1],
             fill=(*rgb, 0 if dashed_only else fill_alpha),
             outline=(*rgb, 235),
             width=stroke_w,
         )
-        tb = odraw.textbbox((0, 0), text, font=font_tag)
+        nonlocal box_overlay
+        box_overlay = Image.alpha_composite(box_overlay, layer)
+
+        tb = pdraw.textbbox((0, 0), text, font=font_tag)
         tw = tb[2] - tb[0]
         th = tb[3] - tb[1]
         pad_x, pad_y = 12, 7
@@ -484,12 +494,17 @@ def compose_annotated_overview(
         candidates_by_name = {
             "bottom": (cx_mid, y1 + 10),
             "top": (cx_mid, y0 - ph - 10),
-            "right": (x1 + 12, cy_mid),
+            "inside-top-left": (max(12.0, x0 + 12), max(12.0, y0 + 12)),
             "top-right": (x1 + 12, max(12.0, y0)),
-            "inside-top": (max(12.0, x0 + 10), max(12.0, y0 + 10)),
-            "inside-bottom": (max(12.0, x0 + 10), min(dh - ph - 12.0, y1 - ph - 10)),
+            "right": (x1 + 12, cy_mid),
+            "inside-top": (cx_mid, max(12.0, y0 + 10)),
+            "inside-bottom": (cx_mid, min(dh - ph - 12.0, y1 - ph - 10)),
         }
-        order = [anchor] + [k for k in ("bottom", "top", "top-right", "right", "inside-top", "inside-bottom") if k != anchor]
+        order = [anchor] + [
+            k
+            for k in ("bottom", "top", "inside-top-left", "top-right", "right", "inside-top", "inside-bottom")
+            if k != anchor
+        ]
         px, py = candidates_by_name[anchor]
         for cand_name in order:
             cx_c, cy_c = candidates_by_name[cand_name]
@@ -503,32 +518,14 @@ def compose_annotated_overview(
         py = max(12.0, min(dh - ph - 12.0, py))
         placed_pills.append((px, py, px + pw, py + ph))
 
-        odraw.rounded_rectangle(
+        pdraw.rounded_rectangle(
             [px, py, px + pw, py + ph],
             radius=8,
-            fill=(15, 23, 42, 232),
+            fill=(15, 23, 42, 236),
             outline=(*rgb, 245),
             width=max(2, stroke_w - 1),
         )
-        odraw.text((px + pad_x, py + pad_y - tb[1]), text, font=font_tag, fill=(248, 250, 252, 255))
-
-    for idx, sram in enumerate(inspection.sram_macros):
-        draw_callout(
-            sram.box,
-            sram.label,
-            (217, 119, 6),
-            fill_alpha=32,
-            anchor="bottom" if idx % 2 == 0 else "top",
-        )
-
-    for art in inspection.artwork_macros:
-        draw_callout(
-            art.box,
-            art.label,
-            (22, 163, 74),
-            fill_alpha=24,
-            anchor="bottom",
-        )
+        pdraw.text((px + pad_x, py + pad_y - tb[1]), text, font=font_tag, fill=(248, 250, 252, 255))
 
     if inspection.logic_cluster is not None:
         total_active = inspection.active_logic_cells + inspection.tie_antenna_cells
@@ -542,8 +539,26 @@ def compose_annotated_overview(
             inspection.logic_cluster,
             core_lbl,
             (37, 99, 235),
-            fill_alpha=18,
-            anchor="top-right",
+            fill_alpha=14,
+            anchor="inside-top-left" if n_eng > 1 else "top-right",
+        )
+
+    for idx, sram in enumerate(inspection.sram_macros):
+        draw_callout(
+            sram.box,
+            sram.label,
+            (217, 119, 6),
+            fill_alpha=28,
+            anchor="bottom" if idx % 2 == 0 else "top",
+        )
+
+    for art in inspection.artwork_macros:
+        draw_callout(
+            art.box,
+            art.label,
+            (22, 163, 74),
+            fill_alpha=20,
+            anchor="bottom",
         )
 
     # Physical 200 um scale bar in bottom-right corner of die canvas.
@@ -554,27 +569,30 @@ def compose_annotated_overview(
     bx0 = bx1 - bar_px
     by1 = dh - round(dh * 0.032)
     sc_label = "200 um"
-    stb = odraw.textbbox((0, 0), sc_label, font=font_tag)
+    stb = pdraw.textbbox((0, 0), sc_label, font=font_tag)
     stw = stb[2] - stb[0]
     sth = stb[3] - stb[1]
-    odraw.rounded_rectangle(
+    pdraw.rounded_rectangle(
         [bx0 - 16, by1 - sth - 26, bx1 + 16, by1 + 14],
         radius=8,
-        fill=(15, 23, 42, 224),
+        fill=(15, 23, 42, 228),
         outline=(148, 163, 184, 200),
         width=2,
     )
-    odraw.line([(bx0, by1), (bx1, by1)], fill=(248, 250, 252, 255), width=max(4, stroke_w))
-    odraw.line([(bx0, by1 - 8), (bx0, by1 + 8)], fill=(248, 250, 252, 255), width=3)
-    odraw.line([(bx1, by1 - 8), (bx1, by1 + 8)], fill=(248, 250, 252, 255), width=3)
-    odraw.text(
+    pdraw.line([(bx0, by1), (bx1, by1)], fill=(248, 250, 252, 255), width=max(4, stroke_w))
+    pdraw.line([(bx0, by1 - 8), (bx0, by1 + 8)], fill=(248, 250, 252, 255), width=3)
+    pdraw.line([(bx1, by1 - 8), (bx1, by1 + 8)], fill=(248, 250, 252, 255), width=3)
+    pdraw.text(
         (0.5 * (bx0 + bx1) - 0.5 * stw, by1 - sth - 16 - stb[1]),
         sc_label,
         font=font_tag,
         fill=(248, 250, 252, 255),
     )
 
-    annotated_die = Image.alpha_composite(die_img, overlay).convert("RGB")
+    annotated_die = Image.alpha_composite(
+        Image.alpha_composite(die_img, box_overlay),
+        pill_overlay,
+    ).convert("RGB")
 
     # Compose outer showcase frame (dark slate header + footer + layer legend).
     header_h = max(136, round(dh * 0.115))
