@@ -82,7 +82,9 @@ RUN_ENTRY_EDGES = 2  # DR 0005: edge 1 primes the fetch, edge 2 retires pc=0
 # The index map (DR 0012 / DR 0015 dated notes, 2026-10-10), written out here.
 CRC_CFG, CRC_POLY, CRC_STATE, CRC_BIT, CRC_BYTE, CRC_NEXT = 0x10, 0x11, 0x12, 0x13, 0x14, 0x15
 LINE_CFG, LINE_PUT, LINE_OUT, LINE_STUF = 0x16, 0x17, 0x18, 0x19
-UNASSIGNED = (0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F)
+# DR 0027 assigned 0x1A..0x1F to multi-engine control/mailbox registers; probe
+# the next six unassigned control indices 0x20..0x25.
+UNASSIGNED = (0x20, 0x21, 0x22, 0x23, 0x24, 0x25)
 
 OP_IN, OP_OUT, OP_WAIT = 0x9, 0xA, 0xB
 PM_DATA_HI, PM_DATA_LO, RUN = 0x03, 0x04, 0x05
@@ -742,8 +744,8 @@ async def test_fixed_latency_is_data_independent(dut):
 @cocotb.test()
 async def test_no_flag_side_effects_and_unassigned(dut):
     """No new access changes Z or C (a BZ after the block follows the Z set
-    before it; white-box flag reads in an RTL run), and the six indices
-    0x1A-0x1F stay unassigned: writes change nothing, reads return 0x00."""
+    before it; white-box flag reads in an RTL run), and the six unassigned
+    indices 0x20-0x25 change nothing on writes and return 0x00 on reads."""
     start_clock(dut)
     c = core(dut)
     for z in (1, 0):
@@ -781,6 +783,6 @@ async def test_no_flag_side_effects_and_unassigned(dut):
         assert final == (0x22 if z else 0x11), f"Z={z}: branch went the wrong way"
         outs = [i for i, line in enumerate(p.lines[:br]) if line.startswith("OUT")]
         for i in outs:
-            assert trace[p.edge(i)]["uo_out"] == 0x00, "a read of 0x1A-0x1F returned non-zero"
+            assert trace[p.edge(i)]["uo_out"] == 0x00, "a read of 0x20-0x25 returned non-zero"
         if c is not None:
             assert seen and all(s == (z, z) for s in seen), f"flags moved: {set(seen)}"

@@ -73,6 +73,8 @@ UART_NAK = 0x15
 MAX_WORDS = 256
 RESET_CLOCKS = 10
 MODE = 0x80
+NUM_BANKS = 4
+BANK_SHIFT = 2  # DR 0027: ui_in[3:2] selects SRAM bank 0..3 during MODE=1 load
 
 _WORD = re.compile(r"[0-9A-Fa-f]{4}")
 
@@ -157,6 +159,86 @@ def simulate_load(steps):
     if state != "run" or nbits:
         raise LoadSeqError("sequence does not end in a clean MODE drop")
     return words
+
+
+def generate_multibank_steps(bank_words):
+    """DR 0027 multi-engine banked MODE=1 serial load sequence (`ui_in[3:2]`).
+
+    `bank_words` is either a mapping `{bank_id: [word, ...]}` (`0 <= bank_id < 4`)
+    or a sequence of 1..4 word lists (`None` / `[]` skipped). Emits 10 reset
+    clocks, 1 MODE-latching edge, 16 MSB-first bit edges per word with
+    `ui_in[3:2] = bank_id`, and 1 final MODE-drop edge. When only bank 0 is
+    given, the returned sequence is step-for-step identical to `generate_steps`.
+    """
+    if isinstance(bank_words, dict):
+        items = sorted(bank_words.items())
+    else:
+        items = list(enumerate(bank_words))
+    normalized = []
+    for bank_id, words in items:
+        if not isinstance(bank_id, int) or isinstance(bank_id, bool) or not 0 <= bank_id < NUM_BANKS:
+            raise LoadSeqError("bank_id %r out of range 0..%d" % (bank_id, NUM_BANKS - 1))
+        if words is None or len(words) == 0:
+            continue
+        if len(words) > MAX_WORDS:
+            raise LoadSeqError("bank %d: need 1..%d words, got %d"
+                               % (bank_id, MAX_WORDS, len(words)))
+        for w in words:
+            if not 0 <= w <= 0xFFFF:
+                raise LoadSeqError("bank %d: word %r out of 16-bit range" % (bank_id, w))
+        normalized.append((bank_id, list(words)))
+    if not normalized:
+        raise LoadSeqError("multi-bank load needs at least one non-empty bank")
+    steps = [(MODE, 0, 0, 1)] * RESET_CLOCKS
+    steps.append((MODE, 0, 1, 1))  # MODE-latching edge, no bit shifted
+    for bank_id, words in normalized:
+        bank_bits = bank_id << BANK_SHIFT
+        for w in words:
+            for b in range(15, -1, -1):
+                steps.append((MODE | bank_bits | ((w >> b) & 1), 0, 1, 1))
+    steps.append((0x00, 0, 1, 1))  # MODE drop: all banks enter run_phase together
+    return steps
+
+
+def simulate_multibank_load(steps):
+    """Independent 4-bank behavioural model of DR 0027's banked MODE=1 load.
+
+    Returns `{0: [...], 1: [...], 2: [...], 3: [...]}`."""
+    n = len(steps)
+    banks = {b: [] for b in range(NUM_BANKS)}
+    shreg = [0] * NUM_BANKS
+    nbits = [0] * NUM_BANKS
+    state = "reset"
+    for i, (ui_in, uio_in, rst_n, ena) in enumerate(steps):
+        if ena != 1 or uio_in != 0:
+            raise LoadSeqError("step %d: ena/uio_in must be 1/0" % i)
+        if state == "reset":
+            if not ui_in & MODE or ui_in & ~MODE & 0xFF:
+                raise LoadSeqError("step %d: want exactly MODE high" % i)
+            if rst_n == 1:
+                if i != RESET_CLOCKS:
+                    raise LoadSeqError("reset released at step %d, want %d" % (i, RESET_CLOCKS))
+                state = "load"
+        elif state == "load":
+            if rst_n != 1:
+                raise LoadSeqError("step %d: reset re-asserted mid-load" % i)
+            if not ui_in & MODE:
+                if ui_in != 0 or i != n - 1:
+                    raise LoadSeqError("step %d: bad MODE drop" % i)
+                state = "run"
+            else:
+                if ui_in & 0x72:  # bits [6:4] and [1] must be 0 while shifting
+                    raise LoadSeqError("step %d: stray ui_in bits" % i)
+                bank = (ui_in >> BANK_SHIFT) & 0x3
+                shreg[bank] = ((shreg[bank] << 1) | (ui_in & 1)) & 0xFFFF
+                nbits[bank] += 1
+                if nbits[bank] == 16:
+                    if len(banks[bank]) < MAX_WORDS:
+                        banks[bank].append(shreg[bank])
+                    nbits[bank] = 0
+    if state != "run" or any(nbits):
+        raise LoadSeqError("multi-bank sequence does not end in a clean MODE drop")
+    return banks
 
 
 def encode_steps(steps):

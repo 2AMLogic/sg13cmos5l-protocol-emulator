@@ -2,98 +2,36 @@
  * Copyright (c) 2026 2AMLogic
  * SPDX-License-Identifier: Apache-2.0
  *
- * Tiny Tapeout top for the protocol-emulator ASIC: the ISA's core
- * datapath (`rtl/protocol_core.v`, issue #18) wired to its program
- * memory (`rtl/protocol_program_memory.v`, issue #19), per
- * `spec/decision-records/0001-isa.md` with the fetch-ahead amendment of
- * `spec/decision-records/0005-program-memory-implementation.md`.
+ * Tiny Tapeout top for the 4-engine concurrent protocol-emulator ASIC on the
+ * ratified 8x4 die (`spec/decision-records/0026-adopt-8x4-allocation.md` and
+ * `spec/decision-records/0027-multi-engine-8x4-architecture.md`):
  *
- * This replaces the harness-bootstrap stub (issue #2): the pin budget,
- * clock and reset wiring are unchanged (they are fixed by the Tiny
- * Tapeout template), but `ui_in` is no longer registered onto `uo_out`.
- * What drives `uo_out`/`uio_out` now is firmware -- the program loaded
- * over the serial load-phase protocol, executing on the core. Per
- * `CLAUDE.md`, "the ISA is the product": there is deliberately no
- * fixed-function UART/SPI/I2C peripheral here, only the pin-timing
- * engine those protocols are firmware for.
+ *   - Four independent ISA engines (`Engines 0..3`), each pairing one
+ *     byte-identical `protocol_core` (`rtl/protocol_core.v`, DR 0001 /
+ *     DR 0005 / DR 0012 / DR 0013 / DR 0015), one `256 x 16` SRAM-backed
+ *     `protocol_program_memory` (`rtl/protocol_program_memory.v`,
+ *     `RM_IHPSG13_1P_256x16_c2_bm_bist`), and one `protocol_engine_shim`
+ *     (`rtl/protocol_engine_shim.v`) implementing the 1-cycle DR 0027
+ *     control space `0x1A..0x1F` with zero modifications to `protocol_core.v`.
  *
- * Wiring (DR 0001 section "Program memory sizing and loading" and
- * `rtl/protocol_program_memory.v`'s "Interface intent"):
+ *   - Plain named instances only (no Verilog `generate` loops): Engine 0
+ *     keeps `u_prog_mem` (`u_prog_mem.u_sram`) and `u_core` directly at the
+ *     top level so every hierarchical path in existing testbenches, formal
+ *     harnesses, gate-level SDF scripts, and LibreLane configuration resolves
+ *     unchanged, and Icarus Verilog's SDF INTERCONNECT splitter encounters no
+ *     escaped `generate` bracket names.
  *
- *   - `ui_in[7]` (MODE) and `ui_in[0]` (serial data) feed the program
- *     memory's load-phase port. All other pins are undisturbed by the
- *     load mechanism; after reset release with MODE low (or once MODE
- *     drops after a load), `ui_in` reads as an ordinary input port
- *     (ISA port 00) -- MODE is latched only at reset release, never
- *     sampled mid-run.
- *   - The core drives the program memory's address port with the
- *     *fetch-ahead* address (the instruction that executes next cycle),
- *     and the memory's registered output drives the core's decoder --
- *     DR 0005's amended fetch stage. That is the only wiring difference
- *     from the pre-DR-0005 design; the nets are the same three.
- *   - `uo_out` / `uio_out` come from the core's registered pin-port
- *     outputs (ISA ports 10 / 11; new values visible exactly one cycle
- *     after the retiring `OUT`). `uio_in` / `ui_in` feed the core's
- *     input ports (ISA ports 01 / 00).
- *   - `uio_oe` is driven at run time by firmware, per
- *     `spec/decision-records/0012-control-space-and-runtime-pin-direction.md`
- *     (issue #135): the core's control registers `UIO_DIR` and `UIO_OD`
- *     select each pin's mode, and the pin-mode logic at the bottom of
- *     this file turns them into `uio_oe` and the pad data `uio_out` --
- *       UIO_OD[n] set   -> open-drain: uio_oe[n] = ~R[n], where R is the
- *                          core's port-11 register (drive low on a 0,
- *                          release on a 1); the pad data uio_out[n] is
- *                          tied to 0, so the pad can only ever pull low
- *       else UIO_DIR[n] -> push-pull:  uio_oe[n] = 1, uio_out[n] = R[n]
- *       else            -> input:      uio_oe[n] = 0, uio_out[n] = R[n]
- *     (DR 0020, issue #244: until then an open-drain pin's pad data was
- *     R[n] itself, and under routed delays the pad saw oe=1 with out=1
- *     for about 100 ps on every release.)
- *     Both registers reset to 0, so after `rst_n` every bidirectional pin
- *     is an input until a program configures it (`WCTL UIO_DIR` /
- *     `WCTL UIO_OD`). This supersedes the synthesis-time direction of DR
- *     0001 "Consequences" and the synthesis-time open-drain mask DR 0008
- *     proposed, which was never built. `uio_in` is always readable.
- *   - The core's program-memory access port (`pm_*`, DR 0012) and the
- *     program memory's `pm_crc` / `serial_loaded` are wired straight
- *     across.
- *   - Load-phase CRC readout (DR 0013 layer 1, issue #137): until the run
- *     phase begins, `uo_out` carries the running `PM_CRC` instead of the
- *     core's port-10 register -- the low byte when `ui_in[1]` is 0, the
- *     high byte when it is 1. A host reads both bytes before it drops
- *     MODE and runs the image only if they match its own CRC. See the
- *     mux at the bottom of this file. The load protocol itself is
- *     untouched: this reads state and feeds nothing back. The boot ROM
- *     (next item) never sees the readout: with MODE low at reset the run
- *     phase begins on the first edge, so the boot program's `uo_out[0]`
- *     (UART TX) and its `ui_in[1]` (UART RX, an ordinary `IN`) are the
- *     core's from that edge on.
- *   - The boot ROM (`rtl/protocol_boot_rom.v`, generated from the committed
- *     boot image; `spec/decision-records/0013-program-loading.md` layer 2,
- *     issue #138) is read at the same fetch-ahead address as the program
- *     memory and hands the core a second instruction word, `rom_word`. The
- *     core decodes the ROM from `rst_n` release with MODE low until the boot
- *     program executes `WCTL RUN`, and program memory otherwise. While the
- *     core fetches from the ROM its `pm_fetch` is low and the program memory
- *     does not read the macro for fetch, so program memory that nothing has
- *     loaded and checked is never decoded. A serial load (MODE high at
- *     reset) never touches the ROM. The straps the boot program reads are
- *     `ui_in[6:5]`, through the ordinary `IN` path -- there is no strap
- *     hardware here.
- *   - `ena` is unused on purpose: the template documents it as "always
- *     1 when the design is powered, so you can ignore it", and DR
- *     0001's load protocol is reset-gated, not power-gated.
+ *   - Hardware-enforced disjoint pin-ownership crossbar (`0x1B` `PIN_UO_MASK`,
+ *     `0x1C` `PIN_UIO_MASK`), single-cycle inter-engine byte mailbox (`0x1D`
+ *     `MBOX_DATA`, `0x1E` `MBOX_STATUS`), supervisor engine-enable & target
+ *     control (`0x1A` `ENG_CTRL`), banked `MODE=1` serial load (`ui_in[3:2]`),
+ *     and runtime supervisor secondary-SRAM writes (`0x1F` `SEC_PM_LO`).
  *
- * This file is this design's one and only top-level RTL source (the
- * Tiny Tapeout template fixes the top at `src/<file>.v`, per
- * `info.yaml`'s `source_files`); the modules it instantiates live under
- * `rtl/` and reach this flow through symlinks in `src/`, so the
- * template's "sources must be in ./src" rule and this repo's
- * one-copy-under-`rtl/` rule (see `rtl/README.md`) both hold without a
- * second copy of anything. This program's own klt-driven flow
- * (`flow/synthesize-protocol-emulator.json`) points at these same
- * files, so the two flows can never disagree on *what* they
- * synthesized -- only, potentially, on the result.
+ *   - At reset, `eng_run_mask = 4'b0001`, `cfg_target_eng = 2'd0`,
+ *     `uo_mask[0] = 8'hFF`, `uio_mask[0] = 8'hFF`, and `uo_mask[1..3] =
+ *     uio_mask[1..3] = 8'h00`: every single-engine firmware image and
+ *     `ui_in[3:2] == 2'b00` serial load runs bit- and cycle-identically to the
+ *     pre-DR-0027 single-engine top.
  */
 
 `default_nettype none
@@ -109,122 +47,654 @@ module tt_um_2amlogic_protocol_emulator (
     input  wire       rst_n     // reset_n - low to reset
 );
 
+  // DR 0027 control register indices (all 1-cycle WCTL and 1-cycle RCTL).
+  localparam [7:0] CTL_ENG_CTRL     = 8'h1A;
+  localparam [7:0] CTL_PIN_UO_MASK  = 8'h1B;
+  localparam [7:0] CTL_PIN_UIO_MASK = 8'h1C;
+  localparam [7:0] CTL_MBOX_DATA    = 8'h1D;
+  localparam [7:0] CTL_MBOX_STATUS  = 8'h1E;
+  localparam [7:0] CTL_SEC_PM_LO    = 8'h1F;
+
+  // ------------------------------------------------------------------
+  // Multi-engine architectural registers (DR 0027).
+  // ------------------------------------------------------------------
+  reg [3:0] eng_run_mask;
+  reg [1:0] cfg_target_eng;
+
+  reg [7:0] uo_mask_0,  uo_mask_1,  uo_mask_2,  uo_mask_3;
+  reg [7:0] uio_mask_0, uio_mask_1, uio_mask_2, uio_mask_3;
+
+  reg [7:0] mbox_data_0, mbox_data_1, mbox_data_2, mbox_data_3;
+  reg [3:0] mbox_valid;
+  reg [1:0] mbox_dest_0, mbox_dest_1, mbox_dest_2, mbox_dest_3;
+
+  reg       sec_sw_loaded_1, sec_sw_loaded_2, sec_sw_loaded_3;
+  reg [1:0] load_crc_bank;
+
+  // ------------------------------------------------------------------
+  // Engine 0 nets (preserves top-level `u_prog_mem` and `u_core`).
+  // ------------------------------------------------------------------
+  wire [15:0] raw_instr_word_0;
+  wire [15:0] raw_rom_word_0;
   wire [15:0] instr_word;
+  wire [15:0] rom_word;
   wire [7:0]  fetch_addr;
   wire        run_phase;
+  wire        fetch_rom;
+  wire        pm_fetch;
 
-  // DR 0012 control space: pin mode, and the run-phase program-memory
-  // access between the core and the program memory.
-  wire [7:0]  uio_dir;
-  wire [7:0]  uio_od;
+  wire [7:0]  eng0_uio_dir;
+  wire [7:0]  eng0_uio_od;
   wire        pm_we;
   wire        pm_re;
   wire [7:0]  pm_addr;
   wire [15:0] pm_wdata;
   wire        pm_crc_clr;
-  wire [15:0] pm_crc;
+  wire [15:0] eng0_pm_crc;
   wire        serial_loaded;
-  wire [7:0]  core_uo_out;  // the core's port-10 register (run-phase uo_out)
-  wire [7:0]  core_uio_out; // the core's port-11 register (pad data of the non-open-drain pins)
+  wire        eng0_load_commit;
+  wire [7:0]  eng0_core_uo_out;
+  wire [7:0]  eng0_core_uio_out;
 
-  // DR 0013 layer 2 boot ROM (issue #138): the second fetch source.
-  wire [15:0] rom_word;
-  wire        fetch_rom;
-  wire        pm_fetch;
+  reg  [7:0]  eng0_ext_rdata;
+  wire        eng0_ext_wctl;
+  wire        eng0_ext_rctl;
+  wire [7:0]  eng0_ext_addr;
+  wire        eng0_shim_exec;
 
+  // ------------------------------------------------------------------
+  // Secondary Engines 1..3 nets.
+  // ------------------------------------------------------------------
+  wire [15:0] raw_instr_word_1, instr_word_1, rom_word_1;
+  wire [7:0]  eng1_fetch_addr;
+  wire        eng1_pm_run_phase, eng1_fetch_rom, eng1_pm_fetch;
+  wire [7:0]  eng1_uio_dir, eng1_uio_od, eng1_core_uo_out, eng1_core_uio_out;
+  wire        eng1_pm_we, eng1_pm_re, eng1_pm_crc_clr, eng1_serial_loaded, eng1_load_commit;
+  wire [7:0]  eng1_pm_addr;
+  wire [15:0] eng1_pm_wdata, eng1_pm_crc;
+  reg  [7:0]  eng1_ext_rdata;
+  wire        eng1_ext_wctl, eng1_ext_rctl, eng1_shim_exec;
+  wire [7:0]  eng1_ext_addr;
+
+  wire [15:0] raw_instr_word_2, instr_word_2, rom_word_2;
+  wire [7:0]  eng2_fetch_addr;
+  wire        eng2_pm_run_phase, eng2_fetch_rom, eng2_pm_fetch;
+  wire [7:0]  eng2_uio_dir, eng2_uio_od, eng2_core_uo_out, eng2_core_uio_out;
+  wire        eng2_pm_we, eng2_pm_re, eng2_pm_crc_clr, eng2_serial_loaded, eng2_load_commit;
+  wire [7:0]  eng2_pm_addr;
+  wire [15:0] eng2_pm_wdata, eng2_pm_crc;
+  reg  [7:0]  eng2_ext_rdata;
+  wire        eng2_ext_wctl, eng2_ext_rctl, eng2_shim_exec;
+  wire [7:0]  eng2_ext_addr;
+
+  wire [15:0] raw_instr_word_3, instr_word_3, rom_word_3;
+  wire [7:0]  eng3_fetch_addr;
+  wire        eng3_pm_run_phase, eng3_fetch_rom, eng3_pm_fetch;
+  wire [7:0]  eng3_uio_dir, eng3_uio_od, eng3_core_uo_out, eng3_core_uio_out;
+  wire        eng3_pm_we, eng3_pm_re, eng3_pm_crc_clr, eng3_serial_loaded, eng3_load_commit;
+  wire [7:0]  eng3_pm_addr;
+  wire [15:0] eng3_pm_wdata, eng3_pm_crc;
+  reg  [7:0]  eng3_ext_rdata;
+  wire        eng3_ext_wctl, eng3_ext_rctl, eng3_shim_exec;
+  wire [7:0]  eng3_ext_addr;
+
+  // Secondary engine activation & reset discipline: an engine j in 1..3 runs
+  // only when run_phase is active, eng_run_mask[j] is set, and its SRAM has
+  // been loaded (either by banked MODE=1 serial load or SEC_PM_LO write).
+  wire eng1_pm_loaded = eng1_serial_loaded || sec_sw_loaded_1;
+  wire eng2_pm_loaded = eng2_serial_loaded || sec_sw_loaded_2;
+  wire eng3_pm_loaded = eng3_serial_loaded || sec_sw_loaded_3;
+
+  wire eng1_enabled   = eng_run_mask[1] && eng1_pm_loaded;
+  wire eng2_enabled   = eng_run_mask[2] && eng2_pm_loaded;
+  wire eng3_enabled   = eng_run_mask[3] && eng3_pm_loaded;
+
+  wire eng1_rst_n     = rst_n && eng1_enabled;
+  wire eng2_rst_n     = rst_n && eng2_enabled;
+  wire eng3_rst_n     = rst_n && eng3_enabled;
+
+  wire eng1_active    = run_phase && eng1_enabled;
+  wire eng2_active    = run_phase && eng2_enabled;
+  wire eng3_active    = run_phase && eng3_enabled;
+
+  // Supervisor runtime secondary-SRAM commit strobes (0x1F SEC_PM_LO).
+  wire sec_pm_write_cmd = eng0_ext_wctl && (eng0_ext_addr == CTL_SEC_PM_LO);
+  wire sec_pm_we_1 = sec_pm_write_cmd && (cfg_target_eng == 2'd1) && !eng_run_mask[1];
+  wire sec_pm_we_2 = sec_pm_write_cmd && (cfg_target_eng == 2'd2) && !eng_run_mask[2];
+  wire sec_pm_we_3 = sec_pm_write_cmd && (cfg_target_eng == 2'd3) && !eng_run_mask[3];
+
+  // ------------------------------------------------------------------
+  // Boot ROM (Engine 0 only; DR 0013 layer 2).
+  // ------------------------------------------------------------------
   protocol_boot_rom u_boot_rom (
       .clk  (clk),
       .rst_n(rst_n),
       .addr (fetch_addr),
-      .data (rom_word)
+      .data (raw_rom_word_0)
   );
 
-  // Program memory + serial load-phase logic (issue #19, DR 0001
-  // "Program memory sizing and loading"), backed by the
-  // RM_IHPSG13_1P_256x16_c2_bm_bist SRAM macro (DR 0005).
+  // ------------------------------------------------------------------
+  // Engine 0: Supervisor + Protocol Engine (`u_prog_mem`, `u_shim0`, `u_core`).
+  // ------------------------------------------------------------------
   protocol_program_memory u_prog_mem (
-      .clk       (clk),
-      .rst_n     (rst_n),
-      .mode_pin  (ui_in[7]),
-      .serial_in (ui_in[0]),
-      .fetch_addr(fetch_addr),
-      .fetch_en  (pm_fetch),
-      .instr_word(instr_word),
-      .run_phase (run_phase),
+      .clk          (clk),
+      .rst_n        (rst_n),
+      .mode_pin     (ui_in[7]),
+      .serial_in    (ui_in[0]),
+      .load_en      (ui_in[3:2] == 2'd0),
+      .fetch_addr   (fetch_addr),
+      .fetch_en     (pm_fetch),
+      .instr_word   (raw_instr_word_0),
+      .run_phase    (run_phase),
       .pm_we        (pm_we),
       .pm_re        (pm_re),
       .pm_addr      (pm_addr),
       .pm_wdata     (pm_wdata),
       .pm_crc_clr   (pm_crc_clr),
-      .pm_crc       (pm_crc),
-      .serial_loaded(serial_loaded)
+      .pm_crc       (eng0_pm_crc),
+      .serial_loaded(serial_loaded),
+      .load_commit  (eng0_load_commit)
   );
 
-  // Core datapath (issue #18, DR 0001 "Timing model" / "Register and
-  // pin model" / "Encoding", DR 0005 fetch-ahead).
+  protocol_engine_shim u_shim0 (
+      .clk            (clk),
+      .rst_n          (rst_n),
+      .run_phase      (run_phase),
+      .raw_instr_word (raw_instr_word_0),
+      .raw_rom_word   (raw_rom_word_0),
+      .core_fetch_rom (fetch_rom),
+      .core_instr_word(instr_word),
+      .core_rom_word  (rom_word),
+      .ext_ctl_rdata  (eng0_ext_rdata),
+      .ext_wctl_valid (eng0_ext_wctl),
+      .ext_rctl_valid (eng0_ext_rctl),
+      .ext_ctl_addr   (eng0_ext_addr),
+      .shim_executing (eng0_shim_exec)
+  );
+
   protocol_core u_core (
-      .clk         (clk),
-      .rst_n       (rst_n),
-      .run_phase   (run_phase),
-      .instr_word  (instr_word),
-      .fetch_addr  (fetch_addr),
-      .rom_word    (rom_word),
-      .fetch_rom   (fetch_rom),
-      .pm_fetch    (pm_fetch),
-      .port_ui_in  (ui_in),
-      .port_uio_in (uio_in),
-      .port_uo_out (core_uo_out),
-      .port_uio_out(core_uio_out),
-      .uio_dir      (uio_dir),
-      .uio_od       (uio_od),
+      .clk          (clk),
+      .rst_n        (rst_n),
+      .run_phase    (run_phase),
+      .instr_word   (instr_word),
+      .fetch_addr   (fetch_addr),
+      .rom_word     (rom_word),
+      .fetch_rom    (fetch_rom),
+      .pm_fetch     (pm_fetch),
+      .port_ui_in   (ui_in),
+      .port_uio_in  (uio_in),
+      .port_uo_out  (eng0_core_uo_out),
+      .port_uio_out (eng0_core_uio_out),
+      .uio_dir      (eng0_uio_dir),
+      .uio_od       (eng0_uio_od),
       .pm_we        (pm_we),
       .pm_re        (pm_re),
       .pm_addr      (pm_addr),
       .pm_wdata     (pm_wdata),
       .pm_crc_clr   (pm_crc_clr),
-      .pm_crc       (pm_crc),
+      .pm_crc       (eng0_pm_crc),
       .serial_loaded(serial_loaded)
   );
 
-  // Pin-mode logic (DR 0012 "Pin mode, per uio[n]"): open-drain wins,
-  // then push-pull, else input. With both registers at their reset value
-  // of 0 this is 8'h00 -- every bidirectional pin an input.
-  //
-  // An open-drain pin's pad data is the constant 0 and `uio_oe` alone
-  // carries the port-11 bit (DR 0020, issue #244). The pad therefore never
-  // sees oe=1 with out=1 on an open-drain pin, whatever the relative delay
-  // of the two nets: `uio_out[n]` can only be 1 where `uio_od[n]` is 0.
-  // Readback is through `uio_in` and is unchanged; push-pull and input
-  // pins still see the port-11 register on `uio_out`. The one case left
-  // to firmware is a write to UIO_OD itself on a pin that is push-pull and
-  // high at that moment: both nets fall and their order is not fixed, so
-  // set UIO_OD on a pin that is still an input, as every committed image
-  // does (DR 0020, "Limits").
+  // ------------------------------------------------------------------
+  // Engine 1 (`u_eng1_pm`, `u_shim1`, `u_eng1_core`).
+  // ------------------------------------------------------------------
+  protocol_program_memory u_eng1_pm (
+      .clk          (clk),
+      .rst_n        (rst_n),
+      .mode_pin     (ui_in[7]),
+      .serial_in    (ui_in[0]),
+      .load_en      (ui_in[3:2] == 2'd1),
+      .fetch_addr   (eng1_fetch_addr),
+      .fetch_en     (eng1_active && eng1_pm_fetch),
+      .instr_word   (raw_instr_word_1),
+      .run_phase    (eng1_pm_run_phase),
+      .pm_we        (eng_run_mask[1] ? eng1_pm_we      : sec_pm_we_1),
+      .pm_re        (eng_run_mask[1] ? eng1_pm_re      : 1'b0),
+      .pm_addr      (eng_run_mask[1] ? eng1_pm_addr    : pm_addr),
+      .pm_wdata     (eng_run_mask[1] ? eng1_pm_wdata   : pm_wdata),
+      .pm_crc_clr   (eng_run_mask[1] ? eng1_pm_crc_clr : 1'b0),
+      .pm_crc       (eng1_pm_crc),
+      .serial_loaded(eng1_serial_loaded),
+      .load_commit  (eng1_load_commit)
+  );
+
+  protocol_engine_shim u_shim1 (
+      .clk            (clk),
+      .rst_n          (eng1_rst_n),
+      .run_phase      (eng1_active),
+      .raw_instr_word (raw_instr_word_1),
+      .raw_rom_word   (16'hF000),
+      .core_fetch_rom (eng1_fetch_rom),
+      .core_instr_word(instr_word_1),
+      .core_rom_word  (rom_word_1),
+      .ext_ctl_rdata  (eng1_ext_rdata),
+      .ext_wctl_valid (eng1_ext_wctl),
+      .ext_rctl_valid (eng1_ext_rctl),
+      .ext_ctl_addr   (eng1_ext_addr),
+      .shim_executing (eng1_shim_exec)
+  );
+
+  protocol_core u_eng1_core (
+      .clk          (clk),
+      .rst_n        (eng1_rst_n),
+      .run_phase    (eng1_active),
+      .instr_word   (instr_word_1),
+      .fetch_addr   (eng1_fetch_addr),
+      .rom_word     (rom_word_1),
+      .fetch_rom    (eng1_fetch_rom),
+      .pm_fetch     (eng1_pm_fetch),
+      .port_ui_in   (ui_in),
+      .port_uio_in  (uio_in),
+      .port_uo_out  (eng1_core_uo_out),
+      .port_uio_out (eng1_core_uio_out),
+      .uio_dir      (eng1_uio_dir),
+      .uio_od       (eng1_uio_od),
+      .pm_we        (eng1_pm_we),
+      .pm_re        (eng1_pm_re),
+      .pm_addr      (eng1_pm_addr),
+      .pm_wdata     (eng1_pm_wdata),
+      .pm_crc_clr   (eng1_pm_crc_clr),
+      .pm_crc       (eng1_pm_crc),
+      .serial_loaded(eng1_pm_loaded)
+  );
+
+  // ------------------------------------------------------------------
+  // Engine 2 (`u_eng2_pm`, `u_shim2`, `u_eng2_core`).
+  // ------------------------------------------------------------------
+  protocol_program_memory u_eng2_pm (
+      .clk          (clk),
+      .rst_n        (rst_n),
+      .mode_pin     (ui_in[7]),
+      .serial_in    (ui_in[0]),
+      .load_en      (ui_in[3:2] == 2'd2),
+      .fetch_addr   (eng2_fetch_addr),
+      .fetch_en     (eng2_active && eng2_pm_fetch),
+      .instr_word   (raw_instr_word_2),
+      .run_phase    (eng2_pm_run_phase),
+      .pm_we        (eng_run_mask[2] ? eng2_pm_we      : sec_pm_we_2),
+      .pm_re        (eng_run_mask[2] ? eng2_pm_re      : 1'b0),
+      .pm_addr      (eng_run_mask[2] ? eng2_pm_addr    : pm_addr),
+      .pm_wdata     (eng_run_mask[2] ? eng2_pm_wdata   : pm_wdata),
+      .pm_crc_clr   (eng_run_mask[2] ? eng2_pm_crc_clr : 1'b0),
+      .pm_crc       (eng2_pm_crc),
+      .serial_loaded(eng2_serial_loaded),
+      .load_commit  (eng2_load_commit)
+  );
+
+  protocol_engine_shim u_shim2 (
+      .clk            (clk),
+      .rst_n          (eng2_rst_n),
+      .run_phase      (eng2_active),
+      .raw_instr_word (raw_instr_word_2),
+      .raw_rom_word   (16'hF000),
+      .core_fetch_rom (eng2_fetch_rom),
+      .core_instr_word(instr_word_2),
+      .core_rom_word  (rom_word_2),
+      .ext_ctl_rdata  (eng2_ext_rdata),
+      .ext_wctl_valid (eng2_ext_wctl),
+      .ext_rctl_valid (eng2_ext_rctl),
+      .ext_ctl_addr   (eng2_ext_addr),
+      .shim_executing (eng2_shim_exec)
+  );
+
+  protocol_core u_eng2_core (
+      .clk          (clk),
+      .rst_n        (eng2_rst_n),
+      .run_phase    (eng2_active),
+      .instr_word   (instr_word_2),
+      .fetch_addr   (eng2_fetch_addr),
+      .rom_word     (rom_word_2),
+      .fetch_rom    (eng2_fetch_rom),
+      .pm_fetch     (eng2_pm_fetch),
+      .port_ui_in   (ui_in),
+      .port_uio_in  (uio_in),
+      .port_uo_out  (eng2_core_uo_out),
+      .port_uio_out (eng2_core_uio_out),
+      .uio_dir      (eng2_uio_dir),
+      .uio_od       (eng2_uio_od),
+      .pm_we        (eng2_pm_we),
+      .pm_re        (eng2_pm_re),
+      .pm_addr      (eng2_pm_addr),
+      .pm_wdata     (eng2_pm_wdata),
+      .pm_crc_clr   (eng2_pm_crc_clr),
+      .pm_crc       (eng2_pm_crc),
+      .serial_loaded(eng2_pm_loaded)
+  );
+
+  // ------------------------------------------------------------------
+  // Engine 3 (`u_eng3_pm`, `u_shim3`, `u_eng3_core`).
+  // ------------------------------------------------------------------
+  protocol_program_memory u_eng3_pm (
+      .clk          (clk),
+      .rst_n        (rst_n),
+      .mode_pin     (ui_in[7]),
+      .serial_in    (ui_in[0]),
+      .load_en      (ui_in[3:2] == 2'd3),
+      .fetch_addr   (eng3_fetch_addr),
+      .fetch_en     (eng3_active && eng3_pm_fetch),
+      .instr_word   (raw_instr_word_3),
+      .run_phase    (eng3_pm_run_phase),
+      .pm_we        (eng_run_mask[3] ? eng3_pm_we      : sec_pm_we_3),
+      .pm_re        (eng_run_mask[3] ? eng3_pm_re      : 1'b0),
+      .pm_addr      (eng_run_mask[3] ? eng3_pm_addr    : pm_addr),
+      .pm_wdata     (eng_run_mask[3] ? eng3_pm_wdata   : pm_wdata),
+      .pm_crc_clr   (eng_run_mask[3] ? eng3_pm_crc_clr : 1'b0),
+      .pm_crc       (eng3_pm_crc),
+      .serial_loaded(eng3_serial_loaded),
+      .load_commit  (eng3_load_commit)
+  );
+
+  protocol_engine_shim u_shim3 (
+      .clk            (clk),
+      .rst_n          (eng3_rst_n),
+      .run_phase      (eng3_active),
+      .raw_instr_word (raw_instr_word_3),
+      .raw_rom_word   (16'hF000),
+      .core_fetch_rom (eng3_fetch_rom),
+      .core_instr_word(instr_word_3),
+      .core_rom_word  (rom_word_3),
+      .ext_ctl_rdata  (eng3_ext_rdata),
+      .ext_wctl_valid (eng3_ext_wctl),
+      .ext_rctl_valid (eng3_ext_rctl),
+      .ext_ctl_addr   (eng3_ext_addr),
+      .shim_executing (eng3_shim_exec)
+  );
+
+  protocol_core u_eng3_core (
+      .clk          (clk),
+      .rst_n        (eng3_rst_n),
+      .run_phase    (eng3_active),
+      .instr_word   (instr_word_3),
+      .fetch_addr   (eng3_fetch_addr),
+      .rom_word     (rom_word_3),
+      .fetch_rom    (eng3_fetch_rom),
+      .pm_fetch     (eng3_pm_fetch),
+      .port_ui_in   (ui_in),
+      .port_uio_in  (uio_in),
+      .port_uo_out  (eng3_core_uo_out),
+      .port_uio_out (eng3_core_uio_out),
+      .uio_dir      (eng3_uio_dir),
+      .uio_od       (eng3_uio_od),
+      .pm_we        (eng3_pm_we),
+      .pm_re        (eng3_pm_re),
+      .pm_addr      (eng3_pm_addr),
+      .pm_wdata     (eng3_pm_wdata),
+      .pm_crc_clr   (eng3_pm_crc_clr),
+      .pm_crc       (eng3_pm_crc),
+      .serial_loaded(eng3_pm_loaded)
+  );
+
+  // Passive Metal2/Metal3 silicon artwork macro (portless blackbox; omitted
+  // in `-DFUNCTIONAL` RTL benches that do not pass the artwork stub).
+`ifndef FUNCTIONAL
+  (* keep *) tt_2am_owl_emblem u_owl_art ();
+`endif
+
+  // ------------------------------------------------------------------
+  // DR 0027 combinational RCTL read muxes (`0x1A..0x1F`).
+  // ------------------------------------------------------------------
+  wire [7:0] target_pm_crc_lo = (cfg_target_eng == 2'd0) ? eng0_pm_crc[7:0] :
+                                (cfg_target_eng == 2'd1) ? eng1_pm_crc[7:0] :
+                                (cfg_target_eng == 2'd2) ? eng2_pm_crc[7:0] :
+                                                           eng3_pm_crc[7:0];
+
+  always @(*) begin
+    case (eng0_ext_addr)
+      CTL_ENG_CTRL:     eng0_ext_rdata = {cfg_target_eng, 2'd0, eng_run_mask};
+      CTL_PIN_UO_MASK:  eng0_ext_rdata = uo_mask_0;
+      CTL_PIN_UIO_MASK: eng0_ext_rdata = uio_mask_0;
+      CTL_MBOX_DATA:    eng0_ext_rdata = mbox_data_0;
+      CTL_MBOX_STATUS:  eng0_ext_rdata = {mbox_valid[0], 1'b0, mbox_dest_0, mbox_valid};
+      CTL_SEC_PM_LO:    eng0_ext_rdata = target_pm_crc_lo;
+      default:          eng0_ext_rdata = 8'h00;
+    endcase
+  end
+
+  always @(*) begin
+    case (eng1_ext_addr)
+      CTL_ENG_CTRL:     eng1_ext_rdata = {cfg_target_eng, 2'd1, eng_run_mask};
+      CTL_PIN_UO_MASK:  eng1_ext_rdata = uo_mask_1;
+      CTL_PIN_UIO_MASK: eng1_ext_rdata = uio_mask_1;
+      CTL_MBOX_DATA:    eng1_ext_rdata = mbox_data_1;
+      CTL_MBOX_STATUS:  eng1_ext_rdata = {mbox_valid[1], 1'b0, mbox_dest_1, mbox_valid};
+      CTL_SEC_PM_LO:    eng1_ext_rdata = target_pm_crc_lo;
+      default:          eng1_ext_rdata = 8'h00;
+    endcase
+  end
+
+  always @(*) begin
+    case (eng2_ext_addr)
+      CTL_ENG_CTRL:     eng2_ext_rdata = {cfg_target_eng, 2'd2, eng_run_mask};
+      CTL_PIN_UO_MASK:  eng2_ext_rdata = uo_mask_2;
+      CTL_PIN_UIO_MASK: eng2_ext_rdata = uio_mask_2;
+      CTL_MBOX_DATA:    eng2_ext_rdata = mbox_data_2;
+      CTL_MBOX_STATUS:  eng2_ext_rdata = {mbox_valid[2], 1'b0, mbox_dest_2, mbox_valid};
+      CTL_SEC_PM_LO:    eng2_ext_rdata = target_pm_crc_lo;
+      default:          eng2_ext_rdata = 8'h00;
+    endcase
+  end
+
+  always @(*) begin
+    case (eng3_ext_addr)
+      CTL_ENG_CTRL:     eng3_ext_rdata = {cfg_target_eng, 2'd3, eng_run_mask};
+      CTL_PIN_UO_MASK:  eng3_ext_rdata = uo_mask_3;
+      CTL_PIN_UIO_MASK: eng3_ext_rdata = uio_mask_3;
+      CTL_MBOX_DATA:    eng3_ext_rdata = mbox_data_3;
+      CTL_MBOX_STATUS:  eng3_ext_rdata = {mbox_valid[3], 1'b0, mbox_dest_3, mbox_valid};
+      CTL_SEC_PM_LO:    eng3_ext_rdata = target_pm_crc_lo;
+      default:          eng3_ext_rdata = 8'h00;
+    endcase
+  end
+
+  // ------------------------------------------------------------------
+  // DR 0027 sequential control registers & single-cycle mailbox.
+  // ------------------------------------------------------------------
+  wire [7:0] eng0_wdata = pm_wdata[7:0];
+  wire [7:0] eng1_wdata = eng1_pm_wdata[7:0];
+  wire [7:0] eng2_wdata = eng2_pm_wdata[7:0];
+  wire [7:0] eng3_wdata = eng3_pm_wdata[7:0];
+
+  wire mbox_w0 = eng0_ext_wctl && (eng0_ext_addr == CTL_MBOX_DATA);
+  wire mbox_w1 = eng1_ext_wctl && (eng1_ext_addr == CTL_MBOX_DATA);
+  wire mbox_w2 = eng2_ext_wctl && (eng2_ext_addr == CTL_MBOX_DATA);
+  wire mbox_w3 = eng3_ext_wctl && (eng3_ext_addr == CTL_MBOX_DATA);
+
+  wire mbox_clr_0 = (eng0_ext_rctl && (eng0_ext_addr == CTL_MBOX_DATA)) ||
+                    (eng0_ext_wctl && (eng0_ext_addr == CTL_MBOX_STATUS) && eng0_wdata[7]);
+  wire mbox_clr_1 = (eng1_ext_rctl && (eng1_ext_addr == CTL_MBOX_DATA)) ||
+                    (eng1_ext_wctl && (eng1_ext_addr == CTL_MBOX_STATUS) && eng1_wdata[7]);
+  wire mbox_clr_2 = (eng2_ext_rctl && (eng2_ext_addr == CTL_MBOX_DATA)) ||
+                    (eng2_ext_wctl && (eng2_ext_addr == CTL_MBOX_STATUS) && eng2_wdata[7]);
+  wire mbox_clr_3 = (eng3_ext_rctl && (eng3_ext_addr == CTL_MBOX_DATA)) ||
+                    (eng3_ext_wctl && (eng3_ext_addr == CTL_MBOX_STATUS) && eng3_wdata[7]);
+
+  always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      eng_run_mask    <= 4'b0001;
+      cfg_target_eng  <= 2'd0;
+      uo_mask_0       <= 8'hFF;
+      uo_mask_1       <= 8'h00;
+      uo_mask_2       <= 8'h00;
+      uo_mask_3       <= 8'h00;
+      uio_mask_0      <= 8'hFF;
+      uio_mask_1      <= 8'h00;
+      uio_mask_2      <= 8'h00;
+      uio_mask_3      <= 8'h00;
+      mbox_data_0     <= 8'h00;
+      mbox_data_1     <= 8'h00;
+      mbox_data_2     <= 8'h00;
+      mbox_data_3     <= 8'h00;
+      mbox_valid      <= 4'b0000;
+      mbox_dest_0     <= 2'd1;
+      mbox_dest_1     <= 2'd2;
+      mbox_dest_2     <= 2'd3;
+      mbox_dest_3     <= 2'd0;
+      sec_sw_loaded_1 <= 1'b0;
+      sec_sw_loaded_2 <= 1'b0;
+      sec_sw_loaded_3 <= 1'b0;
+      load_crc_bank   <= 2'd0;
+    end else begin
+      if (eng0_load_commit)      load_crc_bank <= 2'd0;
+      else if (eng1_load_commit) load_crc_bank <= 2'd1;
+      else if (eng2_load_commit) load_crc_bank <= 2'd2;
+      else if (eng3_load_commit) load_crc_bank <= 2'd3;
+      // Supervisor writes (Engine 0 only).
+      if (eng0_ext_wctl) begin
+        case (eng0_ext_addr)
+          CTL_ENG_CTRL: begin
+            cfg_target_eng <= eng0_wdata[5:4];
+            if (!eng0_wdata[7]) begin
+              eng_run_mask <= {eng0_wdata[3:1], 1'b1};
+            end
+          end
+          CTL_PIN_UO_MASK: begin
+            uo_mask_0 <= (cfg_target_eng == 2'd0) ? eng0_wdata : (uo_mask_0 & ~eng0_wdata);
+            uo_mask_1 <= (cfg_target_eng == 2'd1) ? eng0_wdata : (uo_mask_1 & ~eng0_wdata);
+            uo_mask_2 <= (cfg_target_eng == 2'd2) ? eng0_wdata : (uo_mask_2 & ~eng0_wdata);
+            uo_mask_3 <= (cfg_target_eng == 2'd3) ? eng0_wdata : (uo_mask_3 & ~eng0_wdata);
+          end
+          CTL_PIN_UIO_MASK: begin
+            uio_mask_0 <= (cfg_target_eng == 2'd0) ? eng0_wdata : (uio_mask_0 & ~eng0_wdata);
+            uio_mask_1 <= (cfg_target_eng == 2'd1) ? eng0_wdata : (uio_mask_1 & ~eng0_wdata);
+            uio_mask_2 <= (cfg_target_eng == 2'd2) ? eng0_wdata : (uio_mask_2 & ~eng0_wdata);
+            uio_mask_3 <= (cfg_target_eng == 2'd3) ? eng0_wdata : (uio_mask_3 & ~eng0_wdata);
+          end
+          default: ;
+        endcase
+      end
+
+      if (sec_pm_we_1) sec_sw_loaded_1 <= 1'b1;
+      if (sec_pm_we_2) sec_sw_loaded_2 <= 1'b1;
+      if (sec_pm_we_3) sec_sw_loaded_3 <= 1'b1;
+
+      // Per-engine mailbox destination writes.
+      if (eng0_ext_wctl && (eng0_ext_addr == CTL_MBOX_STATUS)) mbox_dest_0 <= eng0_wdata[1:0];
+      if (eng1_ext_wctl && (eng1_ext_addr == CTL_MBOX_STATUS)) mbox_dest_1 <= eng1_wdata[1:0];
+      if (eng2_ext_wctl && (eng2_ext_addr == CTL_MBOX_STATUS)) mbox_dest_2 <= eng2_wdata[1:0];
+      if (eng3_ext_wctl && (eng3_ext_addr == CTL_MBOX_STATUS)) mbox_dest_3 <= eng3_wdata[1:0];
+
+      // Inbox 0 update (incoming write wins over simultaneous pop/clear;
+      // deterministic writer priority 0 > 1 > 2 > 3).
+      if (mbox_w0 && (mbox_dest_0 == 2'd0)) begin
+        mbox_data_0   <= eng0_wdata;
+        mbox_valid[0] <= 1'b1;
+      end else if (mbox_w1 && (mbox_dest_1 == 2'd0)) begin
+        mbox_data_0   <= eng1_wdata;
+        mbox_valid[0] <= 1'b1;
+      end else if (mbox_w2 && (mbox_dest_2 == 2'd0)) begin
+        mbox_data_0   <= eng2_wdata;
+        mbox_valid[0] <= 1'b1;
+      end else if (mbox_w3 && (mbox_dest_3 == 2'd0)) begin
+        mbox_data_0   <= eng3_wdata;
+        mbox_valid[0] <= 1'b1;
+      end else if (mbox_clr_0) begin
+        mbox_valid[0] <= 1'b0;
+      end
+
+      // Inbox 1 update.
+      if (mbox_w0 && (mbox_dest_0 == 2'd1)) begin
+        mbox_data_1   <= eng0_wdata;
+        mbox_valid[1] <= 1'b1;
+      end else if (mbox_w1 && (mbox_dest_1 == 2'd1)) begin
+        mbox_data_1   <= eng1_wdata;
+        mbox_valid[1] <= 1'b1;
+      end else if (mbox_w2 && (mbox_dest_2 == 2'd1)) begin
+        mbox_data_1   <= eng2_wdata;
+        mbox_valid[1] <= 1'b1;
+      end else if (mbox_w3 && (mbox_dest_3 == 2'd1)) begin
+        mbox_data_1   <= eng3_wdata;
+        mbox_valid[1] <= 1'b1;
+      end else if (mbox_clr_1) begin
+        mbox_valid[1] <= 1'b0;
+      end
+
+      // Inbox 2 update.
+      if (mbox_w0 && (mbox_dest_0 == 2'd2)) begin
+        mbox_data_2   <= eng0_wdata;
+        mbox_valid[2] <= 1'b1;
+      end else if (mbox_w1 && (mbox_dest_1 == 2'd2)) begin
+        mbox_data_2   <= eng1_wdata;
+        mbox_valid[2] <= 1'b1;
+      end else if (mbox_w2 && (mbox_dest_2 == 2'd2)) begin
+        mbox_data_2   <= eng2_wdata;
+        mbox_valid[2] <= 1'b1;
+      end else if (mbox_w3 && (mbox_dest_3 == 2'd2)) begin
+        mbox_data_2   <= eng3_wdata;
+        mbox_valid[2] <= 1'b1;
+      end else if (mbox_clr_2) begin
+        mbox_valid[2] <= 1'b0;
+      end
+
+      // Inbox 3 update.
+      if (mbox_w0 && (mbox_dest_0 == 2'd3)) begin
+        mbox_data_3   <= eng0_wdata;
+        mbox_valid[3] <= 1'b1;
+      end else if (mbox_w1 && (mbox_dest_1 == 2'd3)) begin
+        mbox_data_3   <= eng1_wdata;
+        mbox_valid[3] <= 1'b1;
+      end else if (mbox_w2 && (mbox_dest_2 == 2'd3)) begin
+        mbox_data_3   <= eng2_wdata;
+        mbox_valid[3] <= 1'b1;
+      end else if (mbox_w3 && (mbox_dest_3 == 2'd3)) begin
+        mbox_data_3   <= eng3_wdata;
+        mbox_valid[3] <= 1'b1;
+      end else if (mbox_clr_3) begin
+        mbox_valid[3] <= 1'b0;
+      end
+    end
+  end
+
+  // ------------------------------------------------------------------
+  // Disjoint pin-ownership crossbar & DR 0020 glitch-free open-drain mux.
+  // Because (uo_mask_i & uo_mask_j) == 0 and (uio_mask_i & uio_mask_j) == 0
+  // for all i != j on every cycle, combining per-engine registers before the
+  // DR 0020 pad-boundary logic is bit-for-bit identical to per-engine pad
+  // muxing while keeping open-drain pad data tied to 0 at the pad boundary.
+  // ------------------------------------------------------------------
+  wire [7:0] core_uo_out  = (eng0_core_uo_out  & uo_mask_0)  |
+                            (eng1_core_uo_out  & uo_mask_1)  |
+                            (eng2_core_uo_out  & uo_mask_2)  |
+                            (eng3_core_uo_out  & uo_mask_3);
+
+  wire [7:0] core_uio_out = (eng0_core_uio_out & uio_mask_0) |
+                            (eng1_core_uio_out & uio_mask_1) |
+                            (eng2_core_uio_out & uio_mask_2) |
+                            (eng3_core_uio_out & uio_mask_3);
+
+  wire [7:0] uio_dir      = (eng0_uio_dir      & uio_mask_0) |
+                            (eng1_uio_dir      & uio_mask_1) |
+                            (eng2_uio_dir      & uio_mask_2) |
+                            (eng3_uio_dir      & uio_mask_3);
+
+  wire [7:0] uio_od       = (eng0_uio_od       & uio_mask_0) |
+                            (eng1_uio_od       & uio_mask_1) |
+                            (eng2_uio_od       & uio_mask_2) |
+                            (eng3_uio_od       & uio_mask_3);
+
   assign uio_out = core_uio_out & ~uio_od;
   assign uio_oe  = (uio_od & ~core_uio_out) | (~uio_od & uio_dir);
 
-  // Load-phase CRC readout (DR 0013 layer 1, issue #137). `run_phase` is
-  // low in exactly three situations, and PM_CRC is the right thing to show
-  // in each:
-  //   - reset held, and the one mode-sampling cycle after its release:
-  //     PM_CRC is at its reset value 16'h0000, so uo_out is 8'h00 -- what
-  //     the core's own reset value put there before this mux existed;
-  //   - the load phase (MODE was high at reset release and has not dropped
-  //     yet): PM_CRC is the CRC-16/XMODEM of the words committed so far.
-  // Once `run_phase` rises it never falls without a reset, so from then on
-  // uo_out is the core's register alone and `ui_in[1]` is an ordinary input
-  // again. The byte select is combinational from `ui_in[1]`: the host can
-  // read both bytes without a clock edge in between. PM_CRC only changes on
-  // the edge that commits a word (every 16th load-phase edge), so it is
-  // stable for the 15 edges after a commit.
+  // Banked load-phase CRC readout (DR 0013 layer 1 + DR 0027 `ui_in[3:2]`
+  // bank select). `load_crc_bank` latches `ui_in[3:2]` on load-phase clock
+  // edges, so after shifting a bank's words the combinational byte select
+  // between clock edges depends on `ui_in[1]` alone.
+  wire [15:0] pm_crc = (load_crc_bank == 2'd0) ? eng0_pm_crc :
+                       (load_crc_bank == 2'd1) ? eng1_pm_crc :
+                       (load_crc_bank == 2'd2) ? eng2_pm_crc :
+                                                 eng3_pm_crc;
+
   assign uo_out = run_phase ? core_uo_out :
                   ui_in[1]  ? pm_crc[15:8] :
                               pm_crc[7:0];
 
-  // List unused inputs to prevent warnings.
-  // `fetch_rom` (BOOT_STATUS[1]) is a core output for the formal harnesses
-  // and for observability; nothing at the top consumes it.
-  wire _unused = &{ena, fetch_rom, 1'b0};
+  // List unused signals to prevent warnings.
+  wire _unused = &{
+      ena,
+      eng1_pm_run_phase, eng2_pm_run_phase, eng3_pm_run_phase,
+      eng0_shim_exec, eng1_shim_exec, eng2_shim_exec, eng3_shim_exec,
+      1'b0
+  };
 
 endmodule
 

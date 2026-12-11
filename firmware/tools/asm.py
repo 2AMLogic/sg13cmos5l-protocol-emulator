@@ -155,17 +155,24 @@ CTL_REGS = {
     "BOOT_STATUS": (0x08, False, True,  1, 1),
     "HW_ID":       (0x09, False, True,  1, 1),
     # DR 0015 P1 / P2 (issue #208; index map in the DR 0012 / DR 0015
-    # dated notes of 2026-10-10). 0x1A-0x1F stay unassigned.
-    "CRC_CFG":     (0x10, True,  True,  1, 1),
-    "CRC_POLY":    (0x11, True,  True,  1, 1),
-    "CRC_STATE":   (0x12, True,  True,  1, 1),
-    "CRC_BIT":     (0x13, True,  False, 1, 1),
-    "CRC_BYTE":    (0x14, True,  False, 9, 1),
-    "CRC_NEXT":    (0x15, False, True,  1, 1),
-    "LINE_CFG":    (0x16, True,  True,  1, 1),
-    "LINE_PUT":    (0x17, True,  False, 1, 1),
-    "LINE_OUT":    (0x18, False, True,  1, 1),
-    "LINE_STUF":   (0x19, False, True,  1, 1),
+    # dated notes of 2026-10-10).
+    "CRC_CFG":      (0x10, True,  True,  1, 1),
+    "CRC_POLY":     (0x11, True,  True,  1, 1),
+    "CRC_STATE":    (0x12, True,  True,  1, 1),
+    "CRC_BIT":      (0x13, True,  False, 1, 1),
+    "CRC_BYTE":     (0x14, True,  False, 9, 1),
+    "CRC_NEXT":     (0x15, False, True,  1, 1),
+    "LINE_CFG":     (0x16, True,  True,  1, 1),
+    "LINE_PUT":     (0x17, True,  False, 1, 1),
+    "LINE_OUT":     (0x18, False, True,  1, 1),
+    "LINE_STUF":    (0x19, False, True,  1, 1),
+    # DR 0027 4-engine control space (all 1-cycle WCTL and 1-cycle RCTL).
+    "ENG_CTRL":     (0x1A, True,  True,  1, 1),
+    "PIN_UO_MASK":  (0x1B, True,  True,  1, 1),
+    "PIN_UIO_MASK": (0x1C, True,  True,  1, 1),
+    "MBOX_DATA":    (0x1D, True,  True,  1, 1),
+    "MBOX_STATUS":  (0x1E, True,  True,  1, 1),
+    "SEC_PM_LO":    (0x1F, True,  True,  1, 1),
 }
 CTL_BY_INDEX = {entry[0]: (name,) + entry[1:] for name, entry in CTL_REGS.items()}
 
@@ -387,7 +394,7 @@ def _parse_ctl(token: str, line_no: int, *, write: bool, allow_reserved: bool):
 #     is reachable only from elsewhere;
 #   - everywhere, in a program containing a WCTL RUN: a computed jump can
 #     land on any address, labelled or not.
-_CTL_STORED = ("UIO_DIR", "UIO_OD", "PM_ADDR")
+_CTL_STORED = ("UIO_DIR", "UIO_OD", "PM_ADDR", "PIN_UO_MASK", "PIN_UIO_MASK", "MBOX_DATA")
 _CTL_PM_READ = ("PM_DATA_HI", "PM_DATA_LO")
 _CTL_CRC = ("PM_CRC_LO", "PM_CRC_HI")
 _CTL_P1 = ("CRC_CFG", "CRC_POLY", "CRC_STATE", "CRC_BIT", "CRC_BYTE", "CRC_NEXT")

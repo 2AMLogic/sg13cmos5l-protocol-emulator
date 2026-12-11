@@ -291,7 +291,7 @@ def _(fx):
     # The old top: the core's register straight onto the pads and the
     # open-drain enable derived from it. Under routed delays the pad saw
     # oe=1 with out=1 for about 100 ps on every release.
-    fx.mutate(TOP, ".port_uio_out(core_uio_out),", ".port_uio_out(uio_out),")
+    fx.mutate(TOP, ".port_uio_out (eng0_core_uio_out),", ".port_uio_out (uio_out),")
     fx.mutate(TOP, PAD_DATA + "\n", "")
     fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = (uio_od & ~uio_out) | (~uio_od & uio_dir);")
     expect_fail(fx, "is the pre-DR-0020 wiring", "concrete-firmware-bench")
@@ -335,14 +335,14 @@ def _(fx):
 @case("load CRC readout: a direct core-to-uo_out connection fails while the table declares CRC_READOUT")
 def _(fx):
     # no special case for the readout: the table says uo_out is read out in load
-    fx.mutate(TOP, ".port_uo_out (core_uo_out),", ".port_uo_out (uo_out),")
+    fx.mutate(TOP, ".port_uo_out  (eng0_core_uo_out),", ".port_uo_out  (uo_out),")
     fx.mutate(TOP, UO_MUX_HEAD, "wire [7:0] unused_readout = run_phase ? core_uo_out :")
     expect_fail(fx, "the table gives uo_out the CRC_READOUT load role", "metadata-capability")
 
 
 @case("load CRC readout: a direct connection is accepted when the table has no readout roles")
 def _(fx):
-    fx.mutate(TOP, ".port_uo_out (core_uo_out),", ".port_uo_out (uo_out),")
+    fx.mutate(TOP, ".port_uo_out  (eng0_core_uo_out),", ".port_uo_out  (uo_out),")
     fx.mutate(TOP, UO_MUX_HEAD, "wire [7:0] unused_readout = run_phase ? core_uo_out :")
 
     def drop(t):
@@ -2136,8 +2136,8 @@ def _(fx):
 concrete_mutation_case(
     "top-level program-load wiring mutated",
     "src/tt_um_2amlogic_protocol_emulator.v",
-    ".serial_in (ui_in[0])",
-    ".serial_in (ui_in[1])",
+    ".serial_in    (ui_in[0])",
+    ".serial_in    (ui_in[1])",
     "PROG_SER wired to ui_in[1]",
     layer="metadata-capability",
 )

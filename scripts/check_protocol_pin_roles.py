@@ -2001,9 +2001,11 @@ class Checker:
                           (r"\.serial_in\s*\(\s*ui_in\[(\d+)\]\s*\)", "PROG_SER")):
             m = self.need(text, pat, rel, f"{role} connection", re.M)
             want = next((k for k, p in self.pins.items() if p["load_role"] == role), None)
-            if m and want != ("ui_in", int(m.group(1))):
-                self.meta.err(f"{rel}: {role} wired to ui_in[{m.group(1)}] but the table says "
-                              f"{want[0]}[{want[1]}]")
+            for hit in re.finditer(pat, text, re.M):
+                if want != ("ui_in", int(hit.group(1))):
+                    self.meta.err(f"{rel}: {role} wired to ui_in[{hit.group(1)}] but the table says "
+                                  f"{want[0]}[{want[1]}]")
+                    break
         sel_pin = next((k for k, p in self.pins.items() if p["load_role"] == "CRC_BYTE_SEL"), None)
         readout = any(p["load_role"] == "CRC_READOUT" for p in self.pins.values())
         for port in ("ui_in", "uio_in", "uo_out", "uio_out"):
@@ -2012,20 +2014,43 @@ class Checker:
             if m and port == "uo_out" and readout:
                 # The table gives uo_out the CRC_READOUT load role (DR 0013
                 # layer 1): outside the run phase uo_out shows the selected
-                # PM_CRC byte. The one accepted shape is a mux whose
-                # run-phase arm is the core's port, whole, and whose byte
-                # select is the table's CRC_BYTE_SEL pin:
+                # PM_CRC byte. The accepted shape is a mux whose run-phase arm
+                # is the core's port (or DR 0027's disjoint 4-engine crossbar
+                # `core_uo_out` built from `(eng0_core_uo_out & uo_mask_0)` with
+                # `uo_mask_0 <= 8'hFF` at reset), whole, and whose byte select
+                # is the table's CRC_BYTE_SEL pin:
                 #   assign uo_out = run_phase ? <core net> : ui_in[n] ? ... : ...;
+                eff_uo = m.group(1)
+                if (
+                    eff_uo == "eng0_core_uo_out"
+                    and re.search(
+                        r"wire\s*\[7:0\]\s*core_uo_out\s*=\s*\(\s*eng0_core_uo_out\s*&\s*uo_mask_0\s*\)",
+                        text,
+                    )
+                    and re.search(r"uo_mask_0\s*<=\s*8'h[Ff]{2}\s*;", text)
+                ):
+                    eff_uo = "core_uo_out"
                 mux = re.search(r"assign\s+uo_out\s*=\s*run_phase\s*\?\s*(\w+)\s*:"
                                 r"\s*ui_in\[(\d+)\]\s*\?", text)
-                if mux and mux.group(1) == m.group(1) and sel_pin == ("ui_in", int(mux.group(2))):
+                if mux and mux.group(1) == eff_uo and sel_pin == ("ui_in", int(mux.group(2))):
                     continue
                 self.meta.err(f"{rel}: the table gives uo_out the CRC_READOUT load role, so the top "
-                              f"must have `assign uo_out = run_phase ? {m.group(1)} : "
+                              f"must have `assign uo_out = run_phase ? {eff_uo} : "
                               f"ui_in[{sel_pin[1]}] ? ... : ...;` (run-phase arm the core's whole "
                               f"port, byte select the CRC_BYTE_SEL pin)")
                 continue
-            if m and port == "uio_out" and m.group(1) == "core_uio_out":
+            eff_uio = m.group(1) if m else None
+            if (
+                port == "uio_out"
+                and eff_uio == "eng0_core_uio_out"
+                and re.search(
+                    r"wire\s*\[7:0\]\s*core_uio_out\s*=\s*\(\s*eng0_core_uio_out\s*&\s*uio_mask_0\s*\)",
+                    text,
+                )
+                and re.search(r"uio_mask_0\s*<=\s*8'h[Ff]{2}\s*;", text)
+            ):
+                eff_uio = "core_uio_out"
+            if m and port == "uio_out" and eff_uio == "core_uio_out":
                 # DR 0020 (issue #244): the core's port-11 register reaches
                 # the pads through the open-drain pad-data mask, not directly.
                 # The one accepted shape masks the whole port with ~uio_od;
