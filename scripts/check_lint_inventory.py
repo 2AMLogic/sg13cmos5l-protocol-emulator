@@ -8,7 +8,9 @@ command in `scripts/lint-manifest.txt` or in
 stale manifest/exemption paths, duplicate or reasonless exemptions, an
 exemption for a file that is already in the manifest, a manifest whose first
 entry is not the runner self-test, or whose last entry is not the
-ratification gate.
+ratification gate. It also requires the manifest to run each command in
+`REQUIRED` (issue #795): the check that the command invokes the script, not a
+comment or a path merely passed to another command.
 
 Standard library only.
 
@@ -34,7 +36,9 @@ DEFAULT_ROOT = run_lint.DEFAULT_ROOT
 EXEMPTIONS = "scripts/lint-self-test-exemptions.txt"
 FIRST = "scripts/test_run_lint.py"
 LAST = "scripts/check_ratification_gate.py"
+REQUIRED = ("firmware/tools/check_firmware.py", "scripts/check_datasheet.py")
 COCOTB_RE = re.compile(r"^\s*(import cocotb|from cocotb)", re.M)
+PYTHON_RE = re.compile(r"^python[0-9.]*$")
 
 
 def parse_exemptions(text: str) -> tuple[dict[str, str], list[str]]:
@@ -59,6 +63,22 @@ def manifest_paths(cmds: list[str]) -> set[str]:
     for c in cmds:
         paths.update(a for a in shlex.split(c) if a.endswith(".py"))
     return paths
+
+
+def invoked_scripts(cmds: list[str]) -> set[str]:
+    """Scripts the manifest commands run: the `.py` operand of a `python3 X.py ...`
+    command (interpreter flags before the script are not recognised)."""
+    out: set[str] = set()
+    for c in cmds:
+        argv = shlex.split(c)
+        if len(argv) > 1 and PYTHON_RE.fullmatch(Path(argv[0]).name) and argv[1].endswith(".py"):
+            out.add(argv[1])
+    return out
+
+
+def required_errors(cmds: list[str]) -> list[str]:
+    invoked = invoked_scripts(cmds)
+    return [f"manifest does not run required command {r}" for r in REQUIRED if r not in invoked]
 
 
 def tracked_selftests(root: Path) -> list[str]:
@@ -109,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     errors += ex_errors
     tests = tracked_selftests(root)
     errors += check(tests, cmds, ex, root)
+    errors += required_errors(cmds)
     if errors:
         for e in errors:
             print(f"FAIL {e}", file=sys.stderr)
