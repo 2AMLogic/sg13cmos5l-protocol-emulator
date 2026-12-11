@@ -1,0 +1,291 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "sdf_alignment",
+  "status": "pass",
+  "test_count": 13,
+  "passed_count": 12,
+  "failed_count": 0,
+  "skipped_count": 1,
+  "tests": [
+    {
+      "name": "test_run_entry_fetch_ahead_costs_exactly_one_cycle",
+      "status": "passed",
+      "sim_time_ns": 1296.001,
+      "real_time_s": 59.786
+    },
+    {
+      "name": "test_reset_and_load_leaves_pins_cleared",
+      "status": "passed",
+      "sim_time_ns": 804.0,
+      "real_time_s": 0.007
+    },
+    {
+      "name": "test_ldi_mov_out_write_latency",
+      "status": "passed",
+      "sim_time_ns": 2336.0009999999997,
+      "real_time_s": 0.019
+    },
+    {
+      "name": "test_alu_results_pin_observable",
+      "status": "passed",
+      "sim_time_ns": 6056.000999999999,
+      "real_time_s": 0.05
+    },
+    {
+      "name": "test_alu_flags_whitebox",
+      "status": "skipped",
+      "sim_time_ns": null,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_shf_results_pin_observable",
+      "status": "passed",
+      "sim_time_ns": 2656.001,
+      "real_time_s": 0.019
+    },
+    {
+      "name": "test_in_ports_and_direction_noops",
+      "status": "passed",
+      "sim_time_ns": 3636.0009999999984,
+      "real_time_s": 0.029
+    },
+    {
+      "name": "test_out_port11_drives_uio_out_not_oe",
+      "status": "passed",
+      "sim_time_ns": 1296.0020000000004,
+      "real_time_s": 0.011
+    },
+    {
+      "name": "test_wait_cycle_exact",
+      "status": "passed",
+      "sim_time_ns": 3796.001,
+      "real_time_s": 0.031
+    },
+    {
+      "name": "test_branches_taken_and_not_taken",
+      "status": "passed",
+      "sim_time_ns": 4996.001,
+      "real_time_s": 0.041
+    },
+    {
+      "name": "test_bnz_taken_countdown_loop",
+      "status": "passed",
+      "sim_time_ns": 3116.001,
+      "real_time_s": 0.027
+    },
+    {
+      "name": "test_nop_costs_one_cycle",
+      "status": "passed",
+      "sim_time_ns": 2996.001,
+      "real_time_s": 0.021
+    },
+    {
+      "name": "test_latency_independent_of_data",
+      "status": "passed",
+      "sim_time_ns": 5996.001000000004,
+      "real_time_s": 0.046
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "flow/post-layout-sdf/nom_typ_1p20V_25C/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:4f6ab742bec01763eb1448ac1208325c5517a8cdfe6f772c90b77b17d478c00e"
+    },
+    "test_log": {
+      "path": "flow/post-layout-sdf/nom_typ_1p20V_25C/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:5740d18425157ef8cf3f9ea8a3f436f3f8f5b0240c3c7984bf646ae80280a4d8"
+    },
+    "build_log": {
+      "path": "flow/post-layout-sdf/nom_typ_1p20V_25C/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:468e747eb53eb360738475446038a52f21a5753fe582d518d0798660af3c638e"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": {
+      "file": {
+        "path": "flow/post-layout-sdf/sdf/nom_typ_1p20V_25C.normalized.sdf",
+        "scope": "repo",
+        "sha256": "sha256:fd11b2a3e56e05fc0d8df213855bf2918b7999dd0b492a02011dff3d3238a244"
+      },
+      "corner": "typ",
+      "entries": "all",
+      "annotated": true,
+      "partial": true,
+      "dropped": {
+        "iopath_cond_expression": {
+          "count": 4710,
+          "reason": "Icarus Verilog's SDF parser accepts only a bare signal or a simple equality as a conditional-path condition; an operator expression (e.g. '(COND ~CLK&~D&SETN (IOPATH ...))', OpenSTA's write_sdf shape for state-dependent arcs) is 'Invalid/malformed COND' and aborts the whole annotation. Those COND-wrapped IOPATH entries were removed before annotation and counted here, and 'arcs' names every affected cell arc. The cell's unconditional arcs are kept, but the state-dependent delay detail of the dropped arcs is NOT represented in this run. Simple 'COND D' / 'COND D==1'b1' entries are left in place",
+          "arcs": [
+            {
+              "celltype": "sg13cmos5l_a21o_1",
+              "from": "B1",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13cmos5l_a21o_2",
+              "from": "B1",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13cmos5l_a21oi_1",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_a21oi_2",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_a221oi_1",
+              "from": "A1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_a221oi_1",
+              "from": "A2",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_a221oi_1",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_a221oi_1",
+              "from": "B2",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_a221oi_1",
+              "from": "C1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_a22oi_1",
+              "from": "A1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_a22oi_1",
+              "from": "A2",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_a22oi_1",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_a22oi_1",
+              "from": "B2",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_mux2_1",
+              "from": "S",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13cmos5l_mux2_2",
+              "from": "S",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13cmos5l_mux4_1",
+              "from": "S0",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13cmos5l_mux4_1",
+              "from": "S1",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13cmos5l_o21ai_1",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_xnor2_1",
+              "from": "A",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_xnor2_1",
+              "from": "B",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13cmos5l_xor2_1",
+              "from": "A",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13cmos5l_xor2_1",
+              "from": "B",
+              "to": "X"
+            }
+          ]
+        },
+        "timingcheck": {
+          "count": 263,
+          "reason": "Icarus Verilog implements SDF delay annotation (IOPATH/INTERCONNECT) but not SDF TIMINGCHECK -- every TIMINGCHECK section in the SDF is dropped, so $setup/$hold/$width checks run against the cell library's own placeholder timing, not the characterised limits in the SDF"
+        }
+      },
+      "timescale": "1ns",
+      "time_unit": "1ns"
+    },
+    "sources": [
+      {
+        "path": "flow/post-layout-sdf/netlist/tt_um_2amlogic_protocol_emulator.sim.v",
+        "scope": "repo",
+        "sha256": "d6c6cb9ee85ddc2c1e796d03385f3076082ee8c24b21160028644dc5ba85d7c8"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+      },
+      {
+        "path": "flow/post-layout-sdf/netlist/macro-models.sim.v",
+        "scope": "repo",
+        "sha256": "42660950ebdf9eb94eb3ff665bf5811c5211c58aeda346076f5b85f966d60e1d"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.0",
+    "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
+    "klt_reinstall_spec": "klayout-tools==0.10.0",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:d56334b81fad8e127bc2dfb9adb973fa84db4c1b96b8925cb92890eac3a43175"
+    },
+    "request_sha256": "53b6dbd152f6f8f139ab3eadb10389f7bd91b1fc0d16ff03e4ce95d25c0d840e",
+    "sdf_sha256": "fd11b2a3e56e05fc0d8df213855bf2918b7999dd0b492a02011dff3d3238a244"
+  }
+}

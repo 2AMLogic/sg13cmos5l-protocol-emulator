@@ -587,7 +587,8 @@ async def test_overlong_frame_write_bounds(dut):
     events = await run_rx(dut, line, good.cycles(lead_ns=0), words=words)
     assert [value for _, value in events] == [0, 0x5A, 0xC3], (
         f"expected only the boot clear and the recovery frame, got {events}")
-    memory = dut.u_prog_mem.u_sram.i_SRAM_1P_behavioral_bm_bist.memory
+    sram = getattr(dut.u_prog_mem, "u_sram")
+    memory = sram.i_SRAM_1P_behavioral_bm_bist.memory
     for addr, initial in enumerate(words):
         if not SCRATCH <= addr < SCRATCH + SPILL_WORDS:
             assert int(memory[addr].value) == initial, f"PM[{addr}] changed"

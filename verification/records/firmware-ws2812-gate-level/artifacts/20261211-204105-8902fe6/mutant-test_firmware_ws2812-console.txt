@@ -1,0 +1,74 @@
+rm -f results.xml
+mkdir -p <repo>/flow/ws2812-gate-level/mutant/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/ws2812-gate-level/mutant/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/ws2812-gate-level/mutant/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/flow/ws2812-gate-level/mutant-wait_cnt0-stuck0.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_firmware_ws2812 COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog COCOTB_RANDOM_SEED=1      \
+		 /opt/homebrew/bin/vvp -m <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/ws2812-gate-level/mutant/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at <home>/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_ws2812.test_committed_image_is_fresh (1/6)
+                                                            The committed image and report match the source, both paths through a
+     0.00ns INFO     cocotb.tb                          60 words (35 code + 25 table), bit 63 cycles, T0H 20, T1H 40, latch loop x60, up to 73 pixels
+     0.00ns INFO     cocotb.regression                  test_firmware_ws2812.test_committed_image_is_fresh passed
+     0.00ns INFO     cocotb.regression                  running test_firmware_ws2812.test_committed_frame (2/6)
+                                                            The committed image, unchanged: two frames of its 8-pixel table,
+1428221.00ns WARNING  cocotb.regression                  test_firmware_ws2812.test_committed_frame failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_ws2812.py", line 328, in test_committed_frame
+                                                            assert [f.pixels() for f in result.latched_frames] == [pixels, pixels]
+                                                        AssertionError: assert [] == [[(0, 0, 0), (255, 255, 255), (255, 0, 0), (0, 255, 0), (0, 0, 255), (170, 85, 165), ...], [(0, 0, 0), (255, 255, 255), (255, 0, 0), (0, 255, 0), (0, 0, 255), (170, 85, 165), ...]]
+1428221.00ns INFO     cocotb.regression                  running test_firmware_ws2812.test_random_frames (3/6)
+                                                            Seeded random tables, from 1 pixel to the 73 that fill program memory,
+2426382.00ns WARNING  cocotb.regression                  test_firmware_ws2812.test_random_frames failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_ws2812.py", line 352, in test_random_frames
+                                                            await grade(dut, layout, words, pixels, f"random {n} px")
+                                                          File "<repo>/verification/test_firmware_ws2812.py", line 243, in grade
+                                                            assert len(latched) == 2, f"[{label}] {len(latched)} latched frame(s), expected 2"
+                                                        AssertionError: [random 1 px] 0 latched frame(s), expected 2
+                                                        assert 0 == 2
+                                                         +  where 0 = len([])
+2426382.00ns INFO     cocotb.regression                  running test_firmware_ws2812.test_negative_short_t1h (4/6)
+3801143.00ns INFO     cocotb.tb                          mutant short-T1H: 0 violation(s), kinds []; first: None
+3801143.00ns WARNING  cocotb.regression                  test_firmware_ws2812.test_negative_short_t1h failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_ws2812.py", line 379, in test_negative_short_t1h
+                                                            assert kinds == {"high"}, f"short T1H must fail on the high width only, got {kinds}"
+                                                        AssertionError: short T1H must fail on the high width only, got set()
+                                                        assert set() == {'high'}
+3801143.00ns INFO     cocotb.regression                  running test_firmware_ws2812.test_negative_dropped_bit (5/6)
+5229384.00ns INFO     cocotb.tb                          mutant dropped-bit: 0 violation(s), kinds []; first: None
+5229384.00ns WARNING  cocotb.regression                  test_firmware_ws2812.test_negative_dropped_bit failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_ws2812.py", line 390, in test_negative_dropped_bit
+                                                            assert kinds == {"partial-pixel"}, f"a dropped bit must fail as a partial pixel only, got {kinds}"
+                                                        AssertionError: a dropped bit must fail as a partial pixel only, got set()
+                                                        assert set() == {'partial-pixel'}
+5229384.00ns INFO     cocotb.regression                  running test_firmware_ws2812.test_negative_short_reset (6/6)
+5744305.00ns INFO     cocotb.tb                          mutant short-reset: 0 violation(s), kinds []; first: None
+5744305.00ns WARNING  cocotb.regression                  test_firmware_ws2812.test_negative_short_reset failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_ws2812.py", line 400, in test_negative_short_reset
+                                                            assert "low" in kinds and "leading-reset" in kinds, kinds
+                                                        AssertionError: set()
+                                                        assert ('low' in set())
+5744305.00ns INFO     cocotb.regression                  ************************************************************************************************************
+                                                        ** TEST                                                STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ************************************************************************************************************
+                                                        ** test_firmware_ws2812.test_committed_image_is_fresh   PASS           0.00           0.00          0.00  **
+                                                        ** test_firmware_ws2812.test_committed_frame            FAIL     1428221.00           3.07     464818.54  **
+                                                        ** test_firmware_ws2812.test_random_frames              FAIL      998161.00           2.13     468436.59  **
+                                                        ** test_firmware_ws2812.test_negative_short_t1h         FAIL     1374761.00           2.95     466202.06  **
+                                                        ** test_firmware_ws2812.test_negative_dropped_bit       FAIL     1428241.00           3.07     465448.73  **
+                                                        ** test_firmware_ws2812.test_negative_short_reset       FAIL      514921.00           1.10     468472.89  **
+                                                        ************************************************************************************************************
+                                                        ** TESTS=6 PASS=1 FAIL=5 SKIP=0                                  5744305.00          12.32     466075.49  **
+                                                        ************************************************************************************************************
+VCD info: dumping is suppressed.
+make: *** [results.xml] Error 5

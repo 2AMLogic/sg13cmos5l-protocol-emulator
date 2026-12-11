@@ -1,0 +1,5 @@
+fault injected: \u_core.wait_cnt[0] stuck at 0 on 1 input pin(s)
+== netlist: <repo>/verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v (sha256 af0a7fe55d033461bd26e8092295882808e8d5adafc74c3133802c83839e22a8)
+PASS-RUN   test_firmware_ps2: tests=18 failed=0 unparsed=0 rc=0
+MUTANT-RUN test_firmware_ps2: tests=18 failed=14 unparsed=0 rc=2
+OK: the golden run passes and the negative control fails

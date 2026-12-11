@@ -1,0 +1,6 @@
+Yosys 0.71+post (git sha1 5628c13240f670b97aaaca3d47940c4afb8ff572, Release, AppleClang clang++ 21.0.0.21000401)
+yosys-abc: UC Berkeley, ABC 1.01 (compiled Nov 12 2026 06:59:14)
+Icarus Verilog version 13.0 (stable) (v13_0)
+Python 3.15.2
+git version 2.56.1
+Darwin 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:32 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T6031 arm64

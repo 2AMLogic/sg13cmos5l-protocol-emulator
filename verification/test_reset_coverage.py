@@ -125,6 +125,81 @@ def library_kinds():
 
 
 @case
+def power_gated_chained_pdk_models_classify_correctly():
+    pdk_power_gated = """
+module pg_buf_1 (X, A `ifdef USE_POWER_PINS , VDD, VSS `endif );
+    output X;
+    input A;
+    `ifdef USE_POWER_PINS inout VDD, VSS; `endif
+    wire raw_X;
+    buf (raw_X, A);
+`ifdef USE_POWER_PINS
+    wire power_good = (VDD === 1'b1) && (VSS === 1'b0);
+    assign X = power_good ? raw_X : 1'bx;
+`else
+    buf (X, raw_X);
+`endif
+endmodule
+
+module pg_inv_1 (Y, A `ifdef USE_POWER_PINS , VDD, VSS `endif );
+    output Y;
+    input A;
+    `ifdef USE_POWER_PINS inout VDD, VSS; `endif
+    wire raw_Y;
+    not (raw_Y, A);
+`ifdef USE_POWER_PINS
+    assign Y = raw_Y;
+`else
+    buf (Y, raw_Y);
+`endif
+endmodule
+
+module pg_tiehi (L_HI `ifdef USE_POWER_PINS , VDD, VSS `endif );
+    output L_HI;
+    wire raw_L_HI;
+    buf (raw_L_HI, 1'b1);
+`ifdef USE_POWER_PINS
+    assign L_HI = raw_L_HI;
+`else
+    buf (L_HI, raw_L_HI);
+`endif
+endmodule
+
+module pg_tielo (L_LO `ifdef USE_POWER_PINS , VDD, VSS `endif );
+    output L_LO;
+    wire raw_L_LO;
+    buf (raw_L_LO, 1'b0);
+`ifdef USE_POWER_PINS
+    assign L_LO = raw_L_LO;
+`else
+    buf (L_LO, raw_L_LO);
+`endif
+endmodule
+
+module pg_and2_1 (X, A, B `ifdef USE_POWER_PINS , VDD, VSS `endif );
+    output X;
+    input A, B;
+    wire raw_X;
+    and (raw_X, A, B);
+`ifdef USE_POWER_PINS
+    assign X = raw_X;
+`else
+    buf (X, raw_X);
+`endif
+endmodule
+"""
+    cells = rc.parse_cell_library(pdk_power_gated)
+    kinds = {name: c["kind"] for name, c in cells.items()}
+    assert kinds == {
+        "pg_buf_1": "buf",
+        "pg_inv_1": "inv",
+        "pg_tiehi": "tie1",
+        "pg_tielo": "tie0",
+        "pg_and2_1": "comb",
+    }, kinds
+
+
+@case
 def buffered_and_double_inverted_reset_counts():
     els = classify(GOOD)
     assert set(els) == {"u_core.pc[0]", "u_core.pc[1]", "halted"}, set(els)
