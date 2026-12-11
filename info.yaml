@@ -100,7 +100,20 @@ project:
   # could not place it at all (klayout-tools#2635); both say which flow
   # produced which number. `verification/records/core-datapath/` is the
   # functional/cycle-level leg and deliberately claims no area at all.
-  tiles: "2x2"
+  #
+  # 2026-11-19 (issue #464): grown from "2x2" to "8x4". This follows the
+  # published competition rules ("Update November 9th"): under Process, "Set
+  # the tile size in `info.yaml` to 8x4." and, under Area, "The maximum area
+  # is 8x4 tiles per design. This is confirmed for the March 2027 shuttle, and
+  # Tiny Tapeout says the tile sizes are final." (settling #273). Row 7's
+  # ratified "<= 2x2" target is superseded by
+  # spec/decision-records/0026-adopt-8x4-allocation.md, ratified by the two
+  # RATIFY-KEY reviews on its carrying PR (the DR 0009 act shape). Committed
+  # placed evidence records remain 2x2-die figures (die 419.52 x 313.74 um,
+  # newest core utilization 58.55%, LibreLane flow) until the follow-up 8x4
+  # evidence refresh (#465). Using the extra area beyond a single engine stays
+  # a separate decision (DR 0014).
+  tiles: "8x4"
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
   top_module:  "tt_um_2amlogic_protocol_emulator"
