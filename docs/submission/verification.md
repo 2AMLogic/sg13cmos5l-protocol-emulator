@@ -86,7 +86,7 @@ not interchangeable, so the matrix in section 3 names one for every row.
 | **Formal** | Yosys + `yosys-smtbmc`/Z3, and `yosys-abc` (`scorr` + `pdr`) | none | Proofs hold for the *harness model* only (section 4). |
 | **Zero-delay gate level** | Icarus + cocotb on the **LibreLane** routed netlist (`flow/run-firmware-gate-level.sh`, `flow/run-reset-power-up-gate-level.sh`) | none | Catches synthesis divergence (X-propagation, inferred state). Says nothing about timing. |
 | **SDF-annotated routed simulation** | Same netlist with the LibreLane post-route SDF, three PVT corners (`flow/run-post-layout-sdf.sh`) | back-annotated, with omissions (section 5) | Does a bench's outcome change with real delay. The core bench and three protocol benches only (section 5). |
-| **STA** | **LibreLane** post-route OpenSTA, 20 ns clock, three corners; separately **klt**/OpenSTA (`klt sta`, netlist estimate) at the three macro-characterized corners | n/a | The LibreLane post-route numbers are the timing of record. The klt leg is a second, independent number at an earlier geometry stage (pre-CTS, pre-route, ideal clock, no hold repair): setup closes at 20 ns, hold fails at all three corners ([record](../../verification/records/sta-corner-sweep/records/20261208-143953-1e3d0f2.md)). The two flows disagree on hold; recorded as a finding, never merged (section 3.6). |
+| **STA** | **LibreLane** post-route OpenSTA, 20 ns clock, three corners; separately **klt**/OpenSTA (`klt sta`, def mode over the flow-of-record routed DEF + its single nominal-RC SPEF) at the three macro-characterized corners | n/a | The LibreLane post-route numbers are the timing of record. The klt leg is a second OpenSTA analysis of the same post-route DEF and shared single nominal-RC SPEF (propagated clock, timing-endpoint-complete SDC boundary constraints; not an independent timing engine or parasitic extraction, and electrical rules such as `set_max_fanout 10` are not applied): setup and hold both close at 20 ns at all three corners ([record](../../verification/records/sta-corner-sweep/records/20261121-021116-a9c989e.md)). A residual numeric offset vs LibreLane (klt the more optimistic) comes from the SDC derates and clock transition omitted by `klt 0.9.2`'s request schema; recorded as a finding, never merged (section 3.6). |
 | **Physical signoff** | The Tiny Tapeout `gds`/`precheck` workflow (LibreLane); klt DRC/extract/LVS as a second opinion | n/a | See section 6. |
 | **Synthesis area** | **klt/Yosys** flow (`synthesis-baseline`) and, separately, LibreLane's own synthesis | n/a | Two flows, two numbers, never merged. |
 
@@ -178,7 +178,7 @@ cited gate-level records and the runner's `NETLIST` default
 | 20 ns (50 MHz) closes at all three corners, 0 setup and 0 hold violations. Worst setup +5.785 ns (`nom_slow_1p08V_125C`), worst hold +0.0830 ns (`nom_fast_1p32V_m40C`). Max-slew and max-cap violations: 0 at every corner. | **LibreLane**, post-route OpenSTA | [librelane-corner-timing 20261011-144900](../../verification/records/librelane-corner-timing/records/20261011-144900-e5a0bae.md) |
 | Top: 2,526 instances, 35,224.3836 um^2 | **klt/Yosys** synthesis (typ corner deck, 20 ns recipe) | [synthesis-baseline 20261027-190001](../../verification/records/synthesis-baseline/records/20261027-190001-1ec5186.md) |
 | Placed standard-cell area 46,047.7 um^2 (3,414 instances); LibreLane's own synthesis step reports 2,586 cells, 35,897.26 um^2 | **LibreLane** | the corner-timing record above |
-| klt STA over the three macro-characterized corners (netlist estimate, no placement/CTS/hold repair) | klt | [sta-corner-sweep 20261208-143953](../../verification/records/sta-corner-sweep/records/20261208-143953-1e3d0f2.md): setup at 20 ns closes at all three (worst +2.867 ns); **hold fails** at all three (worst -0.2266 ns, 23 endpoints each). Produced by the fleet klt `0.10.0` over IHP-Open-PDK `f7bca326`; every figure byte-identical to the klt `0.9.2` record it supersedes. LibreLane closes hold after routing. |
+| klt STA over the three macro-characterized corners (def mode over the flow-of-record routed DEF + its shared single nominal-RC SPEF, propagated clock, timing-endpoint-complete SDC boundary constraints) | klt (OpenSTA) | [sta-corner-sweep 20261121-021116](../../verification/records/sta-corner-sweep/records/20261121-021116-a9c989e.md): setup and hold both close at 20 ns at all three — setup WNS +6.52121 / +10.76340 / +11.10590 ns, hold WNS +0.60123 / +0.28700 / +0.10292 ns (slow / typ / fast), 0 setup and 0 hold violating endpoints at each (implied Fmax 74.2 MHz internal at slow; 108.3 / 112.4 MHz at typ / fast are I/O-budget dependent on `ui_in[1]` → `uo_out[0]` under 4 ns I/O delays; `complete` covers timing endpoints only, not electrical rules such as `set_max_fanout 10` where LibreLane reports 20 violations, and min/max-RC margins are unmeasured). Produced by the fleet klt `0.9.2` over IHP-Open-PDK `f7bca326` on gds run 44797672107; supersedes the netlist-estimate record whose pre-CTS hold failed at all three (worst -0.2266 ns) — LibreLane and klt now agree on the 0-violation timing verdict, with a residual offset from the SDC derates/clock-transition omitted at `klt 0.9.2` (klayout-tools #7025 → #7014/#7015, landed after `0.9.2`; adoption tracked in #556). |
 
 The two area numbers come from different synthesis tools and are reported side
 by side; a mismatch is a finding, not a figure to choose between.
@@ -314,16 +314,22 @@ and the header of `flow/run-post-layout-sdf.sh`:
   under separate forge identities, both dispatched by one coordinating
   session (DR 0009's recorded limit on independence); no independent human
   engineering review has taken place.
-- The macro-backed klt die-area run is outstanding (#389). For STA, klt (OpenSTA)
-  `0.10.0` (the fleet version; re-minted by issue #801 over the klt `0.9.2` record,
-  itself issue #394's re-mint over `0.8.1.dev146`, with every figure byte-identical)
-  produced a pre-CTS,
-  pre-route netlist estimate. Setup closes at 20 ns and hold fails at all three
-  macro-characterized corners. The run stamps the PDK commit (`f7bca326`;
-  at klt 0.10.0 `klt pdk find` and the response's provenance both report it for
-  this bundle-store install).
-  LibreLane closes hold after routing and supplies the timing of record. Section 3.6
-  records the disagreement. [klt STA record](../../verification/records/sta-corner-sweep/records/20261208-143953-1e3d0f2.md)
+- The macro-backed klt die-area run is at placement stage only (#389). For STA, klt (OpenSTA)
+  `0.9.2` has measured the design both as a pre-CTS, pre-route netlist estimate
+  (hold failing at all three macro-characterized corners) and, since issue #522,
+  post-route: `klt sta` def mode over the flow-of-record routed DEF with the
+  run's single extracted nominal-RC SPEF, a propagated clock and the run's own
+  final-SDC boundary constraints (timing-endpoint `complete`; electrical rules
+  such as `set_max_fanout 10` are not applied by `klt sta`, and min/max-RC
+  parasitic corners are unmeasured). Setup and hold both close at 20 ns at all
+  three macro-characterized corners (typical/fast implied Fmax 108.3 / 112.4 MHz
+  bind on the `ui_in[1]` → `uo_out[0]` I/O budget). The run stamps the PDK
+  commit (`f7bca326`). LibreLane supplies the timing of record; the two OpenSTA
+  runs over the same routed DEF and nominal SPEF agree on the 0-violation timing
+  verdict, and section 3.6 records the residual numeric offset (the SDC derates
+  and clock transition omitted at `klt 0.9.2`, klayout-tools #7025 → #7014/#7015,
+  landed upstream after `0.9.2`; adoption tracked in #556) rather than a hold
+  disagreement. [klt STA record](../../verification/records/sta-corner-sweep/records/20261121-021116-a9c989e.md)
 
 ## Spec grades are unchanged
 

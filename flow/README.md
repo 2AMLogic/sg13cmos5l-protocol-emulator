@@ -38,6 +38,41 @@ recorded rather than silently resolved.
   model, never routing parasitics) — see the script's header for the
   environment requirements (`PDK_ROOT` must be exported for the common
   docker-wrapped `openroad`; `KLT_BIN` can point at a pinned install).
+  Since issue #522 it parses the flow-of-record SDC's uniform 42-port IO
+  delays into its request (`input_delay_ns`/`output_delay_ns` via
+  `flow/sdc_constraints.py`), so timing-endpoint
+  `constraint_completeness.status` is `complete`; see its header for the
+  `--sdc` override.
+- `run-sta-post-route-sweep.sh` — the post-route sibling of the runner
+  above (issue #522, T1 item 5): a standalone multi-corner `klt sta` in
+  **def mode** over the **flow-of-record post-route geometry** -- the
+  routed DEF, the single nominal-RC extracted SPEF and the final SDC of
+  the LibreLane `gds` workflow run (`--run-id <id>` downloads them,
+  `--from <dir>` takes a download). One run per macro-characterized corner
+  over the same frozen DEF/SPEF bytes: `geometry_source: "routed"`,
+  `propagated_clock`, SPEF annotation verified across all linked signal
+  nets (allowing only structurally unannotated `VGND`, `VPWR` and unused
+  `ena`), and boundary constraints strictly parsed from the run's own SDC
+  by `flow/sdc_constraints.py` (all 18 non-clock input ports and all 24
+  output ports required, active `set_propagated_clock`, scalar or
+  `-setup`/`-hold` clock uncertainty, driving cell, output load -- the
+  same source `run-post-layout-sdf.sh` aligns to). Post-run invariants
+  fail the run if any corner is not routed/propagated/constrained/complete
+  on timing endpoints or fails SPEF annotation checks; negative slack
+  stays a measured result. The SDC's `set_max_fanout` electrical rule is
+  recorded in `electrical_rules_not_applied` (not applied by `klt sta`),
+  and at `klt 0.9.2` `set_timing_derate`/`set_clock_transition` were not
+  expressible in the `klt sta` request schema (2AMLogic/klayout-tools#7025,
+  closed as a duplicate of #7014/#7015, which landed upstream after 0.9.2;
+  adoption tracked in #556) and are recorded in
+  `constraints-derived.json`, not applied -- the LibreLane figure and
+  this klt figure stay separately labelled wherever both are quoted.
+  Evidence: `verification/records/sta-corner-sweep/` (record
+  `20261121-021116-a9c989e` is the post-route measurement of record).
+- `sdc_constraints.py` — strict stdlib parser and validator for the
+  flow-of-record post-route SDC and post-route `klt sta` SPEF/timing
+  responses, shared by `run-sta-post-route-sweep.sh` and
+  `run-sta-corner-sweep.sh` with unit tests in `test_sdc_constraints.py`.
 - `run-die-area-par.sh` — the target-spec row-7 die-area leg (issue #21):
   synthesizes both existing tops fresh (`rtl/protocol_program_memory.v`
   and the stub `src/tt_um_2amlogic_protocol_emulator.v`), runs
