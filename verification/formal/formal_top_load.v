@@ -113,13 +113,14 @@ module formal_top_load (
 
   wire [15:0] instr_word, pm_wdata, pm_crc;
   wire [7:0]  pm_addr, core_uo, core_uio, core_uio_dir, core_uio_od;
-  wire        run_phase, serial_loaded, fetch_rom, pm_fetch, pm_we, pm_re, pm_crc_clr;
+  wire        run_phase, serial_loaded, load_commit, fetch_rom, pm_fetch, pm_we, pm_re, pm_crc_clr;
 
   protocol_program_memory dut_mem (
       .clk          (clk),
       .rst_n        (rst_n_r),
       .mode_pin     (ui_in[7]),
       .serial_in    (ui_in[0]),
+      .load_en      (1'b1),
       .fetch_addr   (fetch_addr),
       .fetch_en     (pm_fetch),
       .instr_word   (instr_word),
@@ -130,7 +131,8 @@ module formal_top_load (
       .pm_wdata     (pm_wdata),
       .pm_crc_clr   (pm_crc_clr),
       .pm_crc       (pm_crc),
-      .serial_loaded(serial_loaded)
+      .serial_loaded(serial_loaded),
+      .load_commit  (load_commit)
   );
 
   // The formal runner exposes the existing protocol_core.executing net as
@@ -233,7 +235,7 @@ module formal_top_load_seq (
   reg rst_n_r = 1'b0;
   always @(posedge clk) rst_n_r <= 1'b1;
 
-  wire        run_phase, serial_loaded;
+  wire        run_phase, serial_loaded, load_commit;
   wire [15:0] pm_crc, instr_word;
 
   protocol_program_memory dut (
@@ -241,6 +243,7 @@ module formal_top_load_seq (
       .rst_n        (rst_n_r),
       .mode_pin     (mode_pin),
       .serial_in    (serial_in),
+      .load_en      (1'b1),
       .fetch_addr   (8'd0),
       .fetch_en     (1'b0),
       .instr_word   (instr_word),
@@ -251,7 +254,8 @@ module formal_top_load_seq (
       .pm_wdata     (16'd0),
       .pm_crc_clr   (1'b0),
       .pm_crc       (pm_crc),
-      .serial_loaded(serial_loaded)
+      .serial_loaded(serial_loaded),
+      .load_commit  (load_commit)
   );
 
   serial_load_seq_monitor mon (
