@@ -273,6 +273,7 @@ The table is mechanically checked against `firmware/asm/`,
 | [`can_2a`](../firmware/asm/can_2a.asm) | CAN 2.0A node on `uo_out[0]` (CAN_TXD) and `ui_in[0]` (CAN_RXD) through an external CAN transceiver: transmits a standard data frame (ID 0x5A5, DLC 3) with bitwise arbitration and retransmission, receives a DLC-3 frame with de-stuffing, the remainder-zero CRC-15 check and a conditional dominant ACK (multi-protocol extra credit, issue #450) | 400 per bit, sample point 300 (75%); SOF poll 11; idle detect 20 recessive bits | 253 | 8851 | [`test_firmware_can.py`](../verification/test_firmware_can.py) | [firmware-can 20261204-004900-01c0c1c](../verification/records/firmware-can/records/20261204-004900-01c0c1c.md) |
 | [`i2s_tx`](../firmware/asm/i2s_tx.asm) | I2S (Philips) stereo audio transmitter on `uo_out[6]` (BCLK), `uo_out[5]` (WS) and `uo_out[7]` (SD) to an external 3-wire I2S DAC (TI PCM5102A): 16-bit samples in 32-BCLK slots (64 BCLK/frame), one-BCLK WS-to-MSB delay, streaming a 16-frame table in program memory forever (multi-protocol extra credit, issue #451) | 16 per BCLK (8 low + 8 high); 512 per slot; 1,024 per frame | 256 | 306 | [`test_firmware_i2s.py`](../verification/test_firmware_i2s.py) | [firmware-i2s 20261201-062405-49076b8](../verification/records/firmware-i2s/records/20261201-062405-49076b8.md) |
 | [`onewire_master`](../firmware/asm/onewire_master.asm) | 1-Wire bus master on `uio[3]` (DQ, open-drain), one DS18B20: reset + presence, Read ROM and Read Scratchpad with the Dallas CRC-8 checked, Convert T polled, temperature + status published on `uo_out` (multi-protocol extra credit, issue #447) | reset low 24,002; write-1 low about 102, write-0 low about 3,077; read low about 99, sample about 449 after the fall; slot 3,019..3,332 fall to fall | 252 | 9356 | [`test_firmware_onewire.py`](../verification/test_firmware_onewire.py) | [firmware-onewire 20261201-062409-49076b8](../verification/records/firmware-onewire/records/20261201-062409-49076b8.md) |
+| [`usb_ls_tx`](../firmware/asm/usb_ls_tx.asm) | Low-Speed USB 1.1 transmitter on `uo_out[0]` (`USB_DP`, D+) and `uo_out[1]` (`USB_DM`, D-): `SETUP` token (ADDR `0x3F`, ENDP `0`, live P1 CRC-5 `0x0E`) + `DATA0` 8-byte `GET_DESCRIPTOR` payload (`80 06 FF 01 00 00 12 00`, live P1 CRC-16 `0xFBF4`) with P2 NRZI zero-toggles, live 6-ones bit stuffing, and 2-bit `SE0` EOPs (DR 0015 P1 + P2) | 33 per bit (+1.0101% vs 1.50 Mbit/s at the unconfirmed 50 MHz); EOP `SE0` 66; idle `J` 165 | 247 | 1352 | [`test_firmware_usb_ls.py`](../verification/test_firmware_usb_ls.py) | [firmware-usb-ls 20261211-185342-9e51d0d](../verification/records/firmware-usb-ls/records/20261211-185342-9e51d0d.md) |
 | [`demo_roundtrip`](../firmware/asm/demo_roundtrip.asm) | none (assembler and load-phase round-trip coverage program) | n/a | 27 | 30 | [`test_firmware_roundtrip.py`](../verification/test_firmware_roundtrip.py) | [firmware-assembler-roundtrip 20261201-062324-49076b8](../verification/records/firmware-assembler-roundtrip/records/20261201-062324-49076b8.md) |
 <!-- firmware-images:end -->
 
@@ -655,9 +656,12 @@ ones, rejects them and halts.
 beyond that wiring.
 
 **Levels and other buses.** A 5 V peer needs level shifting on a Pmod. A
-differential bus (USB D+/D-, 10BASE-T) needs a transceiver on a Pmod; neither
-is in the submitted design (not built; DR 0015 holds the proposed verdict and
-DR 0011 the current-ISA baseline).
+differential bus needs external passive termination / pull-ups or a transceiver
+on a Pmod: Low-Speed USB 1.1 TX (`usb_ls_tx.asm`, `USB_DP = uo_out[0]`,
+`USB_DM = uo_out[1]`) drives 3.3 V digital `J`/`K`/`SE0` levels that feed
+off-chip 24–44 Ω series resistors plus the USB Low-Speed pull-up/pull-down
+network (or a 3.3 V USB transceiver); USB RX and 10BASE-T remain deferred per
+DR 0015 (DR 0011 holds the current-ISA baseline).
 
 **Pad speed is unverified.** CMOS5L has no silicon yet and no pad
 characterization; Tiny Tapeout is checking whether SG13G2-derived numbers

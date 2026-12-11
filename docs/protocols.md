@@ -89,10 +89,14 @@ addressable program memory (DR 0012), so a buffer costs words.
 | PS/2 device (row 13 stretch column) | [`docs/submission/row13-ps2.md`](submission/row13-ps2.md) |
 | SWD probe (multi-protocol extra credit, issue #452) | [`docs/submission/row13-swd.md`](submission/row13-swd.md) |
 | Modbus RTU server (multi-protocol extra credit, issue #446) | [`firmware/README.md`](../firmware/README.md) § `modbus_rtu.asm`; evidence under `verification/records/firmware-modbus/` |
+| Low-Speed USB 1.1 transmitter (DR 0015 P1 + P2 end-to-end) | **Built (TX)** — [`usb_ls_tx.asm`](../firmware/asm/usb_ls_tx.asm) (247 of 256 words), `USB_DP = uo_out[0]` and `USB_DM = uo_out[1]` (DR 0010 `usb_ls_tx` phase), exact 33 cycles/bit (+1.0101 % vs 1.50 Mbit/s at the unconfirmed 50 MHz target clock, inside USB 1.1 § 7.1.11's ±1.50 %), `SETUP` token + 8-byte `DATA0` payload with live P1 CRC-5/CRC-16 and P2 NRZI + 6-ones bit stuffing ([`test_firmware_usb_ls.py`](../verification/test_firmware_usb_ls.py) + [`usb_ls.py`](../verification/reference_models/usb_ls.py)); record under [`verification/records/firmware-usb-ls/`](../verification/records/firmware-usb-ls/) ([`firmware/README.md`](../firmware/README.md) § `usb_ls_tx.asm`) |
 
-Low-speed USB is not re-assessed here either: DR
+With Low-Speed USB 1.1 TX landed alongside the five pre-catalog protocols and
+all nine shortlist protocols below, **15 distinct serial protocols** are built
+and verified as firmware on the frozen DR 0017 ISA. Low-Speed USB RX stays
+deferred per DR
 [`0015`](../spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md)
-holds the verdict (TX-only admitted with P1/P2; RX deferred).
+(P4 edge-locked sampler not admitted).
 
 ## Catalog
 

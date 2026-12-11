@@ -29,6 +29,7 @@ python3 verification/test_dali_model.py
 python3 verification/test_swd_model.py
 python3 verification/test_modbus_rtu_model.py
 python3 verification/test_can_2a_model.py
+python3 verification/test_usb_ls_model.py
 python3 verification/test_onewire_model.py
 python3 firmware/tools/test_mkflash.py
 python3 verification/test_firmware_artifacts.py

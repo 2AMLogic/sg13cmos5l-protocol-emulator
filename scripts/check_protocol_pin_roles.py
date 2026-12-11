@@ -103,7 +103,7 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 
 # Role classes (what the role does electrically).
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
-            "CAN_TXD", "BCLK", "WS", "SD"} | {f"RESULT[{i}]" for i in range(8)}
+            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
@@ -159,6 +159,9 @@ PHASE_VOCAB = {
     # transceiver: the received line, the driven line, and the
     # transceiver's driver-enable (DE and /RE tied).
     "modbus": {"RX", "TX", "DE"},
+    # DR 0015 P1 + P2 end-to-end: Low-Speed USB 1.1 differential transmitter
+    # on dedicated push-pull outputs (USB_DP = D+, USB_DM = D-).
+    "usb_ls_tx": {"USB_DP", "USB_DM"},
 }
 
 # Extraction patterns this script implements. An inventory entry naming any
@@ -196,6 +199,8 @@ PATTERNS = {
     "can_images",           # can_2a.asm: pin images from LINE_OUT pairs/status words
     "can_sample",           # can_2a.asm: each IN UI_IN followed by AND Rx, R3 (the RXD mask)
     "bench_can",            # TX_PIN/TX_BIT + RX_BIT = port, n, n
+    "usb_ls_images",        # usb_ls_tx.asm: Low-Speed idle-J, LINE_OUT pair, SE0, LINE_CFG polarity
+    "bench_usb_ls",         # DP_PIN/DP_BIT + DM_PIN/DM_BIT = "port", n
     "onewire_images",       # onewire_master.asm: every LDI -> OUT UIO_OUT pin image is 0 or the DQ mask
     "onewire_in_mask",      # onewire_master.asm: each IN UIO_IN sample is masked with the DQ bit
     "bench_onewire",        # DQ_BIT = n; pads calls name DQ_BIT; no uio_in writes
@@ -1683,6 +1688,79 @@ class Checker:
     def prof_bench_can(self, rel, ent, text):
         self.check_bench_pin(rel, text, "can", "CAN_TXD")
         self.check_bench_bits(rel, text, "ui_in", "can", [(("RX",), ("CAN_RXD",))])
+
+    # ------------------------------------------------- profile: usb_ls_tx
+    def prof_usb_ls_tx(self, rel, ent, text):
+        """Low-Speed USB 1.1 transmitter (DR 0015 P1 + P2): USB_DP and USB_DM
+        driven push-pull on uo_out[1:0] directly from P2's `RCTL R1, LINE_OUT`
+        (`{~line_lvl, line_lvl}`), with no pin reads and no uio pin-mode writes.
+        Under USB 1.1 section 7.1.7.1 Low-Speed polarity, idle J is D- = 1,
+        D+ = 0 (`USB_DM` mask) and SE0 is 0x00."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        outs = self.phase_ports("usb_ls_tx", ["USB_DP", "USB_DM"], "out")
+        self.check_ports(rel, ins, outs, set())
+        dp = self.mask_of("usb_ls_tx", "USB_DP")
+        dm = self.mask_of("usb_ls_tx", "USB_DM")
+        c.sites += 1
+        if {dp, dm} != {0x01, 0x02}:
+            c.err(f"{rel}: table places USB_DP/USB_DM at masks (0x{dp:02X}, 0x{dm:02X}); "
+                  "P2's `RCTL LINE_OUT` drives bits [1:0] (`{~level, level}`) directly")
+            return
+        self.check_first_ldi_mask(rel, ins, "R1", "usb_ls_tx", "USB_DM",
+                                  "Low-Speed idle-J", "Low-Speed idle-J pin image",
+                                  "usb_ls_images")
+        want_line_cfg = 0x65 if (dp == 0x01 and dm == 0x02) else 0xE5
+        saw_line_out = saw_se0 = saw_line_cfg = False
+        for idx, i in enumerate(ins):
+            if i["m"] == "LDI" and i["ops"][0] == "R1":
+                c.sites += 1
+                v = self.imm(i["ops"][1])
+                if v not in (0, dm):
+                    c.err(f"{rel}:{i['no']}: {format_instr(i)} is not SE0 (0x00) or "
+                          f"Low-Speed J (USB_DM mask 0x{dm:02X}; pattern usb_ls_images)")
+            if i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
+                c.sites += 1
+                if i["ops"][1] != "R1":
+                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 "
+                          "(the differential pin-image register) may drive USB_DP/USB_DM")
+                    continue
+                _j, w = self.prev_write(ins, idx, "R1")
+                if w and w["m"] == "RCTL" and (
+                        w["ops"][1].upper() == "LINE_OUT" or self.imm(w["ops"][1]) == 0x18):
+                    saw_line_out = True
+                elif w and w["m"] == "XOR" and w["ops"][0] == "R1" and w["ops"][1] == "R1":
+                    saw_se0 = True
+                elif w and w["m"] == "LDI" and self.imm(w["ops"][1]) in (0, dm):
+                    if self.imm(w["ops"][1]) == 0:
+                        saw_se0 = True
+                else:
+                    c.err(f"{rel}:{i['no']}: {format_instr(i)} is not fed by `RCTL R1, LINE_OUT`, "
+                          f"Low-Speed J (`LDI R1, 0x{dm:02X}`), or SE0 (`XOR R1, R1` / `LDI R1, 0`)")
+            if i["m"] == "WCTL":
+                reg_name = ctl_reg_name(i["ops"][0])
+                if reg_name in ("UIO_DIR", "UIO_OD"):
+                    c.sites += 1
+                    c.err(f"{rel}:{i['no']}: writes {reg_name}; usb_ls_tx leaves every uio pin an input")
+                elif i["ops"][0].upper() == "LINE_CFG" or self.imm(i["ops"][0]) == 0x16:
+                    c.sites += 1
+                    saw_line_cfg = True
+                    _j, w = self.prev_write(ins, idx, i["ops"][1])
+                    cfg = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                    if cfg != want_line_cfg:
+                        c.err(f"{rel}:{i['no']}: `WCTL LINE_CFG` writes "
+                              f"{'unresolved' if cfg is None else f'0x{cfg:02X}'}, expected "
+                              f"0x{want_line_cfg:02X} (NRZI zero-toggles, stuff-6, initial Low-Speed J)")
+        if not saw_line_out:
+            c.err(f"{rel}: no `RCTL R1, LINE_OUT` -> `OUT UO_OUT, R1` differential site found")
+        if not saw_se0:
+            c.err(f"{rel}: no SE0 (0x00) EOP `OUT UO_OUT, R1` site found")
+        if not saw_line_cfg:
+            c.err(f"{rel}: no `WCTL LINE_CFG` configuration site found")
+
+    def prof_bench_usb_ls(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "usb_ls_tx", "USB_DP", "DP")
+        self.check_bench_pin(rel, text, "usb_ls_tx", "USB_DM", "DM")
 
     def prof_bench_swd(self, rel, ent, text):
         self.check_bench_bits(rel, text, "uio", "swd", [(("SWCLK", "SWDIO"), ("SWCLK", "SWDIO"))])
