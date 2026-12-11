@@ -103,7 +103,7 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 
 # Role classes (what the role does electrically).
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
-            "CAN_TXD", "BCLK", "WS", "SD"} | {f"RESULT[{i}]" for i in range(8)}
+            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
@@ -141,6 +141,10 @@ PHASE_VOCAB = {
     # LED) and the demodulating receiver module's input.
     "nec_ir_tx": {"IR_TX"},
     "nec_ir_rx": {"IR_RX"},
+    # Multi-protocol extra credit (issue #488): the NEC infrared receiver's
+    # result publication, the uart_rx_result precedent (address then
+    # command byte on uo_out).
+    "nec_ir_rx_result": {f"RESULT[{i}]" for i in range(8)},
     # Multi-protocol extra credit (issue #452): the SWD probe's two lines.
     # SWCLK is always driven push-pull; SWDIO is driven push-pull in the
     # probe's write phases and released (sampled, with a pull-up) for the
@@ -155,6 +159,9 @@ PHASE_VOCAB = {
     # transceiver: the received line, the driven line, and the
     # transceiver's driver-enable (DE and /RE tied).
     "modbus": {"RX", "TX", "DE"},
+    # DR 0015 P1 + P2 end-to-end: Low-Speed USB 1.1 differential transmitter
+    # on dedicated push-pull outputs (USB_DP = D+, USB_DM = D-).
+    "usb_ls_tx": {"USB_DP", "USB_DM"},
 }
 
 # Extraction patterns this script implements. An inventory entry naming any
@@ -164,6 +171,7 @@ PATTERNS = {
     "uart_tx_mask",         # first `LDI R1, imm` == TX bit mask; ALU mask LDIs
     "uart_rx_debug",        # every OUT UIO_OUT in uart_rx*.asm is a declared bench-debug write
     "uart_rx_mask",         # first `LDI R1, imm` == RX bit mask; ALU masks; IN/AND masks
+    "nec_ir_rx_mask",       # first `LDI R1, imm` == IR_RX mask; IN/AND sample sites; computed result write
     "spi_images",           # LDI R2 -> OUT UO_OUT pin images
     "spi_miso_mask",        # IN UIO_IN ... AND Rx, Ry nearest-LDI mask
     "i2c_idle_start",       # first two `LDI R3, imm` before OUT UIO_OUT, R3
@@ -175,6 +183,7 @@ PATTERNS = {
     "i2s_images",           # i2s_tx.asm: OUT UO_OUT only from R1; ALU-mask LDIs are the table's SD/BCLK/WS masks (or the PM_ADDR wrap constant); R1 images are 0 / WS / SD
     "bench_i2s",            # BCLK_PIN, BCLK_BIT / WS_PIN, WS_BIT / SD_PIN, SD_BIT = "port", n
     "bench_uart_tx",        # TX_PIN, TX_BIT = "port", n
+    "bench_nec_ir_rx",      # RX_PIN, RX_BIT = "port", n
     "bench_ws2812",         # DIN_PIN, DIN_BIT = "port", n
     "ps2_images",           # ps2_device.asm: release images, CLK mask, DATA images, bit moves, UIO_OD value
     "ps2_shifts",           # ps2_device.asm: the shift recipe after each IN UIO_IN
@@ -190,6 +199,8 @@ PATTERNS = {
     "can_images",           # can_2a.asm: pin images from LINE_OUT pairs/status words
     "can_sample",           # can_2a.asm: each IN UI_IN followed by AND Rx, R3 (the RXD mask)
     "bench_can",            # TX_PIN/TX_BIT + RX_BIT = port, n, n
+    "usb_ls_images",        # usb_ls_tx.asm: Low-Speed idle-J, LINE_OUT pair, SE0, LINE_CFG polarity
+    "bench_usb_ls",         # DP_PIN/DP_BIT + DM_PIN/DM_BIT = "port", n
     "onewire_images",       # onewire_master.asm: every LDI -> OUT UIO_OUT pin image is 0 or the DQ mask
     "onewire_in_mask",      # onewire_master.asm: each IN UIO_IN sample is masked with the DQ bit
     "bench_onewire",        # DQ_BIT = n; pads calls name DQ_BIT; no uio_in writes
@@ -1392,9 +1403,41 @@ class Checker:
         the first `LDI R1, imm` is the carrier-high pin image (also the
         bit-7 mask), every ALU-mask LDI must be a pin mask, and an
         `AND Rx, R1` bit-isolation site must exist. The program reads no
-        pin: the receiver-module input (nec_ir_rx.IR_RX on ui_in) is board
-        wiring no committed image samples yet, so no IN port is allowed."""
+        pin: the receiver-module input (nec_ir_rx.IR_RX on ui_in) is
+        sampled by `nec_ir_rx.asm` (`prof_nec_ir_rx`), not this TX image,
+        so no IN port is allowed."""
         self.check_tx_firmware(rel, text, "nec_ir_tx", "NEC IR TX", "IR_TX")
+
+    # -------------------------------------------------- profile: nec_ir_rx
+    def prof_nec_ir_rx(self, rel, ent, text):
+        """The NEC infrared receiver (issue #488): IR_RX sampled from the
+        table's nec_ir_rx.IR_RX pin, the frame's result bytes written to
+        the nec_ir_rx_result port (address, then command). The recipe the
+        table pins: the first `LDI R1, imm` is the IR_RX bit mask, every
+        `IN Rx, UI_IN` sample is masked by `AND Rx, Ry` whose nearest LDI
+        is that mask, and at least one `OUT UO_OUT` must carry a computed
+        value (a byte read back from program memory, never a constant).
+        The program writes nothing else: no uio port, no pin-mode
+        register."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        in_ports = self.phase_ports("nec_ir_rx", ["IR_RX"], "in")
+        res = self.phase_ports("nec_ir_rx_result", PHASE_VOCAB["nec_ir_rx_result"], "out")
+        self.check_ports(rel, ins, res, in_ports)
+        self.check_first_ldi_mask(rel, ins, "R1", "nec_ir_rx", "IR_RX", "IR_RX bit-mask",
+                                  "IR_RX mask", "nec_ir_rx_mask")
+        self.check_in_and_role(rel, ins, "nec_ir_rx", "IR_RX", "nec_ir_rx IR_RX mask",
+                               "IR_RX", pattern="nec_ir_rx_mask")
+        for port in sorted(res):
+            c.sites += 1
+            computed = False
+            for idx, i in enumerate(ins):
+                if i["m"] == "OUT" and i["ops"][0].upper() == port:
+                    _j, w = self.prev_write(ins, idx, i["ops"][1])
+                    computed |= w is not None and w["m"] not in ("LDI",)
+            if not computed:
+                c.err(f"{rel}: no `OUT {port}, Rx` emits a decoded (computed) byte; only "
+                      f"constants reach the nec_ir_rx_result port (pattern nec_ir_rx_mask)")
 
     # -------------------------------------------------------- profile: i2s
     def prof_i2s(self, rel, ent, text):
@@ -1630,6 +1673,9 @@ class Checker:
     def prof_bench_nec_ir(self, rel, ent, text):
         self.check_bench_pin(rel, text, "nec_ir_tx", "IR_TX")
 
+    def prof_bench_nec_ir_rx(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "nec_ir_rx", "IR_RX", "RX")
+
     def prof_bench_ws2812(self, rel, ent, text):
         self.check_bench_pin(rel, text, "ws2812", "DIN", "DIN")
 
@@ -1642,6 +1688,79 @@ class Checker:
     def prof_bench_can(self, rel, ent, text):
         self.check_bench_pin(rel, text, "can", "CAN_TXD")
         self.check_bench_bits(rel, text, "ui_in", "can", [(("RX",), ("CAN_RXD",))])
+
+    # ------------------------------------------------- profile: usb_ls_tx
+    def prof_usb_ls_tx(self, rel, ent, text):
+        """Low-Speed USB 1.1 transmitter (DR 0015 P1 + P2): USB_DP and USB_DM
+        driven push-pull on uo_out[1:0] directly from P2's `RCTL R1, LINE_OUT`
+        (`{~line_lvl, line_lvl}`), with no pin reads and no uio pin-mode writes.
+        Under USB 1.1 section 7.1.7.1 Low-Speed polarity, idle J is D- = 1,
+        D+ = 0 (`USB_DM` mask) and SE0 is 0x00."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        outs = self.phase_ports("usb_ls_tx", ["USB_DP", "USB_DM"], "out")
+        self.check_ports(rel, ins, outs, set())
+        dp = self.mask_of("usb_ls_tx", "USB_DP")
+        dm = self.mask_of("usb_ls_tx", "USB_DM")
+        c.sites += 1
+        if {dp, dm} != {0x01, 0x02}:
+            c.err(f"{rel}: table places USB_DP/USB_DM at masks (0x{dp:02X}, 0x{dm:02X}); "
+                  "P2's `RCTL LINE_OUT` drives bits [1:0] (`{~level, level}`) directly")
+            return
+        self.check_first_ldi_mask(rel, ins, "R1", "usb_ls_tx", "USB_DM",
+                                  "Low-Speed idle-J", "Low-Speed idle-J pin image",
+                                  "usb_ls_images")
+        want_line_cfg = 0x65 if (dp == 0x01 and dm == 0x02) else 0xE5
+        saw_line_out = saw_se0 = saw_line_cfg = False
+        for idx, i in enumerate(ins):
+            if i["m"] == "LDI" and i["ops"][0] == "R1":
+                c.sites += 1
+                v = self.imm(i["ops"][1])
+                if v not in (0, dm):
+                    c.err(f"{rel}:{i['no']}: {format_instr(i)} is not SE0 (0x00) or "
+                          f"Low-Speed J (USB_DM mask 0x{dm:02X}; pattern usb_ls_images)")
+            if i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
+                c.sites += 1
+                if i["ops"][1] != "R1":
+                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 "
+                          "(the differential pin-image register) may drive USB_DP/USB_DM")
+                    continue
+                _j, w = self.prev_write(ins, idx, "R1")
+                if w and w["m"] == "RCTL" and (
+                        w["ops"][1].upper() == "LINE_OUT" or self.imm(w["ops"][1]) == 0x18):
+                    saw_line_out = True
+                elif w and w["m"] == "XOR" and w["ops"][0] == "R1" and w["ops"][1] == "R1":
+                    saw_se0 = True
+                elif w and w["m"] == "LDI" and self.imm(w["ops"][1]) in (0, dm):
+                    if self.imm(w["ops"][1]) == 0:
+                        saw_se0 = True
+                else:
+                    c.err(f"{rel}:{i['no']}: {format_instr(i)} is not fed by `RCTL R1, LINE_OUT`, "
+                          f"Low-Speed J (`LDI R1, 0x{dm:02X}`), or SE0 (`XOR R1, R1` / `LDI R1, 0`)")
+            if i["m"] == "WCTL":
+                reg_name = ctl_reg_name(i["ops"][0])
+                if reg_name in ("UIO_DIR", "UIO_OD"):
+                    c.sites += 1
+                    c.err(f"{rel}:{i['no']}: writes {reg_name}; usb_ls_tx leaves every uio pin an input")
+                elif i["ops"][0].upper() == "LINE_CFG" or self.imm(i["ops"][0]) == 0x16:
+                    c.sites += 1
+                    saw_line_cfg = True
+                    _j, w = self.prev_write(ins, idx, i["ops"][1])
+                    cfg = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                    if cfg != want_line_cfg:
+                        c.err(f"{rel}:{i['no']}: `WCTL LINE_CFG` writes "
+                              f"{'unresolved' if cfg is None else f'0x{cfg:02X}'}, expected "
+                              f"0x{want_line_cfg:02X} (NRZI zero-toggles, stuff-6, initial Low-Speed J)")
+        if not saw_line_out:
+            c.err(f"{rel}: no `RCTL R1, LINE_OUT` -> `OUT UO_OUT, R1` differential site found")
+        if not saw_se0:
+            c.err(f"{rel}: no SE0 (0x00) EOP `OUT UO_OUT, R1` site found")
+        if not saw_line_cfg:
+            c.err(f"{rel}: no `WCTL LINE_CFG` configuration site found")
+
+    def prof_bench_usb_ls(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "usb_ls_tx", "USB_DP", "DP")
+        self.check_bench_pin(rel, text, "usb_ls_tx", "USB_DM", "DM")
 
     def prof_bench_swd(self, rel, ent, text):
         self.check_bench_bits(rel, text, "uio", "swd", [(("SWCLK", "SWDIO"), ("SWCLK", "SWDIO"))])
@@ -1882,9 +2001,11 @@ class Checker:
                           (r"\.serial_in\s*\(\s*ui_in\[(\d+)\]\s*\)", "PROG_SER")):
             m = self.need(text, pat, rel, f"{role} connection", re.M)
             want = next((k for k, p in self.pins.items() if p["load_role"] == role), None)
-            if m and want != ("ui_in", int(m.group(1))):
-                self.meta.err(f"{rel}: {role} wired to ui_in[{m.group(1)}] but the table says "
-                              f"{want[0]}[{want[1]}]")
+            for hit in re.finditer(pat, text, re.M):
+                if want != ("ui_in", int(hit.group(1))):
+                    self.meta.err(f"{rel}: {role} wired to ui_in[{hit.group(1)}] but the table says "
+                                  f"{want[0]}[{want[1]}]")
+                    break
         sel_pin = next((k for k, p in self.pins.items() if p["load_role"] == "CRC_BYTE_SEL"), None)
         readout = any(p["load_role"] == "CRC_READOUT" for p in self.pins.values())
         for port in ("ui_in", "uio_in", "uo_out", "uio_out"):
@@ -1893,20 +2014,43 @@ class Checker:
             if m and port == "uo_out" and readout:
                 # The table gives uo_out the CRC_READOUT load role (DR 0013
                 # layer 1): outside the run phase uo_out shows the selected
-                # PM_CRC byte. The one accepted shape is a mux whose
-                # run-phase arm is the core's port, whole, and whose byte
-                # select is the table's CRC_BYTE_SEL pin:
+                # PM_CRC byte. The accepted shape is a mux whose run-phase arm
+                # is the core's port (or DR 0027's disjoint 4-engine crossbar
+                # `core_uo_out` built from `(eng0_core_uo_out & uo_mask_0)` with
+                # `uo_mask_0 <= 8'hFF` at reset), whole, and whose byte select
+                # is the table's CRC_BYTE_SEL pin:
                 #   assign uo_out = run_phase ? <core net> : ui_in[n] ? ... : ...;
+                eff_uo = m.group(1)
+                if (
+                    eff_uo == "eng0_core_uo_out"
+                    and re.search(
+                        r"wire\s*\[7:0\]\s*core_uo_out\s*=\s*\(\s*eng0_core_uo_out\s*&\s*uo_mask_0\s*\)",
+                        text,
+                    )
+                    and re.search(r"uo_mask_0\s*<=\s*8'h[Ff]{2}\s*;", text)
+                ):
+                    eff_uo = "core_uo_out"
                 mux = re.search(r"assign\s+uo_out\s*=\s*run_phase\s*\?\s*(\w+)\s*:"
                                 r"\s*ui_in\[(\d+)\]\s*\?", text)
-                if mux and mux.group(1) == m.group(1) and sel_pin == ("ui_in", int(mux.group(2))):
+                if mux and mux.group(1) == eff_uo and sel_pin == ("ui_in", int(mux.group(2))):
                     continue
                 self.meta.err(f"{rel}: the table gives uo_out the CRC_READOUT load role, so the top "
-                              f"must have `assign uo_out = run_phase ? {m.group(1)} : "
+                              f"must have `assign uo_out = run_phase ? {eff_uo} : "
                               f"ui_in[{sel_pin[1]}] ? ... : ...;` (run-phase arm the core's whole "
                               f"port, byte select the CRC_BYTE_SEL pin)")
                 continue
-            if m and port == "uio_out" and m.group(1) == "core_uio_out":
+            eff_uio = m.group(1) if m else None
+            if (
+                port == "uio_out"
+                and eff_uio == "eng0_core_uio_out"
+                and re.search(
+                    r"wire\s*\[7:0\]\s*core_uio_out\s*=\s*\(\s*eng0_core_uio_out\s*&\s*uio_mask_0\s*\)",
+                    text,
+                )
+                and re.search(r"uio_mask_0\s*<=\s*8'h[Ff]{2}\s*;", text)
+            ):
+                eff_uio = "core_uio_out"
+            if m and port == "uio_out" and eff_uio == "core_uio_out":
                 # DR 0020 (issue #244): the core's port-11 register reaches
                 # the pads through the open-drain pad-data mask, not directly.
                 # The one accepted shape masks the whole port with ~uio_od;

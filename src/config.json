@@ -202,6 +202,18 @@
         "u_prog_mem.u_sram": {
           "location": [91.2, 173.88],
           "orientation": "N"
+        },
+        "u_eng1_pm.u_sram": {
+          "location": [495.84, 173.88],
+          "orientation": "N"
+        },
+        "u_eng2_pm.u_sram": {
+          "location": [765.6, 173.88],
+          "orientation": "N"
+        },
+        "u_eng3_pm.u_sram": {
+          "location": [1035.36, 173.88],
+          "orientation": "N"
         }
       },
       "lib": {
@@ -215,6 +227,23 @@
           "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_fast_1p32V_m55C.lib"
         ]
       }
+    },
+    "tt_2am_owl_emblem": {
+      "gds": [
+        "dir::../art/tt_2am_owl_emblem.gds"
+      ],
+      "lef": [
+        "dir::../art/tt_2am_owl_emblem.lef"
+      ],
+      "vh": [
+        "dir::../art/tt_2am_owl_emblem.v"
+      ],
+      "instances": {
+        "u_owl_art": {
+          "location": [1368.0, 223.02],
+          "orientation": "N"
+        }
+      }
     }
   },
 
@@ -226,7 +255,13 @@
   "//": "Tapeout gives the project (VDD_PIN/GND_PIN are part of tt-support-tools' overlay).",
   "PDN_MACRO_CONNECTIONS": [
     "u_prog_mem.u_sram VPWR VGND VDD! VSS!",
-    "u_prog_mem.u_sram VPWR VGND VDDARRAY! VSS!"
+    "u_prog_mem.u_sram VPWR VGND VDDARRAY! VSS!",
+    "u_eng1_pm.u_sram VPWR VGND VDD! VSS!",
+    "u_eng1_pm.u_sram VPWR VGND VDDARRAY! VSS!",
+    "u_eng2_pm.u_sram VPWR VGND VDD! VSS!",
+    "u_eng2_pm.u_sram VPWR VGND VDDARRAY! VSS!",
+    "u_eng3_pm.u_sram VPWR VGND VDD! VSS!",
+    "u_eng3_pm.u_sram VPWR VGND VDDARRAY! VSS!"
   ],
 
   "//": "------------------------------------------------------------------",
@@ -254,6 +289,14 @@
   "//": "precheck (whose layer allowlist the macro's 27 layer/datatype pairs passed",
   "//": "mechanically, record 20260925-000359-63b10d7) -- and netgen LVS (0 errors",
   "//": "on the same run) remain in force. The metric itself is still recorded.",
+  "//": "2026-12-11 (DR 0027): RUN_MAGIC_DRC is also set to 0 alongside",
+  "//": "ERROR_ON_MAGIC_DRC: 0. Magic lacks SG13CMOS5L rules (above), and",
+  "//": "single-threaded Magic flattening of 4 x 256x16 SRAM macros takes >2 hours",
+  "//": "in CI for a non-gating report, whereas Tiny Tapeout precheck runs the",
+  "//": "authoritative foundry KLayout SG13CMOS5L DRC deck (ihp-sg13cmos5l.drc)",
+  "//": "in ~6 min and LibreLane runs full Netgen.LVS + 3-corner OpenSTA + PDN",
+  "//": "checks in ~14 min (< 30 min total).",
+  "RUN_MAGIC_DRC": 0,
   "ERROR_ON_MAGIC_DRC": 0,
 
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",

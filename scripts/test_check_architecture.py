@@ -97,8 +97,8 @@ class ArchitectureDrift(unittest.TestCase):
         self.assertFails(self.mutate(line, line + "\n" + line), "duplicate row 'BOOT_STATUS'")
 
     def test_unknown_control_row(self):
-        line = row_line("| `0x19` |")
-        extra = "| `0x1A` | `MANCH` | yes | no | 1 | reserved | not built |"
+        line = row_line("| `0x1F` |")
+        extra = "| `0x20` | `MANCH` | yes | no | 1 | reserved | not built |"
         self.assertFails(self.mutate(line, line + "\n" + extra), "row 'MANCH': unknown control register")
 
     def test_missing_port_and_shift_rows(self):
@@ -289,7 +289,7 @@ class ArchitectureDrift(unittest.TestCase):
                          "row 'UIO_IN': Code 11")
 
     def test_reserved_distinction(self):
-        line = row_line("| `WCTL 0x1A, R0` |")
+        line = row_line("| `WCTL 0x20, R0` |")
         self.assertFails(self.mutate(line, line.replace("| error | 1 |", "| 1 | 1 |")),
                          "Default says 1 cycle(s), but the assembler refuses it")
         self.assertFails(self.mutate(line, line.replace("| error | 1 |", "| error | error |")),

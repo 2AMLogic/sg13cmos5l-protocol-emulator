@@ -453,9 +453,29 @@ CONTROL = {c.k: c for c in (
     Ctl(0x18, "LINE_OUT", True, False, 1, 1,
         lambda m: (((1 - m.line_lvl) << 1) | m.line_lvl, []), None),
     Ctl(0x19, "LINE_STUF", True, False, 1, 1, lambda m: (m.line_stuf, []), None),
+    # DR 0027: 4-engine concurrent control space (all 1-cycle WCTL and 1-cycle RCTL).
+    Ctl(0x1A, "ENG_CTRL", True, True, 1, 1,
+        lambda m: (((m.cfg_target_eng & 3) << 6) | ((m.eng_id & 3) << 4) | (m.eng_run_mask & 0xF), []),
+        lambda m, v: [("eng_ctrl", v & 0xFF)]),
+    Ctl(0x1B, "PIN_UO_MASK", True, True, 1, 1,
+        lambda m: (m.uo_masks[m.eng_id], []),
+        lambda m, v: [("pin_uo_mask", v & 0xFF)]),
+    Ctl(0x1C, "PIN_UIO_MASK", True, True, 1, 1,
+        lambda m: (m.uio_masks[m.eng_id], []),
+        lambda m, v: [("pin_uio_mask", v & 0xFF)]),
+    Ctl(0x1D, "MBOX_DATA", True, True, 1, 1,
+        lambda m: (m.mbox_data[m.eng_id], [("mbox_pop",)]),
+        lambda m, v: [("mbox_send", v & 0xFF)]),
+    Ctl(0x1E, "MBOX_STATUS", True, True, 1, 1,
+        lambda m: ((((m.mbox_valid >> m.eng_id) & 1) << 7)
+                   | ((m.mbox_dest[m.eng_id] & 3) << 4)
+                   | (m.mbox_valid & 0xF), []),
+        lambda m, v: [("mbox_status", v & 0xFF)]),
+    Ctl(0x1F, "SEC_PM_LO", True, True, 1, 1,
+        lambda m: ((m.crc if m.cfg_target_eng == 0 else m.sec_crc[m.cfg_target_eng]) & 0xFF, []),
+        lambda m, v: [("sec_pm_lo", v & 0xFF)]),
 )}
-# 0x1A-0x1F stay reserved (DR 0015: held for P3/P4) and unassigned; every k
-# not in CONTROL is unassigned: write = 1-cycle no-op, read = 0x00 in 1 cycle.
+# Every k not in CONTROL is unassigned: write = 1-cycle no-op, read = 0x00 in 1 cycle.
 
 
 def _wctl(m, i):
@@ -574,6 +594,17 @@ class Machine:
         self.crc_wm1 = self.crc_refl = self.crc_inv = self.crc_ptr = 0
         self.crc_poly = self.crc_state = 0
         self.line_cfg = self.line_lvl = self.line_prev = self.line_cnt = self.line_stuf = 0
+        # DR 0027 multi-engine control state (Engine 0 default at reset).
+        self.eng_id = 0
+        self.eng_run_mask = 0x1
+        self.cfg_target_eng = 0
+        self.uo_masks = [0xFF, 0x00, 0x00, 0x00]
+        self.uio_masks = [0xFF, 0x00, 0x00, 0x00]
+        self.mbox_data = [0x00, 0x00, 0x00, 0x00]
+        self.mbox_valid = 0x0
+        self.mbox_dest = [1, 2, 3, 0]
+        self.sec_crc = [0, 0, 0, 0]
+        self.sec_pm = [{}, {}, {}, {}]
         self.primed = False
         self.edge = 0
         self._remaining = 0
@@ -588,9 +619,19 @@ class Machine:
 
     # -- state ----------------------------------------------------------------
     @property
+    def uo_mask(self) -> int:
+        return self.uo_masks[self.eng_id]
+
+    @property
+    def uio_mask(self) -> int:
+        return self.uio_masks[self.eng_id]
+
+    @property
     def row(self) -> Row:
         return Row(self.pc, tuple(self.regs), self.z, self.c, int(self.halted),
-                   self.uo, self.uio, pin_mode_oe(self.uio, self.uio_dir, self.uio_od))
+                   self.uo & self.uo_masks[self.eng_id],
+                   self.uio,
+                   pin_mode_oe(self.uio, self.uio_dir, self.uio_od) & self.uio_masks[self.eng_id])
 
     def _apply(self, writes):
         for w in writes:
@@ -626,6 +667,42 @@ class Machine:
                 self.halted = True
             elif kind == "set":
                 setattr(self, w[1], w[2])
+            elif kind == "eng_ctrl":
+                if self.eng_id == 0:
+                    v = w[1] & 0xFF
+                    self.cfg_target_eng = (v >> 4) & 0x3
+                    if not (v & 0x80):
+                        self.eng_run_mask = (v & 0x0E) | 0x01
+            elif kind == "pin_uo_mask":
+                if self.eng_id == 0:
+                    v = w[1] & 0xFF
+                    t = self.cfg_target_eng
+                    for k in range(4):
+                        self.uo_masks[k] = v if k == t else (self.uo_masks[k] & ~v)
+            elif kind == "pin_uio_mask":
+                if self.eng_id == 0:
+                    v = w[1] & 0xFF
+                    t = self.cfg_target_eng
+                    for k in range(4):
+                        self.uio_masks[k] = v if k == t else (self.uio_masks[k] & ~v)
+            elif kind == "mbox_send":
+                d = self.mbox_dest[self.eng_id] & 0x3
+                self.mbox_data[d] = w[1] & 0xFF
+                self.mbox_valid |= 1 << d
+            elif kind == "mbox_pop":
+                self.mbox_valid &= ~(1 << self.eng_id)
+            elif kind == "mbox_status":
+                v = w[1] & 0xFF
+                self.mbox_dest[self.eng_id] = v & 0x3
+                if v & 0x80:
+                    self.mbox_valid &= ~(1 << self.eng_id)
+            elif kind == "sec_pm_lo":
+                if self.eng_id == 0:
+                    t = self.cfg_target_eng
+                    if t != 0 and not ((self.eng_run_mask >> t) & 1):
+                        word = ((self.pm_hi & 0xFF) << 8) | (w[1] & 0xFF)
+                        self.sec_pm[t][self.pm_addr] = word
+                        self.sec_crc[t] = crc16_update_word(self.sec_crc[t], word)
             else:
                 raise ModelError(f"unknown write {w!r}")
 
@@ -699,3 +776,308 @@ def run(image, inputs, max_edges: int, idle_after_halt: int = 0):
             halted_at = m.edge
         if halted_at is not None and m.edge >= halted_at + idle_after_halt:
             return rows, m
+
+
+# ---------------------------------------------------------------------------
+# DR 0027 4-Engine Concurrent Reference Model (`MultiEngineEmulator`).
+# ---------------------------------------------------------------------------
+MultiRow = namedtuple(
+    "MultiRow",
+    "edge uo_out uio_out uio_oe eng_run_mask cfg_target_eng "
+    "uo_masks uio_masks mbox_data mbox_valid mbox_dest pcs",
+)
+
+
+class _EngineCoreState:
+    """Per-engine datapath state inside `MultiEngineEmulator`."""
+
+    def __init__(self, eng_id: int, words=None):
+        self.eng_id = eng_id
+        self.pm = {}
+        self.crc = 0
+        self.serial_loaded = False
+        self.sec_sw_loaded = False
+        if words:
+            if len(words) > WORDS:
+                raise ModelError(f"engine {eng_id}: image exceeds {WORDS} words")
+            self.pm = {a: w & 0xFFFF for a, w in enumerate(words)}
+            self.crc = crc16_words(words)
+            self.serial_loaded = True
+        self.reset_core()
+
+    @property
+    def pm_loaded(self) -> bool:
+        return self.serial_loaded or self.sec_sw_loaded
+
+    def reset_core(self):
+        self.regs = [0] * NREGS
+        self.z = 0
+        self.c = 0
+        self.c_src = None
+        self.pc = 0
+        self.halted = False
+        self.uo = 0
+        self.uio = 0
+        self.uio_dir = 0
+        self.uio_od = 0
+        self.pm_addr = 0
+        self.pm_hi = 0
+        self.pm_lo = 0
+        self.crc_wm1 = self.crc_refl = self.crc_inv = self.crc_ptr = 0
+        self.crc_poly = self.crc_state = 0
+        self.line_cfg = self.line_lvl = self.line_prev = self.line_cnt = self.line_stuf = 0
+        self.primed = False
+        self._remaining = 0
+        self._pending = None
+
+    def pm_read(self, addr: int) -> int:
+        if addr not in self.pm:
+            raise ModelError(
+                f"engine {self.eng_id}: read of unwritten program-memory word {addr:#04x}"
+            )
+        return self.pm[addr]
+
+
+class MultiEngineEmulator:
+    """Cycle-accurate golden reference model of the DR 0027 4-engine top.
+
+    Models four concurrent `protocol_core` engines (`0..3`), hardware-enforced
+    disjoint `PIN_UO_MASK` / `PIN_UIO_MASK` steal-and-clear crossbar, DR 0020
+    glitch-free open-drain pad muxing, single-cycle 4-inbox `MBOX_DATA` /
+    `MBOX_STATUS` (incoming write wins over simultaneous pop/clear; writer
+    tie-break `0 > 1 > 2 > 3`), `ENG_CTRL` supervisor gating, and runtime
+    `SEC_PM_LO` secondary-SRAM loading.
+    """
+
+    NUM_ENGINES = 4
+
+    def __init__(self, images=None):
+        if images is None:
+            norm = {0: [encode("HALT")]}
+        elif isinstance(images, dict):
+            norm = dict(images)
+        else:
+            norm = {i: w for i, w in enumerate(images) if w}
+        if not norm.get(0):
+            raise ModelError("Engine 0 requires a non-empty initial image")
+        for k in norm:
+            if not 0 <= k < self.NUM_ENGINES:
+                raise ModelError(f"engine index {k!r} out of range 0..3")
+        self.engines = [
+            _EngineCoreState(i, norm.get(i)) for i in range(self.NUM_ENGINES)
+        ]
+        self.edge = 0
+        self.eng_run_mask = 0x1
+        self.cfg_target_eng = 0
+        self.uo_masks = [0xFF, 0x00, 0x00, 0x00]
+        self.uio_masks = [0xFF, 0x00, 0x00, 0x00]
+        self.mbox_data = [0x00, 0x00, 0x00, 0x00]
+        self.mbox_valid = 0x0
+        self.mbox_dest = [1, 2, 3, 0]
+
+    def _engine_active(self, i: int) -> bool:
+        if i == 0:
+            return True
+        return bool((self.eng_run_mask >> i) & 1) and self.engines[i].pm_loaded
+
+    def _sync_shared_view(self, e: _EngineCoreState):
+        e.eng_run_mask = self.eng_run_mask
+        e.cfg_target_eng = self.cfg_target_eng
+        e.uo_masks = list(self.uo_masks)
+        e.uio_masks = list(self.uio_masks)
+        e.mbox_data = list(self.mbox_data)
+        e.mbox_valid = self.mbox_valid
+        e.mbox_dest = list(self.mbox_dest)
+        e.sec_crc = [eng.crc for eng in self.engines]
+
+    @property
+    def row(self) -> MultiRow:
+        uo_out = 0
+        core_uio = 0
+        uio_dir = 0
+        uio_od = 0
+        for i, e in enumerate(self.engines):
+            uo_out |= (e.uo & self.uo_masks[i])
+            core_uio |= (e.uio & self.uio_masks[i])
+            uio_dir |= (e.uio_dir & self.uio_masks[i])
+            uio_od |= (e.uio_od & self.uio_masks[i])
+        pad_uio_out = core_uio & ~uio_od & 0xFF
+        pad_uio_oe = ((uio_od & ~core_uio) | (~uio_od & uio_dir)) & 0xFF
+        return MultiRow(
+            edge=self.edge,
+            uo_out=uo_out & 0xFF,
+            uio_out=pad_uio_out,
+            uio_oe=pad_uio_oe,
+            eng_run_mask=self.eng_run_mask,
+            cfg_target_eng=self.cfg_target_eng,
+            uo_masks=tuple(self.uo_masks),
+            uio_masks=tuple(self.uio_masks),
+            mbox_data=tuple(self.mbox_data),
+            mbox_valid=self.mbox_valid,
+            mbox_dest=tuple(self.mbox_dest),
+            pcs=tuple(e.pc for e in self.engines),
+        )
+
+    def assert_disjoint_masks(self):
+        for i in range(self.NUM_ENGINES):
+            for j in range(i + 1, self.NUM_ENGINES):
+                if self.uo_masks[i] & self.uo_masks[j]:
+                    raise AssertionError(
+                        f"non-disjoint uo_masks[{i}]={self.uo_masks[i]:#04x}, "
+                        f"uo_masks[{j}]={self.uo_masks[j]:#04x}"
+                    )
+                if self.uio_masks[i] & self.uio_masks[j]:
+                    raise AssertionError(
+                        f"non-disjoint uio_masks[{i}]={self.uio_masks[i]:#04x}, "
+                        f"uio_masks[{j}]={self.uio_masks[j]:#04x}"
+                    )
+
+    def step(self, ui_in: int = 0, uio_in: int = 0) -> MultiRow:
+        self.edge += 1
+        ui_b, uio_b = ui_in & 0xFF, uio_in & 0xFF
+
+        # Hold disabled or unloaded secondary engines in reset.
+        active = [self._engine_active(i) for i in range(self.NUM_ENGINES)]
+        for i in range(1, self.NUM_ENGINES):
+            if not active[i]:
+                self.engines[i].reset_core()
+
+        # Snapshot pre-edge shared state for simultaneous evaluation.
+        pre_dest = list(self.mbox_dest)
+        pre_target = self.cfg_target_eng
+        pre_run_mask = self.eng_run_mask
+
+        shared_ops = []  # (eng_id, write_tuple, pre_pm_addr, pre_pm_hi)
+
+        for i, e in enumerate(self.engines):
+            if not active[i]:
+                continue
+            if not e.primed:
+                e.primed = True
+                continue
+            if e.halted:
+                continue
+            if e._remaining:
+                e._remaining -= 1
+                if e._remaining == 0:
+                    self._apply_core_writes(e, e._pending, shared_ops)
+                    e._pending = None
+                continue
+
+            self._sync_shared_view(e)
+            word = e.pm_read(e.pc)
+            ins = decode(word)
+            op = BY_CODE[ins.op]
+            cost, writes, _info = op.effect(e, ins, ui_b, uio_b)
+            if not any(w[0] in ("pc", "halt") for w in writes):
+                writes = writes + [("pc", (e.pc + 1) & 0xFF)]
+            elif any(w[0] == "halt" for w in writes):
+                writes = writes + [("pc", e.pc)]
+            if cost == 1:
+                self._apply_core_writes(e, writes, shared_ops)
+            else:
+                e._remaining = cost - 1
+                e._pending = writes
+
+        # Apply shared DR 0027 register updates atomically on this edge.
+        mbox_sends = {}   # writer_id -> byte
+        mbox_clears = set()
+        new_dest = list(self.mbox_dest)
+
+        for eng_id, w, pre_pm_addr, pre_pm_hi in shared_ops:
+            kind = w[0]
+            if kind == "eng_ctrl" and eng_id == 0:
+                v = w[1] & 0xFF
+                self.cfg_target_eng = (v >> 4) & 0x3
+                if not (v & 0x80):
+                    self.eng_run_mask = (v & 0x0E) | 0x01
+            elif kind == "pin_uo_mask" and eng_id == 0:
+                v = w[1] & 0xFF
+                for k in range(self.NUM_ENGINES):
+                    self.uo_masks[k] = v if k == pre_target else (self.uo_masks[k] & ~v)
+            elif kind == "pin_uio_mask" and eng_id == 0:
+                v = w[1] & 0xFF
+                for k in range(self.NUM_ENGINES):
+                    self.uio_masks[k] = v if k == pre_target else (self.uio_masks[k] & ~v)
+            elif kind == "sec_pm_lo" and eng_id == 0:
+                if pre_target != 0 and not ((pre_run_mask >> pre_target) & 1):
+                    word = ((pre_pm_hi & 0xFF) << 8) | (w[1] & 0xFF)
+                    tgt = self.engines[pre_target]
+                    tgt.pm[pre_pm_addr] = word
+                    tgt.crc = crc16_update_word(tgt.crc, word)
+                    tgt.sec_sw_loaded = True
+            elif kind == "mbox_send":
+                mbox_sends[eng_id] = w[1] & 0xFF
+            elif kind == "mbox_pop":
+                mbox_clears.add(eng_id)
+            elif kind == "mbox_status":
+                v = w[1] & 0xFF
+                new_dest[eng_id] = v & 0x3
+                if v & 0x80:
+                    mbox_clears.add(eng_id)
+
+        self.mbox_dest = new_dest
+
+        # Resolve per-inbox updates (incoming write wins over simultaneous pop/clear;
+        # deterministic writer priority 0 > 1 > 2 > 3).
+        for inbox in range(self.NUM_ENGINES):
+            writers = [w for w in range(self.NUM_ENGINES)
+                       if w in mbox_sends and pre_dest[w] == inbox]
+            if writers:
+                winner = writers[0]
+                self.mbox_data[inbox] = mbox_sends[winner]
+                self.mbox_valid |= 1 << inbox
+            elif inbox in mbox_clears:
+                self.mbox_valid &= ~(1 << inbox)
+
+        # If a secondary engine was disabled on this edge, reset its core state immediately
+        # so its outputs drop to 0 on the same edge as in RTL (`eng_rst_n = rst_n && eng_enabled`).
+        for j in range(1, self.NUM_ENGINES):
+            if not self._engine_active(j):
+                self.engines[j].reset_core()
+
+        self.assert_disjoint_masks()
+        return self.row
+
+    @staticmethod
+    def _apply_core_writes(e: _EngineCoreState, writes, shared_ops: list):
+        pre_pm_addr = e.pm_addr
+        pre_pm_hi = e.pm_hi
+        for w in writes:
+            kind = w[0]
+            if kind == "reg":
+                e.regs[w[1]] = w[2] & 0xFF
+            elif kind == "pc":
+                e.pc = w[1] & 0xFF
+            elif kind == "z":
+                e.z = w[1]
+            elif kind == "c":
+                e.c, e.c_src = w[1], w[2]
+            elif kind == "uo":
+                e.uo = w[1] & 0xFF
+            elif kind == "uio":
+                e.uio = w[1] & 0xFF
+            elif kind == "dir":
+                e.uio_dir = w[1] & 0xFF
+            elif kind == "od":
+                e.uio_od = w[1] & 0xFF
+            elif kind == "pm_addr":
+                e.pm_addr = w[1] & 0xFF
+            elif kind == "pm_hi":
+                e.pm_hi = w[1] & 0xFF
+            elif kind == "pm_lo":
+                e.pm_lo = w[1] & 0xFF
+            elif kind == "pm":
+                e.pm[w[1]] = w[2] & 0xFFFF
+                e.crc = crc16_update_word(e.crc, w[2] & 0xFFFF)
+            elif kind == "crc_clear":
+                e.crc = 0
+            elif kind == "halt":
+                e.halted = True
+            elif kind == "set":
+                setattr(e, w[1], w[2])
+            elif kind in ("eng_ctrl", "pin_uo_mask", "pin_uio_mask",
+                          "mbox_send", "mbox_pop", "mbox_status", "sec_pm_lo"):
+                shared_ops.append((e.eng_id, w, pre_pm_addr, pre_pm_hi))
+            else:
+                raise ModelError(f"unknown write {w!r}")
