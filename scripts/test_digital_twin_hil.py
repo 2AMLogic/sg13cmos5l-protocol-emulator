@@ -4,11 +4,12 @@
 """Unit and End-to-End Integration Tests for S.2 Digital Twin HIL Co-Simulation.
 
 Executes `scripts/run_digital_twin_hil.py` against real `iverilog`/`vvp`
-simulation and verifies that every mission phase (`spi_flash_boot`,
-`warm_start`, `corrupted_flash_reject`, `uart_boot_nak_and_ack`,
-`serial_load_spi_full_duplex`, `serial_load_i2c_open_drain`, and the Phase 6
-`multi_engine_hot_swap` hook) passes with zero errors, zero bus contention,
-and exact deterministic cycle counts.
+simulation of the DR 0027 4-engine `8x4` die and verifies that every mission
+phase (`spi_flash_boot`, `warm_start`, `corrupted_flash_reject`,
+`uart_boot_nak_and_ack`, `serial_load_spi_full_duplex`,
+`serial_load_i2c_open_drain`, `usb_ls` reference model hook, and Phase 6
+`multi_engine_hotswap`) passes with zero errors, zero bus contention, zero
+pin-ownership overlap, zero cross-engine jitter, and deterministic cycle counts.
 """
 
 from __future__ import annotations
@@ -97,13 +98,15 @@ class DigitalTwinHilUnitTests(unittest.TestCase):
             "tt_um_2amlogic_protocol_emulator u_dut",
             "bufif1 (strong0, strong1)",
             "bufif1 (weak0, weak1)",
+            "wb_mask_overlap",
+            "stat_mbox_xfer_cnt",
             "`ifdef GL_TEST",
         ):
             self.assertIn(required_token, text)
 
 
 class DigitalTwinHilSimulationTests(unittest.TestCase):
-    """Full end-to-end real `iverilog`/`vvp` simulation tests across all HIL phases."""
+    """Full end-to-end real `iverilog`/`vvp` simulation tests across all 4-engine HIL phases."""
 
     def setUp(self) -> None:
         if not has_iverilog_and_vvp():
@@ -113,9 +116,14 @@ class DigitalTwinHilSimulationTests(unittest.TestCase):
 
     def test_end_to_end_hil_mission_and_deterministic_cycles(self) -> None:
         script = REPO_ROOT / "scripts" / "run_digital_twin_hil.py"
-        committed_report = REPO_ROOT / "docs" / "data" / "digital_twin_hil_summary.json"
+        committed_report = REPO_ROOT / "docs" / "data" / "digital_twin_hil.json"
+        legacy_report = REPO_ROOT / "docs" / "data" / "digital_twin_hil_summary.json"
         self.assertTrue(
             committed_report.is_file(),
+            "docs/data/digital_twin_hil.json must exist",
+        )
+        self.assertTrue(
+            legacy_report.is_file(),
             "docs/data/digital_twin_hil_summary.json must exist",
         )
 
@@ -144,8 +152,14 @@ class DigitalTwinHilSimulationTests(unittest.TestCase):
             self.assertEqual(summary["overall_status"], "pass")
             self.assertEqual(summary["simulation_target"], "rtl")
             self.assertTrue(summary["continuous_sram_instance"])
-            self.assertEqual(summary["hot_swap_reset_cycles_executed"], 8)
-            self.assertEqual(summary["total_simulation_clock_cycles"], 655_283)
+            self.assertEqual(summary["sram_banks_instantiated"], 4)
+            self.assertEqual(summary["hot_swap_reset_cycles_executed"], 10)
+            self.assertEqual(summary["total_simulation_clock_cycles"], 682_965)
+            self.assertIn("rtl/protocol_engine_shim.v", summary["compiled_sources"])
+            self.assertIn(
+                "verification/reference_models/usb_ls.py",
+                summary["reference_models_exercised"],
+            )
 
             phases = summary["phases"]
             for required_phase in (
@@ -155,6 +169,7 @@ class DigitalTwinHilSimulationTests(unittest.TestCase):
                 "uart_boot_nak_and_ack",
                 "serial_load_spi_full_duplex",
                 "serial_load_i2c_open_drain",
+                "multi_engine_hotswap",
             ):
                 self.assertIn(required_phase, phases)
                 self.assertEqual(phases[required_phase]["status"], "pass")
@@ -227,16 +242,65 @@ class DigitalTwinHilSimulationTests(unittest.TestCase):
             self.assertEqual(sr_tx["uio_drove_high_hex"], "0x00")
             self.assertEqual(sr_tx["pad_contention_count"], 0)
 
+            # Hook A: Low-Speed USB 1.1 SETUP + DATA0 Reference Model
+            usb = summary["optional_hooks"]["usb_ls"]
+            self.assertEqual(usb["status"], "pass")
+            self.assertEqual(usb["packets_decoded"], 2)
+            self.assertEqual(usb["setup_token"]["pid_hex"], "0x2d")
+            self.assertEqual(usb["setup_token"]["crc5_hex"], "0x0e")
+            self.assertEqual(usb["data0_packet"]["pid_hex"], "0xc3")
+            self.assertEqual(usb["data0_packet"]["crc16_hex"], "0xfbf4")
+            self.assertEqual(usb["pad_contention_count"], 0)
+
+            # Phase 6: DR 0027 4-Engine Hot-Swap Concurrency
+            p6 = phases["multi_engine_hotswap"]
+            self.assertEqual(p6["status"], "pass")
+            self.assertEqual(p6["active_engines_mask_hex"], "0x0f")
+            self.assertEqual(p6["pad_contention_count"], 0)
+            self.assertEqual(p6["pin_ownership_partition"]["pin_mask_overlap_cycles"], 0)
+            self.assertTrue(p6["banked_serial_load"]["bank3_uo_out_bit6_asserted"])
+            self.assertEqual(p6["single_cycle_mailbox_transfers"], 12)
+            self.assertEqual(p6["uart_rx_eng0"]["ack_toggles_on_uo_out0"], 6)
+            self.assertEqual(
+                p6["spi_mode0_eng1"]["spi_decoded_bytes_hex"],
+                ["0xa5", "0x3c", "0x81", "0x5a", "0xf0", "0x0f"],
+            )
+            self.assertEqual(
+                p6["spi_mode0_eng1"]["miso_decoded_bytes_hex"],
+                ["0xc3", "0x5a", "0xc3", "0x5a", "0xc3", "0x5a"],
+            )
+            self.assertEqual(p6["spi_mode0_eng1"]["sclk_jitter_ns"], 0.0)
+            self.assertEqual(p6["ws2812b_eng2"]["latched_frames"], 2)
+            self.assertEqual(
+                p6["ws2812b_eng2"]["decoded_grb_pixels"],
+                [[0xA5, 0x3C, 0x81], [0x5A, 0xF0, 0x0F]],
+            )
+            self.assertEqual(p6["ws2812b_eng2"]["ws2812_jitter_ns"], 0.0)
+            self.assertGreater(p6["concurrent_overlap_cycles"]["uart_and_spi"], 0)
+            self.assertGreater(p6["concurrent_overlap_cycles"]["spi_and_ws2812"], 0)
+            self.assertGreater(p6["concurrent_overlap_cycles"]["all_three_protocols"], 0)
+
             # Committed report freshness & determinism check
             self.assertEqual(
                 committed_report.read_text(encoding="utf-8"),
                 raw_text,
+                "docs/data/digital_twin_hil.json drifted from fresh HIL output",
+            )
+            self.assertEqual(
+                legacy_report.read_text(encoding="utf-8"),
+                raw_text,
                 "docs/data/digital_twin_hil_summary.json drifted from fresh HIL output",
             )
 
-    def test_phase6_multi_engine_hook_and_vcd_trace_export(self) -> None:
+    def test_phase6_multi_engine_and_vcd_trace_export(self) -> None:
         script = REPO_ROOT / "scripts" / "run_digital_twin_hil.py"
-        demo_hex = REPO_ROOT / "firmware" / "build" / "demo_roundtrip.hex"
+        eng2_hex = (
+            REPO_ROOT
+            / "verification"
+            / "cocotb"
+            / "multi_engine_bridge"
+            / "eng2_ws2812_tx.hex"
+        )
         with tempfile.TemporaryDirectory(prefix="test_s2_hil_me_") as tmp_str:
             tmp = Path(tmp_str)
             out_json = tmp / "summary_me.json"
@@ -250,7 +314,7 @@ class DigitalTwinHilSimulationTests(unittest.TestCase):
                     str(out_json),
                     "--include-multi-engine",
                     "--multi-engine-hex",
-                    str(demo_hex),
+                    str(eng2_hex),
                     "--vcd",
                     str(out_vcd),
                     "--trace-json",
@@ -264,24 +328,30 @@ class DigitalTwinHilSimulationTests(unittest.TestCase):
             self.assertEqual(
                 proc.returncode,
                 0,
-                f"Phase 6 hook run failed:\n{proc.stdout}\n{proc.stderr}",
+                f"Phase 6 VCD/trace export run failed:\n{proc.stdout}\n{proc.stderr}",
             )
             summary = json.loads(out_json.read_text(encoding="utf-8"))
             self.assertEqual(summary["overall_status"], "pass")
-            self.assertEqual(summary["hot_swap_reset_cycles_executed"], 9)
-            p6 = summary["phases"]["multi_engine_hot_swap"]
+            self.assertEqual(summary["hot_swap_reset_cycles_executed"], 10)
+            p6 = summary["phases"]["multi_engine_hotswap"]
             self.assertEqual(p6["status"], "pass")
-            self.assertEqual(p6["image"], "firmware/build/demo_roundtrip.hex")
             self.assertEqual(p6["pad_contention_count"], 0)
-            self.assertGreaterEqual(p6["pin_transition_events"], 2)
+            self.assertEqual(p6["pin_ownership_partition"]["pin_mask_overlap_cycles"], 0)
 
             self.assertTrue(out_vcd.is_file())
             self.assertGreater(out_vcd.stat().st_size, 1024)
-            self.assertIn("tt_demo_board_twin", out_vcd.read_text(encoding="utf-8", errors="ignore")[:4096])
+            with out_vcd.open("rb") as vcd_fh:
+                vcd_header = vcd_fh.read(131072).decode("utf-8", errors="ignore")
+            self.assertIn("tt_demo_board_twin", vcd_header)
+            self.assertIn("u_eng1_core", vcd_header)
+            self.assertIn("u_eng2_core", vcd_header)
+            self.assertIn("u_eng3_core", vcd_header)
 
             trace_doc = json.loads(out_trace.read_text(encoding="utf-8"))
             self.assertIn("spi_flash_boot", trace_doc)
             self.assertIn("serial_load_i2c_sr_stretch", trace_doc)
+            self.assertIn("usb_ls_serial_load", trace_doc)
+            self.assertIn("multi_engine_hotswap", trace_doc)
 
 
 def main(argv: list[str] | None = None) -> int:

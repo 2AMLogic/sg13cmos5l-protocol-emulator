@@ -61,6 +61,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 sys.path.insert(0, str(REPO_ROOT / "verification"))
 
+import asm  # noqa: E402
 import loadseq  # noqa: E402
 import mkflash  # noqa: E402
 import uart_boot_host  # noqa: E402
@@ -105,7 +106,8 @@ I2C_SDA_BIT = 3
 WS2812_DIN_BIT = 7
 UART_TX_BIT = 0
 
-DEFAULT_SUMMARY_OUT = Path("docs/data/digital_twin_hil_summary.json")
+DEFAULT_SUMMARY_OUT = Path("docs/data/digital_twin_hil.json")
+LEGACY_SUMMARY_OUT = Path("docs/data/digital_twin_hil_summary.json")
 
 
 @dataclass(frozen=True)
@@ -215,7 +217,7 @@ def compile_digital_twin(
     cmd = [
         iverilog,
         "-g2005",
-        "-DFUNCTIONAL",
+        "-DFUNCTIONAL=1",
         f"-I{repo_root / 'src'}",
         "-s",
         "tt_demo_board_twin",
@@ -248,7 +250,10 @@ def compile_digital_twin(
             repo_root / "rtl" / "protocol_program_memory.v",
             repo_root / "rtl" / "protocol_core.v",
         ]
-        # Auto-include S.2 multi-engine RTL module if present on branch
+        # Include DR 0027 4-engine control-space shim (and any future engine RTL)
+        shim_v = repo_root / "rtl" / "protocol_engine_shim.v"
+        if shim_v.is_file():
+            rtl_srcs.append(shim_v)
         multi_engine_v = repo_root / "rtl" / "protocol_multi_engine.v"
         if multi_engine_v.is_file():
             rtl_srcs.append(multi_engine_v)
@@ -487,9 +492,45 @@ class LiveBoardTwinSession:
             "global_cycle": int(parts[6]),
         }
 
+    def serial_load_bank_words(
+        self,
+        bank: int,
+        words: list[int],
+        *,
+        drop_mode: bool = False,
+        post_ui_in: int = 0x00,
+    ) -> dict[str, int]:
+        """Shift `words` into SRAM `bank` (0..3 via `ui_in[3:2]`) and read its `PM_CRC`."""
+        (self.tmpdir / "ser_load_words.hex").write_text(
+            "\n".join(f"{w:04x}" for w in words) + "\n",
+            encoding="utf-8",
+        )
+        parts = self._cmd(
+            f"M {bank} {len(words)} {1 if drop_mode else 0} {post_ui_in:02x}"
+        ).split()
+        return {
+            "bank": int(parts[2]),
+            "n_words": int(parts[3]),
+            "hw_pm_crc": int(parts[4], 16),
+            "load_oe_seen": int(parts[5], 16),
+            "run_phase": int(parts[6]),
+            "global_cycle": int(parts[7]),
+        }
+
     def peripheral_telemetry(self) -> dict[str, Any]:
         parts = self._cmd("T").split()
         # OK T FLASH <tx> <op> <addr> <bits> SPI <bursts> <b0> <b1> I2C <st> <sp> <ack> <rx> <tx> <last_rx> <str>
+        #      SPI6 <b0>..<b5> ENG <max_eng_mask> <mask_overlap> <mbox_xfers>
+        spi6 = [int(parts[i], 16) for i in range(20, 26)] if len(parts) >= 26 else []
+        eng_info = (
+            {
+                "max_eng_run_mask": int(parts[27], 16),
+                "mask_overlap_count": int(parts[28]),
+                "mbox_xfer_count": int(parts[29]),
+            }
+            if len(parts) >= 30
+            else {"max_eng_run_mask": 1, "mask_overlap_count": 0, "mbox_xfer_count": 0}
+        )
         return {
             "flash": {
                 "tx_count": int(parts[3]),
@@ -501,6 +542,7 @@ class LiveBoardTwinSession:
                 "burst_count": int(parts[8]),
                 "rx_byte0": int(parts[9], 16),
                 "rx_byte1": int(parts[10], 16),
+                "rx_history": spi6,
             },
             "i2c": {
                 "start_count": int(parts[12]),
@@ -511,6 +553,7 @@ class LiveBoardTwinSession:
                 "last_rx_byte": int(parts[17], 16),
                 "stretch_count": int(parts[18]),
             },
+            "multi_engine": eng_info,
         }
 
     def read_phase_events(self, phase_id: int, *, latest_segment: bool = True) -> list[PinEvent]:
@@ -1463,14 +1506,73 @@ def run_hil_mission(
                 usb_load = session.serial_load_words(usb_words, drop_mode=True)
                 if usb_load["hw_pm_crc"] != usb_crc:
                     raise AssertionError("USB-LS serial load PM_CRC mismatch!")
-                usb_run = session.run_cycles(8_000)
+                usb_exec_cycles = 5_100
+                usb_run = session.run_cycles(usb_exec_cycles)
                 usb_events = session.read_phase_events(60)
+                if usb_run["oe_seen"] != 0x00 or usb_run["contention_count"] != 0:
+                    raise AssertionError(
+                        f"USB-LS uio pad discipline error: oe=0x{usb_run['oe_seen']:02x}, "
+                        f"contention={usb_run['contention_count']}"
+                    )
+
+                ev_idx = 0
+                cur_uo = usb_events[0].uo_out if usb_events else 0
+                usb_samples: list[tuple[int, int, int]] = []
+                for cyc in range(1, usb_exec_cycles + 1):
+                    while ev_idx < len(usb_events) and usb_events[ev_idx].phase_edge <= cyc:
+                        cur_uo = usb_events[ev_idx].uo_out
+                        ev_idx += 1
+                    usb_samples.append((cyc - 1, cur_uo & 1, (cur_uo >> 1) & 1))
+
+                usb_res = usb_mod.UsbLsReceiver().decode(usb_samples)
+                if usb_res.violations:
+                    raise AssertionError(f"UsbLsReceiver reported violations: {usb_res.violations}")
+                if len(usb_res.packets) != 2:
+                    raise AssertionError(
+                        f"Expected 2 USB-LS packets (SETUP + DATA0), got {len(usb_res.packets)}"
+                    )
+                usb_tok, usb_dat = usb_res.packets
+                want_usb_payload = bytes([0x80, 0x06, 0xFF, 0x01, 0x00, 0x00, 0x12, 0x00])
+                if (
+                    usb_tok.pid != 0x2D
+                    or usb_tok.pid_name != "SETUP"
+                    or usb_tok.addr != 0x3F
+                    or usb_tok.endp != 0
+                    or usb_tok.crc != 0x0E
+                    or not usb_tok.crc_ok
+                ):
+                    raise AssertionError(f"USB-LS SETUP token mismatch: {usb_tok}")
+                if (
+                    usb_dat.pid != 0xC3
+                    or usb_dat.pid_name != "DATA0"
+                    or usb_dat.data != want_usb_payload
+                    or usb_dat.crc != 0xFBF4
+                    or not usb_dat.crc_ok
+                ):
+                    raise AssertionError(f"USB-LS DATA0 packet mismatch: {usb_dat}")
+
                 usb_hook_report = {
                     "auto_detected": True,
                     "status": "pass",
                     "reference_model": repo_rel(usb_model_path, repo_root),
                     "image": repo_rel(detected_usb_hex, repo_root),
+                    "word_count": len(usb_words),
                     "verified_pm_crc_on_uo_out_hex": f"0x{usb_load['hw_pm_crc']:04x}",
+                    "run_cycles": usb_exec_cycles,
+                    "packets_decoded": len(usb_res.packets),
+                    "setup_token": {
+                        "pid_hex": f"0x{usb_tok.pid:02x}",
+                        "addr_hex": f"0x{usb_tok.addr:02x}",
+                        "endp": usb_tok.endp,
+                        "crc5_hex": f"0x{usb_tok.crc:02x}",
+                        "stuffed_bit_indices": list(usb_tok.stuffed_bit_indices),
+                    },
+                    "data0_packet": {
+                        "pid_hex": f"0x{usb_dat.pid:02x}",
+                        "payload_hex": [f"0x{b:02x}" for b in usb_dat.data],
+                        "crc16_hex": f"0x{usb_dat.crc:04x}",
+                        "stuffed_bit_indices": list(usb_dat.stuffed_bit_indices),
+                    },
                     "events_captured": len(usb_events),
                     "pad_contention_count": usb_run["contention_count"],
                 }
@@ -1482,62 +1584,498 @@ def run_hil_mission(
                 }
 
             # ===============================================================
-            # PHASE 6: Multi-Engine Hot-Swap Hook (DR 0027 S.2 Bridge Ready)
+            # PHASE 6: Multi-Engine Hot-Swap Concurrency (DR 0027 4-Engine Die)
+            #          Banked MODE=1 (Banks 0, 1, 2) + Runtime SEC_PM_LO (Bank 3)
+            #          Live Host UART -> Engine 0 -> 1-Cycle MBOX_DATA ->
+            #          Engine 1 Full-Duplex SPI Pmod + Engine 2 WS2812B 800 kHz
             # ===============================================================
-            multi_engine_rtl = repo_root / "rtl" / "protocol_multi_engine.v"
-            detected_me_hex = multi_engine_hex
-            if detected_me_hex is None:
-                me_candidates = sorted((repo_root / "firmware" / "build").glob("multi_engine*.hex"))
-                if me_candidates:
-                    detected_me_hex = me_candidates[0]
-
-            me_auto_detected = multi_engine_rtl.is_file() or (
-                detected_me_hex is not None and detected_me_hex.is_file()
+            shim_rtl = repo_root / "rtl" / "protocol_engine_shim.v"
+            eng2_hex_path = (
+                multi_engine_hex
+                if (multi_engine_hex is not None and multi_engine_hex.is_file())
+                else (
+                    repo_root
+                    / "verification"
+                    / "cocotb"
+                    / "multi_engine_bridge"
+                    / "eng2_ws2812_tx.hex"
+                )
             )
-            if (include_multi_engine or me_auto_detected) and (
-                detected_me_hex is not None and detected_me_hex.is_file()
+            if not shim_rtl.is_file() or not eng2_hex_path.is_file():
+                raise FileNotFoundError(
+                    f"DR 0027 4-engine sources missing: {shim_rtl}, {eng2_hex_path}"
+                )
+
+            # Assemble Engine 3's 3-word program (`LDI R0, 0x40; OUT UO_OUT, R0; HALT`)
+            # which Engine 0 boots at runtime via `SEC_PM_LO` (0x1F) without serial load!
+            eng3_prog = asm.assemble_text(
+                "LDI R0, 0x40\nOUT UO_OUT, R0\nHALT\n",
+                "<hil_phase6_eng3_sec_pm>",
+            )
+            eng3_w0, eng3_w1, eng3_w2 = [ins.word for ins in eng3_prog.instructions]
+
+            # Assemble Engine 0 Supervisor + 100-cycle/bit 8N1 UART receiver (`ui_in[1]`):
+            # - Partitions disjoint pin masks across all 4 engines:
+            #     Engine 0: PIN_UO_MASK  = 0x01 (`uo_out[0]` UART frame-ack toggle)
+            #     Engine 1: PIN_UIO_MASK = 0x0B (`uio[0]=CS_N, uio[1]=MOSI, uio[3]=SCLK`)
+            #     Engine 2: PIN_UO_MASK  = 0x10 (`uo_out[4]` WS2812B 800 kHz DOUT)
+            #     Engine 3: PIN_UO_MASK  = 0x40 (`uo_out[6]` SEC_PM_LO status flag)
+            # - Runtime-programs Engine 3's private SRAM via `SEC_PM_LO` (`0x1F`)
+            # - Releases all 4 engines concurrently (`WCTL ENG_CTRL, 0x0F`)
+            # - Decodes live 8N1 UART frames from Host MCU and pushes bytes in 1 cycle
+            #   via `WCTL MBOX_DATA, R0` (`0 -> 1`).
+            uart_rx_bit_block = "\n".join(
+                [
+                    "        IN    R2, UI_IN",
+                    "        AND   R2, R1",
+                    "        SHF   R2, LEFT",
+                    "        SHF   R2, LEFT",
+                    "        SHF   R2, LEFT",
+                    "        SHF   R2, LEFT",
+                    "        SHF   R2, LEFT",
+                    "        SHF   R2, LEFT",
+                    "        SHF   R0, RIGHT",
+                    "        OR    R0, R2",
+                    "        WAIT  89",
+                ]
+            )
+            eng0_src = "\n".join(
+                [
+                    "        LDI   R3, 0x00",
+                    "        OUT   UO_OUT, R3",
+                    "        ; Engine 1 owns uio[0,1,3] (0x0B) for board SPI Pmod",
+                    "        LDI   R2, 0x90",
+                    "        WCTL  ENG_CTRL, R2",
+                    "        LDI   R2, 0x0B",
+                    "        WCTL  PIN_UIO_MASK, R2",
+                    "        LDI   R2, 0x00",
+                    "        WCTL  PIN_UO_MASK, R2",
+                    "        ; Engine 2 owns uo_out[4] (0x10) for WS2812B 800 kHz",
+                    "        LDI   R2, 0xA0",
+                    "        WCTL  ENG_CTRL, R2",
+                    "        LDI   R2, 0x10",
+                    "        WCTL  PIN_UO_MASK, R2",
+                    "        LDI   R2, 0x00",
+                    "        WCTL  PIN_UIO_MASK, R2",
+                    "        ; Engine 3 owns uo_out[6] (0x40) + runtime SEC_PM_LO load",
+                    "        LDI   R2, 0xB0",
+                    "        WCTL  ENG_CTRL, R2",
+                    "        LDI   R2, 0x40",
+                    "        WCTL  PIN_UO_MASK, R2",
+                    "        LDI   R2, 0x00",
+                    "        WCTL  PIN_UIO_MASK, R2",
+                    "        LDI   R2, 0x00",
+                    "        WCTL  PM_ADDR, R2",
+                    f"        LDI   R2, 0x{(eng3_w0 >> 8) & 0xFF:02X}",
+                    "        WCTL  PM_DATA_HI, R2",
+                    f"        LDI   R2, 0x{eng3_w0 & 0xFF:02X}",
+                    "        WCTL  SEC_PM_LO, R2",
+                    "        LDI   R2, 0x01",
+                    "        WCTL  PM_ADDR, R2",
+                    f"        LDI   R2, 0x{(eng3_w1 >> 8) & 0xFF:02X}",
+                    "        WCTL  PM_DATA_HI, R2",
+                    f"        LDI   R2, 0x{eng3_w1 & 0xFF:02X}",
+                    "        WCTL  SEC_PM_LO, R2",
+                    "        LDI   R2, 0x02",
+                    "        WCTL  PM_ADDR, R2",
+                    f"        LDI   R2, 0x{(eng3_w2 >> 8) & 0xFF:02X}",
+                    "        WCTL  PM_DATA_HI, R2",
+                    f"        LDI   R2, 0x{eng3_w2 & 0xFF:02X}",
+                    "        WCTL  SEC_PM_LO, R2",
+                    "        ; Narrow Engine 0 masks to uo_out[0] (0x01) & uio=0x00",
+                    "        LDI   R2, 0x80",
+                    "        WCTL  ENG_CTRL, R2",
+                    "        LDI   R2, 0x01",
+                    "        WCTL  PIN_UO_MASK, R2",
+                    "        LDI   R2, 0x00",
+                    "        WCTL  PIN_UIO_MASK, R2",
+                    "        ; Start all 4 engines concurrently (eng_run_mask = 0x0F)",
+                    "        LDI   R2, 0x0F",
+                    "        WCTL  ENG_CTRL, R2",
+                    "        LDI   R1, 0x02",
+                    "sync:",
+                    "        IN    R2, UI_IN",
+                    "        AND   R2, R1",
+                    "        BZ    sync",
+                    "poll:",
+                    "        IN    R2, UI_IN",
+                    "        AND   R2, R1",
+                    "        BNZ   poll",
+                    "        WAIT  145",
+                    *(uart_rx_bit_block for _ in range(8)),
+                    "        IN    R2, UI_IN",
+                    "        AND   R2, R1",
+                    "        BZ    sync",
+                    "        WCTL  MBOX_DATA, R0",
+                    "        LDI   R2, 0x01",
+                    "        XOR   R3, R2",
+                    "        OUT   UO_OUT, R3",
+                    "        JMP   poll",
+                ]
+            )
+
+            # Assemble Engine 1 zero-jitter 32-cycle/bit SPI Mode-0 controller on
+            # `uio_wire[3:0]` (`CS_N=uio[0]=0x01`, `MOSI=uio[1]=0x02`, `MISO=uio[2]`,
+            # `SCLK=uio[3]=0x08`) talking directly to the board's `ext_spi_peripheral`.
+            eng1_src = "\n".join(
+                [
+                    "        LDI   R2, 0x01",
+                    "        OUT   UIO_OUT, R2",
+                    "        LDI   R2, 0x0B",
+                    "        WCTL  UIO_DIR, R2",
+                    "poll_mbox:",
+                    "        RCTL  R1, MBOX_STATUS",
+                    "        LDI   R2, 0x80",
+                    "        AND   R1, R2",
+                    "        BZ    poll_mbox",
+                    "        RCTL  R0, MBOX_DATA",
+                    "        WCTL  MBOX_DATA, R0",
+                    "        LDI   R3, 0x01",
+                    "        LDI   R1, 0x80",
+                    "        AND   R1, R0",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R0, LEFT",
+                    "        OUT   UIO_OUT, R1",
+                    "        LDI   R2, 0x08",
+                    "        OR    R2, R1",
+                    "        WAIT  13",
+                    "spi_bit:",
+                    "        OUT   UIO_OUT, R2",
+                    "        SHF   R3, LEFT",
+                    "        OR    R3, R3",
+                    "        BZ    spi_last_fall",
+                    "        LDI   R1, 0x80",
+                    "        AND   R1, R0",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R1, RIGHT",
+                    "        SHF   R0, LEFT",
+                    "        WAIT  2",
+                    "        OUT   UIO_OUT, R1",
+                    "        LDI   R2, 0x08",
+                    "        OR    R2, R1",
+                    "        WAIT  11",
+                    "        JMP   spi_bit",
+                    "spi_last_fall:",
+                    "        WAIT  11",
+                    "        OUT   UIO_OUT, R1",
+                    "        WAIT  14",
+                    "        LDI   R2, 0x01",
+                    "        OUT   UIO_OUT, R2",
+                    "        WAIT  15",
+                    "        JMP   poll_mbox",
+                ]
+            )
+
+            eng0_words = [ins.word for ins in asm.assemble_text(eng0_src, "<hil_p6_eng0>").instructions]
+            eng1_words = [ins.word for ins in asm.assemble_text(eng1_src, "<hil_p6_eng1>").instructions]
+            eng2_words = parse_hex_image(eng2_hex_path)
+
+            eng0_crc = mkflash.crc16(eng0_words)
+            eng1_crc = mkflash.crc16(eng1_words)
+            eng2_crc = mkflash.crc16(eng2_words)
+
+            session.configure_board(PMOD_SPI_PERIPH)
+            session.start_phase(61)
+            session.hot_reset_boot(ui_in=0x80, rst_low_cycles=10)
+
+            b0_load = session.serial_load_bank_words(0, eng0_words, drop_mode=False)
+            b1_load = session.serial_load_bank_words(1, eng1_words, drop_mode=False)
+            b2_load = session.serial_load_bank_words(
+                2, eng2_words, drop_mode=True, post_ui_in=0x02
+            )
+
+            for bank_idx, got_load, want_crc in (
+                (0, b0_load, eng0_crc),
+                (1, b1_load, eng1_crc),
+                (2, b2_load, eng2_crc),
             ):
-                me_words = parse_hex_image(detected_me_hex)
-                me_crc = mkflash.crc16(me_words)
-                session.configure_board(PMOD_NONE)
-                session.start_phase(61)
-                session.hot_reset_boot(ui_in=0x80, rst_low_cycles=10)
-                me_load = session.serial_load_words(me_words, drop_mode=True)
-                if me_load["hw_pm_crc"] != me_crc:
+                if got_load["hw_pm_crc"] != want_crc:
                     raise AssertionError(
-                        f"Phase 6 multi-engine PM_CRC mismatch: "
-                        f"0x{me_load['hw_pm_crc']:04x} != 0x{me_crc:04x}"
+                        f"Phase 6 Bank {bank_idx} PM_CRC mismatch on uo_out: "
+                        f"0x{got_load['hw_pm_crc']:04x} != 0x{want_crc:04x}"
                     )
-                me_run = session.run_cycles(4_000)
-                me_events = session.read_phase_events(61)
-                if me_run["contention_count"] != 0:
+                if got_load["load_oe_seen"] != 0x00:
                     raise AssertionError(
-                        f"Phase 6 multi-engine bus contention: {me_run['contention_count']}"
+                        f"Phase 6 Bank {bank_idx} drove uio pads during MODE=1 load!"
                     )
-                if len(me_events) < 2:
-                    raise AssertionError("Phase 6 multi-engine workload produced no pin activity!")
-                phases_report["multi_engine_hot_swap"] = {
-                    "status": "pass",
-                    "auto_detected": me_auto_detected,
-                    "rtl_multi_engine_present": multi_engine_rtl.is_file(),
-                    "image": repo_rel(detected_me_hex, repo_root),
-                    "word_count": len(me_words),
-                    "verified_pm_crc_on_uo_out_hex": f"0x{me_load['hw_pm_crc']:04x}",
-                    "pin_transition_events": len(me_events),
-                    "final_uo_out_hex": f"0x{me_run['uo_out']:02x}",
-                    "pad_contention_count": me_run["contention_count"],
-                }
-            else:
-                phases_report["multi_engine_hot_swap"] = {
-                    "status": "ready_hook_pending_dr0027",
-                    "auto_detected": False,
-                    "requested_flag": bool(include_multi_engine),
-                    "rtl_multi_engine_present": multi_engine_rtl.is_file(),
-                    "hook_contract": (
-                        "Auto-activates when rtl/protocol_multi_engine.v or "
-                        "firmware/build/multi_engine*.hex lands (or --multi-engine-hex is given)."
-                    ),
-                }
+            if b2_load["run_phase"] != 1:
+                raise AssertionError("Phase 6 failed to enter run_phase on MODE drop!")
+
+            # Warmup: Engine 0 partitions pin masks, software-loads Engine 3 via SEC_PM_LO,
+            # releases all 4 engines (eng_run_mask = 0x0F), and Engine 2 enters its >= 50 us reset
+            me_warmup_cycles = 2_040
+            session.run_cycles(me_warmup_cycles)
+
+            me_payload = [0xA5, 0x3C, 0x81, 0x5A, 0xF0, 0x0F]
+            me_gaps = [37, 53, 19, 83, 29, 41]
+            me_uart_bit_cycles = 100
+            uart_active_windows: list[tuple[int, int]] = []
+            cur_phase_edge = me_warmup_cycles
+            for byte_val, gap in zip(me_payload, me_gaps):
+                u_start = cur_phase_edge + 1
+                u_res = session.uart_stream_bytes(bytes([byte_val]), bit_cycles=me_uart_bit_cycles)
+                u_end = u_res["phase_edge"]
+                uart_active_windows.append((u_start, u_end))
+                g_res = session.run_cycles(gap)
+                cur_phase_edge = g_res["phase_edge"]
+
+            me_drain_cycles = 6_000
+            me_run = session.run_cycles(me_drain_cycles)
+            me_total_run_cycles = me_run["phase_edge"]
+            me_tel = session.peripheral_telemetry()
+            me_events = session.read_phase_events(61)
+
+            if me_run["contention_count"] != 0:
+                raise AssertionError(
+                    f"Phase 6 multi-engine pad contention detected: {me_run['contention_count']}"
+                )
+            if me_tel["multi_engine"]["mask_overlap_count"] != 0:
+                raise AssertionError(
+                    "Phase 6 disjoint pin-ownership crossbar violation: "
+                    f"{me_tel['multi_engine']['mask_overlap_count']} overlap cycles"
+                )
+            if me_run["oe_seen"] != 0x0B:
+                raise AssertionError(
+                    f"Phase 6 unexpected uio_oe mask: 0x{me_run['oe_seen']:02x} != 0x0b"
+                )
+            if me_tel["multi_engine"]["max_eng_run_mask"] != 0x0F:
+                raise AssertionError(
+                    f"Phase 6 expected all 4 engines active (0x0F), saw "
+                    f"0x{me_tel['multi_engine']['max_eng_run_mask']:x}"
+                )
+            if me_tel["multi_engine"]["mbox_xfer_count"] != 2 * len(me_payload):
+                raise AssertionError(
+                    f"Phase 6 expected {2 * len(me_payload)} single-cycle MBOX_DATA transfers, "
+                    f"saw {me_tel['multi_engine']['mbox_xfer_count']}"
+                )
+            if ((me_run["uo_out"] >> 6) & 1) != 1:
+                raise AssertionError(
+                    f"Phase 6 Engine 3 SEC_PM_LO runtime program failed to assert uo_out[6]: "
+                    f"uo_out=0x{me_run['uo_out']:02x}"
+                )
+            if me_tel["spi"]["burst_count"] != len(me_payload):
+                raise AssertionError(
+                    f"Phase 6 board SPI peripheral saw {me_tel['spi']['burst_count']} bursts, "
+                    f"expected {len(me_payload)}"
+                )
+            if me_tel["spi"]["rx_history"] != me_payload:
+                raise AssertionError(
+                    f"Phase 6 board SPI peripheral rx_history={me_tel['spi']['rx_history']} "
+                    f"!= {me_payload}"
+                )
+
+            # 1. Engine 0 UART RX frame-ack toggles on uo_out[0]
+            me_ack_sig, _ = build_pin_signal(
+                events=me_events, port="uo_out", bit=0, name="eng0_uart_ack"
+            )
+            if len(me_ack_sig.transitions) != len(me_payload):
+                raise AssertionError(
+                    f"Phase 6 expected {len(me_payload)} UART ack toggles on uo_out[0], "
+                    f"saw {len(me_ack_sig.transitions)}"
+                )
+
+            # 2. Engine 1 Full-Duplex SPI Mode-0 independent reference-model & 0-jitter check
+            me_cs_sig, _ = build_pin_signal(
+                events=me_events, port="uio", bit=SPI_CS_BIT, name="eng1_spi_cs"
+            )
+            me_sclk_sig, me_sclk_cyc = build_pin_signal(
+                events=me_events, port="uio", bit=SPI_SCLK_BIT, name="eng1_spi_sclk"
+            )
+            me_mosi_sig, me_mosi_cyc = build_pin_signal(
+                events=me_events, port="uio", bit=SPI_MOSI_BIT, name="eng1_spi_mosi"
+            )
+            me_miso_sig, _ = build_pin_signal(
+                events=me_events, port="uio", bit=SPI_MISO_BIT, name="eng1_spi_miso"
+            )
+            me_spi_windows = spi_burst_windows(me_cs_sig)
+            if len(me_spi_windows) != len(me_payload):
+                raise AssertionError(
+                    f"Phase 6 expected {len(me_payload)} SPI CS_N windows, got {len(me_spi_windows)}"
+                )
+            me_sclk_grid = CycleGridPin(me_sclk_sig, me_sclk_cyc)
+            me_mosi_grid = CycleGridPin(me_mosi_sig, me_mosi_cyc)
+
+            me_spi_decoded: list[int] = []
+            me_miso_decoded: list[int] = []
+            me_sclk_high_ns: list[float] = []
+            me_sclk_low_ns: list[float] = []
+            me_sclk_period_ns: list[float] = []
+            me_min_setup = 999
+            me_min_hold = 999
+
+            for b_idx, (tf, tr, _cf, _cr) in enumerate(me_spi_windows):
+                want_mosi = me_payload[b_idx]
+                want_miso = 0xC3 if (b_idx % 2 == 0) else 0x5A
+                rep = check_burst(
+                    me_sclk_sig, me_mosi_sig, me_miso_sig, me_cs_sig, SPI_MODES[0], F_CLK_HZ, t0=tf, t1=tr
+                )
+                if not rep.ok:
+                    raise AssertionError(f"Phase 6 SPI burst {b_idx} failed model: {rep.violations}")
+                if rep.mosi_bytes != [want_mosi] or rep.miso_bytes != [want_miso]:
+                    raise AssertionError(
+                        f"Phase 6 SPI burst {b_idx} mismatch: mosi={rep.mosi_bytes} "
+                        f"(want {[want_mosi]}), miso={rep.miso_bytes} (want {[want_miso]})"
+                    )
+                me_spi_decoded.append(rep.mosi_bytes[0])
+                me_miso_decoded.append(rep.miso_bytes[0])
+
+                mosi_grade = grade_mosi_timing(
+                    me_sclk_grid, me_mosi_grid, SPI_MODES[0], me_spi_windows[b_idx], 16
+                )
+                if not mosi_grade.ok or mosi_grade.mosi_bytes != [want_mosi]:
+                    raise AssertionError(f"Phase 6 SPI burst {b_idx} MOSI timing error: {mosi_grade}")
+                me_min_setup = min(me_min_setup, mosi_grade.min_setup)
+                me_min_hold = min(me_min_hold, mosi_grade.min_hold)
+
+                s_edges = [(t, v) for (t, v) in me_sclk_sig.transitions if tf <= t <= tr]
+                rises = [t for (t, v) in s_edges if v == 1]
+                falls = [t for (t, v) in s_edges if v == 0]
+                if len(rises) != 8 or len(falls) != 8:
+                    raise AssertionError(f"Phase 6 SPI burst {b_idx} expected 8 SCLK pulses")
+                for r_t, f_t in zip(rises, falls):
+                    me_sclk_high_ns.append(round(f_t - r_t, 3))
+                for f_t, nr_t in zip(falls[:-1], rises[1:]):
+                    me_sclk_low_ns.append(round(nr_t - f_t, 3))
+                for r0, r1 in zip(rises[:-1], rises[1:]):
+                    me_sclk_period_ns.append(round(r1 - r0, 3))
+
+            if (
+                set(me_sclk_high_ns) != {320.0}
+                or set(me_sclk_low_ns) != {320.0}
+                or set(me_sclk_period_ns) != {640.0}
+            ):
+                raise AssertionError(
+                    f"Phase 6 cross-engine SPI jitter detected! high={set(me_sclk_high_ns)}, "
+                    f"low={set(me_sclk_low_ns)}, period={set(me_sclk_period_ns)}"
+                )
+            sclk_jitter_ns = round(max(me_sclk_period_ns) - min(me_sclk_period_ns), 3)
+
+            # 3. Engine 2 WS2812B 800 kHz independent reference-model & 0-jitter check
+            me_ws_sig, me_ws_cyc = build_pin_signal(
+                events=me_events,
+                port="uo_out",
+                bit=4,
+                edge_from=0,
+                edge_to=me_total_run_cycles,
+                rebase_to_zero=True,
+                name="eng2_ws2812_dout",
+            )
+            me_ws_dec = Ws2812Decoder(require_leading_reset=True).decode(
+                me_ws_sig, 0.0, me_total_run_cycles * CLK_PERIOD_NS
+            )
+            if me_ws_dec.violations:
+                raise AssertionError(f"Phase 6 WS2812B violations: {me_ws_dec.violations}")
+            if len(me_ws_dec.latched_frames) != 2:
+                raise AssertionError(
+                    f"Phase 6 expected 2 latched WS2812B pixels, got {len(me_ws_dec.latched_frames)}"
+                )
+            me_ws_pixels = [list(f.pixels()[0]) for f in me_ws_dec.latched_frames]
+            want_ws_pixels = [[0xA5, 0x3C, 0x81], [0x5A, 0xF0, 0x0F]]
+            if me_ws_pixels != want_ws_pixels:
+                raise AssertionError(
+                    f"Phase 6 WS2812B pixel mismatch: {me_ws_pixels} != {want_ws_pixels}"
+                )
+            t0h_set = {round(x, 3) for x in me_ws_dec.pulse_widths["T0H"]}
+            t1h_set = {round(x, 3) for x in me_ws_dec.pulse_widths["T1H"]}
+            ws_bit_set = {round(x, 3) for x in me_ws_dec.pulse_widths["bit"]}
+            if t0h_set != {400.0} or t1h_set != {800.0} or ws_bit_set != {1260.0}:
+                raise AssertionError(
+                    f"Phase 6 WS2812B cross-engine jitter detected! "
+                    f"T0H={t0h_set}, T1H={t1h_set}, bit={ws_bit_set}"
+                )
+            ws2812_jitter_ns = round(max(ws_bit_set) - min(ws_bit_set), 3)
+
+            # 4. Exact simultaneous protocol wire-activity cycle overlap accounting
+            uart_cyc_set: set[int] = set()
+            for u0, u1 in uart_active_windows:
+                uart_cyc_set.update(range(u0, u1 + 1))
+            spi_cyc_set: set[int] = set()
+            for _tf, _tr, cf, cr in me_spi_windows:
+                spi_cyc_set.update(range(cf, cr + 1))
+            ws_cyc_set: set[int] = set()
+            if len(me_ws_cyc) >= 2:
+                # Group WS2812B bit transitions into active 24-bit frame spans (24 * 63 = 1512 cyc)
+                ws_rises = [me_ws_cyc[i] for i in range(0, len(me_ws_cyc), 2)]
+                for r_edge in ws_rises:
+                    ws_cyc_set.update(range(r_edge, r_edge + 63))
+
+            uart_spi_overlap = len(uart_cyc_set & spi_cyc_set)
+            spi_ws_overlap = len(spi_cyc_set & ws_cyc_set)
+            uart_ws_overlap = len(uart_cyc_set & ws_cyc_set)
+            all_three_overlap = len(uart_cyc_set & spi_cyc_set & ws_cyc_set)
+            if uart_spi_overlap == 0 or spi_ws_overlap == 0 or uart_ws_overlap == 0:
+                raise AssertionError(
+                    "Phase 6 expected live simultaneous multi-protocol wire overlap, got "
+                    f"uart&spi={uart_spi_overlap}, spi&ws={spi_ws_overlap}, uart&ws={uart_ws_overlap}"
+                )
+
+            phases_report["multi_engine_hotswap"] = {
+                "status": "pass",
+                "architecture": "DR 0027 4-Engine Concurrent 8x4 Die",
+                "active_engines_mask_hex": f"0x{me_tel['multi_engine']['max_eng_run_mask']:02x}",
+                "banked_serial_load": {
+                    "bank0_words": len(eng0_words),
+                    "bank0_verified_pm_crc_hex": f"0x{b0_load['hw_pm_crc']:04x}",
+                    "bank1_words": len(eng1_words),
+                    "bank1_verified_pm_crc_hex": f"0x{b1_load['hw_pm_crc']:04x}",
+                    "bank2_image": repo_rel(eng2_hex_path, repo_root),
+                    "bank2_words": len(eng2_words),
+                    "bank2_verified_pm_crc_hex": f"0x{b2_load['hw_pm_crc']:04x}",
+                    "bank3_runtime_sec_pm_lo_words": len(eng3_prog.instructions),
+                    "bank3_uo_out_bit6_asserted": True,
+                },
+                "pin_ownership_partition": {
+                    "eng0_uo_mask_hex": "0x01",
+                    "eng1_uio_mask_hex": "0x0b",
+                    "eng2_uo_mask_hex": "0x10",
+                    "eng3_uo_mask_hex": "0x40",
+                    "pin_mask_overlap_cycles": me_tel["multi_engine"]["mask_overlap_count"],
+                },
+                "single_cycle_mailbox_transfers": me_tel["multi_engine"]["mbox_xfer_count"],
+                "run_cycles": me_total_run_cycles,
+                "uart_rx_eng0": {
+                    "bit_cycles": me_uart_bit_cycles,
+                    "frames_sent_hex": [f"0x{b:02x}" for b in me_payload],
+                    "ack_toggles_on_uo_out0": len(me_ack_sig.transitions),
+                },
+                "spi_mode0_eng1": {
+                    "sclk_cycles_per_bit": 32,
+                    "board_peripheral_burst_count": me_tel["spi"]["burst_count"],
+                    "spi_decoded_bytes_hex": [f"0x{b:02x}" for b in me_spi_decoded],
+                    "miso_decoded_bytes_hex": [f"0x{b:02x}" for b in me_miso_decoded],
+                    "min_mosi_setup_cycles": me_min_setup,
+                    "min_mosi_hold_cycles": me_min_hold,
+                    "sclk_period_ns": 640.0,
+                    "sclk_jitter_ns": sclk_jitter_ns,
+                },
+                "ws2812b_eng2": {
+                    "bit_cycles": 63,
+                    "latched_frames": len(me_ws_dec.latched_frames),
+                    "decoded_grb_pixels": me_ws_pixels,
+                    "t0h_ns": 400.0,
+                    "t1h_ns": 800.0,
+                    "bit_period_ns": 1260.0,
+                    "ws2812_jitter_ns": ws2812_jitter_ns,
+                },
+                "concurrent_overlap_cycles": {
+                    "uart_and_spi": uart_spi_overlap,
+                    "spi_and_ws2812": spi_ws_overlap,
+                    "uart_and_ws2812": uart_ws_overlap,
+                    "all_three_protocols": all_three_overlap,
+                },
+                "uio_oe_seen_hex": f"0x{me_run['oe_seen']:02x}",
+                "final_uo_out_hex": f"0x{me_run['uo_out']:02x}",
+                "pad_contention_count": me_run["contention_count"],
+            }
 
             if trace_json_out is not None:
                 for pid, pname in (
@@ -1548,6 +2086,8 @@ def run_hil_mission(
                     (51, "serial_load_spi_full_duplex"),
                     (52, "serial_load_i2c_write"),
                     (53, "serial_load_i2c_sr_stretch"),
+                    (60, "usb_ls_serial_load"),
+                    (61, "multi_engine_hotswap"),
                 ):
                     evs = session.read_phase_events(pid)
                     all_phase_traces[pname] = [
@@ -1584,23 +2124,21 @@ def run_hil_mission(
         "uart_boot_nak_and_ack",
         "serial_load_spi_full_duplex",
         "serial_load_i2c_open_drain",
+        "multi_engine_hotswap",
     )
     overall_ok = all(phases_report[p]["status"] == "pass" for p in required_active_phases)
-    if phases_report["multi_engine_hot_swap"]["status"] not in (
-        "pass",
-        "ready_hook_pending_dr0027",
-    ):
-        overall_ok = False
 
     summary: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "suite": "s2_digital_twin_hil",
+        "architecture": "DR 0027 4-Engine Concurrent 8x4 Die",
         "overall_status": "pass" if overall_ok else "fail",
         "simulation_target": "gate_level" if gl_netlist is not None else "rtl",
-        "simulator": "iverilog+vvp (single continuous unbroken simulation, zero mocks)",
+        "simulator": "iverilog+vvp (single continuous unbroken 4-SRAM simulation, zero mocks)",
         "nominal_clock_hz": int(F_CLK_HZ),
         "clock_period_ns": CLK_PERIOD_NS,
         "continuous_sram_instance": True,
+        "sram_banks_instantiated": 4,
         "hot_swap_reset_cycles_executed": reset_cycles_total,
         "total_simulation_clock_cycles": total_sim_cycles,
         "compiled_sources": compiled_sources,
@@ -1627,14 +2165,19 @@ def run_hil_mission(
         ],
         "optional_hooks": {
             "usb_ls": usb_hook_report,
-            "multi_engine": phases_report["multi_engine_hot_swap"],
+            "multi_engine": phases_report["multi_engine_hotswap"],
         },
         "phases": phases_report,
     }
 
+    rendered_json = json.dumps(summary, indent=2) + "\n"
     out_file = output_path if output_path.is_absolute() else (repo_root / output_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
-    out_file.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    out_file.write_text(rendered_json, encoding="utf-8")
+    if output_path == DEFAULT_SUMMARY_OUT:
+        legacy_file = repo_root / LEGACY_SUMMARY_OUT
+        legacy_file.parent.mkdir(parents=True, exist_ok=True)
+        legacy_file.write_text(rendered_json, encoding="utf-8")
     return summary
 
 
@@ -1676,13 +2219,13 @@ def main(argv: list[str] | None = None) -> int:
         "--multi-engine",
         dest="include_multi_engine",
         action="store_true",
-        help="Enable Phase 6 multi-engine hot-swap hook (also auto-detected when DR 0027 lands)",
+        help="Enable Phase 6 multi-engine hot-swap (auto-enabled on DR 0027 4-engine RTL)",
     )
     ap.add_argument(
         "--multi-engine-hex",
         type=Path,
         default=None,
-        help="Optional .hex image to hot-swap in Phase 6 multi-engine pass",
+        help="Optional Bank 2 .hex image override for Phase 6 multi-engine pass",
     )
     ap.add_argument(
         "--usb-ls-hex",
@@ -1705,10 +2248,11 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     p = summary["phases"]
+    me = p["multi_engine_hotswap"]
     print(
         "Digital Twin HIL Summary "
         f"({summary['simulation_target']}, {summary['total_simulation_clock_cycles']:,} total cycles, "
-        f"{summary['hot_swap_reset_cycles_executed']} hot-swap resets on 1 continuous SRAM):"
+        f"{summary['hot_swap_reset_cycles_executed']} hot-swap resets on 4 continuous SRAM banks):"
     )
     print(
         f"  [PASS] Phase 1 spi_flash_boot           : "
@@ -1745,9 +2289,21 @@ def main(argv: list[str] | None = None) -> int:
         f"drove_high=0x00, stretches="
         f"{p['serial_load_i2c_open_drain']['repeated_start_readback_and_clock_stretch']['stretched_clocks_detected']}"
     )
+    if summary["optional_hooks"]["usb_ls"]["status"] == "pass":
+        u_hook = summary["optional_hooks"]["usb_ls"]
+        print(
+            f"  [PASS] Hook A  usb_ls_serial_load       : "
+            f"PM_CRC={u_hook['verified_pm_crc_on_uo_out_hex']} -> "
+            f"SETUP(crc5={u_hook['setup_token']['crc5_hex']}) + "
+            f"DATA0(crc16={u_hook['data0_packet']['crc16_hex']})"
+        )
     print(
-        f"  [HOOK] Phase 6 multi_engine_hot_swap    : "
-        f"{p['multi_engine_hot_swap']['status']}"
+        f"  [PASS] Phase 6 multi_engine_hotswap     : "
+        f"4 engines={me['active_engines_mask_hex']}, "
+        f"mbox={me['single_cycle_mailbox_transfers']}, "
+        f"SPI={me['spi_mode0_eng1']['spi_decoded_bytes_hex']} (0.0ns jitter), "
+        f"WS2812={me['ws2812b_eng2']['latched_frames']}px (0.0ns jitter), "
+        f"contention={me['pad_contention_count']}"
     )
     return 0 if summary["overall_status"] == "pass" else 1
 

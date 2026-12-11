@@ -1,14 +1,16 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "suite": "s2_digital_twin_hil",
+  "architecture": "DR 0027 4-Engine Concurrent 8x4 Die",
   "overall_status": "pass",
   "simulation_target": "rtl",
-  "simulator": "iverilog+vvp (single continuous unbroken simulation, zero mocks)",
+  "simulator": "iverilog+vvp (single continuous unbroken 4-SRAM simulation, zero mocks)",
   "nominal_clock_hz": 50000000,
   "clock_period_ns": 20.0,
   "continuous_sram_instance": true,
-  "hot_swap_reset_cycles_executed": 8,
-  "total_simulation_clock_cycles": 655283,
+  "sram_banks_instantiated": 4,
+  "hot_swap_reset_cycles_executed": 10,
+  "total_simulation_clock_cycles": 682965,
   "compiled_sources": [
     "verification/hil_twin/tt_demo_board_twin.v",
     "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
@@ -16,6 +18,7 @@
     "rtl/protocol_boot_rom.v",
     "rtl/protocol_program_memory.v",
     "rtl/protocol_core.v",
+    "rtl/protocol_engine_shim.v",
     "src/tt_um_2amlogic_protocol_emulator.v"
   ],
   "reference_models_exercised": [
@@ -24,7 +27,8 @@
     "verification/reference_models/uart.py",
     "verification/reference_models/spi.py",
     "verification/spi_mosi_timing.py",
-    "verification/reference_models/i2c.py"
+    "verification/reference_models/i2c.py",
+    "verification/reference_models/usb_ls.py"
   ],
   "negative_controls_verified": [
     "corrupted_qspi_flash_1bit_flip_boot_rom_halt",
@@ -36,16 +40,133 @@
   ],
   "optional_hooks": {
     "usb_ls": {
-      "auto_detected": false,
-      "status": "not_present_on_branch",
-      "expected_reference_model": "verification/reference_models/usb_ls.py"
+      "auto_detected": true,
+      "status": "pass",
+      "reference_model": "verification/reference_models/usb_ls.py",
+      "image": "firmware/build/usb_ls_tx.hex",
+      "word_count": 247,
+      "verified_pm_crc_on_uo_out_hex": "0x9b05",
+      "run_cycles": 5100,
+      "packets_decoded": 2,
+      "setup_token": {
+        "pid_hex": "0x2d",
+        "addr_hex": "0x3f",
+        "endp": 0,
+        "crc5_hex": "0x0e",
+        "stuffed_bit_indices": [
+          22
+        ]
+      },
+      "data0_packet": {
+        "pid_hex": "0xc3",
+        "payload_hex": [
+          "0x80",
+          "0x06",
+          "0xff",
+          "0x01",
+          "0x00",
+          "0x00",
+          "0x12",
+          "0x00"
+        ],
+        "crc16_hex": "0xfbf4",
+        "stuffed_bit_indices": [
+          38,
+          91
+        ]
+      },
+      "events_captured": 92,
+      "pad_contention_count": 0
     },
     "multi_engine": {
-      "status": "ready_hook_pending_dr0027",
-      "auto_detected": false,
-      "requested_flag": false,
-      "rtl_multi_engine_present": false,
-      "hook_contract": "Auto-activates when rtl/protocol_multi_engine.v or firmware/build/multi_engine*.hex lands (or --multi-engine-hex is given)."
+      "status": "pass",
+      "architecture": "DR 0027 4-Engine Concurrent 8x4 Die",
+      "active_engines_mask_hex": "0x0f",
+      "banked_serial_load": {
+        "bank0_words": 150,
+        "bank0_verified_pm_crc_hex": "0x3847",
+        "bank1_words": 50,
+        "bank1_verified_pm_crc_hex": "0x64bb",
+        "bank2_image": "verification/cocotb/multi_engine_bridge/eng2_ws2812_tx.hex",
+        "bank2_words": 69,
+        "bank2_verified_pm_crc_hex": "0xfbeb",
+        "bank3_runtime_sec_pm_lo_words": 3,
+        "bank3_uo_out_bit6_asserted": true
+      },
+      "pin_ownership_partition": {
+        "eng0_uo_mask_hex": "0x01",
+        "eng1_uio_mask_hex": "0x0b",
+        "eng2_uo_mask_hex": "0x10",
+        "eng3_uo_mask_hex": "0x40",
+        "pin_mask_overlap_cycles": 0
+      },
+      "single_cycle_mailbox_transfers": 12,
+      "run_cycles": 14302,
+      "uart_rx_eng0": {
+        "bit_cycles": 100,
+        "frames_sent_hex": [
+          "0xa5",
+          "0x3c",
+          "0x81",
+          "0x5a",
+          "0xf0",
+          "0x0f"
+        ],
+        "ack_toggles_on_uo_out0": 6
+      },
+      "spi_mode0_eng1": {
+        "sclk_cycles_per_bit": 32,
+        "board_peripheral_burst_count": 6,
+        "spi_decoded_bytes_hex": [
+          "0xa5",
+          "0x3c",
+          "0x81",
+          "0x5a",
+          "0xf0",
+          "0x0f"
+        ],
+        "miso_decoded_bytes_hex": [
+          "0xc3",
+          "0x5a",
+          "0xc3",
+          "0x5a",
+          "0xc3",
+          "0x5a"
+        ],
+        "min_mosi_setup_cycles": 16,
+        "min_mosi_hold_cycles": 16,
+        "sclk_period_ns": 640.0,
+        "sclk_jitter_ns": 0.0
+      },
+      "ws2812b_eng2": {
+        "bit_cycles": 63,
+        "latched_frames": 2,
+        "decoded_grb_pixels": [
+          [
+            165,
+            60,
+            129
+          ],
+          [
+            90,
+            240,
+            15
+          ]
+        ],
+        "t0h_ns": 400.0,
+        "t1h_ns": 800.0,
+        "bit_period_ns": 1260.0,
+        "ws2812_jitter_ns": 0.0
+      },
+      "concurrent_overlap_cycles": {
+        "uart_and_spi": 1183,
+        "spi_and_ws2812": 536,
+        "uart_and_ws2812": 1410,
+        "all_three_protocols": 434
+      },
+      "uio_oe_seen_hex": "0x0b",
+      "final_uo_out_hex": "0x40",
+      "pad_contention_count": 0
     }
   },
   "phases": {
@@ -249,12 +370,95 @@
         "pad_contention_count": 0
       }
     },
-    "multi_engine_hot_swap": {
-      "status": "ready_hook_pending_dr0027",
-      "auto_detected": false,
-      "requested_flag": false,
-      "rtl_multi_engine_present": false,
-      "hook_contract": "Auto-activates when rtl/protocol_multi_engine.v or firmware/build/multi_engine*.hex lands (or --multi-engine-hex is given)."
+    "multi_engine_hotswap": {
+      "status": "pass",
+      "architecture": "DR 0027 4-Engine Concurrent 8x4 Die",
+      "active_engines_mask_hex": "0x0f",
+      "banked_serial_load": {
+        "bank0_words": 150,
+        "bank0_verified_pm_crc_hex": "0x3847",
+        "bank1_words": 50,
+        "bank1_verified_pm_crc_hex": "0x64bb",
+        "bank2_image": "verification/cocotb/multi_engine_bridge/eng2_ws2812_tx.hex",
+        "bank2_words": 69,
+        "bank2_verified_pm_crc_hex": "0xfbeb",
+        "bank3_runtime_sec_pm_lo_words": 3,
+        "bank3_uo_out_bit6_asserted": true
+      },
+      "pin_ownership_partition": {
+        "eng0_uo_mask_hex": "0x01",
+        "eng1_uio_mask_hex": "0x0b",
+        "eng2_uo_mask_hex": "0x10",
+        "eng3_uo_mask_hex": "0x40",
+        "pin_mask_overlap_cycles": 0
+      },
+      "single_cycle_mailbox_transfers": 12,
+      "run_cycles": 14302,
+      "uart_rx_eng0": {
+        "bit_cycles": 100,
+        "frames_sent_hex": [
+          "0xa5",
+          "0x3c",
+          "0x81",
+          "0x5a",
+          "0xf0",
+          "0x0f"
+        ],
+        "ack_toggles_on_uo_out0": 6
+      },
+      "spi_mode0_eng1": {
+        "sclk_cycles_per_bit": 32,
+        "board_peripheral_burst_count": 6,
+        "spi_decoded_bytes_hex": [
+          "0xa5",
+          "0x3c",
+          "0x81",
+          "0x5a",
+          "0xf0",
+          "0x0f"
+        ],
+        "miso_decoded_bytes_hex": [
+          "0xc3",
+          "0x5a",
+          "0xc3",
+          "0x5a",
+          "0xc3",
+          "0x5a"
+        ],
+        "min_mosi_setup_cycles": 16,
+        "min_mosi_hold_cycles": 16,
+        "sclk_period_ns": 640.0,
+        "sclk_jitter_ns": 0.0
+      },
+      "ws2812b_eng2": {
+        "bit_cycles": 63,
+        "latched_frames": 2,
+        "decoded_grb_pixels": [
+          [
+            165,
+            60,
+            129
+          ],
+          [
+            90,
+            240,
+            15
+          ]
+        ],
+        "t0h_ns": 400.0,
+        "t1h_ns": 800.0,
+        "bit_period_ns": 1260.0,
+        "ws2812_jitter_ns": 0.0
+      },
+      "concurrent_overlap_cycles": {
+        "uart_and_spi": 1183,
+        "spi_and_ws2812": 536,
+        "uart_and_ws2812": 1410,
+        "all_three_protocols": 434
+      },
+      "uio_oe_seen_hex": "0x0b",
+      "final_uo_out_hex": "0x40",
+      "pad_contention_count": 0
     }
   }
 }

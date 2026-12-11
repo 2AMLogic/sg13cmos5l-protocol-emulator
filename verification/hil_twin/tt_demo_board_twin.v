@@ -195,7 +195,11 @@ module ext_spi_peripheral (
     output reg         miso_out,
     output reg  [15:0] burst_count,
     output reg  [7:0]  rx_byte0,
-    output reg  [7:0]  rx_byte1
+    output reg  [7:0]  rx_byte1,
+    output reg  [7:0]  rx_byte2,
+    output reg  [7:0]  rx_byte3,
+    output reg  [7:0]  rx_byte4,
+    output reg  [7:0]  rx_byte5
 );
   reg        prev_cs;
   reg        prev_sclk;
@@ -221,6 +225,10 @@ module ext_spi_peripheral (
     burst_count  = 16'd0;
     rx_byte0     = 8'h00;
     rx_byte1     = 8'h00;
+    rx_byte2     = 8'h00;
+    rx_byte3     = 8'h00;
+    rx_byte4     = 8'h00;
+    rx_byte5     = 8'h00;
   end
 
   // Synchronous board-side peripheral sampling on negedge clk (10 ns after
@@ -239,24 +247,32 @@ module ext_spi_peripheral (
         burst_count <= 16'd0;
         rx_byte0    <= 8'h00;
         rx_byte1    <= 8'h00;
+        rx_byte2    <= 8'h00;
+        rx_byte3    <= 8'h00;
+        rx_byte4    <= 8'h00;
+        rx_byte5    <= 8'h00;
       end
     end else begin
       if (prev_cs == 1'b1 && cs_lvl == 1'b0) begin
         // CS falling edge starts a new Mode-0 burst: present MSB (bit 7)
         active       <= 1'b1;
-        cur_tx_byte  <= (burst_count == 16'd0) ? resp_byte0 : resp_byte1;
-        miso_out     <= (burst_count == 16'd0) ? resp_byte0[7] : resp_byte1[7];
+        cur_tx_byte  <= (burst_count[0] == 1'b0) ? resp_byte0 : resp_byte1;
+        miso_out     <= (burst_count[0] == 1'b0) ? resp_byte0[7] : resp_byte1[7];
         tx_bit_idx   <= 4'd1;
         rx_bit_idx   <= 4'd0;
         cur_rx_shift <= 8'h00;
       end else if (prev_cs == 1'b0 && cs_lvl == 1'b1) begin
         // CS rising edge finishes burst
         if (active) begin
-          if (burst_count == 16'd0) begin
-            rx_byte0 <= cur_rx_shift;
-          end else if (burst_count == 16'd1) begin
-            rx_byte1 <= cur_rx_shift;
-          end
+          case (burst_count)
+            16'd0: rx_byte0 <= cur_rx_shift;
+            16'd1: rx_byte1 <= cur_rx_shift;
+            16'd2: rx_byte2 <= cur_rx_shift;
+            16'd3: rx_byte3 <= cur_rx_shift;
+            16'd4: rx_byte4 <= cur_rx_shift;
+            16'd5: rx_byte5 <= cur_rx_shift;
+            default: ;
+          endcase
           burst_count <= burst_count + 16'd1;
         end
         active   <= 1'b0;
@@ -576,6 +592,10 @@ module tt_demo_board_twin;
   wire [15:0] spi_burst_count;
   wire [7:0]  spi_rx_byte0;
   wire [7:0]  spi_rx_byte1;
+  wire [7:0]  spi_rx_byte2;
+  wire [7:0]  spi_rx_byte3;
+  wire [7:0]  spi_rx_byte4;
+  wire [7:0]  spi_rx_byte5;
 
   ext_spi_peripheral u_spi_periph (
       .clk        (clk),
@@ -590,7 +610,11 @@ module tt_demo_board_twin;
       .miso_out   (spi_miso_out),
       .burst_count(spi_burst_count),
       .rx_byte0   (spi_rx_byte0),
-      .rx_byte1   (spi_rx_byte1)
+      .rx_byte1   (spi_rx_byte1),
+      .rx_byte2   (spi_rx_byte2),
+      .rx_byte3   (spi_rx_byte3),
+      .rx_byte4   (spi_rx_byte4),
+      .rx_byte5   (spi_rx_byte5)
   );
 
   // External Open-Drain I2C 0x50 Target Responder
@@ -694,31 +718,53 @@ module tt_demo_board_twin;
   // Optional RTL white-box observability (guarded so `-DGL_TEST` gate-level
   // netlist runs are 100% pin-level without hierarchical references).
 `ifdef GL_TEST
-  wire       wb_fetch_rom = 1'b0;
-  wire       wb_halted    = 1'b0;
-  wire [7:0] wb_pc        = 8'h00;
-  wire       wb_run_phase = 1'b1;
+  wire       wb_fetch_rom    = 1'b0;
+  wire       wb_halted       = 1'b0;
+  wire [7:0] wb_pc           = 8'h00;
+  wire       wb_run_phase    = 1'b1;
+  wire [3:0] wb_eng_run_mask = 4'b0001;
+  wire       wb_mask_overlap = 1'b0;
+  wire       wb_mbox_write   = 1'b0;
 `else
-  wire       wb_fetch_rom = u_dut.u_core.fetch_rom;
-  wire       wb_halted    = u_dut.u_core.halted;
-  wire [7:0] wb_pc        = u_dut.u_core.pc;
-  wire       wb_run_phase = u_dut.run_phase;
+  wire       wb_fetch_rom    = u_dut.u_core.fetch_rom;
+  wire       wb_halted       = u_dut.u_core.halted;
+  wire [7:0] wb_pc           = u_dut.u_core.pc;
+  wire       wb_run_phase    = u_dut.run_phase;
+  wire [3:0] wb_eng_run_mask = u_dut.eng_run_mask;
+  wire       wb_uo_overlap   = ((u_dut.uo_mask_0 & u_dut.uo_mask_1) != 8'h00) ||
+                               ((u_dut.uo_mask_0 & u_dut.uo_mask_2) != 8'h00) ||
+                               ((u_dut.uo_mask_0 & u_dut.uo_mask_3) != 8'h00) ||
+                               ((u_dut.uo_mask_1 & u_dut.uo_mask_2) != 8'h00) ||
+                               ((u_dut.uo_mask_1 & u_dut.uo_mask_3) != 8'h00) ||
+                               ((u_dut.uo_mask_2 & u_dut.uo_mask_3) != 8'h00);
+  wire       wb_uio_overlap  = ((u_dut.uio_mask_0 & u_dut.uio_mask_1) != 8'h00) ||
+                               ((u_dut.uio_mask_0 & u_dut.uio_mask_2) != 8'h00) ||
+                               ((u_dut.uio_mask_0 & u_dut.uio_mask_3) != 8'h00) ||
+                               ((u_dut.uio_mask_1 & u_dut.uio_mask_2) != 8'h00) ||
+                               ((u_dut.uio_mask_1 & u_dut.uio_mask_3) != 8'h00) ||
+                               ((u_dut.uio_mask_2 & u_dut.uio_mask_3) != 8'h00);
+  wire       wb_mask_overlap = wb_uo_overlap || wb_uio_overlap;
+  wire       wb_mbox_write   = u_dut.mbox_w0 || u_dut.mbox_w1 || u_dut.mbox_w2 || u_dut.mbox_w3;
 `endif
 
   // Simulation counters, pad telemetry, and pin-transition trace state
-  integer   trace_fd            = 0;
-  integer   current_phase_id    = 0;
-  integer   global_cycle        = 0;
-  integer   phase_edge          = -1;
-  integer   rom_exit_edge       = -1;
-  integer   halt_edge           = -1;
-  reg       prev_fetch_rom      = 1'b1;
-  reg       prev_halted         = 1'b0;
+  integer   trace_fd              = 0;
+  integer   current_phase_id      = 0;
+  integer   global_cycle          = 0;
+  integer   phase_edge            = -1;
+  integer   rom_exit_edge         = -1;
+  integer   halt_edge             = -1;
+  integer   low_spent_ns          = 0;
+  reg       prev_fetch_rom        = 1'b1;
+  reg       prev_halted           = 1'b0;
 
-  reg [7:0] stat_oe_seen        = 8'h00;
-  reg [7:0] stat_drove_high     = 8'h00;
-  reg [7:0] stat_drove_low      = 8'h00;
-  integer   stat_contention_cnt = 0;
+  reg [7:0] stat_oe_seen          = 8'h00;
+  reg [7:0] stat_drove_high       = 8'h00;
+  reg [7:0] stat_drove_low        = 8'h00;
+  integer   stat_contention_cnt   = 0;
+  reg [3:0] stat_max_eng_run_mask = 4'b0000;
+  integer   stat_mask_overlap_cnt = 0;
+  integer   stat_mbox_xfer_cnt    = 0;
 
   reg       trace_primed        = 1'b0;
   reg [7:0] prev_uo_out         = 8'h00;
@@ -753,13 +799,16 @@ module tt_demo_board_twin;
 
   task clear_phase_telemetry;
     begin
-      stat_oe_seen        = 8'h00;
-      stat_drove_high     = 8'h00;
-      stat_drove_low      = 8'h00;
-      stat_contention_cnt = 0;
-      rom_exit_edge       = -1;
-      halt_edge           = -1;
-      trace_primed        = 1'b0;
+      stat_oe_seen          = 8'h00;
+      stat_drove_high       = 8'h00;
+      stat_drove_low        = 8'h00;
+      stat_contention_cnt   = 0;
+      stat_max_eng_run_mask = 4'b0000;
+      stat_mask_overlap_cnt = 0;
+      stat_mbox_xfer_cnt    = 0;
+      rom_exit_edge         = -1;
+      halt_edge             = -1;
+      trace_primed          = 1'b0;
     end
   endtask
 
@@ -769,11 +818,18 @@ module tt_demo_board_twin;
     reg       cur_halt;
     begin
       if (rst_n) begin
-        stat_oe_seen    = stat_oe_seen | dut_uio_oe;
-        stat_drove_high = stat_drove_high | (dut_uio_oe & dut_uio_out);
-        stat_drove_low  = stat_drove_low  | (dut_uio_oe & ~dut_uio_out);
+        stat_oe_seen          = stat_oe_seen | dut_uio_oe;
+        stat_drove_high       = stat_drove_high | (dut_uio_oe & dut_uio_out);
+        stat_drove_low        = stat_drove_low  | (dut_uio_oe & ~dut_uio_out);
+        stat_max_eng_run_mask = stat_max_eng_run_mask | wb_eng_run_mask;
         if (contention_mask !== 8'h00) begin
           stat_contention_cnt = stat_contention_cnt + 1;
+        end
+        if (wb_mask_overlap) begin
+          stat_mask_overlap_cnt = stat_mask_overlap_cnt + 1;
+        end
+        if (wb_mbox_write) begin
+          stat_mbox_xfer_cnt = stat_mbox_xfer_cnt + 1;
         end
 
         cur_fr   = wb_fetch_rom;
@@ -821,7 +877,12 @@ module tt_demo_board_twin;
 
   task step_one_cycle;
     begin
-      #(HALF_CLK_NS);
+      if (low_spent_ns < HALF_CLK_NS) begin
+        #(HALF_CLK_NS - low_spent_ns);
+      end else begin
+        #1;
+      end
+      low_spent_ns = 0;
       clk = 1'b1;
       global_cycle = global_cycle + 1;
       if (rst_n) begin
@@ -1119,10 +1180,59 @@ module tt_demo_board_twin;
           $fflush(32'h8000_0001);
         end
 
-        // T: Query external Flash / SPI / I2C peripheral hardware telemetry
+        // M <bank> <n_words> <drop_mode> <post_ui_in_hex2>:
+        // Banked DR 0027 MODE=1 serial load into SRAM bank `ui_in[3:2] = bank` (0..3),
+        // reading that bank's combinational PM_CRC off uo_out BEFORE shifting the next
+        // bank or dropping MODE!
+        else if (line_buf[pos] == "M") begin
+          pos = pos + 1;
+          skip_ws; arg0    = read_dec(0);   // bank 0..3
+          skip_ws; arg1    = read_dec(0);   // n_words
+          skip_ws; arg2    = read_dec(0);   // drop_mode (1 = drop MODE to start run_phase)
+          skip_ws; hex_arg = read_hex(0);   // post_ui_in when dropping MODE (e.g. 0x02)
+          $readmemh("ser_load_words.hex", ser_load_buf, 0, arg1 - 1);
+          for (wi = 0; wi < arg1; wi = wi + 1) begin
+            for (bi = 15; bi >= 0; bi = bi - 1) begin
+              ui_in = 8'h80 | ((arg0[1:0]) << 2) | ((ser_load_buf[wi] >> bi) & 8'h01);
+              step_one_cycle;
+            end
+          end
+          load_oe_seen = stat_oe_seen;
+
+          // Read this bank's PM_CRC combinationally on uo_out while clk=0 & MODE=1
+          ui_in = 8'h80 | ((arg0[1:0]) << 2);
+          #1;
+          crc_lo = dut_uo_out;
+          ui_in = 8'h82 | ((arg0[1:0]) << 2);
+          #1;
+          crc_hi = dut_uo_out;
+          hw_pm_crc = {crc_hi, crc_lo};
+          low_spent_ns = low_spent_ns + 2;
+
+          if (arg2 != 0) begin
+            ui_in = hex_arg[7:0] & 8'h7F;
+            clear_phase_telemetry;
+            phase_edge = -1;
+            step_one_cycle;
+          end
+
+          $fflush(trace_fd);
+          $write(
+            "OK M %0d %0d %04x %02x %0d %0d\n",
+            arg0,
+            arg1,
+            hw_pm_crc,
+            load_oe_seen,
+            wb_run_phase,
+            global_cycle
+          );
+          $fflush(32'h8000_0001);
+        end
+
+        // T: Query external Flash / SPI / I2C / Multi-Engine hardware telemetry
         else if (line_buf[pos] == "T") begin
           $write(
-            "OK T FLASH %0d %02x %06x %0d SPI %0d %02x %02x I2C %0d %0d %0d %0d %0d %02x %0d\n",
+            "OK T FLASH %0d %02x %06x %0d SPI %0d %02x %02x I2C %0d %0d %0d %0d %0d %02x %0d SPI6 %02x %02x %02x %02x %02x %02x ENG %x %0d %0d\n",
             flash_tx_count,
             flash_last_opcode,
             flash_last_addr,
@@ -1136,7 +1246,16 @@ module tt_demo_board_twin;
             i2c_rx_byte_count,
             i2c_tx_byte_count,
             i2c_last_rx_byte,
-            i2c_stretch_count
+            i2c_stretch_count,
+            spi_rx_byte0,
+            spi_rx_byte1,
+            spi_rx_byte2,
+            spi_rx_byte3,
+            spi_rx_byte4,
+            spi_rx_byte5,
+            stat_max_eng_run_mask,
+            stat_mask_overlap_cnt,
+            stat_mbox_xfer_cnt
           );
           $fflush(32'h8000_0001);
         end
