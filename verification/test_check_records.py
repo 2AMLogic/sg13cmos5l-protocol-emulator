@@ -137,7 +137,7 @@ def make_record(
 def build_fixture_repo(tmp: Path) -> Path:
     """A minimal repo with one valid record committed, and `BASE_REF`
     pointing at that commit so the append-only check has a base to diff."""
-    repo = tmp / "fixture"
+    repo = tmp.resolve() / "fixture"
     (repo / "rtl").mkdir(parents=True)
     (repo / "verification" / "records" / "demo" / "records").mkdir(parents=True)
 
@@ -164,7 +164,7 @@ def _clone_fixture(tmp: Path, template: Path) -> Path:
     """A throwaway copy of `template`, the once-built fixture: the same
     commit and `BASE_REF` in its own `.git`, so every case still lints a
     repo nothing else touches."""
-    repo = tmp / "fixture"
+    repo = tmp.resolve() / "fixture"
     shutil.copytree(template, repo, symlinks=True)
     return repo
 
@@ -357,9 +357,43 @@ NOTES_NAME = ":notes.txt"
 NOTES_BODY = "notes\n"
 
 
+def _track_non_utf8_empty(repo: Path, raw_name: bytes, msg: str) -> None:
+    """Track an empty file at `raw_name` and commit staged changes.
+
+    Linux filesystems (ext4/tmpfs) permit arbitrary non-NUL byte sequences on
+    disk; macOS APFS rejects non-UTF-8 filenames in open() with EILSEQ (errno
+    92). Falling back to `git update-index -z --index-info` puts the identical
+    non-UTF-8 path into Git's index and commit tree so `git ls-files -z` still
+    exercises the raw-bytes code path on APFS.
+    """
+    import errno as _errno
+
+    _git(repo, "add", "-A")
+    try:
+        (repo / os.fsdecode(raw_name)).touch()
+        _git(repo, "add", "-A")
+    except OSError as exc:
+        if exc.errno != _errno.EILSEQ:
+            raise
+        blob = subprocess.run(
+            ["git", "hash-object", "-w", "--stdin"],
+            cwd=repo,
+            input=b"",
+            capture_output=True,
+            check=True,
+        ).stdout.decode("ascii").strip()
+        subprocess.run(
+            ["git", "update-index", "-z", "--index-info"],
+            cwd=repo,
+            input=f"100644 {blob} 0\t".encode("ascii") + raw_name + b"\0",
+            capture_output=True,
+            check=True,
+        )
+    _git(repo, "commit", "--quiet", "-m", msg)
+
+
 def case_unrelated_non_utf8_name(repo: Path) -> None:
-    (repo / os.fsdecode(b"unrelated-\xe9")).touch()
-    _commit(repo, "fixture: track an unrelated non-UTF-8 filename")
+    _track_non_utf8_empty(repo, b"unrelated-\xe9", "fixture: track an unrelated non-UTF-8 filename")
 
 
 def case_untracked_whitespace_alias(repo: Path) -> None:
@@ -1298,13 +1332,12 @@ def pathspec_scenarios(template: Path) -> list[tuple[str, list[str], str]]:
         (repo / NOTES_NAME).write_text(NOTES_BODY, encoding="utf-8")
         (repo / " notes.txt").touch()
         (repo / "record\rname.txt").touch()
-        (repo / os.fsdecode(b"unrelated-\xe9")).touch()
         ids = ["20260102-000000-abc1234", "20260103-000000-abc1234"]
         inputs = [("rtl/dut.v", _sha256_text(DUMMY_RTL)),
                   (NOTES_NAME, _sha256_text(NOTES_BODY))]
         for rid in ids:
             _write_record(repo, rid, inputs=inputs)
-        _commit(repo, "fixture: two records sharing inputs")
+        _track_non_utf8_empty(repo, b"unrelated-\xe9", "fixture: two records sharing inputs")
         paths = [str(record_path(repo, "demo", rid)) for rid in ids]
 
         def probe() -> dict:
