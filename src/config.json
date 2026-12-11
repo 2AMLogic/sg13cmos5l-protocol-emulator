@@ -238,6 +238,11 @@
       "vh": [
         "dir::../art/tt_2am_owl_emblem.v"
       ],
+      "lib": {
+        "*": [
+          "dir::../art/tt_2am_owl_emblem.lib"
+        ]
+      },
       "instances": {
         "u_owl_art": {
           "location": [1368.0, 223.02],
@@ -246,6 +251,10 @@
       }
     }
   },
+
+  "IGNORE_DISCONNECTED_MODULES": [
+    "tt_2am_owl_emblem"
+  ],
 
   "//": "PDN_MACRO_CONNECTIONS -- one entry per supply pin, as",
   "//": "'<instance> <vdd net> <gnd net> <vdd pin> <gnd pin>'. The macro has THREE supply pins, not the",
