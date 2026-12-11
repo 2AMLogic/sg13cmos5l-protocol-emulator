@@ -9,6 +9,7 @@
 # name an existing request file. Order of `include` lines is run order, sorted
 # longest-first (LPT) so parallel runs avoid late straggler tails.
 
+include firmware-nec-ir-rx
 include boot-uart
 include firmware-nec-ir
 include firmware-dali

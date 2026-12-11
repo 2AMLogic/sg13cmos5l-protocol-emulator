@@ -66,6 +66,16 @@ firmware/
                          in program memory, final mark, 60 ms idle, forever
                          (multi-protocol extra credit, issue #448; catalog
                          #443; firmware on the frozen DR 0017 ISA)
+    nec_ir_rx.asm        NEC infrared remote RECEIVER on ui_in[4] (the
+                         demodulating receiver module's envelope, idle
+                         high): leader/repeat classifier, 32 mid-space
+                         samples at 40,783 (bit 0, fe) / 40,781 (bits 1..31,
+                         wh) cycles after each observed mark end, on-frame
+                         complement checks, then the address byte and the
+                         command byte on uo_out -- the nec_ir_rx_result
+                         phase; repeats, bad complements and truncated,
+                         leader-only or overlong frames write nothing
+                         (issue #488; firmware on the frozen DR 0017 ISA)
     swd_probe.asm        SWD debug PROBE (host) on uio[2] (SWCLK) and
                          uio[3] (SWDIO), push-pull with SWDIO released at
                          each turnaround: line reset, 0xE79E JTAG-to-SWD
@@ -941,8 +951,8 @@ IR_TX = `uo_out[7]` (DR 0010's `nec_ir_tx` role, added by this issue; the
 same pad as WS2812's DIN, one image per run — the choice makes the
 carrier-high image and the bit-7 mask one constant). The receiver-module
 input is IR_RX = `ui_in[4]` (DR 0010's `nec_ir_rx` role): board wiring
-for a 38 kHz demodulating receiver module, read by no committed image
-yet (the RX decode firmware is a follow-up; see the issue).
+for a 38 kHz demodulating receiver module, unused by this TX image and
+decoded by the separate `nec_ir_rx.asm` receiver image (issue #488).
 
 **Timing, all measured at the pin** by
 `verification/test_firmware_nec_ir.py` against the independent model
