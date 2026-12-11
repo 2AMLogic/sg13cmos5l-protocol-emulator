@@ -275,5 +275,11 @@ jobs:
           verification/formal/run-pin-write-latency.sh "$RUNNER_TEMP/formal-pwl"
           echo "wall: $((SECONDS-start)) s"
 
+      - name: serial-load-shift-in (4,097-edge shift-in latency proof + controls)
+        run: |
+          start=$SECONDS
+          verification/formal/run-serial-load-shift-in.sh "$RUNNER_TEMP/formal-load"
+          echo "wall: $((SECONDS-start)) s"
+
       - name: Nothing written under verification/records
         run: test -z "$(git status --porcelain -- verification/records)"

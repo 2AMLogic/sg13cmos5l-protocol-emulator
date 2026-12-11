@@ -21,8 +21,9 @@ Orchestrates the full machine-checked formal verification spine across:
        `program_memory_load`, `p1_p2_primitives`, `boot_rom_safety`, `top_uio_open_drain`.
   5. Post-Route Gate-Level Silicon Equivalence (`gate_level_equiv`):
      - Unbounded sequential equivalence (`yosys` + `yosys-abc scorr; pdr -a`) comparing
-       top-level RTL against `--gl-netlist` (defaulting to latest committed live
-       `reference-asrouted.v`) using IHP `sg13cmos5l_stdcell.v` + SRAM macro boundary cut.
+       top-level RTL against `--gl-netlist` (defaulting to the committed 8x4 + buffered-`A_DOUT`
+       `verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v`)
+       using IHP `sg13cmos5l_stdcell.v` + SRAM macro boundary cut.
   6. Independent Second-Engine Unbounded Model Checking (`#529` / PR `#579`):
      - `rIC3` IC3 + `ABC pdr` full-top `no_data_dependent_latency` and 4,097-edge
        (`1 + 256*16`) `serial_load_latency` shift-in proofs.
@@ -527,13 +528,32 @@ def discover_tools(pdk_stdcell_override: Optional[Path] = None) -> ToolPaths:
     )
 
 
+DEFAULT_GL_NETLIST_REL = (
+    "verification/records/post-layout-sdf-regression/artifacts/"
+    "20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v"
+)
+DEFAULT_GL_NETLIST = REPO_ROOT / DEFAULT_GL_NETLIST_REL
+
+
 def discover_default_gl_netlist(repo_root: Path = REPO_ROOT) -> Path:
+    pinned = repo_root / DEFAULT_GL_NETLIST_REL
+    if pinned.is_file():
+        return pinned.resolve()
+    sdf_candidates = sorted(
+        (repo_root / "verification/records/post-layout-sdf-regression/artifacts").glob(
+            "*/tt_um_2amlogic_protocol_emulator.v"
+        )
+    )
+    if sdf_candidates:
+        return sdf_candidates[-1].resolve()
     base = repo_root / "verification/records/librelane-gds-signoff-check"
     art_dir = base / "artifacts"
     rec_dir = base / "records"
     candidates = sorted(art_dir.glob("*/reference-asrouted.v"))
     if not candidates:
-        raise SpineVerificationError(f"No `reference-asrouted.v` found under {art_dir}")
+        raise SpineVerificationError(
+            f"No default gate-level netlist found at {pinned} or under {art_dir}"
+        )
     live: List[Path] = []
     for cand in candidates:
         rec_id = cand.parent.name

@@ -2904,6 +2904,12 @@ def main() -> int:
         action="store_true",
         help="Run pure-Python ISS + reference-decoder co-simulation for all 32 firmware images and exit",
     )
+    parser.add_argument(
+        "--refresh-images",
+        type=str,
+        default=None,
+        help="Comma-separated firmware image stems to re-simulate across RTL + 3 SDF corners and merge into --output",
+    )
     args = parser.parse_args()
 
     t_start = time.time()
@@ -2913,9 +2919,19 @@ def main() -> int:
             f"Firmware image inventory drift: disk={set(all_images) ^ set(IMAGE_TO_PROTOCOL_SUITE)}"
         )
 
-    print(f"== Building ISS + Reference-Peripheral plans for {len(all_images)} firmware images ==", file=sys.stderr)
+    refresh_set: set[str] | None = None
+    if args.refresh_images is not None:
+        refresh_set = {s.strip() for s in args.refresh_images.split(",") if s.strip()}
+        unknown_imgs = refresh_set - set(all_images)
+        if not refresh_set or unknown_imgs:
+            raise SystemExit(f"FATAL: invalid --refresh-images selection: {sorted(unknown_imgs)}")
+        if not args.output.is_file():
+            raise SystemExit(f"FATAL: --refresh-images requires existing --output file {args.output}")
+
+    target_plan_images = sorted(refresh_set) if refresh_set is not None else all_images
+    print(f"== Building ISS + Reference-Peripheral plans for {len(target_plan_images)} firmware image(s) ==", file=sys.stderr)
     plans: dict[str, ProtocolSimPlan] = {}
-    for img in all_images:
+    for img in target_plan_images:
         t0 = time.time()
         plan = build_protocol_plan(img)
         plans[img] = plan
@@ -3013,30 +3029,46 @@ def main() -> int:
 
         # 2. Run 3-corner OpenROAD/OpenSTA live on `.v` + `.nom.spef` to extract 3-corner SDFs,
         #    SRAM pin cap/slew margins (Track 4), and endpoint classifications (Track 5)
-        print("== Step 2 / Tracks 4-5: Running 3-corner OpenSTA SDF extraction & SRAM/STA queries ==", file=sys.stderr)
+        existing_doc: dict[str, Any] | None = None
+        if refresh_set is not None:
+            existing_doc = json.loads(args.output.read_text(encoding="utf-8"))
+            ex_shas = existing_doc["signoff_provenance"]["artifacts_sha256"]
+            for key, sfile_key in (("netlist_v", "netlist"), ("spef_nom", "spef"), ("metrics_csv", "metrics_csv")):
+                cur_sha = sha256_file(sfiles[sfile_key])
+                if ex_shas[key] != cur_sha:
+                    raise SystemExit(
+                        f"FATAL: --refresh-images sign-off {key} mismatch ({ex_shas[key]} != {cur_sha}); run full rebuild"
+                    )
+
         sta_by_corner: dict[str, dict[str, Any]] = {}
-        with ThreadPoolExecutor(max_workers=3) as sta_pool:
-            futs = {
-                sta_pool.submit(
-                    _run_openroad_corner_sta_and_sdf,
-                    cspec,
-                    args.openroad_bin,
-                    args.pdk_root,
-                    sfiles["netlist"],
-                    sfiles["spef"],
-                    sdc_for_sta,
-                    work_dir,
-                ): cspec
-                for cspec in CORNER_SPECS
-            }
-            for fut in as_completed(futs):
-                cspec = futs[fut]
-                sta_by_corner[cspec.name] = fut.result()
-                print(
-                    f"  [STA {cspec.name}] setup_ws={sta_by_corner[cspec.name]['setup_ws_ns']:+.4f} ns "
-                    f"hold_ws={sta_by_corner[cspec.name]['hold_ws_ns']:+.4f} ns",
-                    file=sys.stderr,
-                )
+        if refresh_set is None:
+            print("== Step 2 / Tracks 4-5: Running 3-corner OpenSTA SDF extraction & SRAM/STA queries ==", file=sys.stderr)
+            with ThreadPoolExecutor(max_workers=3) as sta_pool:
+                futs = {
+                    sta_pool.submit(
+                        _run_openroad_corner_sta_and_sdf,
+                        cspec,
+                        args.openroad_bin,
+                        args.pdk_root,
+                        sfiles["netlist"],
+                        sfiles["spef"],
+                        sdc_for_sta,
+                        work_dir,
+                    ): cspec
+                    for cspec in CORNER_SPECS
+                }
+                for fut in as_completed(futs):
+                    cspec = futs[fut]
+                    sta_by_corner[cspec.name] = fut.result()
+                    print(
+                        f"  [STA {cspec.name}] setup_ws={sta_by_corner[cspec.name]['setup_ws_ns']:+.4f} ns "
+                        f"hold_ws={sta_by_corner[cspec.name]['hold_ws_ns']:+.4f} ns",
+                        file=sys.stderr,
+                    )
+        elif not (sfiles["final_sdf_dir"] and all(
+            list((sfiles["final_sdf_dir"] / c.name).glob("*.sdf")) for c in CORNER_SPECS
+        )):
+            raise SystemExit("FATAL: --refresh-images requires signoff final/sdf/<corner>/*.sdf files")
 
         # Normalize all 3 SDFs (preferring sign-off final/sdf/*.sdf bytes if present, while
         # verifying OpenSTA's freshly extracted SDFs match!)
@@ -3113,6 +3145,109 @@ def main() -> int:
             ]
             sf.write_text("\n".join(slines) + "\n", encoding="utf-8")
             stim_files[img_name] = sf
+
+        if refresh_set is not None:
+            assert existing_doc is not None
+            targets = ["rtl"] + [c.name for c in CORNER_SPECS]
+            ordered_refresh = sorted(refresh_set, key=lambda n: plans[n].num_cycles, reverse=True)
+            print(
+                f"== Refreshing Track 1 for {ordered_refresh} ({len(ordered_refresh)*len(targets)} 4-state runs) ==",
+                file=sys.stderr,
+            )
+            proto_results_ref: dict[tuple[str, str], dict[str, Any]] = {}
+            with ThreadPoolExecutor(max_workers=args.jobs) as sim_pool:
+                futs_ref = {
+                    sim_pool.submit(
+                        _run_single_protocol_sim,
+                        proto_vvp_bins[tgt],
+                        plans[img],
+                        hex_files[img],
+                        stim_files[img],
+                        work_dir,
+                        tgt,
+                    ): (img, tgt)
+                    for img in ordered_refresh
+                    for tgt in targets
+                }
+                for fut in as_completed(futs_ref):
+                    img, tgt = futs_ref[fut]
+                    res = fut.result()
+                    proto_results_ref[(img, tgt)] = res
+                    print(
+                        f"  [Refresh] {img:20s} @ {tgt:20s} PASS "
+                        f"({res['elapsed_s']:.1f}s, max_dly={res['max_clk_to_out_ns']:.3f} ns)",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+
+            existing_fw = {
+                e["image"]: e
+                for e in existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"]
+            }
+            for img in ordered_refresh:
+                plan = plans[img]
+                rtl_res = proto_results_ref[(img, "rtl")]
+                rtl_digest = rtl_res["samples_digest_sha256"]
+                per_corner_out: dict[str, Any] = {}
+                for cspec in CORNER_SPECS:
+                    cres = dict(proto_results_ref[(img, cspec.name)])
+                    if cres["samples_digest_sha256"] != rtl_digest:
+                        raise AssertionError(
+                            f"Track 1 RTL-vs-SDF sample digest mismatch on {img} @ {cspec.name}"
+                        )
+                    cres["rtl_lockstep_mismatches"] = 0
+                    per_corner_out[cspec.name] = cres
+                d_fast = per_corner_out["nom_fast_1p32V_m40C"]["max_clk_to_out_ns"]
+                d_typ = per_corner_out["nom_typ_1p20V_25C"]["max_clk_to_out_ns"]
+                d_slow = per_corner_out["nom_slow_1p08V_125C"]["max_clk_to_out_ns"]
+                if not (d_fast <= d_typ <= d_slow):
+                    raise AssertionError(
+                        f"Non-monotonic clk->out delay on {img}: fast={d_fast}, typ={d_typ}, slow={d_slow}"
+                    )
+                existing_fw[img] = {
+                    "image": img,
+                    "hex_file": f"firmware/build/{img}.hex",
+                    "hex_sha256": plan.hex_sha256,
+                    "protocol_suite": plan.protocol_suite,
+                    "word_count": len(plan.words),
+                    "run_cycles": plan.num_cycles,
+                    "expected_pm_crc_hex": f"0x{plan.pm_crc:04x}",
+                    "rtl_reference": rtl_res,
+                    "corners": per_corner_out,
+                }
+
+            firmware_entries_ref = [existing_fw[img] for img in all_images]
+            canonical_entries_ref: list[dict[str, Any]] = []
+            for proto_id, primary_img in CANONICAL_PROTOCOL_MAP.items():
+                e = existing_fw[primary_img]
+                related_imgs = [x["image"] for x in firmware_entries_ref if x["protocol_suite"] == proto_id]
+                canonical_entries_ref.append(
+                    {
+                        "protocol_id": proto_id,
+                        "primary_image": primary_img,
+                        "verified_images": related_imgs,
+                        "word_count": e["word_count"],
+                        "run_cycles": e["run_cycles"],
+                        "all_3_corners_pass": all(
+                            e["corners"][c.name]["pass"] for c in CORNER_SPECS
+                        ),
+                        "x_or_z_errors_total": sum(
+                            e["corners"][c.name]["x_or_z_errors_run_phase"] for c in CORNER_SPECS
+                        ),
+                        "max_clk_to_out_ns_by_corner": {
+                            c.name: e["corners"][c.name]["max_clk_to_out_ns"] for c in CORNER_SPECS
+                        },
+                        "protocol_check_summary": e["corners"]["nom_slow_1p08V_125C"]["protocol_check"]["summary"],
+                    }
+                )
+            existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"] = firmware_entries_ref
+            existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["canonical_protocols"] = canonical_entries_ref
+            existing_doc["tracks"]["track3_spice_pad_audit"] = build_track3_summary(SPICE_AUDIT_PATH)
+            serialized = json.dumps(existing_doc, indent=2) + "\n"
+            assert_public_hygiene(serialized)
+            args.output.write_text(serialized, encoding="utf-8")
+            print(f"Refreshed {sorted(refresh_set)} in {args.output} in {time.time() - t_start:.1f}s", file=sys.stderr)
+            return 0
 
         # 4. Launch Track 1 (32 images x 4 targets = 128 runs) + Track 2 (3 corners) in parallel!
         # Schedule heaviest cycle-count jobs first so long-pole protocols run concurrently across cores!

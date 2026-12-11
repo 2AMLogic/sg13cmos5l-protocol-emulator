@@ -163,7 +163,7 @@
     },
     "10": {
       "target": "UART per-frame drift <= 2 %",
-      "measured": "SDF post-route TX measured in time units on the 8x4 netlist at the 20 ns SDC clock, 3 corners x 6 rates (committed 50/434/5,208 and template 100/217/250 cycles/bit): with 1ns/10ps cell models the quantized last-edge residuals are 0/-10/0 ps (typ/slow/fast), worst per-frame last-edge drift 0.0010 % committed / 0.0005 % template of the bit period (bound 2 %), 1.025x control fails at 20-22.5 %; RX sample timing measured the same way at 3 corners x 3 rates (50/434/5,208 cycles/bit): every sample inside the sender's bit, consecutive sample marks one programmed period apart at the pin, cumulative per-frame drift 0 ps, first-sample offset -2.08 / -0.24 / -0.02 % (the start-detect poll's constant offset, not drift), a 1.025x re-timed sender still received at 19.5122 % drift (record 20261211-204010-8902fe6); pad and package timing unavailable",
+      "measured": "SDF post-route TX measured in time units on the 8x4 netlist at the 20 ns SDC clock, 3 corners x 6 rates (committed 50/434/5,208 and template 100/217/250 cycles/bit): with 1ns/10ps cell models the quantized last-edge residuals are 0/-10/0 ps (typ/slow/fast), worst per-frame last-edge drift 0.0010 % committed / 0.0005 % template of the bit period (bound 2 %), 1.025x control fails at 20-22.5 %; RX sample timing measured the same way at 3 corners x 3 rates (50/434/5,208 cycles/bit): every sample inside the sender's bit, consecutive sample marks one programmed period apart at the pin, cumulative per-frame drift 0 ps, first-sample offset -2.08 / -0.24 / -0.02 % (the start-detect poll's constant offset, not drift), a 1.025x re-timed sender still received at 19.5122 % drift (record 20261211-230530-29399d1); pad and package timing unavailable",
       "conditions": "SDF-annotated 8x4 post-route netlist (LibreLane gds run 48857420657), 20 ns SDC clock, nom_typ_1p20V_25C / nom_slow_1p08V_125C / nom_fast_1p32V_m40C; SRAM functional (zero-delay model), Icarus drops SDF TIMINGCHECKs, no pad, IO cell or package in the netlist (the PDK's sg13cmos5l_io models exist but no pad-instantiated netlist or SDF does); the random suite's rates measured from its own template on the routed netlist",
       "evidence": [
         {
@@ -174,7 +174,7 @@
           "experiment": "firmware-uart-rx"
         },
         {
-          "record_id": "20261211-204010-8902fe6",
+          "record_id": "20261211-230530-29399d1",
           "experiment": "post-layout-sdf-regression"
         },
         {
@@ -192,18 +192,18 @@
       "evidence": [
         {
           "experiment": "firmware-spi",
-          "record_id": "20261211-212422-8902fe6"
+          "record_id": "20261211-225824-29399d1"
         },
         {
           "experiment": "firmware-spi",
-          "record_id": "20261211-212427-8902fe6"
+          "record_id": "20261211-225829-29399d1"
         },
         {
           "experiment": "firmware-gate-level"
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261211-204010-8902fe6"
+          "record_id": "20261211-230530-29399d1"
         },
         {
           "experiment": "random-regression"
@@ -229,7 +229,7 @@
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261211-204010-8902fe6"
+          "record_id": "20261211-230530-29399d1"
         }
       ],
       "owner": {

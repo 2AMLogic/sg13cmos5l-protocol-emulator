@@ -838,23 +838,23 @@
         {
           "image": "i2c_fast",
           "hex_file": "firmware/build/i2c_fast.hex",
-          "hex_sha256": "51cf83e9a22ecee6aa0f4721ab7918a522d5a9d73be0d1d01802be96f0e0a724",
+          "hex_sha256": "5bae92595d134da5490d0650526eed60fdb8b30841bb577ff5a254e33567742d",
           "protocol_suite": "i2c_controller",
           "word_count": 245,
-          "run_cycles": 2990,
-          "expected_pm_crc_hex": "0xa7b1",
+          "run_cycles": 2995,
+          "expected_pm_crc_hex": "0xb959",
           "rtl_reference": {
             "pass": true,
             "sdf_annotated": false,
-            "load_pm_crc_observed_hex": "0xa7b1",
+            "load_pm_crc_observed_hex": "0xb959",
             "x_or_z_errors_run_phase": 0,
             "iss_lockstep_mismatches": 0,
             "output_transitions": 44,
             "min_clk_to_out_ns": 0.0,
             "max_clk_to_out_ns": 0.0,
             "setup_margin_to_16ns_sample_ns": 16.0,
-            "elapsed_s": 0.06,
-            "samples_digest_sha256": "6c7c99b6dfbf6eff960abea37735f6488a51f47c8534be46bfeb5b18266f9a21",
+            "elapsed_s": 0.03,
+            "samples_digest_sha256": "1a3e80ead6735cc4fe715e8a077801a7c352d8447f14cae75738151e7b0ff739",
             "protocol_check": {
               "decoder": "reference_models.i2c.check_transfer",
               "violations": 0,
@@ -867,8 +867,8 @@
                 "t_HD;STA@5280": 1300.0,
                 "t_SU;STO": 1200.0,
                 "t_SCL(min)": 2500.0,
-                "t_LOW(min)": 1300.0,
-                "t_HIGH(min)": 1200.0
+                "t_LOW(min)": 1400.0,
+                "t_HIGH(min)": 1100.0
               },
               "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
             }
@@ -877,15 +877,15 @@
             "nom_slow_1p08V_125C": {
               "pass": true,
               "sdf_annotated": true,
-              "load_pm_crc_observed_hex": "0xa7b1",
+              "load_pm_crc_observed_hex": "0xb959",
               "x_or_z_errors_run_phase": 0,
               "iss_lockstep_mismatches": 0,
               "output_transitions": 62,
               "min_clk_to_out_ns": 1.0,
               "max_clk_to_out_ns": 4.0,
               "setup_margin_to_16ns_sample_ns": 12.0,
-              "elapsed_s": 3.8,
-              "samples_digest_sha256": "6c7c99b6dfbf6eff960abea37735f6488a51f47c8534be46bfeb5b18266f9a21",
+              "elapsed_s": 2.85,
+              "samples_digest_sha256": "1a3e80ead6735cc4fe715e8a077801a7c352d8447f14cae75738151e7b0ff739",
               "protocol_check": {
                 "decoder": "reference_models.i2c.check_transfer",
                 "violations": 0,
@@ -898,8 +898,8 @@
                   "t_HD;STA@5281": 1300.0,
                   "t_SU;STO": 1200.0,
                   "t_SCL(min)": 2500.0,
-                  "t_LOW(min)": 1300.0,
-                  "t_HIGH(min)": 1200.0
+                  "t_LOW(min)": 1400.0,
+                  "t_HIGH(min)": 1100.0
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },
@@ -908,15 +908,15 @@
             "nom_typ_1p20V_25C": {
               "pass": true,
               "sdf_annotated": true,
-              "load_pm_crc_observed_hex": "0xa7b1",
+              "load_pm_crc_observed_hex": "0xb959",
               "x_or_z_errors_run_phase": 0,
               "iss_lockstep_mismatches": 0,
               "output_transitions": 62,
               "min_clk_to_out_ns": 1.0,
               "max_clk_to_out_ns": 2.0,
               "setup_margin_to_16ns_sample_ns": 14.0,
-              "elapsed_s": 3.77,
-              "samples_digest_sha256": "6c7c99b6dfbf6eff960abea37735f6488a51f47c8534be46bfeb5b18266f9a21",
+              "elapsed_s": 2.9,
+              "samples_digest_sha256": "1a3e80ead6735cc4fe715e8a077801a7c352d8447f14cae75738151e7b0ff739",
               "protocol_check": {
                 "decoder": "reference_models.i2c.check_transfer",
                 "violations": 0,
@@ -929,8 +929,8 @@
                   "t_HD;STA@5281": 1300.0,
                   "t_SU;STO": 1200.0,
                   "t_SCL(min)": 2500.0,
-                  "t_LOW(min)": 1300.0,
-                  "t_HIGH(min)": 1200.0
+                  "t_LOW(min)": 1400.0,
+                  "t_HIGH(min)": 1100.0
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },
@@ -939,15 +939,15 @@
             "nom_fast_1p32V_m40C": {
               "pass": true,
               "sdf_annotated": true,
-              "load_pm_crc_observed_hex": "0xa7b1",
+              "load_pm_crc_observed_hex": "0xb959",
               "x_or_z_errors_run_phase": 0,
               "iss_lockstep_mismatches": 0,
               "output_transitions": 62,
               "min_clk_to_out_ns": 1.0,
               "max_clk_to_out_ns": 1.0,
               "setup_margin_to_16ns_sample_ns": 15.0,
-              "elapsed_s": 3.84,
-              "samples_digest_sha256": "6c7c99b6dfbf6eff960abea37735f6488a51f47c8534be46bfeb5b18266f9a21",
+              "elapsed_s": 2.91,
+              "samples_digest_sha256": "1a3e80ead6735cc4fe715e8a077801a7c352d8447f14cae75738151e7b0ff739",
               "protocol_check": {
                 "decoder": "reference_models.i2c.check_transfer",
                 "violations": 0,
@@ -960,8 +960,8 @@
                   "t_HD;STA@5281": 1300.0,
                   "t_SU;STO": 1200.0,
                   "t_SCL(min)": 2500.0,
-                  "t_LOW(min)": 1300.0,
-                  "t_HIGH(min)": 1200.0
+                  "t_LOW(min)": 1400.0,
+                  "t_HIGH(min)": 1100.0
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },

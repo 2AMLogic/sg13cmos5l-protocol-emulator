@@ -125,7 +125,7 @@ reports but is not a required check on `main`.
   (netlist SHA-256 `027f17bd…`). The later protocol regression ran UART TX,
   UART RX, SPI and I²C on the 8×4 netlist from GDS run 48857420657 (`af0a7fe5…`).
   All four protocols passed at all three corners. [Protocol regression
-  record](../../verification/records/post-layout-sdf-regression/records/20261211-204010-8902fe6.md).
+  record](../../verification/records/post-layout-sdf-regression/records/20261211-230530-29399d1.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
   ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).
@@ -227,7 +227,7 @@ design detail. Representative issues:
   reduce this risk; they do not remove it.
 - **No human or silicon ground truth.** Nothing has been taped out or measured.
   Pad electrical timing is not characterised: the
-  [pad model](../../verification/records/uio-pad-model/records/20261211-212521-8902fe6.md)
+  [pad model](../../verification/records/uio-pad-model/records/20261211-225840-29399d1.md)
   is logical and zero-delay. Post-layout simulation runs the SRAM as a
   zero-delay functional model, so its read timing is evidenced only by STA.
 - **Partly unratified targets.** Rows 13 and 14, and the decision records

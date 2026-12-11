@@ -1,0 +1,42 @@
+rm -f results.xml
+mkdir -p <repo>/flow/firmware-gate-level/pass/test_firmware_uart/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/firmware-gate-level/pass/test_firmware_uart/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/firmware-gate-level/pass/test_firmware_uart/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_firmware_uart COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog COCOTB_RANDOM_SEED=1      \
+		 /opt/homebrew/bin/vvp -m <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/firmware-gate-level/pass/test_firmware_uart/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at <home>/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_uart.test_committed_image_is_fresh (1/3)
+                                                            The committed build artifacts match the committed `.asm` source,
+     0.00ns INFO     cocotb.tb                          committed program: 34 words, 979 fall-through cycles, 1679 cycles to execute
+     0.00ns INFO     cocotb.regression                  test_firmware_uart.test_committed_image_is_fresh passed
+     0.00ns INFO     cocotb.regression                  running test_firmware_uart.test_uart_frames_pass_independent_reference_model (2/3)
+                                                            The claim: the committed UART program, loaded over the real
+ 11100.00ns INFO     cocotb.tb                          capturing uo_out[0] for 1779 cycles
+ 46681.00ns INFO     cocotb.tb                          decoded UartFrameReport(data=0x5a, t_start=16360.001ns, stop_ok=True, drift=0.000ns (0.000% of bit), pitch=14200.000ns (0.000% of bit))
+ 46681.00ns INFO     cocotb.tb                          decoded UartFrameReport(data=0xa5, t_start=30560.001ns, stop_ok=True, drift=-0.000ns (0.000% of bit), pitch=n/a)
+ 46681.00ns INFO     cocotb.tb                          frame 0: 0x5a, start edge at cycle 263, intra-frame intervals [100, 50, 50, 100, 50, 50, 50] cycles, bit period 50 cycles
+ 46681.00ns INFO     cocotb.tb                          frame 1: 0xa5, start edge at cycle 973, intra-frame intervals [50, 50, 50, 50, 100, 50, 50] cycles, bit period 50 cycles
+ 46681.00ns INFO     cocotb.tb                          negative control (captured x1.025): UartFrameReport(data=0x5a, t_start=16769.001ns, stop_ok=True, drift=225.000ns (22.500% of bit), pitch=14555.000ns (0.000% of bit))
+ 46681.00ns INFO     cocotb.tb                          negative control (captured x1.025): UartFrameReport(data=0xa5, t_start=31324.001ns, stop_ok=True, drift=200.000ns (20.000% of bit), pitch=n/a)
+ 46681.00ns INFO     cocotb.regression                  test_firmware_uart.test_uart_frames_pass_independent_reference_model passed
+ 46681.00ns INFO     cocotb.regression                  running test_firmware_uart.test_reference_model_negative_control_still_fails (3/3)
+                                                            The reference model's own deterministic negative control, re-run
+ 46681.00ns INFO     cocotb.tb                          negative control (model x1.025): UartFrameReport(data=0x5a, t_start=1000.000ns, stop_ok=True, drift=225.000ns (22.500% of bit), pitch=n/a) -> check_frame False, as required (bound 2.0% of the bit period)
+ 46681.00ns INFO     cocotb.regression                  test_firmware_uart.test_reference_model_negative_control_still_fails passed
+ 46681.00ns INFO     cocotb.regression                  ******************************************************************************************************************************
+                                                        ** TEST                                                                  STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ******************************************************************************************************************************
+                                                        ** test_firmware_uart.test_committed_image_is_fresh                       PASS           0.00           0.00          0.00  **
+                                                        ** test_firmware_uart.test_uart_frames_pass_independent_reference_model   PASS       46681.00           0.15     305915.52  **
+                                                        ** test_firmware_uart.test_reference_model_negative_control_still_fails   PASS           0.00           0.00          0.00  **
+                                                        ******************************************************************************************************************************
+                                                        ** TESTS=3 PASS=3 FAIL=0 SKIP=0                                                      46681.00           0.15     301270.93  **
+                                                        ******************************************************************************************************************************
+VCD info: dumping is suppressed.

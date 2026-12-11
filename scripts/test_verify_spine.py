@@ -64,6 +64,10 @@ class VerifySpineTests(unittest.TestCase):
             self.skipTest(f"Formal toolchain not installed on this runner: {self.tools_error}")
 
     def test_fault_catalog_covers_all_7_layers_gl_and_rtl_anchors(self) -> None:
+        self.assertEqual(
+            verify_spine.discover_default_gl_netlist(REPO_ROOT),
+            (REPO_ROOT / verify_spine.DEFAULT_GL_NETLIST_REL).resolve(),
+        )
         self.assertGreaterEqual(len(verify_spine.FAULT_CATALOG), 16)
         names = [f.name for f in verify_spine.FAULT_CATALOG]
         self.assertEqual(len(names), len(set(names)))

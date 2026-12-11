@@ -47,7 +47,7 @@ the count-byte aliasing of
 [DR 0013 finding F8](verification/records/boot-uart/records/20261010-164351-57c5c8c.md)
 is now rejected by a count-complement byte,
 [record](verification/records/boot-uart/records/20261211-213243-8902fe6.md), #211;
-[SPI-flash record](verification/records/boot-spi/records/20261211-204331-8902fe6.md);
+[SPI-flash record](verification/records/boot-spi/records/20261211-224803-29399d1.md);
 #139, #140). During serial load, the host can read both bytes of the running CRC on
 `uo_out` before switching to run mode ([load-integrity evidence](verification/records/load-integrity/records/20261211-212515-8902fe6.md)).
 

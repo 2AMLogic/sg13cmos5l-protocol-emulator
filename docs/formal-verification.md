@@ -25,9 +25,9 @@ flowchart TD
 |---|---|---|---|
 | **Machine-Checked Proof Spine** | Lean 4 (`4.36.0`, standard kernel only) | `formal/SpineProofs.lean` + `formal/lean/Layer1..7.lean` | **92 public theorems** (`0` `sorry`, `0` custom axioms) |
 | **Boot-ROM Table Equivalence** | Lean 4 + Python + `asm.py` | Lean `bootRomWord` vs `boot_rom.hex` vs `rtl/protocol_boot_rom.v` vs `boot_rom.asm` | **256 / 256 words** (`232` shipped + `24` `HALT` fill) |
-| **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` + all `31` `.cycles.txt` reports | **65,536 / 65,536 words** + **31 firmware reports** |
+| **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` + all `33` `.cycles.txt` reports | **65,536 / 65,536 words** + **33 firmware reports** |
 | **Direct RTL Unbounded Proofs** | Yosys `write_smt2 -wires` + Z3 | `formal/smt/*.smt2` across `protocol_core`, `protocol_program_memory`, `protocol_boot_rom`, top | **40 unbounded SMT checks** (`6` suites) |
-| **Post-Route Gate-Level LEC** | Yosys + `yosys-abc` (`scorr; pdr -a`) | RTL vs post-route `reference-asrouted.v` (`20261027-190021-1ec5186`) + `sg13cmos5l_stdcell.v` | **14 unbounded sequential assertions** (`24` pad bits + `107` SRAM pins + `16` CTS clocks) |
+| **Post-Route Gate-Level LEC** | Yosys + `yosys-abc` (`scorr; pdr -a`) | RTL vs post-route `tt_um_2amlogic_protocol_emulator.v` (`20261211-204000-8902fe6`) + `sg13cmos5l_stdcell.v` | **14 unbounded sequential assertions** (`24` pad bits + `107` SRAM pins + CTS clock tree) |
 | **Second-Engine Model Checking** | `rIC3` (IC3) + `ABC pdr` + Z3 | `verification/formal/run-no-data-dependent-latency-second-engine.sh` & `run-serial-load-shift-in.sh` | **Unbounded multi-engine IC3/PDR + 4,097-edge SRAM shift-in** |
 | **Negative-Control Fault Injection** | `formal/verify_spine.py --inject-fault` | Synthetic bugs across all 7 layers + post-route gate-level netlist | **17 / 17 mutants killed (100%)** |
 
@@ -45,7 +45,7 @@ python3 formal/verify_spine.py
 python3 formal/verify_spine.py --json-out /tmp/spine_report.json
 
 # Verify post-route sequential equivalence against an explicit gate-level netlist
-python3 formal/verify_spine.py --gl-netlist verification/records/librelane-gds-signoff-check/artifacts/20261027-190021-1ec5186/reference-asrouted.v
+python3 formal/verify_spine.py --gl-netlist verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v
 
 # List all 17 registered synthetic faults
 python3 formal/verify_spine.py --list-faults
@@ -140,7 +140,7 @@ Embeds all 232 shipped words of `rtl/protocol_boot_rom.v` (`0x00..0xE7`, plus `0
 - **Lean 4 Theorems (`6` public theorems)**:
   - `isaWordCycles_bounds` (`1 <= isaWordCycles w <= 256`), `isaWordCycles_rd_invariant`, `isaWordCycles_eq_2_iff`, `isaWordCycles_eq_9_iff`, `isaWordCycles_gt_9_iff_wait`, `sectionCycles_append`.
 - **4-Way Exhaustive 65,536-Word Cross-Check (`formal/verify_spine.py`)**:
-  - Evaluates all `65,536` 16-bit instruction words (`0x0000..0xFFFF`) across Lean 4 (`SpineProofs.exportSpineData`), `firmware/tools/asm.py`, `verification/reference_models/isa.py`, and `rtl/protocol_core.v` (Z3 check `core_all_65536_words_rtl_stall_matches_lean_isaWordCycles`), plus re-assembles and audits every word and `.cyclesec` sum across all `31` committed `.cycles.txt` reports under `firmware/build/`.
+  - Evaluates all `65,536` 16-bit instruction words (`0x0000..0xFFFF`) across Lean 4 (`SpineProofs.exportSpineData`), `firmware/tools/asm.py`, `verification/reference_models/isa.py`, and `rtl/protocol_core.v` (Z3 check `core_all_65536_words_rtl_stall_matches_lean_isaWordCycles`), plus re-assembles and audits every word and `.cyclesec` sum across all `33` committed `.cycles.txt` reports under `firmware/build/`.
 
 ### Layer 7 — `UIO_OD` Open-Drain Skew Glitch Freedom & Post-Route Gate-Level Equivalence (`formal/lean/Layer7OpenDrain.lean` + `formal/smt/top_uio_open_drain.smt2` + Stage 5 GL LEC)
 
@@ -149,8 +149,8 @@ Embeds all 232 shipped words of `rtl/protocol_boot_rom.v` (`0x00..0xE7`, plus `0
 - **Direct RTL Z3 Checks (`5` unbounded checks in `formal/smt/top_uio_open_drain.smt2`)**:
   - `top_uio_od_forces_uio_out_low`, `top_uio_open_drain_never_drives_high`, `top_uio_arbitrary_2state_skew_glitch_free`, `top_reset_all_uio_high_z_and_uo_zero`, `top_uo_out_run_phase_isolation_and_load_crc_mux`.
 - **Post-Route Gate-Level Sequential Equivalence (`gate_level_equiv`)**:
-  - Compares the complete RTL hierarchy (`src/tt_um_2amlogic_protocol_emulator.v` + `rtl/protocol_{core,program_memory,boot_rom}.v`) against the committed LibreLane post-route gate-level netlist (`verification/records/librelane-gds-signoff-check/artifacts/20261027-190021-1ec5186/reference-asrouted.v`, overridable via `--gl-netlist`) synthesized against the IHP PDK functional cell library (`sg13cmos5l_stdcell.v`).
-  - Verifies that all 16 CTS clock-tree leaf nets collapse cleanly to `clk` and proves **14 / 14 unbounded sequential equivalence assertions** via `yosys-abc` (`scorr; pdr -a`) covering `uo_out[7:0]`, `uio_out[7:0]`, `uio_oe[7:0]`, and every `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAM macro boundary pin (`A_ADDR`, `A_DIN`, `A_BM`, `A_MEN`, `A_WEN`, `A_REN`, `A_DLY`, `A_BIST_*`).
+  - Compares the complete RTL hierarchy (`src/tt_um_2amlogic_protocol_emulator.v` + `rtl/protocol_{core,program_memory,boot_rom}.v`) against the committed LibreLane `8x4` buffered-`A_DOUT` post-route gate-level netlist (`verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v`, overridable via `--gl-netlist`) synthesized against the IHP PDK functional cell library (`sg13cmos5l_stdcell.v`).
+  - Verifies that all CTS clock-tree leaf nets collapse cleanly to `clk` and proves **14 / 14 unbounded sequential equivalence assertions** via `yosys-abc` (`scorr; pdr -a`) covering `uo_out[7:0]`, `uio_out[7:0]`, `uio_oe[7:0]`, and every `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAM macro boundary pin (`A_ADDR`, `A_DIN`, `A_BM`, `A_MEN`, `A_WEN`, `A_REN`, `A_DLY`, `A_BIST_*`).
 
 ### Top-Level Cross-Layer Spine Theorems (`formal/SpineProofs.lean`)
 
@@ -184,4 +184,4 @@ Embeds all 232 shipped words of `rtl/protocol_boot_rom.v` (`0x00..0xE7`, plus `0
 | 14 | `boot_rom_allow_zero_sig` | Layer 5 | `rtl/protocol_boot_rom.v` | Replaces F1 `BZ uart_entry` at `0x9F` with `NOP` | Stage 2 ROM 3-way check + `boot_rom_safety` (`boot_rom_warm_and_spi_zero_sig_and_crc_guard_words_exact`) |
 | 15 | `asm_cycle_table_drift` | Layer 6 | `firmware/tools/asm.py` | Drifts `WCTL PM_DATA_LO` cost from `2` cycles to `1` | Stage 3 65,536-word 4-way cycle-table equivalence check (`0xA004`) |
 | 16 | `uio_od_drive_high_glitch` | Layer 7 | `src/tt_um_2amlogic_protocol_emulator.v` | Removes `~uio_od` mask on `uio_out` (pre-DR-0020 skew glitch) | `top_uio_open_drain` (`top_uio_od_forces_uio_out_low` & skew check) |
-| 17 | `gl_netlist_bit_flip` | Gate-Level | `reference-asrouted.v` | Inserts `sg13cmos5l_inv_1` inversion on `uo_out[0]` in routed netlist | Stage 5 `gate_level_equiv` (`yosys-abc scorr; pdr -a` counterexample) |
+| 17 | `gl_netlist_bit_flip` | Gate-Level | `tt_um_2amlogic_protocol_emulator.v` | Inserts `sg13cmos5l_inv_1` inversion on `uo_out[0]` in routed netlist | Stage 5 `gate_level_equiv` (`yosys-abc scorr; pdr -a` counterexample) |

@@ -22,7 +22,7 @@ For the complete technical architecture, theorem inventory, SMT proof obligation
 | `formal/smt/p1_p2_primitives.smt2` | Direct RTL proofs on `rtl/protocol_core.v` P1 (`crc_mask`, `CRC_BIT`, `CRC_BYTE` 8-stall step) and P2 (`LINE_PUT` run-length bound, `LINE_STUF`, NRZI + differential `LINE_OUT`) (`6` unbounded Z3 checks). |
 | `formal/smt/boot_rom_safety.smt2` | Direct RTL proofs on `rtl/protocol_boot_rom.v` + `rtl/protocol_core.v` proving unique `WCTL RUN` at `0xA7`, `fetch_rom -> pm_fetch == (ctl_stall && stall_run)`, and F8/F1/CRC guard encodings (`5` unbounded Z3 checks). |
 | `formal/smt/top_uio_open_drain.smt2` | Direct RTL proofs on `src/tt_um_2amlogic_protocol_emulator.v` proving unconditional open-drain low-only drive, arbitrary 2-state skew glitch freedom, reset high-Z safety, and `uo_out` load-CRC mux isolation (`5` unbounded Z3 checks). |
-| `formal/verify_spine.py` | Single-command cold verifier auditing Lean proofs (`#print axioms`, zero `sorry`, zero custom axioms, zero Mathlib), 3-way Boot-ROM match, 4-way 65,536-word cycle-table + 31 `.cycles.txt` match, 40 RTL Z3 checks, 14 post-route gate-level sequential equivalence assertions, `#529` second-engine IC3/PDR + 4,097-edge serial-load checks, and 17/17 synthetic mutant kills. |
+| `formal/verify_spine.py` | Single-command cold verifier auditing Lean proofs (`#print axioms`, zero `sorry`, zero custom axioms, zero Mathlib), 3-way Boot-ROM match, 4-way 65,536-word cycle-table + 33 `.cycles.txt` match, 40 RTL Z3 checks, 14 post-route gate-level sequential equivalence assertions, `#529` second-engine IC3/PDR + 4,097-edge serial-load checks, and 17/17 synthetic mutant kills. |
 
 ## Quick Reproduction
 
@@ -30,8 +30,8 @@ For the complete technical architecture, theorem inventory, SMT proof obligation
 # Full 7-Layer Formal Spine + Gate-Level LEC + Second-Engine IC3 + 17/17 Mutant Sweep
 python3 formal/verify_spine.py
 
-# Point gate-level sequential equivalence at a custom post-route netlist (e.g., 8x4 macro build)
-python3 formal/verify_spine.py --gl-netlist path/to/reference-asrouted.v
+# Point gate-level sequential equivalence at the committed 8x4 buffered-A_DOUT post-route netlist
+python3 formal/verify_spine.py --gl-netlist verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v
 
 # List all 17 negative-control synthetic faults
 python3 formal/verify_spine.py --list-faults

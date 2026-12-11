@@ -44,6 +44,7 @@ python3 firmware/tools/test_gen_can_2a.py
 python3 firmware/tools/test_loadseq.py
 python3 firmware/tools/check_firmware.py
 python3 scripts/test_check_test_results.py
+python3 scripts/test_check_ratification_gate.py
 python3 scripts/test_check_datasheet.py
 python3 scripts/check_datasheet.py
 python3 scripts/test_check_protocol_pin_roles.py

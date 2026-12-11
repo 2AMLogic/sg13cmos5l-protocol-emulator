@@ -2,6 +2,14 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-11 for the S.1 Release Candidate (7-layer Lean 4 + SMT/IC3
+# formal spine, #529/#582 second-engine & 4,097-edge serial-load proofs, and
+# #304 SPICE-calibrated finite-slew open-drain `verification/uio_pads.py`):
+# `no-data-dependent-latency` names the second-engine (`rIC3` + `ABC pdr`) and
+# 4,097-edge serial-load shift-in harnesses plus `formal/verify_spine.py`, and
+# `uio-pad-model` names `verification/test_uio_pads_slew.py` and the SPICE pad
+# audit (`scripts/run_spice_pad_audit.py`). The PDK revision is unchanged.
+#
 # Refreshed 2026-12-11 for the S.0 8x4 consolidation (issues #483 / DR 0026,
 # #261, #272, #522, #655): all four zero-delay gate-level runners
 # (firmware, reset-power-up, WS2812, PS/2) default to the 8x4 + buffered-A_DOUT
@@ -273,7 +281,7 @@ experiment  librelane-erc  [PDK] from the repository root: `python3 flow/gen-erc
 experiment  librelane-gds-signoff-check  [PDK] from flow/: `klt synthesize synthesize-protocol-emulator.json`, `klt drc drc-librelane-gds.json`, `klt extract extract-librelane-gds.json`, `klt lvs lvs-librelane-gds-asrouted.json`, `klt lvs lvs-librelane-gds-klt-netlist.json` (each `--format json`)
 experiment  librelane-pdn-bridge  [LL] gds workflow (PDN configuration src/pdn_cfg.tcl, src/config.json)
 experiment  load-integrity  verification/test_load_integrity.py; `klt functional-verification verification/request-load-integrity.json --format json`; controls `python3 verification/load_integrity_mutants.py --out <dir>`
-experiment  no-data-dependent-latency  `./verification/formal/run-no-data-dependent-latency.sh <dir>` (formal toolchain); `verification/formal/test-mutant-gate.sh`
+experiment  no-data-dependent-latency  `./verification/formal/run-no-data-dependent-latency.sh <dir>` (formal toolchain); `verification/formal/test-mutant-gate.sh`; second-engine (`rIC3` + `ABC pdr`) `./verification/formal/run-no-data-dependent-latency-second-engine.sh <dir>` and 4,097-edge serial-load shift-in `./verification/formal/run-serial-load-shift-in.sh <dir>` (#529, #582; self-test `python3 verification/test_formal_529_gates.py`); end-to-end 7-layer Lean 4 + SMT/LEC formal spine `python3 formal/verify_spine.py` (self-test `python3 scripts/test_verify_spine.py`)
 experiment  pin-write-latency  `./verification/formal/run-pin-write-latency.sh <dir>` (formal toolchain)
 experiment  post-layout-sdf-regression  [PDK][LL] `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --run-id <gds run>` (or `--from <dir>` on downloaded artifacts); the SDFs and netlist of each cited run are frozen in its record; protocol suite (UART TX, UART RX, SPI, I2C repeated START) `... --suite protocols [--protocol i2c_sr]`, graded by `flow/post_layout_protocols.py`. The UART TX wrapper (`verification/sdf_protocol_uart_tx.py`) grades the pin events from `verification/sdf_protocol_alignment.py` and `verification/sdf_tx_edges.py` using `verification/reference_models/uart.py` and `verification/reference_models/waveform.py`; the UART RX wrapper (`verification/sdf_protocol_uart_rx.py`) grades the sample marks through `verification/sdf_rx_samples.py`. With cocotb installed, replay the timing and error cases with `PYTHONPATH=verification python3 -m unittest test_sdf_uart_replay`; `python3 verification/test_sdf_tx_edges.py` and `python3 verification/test_sdf_rx_samples.py` cover the pure helpers
 experiment  power-par-pdn  `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-power-par.sh` [PDK] from the repository root (issue #523, T1 item 11 part 2); docker-wrapped openroad required; the probe step's up-front rejection and the response's power block are frozen in the record's artifacts
@@ -287,7 +295,7 @@ experiment  reset-power-up  `PDK_ROOT=<pdk> ./flow/run-reset-power-up-gate-level
 experiment  signoff-baseline  `scripts/signoff-report.sh --check-latest` (grading, not a measurement; CI signoff job)
 experiment  sta-corner-sweep  `./flow/run-sta-post-route-sweep.sh --run-id <gds-run>` (or `--from <dir>`, post-route `klt sta` in def mode over the flow-of-record routed DEF, shared nominal-RC SPEF and final SDC; issue #522, record 20261211-203700-8902fe6: setup and hold close at 20 ns across the three macro-characterized corners) and `./flow/run-sta-corner-sweep.sh [corner]` (pre-route `netlist_estimate` in verilog mode, ideal clock, no placement/CTS/hold repair, with SDC IO delays parsed via `flow/sdc_constraints.py`) [PDK]; klt 0.9.0 or later on PATH or `KLT_BIN=<klt>` (`request.macros`), OpenROAD on PATH, SG13CMOS5L PDK `ihp-sg13cmos5l` resolved by `klt pdk find`; negative slack is a measured result, not a run failure; writes gitignored `flow/sta-post-route-sweep-results.json` and `flow/sta-corner-sweep-results.json`
 experiment  synthesis-baseline  [PDK] from flow/: `klt synthesize synthesize-protocol-emulator.json --pdk ihp-sg13cmos5l --format json`, same for synthesize-program-memory.json; the boot-ROM-alone figure uses the request frozen in the record's artifacts, run from the repository root
-experiment  uio-pad-model  verification/test_uio_pads.py; `klt functional-verification verification/request-uio-pads.json --format json`; `python3 verification/test_uio_pad_resolution.py`; controls `python3 verification/uio_pad_mutants.py --out <dir>`
+experiment  uio-pad-model  verification/test_uio_pads.py + verification/uio_pads.py (with optional SPICE-calibrated finite-slew RC pull-up modeling, #304, self-test `python3 verification/test_uio_pads_slew.py` and audit `python3 scripts/run_spice_pad_audit.py`); `klt functional-verification verification/request-uio-pads.json --format json`; `python3 verification/test_uio_pad_resolution.py`; controls `python3 verification/uio_pad_mutants.py --out <dir>`
 
 ## What this audit ran (2026-10-10, not committed as records)
 
