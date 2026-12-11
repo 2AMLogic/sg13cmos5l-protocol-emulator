@@ -242,6 +242,16 @@ keep it there.
 > `yosys-smtbmc`, the second engine of §2.2, was measured and not used: it did
 > not reach the Fast data slot in 8 minutes. No routed or electrical claim
 > follows. The statement above is not relaxed.
+>
+> *Re-run (issue #272, PR #274).* `i2c_fast` moved from 65 / 60
+> to 70 / 55 core cycles per SCL clock. The same runner, unchanged, was re-run
+> on that image and on the unchanged Standard image: no assertion fails in
+> 3660 (Fast) / 11216 (Standard) frames, all 12 covers are reached, and all
+> 38 mutant/leg runs are rejected and replayed. The Fast STOP bound is now
+> 130 = 70 + 60. Evidence: the superseding
+> `verification/records/i2c-ack-window/` record minted over the 70 / 55
+> `i2c_fast` image (superseding `20261011-220500-39aee71`; Yosys + ABC + Icarus,
+> RTL only). The figures above describe the superseded run.
 
 ## 3. Gate-level regression
 

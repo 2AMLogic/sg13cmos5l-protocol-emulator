@@ -201,9 +201,12 @@ by side; a mismatch is a finding, not a figure to choose between.
   falling-edge variant that passes the once-per-cycle model and fails only the
   between-edge model, which is why a once-per-cycle result is not a claim about
   behaviour between edges.
-- **What was not written.** The ACK-window property row 12 names does not exist,
-  and nothing claims it. The formal properties are about the core's timing
-  contract, not about any protocol.
+- **I2C ACK window (row 12).** The property was pending at the October 11 review.
+  The controller-write images now pass bounded checks (`verification/formal/run-i2c-ack-window.sh`)
+  on both address outcomes through 3,660 Fast and 11,216 Standard frames, reaching
+  12/12 covers per grade and rejecting/replaying all 38 mutant/leg runs
+  (`verification/records/i2c-ack-window/`). The 70/55 Fast-mode write image
+  still awaits the consolidated gate-level and SDF re-mint (#275).
 
 ## 5. SDF-annotated run: what the annotation does and does not cover
 
