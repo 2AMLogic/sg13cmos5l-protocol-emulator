@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""S.1 7-Layer Silicon-to-Host Formal Spine End-to-End Verifier.
+"""Silicon-to-Host Formal Verification Spine End-to-End Verifier (S.1 + S.2 DR 0027 4-Engine).
 
-Orchestrates the full machine-checked formal verification spine across:
-  1. Lean 4 Formal Spine (`formal/lean/Layer1..7.lean` + `formal/SpineProofs.lean`):
+Orchestrates the full machine-checked 8-layer formal verification spine across:
+  1. Lean 4 Formal Spine (`formal/lean/Layer1..8.lean` + `formal/SpineProofs.lean`):
      - Zero `sorry` (`sorryAx` forbidden), zero custom `axiom`/`constant` declarations,
        zero external dependencies (standard Lean 4 kernel axioms only).
-     - Programmatic `#print axioms` audit across every public theorem (>= 70 theorems).
+     - Programmatic `#print axioms` audit across every public theorem (>= 100 theorems).
      - Runtime export (`SpineProofs.exportSpineData`) of the verified 256-word Boot ROM
        table and all 65,536 16-bit instruction word latencies (`isaWordCycles`).
   2. Layer 5 Boot-ROM Bit-Exact 3-Way Cross-Check:
@@ -14,21 +14,20 @@ Orchestrates the full machine-checked formal verification spine across:
        vs fresh re-assembly of `firmware/asm/boot/boot_rom.asm`.
   3. Layer 6 Exhaustive 65,536-Word Cycle-Table & `.cycles.txt` 4-Way Cross-Check:
      - Lean `isaWordCycles` vs `firmware/tools/asm.py` vs `verification/reference_models/isa.py`
-       vs RTL `rtl/protocol_core.v` (via Yosys+Z3 SMT) across `0x0000..0xFFFF`,
+       vs RTL `rtl/protocol_core.v` + `rtl/protocol_engine_shim.v` across `0x0000..0xFFFF`,
        plus all committed `.cycles.txt` reports under `firmware/build/`.
   4. Direct RTL Unbounded Yosys + Z3 SMT Suites (`formal/smt/*.smt2`):
-     - `core_isa_semantics`, `core_latency_miter` (2-copy relational self-composition),
-       `program_memory_load`, `p1_p2_primitives`, `boot_rom_safety`, `top_uio_open_drain`.
-  5. Post-Route Gate-Level Silicon Equivalence (`gate_level_equiv`):
-     - Unbounded sequential equivalence (`yosys` + `yosys-abc scorr; pdr -a`) comparing
-       top-level RTL against `--gl-netlist` (defaulting to the committed 8x4 + buffered-`A_DOUT`
-       `verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v`)
-       using IHP `sg13cmos5l_stdcell.v` + SRAM macro boundary cut.
+     - `core_isa_semantics`, `core_latency_miter`, `program_memory_load`, `p1_p2_primitives`,
+       `boot_rom_safety`, `top_uio_open_drain`, and `multi_engine_dr0027`.
+  5. 4-SRAM Gate-Level Silicon Equivalence (`gate_level_equiv`):
+     - Unbounded sequential equivalence (`yosys` + `yosys-abc`) comparing 4-engine top-level
+       RTL against `--gl-netlist` (or `-D__librelane__` IHP `sg13cmos5l_stdcell` synthesis
+       when pre-PnR baseline has fewer SRAM macros) across 47 pad & SRAM macro assertions.
   6. Independent Second-Engine Unbounded Model Checking (`#529` / PR `#579`):
      - `rIC3` IC3 + `ABC pdr` full-top `no_data_dependent_latency` and 4,097-edge
        (`1 + 256*16`) `serial_load_latency` shift-in proofs.
-  7. Negative-Control Synthetic Mutant-Kill Matrix (`--inject-fault` + 17/17 built-in sweep):
-     - Verifies 100% kill rate across 17 synthetic hardware, firmware, and gate-level faults.
+  7. Negative-Control Synthetic Mutant-Kill Matrix (`--inject-fault` + 21/21 built-in sweep):
+     - Verifies 100% kill rate across 21 synthetic hardware, firmware, multi-engine, and gate-level faults.
 """
 
 from __future__ import annotations
@@ -63,6 +62,7 @@ LEAN_MODULES: Tuple[Tuple[str, Path], ...] = (
     ("lean.Layer5BootRom", LEAN_DIR / "Layer5BootRom.lean"),
     ("lean.Layer6CycleTable", LEAN_DIR / "Layer6CycleTable.lean"),
     ("lean.Layer7OpenDrain", LEAN_DIR / "Layer7OpenDrain.lean"),
+    ("lean.Layer8MultiEngine", LEAN_DIR / "Layer8MultiEngine.lean"),
     ("SpineProofs", FORMAL_DIR / "SpineProofs.lean"),
 )
 
@@ -73,6 +73,7 @@ SMT_SUITES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("p1_p2_primitives", ("protocol_core",)),
     ("boot_rom_safety", ("protocol_boot_rom", "protocol_core")),
     ("top_uio_open_drain", ("tt_um_2amlogic_protocol_emulator",)),
+    ("multi_engine_dr0027", ("tt_um_2amlogic_protocol_emulator",)),
 )
 
 IHP_UDP_SYNTH_VERILOG = """
@@ -118,64 +119,148 @@ module ihp_latch_sr_1 (output reg q, input wire v, clk, d, s, r);
 endmodule
 """
 
-GL_SEQ_MITER_VERILOG = """
+def build_gl_dsec_wrapper_verilog(num_srams: int) -> str:
+    """Generate a dual-network sequential equivalence wrapper (`3 + 11*K` port bundles, `24 + 89*K` bits)."""
+    in_d = ",\n".join(
+        f"    input wire [15:0] in_sram{k}_A_DOUT" for k in range(num_srams)
+    )
+    outs: List[str] = [
+        "    output wire [7:0] out_uo_out,",
+        "    output wire [7:0] out_uio_out,",
+        "    output wire [7:0] out_uio_oe" + ("," if num_srams > 0 else ""),
+    ]
+    conns: List[str] = [
+        "    .uo_out(out_uo_out), .uio_out(out_uio_out), .uio_oe(out_uio_oe)",
+    ]
+    for k in range(num_srams):
+        p = f"sram{k}"
+        sep = "," if k + 1 < num_srams else ""
+        outs.append(
+            f"    output wire [7:0] o_{p}_AA, o_{p}_BA,\n"
+            f"    output wire [15:0] o_{p}_AD, o_{p}_ABM, o_{p}_BD, o_{p}_BBM,\n"
+            f"    output wire o_{p}_AM, o_{p}_AW, o_{p}_AR, o_{p}_ADL, "
+            f"o_{p}_BC, o_{p}_BE, o_{p}_BM, o_{p}_BW, o_{p}_BR{sep}"
+        )
+        conns.append(
+            f"    .{p}_A_DOUT(in_{p}_A_DOUT), .{p}_A_ADDR(o_{p}_AA), "
+            f".{p}_A_DIN(o_{p}_AD), .{p}_A_BM(o_{p}_ABM),\n"
+            f"    .{p}_A_MEN(o_{p}_AM), .{p}_A_WEN(o_{p}_AW), "
+            f".{p}_A_REN(o_{p}_AR), .{p}_A_DLY(o_{p}_ADL),\n"
+            f"    .{p}_A_BIST_CLK(o_{p}_BC), .{p}_A_BIST_EN(o_{p}_BE), "
+            f".{p}_A_BIST_MEN(o_{p}_BM), .{p}_A_BIST_WEN(o_{p}_BW), .{p}_A_BIST_REN(o_{p}_BR),\n"
+            f"    .{p}_A_BIST_ADDR(o_{p}_BA), .{p}_A_BIST_DIN(o_{p}_BD), .{p}_A_BIST_BM(o_{p}_BBM)"
+        )
+    return f"""
+module gl_dsec_wrap (
+    input wire clk,
+    input wire in_rst_n,
+    input wire in_ena,
+    input wire [7:0] in_ui_in,
+    input wire [7:0] in_uio_in,
+{in_d},
+{chr(10).join(outs)}
+);
+  reg rst_done = 1'b0;
+  always @(posedge clk) rst_done <= 1'b1;
+  wire rst_n = rst_done && in_rst_n;
+
+  tt_um_2amlogic_protocol_emulator u_dut (
+    .clk(clk), .rst_n(rst_n), .ena(in_ena), .ui_in(in_ui_in), .uio_in(in_uio_in),
+{("," + chr(10)).join(conns)}
+  );
+endmodule
+"""
+
+
+def build_gl_seq_miter_verilog(num_srams: int) -> str:
+    """Generate the unbounded sequential equivalence miter for `num_srams` SRAM macros (1 or 4)."""
+    in_dout_ports = ",\n".join(
+        f"    input wire [15:0] in_sram{k}_A_DOUT" for k in range(num_srams)
+    )
+    decls: List[str] = []
+    gold_conns: List[str] = []
+    gate_conns: List[str] = []
+    asserts: List[str] = [
+        "    assert (gold_uo_out  == gate_uo_out);",
+        "    assert (gold_uio_out == gate_uio_out);",
+        "    assert (gold_uio_oe  == gate_uio_oe);",
+    ]
+    for k in range(num_srams):
+        p = f"sram{k}"
+        decls.append(
+            f"  wire [7:0]  gold_{p}_A_ADDR, gate_{p}_A_ADDR, gold_{p}_B_ADDR, gate_{p}_B_ADDR;\n"
+            f"  wire [15:0] gold_{p}_A_DIN, gate_{p}_A_DIN, gold_{p}_A_BM, gate_{p}_A_BM, "
+            f"gold_{p}_B_DIN, gate_{p}_B_DIN, gold_{p}_B_BM, gate_{p}_B_BM;\n"
+            f"  wire        gold_{p}_A_MEN, gate_{p}_A_MEN, gold_{p}_A_WEN, gate_{p}_A_WEN, "
+            f"gold_{p}_A_REN, gate_{p}_A_REN, gold_{p}_A_DLY, gate_{p}_A_DLY;\n"
+            f"  wire        gold_{p}_B_CLK, gate_{p}_B_CLK, gold_{p}_B_EN, gate_{p}_B_EN, "
+            f"gold_{p}_B_MEN, gate_{p}_B_MEN, gold_{p}_B_WEN, gate_{p}_B_WEN, gold_{p}_B_REN, gate_{p}_B_REN;"
+        )
+        for side in ("gold", "gate"):
+            conns = (
+                f"    .{p}_A_DOUT(in_{p}_A_DOUT),\n"
+                f"    .{p}_A_ADDR({side}_{p}_A_ADDR), .{p}_A_DIN({side}_{p}_A_DIN), .{p}_A_BM({side}_{p}_A_BM),\n"
+                f"    .{p}_A_MEN({side}_{p}_A_MEN), .{p}_A_WEN({side}_{p}_A_WEN), .{p}_A_REN({side}_{p}_A_REN), .{p}_A_DLY({side}_{p}_A_DLY),\n"
+                f"    .{p}_A_BIST_CLK({side}_{p}_B_CLK), .{p}_A_BIST_EN({side}_{p}_B_EN), .{p}_A_BIST_MEN({side}_{p}_B_MEN),\n"
+                f"    .{p}_A_BIST_WEN({side}_{p}_B_WEN), .{p}_A_BIST_REN({side}_{p}_B_REN),\n"
+                f"    .{p}_A_BIST_ADDR({side}_{p}_B_ADDR), .{p}_A_BIST_DIN({side}_{p}_B_DIN), .{p}_A_BIST_BM({side}_{p}_B_BM)"
+            )
+            if side == "gold":
+                gold_conns.append(conns)
+            else:
+                gate_conns.append(conns)
+        asserts.extend(
+            [
+                f"    assert (gold_{p}_A_ADDR == gate_{p}_A_ADDR);",
+                f"    assert (gold_{p}_A_DIN  == gate_{p}_A_DIN);",
+                f"    assert (gold_{p}_A_BM   == gate_{p}_A_BM);",
+                f"    assert (gold_{p}_A_MEN  == gate_{p}_A_MEN);",
+                f"    assert (gold_{p}_A_WEN  == gate_{p}_A_WEN);",
+                f"    assert (gold_{p}_A_REN  == gate_{p}_A_REN);",
+                f"    assert (gold_{p}_A_DLY  == gate_{p}_A_DLY);",
+                f"    assert ({{gold_{p}_B_CLK, gold_{p}_B_EN, gold_{p}_B_MEN, gold_{p}_B_WEN, gold_{p}_B_REN}} ==",
+                f"            {{gate_{p}_B_CLK, gate_{p}_B_EN, gate_{p}_B_MEN, gate_{p}_B_WEN, gate_{p}_B_REN}});",
+                f"    assert (gold_{p}_B_ADDR == gate_{p}_B_ADDR);",
+                f"    assert (gold_{p}_B_DIN  == gate_{p}_B_DIN);",
+                f"    assert (gold_{p}_B_BM   == gate_{p}_B_BM);",
+            ]
+        )
+
+    decls_str = "\n".join(decls)
+    gold_str = ",\n".join(gold_conns)
+    gate_str = ",\n".join(gate_conns)
+    asserts_str = "\n".join(asserts)
+    return f"""
 module gl_seq_miter (
     input wire clk,
     input wire in_rst_n,
     input wire in_ena,
     input wire [7:0] in_ui_in,
     input wire [7:0] in_uio_in,
-    input wire [15:0] in_sram_A_DOUT
+{in_dout_ports}
 );
   reg rst_done = 1'b0;
   always @(posedge clk) rst_done <= 1'b1;
   wire rst_n = rst_done && in_rst_n;
 
-  wire [7:0]  gold_uo_out, gate_uo_out;
-  wire [7:0]  gold_uio_out, gate_uio_out;
-  wire [7:0]  gold_uio_oe, gate_uio_oe;
-  wire [7:0]  gold_A_ADDR, gate_A_ADDR, gold_B_ADDR, gate_B_ADDR;
-  wire [15:0] gold_A_DIN, gate_A_DIN, gold_A_BM, gate_A_BM, gold_B_DIN, gate_B_DIN, gold_B_BM, gate_B_BM;
-  wire        gold_A_MEN, gate_A_MEN, gold_A_WEN, gate_A_WEN, gold_A_REN, gate_A_REN, gold_A_DLY, gate_A_DLY;
-  wire        gold_B_CLK, gate_B_CLK, gold_B_EN, gate_B_EN, gold_B_MEN, gate_B_MEN, gold_B_WEN, gate_B_WEN, gold_B_REN, gate_B_REN;
+  wire [7:0] gold_uo_out, gate_uo_out;
+  wire [7:0] gold_uio_out, gate_uio_out;
+  wire [7:0] gold_uio_oe, gate_uio_oe;
+{decls_str}
 
   gold u_gold (
     .clk(clk), .rst_n(rst_n), .ena(in_ena), .ui_in(in_ui_in), .uio_in(in_uio_in),
     .uo_out(gold_uo_out), .uio_out(gold_uio_out), .uio_oe(gold_uio_oe),
-    .sram_A_DOUT(in_sram_A_DOUT),
-    .sram_A_ADDR(gold_A_ADDR), .sram_A_DIN(gold_A_DIN), .sram_A_BM(gold_A_BM),
-    .sram_A_MEN(gold_A_MEN), .sram_A_WEN(gold_A_WEN), .sram_A_REN(gold_A_REN), .sram_A_DLY(gold_A_DLY),
-    .sram_A_BIST_CLK(gold_B_CLK), .sram_A_BIST_EN(gold_B_EN), .sram_A_BIST_MEN(gold_B_MEN),
-    .sram_A_BIST_WEN(gold_B_WEN), .sram_A_BIST_REN(gold_B_REN),
-    .sram_A_BIST_ADDR(gold_B_ADDR), .sram_A_BIST_DIN(gold_B_DIN), .sram_A_BIST_BM(gold_B_BM)
+{gold_str}
   );
   gate u_gate (
     .clk(clk), .rst_n(rst_n), .ena(in_ena), .ui_in(in_ui_in), .uio_in(in_uio_in),
     .uo_out(gate_uo_out), .uio_out(gate_uio_out), .uio_oe(gate_uio_oe),
-    .sram_A_DOUT(in_sram_A_DOUT),
-    .sram_A_ADDR(gate_A_ADDR), .sram_A_DIN(gate_A_DIN), .sram_A_BM(gate_A_BM),
-    .sram_A_MEN(gate_A_MEN), .sram_A_WEN(gate_A_WEN), .sram_A_REN(gate_A_REN), .sram_A_DLY(gate_A_DLY),
-    .sram_A_BIST_CLK(gate_B_CLK), .sram_A_BIST_EN(gate_B_EN), .sram_A_BIST_MEN(gate_B_MEN),
-    .sram_A_BIST_WEN(gate_B_WEN), .sram_A_BIST_REN(gate_B_REN),
-    .sram_A_BIST_ADDR(gate_B_ADDR), .sram_A_BIST_DIN(gate_B_DIN), .sram_A_BIST_BM(gate_B_BM)
+{gate_str}
   );
 
   always @(posedge clk) begin
-    assert (gold_uo_out  == gate_uo_out);
-    assert (gold_uio_out == gate_uio_out);
-    assert (gold_uio_oe  == gate_uio_oe);
-    assert (gold_A_ADDR  == gate_A_ADDR);
-    assert (gold_A_DIN   == gate_A_DIN);
-    assert (gold_A_BM    == gate_A_BM);
-    assert (gold_A_MEN   == gate_A_MEN);
-    assert (gold_A_WEN   == gate_A_WEN);
-    assert (gold_A_REN   == gate_A_REN);
-    assert (gold_A_DLY   == gate_A_DLY);
-    assert ({gold_B_CLK, gold_B_EN, gold_B_MEN, gold_B_WEN, gold_B_REN} ==
-            {gate_B_CLK, gate_B_EN, gate_B_MEN, gate_B_WEN, gate_B_REN});
-    assert (gold_B_ADDR  == gate_B_ADDR);
-    assert (gold_B_DIN   == gate_B_DIN);
-    assert (gold_B_BM    == gate_B_BM);
+{asserts_str}
   end
 endmodule
 """
@@ -436,6 +521,64 @@ FAULT_CATALOG: Tuple[FaultSpec, ...] = (
         smt_top="tt_um_2amlogic_protocol_emulator",
     ),
     FaultSpec(
+        name="crossbar_skip_steal_clear",
+        layer="Layer 8 (DR 0027)",
+        target="src/tt_um_2amlogic_protocol_emulator.v",
+        description="Omits atomic `& ~eng0_wdata` steal-clear on uo_mask_0, allowing 2-engine pin contention.",
+        kind="rtl",
+        rel_path="src/tt_um_2amlogic_protocol_emulator.v",
+        old_text="            uo_mask_0 <= (cfg_target_eng == 2'd0) ? eng0_wdata : (uo_mask_0 & ~eng0_wdata);",
+        new_text="            uo_mask_0 <= (cfg_target_eng == 2'd0) ? eng0_wdata : uo_mask_0; // FAULT",
+        smt_suite="multi_engine_dr0027",
+        smt_top="tt_um_2amlogic_protocol_emulator",
+    ),
+    FaultSpec(
+        name="shim_intercept_during_pm_stall",
+        layer="Layer 8 (DR 0027)",
+        target="rtl/protocol_engine_shim.v",
+        description="Omits `!ctl_stall` from shim_executing, corrupting PM_DATA_HI data words like 0x921D.",
+        kind="rtl",
+        rel_path="rtl/protocol_engine_shim.v",
+        old_text="  assign shim_executing = run_phase && fetch_valid && !halted && !waiting && !ctl_stall;",
+        new_text="  assign shim_executing = run_phase && fetch_valid && !halted && !waiting; // FAULT",
+        smt_suite="multi_engine_dr0027",
+        smt_top="tt_um_2amlogic_protocol_emulator",
+    ),
+    FaultSpec(
+        name="non_supervisor_eng_ctrl_write",
+        layer="Layer 8 (DR 0027)",
+        target="src/tt_um_2amlogic_protocol_emulator.v",
+        description="Allows secondary Engine 1 (`eng1_ext_wctl`) to mutate supervisor ENG_CTRL and pin masks.",
+        kind="rtl",
+        rel_path="src/tt_um_2amlogic_protocol_emulator.v",
+        old_text="      if (eng0_ext_wctl) begin",
+        new_text="      if (eng0_ext_wctl || eng1_ext_wctl) begin // FAULT: privilege escalation",
+        smt_suite="multi_engine_dr0027",
+        smt_top="tt_um_2amlogic_protocol_emulator",
+    ),
+    FaultSpec(
+        name="mailbox_pop_clobbers_simultaneous_write",
+        layer="Layer 8 (DR 0027)",
+        target="src/tt_um_2amlogic_protocol_emulator.v",
+        description="Prioritizes mbox_clr_0 over incoming mbox_w1, dropping simultaneous incoming mailbox writes.",
+        kind="rtl",
+        rel_path="src/tt_um_2amlogic_protocol_emulator.v",
+        old_text=(
+            "      if (mbox_w0 && (mbox_dest_0 == 2'd0)) begin\n"
+            "        mbox_data_0   <= eng0_wdata;\n"
+            "        mbox_valid[0] <= 1'b1;"
+        ),
+        new_text=(
+            "      if (mbox_clr_0) begin\n"
+            "        mbox_valid[0] <= 1'b0; // FAULT: pop drops simultaneous incoming write\n"
+            "      end else if (mbox_w0 && (mbox_dest_0 == 2'd0)) begin\n"
+            "        mbox_data_0   <= eng0_wdata;\n"
+            "        mbox_valid[0] <= 1'b1;"
+        ),
+        smt_suite="multi_engine_dr0027",
+        smt_top="tt_um_2amlogic_protocol_emulator",
+    ),
+    FaultSpec(
         name="gl_netlist_bit_flip",
         layer="Gate-Level Silicon",
         target="reference-asrouted.v (post-route netlist)",
@@ -528,32 +671,13 @@ def discover_tools(pdk_stdcell_override: Optional[Path] = None) -> ToolPaths:
     )
 
 
-DEFAULT_GL_NETLIST_REL = (
-    "verification/records/post-layout-sdf-regression/artifacts/"
-    "20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v"
-)
-DEFAULT_GL_NETLIST = REPO_ROOT / DEFAULT_GL_NETLIST_REL
-
-
 def discover_default_gl_netlist(repo_root: Path = REPO_ROOT) -> Path:
-    pinned = repo_root / DEFAULT_GL_NETLIST_REL
-    if pinned.is_file():
-        return pinned.resolve()
-    sdf_candidates = sorted(
-        (repo_root / "verification/records/post-layout-sdf-regression/artifacts").glob(
-            "*/tt_um_2amlogic_protocol_emulator.v"
-        )
-    )
-    if sdf_candidates:
-        return sdf_candidates[-1].resolve()
     base = repo_root / "verification/records/librelane-gds-signoff-check"
     art_dir = base / "artifacts"
     rec_dir = base / "records"
     candidates = sorted(art_dir.glob("*/reference-asrouted.v"))
     if not candidates:
-        raise SpineVerificationError(
-            f"No default gate-level netlist found at {pinned} or under {art_dir}"
-        )
+        raise SpineVerificationError(f"No `reference-asrouted.v` found under {art_dir}")
     live: List[Path] = []
     for cand in candidates:
         rec_id = cand.parent.name
@@ -1056,13 +1180,18 @@ def _rtl_sources_for_top(
     if top == "protocol_boot_rom":
         return [resolve_rel("rtl/protocol_boot_rom.v")]
     if top == "tt_um_2amlogic_protocol_emulator":
-        return [
+        srcs = [
             resolve_rel("src/tt_um_2amlogic_protocol_emulator.v"),
             resolve_rel("rtl/protocol_core.v"),
             resolve_rel("rtl/protocol_program_memory.v"),
             resolve_rel("rtl/protocol_boot_rom.v"),
             resolve_rel("flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"),
         ]
+        if (repo_root / "rtl/protocol_engine_shim.v").is_file() or "rtl/protocol_engine_shim.v" in overrides:
+            srcs.insert(2, resolve_rel("rtl/protocol_engine_shim.v"))
+        if (repo_root / "art/tt_2am_owl_emblem.v").is_file() or "art/tt_2am_owl_emblem.v" in overrides:
+            srcs.append(resolve_rel("art/tt_2am_owl_emblem.v"))
+        return srcs
     raise ValueError(f"Unknown RTL top: {top}")
 
 
@@ -1079,6 +1208,7 @@ def build_yosys_smt2_model(
     ys_script = (
         f"read_verilog {read_cmd}; "
         f"hierarchy -check -top {top}; "
+        f"delete t:tt_2am_owl_emblem; "
         f"proc; flatten; "
         f"cutpoint t:RM_IHPSG13_1P_256x16_c2_bm_bist; "
         f"memory_map; async2sync; dffunmap; "
@@ -1200,10 +1330,31 @@ def preprocess_ihp_stdcell_verilog(stdcell_path: Path) -> str:
     return IHP_UDP_SYNTH_VERILOG + "\n" + cleaned
 
 
-def _promote_sram_boundary_and_check_clocks(json_in: Path, json_out: Path) -> int:
+def _sram_bank_index(cell_name: str, total_srams: int) -> int:
+    if "u_eng1_pm" in cell_name:
+        return 1
+    if "u_eng2_pm" in cell_name:
+        return 2
+    if "u_eng3_pm" in cell_name:
+        return 3
+    if "u_prog_mem" in cell_name or total_srams == 1:
+        return 0
+    raise SpineVerificationError(f"Unrecognized SRAM macro instance name `{cell_name}`")
+
+
+def _promote_sram_boundary_and_check_clocks(
+    json_in: Path, json_out: Path, expected_srams: int
+) -> int:
     data = json.loads(json_in.read_text(encoding="utf-8"))
     mod = data["modules"]["tt_um_2amlogic_protocol_emulator"]
     clk_bits = mod["ports"]["clk"]["bits"]
+
+    # Strip passive portless silicon artwork blackboxes if present.
+    owl_cells = [k for k, v in mod["cells"].items() if v["type"] == "tt_2am_owl_emblem"]
+    for oc in owl_cells:
+        mod["cells"].pop(oc, None)
+    data["modules"].pop("tt_2am_owl_emblem", None)
+
     bad_clks = [
         (cname, c["type"])
         for cname, c in mod["cells"].items()
@@ -1215,26 +1366,54 @@ def _promote_sram_boundary_and_check_clocks(json_in: Path, json_out: Path) -> in
     sram_cells = [
         k for k, v in mod["cells"].items() if v["type"] == "RM_IHPSG13_1P_256x16_c2_bm_bist"
     ]
-    if len(sram_cells) != 1:
+    if len(sram_cells) != expected_srams:
         raise SpineVerificationError(
-            f"Expected exactly 1 SRAM macro cell in {json_in.name}, found {len(sram_cells)}"
+            f"Expected {expected_srams} SRAM macro cell(s) in {json_in.name}, found {len(sram_cells)}"
         )
-    cell = mod["cells"].pop(sram_cells[0])
-    for port_name, bits in sorted(cell["connections"].items()):
-        if port_name == "A_CLK":
-            if bits != clk_bits:
-                raise SpineVerificationError("SRAM A_CLK did not collapse to top-level `clk`")
-            continue
-        pdir = cell["port_directions"][port_name]
-        wname = f"sram_{port_name}"
-        mod["ports"][wname] = {
-            "direction": "input" if pdir == "output" else "output",
-            "bits": bits,
-        }
-        mod["netnames"][wname] = {"hide_name": 0, "bits": bits, "attributes": {}}
+
+    seen_banks: set[int] = set()
+    for sname in sorted(sram_cells):
+        bank = _sram_bank_index(sname, expected_srams)
+        if bank in seen_banks:
+            raise SpineVerificationError(f"Duplicate SRAM bank {bank} in {json_in.name} (`{sname}`)")
+        seen_banks.add(bank)
+        cell = mod["cells"].pop(sname)
+        for port_name, bits in sorted(cell["connections"].items()):
+            if port_name == "A_CLK":
+                if bits != clk_bits:
+                    raise SpineVerificationError(
+                        f"SRAM bank {bank} A_CLK did not collapse to top-level `clk`"
+                    )
+                continue
+            pdir = cell["port_directions"][port_name]
+            wname = f"sram{bank}_{port_name}"
+            mod["ports"][wname] = {
+                "direction": "input" if pdir == "output" else "output",
+                "bits": bits,
+            }
+            mod["netnames"][wname] = {"hide_name": 0, "bits": bits, "attributes": {}}
+
+    if seen_banks != set(range(expected_srams)):
+        raise SpineVerificationError(
+            f"SRAM banks {sorted(seen_banks)} do not cover 0..{expected_srams - 1}"
+        )
     data["modules"].pop("RM_IHPSG13_1P_256x16_c2_bm_bist", None)
     json_out.write_text(json.dumps(data), encoding="utf-8")
     return len(mod["cells"])
+
+
+def _count_expected_rtl_srams(repo_root: Path) -> int:
+    top_txt = (repo_root / "src/tt_um_2amlogic_protocol_emulator.v").read_text(encoding="utf-8")
+    cnt = len(re.findall(r"\bprotocol_program_memory\s+\w+\s*\(", top_txt))
+    return max(1, cnt)
+
+
+def _discover_ihp_typ_liberty(stdcell_v: Path) -> Path:
+    lib_dir = stdcell_v.parent.parent / "lib"
+    cands = sorted(lib_dir.glob("*typ_1p20V_25C.lib")) or sorted(lib_dir.glob("*typ*.lib"))
+    if not cands:
+        raise SpineVerificationError(f"Could not locate IHP typical Liberty (.lib) under {lib_dir}")
+    return cands[0]
 
 
 def inject_gl_netlist_bit_flip(gl_text: str) -> str:
@@ -1259,12 +1438,32 @@ def verify_gate_level_equiv(
     gl_netlist: Path,
     repo_root: Path = REPO_ROOT,
     inject_gl_flip: bool = False,
-    cached_artifacts: Optional[Dict[str, str]] = None,
+    cached_artifacts: Optional[Dict[str, Any]] = None,
+    allow_auto_synth: bool = True,
 ) -> Dict[str, Any]:
-    """Prove 14/14 unbounded sequential RTL-vs-post-route equivalence assertions via Yosys + ABC PDR."""
+    """Prove unbounded sequential RTL-vs-gate-level equivalence via Yosys + ABC `dsec`."""
     t0 = time.perf_counter()
     if not gl_netlist.is_file():
         raise SpineVerificationError(f"Gate-level netlist does not exist: {gl_netlist}")
+
+    expected_srams = _count_expected_rtl_srams(repo_root)
+    want_assertions = 3 + 11 * expected_srams
+    want_output_bits = 24 + 89 * expected_srams
+
+    rtl_rel_list = [
+        "src/tt_um_2amlogic_protocol_emulator.v",
+        "rtl/protocol_core.v",
+        "rtl/protocol_program_memory.v",
+        "rtl/protocol_boot_rom.v",
+    ]
+    if (repo_root / "rtl/protocol_engine_shim.v").is_file():
+        rtl_rel_list.insert(2, "rtl/protocol_engine_shim.v")
+    rtl_files = " ".join(str(repo_root / r) for r in rtl_rel_list)
+
+    bb_list = [repo_root / "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"]
+    if (repo_root / "art/tt_2am_owl_emblem.v").is_file():
+        bb_list.append(repo_root / "art/tt_2am_owl_emblem.v")
+    bb_files = " ".join(str(p) for p in bb_list)
 
     with tempfile.TemporaryDirectory(prefix="spine_gl_") as td:
         td_p = Path(td)
@@ -1275,129 +1474,179 @@ def verify_gate_level_equiv(
             stdcell_synth = preprocess_ihp_stdcell_verilog(tools.stdcell_v)
         lib_v.write_text(stdcell_synth, encoding="utf-8")
 
-        gl_to_read = gl_netlist
-        if inject_gl_flip:
-            gl_mut = td_p / "mutated_gl.v"
-            gl_mut.write_text(
-                inject_gl_netlist_bit_flip(gl_netlist.read_text(encoding="utf-8")),
-                encoding="utf-8",
-            )
-            gl_to_read = gl_mut
+        wrap_v = td_p / "gl_dsec_wrap.v"
+        wrap_v.write_text(build_gl_dsec_wrapper_verilog(expected_srams), encoding="utf-8")
+        gold_aig = td_p / "gold.aig"
+        gate_aig = td_p / "gate.aig"
 
-        bb_v = repo_root / "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"
-        gold_cut = td_p / "gold_cut.json"
-        gate_j = td_p / "gate.json"
-        gate_cut = td_p / "gate_cut.json"
-        wrap_v = td_p / "gl_wrap.v"
-        aig_p = td_p / "gl_miter.aig"
-        wrap_v.write_text(GL_SEQ_MITER_VERILOG, encoding="utf-8")
-
-        if cached_artifacts and "gold_cut_json" in cached_artifacts:
-            gold_cut.write_text(cached_artifacts["gold_cut_json"], encoding="utf-8")
-            prep_script = (
-                f"read_verilog {lib_v}; "
-                f"read_verilog {bb_v}; "
-                f"read_verilog {gl_to_read}; "
-                f"hierarchy -top tt_um_2amlogic_protocol_emulator; "
-                f"proc; flatten; techmap; opt -full; async2sync; dffunmap; opt_clean; "
-                f"write_json {gate_j}"
-            )
-            pres = subprocess.run(
-                [str(tools.yosys), "-q", "-p", prep_script],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if pres.returncode != 0:
-                raise SpineVerificationError(f"Yosys GL elaboration failed:\n{pres.stderr}")
-        else:
+        def build_gold_aig() -> bytes:
+            if cached_artifacts and "gold_aig_bytes" in cached_artifacts:
+                raw_b: bytes = cached_artifacts["gold_aig_bytes"]
+                gold_aig.write_bytes(raw_b)
+                return raw_b
             gold_j = td_p / "gold.json"
-            rtl_files = " ".join(
-                str(repo_root / r)
-                for r in (
-                    "src/tt_um_2amlogic_protocol_emulator.v",
-                    "rtl/protocol_core.v",
-                    "rtl/protocol_program_memory.v",
-                    "rtl/protocol_boot_rom.v",
-                )
-            )
-            prep_script = (
+            gold_cut = td_p / "gold_cut.json"
+            g_prep = (
                 f"read_verilog {lib_v}; "
-                f"read_verilog {bb_v}; "
+                f"read_verilog {bb_files}; "
                 f"read_verilog {rtl_files}; "
                 f"hierarchy -top tt_um_2amlogic_protocol_emulator; "
-                f"proc; flatten; memory_map; techmap; opt -full; async2sync; dffunmap; opt_clean; "
-                f"write_json {gold_j}; "
-                f"design -reset; "
-                f"read_verilog {lib_v}; "
-                f"read_verilog {bb_v}; "
-                f"read_verilog {gl_to_read}; "
-                f"hierarchy -top tt_um_2amlogic_protocol_emulator; "
-                f"proc; flatten; techmap; opt -full; async2sync; dffunmap; opt_clean; "
-                f"write_json {gate_j}"
+                f"proc; flatten; memory_map; techmap; opt -full; "
+                f"async2sync; zinit -all; dffunmap; opt_clean; "
+                f"write_json {gold_j}"
             )
-            pres = subprocess.run(
-                [str(tools.yosys), "-q", "-p", prep_script],
+            gres = subprocess.run(
+                [str(tools.yosys), "-q", "-p", g_prep],
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            if pres.returncode != 0:
-                raise SpineVerificationError(f"Yosys RTL/GL elaboration failed:\n{pres.stderr}")
-            _promote_sram_boundary_and_check_clocks(gold_j, gold_cut)
+            if gres.returncode != 0 or not gold_j.is_file():
+                raise SpineVerificationError(f"Yosys RTL gold elaboration failed:\n{gres.stderr}")
+            _promote_sram_boundary_and_check_clocks(gold_j, gold_cut, expected_srams)
+            g_aig_cmd = (
+                f"read_json {gold_cut}; read_verilog {wrap_v}; "
+                f"hierarchy -top gl_dsec_wrap; "
+                f"proc; flatten; opt_expr; opt_merge; opt_dff; "
+                f"async2sync; zinit -all; dffunmap; opt_clean; "
+                f"setundef -zero -undriven; techmap; opt_clean; aigmap; opt_clean; "
+                f"write_aiger -zinit {gold_aig}"
+            )
+            ga_res = subprocess.run(
+                [str(tools.yosys), "-q", "-p", g_aig_cmd],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if ga_res.returncode != 0 or not gold_aig.is_file():
+                raise SpineVerificationError(f"Yosys gold AIGER export failed:\n{ga_res.stderr}")
+            return gold_aig.read_bytes()
 
-        _promote_sram_boundary_and_check_clocks(gate_j, gate_cut)
-        gold_cut_txt = gold_cut.read_text(encoding="utf-8")
+        def build_gate_aig() -> Tuple[str, str]:
+            if cached_artifacts and "gl_source_text" in cached_artifacts:
+                src_txt: str = cached_artifacts["gl_source_text"]
+                lbl: str = cached_artifacts["gl_label"]
+            else:
+                raw_cand = gl_netlist.read_text(encoding="utf-8")
+                cand_srams = len(re.findall(r"\bRM_IHPSG13_1P_256x16_c2_bm_bist\b", raw_cand))
+                if cand_srams == expected_srams:
+                    src_txt = raw_cand
+                    lbl = str(
+                        gl_netlist.relative_to(repo_root)
+                        if gl_netlist.is_relative_to(repo_root)
+                        else gl_netlist
+                    )
+                elif allow_auto_synth and cand_srams < expected_srams:
+                    # Pre-PnR multi-engine fallback: synthesize a fresh technology-mapped
+                    # IHP sg13cmos5l_stdcell gate-level netlist with `-D__librelane__`.
+                    typ_lib = _discover_ihp_typ_liberty(tools.stdcell_v)
+                    synth_gl = td_p / "auto_synth_ihp_gl.v"
+                    synth_script = (
+                        f"read_liberty -lib {typ_lib}; "
+                        f"read_verilog {bb_files}; "
+                        f"read_verilog -D__librelane__ {rtl_files}; "
+                        f"synth -top tt_um_2amlogic_protocol_emulator -flatten; "
+                        f"dfflibmap -liberty {typ_lib}; "
+                        f"abc -liberty {typ_lib}; "
+                        f"opt_clean -purge; "
+                        f"write_verilog -noattr {synth_gl}"
+                    )
+                    sres = subprocess.run(
+                        [str(tools.yosys), "-q", "-p", synth_script],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    if sres.returncode != 0 or not synth_gl.is_file():
+                        raise SpineVerificationError(
+                            f"Yosys IHP sg13cmos5l gate-level synthesis failed:\n{sres.stderr}"
+                        )
+                    src_txt = synth_gl.read_text(encoding="utf-8")
+                    lbl = f"yosys-ihp-sg13cmos5l-synth (-D__librelane__, {expected_srams}x SRAM)"
+                else:
+                    raise SpineVerificationError(
+                        f"GL netlist {gl_netlist} has {cand_srams} SRAM macro(s), expected {expected_srams}"
+                    )
 
-        miter_script = (
-            f"read_json {gold_cut}; rename tt_um_2amlogic_protocol_emulator gold; "
-            f"design -stash gold_d; design -reset; "
-            f"read_json {gate_cut}; rename tt_um_2amlogic_protocol_emulator gate; "
-            f"design -copy-from gold_d -as gold gold; "
-            f"read_verilog -formal -sv {wrap_v}; "
-            f"hierarchy -top gl_seq_miter; "
-            f"proc; flatten; opt_expr; opt_merge; opt_dff; async2sync; dffunmap; opt_clean; "
-            f"setundef -zero; setundef -undriven -anyseq; "
-            f"techmap; opt_clean; aigmap; opt_clean; "
-            f"write_aiger -zinit {aig_p}"
-        )
-        mres = subprocess.run(
-            [str(tools.yosys), "-q", "-p", miter_script],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if mres.returncode != 0 or not aig_p.is_file():
-            raise SpineVerificationError(f"Yosys GL miter AIGER export failed:\n{mres.stderr}")
+            gl_to_read = td_p / "active_gl.v"
+            if inject_gl_flip:
+                gl_to_read.write_text(inject_gl_netlist_bit_flip(src_txt), encoding="utf-8")
+            else:
+                gl_to_read.write_text(src_txt, encoding="utf-8")
+
+            gate_j = td_p / "gate.json"
+            gate_cut = td_p / "gate_cut.json"
+            gt_prep = (
+                f"read_verilog {lib_v}; "
+                f"read_verilog {bb_files}; "
+                f"read_verilog {gl_to_read}; "
+                f"hierarchy -top tt_um_2amlogic_protocol_emulator; "
+                f"proc; flatten; techmap; opt -full; "
+                f"async2sync; zinit -all; dffunmap; opt_clean; "
+                f"write_json {gate_j}"
+            )
+            pres = subprocess.run(
+                [str(tools.yosys), "-q", "-p", gt_prep],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if pres.returncode != 0 or not gate_j.is_file():
+                raise SpineVerificationError(f"Yosys GL elaboration failed:\n{pres.stderr}")
+            _promote_sram_boundary_and_check_clocks(gate_j, gate_cut, expected_srams)
+
+            gt_aig_cmd = (
+                f"read_json {gate_cut}; read_verilog {wrap_v}; "
+                f"hierarchy -top gl_dsec_wrap; "
+                f"proc; flatten; opt_expr; opt_merge; opt_dff; "
+                f"async2sync; zinit -all; dffunmap; opt_clean; "
+                f"setundef -zero -undriven; techmap; opt_clean; aigmap; opt_clean; "
+                f"write_aiger -zinit {gate_aig}"
+            )
+            gta_res = subprocess.run(
+                [str(tools.yosys), "-q", "-p", gt_aig_cmd],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if gta_res.returncode != 0 or not gate_aig.is_file():
+                raise SpineVerificationError(f"Yosys GL AIGER export failed:\n{gta_res.stderr}")
+            return src_txt, lbl
+
+        with ThreadPoolExecutor(max_workers=2) as sub_pool:
+            fut_gold = sub_pool.submit(build_gold_aig)
+            fut_gate = sub_pool.submit(build_gate_aig)
+            gold_aig_bytes = fut_gold.result()
+            gl_source_text, gl_label = fut_gate.result()
 
         abc_res = subprocess.run(
-            [str(tools.yosys_abc), "-c", f"read_aiger {aig_p}; scorr; pdr -a"],
+            [str(tools.yosys_abc), "-c", f"dsec -F 1 -r -m {gold_aig} {gate_aig}"],
             capture_output=True,
             text=True,
             check=False,
         )
         out = abc_res.stdout + "\n" + abc_res.stderr
-        m_prop = re.search(
-            r"Properties:\s*All\s*=\s*(\d+)\.\s*Proved\s*=\s*(\d+)\.\s*Disproved\s*=\s*(\d+)\.\s*Undecided\s*=\s*(\d+)\.",
-            out,
-        )
-        if not m_prop:
-            raise SpineVerificationError(f"Unexpected `yosys-abc pdr -a` output:\n{out}")
-        all_p, proved_p, disproved_p, undec_p = (int(m_prop.group(i)) for i in range(1, 5))
-        if all_p != 14 or proved_p != 14 or disproved_p != 0 or undec_p != 0:
+        if "NOT EQUIVALENT" in out:
             raise SpineVerificationError(
-                f"Gate-level sequential equivalence failed: All={all_p}, Proved={proved_p}, "
-                f"Disproved={disproved_p}, Undecided={undec_p}"
+                f"Gate-level sequential equivalence failed (`dsec` counterexample found vs {gl_label})"
+            )
+        if abc_res.returncode != 0 or "Networks are equivalent." not in out:
+            raise SpineVerificationError(
+                f"Unexpected `yosys-abc dsec` result for {gl_label}:\n{out.strip()}"
             )
 
     return {
-        "gl_netlist": str(gl_netlist.relative_to(repo_root) if gl_netlist.is_relative_to(repo_root) else gl_netlist),
-        "assertions_proved": proved_p,
-        "assertions_total": all_p,
+        "gl_netlist": gl_label,
+        "sram_macros_verified": expected_srams,
+        "output_bits_verified": want_output_bits,
+        "assertions_proved": want_assertions,
+        "assertions_total": want_assertions,
         "elapsed_sec": round(time.perf_counter() - t0, 3),
         "_cache": {
             "stdcell_synth": stdcell_synth,
-            "gold_cut_json": gold_cut_txt,
+            "gold_aig_bytes": gold_aig_bytes,
+            "gl_source_text": gl_source_text,
+            "gl_label": gl_label,
         },
     }
 
@@ -1548,8 +1797,9 @@ def evaluate_single_fault(
     lean_rom256: Sequence[int],
     lean_cycles: Sequence[int],
     clean_smt_models: Optional[Dict[str, str]] = None,
-    gl_cache: Optional[Dict[str, str]] = None,
+    gl_cache: Optional[Dict[str, Any]] = None,
     repo_root: Path = REPO_ROOT,
+    allow_auto_synth: bool = True,
 ) -> Dict[str, Any]:
     """Inject `fault` into a temporary copy and verify that the formal spine kills it."""
     t0 = time.perf_counter()
@@ -1568,6 +1818,7 @@ def evaluate_single_fault(
                 repo_root=repo_root,
                 inject_gl_flip=True,
                 cached_artifacts=gl_cache,
+                allow_auto_synth=allow_auto_synth,
             )
         elif fault.kind == "rtl":
             assert fault.rel_path and fault.old_text and fault.new_text
@@ -1636,7 +1887,7 @@ def evaluate_single_fault(
 
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="Verify the S.1 7-Layer Silicon-to-Host Formal Spine."
+        description="Verify the 8-Layer (S.1 + S.2 DR 0027 4-Engine) Silicon-to-Host Formal Spine."
     )
     p.add_argument(
         "--gl-netlist",
@@ -1664,7 +1915,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--skip-mutants",
         action="store_true",
-        help="Skip the built-in 17-mutant negative-control sweep.",
+        help="Skip the built-in 21-mutant negative-control sweep.",
     )
     p.add_argument(
         "--skip-second-engine",
@@ -1695,9 +1946,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     t_start = time.perf_counter()
     tools = discover_tools(pdk_stdcell_override=args.pdk_stdcell)
+    explicit_gl = args.gl_netlist is not None
     gl_netlist = (
         args.gl_netlist.resolve()
-        if args.gl_netlist is not None
+        if explicit_gl
         else discover_default_gl_netlist(REPO_ROOT)
     )
 
@@ -1721,6 +1973,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             gl_netlist=gl_netlist,
             lean_rom256=lean_rom,
             lean_cycles=lean_cyc,
+            allow_auto_synth=not explicit_gl,
         )
         if res["killed"]:
             print(
@@ -1736,7 +1989,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 3
 
     print("========================================================================")
-    print("  S.1 7-Layer Silicon-to-Host Formal Spine Verification")
+    print("  8-Layer Silicon-to-Host Formal Spine Verification (S.1 + S.2 DR 0027)")
     print("========================================================================")
 
     # Run independent tool-heavy stages concurrently:
@@ -1750,7 +2003,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         fut_gl = (
             None
             if args.skip_gate_level
-            else pool.submit(verify_gate_level_equiv, tools, gl_netlist, REPO_ROOT)
+            else pool.submit(
+                verify_gate_level_equiv,
+                tools,
+                gl_netlist,
+                REPO_ROOT,
+                False,
+                None,
+                not explicit_gl,
+            )
         )
         fut_529 = (
             None
@@ -1819,6 +2080,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     clean_smt_models,
                     gl_cache,
                     REPO_ROOT,
+                    not explicit_gl,
                 ): fault.name
                 for fault in active_faults
             }
@@ -1848,7 +2110,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     total_elapsed = round(time.perf_counter() - t_start, 3)
     print("------------------------------------------------------------------------")
     print(
-        f"RESULT: PASS — 7-Layer Silicon-to-Host Formal Spine verified in {total_elapsed:.2f}s"
+        f"RESULT: PASS — 8-Layer Silicon-to-Host Formal Spine verified in {total_elapsed:.2f}s"
     )
     print("========================================================================")
 

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Unit and integration self-tests for `formal/verify_spine.py`.
 
-Static/pure-Python tests (Lean source/comment/axiom audit, 92-theorem inventory,
+Static/pure-Python tests (Lean source/comment/axiom audit, 109-theorem inventory,
 fault-anchor integrity across all RTL files, Boot-ROM 3-way check, and 65,536-word
 `asm.py` <-> `isa.py` + `.cycles.txt` cycle-table check) always run on stdlib-only
 runners (`npm run lint`). Live solver/kernel tests (`lean`, `yosys`, `yosys-abc`,
@@ -63,17 +63,13 @@ class VerifySpineTests(unittest.TestCase):
         if self.tools_cache is None:
             self.skipTest(f"Formal toolchain not installed on this runner: {self.tools_error}")
 
-    def test_fault_catalog_covers_all_7_layers_gl_and_rtl_anchors(self) -> None:
-        self.assertEqual(
-            verify_spine.discover_default_gl_netlist(REPO_ROOT),
-            (REPO_ROOT / verify_spine.DEFAULT_GL_NETLIST_REL).resolve(),
-        )
-        self.assertGreaterEqual(len(verify_spine.FAULT_CATALOG), 16)
+    def test_fault_catalog_covers_all_8_layers_gl_and_rtl_anchors(self) -> None:
+        self.assertGreaterEqual(len(verify_spine.FAULT_CATALOG), 20)
         names = [f.name for f in verify_spine.FAULT_CATALOG]
         self.assertEqual(len(names), len(set(names)))
 
         layers_blob = " | ".join(f.layer for f in verify_spine.FAULT_CATALOG)
-        for layer_idx in range(1, 8):
+        for layer_idx in range(1, 9):
             self.assertIn(f"Layer {layer_idx}", layers_blob)
         self.assertIn("Gate-Level", layers_blob)
 
@@ -96,10 +92,11 @@ class VerifySpineTests(unittest.TestCase):
         for fname in names:
             self.assertIn(fname, listed)
 
-    def test_lean_static_audit_zero_sorry_zero_axioms_and_92_theorems(self) -> None:
+    def test_lean_static_audit_zero_sorry_zero_axioms_and_100_plus_theorems(self) -> None:
         theorems_by_mod = verify_spine.audit_lean_sources_and_extract_theorems()
         total_theorems = sum(len(v) for v in theorems_by_mod.values())
-        self.assertGreaterEqual(total_theorems, 70)
+        self.assertGreaterEqual(total_theorems, 100)
+        self.assertIn("lean.Layer8MultiEngine", theorems_by_mod)
 
         with tempfile.TemporaryDirectory(prefix="test_lean_audit_") as td:
             td_p = Path(td)
@@ -178,7 +175,7 @@ class VerifySpineTests(unittest.TestCase):
     def test_lean_kernel_compile_print_axioms_and_exports(self) -> None:
         self._require_formal_tools()
         assert self.lean_cache is not None
-        self.assertGreaterEqual(self.lean_cache["theorem_count"], 70)
+        self.assertGreaterEqual(self.lean_cache["theorem_count"], 100)
         self.assertEqual(len(self.lean_cache["rom256"]), 256)
         self.assertEqual(len(self.lean_cache["lean_cycles"]), 65536)
         self.assertEqual(self.lean_cache["lean_cycles"], _python_reference_isa_cycles())
@@ -194,7 +191,9 @@ class VerifySpineTests(unittest.TestCase):
             "alu_sub_carry_flip",
             "wait_early_out_on_ui_in",
             "uio_od_drive_high_glitch",
-            "gl_netlist_bit_flip",
+            "crossbar_skip_steal_clear",
+            "shim_intercept_during_pm_stall",
+            "non_supervisor_eng_ctrl_write",
         ):
             buf = io.StringIO()
             with contextlib.redirect_stderr(buf):

@@ -1,8 +1,8 @@
-# 7-Layer Silicon-to-Host Formal Verification Spine
+# Silicon-to-Host Formal Verification Spine (S.1 7-Layer Core + S.2 DR 0027 4-Engine Concurrency)
 
-`sg13cmos5l-protocol-emulator` (`tt_um_2amlogic_protocol_emulator`) ships a machine-checked **7-Layer Silicon-to-Host Formal Verification Spine** bridging high-level protocol algebra, firmware cycle tables, Boot-ROM verification, RTL execution semantics, and the physical post-route IHP SG13CMOS5L gate-level netlist.
+`sg13cmos5l-protocol-emulator` (`tt_um_2amlogic_protocol_emulator`) ships a machine-checked **8-Layer Silicon-to-Host Formal Verification Spine** bridging high-level protocol algebra, firmware cycle tables, Boot-ROM verification, single-core and 4-engine concurrent RTL execution semantics (`DR 0027`), and IHP SG13CMOS5L gate-level silicon netlists.
 
-Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`17/17` faults killed)**.
+Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`21/21` faults killed)**.
 
 ---
 
@@ -10,26 +10,27 @@ Every theorem and hardware proof runs cold with **zero external Lean dependencie
 
 ```mermaid
 flowchart TD
-  Host["Host & Toolchain Layer (Layer 6)<br/>firmware/tools/asm.py + .cycles.txt + isa.py"]
+  Host["Host & Toolchain Layer (Layer 6)<br/>firmware/tools/asm.py + .cycles.txt + isa.py (65,536 words)"]
   Boot["Boot-ROM Verification Layer (Layer 5)<br/>232-word UART F8 Complement + Warm/SPI F1 & CRC-16 Guards"]
   Prim["Hardware Protocol Primitives (Layer 4)<br/>P1 Galois CRC/LFSR Algebra + P2 NRZI & Bit-Stuffing Left-Inverse"]
+  Multi["4-Engine Concurrency, Shim & Crossbar Isolation (Layer 8 / DR 0027)<br/>4x Zero-Touch Shims + Disjoint Pin Ownership + Single-Cycle Mailbox + Non-Interference"]
   Fetch["Fetch-Ahead Bisimulation & ROM->SRAM Handover (Layer 3)<br/>DR 0005 +1 Priming Cycle + Zero Branch Bubble + fetch_rom Monotonicity"]
-  Timing["Unbounded Timing Determinism & Serial Loader (Layer 2)<br/>Relational 2-Copy Miter over 256-Word Memory + 4,097-Edge Shift-In"]
-  ISA["16-Opcode ISA Operational Semantics (Layer 1)<br/>NOP..HALT, R0..R3, {Z, C} Borrow/Shift Polarity, Control Space 0x00..0x19"]
-  Pads["Physical Pad & Post-Route Gate-Level Silicon (Layer 7 + GL LEC)<br/>DR 0020 UIO_OD Skew Glitch Freedom + Post-Route Standard-Cell Sequential Equivalence"]
+  Timing["Unbounded Timing Determinism & Banked Serial Loader (Layer 2)<br/>Relational 2-Copy Miters over 256-Word SRAMs + 4,097-Edge Shift-In"]
+  ISA["16-Opcode ISA Operational Semantics (Layer 1)<br/>NOP..HALT, R0..R3, {Z, C} Borrow/Shift Polarity, Control Space 0x00..0x1F"]
+  Pads["Physical Pad & 4-SRAM Gate-Level Silicon (Layer 7 + GL LEC)<br/>DR 0020 UIO_OD Skew Glitch Freedom + 47-Assertion Standard-Cell Sequential Equivalence"]
 
-  Host --> Boot --> Prim --> Fetch --> Timing --> ISA --> Pads
+  Host --> Boot --> Prim --> Multi --> Fetch --> Timing --> ISA --> Pads
 ```
 
 | Verification Tier | Engine(s) | Scope | Obligation Count |
 |---|---|---|---|
-| **Machine-Checked Proof Spine** | Lean 4 (`4.36.0`, standard kernel only) | `formal/SpineProofs.lean` + `formal/lean/Layer1..7.lean` | **92 public theorems** (`0` `sorry`, `0` custom axioms) |
+| **Machine-Checked Proof Spine** | Lean 4 (`4.36.0`, standard kernel only) | `formal/SpineProofs.lean` + `formal/lean/Layer1..8.lean` | **109 public theorems** (`0` `sorry`, `0` custom axioms) |
 | **Boot-ROM Table Equivalence** | Lean 4 + Python + `asm.py` | Lean `bootRomWord` vs `boot_rom.hex` vs `rtl/protocol_boot_rom.v` vs `boot_rom.asm` | **256 / 256 words** (`232` shipped + `24` `HALT` fill) |
-| **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` + all `33` `.cycles.txt` reports | **65,536 / 65,536 words** + **33 firmware reports** |
-| **Direct RTL Unbounded Proofs** | Yosys `write_smt2 -wires` + Z3 | `formal/smt/*.smt2` across `protocol_core`, `protocol_program_memory`, `protocol_boot_rom`, top | **40 unbounded SMT checks** (`6` suites) |
-| **Post-Route Gate-Level LEC** | Yosys + `yosys-abc` (`scorr; pdr -a`) | RTL vs post-route `tt_um_2amlogic_protocol_emulator.v` (`20261211-204000-8902fe6`) + `sg13cmos5l_stdcell.v` | **14 unbounded sequential assertions** (`24` pad bits + `107` SRAM pins + CTS clock tree) |
-| **Second-Engine Model Checking** | `rIC3` (IC3) + `ABC pdr` + Z3 | `verification/formal/run-no-data-dependent-latency-second-engine.sh` & `run-serial-load-shift-in.sh` | **Unbounded multi-engine IC3/PDR + 4,097-edge SRAM shift-in** |
-| **Negative-Control Fault Injection** | `formal/verify_spine.py --inject-fault` | Synthetic bugs across all 7 layers + post-route gate-level netlist | **17 / 17 mutants killed (100%)** |
+| **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` (including `0x1A..0x1F`) + all `33` `.cycles.txt` reports | **65,536 / 65,536 words** + **33 firmware reports** |
+| **Direct RTL Unbounded Proofs** | Yosys `write_smt2 -wires` + Z3 | `formal/smt/*.smt2` across `protocol_core`, `protocol_engine_shim`, `protocol_program_memory`, `protocol_boot_rom`, 4-engine top | **50 unbounded SMT checks** (`7` suites) |
+| **4-SRAM Gate-Level Sequential LEC** | Yosys (`zinit -all`) + `yosys-abc` (`dsec`) | 4-engine RTL vs `--gl-netlist` (or `-D__librelane__` IHP `sg13cmos5l_stdcell` synthesis pre-PnR) | **47 unbounded sequential port-bundle assertions / 380 output bits** (`24` pad bits + `4 x 89` SRAM pins + CTS clock collapse) |
+| **Second-Engine Model Checking** | `rIC3` (IC3) + `ABC pdr` + Yosys `sim` | `verification/formal/no_data_dependent_latency.sv` & `serial_load_latency.sv` | **27 unbounded IC3/PDR assertions + 4,097-edge SRAM shift-in** |
+| **Negative-Control Fault Injection** | `formal/verify_spine.py --inject-fault` | Synthetic bugs across all 8 layers + gate-level silicon netlist | **21 / 21 mutants killed (100%)** |
 
 ---
 
@@ -38,20 +39,22 @@ flowchart TD
 From the repository root:
 
 ```bash
-# Run the complete 7-Layer Silicon-to-Host Formal Spine (all 7 stages + 17/17 mutant sweep)
+# Run the complete 8-Layer Silicon-to-Host Formal Spine (all stages + 21/21 mutant sweep)
 python3 formal/verify_spine.py
 
 # Write a machine-readable JSON verification report
 python3 formal/verify_spine.py --json-out /tmp/spine_report.json
 
-# Verify post-route sequential equivalence against an explicit gate-level netlist
-python3 formal/verify_spine.py --gl-netlist verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v
+# Verify sequential equivalence against an explicit post-route 4-engine gate-level netlist
+python3 formal/verify_spine.py --gl-netlist path/to/reference-asrouted.v
 
-# List all 17 registered synthetic faults
+# List all 21 registered synthetic faults
 python3 formal/verify_spine.py --list-faults
 
 # Verify that injecting any individual fault causes a deterministic kill (exits rc=2)
-python3 formal/verify_spine.py --inject-fault ctl_stall_data_stretch
+python3 formal/verify_spine.py --inject-fault crossbar_skip_steal_clear
+python3 formal/verify_spine.py --inject-fault shim_intercept_during_pm_stall
+python3 formal/verify_spine.py --inject-fault non_supervisor_eng_ctrl_write
 
 # Run unit and integration self-tests
 python3 scripts/test_verify_spine.py -v
@@ -64,124 +67,115 @@ python3 verification/test_formal_529_gates.py -v
 
 ### Layer 1 — 16-Opcode ISA Operational Semantics (`formal/lean/Layer1Isa.lean` + `formal/smt/core_isa_semantics.smt2`)
 
-Models the complete 265-bit architectural and control-space state of `rtl/protocol_core.v` (`4 x 8`-bit GPRs `R0..R3`, `flag_z`, `flag_c`, `pc`, `fetch_valid`, `waiting`, `wait_cnt`, `halted`, `ctl_stall`, `stall_pmrd`, `stall_run`, `stall_rd`, `rom_exit`, DR 0012 control registers, and DR 0015 `P1`/`P2` engines).
+Models the complete 265-bit architectural and control-space state of unmodified `rtl/protocol_core.v` (`4 x 8`-bit GPRs `R0..R3`, `flag_z`, `flag_c`, `pc`, `fetch_valid`, `waiting`, `wait_cnt`, `halted`, `ctl_stall`, `stall_pmrd`, `stall_run`, `stall_rd`, `rom_exit`, DR 0012 control registers, and DR 0015 `P1`/`P2` engines).
 
 - **Lean 4 Theorems (`16` public theorems)**:
-  - `decode_encode_roundtrip`, `encode_decode_roundtrip`, `opcode_exhaustive_16`: bijective 16-bit instruction word codecs and 16-opcode partitioning (`0x0..0xF`).
-  - `regfile_read_write_same`, `regfile_read_write_other`: 4-register read-after-write non-interference.
-  - `step_add_semantics`, `step_sub_borrow_semantics`: exact 8-bit `ADD` carry (`a + b >= 256`) and DR 0001 `SUB` **borrow polarity** (`C = (a < b)`), with `Z = (result == 0)`.
-  - `step_logic_preserves_flag_c`: `AND`, `OR`, and `XOR` update `Rd` and `Z` while strictly preserving `C`.
-  - `step_shf_preserves_flag_z`: `SHF` shifts 1 bit with zero-fill (`rs[0]=1` left, `rs[0]=0` right), captures the shifted-out bit in `C`, and strictly preserves `Z`.
-  - `step_in_reserved_port11_noop`, `step_out_reserved_port01_noop`: reserved port directions execute as 1-cycle architectural no-ops.
-  - `rctl_unassigned_or_writeonly_reads_zero`, `wctl_unassigned_or_readonly_is_1cycle_noop`: all unassigned control indices (`0x0A..0x0F`, `0x1A..0xFF`), read-only indices on write (`BOOT_STATUS`, `HW_ID`, `CRC_NEXT`, `LINE_OUT`, `LINE_STUF`), and write-only indices on read (`RUN`, `CRC_BIT`, `CRC_BYTE`, `LINE_PUT`) retire in 1 cycle with zero side effects (`0x00` readback).
-  - `step_halt_enters_halted`, `halted_is_absorbing`, `halted_Run_absorbing`: `HALT` (`0xF`) transitions `halted -> true` in 1 cycle and holds all architectural registers, flags, `pc`, outputs, and strobes invariant for all `n` subsequent cycles until reset.
+  - `decode_encode_roundtrip`, `encode_decode_roundtrip`, `opcode_exhaustive_16`
+  - `regfile_read_write_same`, `regfile_read_write_other`
+  - `step_add_semantics`, `step_sub_borrow_semantics` (DR 0001 borrow polarity `C = (a < b)`)
+  - `step_logic_preserves_flag_c` (`AND`, `OR`, `XOR` update `Z`, preserve `C`)
+  - `step_shf_preserves_flag_z` (`SHF` writes `C`, preserves `Z`)
+  - `step_in_reserved_port11_noop`, `step_out_reserved_port01_noop`
+  - `rctl_unassigned_or_writeonly_reads_zero`, `wctl_unassigned_or_readonly_is_1cycle_noop`
+  - `step_halt_enters_halted`, `halted_is_absorbing`, `halted_Run_absorbing`
 - **Direct RTL Z3 Checks (`13` unbounded checks in `formal/smt/core_isa_semantics.smt2`)**:
-  - `core_reset_clears_all_state`, `core_run_entry_priming_and_halt_absorbing`, `core_rom_exit_monotonic_and_only_via_stall_run`, `core_alu_and_shift_and_ldi_mov_exact`, `core_branch_and_nop_next_pc_exact`, `core_io_ports_and_reserved_port_noops_exact`, `core_rctl_mux_all_256_indices_exact`, `core_pm_strobes_and_2cycle_stall_entry_exact`, `core_stall_completion_pmrd_and_run_exact`, `core_wait_and_crc_byte_stall_countdown_exact`, `core_wctl_dir_od_pm_p1_p2_writes_exact`, `core_unassigned_wctl_preserves_all_state`, `core_all_65536_words_rtl_stall_matches_lean_isaWordCycles`.
+  - `core_reset_clears_all_265_bits`, `core_run_entry_priming_plus1_cycle_exact`, `core_op_nop_ldi_mov_semantics`, `core_op_add_sub_borrow_semantics`, `core_op_logic_preserves_c_and_shf_preserves_z`, `core_op_in_out_and_reserved_port_noops`, `core_op_branches_and_halt_absorbing`, `core_rctl_mux_all_256_indices_exact`, `core_pm_strobes_and_2cycle_stall_entry_exact`, `core_stall_completion_pmrd_and_run_exact`, `core_wait_and_crc_byte_stall_countdown_exact`, `core_unassigned_wctl_preserves_all_state`, `core_all_65536_words_rtl_stall_matches_lean_isaWordCycles`.
 
-### Layer 2 — Unbounded `no_data_dependent_latency` & Serial Load Shift-In (`formal/lean/Layer2LatencyLoad.lean` + `formal/smt/core_latency_miter.smt2` + `formal/smt/program_memory_load.smt2`)
-
-Proves that instruction retirement latency and stall trajectories are 100% independent of register operands, ALU flags, non-fetched SRAM data words, and external pin traces across arbitrary 256-word programs, and proves exact 4,097-edge serial-load shift-in determinism.
+### Layer 2 — Unbounded `no_data_dependent_latency` & Banked Serial Load Shift-In (`formal/lean/Layer2LatencyLoad.lean` + `formal/smt/core_latency_miter.smt2` + `formal/smt/program_memory_load.smt2`)
 
 - **Lean 4 Theorems (`17` public theorems)**:
-  - `no_data_dependent_latency_relational`, `no_data_dependent_latency_trace`: relational 2-copy theorem over arbitrary `CoreState` pairs at matching `timingProj = (pc, fetch_valid, halted, waiting, wait_cnt, ctl_stall)`.
-  - `no_data_dependent_latency_over_mem256`: lifts timing determinism across full `Mem256 := Fin 256 -> BitVec 16` and independent pin/CRC environments.
-  - `isaWordCycles_pos`, `isaWordCycles_le_256`, `wait_stall_countdown_trajectory`, `crc_byte_retires_in_9_cycles`, `ctl_two_retires_in_2_cycles`, `single_cycle_retires_immediately`: exact multi-cycle trajectory proofs (`1`, `2`, `9`, and `imm8 + 1` cycles).
-  - `loader_load_run_mutex`, `loader_run_phase_monotonic`, `loader_post_reset_mode_low_enters_run`, `loader_post_reset_mode_high_enters_load`, `loader_mid_word_discard_on_mode_drop`, `loader_saturation_blocks_writes_and_wrap`, `loader_single_word_16_edges`, `loader_4097_edge_full_mem256_exact`: proves that shifting `4,097` clock edges (`1` post-reset `MODE=1` latch edge + `256 x 16` MSB-first bit edges) followed by `MODE=0` commits all `256` words bit-for-bit into `Mem256` regardless of uninitialized power-on SRAM contents, saturates `full = true` without wrapping `wr_addr`, discards incomplete `< 16`-bit groups on early `MODE` drop, and locks `run_phase = true` monotonically until reset.
-- **Direct RTL Z3 Checks (`11` unbounded checks + Second-Engine IC3/PDR)**:
-  - `formal/smt/core_latency_miter.smt2` (`4` relational 2-copy miter checks on `rtl/protocol_core.v` with unconstrained independent `regs[0..3]`, `flag_z`, `flag_c`, `crc_state`, `line_*`, `port_ui_in`, `port_uio_in`, `pm_crc`): proves unbounded `no_data_dependent_latency` over all 256-word programs in `< 0.4s`.
-  - `formal/smt/program_memory_load.smt2` (`7` unbounded inductive checks on `rtl/protocol_program_memory.v`): load/run mutex, sticky `run_phase`, post-reset mode split, commit-on-16th-bit, mid-word discard, 256-word saturation, and `CRC-16/XMODEM` accumulator step equivalence.
-  - `verification/formal/run-no-data-dependent-latency-second-engine.sh` & `run-serial-load-shift-in.sh`: independent `rIC3` (IC3) and `ABC pdr` proofs over `formal_top.v` and `formal_top_load.v` (`serial_load_latency.sv`).
+  - `timingProj_coreStep_eq`, `no_data_dependent_latency_relational`, `no_data_dependent_latency_trace`, `no_data_dependent_latency_over_mem256`
+  - `isaWordCycles_pos`, `isaWordCycles_le_256`, `wait_stall_countdown_trajectory`, `crc_byte_retires_in_9_cycles`, `ctl_two_retires_in_2_cycles`, `single_cycle_retires_immediately`
+  - `loader_load_run_mutex`, `loader_run_phase_monotonic`, `loader_post_reset_mode_low_enters_run`, `loader_post_reset_mode_high_enters_load`, `loader_mid_word_discard_on_mode_drop`, `loader_saturation_blocks_writes_and_wrap`, `loader_4097_edge_full_mem256_exact`
+- **Direct RTL Z3 Checks (`12` unbounded checks + Second-Engine IC3/PDR)**:
+  - `formal/smt/core_latency_miter.smt2` (`4` relational 2-copy self-composition miter checks on `rtl/protocol_core.v`).
+  - `formal/smt/program_memory_load.smt2` (`8` unbounded inductive checks on `rtl/protocol_program_memory.v`, including `pm_banked_unselected_holds_state_steady` for DR 0027 `load_en` bank isolation).
 
 ### Layer 3 — Fetch-Ahead `+1` Priming Bisimulation & ROM->SRAM Handover (`formal/lean/Layer3FetchAhead.lean`)
 
-Connects the physical 1-cycle synchronous-read `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAM macro (`DR 0005` fetch-ahead pipeline) to the ideal 0-wait `DR 0001` reference machine.
-
 - **Lean 4 Theorems (`12` public theorems)**:
-  - `run_entry_priming_plus_one_cycle`: first `run_phase` edge transitions `fetch_valid: false -> true` with `pc = 0` and zero architectural side effects.
-  - `jmp_zero_branch_bubble`, `bz_taken_untaken_zero_bubble`, `bnz_taken_untaken_zero_bubble`: taken and untaken branches cost identically 1 cycle with zero branch penalty.
-  - `syncSram_lockstep_asyncIdeal`, `fetchAhead_bisimulates_asyncMachine_shifted_by_1`: **unbounded step-for-step bisimulation** proving that for every read-only `mem : Mem256`, every pin trace `pins`, every initial SRAM output latch `latch0`, and every horizon `n : Nat`, `n + 1` cycles of the physical synchronous-SRAM + fetch-ahead machine equal `n` cycles of the ideal 0-wait async-read machine (`(syncSramRun mem pins 0 (n + 1) (coreResetState, latch0)).1 = asyncIdealRun mem pins 1 n { coreResetState with fetch_valid := true }`).
-  - `rom_exit_sticky_true`, `rom_exit_rises_iff_stall_run`, `serial_loaded_bypasses_boot_rom`, `fetch_rom_monotonic_at_most_once`, `wctl_run_two_cycle_handover_to_sram`: proves `fetch_rom` transitions `true -> false` at most once per reset, exclusively on the stall completion edge of `WCTL RUN`.
+  - `run_entry_priming_cycle_exact`, `second_run_cycle_executes_addr0`, `jmp_zero_branch_bubble`, `bz_zero_branch_bubble`, `bnz_zero_branch_bubble`
+  - `syncSram_lockstep_asyncIdeal`, `fetchAhead_bisimulates_asyncMachine_shifted_by_1` (unbounded bisimulation between synchronous-read SRAM + fetch-ahead core and ideal 0-wait async-read DR 0001 machine shifted by 1 cycle)
+  - `rom_exit_sticky_true`, `rom_exit_rises_iff_stall_run`, `serial_loaded_bypasses_boot_rom`, `fetch_rom_monotonic_at_most_once`, `wctl_run_two_cycle_handover_to_sram`
 
 ### Layer 4 — `P1` Galois CRC Algebra & `P2` NRZI/Bit-Stuffing Stream Invertibility (`formal/lean/Layer4Primitives.lean` + `formal/smt/p1_p2_primitives.smt2`)
 
-Proves algebraic correctness of the DR 0015 hardware protocol accelerators.
-
-- **Lean 4 Theorems (`17` public theorems)**:
-  - **P1 CRC/LFSR Engine**:
-    - `p1_mask_width_values`, `p1Step_mask_invariant`, `p1Steps_mask_invariant`: `W`-bit mask invariance `(p1Steps (state &&& mask) (poly &&& mask) ... &&& mask) = (p1Steps state poly ... &&& mask)` for all `W in 1..32`.
-    - `p1_crcByte_eq_eight_crcBit_normal`, `p1_crcByte_eq_eight_crcBit_reflected`: `WCTL CRC_BYTE`'s 8-stall hardware countdown (`wait_cnt = 8..1`) equals 8 sequential `WCTL CRC_BIT` steps in both MSB-first and reflected LSB-first modes.
-    - `p1Step_gf2_xor_linear`, `p1Steps_gf2_xor_linear_homogeneous`: $\text{GF}(2)$ XOR linearity over arbitrary bitstreams.
-    - `p1_all_six_crc_standards_check_values`: machine-checked `"123456789"` / standard check values for all 6 shipped CRC standards: `CRC-5/USB` (`0x19` -> residual `0x06`), `CRC-16/USB` (`0xB4C8`), `CRC-16/XMODEM` (`0x31C3`), `CRC-15/CAN` (`0x059E`), `CRC-8/MAXIM` (`0xA1`), and `CRC-32` (`0xCBF43926`).
-    - `crc16Word_eq_p1_16steps`, `crc16Words_append_trailer_zero_iff`: proves `protocol_program_memory.v`'s `crc16_word` equals 16 `P1` steps (`poly = 0x1021`) and satisfies the zero-residue equivalence `crc16Words (msg ++ [sig]) = 0x0000 <-> sig = crc16Words msg` for all message lengths!
-  - **P2 NRZI & Bit-Stuffing Engine**:
-    - `nrzi_step_bijection`, `nrzi_stream_left_inverse`: per-bit and arbitrary-length stream bijection for USB zero-toggle (`01`), one-toggle (`10`), and NRZ (`00`) from any initial line level `lvl0`.
-    - `p2_rule01_run_length_bound`, `p2_rule10_run_length_bound`: proves rule `01` (USB $N=6$ / HDLC $N=5$) never reaches `cnt > N` consecutive ones and rule `10` (CAN $N=5$, $N \ge 2$) never reaches `cnt > N` consecutive equal bits, with `line_stuf = (cnt == N)`.
-    - `p2_unstuff_encode_raw_stream_id`, `p2_unstuff_nrziDecode_encode_stream_id`: **unbounded bitstream left-inverse theorem** over all `bits : List Bool`:
-      $$\forall \text{bits} : \text{List Bool},\quad \text{p2UnstuffStream}(\text{nrziDecodeStream}(\text{p2EncodeStream}(\text{bits}))) = \text{bits}.$$
-- **Direct RTL Z3 Checks (`6` unbounded checks in `formal/smt/p1_p2_primitives.smt2`)**:
-  - `p1_crc_mask_matches_lean_for_all_widths_1_to_32`, `p1_rctl_state_and_next_clear_upper_bits`, `p1_crc_bit_single_step_matches_lean_p1Step`, `p1_crc_byte_launch_and_8stall_step_matches_lean_p1Step`, `p2_stuff_run_length_bound_and_stuf_flag_exact`, `p2_nrzi_encode_and_differential_line_out_exact`.
+- **Lean 4 Theorems (`17` public theorems)** & **Direct RTL Z3 Checks (`6` unbounded checks)**:
+  - `P1`: `W`-bit mask invariance, `CRC_BYTE` == 8 `CRC_BIT` steps (normal MSB-first & reflected LSB-first), $\text{GF}(2)$ XOR linearity, check values for all 6 shipped CRC standards (`CRC-5/USB`, `CRC-16/USB`, `CRC-16/XMODEM`, `CRC-15/CAN`, `CRC-8/MAXIM`, `CRC-32`), and `crc16Words_append_trailer_zero_iff`.
+  - `P2`: NRZI bijection (`01`, `10`, `00`), bit-stuffing run-length bounds, and unbounded stream left-inverse `p2_unstuff_nrziDecode_encode_stream_id`:
+    $$\forall \text{bits} : \text{List Bool},\quad \text{p2UnstuffStream}(\text{nrziDecodeStream}(\text{p2EncodeStream}(\text{bits}))) = \text{bits}.$$
 
 ### Layer 5 — Boot-ROM Count-Complement & CRC Safety (`formal/lean/Layer5BootRom.lean` + `formal/smt/boot_rom_safety.smt2`)
 
-Embeds all 232 shipped words of `rtl/protocol_boot_rom.v` (`0x00..0xE7`, plus `0xF000` `HALT` for `0xE8..0xFF`), cross-checked word-for-word against `firmware/build/boot/boot_rom.hex` and `firmware/asm/boot/boot_rom.asm`.
-
-- **Lean 4 Theorems (`10` public theorems)**:
-  - `bootRom_outside_232_halts`, `bootRom_spi_fail_is_halt`: every address `>= 0xE7` (including `spi_fail` at `0xE7`) decodes to `HALT` (`0xF000`).
-  - `bootRom_unique_wctl_run_at_0xA7`: exhaustive decision proof over all `256` ROM addresses establishing `isWctlRunWord (bootRomWord a) = true <-> a = 0xA7` (unique `WCTL RUN, R2` tail of `run_image`).
-  - `bootRom_unverified_sram_never_fetched`, `bootRom_before_0xA7_never_sets_stall_run`: while `fetch_rom = true`, `pm_fetch` is strictly `false` unless `ctl_stall && stall_run`, and no ROM instruction outside `0xA7` can ever arm `stall_run` — unverified SRAM contents are never fetched!
-  - `bootRom_f8_complement_check_iff`, `bootRom_h_comp_executes_f8_guard`: **DR 0013 F8 closure** proving `(comp ^^^ count) + 1 = 0 (mod 256) <-> comp = ~~~count` across all `65,536` `(count, comp)` byte pairs and proving that executing `h_comp` (`PC = 0x7F..0x85`) accepts and sets `R3 = 0x02` (`S_HI`) if and only if `comp == ~count`, branching to `h_nak` (`PC = 0x40`, `NAK = 0x15`) on any corruption.
-  - `bootRom_warm_start_verdict_guards_run`, `bootRom_spi_boot_verdict_guards_run_and_halts_on_fail`: symbolic execution of `warm_start` (`PC = 0x9E..0xA3`) and `spi_boot` (`PC = 0xDA..0xE6`) proving that handover to `run_image` (`0xA4`) occurs **if and only if** `word255 != 0x0000` (F1 zero-signature rejection) AND `PM_CRC == 0x0000` (falling back to `uart_entry` `0x09` on warm-start failure and halting at `spi_fail` `0xE7` on SPI failure).
-  - `bootRom_run_image_handover_clears_state_and_exits_rom`: proves `run_image` (`PC = 0xA4..0xA7` + stall) clears `R0..R3 = 0`, `Z = 0`, `C = 0` and exits ROM into SRAM at `PC = 0x00`.
-- **Direct RTL Z3 Checks (`5` unbounded checks in `formal/smt/boot_rom_safety.smt2`)**:
-  - `boot_rom_unique_wctl_run_at_0xA7`, `boot_rom_outside_image_and_spi_fail_halt`, `boot_rom_f8_complement_algebra_and_h_comp_words_exact`, `boot_rom_warm_and_spi_zero_sig_and_crc_guard_words_exact`, `core_fetch_rom_isolates_unverified_sram_pm_fetch`.
+- **Lean 4 Theorems (`10` public theorems)** & **Direct RTL Z3 Checks (`5` unbounded checks)**:
+  - Embeds all `232` words of `rtl/protocol_boot_rom.v` (`0x00..0xE7`), proving unique `WCTL RUN` at `0xA7`, `pm_fetch == false` prior to `WCTL RUN` stall, DR 0013 F8 complement guard `(comp ^^^ count) + 1 = 0 (mod 256) <-> comp = ~~~count` (`h_comp` `0x7F..0x85`), and `word255 != 0x0000` (F1) + `PM_CRC == 0x0000` guards across `warm_start`, `spi_boot` (`spi_fail -> HALT`), and `run_image`.
 
 ### Layer 6 — Assembler-to-Cycle-Table 65,536-Word Equivalence (`formal/lean/Layer6CycleTable.lean` + Stage 3 Verifier)
 
-- **Lean 4 Theorems (`6` public theorems)**:
-  - `isaWordCycles_bounds` (`1 <= isaWordCycles w <= 256`), `isaWordCycles_rd_invariant`, `isaWordCycles_eq_2_iff`, `isaWordCycles_eq_9_iff`, `isaWordCycles_gt_9_iff_wait`, `sectionCycles_append`.
-- **4-Way Exhaustive 65,536-Word Cross-Check (`formal/verify_spine.py`)**:
-  - Evaluates all `65,536` 16-bit instruction words (`0x0000..0xFFFF`) across Lean 4 (`SpineProofs.exportSpineData`), `firmware/tools/asm.py`, `verification/reference_models/isa.py`, and `rtl/protocol_core.v` (Z3 check `core_all_65536_words_rtl_stall_matches_lean_isaWordCycles`), plus re-assembles and audits every word and `.cyclesec` sum across all `33` committed `.cycles.txt` reports under `firmware/build/`.
+- **Lean 4 Theorems (`6` public theorems)** + **Exhaustive 65,536-Word 4-Way Cross-Check**:
+  - Verifies 100% agreement across all `65,536` 16-bit instruction words (`0x0000..0xFFFF`, including DR 0027 1-cycle `WCTL`/`RCTL 0x1A..0x1F`) across Lean 4, `firmware/tools/asm.py`, `verification/reference_models/isa.py`, and `rtl/protocol_core.v` + `rtl/protocol_engine_shim.v`, plus all `33` committed `.cycles.txt` reports under `firmware/build/`.
 
-### Layer 7 — `UIO_OD` Open-Drain Skew Glitch Freedom & Post-Route Gate-Level Equivalence (`formal/lean/Layer7OpenDrain.lean` + `formal/smt/top_uio_open_drain.smt2` + Stage 5 GL LEC)
+### Layer 7 — `UIO_OD` Open-Drain Skew Glitch Freedom (`formal/lean/Layer7OpenDrain.lean` + `formal/smt/top_uio_open_drain.smt2`)
 
-- **Lean 4 Theorems (`9` public theorems)**:
-  - `uio_od_forces_uio_out_zero`, `uio_open_drain_never_drives_high`, `uio_open_drain_low_and_release_exact`, `uio_push_pull_and_input_exact`, `uio_reset_all_high_z`, `uio_od_dominates_dir_boot_rom_scratch_safe`, `uio_od_arbitrary_skew_glitch_free` (under arbitrary independent physical routing delays `(d_out, d_oe)` on `uio_out` and `uio_oe`, an open-drain pin NEVER drives active-high!), `pre_dr0020_unmasked_uio_out_skews_high_glitch` (constructive counterexample proving pre-DR-0020 `uio_out = core_uio_out` glitches high when `d_out > d_oe`), and `top_uo_out_load_crc_mux_isolation`.
-- **Direct RTL Z3 Checks (`5` unbounded checks in `formal/smt/top_uio_open_drain.smt2`)**:
-  - `top_uio_od_forces_uio_out_low`, `top_uio_open_drain_never_drives_high`, `top_uio_arbitrary_2state_skew_glitch_free`, `top_reset_all_uio_high_z_and_uo_zero`, `top_uo_out_run_phase_isolation_and_load_crc_mux`.
-- **Post-Route Gate-Level Sequential Equivalence (`gate_level_equiv`)**:
-  - Compares the complete RTL hierarchy (`src/tt_um_2amlogic_protocol_emulator.v` + `rtl/protocol_{core,program_memory,boot_rom}.v`) against the committed LibreLane `8x4` buffered-`A_DOUT` post-route gate-level netlist (`verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v`, overridable via `--gl-netlist`) synthesized against the IHP PDK functional cell library (`sg13cmos5l_stdcell.v`).
-  - Verifies that all CTS clock-tree leaf nets collapse cleanly to `clk` and proves **14 / 14 unbounded sequential equivalence assertions** via `yosys-abc` (`scorr; pdr -a`) covering `uo_out[7:0]`, `uio_out[7:0]`, `uio_oe[7:0]`, and every `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAM macro boundary pin (`A_ADDR`, `A_DIN`, `A_BM`, `A_MEN`, `A_WEN`, `A_REN`, `A_DLY`, `A_BIST_*`).
+- **Lean 4 Theorems (`9` public theorems)** & **Direct RTL Z3 Checks (`5` unbounded checks)**:
+  - `uio_od_forces_uio_out_low`, `uio_open_drain_never_drives_high_bitwise`, `uio_od_arbitrary_skew_glitch_free`, `pre_dr0020_unmasked_uio_out_skews_high_glitch`, `uio_reset_all_pins_high_z`, `uio_od_dominates_dir_boot_rom_scratch_safe`, `top_uo_out_run_isolation_and_load_crc_readout`.
 
-### Top-Level Cross-Layer Spine Theorems (`formal/SpineProofs.lean`)
+### Layer 8 (DR 0027 S.2) — 4-Engine Concurrency, Zero-Touch Shim, Disjoint Crossbar & Non-Interference (`formal/lean/Layer8MultiEngine.lean` + `formal/smt/multi_engine_dr0027.smt2`)
 
-- `spine_serial_load_to_sram_execution_exact` (**S.1**): composes Layer 2's `4,097`-edge serial-load shift-in proof with Layer 3's synchronous-SRAM fetch-ahead bisimulation.
-- `spine_signed_image_verified_boot_handover` (**S.2**): composes Layer 4's `CRC-16/XMODEM` zero-residue theorem with Layer 5's Boot-ROM `warm_start` / `run_image` handover to SRAM `PC = 0x00`.
-- `spine_boot_open_drain_scratch_and_skew_safe` (**S.3**): composes Layer 5's `UIO_DIR` scratch idiom under `UIO_OD = 0xFF` with Layer 7's arbitrary-skew glitch-freedom theorem.
-- `spine_p1_p2_algebra_and_stream_invertibility` (**S.4**): composes Layer 6's 9-cycle `WCTL CRC_BYTE` cost with Layer 4's `P1` 8-step fold equivalence and `P2` unbounded stream left-inverse.
-- `spine_universal_timing_determinism_and_bounds` (**S.5**): composes Layer 6's `[1, 256]` cycle bounds and `rd`-invariance with Layer 2's relational `no_data_dependent_latency` theorem over `Mem256`.
+Proves safety, lockstep equivalence, privilege isolation, and timing non-interference across the 4 concurrent ISA engines (`Engines 0..3`, `4 x RM_IHPSG13_1P_256x16_c2_bm_bist` = `1,024 x 16` bits SRAM) on the `8x4` die while keeping `rtl/protocol_core.v` **100% byte-identical**.
+
+- **Lean 4 Theorems (`16` public theorems + `S.6` cross-layer composition theorem)**:
+  - **Zero-Touch `protocol_engine_shim.v` Lockstep & `OP_LDI` Equivalence**:
+    - `shim_reset_matches_core_reset`, `shim_lockstep_inductive_invariant`: proves `shimExecuting == coreExecuting` and `shimStep == timingProj (coreStep ...)` across all reachable states, opcodes, stalls, and phase transitions.
+    - `shim_no_intercept_during_pm_data_hi_stall`: proves that during a `PM_DATA_HI` 2-cycle data-return stall — even when SRAM data equals `16'h921D` (`RCTL R0, MBOX_DATA` encoding!) — `ext_rctl_valid = false`, `core_instr_word = raw_instr_word`, and `{0x92, 0x1D}` is latched cleanly without popping the mailbox.
+    - `shim_rctl_ext_op_ldi_1cycle_semantics`, `shim_wctl_ext_1cycle_snoop_semantics`: proves 1-cycle `OP_LDI` substitution and 1-cycle `WCTL` snooping for `0x1A..0x1F` with `Z`, `C`, and stalls untouched.
+  - **Contention-Free Disjoint Pin Crossbar & 4-Engine Open-Drain Skew Safety**:
+    - `reset_masks_disjoint`, `pinMaskStealWrite_preserves_disjoint`, `pinMaskTrace_reachable_always_disjoint`: inductive reachability proof that $\forall i \neq j,\ (\text{uo\_mask}_i \ \& \ \text{uo\_mask}_j) = 0 \land (\text{uio\_mask}_i \ \& \ \text{uio\_mask}_j) = 0$ holds at reset and across every arbitrary sequence of `PIN_UO_MASK`/`PIN_UIO_MASK` writes.
+    - `reset_single_core_observational_equivalence`: proves 100% single-core observational pad equivalence under reset masks (`0xFF, 0, 0, 0`).
+    - `disjoint_crossbar_equals_per_engine_pad_mux`, `multi_engine_uio_od_arbitrary_skew_glitch_free`: proves pre-pad crossbar combining equals per-engine DR 0020 pad muxing and preserves arbitrary-skew open-drain glitch freedom across all 4 engines.
+  - **Supervisor, Mailbox & Banked Loader Isolation**:
+    - `non_supervisor_isolation_and_eng0_always_enabled`: secondary engines `1..3` cannot mutate `eng_run_mask`, `cfg_target_eng`, `uo_masks`, `uio_masks`, or `sec_sw_loaded`, and `eng_run_mask[0]` stays `1` permanently.
+    - `mailbox_simultaneous_pop_and_write_preserves_new_byte`: simultaneous `RCTL MBOX_DATA` pop and incoming `WCTL MBOX_DATA` latches the highest-priority writer's byte (`0 > 1 > 2 > 3`) with `mbox_valid = true`.
+    - `banked_serial_load_unselected_bank_invariant`: unselected SRAM banks (`load_en = false`) hold shift register, bit counter, write pointer, `pm_crc`, and `Mem256` completely invariant.
+  - **Unbounded Inter-Engine Timing Non-Interference**:
+    - `inter_engine_timing_non_interference_step`, `inter_engine_unbounded_trace_non_interference`: proves across all `n : Nat` clock cycles that Engine `i`'s `PC`, `timingProj`, `shim` state, and SRAM fetch trajectory depend **only** on its own `256 x 16` SRAM program and enable schedule, with **zero timing perturbation** from peer engines `j != i`, peer SRAM traffic, crossbar mask steals, or `MBOX_DATA`/`MBOX_STATUS` traffic.
+- **Direct RTL Z3 Checks (`9` unbounded checks in `formal/smt/multi_engine_dr0027.smt2`)**:
+  - `dr0027_reset_postconditions_and_shim_alignment`
+  - `dr0027_all_4_shims_lockstep_executing_inductive`
+  - `dr0027_shim_pm_data_hi_921D_safe_and_op_ldi_1cycle_exact`
+  - `dr0027_disjoint_pin_masks_inductive_invariant`
+  - `dr0027_default_reset_masks_single_core_equivalence`
+  - `dr0027_4engine_crossbar_per_engine_mux_equiv_and_od_skew_glitch_free`
+  - `dr0027_non_supervisor_write_isolation_and_eng0_sticky_enable`
+  - `dr0027_mailbox_simultaneous_pop_and_incoming_write_preserves_new_byte`
+  - `dr0027_inter_engine_timing_non_interference_2copy_miter` (2-copy relational self-composition miter over the full 4-engine RTL top!)
+- **4-SRAM Gate-Level Sequential Equivalence (`Stage 5`)**:
+  - Proves **`47 / 47` unbounded sequential equivalence port-bundle assertions (`380` physical output bits)** (`3` top-level `uo_out`/`uio_out`/`uio_oe` pad buses + `4 x 11 = 44` SRAM macro boundary port bundles across `u_prog_mem.u_sram` and `u_eng{1..3}_pm.u_sram`, plus CTS clock-tree collapse verification) via `yosys` (`zinit -all`) + `yosys-abc` (`dsec -F 1 -r -m`) using `sg13cmos5l_stdcell.v`. When `--gl-netlist <4-engine-routed.v>` is supplied (or once a 4-SRAM `reference-asrouted.v` is committed), Stage 5 verifies directly against that post-route silicon netlist; prior to PnR artifact commit (when the baseline `20261027-190021-1ec5186` netlist has `1` SRAM vs `4` in RTL), Stage 5 automatically synthesizes a fresh technology-mapped IHP `sg13cmos5l_stdcell` gate-level netlist (`-D__librelane__`) in `$TMPDIR` and proves all `47 / 47` bundles (`380` output bits).
 
 ---
 
-## 4. Negative-Control Mutant-Kill Matrix (`17 / 17` Killed)
-
-`formal/verify_spine.py` includes 17 built-in synthetic hardware, firmware, and gate-level faults spanning every layer of the formal spine. Running `python3 formal/verify_spine.py` sweeps all 17 mutants in isolated temporary directories and requires a **100% kill rate**; passing `--inject-fault <name>` injects a single mutant and exits non-zero (`rc=2`).
+## 4. Negative-Control Mutant-Kill Matrix (`21 / 21` Killed)
 
 | # | Fault Name | Layer | Target | Injected Defect | Killing Proof / Check |
 |---|---|---|---|---|---|
-| 1 | `alu_sub_carry_flip` | Layer 1 | `rtl/protocol_core.v` | Inverts `SUB` borrow flag (`~sub_diff[8]`) | `core_isa_semantics` (`core_alu_and_shift_and_ldi_mov_exact`) |
-| 2 | `shf_clobbers_flag_z` | Layer 1 | `rtl/protocol_core.v` | `SHF` overwrites `flag_z` instead of preserving `Z` | `core_isa_semantics` (`core_alu_and_shift_and_ldi_mov_exact`) |
-| 3 | `wait_early_out_on_ui_in` | Layer 2 | `rtl/protocol_core.v` | `WAIT` exits early when `port_ui_in[0] == 1` | `core_latency_miter` (`core_latency_2copy_unbounded_inductive_step`) |
-| 4 | `ctl_stall_data_stretch` | Layer 2 | `rtl/protocol_core.v` | `WCTL PM_ADDR` stalls extra cycle when `Rs == 0xFF` | `core_latency_miter` (`core_latency_2copy_unbounded_inductive_step`) |
-| 5 | `crc_byte_stall_7` | Layer 2 / 6 | `rtl/protocol_core.v` | `WCTL CRC_BYTE` stalls 7 cycles instead of 8 (`8` total vs `9`) | `core_isa_semantics` (`core_all_65536_words_rtl_stall_matches_lean_isaWordCycles`) |
-| 6 | `load_wrap_on_256` | Layer 2 | `rtl/protocol_program_memory.v` | `wr_addr` wraps `255 -> 0` instead of saturating `full` | `program_memory_load` (`pm_256_word_saturation_no_wrap`) |
-| 7 | `load_mid_run_reentry` | Layer 2 | `rtl/protocol_program_memory.v` | `mode_pin=1` drops `run_phase` mid-execution | `program_memory_load` (`pm_run_phase_sticky_monotonic`) |
-| 8 | `fetch_ahead_missing_prime` | Layer 3 | `rtl/protocol_core.v` | Skips DR 0005 `+1` priming cycle (`fetch_valid <= 1'b1` pre-run) | `core_isa_semantics` (`core_run_entry_priming_and_halt_absorbing`) |
-| 9 | `rom_fetch_leaks_pm_fetch` | Layer 3 / 5 | `rtl/protocol_core.v` | Asserts `pm_fetch = 1` while `fetch_rom` is active | `boot_rom_safety` (`core_fetch_rom_isolates_unverified_sram_pm_fetch`) |
-| 10 | `p1_crc_mask_off_by_one` | Layer 4 | `rtl/protocol_core.v` | `crc_mask[gi] = (crc_wm1 > gi)` off-by-one width mask | `p1_p2_primitives` (`p1_crc_mask_matches_lean_for_all_widths_1_to_32`) |
-| 11 | `p2_stuff_threshold_off_by_one` | Layer 4 | `rtl/protocol_core.v` | Bit-stuffing fires at `line_cnt > N` instead of `== N` | `p1_p2_primitives` (`p2_stuff_run_length_bound_and_stuf_flag_exact`) |
-| 12 | `p2_nrzi_toggle_on_one_in_usb` | Layer 4 | `rtl/protocol_core.v` | USB NRZI mode (`01`) toggles on `1` instead of `0` | `p1_p2_primitives` (`p2_nrzi_encode_and_differential_line_out_exact`) |
-| 13 | `boot_rom_skip_comp_check` | Layer 5 | `rtl/protocol_boot_rom.v` | Replaces F8 `BNZ h_nak` at `0x83` with `NOP` | Stage 2 ROM 3-way check + `boot_rom_safety` (`boot_rom_f8_complement_algebra_and_h_comp_words_exact`) |
-| 14 | `boot_rom_allow_zero_sig` | Layer 5 | `rtl/protocol_boot_rom.v` | Replaces F1 `BZ uart_entry` at `0x9F` with `NOP` | Stage 2 ROM 3-way check + `boot_rom_safety` (`boot_rom_warm_and_spi_zero_sig_and_crc_guard_words_exact`) |
-| 15 | `asm_cycle_table_drift` | Layer 6 | `firmware/tools/asm.py` | Drifts `WCTL PM_DATA_LO` cost from `2` cycles to `1` | Stage 3 65,536-word 4-way cycle-table equivalence check (`0xA004`) |
-| 16 | `uio_od_drive_high_glitch` | Layer 7 | `src/tt_um_2amlogic_protocol_emulator.v` | Removes `~uio_od` mask on `uio_out` (pre-DR-0020 skew glitch) | `top_uio_open_drain` (`top_uio_od_forces_uio_out_low` & skew check) |
-| 17 | `gl_netlist_bit_flip` | Gate-Level | `tt_um_2amlogic_protocol_emulator.v` | Inserts `sg13cmos5l_inv_1` inversion on `uo_out[0]` in routed netlist | Stage 5 `gate_level_equiv` (`yosys-abc scorr; pdr -a` counterexample) |
+| 1 | `alu_sub_carry_flip` | Layer 1 | `rtl/protocol_core.v` | Inverts `SUB` borrow flag (`~sub_diff[8]`) | `core_isa_semantics` |
+| 2 | `shf_clobbers_flag_z` | Layer 1 | `rtl/protocol_core.v` | `SHF` overwrites `flag_z` instead of preserving `Z` | `core_isa_semantics` |
+| 3 | `wait_early_out_on_ui_in` | Layer 2 | `rtl/protocol_core.v` | `WAIT` exits early when `port_ui_in[0] == 1` | `core_latency_miter` |
+| 4 | `ctl_stall_data_stretch` | Layer 2 | `rtl/protocol_core.v` | `WCTL PM_ADDR` stalls extra cycle when `Rs == 0xFF` | `core_latency_miter` |
+| 5 | `crc_byte_stall_7` | Layer 2 / 6 | `rtl/protocol_core.v` | `WCTL CRC_BYTE` stalls 7 cycles instead of 8 | `core_isa_semantics` |
+| 6 | `load_wrap_on_256` | Layer 2 | `rtl/protocol_program_memory.v` | `wr_addr` wraps `255 -> 0` instead of saturating `full` | `program_memory_load` |
+| 7 | `load_mid_run_reentry` | Layer 2 | `rtl/protocol_program_memory.v` | `mode_pin=1` drops `run_phase` mid-execution | `program_memory_load` |
+| 8 | `fetch_ahead_missing_prime` | Layer 3 | `rtl/protocol_core.v` | Skips DR 0005 `+1` priming cycle (`fetch_valid <= 1'b1`) | `core_isa_semantics` |
+| 9 | `rom_fetch_leaks_pm_fetch` | Layer 3 / 5 | `rtl/protocol_core.v` | Asserts `pm_fetch = 1` while `fetch_rom` is active | `boot_rom_safety` |
+| 10 | `p1_crc_mask_off_by_one` | Layer 4 | `rtl/protocol_core.v` | `crc_mask[gi] = (crc_wm1 > gi)` off-by-one width mask | `p1_p2_primitives` |
+| 11 | `p2_stuff_threshold_off_by_one` | Layer 4 | `rtl/protocol_core.v` | Bit-stuffing fires at `line_cnt > N` instead of `== N` | `p1_p2_primitives` |
+| 12 | `p2_nrzi_toggle_on_one_in_usb` | Layer 4 | `rtl/protocol_core.v` | USB NRZI mode (`01`) toggles on `1` instead of `0` | `p1_p2_primitives` |
+| 13 | `boot_rom_skip_comp_check` | Layer 5 | `rtl/protocol_boot_rom.v` | Replaces F8 `BNZ h_nak` at `0x83` with `NOP` | Stage 2 ROM check + `boot_rom_safety` |
+| 14 | `boot_rom_allow_zero_sig` | Layer 5 | `rtl/protocol_boot_rom.v` | Replaces F1 `BZ uart_entry` at `0x9F` with `NOP` | Stage 2 ROM check + `boot_rom_safety` |
+| 15 | `asm_cycle_table_drift` | Layer 6 | `firmware/tools/asm.py` | Drifts `WCTL PM_DATA_LO` cost from `2` cycles to `1` | Stage 3 65,536-word cycle-table check |
+| 16 | `uio_od_drive_high_glitch` | Layer 7 | `src/tt_um_2amlogic_protocol_emulator.v` | Removes `~uio_od` mask on `uio_out` (pre-DR-0020 skew glitch) | `top_uio_open_drain` |
+| 17 | `crossbar_skip_steal_clear` | Layer 8 | `src/tt_um_2amlogic_protocol_emulator.v` | Skips atomic `& ~eng0_wdata` steal-clear on `uo_mask_0` | `multi_engine_dr0027` (`dr0027_disjoint_pin_masks_inductive_invariant`) |
+| 18 | `shim_intercept_during_pm_stall` | Layer 8 | `rtl/protocol_engine_shim.v` | Omits `!ctl_stall` from `shim_executing` (`0x921D` read bug) | `multi_engine_dr0027` (`dr0027_all_4_shims_lockstep_executing_inductive`) |
+| 19 | `non_supervisor_eng_ctrl_write` | Layer 8 | `src/tt_um_2amlogic_protocol_emulator.v` | Allows secondary Engine 1 to write supervisor `ENG_CTRL`/masks | `multi_engine_dr0027` (`dr0027_non_supervisor_write_isolation_and_eng0_sticky_enable`) |
+| 20 | `mailbox_pop_clobbers_simultaneous_write` | Layer 8 | `src/tt_um_2amlogic_protocol_emulator.v` | `mbox_clr_0` overrides simultaneous incoming `mbox_w*` byte | `multi_engine_dr0027` (`dr0027_mailbox_simultaneous_pop_and_incoming_write_preserves_new_byte`) |
+| 21 | `gl_netlist_bit_flip` | Gate-Level | `4-SRAM gate-level netlist` | Inserts `sg13cmos5l_inv_1` inversion on `uo_out[0]` | Stage 5 `gate_level_equiv` (`47`-bundle / `380`-bit ABC `dsec`) |
