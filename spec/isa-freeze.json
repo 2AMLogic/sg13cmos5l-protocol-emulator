@@ -171,6 +171,55 @@
       "sha256_after": "d8d32e0b8b26745a77ce2a30024243c8cccb06d6ffa91d38d8cec303b2e33892",
       "ref": "#261",
       "summary": "LibreLane-flow-only (`ifdef __librelane__`) x4 buffer between each SRAM macro A_DOUT pin and instr_word, so a macro output always drives exactly one standard-cell input (the macro liberty's 64 fF max-capacitance limit); simulation and the klt/Yosys flow take the plain `assign instr_word = mem_dout`, a wire; no instruction, control index, latency, flag, reset value or readback changes, and a word appears on instr_word in the same cycle as before; plus the comment that says so"
+    },
+    {
+      "path": "rtl/protocol_engine_shim.v",
+      "op": "pin",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_after": "284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf",
+      "dr": 27,
+      "summary": "new per-engine zero-touch control-space shim (`protocol_engine_shim`) implementing 1-cycle RCTL (`OP_LDI` substitution) and 1-cycle WCTL (`pm_wdata[7:0]` snoop) for DR 0027 indices 0x1A..0x1F while keeping `rtl/protocol_core.v` byte-identical; row 13 firmware uses none of 0x1A..0x1F"
+    },
+    {
+      "path": "rtl/protocol_program_memory.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "d8d32e0b8b26745a77ce2a30024243c8cccb06d6ffa91d38d8cec303b2e33892",
+      "sha256_after": "d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022",
+      "dr": 27,
+      "summary": "DR 0027 banked MODE=1 serial load: adds `load_en` bank-select enable (driven by `ui_in[3:2] == BANK_ID` at the top, `1'b1` for Bank 0 when `ui_in[3:2] == 2'b00`) and asserts `serial_loaded` on MODE drop only for banks that committed >= 1 word; single-engine `ui_in[3:2] == 2'b00` loads are bit- and cycle-identical"
+    },
+    {
+      "path": "src/tt_um_2amlogic_protocol_emulator.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "8c380b9165a09a60e6be8d8546eac360a733317253f152c15faaa13489e94a29",
+      "sha256_after": "29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2",
+      "dr": 27,
+      "summary": "DR 0027 4-engine concurrent top (`u_prog_mem`/`u_core` + `u_eng1..3_pm`/`u_eng1..3_core` + `u_shim0..3` + `u_owl_art`), 1-cycle control registers 0x1A..0x1F (`ENG_CTRL`, `PIN_UO_MASK`, `PIN_UIO_MASK`, `MBOX_DATA`, `MBOX_STATUS`, `SEC_PM_LO`), disjoint pin-ownership crossbar preserving DR 0020 open-drain pad data, and `ui_in[3:2]` banked `pm_crc` readout; reset state (`eng_run_mask = 4'b0001`, Engine 0 masks `8'hFF`) keeps all single-engine programs bit- and cycle-identical"
+    },
+    {
+      "path": "firmware/tools/asm.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "4c77c41b05c94ffbac1b92ca8beadcc96d9c614f67359d5abdcbb7e98f157bc8",
+      "sha256_after": "8fdd9bc479fb1bb3d066f0758756d1119be705f3a2e63e9ee12a30012e08ceec",
+      "dr": 27,
+      "summary": "DR 0027 symbolic 1-cycle control register names 0x1A..0x1F (`ENG_CTRL`, `PIN_UO_MASK`, `PIN_UIO_MASK`, `MBOX_DATA`, `MBOX_STATUS`, `SEC_PM_LO`) and stored-register taint tracking"
+    },
+    {
+      "path": "verification/reference_models/isa.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "7f9addaa7e5593a878de72671e2d8efd932628fe2e8799696810b6c25f60e84c",
+      "sha256_after": "c4c3c3a0eedb3976b2ba3ff1579f85f8118fd59b8902d391882a9c0f5722299b",
+      "dr": 27,
+      "summary": "DR 0027 1-cycle control registers 0x1A..0x1F in `CONTROL`/`Machine` and `MultiEngineEmulator` 4-engine reference simulator"
     }
   ],
   "row13_excluded_protocols": {

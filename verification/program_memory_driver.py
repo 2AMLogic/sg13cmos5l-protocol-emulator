@@ -39,6 +39,7 @@ async def reset_release(dut, mode, settle_cycles=0):
     """
     dut.mode_pin.value = mode
     dut.serial_in.value = 0
+    dut.load_en.value = 1
     # DR 0012's run-phase data-access port (issue #135) is the core's to
     # drive; this module-level bench has no core, so tie it idle.
     dut.pm_we.value = 0
