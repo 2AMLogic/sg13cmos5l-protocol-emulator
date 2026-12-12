@@ -1,15 +1,26 @@
 # 0016: Four ISA Details DR 0001 Leaves Open — `SUB`'s `C` Polarity, `SHF` and `Z`, Logic Ops and `C`, the `SHF` Fill Bit
 
-Status: **Proposed 2026-10-10.** It goes to ratification through the
-two-key (`RATIFY-KEY`) mechanism on the PR that carries it (`spec/README.md`,
-"How ratification works here"). That mechanism has never run in this
-repository (DR [`0006`](0006-two-key-ratification-never-ran.md), issue #44),
-so this record is a proposal, like DRs 0001–0005, 0007, 0008 and 0010–0015.
-It changes no RTL, edits no target-spec value, relaxes nothing ratified or
-proposed and makes no row met.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+**This record's decided content is unchanged by the act**; it is ratified as
+written. It changes no RTL, edits no target-spec value, and makes no row met by
+fiat.
 Date: 2026-10-10
 Issues: #203 (this decision); #152 (the ISA lockstep work that named the four
 details); #44 (ratification).
+
+> **Status text as written 2026-10-10, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-10.** It goes to ratification through the
+> two-key (`RATIFY-KEY`) mechanism on the PR that carries it (`spec/README.md`,
+> "How ratification works here"). That mechanism has never run in this
+> repository (DR [`0006`](0006-two-key-ratification-never-ran.md), issue #44),
+> so this record is a proposal, like DRs 0001–0005, 0007, 0008 and 0010–0015.
+> It changes no RTL, edits no target-spec value, relaxes nothing ratified or
+> proposed and makes no row met.
 
 **Numbering note.** When this record was numbered (2026-10-10), `origin/main`
 had DRs 0001–0008 and 0010–0015, and open PR #84 reserved 0009. This record

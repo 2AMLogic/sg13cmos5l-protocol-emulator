@@ -1,13 +1,25 @@
 # 0018: Row 13 Protocol Choice — WS2812 (Single-Wire NRZ LED Data)
 
-Status: **Proposed 2026-10-10.** Like DRs 0001–0005, 0007, 0008 and 0010–0017,
-this record is a proposal. The two-key (`RATIFY-KEY`) mechanism has never run
-in this repository (DR [`0006`](0006-two-key-ratification-never-ran.md),
-issue #44). It changes no RTL, no pinned file of DR 0017's freeze, and no
-target-spec value. It makes no row met.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified as written, including its 2026-10-11 stretch-column choice (**PS/2
+device**) and its 2026-11-19 / 2026-11-23 **SWD probe** notes below. It changes
+no RTL, no pinned file of DR 0017's freeze, and no target-spec value, and makes
+no row met by fiat.
 Date: 2026-10-10
 Issues: #141 (part 2: choose and build row 13's protocol); #134 (judge-facing
 write-up); #44 (ratification).
+
+> **Status text as written 2026-10-10, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-10.** Like DRs 0001–0005, 0007, 0008 and 0010–0017,
+> this record is a proposal. The two-key (`RATIFY-KEY`) mechanism has never run
+> in this repository (DR [`0006`](0006-two-key-ratification-never-ran.md),
+> issue #44). It changes no RTL, no pinned file of DR 0017's freeze, and no
+> target-spec value. It makes no row met.
 
 **Numbering note.** When this record was numbered (2026-10-10), `origin/main`
 had DRs 0001–0008 and 0010–0017, and open draft PR #84 reserved 0009. No other
@@ -199,13 +211,17 @@ instruction's latency depends on data (target-spec row 3).
 
 ## Dated note 2026-10-11 (issue #235): the stretch column's protocol is the PS/2 device
 
-Status: Proposed, like the rest of this record. It changes no RTL, no pinned
-file of DR 0017's freeze and no target-spec value, and it makes no row met.
-This note is committed before any PS/2 firmware, bench or reference model
-exists. Its parent is `origin/main` at `39287e2c`, which contains the freeze
-commit `1696045bfa1a33f93c95a5bf6c29b05f4ea0d734`; `python3
-scripts/check_isa_freeze.py` reports the same eleven pinned files and the same
-two amendments before and after this note.
+Status: **Ratified 2026-12-12** with this record (DR [`0028`](0028-second-two-key-ratification-act.md)).
+
+> **Status text of this note as written 2026-10-11, preserved verbatim:**
+>
+> Status: Proposed, like the rest of this record. It changes no RTL, no pinned
+> file of DR 0017's freeze and no target-spec value, and it makes no row met.
+> This note is committed before any PS/2 firmware, bench or reference model
+> exists. Its parent is `origin/main` at `39287e2c`, which contains the freeze
+> commit `1696045bfa1a33f93c95a5bf6c29b05f4ea0d734`; `python3
+> scripts/check_isa_freeze.py` reports the same eleven pinned files and the same
+> two amendments before and after this note.
 
 Section 4 above left the stretch column to a follow-up. Issue #235 is that
 follow-up. Row 13's stretch column asks for "a protocol in a role or pin
@@ -335,16 +351,20 @@ microsecond figure is core cycles times 20 ns.
 
 ## Dated note 2026-11-19 (issue #452): the SWD probe examined — first arithmetic corrected; the agreed fallback fits
 
-Status: Proposed, like the rest of this record. It changes no RTL, no pinned
-file of DR 0017's freeze and no target-spec value, and it makes no row met.
-This note is committed before any SWD firmware, bench or reference model
-exists — and none is created by the work it records. Its parent at the
-note's first commit was `origin/main` at `ff4029fb`; the branch has since
-merged `origin/main` through `aeb90997` and then `325447e7`, which
-contain the same freeze commit
-`1696045bfa1a33f93c95a5bf6c29b05f4ea0d734`; `python3
-scripts/check_isa_freeze.py` reports the same eleven pinned files and the
-same amendments before and after this note, re-run at each parent.
+Status: **Ratified 2026-12-12** with this record (DR [`0028`](0028-second-two-key-ratification-act.md)).
+
+> **Status text of this note as written 2026-11-19, preserved verbatim:**
+>
+> Status: Proposed, like the rest of this record. It changes no RTL, no pinned
+> file of DR 0017's freeze and no target-spec value, and it makes no row met.
+> This note is committed before any SWD firmware, bench or reference model
+> exists — and none is created by the work it records. Its parent at the
+> note's first commit was `origin/main` at `ff4029fb`; the branch has since
+> merged `origin/main` through `aeb90997` and then `325447e7`, which
+> contain the same freeze commit
+> `1696045bfa1a33f93c95a5bf6c29b05f4ea0d734`; `python3
+> scripts/check_isa_freeze.py` reports the same eleven pinned files and the
+> same amendments before and after this note, re-run at each parent.
 
 Issue #452 asked for the other half of SWD: the chip as the **debug probe**
 (host) — line reset, JTAG-to-SWD switch, an 8-bit request with parity, and a

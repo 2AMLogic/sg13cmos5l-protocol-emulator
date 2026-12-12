@@ -159,9 +159,10 @@ recorded rather than silently resolved.
   a `*.normalization.json` report; original and normalized bytes are both
   frozen by the evidence record
   (`verification/records/post-layout-sdf-regression/`). Environment:
-  `klt` at the `layout/toolchain.json` pin (`KLT_BIN` honored), Icarus
-  >= 13.0, a resolvable `ihp-sg13cmos5l` PDK, and `gh` for `--run-id`
-  mode. **Protocol suite (issue #217, opt-in):** `--suite protocols`
+  `klt` installed via `./scripts/setup-env.sh` (`layout/toolchain.json`
+  declares the unpinned `klayout-tools` requirement since issue #371;
+  `KLT_BIN` honored), Icarus >= 13.0, a resolvable `ihp-sg13cmos5l` PDK,
+  and `gh` for `--run-id` mode. **Protocol suite (issue #217, opt-in):** `--suite protocols`
   (optionally `--protocol uart_tx|spi|i2c_sr`, repeatable) keeps the same
   acquisition, normalization and SDC alignment but runs the committed UART
   TX, SPI modes 0-3 and I2C write / repeated START / read / stretch benches

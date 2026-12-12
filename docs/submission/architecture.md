@@ -1,19 +1,20 @@
 # Architecture and instruction set
 
-Status: **provisional draft**, written 2026-10-11 for issue #230 against
-`main` @ `16c0b2a`. It describes the ISA frozen by
-[DR 0017](../../spec/decision-records/0017-submission-isa-freeze.md) as the
-RTL builds it. Of the decision records it draws on, **DR 0001** (the ISA) is
-**Ratified**, by the two-key act on PR #242 (merged 2026-10-11, issue #44
-closed; recorded in
-[DR 0009](../../spec/decision-records/0009-two-key-ratification-act.md)).
-DR 0005, 0012, 0013, 0015, 0016 and 0017 are still **Proposed**: the control
-space, the load path, the primitives, the flag and shift details and the
-freeze itself are not bound. Status claims in this document were refreshed
-on 2026-10-11 for issue #238, against `main` as of `a9ac6940` (after the
-merge of PR #242). This document ratifies nothing and makes no target-spec
-row met. Where it and a decision record disagree, the record wins and this
-document is wrong.
+Status: **current specification**, first written 2026-10-11 for issue #230 and
+refreshed **2026-12-12** for **Release `S.3`** (submission deliverable D2 of
+[`docs/submission/README.md`](../../docs/submission/README.md)). It describes the 16-opcode ISA frozen
+by [DR 0017](../../spec/decision-records/0017-submission-isa-freeze.md) and its
+zero-`protocol_core.v`-touch four-engine `8×4` concurrency extension
+([DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md))
+as the RTL builds them. **Every decision record this specification draws on —
+DRs 0001, 0002, 0003, 0004, 0005, 0007, 0008, 0010, 0012, 0013, 0014, 0015,
+0016, 0017, 0018, 0020, 0021, 0026, and 0027 — is now Ratified** via two-key
+(`RATIFY-KEY`) review across PR #242 ([DR 0009](../../spec/decision-records/0009-two-key-ratification-act.md)),
+PR #483 ([DR 0026](../../spec/decision-records/0026-adopt-8x4-allocation.md)),
+PR #826 ([DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md)),
+and Release `S.3` ([DR 0028](../../spec/decision-records/0028-second-two-key-ratification-act.md)).
+This document ratifies nothing of its own and makes no target-spec row met by
+fiat; where it and a decision record ever disagree, the decision record wins.
 
 The tables marked as checked below are compared with the assembler
 ([`firmware/tools/asm.py`](../../firmware/tools/asm.py)) and the independent
@@ -39,9 +40,15 @@ from the program text alone, without simulating anything.
   combinations that were 1-cycle no-ops in the original ISA (`WCTL`, `RCTL`).
   It holds the runtime `uio` direction, program-memory access, a load CRC,
   status and two protocol-neutral primitives.
-- 256 × 16-bit program memory (an SRAM macro), loaded by a serial path that
-  needs no firmware, by a boot ROM written in this ISA, or by any running
-  program through the control space.
+- 256 × 16-bit program memory per engine (four dedicated
+  `RM_IHPSG13_1P_256x16_c2_bm_bist` foundry SRAM macros across four concurrent
+  `protocol_core` instances on the `8×4` die,
+  [DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md)),
+  loaded by a serial path that needs no firmware (`ui_in[3:2]` selects bank
+  `0..3`), by a boot ROM written in this ISA on Engine 0 (`SEC_PM_LO` populates
+  Engines 1–3), or by any running program through the control space. At reset,
+  Engine 0 owns all pins (`0xFF`) and Engines 1–3 are halted with `0x00` masks,
+  so every single-engine program executes bit- and cycle-identically.
 - No data memory, no stack, no calls, no interrupts.
 
 ## Block diagram
@@ -82,13 +89,19 @@ from the program text alone, without simulating anything.
                    uo_out[7:0]            uio_out[7:0]  uio_oe[7:0]
 ```
 
-The RTL is [`rtl/protocol_core.v`](../../rtl/protocol_core.v) (core, control
-space, primitives), [`rtl/protocol_program_memory.v`](../../rtl/protocol_program_memory.v)
-(SRAM macro, port arbitration, serial load, `PM_CRC`),
+The RTL is [`rtl/protocol_core.v`](../../rtl/protocol_core.v) (the frozen
+single-engine core, control space `0x00..0x19`, and P1/P2 primitives — byte-identical
+across all four engine instances),
+[`rtl/protocol_engine_shim.v`](../../rtl/protocol_engine_shim.v) (zero-touch
+1-cycle `0x1A..0x1F` multi-engine control-space intercept shim),
+[`rtl/protocol_program_memory.v`](../../rtl/protocol_program_memory.v)
+(banked SRAM macro wrapper, port arbitration, serial load, `PM_CRC`),
 [`rtl/protocol_boot_rom.v`](../../rtl/protocol_boot_rom.v) (generated from the
-committed boot image) and the Tiny Tapeout top
+committed 248-word boot image) and the Tiny Tapeout top
 [`src/tt_um_2amlogic_protocol_emulator.v`](../../src/tt_um_2amlogic_protocol_emulator.v)
-(pin wiring, the `uio_oe` pin-mode logic and the load-phase `uo_out` mux).
+(four-engine instantiation, disjoint `PIN_UO_MASK`/`PIN_UIO_MASK` pin crossbar,
+single-cycle inter-engine byte mailbox, `uio_oe` pin-mode logic, load-phase
+`uo_out` mux, and passive `tt_2am_owl_emblem` silicon artwork).
 [`rtl/README.md`](../../rtl/README.md) maps them.
 
 ## Timing model
@@ -350,7 +363,7 @@ refuses the line, a number is the assembled cycle count).
 ## Boot and load path
 
 How a program reaches program memory
-([DR 0013](../../spec/decision-records/0013-program-loading.md), Proposed).
+([DR 0013](../../spec/decision-records/0013-program-loading.md), Ratified).
 The datasheet [`docs/info.md`](../info.md) gives the host-side procedures and
 cycle counts.
 
@@ -479,38 +492,40 @@ record.
 
 ## Limitations and open items
 
-- **Partly ratified.** DR 0001 is Ratified (PR #242, DR 0009). DR 0005,
-  0012, 0013, 0015, 0016 and 0017 are Proposed; DR 0001's 2026-10-11
-  amendment from the PR #242 EE-key review scopes its statements to the
-  instruction set it defines and leaves DRs 0012, 0013 and 0015 unbound. Ratifying them
-  is outside this document.
-- **Frozen, with amendments.** DR 0017 pins eleven ISA-defining files by hash.
-  At the reviewed commit, `spec/isa-freeze.json` records three
-  `no-behaviour-change` amendments (DR 0013 note, #234; DR 0001's fetch-ahead
-  amendment, #85; DR 0001's runtime-direction amendment, #44). None changes
-  what a program observes. Since then it has gained a fourth of that kind
-  (DR 0013's #211 entry), one `conformance-fix` amendment for the top
-  (DR 0020, #244), and, with PR #242, two more `no-behaviour-change`
-  amendments to DR 0001 (its Status flip to Ratified, and the EE-key scoping
-  note): seven in all as of `a9ac6940`. None changes what a program
-  observes.
-- **#244**, the routed open-drain release glitch (above): fixed by DR 0020.
-- **#211 / PR #248**, the boot ROM's UART frame (the count byte was outside
-  the CRC, DR 0013 finding F8): resolved; #211 is closed and PR #248 merged.
-  It changed the boot firmware, not the ISA. A coordinated corruption of
-  count and complement that also aliases the CRC is still not rejected.
-- **#217**, routed-SDF evidence for the protocol firmware: closed. UART TX,
-  SPI and I2C repeated START have it (above); the boot programs, UART RX,
-  PS/2 and WS2812 do not.
-- **DR 0012's open items** (`RCTL UIO_*` returns the register; `RUN` is
-  allowed outside the boot ROM) are frozen as built, still Proposed.
+- **Fully ratified specification.** Target-spec rows 1–14 and all 23 active
+  decision records (`DRs 0001–0005, 0007–0008, 0010, 0012–0018, 0020–0027`) are
+  Ratified via two-key (`RATIFY-KEY`) review (PR #242 / DR 0009, PR #483 /
+  DR 0026, PR #826 / DR 0027, and Release `S.3` / DR 0028). Only pure-firmware
+  baseline worksheet DR 0011 remains `Proposed`, explicitly deferred past
+  `2027-01-18`.
+- **Frozen, with audited amendments.** DR 0017 pins the ISA-defining files by
+  SHA-256 in `spec/isa-freeze.json` (`scripts/check_isa_freeze.py` in CI).
+  `rtl/protocol_core.v` retains its exact freeze hash (`d4bab243a80a…`); DR 0027
+  added indices `0x1A..0x1F` via `rtl/protocol_engine_shim.v` and top-level
+  crossbar/mailbox logic without altering a single byte of `rtl/protocol_core.v`.
+- **#244**, the routed open-drain release glitch (above): fixed by ratified
+  DR 0020 and formally proved glitch-free under arbitrary path skew in Lean 4,
+  Yosys/SMT, and 3-corner SDF GLS.
+- **#211 / PR #248**, the boot ROM's UART frame (`~(N-1)` count-complement byte
+  before any word commit, DR 0013 finding F8): resolved and formally proved in
+  `formal/lean/ProtocolCore/BootCrcSafety.lean`; a coordinated multi-bit
+  corruption that flips count and complement consistently while also colliding
+  CRC-16/XMODEM (`2^-16`) remains the mathematical CRC residual.
+- **3-corner 4-state SDF & transistor-level SPICE pad coverage:** Beyond the
+  `klt` routed-SDF core and 4-protocol records cited above, the 6-track silicon
+  assurance suite ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md))
+  runs 3-corner 4-state (`0/1/X/Z`) SDF GLS across all 15 single-engine
+  protocols, all 3 multi-engine concurrent workloads, all 4 boot straps, and 10
+  full-period (`0.0..19.8 ns`) reset-release offsets (`140/140` PASS), plus `ngspice-47` PSP103
+  transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits.
 - **2026-10-13 (issue #303): `IN` samples asynchronous pins directly.** There is
-  no input synchronizer; a transition in the capture window can leave an `IN`
-  bit metastable, and no bench here can show it. Scope, per-firmware cost and
-  the deferred two-flop option: [DR 0021](../../spec/decision-records/0021-async-input-sampling.md)
-  (Proposed).
-- **No silicon.** Every statement here is from simulation, formal or static
-  checks.
+  no hardware two-flop input synchronizer, preserving deterministic 1-cycle `IN`
+  sampling at 50 MHz (`20 ns`); per-firmware analysis and the deferred
+  synchronizer option are bound in ratified
+  [DR 0021](../../spec/decision-records/0021-async-input-sampling.md).
+- **No fabricated silicon yet.** Shuttle tape-out is March 2027 (`ttihp27a`);
+  every statement here comes from RTL/GL/SDF simulation, 8-layer formal proof,
+  `ngspice` device transient analysis, or the 50 MHz Lattice ECP5 FPGA twin.
 
 ## The table contract
 

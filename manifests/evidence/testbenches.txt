@@ -2,6 +2,12 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-12 for the S.3 submission release (Batch-2 two-key
+# ratification DR 0028 of rows 13-14 and DRs 0005, 0007, 0008, 0010, 0012-0018,
+# 0020-0025; and #290 PDK revision re-stamp to IHP-Open-PDK
+# e73adb4045731ddec21634146d536380057f6a26 across the Environment and row-by-row
+# summary prose below, matching ttihp27a and all live 8x4 klt 0.10.0 records).
+#
 # Refreshed 2026-12-12 for the S.2 4-engine + 2AM owl emblem release (DR 0027
 # Ratified, gds run 48902157729 at 5566c9eb5): all four zero-delay gate-level
 # runners (firmware, reset-power-up, WS2812, PS/2) default to the 8x4 4-engine
@@ -167,24 +173,23 @@
 #   ./scripts/setup-env.sh
 # Simulator: Icarus Verilog on PATH (the records name 13.0).
 # PDK, for every leg marked [PDK]: IHP-Open-PDK
-#   2bbec755dc67ca3db0261c3d6163e15735d66710
-# the revision the LibreLane gds runs used (their pdk.json, frozen in
-# librelane-gds-signoff-check record 20261010-175000-f8428aa) and the one every
-# local PDK leg below ran against. Fetch it the way the template's action does:
+#   e73adb4045731ddec21634146d536380057f6a26
+# the revision the 8x4 LibreLane gds runs used (their pdk.json, frozen in
+# librelane-corner-timing record 20261212-021620-420f513, matching ttihp27a) and
+# the one every live 8x4 local PDK leg below ran against (118 commits ahead of
+# klayout-tools scripts/fetch-ihp-sg13cmos5l.sh's f7bca32694fe pin; earlier 2x2
+# records used 2bbec755dc67 or 607e18d4, issue #290). Fetch it directly:
 #   git init "$PDK_ROOT"
-#   git -C "$PDK_ROOT" fetch --depth 1 https://github.com/IHP-GmbH/IHP-Open-PDK.git 2bbec755dc67ca3db0261c3d6163e15735d66710
+#   git -C "$PDK_ROOT" fetch --depth 1 https://github.com/IHP-GmbH/IHP-Open-PDK.git e73adb4045731ddec21634146d536380057f6a26
 #   git -C "$PDK_ROOT" checkout FETCH_HEAD
-# Formal legs: yosys, yosys-smtbmc, yosys-abc, z3. The pinned set is the OSS
-# CAD Suite release in .github/workflows/ci.yml's `formal` job (2026-10-09,
-# sha256-verified); that job is the hosted cold start (workflow_dispatch).
+# Formal legs: yosys, yosys-smtbmc, yosys-abc, z3, rIC3, lean4 (see
+# formal/verify_spine.py and .github/workflows/ci.yml's `formal` job, sha256-verified).
 # LibreLane legs [LL]: .github/workflows/gds.yaml (the Tiny Tapeout template's
-# workflow, kept verbatim). Cold start: push to a fork, or `gh workflow run
-# gds.yaml`. The flow and PDK are chosen by TinyTapeout/tt-gds-action at the
-# branch ref `ihp-cmos5l` (head 3412659307918422f3f0727917cf9b499aaca588 since
-# 2026-09-14), whose install_sg13cmos5l.sh pins IHP_PDK_REV to the revision
-# above; this repository does not pin that branch to a SHA, so each run's own
-# pdk.json is the record of what it used (LibreLane 3.1.0.dev3, PDK 2bbec755
-# for every run cited here).
+# workflow). Cold start: push to a fork, or `gh workflow run gds.yaml`. Every
+# TinyTapeout/tt-gds-action reference is SHA-pinned to
+# 715292c32fb10dbb8efe8e4378e66828e6977c05 (`ttihp27a`, enforced by
+# scripts/check_action_pins.py), whose flow runs LibreLane 3.1.0rc1 over
+# IHP-Open-PDK e73adb4045731ddec21634146d536380057f6a26.
 file  layout/toolchain.json
 file  scripts/setup-env.sh
 file  scripts/run-rtl-benches.sh
@@ -200,48 +205,52 @@ file  .github/workflows/gds.yaml
 #   firmware-i2c, uio-pad-model, random-regression, protocol-reference-models,
 #   firmware-gate-level [PDK]. No claim is made for UART RX under constrained
 #   random, or for electrical pad timing; nothing to bench.
-# Row 2, stretch protocols: nothing designed, nothing measured, no bench.
-# Row 3, timing determinism: formal properties no_data_dependent_latency and
-#   pin_write_latency. Benches: experiments no-data-dependent-latency,
-#   pin-write-latency. (The row's State text still reads "the formal property
-#   itself is not yet written"; both properties and their records exist.
-#   Spec wording is #44's to change, not this inventory's.)
+# Row 2, stretch protocols: Low-Speed USB 1.1 TX-only admitted by ratified
+#   DR 0015 (DR 0028) and tested by experiment firmware-usb-ls; 10BASE-T TX and
+#   all stretch receive remain explicitly deferred past 2027-01-18.
+# Row 3, timing determinism: formal properties no_data_dependent_latency,
+#   pin_write_latency, and 4-engine non-interference (`formal/verify_spine.py`).
+#   Benches: experiments no-data-dependent-latency, pin-write-latency.
 # Row 4, core clock: LibreLane post-route OpenSTA at 20 ns, 3 corners
 #   [LL] (experiment librelane-corner-timing). The klt leg (experiment
 #   sta-corner-sweep) runs both pre-route (`flow/run-sta-corner-sweep.sh`,
-#   netlist estimate, pre-CTS hold failing at all 3 corners) and post-route
-#   (`flow/run-sta-post-route-sweep.sh`, def mode over the flow-of-record
-#   routed DEF and shared nominal-RC SPEF with propagated clock and
-#   SDC-derived timing-endpoint constraints, issue #522, record
-#   20261121-021116-a9c989e): post-route setup and hold both close at 20 ns
-#   at the 3 macro-characterized corners, while row 4's corner set remains
-#   unratified (DR 0007 Proposed).
+#   netlist estimate) and post-route (`flow/run-sta-post-route-sweep.sh`, def
+#   mode over the flow-of-record 8x4 routed DEF and shared nominal-RC SPEF with
+#   propagated clock and SDC-derived 42-port timing-endpoint constraints,
+#   issue #522, record 20261212-083730-d18467b): post-route setup and hold both
+#   close at 20 ns across all 3 macro-characterized corners (ratified under
+#   DR 0007 / DR 0028).
 # Row 5, pin budget: the top is instantiated as the template defines it.
 #   Benches: experiment core-datapath (verification/test_protocol_emulator.py)
 #   and the template's own harness, `npm run test` (cd test && make), plus the
 #   gds workflow's gl_test job [LL].
 # Row 6, program storage: serial load and readback, the loader pin sequence,
-#   the boot ROM and SPI-flash boot. Benches: experiments program-load-phase,
-#   firmware-loadseq, boot-rom, boot-spi, firmware-assembler-roundtrip,
-#   program-memory-macro-feasibility [PDK]. The program-dump path named in the
-#   row's Checked by is not built and nothing claims it.
-# Row 7, area: no die-area number is claimed by the row. Recorded area figures
-#   and their benches: klt/Yosys cell area, experiment synthesis-baseline
-#   [PDK]; LibreLane die area, experiment librelane-pdn-bridge [LL]; macro
-#   footprint, program-memory-macro-feasibility [PDK]; klt/OpenROAD
-#   placement-stage die and core area of both tops, experiment
-#   die-area-baseline [PDK]. Record 20261203-194535-9531c5d reports a full-top
-#   die area of 161,592 um^2 (1.2277 times the 2x2 reference window area)
-#   and 41.83% placed utilization.
+#   load-phase CRC readout, the boot ROM, UART boot, and SPI-flash boot (DR 0005
+#   and DR 0013 ratified under DR 0028). Benches: experiments program-load-phase,
+#   load-integrity, firmware-loadseq, boot-rom, boot-uart, boot-spi,
+#   firmware-assembler-roundtrip, program-memory-macro-feasibility [PDK].
+# Row 7, area: ratified 8x4 allocation (DR 0026; DRs 0005, 0014, 0027 ratified).
+#   Recorded area figures and their benches: klt/Yosys cell area, experiment
+#   synthesis-baseline [PDK]; LibreLane 8x4 4-engine + owl emblem die/core area
+#   (34.80% core occupancy), experiments librelane-corner-timing and
+#   librelane-pdn-bridge [LL]; macro footprint, program-memory-macro-feasibility
+#   [PDK]; klt/OpenROAD placement-stage die and core area of both tops,
+#   experiment die-area-baseline [PDK] (record 20261212-083735-d18467b: 843,238
+#   um^2 utilization-sized top die, 68.82% of the 8x4 die at 41.13% utilization).
 # Row 8, verification: the union of the rows above plus the ISA lockstep
 #   (isa-lockstep) and the control space (control-space).
 # Row 9, submission: a date, not a measurement.
 # Rows 10-12, UART drift, SPI ceiling and modes, I2C timing: as row 1 (the
-#   same benches grade these bounds). Row 12's ACK-window formal property named
+#   same benches grade these bounds, plus post-layout-sdf-regression --suite
+#   protocols on the 8x4 netlist). Row 12's ACK-window formal property named
 #   in Checked by: experiment i2c-ack-window (issue #259), bounded, the two
-#   committed controller-write images only; it is not an unbounded proof and
-#   makes no electrical claim.
-# Row 13, reprogrammability: no firmware yet, nothing measured, no bench.
+#   committed controller-write images.
+# Row 13, reprogrammability (ratified under DR 0028 / DR 0018): WS2812 primary
+#   (experiments firmware-ws2812, firmware-ws2812-gate-level [PDK]) and PS/2
+#   device stretch (experiments firmware-ps2, firmware-ps2-gate-level [PDK]),
+#   plus post-freeze firmware-swd, firmware-dali, firmware-dmx512, firmware-can,
+#   firmware-i2s, firmware-midi, firmware-modbus, firmware-nec-ir{,-rx},
+#   firmware-onewire.
 # Row 14, reset, power-up, reselect: experiments reset-power-up [PDK] (gate
 #   level, random and X initial state), reset-pin-through, boot-rom,
 #   firmware-gate-level [PDK]. (The row's State text predates the
@@ -259,7 +268,7 @@ experiment  boot-spi  verification/test_boot_spi.py; `klt functional-verificatio
 experiment  boot-uart  verification/test_boot_uart.py (independent host model verification/uart_boot_host.py); `klt functional-verification verification/request-boot-uart.json --format json`; count-complement rejection (issue #211) verification/test_boot_uart_count_alias.py, `klt functional-verification verification/request-boot-uart-count-alias.json --format json`; controls `python3 verification/boot_uart_mutants.py --out <dir>`
 experiment  control-space  verification/test_control_space.py; `klt functional-verification verification/request-control-space.json --format json`; controls `python3 verification/control_space_mutants.py --out <dir>`
 experiment  core-datapath  verification/test_protocol_emulator.py; `klt functional-verification verification/request-protocol-emulator.json --format json`
-experiment  die-area-baseline  `./flow/run-die-area-par.sh` [PDK] from the repository root; synthesizes both tops and runs `klt place-and-route` to the `place` stage with the program-memory SRAM macros and `tt_2am_owl_emblem` declared in `request.macros` (klt 0.9.0 or later: klt on PATH or `KLT_BIN=<klt>`); the SG13CMOS5L PDK, `ihp-sg13cmos5l`, is resolved by `klt pdk find`; native OpenROAD or the Docker wrapper on PATH satisfies the runner's `openroad` check; writes flow/die-area-par-results.json (gitignored; the record's artifacts freeze a copy); record 20261212-021635-420f513 measured both tops at placement -- a placement-stage area figure, not a signoff result
+experiment  die-area-baseline  `./flow/run-die-area-par.sh` [PDK] from the repository root; synthesizes both tops and runs `klt place-and-route` to the `place` stage with the program-memory SRAM macros and `tt_2am_owl_emblem` declared in `request.macros` (klt 0.9.0 or later: klt on PATH or `KLT_BIN=<klt>`); the SG13CMOS5L PDK, `ihp-sg13cmos5l`, is resolved by `klt pdk find`; native OpenROAD or the Docker wrapper on PATH satisfies the runner's `openroad` check; writes flow/die-area-par-results.json (gitignored; the record's artifacts freeze a copy); record 20261212-083735-d18467b measured both tops at placement -- a placement-stage area figure, not a signoff result
 experiment  firmware-assembler-roundtrip  verification/test_firmware_roundtrip.py; `klt functional-verification verification/request-firmware-roundtrip.json --format json`
 experiment  firmware-gate-level  `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261212-022000-420f513/
 experiment  firmware-i2c  verification/test_firmware_i2c.py, test_firmware_i2c_sr.py, test_firmware_i2c_ack.py; `klt functional-verification verification/request-firmware-i2c.json --format json`, `... request-firmware-i2c-sr.json ...` and `... request-firmware-i2c-ack.json ...`; ACK-schedule controls `python3 verification/i2c_ack_schedule_mutants.py --out <dir>` (issue #258)
@@ -287,7 +296,7 @@ experiment  i2c-ack-window  `./verification/formal/run-i2c-ack-window.sh <dir>` 
 experiment  isa-lockstep  verification/test_isa_lockstep.py + reference_models/isa.py; `klt functional-verification verification/request-isa-lockstep.json --format json`; controls `python3 verification/isa_lockstep_mutants.py --out <dir>`
 experiment  librelane-corner-timing  [LL] gds workflow; `gh run download <run-id>`; the figures are GDS_logs runs/wokwi/final/metrics.json, projected as the records describe
 experiment  librelane-erc  [PDK] from the repository root: `python3 flow/gen-erc-librelane-gds-spec.py` (klt's interpreter, needs `klayout.db`) regenerates flow/erc-librelane-gds.json from the LibreLane GDS, then `klt erc <gds> flow/erc-librelane-gds.json --top tt_um_2amlogic_protocol_emulator --deck sg13cmos5l --findings-only --omit-antenna-tables --compact --format json` with the fleet klt in a throwaway venv (--deck added 2026-11-21, issue #523: a deckless klt 0.9.2 run discloses the substrate-path supply short as substrate_isolation_undecidable, which signoff gates item 11 on)
-experiment  librelane-gds-signoff-check  [PDK] from flow/: `klt synthesize synthesize-protocol-emulator.json`, `klt drc drc-librelane-gds.json`, `klt extract extract-librelane-gds.json`, `klt lvs lvs-librelane-gds-asrouted.json`, `klt lvs lvs-librelane-gds-klt-netlist.json` (each `--format json`)
+experiment  librelane-gds-signoff-check  [PDK] from flow/ with PDK_ROOT exported (see flow/README.md): `klt synthesize synthesize-protocol-emulator.json`, `klt drc drc-librelane-gds.json`, `klt extract extract-librelane-gds.json`, `klt lvs lvs-librelane-gds-asrouted.json`, `klt lvs lvs-librelane-gds-klt-netlist.json` (each `--format json`)
 experiment  librelane-pdn-bridge  [LL] gds workflow (PDN configuration src/pdn_cfg.tcl, src/config.json)
 experiment  load-integrity  verification/test_load_integrity.py; `klt functional-verification verification/request-load-integrity.json --format json`; controls `python3 verification/load_integrity_mutants.py --out <dir>`
 experiment  no-data-dependent-latency  `./verification/formal/run-no-data-dependent-latency.sh <dir>` (formal toolchain); `verification/formal/test-mutant-gate.sh`; second-engine (`rIC3` + `ABC pdr`) `./verification/formal/run-no-data-dependent-latency-second-engine.sh <dir>` and 4,097-edge serial-load shift-in `./verification/formal/run-serial-load-shift-in.sh <dir>` (#529, #582; self-test `python3 verification/test_formal_529_gates.py`); end-to-end 7-layer Lean 4 + SMT/LEC formal spine `python3 formal/verify_spine.py` (self-test `python3 scripts/test_verify_spine.py`)
@@ -302,8 +311,8 @@ experiment  random-regression  verification/test_random_regression.py + verifica
 experiment  reset-pin-through  verification/test_protocol_emulator.py (the same run as core-datapath); `klt functional-verification verification/request-protocol-emulator.json --format json`
 experiment  reset-power-up  `PDK_ROOT=<pdk> ./flow/run-reset-power-up-gate-level.sh` [PDK]; reset coverage `python3 verification/reset_coverage.py` (self-test in `npm run lint`)
 experiment  signoff-baseline  `scripts/signoff-report.sh --check-latest` (grading, not a measurement; CI signoff job)
-experiment  sta-corner-sweep  `./flow/run-sta-post-route-sweep.sh --run-id <gds-run>` (or `--from <dir>`, post-route `klt sta` in def mode over the flow-of-record routed DEF, shared nominal-RC SPEF and final SDC; issue #522, record 20261212-021630-420f513: setup and hold close at 20 ns across the three macro-characterized corners) and `./flow/run-sta-corner-sweep.sh [corner]` (pre-route `netlist_estimate` in verilog mode, ideal clock, no placement/CTS/hold repair, with SDC IO delays parsed via `flow/sdc_constraints.py`) [PDK]; klt 0.9.0 or later on PATH or `KLT_BIN=<klt>` (`request.macros`), OpenROAD on PATH, SG13CMOS5L PDK `ihp-sg13cmos5l` resolved by `klt pdk find`; negative slack is a measured result, not a run failure; writes gitignored `flow/sta-post-route-sweep-results.json` and `flow/sta-corner-sweep-results.json`
-experiment  synthesis-baseline  [PDK] from flow/: `klt synthesize synthesize-protocol-emulator.json --pdk ihp-sg13cmos5l --format json`, same for synthesize-program-memory.json; the boot-ROM-alone figure uses the request frozen in the record's artifacts, run from the repository root
+experiment  sta-corner-sweep  `./flow/run-sta-post-route-sweep.sh --run-id <gds-run>` (or `--from <dir>`, post-route `klt sta` in def mode over the flow-of-record routed DEF, shared nominal-RC SPEF and final SDC; issue #522, record 20261212-083730-d18467b: setup and hold close at 20 ns across the three macro-characterized corners) and `./flow/run-sta-corner-sweep.sh [corner]` (pre-route `netlist_estimate` in verilog mode, ideal clock, no placement/CTS/hold repair, with SDC IO delays parsed via `flow/sdc_constraints.py`) [PDK]; klt 0.9.0 or later on PATH or `KLT_BIN=<klt>` (`request.macros`), OpenROAD on PATH, SG13CMOS5L PDK `ihp-sg13cmos5l` resolved by `klt pdk find`; negative slack is a measured result, not a run failure; writes gitignored `flow/sta-post-route-sweep-results.json` and `flow/sta-corner-sweep-results.json`
+experiment  synthesis-baseline  [PDK] from flow/ with PDK_ROOT exported (see flow/README.md): `klt synthesize synthesize-protocol-emulator.json --pdk ihp-sg13cmos5l --format json`, same for synthesize-program-memory.json; the boot-ROM-alone figure uses the request frozen in the record's artifacts, run from the repository root
 experiment  uio-pad-model  verification/test_uio_pads.py + verification/uio_pads.py (with optional SPICE-calibrated finite-slew RC pull-up modeling, #304, self-test `python3 verification/test_uio_pads_slew.py` and audit `python3 scripts/run_spice_pad_audit.py`); `klt functional-verification verification/request-uio-pads.json --format json`; `python3 verification/test_uio_pad_resolution.py`; controls `python3 verification/uio_pad_mutants.py --out <dir>`
 
 ## What this audit ran (2026-10-10, not committed as records)

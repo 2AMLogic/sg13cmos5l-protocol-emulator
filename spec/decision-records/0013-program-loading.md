@@ -1,13 +1,24 @@
 # 0013: Program Loading — A Firmware Boot ROM over an Unbrickable Serial Recovery Path
 
-Status: **Proposed 2026-10-09.** It goes to ratification through the
-two-key (`RATIFY-KEY`) mechanism on the PR that carries it (`spec/README.md`).
-That mechanism has never run here (DR 0006, issue #44), so this record is a
-proposal like DRs 0001–0005, 0007, 0008, 0010 and 0012. It makes no
-target-spec row met.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+**This record's decided content is unchanged by the act**; it is ratified as
+written, including its dated notes through 2026-10-11 (#211). It makes no
+target-spec row met by fiat.
 Date: 2026-10-09
 Issues: #118, #131, #132 (context); depends on DR
 [`0012`](0012-control-space-and-runtime-pin-direction.md).
+
+> **Status text as written 2026-10-09, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-09.** It goes to ratification through the
+> two-key (`RATIFY-KEY`) mechanism on the PR that carries it (`spec/README.md`).
+> That mechanism has never run here (DR 0006, issue #44), so this record is a
+> proposal like DRs 0001–0005, 0007, 0008, 0010 and 0012. It makes no
+> target-spec row met.
 
 ## Context
 

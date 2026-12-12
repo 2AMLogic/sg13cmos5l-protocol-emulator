@@ -1,19 +1,33 @@
 # 0008: Silicon-True Open-Drain I2C Pins — Per-Pin `uio_oe` Wiring Behind a Synthesis-Time Mask
 
-Status: **Proposed 2026-10-03.** It goes to ratification through the
-program's two-key (`RATIFY-KEY`) mechanism on the PR that carries it
-(`spec/README.md`, "How ratification works here"). It binds only when that
-PR's history shows **two** `RATIFY-KEY` reviews, one EE key and one market
-key, neither held by this record's author, and the merge commit is the
-ratification act. As
-[`0006-two-key-ratification-never-ran.md`](0006-two-key-ratification-never-ran.md)
-records, that mechanism has never run in this repository (issue #44), so for
-now this record is a proposal, the same way DRs 0001–0005 and 0007 are
-(DR 0006 is a finding of fact that binds nothing, not a proposal awaiting
-keys). It does **not** make target-spec row 12 met, and nothing in it may be
-cited as though it did.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified with its **2026-12-12** dated note below: `DR 0012` and `DR 0020`
+superseded the synthesis-time mask constant on `main` with runtime `UIO_DIR` /
+`UIO_OD` registers and zero-tied open-drain pad data, while this record's
+three-role per-pin contract (`open-drain`, `push-pull`, `unused/input`),
+wired-AND `uio_oe` semantics, and external Pmod pull-up requirement remain in
+force. It does **not** make target-spec row 12 met by fiat.
 Date: 2026-10-03
 Issue: #75
+
+> **Status text as written 2026-10-03, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-03.** It goes to ratification through the
+> program's two-key (`RATIFY-KEY`) mechanism on the PR that carries it
+> (`spec/README.md`, "How ratification works here"). It binds only when that
+> PR's history shows **two** `RATIFY-KEY` reviews, one EE key and one market
+> key, neither held by this record's author, and the merge commit is the
+> ratification act. As
+> [`0006-two-key-ratification-never-ran.md`](0006-two-key-ratification-never-ran.md)
+> records, that mechanism has never run in this repository (issue #44), so for
+> now this record is a proposal, the same way DRs 0001–0005 and 0007 are
+> (DR 0006 is a finding of fact that binds nothing, not a proposal awaiting
+> keys). It does **not** make target-spec row 12 met, and nothing in it may be
+> cited as though it did.
 
 **Numbering note.** Issue #75's curation (2026-10-02, verified against
 `origin/main` @ `1ac293c`) named the deliverable "`0007-<slug>.md` (next
@@ -353,3 +367,30 @@ dedicated outputs. **Rejected.**
 - #72 (SPI): consumes the three-role per-pin table; unaffected today.
 - [`0007-row4-corner-set-under-the-macro.md`](0007-row4-corner-set-under-the-macro.md):
   the numbering-precedent and format sibling, otherwise unrelated.
+
+## Dated note 2026-12-12 (issue #299; scope reconciled with DRs 0010, 0012, 0020 and 0027 for Batch-2 ratification)
+
+Before any synthesis-time `OPEN_DRAIN_MASK` / `PUSH_PULL_MASK` constant was
+wired into `src/tt_um_2amlogic_protocol_emulator.v`, the organizers' 2026-10-09
+flexibility guidance motivated [`0012-control-space-and-runtime-pin-direction.md`](0012-control-space-and-runtime-pin-direction.md)
+(ratified alongside this record in DR [`0028`](0028-second-two-key-ratification-act.md)):
+the role mask moved from a synthesis-time constant to the runtime control
+registers `UIO_DIR` (`0x00`) and `UIO_OD` (`0x01`), reset to `8'h00` (all
+inputs), and [`0020-open-drain-pad-data-tied-low.md`](0020-open-drain-pad-data-tied-low.md)
+tied open-drain pad data low (`uio_out = core_uio_out & ~uio_od`, extended
+across four engines via disjoint `PIN_UIO_MASK` OR-reduction in ratified DR
+[`0027`](0027-multi-engine-8x4-architecture.md)). Accordingly:
+
+1. **What is superseded:** The synthesis-time constant form of the mask in
+   Option 1 (`PUSH_PULL_MASK` / `OPEN_DRAIN_MASK` Verilog parameters) was never
+   built and is superseded by DR 0012's runtime `UIO_DIR`/`UIO_OD` registers
+   and DR 0001's ratified 2026-10-11 port-table amendment.
+2. **What binds from this record:** The three-role per-pin contract
+   (`open-drain`, `push-pull`, `unused/input`), the wired-AND open-drain
+   enable rule (`uio_oe[n] = ~port11[n]` when `uio[n]` is configured
+   open-drain, verified glitch-free in Lean 4, Yosys/SMT, and 3-corner SDF
+   GLS), the rejection of Option 3 (push-pull-only I2C), and Open item 1's
+   external Pmod pull-up requirement (`docs/info.md`; transistor-level
+   `ngspice-47` PSP103 pad + Pmod pull-up rise-time audit in
+   `docs/data/spice_pad_audit.json`, closing #304). Open items 2–4 are closed
+   by DR 0010, DR 0012/0020, and DR 0028 respectively.

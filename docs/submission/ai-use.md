@@ -1,34 +1,37 @@
 # How AI was used to build this design
 
-Status: written 2026-10-10 for issue #213 (submission deliverable D5),
-against `main` @ `9fb7815`. Refreshed 2026-10-11 for issue #238: the record
-citations, the counts and the ratification history describe `main` as of
-`a9ac6940` (after PR #242's merge `72f48153`), and issue and PR states are as of that
-date. Every claim below links to
-a file in this repository, a pull request, or an issue. Where the text
-describes how the process is *meant* to work rather than what the forge
-record shows, it says so.
+Status: first written 2026-10-10 for issue #213 (submission deliverable D5) and
+refreshed **2026-12-12** for **Release `S.3`**. Every claim below links to a
+file in this repository, a pull request, or an issue. Where the text describes
+how the process is *meant* to work rather than what the forge record shows, it
+says so.
 
 ## Summary
 
-AI agents (Claude, driven by the [Loom](https://github.com/rjwalters/loom)
-orchestrator) wrote the specification, the decision records, the RTL, the
-assembler and firmware, the testbenches and reference models, the CI checks,
-and the documentation, including this file. A human operator set the
-direction. The operator also made the decisions the agents were not allowed to
-make, and held the credentials they did not have.
+AI agents (driven by the [Loom](https://github.com/rjwalters/loom) orchestrator
+and attended multi-agent engineering sessions) wrote the specification, the
+decision records, the RTL, the passive silicon artwork, the assembler and 23
+firmware programs, the Lean 4 + SMT/IC3/LEC formal spine, the cocotb/SDF/SPICE
+testbenches and 15 independent reference models, the Digital Twin HIL and
+Lattice ECP5 FPGA twin, the 83 CI lint checks, and the documentation, including
+this file. A human operator set the architectural and governance direction,
+adjudicated operator-reserved decisions, and held the credentials agents do not
+hold.
 
-The specification is **partly ratified**, and only recently. The two-key
-ratification this repository requires did not happen when it was first
-claimed ([DR 0006](../../spec/decision-records/0006-two-key-ratification-never-ran.md)).
-When it was first really run, both keys withheld release (PR #84). The
-second act, PR #242, merged on 2026-10-11 after the EE key's `approve` and
-the market key's `adequate-for-catalog` reviews at its head: it ratified the
-target spec's rows 1-12 (as DR 0004 registers them) and DRs 0001-0004
-([DR 0009](../../spec/decision-records/0009-two-key-ratification-act.md)).
-Rows 13 and 14 and the other decision records are still `Proposed` (DR 0006
-and DR 0009 read `Recorded`), so a verdict graded against them is
-provisional. Ratification binds a row as a target; it does not mark it met.
+**The entire target specification (rows 1–14) and all 23 active decision records
+(`DRs 0001–0005, 0007–0008, 0010, 0012–0018, 0020–0027`) are now Ratified** via
+two-key (`RATIFY-KEY`) review. Early in the project, the two-key mechanism did
+not run when first claimed ([DR 0006](../../spec/decision-records/0006-two-key-ratification-never-ran.md)),
+and when first executed on PR #84 both keys refused release. Subsequent fixes
+and four completed two-key acts — PR #242 ([DR 0009](../../spec/decision-records/0009-two-key-ratification-act.md),
+rows 1–12 and DRs 0001–0004), PR #483 ([DR 0026](../../spec/decision-records/0026-adopt-8x4-allocation.md),
+`8×4` `ttihp27a` allocation), PR #826 ([DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md),
+4-engine concurrent architecture), and Release `S.3`
+([DR 0028](../../spec/decision-records/0028-second-two-key-ratification-act.md),
+rows 13–14 and DRs `0005, 0007–0008, 0010, 0012–0018, 0020–0025`) — bound the
+full specification. Only pure-firmware baseline worksheet DR 0011 remains
+`Proposed`, explicitly deferred past `2027-01-18`. Ratification binds a row as a
+target; it never marks a row met by fiat.
 
 ## Who acted, as the forge records it
 
@@ -96,7 +99,7 @@ These run without anyone's judgement. A failure blocks a green CI run.
 | RTL cocotb benches (no PDK) | `rtl-benches` job, [`scripts/run-rtl-benches.sh`](../../scripts/run-rtl-benches.sh) | Every PDK-free bench passes on every PR. |
 | klt signoff manifest | `signoff` job, [`manifests/`](../../manifests/README.md) | The T1 evidence-tier grade is re-rendered by a tool from the committed manifest, not written by hand. |
 | Two-key gate | [`ratification-gate.yml`](../../.github/workflows/ratification-gate.yml), [`docs/ratification-gate.md`](../ratification-gate.md) | No `spec/` `Status:` line can flip to `Ratified` unless the carrying PR has both `RATIFY-KEY` reviews. Each review must come from a distinct reviewer, and neither may come from the PR's author. |
-| Tiny Tapeout sign-off | [`gds.yaml`](../../.github/workflows/gds.yaml), [`test.yaml`](../../.github/workflows/test.yaml) | The competition's own LibreLane flow and precheck. |
+| Tiny Tapeout sign-off & ECP5 FPGA twin | [`gds.yaml`](../../.github/workflows/gds.yaml), [`test.yaml`](../../.github/workflows/test.yaml), [`fpga.yaml`](../../.github/workflows/fpga.yaml) | The competition's LibreLane `8×4` `gds`, `precheck`, `gl_test`, and `viewer` jobs plus the 50 MHz Lattice ECP5 (`LFE5U-25F`) bitstream build and loopback test. |
 
 Two limits apply. The formal gate (`formal` job) runs only on manual
 dispatch, not on every PR. As recorded on #44 on 2026-10-08, the two-key gate
@@ -153,6 +156,9 @@ history is the case where this mattered.
 | 2026-10-08 | The ceremony ran on PR #84. The EE key answered `request-changes`; it had written its own Icarus testbench and found statements in DR 0001 that the RTL contradicts. The market key answered `uncompetitive`, because row 10's cited source does not support the row. **Release was refused.** |
 | 2026-10-10 | PR #198 fixed six of the findings. Issue #85 lists all eight. |
 | 2026-10-11 | Issue #85 closed (03:24Z). The second act opened as draft PR #242 (03:31Z). PR #84 was closed unmerged (06:02Z). On #242 the market key approved (07:29Z) and the EE key requested changes (07:33Z); its branch addressed the EE findings (`080e6be8`, 18:13Z). At the head `26297b9e` the EE key answered `approve` (20:51Z) and the market key `adequate-for-catalog` (20:53Z); PR #242 merged as `72f48153` (20:57Z) and #44 closed. The target spec's rows 1-12 and DRs 0001-0004 are **Ratified**; [DR 0009](../../spec/decision-records/0009-two-key-ratification-act.md) records what binds, and that one coordinating session dispatched both key agents (a recorded limit on independence). |
+| 2026-12-11 | PR #483 ratified [DR 0026](../../spec/decision-records/0026-adopt-8x4-allocation.md) (`tiles: "8x4"`, `ttihp27a` SHA pin) after independent `EE-Key` (`approve`) and `Market-Key` (`competitive`) reviews verified the published November 9th competition rule update and `8×4` `gds`/`precheck` sign-off. |
+| 2026-12-12 | PR #826 ratified [DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md) (4-engine concurrent `8×4` architecture keeping `rtl/protocol_core.v` byte-identical, `0` `max_slew`/`max_cap`/`max_fanout`, `+6.706 ns` setup / `+0.0691 ns` hold) with `EE-Key` `approve` and `Market-Key` `competitive` reviews; two advisory doc polish items (`F1` 1-ULP core-area rounding, `F2` `Metal2`/`Metal3` owl-artwork prose) were folded into Release `S.3`. |
+| 2026-12-12 | The Release `S.3` carrying PR executed Batch-2 ratification ([DR 0028](../../spec/decision-records/0028-second-two-key-ratification-act.md), [`spec/ratification-batch-2.md`](../../spec/ratification-batch-2.md)): after answering all five `amend first` prerequisites from committed `8×4` measurements, `EE-Key` and `Market-Key` reviews bound target-spec rows 13–14 and DRs `0005, 0007–0008, 0010, 0012–0018, 0020–0025`, leaving only baseline worksheet DR 0011 explicitly deferred past `2027-01-18`. |
 
 As of this writing the key reviewers are agent skills
 ([`ratification/ee-key/SKILL.md`](../../ratification/ee-key/SKILL.md),
@@ -225,14 +231,19 @@ design detail. Representative issues:
   from the same decision record can share a misreading of it. Formal
   properties, mutants, Judge counterexamples, and the EE key's own testbench
   reduce this risk; they do not remove it.
-- **No human or silicon ground truth.** Nothing has been taped out or measured.
-  Pad electrical timing is not characterised: the
-  [pad model](../../verification/records/uio-pad-model/records/20261212-034010-420f513.md)
-  is logical and zero-delay. Post-layout simulation runs the SRAM as a
-  zero-delay functional model, so its read timing is evidenced only by STA.
-- **Partly unratified targets.** Rows 13 and 14, and the decision records
-  other than DR 0001-0004, are still Proposed; passes against them are
-  graded against proposed text.
+- **No human or silicon ground truth.** Nothing has been fabricated on silicon
+  yet (shuttle tape-out is March 2027). While `ngspice-47` PSP103 device
+  simulations now audit `sg13cmos5l_io` pad + Pmod pull-up waveforms
+  ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md)), the
+  cocotb protocol benches use the logical/RC-calibrated
+  [pad model](../../verification/records/uio-pad-model/records/20261212-034010-420f513.md),
+  and Icarus SDF GLS simulates the four SRAM macros as zero-delay `FUNCTIONAL`
+  models (relying on 3-corner post-route OpenSTA for SRAM timing arcs).
+- **Coordinated two-key dispatch.** Although all 14 target-spec rows and 23
+  active decision records are ratified by distinct non-author review sessions
+  enforced by `scripts/check_ratification_gate.py`, both key sessions are
+  dispatched by an attended coordinator (the independence limit recorded in
+  DR 0009 and DR 0028), not by an external human review board.
 - **Review rigour varies.** Judge verdicts are prompts applied by agents, and
   the 2026-09-21 merge shows a pipeline can approve what its own rules forbid.
   The fix was a mechanical gate, not more prose.

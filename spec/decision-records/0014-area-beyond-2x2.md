@@ -1,15 +1,29 @@
 # 0014: What Area Beyond 2x2 Buys — Candidate Uses and a Tile Recommendation
 
-Status: **Proposed 2026-10-09.** It goes to ratification through the
-two-key (`RATIFY-KEY`) mechanism on the PR that carries it
-(`spec/README.md`). That mechanism has never run here (DR 0006, issue #44),
-so this is a proposal like DRs 0001–0005, 0007, 0008, 0010, 0012 and 0013. It
-relaxes no ratified row and makes no target-spec row met. DR 0011 (PR #128,
-since merged) holds its number; 0009 was never used; this record is 0014.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified with its **2026-12-12** dated note below: Decision 3's precondition
+("when the 8x4 CMOS5L template lands") fired under ratified DR
+[`0026`](0026-adopt-8x4-allocation.md), superseding Decision 1–2's interim
+`2x2`/`3x2` hold, and Candidate A (multi-engine concurrency with dedicated SRAM,
+disjoint pin arbitration, and formal timing non-interference) is built and
+ratified under DR [`0027`](0027-multi-engine-8x4-architecture.md).
 Date: 2026-10-09
 Issues: #129 (this decision); #130 (protocol-neutral ISA assists); #134
 (submission, the 6-hour Actions limit). Revisits target-spec row 7 and DR
 [`0005`](0005-program-memory-implementation.md) "Axis 2".
+
+> **Status text as written 2026-10-09, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-09.** It goes to ratification through the
+> two-key (`RATIFY-KEY`) mechanism on the PR that carries it
+> (`spec/README.md`). That mechanism has never run here (DR 0006, issue #44),
+> so this is a proposal like DRs 0001–0005, 0007, 0008, 0010, 0012 and 0013. It
+> relaxes no ratified row and makes no target-spec row met. DR 0011 (PR #128,
+> since merged) holds its number; 0009 was never used; this record is 0014.
 
 ## Context
 
@@ -187,3 +201,35 @@ local-hardening guide). Consequences for this record:
 - **Say nothing until an area-hungry feature exists.** Rejected: the organizers
   answered the question this repo had left open, and the recommendation is
   cheap to state.
+
+## Dated note 2026-12-12 (issue #299; Decision 3 precondition satisfied by DR 0026 and Candidate A realized by DR 0027)
+
+Every open item and conditional branch in this record is now resolved by
+measured, two-key-ratified successors on `main`:
+
+1. **Open item 1 & Decision 3 closed (`8x4` template landed, DR 0026):** The
+   published competition rules ("Update November 9th") confirmed final `8x4`
+   tile sizes for the March 2027 shuttle and directed entrants to set
+   `tiles: "8x4"`. Ratified DR [`0026`](0026-adopt-8x4-allocation.md) (PR #483)
+   re-pulled `tech/ihp-sg13cmos5l/tile_sizes.yaml` (`ttihp27a`, die
+   `1724.16 x 710.64 um` = `1,225,257.0624 um^2`, core `1718.40 x 703.08 um` =
+   `1,208,172.672 um^2`) and updated `info.yaml` to `tiles: "8x4"`, superseding
+   Decision 1–2's interim `2x2`/`3x2` hold.
+2. **Open item 2 closed (Candidate C assist cost measured, DR 0015):** P1
+   (`CRC_*`) and P2 (`LINE_*`) measured `+10,847.69 um^2` on the `klt`/Yosys
+   flow and `+13,571.7 um^2` placed in LibreLane (DR 0015's 2026-10-10 note).
+3. **Candidate A & Open item 3 closed (4-engine concurrency + CI wall-clock,
+   DR 0027):** Ratified DR [`0027`](0027-multi-engine-8x4-architecture.md) (PR
+   #826) instantiates four byte-identical `protocol_core` engines with four
+   dedicated `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAM macros, a disjoint
+   pin-ownership crossbar (`PIN_UO_MASK`/`PIN_UIO_MASK`), a single-cycle
+   inter-engine mailbox (`0x1A..0x1F`), and formal Lean 4 + Yosys/SMT proofs of
+   inter-engine timing non-interference and contention-free pin ownership, plus
+   passive CMOS5L artwork (`tt_2am_owl_emblem`), at **`34.80%`** core occupancy
+   (`16,892` stdcells + `4` SRAM macros) and **`~52 min`** end-to-end GitHub
+   Actions `gds` wall-clock (`< 15%` of the 6-hour Actions limit).
+4. **Open item 4 closed (256-word store sufficiency):** All 15 single-engine
+   protocol programs (including 247-word `usb_ls_tx.asm` and 256-word
+   table-driven `swd_probe.asm`), the 248-word dual-loader `boot_rom.asm`, and
+   all multi-engine concurrent workloads fit inside 256 words per engine
+   without widening the 8-bit PC (Candidate B not needed).

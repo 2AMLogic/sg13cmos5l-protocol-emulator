@@ -16,7 +16,7 @@ indices `0x1A`–`0x1F`.
 With DR [`0026`](0026-adopt-8x4-allocation.md) ratified on PR #483, the
 submission die is the competition's final **8x4** Tiny Tapeout allocation
 (`1724.16 x 710.64 um`, core box `[2.88, 1721.28] x [3.78, 706.86] um` =
-`1,208,173.1712 um^2`). On that 8x4 die, a single engine (`protocol_core` +
+`1,208,172.672 um^2`). On that 8x4 die, a single engine (`protocol_core` +
 one `RM_IHPSG13_1P_256x16_c2_bm_bist` 256x16 SRAM macro) occupies ~6.8% of the
 core.
 

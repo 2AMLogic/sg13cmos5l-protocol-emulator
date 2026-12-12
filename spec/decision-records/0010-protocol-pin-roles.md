@@ -1,18 +1,28 @@
 # 0010: Protocol Pin Roles — `ui_in`, `uo_out` and `uio` Assignments per Firmware Profile
 
-Status: **Proposed 2026-10-09.** It goes to ratification through the
-program's two-key (`RATIFY-KEY`) mechanism on the PR that carries it
-(`spec/README.md`, "How ratification works here"; DR
-[`0004`](0004-target-spec-ratification.md) and
-[`0006`](0006-two-key-ratification-never-ran.md)). It binds only when that
-PR's history shows **two** `RATIFY-KEY` reviews, one EE key and one market
-key, neither held by this record's author, and the merge commit is the
-ratification act. That mechanism has never run in this repository, so for
-now this record is a proposal, the same way DRs 0001–0005, 0007 and 0008 are.
-It does **not** make target-spec row 5 or row 12 met, edits no spec row, and
-nothing in it may be cited as though it did.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified as written. It edits no spec row and makes no target-spec row met by
+fiat.
 Date: 2026-10-09
 Issue: #94
+
+> **Status text as written 2026-10-09, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-09.** It goes to ratification through the
+> program's two-key (`RATIFY-KEY`) mechanism on the PR that carries it
+> (`spec/README.md`, "How ratification works here"; DR
+> [`0004`](0004-target-spec-ratification.md) and
+> [`0006`](0006-two-key-ratification-never-ran.md)). It binds only when that
+> PR's history shows **two** `RATIFY-KEY` reviews, one EE key and one market
+> key, neither held by this record's author, and the merge commit is the
+> ratification act. That mechanism has never run in this repository, so for
+> now this record is a proposal, the same way DRs 0001–0005, 0007 and 0008 are.
+> It does **not** make target-spec row 5 or row 12 met, edits no spec row, and
+> nothing in it may be cited as though it did.
 
 **Numbering note.** Issue #94 asked for "the next free number across main and
 open PR reservations". At filing time main carries DRs 0001–0008 and open
