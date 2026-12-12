@@ -63,6 +63,12 @@ if "sim -q -clock clk" in script and "protocol_program_memory_mut_final.v" in sc
     elif mode == "crash":
         print("ERROR: simulator crashed")
     sys.exit(0 if mode == "missed" else 1)
+m_issue = re.search(r"(\\S*protocol_core_mut_first_issue\\.v)", script)
+if m_issue:
+    mut_src = Path(m_issue.group(1)).read_text(encoding="utf-8")
+    if "&& (fetch_valid_d || !serial_loaded || !port_ui_in[0]);" not in mut_src or ";;" in mut_src:
+        print("ERROR: syntax error in first-issue mutant (malformed executing expression)", file=sys.stderr)
+        sys.exit(1)
 for m in re.finditer(r"write_smt2\\s+(?:-wires\\s+)?(\\S+)", script):
     Path(m.group(1)).write_text("; mock smt2\\n")
 for m in re.finditer(r"-ywmap\\s+(\\S+)\\s+(\\S+)", script):
