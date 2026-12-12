@@ -20,7 +20,7 @@ Fast-mode, `1000 ns` Standard-mode). Every run is graded by BOTH:
     grading the single-edge pad-resolved `uio_in` lines where `0 -> 1` lands
     at `t_release + t_r` and `1 -> 0` at `t_pull + t_f`), and
   * `verification/i2c_rise_time.py` (`check_transfer_thresholds`, grading the
-    UM10204 Table 11 / Fig. 31 `0.3 V_DD` and `0.7 V_DD` threshold crossings,
+    UM10204 Table 11 / Fig. 38 `0.3 V_DD` and `0.7 V_DD` threshold crossings,
     including `t_SU;DAT`, and exposing where single-edge binary grading
     over-counts `t_LOW` and `t_SU;STO` by `+t_r`).
 
@@ -105,7 +105,7 @@ def _flush_report() -> None:
         "issue": "#304",
         "flow": "rtl-simulation (Icarus Verilog + cocotb via klt functional-verification; no synthesis or timing flow)",
         "nominal_clock_period_ns": CLK_PERIOD_NS,
-        "threshold_model": "UM10204 Table 11 / Fig. 31 0.3 V_DD and 0.7 V_DD linear transport ramp",
+        "threshold_model": "UM10204 Table 11 / Fig. 38 0.3 V_DD and 0.7 V_DD linear transport ramp",
         "runs": _REPORT_ROWS,
     }
     p.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")

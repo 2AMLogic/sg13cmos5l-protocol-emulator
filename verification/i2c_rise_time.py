@@ -1,4 +1,4 @@
-"""UM10204 Rev. 7 Table 11 / Fig. 31 dual-threshold (0.3 / 0.7 V_DD) I2C timing
+"""UM10204 Rev. 7 Table 11 / Fig. 38 dual-threshold (0.3 / 0.7 V_DD) I2C timing
 analysis over `UioPads` pull-up rise / pull-low fall transitions (issue #304).
 
 `verification/reference_models/i2c.py` grades two binary (0/1) `Signal`
@@ -19,7 +19,7 @@ comparator waveforms under the linear transport-delay model:
   * active pull-low (`1 -> 0` completing at `t_ev` in `UioPads`):
       0.7 V_DD crossing at `t_ev - fall_ns`, 0.3 V_DD crossing at `t_ev`.
 
-Every UM10204 Table 11 / Fig. 31 timing parameter is then measured between its
+The following UM10204 Table 11 / Fig. 38 timing parameters are measured between
 standard-defined threshold crossings:
 
   * `t_LOW`:    SCL 0.3 V_DD fall -> SCL 0.3 V_DD rise
@@ -192,7 +192,7 @@ def check_transfer_thresholds(
     t1: float = float("inf"),
 ) -> ThresholdReport:
     """Decode and grade one controller-role I2C transfer using UM10204
-    Table 11 / Figure 31 `0.3 V_DD` (`*_lo`) and `0.7 V_DD` (`*_hi`)
+    Table 11 / Figure 38 `0.3 V_DD` (`*_lo`) and `0.7 V_DD` (`*_hi`)
     threshold crossings."""
     if fast_mode is None:
         raise ValueError("fast_mode must be stated (True=Fast-mode, False=Standard)")
@@ -222,10 +222,12 @@ def check_transfer_thresholds(
     stop_lo = stop_candidates[0]
     repeated_starts = [(th, tl) for (th, tl) in start_pairs[1:] if th < stop_lo]
 
-    scl_hi_rises = [t for (t, v) in scl_hi_ev if v == 1 and start_hi <= t <= stop_lo]
-    scl_lo_rises = [t for (t, v) in scl_lo_ev if v == 1 and start_hi <= t <= stop_lo]
-    scl_hi_falls = [t for (t, v) in scl_hi_ev if v == 0 and start_hi <= t <= stop_lo]
-    scl_lo_falls = [t for (t, v) in scl_lo_ev if v == 0 and start_hi <= t <= stop_lo]
+    scl_lo_edges = [(t, v) for t, v in scl_lo_ev if start_hi <= t <= stop_lo]
+    scl_hi_edges = [(t, v) for t, v in scl_hi_ev if start_hi <= t <= stop_lo]
+    scl_hi_rises = [t for t, v in scl_hi_edges if v == 1]
+    scl_lo_rises = [t for t, v in scl_lo_edges if v == 1]
+    scl_hi_falls = [t for t, v in scl_hi_edges if v == 0]
+    scl_lo_falls = [t for t, v in scl_lo_edges if v == 0]
 
     rise_pairs: list[tuple[float, float]] = []
     for r_hi in scl_hi_rises:
@@ -246,8 +248,8 @@ def check_transfer_thresholds(
     for r_lo, r_hi in rise_pairs:
         next_fall = next((fp for fp in fall_pairs if fp[0] > r_hi), None)
         window_end = stop_lo if next_fall is None else min(next_fall[0], stop_lo)
-        has_sr = any(r_hi < ts <= window_end for ts in sr_hi_times)
-        has_stop = r_hi < stop_lo <= window_end
+        has_sr = any(r_hi <= ts <= window_end for ts in sr_hi_times)
+        has_stop = r_hi <= stop_lo <= window_end
         if has_sr or has_stop:
             continue
         if next_fall is None and r_hi == scl_hi_rises[-1]:
@@ -284,13 +286,13 @@ def check_transfer_thresholds(
         t_su_sta_limit = minimum_ns("t_SU;STA", fast_mode)
         su_sta_vals: list[float] = []
         for sr_hi, _sr_lo in repeated_starts:
-            pr = next((rp for rp in reversed(rise_pairs) if rp[1] < sr_hi), None)
+            pr = next((rp for rp in reversed(rise_pairs) if rp[1] <= sr_hi), None)
             if pr is not None:
                 su_sta_vals.append(sr_hi - pr[1])
         if su_sta_vals:
             record_param("t_SU;STA(min)", "t_SU;STA", min(su_sta_vals), t_su_sta_limit)
 
-    prev_stop_rise = next((rp for rp in reversed(rise_pairs) if rp[1] < stop_lo), None)
+    prev_stop_rise = next((rp for rp in reversed(rise_pairs) if rp[1] <= stop_lo), None)
     if prev_stop_rise is not None:
         record_param(
             "t_SU;STO",
@@ -309,7 +311,12 @@ def check_transfer_thresholds(
     period_limit = minimum_period_ns(fast_mode)
     t_su_dat_limit = T_SU_DAT_MIN_NS[fast_mode]
 
-    lows: list[float] = []
+    # Measure complete low intervals, including setup before Sr and STOP.
+    lows = [
+        rise - fall
+        for (fall, before), (rise, after) in zip(scl_lo_edges, scl_lo_edges[1:])
+        if before == 0 and after == 1
+    ]
     highs: list[float] = []
     periods: list[float] = []
     su_dats: list[float] = []
@@ -318,11 +325,8 @@ def check_transfer_thresholds(
     for r_lo, r_hi in data_rises:
         pf = next((fp for fp in reversed(fall_pairs) if fp[0] < r_hi), None)
         nf = next((fp for fp in fall_pairs if fp[0] > r_hi), None)
-        if pf is not None:
-            low = r_lo - pf[1]
-            lows.append(low)
-            if low >= STRETCH_DETECT_FACTOR * t_low_limit:
-                stretched += 1
+        if pf is not None and r_lo - pf[1] >= STRETCH_DETECT_FACTOR * t_low_limit:
+            stretched += 1
         if nf is not None:
             highs.append(nf[0] - r_hi)
         if pf is not None and nf is not None:

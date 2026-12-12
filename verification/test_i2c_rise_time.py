@@ -32,6 +32,8 @@ def _drive_synthetic_transfer(
     t_hd_sta_ns: float,
     t_su_sto_ns: float,
     t_su_sta_ns: float | None = None,
+    t_low_before_stop_ns: float | None = None,
+    t_low_before_sr_ns: float | None = None,
     sda_offset_ns: float = 0.0,
     address: int = 0x50,
     payload: int = 0x5A,
@@ -93,7 +95,7 @@ def _drive_synthetic_transfer(
     if t_su_sta_ns is not None:
         pads.update_design(t, uio_oe=scl_m, uio_out=0x00)
         pads.release(SDA_BIT)
-        t += t_low_ns
+        t += t_low_ns if t_low_before_sr_ns is None else t_low_before_sr_ns
         pads.update_design(t, uio_oe=0x00, uio_out=0x00)
         t += t_su_sta_ns
         pads.update_design(t, uio_oe=sda_m, uio_out=0x00)
@@ -103,7 +105,7 @@ def _drive_synthetic_transfer(
 
     pads.update_design(t, uio_oe=scl_m | sda_m, uio_out=0x00)
     pads.release(SDA_BIT)
-    t += t_low_ns
+    t += t_low_ns if t_low_before_stop_ns is None else t_low_before_stop_ns
     pads.update_design(t, uio_oe=sda_m, uio_out=0x00)
     t += t_su_sto_ns
     pads.update_design(t, uio_oe=0x00, uio_out=0x00)
@@ -282,6 +284,59 @@ def test_binary_margins_summarizes_i2c_report() -> None:
     assert summary["t_SU;STA(min)"]["margin_ns"] == -120.0
     assert summary["t_HIGH(min)"]["margin_ns"] == 380.0
     assert summary["t_LOW(min)"]["margin_ns"] == 220.0
+
+
+def test_stop_setup_at_and_just_after_scl_rise() -> None:
+    for setup_ns in (0.0, 1.0):
+        _, report = _drive_synthetic_transfer(
+            fast_mode=True,
+            rise_ns=120.0,
+            t_low_ns=1400.0,
+            t_high_ns=1100.0,
+            t_hd_sta_ns=1300.0,
+            t_su_sto_ns=120.0 + setup_ns,
+        )
+        assert report.measurements["t_SU;STO"] == setup_ns
+        assert report.margins["t_SU;STO"] == setup_ns - 600.0
+        assert report.data_bytes == [0x5A]
+        assert not report.ok
+
+
+def test_repeated_start_setup_at_and_just_after_scl_rise() -> None:
+    for setup_ns in (0.0, 1.0):
+        _, report = _drive_synthetic_transfer(
+            fast_mode=True,
+            rise_ns=120.0,
+            fall_ns=20.0,
+            t_low_ns=1420.0,
+            t_high_ns=1100.0,
+            t_hd_sta_ns=1300.0,
+            t_su_sto_ns=1200.0,
+            t_su_sta_ns=120.0 + setup_ns,
+        )
+        assert report.measurements["t_SU;STA(min)"] == setup_ns
+        assert report.margins["t_SU;STA(min)"] == setup_ns - 600.0
+        assert report.data_bytes == [0x5A, 0xA1, 0xB4]
+        assert not report.ok
+
+
+def test_short_scl_low_before_stop_or_repeated_start() -> None:
+    for setup_low in ("t_low_before_stop_ns", "t_low_before_sr_ns"):
+        binary, report = _drive_synthetic_transfer(
+            fast_mode=True,
+            rise_ns=0.0,
+            t_low_ns=1400.0,
+            t_high_ns=1100.0,
+            t_hd_sta_ns=1300.0,
+            t_su_sto_ns=1200.0,
+            t_su_sta_ns=600.0,
+            **{setup_low: 20.0},
+        )
+        assert binary.ok
+        assert report.measurements["t_LOW(min)"] == 20.0
+        assert report.margins["t_LOW(min)"] == -1280.0
+        assert report.data_bytes == binary.data_bytes == [0x5A, 0xA1, 0xB4]
+        assert not report.ok
 
 
 def test_invalid_inputs_rejected() -> None:
