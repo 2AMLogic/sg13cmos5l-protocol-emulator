@@ -2,6 +2,203 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-12
+
+- **PR #292**: Bump klt pin to f979a965 (klayout-tools#2720) with re-minted evidence
+- **PR #291**: docs: point PDK link at IHP-Open-PDK subtree and note klt/TT PDK revision split
+- **PR #288**: Firmware: SPI mode-0 three-byte burst under one CS, graded against the reference model (#286)
+- **PR #287**: ci: scheduled digest issue-state check; fix gap digest row 10
+- **PR #284**: Firmware: 434 cycles/bit UART transmitter with drift evidence (#281)
+- **PR #283**: Add a checked current-reading digest atop gap-to-submission.md
+- **PR #279**: docs(spec): dispose of the ratification keys' non-blocking notes on rows 1-12 (#271)
+- **Issue #289** (closed): Bump klt pin to a klayout-tools commit containing #2720 (IHP-Open-PDK fetch)
+- **Issue #286** (closed): Firmware: SPI multi-byte burst under one CS (target-spec row 11 caveat) graded against the reference model
+- **Issue #285** (closed): CI: run the digest issue-state check on a schedule — the gap digest already cites a closed issue as open
+- **Issue #282** (closed): Add a checked current-reading digest atop gap-to-submission.md
+- **Issue #281** (closed): Firmware: UART transmitter at 434 cycles/bit (115,200-class) with drift evidence
+- **Issue #271** (closed): spec: the ratification keys' non-blocking notes on rows 1–12 (PR #242)
+- **Issue #243** (closed): Formal: prove ACK-window sampling and NACK handling for shipped I2C firmware
+- **PR #277**: Move the generated i2c_fast_sr* programs to the 70/55 Fast split (#276)
+- **PR #240**: docs: cite live evidence records in docs/submission; lint superseded citations (#238)
+- **Issue #276** (closed): Move the generated i2c_fast_sr* programs to the 70/55 Fast split (zero t_LOW margin at 65/60)
+- **Issue #238** (closed): docs/submission/verification.md cites superseded evidence records (§3.2/§3.3)
+
+### 2026-10-11
+
+- **PR #270**: Prove corrected I2C controller-write ACK windows and address-NACK STOP (#259)
+- **PR #269**: docs: R3 update, what the precheck DRC covers (#257)
+- **PR #268**: ci: pin tt-gds-action to a commit SHA and lint it (R2)
+- **PR #242**: spec: two-key act — flip target spec and DRs 0001-0004 to Ratified (#44)
+- **Issue #259** (closed): Prove corrected I2C controller-write ACK windows and address-NACK STOP
+- **Issue #257** (closed): Confirm precheck is a sufficient DRC gate: in-flow Magic/KLayout DRC are both off (submission risk R3)
+- **Issue #231** (closed): Pin tt-gds-action to a commit SHA and lint against floating refs (submission risk R2)
+- **Issue #44** (closed): Two-key ratification has never run: zero RATIFY-KEY reviews exist, so target-spec + DRs 0001-0004 are 'Ratified' by assertion
+- **PR #264**: Sample I2C controller-write ACK inside the ninth SCL high
+- **PR #260**: Open-drain pad data tied low (DR 0020) and LibreLane timing repair: slow-corner margin +5.8 ns, no slew violations (#244, #246)
+- **PR #255**: docs(submission): reconcile D2/D3 and add judge quickstart (#251)
+- **PR #253**: fix: portable bench list read and README timing wording (#241)
+- **PR #250**: docs: judge-facing architecture and ISA document with a drift checker (#230)
+- **PR #249**: spec: DR 0001 dated amendment for run-time uio direction (#44, ruling 3)
+- **PR #248**: boot: UART frame carries a count-complement byte checked before any word is committed (#211, DR 0013 F8)
+- **PR #247**: firmware: PS/2 device on open-drain CLK/DATA for row 13's stretch column (#235)
+- **PR #245**: Opt-in protocol suite for the routed SDF runner (harness increment of #217)
+- **PR #239**: spec: DR 0001 fetch-ahead amendment; DRs 0006/0007 agree with DR 0009 (#85 items 1, 4)
+- **PR #229**: Include independent host-load replay benches in the RTL CI gate
+- **PR #227**: Pace Standard-mode I2C at 500-cycle clocks and bound the full SCL period (#125)
+- **Issue #258** (closed): Move Standard/Fast controller-write ACK samples into ninth SCL high
+- **Issue #252** (closed): Review scoped shell-assignment resolution in worktree write guard
+- **Issue #251** (closed): Reconcile submission D2/D3 readiness and link the judge toolchain quickstart
+- **Issue #246** (closed): LibreLane: slow-corner setup margin fell to +1.9 ns and two max-slew violations appeared with the 232-word boot ROM (#211)
+- **Issue #244** (closed): Open-drain uio pins drive HIGH for ~100 ps on release under routed delay (uio_oe derived from uio_out)
+- **Issue #241** (closed): run-rtl-benches.sh uses mapfile (bash ≥4): breaks local runs under macOS's bash 3.2; README wording nit
+- **Issue #235** (closed): Row 13 stretch: a protocol in a role or pin direction the core protocols never use (PS/2, SWD target, MDIO PHY side)
+- **Issue #230** (closed): Submission D2: write the judge-facing architecture and ISA document
+- **Issue #225** (closed): Include independent host-load replay benches in the RTL CI gate
+- **Issue #217** (closed): Run protocol firmware waveform checks on the routed SDF corner sweep
+- **Issue #211** (closed): UART load: count byte is outside the CRC; a one-bit count flip can ACK and RUN a truncated image (DR 0013 F8)
+- **Issue #125** (closed): I2C Standard-mode: reconcile the 435-cycle firmware clock with the proposed 100 kHz target
+- **Issue #85** (closed): spec: fix the eight findings that stopped the two-key ratification of PR #84 (fetch model, SPI sketch, row 10 source and four other citations)
+- **PR #236**: Row 13: WS2812 chosen after the ISA freeze (DR 0018), firmware + independent WS2812B model at RTL and gate level (#141)
+- **PR #234**: DR 0013 layer 1 after the #166 ruling: loadseq zero refusal, readout load roles (#218)
+- **Issue #218** (closed): DR 0013 layer 1 after the #166 ruling: loadseq refuses all-zero images, record the CRC-0 gap, findings 3 and 4
+- **Issue #141** (closed): Row 13: freeze the submission ISA, then demonstrate a protocol the chip was not designed for (WS2812 / 1-Wire / DMX512)
+
+### 2026-10-10
+
+- **PR #233**: spec: freeze the submission ISA (DR 0017) with a sha256 check (#141 part 1)
+- **PR #232**: Buffer all SRAM macro inputs in the LibreLane flow (#201)
+- **PR #228**: Gate gl_test on repository-owned GL results validation
+- **PR #221**: Submission D4: judge-facing verification write-up
+- **PR #212**: Build DR 0015's P1 (CRC/LFSR step) and P2 (NRZI + bit-stuff) in control space 0x10-0x19 (#208)
+- **PR #167**: feat: show PM_CRC on uo_out during the serial load so the host can verify before running (DR 0013 layer 1)
+- **PR #224**: CI: cancel in-progress only for pull_request events
+- **PR #222**: docs: judge-facing AI-use narrative (submission D5)
+- **PR #220**: Reject contradictory and empty JUnit results in check_test_results.py
+- **PR #210**: Boot firmware: UART load over the demo board's USB bridge (strap 00) with an independent host model (#139)
+- **PR #209**: Add UART RX to the constrained-random regression and gate-level firmware run (#192)
+- **PR #207**: spec: DR 0016 rules the four ISA details DR 0001 leaves open (Proposed)
+- **PR #206**: Bind T1 items 1, 2, 9 and 10 to audited artifacts; klt pin to v0.7.0 (#83)
+- **PR #172**: feat: fail lint on a new file with an absolute home-directory path
+- **Issue #223** (closed): CI: preserve started main verification runs during merge bursts
+- **Issue #219** (closed): Re-mint stale evidence records and signoff baseline for PR #212 after #139 merge
+- **Issue #216** (closed): Gate the Tiny Tapeout gl_test job on repository-owned XML result validation
+- **Issue #214** (closed): Submission D4: distill current verification evidence into a judge-facing write-up
+- **Issue #208** (closed): Build DR 0015's admitted primitives P1 (CRC/LFSR step) and P2 (NRZI + bit-stuff) in control space 0x10–0x1F
+- **Issue #201** (closed): LibreLane max-slew violation on an SRAM macro input pin (A_DIN[0], then A_WEN) after the UART-load ROM re-roll
+- **Issue #137** (closed): DR 0013 layer 1: expose PM_CRC on uo_out during serial load so the host can verify before running
+- **Issue #215** (closed): Reject contradictory and empty JUnit results in check_test_results.py
+- **Issue #213** (closed): Submission D5: write the judge-facing AI-use narrative
+- **Issue #203** (closed): Spec: DR 0001 leaves SUB's C polarity (an RTL pin) and three SHF/logic flag details open; ratify or mark unspecified
+- **Issue #192** (closed): Verification: add UART RX to the constrained-random regression and gate-level firmware run
+- **Issue #166** (closed): DR 0013 layer 1: rule on the four findings from the #137 build (row 14(b) vs the uo_out readout, CRC init 0, doubled-edge wording, DR 0010 load roles)
+- **Issue #139** (closed): Boot firmware: UART load over the demo board's USB bridge (TT option B pins) with an independent host model
+- **Issue #86** (closed): Two committed LVS error records contain an absolute home-directory path
+- **Issue #83** (closed): signoff: bind T1 items 1, 2, 9 and 10 to audited artifacts (klayout-tools#2718 landed)
+- **PR #202**: Run the post-layout SDF bench at the SDC's IO timing: 12 pass + 1 skip at all corners (#106)
+- **PR #204**: Verification: independent ISA reference simulator with per-edge lockstep co-simulation (#152)
+- **PR #200**: Warm start refuses a zero signature (DR 0013 F1, option 4)
+- **PR #199**: Repair the SRAM A_REN max-slew with a LibreLane-only drive buffer (#173)
+- **PR #198**: spec: fix six of the PR #84 two-key findings (SPI sketch, row 4 State, rows 1/2/7/8/9/10/12 citations)
+- **PR #197**: docs: one device on the uio header at a time (#196)
+- **PR #188**: feat: SPI-flash boot from the Tiny Tapeout QSPI Pmod (DR 0013 strap 01) with an independent flash model (#140)
+- **PR #194**: Add stale-record report and re-mint helper (#193)
+- **PR #191**: Host-side direct-load pin-sequence generator and RTL replay (#118)
+- **PR #190**: Move UART RX from ui_in[0] to ui_in[1] (DR 0010 target pin plan)
+- **PR #189**: check_records.py hardening: gitlinks and meta.experiment (#187)
+- **PR #186**: CI: measure formal gate on hosted runner; keep manual-dispatch (#122)
+- **PR #185**: verification: re-run klt DRC/LVS on the current GDS and re-point signoff items 3, 4, 7 (#158)
+- **PR #183**: check_records.py: key the freshness exemption on (experiment, record_id) and re-mint the 3 hidden-stale records
+- **PR #181**: Move SPI and I2C firmware to the Tiny Tapeout Pmod pins (DR 0010 target; part of #155)
+- **PR #180**: spec: target-spec rows 1, 8, 12 cite live I2C records and the pad model (#164)
+- **PR #179**: feat: grade UART frame pitch so 0xFF frames cannot hide drift (#97)
+- **PR #176**: Reset/power-up/reselect: gate-level X and seeded-random init bench, reset-coverage listing (row 14)
+- **PR #175**: spec: DR 0012 area figures, I2C preamble order, and the RTL's choices
+- **PR #174**: fix(asm): WCTL RUN makes every address a control-state merge point (#161)
+- **PR #163**: test: run the I2C evidence through the real uio_oe on a silicon-true pad model
+- **Issue #106** (closed): Post-layout SDF: make the core bench drive/sample alignment SDF-aware (annotated run passes 1/13)
+- **Issue #152** (closed): Verification: independent ISA reference simulator with lockstep co-simulation against the core RTL
+- **Issue #168** (closed): DR 0013 warm start: the all-zero image verifies (CRC seed 0x0000); decide seed, magic word, or accept
+- **Issue #173** (closed): LibreLane max-slew violation is on the SRAM macro's A_REN pin (new with the boot ROM read gate, #138)
+- **Issue #196** (closed): Design: the QSPI flash Pmod (strap 01) and the SPI/I2C profiles share uio[0..3]; decide the rule and record it in DR 0010/0013 and info.md
+- **Issue #124** (closed): Auditor: retain detached scratch checkout force-op guard
+- **Issue #140** (closed): Boot firmware: SPI-flash boot from the Tiny Tapeout QSPI Pmod with an independent flash model
+- **Issue #193** (closed): Records: re-mint helper and stale-record report for check_records.py freshness failures
+- **Issue #187** (closed): check_records.py hardening: clean error for gitlinks under records/, check meta.experiment against directory
+- **Issue #184** (closed): Re-mint PR #181's stale evidence records after rebasing onto main
+- **Issue #178** (closed): Move UART RX from ui_in[0] to ui_in[1] (DR 0010 target pin plan; UART half of #155)
+- **Issue #177** (closed): Re-mint the records that hash firmware/tools/asm.py on the post-#163/#175 tree (follow-up to PR #174)
+- **Issue #164** (closed): target-spec rows 1, 8 and 12: State cells still cite superseded I2C records and say uio_oe is fixed to 0
+- **Issue #161** (closed): asm lint: a WCTL RUN landing between a control-register rewrite and its readback is not treated as tainted
+- **Issue #159** (closed): DR 0012: correct the area estimate, state the I2C preamble order, and decide the points the RTL had to choose
+- **Issue #158** (closed): Signoff manifest, klt DRC/LVS and the gap tracker still describe the layout from before the control space
+- **Issue #157** (closed): check_records.py: freshness exemption keyed on record ID alone hides stale live records in other experiments
+- **Issue #155** (closed): Move firmware profiles to the Tiny Tapeout-aligned pin plan after #135 (UART RX ui_in[1], SPI and I2C on the uio Pmod rows)
+- **Issue #136** (closed): Verification: silicon-true uio pad model; re-run I2C evidence through the real uio_oe (today silicon cannot drive an I2C line)
+- **Issue #131** (closed): Verification: prove every flop reaches a known state from rst_n alone (gate-level X/random-init run; post-deselect safe idle)
+- **Issue #123** (closed): Auditor: guard rejects scoped worktree writes through shell variables
+- **Issue #122** (closed): CI: assess provisioning the formal mutant gate
+- **Issue #118** (closed): Host-side program loader: generate the load-phase pin sequence from firmware images for a physical Tiny Tapeout board (none exists)
+- **Issue #97** (closed): UART reference model: drift check is blind to frames with no late edge (e.g. payload 0xFF)
+
+### 2026-10-09
+
+- **PR #171**: spec: reconcile DR 0015 with the baseline-only DR 0011
+- **PR #170**: docs(spec): record in DR 0010 that the UART RX debug writes drive no pad under DR 0012
+- **PR #169**: feat: boot ROM, fetch-source switch and warm start; MODE-low no longer runs uninitialized SRAM (DR 0013 layer 2)
+- **Issue #156** (closed): DR 0015 still describes DR 0011 as a defer verdict; reconcile it with the baseline-only DR 0011
+- **Issue #154** (closed): UART RX bench-debug writes to UIO_OUT would pull uio[0]/uio[7] low under an open-drain mask
+- **Issue #138** (closed): DR 0013 layer 2: boot ROM + fetch-source switch + warm start; MODE-low no longer runs uninitialized SRAM (row 14c)
+- **PR #162**: refactor(verification): share firmware hex and cycle-report parsers
+- **PR #160**: feat: implement DR 0012 control space with runtime uio direction
+- **PR #128**: docs(spec): DR 0011 current-ISA baseline schedules for low-speed USB and 10BASE-T (verdict in DR 0015)
+- **PR #148**: docs(spec): required external parts, TT Pmod pinout alignment, pad-speed claims unverified
+- **PR #151**: spec: reconcile target-spec State cells (rows 1, 6, 10-12) with the evidence records
+- **PR #153**: spec: DR 0015, stretch protocols with protocol-neutral ISA primitives (Proposed)
+- **PR #150**: docs: judge-facing submission tracker (#134)
+- **PR #149**: Pin roles: inventory UART RX/low-baud firmware in DR 0010 and run the checker in lint
+- **PR #147**: spec: DR 0014, what area beyond 2x2 buys (Proposed)
+- **PR #127**: formal: pin_write_latency on the real core (verification-plan 2.2)
+- **PR #146**: spec: land the target-spec / verification-plan / tracker half of #144
+- **PR #144**: spec: respond to the organizers' 2026-10-09 entrant update (DR 0012 control space, DR 0013 loading, rows 13-14)
+- **PR #96**: Firmware: UART receive path and low-baud (9600) with RX bench (rows 1, 10)
+- **Issue #115** (closed): Consolidate firmware-bench hex and cycle-report parsers while preserving caller semantics
+- **Issue #135** (closed): RTL: implement DR 0012's control space (WCTL/RCTL, runtime uio direction, program-memory access, PM_CRC, RUN) + assembler + formal + bench
+- **Issue #109** (closed): Decision record: admit or defer the stretch protocols (low-speed USB, 10BASE-T) against the ISA cycle budget — row 2's entry condition is unevaluated
+- **Issue #133** (closed): I/O: required external parts on a Pmod (I2C pull-ups close DR 0008 item 1), align pinout with TT recommended Pmods, mark pad-speed claims unverified
+- **Issue #142** (closed): Spec: reconcile target-spec State cells (rows 1, 6, 10-12) with the evidence records — they still read 'no firmware'
+- **Issue #130** (closed): Stretch protocols: rescope DR 0011 around protocol-neutral ISA primitives (CRC/LFSR, NRZI/bit-stuff, Manchester, clock recovery) instead of a plain defer
+- **Issue #134** (closed): Submission tracker: map each required deliverable (arch/ISA doc, toolchain+examples, verification + AI-use write-ups, unplanned-protocol demo) to a judge-facing artifact
+- **Issue #143** (closed): check_protocol_pin_roles.py fails on main: four UART firmware files missing from DR 0010's inventory; checker not in lint
+- **Issue #129** (closed): Area: decide what tiles beyond 2×2 buy in flexibility (6×4 guaranteed, 8×4 expected mid-Oct) — revisit row 7 / DR 0005 Axis 2
+- **Issue #116** (closed): Formal: complete deferred pin_write_latency checks on the real core outputs
+- **Issue #132** (closed): Loader is submission-critical: program is lost on every deselect — re-tier #118 and target the demo board's MCU
+- **Issue #91** (closed): Firmware: UART receive path and low-baud (9600) case with RX jitter bench (rows 1, 10)
+- **Issue #82** (closed): T1 item 4: re-run klt lvs on the routed GDS now that klayout-tools#2656 and #2657 are fixed
+- **Issue #90** (closed): Formal: run no_data_dependent_latency against the real rtl/protocol_core.v (row 3's remaining scope is tracked nowhere)
+- **Issue #92** (closed): Firmware: I2C repeated-START (t_SU;STA), controller-read and clock-stretch cases (row 12 reason a)
+- **Issue #93** (closed): Verification §4: seeded constrained-random regression of generated firmware on the real core, graded by the independent models
+- **Issue #94** (closed): Decision record: pin roles for ui_in/uo_out/uio per protocol (row 5; unblocks DR 0008's open-drain mask) plus a drift checker
+- **Issue #101** (closed): Auditor guard telemetry: worktree-write-confinement-unresolved-var false positives
+- **Issue #102** (closed): Post-layout: refresh SDF regression evidence for the SRAM-backed ISA core
+- **Issue #103** (closed): CI: discover all committed firmware images for freshness checks
+- **Issue #104** (closed): Verification: seed I2C read and clock-stretch scenarios on the real core
+- **Issue #108** (closed): Verification: run the committed UART/SPI/I2C firmware against the synthesized gate-level netlist (verification-plan §3 is only smoke-tested today)
+- **Issue #110** (closed): Docs: docs/info.md datasheet documents none of the shipped protocol firmware, with a drift check against the committed images
+- **Issue #114** (closed): Consolidate duplicated firmware-bench repository-root discovery
+- **Issue #117** (closed): CI: run the RTL-level cocotb benches (no PDK) on every PR — today only the template's 8-instruction test and the record linter gate merges
+- **PR #89**: T1 item 4: bump klt pin to 6457a605 and re-run LVS on the routed GDS (#82)
+- **PR #95**: Formal: run no_data_dependent_latency on the real protocol_core (#90)
+- **PR #98**: feat(verification): seeded constrained-random DUT regression of generated firmware (#93)
+- **PR #99**: Firmware: I2C repeated-START, controller-read and clock-stretch cases (#92)
+- **PR #105**: ci: discover all committed firmware images for freshness checks
+- **PR #107**: Post-layout: SDF regression of the SRAM-backed ISA core (annotated, bench fails 1/13) (#102)
+- **PR #111**: Verification: seed I2C read and clock-stretch scenarios on the real core
+- **PR #112**: docs: protocol datasheet with firmware table, run recipes, provisional pins, drift check
+- **PR #113**: feat(verification): firmware benches on the LibreLane gate-level netlist (#108)
+- **PR #119**: refactor(verification): share firmware-bench repo-root discovery
+- **PR #120**: spec: Proposed DR 0010 protocol pin roles plus drift checker
+- **PR #121**: ci: run the RTL-level cocotb benches (no PDK) on every PR
+
 ### 2026-10-07
 
 - **PR #80**: chore: delete retired direct-Yosys synthesis stopgap
