@@ -1,9 +1,8 @@
 # 0027: Four-Engine Concurrent Protocol Architecture on the Ratified 8x4 Die
 
-Status: **Proposed 2026-12-11.** It goes to ratification through the two-key
-(`RATIFY-KEY`) mechanism on the pull request that carries it
-(`spec/README.md`, `docs/ratification-gate.md`). It relaxes no ratified
-target-spec row and changes zero bytes of `rtl/protocol_core.v`.
+Status: **Ratified 2026-12-12** (two-key `RATIFY-KEY` act on the Release `S.2`
+pull request; `spec/README.md`, `docs/ratification-gate.md`). It relaxes no
+ratified target-spec row and changes zero bytes of `rtl/protocol_core.v`.
 Date: 2026-12-11
 Issues: #464 / DR [`0026`](0026-adopt-8x4-allocation.md) (8x4 allocation);
 answers DR [`0014`](0014-area-beyond-2x2.md)'s multi-engine question ("Candidate
