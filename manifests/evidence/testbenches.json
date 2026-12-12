@@ -360,7 +360,7 @@
         "role": "testbench",
         "path": "verification/i2c_rise_time.py",
         "passed": true,
-        "content_hash": "sha256:4d4a51378f978256168cb73f6aab9f1aba67ce7fc1832996692ca41217304540"
+        "content_hash": "sha256:371141567d98955c7ebe45d275ed16567b352d313693de4378f7c5a75a0301be"
       },
       {
         "check": "present",
@@ -955,7 +955,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_i2c_rise_time.py",
         "passed": true,
-        "content_hash": "sha256:ace00d93984d84dbba2cbc2d4a8b2e607fc94c365d7bc6bcdbe179a5e13bd75d"
+        "content_hash": "sha256:7ebf7c32968f6908890572d63b61b7fc094522d7c6d793a84b948f770938a0cb"
       },
       {
         "check": "present",
@@ -1095,7 +1095,7 @@
         "role": "testbench",
         "path": "verification/test_i2c_rise_time.py",
         "passed": true,
-        "content_hash": "sha256:52501f347db4c0e7d6005b9a74c63e897c1a3fece853f77b2453535cdd729e21"
+        "content_hash": "sha256:d70b49c17e4e2d5e0bc662f783372349db4f4685028bd93c24d652fd70f23824"
       },
       {
         "check": "present",

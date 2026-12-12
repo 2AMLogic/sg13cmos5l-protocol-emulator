@@ -4,8 +4,8 @@
   "rows": {
     "1": {
       "target": "UART, SPI modes 0-3, I2C Standard+Fast as firmware",
-      "measured": "Firmware passes the independent reference models at RTL and gate level; constrained-random suite passes (UART RX included)",
-      "conditions": "RTL / zero-delay gate level, 50 MHz clock",
+      "measured": "UART and SPI have independent-model results. The finite-delay I2C RTL sweep decodes all six images and finds timing shortfalls in i2c_fast_sr, i2c_std and i2c_std_sr (#821). Physical-pad and silicon behavior remain unmeasured. The shipped firmware uses fixed payloads.",
+      "conditions": "RTL / zero-delay gate level, nominal 50 MHz. Finite-delay I2C RTL uses 0 and 120 ns in both modes, 300 ns in Fast-mode, and 1000 ns in Standard-mode, with equal SCL/SDA rise delays and zero fall delay.",
       "evidence": [
         {
           "experiment": "firmware-uart"
@@ -19,6 +19,9 @@
         },
         {
           "experiment": "firmware-i2c"
+        },
+        {
+          "experiment": "i2c-rise-time"
         },
         {
           "experiment": "random-regression"
@@ -215,8 +218,8 @@
     },
     "12": {
       "target": "I2C Standard and Fast-mode minimum timings",
-      "measured": "Minimums met in cycles on a zero-delay pad model (70/55 Fast-mode images verified at RTL, zero-delay gate level and 3-corner SDF on the 8x4 netlist); RTL pull-up rise-time sweep (#304) passes i2c_fast (70/55) and i2c_*_sr_poll up to UM10204 t_r maximums (300/1000 ns) at 0.3/0.7 V_DD thresholds while exposing fixed-count margin shortfalls on i2c_fast_sr (t_SU;STA), i2c_std (t_SU;STO, t_HIGH) and i2c_std_sr (t_SU;STA, t_SU;STO, t_HIGH) tracked in #821; DR 0012 unratified",
-      "conditions": "RTL (zero-delay and t_r = 0/120/300/1000 ns), zero-delay gate level and 3-corner SDF on 8x4 netlist",
+      "measured": "Zero-delay RTL, gate-level and three-corner SDF runs meet the earlier cycle-based checks on the 8x4 netlist. The finite-delay RTL runs with i2c_fast (70/55) and both *_sr_poll images pass at the tested rise-time points (0 and 120 ns in both modes, 300 ns in Fast-mode, and 1000 ns in Standard-mode) with equal SCL/SDA rise delays and zero fall delay. Fixed-count i2c_fast_sr (t_SU;STA), i2c_std (t_SU;STO, t_HIGH) and i2c_std_sr (t_SU;STA, t_SU;STO, t_HIGH) miss minima tracked in #821. The Fast write control measured 1280 ns SCL low against a 1300 ns minimum with 120 ns rise and fall delays. DR 0012 remains unratified.",
+      "conditions": "RTL at 0.3/0.7 V_DD thresholds, nominal 20 ns core clock. Earlier zero-delay gate-level and three-corner SDF on the 8x4 netlist.",
       "evidence": [
         {
           "experiment": "firmware-i2c"

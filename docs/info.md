@@ -595,7 +595,7 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   ([record](../verification/records/uio-pad-model/records/20261212-022835-fd7fd16.md)):
   they show which lines the design drives, and when, through `uio_oe`.
   Issue #304 adds an optional transport rise/fall delay swept at RTL in
-  [i2c-rise-time](../verification/records/i2c-rise-time/records/20261212-023125-fd7fd16.md)
+  [i2c-rise-time](../verification/records/i2c-rise-time/records/20261212-034823-f3337f9.md)
   (fixed-count shortfalls tracked in #821; gate-level/SDF extension pending).
 - DR 0001, DR 0005 and DR 0012 are `Proposed`, not ratified.
 

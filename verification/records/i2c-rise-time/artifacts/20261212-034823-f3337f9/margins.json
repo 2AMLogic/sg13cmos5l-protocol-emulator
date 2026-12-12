@@ -3,7 +3,7 @@
   "issue": "#304",
   "flow": "rtl-simulation (Icarus Verilog + cocotb via klt functional-verification; no synthesis or timing flow)",
   "nominal_clock_period_ns": 20,
-  "threshold_model": "UM10204 Table 11 / Fig. 31 0.3 V_DD and 0.7 V_DD linear transport ramp",
+  "threshold_model": "UM10204 Table 11 / Fig. 38 0.3 V_DD and 0.7 V_DD linear transport ramp",
   "runs": [
     {
       "suite": "test_firmware_i2c",
