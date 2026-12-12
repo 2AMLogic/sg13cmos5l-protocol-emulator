@@ -57,7 +57,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRATCH="${REPO_ROOT}/flow/reset-power-up"
-NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v"
+NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/tt_um_2amlogic_protocol_emulator.v"
 JUSTIFICATIONS="${REPO_ROOT}/verification/reset_coverage_justifications.json"
 MODULE=test_reset_power_up
 export PDK_ROOT="${PDK_ROOT:-$HOME/share/pdk}"
@@ -87,11 +87,11 @@ python3 -I - "$NETLIST" "$MUT_NORESET" <<'PYEOF'
 import re, sys
 src, dst = sys.argv[1:3]
 text = open(src, encoding="utf-8").read()
-# the one cell instance whose Q pin is \u_core.uio_dir[0]
-inst = re.compile(r"(sg13cmos5l_df\w+\s+\S+\s*\()([^;]*?\.Q\(\\u_core\.uio_dir\[0\] \)[^;]*?)(\);)", re.S)
+# the one cell instance whose Q pin is \u_core.uio_dir[0] (or \eng0_uio_dir[0] on the 4-engine top)
+inst = re.compile(r"(sg13cmos5l_df\w+\s+\S+\s*\()([^;]*?\.Q\((?:\\u_core\.uio_dir\[0\]|\\eng0_uio_dir\[0\]) \)[^;]*?)(\);)", re.S)
 hits = [m for m in inst.finditer(text) if m.group(2).count(".Q(") == 1]
 if len(hits) != 1:
-    sys.exit(f"FATAL: expected one flop driving \\u_core.uio_dir[0], found {len(hits)}")
+    sys.exit(f"FATAL: expected one flop driving \\u_core.uio_dir[0] / \\eng0_uio_dir[0], found {len(hits)}")
 m = hits[0]
 body, n = re.subn(r"\.RESET_B\([^)]*\)", ".RESET_B(1'b1)", m.group(2))
 if n != 1:
@@ -142,7 +142,7 @@ coverage() {  # coverage <tag> <netlist> <justifications> -> sets RC
 coverage golden "$NETLIST" "$JUSTIFICATIONS"
 note golden reset-coverage "$([ $RC -eq 0 ] && echo 1 || echo 0)" "exit ${RC}; $(head -1 "${SCRATCH}/coverage-golden.txt")"
 coverage mutant-noreset "$MUT_NORESET" "$JUSTIFICATIONS"
-ok=0; [ $RC -eq 1 ] && grep -q 'UNJUSTIFIED non-reset state element `u_core.uio_dir\[0\]`' "${SCRATCH}/coverage-mutant-noreset.txt" && ok=1
+ok=0; [ $RC -eq 1 ] && grep -qE 'UNJUSTIFIED non-reset state element `(u_core\.uio_dir\[0\]|eng0_uio_dir\[0\])`' "${SCRATCH}/coverage-mutant-noreset.txt" && ok=1
 note negative-control "reset-coverage (ii) unlisted non-reset flop" "$ok" "exit ${RC}"
 coverage stale-entry "$NETLIST" "$STALE_JUST"
 ok=0; [ $RC -eq 1 ] && grep -q 'STALE justification `u_core.no_such_register`' "${SCRATCH}/coverage-stale-entry.txt" && ok=1

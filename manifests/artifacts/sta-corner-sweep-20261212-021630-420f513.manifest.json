@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "sha256": "959cfd9aa27df743301ec660f9ffb212d357f2609c873951ddcd40d938770dfa",
+      "size": 24373125,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.3.dev5+g880640086a7b",
+        "loom.repo": "2AMLogic/sg13cmos5l-protocol-emulator",
+        "commit": "420f513cea8e49fd8ef3d5a27a4cd705071b5c90"
+      },
+      "uri": "artifact:evidence/2AMLogic__sg13cmos5l-protocol-emulator/95/959cfd9aa27df743301ec660f9ffb212d357f2609c873951ddcd40d938770dfa",
+      "name": "tt_um_2amlogic_protocol_emulator.def"
+    },
+    {
+      "sha256": "0f44d1b2bad8a238b81894c862f3e4c5963821bc3cdc9a235cd2b208ce066e48",
+      "size": 18167155,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.3.dev5+g880640086a7b",
+        "loom.repo": "2AMLogic/sg13cmos5l-protocol-emulator",
+        "commit": "420f513cea8e49fd8ef3d5a27a4cd705071b5c90"
+      },
+      "uri": "artifact:evidence/2AMLogic__sg13cmos5l-protocol-emulator/0f/0f44d1b2bad8a238b81894c862f3e4c5963821bc3cdc9a235cd2b208ce066e48",
+      "name": "tt_um_2amlogic_protocol_emulator.spef"
+    }
+  ]
+}

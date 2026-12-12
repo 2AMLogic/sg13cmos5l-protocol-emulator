@@ -37,7 +37,11 @@ reads from the gds run's own SDC (see `sdf_alignment.py`, whose
 - the **load** is aligned by importing `sdf_alignment`, which rebinds
   `test_protocol_emulator`'s `RisingEdge` / `ClockCycles` so every load-phase
   stimulus is applied the SDC input delay (the *drive offset*) after the
-  pin edge -- the same alignment the core suite runs under;
+  pin edge -- the same alignment the core suite runs under -- and at the end
+  of `load_program` advances edge 0 (`MODE` drop, where `run_phase_r` switches
+  the combinational `uo_out` load-CRC mux to `core_uo_out`) to edge 0's SDC
+  *sample offset* (`period - output delay`) before run-phase pin-delay
+  monitoring begins (`4 ns` before edge 1);
 - the **peripherals** drive at that same drive offset: their module's
   `RisingEdge` is rebound to "edge, then wait `drive - 1 ns`", so the
   bench's own `Timer(1 ns)` lands each drive exactly on the drive offset;
@@ -143,6 +147,7 @@ SPI_CEILING_CONTROL = "spi_ceiling_compressed"
 MAX_LISTED_VIOLATIONS = 20
 
 ALIGNMENT = sdf_alignment.ALIGNMENT
+_SETTLED_LOAD_PROGRAM = None
 
 
 def _quiet_kill_warning() -> None:
@@ -384,7 +389,9 @@ def install(protocol: str, bench, edge_modules, capture_modules=(), capture_sour
     add the SPI ceiling control to `bench.check_burst`.
 
     Returns the run's report. With alignment off nothing is patched."""
+    global _SETTLED_LOAD_PROGRAM
     if ALIGNMENT is None:
+        _SETTLED_LOAD_PROGRAM = None
         return ProtocolReport(protocol, bench.__name__, None, None)
     _quiet_kill_warning()
     period, _drive, sample = ALIGNMENT
@@ -397,6 +404,30 @@ def install(protocol: str, bench, edge_modules, capture_modules=(), capture_sour
                 f"but the SDC period is {period} ps; the bench grades ns at its own nominal"
             )
     report = ProtocolReport(protocol, bench.__name__, ALIGNMENT, observe)
+
+    emu_module = getattr(sdf_alignment, "bench", None)
+    load_targets = [
+        mod
+        for mod in (emu_module, bench, *edge_modules, *capture_modules, *period_modules, *ports_modules)
+        if mod is not None and hasattr(mod, "load_program")
+    ]
+    if load_targets:
+        raw_load = getattr(load_targets[0].load_program, "_raw_load_program", load_targets[0].load_program)
+
+        async def settled_load_program(dut, words, _raw=raw_load):
+            await _raw(dut, words)
+            last_edge = getattr(sdf_alignment, "_last_edge_ps", None)
+            if last_edge is not None:
+                rem = round(last_edge) + sample - round(get_sim_time("ps"))
+                if rem > 0:
+                    await Timer(rem, unit="ps")
+
+        settled_load_program._raw_load_program = raw_load
+        _SETTLED_LOAD_PROGRAM = settled_load_program
+        for mod in load_targets:
+            mod.load_program = settled_load_program
+    else:
+        _SETTLED_LOAD_PROGRAM = None
 
     async def observe_edge(signal):
         await _RisingEdge(signal)
@@ -483,6 +514,8 @@ def register(bench, namespace: dict) -> list:
     """Register the bench's own `@cocotb.test` objects in the wrapper's
     namespace (cocotb discovers tests in the named module only). They keep
     `module=<bench>`, so results name them as the bench's tests."""
+    if _SETTLED_LOAD_PROGRAM is not None and "load_program" in namespace:
+        namespace["load_program"] = _SETTLED_LOAD_PROGRAM
     names = []
     for name, obj in list(vars(bench).items()):
         if isinstance(obj, (Test, TestGenerator)) and getattr(obj, "module", None) == bench.__name__:

@@ -498,7 +498,7 @@ reconciling the two (evidence re-runs and re-stamp) is issue #290. What is still
 missing is a per-run record: the klt DRC report's `provenance.pdk` is `null`
 (`verification/records/librelane-gds-signoff-check/artifacts/20261027-190021-1ec5186/klt-drc.json` <!-- superseded-ok: historical klt 0.8.0 DRC envelope where provenance.pdk was null; live 8x4 klt 0.10.0 DRC is 20261211-203500-8902fe6 -->,
 klt 0.8.0, KLayout 0.30.12), so the PDK a given klt run used was not
-machine-recorded there (`klt 0.10.0` now stamps `provenance.pdk.version`, see `20261211-203500-8902fe6`), and nothing machine-checks that the local `PDK_ROOT` is
+machine-recorded there (`klt 0.10.0` now stamps `provenance.pdk.version`, see `20261212-021600-420f513`), and nothing machine-checks that the local `PDK_ROOT` is
 `2bbec755`. The klt DRC deck is
 klt's own `sg13cmos5l` deck (content hash `sha256:5a43b8eb…` as measured by the klt that produced the cited report, `klt 0.8.0` — `klt-pin: historical`; this repo no longer pins klt, issue #371, and the deck hash has moved at every version change, see `layout/toolchain.json`), not the IHP file
 precheck runs, so the two DRC results are different evidence.
@@ -506,13 +506,13 @@ precheck runs, so the two DRC results are different evidence.
 ### Coverage
 
 "Precheck" below means `ihp-sg13cmos5l.drc` plus the structural checks above
-(TT/LibreLane CI). klt evidence is the klt flow's `klt drc` report on the 8x4 CI GDS,
-`verification/records/librelane-gds-signoff-check/artifacts/20261211-203500-8902fe6/klt-drc.json`
-(`klt 0.10.0`, `status: violations`, 4,484 violations, every one inside the foundry SRAM macro: `nwell.enclosing.pactiv.1` 4,352 and `nwell.space.2` 132, 0 outside the macro; see the record).
+(TT/LibreLane CI). klt evidence is the klt flow's `klt drc` report on the 8x4 4-engine + owl emblem CI GDS,
+`verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json`
+(`klt 0.10.0`, `status: violations`, 17,936 violations = 4 x 4,484, every one inside the 4 foundry SRAM macros: `nwell.enclosing.pactiv.1` 17,408 and `nwell.space.2` 528, 0 outside the macros; see the record).
 
 | Layout we draw | Checked by precheck | Absent from precheck | Evidence |
 |---|---|---|---|
-| **PDN bridges** (fixed Metal4 stripes from `src/pdn_cfg.tcl`, plus the Via1-3 stacks pdngen adds) | Metal4 width, space, wide-metal spacing; Via1/2/3 size, space, enclosure; Metal1-3 rails; offgrid and angle on all those layers; `TopMetal1.drawing` forbidden (the reason the bridges are Metal4-only). | **Opposite-net shorts and opens**: DRC is net-agnostic, so a merged opposite-net overlap is not a rule violation. Antenna. Metal density. | Deck source: `rule_decks/beol/5_17_metaln.drc`, `5_20_vian.drc`; run 48857420657 log. Net-level checks are on record from **TT/LibreLane CI** and `klt lvs`: PSM "all shapes connected", `design__power_grid_violation__count` 0, LVS 0 (`librelane-pdn-bridge` record `20261211-203605-8902fe6`). klt also reports Metal4 width and space clean on the same layout. |
+| **PDN bridges** (fixed Metal4 stripes from `src/pdn_cfg.tcl`, plus the Via1-3 stacks pdngen adds) | Metal4 width, space, wide-metal spacing; Via1/2/3 size, space, enclosure; Metal1-3 rails; offgrid and angle on all those layers; `TopMetal1.drawing` forbidden (the reason the bridges are Metal4-only). | **Opposite-net shorts and opens**: DRC is net-agnostic, so a merged opposite-net overlap is not a rule violation. Antenna. Metal density. | Deck source: `rule_decks/beol/5_17_metaln.drc`, `5_20_vian.drc`; run 48902157729 log. Net-level checks are on record from **TT/LibreLane CI** and `klt lvs`: PSM "all shapes connected", `design__power_grid_violation__count` 0, LVS 0 (`librelane-pdn-bridge` record `20261212-021625-420f513`). klt also reports Metal4 width and space clean on the same layout. |
 | **Signal routing** (Metal1-4, Via1-3, stdcell Cont/Activ/GatPoly) | The same width, space, enclosure, offgrid and angle rules, plus Cont, Activ, GatPoly, NWell, PWell-block, latch-up. | Antenna, density, and connectivity (LVS). | Same as above. In-flow antenna and LVS results are TT/LibreLane CI and klt records, not precheck. |
 | **Macro halo and boundary** (SRAM macro `RM_IHPSG13_1P_256x16_c2_bm_bist`; no `FP_MACRO_HORIZONTAL_HALO` or `ROUTING_OBSTRUCTIONS` set) | The macro is inside the hierarchy the deck processes in deep mode from the top cell, so macro-internal and macro-to-stdcell geometry (spacing, width) is checked by the same rules. Boundary check, `prBoundary` present, layer allowlist, pin check against the template DEF. | The halo is a placement keep-out, not a DRC rule, so it is **not covered**: a missing halo is only visible as a geometry violation. Macro-vs-Magic mismatch below. | `precheck.py` `boundary_check`, `layer_check`, `pin_check`. The macro is part of the 1724.16 x 710.64 um 8x4 design the deck read. |
 

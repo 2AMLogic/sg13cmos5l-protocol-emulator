@@ -255,11 +255,17 @@ that direction (see [Reserved encodings](#reserved-encodings)).
 | `0x17` | `LINE_PUT` | yes | no | 1 | reserved | P2: present data bit `Rs[0]`; on a stuff slot the stuff bit goes out instead |
 | `0x18` | `LINE_OUT` | no | yes | reserved | 1 | P2: bit 0 the line level, bit 1 its complement |
 | `0x19` | `LINE_STUF` | no | yes | reserved | 1 | P2: bit 0 set when the last `LINE_PUT` was a stuff slot |
+| `0x1A` | `ENG_CTRL` | yes | yes | 1 | 1 | DR 0027: W (Engine 0): `[5:4]` target engine, `[3:1]` secondary run mask (when `[7] = 0`). R: `{cfg_target_eng, engine_id, eng_run_mask}` |
+| `0x1B` | `PIN_UO_MASK` | yes | yes | 1 | 1 | DR 0027: W (Engine 0): assign `uo_out` mask to target engine and clear those bits from other engines. R: own `uo_mask` |
+| `0x1C` | `PIN_UIO_MASK` | yes | yes | 1 | 1 | DR 0027: W (Engine 0): assign `uio` mask to target engine and clear those bits from other engines. R: own `uio_mask` |
+| `0x1D` | `MBOX_DATA` | yes | yes | 1 | 1 | DR 0027: W: send byte to `mbox_dest` inbox and set its valid bit. R: read own inbox byte and clear own valid bit |
+| `0x1E` | `MBOX_STATUS` | yes | yes | 1 | 1 | DR 0027: W: `[1:0]` set outgoing `mbox_dest`, `[7]` clear own inbox valid. R: `{own_valid, 0, mbox_dest, mbox_valid[3:0]}` |
+| `0x1F` | `SEC_PM_LO` | yes | yes | 1 | 1 | DR 0027: W (Engine 0): commit `{PM_DATA_HI, Rs}` to stopped target engine SRAM at `PM_ADDR`. R: `pm_crc[cfg_target_eng][7:0]` |
 <!-- arch-table:control:end -->
 
-`0x0A`–`0x0F`, `0x1A`–`0x1F` (held for DR 0015's P3/P4 or replacements) and
-`0x20`–`0xFF` are unassigned. Every control register resets to 0 except
-`HW_ID`; `LINE_OUT`'s complement bit therefore reads 1. Per-field detail of
+`0x0A`–`0x0F` and
+`0x20`–`0xFF` are unassigned. Every DR 0001/0012/0015 control register resets to 0 except
+`HW_ID` (`LINE_OUT`'s complement bit therefore reads 1); DR 0027's multi-engine registers reset to Engine 0 owning all pins (`ENG_CTRL = 0x01`, Engine 0 `PIN_UO_MASK = PIN_UIO_MASK = 0xFF`, ring `mbox_dest`). Per-field detail of
 P1 and P2 is in the datasheet, [`docs/info.md`](../info.md) § How it works,
 and in [DR 0015](../../spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md).
 
@@ -331,8 +337,8 @@ refuses the line, a number is the assembled cycle count).
 <!-- arch-table:reserved:begin -->
 | Example | Default | With --allow-reserved | Hardware |
 |---|---|---|---|
-| `WCTL 0x1A, R0` | error | 1 | unassigned index: 1-cycle no-op |
-| `RCTL R0, 0x1F` | error | 1 | unassigned index: `0x00` in 1 cycle |
+| `WCTL 0x20, R0` | error | 1 | unassigned index: 1-cycle no-op |
+| `RCTL R0, 0xFF` | error | 1 | unassigned index: `0x00` in 1 cycle |
 | `WCTL HW_ID, R0` | error | 1 | write to a read-only register: 1-cycle no-op |
 | `RCTL R0, RUN` | error | 1 | read of a write-only register: `0x00` in 1 cycle |
 | `OUT UIO_IN, R0` | error | error | `OUT` to port `01`: 1-cycle no-op |
@@ -429,7 +435,7 @@ measurement:
   [`post-layout-sdf-regression`](../../verification/records/post-layout-sdf-regression/)
   (the pre-fix failures in the superseded `20261011-114800-e5a0bae` chain <!-- superseded-ok: frozen history of the #244 negative control -->
   and the fixed-netlist pass in the live 8x4 routed protocol record
-  [`20261211-230530-29399d1`](../../verification/records/post-layout-sdf-regression/records/20261211-230530-29399d1.md),
+  [`20261212-022010-420f513`](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md),
   superseding the earlier 2x2 run record
   [`20261208-144827-1e3d0f2`](../../verification/records/post-layout-sdf-regression/records/20261208-144827-1e3d0f2.md) <!-- superseded-ok: the 2x2 run superseded by the 8x4 refresh; named as lineage -->;
   that chain supersedes the pre-fix one). The Tiny Tapeout

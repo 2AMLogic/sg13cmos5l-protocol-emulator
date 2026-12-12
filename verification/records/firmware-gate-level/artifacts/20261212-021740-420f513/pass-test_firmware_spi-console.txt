@@ -1,0 +1,94 @@
+rm -f results.xml
+mkdir -p <repo>/flow/firmware-gate-level/pass/test_firmware_spi/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/firmware-gate-level/pass/test_firmware_spi/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/firmware-gate-level/pass/test_firmware_spi/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/test/../art/tt_2am_owl_emblem.v <repo>/verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/tt_um_2amlogic_protocol_emulator.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_firmware_spi COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog COCOTB_RANDOM_SEED=1      \
+		 /opt/homebrew/bin/vvp -m <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/firmware-gate-level/pass/test_firmware_spi/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at <home>/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_spi.test_committed_images_are_fresh (1/5)
+                                                            The committed build artifacts match the committed `.asm` sources,
+     0.00ns INFO     cocotb.tb                          mode 0: 142 words, 202 cycles to execute
+     0.00ns INFO     cocotb.tb                          mode 1: 141 words, 199 cycles to execute
+     0.00ns INFO     cocotb.tb                          mode 2: 142 words, 202 cycles to execute
+     0.00ns INFO     cocotb.tb                          mode 3: 141 words, 199 cycles to execute
+     0.00ns INFO     cocotb.regression                  test_firmware_spi.test_committed_images_are_fresh passed
+     0.00ns INFO     cocotb.regression                  running test_firmware_spi.test_all_four_modes_pass_independent_reference_model (2/5)
+                                                            The claim, per mode: the committed program, loaded over the real
+ 49861.00ns WARNING  py.warnings                        <repo>/verification/uio_pads.py:375: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          task.kill()
+ 49861.00ns INFO     cocotb.tb                          mode 0 ceiling burst: SpiReport(mosi=['0xa5'], miso=['0xc3'], sclk_period=80.000ns, violations=[])
+ 49861.00ns INFO     cocotb.tb                          mode 0 ceiling burst MOSI timing: setup [5, 2, 2, 2, 6, 2, 2, 2] / hold [2, 2, 2, 6, 2, 2, 2, 9] core cycles at the 8 sampling edges (minimum asserted: 2 cycles = half the SCLK period = 40 ns at the nominal clock); MOSI stable at each edge decodes ['0xa5']; ok=True
+ 49861.00ns INFO     cocotb.tb                          mode 0 functional burst: SpiReport(mosi=['0x3c'], miso=['0x5a'], sclk_period=200.000ns, violations=[])
+ 49861.00ns INFO     cocotb.tb                          mode 0 functional burst MOSI timing: setup [10, 20, 5, 15, 25, 35, 5, 15] / hold [15, 5, 35, 25, 15, 5, 25, 15] core cycles at the 8 sampling edges (minimum asserted: 5 cycles = half the SCLK period = 100 ns at the nominal clock); MOSI stable at each edge decodes ['0x3c']; ok=True
+ 49861.00ns INFO     cocotb.tb                          mode 0: echoed RX byte 0x5a on uo_out at cycle 197, held to the end
+ 49861.00ns INFO     cocotb.tb                          mode 0: captured ceiling burst fails all 3 wrong modes, as required
+ 99361.00ns INFO     cocotb.tb                          mode 1 ceiling burst: SpiReport(mosi=['0xa5'], miso=['0xc3'], sclk_period=80.000ns, violations=[])
+ 99361.00ns INFO     cocotb.tb                          mode 1 ceiling burst MOSI timing: setup [2, 2, 2, 2, 6, 2, 2, 2] / hold [2, 2, 2, 6, 2, 2, 2, 7] core cycles at the 8 sampling edges (minimum asserted: 2 cycles = half the SCLK period = 40 ns at the nominal clock); MOSI stable at each edge decodes ['0xa5']; ok=True
+ 99361.00ns INFO     cocotb.tb                          mode 1 functional burst: SpiReport(mosi=['0x3c'], miso=['0x5a'], sclk_period=200.000ns, violations=[])
+ 99361.00ns INFO     cocotb.tb                          mode 1 functional burst MOSI timing: setup [13, 23, 5, 15, 25, 35, 5, 15] / hold [15, 5, 35, 25, 15, 5, 20, 10] core cycles at the 8 sampling edges (minimum asserted: 5 cycles = half the SCLK period = 100 ns at the nominal clock); MOSI stable at each edge decodes ['0x3c']; ok=True
+ 99361.00ns INFO     cocotb.tb                          mode 1: echoed RX byte 0x5a on uo_out at cycle 194, held to the end
+ 99361.00ns INFO     cocotb.tb                          mode 1: captured ceiling burst fails all 3 wrong modes, as required
+149241.00ns INFO     cocotb.tb                          mode 2 ceiling burst: SpiReport(mosi=['0xa5'], miso=['0xc3'], sclk_period=80.000ns, violations=[])
+149241.00ns INFO     cocotb.tb                          mode 2 ceiling burst MOSI timing: setup [5, 2, 2, 2, 6, 2, 2, 2] / hold [2, 2, 2, 6, 2, 2, 2, 9] core cycles at the 8 sampling edges (minimum asserted: 2 cycles = half the SCLK period = 40 ns at the nominal clock); MOSI stable at each edge decodes ['0xa5']; ok=True
+149241.00ns INFO     cocotb.tb                          mode 2 functional burst: SpiReport(mosi=['0x3c'], miso=['0x5a'], sclk_period=200.000ns, violations=[])
+149241.00ns INFO     cocotb.tb                          mode 2 functional burst MOSI timing: setup [10, 20, 5, 15, 25, 35, 5, 15] / hold [15, 5, 35, 25, 15, 5, 25, 15] core cycles at the 8 sampling edges (minimum asserted: 5 cycles = half the SCLK period = 100 ns at the nominal clock); MOSI stable at each edge decodes ['0x3c']; ok=True
+149241.00ns INFO     cocotb.tb                          mode 2: echoed RX byte 0x5a on uo_out at cycle 197, held to the end
+149241.00ns INFO     cocotb.tb                          mode 2: captured ceiling burst fails all 3 wrong modes, as required
+198741.00ns INFO     cocotb.tb                          mode 3 ceiling burst: SpiReport(mosi=['0xa5'], miso=['0xc3'], sclk_period=80.000ns, violations=[])
+198741.00ns INFO     cocotb.tb                          mode 3 ceiling burst MOSI timing: setup [2, 2, 2, 2, 6, 2, 2, 2] / hold [2, 2, 2, 6, 2, 2, 2, 7] core cycles at the 8 sampling edges (minimum asserted: 2 cycles = half the SCLK period = 40 ns at the nominal clock); MOSI stable at each edge decodes ['0xa5']; ok=True
+198741.00ns INFO     cocotb.tb                          mode 3 functional burst: SpiReport(mosi=['0x3c'], miso=['0x5a'], sclk_period=200.000ns, violations=[])
+198741.00ns INFO     cocotb.tb                          mode 3 functional burst MOSI timing: setup [13, 23, 5, 15, 25, 35, 5, 15] / hold [15, 5, 35, 25, 15, 5, 20, 10] core cycles at the 8 sampling edges (minimum asserted: 5 cycles = half the SCLK period = 100 ns at the nominal clock); MOSI stable at each edge decodes ['0x3c']; ok=True
+198741.00ns INFO     cocotb.tb                          mode 3: echoed RX byte 0x5a on uo_out at cycle 194, held to the end
+198741.00ns INFO     cocotb.tb                          mode 3: captured ceiling burst fails all 3 wrong modes, as required
+198741.00ns INFO     cocotb.regression                  test_firmware_spi.test_all_four_modes_pass_independent_reference_model passed
+198741.00ns INFO     cocotb.regression                  running test_firmware_spi.test_reference_model_negative_controls_still_fail (3/5)
+                                                            The reference model's own deterministic negative controls, re-run
+198741.00ns INFO     cocotb.tb                          negative control (over-ceiling): SpiReport(mosi=['0x3c'], miso=['0xc3'], sclk_period=60.000ns, violations=['SCLK period 60.000ns below f_clk/4 ceiling (80.000ns at f_clk=5e+07Hz)'])
+198741.00ns INFO     cocotb.tb                          negative control (wrong mode): SpiReport(mosi=['0x55', '0x54'], miso=['0xaa', '0xab'], sclk_period=200.000ns, violations=[])
+198741.00ns INFO     cocotb.regression                  test_firmware_spi.test_reference_model_negative_controls_still_fail passed
+198741.00ns INFO     cocotb.regression                  running test_firmware_spi.test_zero_setup_programs_are_rejected_negative_control (4/5)
+                                                            NEGATIVE CONTROL (issues #675 and #679): the earlier programs, in
+246922.00ns INFO     cocotb.tb                          mode 0 zero-setup fixture, ceiling burst, model: SpiReport(mosi=['0xa5'], miso=['0xc3'], sclk_period=80.000ns, violations=[])
+246922.00ns INFO     cocotb.tb                          mode 0 zero-setup fixture, ceiling burst, MOSI timing: MosiTimingReport(edges=8, mosi=['0x00'], min_setup=0, min_hold=0, minimum=2 cycles, violations=['MOSI changes at sampling edge 0 (cycle 28): no setup, no hold', 'MOSI changes at sampling edge 2 (cycle 36): no setup, no hold', 'MOSI changes at sampling edge 5 (cycle 48): no setup, no hold', 'MOSI changes at sampling edge 7 (cycle 56): no setup, no hold'])
+246922.00ns INFO     cocotb.tb                          mode 0 zero-setup fixture, functional burst, model: SpiReport(mosi=['0x3c'], miso=['0x5a'], sclk_period=200.000ns, violations=[])
+246922.00ns INFO     cocotb.tb                          mode 0 zero-setup fixture, functional burst, MOSI timing: MosiTimingReport(edges=8, mosi=['0x00'], min_setup=0, min_hold=0, minimum=5 cycles, violations=['MOSI changes at sampling edge 2 (cycle 126): no setup, no hold', 'MOSI changes at sampling edge 3 (cycle 136): no setup, no hold', 'MOSI changes at sampling edge 4 (cycle 146): no setup, no hold', 'MOSI changes at sampling edge 5 (cycle 156): no setup, no hold'])
+296082.00ns INFO     cocotb.tb                          mode 1 zero-setup fixture, ceiling burst, model: SpiReport(mosi=['0xa5'], miso=['0xc3'], sclk_period=80.000ns, violations=[])
+296082.00ns INFO     cocotb.tb                          mode 1 zero-setup fixture, ceiling burst, MOSI timing: MosiTimingReport(edges=8, mosi=['0x00'], min_setup=0, min_hold=0, minimum=2 cycles, violations=['MOSI changes at sampling edge 0 (cycle 30): no setup, no hold', 'MOSI changes at sampling edge 2 (cycle 38): no setup, no hold', 'MOSI changes at sampling edge 5 (cycle 50): no setup, no hold', 'MOSI changes at sampling edge 7 (cycle 58): no setup, no hold'])
+296082.00ns INFO     cocotb.tb                          mode 1 zero-setup fixture, functional burst, model: SpiReport(mosi=['0x3c'], miso=['0x5a'], sclk_period=200.000ns, violations=[])
+296082.00ns INFO     cocotb.tb                          mode 1 zero-setup fixture, functional burst, MOSI timing: MosiTimingReport(edges=8, mosi=['0x00'], min_setup=0, min_hold=0, minimum=5 cycles, violations=['MOSI changes at sampling edge 2 (cycle 132): no setup, no hold', 'MOSI changes at sampling edge 3 (cycle 142): no setup, no hold', 'MOSI changes at sampling edge 4 (cycle 152): no setup, no hold', 'MOSI changes at sampling edge 5 (cycle 162): no setup, no hold'])
+344262.00ns INFO     cocotb.tb                          mode 2 zero-setup fixture, ceiling burst, model: SpiReport(mosi=['0xa5'], miso=['0xc3'], sclk_period=80.000ns, violations=[])
+344262.00ns INFO     cocotb.tb                          mode 2 zero-setup fixture, ceiling burst, MOSI timing: MosiTimingReport(edges=8, mosi=['0x00'], min_setup=0, min_hold=0, minimum=2 cycles, violations=['MOSI changes at sampling edge 0 (cycle 28): no setup, no hold', 'MOSI changes at sampling edge 2 (cycle 36): no setup, no hold', 'MOSI changes at sampling edge 5 (cycle 48): no setup, no hold', 'MOSI changes at sampling edge 7 (cycle 56): no setup, no hold'])
+344262.00ns INFO     cocotb.tb                          mode 2 zero-setup fixture, functional burst, model: SpiReport(mosi=['0x3c'], miso=['0x5a'], sclk_period=200.000ns, violations=[])
+344262.00ns INFO     cocotb.tb                          mode 2 zero-setup fixture, functional burst, MOSI timing: MosiTimingReport(edges=8, mosi=['0x00'], min_setup=0, min_hold=0, minimum=5 cycles, violations=['MOSI changes at sampling edge 2 (cycle 126): no setup, no hold', 'MOSI changes at sampling edge 3 (cycle 136): no setup, no hold', 'MOSI changes at sampling edge 4 (cycle 146): no setup, no hold', 'MOSI changes at sampling edge 5 (cycle 156): no setup, no hold'])
+393422.00ns INFO     cocotb.tb                          mode 3 zero-setup fixture, ceiling burst, model: SpiReport(mosi=['0xa5'], miso=['0xc3'], sclk_period=80.000ns, violations=[])
+393422.00ns INFO     cocotb.tb                          mode 3 zero-setup fixture, ceiling burst, MOSI timing: MosiTimingReport(edges=8, mosi=['0x00'], min_setup=0, min_hold=0, minimum=2 cycles, violations=['MOSI changes at sampling edge 0 (cycle 30): no setup, no hold', 'MOSI changes at sampling edge 2 (cycle 38): no setup, no hold', 'MOSI changes at sampling edge 5 (cycle 50): no setup, no hold', 'MOSI changes at sampling edge 7 (cycle 58): no setup, no hold'])
+393422.00ns INFO     cocotb.tb                          mode 3 zero-setup fixture, functional burst, model: SpiReport(mosi=['0x3c'], miso=['0x5a'], sclk_period=200.000ns, violations=[])
+393422.00ns INFO     cocotb.tb                          mode 3 zero-setup fixture, functional burst, MOSI timing: MosiTimingReport(edges=8, mosi=['0x00'], min_setup=0, min_hold=0, minimum=5 cycles, violations=['MOSI changes at sampling edge 2 (cycle 132): no setup, no hold', 'MOSI changes at sampling edge 3 (cycle 142): no setup, no hold', 'MOSI changes at sampling edge 4 (cycle 152): no setup, no hold', 'MOSI changes at sampling edge 5 (cycle 162): no setup, no hold'])
+393422.00ns INFO     cocotb.regression                  test_firmware_spi.test_zero_setup_programs_are_rejected_negative_control passed
+393422.00ns INFO     cocotb.regression                  running test_firmware_spi.test_mosi_timing_grade_on_model_waveforms (5/5)
+                                                            The grade itself, on synthetic waveforms built from the independent
+393422.00ns INFO     cocotb.tb                          model waveform mode 0: half-period placement ok, min setup/hold 2/2 cycles; on-edge placement rejected at edges [0, 1, 2, 3, 5, 6, 7], decodes ['0x52']
+393422.00ns INFO     cocotb.tb                          model waveform mode 1: half-period placement ok, min setup/hold 2/2 cycles; on-edge placement rejected at edges [0, 1, 2, 3, 5, 6, 7], decodes ['0x52']
+393422.00ns INFO     cocotb.tb                          model waveform mode 2: half-period placement ok, min setup/hold 2/2 cycles; on-edge placement rejected at edges [0, 1, 2, 3, 5, 6, 7], decodes ['0x52']
+393422.00ns INFO     cocotb.tb                          model waveform mode 3: half-period placement ok, min setup/hold 2/2 cycles; on-edge placement rejected at edges [0, 1, 2, 3, 5, 6, 7], decodes ['0x52']
+393422.00ns INFO     cocotb.tb                          model waveform mode 0: setup-1 and hold-1 placements rejected on that side only; half-period placement rejected at a 3-cycle minimum
+393422.00ns INFO     cocotb.regression                  test_firmware_spi.test_mosi_timing_grade_on_model_waveforms passed
+393422.00ns INFO     cocotb.regression                  **********************************************************************************************************************************
+                                                        ** TEST                                                                      STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        **********************************************************************************************************************************
+                                                        ** test_firmware_spi.test_committed_images_are_fresh                          PASS           0.00           0.00          0.00  **
+                                                        ** test_firmware_spi.test_all_four_modes_pass_independent_reference_model     PASS      198741.00           1.27     156153.37  **
+                                                        ** test_firmware_spi.test_reference_model_negative_controls_still_fail        PASS           0.00           0.00          0.00  **
+                                                        ** test_firmware_spi.test_zero_setup_programs_are_rejected_negative_control   PASS      194681.00           1.28     152156.21  **
+                                                        ** test_firmware_spi.test_mosi_timing_grade_on_model_waveforms                PASS           0.00           0.00          0.00  **
+                                                        **********************************************************************************************************************************
+                                                        ** TESTS=5 PASS=5 FAIL=0 SKIP=0                                                         393422.00           2.56     153800.55  **
+                                                        **********************************************************************************************************************************
+VCD info: dumping is suppressed.

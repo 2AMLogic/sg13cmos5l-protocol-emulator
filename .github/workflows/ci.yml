@@ -231,7 +231,7 @@ jobs:
     name: formal gate (yosys/ABC/z3)
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       OSS_CAD_DATE: '20261009'
       OSS_CAD_SHA256: 20b7bd2d24e187aa87bbb3a0b70369a6aa352dac2048033eb2e68439a477ca0d

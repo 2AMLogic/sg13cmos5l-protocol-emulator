@@ -2,18 +2,66 @@ name: fpga
 
 on:
   push:
-    # Comment out (or remove) the following line to run the FPGA workflow on every push:
-    branches: none
+    branches: [main]
+  pull_request:
+    paths:
+      - 'fpga/**'
+      - 'rtl/**'
+      - 'src/**'
+      - 'firmware/build/**'
+      - 'scripts/test_icepi_zero_fpga.py'
+      - '.github/workflows/fpga.yaml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  fpga:
+  icepi_zero_ecp5:
+    name: Icepi Zero ECP5 (LFE5U-25F-6BG256C @ 50 MHz + loopback)
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OSS_CAD_DATE: '20261009'
+      OSS_CAD_SHA256: 20b7bd2d24e187aa87bbb3a0b70369a6aa352dac2048033eb2e68439a477ca0d
     steps:
       - name: checkout repo
-        uses: actions/checkout@v6
-        with:
-          submodules: recursive
+        uses: actions/checkout@v4
 
-      - name: FPGA bitstream for TT ASIC Sim (ICE40UP5K)
-        uses: TinyTapeout/tt-gds-action/fpga/ice40up5k@715292c32fb10dbb8efe8e4378e66828e6977c05 # ttihp27a
+      - name: Fetch pinned OSS CAD Suite (checksum verified)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/oss-cad"
+          mkdir -p "$d"
+          url="https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_DATE:0:4}-${OSS_CAD_DATE:4:2}-${OSS_CAD_DATE:6:2}/oss-cad-suite-linux-x64-${OSS_CAD_DATE}.tgz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/oss-cad.tgz" "$url"
+          echo "${OSS_CAD_SHA256}  $RUNNER_TEMP/oss-cad.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/oss-cad.tgz" -C "$d" --strip-components=1
+          echo "$d/bin" >> "$GITHUB_PATH"
+          echo "$d/lib" >> "$GITHUB_PATH"
+
+      - name: Print ECP5 toolchain versions
+        run: |
+          yosys -V
+          nextpnr-ecp5 --version
+          ecppack --version || true
+          iverilog -V | head -n 1
+
+      - name: Synthesize, place-and-route, and pack 4-engine ECP5 bitstream
+        run: |
+          bash fpga/icepi_zero/build.sh
+          git checkout -- fpga/icepi_zero/build_metrics.json docs/data/icepi_zero_fpga.json
+
+      - name: Run 7-job Icepi Zero hardware-bridge simulation loopback & unit tests
+        run: |
+          python3 fpga/icepi_zero/run_icepi_zero.py --sim-loopback
+          python3 scripts/test_icepi_zero_fpga.py
+
+      - name: Upload Icepi Zero ECP5 bitstream & timing reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: icepi_zero_ecp5_bitstream
+          path: |
+            fpga/icepi_zero/build/icepi_zero.bit
+            fpga/icepi_zero/build/nextpnr_report.json
+            fpga/icepi_zero/build/yosys_stat.json

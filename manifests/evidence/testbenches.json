@@ -3,28 +3,28 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 367/367 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 375/375 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 367,
-    "passed_count": 367,
+    "check_count": 375,
+    "passed_count": 375,
     "checks": [
       {
         "check": "present",
         "role": "testbench",
         "path": "firmware/tools/test_loadseq.py",
         "passed": true,
-        "content_hash": "sha256:43f18594d652584dd569dc445d037d0cb4b7656c5259781d07f2948f316dc8e5"
+        "content_hash": "sha256:17c8d0a3aa5b9f71772c5a82b553238dfd7e91ba1ecc7831b83c3a2ca48c104c"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "flow/erc-librelane-gds.json",
         "passed": true,
-        "content_hash": "sha256:55216679a048c8743b51a3101f60748a32560c3f799509dfef7aa8ed917944f4"
+        "content_hash": "sha256:4e3a545c324cb462a30fd05329e0fc491deb3eb9aefa75ab48a5d4e11f87371b"
       },
       {
         "check": "present",
@@ -45,14 +45,14 @@
         "role": "testbench",
         "path": "flow/run-die-area-par.sh",
         "passed": true,
-        "content_hash": "sha256:51026de235acffcae1d6000997dbfc3a4d325b0535d50dab9cc7826891bf2500"
+        "content_hash": "sha256:6b8c20b9677cad34dfaf42866115cf09cf93f418372c252d4c7af6813cb7e6c0"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "flow/run-firmware-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:3265e1c41e9de60e1dc01ae50ddd6e92fead655f76c3956635a9ba52452324a5"
+        "content_hash": "sha256:c90fa52b30e87671041659691c1eab94f7ac33a2a98601e884931c80bee5057d"
       },
       {
         "check": "present",
@@ -66,28 +66,28 @@
         "role": "testbench",
         "path": "flow/run-post-layout-sdf.sh",
         "passed": true,
-        "content_hash": "sha256:eca82af93f1a69de474b6a677fd68f89072b6691df503eb98c646d3fc66e4686"
+        "content_hash": "sha256:69f402e73b7e383587050a676b7a571f67d84f25de4c0049390be3405b5f6940"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "flow/run-power-par.sh",
         "passed": true,
-        "content_hash": "sha256:f5c3f365bc18b54d81641abcc144bcc0c8d5f310bf43161f02a68dbcf7b3106d"
+        "content_hash": "sha256:6296c8960303c89f2fdf74f48d69a154de2c6ee960fbf0a806cab8cbc1f38aec"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "flow/run-ps2-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:b9b5fe54fe1236631fd26c2a94ce6534cb6eec4a1683d0029254c90cf9c780a6"
+        "content_hash": "sha256:d9e100e7b8b44394a68f81671be1d509ba02ffea40af16b1014f253ba4d36c3b"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "flow/run-reset-power-up-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:a8fd1828f3a550aa8e19802b30900e28198c413e2161a40d34d2e3357b2eeb9f"
+        "content_hash": "sha256:1f5700402d2583e67e22573c081ecfca6fcc1a31089b96074663f7c8a6b35a3b"
       },
       {
         "check": "present",
@@ -115,14 +115,14 @@
         "role": "testbench",
         "path": "flow/run-ws2812-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:b6ff82639cdea51a08c289dc21e59d67aa0e740e05eca9b134168d983a496975"
+        "content_hash": "sha256:6fa48577a6cf69797cd2a46e8f000f77f0b56a30c18ef2368234bf349b09f338"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "flow/sdc_constraints.py",
         "passed": true,
-        "content_hash": "sha256:d653310083990f8af4332a4d338f7d9963c6fc076aa49ff2906c842dff773efb"
+        "content_hash": "sha256:88e5fd5bfc8d32199718853a37088ec4e8c1ca32fdd2795c41855bfcec83f1b7"
       },
       {
         "check": "present",
@@ -143,7 +143,7 @@
         "role": "testbench",
         "path": "formal/verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:079d7198af59c6306a267041211b5403a4757cd79ff2e171cc69fe18d85bf6f0"
+        "content_hash": "sha256:1d39b733ecb3be969b8658ebe986ab27b46ee23c24442e0464de544a965f4ce7"
       },
       {
         "check": "present",
@@ -164,7 +164,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:2a65c277e6d0946f49025fa02c9496b86e273f381132046ac8f0c8391c1b376b"
+        "content_hash": "sha256:cec210dfd8de8bcf9754cf18fa66c21828d67b70f2448e302df76a6a760ea27f"
       },
       {
         "check": "present",
@@ -190,9 +190,37 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "scripts/test_cmos5l_artwork.py",
+        "passed": true,
+        "content_hash": "sha256:8d068ca5c89385582432b5658766c2dab8af84383db29785a5c75b2d80a8c6b3"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/test_digital_twin_hil.py",
+        "passed": true,
+        "content_hash": "sha256:544e9adcd1ce9b194e557759889cb62b832292e7688c7ac6ec614610b311c6c2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/test_icepi_zero_fpga.py",
+        "passed": true,
+        "content_hash": "sha256:2f877a73989d89338c5cd91dc90d809d5cf02a06ce278da7e1c3e03d06f4f666"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/test_multi_engine_dr0027.py",
+        "passed": true,
+        "content_hash": "sha256:2f11c672909916756c8d9062269d708d2f925bbff5a96be6b66362f869663816"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:07c13981665c098cd38d460077cefd16e06554866621b25d7b67abff6722ccc3"
+        "content_hash": "sha256:7491c540f071235784fadd944aeb24f9f2aa61479f495d5b74125c205af76b29"
       },
       {
         "check": "present",
@@ -206,7 +234,7 @@
         "role": "testbench",
         "path": "scripts/test_verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:263f46fe237501ec4c41205822ce3fdfbc0ee4b1922e49625cdf72a23a01e7f2"
+        "content_hash": "sha256:8271a3982fe27db7171140341048d19190d8ac62c830df10df9d7e6d7d9dbb60"
       },
       {
         "check": "present",
@@ -255,7 +283,7 @@
         "role": "testbench",
         "path": "verification/formal/formal_top_load.v",
         "passed": true,
-        "content_hash": "sha256:0385a8763dc8dec973bf8502564abea1560354c810ca54a6b3a144ce5fc80654"
+        "content_hash": "sha256:a49c6892985b466db2a7cf983c54cfcfd79441a3c515728a0f7237ffed00cc39"
       },
       {
         "check": "present",
@@ -339,7 +367,7 @@
         "role": "testbench",
         "path": "verification/formal/serial_load_latency.sv",
         "passed": true,
-        "content_hash": "sha256:ffd015131533b9552d3720cd608e020d81063f2ee0d2666b022bf69623f3f615"
+        "content_hash": "sha256:5e614c28466429d13c8b1c2da078c9fe056df0f2dddf365f86ca4075357075a1"
       },
       {
         "check": "present",
@@ -381,7 +409,7 @@
         "role": "testbench",
         "path": "verification/program_memory_driver.py",
         "passed": true,
-        "content_hash": "sha256:e594a5534ace7df728f5e8929e7816e3e4c2436407d43e59e39da5e498cdb2b4"
+        "content_hash": "sha256:c43f8395cc6f868804bf063704d1ce9a495c76cc86e6e1e8a8c0418d8d759660"
       },
       {
         "check": "present",
@@ -423,7 +451,7 @@
         "role": "testbench",
         "path": "verification/reference_models/isa.py",
         "passed": true,
-        "content_hash": "sha256:7f9addaa7e5593a878de72671e2d8efd932628fe2e8799696810b6c25f60e84c"
+        "content_hash": "sha256:c4c3c3a0eedb3976b2ba3ff1579f85f8118fd59b8902d391882a9c0f5722299b"
       },
       {
         "check": "present",
@@ -528,126 +556,126 @@
         "role": "testbench",
         "path": "verification/request-boot-rom.json",
         "passed": true,
-        "content_hash": "sha256:83030fa77a7752eaf2e9eb274195698fd17b13231faa65ca3ab26a77f768ec43"
+        "content_hash": "sha256:7dd27ce4c2ff6a544c4055c9f51c61bc1b065dac6f1863ba167dc71898e809dc"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-boot-spi.json",
         "passed": true,
-        "content_hash": "sha256:a083aedab5e64980c2f3584fa553bbd26b84601e80154f599b0bd7289f2a07d7"
+        "content_hash": "sha256:a5b16621753fa77b333a4ceb9de8521e5ae679d45568d3f2b82dc0d30ed69ed0"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-boot-uart-count-alias.json",
         "passed": true,
-        "content_hash": "sha256:9332ce277074b7d73be324ed444b698b3c325a22e2d22e45e74c46da0d47ef70"
+        "content_hash": "sha256:5a5e7851f15303972f9ca804f27b66bd91982af78484c934eb68704c71bd8790"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-boot-uart.json",
         "passed": true,
-        "content_hash": "sha256:b27033595ca97b0ffd00bf54b38d2fc3a66b0a6c4081ddd0069b1ad4400a9c25"
+        "content_hash": "sha256:adad0d40782447679b255590a5cb0b5b3f527b7d11583a6136f0e1ec3c184798"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-control-space.json",
         "passed": true,
-        "content_hash": "sha256:c678b465296de376935220aa0593173485a9427ae48d58fae6532cdc0fb77ca0"
+        "content_hash": "sha256:253db21de0a5145eb0a69a9d957d66e668cd4112899920509fad04fc3625807f"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-can.json",
         "passed": true,
-        "content_hash": "sha256:4bcd374a3401f7db518d5af17851ca04f95295877f5c402a4e1dfe3a591ad8e9"
+        "content_hash": "sha256:0499341b9c4c3f44d6888c292cf639a36b57f2a52c7cac6445291b398cd4b6a1"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-dali.json",
         "passed": true,
-        "content_hash": "sha256:350522ea6cec27266ad678351566df67d39dea4220664ae3e9bfc5d2aa87b1a7"
+        "content_hash": "sha256:75704177b867d1e8342dfc548dca67b2a38944ca610177361471530c4b73bbc6"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-dmx512.json",
         "passed": true,
-        "content_hash": "sha256:1771c282514d8d0b8e7dfadef682d3c85e741cab79bb5811583d410b2ecdbb39"
+        "content_hash": "sha256:c7a1f132f6066414385ce1ff3848d33e19df5dccf7014c89548a168ad18750cd"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-i2c-ack.json",
         "passed": true,
-        "content_hash": "sha256:02b36d7736776f211b55360d236b1247317aad92388643956f31717a1c5624b9"
+        "content_hash": "sha256:e67b97c13f9f6876ba330ed13396ef72e645b44226d53bc6aba061d3984095e1"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-i2c-sr.json",
         "passed": true,
-        "content_hash": "sha256:812f2776b92acd696af78e426c5da19e8391b4c208733120d4b7b65d7c622519"
+        "content_hash": "sha256:17fcf930fb7df50f1c8d0f9d30210337b7b80c522e57b089cef5912e267c0ccd"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-i2c.json",
         "passed": true,
-        "content_hash": "sha256:899929fcf5bc7999c26f375f96e8e38cd12f8a12f6050c3cae0ff5e91e11396e"
+        "content_hash": "sha256:9565d9afc638ff1bf430d2351ecd96f704d559a0ec30a11845ceea10cb8c0324"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-i2s.json",
         "passed": true,
-        "content_hash": "sha256:9281509c965ffa168fae2b911a90cd039d8f1ef1ac084aa760273fbc05307665"
+        "content_hash": "sha256:e685a14947045a394b43dfd86efdabf61ee17afb715fb72c9c062d5c3a8419e1"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-midi.json",
         "passed": true,
-        "content_hash": "sha256:1a1a74eb000c8da2e819c853d31ce2f482c288d6cb3c8258c14aca0e88e82bed"
+        "content_hash": "sha256:0e37506feb43944c818610bf79cc67a901b241d638cd3b18592164a089219d2c"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-modbus.json",
         "passed": true,
-        "content_hash": "sha256:6f1eb64d8dfdcd6ef33e0d9fae1b97e55d1c9a2f24688cad352ea9a37bb87c97"
+        "content_hash": "sha256:07575cd2d8a15479bb35ca0a4685e7815461da768be685df78cf30f420af9e1d"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-nec-ir-rx.json",
         "passed": true,
-        "content_hash": "sha256:2e963fb88d76414be6e0b5202f06c06a04e7c8dc0b7ae895e5a4f35d9c065168"
+        "content_hash": "sha256:e059f8d7a23565cfdb1e947b2a8743bb17523d558b6bf27f6f45887cee21be57"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-nec-ir.json",
         "passed": true,
-        "content_hash": "sha256:513282b48cf2953b7701c61ba5c11f1b8cf50a40449a9c9992f4958d569fb448"
+        "content_hash": "sha256:eb88afaa2b3ca161b7ccf28dc86c961496f51ce6ac0c52ef8b0df1a83a50fe2f"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-onewire.json",
         "passed": true,
-        "content_hash": "sha256:fb05f1699b489229b96d7b5c856905a2dbc83315c1463e4c419c3b65b247e162"
+        "content_hash": "sha256:38fb1506e1617ac215f79b44727c74f7374135092cca703dbb424c58286539e7"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-ps2.json",
         "passed": true,
-        "content_hash": "sha256:94546b1e9793b4ad6e722f0057c41b4e09ed7a4f7d654598752bb6ab9ca93461"
+        "content_hash": "sha256:361a9a04c5468b74704dcfcb363a79e0e82202f4d02efe7db66f79d3d26f4187"
       },
       {
         "check": "present",
@@ -661,77 +689,77 @@
         "role": "testbench",
         "path": "verification/request-firmware-spi-burst.json",
         "passed": true,
-        "content_hash": "sha256:e8bdf615074de55ffe2906bf9b1ab9a22e5280a7c59e89a0f21b66e5b76adfe6"
+        "content_hash": "sha256:d60623e3e814a63eae38348a250bd1831fdacf3a7feecd16a0b93c335ab5a9f4"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-spi-miso-delay.json",
         "passed": true,
-        "content_hash": "sha256:26ddde44b7841b05e2e376b3be960c1423dedda6c7bc984cea021c862030f4a6"
+        "content_hash": "sha256:00cb399142f5354768d994d875f73e52e24163a178a2fa97355f1f4ab4f0ffc1"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-spi.json",
         "passed": true,
-        "content_hash": "sha256:e89dca6d83f898b6067b6916db5faaeebdac7ba6dcf5b7d6646919807e8239db"
+        "content_hash": "sha256:f3dd61b05a470a63ecd55a8c8db755c6bcb9c7a9df82846cedf29d6842fe7cdb"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-swd.json",
         "passed": true,
-        "content_hash": "sha256:0a0589f7c1072a6f2892aa8a69d6febe321250ded1cb84d94f1228e1e8d81ba3"
+        "content_hash": "sha256:8bf574485ddbc887b89f4d66880d7e2d0894ced22da63106f93d75f2be95a9d2"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-uart-rx.json",
         "passed": true,
-        "content_hash": "sha256:d3d0032e5c6737cdfc896c3c2d7ce046ea0c785330565f2d14a7625b1ab07f25"
+        "content_hash": "sha256:b6b6345595a2fbb1b5ea5f35402cc9366e8a5b86e96f5538aa9dceff6907267d"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-uart.json",
         "passed": true,
-        "content_hash": "sha256:dcdbbfb35953cc4e82936a604d9f34c57cf04edb9c2990afbfc1275223d2b8b6"
+        "content_hash": "sha256:dc4e89ec301bb2ec8158c9304976a81bc4e2ea4f16283a60c8a70617f00a1535"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-usb-ls.json",
         "passed": true,
-        "content_hash": "sha256:f9eca6904594ec9af188a0faa322856f2ede851fbc0f3c24c59b6c39df5d68b2"
+        "content_hash": "sha256:ed86d724f59389e9609c7556b12f2b9db0cc69fa5fe33624c2f9f735c8c3aa22"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-firmware-ws2812.json",
         "passed": true,
-        "content_hash": "sha256:18f0083f4d7fea4b077ff70b52c407234a688f7b69338ab1a5c4be8823e9ed4d"
+        "content_hash": "sha256:3c76487b8793deea8af79f190a64baf7a2d3a5a3f3d4bdc795edd2f89f9e4b13"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-isa-lockstep.json",
         "passed": true,
-        "content_hash": "sha256:cf2349c21a5d6b2cc82e699165733bb17dbc8a913516c452a9a62a62206a100d"
+        "content_hash": "sha256:c3ce5199dd099d5f165740b7a161a96bf7188ea6556dea29ac9c5f8065fbf31f"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-load-integrity.json",
         "passed": true,
-        "content_hash": "sha256:71cef92e357a23fcfb99e6f29889458a90bfdb7e64ba8a62bb73ff974c798c04"
+        "content_hash": "sha256:e52cc1192bb0a955cd189b0e666ee6eb7b4182775525c8aafc8d45784911ffa0"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-loadseq-top.json",
         "passed": true,
-        "content_hash": "sha256:ae18efab72d5da0ddb11fa949f3cf42c11e71bf4a762783df109c3f9e527bf29"
+        "content_hash": "sha256:7d6e9c258b8e881608df00f186d8c22c3d56fb2bd3b4dd93651a450cfac36d20"
       },
       {
         "check": "present",
@@ -745,7 +773,7 @@
         "role": "testbench",
         "path": "verification/request-primitives.json",
         "passed": true,
-        "content_hash": "sha256:536c50651ca270872e1b6124ff3385cd5b94e02ad0de81af7a8efd14014567f7"
+        "content_hash": "sha256:db9d71a8b3531f85b2f2c2f87f21d12f63ce9234729f2380f06dd068189061ff"
       },
       {
         "check": "present",
@@ -759,7 +787,7 @@
         "role": "testbench",
         "path": "verification/request-protocol-emulator.json",
         "passed": true,
-        "content_hash": "sha256:3be955aebb34b9d1223f3e810ba210cd6720cc3b0e091313701977451b7c85ce"
+        "content_hash": "sha256:216888f6cea328cb7a6d3d8ffe712e2b8096e535fba0c16d5507bf36978ba7b6"
       },
       {
         "check": "present",
@@ -773,21 +801,21 @@
         "role": "testbench",
         "path": "verification/request-random-regression.json",
         "passed": true,
-        "content_hash": "sha256:a6d531aa518bb780388181a3705ebe549b185490baf1c1bb560017dbb109ad52"
+        "content_hash": "sha256:ec98782cfca8df547b6ba08a12f49b2fa60763284fbbc1a2b051a7f053fc1e7a"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-reset-release-offsets.json",
         "passed": true,
-        "content_hash": "sha256:d009f91f1598443cf95149eb4d5874d6a3f288d022bbf5c035a753251831d1cd"
+        "content_hash": "sha256:ade907f64d552ad354ba11a91321d5259b717375d63ffa0dc996df95d3a7f94d"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/request-uio-pads.json",
         "passed": true,
-        "content_hash": "sha256:cd880acc9ecb532d8d038d929dab408d658f78d2cc6254daff7182bdf2a70f52"
+        "content_hash": "sha256:0a2a269f2585fcfec620c586c912483a6d44d6b6bce760681f7873081c0b1724"
       },
       {
         "check": "present",
@@ -801,7 +829,7 @@
         "role": "testbench",
         "path": "verification/sdf_protocol_alignment.py",
         "passed": true,
-        "content_hash": "sha256:e176aebd50cbb22a8e4e01144590a365babc6c8a22d1371b367bd519151b9e37"
+        "content_hash": "sha256:1d6f81688f94b8ff40020a4a3ac23901f06d915967018b46d7595fcb7b57115a"
       },
       {
         "check": "present",
@@ -878,7 +906,7 @@
         "role": "testbench",
         "path": "verification/test_control_space.py",
         "passed": true,
-        "content_hash": "sha256:1255b3e2fd9395f99820b7aabae4ad19426eaedbc6348cec4ab97815e84ceb30"
+        "content_hash": "sha256:f046bcfa44961203ceef9eedaa2f630bdfa1437613062fa45958ccd2566824db"
       },
       {
         "check": "present",
@@ -1081,7 +1109,7 @@
         "role": "testbench",
         "path": "verification/test_isa_lockstep.py",
         "passed": true,
-        "content_hash": "sha256:49ad2fdce2267000016ab6871acbf8e3a2dc733f5630e1e47c9a775b0b2a078e"
+        "content_hash": "sha256:e071421b5ca02017c5e3c26204f84f9eaaf18e89b4b05c5fbb5cc084c802f1c0"
       },
       {
         "check": "present",
@@ -1102,7 +1130,7 @@
         "role": "testbench",
         "path": "verification/test_loadseq.py",
         "passed": true,
-        "content_hash": "sha256:27cdc11fb3d7a9d70863fc317d1fbf77811804b3b3be2c481a549b0b7f74e051"
+        "content_hash": "sha256:8e5b49a6070467da9a8e39ce3f1e40a3e4942da9fc3bfb11d90817f155a9b78a"
       },
       {
         "check": "present",
@@ -1137,7 +1165,7 @@
         "role": "testbench",
         "path": "verification/test_primitives.py",
         "passed": true,
-        "content_hash": "sha256:2c813967b3b2098afefd55f393b85bf32fcf4d5229402a24a3bbed6c4d5f0833"
+        "content_hash": "sha256:f2cceab4f7e6f00f74e042a7d704a57ab1ed09d3204d7951610dad365ed2b121"
       },
       {
         "check": "present",
@@ -1186,7 +1214,7 @@
         "role": "testbench",
         "path": "verification/test_reset_power_up.py",
         "passed": true,
-        "content_hash": "sha256:b5e07b32d95c83cbb1007ec6b9d2801fa1fc3eece2600d46acf22221ca943563"
+        "content_hash": "sha256:39a1da2c07620a7f6a5f5a529da7157970bc0cbbafe3ccf56a70a1c27fc1803b"
       },
       {
         "check": "present",
@@ -1469,6 +1497,34 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "scripts/signoff-report.sh",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/test_cmos5l_artwork.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/test_digital_twin_hil.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/test_icepi_zero_fpga.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/test_multi_engine_dr0027.py",
         "declared": 0,
         "passed": true
       },
@@ -2606,7 +2662,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:4dd1cb38b1d7d2ce44315de8e6914611b01d52bf8b87623dba920b38387f0cbc"
+      "content_hash": "sha256:9aa0775a7fe9e4d7a46a6ae52da1dba71e0eafcc19c2ce8e19efa897eb817d08"
     }
   }
 }

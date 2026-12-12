@@ -1,0 +1,119 @@
+# Icepi Zero v1.3 / v1.4 Lattice ECP5 Physical Constraints (`LFE5U-25F-6BG256C`)
+# Verified against the official Icepi Zero v1.3 / v1.4 schematic and IPC-D-356 netlist
+# (`cheyao/icepi-zero`, `hardware/v1.3/production/netlist.ipc` and `gateware/v1.3/icepi-zero-v1_3.lpf`).
+
+SYSCONFIG CONFIG_IOVOLTAGE=3.3 COMPRESS_CONFIG=ON MCCLK_FREQ=62 MASTER_SPI_PORT=ENABLE SLAVE_SPI_PORT=DISABLE SLAVE_PARALLEL_PORT=DISABLE;
+
+BLOCK RESETPATHS;
+BLOCK ASYNCPATHS;
+
+# -----------------------------------------------------------------------------
+# Onboard 50.000 MHz Crystal Oscillator (`/GLOBAL_CLK` -> U1 ball M1)
+# -----------------------------------------------------------------------------
+LOCATE COMP "clk_50mhz" SITE "M1";
+IOBUF  PORT "clk_50mhz" IO_TYPE=LVCMOS33 PULLMODE=NONE;
+FREQUENCY PORT "clk_50mhz" 50.0 MHz;
+
+# -----------------------------------------------------------------------------
+# Onboard FT231XQ USB-UART (`U9` pin 17 TXD -> U1 K16; U1 K15 -> `U9` pin 1 RXD)
+# -----------------------------------------------------------------------------
+LOCATE COMP "usb_tx" SITE "K15";
+IOBUF  PORT "usb_tx" IO_TYPE=LVCMOS33 PULLMODE=UP DRIVE=4;
+LOCATE COMP "usb_rx" SITE "K16";
+IOBUF  PORT "usb_rx" IO_TYPE=LVCMOS33 PULLMODE=UP;
+
+# -----------------------------------------------------------------------------
+# Onboard User Pushbuttons (active-low with pull-ups: SW0 -> C4, SW1 -> C5)
+# -----------------------------------------------------------------------------
+LOCATE COMP "btn_n[0]" SITE "C4";
+IOBUF  PORT "btn_n[0]" IO_TYPE=LVCMOS33 PULLMODE=UP;
+LOCATE COMP "btn_n[1]" SITE "C5";
+IOBUF  PORT "btn_n[1]" IO_TYPE=LVCMOS33 PULLMODE=UP;
+
+# -----------------------------------------------------------------------------
+# Onboard User LEDs (active-high: LED0..LED4)
+# -----------------------------------------------------------------------------
+LOCATE COMP "led[0]" SITE "E13";
+IOBUF  PORT "led[0]" IO_TYPE=LVCMOS33 PULLMODE=DOWN DRIVE=4;
+LOCATE COMP "led[1]" SITE "D14";
+IOBUF  PORT "led[1]" IO_TYPE=LVCMOS33 PULLMODE=DOWN DRIVE=4;
+LOCATE COMP "led[2]" SITE "E12";
+IOBUF  PORT "led[2]" IO_TYPE=LVCMOS33 PULLMODE=DOWN DRIVE=4;
+LOCATE COMP "led[3]" SITE "C13";
+IOBUF  PORT "led[3]" IO_TYPE=LVCMOS33 PULLMODE=DOWN DRIVE=4;
+LOCATE COMP "led[4]" SITE "D13";
+IOBUF  PORT "led[4]" IO_TYPE=LVCMOS33 PULLMODE=DOWN DRIVE=4;
+
+# -----------------------------------------------------------------------------
+# 40-Pin RPi Header: Dedicated Tiny Tapeout Inputs `ui_ext_in[7:0]` (BCM GPIO0..GPIO7)
+# -----------------------------------------------------------------------------
+LOCATE COMP "ui_ext_in[0]" SITE "G3"; # BCM GPIO0  (Header Pin 27) - PROG_SER / UI_IN[0]
+IOBUF  PORT "ui_ext_in[0]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
+LOCATE COMP "ui_ext_in[1]" SITE "K3"; # BCM GPIO1  (Header Pin 28) - UART_RX  / UI_IN[1]
+IOBUF  PORT "ui_ext_in[1]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
+LOCATE COMP "ui_ext_in[2]" SITE "T2"; # BCM GPIO2  (Header Pin  3) - UI_IN[2]
+IOBUF  PORT "ui_ext_in[2]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
+LOCATE COMP "ui_ext_in[3]" SITE "R2"; # BCM GPIO3  (Header Pin  5) - UI_IN[3]
+IOBUF  PORT "ui_ext_in[3]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
+LOCATE COMP "ui_ext_in[4]" SITE "R1"; # BCM GPIO4  (Header Pin  7) - UI_IN[4]
+IOBUF  PORT "ui_ext_in[4]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
+LOCATE COMP "ui_ext_in[5]" SITE "E1"; # BCM GPIO5  (Header Pin 29) - STRAP[0] / UI_IN[5]
+IOBUF  PORT "ui_ext_in[5]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
+LOCATE COMP "ui_ext_in[6]" SITE "F3"; # BCM GPIO6  (Header Pin 31) - STRAP[1] / UI_IN[6]
+IOBUF  PORT "ui_ext_in[6]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
+LOCATE COMP "ui_ext_in[7]" SITE "G1"; # BCM GPIO7  (Header Pin 26) - PROG_MODE / UI_IN[7]
+IOBUF  PORT "ui_ext_in[7]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
+
+# -----------------------------------------------------------------------------
+# 40-Pin RPi Header: Dedicated Tiny Tapeout Outputs `uo_out_pad[7:0]` (BCM GPIO8..GPIO15)
+# -----------------------------------------------------------------------------
+LOCATE COMP "uo_out_pad[0]" SITE "H2"; # BCM GPIO8  (Header Pin 24) - UO_OUT[0] (UART TX / DMX512)
+IOBUF  PORT "uo_out_pad[0]" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;
+LOCATE COMP "uo_out_pad[1]" SITE "J1"; # BCM GPIO9  (Header Pin 21) - UO_OUT[1]
+IOBUF  PORT "uo_out_pad[1]" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;
+LOCATE COMP "uo_out_pad[2]" SITE "L2"; # BCM GPIO10 (Header Pin 19) - UO_OUT[2]
+IOBUF  PORT "uo_out_pad[2]" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;
+LOCATE COMP "uo_out_pad[3]" SITE "G2"; # BCM GPIO11 (Header Pin 23) - UO_OUT[3]
+IOBUF  PORT "uo_out_pad[3]" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;
+LOCATE COMP "uo_out_pad[4]" SITE "J3"; # BCM GPIO12 (Header Pin 32) - UO_OUT[4]
+IOBUF  PORT "uo_out_pad[4]" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;
+LOCATE COMP "uo_out_pad[5]" SITE "E3"; # BCM GPIO13 (Header Pin 33) - UO_OUT[5]
+IOBUF  PORT "uo_out_pad[5]" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;
+LOCATE COMP "uo_out_pad[6]" SITE "P1"; # BCM GPIO14 (Header Pin  8) - UO_OUT[6]
+IOBUF  PORT "uo_out_pad[6]" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;
+LOCATE COMP "uo_out_pad[7]" SITE "N1"; # BCM GPIO15 (Header Pin 10) - UO_OUT[7] (WS2812 DIN)
+IOBUF  PORT "uo_out_pad[7]" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;
+
+# -----------------------------------------------------------------------------
+# 40-Pin RPi Header: Bidirectional Tiny Tapeout `uio_io[7:0]` (BCM GPIO16..GPIO23)
+# Internal PULLMODE=UP enables single-cable open-drain (I2C SCL/SDA, PS/2, 1-Wire);
+# add external 2.2k-4.7k pull-ups to 3.3V when driving external high-capacitance I2C buses.
+# -----------------------------------------------------------------------------
+LOCATE COMP "uio_io[0]" SITE "H3"; # BCM GPIO16 (Header Pin 36) - UIO[0] (SPI CS)
+IOBUF  PORT "uio_io[0]" IO_TYPE=LVCMOS33 PULLMODE=UP DRIVE=8;
+LOCATE COMP "uio_io[1]" SITE "R3"; # BCM GPIO17 (Header Pin 11) - UIO[1] (SPI MOSI)
+IOBUF  PORT "uio_io[1]" IO_TYPE=LVCMOS33 PULLMODE=UP DRIVE=8;
+LOCATE COMP "uio_io[2]" SITE "N4"; # BCM GPIO18 (Header Pin 12) - UIO[2] (SPI MISO / I2C SCL)
+IOBUF  PORT "uio_io[2]" IO_TYPE=LVCMOS33 PULLMODE=UP DRIVE=8;
+LOCATE COMP "uio_io[3]" SITE "E4"; # BCM GPIO19 (Header Pin 35) - UIO[3] (SPI SCLK / I2C SDA)
+IOBUF  PORT "uio_io[3]" IO_TYPE=LVCMOS33 PULLMODE=UP DRIVE=8;
+LOCATE COMP "uio_io[4]" SITE "F1"; # BCM GPIO20 (Header Pin 38) - UIO[4]
+IOBUF  PORT "uio_io[4]" IO_TYPE=LVCMOS33 PULLMODE=UP DRIVE=8;
+LOCATE COMP "uio_io[5]" SITE "F2"; # BCM GPIO21 (Header Pin 40) - UIO[5]
+IOBUF  PORT "uio_io[5]" IO_TYPE=LVCMOS33 PULLMODE=UP DRIVE=8;
+LOCATE COMP "uio_io[6]" SITE "P2"; # BCM GPIO22 (Header Pin 15) - UIO[6]
+IOBUF  PORT "uio_io[6]" IO_TYPE=LVCMOS33 PULLMODE=UP DRIVE=8;
+LOCATE COMP "uio_io[7]" SITE "M2"; # BCM GPIO23 (Header Pin 16) - UIO[7]
+IOBUF  PORT "uio_io[7]" IO_TYPE=LVCMOS33 PULLMODE=UP DRIVE=8;
+
+# -----------------------------------------------------------------------------
+# 40-Pin RPi Header: Oscilloscope & External Logic-Analyzer Trigger Probes (BCM GPIO24..GPIO27)
+# -----------------------------------------------------------------------------
+LOCATE COMP "probe_run_phase"  SITE "L1"; # BCM GPIO24 (Header Pin 18) - rises at run_phase entry
+IOBUF  PORT "probe_run_phase"  IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;
+LOCATE COMP "probe_rst_n"      SITE "J2"; # BCM GPIO25 (Header Pin 22) - DUT rst_n
+IOBUF  PORT "probe_rst_n"      IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;
+LOCATE COMP "probe_cap_active" SITE "D4"; # BCM GPIO26 (Header Pin 37) - RLE capture window active
+IOBUF  PORT "probe_cap_active" IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;
+LOCATE COMP "probe_clk_div2"   SITE "P3"; # BCM GPIO27 (Header Pin 13) - 25 MHz reference clock
+IOBUF  PORT "probe_clk_div2"   IO_TYPE=LVCMOS33 PULLMODE=NONE DRIVE=8;

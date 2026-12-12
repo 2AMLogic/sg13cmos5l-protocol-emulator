@@ -67,6 +67,7 @@ module serial_load_seq_monitor (
   reg        s_run     = 1'b0;
   reg        s_sl      = 1'b0;
   reg        s_full    = 1'b0;
+  reg        s_any_word = 1'b0;
   reg [3:0]  s_bit     = 4'd0;
   reg [7:0]  s_addr    = 8'd0;
   reg [15:0] s_sreg    = 16'd0;
@@ -82,14 +83,17 @@ module serial_load_seq_monitor (
       s_run     <= 1'b0;
       s_sl      <= 1'b0;
       s_full    <= 1'b0;
+      s_any_word <= 1'b0;
       s_bit     <= 4'd0;
       s_addr    <= 8'd0;
       s_sreg    <= 16'd0;
       s_crc     <= 16'd0;
     end else begin
-      if (s_load_wen)
+      if (s_load_wen) begin
         s_crc <= crc16_word(s_crc, s_word);
-      if (s_load && !mode_pin)
+        s_any_word <= 1'b1;
+      end
+      if (s_load && !mode_pin && s_any_word)
         s_sl <= 1'b1;
       if (!s_started) begin
         s_started <= 1'b1;
@@ -174,7 +178,7 @@ module serial_load_latency (
   reg        obs_second_serial;
   reg [15:0] obs_word;
 
-  reg        s_started, s_load, s_run, s_exec, s_sl, s_full;
+  reg        s_started, s_load, s_run, s_exec, s_sl, s_full, s_any_word;
   reg [3:0]  s_bit;
   reg [7:0]  s_addr;
   reg [15:0] s_sreg, s_crc;
@@ -196,6 +200,7 @@ module serial_load_latency (
       s_exec       <= 1'b0;
       s_sl         <= 1'b0;
       s_full       <= 1'b0;
+      s_any_word   <= 1'b0;
       s_bit        <= 4'd0;
       s_addr       <= 8'd0;
       s_sreg       <= 16'd0;
@@ -210,9 +215,10 @@ module serial_load_latency (
       s_prev_pm_re <= s_run && pm_re;
       s_prev_pm_we <= s_run && pm_we;
 
-      if (s_load_wen)
+      if (s_load_wen) begin
         s_crc <= crc16_word(s_crc, s_word);
-      else if (s_run_wen)
+        s_any_word <= 1'b1;
+      end else if (s_run_wen)
         s_crc <= crc16_word(s_crc, pm_wdata);
       else if (pm_crc_clr)
         s_crc <= 16'h0000;
@@ -227,7 +233,7 @@ module serial_load_latency (
         obs_second_serial <= 1'b0;
       end
 
-      if (s_load && !mode_pin)
+      if (s_load && !mode_pin && s_any_word)
         s_sl <= 1'b1;
       if (!s_started) begin
         s_started <= 1'b1;

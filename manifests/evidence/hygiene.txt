@@ -57,5 +57,6 @@ heading  .github/workflows/ci.yml ::   signoff:
 heading  .github/workflows/ci.yml ::   rtl-benches:
 file  .github/workflows/test.yaml
 file  .github/workflows/gds.yaml
+file  .github/workflows/fpga.yaml
 file  verification/check_records.py
 file  scripts/check_evidence_inventories.py

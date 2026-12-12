@@ -123,9 +123,9 @@ reports but is not a required check on `main`.
   ([`704a3fb`](../../verification/records/post-layout-sdf-regression/records/20261010-083555-704a3fb.md) <!-- superseded-ok: history of the failed-then-fixed record chain -->),
   whose netlist it shares. That core regression used GDS run 38044212536
   (netlist SHA-256 `027f17bd…`). The later protocol regression ran UART TX,
-  UART RX, SPI and I²C on the 8×4 netlist from GDS run 48857420657 (`af0a7fe5…`).
+  UART RX, SPI and I²C on the 8×4 4-engine + owl emblem netlist from GDS run 48902157729 (`49f333b3…`).
   All four protocols passed at all three corners. [Protocol regression
-  record](../../verification/records/post-layout-sdf-regression/records/20261211-230530-29399d1.md).
+  record](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
   ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).
@@ -133,7 +133,7 @@ reports but is not a required check on `main`.
   simulator written from the decision records (PR #204,
   [record](../../verification/records/isa-lockstep/records/20261011-182004-080e6be.md) <!-- superseded-ok: the record live at the main this page reviews; re-minted for issue #271 when DR 0001 gained dated notes -->).
   The control space is checked with mutants
-  ([record](../../verification/records/control-space/records/20261211-204829-8902fe6.md)).
+  ([record](../../verification/records/control-space/records/20261212-023000-420f513.md)).
 - **Two flows, both named.** Every number is attributed either to the
   competition's LibreLane flow or to this program's klt flow, per
   [DR 0002](../../spec/decision-records/0002-flow-of-record.md).
@@ -198,7 +198,7 @@ design detail. Representative issues:
     single nominal-RC extracted SPEF with timing-endpoint-complete SDC
     boundary constraints: setup and hold both close at 20 ns at all three
     corners
-    ([record](../../verification/records/sta-corner-sweep/records/20261211-203700-8902fe6.md)).
+    ([record](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md)).
     The GDS still comes from LibreLane alone — the klt place-and-route leg
     stops at placement (#389) — and the earlier klt-vs-LibreLane hold
     disagreement is closed as a geometry-stage artifact (no CTS, no routing,
@@ -227,7 +227,7 @@ design detail. Representative issues:
   reduce this risk; they do not remove it.
 - **No human or silicon ground truth.** Nothing has been taped out or measured.
   Pad electrical timing is not characterised: the
-  [pad model](../../verification/records/uio-pad-model/records/20261211-225840-29399d1.md)
+  [pad model](../../verification/records/uio-pad-model/records/20261212-034010-420f513.md)
   is logical and zero-delay. Post-layout simulation runs the SRAM as a
   zero-delay functional model, so its read timing is evidenced only by STA.
 - **Partly unratified targets.** Rows 13 and 14, and the decision records

@@ -85,6 +85,7 @@ class ModuleAdapter:
 
 
 def tie_off(dut):
+    dut.load_en.value = 1
     dut.pm_we.value = 0
     dut.pm_re.value = 0
     dut.pm_addr.value = 0

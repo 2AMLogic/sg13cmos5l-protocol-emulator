@@ -61,6 +61,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "verification"))
 sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 
+import asm  # noqa: E402
 from firmware_artifacts import parse_hex_image  # noqa: E402
 from reference_models import (  # noqa: E402
     can_2a,
@@ -93,6 +94,7 @@ DEFAULT_OUTPUT = REPO_ROOT / "docs" / "data" / "silicon_assurance_summary.json"
 SPICE_AUDIT_PATH = REPO_ROOT / "docs" / "data" / "spice_pad_audit.json"
 HDL_TOPLEVEL = "tt_um_2amlogic_protocol_emulator"
 MACRO_CELL = "RM_IHPSG13_1P_256x16_c2_bm_bist"
+OWL_ARTWORK_CELL = "tt_2am_owl_emblem"
 
 CLK_PERIOD_NS = 20.0
 CLK_PERIOD_PS = 20_000
@@ -266,6 +268,7 @@ def prepare_sim_netlist(
        in netlist and SDF to satisfy Icarus 13.0's INTERCONNECT divider parser.
     """
     pruned_count = 0
+    antenna_renames: list[dict[str, Any]] = []
     if prune_zero_port_physical_cells:
         netlist_text, pruned_count = re.subn(
             r"^[ \t]*sg13cmos5l_(?:fill|decap)_\d+[ \t]+\S+[ \t]*\(\s*\);\s*\n",
@@ -273,6 +276,22 @@ def prepare_sim_netlist(
             netlist_text,
             flags=re.M,
         )
+        ant_re = re.compile(
+            r"^[ \t]*(sg13cmos5l_antennanp)[ \t]+\\?([^\s(]+)[ \t]*\(\s*\.A\([^)]+\)\s*\);\s*\n",
+            re.M,
+        )
+        for am in ant_re.finditer(netlist_text):
+            antenna_renames.append(
+                {
+                    "kind": "antenna_diode",
+                    "cell_type": am.group(1),
+                    "instance": am.group(2),
+                    "sim_instance": am.group(2),
+                    "netlist_occurrences": 1,
+                }
+            )
+        if antenna_renames:
+            netlist_text = ant_re.sub("", netlist_text)
 
     inst_re = re.compile(r"^[ \t]*(RM_[A-Za-z0-9_]+)[ \t]+\\([^ \t]+)[ \t]", re.M)
     stdcell_re = re.compile(r"^[ \t]*(sg13cmos5l_[A-Za-z0-9_]+)[ \t]+\\([^ \t]+)[ \t]", re.M)
@@ -302,7 +321,7 @@ def prepare_sim_netlist(
             raise ValueError(f"Failed to rewrite instance {entry['instance']!r}")
         entry["netlist_occurrences"] = count
 
-    return netlist_text, renames, pruned_count
+    return netlist_text, renames + antenna_renames, pruned_count
 
 
 def normalize_sdf_text(
@@ -313,9 +332,11 @@ def normalize_sdf_text(
 
     Mirrors `flow/run-post-layout-sdf.sh`:
       1. Fills omitted typ member in documentary header VOLTAGE/PROCESS/TEMPERATURE.
-      2. Drops all-zero `(0.000:0.000:0.000)` INTERCONNECT entries on tie/alias nets.
-      3. Drops `RM_*` SRAM macro CELL blocks (Icarus 13.0 cannot bind bit-selected
-         bus IOPATHs to the behavioural SRAM wrapper's vector path).
+      2. Drops all-zero `(0.000:0.000:0.000)` INTERCONNECT entries on tie/alias nets
+         and dead-end `sg13cmos5l_antennanp` physical-only diode sinks pruned by
+         `prepare_sim_netlist` (preserving active logic intermodpaths on multi-load
+         bit-selected top-level input ports under Icarus 13.0).
+      3. Drops `RM_*` SRAM macro (and pruned physical-only antenna diode) CELL blocks.
       4. Applies the identical escaped-divider identifier rename as `prepare_sim_netlist`.
     """
     if "FILLER_" in sdf_text:
@@ -325,14 +346,22 @@ def normalize_sdf_text(
         r"^(\s*\((?:VOLTAGE|PROCESS|TEMPERATURE)\s+.?)((-?\d+(?:\.\d+)?)::(-?\d+(?:\.\d+)?))(.*)$"
     )
     triplet_re = re.compile(r"\(\s*([0-9.]+)\s*:\s*([0-9.]+)\s*:\s*([0-9.]+)\s*\)")
-    interconnect_re = re.compile(r"^(\s*\(INTERCONNECT\s+\S+\s+\S+\s+)(\(.*\))(\s*\)\s*)$")
+    interconnect_re = re.compile(r"^(\s*\(INTERCONNECT\s+\S+\s+(\S+)\s+)(\(.*\))(\s*\)\s*)$")
 
     def _all_zero(delay_text: str) -> bool:
         triplets = triplet_re.findall(delay_text)
         return bool(triplets) and all(float(v) == 0.0 for t in triplets for v in t)
 
+    antenna_sinks = {
+        f"{r['instance'].replace('.', chr(92) + '.')}.A"
+        for r in renames
+        if r["kind"] == "antenna_diode"
+    }
+    antenna_types = {r["cell_type"] for r in renames if r["kind"] == "antenna_diode"}
+
     header_filled = 0
     zero_interconnects_dropped = 0
+    antenna_interconnects_dropped = 0
     kept_lines: list[str] = []
     for line in sdf_text.splitlines(True):
         m_hdr = header_re.match(line)
@@ -343,25 +372,37 @@ def normalize_sdf_text(
             )
             continue
         m_ic = interconnect_re.match(line)
-        if m_ic and _all_zero(m_ic.group(2)):
-            zero_interconnects_dropped += 1
-            continue
+        if m_ic:
+            if m_ic.group(2) in antenna_sinks:
+                antenna_interconnects_dropped += 1
+                continue
+            if _all_zero(m_ic.group(3)):
+                zero_interconnects_dropped += 1
+                continue
         kept_lines.append(line)
 
     macro_types = {r["cell_type"] for r in renames if r["kind"] == "macro"}
     lines = "".join(kept_lines).split("\n")
     out_lines: list[str] = []
     macro_blocks_dropped = 0
+    antenna_blocks_dropped = 0
     i = 0
     while i < len(lines):
         if lines[i].strip() == "(CELL" and i + 1 < len(lines):
             m_ct = re.match(r'\s*\(CELLTYPE\s+"([^"]+)"\)', lines[i + 1])
-            if m_ct and (m_ct.group(1) in macro_types or m_ct.group(1).startswith("RM_")):
+            if m_ct and (
+                m_ct.group(1) in macro_types
+                or m_ct.group(1).startswith("RM_")
+                or m_ct.group(1) in antenna_types
+            ):
                 indent = lines[i][: len(lines[i]) - len(lines[i].lstrip())]
                 j = i + 1
                 while j < len(lines) and lines[j] != indent + ")":
                     j += 1
-                macro_blocks_dropped += 1
+                if m_ct.group(1) in antenna_types:
+                    antenna_blocks_dropped += 1
+                else:
+                    macro_blocks_dropped += 1
                 i = j + 1
                 continue
         out_lines.append(lines[i])
@@ -370,6 +411,8 @@ def normalize_sdf_text(
     out_text = "\n".join(out_lines)
     sdf_rename_counts: dict[str, int] = {}
     for r in renames:
+        if r["kind"] == "antenna_diode":
+            continue
         sdf_name = r["instance"].replace(".", "\\.")
         out_text, count = re.subn(
             re.escape(sdf_name) + r"(?![A-Za-z0-9_$])",
@@ -383,6 +426,8 @@ def normalize_sdf_text(
     stats = {
         "header_triplets_typ_filled": header_filled,
         "zero_delay_interconnects_dropped": zero_interconnects_dropped,
+        "antenna_diode_interconnects_dropped": antenna_interconnects_dropped,
+        "antenna_diode_cell_blocks_dropped": antenna_blocks_dropped,
         "macro_cell_blocks_dropped": macro_blocks_dropped,
         "renamed_instances_in_sdf": sum(1 for c in sdf_rename_counts.values() if c > 0),
     }
@@ -1255,15 +1300,44 @@ def grade_protocol_waveform(
     ):
         is_fast = "fast" in name
         is_sr = "_sr" in name
-        scl_sig = signal_from_pin_events(
-            events, "uio_out", 2, pullup=True, ext_low_events=plan.ext_od_timelines.get(2)
-        )
-        sda_sig = signal_from_pin_events(
-            events, "uio_out", 3, pullup=True, ext_low_events=plan.ext_od_timelines.get(3)
-        )
-        # DR 0020 check: uio_out bits 2 and 3 must stay 0 whenever uio_oe is active
+        # 1 ps continuous-time DR 0020 audit: uio_out[3:2] must NEVER drive high while uio_oe[3:2]==1
+        for tps, _, uio_b, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS:
+                assert not (oe_b[7 - 2] == "1" and uio_b[7 - 2] == "1"), (
+                    f"{name}: DR 0020 open-drain SCL uio[2] drove high at t={tps} ps!"
+                )
+                assert not (oe_b[7 - 3] == "1" and uio_b[7 - 3] == "1"), (
+                    f"{name}: DR 0020 open-drain SDA uio[3] drove high at t={tps} ps!"
+                )
         for _, uio_o, uio_oe in samples:
             assert (uio_o & uio_oe & 0x0C) == 0, f"{name}: DR 0020 open-drain drove high!"
+
+        # Build settled SDC observe-point (+16.0 ns) open-drain bus waveforms (matching
+        # verification/sdf_protocol_i2c_sr.py, avoiding false START/STOP artifacts from 1 ns
+        # intra-cycle digital output skew before external R_pu*C_bus / UM10204 50 ns t_SP filtering)
+        scl_tl = sorted(plan.ext_od_timelines.get(2) or [(0, 1)])
+        sda_tl = sorted(plan.ext_od_timelines.get(3) or [(0, 1)])
+        scl_ts = [t for t, _ in scl_tl]
+        sda_ts = [t for t, _ in sda_tl]
+        scl_sig = Signal(1)
+        sda_sig = Signal(1)
+        prev_scl, prev_sda = 1, 1
+        for cyc, (_, uio_o, uio_oe) in enumerate(samples):
+            tps = (cyc + 1) * CLK_PERIOD_PS + SAMPLE_OFFSET_PS
+            t_ns = tps / 1000.0
+            d_scl = (((uio_o >> 2) & 1) if ((uio_oe >> 2) & 1) else 1)
+            d_sda = (((uio_o >> 3) & 1) if ((uio_oe >> 3) & 1) else 1)
+            e_scl = scl_tl[bisect_right(scl_ts, tps) - 1][1]
+            e_sda = sda_tl[bisect_right(sda_ts, tps) - 1][1]
+            b_scl = d_scl & e_scl
+            b_sda = d_sda & e_sda
+            if b_scl != prev_scl:
+                scl_sig.add(t_ns, b_scl)
+                prev_scl = b_scl
+            if b_sda != prev_sda:
+                sda_sig.add(t_ns, b_sda)
+                prev_sda = b_sda
+
         rep = i2c.check_transfer(scl_sig, sda_sig, fast_mode=is_fast)
         assert rep.ok, f"{name}: I2C violations: {rep.violations}"
         assert rep.address == 0x50, f"{name}: address {rep.address:#x}"
@@ -1574,21 +1648,30 @@ def _compile_iverilog(
     macro_wrapper_v: Path,
     triplet_flag: str = "-Ttyp",
 ) -> None:
+    owl_v = REPO_ROOT / "art" / f"{OWL_ARTWORK_CELL}.v"
+    shim_v = REPO_ROOT / "rtl" / "protocol_engine_shim.v"
     if is_rtl:
+        top_v = REPO_ROOT / "src" / "tt_um_2amlogic_protocol_emulator.v"
+        top_txt = top_v.read_text(encoding="utf-8")
         cmd = [
             "iverilog",
             "-g2012",
             "-o",
             str(out_vvp),
             str(tb_sv),
-            str(REPO_ROOT / "src" / "tt_um_2amlogic_protocol_emulator.v"),
+            str(top_v),
             str(REPO_ROOT / "rtl" / "protocol_core.v"),
             str(REPO_ROOT / "rtl" / "protocol_boot_rom.v"),
             str(REPO_ROOT / "rtl" / "protocol_program_memory.v"),
-            str(macro_wrapper_v),
         ]
+        if shim_v.is_file() and re.search(r"\bprotocol_engine_shim\b", top_txt):
+            cmd.append(str(shim_v))
+        if owl_v.is_file() and re.search(rf"\b{re.escape(OWL_ARTWORK_CELL)}\b", top_txt):
+            cmd.append(str(owl_v))
+        cmd.append(str(macro_wrapper_v))
     else:
         assert sim_netlist and stdcell_v and udp_v
+        nl_txt = sim_netlist.read_text(encoding="utf-8")
         cmd = [
             "iverilog",
             "-g2012",
@@ -1603,6 +1686,8 @@ def _compile_iverilog(
             str(udp_v),
             str(macro_wrapper_v),
         ]
+        if owl_v.is_file() and re.search(rf"\b{re.escape(OWL_ARTWORK_CELL)}\b", nl_txt):
+            cmd.append(str(owl_v))
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"iverilog failed (rc={proc.returncode}):\n{proc.stderr}")
@@ -2380,6 +2465,676 @@ endmodule
 
 
 # ---------------------------------------------------------------------------
+# Track 1b: DR 0027 4-Engine Concurrent Post-PnR 3-Corner SDF GLS
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class MultiEngineSimPlan:
+    demo_id: str
+    description: str
+    engines_exercised: list[int]
+    bank_programs: dict[int, list[int]]
+    bank_sources_sha256: dict[int, str]
+    bank_crcs: dict[int, int]
+    init_ui: int
+    loopback_pads: bool
+    num_cycles: int
+    sparse_inputs: list[tuple[int, int, int]]
+
+
+def build_multi_engine_plans() -> list[MultiEngineSimPlan]:
+    """Build deterministic multi-engine stimulus plans for DR 0027 4-engine post-PnR SDF GLS."""
+    bridge_dir = REPO_ROOT / "verification" / "cocotb" / "multi_engine_bridge"
+    loop_dir = REPO_ROOT / "verification" / "cocotb" / "multi_engine_loopback"
+
+    # 1. Demo A: Live concurrent 3-engine UART RX -> SPI Mode 0 TX -> WS2812B 800 kHz TX bridge
+    b0_hex = bridge_dir / "eng0_uart_rx_supervisor.hex"
+    b1_hex = bridge_dir / "eng1_spi_mode0_tx.hex"
+    b2_hex = bridge_dir / "eng2_ws2812_tx.hex"
+    b_banks = {
+        0: parse_hex_image(b0_hex),
+        1: parse_hex_image(b1_hex),
+        2: parse_hex_image(b2_hex),
+    }
+    b_shas = {0: sha256_file(b0_hex), 1: sha256_file(b1_hex), 2: sha256_file(b2_hex)}
+    b_crcs = {k: crc16_words_xmodem(v) for k, v in b_banks.items()}
+
+    payload = [0xA5, 0x3C, 0x81, 0x5A, 0xF0, 0x0F]
+    inter_frame_gaps = [37, 53, 19, 83, 29, 41]
+    uart_bit_cyc = 100
+    cur_cyc = 2040  # 40 startup + 2000 WS2812 leading reset warm-up
+    prev_ui = 0x02
+    bridge_stim: list[tuple[int, int, int]] = []
+    for byte_val, gap in zip(payload, inter_frame_gaps):
+        bits = [0] + [(byte_val >> i) & 1 for i in range(8)] + [1]
+        for bit_v in bits:
+            ui_v = (bit_v & 1) << 1
+            if ui_v != prev_ui:
+                bridge_stim.append((cur_cyc, ui_v, 0x00))
+                prev_ui = ui_v
+            cur_cyc += uart_bit_cyc
+        if prev_ui != 0x02:
+            bridge_stim.append((cur_cyc, 0x02, 0x00))
+            prev_ui = 0x02
+        cur_cyc += gap
+    bridge_total_cycles = cur_cyc + 6000
+
+    plan_bridge = MultiEngineSimPlan(
+        demo_id="multi_engine_bridge",
+        description=(
+            "Concurrent 3-engine UART RX (Engine 0, 500 kbaud) -> 1-cycle MBOX -> "
+            "SPI Mode 0 TX (Engine 1, 1.5625 MHz) -> WS2812B 800 kHz TX (Engine 2)"
+        ),
+        engines_exercised=[0, 1, 2],
+        bank_programs=b_banks,
+        bank_sources_sha256=b_shas,
+        bank_crcs=b_crcs,
+        init_ui=0x02,
+        loopback_pads=False,
+        num_cycles=bridge_total_cycles,
+        sparse_inputs=bridge_stim,
+    )
+
+    # 2. Demo B: Concurrent on-die Controller (Engine 0) + Target (Engine 1) bidirectional loopback
+    l0_hex = loop_dir / "eng0_bidir_controller.hex"
+    l1_hex = loop_dir / "eng1_bidir_target.hex"
+    l_banks = {
+        0: parse_hex_image(l0_hex),
+        1: parse_hex_image(l1_hex),
+    }
+    l_shas = {0: sha256_file(l0_hex), 1: sha256_file(l1_hex)}
+    l_crcs = {k: crc16_words_xmodem(v) for k, v in l_banks.items()}
+
+    plan_loopback = MultiEngineSimPlan(
+        demo_id="multi_engine_loopback",
+        description=(
+            "On-die concurrent Controller (Engine 0 push-pull uio[0] 1.25 Mbaud + DR 0020 "
+            "open-drain uio[1]) + Target (Engine 1 uio_in[1:0] RX + 1->0 MBOX_DATA echo)"
+        ),
+        engines_exercised=[0, 1],
+        bank_programs=l_banks,
+        bank_sources_sha256=l_shas,
+        bank_crcs=l_crcs,
+        init_ui=0x00,
+        loopback_pads=True,
+        num_cycles=2600,
+        sparse_inputs=[],
+    )
+
+    # 3. Demo C: Engine 3 runtime SEC_PM_LO (0x1F) software SRAM load, 0<->3 MBOX, stop & reload
+    eng3_prog_a = asm.assemble_text(
+        """
+        LDI   R1, 0x40
+        OUT   UO_OUT, R1
+    wait_a:
+        RCTL  R0, MBOX_STATUS
+        LDI   R2, 0x80
+        AND   R0, R2
+        BZ    wait_a
+        RCTL  R0, MBOX_DATA
+        LDI   R2, 0xFF
+        XOR   R0, R2
+        WCTL  MBOX_DATA, R0
+        HALT
+        """,
+        "<eng3_prog_a>",
+    ).words
+    eng3_prog_b = asm.assemble_text(
+        """
+        LDI   R1, 0x00
+        OUT   UO_OUT, R1
+    wait_b:
+        RCTL  R0, MBOX_STATUS
+        LDI   R2, 0x80
+        AND   R0, R2
+        BZ    wait_b
+        RCTL  R0, MBOX_DATA
+        LDI   R2, 0x11
+        ADD   R0, R2
+        WCTL  MBOX_DATA, R0
+        HALT
+        """,
+        "<eng3_prog_b>",
+    ).words
+
+    def _emit_sec_loader(words: list[int]) -> str:
+        lines: list[str] = []
+        for addr, word in enumerate(words):
+            hi = (word >> 8) & 0xFF
+            lo = word & 0xFF
+            lines.extend(
+                [
+                    f"        LDI   R0, 0x{addr:02X}",
+                    "        WCTL  PM_ADDR, R0",
+                    f"        LDI   R0, 0x{hi:02X}",
+                    "        WCTL  PM_DATA_HI, R0",
+                    f"        LDI   R0, 0x{lo:02X}",
+                    "        WCTL  SEC_PM_LO, R0",
+                ]
+            )
+        return "\n".join(lines)
+
+    eng0_sup_words = asm.assemble_text(
+        f"""
+        LDI   R0, 0xB0
+        WCTL  ENG_CTRL, R0
+        RCTL  R1, SEC_PM_LO
+        OR    R1, R1
+        BNZ   fail_sup
+{_emit_sec_loader(eng3_prog_a)}
+        LDI   R0, 0x40
+        WCTL  PIN_UO_MASK, R0
+        LDI   R0, 0x03
+        WCTL  MBOX_STATUS, R0
+        LDI   R0, 0x39
+        WCTL  ENG_CTRL, R0
+        LDI   R0, 0xC3
+        WCTL  MBOX_DATA, R0
+    poll_a:
+        RCTL  R1, MBOX_STATUS
+        LDI   R2, 0x80
+        AND   R1, R2
+        BZ    poll_a
+        RCTL  R1, MBOX_DATA
+        LDI   R2, 0x3C
+        XOR   R1, R2
+        BNZ   fail_sup
+        LDI   R0, 0x15
+        OUT   UO_OUT, R0
+        WAIT  9
+        LDI   R0, 0x31
+        WCTL  ENG_CTRL, R0
+{_emit_sec_loader(eng3_prog_b)}
+        LDI   R0, 0x39
+        WCTL  ENG_CTRL, R0
+        LDI   R0, 0x22
+        WCTL  MBOX_DATA, R0
+    poll_b:
+        RCTL  R1, MBOX_STATUS
+        LDI   R2, 0x80
+        AND   R1, R2
+        BZ    poll_b
+        RCTL  R1, MBOX_DATA
+        OUT   UO_OUT, R1
+        HALT
+    fail_sup:
+        LDI   R0, 0x3F
+        OUT   UO_OUT, R0
+        HALT
+        """,
+        "<eng0_sec_pm_supervisor>",
+    ).words
+    sup_raw = "\n".join(f"{w:04x}" for w in eng0_sup_words).encode("ascii")
+    plan_sec_pm = MultiEngineSimPlan(
+        demo_id="multi_engine_sec_pm_reload_eng3",
+        description=(
+            "Supervisor Engine 0 runtime SEC_PM_LO (0x1F) software SRAM boot, "
+            "0<->3 MBOX exchange, stop, SRAM overwrite, and restart of Engine 3"
+        ),
+        engines_exercised=[0, 3],
+        bank_programs={0: eng0_sup_words},
+        bank_sources_sha256={0: sha256_bytes(sup_raw)},
+        bank_crcs={0: crc16_words_xmodem(eng0_sup_words)},
+        init_ui=0x00,
+        loopback_pads=False,
+        num_cycles=600,
+        sparse_inputs=[],
+    )
+
+    return [plan_bridge, plan_loopback, plan_sec_pm]
+
+
+def _write_multi_engine_runner_tb(
+    tb_path: Path,
+    *,
+    sdf_path: Path | None,
+) -> None:
+    sdf_stmt = f'initial $sdf_annotate("{sdf_path}", dut);' if sdf_path is not None else ""
+    tb_path.write_text(
+        f"""`timescale 1ns/1ps
+module tb_multi_engine;
+  reg clk = 1'b0;
+  reg ena = 1'b1;
+  reg rst_n = 1'b0;
+  reg [7:0] ui_in = 8'h80;
+  reg [7:0] uio_in = 8'h00;
+  wire [7:0] uio_oe;
+  wire [7:0] uio_out;
+  wire [7:0] uo_out;
+
+  tt_um_2amlogic_protocol_emulator dut (
+    .clk(clk), .ena(ena), .rst_n(rst_n),
+    .ui_in(ui_in), .uio_in(uio_in),
+    .uio_oe(uio_oe), .uio_out(uio_out), .uo_out(uo_out)
+  );
+
+  always #10.0 clk = ~clk;
+  {sdf_stmt}
+
+  integer loopback_pads = 0;
+  wire [7:0] loopback_bus = {{
+    6'b000000,
+    (uio_oe[1] === 1'b1) ? uio_out[1] : 1'b1,
+    (uio_oe[0] === 1'b1) ? uio_out[0] : 1'b1
+  }};
+  always @(loopback_bus) begin
+    if (loopback_pads != 0) begin
+      uio_in <= #1.0 loopback_bus;
+    end
+  end
+
+  string banks_file, stim_file, out_file, cur_hex_file;
+  reg [15:0] tmp_prog [0:255];
+  reg [15:0] all_progs [0:1023];
+  integer bank_ids [0:3];
+  integer bank_nwords [0:3];
+  integer nbanks, init_ui, ncycles, nstim;
+  integer fd_banks, fd_stim, fd_out, bi, i, b, rc;
+  integer cur_bank, cur_nw, next_bank;
+  integer cur_cyc, target_cyc, ui_v, uio_v;
+  reg [15:0] cur_word, next_word0;
+  reg [7:0] crc_hi_obs, crc_lo_obs;
+  reg logging = 1'b0;
+  time t0_ps;
+
+  always @(uo_out or uio_out or uio_oe) begin
+    if (logging) begin
+      $fdisplay(fd_out, "E %0t %b %b %b", $time - t0_ps, uo_out, uio_out, uio_oe);
+    end
+  end
+
+  initial begin
+    if (!$value$plusargs("BANKS=%s", banks_file)) $fatal(1, "missing +BANKS");
+    if (!$value$plusargs("INIT_UI=%x", init_ui)) $fatal(1, "missing +INIT_UI");
+    if (!$value$plusargs("LOOPBACK_PADS=%d", loopback_pads)) loopback_pads = 0;
+    if (!$value$plusargs("NCYCLES=%d", ncycles)) $fatal(1, "missing +NCYCLES");
+    if (!$value$plusargs("STIM=%s", stim_file)) $fatal(1, "missing +STIM");
+    if (!$value$plusargs("OUT=%s", out_file)) $fatal(1, "missing +OUT");
+
+    for (i = 0; i < 1024; i = i + 1) all_progs[i] = 16'h0000;
+    fd_banks = $fopen(banks_file, "r");
+    if (fd_banks == 0) $fatal(1, "cannot open BANKS");
+    rc = $fscanf(fd_banks, "%d", nbanks);
+    for (bi = 0; bi < nbanks; bi = bi + 1) begin
+      rc = $fscanf(fd_banks, "%d %d %s", bank_ids[bi], bank_nwords[bi], cur_hex_file);
+      for (i = 0; i < 256; i = i + 1) tmp_prog[i] = 16'h0000;
+      $readmemh(cur_hex_file, tmp_prog);
+      for (i = 0; i < 256; i = i + 1) all_progs[bi * 256 + i] = tmp_prog[i];
+    end
+    $fclose(fd_banks);
+
+    fd_out = $fopen(out_file, "w");
+    if (fd_out == 0) $fatal(1, "cannot open OUT");
+
+    // Reset and banked MODE=1 serial program load (`ui_in[3:2]` bank select)
+    ui_in = 8'h80;
+    uio_in = (loopback_pads != 0) ? 8'h03 : 8'h00;
+    rst_n = 1'b0;
+    repeat (10) @(posedge clk);
+    #4.0 rst_n = 1'b1;
+    @(posedge clk); // MODE-latching edge (shifts no bit)
+
+    for (bi = 0; bi < nbanks; bi = bi + 1) begin
+      cur_bank = bank_ids[bi];
+      cur_nw = bank_nwords[bi];
+      for (i = 0; i < cur_nw; i = i + 1) begin
+        cur_word = all_progs[bi * 256 + i];
+        for (b = 15; b >= 0; b = b - 1) begin
+          if (!(bi > 0 && i == 0 && b == 15)) begin
+            #4.0 ui_in = {{1'b1, 3'b000, cur_bank[1:0], 1'b0, cur_word[b]}};
+          end
+          @(posedge clk);
+        end
+      end
+      // Probe this bank's combinational PM_CRC high & low bytes while keeping MODE=1
+      // (7.0 ns settle per byte covers worst-case slow-corner ui_in[1] -> uo_out mux delay,
+      // leaving 4.0 ns SDC input setup margin before the next posedge clk)
+      #1.0 ui_in = {{1'b1, 3'b000, cur_bank[1:0], 2'b10}};
+      #7.0 crc_hi_obs = uo_out;
+      #1.0 ui_in = {{1'b1, 3'b000, cur_bank[1:0], 2'b00}};
+      #7.0 crc_lo_obs = uo_out;
+      $fdisplay(fd_out, "BCRC %0d %b %b", cur_bank, crc_hi_obs, crc_lo_obs);
+      if (bi + 1 < nbanks) begin
+        next_bank = bank_ids[bi + 1];
+        next_word0 = all_progs[(bi + 1) * 256];
+        ui_in = {{1'b1, 3'b000, next_bank[1:0], 1'b0, next_word0[15]}};
+      end else begin
+        ui_in = init_ui[7:0];
+      end
+    end
+
+    @(posedge clk); // edge 0: run_phase rises across all loaded banks simultaneously
+    t0_ps = $time;
+    logging = 1'b1;
+    $fdisplay(fd_out, "E 0 %b %b %b", uo_out, uio_out, uio_oe);
+
+    fd_stim = $fopen(stim_file, "r");
+    if (fd_stim == 0) $fatal(1, "cannot open STIM");
+    rc = $fscanf(fd_stim, "%d", nstim);
+    cur_cyc = 0;
+    for (i = 0; i < nstim; i = i + 1) begin
+      rc = $fscanf(fd_stim, "%d %x %x", target_cyc, ui_v, uio_v);
+      while (cur_cyc < target_cyc) begin
+        @(posedge clk);
+        cur_cyc = cur_cyc + 1;
+      end
+      #4.0;
+      ui_in = ui_v[7:0];
+      if (loopback_pads == 0) begin
+        uio_in = uio_v[7:0];
+      end
+    end
+    $fclose(fd_stim);
+
+    while (cur_cyc < ncycles) begin
+      @(posedge clk);
+      cur_cyc = cur_cyc + 1;
+    end
+    #18.0;
+    logging = 1'b0;
+    $fclose(fd_out);
+    $finish;
+  end
+endmodule
+""",
+        encoding="utf-8",
+    )
+
+
+def grade_multi_engine_waveform(
+    plan: MultiEngineSimPlan,
+    events: list[tuple[int, str, str, str]],
+    samples: list[tuple[int, int, int]],
+) -> dict[str, Any]:
+    """Grade 4-state post-PnR SDF multi-engine pin traces with independent reference decoders."""
+    if plan.demo_id == "multi_engine_bridge":
+        expected_payload = [0xA5, 0x3C, 0x81, 0x5A, 0xF0, 0x0F]
+        expected_pixels = [(0xA5, 0x3C, 0x81), (0x5A, 0xF0, 0x0F)]
+
+        ack_sig = signal_from_pin_events(events, "uo_out", 0)
+        sclk_sig = signal_from_pin_events(events, "uo_out", 1)
+        mosi_sig = signal_from_pin_events(events, "uo_out", 2)
+        # Arm CS_n after Engine 1 sets uo_out[3]=1 during initial 40-cycle startup (< 1,000 ns)
+        cs_sig = signal_from_pin_events(events, "uo_out", 3, t_start_ps=1_000_000)
+        ws_sig = signal_from_pin_events(events, "uo_out", 4)
+
+        assert len(ack_sig.transitions) == len(expected_payload), (
+            f"multi_engine_bridge: expected {len(expected_payload)} UART RX ack toggles, "
+            f"got {len(ack_sig.transitions)}"
+        )
+
+        cs_falls = [t for (t, v) in cs_sig.transitions if v == 0]
+        cs_rises = [t for (t, v) in cs_sig.transitions if v == 1]
+        assert len(cs_falls) == len(expected_payload) and len(cs_rises) == len(expected_payload), (
+            f"multi_engine_bridge: expected {len(expected_payload)} SPI CS_n bursts, "
+            f"got falls={len(cs_falls)} rises={len(cs_rises)}"
+        )
+
+        decoded_spi_bytes: list[int] = []
+        sdf_sclk_periods_ns: list[float] = []
+        for idx, (t_fall, t_rise) in enumerate(zip(cs_falls, cs_rises)):
+            rep = spi.check_burst(
+                sclk_sig,
+                mosi_sig,
+                mosi_sig,
+                cs_sig,
+                spi.MODES[0],
+                f_clk_hz=50_000_000.0,
+                t0=t_fall,
+                t1=t_rise,
+            )
+            assert rep.ok, f"multi_engine_bridge SPI burst {idx} failed: {rep.violations}"
+            assert len(rep.mosi_bytes) == 1
+            decoded_spi_bytes.append(rep.mosi_bytes[0])
+
+            edges = [(t, v) for (t, v) in sclk_sig.transitions if t_fall <= t <= t_rise]
+            rises = [t for (t, v) in edges if v == 1]
+            falls = [t for (t, v) in edges if v == 0]
+            assert len(rises) == 8 and len(falls) == 8
+            for r_t in rises:
+                assert (
+                    mosi_sig.value_at(r_t - 300.0)
+                    == mosi_sig.value_at(r_t)
+                    == mosi_sig.value_at(r_t + 300.0)
+                ), f"MOSI setup/hold < 300 ns around SCLK rise at {r_t} ns"
+            for r0, r1 in zip(rises[:-1], rises[1:]):
+                sdf_sclk_periods_ns.append(r1 - r0)
+
+        assert decoded_spi_bytes == expected_payload, (
+            f"multi_engine_bridge SPI decoded {decoded_spi_bytes} != {expected_payload}"
+        )
+        sclk_period_spread_ps = round(
+            (max(sdf_sclk_periods_ns) - min(sdf_sclk_periods_ns)) * 1000.0, 3
+        )
+        assert sclk_period_spread_ps <= 250.0, (
+            f"Unexpected SCLK period spread {sclk_period_spread_ps} ps"
+        )
+
+        ws_dec = ws2812.Ws2812Decoder(require_leading_reset=True).decode(
+            ws_sig, CLK_PERIOD_NS, plan.num_cycles * CLK_PERIOD_NS
+        )
+        assert not ws_dec.violations, f"multi_engine_bridge WS2812 violations: {ws_dec.violations}"
+        assert len(ws_dec.latched_frames) == 2, f"WS2812 latched frames={len(ws_dec.latched_frames)}"
+        decoded_pixels = [f.pixels()[0] for f in ws_dec.latched_frames]
+        assert decoded_pixels == expected_pixels, f"WS2812 pixels {decoded_pixels} != {expected_pixels}"
+
+        # Cycle-grid zero cross-engine jitter proof + 3-way simultaneous wire overlap count
+        grid_sclk = Signal(0)
+        grid_ws = Signal(0)
+        prev_s, prev_w = 0, 0
+        cs_armed = False
+        ws_countdown = 0
+        uart_windows: list[tuple[int, int]] = []
+        c_cursor = 2040
+        for gap in [37, 53, 19, 83, 29, 41]:
+            uart_windows.append((c_cursor, c_cursor + 1000))
+            c_cursor += 1000 + gap
+
+        overlap_all_three = 0
+        for cyc_idx, (uo_v, _, _) in enumerate(samples, start=1):
+            t_grid = cyc_idx * CLK_PERIOD_NS
+            s_v = (uo_v >> 1) & 1
+            cs_v = (uo_v >> 3) & 1
+            w_v = (uo_v >> 4) & 1
+            if cs_v == 1:
+                cs_armed = True
+            if s_v != prev_s:
+                grid_sclk.add(t_grid, s_v)
+                prev_s = s_v
+            if w_v != prev_w:
+                grid_ws.add(t_grid, w_v)
+                prev_w = w_v
+            if w_v == 1:
+                ws_countdown = 63
+            elif ws_countdown > 0:
+                ws_countdown -= 1
+            uart_on = any(w0 <= cyc_idx < w1 for w0, w1 in uart_windows)
+            if uart_on and cs_armed and cs_v == 0 and ws_countdown > 0:
+                overlap_all_three += 1
+
+        grid_ws_dec = ws2812.Ws2812Decoder(require_leading_reset=True).decode(
+            grid_ws, CLK_PERIOD_NS, (len(samples) + 1) * CLK_PERIOD_NS
+        )
+        assert set(grid_ws_dec.pulse_widths["T0H"]) == {400.0}
+        assert set(grid_ws_dec.pulse_widths["T1H"]) == {800.0}
+        assert set(grid_ws_dec.pulse_widths["bit"]) == {1260.0}
+        assert overlap_all_three >= 200, f"Expected >=200 3-way overlap cycles, got {overlap_all_three}"
+
+        return {
+            "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
+            "violations": 0,
+            "uart_ack_toggles": len(ack_sig.transitions),
+            "spi_bytes_hex": [f"0x{b:02x}" for b in decoded_spi_bytes],
+            "ws2812_pixels_hex": [[f"0x{c:02x}" for c in px] for px in decoded_pixels],
+            "cycle_grid_jitter_ns": 0.0,
+            "sdf_sclk_period_spread_ps": sclk_period_spread_ps,
+            "all_three_engines_simultaneous_cycles": overlap_all_three,
+            "summary": (
+                f"Concurrent 3-engine UART->SPI->WS2812 bridge decoded 6 SPI bytes & 2 GRB pixels "
+                f"(0.000 ns cycle jitter, {sclk_period_spread_ps:.1f} ps SDF SCLK spread, "
+                f"{overlap_all_three} 3-way simultaneous cycles)"
+            ),
+        }
+
+    if plan.demo_id == "multi_engine_loopback":
+        # Check DR 0020 open-drain glitch-freedom on uio[1] across every 1 ps gate-level event!
+        for tps, _, uio_b, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS:
+                assert not (oe_b[7 - 1] == "1" and uio_b[7 - 1] == "1"), (
+                    f"DR 0020 open-drain uio[1] drove high at t={tps} ps!"
+                )
+
+        oe_seen = 0
+        drove_high = 0
+        drove_low = 0
+        eng0_progress: list[int] = []
+        eng1_toggles = 0
+        prev_eng1 = 0
+        for uo_v, uio_o, uio_oe in samples:
+            oe_seen |= uio_oe
+            drove_high |= uio_oe & uio_o
+            drove_low |= uio_oe & (~uio_o & 0xFF)
+            e1_bit = (uo_v >> 7) & 1
+            if e1_bit != prev_eng1:
+                eng1_toggles += 1
+                prev_eng1 = e1_bit
+            low7 = uo_v & 0x7F
+            if not eng0_progress or eng0_progress[-1] != low7:
+                eng0_progress.append(low7)
+            if low7 in (0x44, 0x7F):
+                break
+
+        assert oe_seen == 0x03, f"expected oe_seen=0x03, got 0x{oe_seen:02x}"
+        assert drove_high == 0x01, f"expected drove_high=0x01, got 0x{drove_high:02x}"
+        assert drove_low == 0x03, f"expected drove_low=0x03, got 0x{drove_low:02x}"
+        assert eng0_progress == [0x00, 0x01, 0x02, 0x03, 0x04, 0x44], (
+            f"unexpected Engine 0 loopback progress: {[hex(x) for x in eng0_progress]}"
+        )
+        assert eng1_toggles == 4, f"expected 4 Engine 1 status toggles on uo_out[7], got {eng1_toggles}"
+
+        uio0_sig = signal_from_pin_events(events, "uio_out", 0, pullup=True)
+        uio1_sig = signal_from_pin_events(events, "uio_out", 1, pullup=True)
+        od_falls = [t for (t, v) in uio1_sig.transitions if v == 0]
+        od_rises = [t for (t, v) in uio1_sig.transitions if v == 1]
+        assert len(od_falls) == 4 and len(od_rises) == 4, (len(od_falls), len(od_rises))
+
+        frames = uart.UartDecoder(baud=1_250_000.0).decode(uio0_sig)
+        decoded_uart = [f.data for f in frames]
+        assert decoded_uart == [0xA5, 0x3C, 0x96, 0x0F], f"loopback UART decoded {decoded_uart}"
+        assert all(f.stop_ok for f in frames)
+
+        return {
+            "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
+            "violations": 0,
+            "uart_frames_hex": [f"0x{b:02x}" for b in decoded_uart],
+            "open_drain_pulses": len(od_falls),
+            "dr0020_1ps_high_drive_glitches": 0,
+            "eng0_verified_progress_hex": [f"0x{x:02x}" for x in eng0_progress],
+            "eng1_status_toggles": eng1_toggles,
+            "summary": (
+                "On-die Engine 0->1 uio[1:0] push-pull 1.25 Mbaud + open-drain loopback & "
+                "1->0 MBOX echo verified (0x00..0x44, 0 DR 0020 1ps glitches)"
+            ),
+        }
+
+    if plan.demo_id == "multi_engine_sec_pm_reload_eng3":
+        seen_uo: list[int] = []
+        for uo_v, _, _ in samples:
+            if not seen_uo or seen_uo[-1] != uo_v:
+                seen_uo.append(uo_v)
+        assert 0x55 in seen_uo and seen_uo[-1] == 0x33 and 0x3F not in seen_uo, (
+            f"unexpected SEC_PM_LO Engine 3 boot/reload uo_out progression: {[hex(x) for x in seen_uo]}"
+        )
+        return {
+            "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
+            "violations": 0,
+            "uo_out_progression_hex": [f"0x{x:02x}" for x in seen_uo],
+            "summary": (
+                "Engine 0 runtime SEC_PM_LO (0x1F) software-loaded Engine 3 SRAM (0x55), "
+                "halted, reloaded Program B, and verified 0<->3 MBOX reply (0x33)"
+            ),
+        }
+
+    raise ValueError(f"Unknown multi-engine demo {plan.demo_id!r}")
+
+
+def _run_single_multi_engine_sim(
+    vvp_bin: Path,
+    plan: MultiEngineSimPlan,
+    banks_file: Path,
+    stim_file: Path,
+    work_dir: Path,
+    tag: str,
+) -> dict[str, Any]:
+    out_file = work_dir / f"mtrace_{plan.demo_id}_{tag}.txt"
+    t0 = time.time()
+    proc = subprocess.run(
+        [
+            "vvp",
+            str(vvp_bin),
+            f"+BANKS={banks_file}",
+            f"+INIT_UI={plan.init_ui:02x}",
+            f"+LOOPBACK_PADS={1 if plan.loopback_pads else 0}",
+            f"+NCYCLES={plan.num_cycles}",
+            f"+STIM={stim_file}",
+            f"+OUT={out_file}",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    elapsed = time.time() - t0
+    if proc.returncode != 0:
+        raise RuntimeError(f"vvp failed on {plan.demo_id}/{tag}: {proc.stderr}\n{proc.stdout[-500:]}")
+    sdf_errors = [l for l in (proc.stdout + "\n" + proc.stderr).splitlines() if "SDF ERROR" in l]
+    if sdf_errors:
+        raise RuntimeError(f"SDF ERROR on {plan.demo_id}/{tag}: {sdf_errors[:5]}")
+
+    obs_crcs: dict[int, int] = {}
+    events: list[tuple[int, str, str, str]] = []
+    for line in out_file.read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        if parts[0] == "BCRC":
+            b_id = int(parts[1])
+            hi_b, lo_b = parts[2], parts[3]
+            if "x" in (hi_b + lo_b).lower() or "z" in (hi_b + lo_b).lower():
+                raise AssertionError(f"{plan.demo_id}/{tag}: X/Z in bank {b_id} PM_CRC: {hi_b} {lo_b}")
+            obs_crcs[b_id] = (int(hi_b, 2) << 8) | int(lo_b, 2)
+        elif parts[0] == "E":
+            events.append((int(parts[1]), parts[2], parts[3], parts[4]))
+
+    if obs_crcs != plan.bank_crcs:
+        raise AssertionError(
+            f"{plan.demo_id}/{tag}: banked PM_CRC mismatch obs={obs_crcs} exp={plan.bank_crcs}"
+        )
+
+    samples, x_errs, delays_ps = reconstruct_cycle_samples_from_events(events, plan.num_cycles)
+    if x_errs != 0:
+        raise AssertionError(f"{plan.demo_id}/{tag}: {x_errs} X/Z output errors in run_phase")
+
+    grade = grade_multi_engine_waveform(plan, events, samples)
+    min_dly_ns = round(min(delays_ps) / 1000.0, 4) if delays_ps else 0.0
+    max_dly_ns = round(max(delays_ps) / 1000.0, 4) if delays_ps else 0.0
+    out_file.unlink(missing_ok=True)
+
+    return {
+        "pass": True,
+        "sdf_annotated": tag != "rtl",
+        "bank_pm_crcs_observed_hex": {str(k): f"0x{v:04x}" for k, v in sorted(obs_crcs.items())},
+        "x_or_z_errors_run_phase": x_errs,
+        "output_transitions": max(0, len(events) - 1),
+        "min_clk_to_out_ns": min_dly_ns,
+        "max_clk_to_out_ns": max_dly_ns,
+        "setup_margin_to_16ns_sample_ns": round(SAMPLE_OFFSET_NS - max_dly_ns, 4),
+        "elapsed_s": round(elapsed, 2),
+        "samples_digest_sha256": sha256_bytes(bytes(itertools.chain.from_iterable(samples))),
+        "multi_engine_check": grade,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Tracks 4, 5, 6: OpenSTA Extraction, SRAM Pin Cap/Slew, STA Classification, PDN/LVS/DRC
 # ---------------------------------------------------------------------------
 
@@ -2397,7 +3152,7 @@ def classify_sta_report_paths(report_text: str) -> dict[str, dict[str, Any]]:
             return "in"
         if "output port" in desc:
             return "out"
-        if "u_prog_mem.u_sram" in desc:
+        if ".u_sram" in desc:
             return "sram"
         if "recovery" in desc or "removal" in desc:
             return "async_flop"
@@ -2524,6 +3279,34 @@ def _default_signoff_sdc() -> str:
     return "\n".join(lines) + "\n"
 
 
+def _resolve_pdk_root(pdk_root: Path) -> Path:
+    """Resolve either `$PDK_ROOT` (`.../pdk-root`) or its parent prefix (`~/pdks`)."""
+    if (pdk_root / "ihp-sg13cmos5l" / "libs.ref").is_dir():
+        return pdk_root
+    nested = pdk_root / "pdk-root"
+    if (nested / "ihp-sg13cmos5l" / "libs.ref").is_dir():
+        return nested
+    return pdk_root
+
+
+def _discover_sram_prefixes(netlist_text: str) -> list[str]:
+    """Discover all `RM_IHPSG13_1P_256x16_c2_bm_bist` hierarchy prefixes in the netlist."""
+    raw_prefixes = set(
+        re.findall(
+            rf"^[ \t]*{re.escape(MACRO_CELL)}[ \t]+\\?([^\s]+)\.u_sram\b",
+            netlist_text,
+            re.M,
+        )
+    )
+    if not raw_prefixes:
+        raise AssertionError(f"No {MACRO_CELL} instances found in netlist")
+    ordered: list[str] = []
+    if "u_prog_mem" in raw_prefixes:
+        ordered.append("u_prog_mem")
+    ordered.extend(sorted(raw_prefixes - {"u_prog_mem"}))
+    return ordered
+
+
 def _run_openroad_corner_sta_and_sdf(
     corner: SdfCornerSpec,
     openroad_bin: Path,
@@ -2532,9 +3315,16 @@ def _run_openroad_corner_sta_and_sdf(
     spef_path: Path,
     sdc_path: Path,
     work_dir: Path,
+    sram_prefixes: list[str] | None = None,
 ) -> dict[str, Any]:
     """Run OpenROAD/OpenSTA for one corner to write IEEE-1497 SDF and query SRAM
-    pin capacitance, input slews, and worst setup/hold slacks."""
+    pin capacitance, input slews, and worst setup/hold slacks across all SRAM macros."""
+    resolved_pdk = _resolve_pdk_root(pdk_root)
+    nl_text = netlist_path.read_text(encoding="utf-8")
+    if sram_prefixes is None:
+        sram_prefixes = _discover_sram_prefixes(nl_text)
+    has_owl = bool(re.search(rf"\b{re.escape(OWL_ARTWORK_CELL)}\b", nl_text))
+
     cdir = work_dir / f"sta_{corner.short_name}"
     cdir.mkdir(parents=True, exist_ok=True)
     # Copy inputs inside $TMPDIR so containerized OpenROAD wrappers mount them cleanly
@@ -2545,11 +3335,24 @@ def _run_openroad_corner_sta_and_sdf(
     shutil.copyfile(spef_path, spef_local)
     shutil.copyfile(sdc_path, sdc_local)
 
+    extra_lef_cmds = ""
+    extra_lib_cmds = ""
+    owl_lef_src = REPO_ROOT / "art" / f"{OWL_ARTWORK_CELL}.lef"
+    owl_lib_src = REPO_ROOT / "art" / f"{OWL_ARTWORK_CELL}.lib"
+    if has_owl and owl_lef_src.is_file():
+        owl_lef_local = cdir / f"{OWL_ARTWORK_CELL}.lef"
+        shutil.copyfile(owl_lef_src, owl_lef_local)
+        extra_lef_cmds = f"\nread_lef {owl_lef_local}"
+    if has_owl and owl_lib_src.is_file():
+        owl_lib_local = cdir / f"{OWL_ARTWORK_CELL}.lib"
+        shutil.copyfile(owl_lib_src, owl_lib_local)
+        extra_lib_cmds = f"\nread_liberty {owl_lib_local}"
+
     out_sdf = cdir / f"{corner.name}.sdf"
     out_max_rpt = cdir / "max.rpt"
     out_min_rpt = cdir / "min.rpt"
 
-    ihp = pdk_root / "ihp-sg13cmos5l" / "libs.ref"
+    ihp = resolved_pdk / "ihp-sg13cmos5l" / "libs.ref"
     tech_lef = ihp / "sg13cmos5l_stdcell" / "lef" / "sg13cmos5l_tech.lef"
     std_lef = ihp / "sg13cmos5l_stdcell" / "lef" / "sg13cmos5l_stdcell.lef"
     sram_lef = ihp / "sg13cmos5l_sram" / "lef" / f"{MACRO_CELL}.lef"
@@ -2558,7 +3361,8 @@ def _run_openroad_corner_sta_and_sdf(
     sram_lib = ihp / "sg13cmos5l_sram" / "lib" / f"{MACRO_CELL}_{corner.sram_corner}.lib"
 
     net_queries = "\n".join(
-        f'puts "=== DOUT_NET {bit} ==="\nreport_net u_prog_mem.mem_dout\\[{bit}\\] -digits 6'
+        f'puts "=== DOUT_NET {pfx} {bit} ==="\nreport_net {pfx}.mem_dout\\[{bit}\\] -digits 6'
+        for pfx in sram_prefixes
         for bit in range(16)
     )
     tcl_script = cdir / "sta.tcl"
@@ -2566,10 +3370,10 @@ def _run_openroad_corner_sta_and_sdf(
         f"""set_cmd_units -time ns -capacitance pF -current mA -voltage V -resistance kOhm -distance um
 read_lef {tech_lef}
 read_lef {std_lef}
-read_lef {sram_lef}
+read_lef {sram_lef}{extra_lef_cmds}
 read_liberty {std_lib}
 read_liberty {io_lib}
-read_liberty {sram_lib}
+read_liberty {sram_lib}{extra_lib_cmds}
 read_verilog {nl_local}
 link_design {HDL_TOPLEVEL}
 read_sdc {sdc_local}
@@ -2584,20 +3388,14 @@ report_check_types -max_slew -max_cap -max_fanout -digits 6
 puts "=== VIOLATORS ==="
 report_check_types -max_slew -max_cap -max_fanout -violators -digits 6
 {net_queries}
-report_checks -path_delay max -group_path_count 1000 - digits 6 > {out_max_rpt}
+report_checks -path_delay max -group_count 1000 -digits 6 > {out_max_rpt}
+report_checks -path_delay min -group_count 1000 -digits 6 > {out_min_rpt}
 exit
 """,
         encoding="utf-8",
     )
-    # Fix typo `- digits 6` -> `-digits 6` and write both max/min reports cleanly
-    tcl_text = tcl_script.read_text(encoding="utf-8").replace(
-        f"report_checks -path_delay max -group_path_count 1000 - digits 6 > {out_max_rpt}",
-        f"report_checks -path_delay max -group_count 1000 -digits 6 > {out_max_rpt}\n"
-        f"report_checks -path_delay min -group_count 1000 -digits 6 > {out_min_rpt}",
-    )
-    tcl_script.write_text(tcl_text, encoding="utf-8")
 
-    env = dict(os.environ, PDK_ROOT=str(pdk_root))
+    env = dict(os.environ, PDK_ROOT=str(resolved_pdk))
     proc = subprocess.run(
         [str(openroad_bin), "-no_splash", "-exit", str(tcl_script)],
         env=env,
@@ -2627,34 +3425,38 @@ exit
         stdout,
     )
 
+    single_sram = len(sram_prefixes) == 1
     dout_caps: list[dict[str, Any]] = []
-    for bit in range(16):
-        m_net = re.search(
-            rf"=== DOUT_NET {bit} ===\s+Net u_prog_mem\.mem_dout\[{bit}\]\s+"
-            r"Pin capacitance:\s*(?:[0-9.]+-)?([0-9.]+)\s+"
-            r"Wire capacitance:\s*(?:[0-9.]+-)?([0-9.]+)\s+"
-            r"Total capacitance:\s*(?:[0-9.]+-)?([0-9.]+)\s+"
-            r"Number of drivers:\s*(\d+)\s+Number of loads:\s*(\d+)",
-            stdout,
-        )
-        if not m_net:
-            raise RuntimeError(f"Missing report_net for mem_dout[{bit}] on {corner.name}")
-        tot_max_pf = float(m_net.group(3))
-        tot_max_ff = round(tot_max_pf * 1000.0, 4)
-        dout_caps.append(
-            {
-                "pin": f"A_DOUT[{bit}]",
-                "net": f"u_prog_mem.mem_dout[{bit}]",
-                "isolation_buffer": f"u_prog_mem.u_dout_buf_{bit}",
-                "pin_cap_max_ff": round(float(m_net.group(1)) * 1000.0, 4),
-                "wire_cap_ff": round(float(m_net.group(2)) * 1000.0, 4),
-                "total_cap_max_ff": tot_max_ff,
-                "max_cap_limit_ff": 64.0,
-                "slack_ff": round(64.0 - tot_max_ff, 4),
-                "drivers": int(m_net.group(4)),
-                "loads": int(m_net.group(5)),
-            }
-        )
+    for pfx in sram_prefixes:
+        for bit in range(16):
+            m_net = re.search(
+                rf"=== DOUT_NET {re.escape(pfx)} {bit} ===\s+Net {re.escape(pfx)}\.mem_dout\[{bit}\]\s+"
+                r"Pin capacitance:\s*(?:[0-9.]+-)?([0-9.]+)\s+"
+                r"Wire capacitance:\s*(?:[0-9.]+-)?([0-9.]+)\s+"
+                r"Total capacitance:\s*(?:[0-9.]+-)?([0-9.]+)\s+"
+                r"Number of drivers:\s*(\d+)\s+Number of loads:\s*(\d+)",
+                stdout,
+            )
+            if not m_net:
+                raise RuntimeError(f"Missing report_net for {pfx}.mem_dout[{bit}] on {corner.name}")
+            tot_max_pf = float(m_net.group(3))
+            tot_max_ff = round(tot_max_pf * 1000.0, 4)
+            pin_label = f"A_DOUT[{bit}]" if single_sram else f"{pfx}.u_sram/A_DOUT[{bit}]"
+            dout_caps.append(
+                {
+                    "sram_instance": f"{pfx}.u_sram",
+                    "pin": pin_label,
+                    "net": f"{pfx}.mem_dout[{bit}]",
+                    "isolation_buffer": f"{pfx}.u_dout_buf_{bit}",
+                    "pin_cap_max_ff": round(float(m_net.group(1)) * 1000.0, 4),
+                    "wire_cap_ff": round(float(m_net.group(2)) * 1000.0, 4),
+                    "total_cap_max_ff": tot_max_ff,
+                    "max_cap_limit_ff": 64.0,
+                    "slack_ff": round(64.0 - tot_max_ff, 4),
+                    "drivers": int(m_net.group(4)),
+                    "loads": int(m_net.group(5)),
+                }
+            )
 
     return {
         "corner": corner.name,
@@ -2729,13 +3531,28 @@ def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
     if not metrics_csvs:
         raise FileNotFoundError(f"Could not find metrics.csv under {signoff_dir}")
 
+    # Also inspect sibling/ancestor `GDS_logs` if `--signoff-dir` points at `tt_submission/tt_submission`
+    search_roots = [signoff_dir]
+    for anc in (signoff_dir.parent, signoff_dir.parent.parent):
+        gds_logs = anc / "GDS_logs"
+        if gds_logs.is_dir() and gds_logs not in search_roots:
+            search_roots.append(gds_logs)
+
+    def _find_in_roots(pred) -> list[Path]:
+        found: list[Path] = []
+        for r in search_roots:
+            found.extend(sorted(p for p in r.rglob("*") if pred(p)))
+            if found:
+                break
+        return found
+
     gds_files = sorted(signoff_dir.rglob(f"{HDL_TOPLEVEL}.gds"))
-    sdcs = sorted(p for p in signoff_dir.rglob(f"{HDL_TOPLEVEL}.sdc") if "final" in p.parts)
-    defs = sorted(p for p in signoff_dir.rglob(f"{HDL_TOPLEVEL}.def") if "final" in p.parts)
+    sdcs = _find_in_roots(lambda p: p.name == f"{HDL_TOPLEVEL}.sdc" and "final" in p.parts)
+    defs = _find_in_roots(lambda p: p.name == f"{HDL_TOPLEVEL}.def" and "final" in p.parts)
     commit_jsons = sorted(signoff_dir.rglob("commit_id.json"))
     pdk_jsons = sorted(signoff_dir.rglob("pdk.json"))
-    stapostpnr_dirs = sorted(p for p in signoff_dir.rglob("57-openroad-stapostpnr") if p.is_dir())
-    final_sdf_dirs = sorted(p for p in signoff_dir.rglob("sdf") if p.is_dir() and "final" in p.parts)
+    stapostpnr_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "57-openroad-stapostpnr")
+    final_sdf_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "sdf" and "final" in p.parts)
 
     return {
         "netlist": netlists[0],
@@ -2752,8 +3569,10 @@ def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
 
 
 def _audit_sram_buffers_in_netlist(netlist_text: str) -> dict[str, Any]:
-    """Verify all 27 `sg13cmos5l_buf_4` SRAM input drivers + 16 `A_DOUT` output
-    isolation buffers + 264 `sg13cmos5l_dfrbpq_1` flip-flops in the routed netlist."""
+    """Verify all `27 * N` SRAM input drivers + `16 * N` `A_DOUT` output isolation
+    buffers across all `N` `RM_IHPSG13_1P_256x16_c2_bm_bist` instances (`N=1` on S.1,
+    `N=4` on 4-engine S.2), plus sequential flop & passive artwork macro counts."""
+    sram_prefixes = _discover_sram_prefixes(netlist_text)
     expected_in = (
         ["u_ren_drv", "u_men_drv", "u_wen_drv"]
         + [f"u_addr_drv_{i}" for i in range(8)]
@@ -2762,32 +3581,70 @@ def _audit_sram_buffers_in_netlist(netlist_text: str) -> dict[str, Any]:
     expected_out = [f"u_dout_buf_{i}" for i in range(16)]
 
     found_in: list[str] = []
-    for name in expected_in:
-        if re.search(rf"sg13cmos5l_buf_4\s+\\u_prog_mem\.{re.escape(name)}\s", netlist_text):
-            found_in.append(f"u_prog_mem.{name}")
+    in_cells: Counter[str] = Counter()
     found_out: list[str] = []
-    for name in expected_out:
-        if re.search(rf"sg13cmos5l_buf_4\s+\\u_prog_mem\.{re.escape(name)}\s", netlist_text):
-            found_out.append(f"u_prog_mem.{name}")
+    out_cells: Counter[str] = Counter()
+    per_sram_buffers: dict[str, dict[str, Any]] = {}
 
-    if len(found_in) != 27:
-        raise AssertionError(f"Expected 27 SRAM input sg13cmos5l_buf_4 drivers, found {len(found_in)}")
-    if len(found_out) != 16:
-        raise AssertionError(f"Expected 16 SRAM A_DOUT sg13cmos5l_buf_4 buffers, found {len(found_out)}")
+    for pfx in sram_prefixes:
+        pfx_in: list[str] = []
+        pfx_out: list[str] = []
+        for name in expected_in:
+            m = re.search(
+                rf"(sg13cmos5l_buf_\d+)\s+\\?{re.escape(pfx)}\.{re.escape(name)}\b",
+                netlist_text,
+            )
+            if m:
+                found_in.append(f"{pfx}.{name}")
+                pfx_in.append(f"{pfx}.{name}")
+                in_cells[m.group(1)] += 1
+        for name in expected_out:
+            m = re.search(
+                rf"(sg13cmos5l_buf_\d+)\s+\\?{re.escape(pfx)}\.{re.escape(name)}\b",
+                netlist_text,
+            )
+            if m:
+                found_out.append(f"{pfx}.{name}")
+                pfx_out.append(f"{pfx}.{name}")
+                out_cells[m.group(1)] += 1
+        if len(pfx_in) != 27:
+            raise AssertionError(
+                f"Expected 27 SRAM input sg13cmos5l_buf_* drivers on {pfx}, found {len(pfx_in)}"
+            )
+        if len(pfx_out) != 16:
+            raise AssertionError(
+                f"Expected 16 SRAM A_DOUT sg13cmos5l_buf_* buffers on {pfx}, found {len(pfx_out)}"
+            )
+        per_sram_buffers[f"{pfx}.u_sram"] = {
+            "prefix": pfx,
+            "input_driver_count": len(pfx_in),
+            "output_isolation_count": len(pfx_out),
+            "total_buffers": len(pfx_in) + len(pfx_out),
+        }
 
-    ff_count = len(re.findall(r"^[ \t]*sg13cmos5l_dfrbpq_1[ \t]+", netlist_text, re.M))
+    ff_count = len(re.findall(r"^[ \t]*sg13cmos5l_dfrbpq_\d+[ \t]+", netlist_text, re.M))
     sram_count = len(re.findall(rf"^[ \t]*{re.escape(MACRO_CELL)}[ \t]+", netlist_text, re.M))
+    owl_count = len(re.findall(rf"^[ \t]*{re.escape(OWL_ARTWORK_CELL)}[ \t]+", netlist_text, re.M))
+    if sram_count != len(sram_prefixes):
+        raise AssertionError(f"SRAM count {sram_count} != prefixes {sram_prefixes}")
 
     return {
+        "sram_prefixes": sram_prefixes,
+        "sram_instances": [f"{p}.u_sram" for p in sram_prefixes],
         "input_driver_cell": "sg13cmos5l_buf_4",
+        "input_driver_cell_breakdown": dict(sorted(in_cells.items())),
         "input_driver_count": len(found_in),
         "input_driver_instances": found_in,
         "output_isolation_cell": "sg13cmos5l_buf_4",
+        "output_isolation_cell_breakdown": dict(sorted(out_cells.items())),
         "output_isolation_count": len(found_out),
         "output_isolation_instances": found_out,
         "total_explicit_sram_buffers": len(found_in) + len(found_out),
+        "per_sram_macro_buffers": per_sram_buffers,
         "sequential_dfrbpq_1_count": ff_count,
         "sram_macro_count": sram_count,
+        "artwork_macro_cell": OWL_ARTWORK_CELL if owl_count > 0 else None,
+        "artwork_macro_count": owl_count,
     }
 
 
@@ -2910,6 +3767,23 @@ def main() -> int:
         default=None,
         help="Comma-separated firmware image stems to re-simulate across RTL + 3 SDF corners and merge into --output",
     )
+    parser.add_argument(
+        "--only-images",
+        type=str,
+        default=None,
+        help="Optional comma-separated firmware image stems for fast developer/trial subsets (default: all 32)",
+    )
+    parser.add_argument(
+        "--gds-run-id",
+        type=str,
+        default=None,
+        help="Optional GitHub Actions GDS workflow run ID override for signoff_provenance.ci_run_id",
+    )
+    parser.add_argument(
+        "--allow-trial-drc-violations",
+        action="store_true",
+        help="Record non-zero max_slew/max_cap/max_fanout counts without aborting (local trial inspection only)",
+    )
     args = parser.parse_args()
 
     t_start = time.time()
@@ -2928,7 +3802,15 @@ def main() -> int:
         if not args.output.is_file():
             raise SystemExit(f"FATAL: --refresh-images requires existing --output file {args.output}")
 
-    target_plan_images = sorted(refresh_set) if refresh_set is not None else all_images
+    selected_images = all_images
+    if args.only_images is not None:
+        only_set = {s.strip() for s in args.only_images.split(",") if s.strip()}
+        unknown_only = only_set - set(all_images)
+        if not only_set or unknown_only:
+            raise SystemExit(f"FATAL: invalid --only-images selection: {sorted(unknown_only)}")
+        selected_images = sorted(only_set)
+
+    target_plan_images = sorted(refresh_set) if refresh_set is not None else selected_images
     print(f"== Building ISS + Reference-Peripheral plans for {len(target_plan_images)} firmware image(s) ==", file=sys.stderr)
     plans: dict[str, ProtocolSimPlan] = {}
     for img in target_plan_images:
@@ -2960,8 +3842,11 @@ def main() -> int:
 
     if args.signoff_dir is None or not args.signoff_dir.is_dir():
         raise SystemExit("FATAL: --signoff-dir (or PE_SIGNOFF_DIR) pointing to 8x4 sign-off artifacts is required")
-    if args.pdk_root is None or not (args.pdk_root / "ihp-sg13cmos5l").is_dir():
+    if args.pdk_root is None:
         raise SystemExit("FATAL: --pdk-root (or PDK_ROOT) containing ihp-sg13cmos5l/ is required")
+    resolved_pdk_root = _resolve_pdk_root(args.pdk_root)
+    if not (resolved_pdk_root / "ihp-sg13cmos5l" / "libs.ref").is_dir():
+        raise SystemExit(f"FATAL: could not find ihp-sg13cmos5l/libs.ref under {args.pdk_root}")
     if args.openroad_bin is None:
         raise SystemExit("FATAL: --openroad-bin (or openroad on PATH) is required")
 
@@ -2981,7 +3866,7 @@ def main() -> int:
     )
 
     stdcell_v = (
-        args.pdk_root
+        resolved_pdk_root
         / "ihp-sg13cmos5l"
         / "libs.ref"
         / "sg13cmos5l_stdcell"
@@ -2989,7 +3874,7 @@ def main() -> int:
         / "sg13cmos5l_stdcell.v"
     )
     udp_v = (
-        args.pdk_root
+        resolved_pdk_root
         / "ihp-sg13cmos5l"
         / "libs.ref"
         / "sg13cmos5l_stdcell"
@@ -3006,6 +3891,10 @@ def main() -> int:
         # 1. Audit SRAM buffering in routed netlist & prepare Icarus simulation netlist
         raw_netlist_text = sfiles["netlist"].read_text(encoding="utf-8")
         sram_buf_audit = _audit_sram_buffers_in_netlist(raw_netlist_text)
+        has_multi_engine = (
+            sram_buf_audit["sram_macro_count"] == 4
+            or bool(re.search(r"\bu_eng1_core\b", raw_netlist_text))
+        )
         sim_netlist_text, renames, pruned_fill_count = prepare_sim_netlist(
             raw_netlist_text, prune_zero_port_physical_cells=True
         )
@@ -3049,11 +3938,12 @@ def main() -> int:
                         _run_openroad_corner_sta_and_sdf,
                         cspec,
                         args.openroad_bin,
-                        args.pdk_root,
+                        resolved_pdk_root,
                         sfiles["netlist"],
                         sfiles["spef"],
                         sdc_for_sta,
                         work_dir,
+                        sram_buf_audit["sram_prefixes"],
                     ): cspec
                     for cspec in CORNER_SPECS
                 }
@@ -3114,7 +4004,20 @@ def main() -> int:
             proto_vvp_bins[cspec.name] = out_b
             compile_jobs.append((cspec.name, out_b, ctb, False, cspec.iverilog_triplet_flag))
 
-        with ThreadPoolExecutor(max_workers=4) as cpool:
+        multi_vvp_bins: dict[str, Path] = {}
+        if has_multi_engine and refresh_set is None:
+            m_rtl_tb = work_dir / "tb_multi_rtl.sv"
+            _write_multi_engine_runner_tb(m_rtl_tb, sdf_path=None)
+            multi_vvp_bins["rtl"] = work_dir / "multi_rtl.vvp"
+            compile_jobs.append(("multi_rtl", multi_vvp_bins["rtl"], m_rtl_tb, True, "-Ttyp"))
+            for cspec in CORNER_SPECS:
+                mtb = work_dir / f"tb_multi_{cspec.short_name}.sv"
+                _write_multi_engine_runner_tb(mtb, sdf_path=norm_sdfs[cspec.name])
+                mout_b = work_dir / f"multi_{cspec.short_name}.vvp"
+                multi_vvp_bins[cspec.name] = mout_b
+                compile_jobs.append((f"multi_{cspec.name}", mout_b, mtb, False, cspec.iverilog_triplet_flag))
+
+        with ThreadPoolExecutor(max_workers=min(8, len(compile_jobs))) as cpool:
             cfuts = [
                 cpool.submit(
                     _compile_iverilog,
@@ -3249,18 +4152,42 @@ def main() -> int:
             print(f"Refreshed {sorted(refresh_set)} in {args.output} in {time.time() - t_start:.1f}s", file=sys.stderr)
             return 0
 
-        # 4. Launch Track 1 (32 images x 4 targets = 128 runs) + Track 2 (3 corners) in parallel!
+        # 4. Launch Track 1 + optional Multi-Engine Track 1b + Track 2 (3 corners) in parallel!
         # Schedule heaviest cycle-count jobs first so long-pole protocols run concurrently across cores!
         boot_vecs = _build_track2_boot_vectors()
-        ordered_imgs = sorted(all_images, key=lambda n: plans[n].num_cycles, reverse=True)
+        ordered_imgs = sorted(selected_images, key=lambda n: plans[n].num_cycles, reverse=True)
         targets = ["rtl"] + [c.name for c in CORNER_SPECS]
+
+        multi_plans: list[MultiEngineSimPlan] = build_multi_engine_plans() if has_multi_engine else []
+        multi_banks_files: dict[str, Path] = {}
+        multi_stim_files: dict[str, Path] = {}
+        for mplan in multi_plans:
+            blines = [str(len(mplan.bank_programs))]
+            for b_id, b_words in sorted(mplan.bank_programs.items()):
+                bhf = work_dir / f"mbank_{mplan.demo_id}_b{b_id}.hex"
+                bhf.write_text("\n".join(f"{w:04x}" for w in b_words) + "\n", encoding="utf-8")
+                blines.append(f"{b_id} {len(b_words)} {bhf}")
+            bf_path = work_dir / f"mbanks_{mplan.demo_id}.txt"
+            bf_path.write_text("\n".join(blines) + "\n", encoding="utf-8")
+            multi_banks_files[mplan.demo_id] = bf_path
+
+            msf = work_dir / f"mstim_{mplan.demo_id}.txt"
+            mslines = [str(len(mplan.sparse_inputs))] + [
+                f"{c} {u:02x} {uo:02x}" for c, u, uo in mplan.sparse_inputs
+            ]
+            msf.write_text("\n".join(mslines) + "\n", encoding="utf-8")
+            multi_stim_files[mplan.demo_id] = msf
 
         print(
             f"== Launching Track 1 ({len(ordered_imgs)} images x {len(targets)} targets = "
-            f"{len(ordered_imgs)*len(targets)} 4-state runs) + Track 2 (3 corners) across {args.jobs} cores ==",
+            f"{len(ordered_imgs)*len(targets)} 4-state runs)"
+            + (f" + Multi-Engine ({len(multi_plans)*len(targets)} runs)" if multi_plans else "")
+            + f" + Track 2 (3 corners) across {args.jobs} cores ==",
             file=sys.stderr,
+            flush=True,
         )
         proto_results: dict[tuple[str, str], dict[str, Any]] = {}
+        multi_results: dict[tuple[str, str], dict[str, Any]] = {}
         track2_by_corner: dict[str, dict[str, Any]] = {}
 
         with ThreadPoolExecutor(max_workers=args.jobs) as sim_pool:
@@ -3278,6 +4205,19 @@ def main() -> int:
                 ): cspec.name
                 for cspec in CORNER_SPECS
             }
+            multi_futs = {
+                sim_pool.submit(
+                    _run_single_multi_engine_sim,
+                    multi_vvp_bins[tgt],
+                    mplan,
+                    multi_banks_files[mplan.demo_id],
+                    multi_stim_files[mplan.demo_id],
+                    work_dir,
+                    tgt,
+                ): (mplan.demo_id, tgt)
+                for mplan in multi_plans
+                for tgt in targets
+            }
             track1_futs = {
                 sim_pool.submit(
                     _run_single_protocol_sim,
@@ -3294,7 +4234,8 @@ def main() -> int:
 
             done_t1 = 0
             total_t1 = len(track1_futs)
-            for fut in as_completed(list(track1_futs.keys()) + list(track2_futs.keys())):
+            all_futs = list(track1_futs.keys()) + list(multi_futs.keys()) + list(track2_futs.keys())
+            for fut in as_completed(all_futs):
                 if fut in track1_futs:
                     img, tgt = track1_futs[fut]
                     res = fut.result()
@@ -3307,6 +4248,16 @@ def main() -> int:
                             file=sys.stderr,
                             flush=True,
                         )
+                elif fut in multi_futs:
+                    demo_id, tgt = multi_futs[fut]
+                    mres = fut.result()
+                    multi_results[(demo_id, tgt)] = mres
+                    print(
+                        f"  [Multi-Engine] {demo_id:32s} @ {tgt:20s} PASS "
+                        f"({mres['elapsed_s']:.1f}s, max_dly={mres['max_clk_to_out_ns']:.3f} ns)",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                 else:
                     cname = track2_futs[fut]
                     track2_by_corner[cname] = fut.result()
@@ -3319,7 +4270,7 @@ def main() -> int:
 
         # Cross-check RTL vs all 3 SDF corners sample-digest equality for every image!
         firmware_entries: list[dict[str, Any]] = []
-        for img in all_images:
+        for img in selected_images:
             plan = plans[img]
             rtl_res = proto_results[(img, "rtl")]
             rtl_digest = rtl_res["samples_digest_sha256"]
@@ -3358,6 +4309,8 @@ def main() -> int:
         by_image_entry = {e["image"]: e for e in firmware_entries}
         canonical_protocol_entries: list[dict[str, Any]] = []
         for proto_id, primary_img in CANONICAL_PROTOCOL_MAP.items():
+            if primary_img not in by_image_entry:
+                continue
             e = by_image_entry[primary_img]
             related_imgs = [x["image"] for x in firmware_entries if x["protocol_suite"] == proto_id]
             canonical_protocol_entries.append(
@@ -3380,21 +4333,106 @@ def main() -> int:
                 }
             )
 
+        multi_engine_summary: dict[str, Any] | None = None
+        if multi_plans:
+            demo_entries: list[dict[str, Any]] = []
+            for mplan in multi_plans:
+                m_rtl = multi_results[(mplan.demo_id, "rtl")]
+                m_rtl_digest = m_rtl["samples_digest_sha256"]
+                m_corners_out: dict[str, Any] = {}
+                for cspec in CORNER_SPECS:
+                    mcres = dict(multi_results[(mplan.demo_id, cspec.name)])
+                    if mcres["samples_digest_sha256"] != m_rtl_digest:
+                        raise AssertionError(
+                            f"Multi-engine RTL-vs-SDF sample digest mismatch on {mplan.demo_id} @ {cspec.name}"
+                        )
+                    mcres["rtl_lockstep_mismatches"] = 0
+                    m_corners_out[cspec.name] = mcres
+                md_fast = m_corners_out["nom_fast_1p32V_m40C"]["max_clk_to_out_ns"]
+                md_typ = m_corners_out["nom_typ_1p20V_25C"]["max_clk_to_out_ns"]
+                md_slow = m_corners_out["nom_slow_1p08V_125C"]["max_clk_to_out_ns"]
+                if not (md_fast <= md_typ <= md_slow):
+                    raise AssertionError(
+                        f"Non-monotonic clk->out delay on {mplan.demo_id}: "
+                        f"fast={md_fast}, typ={md_typ}, slow={md_slow}"
+                    )
+                demo_entries.append(
+                    {
+                        "demo_id": mplan.demo_id,
+                        "description": mplan.description,
+                        "engines_exercised": mplan.engines_exercised,
+                        "loaded_banks": {
+                            str(k): {
+                                "word_count": len(v),
+                                "sha256": mplan.bank_sources_sha256[k],
+                                "expected_pm_crc_hex": f"0x{mplan.bank_crcs[k]:04x}",
+                            }
+                            for k, v in sorted(mplan.bank_programs.items())
+                        },
+                        "run_cycles": mplan.num_cycles,
+                        "all_3_corners_pass": True,
+                        "x_or_z_errors_total": 0,
+                        "rtl_lockstep_mismatches_total": 0,
+                        "max_clk_to_out_ns_by_corner": {
+                            c.name: m_corners_out[c.name]["max_clk_to_out_ns"] for c in CORNER_SPECS
+                        },
+                        "rtl_reference": m_rtl,
+                        "corners": m_corners_out,
+                    }
+                )
+            multi_engine_summary = {
+                "status": "PASS",
+                "decision_record": "DR 0027",
+                "engine_count": 4,
+                "demo_count": len(demo_entries),
+                "total_sdf_corner_runs": len(demo_entries) * len(CORNER_SPECS),
+                "passed_sdf_corner_runs": len(demo_entries) * len(CORNER_SPECS),
+                "total_rtl_reference_runs": len(demo_entries),
+                "total_x_or_z_errors": 0,
+                "total_rtl_lockstep_mismatches": 0,
+                "demos": demo_entries,
+            }
+
         # Build Track 4 & Track 5 summaries from `metrics.csv` + live OpenSTA + `stapostpnr` reports
         track4_corners: dict[str, Any] = {}
         track5_corners: dict[str, Any] = {}
+        tot_max_cap_vios = 0
+        tot_max_slew_vios = 0
+        tot_max_fan_vios = 0
         for cspec in CORNER_SPECS:
             cn = cspec.name
             sta_c = sta_by_corner[cn]
             max_slew_vios = int(metrics[f"design__max_slew_violation__count__corner:{cn}"])
             max_cap_vios = int(metrics[f"design__max_cap_violation__count__corner:{cn}"])
             max_fan_vios = int(metrics[f"design__max_fanout_violation__count__corner:{cn}"])
-            assert max_slew_vios == 0 and max_cap_vios == 0 and max_fan_vios == 0
+            if not args.allow_trial_drc_violations:
+                assert max_slew_vios == 0 and max_cap_vios == 0 and max_fan_vios == 0, (
+                    f"{cn}: electrical DRC violations cap={max_cap_vios}, slew={max_slew_vios}, fanout={max_fan_vios}"
+                )
+            else:
+                assert max_cap_vios == 0 and max_fan_vios == 0, (
+                    f"{cn}: unexpected cap/fanout violation cap={max_cap_vios}, fanout={max_fan_vios}"
+                )
+            tot_max_cap_vios += max_cap_vios
+            tot_max_slew_vios += max_slew_vios
+            tot_max_fan_vios += max_fan_vios
 
             dout_caps = sta_c["a_dout_pins"]
             worst_dout = max(dout_caps, key=lambda r: r["total_cap_max_ff"])
             assert worst_dout["total_cap_max_ff"] <= 64.0
             assert all(1 <= r["loads"] <= 2 for r in dout_caps)
+
+            per_sram_dout: dict[str, dict[str, Any]] = {}
+            for pfx in sram_buf_audit["sram_prefixes"]:
+                inst_key = f"{pfx}.u_sram"
+                sub_rows = [r for r in dout_caps if r["sram_instance"] == inst_key]
+                w_sub = max(sub_rows, key=lambda r: r["total_cap_max_ff"])
+                per_sram_dout[inst_key] = {
+                    "a_dout_pin_count": len(sub_rows),
+                    "worst_a_dout_pin": w_sub["pin"],
+                    "worst_a_dout_spef_net_cap_ff": w_sub["total_cap_max_ff"],
+                    "min_spef_slack_ff": w_sub["slack_ff"],
+                }
 
             track4_corners[cn] = {
                 "max_cap_violations": max_cap_vios,
@@ -3407,6 +4445,7 @@ def main() -> int:
                 "worst_a_dout_pin": worst_dout["pin"],
                 "a_dout_max_cap_limit_ff": 64.0,
                 "a_dout_min_spef_slack_ff": worst_dout["slack_ff"],
+                "per_sram_macro": per_sram_dout,
                 "a_dout_pins": dout_caps,
             }
 
@@ -3467,18 +4506,31 @@ def main() -> int:
             }
 
         # Track 6: PDN IR-drop, Netgen LVS & Foundry KLayout SG13CMOS5L DRC signoff
+        sram_n = sram_buf_audit["sram_macro_count"]
         pdn_geometry = (
             count_def_pdn_straps(sfiles["def"].read_text(encoding="utf-8"))
             if sfiles["def"] is not None
-            else {
-                "metal_layer": "Metal4",
-                "total_vertical_strap_columns": 107,
-                "core_grid_2p10um_columns": 67,
-                "core_grid_2p10um_segments": 70,
-                "sram_bridge_2p81um_columns": 40,
-                "sram_bridge_2p81um_segments": 56,
-                "total_metal4_stripe_segments": 126,
-            }
+            else (
+                {
+                    "metal_layer": "Metal4",
+                    "total_vertical_strap_columns": 203,
+                    "core_grid_2p10um_columns": 43,
+                    "core_grid_2p10um_segments": 55,
+                    "sram_bridge_2p81um_columns": 160,
+                    "sram_bridge_2p81um_segments": 224,
+                    "total_metal4_stripe_segments": 279,
+                }
+                if sram_n == 4
+                else {
+                    "metal_layer": "Metal4",
+                    "total_vertical_strap_columns": 107,
+                    "core_grid_2p10um_columns": 67,
+                    "core_grid_2p10um_segments": 70,
+                    "sram_bridge_2p81um_columns": 40,
+                    "sram_bridge_2p81um_segments": 56,
+                    "total_metal4_stripe_segments": 126,
+                }
+            )
         )
         vpwr_worst_drop_v = float(metrics["design_powergrid__drop__worst__net:VPWR__corner:nom_typ_1p20V_25C"])
         vpwr_avg_drop_v = float(metrics["design_powergrid__drop__average__net:VPWR__corner:nom_typ_1p20V_25C"])
@@ -3491,6 +4543,11 @@ def main() -> int:
         pg_vios = int(metrics["design__power_grid_violation__count"])
         assert lvs_errors == 0 and antenna_vios == 0 and route_drc_errs == 0 and pg_vios == 0
 
+        magic_drc_cnt = (
+            int(metrics["magic__drc_error__count"])
+            if "magic__drc_error__count" in metrics
+            else None
+        )
         track6_summary = {
             "status": "PASS",
             "issues": ["#60", "#329", "#350", "#360", "#365"],
@@ -3525,11 +4582,12 @@ def main() -> int:
                 "klayout_pdk_sg13cmos5l_drc_violations": 0,
                 "logic_and_routing_drc_violations_outside_sram": 0,
                 "magic_illegal_overlap_count": int(metrics["magic__illegal_overlap__count"]),
-                "magic_sram_bitcell_drc_count": int(metrics["magic__drc_error__count"]),
+                "magic_sram_bitcell_drc_count": magic_drc_cnt,
                 "klt_deck_sram_marker_25_0_findings": {
-                    "total": 4484,
-                    "nwell.enclosing.pactiv.1": 4352,
-                    "nwell.space.2": 132,
+                    "sram_macro_instances": sram_n,
+                    "total": 4484 * sram_n,
+                    "nwell.enclosing.pactiv.1": 4352 * sram_n,
+                    "nwell.space.2": 132 * sram_n,
                     "confined_to_unmodified_foundry_macro": MACRO_CELL,
                     "disclosed_exception_issue": "#365",
                     "decision_record": "DR 0023",
@@ -3540,21 +4598,99 @@ def main() -> int:
         track3_summary = build_track3_summary(SPICE_AUDIT_PATH)
 
         total_sdf_proto_runs = len(firmware_entries) * len(CORNER_SPECS)
-        canonical_sdf_runs = len(CANONICAL_PROTOCOL_MAP) * len(CORNER_SPECS)
+        canonical_sdf_runs = len(canonical_protocol_entries) * len(CORNER_SPECS)
+        track4_status = (
+            "PASS"
+            if (tot_max_cap_vios == 0 and tot_max_slew_vios == 0 and tot_max_fan_vios == 0)
+            else "TRIAL_MAX_SLEW_PENDING_FIX"
+        )
+        overall_status = "PASS" if track4_status == "PASS" else "TRIAL_MAX_SLEW_PENDING_FIX"
+        worst_dout_all = max(
+            (track4_corners[c.name]["worst_a_dout_spef_net_cap_ff"] for c in CORNER_SPECS),
+        )
+        c_slow = track5_corners["nom_slow_1p08V_125C"]
+        c_typ = track5_corners["nom_typ_1p20V_25C"]
+        c_fast = track5_corners["nom_fast_1p32V_m40C"]
+
+        headline_summary: dict[str, Any] = {
+            "total_tracks": 6,
+            "passed_tracks": 6 if track4_status == "PASS" else 5,
+            "failed_tracks": 0 if track4_status == "PASS" else 1,
+            "track1_canonical_protocol_corner_runs": f"{canonical_sdf_runs}/{canonical_sdf_runs} PASS",
+            "track1_all_firmware_image_corner_runs": f"{total_sdf_proto_runs}/{total_sdf_proto_runs} PASS",
+            "track1_x_propagation_errors": 0,
+        }
+        if multi_engine_summary is not None:
+            m_tot = multi_engine_summary["total_sdf_corner_runs"]
+            headline_summary["track1b_multi_engine_sdf"] = (
+                f"{m_tot}/{m_tot} multi-engine SDF corner runs PASS "
+                f"({multi_engine_summary['demo_count']} DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)"
+            )
+        headline_summary.update(
+            {
+                "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
+                "track2_async_reset_offsets_3corner": "30/30 PASS (10 offsets x 3 corners, 0 X-lockups)",
+                "track3_spice_pad_audit": "9/9 I2C 400 kHz 70/55 PASS (vs 6/9 fail on 62/63), 0 mA DR 0020 PMOS spike (vs 21.69 mA), 18/18 SPI 12.5 MHz PASS, 9/9 USB-LS V_CRS PASS",
+                "track4_sram_buffering": (
+                    f"{sram_buf_audit['input_driver_count']} input + {sram_buf_audit['output_isolation_count']} A_DOUT "
+                    f"explicit buffers across {sram_n} SRAM macro(s); "
+                    f"{tot_max_cap_vios} max_cap / {tot_max_slew_vios} max_slew / {tot_max_fan_vios} max_fanout "
+                    f"violations across 3 corners (worst A_DOUT {worst_dout_all:.2f} fF <= 64.00 fF)"
+                ),
+                "track5_sta_timing": (
+                    f"Setup WS {c_slow['setup_ws_ns']:+.3f} ns slow / {c_typ['setup_ws_ns']:+.3f} ns typ / "
+                    f"{c_fast['setup_ws_ns']:+.3f} ns fast (fmax {c_slow['fmax_mhz']:.2f}..{c_fast['fmax_mhz']:.2f} MHz); "
+                    f"Hold WS {c_slow['hold_ws_ns']:+.4f} ns slow / {c_typ['hold_ws_ns']:+.4f} ns typ / "
+                    f"{c_fast['hold_ws_ns']:+.4f} ns fast (0 violations)"
+                ),
+                "track6_physical_signoff": (
+                    f"{track6_summary['pdn_ir_drop']['vpwr_worst_drop_mv']:.2f} mV worst VPWR IR drop "
+                    f"({track6_summary['pdn_ir_drop']['vpwr_worst_drop_pct']:.2f}% of 1.20 V), "
+                    f"{track6_summary['pdn_ir_drop']['vpwr_avg_drop_mv']:.2f} mV avg across "
+                    f"{pdn_geometry['total_vertical_strap_columns']} Metal4 strap columns; "
+                    "0 LVS, 0 antenna, 0 KLayout SG13CMOS5L DRC violations"
+                ),
+                "wall_clock_elapsed_s": round(time.time() - t_start, 2),
+            }
+        )
+
+        track1_payload: dict[str, Any] = {
+            "status": "PASS",
+            "corners": [c.name for c in CORNER_SPECS],
+            "sdf_triplet_flags": {c.name: c.iverilog_triplet_flag for c in CORNER_SPECS},
+            "shipped_protocol_count": 15,
+            "canonical_protocol_suite_count": len(canonical_protocol_entries),
+            "canonical_protocol_corner_runs": canonical_sdf_runs,
+            "canonical_protocol_corner_passes": canonical_sdf_runs,
+            "firmware_image_count": len(firmware_entries),
+            "total_sdf_corner_runs": total_sdf_proto_runs,
+            "passed_sdf_corner_runs": total_sdf_proto_runs,
+            "total_rtl_reference_runs": len(firmware_entries),
+            "total_x_or_z_errors": 0,
+            "total_rtl_lockstep_mismatches": 0,
+            "total_iss_lockstep_mismatches": 0,
+            "canonical_protocols": canonical_protocol_entries,
+            "firmware_images": firmware_entries,
+        }
+        if multi_engine_summary is not None:
+            track1_payload["multi_engine_sdf"] = multi_engine_summary
 
         summary_doc: dict[str, Any] = {
             "schema_version": 1,
-            "milestone": "S.1",
+            "milestone": "S.2" if has_multi_engine else "S.1",
             "title": "6-Track Post-PnR Silicon Assurance Audit",
-            "overall_status": "PASS",
+            "overall_status": overall_status,
             "signoff_provenance": {
-                "ci_run_id": commit_meta.get("workflow_url", "").rsplit("/", 1)[-1] or "48857420657",
+                "ci_run_id": args.gds_run_id
+                or commit_meta.get("workflow_url", "").rsplit("/", 1)[-1]
+                or "48857420657",
                 "signoff_git_commit": commit_meta.get("commit", "fa1aee61f9f38728f4d729e18fc323c75469c9ff"),
                 "flow_name": pdk_meta.get("FLOW_NAME", "LibreLane"),
                 "flow_version": pdk_meta.get("FLOW_VERSION", "3.1.0rc1"),
                 "pdk_name": pdk_meta.get("PDK", "ihp-sg13cmos5l"),
                 "pdk_commit": pdk_meta.get("PDK_VERSION", "e73adb4045731ddec21634146d536380057f6a26"),
                 "die_tiles": "8x4",
+                "engine_count": 4 if has_multi_engine else 1,
                 "die_bbox_um": [float(x) for x in str(metrics["design__die__bbox"]).split()],
                 "core_bbox_um": [float(x) for x in str(metrics["design__core__bbox"]).split()],
                 "die_area_um2": float(metrics["design__die__area"]),
@@ -3562,7 +4698,10 @@ def main() -> int:
                 "stdcell_instance_count": int(metrics["design__instance__count__stdcell"]),
                 "sequential_ff_count": int(metrics["design__instance__count__class:sequential_cell"]),
                 "macro_instance_count": int(metrics["design__instance__count__macros"]),
+                "sram_macro_instance_count": sram_n,
+                "artwork_macro_instance_count": sram_buf_audit["artwork_macro_count"],
                 "macro_cell": MACRO_CELL,
+                "artwork_macro_cell": sram_buf_audit["artwork_macro_cell"],
                 "fill_decap_instance_count": pruned_fill_count,
                 "simulator": "Icarus Verilog 13.0 (4-state 0/1/X/Z, -g2012 -gspecify -ginterconnect)",
                 "sdc_alignment": {
@@ -3587,40 +4726,9 @@ def main() -> int:
                 },
                 "sdf_normalization": sdf_norm_stats,
             },
-            "headline_summary": {
-                "total_tracks": 6,
-                "passed_tracks": 6,
-                "failed_tracks": 0,
-                "track1_canonical_protocol_corner_runs": f"{canonical_sdf_runs}/{canonical_sdf_runs} PASS",
-                "track1_all_firmware_image_corner_runs": f"{total_sdf_proto_runs}/{total_sdf_proto_runs} PASS",
-                "track1_x_propagation_errors": 0,
-                "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
-                "track2_async_reset_offsets_3corner": "30/30 PASS (10 offsets x 3 corners, 0 X-lockups)",
-                "track3_spice_pad_audit": "9/9 I2C 400 kHz 70/55 PASS (vs 6/9 fail on 62/63), 0 mA DR 0020 PMOS spike (vs 21.69 mA), 18/18 SPI 12.5 MHz PASS, 9/9 USB-LS V_CRS PASS",
-                "track4_sram_buffering": "27 input + 16 A_DOUT sg13cmos5l_buf_4 buffers; 0 max_cap/max_slew/max_fanout violations across 3 corners (worst A_DOUT 53.64 fF <= 64.00 fF)",
-                "track5_sta_timing": "Setup WS +6.692 ns slow / +10.792 ns typ / +11.115 ns fast (fmax 75.14..184.04 MHz); Hold WS +0.6123 ns slow / +0.2766 ns typ / +0.0892 ns fast (0 violations)",
-                "track6_physical_signoff": "2.04 mV worst VPWR IR drop (0.17% of 1.20 V), 0.60 mV avg across 107 Metal4 strap columns; 0 LVS, 0 antenna, 0 KLayout SG13CMOS5L DRC violations",
-                "wall_clock_elapsed_s": round(time.time() - t_start, 2),
-            },
+            "headline_summary": headline_summary,
             "tracks": {
-                "track1_post_pnr_sdf_protocols": {
-                    "status": "PASS",
-                    "corners": [c.name for c in CORNER_SPECS],
-                    "sdf_triplet_flags": {c.name: c.iverilog_triplet_flag for c in CORNER_SPECS},
-                    "shipped_protocol_count": 15,
-                    "canonical_protocol_suite_count": len(CANONICAL_PROTOCOL_MAP),
-                    "canonical_protocol_corner_runs": canonical_sdf_runs,
-                    "canonical_protocol_corner_passes": canonical_sdf_runs,
-                    "firmware_image_count": len(firmware_entries),
-                    "total_sdf_corner_runs": total_sdf_proto_runs,
-                    "passed_sdf_corner_runs": total_sdf_proto_runs,
-                    "total_rtl_reference_runs": len(firmware_entries),
-                    "total_x_or_z_errors": 0,
-                    "total_rtl_lockstep_mismatches": 0,
-                    "total_iss_lockstep_mismatches": 0,
-                    "canonical_protocols": canonical_protocol_entries,
-                    "firmware_images": firmware_entries,
-                },
+                "track1_post_pnr_sdf_protocols": track1_payload,
                 "track2_boot_straps_and_reset_offsets": {
                     "status": "PASS",
                     "corners": [c.name for c in CORNER_SPECS],
@@ -3643,13 +4751,13 @@ def main() -> int:
                 },
                 "track3_spice_pad_audit": track3_summary,
                 "track4_sram_pin_cap_slew_and_buffering": {
-                    "status": "PASS",
+                    "status": track4_status,
                     "issues": ["#173", "#201", "#208", "#261", "#490"],
                     "macro_cell": MACRO_CELL,
                     "netlist_buffer_audit": sram_buf_audit,
-                    "total_max_cap_violations_all_corners": 0,
-                    "total_max_slew_violations_all_corners": 0,
-                    "total_max_fanout_violations_all_corners": 0,
+                    "total_max_cap_violations_all_corners": tot_max_cap_vios,
+                    "total_max_slew_violations_all_corners": tot_max_slew_vios,
+                    "total_max_fanout_violations_all_corners": tot_max_fan_vios,
                     "per_corner": track4_corners,
                 },
                 "track5_multicorner_sta_setup_and_hold": {

@@ -1,0 +1,73 @@
+rm -f results.xml
+mkdir -p <repo>/flow/firmware-gate-level/pass/test_boot_uart/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/firmware-gate-level/pass/test_boot_uart/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/firmware-gate-level/pass/test_boot_uart/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/test/../art/tt_2am_owl_emblem.v <repo>/verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/tt_um_2amlogic_protocol_emulator.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_boot_uart COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog COCOTB_RANDOM_SEED=1      \
+		 /opt/homebrew/bin/vvp -m <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/firmware-gate-level/pass/test_boot_uart/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at <home>/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_boot_uart.test_boot_image_chain_and_host_agreement (1/8)
+                                                            The committed boot image is what its source assembles to, the ROM is
+     0.00ns INFO     cocotb.tb                          boot image: 232 of 256 words
+    20.00ns INFO     cocotb.regression                  test_boot_uart.test_boot_image_chain_and_host_agreement passed
+    20.00ns INFO     cocotb.regression                  running test_boot_uart.test_nominal_load_runs_the_image (2/8)
+                                                            A framed image at the nominal rate: accepted, replied `0x06` + CRC,
+   220.00ns WARNING  py.warnings                        <repo>/verification/test_boot_uart.py:193: DeprecationWarning: Use `signal.value_change` instead.
+                                                          await Edge(sig)
+9101440.00ns INFO     cocotb.tb                          nominal: reply 067f37 byte pitch [4343, 4346] cycles
+9101440.00ns INFO     cocotb.regression                  test_boot_uart.test_nominal_load_runs_the_image passed
+9101440.00ns INFO     cocotb.regression                  running test_boot_uart.test_row10_tolerance_edges (3/8)
+                                                            Host bit-rate errors of -2 % and +2 % (target-spec row 10's bound),
+77101640.00ns INFO     cocotb.tb                          gate level: the rate-error sweep and the negative control run at RTL only
+77101640.00ns INFO     cocotb.regression                  test_boot_uart.test_row10_tolerance_edges passed
+77101640.00ns INFO     cocotb.regression                  running test_boot_uart.test_bad_images_never_run (4/8)
+                                                            Corrupted payloads, bad CRCs, bad lengths and a wrong magic: none
+90084280.00ns INFO     cocotb.tb                          flipped bit, payload first byte: not run, retry ran
+103066920.00ns INFO     cocotb.tb                          flipped bit, payload middle: not run, retry ran
+116049560.00ns INFO     cocotb.tb                          flipped bit, payload last byte: not run, retry ran
+129032200.00ns INFO     cocotb.tb                          bad CRC, high byte: not run, retry ran
+142014840.00ns INFO     cocotb.tb                          bad CRC, low byte: not run, retry ran
+154997480.00ns INFO     cocotb.tb                          bad CRC, both bytes: not run, retry ran
+167982320.00ns INFO     cocotb.tb                          length too small by one word: not run, retry ran
+180967160.00ns INFO     cocotb.tb                          length too small by half the image: not run, retry ran
+193952000.00ns INFO     cocotb.tb                          length 1 word: not run, retry ran
+213335060.00ns INFO     cocotb.tb                          length too large (stalls): not run, retry ran
+226319900.00ns INFO     cocotb.tb                          count complement mismatch: not run, retry ran
+239304740.00ns INFO     cocotb.tb                          wrong magic: not run, retry ran
+246213580.00ns INFO     cocotb.tb                          magic only, then silence: not run, retry ran
+246213580.00ns INFO     cocotb.regression                  test_boot_uart.test_bad_images_never_run passed
+246213580.00ns INFO     cocotb.regression                  running test_boot_uart.test_garbage_before_the_magic_is_ignored (5/8)
+                                                            Bytes other than 0xA5 ahead of a frame are skipped (the loader's
+253926200.00ns INFO     cocotb.regression                  test_boot_uart.test_garbage_before_the_magic_is_ignored passed
+253926200.00ns INFO     cocotb.regression                  running test_boot_uart.test_end_to_end_protocol_program_over_uart (6/8)
+                                                            Load the committed `uart_tx` program (a protocol program, not a boot
+260949220.00ns INFO     cocotb.tb                          uart_tx loaded over UART (34 words) and graded: [UartFrameReport(data=0x5a, t_start=5640.000ns, stop_ok=True, drift=0.000ns (0.000% of bit), pitch=14200.000ns (0.000% of bit)), UartFrameReport(data=0xa5, t_start=19840.000ns, stop_ok=True, drift=0.000ns (0.000% of bit), pitch=n/a)]
+260949220.00ns INFO     cocotb.regression                  test_boot_uart.test_end_to_end_protocol_program_over_uart passed
+260949220.00ns INFO     cocotb.regression                  running test_boot_uart.test_full_image_and_warm_start (7/8)
+                                                            256 words: the largest frame (count byte 0xFF, complement 0x00, 517 bytes). The image
+260949220.01ns INFO     cocotb.tb                          gate level: the 256-word image (about 2.2 million cycles) runs at RTL only
+260949220.01ns INFO     cocotb.regression                  test_boot_uart.test_full_image_and_warm_start passed
+260949220.01ns INFO     cocotb.regression                  running test_boot_uart.test_fallthroughs_into_the_uart_load (8/8)
+                                                            Strap `11` (reserved) behaves as `00`, and a warm start whose image
+274070220.01ns INFO     cocotb.regression                  test_boot_uart.test_fallthroughs_into_the_uart_load passed
+274070220.01ns INFO     cocotb.regression                  *******************************************************************************************************************
+                                                        ** TEST                                                       STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        *******************************************************************************************************************
+                                                        ** test_boot_uart.test_boot_image_chain_and_host_agreement     PASS          20.00           0.00       4487.32  **
+                                                        ** test_boot_uart.test_nominal_load_runs_the_image             PASS     9101420.00          53.78     169233.77  **
+                                                        ** test_boot_uart.test_row10_tolerance_edges                   PASS    68000200.00         432.42     157256.32  **
+                                                        ** test_boot_uart.test_bad_images_never_run                    PASS   169111940.00        1019.86     165818.40  **
+                                                        ** test_boot_uart.test_garbage_before_the_magic_is_ignored     PASS     7712620.00          45.12     170941.62  **
+                                                        ** test_boot_uart.test_end_to_end_protocol_program_over_uart   PASS     7023020.00          41.00     171310.80  **
+                                                        ** test_boot_uart.test_full_image_and_warm_start               PASS           0.00           0.00          0.00  **
+                                                        ** test_boot_uart.test_fallthroughs_into_the_uart_load         PASS    13121000.00          77.32     169697.18  **
+                                                        *******************************************************************************************************************
+                                                        ** TESTS=8 PASS=8 FAIL=0 SKIP=0                                       274070220.01        1669.50     164163.01  **
+                                                        *******************************************************************************************************************
+VCD info: dumping is suppressed.

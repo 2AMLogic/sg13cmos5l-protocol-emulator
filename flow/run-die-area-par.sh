@@ -193,6 +193,7 @@ macro_x_um, macro_y_um = float(sys.argv[7]), float(sys.argv[8])
 utilization, aspect, core_margin, clock_ns, seed = (json.loads(a) for a in sys.argv[9:14])
 site, io_h, io_v, target_stage = sys.argv[14:18]
 sram = os.path.join(pdk_root, "ihp-sg13cmos5l", "libs.ref", "sg13cmos5l_sram")
+repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(request_path))))
 # Per-corner macro liberty, keyed by the stdcell corner name (DR 0007
 # pairing) -- the same map flow/run-sta-corner-sweep.sh builds.
 macro_lib = {
@@ -200,6 +201,57 @@ macro_lib = {
     "typ_1p20V_25C": "typ_1p20V_25C",
     "fast_1p32V_m40C": "fast_1p32V_m55C",
 }
+if top == "tt_um_2amlogic_protocol_emulator":
+    sram_placements = [
+        ("u_prog_mem/u_sram", 7.0, 7.0),
+        ("u_eng1_pm/u_sram", 260.0, 7.0),
+        ("u_eng2_pm/u_sram", 7.0, 145.0),
+        ("u_eng3_pm/u_sram", 260.0, 145.0),
+    ]
+    macros_list = [
+        {
+            "cell": sram_cell,
+            "lef": os.path.join(sram, "lef", sram_cell + ".lef"),
+            "lib": {
+                k: os.path.join(sram, "lib", f"{sram_cell}_{v}.lib")
+                for k, v in macro_lib.items()
+            },
+            "instance": inst,
+            "x_um": x_pos,
+            "y_um": y_pos,
+            "orientation": "R0",
+        }
+        for inst, x_pos, y_pos in sram_placements
+    ]
+    owl_lef = os.path.join(repo_root, "art", "tt_2am_owl_emblem.lef")
+    owl_lib = os.path.join(repo_root, "art", "tt_2am_owl_emblem.lib")
+    if os.path.isfile(owl_lef) and os.path.isfile(owl_lib):
+        macros_list.append(
+            {
+                "cell": "tt_2am_owl_emblem",
+                "lef": owl_lef,
+                "lib": {k: owl_lib for k in macro_lib},
+                "instance": "u_owl_art",
+                "x_um": 7.0,
+                "y_um": 285.0,
+                "orientation": "R0",
+            }
+        )
+else:
+    macros_list = [
+        {
+            "cell": sram_cell,
+            "lef": os.path.join(sram, "lef", sram_cell + ".lef"),
+            "lib": {
+                k: os.path.join(sram, "lib", f"{sram_cell}_{v}.lib")
+                for k, v in macro_lib.items()
+            },
+            "instance": macro_instance,
+            "x_um": macro_x_um,
+            "y_um": macro_y_um,
+            "orientation": "R0",
+        }
+    ]
 request = {
     "schema": "klt.place_and_route.request/1",
     "engine": "openroad",
@@ -215,20 +267,7 @@ request = {
     },
     "io": {"layer_h": io_h, "layer_v": io_v},
     "constraints": {"clock_port": "clk", "clock_period_ns": clock_ns},
-    "macros": [
-        {
-            "cell": sram_cell,
-            "lef": os.path.join(sram, "lef", sram_cell + ".lef"),
-            "lib": {
-                k: os.path.join(sram, "lib", f"{sram_cell}_{v}.lib")
-                for k, v in macro_lib.items()
-            },
-            "instance": macro_instance,
-            "x_um": macro_x_um,
-            "y_um": macro_y_um,
-            "orientation": "R0",
-        }
-    ],
+    "macros": macros_list,
     "seed": seed,
     "target_stage": target_stage,
 }

@@ -112,21 +112,22 @@ def iss_run(prog):
 
 
 def iss_uio_od(prog, rows):
-    """`UIO_OD` after each edge of `prog`'s ISS run, indexed like `rows`.
+    """`(UIO_OD, PIN_UIO_MASK)` after each edge of `prog`'s ISS run, indexed like `rows`.
 
     The ISS trace row carries the port-11 register (`uio_out`) and the
-    enables (`uio_oe`) but not `UIO_OD`, and the pad data the top puts on
-    the `uio_out` pins is `port 11 & ~UIO_OD` since DR 0020 (issue #244).
-    This steps a second `isa.Machine` over the same image and inputs and
-    reads its `uio_od` after every edge; the rows it produces must be the
-    rows `isa.run` returned, so the two cannot drift apart."""
+    enables (`uio_oe`) but not `UIO_OD` or `PIN_UIO_MASK`, and the pad data
+    the top puts on the `uio_out` pins is `(port 11 & ~UIO_OD) & PIN_UIO_MASK`
+    (DR 0020, issue #244; DR 0027 disjoint pin crossbar). This steps a second
+    `isa.Machine` over the same image and inputs and reads its `(uio_od, uio_mask)`
+    after every edge; the rows it produces must be the rows `isa.run` returned,
+    so the two cannot drift apart."""
     m = isa.Machine(prog.image)
-    ods = [m.uio_od]
+    ods = [(m.uio_od, m.uio_mask)]
     assert m.row == rows[0], "ISS replay diverged at edge 0"
     for edge in range(1, len(rows)):
         row = m.step(*prog.inputs(edge))
         assert row == rows[edge], f"ISS replay diverged at edge {edge}"
-        ods.append(m.uio_od)
+        ods.append((m.uio_od, m.uio_mask))
     return ods
 
 
@@ -202,15 +203,15 @@ async def lockstep(dut, prog, digest):
         iss = rows[edge]
         digest.update(repr((prog.index, edge, rtl, pad)).encode())
         bad = diff(rtl, iss)
-        # The pins: DR 0020's pad data, from the ISS's own port-11 register
-        # and UIO_OD. An open-drain pin's pad data is 0 on every edge.
-        want_pad = iss.uio_out & ~ods[edge] & 0xFF
+        # The pins: DR 0020's pad data masked by DR 0027's PIN_UIO_MASK.
+        od_e, mask_e = ods[edge]
+        want_pad = iss.uio_out & ~od_e & mask_e & 0xFF
         if not bad and pad != want_pad:
             raise AssertionError(
                 f"ISA LOCKSTEP MISMATCH seed={SEED} program={prog.index} ({prog.name}) edge={edge}   "
                 f"[replay: ISA_LOCKSTEP_SEED={SEED} ISA_LOCKSTEP_ONLY={prog.index}]\n"
                 f"  uio_out pins (pad data): rtl={pad:#04x} want={want_pad:#04x} "
-                f"(ISS port 11 {iss.uio_out:#04x}, UIO_OD {ods[edge]:#04x}; DR 0020)")
+                f"(ISS port 11 {iss.uio_out:#04x}, UIO_OD {od_e:#04x}, PIN_UIO_MASK {mask_e:#04x}; DR 0020/0027)")
         if bad:
             ctx = rows[edge - 1] if edge else iss
             ins = machine.pm.get(ctx.pc)

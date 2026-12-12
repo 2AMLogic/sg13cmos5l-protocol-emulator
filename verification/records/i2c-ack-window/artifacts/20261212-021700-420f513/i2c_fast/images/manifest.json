@@ -1,0 +1,226 @@
+{
+ "grade": "i2c_fast",
+ "params": {
+  "SU_CYC": 5,
+  "STOP_BOUND": 130,
+  "FORMER_AGE": 21,
+  "TOTAL_CYCLES": 3360
+ },
+ "original_rev": "b76ec6d4cce124c4a861166029c4707c00276978",
+ "committed_asm_sha256": "cdba370b2357edc4a5c20f42dad04d195ec2e58fabbf19aa710892cd1be43f4f",
+ "committed_hex_sha256": "5bae92595d134da5490d0650526eed60fdb8b30841bb577ff5a254e33567742d",
+ "images": {
+  "golden": {
+   "asm_sha256": "cdba370b2357edc4a5c20f42dad04d195ec2e58fabbf19aa710892cd1be43f4f",
+   "hex_sha256": "5bae92595d134da5490d0650526eed60fdb8b30841bb577ff5a254e33567742d",
+   "rom_sha256": "1132b7d2ce463146fad15fbbe4a928fd020f5abf582eb5c6c9e1caea4913a679",
+   "words": 245,
+   "total_cycles": 3360,
+   "kind": "golden"
+  },
+  "early_orig_addr": {
+   "asm_sha256": "cabdff1261a53e8438f8729abbd255305aacff52557a177558184952d3b37cfe",
+   "hex_sha256": "0bdd8ab8aab7901ce2fdb45b8ff53917745db667c371e47b58e289a6b6d15ae5",
+   "rom_sha256": "6e5781e97d2128e3839b31f6a078fa30817508fa19b991f371e7bbf520039679",
+   "words": 245,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a2_in_window"
+   ],
+   "description": "original low-phase schedule, address slot (pre-#258 text from git)",
+   "legs": [
+    1,
+    0
+   ]
+  },
+  "early_orig_data": {
+   "asm_sha256": "37a1747874ff8b0c6f8314d3b048f0e286b957836d721403b7855a1a5c0c1494",
+   "hex_sha256": "431f47b1438b1db4e8c1c6fb0b9b70eb7e38ed17912a2fcd5738cc3daecd37d2",
+   "rom_sha256": "5880d9c1eeb37a02a061b1789e3449a9e4c857022f055b011dac7886b148ff2d",
+   "words": 246,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a2_in_window"
+   ],
+   "description": "original low-phase schedule, data slot (pre-#258 text from git)",
+   "legs": [
+    1
+   ]
+  },
+  "at_rise_addr": {
+   "asm_sha256": "ce4a77be7af14c68a94c306f0f0950973faddefdc51dbd5f93e91ef1b9190414",
+   "hex_sha256": "2c14b3109ff331128a8596b2612d2a8639c6357961d13974adce17cbfc6e8b6d",
+   "rom_sha256": "5d0673173a2739293ea0bc49d7965cf28412a534bf2d80d84f2e1b2ac3e37eff",
+   "words": 244,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a2_in_window"
+   ],
+   "description": "address IN in the ninth rise cycle itself (not strictly after)",
+   "legs": [
+    1,
+    0
+   ]
+  },
+  "at_rise_data": {
+   "asm_sha256": "f87528d77f6dfd13af134072a274de1f6fe7de703b1737e2fc464e7ad67d875a",
+   "hex_sha256": "ca36158c121b002104c99d2773ad7b3bbc862a50fb44e0d9989f575dd593664e",
+   "rom_sha256": "5aa0cd89c29a8b362245fd904a9200481134f0cb289e1413e45adf76b20f31e0",
+   "words": 244,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a2_in_window"
+   ],
+   "description": "data IN in the ninth rise cycle itself (not strictly after)",
+   "legs": [
+    1
+   ]
+  },
+  "late_addr": {
+   "asm_sha256": "81ac3fe3a44ace05ac773155bfd6d9969510eae1dbc493bda7cb8fc180342fda",
+   "hex_sha256": "1bbcf25053ef03bed746ee11f9a32fc6b9ba679dcc2e2aedc0b1b3d9debe6806",
+   "rom_sha256": "96ed1224c552fdfdc38ff902a565f46d68629bdd5f3b5c2a5737896086141f5f",
+   "words": 246,
+   "total_cycles": 3362,
+   "kind": "mutant",
+   "expect": [
+    "a2_in_window",
+    "a3_missing_sample"
+   ],
+   "description": "address IN after the ninth fall",
+   "legs": [
+    1,
+    0
+   ]
+  },
+  "late_data": {
+   "asm_sha256": "218487105496f08bb0f8992a192c859a466e69c046890d3503dd8cd4943316b9",
+   "hex_sha256": "891806f8679a9f8fc4685406d87d9aa853661b1aa5a061d51e7698501efd91a3",
+   "rom_sha256": "f1558e1b18f68462ddcf3501d83c9ff9b290d3f79bf165b9ef472ee2e14971c9",
+   "words": 245,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a2_in_window",
+    "a3_missing_sample"
+   ],
+   "description": "data IN after the ninth fall",
+   "legs": [
+    1
+   ]
+  },
+  "missing_addr": {
+   "asm_sha256": "81d1ddd3a7edc3c0d4901dbc0a7448d07017df26a1d49cfe49840c17780b2f1e",
+   "hex_sha256": "13ddaf9c8b449017a82887fb96bcc81c08d3166df5fa66cf558ec9bdd2caf6bf",
+   "rom_sha256": "96054d02cedbc3a245f3467e641d152e026798977473e947a1cf92f9a2cc32ba",
+   "words": 245,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a3_missing_sample"
+   ],
+   "description": "no address-slot sample",
+   "legs": [
+    1,
+    0
+   ]
+  },
+  "missing_data": {
+   "asm_sha256": "9474075ff8956763de4626f8c0e1f7a16bf934fd182d20d895f3fa8d61ee8c3a",
+   "hex_sha256": "e58475ff02631dbd544614f5d516363b1170c3eb454f4cb98d60ae0d67181bef",
+   "rom_sha256": "2321f70b34882e3a9c433143425d87ce53b6520720741032e416d02612b8fa17",
+   "words": 245,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a3_missing_sample"
+   ],
+   "description": "no data-slot sample",
+   "legs": [
+    1
+   ]
+  },
+  "extra_addr": {
+   "asm_sha256": "2a8529226c7109308ded6530eeaa08812d3e540cde0c86254edb4fa78a4f8e40",
+   "hex_sha256": "a7df4759ead081106b686a06e0eaf4f78c11fe57dff37ac5acf7793e7666e499",
+   "rom_sha256": "8d1cb380cda0d00fe4ecb375538f2c547c815ac8dbc314f6f400a1d03d804858",
+   "words": 247,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a3_extra_sample"
+   ],
+   "description": "two address-slot samples",
+   "legs": [
+    1,
+    0
+   ]
+  },
+  "extra_data": {
+   "asm_sha256": "060c08bdeb64a3a0e2d10d35eb490e0bee5efe7d4e844492b1f6af8d578fd550",
+   "hex_sha256": "567bf7ead3fa8cffe0c3ff0182b9e2b37e594c97ab3f69a4ac53960f5eadee2f",
+   "rom_sha256": "4da3c4541d46824a5f945552258fafc9ee160ec5dad09a5bb77da27d4984a63c",
+   "words": 247,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a3_extra_sample"
+   ],
+   "description": "two data-slot samples",
+   "legs": [
+    1
+   ]
+  },
+  "sda_driven_addr": {
+   "asm_sha256": "c80425886b84cebf00d1427fccfc6999f3a2defbb2158e53fb5fa9434c18f6f4",
+   "hex_sha256": "cd3a241dddfeae845273e7485a2366c4f90b87fce13c429ff313bed260055e1e",
+   "rom_sha256": "acb9ecfa1664fca2ce768c8ef21b9df216f614a340fd3bd66d83b17bcf2aeaa7",
+   "words": 245,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a1_sda_released"
+   ],
+   "description": "SDA driven low in the address ACK slot",
+   "legs": [
+    1,
+    0
+   ]
+  },
+  "sda_driven_data": {
+   "asm_sha256": "f8f27be5d43d995df8203ee0f73bc72501c3695199221005eba1e099ba3af0de",
+   "hex_sha256": "609580388b4b16925a137b685c98bdfd78184a5eb01c200a643d51011d7587d1",
+   "rom_sha256": "92a1ce035764da167e092b5c7ac4335cc820fc07e27695940458fc1628522599",
+   "words": 245,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a1_sda_released"
+   ],
+   "description": "SDA driven low in the data ACK slot",
+   "legs": [
+    1
+   ]
+  },
+  "nack_ignored": {
+   "asm_sha256": "bd5156ba460cf1abd1e7220f2198c861c0555d124ff7b5cbdb3bc85b11c47eb0",
+   "hex_sha256": "ba1d15a20993a1e8f43d56f9790d5db8ae337ef5f3e968d01f6e15fdccf652b8",
+   "rom_sha256": "ce0b20f1c6450947de19eb7714c3267daca3f404578e0859fca0cb3b8cf3719c",
+   "words": 245,
+   "total_cycles": 3360,
+   "kind": "mutant",
+   "expect": [
+    "a4_no_data_after_nack",
+    "a6_stop_bound"
+   ],
+   "description": "address NACK does not branch to STOP (data byte sent)",
+   "legs": [
+    0
+   ]
+  }
+ }
+}

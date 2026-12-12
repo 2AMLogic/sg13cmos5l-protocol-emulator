@@ -9,6 +9,7 @@
     "spec/target-spec.md",
     "docs/environment.md",
     ".github/workflows/ci.yml",
+    ".github/workflows/fpga.yaml",
     ".github/workflows/gds.yaml",
     ".github/workflows/test.yaml",
     "manifests/evidence/testbenches.txt",

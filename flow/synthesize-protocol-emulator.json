@@ -3,10 +3,12 @@
   "engine": "yosys",
   "sources": [
     "blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+    "../art/tt_2am_owl_emblem.v",
     "../src/tt_um_2amlogic_protocol_emulator.v",
     "../rtl/protocol_core.v",
     "../rtl/protocol_boot_rom.v",
-    "../rtl/protocol_program_memory.v"
+    "../rtl/protocol_program_memory.v",
+    "../rtl/protocol_engine_shim.v"
   ],
   "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
   "pdk": { "cell_library": "sg13cmos5l_stdcell", "corner": "typ_1p20V_25C" },

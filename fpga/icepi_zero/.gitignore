@@ -1,0 +1,8 @@
+# Generated synthesis, place-and-route, bitstream, and simulation scratch outputs.
+# Committed synthesis/PnR summary lives in build_metrics.json.
+build/
+*.bit
+*.config
+*.vvp
+*.vcd
+*.fst

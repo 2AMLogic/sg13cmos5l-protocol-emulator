@@ -160,6 +160,7 @@ module protocol_program_memory (
     input  wire        rst_n,       // reset_n - low to reset; mode is sampled at the first post-release edge
     input  wire        mode_pin,    // ui_in[7] - MODE: high at reset release enters load phase; during load, high = shifting, low = enter run phase
     input  wire        serial_in,   // ui_in[0] - serial program bit, sampled MSB-first during load phase
+    input  wire        load_en,     // DR 0027 banked load enable: 1 when ui_in[3:2] selects this SRAM bank
     input  wire [7:0]  fetch_addr,  // address of the instruction to execute NEXT cycle (fetch-ahead, DR 0005)
     input  wire        fetch_en,    // this cycle's fetch_addr is a program-memory fetch (0 while the core fetches from the boot ROM, DR 0013)
     output wire [15:0] instr_word,  // the word read at the address presented one cycle earlier
@@ -171,7 +172,8 @@ module protocol_program_memory (
     input  wire [15:0] pm_wdata,    // word to commit
     input  wire        pm_crc_clr,  // clear pm_crc this cycle (WCTL PM_CRC_LO / PM_CRC_HI)
     output reg  [15:0] pm_crc,      // PM_CRC: CRC-16/XMODEM over every committed word
-    output reg         serial_loaded // BOOT_STATUS[0]: a serial load completed since reset
+    output reg         serial_loaded, // BOOT_STATUS[0]: a serial load completed since reset
+    output wire        load_commit  // DR 0027: 1 on a load-phase word-commit edge (`load_wen`)
 );
 
   // One CRC-16/XMODEM step over a whole 16-bit word, MSB first (high byte
@@ -198,6 +200,7 @@ module protocol_program_memory (
   reg [3:0]  bit_cnt;      // 0..15 within the current word
   reg [7:0]  wr_addr;      // next program word to be written, 0..255
   reg        full;         // all 256 words loaded: saturate, never wrap
+  reg        any_word_committed; // DR 0027: >= 1 word committed to this bank during load_active
 
   assign run_phase = run_phase_r;
 
@@ -214,9 +217,10 @@ module protocol_program_memory (
   wire [15:0] load_word = {shift_reg[14:0], serial_in};
 
   // A commit cycle: in the load phase, with MODE still high (a MODE drop
-  // on this edge exits instead of shifting), on the 16th bit of a word,
-  // and not yet saturated.
-  wire        load_wen  = load_active && mode_pin && (bit_cnt == 4'd15) && !full;
+  // on this edge exits instead of shifting) and this bank selected (`load_en`),
+  // on the 16th bit of a word, and not yet saturated.
+  wire        load_wen  = load_active && mode_pin && load_en && (bit_cnt == 4'd15) && !full;
+  assign      load_commit = load_wen;
 
   // A run-phase commit from the core (DR 0012 WCTL PM_DATA_LO). Gated on
   // run_phase so nothing the core does outside run phase can write.
@@ -402,7 +406,7 @@ module protocol_program_memory (
       end else if (pm_crc_clr) begin
         pm_crc <= 16'h0000;
       end
-      if (load_active && !mode_pin) begin
+      if (load_active && !mode_pin && any_word_committed) begin
         serial_loaded <= 1'b1;  // the load phase ends on this edge
       end
     end
@@ -424,6 +428,7 @@ module protocol_program_memory (
       bit_cnt     <= 4'd0;
       wr_addr     <= 8'd0;
       full        <= 1'b0;
+      any_word_committed <= 1'b0;
     end else begin
       if (!started) begin
         // First clock edge after reset release: the one place MODE is
@@ -442,8 +447,8 @@ module protocol_program_memory (
           // complete 16-bit groups commit.
           load_active <= 1'b0;
           run_phase_r <= 1'b1;
-        end else begin
-          // Shift one bit, MSB-first.
+        end else if (load_en) begin
+          // Shift one bit, MSB-first (selected bank only, DR 0027).
           shift_reg <= load_word;
           if (bit_cnt == 4'd15) begin
             // Commit-on-16th-bit-edge: this edge shifts the final bit AND
@@ -451,6 +456,7 @@ module protocol_program_memory (
             // host can drop MODE on the very next cycle without losing
             // the word.
             if (!full) begin
+              any_word_committed <= 1'b1;
               if (wr_addr == 8'd255) begin
                 full <= 1'b1;
               end else begin
