@@ -50,18 +50,32 @@ echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 -top icepi_zero_top)"
   "${VERILOG_SRCS[@]}"
 
 echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz)"
-"${NEXTPNR}" \
-  --25k \
-  --package CABGA256 \
-  --speed 6 \
-  --seed 1 \
-  --placer-heap-timingweight 40 \
-  --json build/icepi_zero.json \
-  --lpf icepi_zero.lpf \
-  --textcfg build/icepi_zero.config \
-  --freq 50 \
-  --report build/nextpnr_report.json \
-  > build/nextpnr.log 2>&1
+PNR_OK=0
+for PNR_SEED in 1 2 3 5 7 11 13 17 19 23; do
+  if "${NEXTPNR}" \
+    --25k \
+    --package CABGA256 \
+    --speed 6 \
+    --seed "${PNR_SEED}" \
+    --placer-heap-timingweight 40 \
+    --json build/icepi_zero.json \
+    --lpf icepi_zero.lpf \
+    --textcfg build/icepi_zero.config \
+    --freq 50 \
+    --report build/nextpnr_report.json \
+    > build/nextpnr.log 2>&1; then
+    echo "    nextpnr-ecp5 closed >= 50.0 MHz on seed ${PNR_SEED}"
+    PNR_OK=1
+    break
+  fi
+  SEED_MHZ="$(grep -Eo 'Max frequency for clock[^:]+: [0-9.]+ MHz' build/nextpnr.log | tail -n 1 || true)"
+  echo "    seed ${PNR_SEED} did not meet 50.0 MHz (${SEED_MHZ:-see build/nextpnr.log}); retrying next seed..."
+done
+if [[ "${PNR_OK}" -ne 1 ]]; then
+  echo "ERROR: nextpnr-ecp5 failed to close >= 50.0 MHz across candidate seeds; last log tail:" >&2
+  tail -n 60 build/nextpnr.log >&2 || true
+  exit 1
+fi
 
 echo "==> [3/4] ecppack compressed bitstream generation"
 "${ECPPACK}" --compress build/icepi_zero.config build/icepi_zero.bit
