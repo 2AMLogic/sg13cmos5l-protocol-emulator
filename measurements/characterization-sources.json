@@ -4,8 +4,8 @@
   "rows": {
     "1": {
       "target": "UART, SPI modes 0-3, I2C Standard+Fast as firmware",
-      "measured": "UART and SPI have independent-model results. The finite-delay I2C RTL sweep decodes all six images and finds timing shortfalls in i2c_fast_sr, i2c_std and i2c_std_sr (#821). Physical-pad and silicon behavior remain unmeasured. The shipped firmware uses fixed payloads.",
-      "conditions": "RTL / zero-delay gate level, nominal 50 MHz. Finite-delay I2C RTL uses 0 and 120 ns in both modes, 300 ns in Fast-mode, and 1000 ns in Standard-mode, with equal SCL/SDA rise delays and zero fall delay.",
+      "measured": "UART and SPI have independent-model results. The finite-delay I2C RTL sweep decodes all six images. At the tested points, i2c_fast (70/55) and both i2c_*_sr_poll images meet the checked timing limits. Fixed-count i2c_fast_sr, i2c_std and i2c_std_sr miss timing minima (#821). Physical pads and silicon pin rates remain unmeasured. The shipped firmware uses fixed payloads.",
+      "conditions": "RTL / zero-delay gate level, simulated at a nominal 50 MHz core clock. Finite-delay I2C RTL uses 0 and 120 ns in both modes, 300 ns in Fast-mode, and 1000 ns in Standard-mode, with equal SCL/SDA rise delays and zero fall delay.",
       "evidence": [
         {
           "experiment": "firmware-uart"
