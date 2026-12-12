@@ -411,7 +411,7 @@ awk '
   print "  reg fetch_valid_d;"
   print "  always @(posedge clk or negedge rst_n)"
   print "    if (!rst_n) fetch_valid_d <= 0; else fetch_valid_d <= fetch_valid;"
-  sub(/;$/, " && (fetch_valid_d || !serial_loaded || !port_ui_in[0]);")
+  sub(/;$/, " \\&\\& (fetch_valid_d || !serial_loaded || !port_ui_in[0]);")
 }
 { print }
 ' rtl/protocol_core.v >"$issue_mut"

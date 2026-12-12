@@ -360,7 +360,7 @@
         "role": "testbench",
         "path": "verification/formal/run-serial-load-shift-in.sh",
         "passed": true,
-        "content_hash": "sha256:afd90085a9e6136ecc8cd95bed7b7fdb4dbf57769cdf1871a8a5a1302beb90a2"
+        "content_hash": "sha256:8e97fcf67327e36f8452a1889537e30aef0ba753637e3531d3efcd2c0357d384"
       },
       {
         "check": "present",
