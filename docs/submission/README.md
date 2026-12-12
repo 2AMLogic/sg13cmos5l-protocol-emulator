@@ -493,7 +493,7 @@ their PDK independently — the TT CI script fetches `2bbec755` itself, while
 the klt flow gets whatever klt's own fetch script materializes.
 klayout-tools#2720 (merged 2026-10-12, not in the pinned klt v0.7.0) repoints
 the klt fetch at IHP-Open-PDK `dev` @ `f7bca326`, so the klt flow's revision
-diverged from the then-current flow of record in what klt's fetch script would provision when the pin moved (issue #289; the #289 runs and records themselves still used `2bbec755`, see `layout/toolchain.json`'s #289 entry and the signoff record `20261012-204118-0af4491`);
+diverged from the then-current flow of record in what klt's fetch script would provision when the pin moved (issue #289; the #289 runs and records themselves still used `2bbec755`, see `layout/toolchain.json`'s #289 entry and the signoff record `20261012-204118-0af4491` <!-- superseded-ok: deliberate historical citation; that 2026-10-12 record is what shows the #289 runs still used 2bbec755 -->);
 reconciling the two (evidence re-runs and re-stamp) is tracked by issue #290
 (see the 2026-12-12 update below). What is still
 missing is a per-run record: the klt DRC report's `provenance.pdk` is `null`
