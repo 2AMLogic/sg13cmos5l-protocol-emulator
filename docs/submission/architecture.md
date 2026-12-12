@@ -2,7 +2,7 @@
 
 Status: **current specification**, first written 2026-10-11 for issue #230 and
 refreshed **2026-12-12** for **Release `S.3`** (submission deliverable D2 of
-[`docs/submission/README.md`](README.md)). It describes the 16-opcode ISA frozen
+[`docs/submission/README.md`](../../docs/submission/README.md)). It describes the 16-opcode ISA frozen
 by [DR 0017](../../spec/decision-records/0017-submission-isa-freeze.md) and its
 zero-`protocol_core.v`-touch four-engine `8×4` concurrency extension
 ([DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md))
@@ -513,7 +513,7 @@ record.
   CRC-16/XMODEM (`2^-16`) remains the mathematical CRC residual.
 - **3-corner 4-state SDF & transistor-level SPICE pad coverage:** Beyond the
   `klt` routed-SDF core and 4-protocol records cited above, the 6-track silicon
-  assurance suite ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md))
+  assurance suite ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md))
   runs 3-corner 4-state (`0/1/X/Z`) SDF GLS across all 15 single-engine
   protocols, all 3 multi-engine concurrent workloads, all 4 boot straps, and 11
   reset-release offsets (`140/140` PASS), plus `ngspice-47` PSP103
