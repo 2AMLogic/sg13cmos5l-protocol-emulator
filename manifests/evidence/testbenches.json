@@ -955,7 +955,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_i2c_rise_time.py",
         "passed": true,
-        "content_hash": "sha256:7ebf7c32968f6908890572d63b61b7fc094522d7c6d793a84b948f770938a0cb"
+        "content_hash": "sha256:8184f0cb3d68fa59b47339ba64cfdfe69e69730b485814de918a93eda4fc1b51"
       },
       {
         "check": "present",

@@ -13,25 +13,25 @@
       "name": "test_i2c_write_rise_time_sweep",
       "status": "passed",
       "sim_time_ns": 2736681.0,
-      "real_time_s": 4.424
+      "real_time_s": 4.151
     },
     {
       "name": "test_i2c_sr_rise_time_sweep",
       "status": "passed",
       "sim_time_ns": 6605981.0,
-      "real_time_s": 11.138
+      "real_time_s": 11.581
     },
     {
       "name": "test_i2c_ack_rise_time_sweep",
       "status": "passed",
       "sim_time_ns": 5473361.0,
-      "real_time_s": 8.413
+      "real_time_s": 10.574
     },
     {
       "name": "test_i2c_rise_time_negative_controls",
       "status": "passed",
       "sim_time_ns": 612161.0,
-      "real_time_s": 0.951
+      "real_time_s": 1.116
     }
   ],
   "coverage": null,
@@ -42,14 +42,14 @@
     "tools": [],
     "cocotb_version": "2.1.0",
     "results_xml": {
-      "path": "verification/records/i2c-rise-time/artifacts/20261212-034823-f3337f9/results_icarus.xml",
+      "path": "verification/records/i2c-rise-time/artifacts/20261212-051818-5ec7ce1/results_icarus.xml",
       "scope": "repo",
-      "sha256": "sha256:99244f4e638e37a4e4751ba2c811456e0a5b964d559e52bee4d69d509086c116"
+      "sha256": "sha256:c5c519b8b4b4d28c2f1369cca131bbfd3c7fd89995126c60d9294c162d97e0ce"
     },
     "test_log": {
       "path": "verification/.klt/functional-verification/test_icarus.log",
       "scope": "repo",
-      "sha256": "sha256:601d9b253dd6377a25a3b42a9da54a94e740d6987fb623f8e0e8c48b1a480b75"
+      "sha256": "sha256:c2047f42762bbae10da5328d961be95133c09c33fb205fb714ba6260118c41e7"
     },
     "build_log": {
       "path": "verification/.klt/functional-verification/build_icarus.log",

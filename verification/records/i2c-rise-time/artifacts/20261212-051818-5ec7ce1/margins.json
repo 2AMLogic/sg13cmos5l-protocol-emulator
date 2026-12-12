@@ -3181,7 +3181,7 @@
       "suite": "test_firmware_i2c_ack",
       "image": "firmware/build/i2c_fast.hex",
       "mode": "fast",
-      "scenario": "latest-legal",
+      "scenario": "late-responder-stress",
       "rise_ns": 0.0,
       "fall_ns": 0.0,
       "binary_reference_model": {
@@ -3526,7 +3526,7 @@
       "suite": "test_firmware_i2c_ack",
       "image": "firmware/build/i2c_fast.hex",
       "mode": "fast",
-      "scenario": "latest-legal",
+      "scenario": "late-responder-stress",
       "rise_ns": 120.0,
       "fall_ns": 0.0,
       "binary_reference_model": {
@@ -3871,7 +3871,7 @@
       "suite": "test_firmware_i2c_ack",
       "image": "firmware/build/i2c_fast.hex",
       "mode": "fast",
-      "scenario": "latest-legal",
+      "scenario": "late-responder-stress",
       "rise_ns": 300.0,
       "fall_ns": 0.0,
       "binary_reference_model": {
@@ -4216,7 +4216,7 @@
       "suite": "test_firmware_i2c_ack",
       "image": "firmware/build/i2c_std.hex",
       "mode": "std",
-      "scenario": "latest-legal",
+      "scenario": "late-responder-stress",
       "rise_ns": 0.0,
       "fall_ns": 0.0,
       "binary_reference_model": {
@@ -4567,7 +4567,7 @@
       "suite": "test_firmware_i2c_ack",
       "image": "firmware/build/i2c_std.hex",
       "mode": "std",
-      "scenario": "latest-legal",
+      "scenario": "late-responder-stress",
       "rise_ns": 120.0,
       "fall_ns": 0.0,
       "binary_reference_model": {
@@ -4971,7 +4971,7 @@
       "suite": "test_firmware_i2c_ack",
       "image": "firmware/build/i2c_std.hex",
       "mode": "std",
-      "scenario": "latest-legal",
+      "scenario": "late-responder-stress",
       "rise_ns": 1000.0,
       "fall_ns": 0.0,
       "binary_reference_model": {
