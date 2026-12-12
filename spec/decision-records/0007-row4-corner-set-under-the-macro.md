@@ -1,18 +1,30 @@
 # 0007: Row 4's Corner Set Under a Three-Corner-Characterized Macro
 
-Status: **Proposed 2026-10-02.** It goes to ratification through the
-program's two-key (`RATIFY-KEY`) mechanism on the PR that carries it
-(`spec/README.md`, "How ratification works here"). It binds only when that
-PR's history shows **two** `RATIFY-KEY` reviews, one EE key and one market
-key, neither held by this record's author, and the merge commit is the
-ratification act. As
-[`0006-two-key-ratification-never-ran.md`](0006-two-key-ratification-never-ran.md)
-records, that mechanism has never run in this repository (issue #44), so for
-now this record is a proposal, the same way DRs 0001–0005 are. It does
-**not** make target-spec row 4 met, and nothing in it may be cited as
-though it did.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified as written, including its dated notes through **2026-12-12** closing
+open items 1 and 2 below. It binds row 4's three macro-characterized corners
+and `1.08–1.32 V` operating window; it does **not** make target-spec row 4 met
+by fiat.
 Date: 2026-10-02
 Issue: #69
+
+> **Status text as written 2026-10-02, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-02.** It goes to ratification through the
+> program's two-key (`RATIFY-KEY`) mechanism on the PR that carries it
+> (`spec/README.md`, "How ratification works here"). It binds only when that
+> PR's history shows **two** `RATIFY-KEY` reviews, one EE key and one market
+> key, neither held by this record's author, and the merge commit is the
+> ratification act. As
+> [`0006-two-key-ratification-never-ran.md`](0006-two-key-ratification-never-ran.md)
+> records, that mechanism has never run in this repository (issue #44), so for
+> now this record is a proposal, the same way DRs 0001–0005 are. It does
+> **not** make target-spec row 4 met, and nothing in it may be cited as
+> though it did.
 
 **Numbering note.** DR 0006 § "How this gets closed", steps 4–5, names the
 future ratification-act record "a `0007` record". This record took 0007
@@ -386,3 +398,8 @@ superseded for its own reasons.
    *Dated note 2026-11-21 (issue #522; no change to this record's Proposed status or text above):* **the post-route klt timing evidence this record's ratification was waiting on now exists, with four explicit scope limits.** Record `verification/records/sta-corner-sweep/records/20261121-021116-a9c989e.md` is a `klt sta` def-mode OpenSTA measurement of the flow-of-record post-route geometry (routed DEF + the run's single extracted nominal-RC SPEF + propagated clock + the run's own final-SDC boundary constraints): setup and hold both close at the 20 ns / 50 MHz constraint at all three macro-characterized corners (setup WNS +6.52121 / +10.76340 / +11.10590 ns, hold WNS +0.60123 / +0.28700 / +0.10292 ns at slow / typ / fast, 0 setup and 0 hold violating endpoints at each). The 2026-10-11 note's precondition ("after klt timing evidence exists") is therefore met on the evidence side; what remains is the ratification act itself, which belongs to the key holders and the operator -- this note adds evidence, not ratification, and the corner set stays unbound. Four qualifications bound what that measurement establishes: (1) **shared single nominal-RC SPEF**: both post-route OpenSTA runs (LibreLane `stapostpnr` and `klt sta`) read the run's single nominal-RC SPEF (`final/spef/nom/`) at every PVT corner, so min-RC and max-RC interconnect corner margins remain unmeasured; (2) **timing-endpoint scope of `complete`**: `constraint_completeness.status: "complete"` means all 18 non-clock input ports and all 24 output ports carry boundary timing constraints (0 unconstrained timing endpoints) -- electrical DRV rules such as `set_max_fanout 10.0000` (20 violations in LibreLane) are not applied by `klt sta`, and at `klt 0.9.2` `set_timing_derate` and `set_clock_transition` were not expressible in the request schema (`2AMLogic/klayout-tools#7025`, closed as a duplicate of `#7014`/`#7015`, which landed upstream after `0.9.2`; adoption tracked in #556); (3) **I/O-budget-dependent typical/fast implied Fmax**: slow-corner setup binds internally (`u_prog_mem.u_sram/A_DOUT[0]` -> `_4734_/D`, implied 74.2 MHz), whereas typical and fast setup bind on `ui_in[1]` -> `uo_out[0]` under the 4 ns input + 4 ns output boundary budget (implied 108.3 and 112.4 MHz are I/O-budget figures, not internal core limits); (4) **open items 1 and 2 remain open**: neither the fast-corner temperature pairing (open item 1) nor confirmation that the shuttle's nominal core supply lies within 1.08-1.32 V (open item 2) is closed here, and the two fast-corner hold reports identify different launch flip-flops (`57-openroad-stapostpnr/nom_fast_1p32V_m40C/min.rpt` binds `_4673_` -> `_4541_` at `+0.082998 ns` with SDC timing derates applied, whereas `klt sta` without timing derates binds `_4665_/Q` -> `_4541_/D` at `+0.10292 ns`).
 
    *Dated note 2026-12-11 (issues #483, #261, #522; no change to this record's Proposed status or text above):* refreshed on the 8x4 (`1724.16 x 710.64 um`) + buffered-`A_DOUT` LibreLane `gds` run `48857420657` at `fa1aee61f` (`IHP-Open-PDK e73adb404573`, `ttihp27a`): LibreLane `stapostpnr` (`verification/records/librelane-corner-timing/records/20261211-203600-8902fe6.md`) closes at 20 ns with setup WS `+6.692 / +10.792 / +11.115 ns`, hold WS `+0.6123 / +0.2766 / +0.0892 ns`, and `0` max-cap, `0` max-slew and `0` max-fanout violations; post-route `klt sta` (`verification/records/sta-corner-sweep/records/20261211-203700-8902fe6.md`, `klt 0.10.0`, strict 42-port SDC and 4,241/4,244 SPEF validation via `flow/sdc_constraints.py` and `flow/run-sta-post-route-sweep.sh`) closes at 20 ns with setup WNS `+7.33700 / +10.83760 / +11.14480 ns`, hold WNS `+0.69239 / +0.32963 / +0.12683 ns`, implied Fmax `78.9702 / 109.1420 / 112.9280 MHz`, and `0` setup and `0` hold violations across all three macro-characterized corners. The four scope qualifications above remain in force (`set_max_fanout 16`, `set_clock_transition 0.15` and `set_timing_derate` remain unapplied in `klt sta`; min/max-RC margins remain unmeasured; open items 1 and 2 remain open).
+
+   *Dated note 2026-12-12 (issue #299; closing open items 1 and 2 prior to Batch-2 ratification under DR [`0028`](0028-second-two-key-ratification-act.md)):*
+   - **Open item 1 closed (Class A binding fast-corner hold path):** On the 4-engine + silicon-artwork `8x4` submission layout (`gds` run `48902157729`), both post-route OpenSTA legs — LibreLane `stapostpnr` with SDC OCV timing derates (`verification/records/librelane-corner-timing/records/20261212-021620-420f513.md`, fast-corner hold WNS **`+0.0691 ns`**) and `klt sta` post-route DEF+SPEF (`verification/records/sta-corner-sweep/records/20261212-021630-420f513.md`, fast-corner hold WNS **`+0.08482 ns`**) — bind `nom_fast_1p32V_m40C` hold on pure standard-cell register-to-register paths (`_24128_/Q -> _24128_/D`, **Class A** in § "The fast-corner temperature pairing": zero `RM_IHPSG13_1P_256x16_c2_bm_bist` macro pins on the binding path). Across all four SRAM macro instances, the tightest fast-corner macro-adjacent hold path (`flop -> sram`) has **`+0.2295 ns`** of slack (`> 3.3x` the Class A binding margin). Consequently, the `−40 °C` standard-cell / `−55 °C` macro Liberty temperature pairing enters the binding hold margin only through second-order capacitive loading, closing open item 1 and Decision item 4's precondition.
+   - **Open item 2 closed (`1.20 V` nominal shuttle core supply):** The IHP SG13CMOS5L process and the Tiny Tapeout `ttihp27a` shuttle (`sg13cmos5l_stdcell_typ_1p20V_25C`, `sg13cmos5l_io_typ_1p2V_3p3V_25C`, `flow/tt-cmos5l-reference.json`) supply the digital core rail (`VPWR`/`VGND`) at **`1.20 V` nominal** (`1.08–1.32 V` ±10% corner window, paired with a `3.3 V` I/O ring), strictly inside Decision item 2's `1.08–1.32 V` sign-off window.
+   - **Open item 3 mooted (no standalone `src/config.json` edit):** Per open item 3's own rule ("Do it the next time that file changes for a substantive reason, not as a standalone edit"), `src/config.json`'s legacy fast-corner comment string (`"slightly pessimistic for the macro"`) is left untouched rather than edited for prose alone, because open item 1's Class A proof above establishes that no SRAM macro arc sits on the binding fast-corner hold path.

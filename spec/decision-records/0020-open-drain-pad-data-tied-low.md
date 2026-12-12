@@ -1,16 +1,25 @@
 # 0020: An Open-Drain Pin's Pad Data Is Tied Low — RTL Conformance Fix to DR 0012's Pin-Mode Rule
 
-Status: **Proposed 2026-10-11.** Like DRs 0001–0005, 0007, 0008 and 0010–0018,
-this record is a proposal. The two-key (`RATIFY-KEY`) mechanism has not bound
-it (DR [`0006`](0006-two-key-ratification-never-ran.md), issue #44). It is a
-**conformance fix** in the sense of DR
-[`0017`](0017-submission-isa-freeze.md) section 4: the RTL is brought into
-line with a frozen record. It changes no instruction, control index, latency,
-flag, reset value or assembler rule, edits no pinned record and no target-spec
-value, and makes no row met.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified as written. It makes no target-spec row met by fiat.
 Date: 2026-10-11
 Issues: #244 (the finding and its triage); #217 (the routed-SDF protocol
 harness that found it); #135 (DR 0012's build); #44 (ratification).
+
+> **Status text as written 2026-10-11, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-11.** Like DRs 0001–0005, 0007, 0008 and 0010–0018,
+> this record is a proposal. The two-key (`RATIFY-KEY`) mechanism has not bound
+> it (DR [`0006`](0006-two-key-ratification-never-ran.md), issue #44). It is a
+> **conformance fix** in the sense of DR
+> [`0017`](0017-submission-isa-freeze.md) section 4: the RTL is brought into
+> line with a frozen record. It changes no instruction, control index, latency,
+> flag, reset value or assembler rule, edits no pinned record and no target-spec
+> value, and makes no row met.
 
 **Numbering note.** When this record was numbered (2026-10-11), `origin/main`
 had DRs 0001–0008 and 0010–0018. Open PR #242 carries 0009, and two open PRs

@@ -49,21 +49,21 @@ hardware-in-the-loop verification.
 ## 4-Engine ECP5 Synthesis, Place-and-Route & Timing Summary
 
 Reproduced by `./fpga/icepi_zero/build.sh` (`fpga/icepi_zero/build_metrics.json`
-and `docs/data/icepi_zero_fpga.json`, `synth_ecp5 -noccu2` with `abc9.D=1000`,
-`nextpnr-ecp5 --seed 1 --placer-heap-timingweight 40`, target
+and `docs/data/icepi_zero_fpga.json`, `synth_ecp5 -noccu2` without cross-cone
+`share` (`abc9.D=1000`), `nextpnr-ecp5 --placer-heap-timingweight 40`, target
 `LFE5U-25F-6BG256C`, speed grade `6`):
 
 | Metric | Value | Device Available | Utilization |
 |---|---:|---:|---:|
-| Yosys `LUT4` | `7,938` | `24,288` | `32.68%` |
-| nextpnr `TRELLIS_COMB` | `7,940` | `24,288` | `32.69%` |
+| Yosys `LUT4` | `8,090` | `24,288` | `33.31%` |
+| nextpnr `TRELLIS_COMB` | `8,092` | `24,288` | `33.32%` |
 | `TRELLIS_FF` | `1,996` | `24,288` | `8.22%` |
 | `DP16KD` (18 Kb EBR Block RAM) | `11` | `56` | `19.64%` |
 | `TRELLIS_IO` (Constrained Pads) | `38` | `197` | `19.29%` |
 | `DCCA` (Global Clock Buffers) | `1` | `56` | `1.79%` |
 | Inferred Latches | `0` | — | `0` |
-| **`clk_50mhz` Target / Achieved `fmax`** | **`51.23 MHz`** | `50.00 MHz` target | **`PASS (+0.48 ns slack)`** |
-| Compressed Bitstream (`icepi_zero.bit`) | `237,167 B` | — | — |
+| **`clk_50mhz` Target / Achieved `fmax`** | **`52.98 MHz`** | `50.00 MHz` target | **`PASS (+1.12 ns slack)`** |
+| Compressed Bitstream (`icepi_zero.bit`) | `239,103 B` | — | — |
 
 `DP16KD` breakdown (`11` total): `4` DUT engine `256×16` program SRAMs
 (`u_prog_mem.u_sram`, `u_eng1_pm.u_sram`, `u_eng2_pm.u_sram`,

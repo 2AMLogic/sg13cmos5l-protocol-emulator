@@ -1,12 +1,22 @@
 # 0025: `supersedes` May Be a List — a Collapse Re-mint Supersedes Several Leaves at Once
 
-Status: **Proposed 2026-11-19.** Like the other proposed records it is not
-bound by the two-key (`RATIFY-KEY`) mechanism (DR
-[`0006`](0006-two-key-ratification-never-ran.md)). It changes no RTL, spec
-value, claim or ratified text; it widens the evidence-record schema and
-changes no already-committed record.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified as written. It changes no RTL, spec value, claim or already-committed
+record.
 Date: 2026-11-19
 Issues: #472 (filed from the review of PR #457).
+
+> **Status text as written 2026-11-19, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-11-19.** Like the other proposed records it is not
+> bound by the two-key (`RATIFY-KEY`) mechanism (DR
+> [`0006`](0006-two-key-ratification-never-ran.md)). It changes no RTL, spec
+> value, claim or ratified text; it widens the evidence-record schema and
+> changes no already-committed record.
 
 ## Context
 

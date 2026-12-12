@@ -1,6 +1,8 @@
 # Statistical claims — not applicable (T1 item 6)
 
-Status: **recorded 2026-11-19** (issue #348). This is the recorded **"not
+Status: **recorded 2026-11-19** (issue #348; extended **2026-12-12** to rows
+1–14 under DR [`0028`](decision-records/0028-second-two-key-ratification-act.md),
+issue #299). This is the recorded **"not
 applicable"** for `klt signoff`'s T1 item 6 (statistical claims / Monte
 Carlo): this block is a digital partition (block manifest
 `kind: "digital"`, no analog half), its ratified target spec has **no
@@ -18,7 +20,7 @@ the item `not_applicable`, never `met`, and counts it toward T1 separately
   hash:
   - [`target-spec-ratified.json`](target-spec-ratified.json) — the spec
     companion: `status: "ratified"` and one row per **ratified** spec row.
-    It carries **ids only** (`"1"` … `"12"`), never row titles: the
+    It carries **ids only** (`"1"` … `"14"`), never row titles: the
     grader's conservative statistical scan refuses a spec row that so much
     as *mentions* accuracy, matching, offset, yield, sigma or Monte Carlo,
     and row 10 is titled "UART bit-timing accuracy".
@@ -30,17 +32,15 @@ the item `not_applicable`, never `met`, and counts it toward T1 separately
     `target-spec-ratified.json` carries as `source_content_hash`), and
     [`scripts/check_statistical_claims_na.py`](../scripts/check_statistical_claims_na.py)
     (`npm run lint`, CI's records job) fails if either embed drifts.
-- **Coverage is the ratified rows 1–12**, exactly as
+- **Coverage is all fourteen ratified rows (1–14)**: rows 1–12 as
   [`decision-records/0004`](decision-records/0004-target-spec-ratification.md)
   registers them and
   [`decision-records/0009`](decision-records/0009-two-key-ratification-act.md)
-  binds them (the two `RATIFY-KEY` reviews on PR #242). **Rows 13 and 14
-  are not covered by the hash-bound claim**: they were added 2026-10-09,
-  are not in DR 0004's register, and stay `Proposed` until an act of their
-  own binds them. When one ratifies, extend both JSON companions — the
-  grader requires the statement to account for *exactly* the spec
-  companion's rows — and re-mint the signoff baseline; the row-class walk
-  below already includes them, so the next mint has a text to start from.
+  binds them (PR #242, with row 7's 8x4 target bound by
+  [`decision-records/0026`](decision-records/0026-adopt-8x4-allocation.md) on PR
+  #483), plus **rows 13 and 14** bound on 2026-12-12 by
+  [`decision-records/0028`](decision-records/0028-second-two-key-ratification-act.md)
+  on the Release `S.3` carrying pull request. Zero spec rows remain uncovered.
 - **The claim freezes [`target-spec.md`](target-spec.md).** Any edit to it —
   including a dated note that changes no Target — invalidates this claim:
   the embedded hashes go stale (lint fails), updating the companions moves
@@ -51,8 +51,9 @@ the item `not_applicable`, never `met`, and counts it toward T1 separately
 
 ## The walk — every row, and why its class is not statistical
 
-Verified against `spec/target-spec.md` as of this filing (14 table rows;
-the ratification binds 1–12). Every row is a deterministic functional,
+Verified against `spec/target-spec.md` as of 2026-12-12 (14 table rows;
+the ratifications of DR 0009, DR 0026 and DR 0028 bind all 14). Every row is a
+deterministic functional,
 timing, budget, coverage or process requirement; none claims a
 distribution, a spread, or a per-part sample.
 
@@ -70,8 +71,8 @@ distribution, a spread, or a per-part sample.
 | 10 — UART bit-timing accuracy | deterministic frame timing | For each fixed SDF corner and firmware image, the bench measures the time between the start edge and last transition at the TX pin. The 2 % bound uses one programmed bit period as its denominator. The signed residual depends on the SDF path delays and the 10 ps precision of the frozen cell models. The three corners and two payloads per image are directed cases. RX rate offsets are also fixed stimuli. These checks make no claim about the distribution of clock jitter or part-to-part variation. |
 | 11 — SPI clock ceiling and modes | deterministic cycle ratio | The ceiling is a fixed instruction-cost ratio (f_clk/4 for transfers that take the sample without keeping it, f_clk/10 for keeping transfers on DR 0010's pin plan), plus four fixed polarity/phase configurations, decoded byte-exact by the reference model. |
 | 12 — I2C timing | deterministic phase minimums | t_LOW / t_HIGH / t_HD;STA / t_SU;STA / t_SU;STO met as core-cycle counts against UM10204 Table 11's minimums, with a bounded SCL period per grade; pacing is fixed by the committed firmware images and graded cycle by cycle. |
-| 13 — Reprogrammability beyond the designed set | **not covered — unratified** | Added 2026-10-09, `Proposed`, not in DR 0004's register. Its evidence bar (firmware only, independent reference model, timing checked) is functional-class like row 1, but the row is outside this hash-bound claim until an act binds it; re-mint then. |
-| 14 — Reset, power-up and reselect behaviour | **not covered — unratified** | Added 2026-10-09, `Proposed`, not in DR 0004's register. Its checks (gate-level random-initial-state and X-propagation regression, reset-coverage listing, STA recovery/removal at fixed corners) are deterministic functional/corner checks, but the row is outside this hash-bound claim until an act binds it; re-mint then. |
+| 13 — Reprogrammability beyond the designed set | functional | Post-freeze protocols chosen under DR 0018 (WS2812 primary, PS/2 device stretch, plus SWD probe) implemented purely in firmware on the frozen ISA and graded by deterministic RTL, gate-level and 3-corner SDF benches against independent reference models; deterministic pass/fail timing-window checks, no distributional quantity. |
+| 14 — Reset, power-up and reselect behaviour | corner-bounded-reset | From `rst_n` alone across arbitrary initial flop states: deterministic gate-level random-initial-state and 4-state X-propagation checks, complete reset-coverage flop accounting, post-route OpenSTA recovery/removal slacks at the three macro-characterised corners, and directed SDF reset-release sweeps. Pass/fail corner and functional checks with no per-part distribution term. |
 
 **Stop condition, checked**: no row of the ratified table is statistical.
 Had any row been one — an accuracy, offset, matching or yield figure, or a

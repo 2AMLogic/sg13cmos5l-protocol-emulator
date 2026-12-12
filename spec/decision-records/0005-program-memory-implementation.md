@@ -1,13 +1,23 @@
 # 0005: Program-Memory Implementation vs. the Ratified Area Budget
 
-Status: **Proposed 2026-09-25** — submitted for ratification through the
-program's two-key (RATIFY-KEY) mechanism on the PR that carries it
-(`spec/README.md`, "How ratification works here"; precedent: DRs 0001–0004
-via `0004-target-spec-ratification.md`). This record binds only when that
-PR's history shows **two** `RATIFY-KEY` reviews — one EE key, one market
-key, neither held by this record's author — and the merge commit is the
-ratification act. Until then it is a proposal with measured evidence, not a
-binding decision.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+**This record's decided content is unchanged by the act**; it is ratified as
+written, including its status notes and dated notes through 2026-12-07 (#787).
+
+> **Status text as written 2026-09-25, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-09-25** — submitted for ratification through the
+> program's two-key (RATIFY-KEY) mechanism on the PR that carries it
+> (`spec/README.md`, "How ratification works here"; precedent: DRs 0001–0004
+> via `0004-target-spec-ratification.md`). This record binds only when that
+> PR's history shows **two** `RATIFY-KEY` reviews — one EE key, one market
+> key, neither held by this record's author — and the merge commit is the
+> ratification act. Until then it is a proposal with measured evidence, not a
+> binding decision.
 
 **Status resolved 2026-09-26 (issue #44): still `Proposed`, and now with a
 named reason.** Its carrying PR (#43, merge commit `a59a0f3`) merged with zero

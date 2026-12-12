@@ -441,3 +441,15 @@ Listed so a reader does not take silence for a result.
    pad behaviour at 10 MHz.
 6. Any ISA change. DR 0012 (control space, runtime pin direction) and
    DR 0015 (protocol-neutral primitives) cover those.
+
+## Dated note 2026-12-12 (issue #299; explicit deferral past the 2027-01-18 submission deadline)
+
+Per [`spec/ratification-batch-2.md`](../ratification-batch-2.md) (`Recommendation: defer`)
+and the deadline-discipline rule in `CLAUDE.md`, this record is **explicitly
+left `Proposed` past the 2027-01-18 submission deadline** and is not bound by
+the second two-key ratification act
+([`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+It is a pure-firmware baseline arithmetic worksheet carrying no verdict, no RTL,
+and no spec value; the binding stretch-protocol verdicts, primitive admission
+test, P1/P2 control-space interface, and shipped Low-Speed USB 1.1 TX firmware
+evidence live in ratified DR [`0015`](0015-stretch-protocols-with-neutral-primitives.md).

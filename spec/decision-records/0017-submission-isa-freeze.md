@@ -1,18 +1,28 @@
 # 0017: Submission ISA Freeze
 
-Status: **Proposed 2026-10-10.** It goes to ratification through the
-two-key (`RATIFY-KEY`) mechanism on the PR that carries it
-(`spec/README.md`, "How ratification works here"). That mechanism has never
-run in this repository (DR [`0006`](0006-two-key-ratification-never-ran.md),
-issue #44), so this record is a proposal, like DRs 0001–0005, 0007, 0008 and
-0010–0016. It changes no RTL, firmware or reference model, edits no
-target-spec value, relaxes nothing ratified or proposed and makes no row met.
-Its enforcement check (below) runs from the moment it merges, whatever its
-status. That is a lint on this repository's own files, not a ratified rule.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified as written: the freeze base commit, pin table, change-control rules,
+and row-13 exclusion rules stand unchanged.
 Date: 2026-10-10
 Issues: #141 (this record is part 1; part 2 chooses and builds row 13's
 protocol); #135 (control space, built); #130 and #208 (DR 0015's primitives,
 built); #44 (ratification).
+
+> **Status text as written 2026-10-10, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-10.** It goes to ratification through the
+> two-key (`RATIFY-KEY`) mechanism on the PR that carries it
+> (`spec/README.md`, "How ratification works here"). That mechanism has never
+> run in this repository (DR [`0006`](0006-two-key-ratification-never-ran.md),
+> issue #44), so this record is a proposal, like DRs 0001–0005, 0007, 0008 and
+> 0010–0016. It changes no RTL, firmware or reference model, edits no
+> target-spec value, relaxes nothing ratified or proposed and makes no row met.
+> Its enforcement check (below) runs from the moment it merges, whatever its
+> status. That is a lint on this repository's own files, not a ratified rule.
 
 **Numbering note.** When this record was numbered (2026-10-10), `origin/main`
 had DRs 0001–0008 and 0010–0016, and open draft PR #84 reserved 0009. This

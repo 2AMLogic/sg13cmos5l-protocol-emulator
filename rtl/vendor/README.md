@@ -21,7 +21,7 @@ Decision item 1 (the program-memory macro swap).
 | Source install | `<PDK_ROOT>/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog/` |
 | …which is a symlink to | `<PDK_ROOT>/ihp-sg13g2/libs.ref/sg13g2_sram/verilog/` (IHP ships **one** SRAM macro set shared by SG13G2 and CMOS5L — see DR 0005 "Finding 1") |
 | Upstream project | [IHP-GmbH/IHP-Open-PDK](https://github.com/IHP-GmbH/IHP-Open-PDK) |
-| PDK revision used by the flow of record | `2bbec755dc67…` (the revision `tt-gds-action@ihp-cmos5l`'s `install_sg13cmos5l.sh` checks out; recorded in DR 0005) |
+| PDK revision used by the flow of record | `e73adb4045731ddec21634146d536380057f6a26` (`tt-gds-action@715292c32fb10dbb8efe8e4378e66828e6977c05` / `ttihp27a` and all live 8×4 `klt 0.10.0` records; both vendored SRAM Verilog files below have identical SHA-256 digests at `2bbec755dc67…`, `f7bca32694fe…`, and `e73adb404573…`, verified for issue #290) |
 | Licence | Apache-2.0, "Copyright 2023/2025 IHP PDK Authors" — the licence header is intact in each file and is not modified here |
 | Modifications | **None.** Byte-for-byte copies. |
 

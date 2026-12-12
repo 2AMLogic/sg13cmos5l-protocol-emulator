@@ -2,6 +2,12 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-12 for the S.3 submission release (Batch-2 two-key
+# ratification DR 0028 of rows 13-14 and DRs 0005, 0007, 0008, 0010, 0012-0018,
+# 0020-0025; and #290 PDK revision re-stamp to IHP-Open-PDK
+# e73adb4045731ddec21634146d536380057f6a26 across the Environment and row-by-row
+# summary prose below, matching ttihp27a and all live 8x4 klt 0.10.0 records).
+#
 # Refreshed 2026-12-12 for the S.2 4-engine + 2AM owl emblem release (DR 0027
 # Ratified, gds run 48902157729 at 5566c9eb5): all four zero-delay gate-level
 # runners (firmware, reset-power-up, WS2812, PS/2) default to the 8x4 4-engine
@@ -167,24 +173,23 @@
 #   ./scripts/setup-env.sh
 # Simulator: Icarus Verilog on PATH (the records name 13.0).
 # PDK, for every leg marked [PDK]: IHP-Open-PDK
-#   2bbec755dc67ca3db0261c3d6163e15735d66710
-# the revision the LibreLane gds runs used (their pdk.json, frozen in
-# librelane-gds-signoff-check record 20261010-175000-f8428aa) and the one every
-# local PDK leg below ran against. Fetch it the way the template's action does:
+#   e73adb4045731ddec21634146d536380057f6a26
+# the revision the 8x4 LibreLane gds runs used (their pdk.json, frozen in
+# librelane-corner-timing record 20261212-021620-420f513, matching ttihp27a) and
+# the one every live 8x4 local PDK leg below ran against (118 commits ahead of
+# klayout-tools scripts/fetch-ihp-sg13cmos5l.sh's f7bca32694fe pin; earlier 2x2
+# records used 2bbec755dc67 or 607e18d4, issue #290). Fetch it directly:
 #   git init "$PDK_ROOT"
-#   git -C "$PDK_ROOT" fetch --depth 1 https://github.com/IHP-GmbH/IHP-Open-PDK.git 2bbec755dc67ca3db0261c3d6163e15735d66710
+#   git -C "$PDK_ROOT" fetch --depth 1 https://github.com/IHP-GmbH/IHP-Open-PDK.git e73adb4045731ddec21634146d536380057f6a26
 #   git -C "$PDK_ROOT" checkout FETCH_HEAD
-# Formal legs: yosys, yosys-smtbmc, yosys-abc, z3. The pinned set is the OSS
-# CAD Suite release in .github/workflows/ci.yml's `formal` job (2026-10-09,
-# sha256-verified); that job is the hosted cold start (workflow_dispatch).
+# Formal legs: yosys, yosys-smtbmc, yosys-abc, z3, rIC3, lean4 (see
+# formal/verify_spine.py and .github/workflows/ci.yml's `formal` job, sha256-verified).
 # LibreLane legs [LL]: .github/workflows/gds.yaml (the Tiny Tapeout template's
-# workflow, kept verbatim). Cold start: push to a fork, or `gh workflow run
-# gds.yaml`. The flow and PDK are chosen by TinyTapeout/tt-gds-action at the
-# branch ref `ihp-cmos5l` (head 3412659307918422f3f0727917cf9b499aaca588 since
-# 2026-09-14), whose install_sg13cmos5l.sh pins IHP_PDK_REV to the revision
-# above; this repository does not pin that branch to a SHA, so each run's own
-# pdk.json is the record of what it used (LibreLane 3.1.0.dev3, PDK 2bbec755
-# for every run cited here).
+# workflow). Cold start: push to a fork, or `gh workflow run gds.yaml`. Every
+# TinyTapeout/tt-gds-action reference is SHA-pinned to
+# 715292c32fb10dbb8efe8e4378e66828e6977c05 (`ttihp27a`, enforced by
+# scripts/check_action_pins.py), whose flow runs LibreLane 3.1.0rc1 over
+# IHP-Open-PDK e73adb4045731ddec21634146d536380057f6a26.
 file  layout/toolchain.json
 file  scripts/setup-env.sh
 file  scripts/run-rtl-benches.sh
@@ -200,48 +205,52 @@ file  .github/workflows/gds.yaml
 #   firmware-i2c, uio-pad-model, random-regression, protocol-reference-models,
 #   firmware-gate-level [PDK]. No claim is made for UART RX under constrained
 #   random, or for electrical pad timing; nothing to bench.
-# Row 2, stretch protocols: nothing designed, nothing measured, no bench.
-# Row 3, timing determinism: formal properties no_data_dependent_latency and
-#   pin_write_latency. Benches: experiments no-data-dependent-latency,
-#   pin-write-latency. (The row's State text still reads "the formal property
-#   itself is not yet written"; both properties and their records exist.
-#   Spec wording is #44's to change, not this inventory's.)
+# Row 2, stretch protocols: Low-Speed USB 1.1 TX-only admitted by ratified
+#   DR 0015 (DR 0028) and tested by experiment firmware-usb-ls; 10BASE-T TX and
+#   all stretch receive remain explicitly deferred past 2027-01-18.
+# Row 3, timing determinism: formal properties no_data_dependent_latency,
+#   pin_write_latency, and 4-engine non-interference (`formal/verify_spine.py`).
+#   Benches: experiments no-data-dependent-latency, pin-write-latency.
 # Row 4, core clock: LibreLane post-route OpenSTA at 20 ns, 3 corners
 #   [LL] (experiment librelane-corner-timing). The klt leg (experiment
 #   sta-corner-sweep) runs both pre-route (`flow/run-sta-corner-sweep.sh`,
-#   netlist estimate, pre-CTS hold failing at all 3 corners) and post-route
-#   (`flow/run-sta-post-route-sweep.sh`, def mode over the flow-of-record
-#   routed DEF and shared nominal-RC SPEF with propagated clock and
-#   SDC-derived timing-endpoint constraints, issue #522, record
-#   20261121-021116-a9c989e): post-route setup and hold both close at 20 ns
-#   at the 3 macro-characterized corners, while row 4's corner set remains
-#   unratified (DR 0007 Proposed).
+#   netlist estimate) and post-route (`flow/run-sta-post-route-sweep.sh`, def
+#   mode over the flow-of-record 8x4 routed DEF and shared nominal-RC SPEF with
+#   propagated clock and SDC-derived 42-port timing-endpoint constraints,
+#   issue #522, record 20261212-021630-420f513): post-route setup and hold both
+#   close at 20 ns across all 3 macro-characterized corners (ratified under
+#   DR 0007 / DR 0028).
 # Row 5, pin budget: the top is instantiated as the template defines it.
 #   Benches: experiment core-datapath (verification/test_protocol_emulator.py)
 #   and the template's own harness, `npm run test` (cd test && make), plus the
 #   gds workflow's gl_test job [LL].
 # Row 6, program storage: serial load and readback, the loader pin sequence,
-#   the boot ROM and SPI-flash boot. Benches: experiments program-load-phase,
-#   firmware-loadseq, boot-rom, boot-spi, firmware-assembler-roundtrip,
-#   program-memory-macro-feasibility [PDK]. The program-dump path named in the
-#   row's Checked by is not built and nothing claims it.
-# Row 7, area: no die-area number is claimed by the row. Recorded area figures
-#   and their benches: klt/Yosys cell area, experiment synthesis-baseline
-#   [PDK]; LibreLane die area, experiment librelane-pdn-bridge [LL]; macro
-#   footprint, program-memory-macro-feasibility [PDK]; klt/OpenROAD
-#   placement-stage die and core area of both tops, experiment
-#   die-area-baseline [PDK]. Record 20261203-194535-9531c5d reports a full-top
-#   die area of 161,592 um^2 (1.2277 times the 2x2 reference window area)
-#   and 41.83% placed utilization.
+#   load-phase CRC readout, the boot ROM, UART boot, and SPI-flash boot (DR 0005
+#   and DR 0013 ratified under DR 0028). Benches: experiments program-load-phase,
+#   load-integrity, firmware-loadseq, boot-rom, boot-uart, boot-spi,
+#   firmware-assembler-roundtrip, program-memory-macro-feasibility [PDK].
+# Row 7, area: ratified 8x4 allocation (DR 0026; DRs 0005, 0014, 0027 ratified).
+#   Recorded area figures and their benches: klt/Yosys cell area, experiment
+#   synthesis-baseline [PDK]; LibreLane 8x4 4-engine + owl emblem die/core area
+#   (34.80% core occupancy), experiments librelane-corner-timing and
+#   librelane-pdn-bridge [LL]; macro footprint, program-memory-macro-feasibility
+#   [PDK]; klt/OpenROAD placement-stage die and core area of both tops,
+#   experiment die-area-baseline [PDK] (record 20261212-021635-420f513: 840,641
+#   um^2 utilization-sized top die, 68.61% of the 8x4 die at 41.15% utilization).
 # Row 8, verification: the union of the rows above plus the ISA lockstep
 #   (isa-lockstep) and the control space (control-space).
 # Row 9, submission: a date, not a measurement.
 # Rows 10-12, UART drift, SPI ceiling and modes, I2C timing: as row 1 (the
-#   same benches grade these bounds). Row 12's ACK-window formal property named
+#   same benches grade these bounds, plus post-layout-sdf-regression --suite
+#   protocols on the 8x4 netlist). Row 12's ACK-window formal property named
 #   in Checked by: experiment i2c-ack-window (issue #259), bounded, the two
-#   committed controller-write images only; it is not an unbounded proof and
-#   makes no electrical claim.
-# Row 13, reprogrammability: no firmware yet, nothing measured, no bench.
+#   committed controller-write images.
+# Row 13, reprogrammability (ratified under DR 0028 / DR 0018): WS2812 primary
+#   (experiments firmware-ws2812, firmware-ws2812-gate-level [PDK]) and PS/2
+#   device stretch (experiments firmware-ps2, firmware-ps2-gate-level [PDK]),
+#   plus post-freeze firmware-swd, firmware-dali, firmware-dmx512, firmware-can,
+#   firmware-i2s, firmware-midi, firmware-modbus, firmware-nec-ir{,-rx},
+#   firmware-onewire.
 # Row 14, reset, power-up, reselect: experiments reset-power-up [PDK] (gate
 #   level, random and X initial state), reset-pin-through, boot-rom,
 #   firmware-gate-level [PDK]. (The row's State text predates the
