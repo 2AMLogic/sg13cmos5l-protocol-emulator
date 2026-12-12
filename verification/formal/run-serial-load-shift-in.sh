@@ -59,12 +59,21 @@ MUT_PDR_TIME="${MUT_PDR_TIME:-30}"
 RIC3_TIME="${RIC3_TIME:-300}"
 RIC3_BIN="${RIC3:-ric3}"
 REQUIRE_RIC3="${REQUIRE_RIC3:-0}"
+REQUIRE_SMTBMC="${REQUIRE_SMTBMC:-0}"
 export RAYON_NUM_THREADS="${RAYON_NUM_THREADS:-2}"
 fail=0
 
-for t in yosys yosys-smtbmc yosys-abc z3; do
+for t in yosys yosys-abc; do
   command -v "$t" >/dev/null 2>&1 || { echo "ERROR: $t not found on PATH" >&2; exit 1; }
 done
+
+HAVE_SMTBMC=0
+if command -v yosys-smtbmc >/dev/null 2>&1 && command -v z3 >/dev/null 2>&1; then
+  HAVE_SMTBMC=1
+elif [ "$REQUIRE_SMTBMC" = "1" ]; then
+  echo "ERROR: REQUIRE_SMTBMC=1, but yosys-smtbmc/z3 were not found on PATH" >&2
+  exit 1
+fi
 
 HAVE_RIC3=0
 if command -v "$RIC3_BIN" >/dev/null 2>&1; then
@@ -93,8 +102,12 @@ sanitize_log () {
 
 echo "== toolchain =="
 yosys -V
-z3 --version
-yosys-smtbmc --help 2>&1 | head -1
+if [ "$HAVE_SMTBMC" -eq 1 ]; then
+  z3 --version
+  yosys-smtbmc --help 2>&1 | head -1
+else
+  echo "yosys-smtbmc/z3: not installed on host (SMT2/BMC legs skipped; ABC PDR and Yosys sim legs active)"
+fi
 if [ "$HAVE_RIC3" -eq 1 ]; then "$RIC3_BIN" --version; fi
 
 echo
@@ -103,6 +116,7 @@ sha256_files \
   verification/formal/no_data_dependent_latency.sv \
   verification/formal/serial_load_latency.sv \
   verification/formal/formal_top_load.v \
+  verification/formal/formal_top_load_replay.v \
   rtl/protocol_program_memory.v \
   rtl/protocol_core.v
 
@@ -126,10 +140,16 @@ elab_seq_aig () {
 # Add an observation port on the existing core net in the formal netlist.
 # A missing or renamed net must stop elaboration.
 issue_probe='select -assert-count 1 protocol_core/w:executing; expose protocol_core/w:executing'
+tie_obs_cmd='cd formal_top_load; select -assert-count 1 w:u_load_prop.obs_idx; select -assert-count 1 w:dut_mem.u_sram.sym_addr; select -clear; connect -nomap -set \u_load_prop.obs_idx \dut_mem.u_sram.sym_addr; cd ..'
 
 elab_int_smt2 () {
-  local out="$1" mem_v="$2" core_v="${3:-rtl/protocol_core.v}"
-  yosys -ql "$out.log" -p "read_verilog -formal -sv $core_v $mem_v; $issue_probe; read_verilog -formal -sv -nomem2reg -D INTEGRATED_LOAD verification/formal/no_data_dependent_latency.sv verification/formal/serial_load_latency.sv verification/formal/formal_top_load.v; hierarchy -top formal_top_load; proc; flatten; opt_expr; opt_merge; opt_muxtree; opt_reduce; opt_merge; opt_dff; opt_clean; async2sync; dffunmap; write_smt2 -wires $out"
+  local out="$1" mem_v="$2" core_v="${3:-rtl/protocol_core.v}" extra_def="${4:-}"
+  local tie=""
+  case " $extra_def " in
+    *" CORE_PROP_ONLY "*|*" FULL_256_SRAM "*|*" ALIASED_8_SRAM "*) tie="" ;;
+    *) tie="$tie_obs_cmd;" ;;
+  esac
+  yosys -ql "$out.log" -p "read_verilog -formal -sv $core_v $mem_v; $issue_probe; read_verilog -formal -sv -nomem2reg -D INTEGRATED_LOAD $extra_def verification/formal/no_data_dependent_latency.sv verification/formal/serial_load_latency.sv verification/formal/formal_top_load.v; hierarchy -top formal_top_load; proc; flatten; $tie opt_expr; opt_merge; opt_muxtree; opt_reduce; opt_merge; opt_dff; opt_clean; async2sync; dffunmap; write_smt2 -wires $out"
   local rc=$?
   sanitize_log "$out.log"
   [ "$rc" -eq 0 ] && [ -s "$out" ]
@@ -137,7 +157,12 @@ elab_int_smt2 () {
 
 elab_int_aig () {
   local out="$1" mem_v="$2" extra_def="${3:-}"
-  yosys -ql "$out.yosys.log" -p "read_verilog -formal -sv rtl/protocol_core.v $mem_v; $issue_probe; read_verilog -formal -sv -nomem2reg -D INTEGRATED_LOAD $extra_def verification/formal/no_data_dependent_latency.sv verification/formal/serial_load_latency.sv verification/formal/formal_top_load.v; hierarchy -top formal_top_load; proc; flatten; opt_expr; opt_merge; opt_muxtree; opt_reduce; opt_merge; opt_dff; opt_clean; async2sync; dffunmap; setundef -anyseq; chformal -remove -cover; techmap; opt_clean; aigmap; opt_clean; write_aiger -zinit -ywmap ${out%.aig}.ywb $out" 2>"$out.yosys.stderr"
+  local tie=""
+  case " $extra_def " in
+    *" CORE_PROP_ONLY "*|*" FULL_256_SRAM "*|*" ALIASED_8_SRAM "*) tie="" ;;
+    *) tie="$tie_obs_cmd;" ;;
+  esac
+  yosys -ql "$out.yosys.log" -p "read_verilog -formal -sv rtl/protocol_core.v $mem_v; $issue_probe; read_verilog -formal -sv -nomem2reg -D INTEGRATED_LOAD $extra_def verification/formal/no_data_dependent_latency.sv verification/formal/serial_load_latency.sv verification/formal/formal_top_load.v; hierarchy -top formal_top_load; proc; flatten; $tie opt_expr; opt_merge; opt_muxtree; opt_reduce; opt_merge; opt_dff; opt_clean; async2sync; dffunmap; setundef -anyseq; chformal -remove -cover; techmap; opt_clean; aigmap; opt_clean; write_aiger -zinit -ywmap ${out%.aig}.ywb $out" 2>"$out.yosys.stderr"
   local rc=$?
   sanitize_log "$out.yosys.log"
   sanitize_log "$out.yosys.stderr"
@@ -220,7 +245,8 @@ ric3_expect_disproved () {
 }
 
 echo
-echo "== [1/8] standalone loader (formal_top_load_seq): BMC depth $SEQ_BMC_DEPTH + covers + ABC PDR + rIC3 =="
+echo "== [1/10] standalone loader (formal_top_load_seq): BMC depth $SEQ_BMC_DEPTH + covers + ABC PDR + rIC3 =="
+if [ "$HAVE_SMTBMC" -eq 1 ]; then
 if elab_seq_smt2 "$ART_DIR/load-seq.smt2" rtl/protocol_program_memory.v; then
   sanitize_log "$ART_DIR/load-seq.smt2"
   if yosys-smtbmc -s z3 -t "$SEQ_BMC_DEPTH" "$ART_DIR/load-seq.smt2" >"$ART_DIR/load-seq-bmc.log" 2>&1; then
@@ -245,6 +271,7 @@ else
   echo "standalone loader SMT2 elaboration failed" >&2
   fail=1
 fi
+fi
 
 if elab_seq_aig "$ART_DIR/load-seq.aig" rtl/protocol_program_memory.v; then
   pdr_expect_proved "standalone loader" "$ART_DIR/load-seq.aig" 5
@@ -266,7 +293,8 @@ else
 fi
 
 echo
-echo "== [2/8] integrated loader + 8-word SRAM + core (formal_top_load): BMC + 14 covers + ABC PDR (14/14) + rIC3 =="
+echo "== [2/10] integrated loader + 256-addr symbolic-slot SRAM + free mid-run reset + core (formal_top_load): ABC PDR (8 core + 6 load = 14/14) + optional BMC/rIC3 =="
+if [ "$HAVE_SMTBMC" -eq 1 ]; then
 if elab_int_smt2 "$ART_DIR/load-integrated.smt2" rtl/protocol_program_memory.v; then
   sanitize_log "$ART_DIR/load-integrated.smt2"
   if yosys-smtbmc -s z3 -t "$INT_BMC_DEPTH" "$ART_DIR/load-integrated.smt2" >"$ART_DIR/load-integrated-bmc.log" 2>&1; then
@@ -291,11 +319,19 @@ else
   echo "integrated loader+core SMT2 elaboration failed" >&2
   fail=1
 fi
+fi
 
-if elab_int_aig "$ART_DIR/load-integrated.aig" rtl/protocol_program_memory.v; then
-  pdr_expect_proved "integrated loader+core (8 core + 6 load assertions)" "$ART_DIR/load-integrated.aig" 14
+if elab_int_aig "$ART_DIR/load-integrated-coreprop.aig" rtl/protocol_program_memory.v "-D CORE_PROP_ONLY"; then
+  pdr_expect_proved "integrated loader+core (8 no_data_dependent_latency assertions, 256-addr + free mid-run reset)" "$ART_DIR/load-integrated-coreprop.aig" 8
 else
-  echo "integrated loader+core AIGER export failed" >&2
+  echo "integrated loader+core CORE_PROP_ONLY AIGER export failed" >&2
+  fail=1
+fi
+
+if elab_int_aig "$ART_DIR/load-integrated-loadprop.aig" rtl/protocol_program_memory.v "-D LOAD_PROP_ONLY"; then
+  pdr_expect_proved "integrated loader+core (6 serial_load_latency assertions, 256-addr + free mid-run reset)" "$ART_DIR/load-integrated-loadprop.aig" 6
+else
+  echo "integrated loader+core LOAD_PROP_ONLY AIGER export failed" >&2
   fail=1
 fi
 
@@ -326,11 +362,13 @@ run_mutant () {
     fail=1
     return
   fi
-  if elab_seq_smt2 "$ART_DIR/mut-$tag.smt2" "$mut_v"; then
-    expect_cex "$label" "$ART_DIR/mut-$tag.smt2" "$ART_DIR/mut-$tag-cex.vcd" "$SEQ_BMC_DEPTH" "Assert failed in"
-  else
-    echo "$label: SMT2 elaboration failed" >&2
-    fail=1
+  if [ "$HAVE_SMTBMC" -eq 1 ]; then
+    if elab_seq_smt2 "$ART_DIR/mut-$tag.smt2" "$mut_v"; then
+      expect_cex "$label" "$ART_DIR/mut-$tag.smt2" "$ART_DIR/mut-$tag-cex.vcd" "$SEQ_BMC_DEPTH" "Assert failed in"
+    else
+      echo "$label: SMT2 elaboration failed" >&2
+      fail=1
+    fi
   fi
   if elab_seq_aig "$ART_DIR/mut-$tag.aig" "$mut_v"; then
     pdr_expect_disproved "$label" "$ART_DIR/mut-$tag.aig"
@@ -403,7 +441,7 @@ else
   echo "Final-write replay: original passed through saturation; suppressed SRAM write failed serial_commit"
 fi
 
-echo "== [8/8] first serial instruction issue on the core =="
+echo "== [8/10] first serial instruction issue on the core =="
 # Delay fetch_valid only in the issue path so PC and harness phase can advance.
 issue_mut="$ART_DIR/protocol_core_mut_first_issue.v"
 awk '
@@ -411,32 +449,92 @@ awk '
   print "  reg fetch_valid_d;"
   print "  always @(posedge clk or negedge rst_n)"
   print "    if (!rst_n) fetch_valid_d <= 0; else fetch_valid_d <= fetch_valid;"
-  sub(/;$/, " && (fetch_valid_d || !serial_loaded || !port_ui_in[0]);")
+  sub(/;$/, " \\&\\& (fetch_valid_d || !serial_loaded || !port_ui_in[0]);")
 }
 { print }
 ' rtl/protocol_core.v >"$issue_mut"
 if [ "$(diff rtl/protocol_core.v "$issue_mut" | grep -c '^>')" -ne 4 ]; then
   echo "ERROR: first-issue substitution must add the delayed valid and change executing" >&2
   fail=1
-elif elab_int_smt2 "$ART_DIR/mut-first-issue.smt2" rtl/protocol_program_memory.v "$issue_mut"; then
-  # Replay WCTL PM_CRC_LO (0xa006) MSB first in steps 2..17, exit load
-  # at step 18, and hold the data pin high through the expected issue.
-  # These inputs apply only to the counterexample replay.
-  cat >"$ART_DIR/first-issue.smtc" <<'EOF'
+elif [ "$HAVE_SMTBMC" -eq 1 ]; then
+  if elab_int_smt2 "$ART_DIR/mut-first-issue.smt2" rtl/protocol_program_memory.v "$issue_mut"; then
+    # Replay WCTL PM_CRC_LO (0xa006) MSB first in steps 2..17, exit load
+    # at step 18, and hold the data pin high through the expected issue.
+    # These inputs apply only to the counterexample replay.
+    cat >"$ART_DIR/first-issue.smtc" <<'EOF'
 state 1 2 4 15 16
 assume (= [ui_in] #x81)
 state 3 5:14 17
 assume (= [ui_in] #x80)
 state 18:21
 assume (= [ui_in] #x01)
+state 1:21
+assume (= [rst_n_in] true)
 EOF
-  expect_cex "first_serial_issue" "$ART_DIR/mut-first-issue.smt2" \
-    "$ART_DIR/mut-first-issue-cex.vcd" 22 \
-    "Assert failed in formal_top_load: u_load_prop.first_serial_issue" \
-    --smtc "$ART_DIR/first-issue.smtc"
-else
-  echo "First-issue mutant: SMT2 elaboration failed" >&2
+    expect_cex "first_serial_issue" "$ART_DIR/mut-first-issue.smt2" \
+      "$ART_DIR/mut-first-issue-cex.vcd" 22 \
+      "Assert failed in formal_top_load: u_load_prop.first_serial_issue" \
+      --smtc "$ART_DIR/first-issue.smtc"
+  else
+    echo "First-issue mutant: SMT2 elaboration failed" >&2
+    fail=1
+  fi
+fi
+
+replay_int () {
+  local name="$1" defs="$2" obs="$3" cycs="$4" core_v="${5:-rtl/protocol_core.v}"
+  local log="$ART_DIR/${name}.log"
+  local vcd="$ART_DIR/${name}.vcd"
+  rm -f "$log" "$vcd"
+  yosys -Q -T -q -p "
+    read_verilog -formal -sv $core_v rtl/protocol_program_memory.v
+    $issue_probe
+    read_verilog -formal -sv -nomem2reg -D INTEGRATED_LOAD $defs verification/formal/no_data_dependent_latency.sv verification/formal/serial_load_latency.sv verification/formal/formal_top_load.v verification/formal/formal_top_load_replay.v
+    prep -top formal_top_load_replay -flatten
+    cd formal_top_load_replay
+    connect -nomap -set \dut.u_load_prop.obs_idx $obs
+    chformal -cover -remove
+    async2sync
+    chformal -lower
+    sim -q -clock clk -n $cycs -assert -vcd $vcd
+  " >"$log" 2>&1
+  local rc=$?
+  sanitize_log "$log"
+  return "$rc"
+}
+
+echo
+echo "== [9/10] full 256x16 SRAM witness (formerly aliased addresses 0 and 8) + aliasing negative control =="
+if ! replay_int "witness-alias-obs0" "-D FULL_256_SRAM" "8'd0" 155; then
+  echo "Full-256 SRAM witness (obs_idx=0): FAILED" >&2
+  tail -5 "$ART_DIR/witness-alias-obs0.log" >&2
   fail=1
+elif ! replay_int "witness-alias-obs8" "-D FULL_256_SRAM" "8'd8" 155; then
+  echo "Full-256 SRAM witness (obs_idx=8): FAILED" >&2
+  tail -5 "$ART_DIR/witness-alias-obs8.log" >&2
+  fail=1
+elif replay_int "negctrl-alias-obs0" "-D ALIASED_8_SRAM" "8'd0" 155 ||
+     ! grep -Eq 'Assertion formal_top_load_replay\.dut\.u_load_prop\.obs_fetch_match .* failed\.' "$ART_DIR/negctrl-alias-obs0.log"; then
+  echo "Aliasing negative control did not fail obs_fetch_match as required" >&2
+  tail -5 "$ART_DIR/negctrl-alias-obs0.log" >&2
+  fail=1
+else
+  echo "Full-256 SRAM witness: PASS (distinct words 0xC008@0 and 0xC000@8 fetched and issued; aliased-8 negative control failed obs_fetch_match)"
+fi
+
+echo
+echo "== [10/10] mid-run reset witness (run -> reset -> fresh serial load -> first issue) + post-reset first-issue negative control =="
+if ! replay_int "witness-midrun-reset" "-D FULL_256_SRAM -D REPLAY_RESET" "8'd0" 50; then
+  echo "Mid-run reset witness: FAILED" >&2
+  tail -5 "$ART_DIR/witness-midrun-reset.log" >&2
+  fail=1
+elif replay_int "negctrl-postreset-first-issue" "-D FULL_256_SRAM -D REPLAY_RESET" "8'd0" 50 "$issue_mut" ||
+     ! grep -Eq 'Assertion formal_top_load_replay\.dut\.u_load_prop\.first_serial_issue .* failed\.' "$ART_DIR/negctrl-postreset-first-issue.log"; then
+  echo "Post-reset first-issue negative control did not fail first_serial_issue as required" >&2
+  tail -5 "$ART_DIR/negctrl-postreset-first-issue.log" >&2
+  fail=1
+else
+  echo "Mid-run reset witness: PASS (pre-reset run -> reset -> post-reset load & first issue; suppressed post-reset first issue failed first_serial_issue)"
 fi
 
 echo

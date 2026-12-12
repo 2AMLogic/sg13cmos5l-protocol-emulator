@@ -167,10 +167,10 @@ module serial_load_latency (
     end
   endfunction
 
-  (* anyconst *) reg [2:0] obs_idx;
+  (* anyconst *) reg [7:0] obs_idx;
   reg        obs_valid;
   // Preserve the fetch assertion for run-time stores, but tag only the
-  // second serial word for its cover. An aliased overwrite clears the tag.
+  // second serial word for its cover. An overwrite clears the tag.
   reg        obs_second_serial;
   reg [15:0] obs_word;
 
@@ -180,13 +180,15 @@ module serial_load_latency (
   reg [15:0] s_sreg, s_crc;
   reg        s_prev_pm_re;
   reg        s_prev_pm_we;
+  reg        s_prev_exec;
+  reg        s_prev_pm_fetch;
 
   wire [15:0] s_word     = {s_sreg[14:0], serial_in};
   wire        s_load_wen = s_load && mode_pin && (s_bit == 4'd15) && !s_full;
   wire        s_run_wen  = s_run && pm_we;
 
   wire observed_fetch = s_exec && !fetch_rom && !s_prev_pm_re && !s_prev_pm_we
-                        && obs_valid && pc[2:0] == obs_idx;
+                        && obs_valid && (pc == obs_idx);
 
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -202,11 +204,15 @@ module serial_load_latency (
       s_crc        <= 16'd0;
       s_prev_pm_re <= 1'b0;
       s_prev_pm_we <= 1'b0;
+      s_prev_exec  <= 1'b0;
+      s_prev_pm_fetch <= 1'b0;
       obs_valid    <= 1'b0;
       obs_second_serial <= 1'b0;
       obs_word     <= 16'd0;
     end else begin
       s_exec       <= s_run;
+      s_prev_exec  <= s_exec;
+      s_prev_pm_fetch <= pm_fetch;
       s_prev_pm_re <= s_run && pm_re;
       s_prev_pm_we <= s_run && pm_we;
 
@@ -217,11 +223,11 @@ module serial_load_latency (
       else if (pm_crc_clr)
         s_crc <= 16'h0000;
 
-      if (s_load_wen && (s_addr[2:0] == obs_idx)) begin
+      if (s_load_wen && (s_addr == obs_idx)) begin
         obs_valid <= 1'b1;
         obs_word  <= s_word;
         obs_second_serial <= (s_addr == 8'd1);
-      end else if (s_run_wen && (pm_addr[2:0] == obs_idx)) begin
+      end else if (s_run_wen && (pm_addr == obs_idx)) begin
         obs_valid <= 1'b1;
         obs_word  <= pm_wdata;
         obs_second_serial <= 1'b0;
@@ -259,18 +265,18 @@ module serial_load_latency (
       assert (exec_phase == s_exec);
       // s_sl rises at serial run entry. Until the previous cycle was an
       // execution slot, s_exec is 0 for priming and then 1 for first issue.
-      if (s_sl && !$past(s_exec))
+      if (s_sl && !s_prev_exec)
         first_serial_issue: assert (executing == s_exec);
       assert (serial_loaded == s_sl);
       assert (pm_crc == s_crc);
       if (observed_fetch) begin
-        assert (instr_word == obs_word);
+        obs_fetch_match: assert (instr_word == obs_word);
       end
     end
 `ifdef FORMAL
     cover (rst_n && s_load_wen && s_addr == 8'd1);
     cover (rst_n && s_load && !mode_pin && s_bit != 4'd0);
-    second_serial_fetch: cover (rst_n && observed_fetch && $past(pm_fetch)
+    second_serial_fetch: cover (rst_n && observed_fetch && s_prev_pm_fetch
                                 && s_sl && obs_second_serial && pc == 8'd1 && instr_word == obs_word);
     cover (rst_n && s_exec && !s_sl && fetch_rom);
 `endif

@@ -51,6 +51,23 @@ module RM_IHPSG13_1P_256x16_c2_bm_bist (
     input  wire [7:0]  A_BIST_ADDR,
     input  wire [15:0] A_BIST_DIN, A_BIST_BM
 );
+`ifdef FULL_256_SRAM
+  reg [15:0] mem [0:255];
+  reg [15:0] dr_r;
+  wire [15:0] rd_cur = mem[A_ADDR];
+  wire [15:0] wr_val = (rd_cur & ~A_BM) | (A_DIN & A_BM);
+
+  always @(posedge A_CLK) begin
+    if (A_MEN && A_WEN)
+      mem[A_ADDR] <= wr_val;
+    if (A_MEN && A_WEN && A_REN)
+      dr_r <= wr_val;
+    else if (A_MEN && A_REN)
+      dr_r <= rd_cur;
+  end
+
+  assign A_DOUT = dr_r;
+`elsif ALIASED_8_SRAM
   (* anyconst *) reg [15:0] init0, init1, init2, init3, init4, init5, init6, init7;
   (* anyconst *) reg [15:0] init_dr;
   reg        inited = 1'b0;
@@ -90,15 +107,58 @@ module RM_IHPSG13_1P_256x16_c2_bm_bist (
   end
 
   assign A_DOUT = inited ? dr_r : init_dr;
+`else
+  // Sound 256-address symbolic-slot abstraction: tracks one universally
+  // quantified 8-bit address `sym_addr` with exact clocked write/read/bit-mask
+  // semantics and zero aliasing from any other address; reads from all other
+  // 255 addresses return an unconstrained `anyseq` word (held stable on
+  // back-to-back reads of the same address with no intervening write).
+  (* anyconst *) reg [7:0]  sym_addr;
+  (* anyconst *) reg [15:0] init_slot;
+  (* anyconst *) reg [15:0] init_dr;
+  (* anyseq *)   reg [15:0] other_rd;
+  reg        inited = 1'b0;
+  reg [15:0] slot_r;
+  reg [15:0] dr_r;
+  reg [7:0]  last_rd_addr = 8'd0;
+  reg        last_rd_valid = 1'b0;
+
+  wire        hit    = (A_ADDR == sym_addr);
+  wire [15:0] cur    = inited ? slot_r : init_slot;
+  wire        same_other_rd = !hit && last_rd_valid && (A_ADDR == last_rd_addr);
+  wire [15:0] rd_cur = hit ? cur : (same_other_rd ? dr_r : other_rd);
+  wire [15:0] wr_val = (rd_cur & ~A_BM) | (A_DIN & A_BM);
+
+  always @(posedge A_CLK) begin
+    inited <= 1'b1;
+    slot_r <= (A_MEN && A_WEN && hit) ? wr_val : cur;
+    if (A_MEN && A_WEN) begin
+      last_rd_valid <= 1'b0;
+    end else if (A_MEN && A_REN) begin
+      last_rd_addr  <= A_ADDR;
+      last_rd_valid <= 1'b1;
+    end
+    if (A_MEN && A_WEN && A_REN)
+      dr_r <= wr_val;
+    else if (A_MEN && A_REN)
+      dr_r <= rd_cur;
+    else if (!inited)
+      dr_r <= init_dr;
+  end
+
+  assign A_DOUT = inited ? dr_r : init_dr;
+`endif
 endmodule
 
 module formal_top_load (
     input wire       clk,
+    input wire       rst_n_in,
     input wire [7:0] ui_in,
     input wire [7:0] uio_in
 );
-  reg rst_n_r = 1'b0;
-  always @(posedge clk) rst_n_r <= 1'b1;
+  reg rst_init_done = 1'b0;
+  always @(posedge clk) rst_init_done <= 1'b1;
+  wire rst_n_r = rst_init_done && rst_n_in;
 
   // Free 8-word boot ROM (DR 0013 layer 2), registered read matching protocol_boot_rom.
   (* anyconst *) reg [15:0] rom0, rom1, rom2, rom3, rom4, rom5, rom6, rom7;
@@ -175,6 +235,7 @@ module formal_top_load (
 
   wire [15:0] exec_word = fetch_rom ? rom_q : instr_word;
 
+`ifndef LOAD_PROP_ONLY
   no_data_dependent_latency u_core_prop (
       .clk      (clk),
       .rst_n    (rst_n_r),
@@ -182,6 +243,7 @@ module formal_top_load (
       .pc       (pc_q),
       .instr    (exec_word)
   );
+`endif
 
 `ifndef CORE_PROP_ONLY
   serial_load_latency u_load_prop (

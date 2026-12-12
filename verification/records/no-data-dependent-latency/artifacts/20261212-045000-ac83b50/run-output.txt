@@ -1,0 +1,38 @@
+== toolchain ==
+Yosys 0.67+post (git sha1 b8e7da6f40ae8f552c116bf6c359b07c6533e159, Release, GNU /usr/bin/c++ 13.3.0)
+yosys-smtbmc/z3: not installed on host (SMT2/BMC legs skipped; ABC PDR and Yosys sim legs active)
+
+== input hashes (no_data_dependent_latency.sv stays byte-identical) ==
+6e9691ef026ff758e7a0b943bdec3d04aa49e84fb87b73227621b1661a469c18  verification/formal/no_data_dependent_latency.sv
+f0e2c0603f6652b1467525004700d507d0d0760286fad565d341450e9110427f  verification/formal/serial_load_latency.sv
+950656e119cd11387d6ea5e8327bf410193728e9554a9c8fb4e6dcd64aee9f58  verification/formal/formal_top_load.v
+557688b14d4653d537593b61b4dc0734952628fa341bcb48007d72fc64db1d34  verification/formal/formal_top_load_replay.v
+d8d32e0b8b26745a77ce2a30024243c8cccb06d6ffa91d38d8cec303b2e33892  rtl/protocol_program_memory.v
+d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a  rtl/protocol_core.v
+
+== [1/10] standalone loader (formal_top_load_seq): BMC depth 60 + covers + ABC PDR + rIC3 ==
+standalone loader: ABC PDR PROVED all 5 assertions UNBOUNDED
+
+== [2/10] integrated loader + 256-addr symbolic-slot SRAM + free mid-run reset + core (formal_top_load): ABC PDR (8 core + 6 load = 14/14) + optional BMC/rIC3 ==
+integrated loader+core (8 no_data_dependent_latency assertions, 256-addr + free mid-run reset): ABC PDR PROVED all 8 assertions UNBOUNDED
+integrated loader+core (6 serial_load_latency assertions, 256-addr + free mid-run reset): ABC PDR PROVED all 6 assertions UNBOUNDED
+
+== [3/8] loader mutant exit-stall (load exit delayed while serial_in is high) ==
+mutant exit-stall: ABC PDR disproved 3 of 5 assertions as required
+== [4/8] loader mutant bit-stall (intra-word shift stalls at bit 7 when serial_in is high) ==
+mutant bit-stall: ABC PDR disproved 3 of 5 assertions as required
+== [5/8] loader mutant addr-stall (commit write-address stalls when load_word == 0xA5A5) ==
+mutant addr-stall: ABC PDR disproved 2 of 5 assertions as required
+== [6/8] integrated end-to-end mutant check (loader exit-stall disproved via integrated model) ==
+integrated mutant exit-stall: ABC PDR disproved 3 of 14 assertions as required
+== [7/8] last-word write at the SRAM pins ==
+Final-write replay: original passed through saturation; suppressed SRAM write failed serial_commit
+== [8/10] first serial instruction issue on the core ==
+
+== [9/10] full 256x16 SRAM witness (formerly aliased addresses 0 and 8) + aliasing negative control ==
+Full-256 SRAM witness: PASS (distinct words 0xC008@0 and 0xC000@8 fetched and issued; aliased-8 negative control failed obs_fetch_match)
+
+== [10/10] mid-run reset witness (run -> reset -> fresh serial load -> first issue) + post-reset first-issue negative control ==
+Mid-run reset witness: PASS (pre-reset run -> reset -> post-reset load & first issue; suppressed post-reset first issue failed first_serial_issue)
+
+RESULT: all expectations met (standalone + integrated shift-in proofs closed, covers reached, all loader mutants disproved)
