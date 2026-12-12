@@ -173,10 +173,13 @@
 # and the revision every live 2026-12-11 local [PDK] leg ran against (118
 # commits ahead of f7bca32694fe, which klayout-tools's
 # scripts/fetch-ihp-sg13cmos5l.sh currently pins; pre-2026-12-11 2x2 records
-# used 2bbec755dc67 or f7bca32694fe as named in each record's provenance).
+# used 2bbec755dc67 (the gds runs), 607e18d4 (the dispatch host's checkout,
+# e.g. synthesis record 20261010-172400-f8428aa) or f7bca32694fe as named in
+# each record's provenance; reproduce a historical run at that revision).
 # No committed design uses rf[np]mos devices (0 hits for rf[np]?mos|minW
-# outside verification/records/; e73adb404573 includes the f7bca326 rf[np]mos
-# minimum-width update). Fetch the live PDK revision the way the action does:
+# in rtl src flow layout; the whole tree minus verification/records/ also had
+# 0 hits at base 8f5a51e09; e73adb404573 includes IHP-Open-PDK c702f87d, the
+# 0.15 -> 0.39 um rf[np]mos width change). Fetch the live PDK revision the way the action does:
 #   git init "$PDK_ROOT"
 #   git -C "$PDK_ROOT" fetch --depth 1 https://github.com/IHP-GmbH/IHP-Open-PDK.git e73adb4045731ddec21634146d536380057f6a26
 #   git -C "$PDK_ROOT" checkout FETCH_HEAD

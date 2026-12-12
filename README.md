@@ -161,8 +161,8 @@ set `PDK_ROOT` to the IHP-Open-PDK installation used by the record you are
 reproducing: the live 8×4 LibreLane (`ttihp27a`) and `klt`-flow PDK records
 both use IHP-Open-PDK `e73adb4045731ddec21634146d536380057f6a26` (118 commits
 ahead of `f7bca32694fe`, which `klayout-tools`'s `scripts/fetch-ihp-sg13cmos5l.sh`
-currently pins; earlier 2×2 records name `2bbec755dc67` or `f7bca32694fe` in
-their own provenance). The Tiny Tapeout `gds` workflow provisions the LibreLane
+currently pins; earlier 2×2 records name `2bbec755dc67` (the gds runs), `607e18d4` (the dispatch host's checkout, e.g. synthesis record `20261010-172400-f8428aa`) or `f7bca32694fe` in
+their own provenance; reproduce a historical run at the revision its own record names). The Tiny Tapeout `gds` workflow provisions the LibreLane
 PDK independently, so the two flows' revisions are always attributed separately.
 The formal checks use the OSS CAD Suite release pinned in
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml). For the fleet klt
