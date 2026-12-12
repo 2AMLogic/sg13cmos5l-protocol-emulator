@@ -24,6 +24,7 @@ include firmware-ws2812
 include firmware-uart-rx
 include boot-uart-count-alias
 include firmware-midi
+include firmware-i2c-rise-time
 include firmware-i2c-sr
 include firmware-swd
 include isa-lockstep

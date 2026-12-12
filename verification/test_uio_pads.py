@@ -36,6 +36,14 @@ Cases:
   released external driver are not contention.
 * **Ownership of `uio_in`.** A write from the bench is overwritten with
   the resolved level in the same time step.
+* **Finite rise/fall slew and inertial glitch rejection (issue #304).**
+  With `rise_time_ns` / `fall_time_ns` configured per pin, an open-drain
+  pull-up release at time `t` reads high only after `rise_time_ns` (both at
+  `pads.line()`/`uio_in` and through the core's `IN` path on `uo_out`), an
+  active pull-low reads low only after `fall_time_ns`, other pins are
+  unaffected, settled-value contention still fires immediately, pulses
+  shorter than the delay are inertially cancelled, and must-fail controls
+  verify the delay bites.
 
 RTL only: the gate-level proof of the pad path is the I2C benches
 themselves under `flow/run-firmware-gate-level.sh`, which run on this
@@ -94,6 +102,22 @@ toggle:
         OUT   UIO_OUT, R0
         WAIT  1
         JMP   toggle
+"""
+
+#: Open-drain on uio[0] and uio[1]: pull both low, hold 8 cycles, release both
+#: together, then mirror `uio_in` onto `uo_out` forever.
+RELEASE_OD = """
+        LDI   R0, 0x03
+        LDI   R1, 0x00
+        OUT   UIO_OUT, R0
+        WCTL  UIO_OD, R0
+        OUT   UIO_OUT, R1
+        WAIT  7
+        OUT   UIO_OUT, R0
+mirror:
+        IN    R2, UIO_IN
+        OUT   UO_OUT, R2
+        JMP   mirror
 """
 
 #: Cycles to let a freshly loaded MIRROR program configure the pads and
@@ -377,3 +401,175 @@ async def test_pad_model_owns_uio_in(dut):
     dut.uio_in.value = 0x00
     await Timer(1, unit="ns")
     assert str(dut.uio_in.value) == "00000000"
+
+
+@cocotb.test()
+async def test_open_drain_rise_and_fall_delay(dut):
+    """Issue #304: per-pin `rise_time_ns` and `fall_time_ns` on the real DUT.
+    A pull-up release at time t reads high only after `rise_time_ns` (both on
+    `uio_in` and through the core's `IN` -> `uo_out` path), an active pull-low
+    reads low only after `fall_time_ns`, other pins are unaffected, and
+    settled-value contention still fires immediately."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    tie = {pin: 0 for pin in range(2, 8)}
+
+    pads = UioPads(
+        dut,
+        pulls={0: "up", 1: "up"},
+        tie=tie,
+        rise_time_ns={0: 120.0},
+        fall_time_ns={0: 40.0},
+    )
+    await boot(dut, pads, asm.assemble_text(RELEASE_OD, "pad-release-od").words)
+
+    saw_low = False
+    t_release = None
+    for _ in range(40):
+        await ClockCycles(dut.clk, 1)
+        await ReadOnly()
+        oe0 = bit(str(dut.uio_oe.value).lower(), 0)
+        if oe0 == "1":
+            saw_low = True
+        elif saw_low and oe0 == "0":
+            t_release = float(cocotb.utils.get_sim_time("ns"))
+            assert pads.line(0) == "0", "pin 0 rose before rise_time_ns elapsed"
+            assert bit(str(dut.uio_in.value).lower(), 0) == "0"
+            assert pads.line(1) == "1", "zero-delay pin 1 did not rise immediately"
+            assert bit(str(dut.uio_in.value).lower(), 1) == "1"
+            await Timer(1, unit="ns")
+            break
+        await Timer(1, unit="ns")
+    assert t_release is not None, "RELEASE_OD never released uio[0]"
+
+    for step in range(1, 6):
+        snap = await snapshot(dut, 1)
+        assert pads.line(0) == "0", (
+            f"pin 0 crossed high early at +{step * CLK_PERIOD_NS} ns (rise_time_ns=120)"
+        )
+        assert bit(snap["uio_in"], 0) == "0"
+        assert bit(snap["uo_out"], 0) == "0", (
+            f"core read pin 0 high before rise_time_ns at +{step * CLK_PERIOD_NS} ns"
+        )
+        if step == 2:
+            pads.pull_low(1)
+        elif step == 3:
+            pads.release(1)
+
+    snap_due = await snapshot(dut, 1)
+    assert pads.line(0) == "1", "pin 0 did not cross high at +120 ns"
+    assert bit(snap_due["uio_in"], 0) == "1"
+    snap_core = await snapshot(dut, 6)
+    assert bit(snap_core["uo_out"], 0) == "1", (
+        f"core did not read pin 0 high after rise_time_ns: {snap_core}"
+    )
+
+    pads.pull_low(0)
+    await Timer(20, unit="ns")
+    await ReadOnly()
+    assert pads.line(0) == "1" and bit(str(dut.uio_in.value).lower(), 0) == "1", (
+        "pin 0 fell before fall_time_ns=40 ns elapsed"
+    )
+    await Timer(20, unit="ns")
+    await ReadOnly()
+    assert pads.line(0) == "0" and bit(str(dut.uio_in.value).lower(), 0) == "0", (
+        "pin 0 did not cross low at fall_time_ns=40 ns"
+    )
+    await Timer(1, unit="ns")
+    pads.release(0)
+    await snapshot(dut, 8)
+    assert pads.line(0) == "1"
+    pads.assert_no_contention()
+    pads.stop()
+
+    pads_fight = UioPads(
+        dut,
+        pulls={0: "up"},
+        tie={p: 0 for p in range(2, 8)},
+        rise_time_ns={1: 120.0},
+        fall_time_ns={1: 40.0},
+    )
+    await boot(dut, pads_fight, mirror(out=0x02, direction=0x02))
+    await snapshot(dut, SETTLE)
+    assert pads_fight.line(1) == "1" and pads_fight.contention == []
+    pads_fight.drive(1, 0)
+    assert pads_fight.line(1) == "x" and len(pads_fight.contention) == 1
+    try:
+        pads_fight.assert_no_contention()
+    except PadContention:
+        pass
+    else:
+        raise AssertionError("contention under non-zero slew did not raise")
+    pads_fight.stop()
+    dut._log.info("open-drain rise (120 ns) / fall (40 ns) delay and immediate contention verified")
+
+
+@cocotb.test()
+async def test_slew_inertial_glitch_and_must_fail_control(dut):
+    """Issue #304: pulses shorter than `rise_time_ns` or `fall_time_ns` are
+    inertially cancelled on the real DUT, plus must-fail controls confirming
+    the delay actually bites."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    tie = {pin: 0 for pin in range(1, 8)}
+
+    pads_zero = UioPads(dut, pulls={0: "up"}, tie=tie, rise_time_ns={0: 0.0})
+    await boot(dut, pads_zero, asm.assemble_text(TOGGLE_OD, "pad-toggle-zero").words)
+    await snapshot(dut, 12)
+    zero_levels = ""
+    for _ in range(40):
+        await snapshot(dut, 1)
+        zero_levels += pads_zero.line(0)
+    pads_zero.assert_no_contention()
+    pads_zero.stop()
+    assert "1000011110000" in zero_levels, (
+        f"zero-delay baseline did not toggle as expected: {zero_levels}"
+    )
+
+    pads = UioPads(dut, pulls={0: "up"}, tie=tie, rise_time_ns={0: 120.0})
+    await boot(dut, pads, asm.assemble_text(TOGGLE_OD, "pad-toggle-slew").words)
+    await snapshot(dut, 12)
+    levels = ""
+    for _ in range(40):
+        await snapshot(dut, 1)
+        levels += pads.line(0)
+    pads.assert_no_contention()
+    pads.stop()
+    assert pads.oe_seen == 0x01 and pads.drove_low == 0x01 and pads.drove_high == 0
+    assert set(levels) == {"0"}, (
+        f"80 ns release pulses crossed high under rise_time_ns=120 ns: {levels}"
+    )
+    assert "1000011110000" not in levels, (
+        "must-fail control: 80 ns toggle pulse passed the zero-delay toggle check under rise_time_ns=120 ns"
+    )
+
+    pads_fall = UioPads(dut, pulls={0: "up"}, tie=tie, fall_time_ns={0: 120.0})
+    await boot(dut, pads_fall, mirror(out=0x01, od=0x01))
+    await snapshot(dut, SETTLE)
+    assert pads_fall.line(0) == "1"
+    pads_fall.pull_low(0)
+    await snapshot(dut, 3)
+    assert pads_fall.line(0) == "1", "60 ns low glitch crossed low under fall_time_ns=120 ns"
+    pads_fall.release(0)
+    after_glitch = ""
+    for _ in range(10):
+        await snapshot(dut, 1)
+        after_glitch += pads_fall.line(0)
+    pads_fall.assert_no_contention()
+    pads_fall.stop()
+    assert set(after_glitch) == {"1"}, f"cancelled low glitch leaked to line: {after_glitch}"
+
+    pads_early = UioPads(dut, pulls={0: "up"}, tie=tie, rise_time_ns={0: 120.0})
+    await boot(dut, pads_early, mirror(out=0x01, od=0x01))
+    await snapshot(dut, SETTLE)
+    pads_early.pull_low(0)
+    await snapshot(dut, 2)
+    assert pads_early.line(0) == "0"
+    pads_early.release(0)
+    await snapshot(dut, 3)
+    assert pads_early.line(0) == "0", (
+        "must-fail control: line read high at +60 ns < rise_time_ns=120 ns"
+    )
+    await snapshot(dut, 4)
+    assert pads_early.line(0) == "1", "line never rose after rise_time_ns=120 ns"
+    pads_early.assert_no_contention()
+    pads_early.stop()
+    dut._log.info("inertial glitch rejection (rise & fall) and must-fail controls verified")
