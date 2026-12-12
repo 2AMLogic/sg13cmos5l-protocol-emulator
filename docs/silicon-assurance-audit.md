@@ -28,7 +28,7 @@ All six assurance tracks bind directly to the single `8x4` quad-engine + buffere
 | **LibreLane flow & PDK** | LibreLane `3.1.0rc1`, `ihp-sg13cmos5l` @ `e73adb4045731ddec21634146d536380057f6a26` |
 | **Sign-off commit & CI run** | Git commit `5566c9eb5b8a6e0cda7f2faa0f18789de1adaf49` (CI run `48902157729`) |
 | **Die & core footprint (`8x4` tiles)** | Die `1,724.16 µm × 710.64 µm` (`1,225,260 µm²`); core `1,718.40 µm × 703.08 µm` (`1,208,170 µm²`) |
-| **Cell & macro inventory** | `16,892` logic stdcells (`1,172` `sg13cmos5l_dfrbpq_1` flip-flops across `4` engines), `5` hard macros (`4 × RM_IHPSG13_1P_256x16_c2_bm_bist` `256×16` SRAM macros + `1 × tt_2am_owl_emblem` passive `Metal5`/`TopMetal1` emblem), `67,632` physical filler/decap instances |
+| **Cell & macro inventory** | `16,892` logic stdcells (`1,172` `sg13cmos5l_dfrbpq_1` flip-flops across `4` engines), `5` hard macros (`4 × RM_IHPSG13_1P_256x16_c2_bm_bist` `256×16` SRAM macros + `1 × tt_2am_owl_emblem` passive `Metal2`/`Metal3` emblem), `67,632` physical filler/decap instances |
 | **Routed gate-level netlist (`.v`)** | `sha256:49f333b305d3345c903000c84d627b6e1cc2d7d3b801c7d67822abb9d8c27bdf` |
 | **Extracted parasitics (`.nom.spef`)** | `sha256:0f44d1b2bad8a238b81894c862f3e4c5963821bc3cdc9a235cd2b208ce066e48` |
 | **Sign-off metrics (`stats/metrics.csv`)** | `sha256:519f40c79f93fb101952f08455a094bd3c8f7374d9310a443fd3ba94bf81995a` |
@@ -208,7 +208,7 @@ Track 6 audits physical power integrity, layout-versus-schematic equivalence, an
 
 ### 1. Whole-Die `Metal4` Power Distribution Network & IR-Drop (`58-openroad-irdropreport`)
 
-Because Tiny Tapeout tile projects restrict active routing below `TopMetal1`/`TopMetal2` while each of the four `RM_IHPSG13_1P_256x16_c2_bm_bist` macros exposes split peripheral (`VDD!`) and bitcell-array (`VDDARRAY!`) `Metal4` power pins alongside `VSS!` (and `tt_2am_owl_emblem` sits passively in a signal-free `Metal5`/`TopMetal1` keepout zone), `src/pdn_cfg.tcl` synthesizes `2.81 µm`-wide vertical `Metal4` bridge straps tying every SRAM macro's `Metal4` pins directly onto the core `Metal1`/`Metal4` power grid:
+Because Tiny Tapeout tile projects restrict active routing below `TopMetal1`/`TopMetal2` while each of the four `RM_IHPSG13_1P_256x16_c2_bm_bist` macros exposes split peripheral (`VDD!`) and bitcell-array (`VDDARRAY!`) `Metal4` power pins alongside `VSS!` (and `tt_2am_owl_emblem` sits passively in a signal-free `Metal2`/`Metal3` keepout zone), `src/pdn_cfg.tcl` synthesizes `2.81 µm`-wide vertical `Metal4` bridge straps tying every SRAM macro's `Metal4` pins directly onto the core `Metal1`/`Metal4` power grid:
 
 | PDN / IR-Drop Metric | Measured Value (`nom_typ_1p20V_25C`, `1.20 V`, `11.2252 mW` Total Quad-Engine Power) |
 |---|---|

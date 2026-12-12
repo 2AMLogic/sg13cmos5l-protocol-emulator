@@ -1,17 +1,30 @@
 # 0012: A Control-Register Space in the Existing No-Op Encodings — Runtime `uio` Direction and Program-Memory Access
 
-Status: **Proposed 2026-10-09.** It goes to ratification through the
-program's two-key (`RATIFY-KEY`) mechanism on the PR that carries it
-(`spec/README.md`, "How ratification works here"; DR
-[`0004`](0004-target-spec-ratification.md) and
-[`0006`](0006-two-key-ratification-never-ran.md)). It binds only when that
-PR's history shows **two** `RATIFY-KEY` reviews, one EE key and one market
-key, neither held by this record's author. That mechanism has never run in
-this repository (issue #44), so this record is a proposal, the same way
-DRs 0001–0005, 0007, 0008 and 0010 are. It makes no target-spec row met.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+**This record's decided content is unchanged by the act**; it is ratified as
+written (with control indices `0x1A..0x1F` subsequently allocated by ratified
+DR [`0027`](0027-multi-engine-8x4-architecture.md) and open-drain pad data tied
+low by ratified DR [`0020`](0020-open-drain-pad-data-tied-low.md)). It makes no
+target-spec row met by fiat.
 Date: 2026-10-09
 Issues: #129, #130, #133 (context); implementation issues are filed from
 this record.
+
+> **Status text as written 2026-10-09, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-09.** It goes to ratification through the
+> program's two-key (`RATIFY-KEY`) mechanism on the PR that carries it
+> (`spec/README.md`, "How ratification works here"; DR
+> [`0004`](0004-target-spec-ratification.md) and
+> [`0006`](0006-two-key-ratification-never-ran.md)). It binds only when that
+> PR's history shows **two** `RATIFY-KEY` reviews, one EE key and one market
+> key, neither held by this record's author. That mechanism has never run in
+> this repository (issue #44), so this record is a proposal, the same way
+> DRs 0001–0005, 0007, 0008 and 0010 are. It makes no target-spec row met.
 
 **Numbering note.** `main` carries 0001–0008 and 0010; open PR #84 reserves
 0009 and open PR #128 reserves 0011. This record is **0012**; its companion

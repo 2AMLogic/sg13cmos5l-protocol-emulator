@@ -1,47 +1,38 @@
 # How this design was verified
 
-Status: **current report.** First written before ratification; refreshed
-after the two-key act of 2026-10-11 (PR #242), which ratified the target
-spec's rows 1-12 and DRs 0001-0004. The submission ISA is frozen
-mechanically (DR 0017, itself still Proposed). Deliverable D4
-of [`docs/submission/README.md`](README.md). Issue #214.
+Status: **current report (Release `S.3`, refreshed 2026-12-12).** First written
+before ratification (issue #214) and refreshed through all four two-key
+(`RATIFY-KEY`) ratification acts: PR #242 ([DR 0009](../../spec/decision-records/0009-two-key-ratification-act.md)),
+PR #483 ([DR 0026](../../spec/decision-records/0026-adopt-8x4-allocation.md)),
+PR #826 ([DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md)),
+and Release `S.3` ([DR 0028](../../spec/decision-records/0028-second-two-key-ratification-act.md)).
+Deliverable D4 of [`docs/submission/README.md`](README.md).
 
-- **Reviewed:** `main` as of 2026-10-11, at `a9ac6940` (this PR's
-  merge-base; the newest cited record, `isa-lockstep`
-  `20261011-182004-080e6be` <!-- superseded-ok: the record live at the main this page reviews; re-minted for issue #271 when DR 0001 gained dated notes -->, landed with PR #242's merge `72f48153`). Every
-  record cited below is a file on `main` at `a9ac6940`, and issue and PR
-  states are as of that date. Nothing here is a new measurement: this
-  document reads the existing evidence, it does not run anything.
-- **Frozen; partly ratified.** The submission ISA is frozen mechanically by
-  [DR 0017](../../spec/decision-records/0017-submission-isa-freeze.md): it
-  pins the 11 ISA-defining files in `spec/isa-freeze.json`, and
-  `scripts/check_isa_freeze.py` (part of `npm run lint`) refuses any change to
-  them that does not carry an amendment. DR 0001 (the ISA) is **Ratified**
-  by the two-key act; DR 0017 itself, DR 0012 (control space), DR 0013
-  (program loading) and DR 0016 (flag and shift details) are still
-  **Proposed**.
-  DR 0013's UART-load finding F8 was resolved by #211 (closed 2026-10-11,
-  PR #248 merged): a boot-ROM change, which DR 0017 does not pin, plus a
-  dated DR 0013 entry carried by a `no-behaviour-change` freeze amendment
-  (section 3.4). A change to the RTL makes the records for it stale, and they
-  are then re-minted, not edited.
-- **Governance.** The target spec's rows 1-12 (as DR 0004 registers them)
-  and DRs 0001-0004 are **Ratified** as targets by the two `RATIFY-KEY`
-  reviews on PR #242 (EE key `approve`, market key `adequate-for-catalog`,
-  both at the PR's head; merged 2026-10-11T20:57Z as `72f48153`; issue #44
-  closed), recorded in
-  [DR 0009](../../spec/decision-records/0009-two-key-ratification-act.md).
-  Earlier, the first claimed ratification never happened
-  ([DR 0006](../../spec/decision-records/0006-two-key-ratification-never-ran.md)),
-  and the first real act, PR #84, was refused and closed unmerged. Rows 13
-  and 14 and every other decision record (DR 0005, 0007, 0008, 0010-0018,
-  0020) stay **Proposed**, so a "pass" against them is evidence against a
-  proposed contract. Ratifying a row binds it as a target; it does not mark
-  it met. No spec
-  row was relaxed to obtain a result, and no row's grade is changed by this
-  document (see [Spec grades](#spec-grades-are-unchanged)).
-- **No silicon.** Nothing has been taped out or measured. Every figure is a
-  simulation, a formal proof over a stated model, or a tool report.
+- **Reviewed:** `8×4` 4-engine + `tt_2am_owl_emblem` submission candidate
+  (`IHP-Open-PDK e73adb4045731ddec21634146d536380057f6a26`, `ttihp27a`, LibreLane
+  `3.1.0rc1`, `gds` run [`48902157729`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/48902157729)).
+  Companion deep-dive reports cover the 8-layer formal spine
+  ([`docs/formal-verification.md`](../formal-verification.md)), the 6-track
+  3-corner 4-state SDF + transistor-level `ngspice` pad assurance suite
+  ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md)), the
+  board-level Digital Twin HIL ([`docs/digital-twin-hil.md`](../digital-twin-hil.md)),
+  and the 50 MHz Lattice ECP5 FPGA hardware twin
+  ([`fpga/icepi_zero/README.md`](../../fpga/icepi_zero/README.md)).
+- **Frozen & fully ratified.** The submission ISA is frozen mechanically by
+  ratified [DR 0017](../../spec/decision-records/0017-submission-isa-freeze.md)
+  (`spec/isa-freeze.json`, enforced in CI by `scripts/check_isa_freeze.py`),
+  with `rtl/protocol_core.v` byte-identical to its freeze hash (`d4bab243a80a…`).
+  All **14 rows** of [`spec/target-spec.md`](../../spec/target-spec.md) and all
+  **23 active decision records** (`DRs 0001–0005, 0007–0008, 0010, 0012–0018,
+  0020–0027`) are **Ratified** (only pure-firmware baseline worksheet DR 0011
+  stays `Proposed`, explicitly deferred past `2027-01-18`).
+- **Governance.** Ratifying a row binds it as a target; it never marks a row
+  met by fiat ([`spec/gap-to-submission.md`](../../spec/gap-to-submission.md)).
+  No spec row was relaxed to obtain a passing result.
+- **No fabricated silicon yet.** Shuttle tape-out is March 2027 (`ttihp27a`).
+  Every figure below is a simulation, a mechanized/hardware formal proof, a
+  transistor-level SPICE transient audit, an FPGA hardware twin measurement, or
+  a physical STA/DRC/LVS/IR-drop sign-off report.
 
 If you read one section, read [What this does not show](#what-this-does-not-show).
 
@@ -261,10 +252,10 @@ header of `flow/run-post-layout-sdf.sh`:
 - The T1 verdict of record is `tier: null`, **5 of 11 items met** (items 1, 2, 7, 9, 10) and **1 `not_applicable`**, graded by klt `0.10.0`
   (the latest [`signoff-baseline`](../../verification/records/signoff-baseline/records/) record, the one
   `scripts/signoff-report.sh --check-latest` verifies).
-  Item 3 moved from met to unmet at the klt `0.8.0` deck (`klt-pin: historical`) and has not moved back; item 7
+  Item 3 moved from met to unmet at the klt `0.8.0` deck (`klt-pin: historical`) and remains `unmet` pending upstream sub-cell foundry-exception grading ([DR 0023](../../spec/decision-records/0023-sram-macro-nwell-drc-findings.md)); item 7
   moved to met at klt `0.9.0` because the grader gained a way to verify its citation's bytes
   (klayout-tools#4893), not because new evidence was produced — see that record's Result.
-  Item 6 is `not_applicable` under the hash-bound statement for ratified rows 1–12 (#348).
+  Item 6 is `not_applicable` under the hash-bound statement covering **all 14 ratified rows (1–14)** (`spec/statistical-claims-na.md`, #348 and DR 0028).
 - The template's `gl_test` job checks results with `! grep failure results.xml`
   on the `ihp-cmos5l` branch, which would not match an `<error>` element. The
   repository-owned gate (#215, #216; `scripts/check_test_results.py
@@ -354,25 +345,46 @@ npm run lint                            # the full set of record and inventory c
 scripts/signoff-report.sh --check-latest
 ```
 
-PDK legs take `PDK_ROOT` at IHP-Open-PDK `2bbec755dc67`; the formal legs need
-the OSS CAD Suite release pinned in `.github/workflows/ci.yml`. The SDF and
-LibreLane legs start from a `gds` run's artifacts (`gh run download`). The
-multi-corner and Monte Carlo SPICE grids that fleet hosts must not run locally
-do not occur in this document's evidence: nothing here is a SPICE result.
+PDK legs take `PDK_ROOT` at **`IHP-Open-PDK e73adb4045731ddec21634146d536380057f6a26`**
+(matching `ttihp27a` and all live `8×4` `klt 0.10.0` records; 118 commits ahead
+of `klayout-tools`'s `f7bca32694fe` fetch-script pin, issue #290); the formal
+legs run via `python3 formal/verify_spine.py` using Lean 4 + the OSS CAD Suite
+release pinned in `.github/workflows/ci.yml`. The SDF and LibreLane legs start
+from a `gds` run's artifacts (`gh run download`), and the transistor-level pad
+and Pmod transient audit runs via `python3 scripts/run_spice_pad_audit.py`
+(`ngspice-47` PSP103, documented in [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md)).
 
-## Outstanding work
+## Extended Formal, SDF, SPICE, HIL & FPGA Assurance (Releases `S.1`–`S.3`)
 
-- Re-link the final `gds` run (D1).
-- SDF-annotated runs for the boot programs, UART RX, PS/2, WS2812 and the
-  constrained-random regression (UART TX, SPI and I2C repeated START have
-  them; #217 closed 2026-10-11).
-- Run the constrained-random regression at gate level.
-- Row 13: an SDF-annotated run of the WS2812 and PS/2 benches, a board, and a
-  video. Both columns have firmware and evidence; the row stays Proposed and
-  unmet.
-- Ratification of what the 2026-10-11 act left unbound: rows 13 and 14, and
-  DRs 0005, 0007, 0008, 0010-0018 and 0020, which are Proposed (DR 0012, 0013, 0016
-  and 0017 define parts of the ISA and its load path).
-- `spec/verification-plan.md` still says "None of the artifacts described below
-  exist yet"; its dated notes are the history, and this document is the
-  current reading of them.
+In addition to the `klt` record families in Section 3 above, Releases `S.1`–`S.3`
+added four complementary verification layers:
+
+1. **8-Layer Formal Spine ([`docs/formal-verification.md`](../formal-verification.md), `python3 formal/verify_spine.py`)**:
+   `109` Lean 4 theorems (`0 sorry`, `0` custom axioms) + unbounded `rIC3` /
+   `ABC pdr` / `Z3` model checking across the full 256-word SRAM address space,
+   mid-run reset, 4,097-edge serial shift-in, and 4-engine crossbar/timing
+   non-interference + `47/47` post-PnR gate-level equivalence assertions +
+   `21/21` synthetic mutant kills.
+2. **6-Track Silicon Assurance ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md), `python3 scripts/run_silicon_assurance.py`)**:
+   4-state (`0/1/X/Z`) 3-corner post-route SDF GLS across all 15 protocol
+   families, all 3 multi-engine concurrent workloads, all 4 boot modes, and 11
+   asynchronous `rst_n` release offsets (`140/140` PASS), plus `ngspice-47`
+   PSP103 transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits
+   (`docs/data/spice_pad_audit.json`).
+3. **Digital Twin HIL ([`docs/digital-twin-hil.md`](../digital-twin-hil.md), `python3 scripts/run_digital_twin_hil.py`)**:
+   Zero-mock co-simulation of the Tiny Tapeout demo-board RP2040 MCU, QSPI flash
+   image (`mkflash.py`), and external protocol endpoints hot-swapping 6 single-
+   and multi-engine workloads across resets.
+4. **Lattice ECP5 Hardware Twin ([`fpga/icepi_zero/README.md`](../../fpga/icepi_zero/README.md), `.github/workflows/fpga.yaml`)**:
+   50 MHz `Yosys + nextpnr-ecp5 + ecppack` bitstream (`LFE5U-25F-6BG256C`) of
+   the unmodified top RTL + USB-UART runner (`scripts/run_icepi_zero.py`).
+
+## Remaining post-submission / post-tape-out items
+
+- **Fabricated silicon characterization (March 2027 `ttihp27a` shuttle):**
+  Measure real wall-clock oscillator frequency, load/readback, and pad edge
+  rates on physical silicon (`measurements/`, tracked in #530).
+- **Optional fixed-count I²C rise-time margin padding:** The SCL-polling images
+  (`i2c_{std,fast}_sr_poll.asm`) and 70/55 `i2c_fast.asm` pass across finite
+  pull-up `t_r`; optional cycle padding on the remaining non-polling fixed-count
+  images under worst-case external bus capacitance is tracked in #821.

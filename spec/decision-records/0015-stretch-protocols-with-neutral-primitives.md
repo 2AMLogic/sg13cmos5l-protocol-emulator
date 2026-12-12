@@ -1,15 +1,29 @@
 # 0015: Stretch Protocols With Protocol-Neutral ISA Primitives — Rescoping DR 0011
 
-Status: **Proposed 2026-10-09.** It goes to ratification through the
-two-key (`RATIFY-KEY`) mechanism on the PR that carries it (`spec/README.md`).
-That mechanism has never run here (DR 0006, issue #44), so this is a proposal
-like DRs 0001–0005, 0007, 0008, 0010, 0012 and 0013. It edits no target-spec
-value, relaxes nothing ratified or proposed, and makes no row met.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified as written, including its dated notes of 2026-10-10 (issue #208) and
+**2026-12-12** below (recording shipped Low-Speed USB 1.1 TX firmware
+`firmware/asm/usb_ls_tx.asm`, ratified DR 0027's allocation of `0x1A..0x1F`,
+and the explicit deferral of P3 / 10BASE-T TX and P4 / clock-recovery RX past
+the `2027-01-18` deadline). It edits no target-spec value and makes no row met
+by fiat.
 Date: 2026-10-09
 Issues: #130 (this decision); #129 (area, DR 0014); #133 (pads); #44
 (ratification). Depends on DR [`0012`](0012-control-space-and-runtime-pin-direction.md)
 (the control space the primitives live in). Starts from the current-ISA
 baseline in DR [`0011`](0011-stretch-protocols-feasibility.md).
+
+> **Status text as written 2026-10-09, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-09.** It goes to ratification through the
+> two-key (`RATIFY-KEY`) mechanism on the PR that carries it (`spec/README.md`).
+> That mechanism has never run here (DR 0006, issue #44), so this is a proposal
+> like DRs 0001–0005, 0007, 0008, 0010, 0012 and 0013. It edits no target-spec
+> value, relaxes nothing ratified or proposed, and makes no row met.
 
 **Revision (2026-10-09, review of PR #153).** The first draft admitted P3
 (Manchester transmit) and 10BASE-T TX, although P3 failed this record's own
@@ -724,3 +738,32 @@ unchanged.
    cycles per octet.
 5. **Admit P4 now.** Rejected for scope and verification risk, deferred as its
    own proposal (Verdicts).
+
+## Dated note 2026-12-12 (issue #299; Low-Speed USB 1.1 TX firmware shipped, `0x1A..0x1F` allocated by DR 0027, P3/P4 deferred past 2027-01-18)
+
+1. **Admitted stretch verdict realized in firmware (`usb_ls_tx.asm`):** The
+   Low-Speed USB 1.1 TX-only packet transmitter admitted under § Verdicts is now
+   committed and verified on the frozen ISA (`firmware/asm/usb_ls_tx.asm`, `247`
+   stored words, uniform `33` core cycles/bit = `1.515152 Mbit/s` at 50 MHz,
+   `+1.0101%` inside USB 2.0 §7.1.11's `±1.5%` window). It exercises P1 (`CRC-5`
+   on `SETUP`/`IN` tokens and `CRC-16` on `DATA0`, including an `0xFF`
+   bit-stuffing payload) and P2 (`NRZI` + `N = 6` bit-stuffing across `SYNC`,
+   `PID`, payload, and CRC, followed by `SE0` + `J` EOP) and passes against the
+   independent bit-level decoder `verification/reference_models/usb_ls.py` (with
+   5 negative controls rejected) at RTL, zero-delay gate level, 3-corner
+   4-state post-route SDF GLS, and transistor-level `ngspice-47` PSP103 pad
+   simulation (`27 Ω` series + `1.5 kΩ` `D−` pull-up + `50 pF`, crossover
+   `V_CRS = 1.594..1.926 V` inside `[1.30, 2.00] V`). The claim remains strictly
+   the TX-only packet transmitter stated in § Verdicts, not an enumerating USB
+   device.
+2. **Control indices `0x1A..0x1F` allocated by ratified DR 0027:** The six
+   control indices `0x1A`–`0x1F` left unassigned in the 2026-10-10 note above
+   are now allocated to multi-engine concurrency control (`ENG_CTRL`,
+   `PIN_UO_MASK`, `PIN_UIO_MASK`, `MBOX_DATA`, `MBOX_STATUS`, `SEC_PM_LO`) by
+   ratified DR [`0027`](0027-multi-engine-8x4-architecture.md).
+3. **Explicit deadline deferral of P3 and P4:** Neither reopening condition 1
+   (P4 clock-recovery RX) nor reopening condition 2 (P3 `10BASE-T` Manchester
+   TX) is exercised for the `2027-01-18` submission; per `CLAUDE.md` deadline
+   discipline, Low-Speed USB RX and `10BASE-T` TX/RX remain **explicitly
+   deferred past `2027-01-18`**, and row 13's protocol exclusion tables in this
+   record and `spec/isa-freeze.json` remain unchanged and binding.

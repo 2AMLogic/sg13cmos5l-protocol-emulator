@@ -1,10 +1,19 @@
 # 0022: New Bulk Evidence Bytes Go to the Artifact Store; Git Keeps a Manifest and a Summary
 
-Status: **Proposed 2026-10-23.** Like the other proposed records it is not bound
-by the two-key (`RATIFY-KEY`) mechanism (DR [`0006`](0006-two-key-ratification-never-ran.md)).
-It changes no RTL, spec value, claim or ratified text.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified as written. It changes no RTL, spec value, claim or ratified text.
 Date: 2026-10-23
 Issues: #344; fleet-wide 2AMLogic/2am#5553.
+
+> **Status text as written 2026-10-23, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-23.** Like the other proposed records it is not bound
+> by the two-key (`RATIFY-KEY`) mechanism (DR [`0006`](0006-two-key-ratification-never-ran.md)).
+> It changes no RTL, spec value, claim or ratified text.
 
 ## Context
 

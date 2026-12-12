@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "statement": "spec/statistical-claims-na.md",
-  "statement_content_hash": "sha256:f648dcce0c7e695f6744ee934da8893ed2712ef8c62ad7e4b1dc846df1330b57",
+  "statement_content_hash": "sha256:66354abd61ab451771e3e5834affff9d95ff5fb0c3a71003d5dcd095b9b3ff15",
   "spec_markdown": "spec/target-spec.md",
-  "spec_markdown_content_hash": "sha256:e80ec4dc84f796a51cd2b7fd94550c4e3a8c1bea4e7f0418c69ee8389f9dfe2e",
-  "note": "Machine-bound half of the T1 item 6 not_applicable claim (issue #348): one row per ratified spec row with the reason its row class is not statistical. The grader reads this JSON, not the markdown; statement_content_hash and spec_markdown_content_hash freeze the two markdowns, and scripts/check_statistical_claims_na.py fails if either embed drifts. Rows 13 and 14 are unratified (Proposed 2026-10-09, not in DR 0004's register) and sit under not_covered, not rows: the grader requires rows to match the ratified spec companion exactly. When they ratify, move them into rows and re-mint.",
+  "spec_markdown_content_hash": "sha256:65405831c5e69f3009f69c7bdf9a545fc190bdae67fe950fb909ac8489419562",
+  "note": "Machine-bound half of the T1 item 6 not_applicable claim (issue #348; extended 2026-12-12 under DR 0028, issue #299): one row per ratified spec row (1-14) with the reason its row class is not statistical. The grader reads this JSON, not the markdown; statement_content_hash and spec_markdown_content_hash freeze the two markdowns, and scripts/check_statistical_claims_na.py fails if either embed drifts.",
   "rows": [
     {
       "id": "1",
@@ -65,16 +65,17 @@
       "id": "12",
       "class": "deterministic-phase-minimums",
       "reason": "Bus phase minimums (t_LOW, t_HIGH, t_HD;STA, t_SU;STA, t_SU;STO) met as core-cycle counts against the I2C specification's minimums, with a bounded SCL period per grade; pacing is fixed by the committed firmware images and graded cycle by cycle."
-    }
-  ],
-  "not_covered": [
+    },
     {
       "id": "13",
-      "reason": "Proposed 2026-10-09, not in DR 0004's register; outside this hash-bound claim until an act binds it"
+      "class": "functional",
+      "reason": "Post-freeze protocols chosen under DR 0018 (WS2812 primary, PS/2 device stretch, plus SWD probe) implemented purely in firmware on the frozen ISA and graded by deterministic RTL, gate-level and 3-corner SDF benches against independent reference models; deterministic pass/fail timing-window checks with no distributional term."
     },
     {
       "id": "14",
-      "reason": "Proposed 2026-10-09, not in DR 0004's register; outside this hash-bound claim until an act binds it"
+      "class": "corner-bounded-reset",
+      "reason": "From rst_n alone across arbitrary initial flop states: deterministic gate-level random-initial-state and 4-state X-propagation checks, complete reset-coverage flop accounting, post-route OpenSTA recovery/removal slacks at the three macro-characterised corners, and directed SDF reset-release sweeps; pass/fail checks with no per-part distribution term."
     }
-  ]
+  ],
+  "not_covered": []
 }

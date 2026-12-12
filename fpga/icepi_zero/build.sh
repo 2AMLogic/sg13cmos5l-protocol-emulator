@@ -44,14 +44,13 @@ VERILOG_SRCS=(
   "../../src/tt_um_2amlogic_protocol_emulator.v"
 )
 
-echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 -top icepi_zero_top)"
+echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 without cross-cone share)"
 "${YOSYS}" -l build/yosys.log \
-  -p "scratchpad -set abc9.D 1000; synth_ecp5 -noccu2 -top icepi_zero_top; delete t:tt_2am_owl_emblem; write_json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json" \
-  "${VERILOG_SRCS[@]}"
+  -p "read_verilog ${VERILOG_SRCS[*]}; synth_ecp5 -noccu2 -run begin:coarse -top icepi_zero_top; proc -latches error; flatten; tribuf -logic; deminout; opt_expr; opt_clean; opt -nodffe -nosdff; fsm; opt; wreduce; peepopt; opt_clean; techmap -map +/cmp2lut.v -D LUT_WIDTH=4; opt_expr; opt_clean; alumacc; opt; memory -nomap; opt_clean; scratchpad -set abc9.D 1000; synth_ecp5 -noccu2 -run map_ram:check; hierarchy -check; blackbox =A:whitebox; delete t:tt_2am_owl_emblem; write_json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json"
 
 echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz)"
 PNR_OK=0
-for PNR_SEED in 1 2 3 5 7 11 13 17 19 23; do
+for PNR_SEED in 1 3 2 5 7 11 13 17 19 23; do
   if "${NEXTPNR}" \
     --25k \
     --package CABGA256 \
@@ -61,7 +60,7 @@ for PNR_SEED in 1 2 3 5 7 11 13 17 19 23; do
     --json build/icepi_zero.json \
     --lpf icepi_zero.lpf \
     --textcfg build/icepi_zero.config \
-    --freq 50 \
+    --freq 60 \
     --report build/nextpnr_report.json \
     > build/nextpnr.log 2>&1; then
     echo "    nextpnr-ecp5 closed >= 50.0 MHz on seed ${PNR_SEED}"

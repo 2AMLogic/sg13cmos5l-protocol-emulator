@@ -1,10 +1,23 @@
 # 0023: SRAM Macro NWell DRC Findings Under the klt 0.8.0 Deck: Waiver Options
 
-Status: **Proposed 2026-10-28.** Like the other proposed records it is not bound
-by the two-key (`RATIFY-KEY`) mechanism (DR [`0006`](0006-two-key-ratification-never-ran.md)).
-It changes no RTL, spec value, claim or ratified text, and applies no waiver.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified with its 2026-10-29 operator-ruling update and its **2026-12-12**
+4-macro `8x4` measurement note below: adopts the disclosed foundry-cell
+exception posture for the unmodified `RM_IHPSG13_1P_256x16_c2_bm_bist` macro
+findings while keeping T1 item 3 `unmet` until upstream `klayout-tools` ships
+sub-cell exception grading.
 Date: 2026-10-28
 Issues: #360; tracker #351; upstream 2AMLogic/klayout-tools#4520.
+
+> **Status text as written 2026-10-28, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-10-28.** Like the other proposed records it is not bound
+> by the two-key (`RATIFY-KEY`) mechanism (DR [`0006`](0006-two-key-ratification-never-ran.md)).
+> It changes no RTL, spec value, claim or ratified text, and applies no waiver.
 
 ## Context
 
@@ -57,3 +70,19 @@ geometry digest is identical bare and in the block. Grading it mechanically is
 blocked on klayout-tools#4582 (the grader rejects sub-cell attribution) and on a
 klt release carrying the exception grading; until then item 3 stays `unmet` and
 the manifest is not re-pointed. Options 2 and 3 are not pursued.
+
+## Dated note 2026-12-12 (issue #299; 4-engine `8x4` `klt 0.10.0` verification and Batch-2 ratification)
+
+On the 4-engine + silicon-artwork `8x4` submission GDS (`gds` run `48902157729`,
+record `verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md`,
+`klt 0.10.0`, `IHP-Open-PDK e73adb404573`), `klt drc` reports **`17,936 = 4 ×
+4,484`** findings (`17,408 = 4 × 4,352` `nwell.enclosing.pactiv.1` and `528 =
+4 × 132` `nwell.space.2`), 100% confined inside the four unmodified foundry
+`RM_IHPSG13_1P_256x16_c2_bm_bist` `25/0` SRAM boundaries (`0` findings in
+standard-cell placement, routing, PDN bridges, or `tt_2am_owl_emblem` silicon
+artwork), while the Tiny Tapeout `precheck` foundry KLayout SG13CMOS5L maximal
+DRC deck reports **`0`** violations across the entire `8x4` die. Ratifying this
+record binds the 2026-10-29 disclosed foundry-cell exception posture (no
+per-block ad-hoc waiver file; T1 item 3 remains honestly `unmet` in
+`manifests/sg13cmos5l-protocol-emulator.json` until upstream `klayout-tools`
+lands sub-cell foundry-exception grading, tracked in #365).

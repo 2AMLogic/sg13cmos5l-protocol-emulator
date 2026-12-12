@@ -220,6 +220,61 @@
       "sha256_after": "c4c3c3a0eedb3976b2ba3ff1579f85f8118fd59b8902d391882a9c0f5722299b",
       "dr": 27,
       "summary": "DR 0027 1-cycle control registers 0x1A..0x1F in `CONTROL`/`Machine` and `MultiEngineEmulator` 4-engine reference simulator"
+    },
+    {
+      "path": "spec/decision-records/0005-program-memory-implementation.md",
+      "op": "modify",
+      "kind": "no-behaviour-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "3be863d3ab1b9f24c338b5f6edfc157baf1b6091803f0bc75281f248a67fc193",
+      "sha256_after": "9e7c570dcbe1a7e4262b96dc1d3fc6add2f03425d0e8f3ac17bfdc3d5687d603",
+      "dr": 28,
+      "ref": "#299",
+      "summary": "Batch-2 two-key act (issue #299, DR 0028): Status line flipped from Proposed to Ratified 2026-12-12 with the 2026-09-25 status paragraph preserved verbatim in a blockquote; decided text and dated notes unchanged; no RTL, timing or interface change"
+    },
+    {
+      "path": "spec/decision-records/0012-control-space-and-runtime-pin-direction.md",
+      "op": "modify",
+      "kind": "no-behaviour-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "ef64a49ca3b5982bf0844b60fa8aea3b335c314cbad7d40d9c295dd8c27ff51f",
+      "sha256_after": "ee98dfbe2bb6462feb7ed1d554842193666c2018951b2d319dca2d499365ee56",
+      "dr": 28,
+      "ref": "#299",
+      "summary": "Batch-2 two-key act (issue #299, DR 0028): Status line flipped from Proposed to Ratified 2026-12-12 with the 2026-10-09 status paragraph preserved verbatim in a blockquote; decided control-space and runtime pin-mode text unchanged; no RTL, timing or interface change"
+    },
+    {
+      "path": "spec/decision-records/0013-program-loading.md",
+      "op": "modify",
+      "kind": "no-behaviour-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "7285193c87ba9efd79e0a8c2f39ffee1351da9dd5876d030f4c319ed8fbf3994",
+      "sha256_after": "2d104de0713c213f38a2c7571309a22d42e4660e3765cd86c8b19c534920380c",
+      "dr": 28,
+      "ref": "#299",
+      "summary": "Batch-2 two-key act (issue #299, DR 0028): Status line flipped from Proposed to Ratified 2026-12-12 with the 2026-10-09 status paragraph preserved verbatim in a blockquote; decided boot-ROM and serial-load CRC text unchanged; no RTL, timing or interface change"
+    },
+    {
+      "path": "spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md",
+      "op": "modify",
+      "kind": "no-behaviour-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "725da38e25af06f7bf35616498a1875973b943a7881a537cbb1618ca8e636a5c",
+      "sha256_after": "e7c57c7459d1b05123e6cebe85b14a5e1b57b0fe370b41f5611b67a87b0e9c11",
+      "dr": 28,
+      "ref": "#299",
+      "summary": "Batch-2 two-key act (issue #299, DR 0028): Status line flipped from Proposed to Ratified 2026-12-12 (2026-10-09 status paragraph preserved verbatim in a blockquote) plus dated 2026-12-12 note recording shipped firmware/asm/usb_ls_tx.asm, DR 0027's allocation of 0x1A..0x1F, and explicit deferral of P3/P4 past 2027-01-18; P1/P2 interface and row-13 exclusions unchanged"
+    },
+    {
+      "path": "spec/decision-records/0016-isa-flag-and-shift-details.md",
+      "op": "modify",
+      "kind": "no-behaviour-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "a5dad34d57044e247b657c42509e75a6f33f3da3fce1109460ac478c5679f620",
+      "sha256_after": "113d221ea10b2b49b270ed824197ddb82d6bd54501f932b96b79e86dda5165c9",
+      "dr": 28,
+      "ref": "#299",
+      "summary": "Batch-2 two-key act (issue #299, DR 0028): Status line flipped from Proposed to Ratified 2026-12-12 with the 2026-10-10 status paragraph preserved verbatim in a blockquote; decided flag and shift rules unchanged; no RTL, timing or interface change"
     }
   ],
   "row13_excluded_protocols": {

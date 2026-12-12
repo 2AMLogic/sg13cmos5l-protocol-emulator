@@ -1,13 +1,23 @@
 # 0024: The LVS Comparison Reference, Its Provenance and Coverage, and an Audit of the Evidence Against It
 
-Status: **Proposed 2026-11-14.** Like the other proposed records it is not bound
-by the two-key (`RATIFY-KEY`) mechanism (DR [`0006`](0006-two-key-ratification-never-ran.md)).
-It changes no RTL, spec value, claim or ratified text, repoints no manifest
-citation and grades no item: T1 item 4 stays `unmet`. It states a contract and
-audits the existing evidence against it; it does not declare the contract met.
+Status: **Ratified 2026-12-12** — by the two `RATIFY-KEY` reviews (one EE key,
+one market key, neither held by the carrying pull request's author or the
+design's author) on the Release `S.3` carrying pull request (issue #299;
+[`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md)).
+Ratified as written: binds the item-4 LVS post-route comparison contract and
+provenance/coverage audit while keeping T1 item 4 `unmet`.
 Date: 2026-11-14
 Issues: #396; signoff tracker #329 (operator ruling 2026-10-19); T1 item 3's
 sibling record DR [`0023`](0023-sram-macro-nwell-drc-findings.md).
+
+> **Status text as written 2026-11-14, preserved verbatim (superseded by the
+> line above, not deleted — DR 0028 records why):**
+>
+> Status: **Proposed 2026-11-14.** Like the other proposed records it is not bound
+> by the two-key (`RATIFY-KEY`) mechanism (DR [`0006`](0006-two-key-ratification-never-ran.md)).
+> It changes no RTL, spec value, claim or ratified text, repoints no manifest
+> citation and grades no item: T1 item 4 stays `unmet`. It states a contract and
+> audits the existing evidence against it; it does not declare the contract met.
 
 ## Context
 
