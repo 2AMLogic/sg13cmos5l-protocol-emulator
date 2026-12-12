@@ -391,7 +391,8 @@ async def test_i2c_ack_rise_time_sweep(dut):
     """Sweep `test_firmware_i2c_ack` early and late responders on `i2c_fast`
     (70/55) and `i2c_std` (258/242) at t_r = 0, 120 ns and UM10204 maximums
     (300 ns Fast, 1000 ns Standard), checking white-box Z-flag ACK sampling
-    and `t_SU;DAT` margins."""
+    and `t_SU;DAT` margins. The latest responder exceeds the unstretched
+    `t_VD;ACK` maximum and tests controller tolerance of a late ACK."""
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
 
     for mode in MODES:
@@ -399,7 +400,13 @@ async def test_i2c_ack_rise_time_sweep(dut):
         base_cycles = committed_total_cycles(mode) + CAPTURE_MARGIN_CYCLES
         mode_label = "fast" if mode.fast_mode else "std"
         late_cases = [
-            (label, {ADDR_ACK_FALL, DATA_ACK_FALL}, delay, [DATA_BYTE], [True, True])
+            (
+                "late-responder-stress" if label == "latest-legal" else label,
+                {ADDR_ACK_FALL, DATA_ACK_FALL},
+                delay,
+                [DATA_BYTE],
+                [True, True],
+            )
             for label, delay in late_ack_delays(mode)
         ]
         cases = [
