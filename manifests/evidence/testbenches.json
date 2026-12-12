@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 341/341 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 367/367 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 341,
-    "passed_count": 341,
+    "check_count": 367,
+    "passed_count": 367,
     "checks": [
       {
         "check": "present",
@@ -141,6 +141,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "formal/verify_spine.py",
+        "passed": true,
+        "content_hash": "sha256:079d7198af59c6306a267041211b5403a4757cd79ff2e171cc69fe18d85bf6f0"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "scripts/check_evidence_inventories.py",
         "passed": true,
         "content_hash": "sha256:23601f7131b3ac5a1bbf2ec63e2d0782edc9e93e1df98e0df3166d47d5a6b087"
@@ -155,6 +162,20 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "scripts/run_silicon_assurance.py",
+        "passed": true,
+        "content_hash": "sha256:2a65c277e6d0946f49025fa02c9496b86e273f381132046ac8f0c8391c1b376b"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/run_spice_pad_audit.py",
+        "passed": true,
+        "content_hash": "sha256:f88278651ec1cc8f7a3d7dc73de340defb292b3304a7e6cafc6ab0bbdbb1490a"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "scripts/setup-env.sh",
         "passed": true,
         "content_hash": "sha256:fc3431735ae7ee171f61d524c02a0f31fa11dd500533d4c9322fa001b2be409b"
@@ -165,6 +186,27 @@
         "path": "scripts/signoff-report.sh",
         "passed": true,
         "content_hash": "sha256:388c5556e81ce96c1e5fe73a45a528134078e010c1f4414cafc6322ea78c4305"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/test_silicon_assurance.py",
+        "passed": true,
+        "content_hash": "sha256:07c13981665c098cd38d460077cefd16e06554866621b25d7b67abff6722ccc3"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/test_spice_pad_audit.py",
+        "passed": true,
+        "content_hash": "sha256:4e3cc17547c1a27c32da9057a79e20f67b6e02dedd88b41bacb4cf13b4d8aea3"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/test_verify_spine.py",
+        "passed": true,
+        "content_hash": "sha256:263f46fe237501ec4c41205822ce3fdfbc0ee4b1922e49625cdf72a23a01e7f2"
       },
       {
         "check": "present",
@@ -207,6 +249,13 @@
         "path": "verification/formal/formal_top_i2c_ack.v",
         "passed": true,
         "content_hash": "sha256:864e9074ef210badc26da9e5c78ba04a724dceaa3501f163a338b144089ac7b4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/formal/formal_top_load.v",
+        "passed": true,
+        "content_hash": "sha256:0385a8763dc8dec973bf8502564abea1560354c810ca54a6b3a144ce5fc80654"
       },
       {
         "check": "present",
@@ -260,6 +309,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/formal/run-no-data-dependent-latency-second-engine.sh",
+        "passed": true,
+        "content_hash": "sha256:575afde17a56d9efaf87db04ee2a85b509c8e3ad23c23a2ffd78f8e39df7ba5f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/formal/run-no-data-dependent-latency.sh",
         "passed": true,
         "content_hash": "sha256:1265182e287ccfb371b774df7b824374dc0ee57580ba3f5556d42ae7d17da355"
@@ -270,6 +326,20 @@
         "path": "verification/formal/run-pin-write-latency.sh",
         "passed": true,
         "content_hash": "sha256:f2d79b5f8bf3d4ae568787e469d5a50ba15b2860bdc5f44d2a817710f6086a05"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/formal/run-serial-load-shift-in.sh",
+        "passed": true,
+        "content_hash": "sha256:afd90085a9e6136ecc8cd95bed7b7fdb4dbf57769cdf1871a8a5a1302beb90a2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/formal/serial_load_latency.sv",
+        "passed": true,
+        "content_hash": "sha256:ffd015131533b9552d3720cd608e020d81063f2ee0d2666b022bf69623f3f615"
       },
       {
         "check": "present",
@@ -995,6 +1065,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_formal_529_gates.py",
+        "passed": true,
+        "content_hash": "sha256:f83340326229966e7d83fda5c70968ee79fc02eb7fe1263b29ddff47715afb45"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_i2s_model.py",
         "passed": true,
         "content_hash": "sha256:fcb7dd6adf2e7410aa101a319d20d66a1b77f31b6e4dbf018332be34f3e36211"
@@ -1170,6 +1247,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_uio_pads_slew.py",
+        "passed": true,
+        "content_hash": "sha256:32e0938ebde63d02d21b449e673b24dfd0af6d37c1cec50f058dd6a350d22d7f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_usb_ls_model.py",
         "passed": true,
         "content_hash": "sha256:ed46a2a1b3f7e5b9e473e68c2f58efb4bc39b630774b8d3fdda938e9adea58ba"
@@ -1194,6 +1278,13 @@
         "path": "verification/uio_pad_mutants.py",
         "passed": true,
         "content_hash": "sha256:95ee16bbed34405bd56e3e7d81d3576ac0845fe8d5447ddb2ecc3855debac354"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/uio_pads.py",
+        "passed": true,
+        "content_hash": "sha256:8366c342b30d8b745a28004ccd24aee4434a56fc08b46e3b4494ad8f3cf01385"
       },
       {
         "check": "command",
@@ -1335,6 +1426,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "formal/verify_spine.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/check_evidence_inventories.py",
         "declared": 0,
         "passed": true
@@ -1349,6 +1447,20 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "scripts/run_silicon_assurance.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/run_spice_pad_audit.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/setup-env.sh",
         "declared": 0,
         "passed": true
@@ -1357,6 +1469,27 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "scripts/signoff-report.sh",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/test_silicon_assurance.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/test_spice_pad_audit.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/test_verify_spine.py",
         "declared": 0,
         "passed": true
       },
@@ -1399,6 +1532,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/formal/formal_top_i2c_ack.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/formal/formal_top_load.v",
         "declared": 0,
         "passed": true
       },
@@ -1454,6 +1594,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/formal/run-no-data-dependent-latency-second-engine.sh",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/formal/run-no-data-dependent-latency.sh",
         "declared": 0,
         "passed": true
@@ -1462,6 +1609,20 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/formal/run-pin-write-latency.sh",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/formal/run-serial-load-shift-in.sh",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/formal/serial_load_latency.sv",
         "declared": 0,
         "passed": true
       },
@@ -2189,6 +2350,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_formal_529_gates.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_i2s_model.py",
         "declared": 0,
         "passed": true
@@ -2364,6 +2532,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_uio_pads_slew.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_usb_ls_model.py",
         "declared": 0,
         "passed": true
@@ -2386,6 +2561,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/uio_pad_mutants.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/uio_pads.py",
         "declared": 0,
         "passed": true
       },
@@ -2424,7 +2606,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:f3652ae92d9677c13a3d57a647e5e8b984f3df5648b7af758e1bd56d0e0d56b3"
+      "content_hash": "sha256:4dd1cb38b1d7d2ce44315de8e6914611b01d52bf8b87623dba920b38387f0cbc"
     }
   }
 }

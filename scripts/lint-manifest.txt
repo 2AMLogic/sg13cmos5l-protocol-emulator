@@ -20,6 +20,9 @@ python3 verification/test_reset_coverage.py
 python3 verification/test_firmware_templates.py
 python3 verification/test_isa_model.py
 python3 verification/test_uio_pad_resolution.py
+python3 verification/test_uio_pads_slew.py
+python3 scripts/test_spice_pad_audit.py
+python3 scripts/test_silicon_assurance.py
 python3 verification/test_spi_flash_model.py
 python3 verification/test_spi_mosi_timing.py
 python3 verification/test_ws2812_model.py
@@ -77,4 +80,6 @@ python3 scripts/test_check_lint_inventory.py
 python3 scripts/check_lint_inventory.py
 python3 scripts/test_signoff_movement_diff.py
 python3 scripts/test_render_die.py
+python3 verification/test_formal_529_gates.py
+python3 scripts/test_verify_spine.py
 python3 scripts/check_ratification_gate.py --base-ref origin/main
