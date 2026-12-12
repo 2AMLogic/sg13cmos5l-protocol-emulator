@@ -38,8 +38,8 @@
     },
     "3": {
       "target": "No data-dependent instruction latency",
-      "measured": "Formal property and serial-load shift-in (standalone 256-word loader + 4,116-cycle saturation replay + integrated 8-word aliased SRAM + core) proved unbounded on two independent engines (ABC PDR and rIC3 1.5.2, plus Z3/rIC3 BMC and covers); 3 core and 5 loader/issue mutants disproved; modulo-8 run-phase fetch aliasing and single post-reset release remain",
-      "conditions": "Unbounded IC3/PDR (ABC + rIC3) + BMC, RTL",
+      "measured": "ABC PDR and rIC3 1.5.2 proved all 5 standalone loader assertions unbounded. On the integrated loader and core, ABC PDR proved all 14 assertions and rIC3 proved the 8 core-timing assertions unbounded. A separate 4,116-cycle directed simulation exercised 256-word loader saturation. Negative controls disproved 3 core and 5 load or issue mutants. Integrated run-phase fetch aliases addresses modulo 8 and reset releases once",
+      "conditions": "RTL, eight-word aliased SRAM in the integrated model, Z3/rIC3 BMC, Z3 covers and directed simulation",
       "evidence": [
         {
           "experiment": "no-data-dependent-latency"
@@ -49,6 +49,7 @@
         }
       ],
       "owner": {
+        "issues": [824],
         "waits": "DR 0005 / DR 0012 / DR 0015 ratification"
       }
     },
