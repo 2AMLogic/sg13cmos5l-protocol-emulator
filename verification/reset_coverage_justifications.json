@@ -8,6 +8,748 @@
       "what": "The RM_IHPSG13_1P_256x16_c2_bm_bist SRAM macro (DR 0005): its 256 x 16-bit array and its registered read port (A_DOUT, the core's instr_word). The macro has no reset pin, and the contents are undefined after power-up and after every deselect (the organizers' 2026-10-09 entrant update).",
       "justification": "Nothing the macro holds is decoded, or reaches a pin, before it has been written since power-up or checked. (1) Array, MODE low at rst_n release: the core fetches from the boot ROM (DR 0013 layer 2; rom_exit and serial_loaded both reset to 0, so fetch_rom = 1) and the program memory does not even read the macro for fetch (pm_fetch = 0). The only reads are the warm-start check's RCTL PM_DATA_HI data reads, and only a WCTL RUN after that check passed (a nonzero word 255 and PM_CRC = 0 over all 256 words) switches the fetch source. (2) Array, MODE high at rst_n release: the serial load writes word k on the edge that completes its 16th bit (protocol_program_memory.v), and the core holds pc = 0 and executes nothing until run_phase rises on the MODE-drop edge, so every word of the loaded image is written before the core can fetch it. (3) A_DOUT register: at run entry the core spends one priming cycle with fetch_valid = 0 (DR 0005), so the stale word on A_DOUT is never executed; with the ROM as the source it is ignored except as RCTL PM_DATA_HI data in the stall cycle after the read that filled it. Residual, stated rather than hidden: after a serial load of N < 256 words, words N..255 keep their power-up contents and a loaded program that jumps or falls into them executes them -- a property of the host-loaded program (DR 0001 layer 1), not of reset; and DR 0013's all-zero image is its own valid CRC, which the warm start refuses for its zero signature since issue #168 (test_boot_rom.py::test_warm_start_refuses_a_zero_signature).",
       "evidence": "verification/test_reset_power_up.py (gate level: random and X array contents, MODE low, every strap: no macro fetch read, fetch source never leaves the ROM, the PC ends in the stub DR 0013's strap table names) and verification/test_boot_rom.py (warm start rejects corrupted images; RTL white-box pm_fetch / A_REN checks)."
+    },
+    {
+      "element": "u_eng1_pm.u_sram",
+      "kind": "macro",
+      "what": "Secondary Engine 1 RM_IHPSG13_1P_256x16_c2_bm_bist 256 x 16 SRAM macro (DR 0027 section 3.1). Like u_prog_mem.u_sram, the foundry SRAM macro has no reset pin and power-up contents are undefined.",
+      "justification": "Secondary Engine 1's SRAM cannot be fetched or reach any pin before it is explicitly loaded since power-up: rst_n unconditionally resets eng_run_mask[1] = 0, eng1_serial_loaded = 0, sec_sw_loaded_1 = 0, uo_mask_1 = 8'h00, and uio_mask_1 = 8'h00 from rst_n alone. Until either banked MODE=1 serial load (ui_in[3:2] == 2'd1) or a supervisor WCTL SEC_PM_LO write sets eng1_pm_loaded = 1 AND Engine 0 explicitly sets eng_run_mask[1] = 1, eng1_active is 0 (suppressing A_REN fetch) and u_eng1_core / u_shim1 remain held in hardware asynchronous reset.",
+      "evidence": "verification/test_reset_power_up.py (gate level: secondary SRAMs initialized to X and random words, A_REN verified 0 throughout boot across all straps and seeds) and formal/smt/multi_engine_dr0027.smt2 (unbounded proof of unloaded secondary SRAM isolation and pin-mask zeroing)."
+    },
+    {
+      "element": "u_eng2_pm.u_sram",
+      "kind": "macro",
+      "what": "Secondary Engine 2 RM_IHPSG13_1P_256x16_c2_bm_bist 256 x 16 SRAM macro (DR 0027 section 3.1). Like u_prog_mem.u_sram, the foundry SRAM macro has no reset pin and power-up contents are undefined.",
+      "justification": "Secondary Engine 2's SRAM cannot be fetched or reach any pin before it is explicitly loaded since power-up: rst_n unconditionally resets eng_run_mask[2] = 0, eng2_serial_loaded = 0, sec_sw_loaded_2 = 0, uo_mask_2 = 8'h00, and uio_mask_2 = 8'h00 from rst_n alone. Until either banked MODE=1 serial load (ui_in[3:2] == 2'd2) or a supervisor WCTL SEC_PM_LO write sets eng2_pm_loaded = 1 AND Engine 0 explicitly sets eng_run_mask[2] = 1, eng2_active is 0 (suppressing A_REN fetch) and u_eng2_core / u_shim2 remain held in hardware asynchronous reset.",
+      "evidence": "verification/test_reset_power_up.py (gate level: secondary SRAMs initialized to X and random words, A_REN verified 0 throughout boot across all straps and seeds) and formal/smt/multi_engine_dr0027.smt2 (unbounded proof of unloaded secondary SRAM isolation and pin-mask zeroing)."
+    },
+    {
+      "element": "u_eng3_pm.u_sram",
+      "kind": "macro",
+      "what": "Secondary Engine 3 RM_IHPSG13_1P_256x16_c2_bm_bist 256 x 16 SRAM macro (DR 0027 section 3.1). Like u_prog_mem.u_sram, the foundry SRAM macro has no reset pin and power-up contents are undefined.",
+      "justification": "Secondary Engine 3's SRAM cannot be fetched or reach any pin before it is explicitly loaded since power-up: rst_n unconditionally resets eng_run_mask[3] = 0, eng3_serial_loaded = 0, sec_sw_loaded_3 = 0, uo_mask_3 = 8'h00, and uio_mask_3 = 8'h00 from rst_n alone. Until either banked MODE=1 serial load (ui_in[3:2] == 2'd3) or a supervisor WCTL SEC_PM_LO write sets eng3_pm_loaded = 1 AND Engine 0 explicitly sets eng_run_mask[3] = 1, eng3_active is 0 (suppressing A_REN fetch) and u_eng3_core / u_shim3 remain held in hardware asynchronous reset.",
+      "evidence": "verification/test_reset_power_up.py (gate level: secondary SRAMs initialized to X and random words, A_REN verified 0 throughout boot across all straps and seeds) and formal/smt/multi_engine_dr0027.smt2 (unbounded proof of unloaded secondary SRAM isolation and pin-mask zeroing)."
+    },
+    {
+      "element": "u_owl_art",
+      "kind": "macro",
+      "what": "Passive decorative silicon artwork macro tt_2am_owl_emblem (art/tt_2am_owl_emblem.{gds,lef,v}, Metal2 + Metal3 shapes only).",
+      "justification": "tt_2am_owl_emblem is a portless passive physical block (0 pins, 0 transistors, 0 state elements, 0 nets connected to logic or supplies); it holds no electrical or architectural state and cannot influence any signal or pin.",
+      "evidence": "scripts/test_cmos5l_artwork.py (verifies 0 ports, Metal2/Metal3-only shapes, DRC cleanliness) and verification/records/librelane-gds-signoff-check (LVS match against portless blackbox)."
+    },
+    {
+      "element": "eng1_core_uio_out[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng1_core_uio_out[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng1_core_uo_out[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng1_core_uo_out[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng1_pm_addr[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng1_pm_addr[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng1_pm_wdata[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng1_pm_wdata[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng1_uio_dir[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng1_uio_dir[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng1_uio_od[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng1_uio_od[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng2_core_uio_out[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng2_core_uio_out[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng2_core_uo_out[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng2_core_uo_out[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng2_pm_addr[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng2_pm_addr[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng2_pm_wdata[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng2_pm_wdata[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng2_uio_dir[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng2_uio_dir[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng2_uio_od[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng2_uio_od[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng3_core_uio_out[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng3_core_uio_out[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng3_core_uo_out[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng3_core_uo_out[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng3_pm_addr[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng3_pm_addr[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng3_pm_wdata[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng3_pm_wdata[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng3_uio_dir[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng3_uio_dir[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "eng3_uio_od[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `eng3_uio_od[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.crc_inv",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.crc_inv` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.crc_poly[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.crc_poly[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.crc_ptr[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.crc_ptr[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.crc_refl",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.crc_refl` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.crc_state[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.crc_state[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.crc_wm1[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.crc_wm1[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.ctl_stall",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.ctl_stall` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.fetch_valid",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.fetch_valid` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.flag_z",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.flag_z` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.halted",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.halted` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.line_cfg[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.line_cfg[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.line_cnt[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.line_cnt[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.line_lvl",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.line_lvl` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.line_prev",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.line_prev` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.line_stuf",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.line_stuf` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.pc[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.pc[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.pm_lo[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.pm_lo[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.regs[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.regs[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.rom_exit",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.rom_exit` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.stall_pmrd",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.stall_pmrd` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.stall_rd[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.stall_rd[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.stall_run",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.stall_run` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.wait_cnt[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.wait_cnt[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng1_core.waiting",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng1_core.waiting` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.crc_inv",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.crc_inv` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.crc_poly[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.crc_poly[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.crc_ptr[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.crc_ptr[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.crc_refl",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.crc_refl` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.crc_state[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.crc_state[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.crc_wm1[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.crc_wm1[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.ctl_stall",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.ctl_stall` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.fetch_valid",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.fetch_valid` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.flag_z",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.flag_z` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.halted",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.halted` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.line_cfg[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.line_cfg[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.line_cnt[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.line_cnt[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.line_lvl",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.line_lvl` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.line_prev",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.line_prev` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.line_stuf",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.line_stuf` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.pc[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.pc[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.pm_lo[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.pm_lo[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.regs[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.regs[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.rom_exit",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.rom_exit` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.stall_pmrd",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.stall_pmrd` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.stall_rd[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.stall_rd[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.stall_run",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.stall_run` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.wait_cnt[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.wait_cnt[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng2_core.waiting",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng2_core.waiting` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.crc_inv",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.crc_inv` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.crc_poly[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.crc_poly[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.crc_ptr[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.crc_ptr[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.crc_refl",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.crc_refl` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.crc_state[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.crc_state[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.crc_wm1[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.crc_wm1[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.ctl_stall",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.ctl_stall` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.fetch_valid",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.fetch_valid` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.flag_z",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.flag_z` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.halted",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.halted` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.line_cfg[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.line_cfg[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.line_cnt[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.line_cnt[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.line_lvl",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.line_lvl` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.line_prev",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.line_prev` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.line_stuf",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.line_stuf` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.pc[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.pc[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.pm_lo[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.pm_lo[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.regs[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.regs[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.rom_exit",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.rom_exit` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.stall_pmrd",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.stall_pmrd` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.stall_rd[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.stall_rd[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.stall_run",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.stall_run` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.wait_cnt[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.wait_cnt[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_eng3_core.waiting",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_eng3_core.waiting` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim1.ctl_stall",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim1.ctl_stall` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim1.halted",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim1.halted` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim1.wait_cnt[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim1.wait_cnt[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim1.waiting",
+      "kind": "flop",
+      "what": "Secondary Engine 1 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim1.waiting` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng1_rst_n = rst_n && eng_run_mask[1] && (eng1_serial_loaded || sec_sw_loaded_1)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[1]`, `eng1_serial_loaded`, `sec_sw_loaded_1`, `uo_mask_1`, and `uio_mask_1` are all reset to 0 from `rst_n` alone, holding Secondary Engine 1 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim2.ctl_stall",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim2.ctl_stall` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim2.halted",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim2.halted` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim2.wait_cnt[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim2.wait_cnt[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim2.waiting",
+      "kind": "flop",
+      "what": "Secondary Engine 2 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim2.waiting` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng2_rst_n = rst_n && eng_run_mask[2] && (eng2_serial_loaded || sec_sw_loaded_2)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[2]`, `eng2_serial_loaded`, `sec_sw_loaded_2`, `uo_mask_2`, and `uio_mask_2` are all reset to 0 from `rst_n` alone, holding Secondary Engine 2 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim3.ctl_stall",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim3.ctl_stall` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim3.halted",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim3.halted` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim3.wait_cnt[*]",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim3.wait_cnt[*]` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
+    },
+    {
+      "element": "u_shim3.waiting",
+      "kind": "flop",
+      "what": "Secondary Engine 3 sg13cmos5l_dfrbpq_1 flip-flop(s) `u_shim3.waiting` (DR 0027 section 3.2), whose active-low asynchronous RESET_B pin is driven by `eng3_rst_n = rst_n && eng_run_mask[3] && (eng3_serial_loaded || sec_sw_loaded_3)`.",
+      "justification": "Classified as `not-reset` by reset_coverage.py's structural buffer-only check because RESET_B traverses the 2-input NOR/AND reset-hold gate rather than buffers alone, by architectural design (DR 0027 section 3.2): (1) when top-level `rst_n == 0`, Boolean dominance (`0 && X === 0`, `~(1 | X) === 0` on the driving `sg13cmos5l_nor2` cell) asynchronously forces `RESET_B = 0` and clears the flip-flop to 0 regardless of any other state; and (2) `eng_run_mask[3]`, `eng3_serial_loaded`, `sec_sw_loaded_3`, `uo_mask_3`, and `uio_mask_3` are all reset to 0 from `rst_n` alone, holding Secondary Engine 3 continuously in hardware asynchronous reset (`RESET_B = 0`) and masked off every output pin after `rst_n` rises until Engine 0 explicitly loads and enables it.",
+      "evidence": "verification/test_reset_power_up.py (gate level: forces all 1,172 flops to X and 8 random seeds, asserts every single flop holds 0 during `rst_n == 0` and resolves 0/1 with identical traces after `rst_n` release) and formal/smt/multi_engine_dr0027.smt2."
     }
   ]
 }

@@ -1,0 +1,93 @@
+rm -f results.xml
+mkdir -p <repo>/flow/reset-power-up/mutant-romexit/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/reset-power-up/mutant-romexit/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/reset-power-up/mutant-romexit/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/test/../art/tt_2am_owl_emblem.v <repo>/flow/reset-power-up/mutant-rom_exit-stuck1.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_reset_power_up COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog COCOTB_RANDOM_SEED=1      \
+		 /opt/homebrew/bin/vvp -m <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/reset-power-up/mutant-romexit/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at <home>/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_reset_power_up.test_netlist_state_elements (1/5)
+                                                            The bench's flop list is the netlist's (parsed by reset_coverage.py,
+     0.00ns WARNING  py.warnings                        <repo>/verification/test_reset_power_up.py:191: DeprecationWarning: Use `handle[child_name]` syntax instead. If extended identifiers are needed simply add a '\' character before and after the name.
+                                                          inst = up._id(e["instance"], extended=False)
+     0.00ns INFO     cocotb.tb                          1172 flops, 5 macro(s): ['u_eng1_pm.u_sram', 'u_eng2_pm.u_sram', 'u_eng3_pm.u_sram', 'u_owl_art', 'u_prog_mem.u_sram']
+    10.00ns INFO     cocotb.regression                  test_reset_power_up.test_netlist_state_elements passed
+    10.00ns INFO     cocotb.regression                  running test_reset_power_up.test_power_up_all_x (2/5)
+                                                            Every flop starts at X (and the SRAM array at X for the stub straps,
+   111.00ns WARNING  cocotb.regression                  test_reset_power_up.test_power_up_all_x failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_reset_power_up.py", line 160, in wrapper
+                                                            await test(dut)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 498, in test_power_up_all_x
+                                                            run = await reset_and_observe(dut, h, straps, label)
+                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<repo>/verification/test_reset_power_up.py", line 363, in reset_and_observe
+                                                            await sample(dut, h, f"{label}, rst_n asserted", in_reset=True)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 349, in sample
+                                                            assert not v, f"{label}: " + "; ".join(v)
+                                                        AssertionError: all-X power-up, straps 00, rst_n asserted: [row14-c] SRAM read enabled during reset
+                                                        assert not ['[row14-c] SRAM read enabled during reset']
+   111.00ns INFO     cocotb.regression                  running test_reset_power_up.test_power_up_random_seeds (3/5)
+                                                            For each recorded seed: every flop and every SRAM word starts at a
+   212.00ns WARNING  cocotb.regression                  test_reset_power_up.test_power_up_random_seeds failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_reset_power_up.py", line 160, in wrapper
+                                                            await test(dut)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 524, in test_power_up_random_seeds
+                                                            run = await reset_and_observe(dut, h, straps, label)
+                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<repo>/verification/test_reset_power_up.py", line 363, in reset_and_observe
+                                                            await sample(dut, h, f"{label}, rst_n asserted", in_reset=True)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 349, in sample
+                                                            assert not v, f"{label}: " + "; ".join(v)
+                                                        AssertionError: seed 0x131, straps 00, rst_n asserted: [row14-c] SRAM read enabled during reset
+                                                        assert not ['[row14-c] SRAM read enabled during reset']
+   212.00ns INFO     cocotb.regression                  running test_reset_power_up.test_uninitialised_program_memory (4/5)
+                                                            Row 14 (c), with a live detector. The SRAM holds the canary image of
+ 41513.00ns WARNING  cocotb.regression                  test_reset_power_up.test_uninitialised_program_memory failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_reset_power_up.py", line 160, in wrapper
+                                                            await test(dut)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 572, in test_uninitialised_program_memory
+                                                            run = await reset_and_observe(dut, h, straps, label)
+                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<repo>/verification/test_reset_power_up.py", line 363, in reset_and_observe
+                                                            await sample(dut, h, f"{label}, rst_n asserted", in_reset=True)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 349, in sample
+                                                            assert not v, f"{label}: " + "; ".join(v)
+                                                        AssertionError: canary SRAM, random flops, straps 00, rst_n asserted: [row14-c] SRAM read enabled during reset
+                                                        assert not ['[row14-c] SRAM read enabled during reset']
+ 41513.00ns INFO     cocotb.regression                  running test_reset_power_up.test_reselect (5/5)
+                                                            The organizers' deselect/reselect cycle. Load the committed UART TX
+ 57244.00ns WARNING  cocotb.regression                  test_reset_power_up.test_reselect failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_reset_power_up.py", line 160, in wrapper
+                                                            await test(dut)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 620, in test_reselect
+                                                            idle = await reset_and_observe(dut, h, boot.STRAP_UART, label)
+                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<repo>/verification/test_reset_power_up.py", line 363, in reset_and_observe
+                                                            await sample(dut, h, f"{label}, rst_n asserted", in_reset=True)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 349, in sample
+                                                            assert not v, f"{label}: " + "; ".join(v)
+                                                        AssertionError: reselect 0x131: reset without reload, rst_n asserted: [row14-c] SRAM read enabled during reset
+                                                        assert not ['[row14-c] SRAM read enabled during reset']
+ 57244.00ns INFO     cocotb.regression                  ***************************************************************************************************************
+                                                        ** TEST                                                   STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ***************************************************************************************************************
+                                                        ** test_reset_power_up.test_netlist_state_elements         PASS          10.00          16.80          0.60  **
+                                                        ** test_reset_power_up.test_power_up_all_x                 FAIL         101.00           0.02       5973.97  **
+                                                        ** test_reset_power_up.test_power_up_random_seeds          FAIL         101.00           0.01       8264.91  **
+                                                        ** test_reset_power_up.test_uninitialised_program_memory   FAIL       41301.00           0.45      91137.48  **
+                                                        ** test_reset_power_up.test_reselect                       FAIL       15731.00           0.61      25900.91  **
+                                                        ***************************************************************************************************************
+                                                        ** TESTS=5 PASS=1 FAIL=4 SKIP=0                                       57244.00          17.89       3199.10  **
+                                                        ***************************************************************************************************************
+VCD info: dumping is suppressed.
+make: *** [results.xml] Error 4

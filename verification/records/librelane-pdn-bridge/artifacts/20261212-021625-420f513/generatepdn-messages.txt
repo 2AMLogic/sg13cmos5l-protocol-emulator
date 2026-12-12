@@ -1,0 +1,4 @@
+[INFO PDN-0001] Inserting grid: stdcell_grid
+[INFO PDN-0500] Runtime: 0.86s
+[INFO PSM-0040] All shapes on net VPWR are connected.
+[INFO PSM-0040] All shapes on net VGND are connected.

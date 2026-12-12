@@ -135,7 +135,7 @@ X_RUN_WARM_SEED = 0x131_10  # the strap-10 SRAM array of the all-X run
 # (R0..R3, the PM_DATA latches, PM_CRC): they legitimately differ when the
 # SRAM's random contents differ, so the strap-10 cross-run comparison
 # leaves them out. Prefixes of the netlist's flop output nets.
-DATA_FLOPS = ("u_core.regs", "u_core.pm_lo", "pm_wdata", "pm_crc")
+DATA_FLOPS = ("u_core.regs", "u_core.pm_lo", "pm_wdata", "pm_crc", "eng0_pm_crc")
 
 UART_TX_HEX = boot.REPO_ROOT / "firmware" / "build" / "uart_tx.hex"
 UART_TX_CYCLES = total_cycles(
@@ -189,16 +189,24 @@ class Handles:
         self.flops = []
         for e in flops:
             inst = up._id(e["instance"], extended=False)
-            self.flops.append((inst.D, inst.Q))
+            self.flops.append((inst.D, inst.Q, inst.RESET_B))
         self.index = {name: i for i, name in enumerate(self.names)}
-        sram = [c for c in up if type(c).__name__ == "HierarchyObject"
-                and getattr(c, "_def_name", None) == SRAM_CELL]
-        assert len(sram) == 1, f"expected one {SRAM_CELL} instance, found {len(sram)}"
-        ports = {c._name: c for c in sram[0]}
+        srams = [c for c in up if type(c).__name__ == "HierarchyObject"
+                 and getattr(c, "_def_name", None) == SRAM_CELL]
+        assert len(srams) in (1, 4), f"expected 1 or 4 {SRAM_CELL} instances, found {len(srams)}"
+        primary = next((c for c in srams if c._name.strip(" \\").startswith("u_prog_mem.")), srams[0])
+        ports = {c._name: c for c in primary}
         self.a_ren = ports["A_REN"]
         core = {c._name: c for c in ports[SRAM_CORE]}
         self.memory = core["memory"]
         self.dr_r = core["dr_r"]
+        self.secondary_srams = []
+        for sec in srams:
+            if sec is primary:
+                continue
+            sp = {c._name: c for c in sec}
+            sc = {c._name: c for c in sp[SRAM_CORE]}
+            self.secondary_srams.append((sec._name.strip(" \\"), sp["A_REN"], sc["memory"], sc["dr_r"]))
         self.pc_bits = [self.index[f"u_core.pc[{i}]"] for i in range(8)]
         self.halted = self.index["u_core.halted"]
         self.rom_exit = self.index["u_core.rom_exit"]
@@ -207,7 +215,7 @@ class Handles:
 
     def state(self):
         """The flop vector as a string, one character per flop (0/1/x/z)."""
-        return "".join(str(q.value).lower() for _d, q in self.flops)
+        return "".join(str(q.value).lower() for _d, q, _rb in self.flops)
 
     def read_memory(self):
         words = []
@@ -249,19 +257,31 @@ async def power_up(dut, h, flops, memory, label):
     await FallingEdge(dut.clk)
     dut.ena.value = 1
     dut.rst_n.value = 1
-    for i, (d, _q) in enumerate(h.flops):
+    for i, (d, _q, _rb) in enumerate(h.flops):
         d.value = Force(LogicArray("x") if flops == "x" else LogicArray(str(flops[i])))
-    await RisingEdge(dut.clk)
+    # Two clock edges: on the DR 0027 4-engine top, secondary-engine RESET_B is
+    # combinational on supervisor control flops (`eng_run_mask`, `*_loaded`), so
+    # edge 1 loads those control flops and edge 2 captures D on every flop not
+    # held in active-low asynchronous reset by the resulting control state.
+    await ClockCycles(dut.clk, 2)
     await ReadOnly()
     got = h.state()
-    want = "x" * len(h.flops) if flops == "x" else "".join(str(b) for b in flops)
-    assert got == want, f"{label}: the forced power-up state did not take ({got} vs {want})"
+    rb_low = [str(rb.value).lower() == "0" for _d, _q, rb in h.flops]
     await FallingEdge(dut.clk)
-    for d, _q in h.flops:
+    for d, _q, _rb in h.flops:
         d.value = Release()
+    if flops == "x":
+        want = "x" * len(h.flops)
+    else:
+        want = "".join("0" if rb_low[i] else str(flops[i]) for i in range(len(h.flops)))
+    assert got == want, f"{label}: the forced power-up state did not take ({got} vs {want})"
     for i in range(boot.PM_WORDS):
         h.memory[i].value = LogicArray("x" * 16) if memory == "x" else memory[i]
     h.dr_r.value = LogicArray("x" * 16) if memory == "x" else (~memory[0]) & 0xFFFF
+    for _sname, _sren, smem, sdr in h.secondary_srams:
+        for i in range(boot.PM_WORDS):
+            smem[i].value = LogicArray("x" * 16) if memory == "x" else ((memory[i] ^ 0x5A5A) & 0xFFFF)
+        sdr.value = LogicArray("x" * 16) if memory == "x" else (~memory[0]) & 0xFFFF
     await ClockCycles(dut.clk, PRE_RESET_CYCLES)
 
 
@@ -322,6 +342,10 @@ async def sample(dut, h, label, in_reset, violations_out=None, want=None, uart_l
         v.append(f"[row14-c] SRAM A_REN is {ren}")
     elif in_reset and a_ren:
         v.append("[row14-c] SRAM read enabled during reset")
+    for sname, sren, _smem, _sdr in h.secondary_srams:
+        sren_v = sren.value
+        if not sren_v.is_resolvable or int(sren_v) != 0:
+            v.append(f"[row14-c] secondary SRAM {sname} A_REN is {sren_v}")
     assert not v, f"{label}: " + "; ".join(v)
     await Timer(1, unit="ns")
     return pins, state, a_ren
@@ -443,7 +467,10 @@ async def test_netlist_state_elements(dut):
     assert len(h.flops) == len(flops) > 0
     wrong = [e["element"] for e in flops if e["reset"] and e["reset_value"] != DOCUMENTED_RESET_VALUE]
     assert not wrong, f"flops whose cell resets them to other than the documented value: {wrong}"
-    assert [m["cell"] for m in macros] == [SRAM_CELL], macros
+    assert sorted(m["cell"] for m in macros) in (
+        [SRAM_CELL],
+        sorted([SRAM_CELL] * 4 + ["tt_2am_owl_emblem"]),
+    ), macros
     assert len(h.memory) == boot.PM_WORDS
     _RESULTS["netlist"] = {"path": NETLIST, "flops": len(flops),
                            "macros": [m["element"] for m in macros],

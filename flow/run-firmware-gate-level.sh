@@ -116,7 +116,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRATCH="${REPO_ROOT}/flow/firmware-gate-level"
-NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261211-204000-8902fe6/tt_um_2amlogic_protocol_emulator.v"
+NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/tt_um_2amlogic_protocol_emulator.v"
 MODULES=(test_firmware_uart test_firmware_uart_rx test_firmware_spi test_firmware_i2c)
 export PDK_ROOT="${PDK_ROOT:-$HOME/share/pdk}"
 
@@ -169,7 +169,7 @@ for mod in "${MODULES[@]}"; do
     inject_fault '\\u_core\.rom_exit' '\u_core.rom_exit' "$MUTANT_BOOT"
   fi
   if [ "$mod" = test_load_integrity ]; then
-    inject_fault '\\pm_crc\[0\]' '\pm_crc[0]' "$MUTANT_CRC"
+    inject_fault '(?:\\pm_crc\[0\]|\\eng0_pm_crc\[0\])' '\eng0_pm_crc[0]' "$MUTANT_CRC"
   fi
 done
 MUTANT_PAD="${SCRATCH}/mutant-uio_oe3-stuck0.v"

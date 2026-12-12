@@ -1,6 +1,19 @@
 # T1 item 1 (Design sources), Digital column: the committed RTL sources and
 # the synthesized gate-level netlists derived from them.
 #
+# Refreshed 2026-12-12 for the S.2 4-engine + 2AM owl emblem release (DR 0027
+# Ratified, 8x4 tiles per DR 0026): src/tt_um_2amlogic_protocol_emulator.v
+# instantiates 4 homogeneous protocol engines with rtl/protocol_engine_shim.v
+# (linked at src/protocol_engine_shim.v), 4 x RM_IHPSG13_1P_256x16_c2_bm_bist
+# SRAM macros (buffered A_DOUT[15:0] + BIST isolation in
+# rtl/protocol_program_memory.v), and the passive art/tt_2am_owl_emblem.{v,gds,lef,lib}
+# artwork macro. The two derived netlists of record now describe gds run
+# 48902157729 at 5566c9eb5 (LibreLane 3.1.0rc1, IHP-Open-PDK e73adb404573; 0
+# max_slew, 0 max_cap, 0 max_fanout, 0 DRC, 0 LVS, 0 Antenna) and
+# synthesis-baseline 20261212-021610-420f513 / librelane-gds-signoff-check
+# 20261212-021600-420f513 (9,974 instances, 144,590.7078 um^2 on klt/Yosys
+# 0.71+post).
+#
 # Refreshed 2026-12-11 for the S.0 8x4 consolidation (issues #483 / DR 0026 and
 # #261): info.yaml and src/config.json adopt the 8x4 tile allocation, and
 # rtl/protocol_program_memory.v buffers each SRAM A_DOUT[15:0] bit under the
@@ -62,16 +75,22 @@
 
 ## RTL, as the klt/Yosys synthesis request and the Tiny Tapeout template read it
 
-sha256:8c380b9165a09a60e6be8d8546eac360a733317253f152c15faaa13489e94a29  src/tt_um_2amlogic_protocol_emulator.v
+sha256:29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2  src/tt_um_2amlogic_protocol_emulator.v
 sha256:d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a  rtl/protocol_core.v
-sha256:d8d32e0b8b26745a77ce2a30024243c8cccb06d6ffa91d38d8cec303b2e33892  rtl/protocol_program_memory.v
+sha256:d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022  rtl/protocol_program_memory.v
 sha256:329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe  rtl/protocol_boot_rom.v
+sha256:284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf  rtl/protocol_engine_shim.v
+sha256:9ccbb919900e186a3c255d40e08d512a03a8b54895a66378b8c31402337eaf0d  art/tt_2am_owl_emblem.v
+sha256:4b3c8bacf1abe64165e7b00737aa56ee559cce524d0c273ffe0285deac78ba43  art/tt_2am_owl_emblem.gds
+sha256:5a826b9cbdb5d57024a8f8e4ec1cd9888aa4367efdcb3208568a504f1233e307  art/tt_2am_owl_emblem.lef
+sha256:b6aa0426b8b49c68367580218eb4004b80c1fd83f60b5a9aeae30136b198819b  art/tt_2am_owl_emblem.lib
 
 # The template's "sources live in src/" rule is met by symlinks, so there is
 # one copy of each module (rtl/README.md).
 link  src/protocol_core.v -> ../rtl/protocol_core.v
 link  src/protocol_program_memory.v -> ../rtl/protocol_program_memory.v
 link  src/protocol_boot_rom.v -> ../rtl/protocol_boot_rom.v
+link  src/protocol_engine_shim.v -> ../rtl/protocol_engine_shim.v
 
 # rtl/protocol_boot_rom.v is generated: firmware/tools/asm.py assembles the
 # boot program, firmware/tools/gen_boot_rom.py writes the ROM module from the
@@ -95,12 +114,12 @@ sha256:e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787  rtl/ven
 
 # klt/Yosys flow: the synthesis request (sources, top, cell library
 # sg13cmos5l_stdcell, corner typ_1p20V_25C, 20 ns).
-sha256:e62454e3eb50689dfc4d4ef9b7012de44633e661b3841be4c46137c93511885d  flow/synthesize-protocol-emulator.json
+sha256:f84368c8a417ae8998be94204cbd22c5cb452c1306b7b761e954ed6579c1778a  flow/synthesize-protocol-emulator.json
 # LibreLane flow (the competition's, via the gds workflow): the template's
 # project file and this design's LibreLane configuration. src/config.json is
 # also pinned by the GDS-check record's provenance; info.yaml and
 # src/pdn_cfg.tcl carry no logic and are listed for presence only.
-sha256:199d85202619655bfb526e59ef8b308b3de57755a951c4085e346c51b493ffe7  src/config.json
+sha256:61dc51fbb4452b05972eb449c57fab253be1b5c8174bf54a874a48d905aaf299  src/config.json
 file  info.yaml
 file  src/pdn_cfg.tcl
 
@@ -111,12 +130,12 @@ file  src/pdn_cfg.tcl
 # librelane-gds-signoff-check record 20261011-144308-e5a0bae (2,526 instances,
 # 35,224.3836 um^2 on that flow, Yosys 0.69+post). This is the reference T1
 # item 4's LVS compares against.
-sha256:3eccc4d3c5b54e234d6a6c26c7c4e8c3eb72eb282fe938467a97dfe41d0b56dd  verification/records/librelane-gds-signoff-check/artifacts/20261211-203500-8902fe6/reference-klt-yosys.v
+sha256:2e6534e94a2b02eeda497990a498599a44ee9a31ca90308549051beaed834881  verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-klt-yosys.v
 
-# LibreLane flow: the post-route netlist of gds run 38136727636 at 6dd0e9d
+# LibreLane flow: the post-route netlist of gds run 48902157729 at 5566c9eb5
 # (tt_submission artifact), frozen by librelane-gds-signoff-check record
-# 20261011-144308-e5a0bae and byte-identical to the one frozen by the
-# post-layout-sdf-regression record 20261011-114800-e5a0bae. It is the netlist
+# 20261212-021600-420f513 and byte-identical to the one frozen by the
+# post-layout-sdf-regression record 20261212-022000-420f513. It is the netlist
 # the committed GDS (T1 item 2) was routed as, and the one the post-layout SDF
 # regression (T1 item 7) simulates.
-sha256:af0a7fe55d033461bd26e8092295882808e8d5adafc74c3133802c83839e22a8  verification/records/librelane-gds-signoff-check/artifacts/20261211-203500-8902fe6/reference-asrouted.v
+sha256:49f333b305d3345c903000c84d627b6e1cc2d7d3b801c7d67822abb9d8c27bdf  verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v

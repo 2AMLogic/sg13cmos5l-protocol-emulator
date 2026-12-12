@@ -475,9 +475,9 @@ def parse_sdc_file(
     )
 
 
-def _macro_entry(pdk_root: str) -> list[dict[str, Any]]:
+def _macro_entry(pdk_root: str, request_dir: str | None = None) -> list[dict[str, Any]]:
     sram = os.path.join(pdk_root, "ihp-sg13cmos5l", "libs.ref", "sg13cmos5l_sram")
-    return [
+    entries: list[dict[str, Any]] = [
         {
             "cell": SRAM_CELL,
             "lef": os.path.join(sram, "lef", f"{SRAM_CELL}.lef"),
@@ -487,6 +487,19 @@ def _macro_entry(pdk_root: str) -> list[dict[str, Any]]:
             },
         }
     ]
+    owl_lef = Path(__file__).resolve().parent.parent / "art" / "tt_2am_owl_emblem.lef"
+    owl_lib = Path(__file__).resolve().parent.parent / "art" / "tt_2am_owl_emblem.lib"
+    if owl_lef.is_file() and owl_lib.is_file():
+        lef_str = os.path.relpath(str(owl_lef), request_dir) if request_dir else str(owl_lef)
+        lib_str = os.path.relpath(str(owl_lib), request_dir) if request_dir else str(owl_lib)
+        entries.append(
+            {
+                "cell": "tt_2am_owl_emblem",
+                "lef": lef_str,
+                "lib": {k: lib_str for k in MACRO_LIB_CORNERS},
+            }
+        )
+    return entries
 
 
 def _validate_derived_driving_cell(drv: Any) -> dict[str, str]:
@@ -535,7 +548,7 @@ def build_post_route_request_dict(
         "geometry_source": "routed",
         "pdk": {"cell_library": "sg13cmos5l_stdcell", "corner": corner},
         "constraints": constraints,
-        "macros": _macro_entry(pdk_root),
+        "macros": _macro_entry(pdk_root, request_dir),
     }
 
 
@@ -561,7 +574,7 @@ def build_netlist_request_dict(
             "wire_load_model": "1k",
             "wire_load_mode": "top",
         },
-        "macros": _macro_entry(pdk_root),
+        "macros": _macro_entry(pdk_root, request_dir),
     }
 
 

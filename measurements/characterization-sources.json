@@ -11,7 +11,7 @@
           "experiment": "firmware-uart"
         },
         {
-          "record_id": "20261211-212439-8902fe6",
+          "record_id": "20261212-033905-420f513",
           "experiment": "firmware-uart-rx"
         },
         {
@@ -56,15 +56,15 @@
     },
     "4": {
       "target": ">= 50 MHz timing closure",
-      "measured": "Closes at 20 ns on 3 of the 6 declared corners on BOTH flows post-route over the shared single nominal-RC SPEF on the 8x4 + buffered-A_DOUT layout: LibreLane (0 max-cap, max-slew and max-fanout violations) and klt (def mode over the flow-of-record routed DEF + nominal SPEF, propagated clock, timing-endpoint-complete 42-port SDC boundary constraints; electrical rules such as set_max_fanout 16, set_clock_transition 0.15 and set_timing_derate are not applied by klt sta); the klt pre-CTS hold failure is superseded history; see the Fmax table and the klt paragraph",
-      "conditions": "post-route OpenSTA on 8x4 layout, 20 ns clock, single nominal-RC SPEF",
+      "measured": "Closes at 20 ns on 3 of the 6 declared corners on BOTH flows post-route over the shared single nominal-RC SPEF on the 8x4 4-engine (DR 0027) + owl emblem + buffered-A_DOUT layout: LibreLane (0 max-cap, max-slew and max-fanout violations) and klt (def mode over the flow-of-record routed DEF + nominal SPEF, propagated clock, timing-endpoint-complete 42-port SDC boundary constraints; electrical rules such as set_max_fanout 16, set_clock_transition 0.15 and set_timing_derate are not applied by klt sta); the klt pre-CTS hold failure is superseded history; see the Fmax table and the klt paragraph",
+      "conditions": "post-route OpenSTA on 8x4 4-engine layout, 20 ns clock, single nominal-RC SPEF",
       "evidence": [
         {
-          "record_id": "20261211-203600-8902fe6",
+          "record_id": "20261212-021620-420f513",
           "experiment": "librelane-corner-timing"
         },
         {
-          "record_id": "20261211-203700-8902fe6",
+          "record_id": "20261212-021630-420f513",
           "experiment": "sta-corner-sweep"
         }
       ],
@@ -106,11 +106,11 @@
     },
     "7": {
       "target": "Area: submitted at the 8x4 allocation (DR 0026 supersedes the <=2x2 target; competition rules \"Update November 9th\")",
-      "measured": "Allocation is 8x4 (die 1724.16 x 710.64 um, 1,225,257.0624 um^2; core 1,208,169.216 um^2; DR 0026). On the LibreLane post-route flow (gds run 48857420657), placed standard cells (55,459 um^2, 4,227 instances) and the SRAM macro (28,127.104 um^2) occupy 6.92 % of the fixed 8x4 core (4.70 % standard cells alone). On the klt flow at placement (stage place, no CTS, routing or PDN; macro declared via request.macros), the utilization-sized top die measures 160,268 um^2 / core 155,487 um^2 at 41.88 % placed utilization (40 % requested), 1.2177x the 2x2 die (131,620.2048 um^2) and 13.08 % of the 8x4 die (estimated occupied area 65,118 um^2; program memory alone die 84,207.3 um^2, 6.87 % of the 8x4 die, at 40.68 %). Fixed-window fit on klt is unverified and DR 0005 remains unratified",
+      "measured": "Allocation is 8x4 (die 1724.16 x 710.64 um, 1,225,257.0624 um^2; core 1,208,169.216 um^2; DR 0026) implementing the DR 0027 4-engine architecture + passive 2AM owl emblem. On the LibreLane post-route flow (gds run 48902157729), placed standard cells (231,693 um^2, 16,892 instances, 22.73 % stdcell util) and the 5 macros (4 x RM_IHPSG13_1P_256x16_c2_bm_bist SRAMs + tt_2am_owl_emblem, 188,713 um^2) occupy 34.80 % of the fixed 8x4 core. On the klt flow at placement (stage place, no CTS, routing or PDN; 4 SRAMs + owl macro declared via request.macros), the utilization-sized top die measures 840,641 um^2 / core 830,814 um^2 at 41.15 % placed utilization (40 % requested), 6.3869x the 2x2 die (131,620.2048 um^2) and 68.61 % of the 8x4 die (estimated occupied area 341,872.48 um^2; program memory alone die 84,404.8 um^2, 6.89 % of the 8x4 die, at 40.76 %). Fixed-window fit on klt is unverified and DR 0005 remains unratified",
       "conditions": "tt 8x4 core 1718.40 x 703.08 um (1,208,169.216 um^2; LibreLane post-route) and klt utilization-sized placement",
       "evidence": [
         {
-          "record_id": "20261211-203600-8902fe6",
+          "record_id": "20261212-021620-420f513",
           "experiment": "librelane-corner-timing"
         },
         {
@@ -163,18 +163,18 @@
     },
     "10": {
       "target": "UART per-frame drift <= 2 %",
-      "measured": "SDF post-route TX measured in time units on the 8x4 netlist at the 20 ns SDC clock, 3 corners x 6 rates (committed 50/434/5,208 and template 100/217/250 cycles/bit): with 1ns/10ps cell models the quantized last-edge residuals are 0/-10/0 ps (typ/slow/fast), worst per-frame last-edge drift 0.0010 % committed / 0.0005 % template of the bit period (bound 2 %), 1.025x control fails at 20-22.5 %; RX sample timing measured the same way at 3 corners x 3 rates (50/434/5,208 cycles/bit): every sample inside the sender's bit, consecutive sample marks one programmed period apart at the pin, cumulative per-frame drift 0 ps, first-sample offset -2.08 / -0.24 / -0.02 % (the start-detect poll's constant offset, not drift), a 1.025x re-timed sender still received at 19.5122 % drift (record 20261211-230530-29399d1); pad and package timing unavailable",
-      "conditions": "SDF-annotated 8x4 post-route netlist (LibreLane gds run 48857420657), 20 ns SDC clock, nom_typ_1p20V_25C / nom_slow_1p08V_125C / nom_fast_1p32V_m40C; SRAM functional (zero-delay model), Icarus drops SDF TIMINGCHECKs, no pad, IO cell or package in the netlist (the PDK's sg13cmos5l_io models exist but no pad-instantiated netlist or SDF does); the random suite's rates measured from its own template on the routed netlist",
+      "measured": "SDF post-route TX measured in time units on the 8x4 4-engine + owl emblem netlist at the 20 ns SDC clock, 3 corners x 6 rates (committed 50/434/5,208 and template 100/217/250 cycles/bit): with 1ns/10ps cell models the quantized last-edge residuals are +10/-30/-20 ps (typ/slow/fast), worst per-frame last-edge drift 0.0030 % committed / 0.0015 % template of the bit period (bound 2 %), 1.025x control fails at 20-22.5 %; RX sample timing measured the same way at 3 corners x 3 rates (50/434/5,208 cycles/bit): every sample inside the sender's bit, consecutive sample marks one programmed period apart at the pin, cumulative per-frame drift 0 ps, first-sample offset -3.28 / -0.38 / -0.03 % (the start-detect poll's constant offset, not drift), a 1.025x re-timed sender still received at 19.5122 % drift (record 20261212-022010-420f513); pad and package timing unavailable",
+      "conditions": "SDF-annotated 8x4 post-route netlist (LibreLane gds run 48902157729), 20 ns SDC clock, nom_typ_1p20V_25C / nom_slow_1p08V_125C / nom_fast_1p32V_m40C; SRAM functional (zero-delay model), Icarus drops SDF TIMINGCHECKs, no pad, IO cell or package in the netlist (the PDK's sg13cmos5l_io models exist but no pad-instantiated netlist or SDF does); the random suite's rates measured from its own template on the routed netlist",
       "evidence": [
         {
           "experiment": "firmware-uart"
         },
         {
-          "record_id": "20261211-212439-8902fe6",
+          "record_id": "20261212-033905-420f513",
           "experiment": "firmware-uart-rx"
         },
         {
-          "record_id": "20261211-230530-29399d1",
+          "record_id": "20261212-022010-420f513",
           "experiment": "post-layout-sdf-regression"
         },
         {
@@ -192,18 +192,18 @@
       "evidence": [
         {
           "experiment": "firmware-spi",
-          "record_id": "20261211-225824-29399d1"
+          "record_id": "20261212-033843-420f513"
         },
         {
           "experiment": "firmware-spi",
-          "record_id": "20261211-225829-29399d1"
+          "record_id": "20261212-033848-420f513"
         },
         {
           "experiment": "firmware-gate-level"
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261211-230530-29399d1"
+          "record_id": "20261212-022010-420f513"
         },
         {
           "experiment": "random-regression"
@@ -229,7 +229,7 @@
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261211-230530-29399d1"
+          "record_id": "20261212-022010-420f513"
         }
       ],
       "owner": {
@@ -271,7 +271,7 @@
           "experiment": "reset-pin-through"
         },
         {
-          "record_id": "20261211-204000-8902fe6",
+          "record_id": "20261212-022000-420f513",
           "experiment": "post-layout-sdf-regression"
         }
       ]
@@ -281,50 +281,50 @@
   "clock_ns": 20.0,
   "timing_record": {
     "experiment": "librelane-corner-timing",
-    "record_id": "20261211-203600-8902fe6"
+    "record_id": "20261212-021620-420f513"
   },
   "corners": [
     {
       "corner": "nom_slow_1p08V_125C",
-      "setup_slack_ns": 6.692,
-      "hold_slack_ns": 0.6123
+      "setup_slack_ns": 6.706,
+      "hold_slack_ns": 0.5230
     },
     {
       "corner": "nom_typ_1p20V_25C",
-      "setup_slack_ns": 10.792,
-      "hold_slack_ns": 0.2766
+      "setup_slack_ns": 9.815,
+      "hold_slack_ns": 0.2339
     },
     {
       "corner": "nom_fast_1p32V_m40C",
-      "setup_slack_ns": 11.115,
-      "hold_slack_ns": 0.0892
+      "setup_slack_ns": 10.489,
+      "hold_slack_ns": 0.0691
     }
   ],
   "klt_timing": {
     "flow": "klt (OpenSTA)",
-    "status": "post-route result (def mode: the flow-of-record 8x4 routed DEF, the run's single extracted nominal-RC SPEF correlating 4,241/4,244 design nets with only VGND/VPWR/ena unannotated, a propagated clock, and the run's own final-SDC boundary constraints with constraint_completeness complete across all 42 Tiny Tapeout tile ports; electrical checks max_transition and max_capacitance pass with 0 violations while set_max_fanout 16, set_clock_transition 0.15 and set_timing_derate -early 0.95 / -late 1.05 are not applied by klt sta, and min/max-RC margins are unmeasured) produced by klt 0.10.0 (git commit 9152898a2cde, OpenROAD 26Q4-2853-g93e80ffb10) over IHP-Open-PDK commit e73adb4045731ddec21634146d536380057f6a26, on 8x4 + buffered-A_DOUT gds run 48857420657 at fa1aee61f: setup AND hold close at 20 ns at the 3 macro-characterized corners -- setup WNS +7.33700 / +10.83760 / +11.14480 ns, hold WNS +0.69239 / +0.32963 / +0.12683 ns (slow / typ / fast), 0 setup and 0 hold violating endpoints at each; implied fmax is 78.97 MHz at slow (internal SRAM A_DOUT[11] -> A_ADDR[6] path) and 109.14 / 112.93 MHz at typical / fast (I/O-budget dependent: binding setup path is ui_in[1] -> uo_out[6]/[5] under the 4 ns input + 4 ns output delays). Residual offset vs the same run's LibreLane stapostpnr on identical 8x4 geometry (+0.0303..+0.6449 ns setup, +0.0377..+0.0801 ns hold, klt the more optimistic) comes from the SDC's set_timing_derate/set_clock_transition omitted by klt sta's request schema (klayout-tools #7014/#7015; adoption tracked in #556). Companion pre-CTS netlist-estimate sweep closes setup (+0.28559 / +7.81764 / +11.87730 ns) and fails pre-CTS hold (-0.24602 / -0.13966 / -0.09294 ns, 23 unbuffered SRAM address endpoints)",
+    "status": "post-route result (def mode: the flow-of-record 8x4 4-engine routed DEF, the run's single extracted nominal-RC SPEF correlating 16,954/16,957 design nets with only VGND/VPWR/ena unannotated, a propagated clock, and the run's own final-SDC boundary constraints with constraint_completeness complete across all 42 Tiny Tapeout tile ports; electrical checks max_transition and max_capacitance pass with 0 violations while set_max_fanout 16, set_clock_transition 0.15 and set_timing_derate -early 0.95 / -late 1.05 are not applied by klt sta, and min/max-RC margins are unmeasured) produced by klt 0.10.0 (git commit 9152898a2cde, OpenROAD 26Q4-2853-g93e80ffb10) over IHP-Open-PDK commit e73adb4045731ddec21634146d536380057f6a26, on 8x4 4-engine + owl emblem + buffered-A_DOUT gds run 48902157729 at 5566c9eb5: setup AND hold close at 20 ns at the 3 macro-characterized corners -- setup WNS +7.36434 / +9.90742 / +10.54940 ns, hold WNS +0.56135 / +0.25776 / +0.08482 ns (slow / typ / fast), 0 setup and 0 hold violating endpoints at each; implied fmax is 79.14 MHz at slow (internal SRAM u_eng3_pm.u_sram/A_DOUT[0] -> A_ADDR[3] path) and 99.08 / 105.81 MHz at typical / fast (I/O-budget dependent: binding setup path is ui_in[1] -> uo_out[5] under the 4 ns input + 4 ns output delays). Residual offset vs the same run's LibreLane stapostpnr on identical 8x4 geometry (+0.0600..+0.6581 ns setup, +0.0157..+0.0383 ns hold, klt the more optimistic) comes from the SDC's set_timing_derate/set_clock_transition omitted by klt sta's request schema (klayout-tools #7014/#7015; adoption tracked in #556). Companion pre-CTS netlist-estimate sweep reports setup WNS -2.36826 / +3.89402 / +8.23109 ns (652 / 0 / 0 setup violations) and pre-CTS hold WNS -0.23409 / -0.13222 / -0.08861 ns (92 unbuffered SRAM address endpoints)",
     "evidence": [
       {
-        "record_id": "20261211-203700-8902fe6",
+        "record_id": "20261212-021630-420f513",
         "experiment": "sta-corner-sweep"
       }
     ]
   },
   "area": [
     {
-      "item": "Placed cells + SRAM macro, share of 8x4 core",
-      "value": "6.92 %",
+      "item": "Placed cells + 4 SRAM macros + owl emblem, share of 8x4 core",
+      "value": "34.80 % (22.73 % stdcells)",
       "flow": "LibreLane (post-route)",
       "evidence": [
         {
-          "record_id": "20261211-203600-8902fe6",
+          "record_id": "20261212-021620-420f513",
           "experiment": "librelane-corner-timing"
         }
       ]
     },
     {
-      "item": "Program-memory macro RM_IHPSG13_1P_256x16_c2_bm_bist",
-      "value": "28,127.104 um^2 (2.33 % of 8x4 core 1718.40 x 703.08 um; 22.2 % of 2x2 core)",
+      "item": "Program-memory macro RM_IHPSG13_1P_256x16_c2_bm_bist (each of 4)",
+      "value": "28,127.104 um^2 (2.33 % of 8x4 core 1718.40 x 703.08 um each, 9.31 % for 4; 22.2 % of 2x2 core)",
       "flow": "PDK LEF/GDS probe",
       "evidence": [
         {
@@ -333,8 +333,8 @@
       ]
     },
     {
-      "item": "Top-level synthesized cell area (2,474 instances, sequential 12,933.0432 um^2)",
-      "value": "34,700.1732 um^2",
+      "item": "Top-level synthesized cell area (9,974 instances, sequential 57,757.7952 um^2)",
+      "value": "144,590.7078 um^2",
       "flow": "klt/Yosys (synthesis only)",
       "evidence": [
         {
@@ -344,7 +344,7 @@
     },
     {
       "item": "klt place-and-route die area",
-      "value": "At stage place (no CTS, routing or PDN) the utilization-sized top-level die measures 160,268 um^2 / core 155,487 um^2 at 41.88 % placed utilization (40 % requested) -- 1.2177x the 2x2 window die of 131,620.2048 um^2 and 13.08 % of the 8x4 allocation of 1,225,257.0624 um^2 (`flow/tt-cmos5l-reference.json`). Estimated occupied core area is 65,118 um^2 (5.39 % of the fixed 8x4 core of 1,208,169.216 um^2, 51.4 % of the 2x2 core of 126,685.0368 um^2); fixed-window fit on klt unverified; program memory alone: die 84,207.3 um^2 (0.6398x the 2x2 window, 6.87 % of the 8x4 window) at 40.68 % (klt 0.10.0, IHP-Open-PDK e73adb404573, SRAM macro declared via request.macros and fixed at (7,7) R0)",
+      "value": "At stage place (no CTS, routing or PDN) the utilization-sized 4-engine + owl emblem top-level die measures 840,641 um^2 / core 830,814 um^2 at 41.15 % placed utilization (40 % requested) -- 6.3869x the 2x2 window die of 131,620.2048 um^2 and 68.61 % of the 8x4 allocation of 1,225,257.0624 um^2 (`flow/tt-cmos5l-reference.json`). Estimated occupied core area is 341,872.48 um^2 (28.30 % of the fixed 8x4 core of 1,208,169.216 um^2); fixed-window fit on klt unverified; program memory alone: die 84,404.8 um^2 (0.6413x the 2x2 window, 6.89 % of the 8x4 window) at 40.76 % (klt 0.10.0, IHP-Open-PDK e73adb404573, 4 SRAM macros + owl emblem declared via request.macros)",
       "flow": "klt (OpenROAD)",
       "evidence": [
         {
@@ -355,16 +355,16 @@
   ],
   "power": {
     "value": "no evidence",
-    "reason": "On the 8x4 routed DEF with SPEF-annotated parasitics, `klt sta` estimates 1.5497 mW at slow, 1.9558 mW at typical and 2.6287 mW at fast. The estimates use engine-default switching activity. There is no workload activity trace, measured dynamic power or committed LibreLane power report for these corners. The target specification defines no power budget to grade.",
+    "reason": "On the 8x4 4-engine routed DEF with SPEF-annotated parasitics, `klt sta` estimates 5.0815 mW at slow, 6.4201 mW at typical and 8.0901 mW at fast. The estimates use engine-default switching activity. There is no workload activity trace, measured dynamic power or committed LibreLane power report for these corners. The target specification defines no power budget to grade.",
     "evidence": [
       {
-        "record_id": "20261211-203700-8902fe6",
+        "record_id": "20261212-021630-420f513",
         "experiment": "sta-corner-sweep"
       }
     ]
   },
   "findings": [
-    "Row 7 compares occupied area on the 8x4 submission allocation (die 1724.16 x 710.64 um = 1,225,257.0624 um^2, core 1,208,169.216 um^2; DR 0026). LibreLane post-route reports 55,459 um^2 of placed standard cells (4,227 instances, up from 45,583 um^2 / 3,425 cells at synthesis after CTS and timing repair) plus 28,127.104 um^2 of SRAM, for 6.92 % occupancy of the fixed 8x4 core (4.70 % standard cells alone). On klt, synthesis reports 34,700.1732 um^2 of standard cells (2,474 instances) before adding the SRAM. At placement (stage place, preceding CTS, routing and PDN), 41.88 % utilization of the 155,487 um^2 core on the utilization-sized 160,268 um^2 die (13.08 % of the 8x4 die, 1.2177x the 2x2 die) implies about 65,118 um^2 of cells and SRAM. A fixed-window klt run would be needed to establish fixed-die fit on klt. DR 0005 remains unratified and the tracker keeps row 7 unmet; the report follows the tracker and does not pick either flow's number as the answer.",
-    "Row 4: On the 8x4 + buffered-A_DOUT layout (gds run 48857420657), LibreLane closes 3 of the 6 declared corners with 0 setup, 0 hold, 0 max-cap, 0 max-slew and 0 max-fanout violations (setup WS +6.692 / +10.792 / +11.115 ns, hold WS +0.6123 / +0.2766 / +0.0892 ns), and the klt flow's OpenSTA run agrees post-route over the same routed DEF and shared single nominal-RC SPEF (def mode, strict 42-port SDC and 4,241/4,244 SPEF validation: 0 setup and 0 hold violations at the same 3 corners, setup WNS +7.33700 / +10.83760 / +11.14480 ns, hold WNS +0.69239 / +0.32963 / +0.12683 ns; electrical checks max_transition and max_capacitance pass with 0 violations while set_max_fanout 16, set_clock_transition 0.15 and set_timing_derate are not applied by klt sta and min/max-RC margins remain unmeasured). Typical and fast implied Fmax (109.14 / 112.93 MHz) bind on the ui_in[1] -> uo_out[6]/[5] 4 ns I/O budget rather than an internal core path. Both figures stay separately labelled and neither is picked."
+    "Row 7 compares occupied area on the 8x4 submission allocation (die 1724.16 x 710.64 um = 1,225,257.0624 um^2, core 1,208,169.216 um^2; DR 0026) implementing the DR 0027 4-engine architecture + passive 2AM owl emblem. LibreLane post-route reports 231,693 um^2 of placed standard cells (16,892 instances, 22.73 % stdcell util; up from 178,780 um^2 / 13,061 cells at synthesis after CTS and timing repair) plus 188,713 um^2 across the 4 SRAM macros and passive owl emblem, for 34.80 % total utilization of the fixed 8x4 core. On klt, synthesis reports 144,590.7078 um^2 of standard cells (9,974 instances) before adding the 4 SRAMs and owl macro. At placement (stage place, preceding CTS, routing and PDN), 41.15 % utilization of the 830,814 um^2 core on the utilization-sized 840,641 um^2 die (68.61 % of the 8x4 die, 6.3869x the 2x2 die) implies about 341,872.48 um^2 of cells and macros. A fixed-window klt run would be needed to establish fixed-die fit on klt. DR 0005 remains unratified and the tracker keeps row 7 unmet; the report follows the tracker and does not pick either flow's number as the answer.",
+    "Row 4: On the 8x4 4-engine + owl emblem + buffered-A_DOUT layout (gds run 48902157729), LibreLane closes 3 of the 6 declared corners with 0 setup, 0 hold, 0 max-cap, 0 max-slew and 0 max-fanout violations (setup WS +6.706 / +9.815 / +10.489 ns, hold WS +0.5230 / +0.2339 / +0.0691 ns), and the klt flow's OpenSTA run agrees post-route over the same routed DEF and shared single nominal-RC SPEF (def mode, strict 42-port SDC and 16,954/16,957 SPEF validation: 0 setup and 0 hold violations at the same 3 corners, setup WNS +7.36434 / +9.90742 / +10.54940 ns, hold WNS +0.56135 / +0.25776 / +0.08482 ns; electrical checks max_transition and max_capacitance pass with 0 violations while set_max_fanout 16, set_clock_transition 0.15 and set_timing_derate are not applied by klt sta and min/max-RC margins remain unmeasured). Typical and fast implied Fmax (99.08 / 105.81 MHz) bind on the ui_in[1] -> uo_out[5] 4 ns I/O budget rather than an internal core path. Both figures stay separately labelled and neither is picked."
   ]
 }

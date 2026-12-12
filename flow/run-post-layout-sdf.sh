@@ -289,6 +289,9 @@ if [ -n "$MACRO_TYPES" ]; then
     echo "\`define FUNCTIONAL 1"
     for mfile in "${MACRO_SOURCES[@]}"; do echo "\`include \"${mfile}\""; done
     echo "\`undef FUNCTIONAL"
+    if grep -qE '^[[:space:]]*tt_2am_owl_emblem[[:space:]]' "$NETLIST_FOR_FV"; then
+      echo "\`include \"${REPO_ROOT}/art/tt_2am_owl_emblem.v\""
+    fi
   } > "$MACRO_WRAPPER"
   MACRO_VENDOR_FILES=("${MACRO_SOURCES[@]}")
   MACRO_SOURCES=("$MACRO_WRAPPER")

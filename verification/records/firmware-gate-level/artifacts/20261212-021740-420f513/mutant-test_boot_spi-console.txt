@@ -1,0 +1,68 @@
+rm -f results.xml
+mkdir -p <repo>/flow/firmware-gate-level/mutant/test_boot_spi/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/firmware-gate-level/mutant/test_boot_spi/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/firmware-gate-level/mutant/test_boot_spi/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/test/../art/tt_2am_owl_emblem.v <repo>/flow/firmware-gate-level/mutant-rom_exit-stuck0.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_boot_spi COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog COCOTB_RANDOM_SEED=1      \
+		 /opt/homebrew/bin/vvp -m <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/firmware-gate-level/mutant/test_boot_spi/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at <home>/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <home>/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_boot_spi.test_model_chain_and_prediction (1/6)
+                                                            No DUT activity: the committed image fits the cap and has the SPI
+     0.00ns INFO     cocotb.tb                          boot image: 232 of 256 words
+     0.00ns INFO     cocotb.tb                          model: a good flash reaches RUN 58793 cycles after the first instruction
+    20.00ns INFO     cocotb.regression                  test_boot_spi.test_model_chain_and_prediction passed
+    20.00ns INFO     cocotb.regression                  running test_boot_spi.test_good_flash_boots_a_program_that_starts_in_the_reset_state (2/6)
+                                                            A signed image in the flash is read in one clean transaction and run:
+1176861.00ns WARNING  py.warnings                        <repo>/verification/uio_pads.py:375: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          task.kill()
+1176861.00ns WARNING  cocotb.regression                  test_boot_spi.test_good_flash_boots_a_program_that_starts_in_the_reset_state failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_boot_spi.py", line 568, in test_good_flash_boots_a_program_that_starts_in_the_reset_state
+                                                            check_probe_after_spi(boot, p, checks, entry_cycles)
+                                                            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<repo>/verification/test_boot_spi.py", line 503, in check_probe_after_spi
+                                                            assert trace[e][pin] == want, (
+                                                                f"{boot.label}: {name}: {pin} after edge {e} is {trace[e][pin]:#04x}, want {want:#04x}"
+                                                            )
+                                                        AssertionError: probe image 1: marker: uo_out after edge 58813 is 0x00, want 0xa5
+                                                        assert 0 == 165
+1176861.00ns INFO     cocotb.regression                  running test_boot_spi.test_protocol_programs_boot_from_flash_and_pass_reference_models (3/6)
+                                                            End to end. The committed `uart_tx` and `spi_mode0` images, signed
+2388582.00ns WARNING  cocotb.regression                  test_boot_spi.test_protocol_programs_boot_from_flash_and_pass_reference_models failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_boot_spi.py", line 602, in test_protocol_programs_boot_from_flash_and_pass_reference_models
+                                                            assert len(reports) == len(fu.FRAMES), f"decoded {len(reports)} frames: {reports}"
+                                                        AssertionError: decoded 0 frames: []
+                                                        assert 0 == 2
+                                                         +  where 0 = len([])
+                                                         +  and   2 = len(((90, 'uart_bit_frame1'), (165, 'uart_bit_frame2')))
+                                                         +    where ((90, 'uart_bit_frame1'), (165, 'uart_bit_frame2')) = fu.FRAMES
+2388582.00ns INFO     cocotb.regression                  running test_boot_spi.test_blank_or_absent_flash_never_runs (4/6)
+                                                            Nothing in the flash that is a program: a blank (0xFF) flash, no
+8358463.00ns INFO     cocotb.regression                  test_boot_spi.test_blank_or_absent_flash_never_runs passed
+8358463.00ns INFO     cocotb.regression                  running test_boot_spi.test_corrupt_flash_never_runs (5/6)
+                                                            A good image one defect away, in the flash: a flipped bit in the first
+18955424.00ns INFO     cocotb.regression                  test_boot_spi.test_corrupt_flash_never_runs passed
+18955424.00ns INFO     cocotb.regression                  running test_boot_spi.test_zero_signature_is_refused (6/6)
+                                                            A finding, pinned. The all-zero image is its own valid signature (DR
+21309305.00ns INFO     cocotb.regression                  test_boot_spi.test_zero_signature_is_refused passed
+21309305.00ns INFO     cocotb.regression                  ****************************************************************************************************************************************
+                                                        ** TEST                                                                            STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ****************************************************************************************************************************************
+                                                        ** test_boot_spi.test_model_chain_and_prediction                                    PASS          20.00           0.13        153.56  **
+                                                        ** test_boot_spi.test_good_flash_boots_a_program_that_starts_in_the_reset_state     FAIL     1176841.00          26.83      43859.38  **
+                                                        ** test_boot_spi.test_protocol_programs_boot_from_flash_and_pass_reference_models   FAIL     1211721.00          25.20      48075.18  **
+                                                        ** test_boot_spi.test_blank_or_absent_flash_never_runs                              PASS     5969881.00         126.33      47256.16  **
+                                                        ** test_boot_spi.test_corrupt_flash_never_runs                                      PASS    10596961.00         231.42      45791.74  **
+                                                        ** test_boot_spi.test_zero_signature_is_refused                                     PASS     2353881.00          48.46      48575.03  **
+                                                        ****************************************************************************************************************************************
+                                                        ** TESTS=6 PASS=4 FAIL=2 SKIP=0                                                             21309305.00         458.38      46488.75  **
+                                                        ****************************************************************************************************************************************
+VCD info: dumping is suppressed.
+make: *** [results.xml] Error 2

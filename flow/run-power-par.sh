@@ -225,6 +225,42 @@ library = {
 }
 
 def request(with_library):
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(scratch)))
+    sram_placements = [
+        ("u_prog_mem/u_sram", 7.0, 7.0),
+        ("u_eng1_pm/u_sram", 260.0, 7.0),
+        ("u_eng2_pm/u_sram", 7.0, 145.0),
+        ("u_eng3_pm/u_sram", 260.0, 145.0),
+    ]
+    macros_list = [
+        {
+            "cell": sram_cell,
+            "lef": os.path.join(sram, "lef", sram_cell + ".lef"),
+            "lib": {
+                k: os.path.join(sram, "lib", f"{sram_cell}_{v}.lib")
+                for k, v in macro_lib.items()
+            },
+            "instance": inst,
+            "x_um": x_pos,
+            "y_um": y_pos,
+            "orientation": "R0",
+        }
+        for inst, x_pos, y_pos in sram_placements
+    ]
+    owl_lef = os.path.join(repo_root, "art", "tt_2am_owl_emblem.lef")
+    owl_lib = os.path.join(repo_root, "art", "tt_2am_owl_emblem.lib")
+    if os.path.isfile(owl_lef) and os.path.isfile(owl_lib):
+        macros_list.append(
+            {
+                "cell": "tt_2am_owl_emblem",
+                "lef": owl_lef,
+                "lib": {k: owl_lib for k in macro_lib},
+                "instance": "u_owl_art",
+                "x_um": 7.0,
+                "y_um": 285.0,
+                "orientation": "R0",
+            }
+        )
     req = {
         "schema": "klt.place_and_route.request/1",
         "engine": "openroad",
@@ -240,20 +276,7 @@ def request(with_library):
         },
         "io": {"layer_h": "Metal3", "layer_v": "Metal2"},
         "constraints": {"clock_port": "clk", "clock_period_ns": clock_period_ns},
-        "macros": [
-            {
-                "cell": sram_cell,
-                "lef": os.path.join(sram, "lef", sram_cell + ".lef"),
-                "lib": {
-                    k: os.path.join(sram, "lib", f"{sram_cell}_{v}.lib")
-                    for k, v in macro_lib.items()
-                },
-                "instance": macro_instance,
-                "x_um": macro_x_um,
-                "y_um": macro_y_um,
-                "orientation": "R0",
-            }
-        ],
+        "macros": macros_list,
         "power": power,
         "seed": seed,
         "target_stage": target_stage,
