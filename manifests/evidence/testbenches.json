@@ -332,7 +332,7 @@
         "role": "testbench",
         "path": "verification/formal/run-serial-load-shift-in.sh",
         "passed": true,
-        "content_hash": "sha256:afd90085a9e6136ecc8cd95bed7b7fdb4dbf57769cdf1871a8a5a1302beb90a2"
+        "content_hash": "sha256:d14ee8407deb786d97582240c78f7cee27d8572ebe038d2d5243452d77f7d8d2"
       },
       {
         "check": "present",
@@ -1067,7 +1067,7 @@
         "role": "testbench",
         "path": "verification/test_formal_529_gates.py",
         "passed": true,
-        "content_hash": "sha256:f83340326229966e7d83fda5c70968ee79fc02eb7fe1263b29ddff47715afb45"
+        "content_hash": "sha256:dc5aa256c128de935d8252ca0bf58ba18c0e401dd4b2ce8059f9172bd5695d58"
       },
       {
         "check": "present",
@@ -2595,9 +2595,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.0",
-    "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
-    "klt_reinstall_spec": "klayout-tools==0.10.0",
+    "klt_version": "0.10.3.dev5+g880640086a7b",
+    "klt_git_commit": "880640086a7b6ae0a2e5fef241576b41b4e0cf08",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@880640086a7b6ae0a2e5fef241576b41b4e0cf08",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,

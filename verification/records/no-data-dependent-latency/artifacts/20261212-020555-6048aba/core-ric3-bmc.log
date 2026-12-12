@@ -1,0 +1,46 @@
+[02:05:42 INFO] the model to be checked: <art>/core.aig
+[02:05:42 INFO] origin ts has 4859 vars, 1177 inputs, 530 latches, 0 constraints, 13274 clauses and 39512 lits in cnf
+[02:05:42 INFO] trivial simplified ts: 3110 vars, 1112 inputs, 530 latches, 0 constraints, 10478 clauses and 41419 lits in cnf
+[02:05:43 INFO] scorr: eliminates 7 latchs out of 530 in 0.23s
+[02:05:43 INFO] scorr: simplified ts: 2819 vars, 891 inputs, 522 latches, 0 constraints, 9512 clauses and 37097 lits in cnf
+[02:05:43 INFO] frts: eliminates 14 out of 2819 vars in 0.00s
+[02:05:43 INFO] frts: simplified ts: 2753 vars, 891 inputs, 522 latches, 0 constraints, 9378 clauses and 36989 lits in cnf
+[02:05:43 INFO] preprocessed ts has 2753 vars, 891 inputs, 522 latches, 0 constraints, 9378 clauses and 36989 lits in cnf
+[02:05:43 INFO] BMC found no counterexample up to depth 0
+[02:05:43 INFO] BMC found no counterexample up to depth 1
+[02:05:43 INFO] BMC found no counterexample up to depth 2
+[02:05:43 INFO] BMC found no counterexample up to depth 3
+[02:05:43 INFO] BMC found no counterexample up to depth 4
+[02:05:43 INFO] BMC found no counterexample up to depth 5
+[02:05:43 INFO] BMC found no counterexample up to depth 6
+[02:05:43 INFO] BMC found no counterexample up to depth 7
+[02:05:43 INFO] BMC found no counterexample up to depth 8
+[02:05:43 INFO] BMC found no counterexample up to depth 9
+[02:05:43 INFO] BMC found no counterexample up to depth 10
+[02:05:43 INFO] BMC found no counterexample up to depth 11
+[02:05:43 INFO] BMC found no counterexample up to depth 12
+[02:05:44 INFO] BMC found no counterexample up to depth 13
+[02:05:44 INFO] BMC found no counterexample up to depth 14
+[02:05:44 INFO] BMC found no counterexample up to depth 15
+[02:05:44 INFO] BMC found no counterexample up to depth 16
+[02:05:44 INFO] BMC found no counterexample up to depth 17
+[02:05:44 INFO] BMC found no counterexample up to depth 18
+[02:05:44 INFO] BMC found no counterexample up to depth 19
+[02:05:45 INFO] BMC found no counterexample up to depth 20
+[02:05:45 INFO] BMC found no counterexample up to depth 21
+[02:05:45 INFO] BMC found no counterexample up to depth 22
+[02:05:46 INFO] BMC found no counterexample up to depth 23
+[02:05:46 INFO] BMC found no counterexample up to depth 24
+[02:05:46 INFO] BMC found no counterexample up to depth 25
+[02:05:46 INFO] BMC found no counterexample up to depth 26
+[02:05:47 INFO] BMC found no counterexample up to depth 27
+[02:05:48 INFO] BMC found no counterexample up to depth 28
+[02:05:48 INFO] BMC found no counterexample up to depth 29
+[02:05:49 INFO] BMC found no counterexample up to depth 30
+[02:05:49 INFO] BMC found no counterexample up to depth 31
+[02:05:49 INFO] BMC found no counterexample up to depth 32
+[02:05:50 INFO] BMC found no counterexample up to depth 33
+[02:05:50 INFO] BMC found no counterexample up to depth 34
+[02:05:51 INFO] BMC found no counterexample up to depth 35
+[02:05:51 INFO] bmc reached bound 35, stopping search
+UNKNOWN

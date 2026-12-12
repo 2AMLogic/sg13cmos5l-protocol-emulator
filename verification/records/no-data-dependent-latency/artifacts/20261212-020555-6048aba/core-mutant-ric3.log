@@ -1,0 +1,49 @@
+[02:05:52 INFO] the model to be checked: <art>/core-mutant.aig
+[02:05:52 INFO] origin ts has 4872 vars, 1177 inputs, 530 latches, 0 constraints, 13315 clauses and 39609 lits in cnf
+[02:05:52 INFO] trivial simplified ts: 3111 vars, 1112 inputs, 530 latches, 0 constraints, 10495 clauses and 41500 lits in cnf
+[02:05:52 INFO] scorr: eliminates 7 latchs out of 530 in 0.20s
+[02:05:52 INFO] scorr: simplified ts: 2820 vars, 891 inputs, 522 latches, 0 constraints, 9527 clauses and 37165 lits in cnf
+[02:05:52 INFO] frts: eliminates 14 out of 2820 vars in 0.00s
+[02:05:52 INFO] frts: simplified ts: 2755 vars, 891 inputs, 522 latches, 0 constraints, 9396 clauses and 37063 lits in cnf
+[02:05:52 INFO] preprocessed ts has 2755 vars, 891 inputs, 522 latches, 0 constraints, 9396 clauses and 37063 lits in cnf
+[02:05:52 INFO] IC3 found no counterexample up to depth 0
+[02:05:52 INFO] IC3 found no counterexample up to depth 1
+[02:05:52 INFO] IC3 found no counterexample up to depth 2
+[02:05:52 INFO] IC3 found no counterexample up to depth 3
+[02:05:52 INFO] IC3 found no counterexample up to depth 4
+[02:05:52 INFO] IC3 found a counterexample at depth 7
+[02:05:52 INFO] obligations: [1, 1, 1, 1, 1, 7, 126]
+[02:05:52 INFO] frames [7]: 522 2 1 29 130 140 21 
+[02:05:52 INFO] SolverStatistic {
+    num_solve: 3038,
+    avg_solve_time: 20.397µs,
+    avg_decide_var: 0.126293,
+    num_simplify_subsume: 0,
+    num_simplify_self_subsume: 0,
+}
+[02:05:52 INFO] Statistic {
+    time: 0.40s,
+    num_mic: 354,
+    avg_mic_cube_len: 4.070621,
+    avg_po_cube_len: 31.563960,
+    mic_drop: success: 145, fail: 1246, success rate: 10.42%,
+    num_down: 1391,
+    num_down_sat: 1543,
+    ctp: success: 0, fail: 60, success rate: 0.00%,
+    block: Block {
+        overall_time: 96.291083ms,
+        get_bad_time: 12 times in 14.341000µs,
+        blocked_time: 435 times in 9.908022ms,
+        get_pred_time: 30.832347ms,
+        mic_time: 75.129928ms,
+        push_time: 544.671µs,
+    },
+    propagate: Propagate {
+        overall_time: 801.381µs,
+        push_inf_time: 766.995µs,
+    },
+    xor_gen: success: 0, fail: 0, success rate: NaN%,
+    num_auxiliary_var: 0,
+    test: success: 0, fail: 0, success rate: NaN%,
+}
+SAT

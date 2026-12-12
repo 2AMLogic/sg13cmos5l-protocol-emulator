@@ -1,0 +1,47 @@
+[02:12:19 INFO] the model to be checked: <art>/mut-exit.aig
+[02:12:19 INFO] origin ts has 657 vars, 72 inputs, 108 latches, 0 constraints, 1885 clauses and 5448 lits in cnf
+[02:12:19 INFO] trivial simplified ts: 435 vars, 53 inputs, 108 latches, 0 constraints, 1642 clauses and 5828 lits in cnf
+[02:12:19 INFO] scorr: eliminates 6 latchs out of 108 in 0.02s
+[02:12:19 INFO] scorr: simplified ts: 369 vars, 5 inputs, 102 latches, 0 constraints, 1422 clauses and 4808 lits in cnf
+[02:12:19 INFO] frts: eliminates 2 out of 369 vars in 0.00s
+[02:12:19 INFO] frts: simplified ts: 348 vars, 3 inputs, 102 latches, 0 constraints, 1381 clauses and 4722 lits in cnf
+[02:12:19 INFO] preprocessed ts has 348 vars, 3 inputs, 102 latches, 0 constraints, 1381 clauses and 4722 lits in cnf
+[02:12:19 INFO] IC3 found no counterexample up to depth 0
+[02:12:19 INFO] IC3 found no counterexample up to depth 1
+[02:12:19 INFO] IC3 found no counterexample up to depth 2
+[02:12:19 INFO] IC3 found a counterexample at depth 4
+[02:12:19 INFO] obligations: [1, 1, 1, 3, 57]
+[02:12:19 INFO] frames [5]: 102 5 6 57 1 
+[02:12:19 INFO] SolverStatistic {
+    num_solve: 282,
+    avg_solve_time: 1.575µs,
+    avg_decide_var: 6.651898,
+    num_simplify_subsume: 0,
+    num_simplify_self_subsume: 0,
+}
+[02:12:19 INFO] Statistic {
+    time: 0.04s,
+    num_mic: 72,
+    avg_mic_cube_len: 1.111111,
+    avg_po_cube_len: 4.033457,
+    mic_drop: success: 0, fail: 80, success rate: 0.00%,
+    num_down: 80,
+    num_down_sat: 9,
+    ctp: success: 0, fail: 55, success rate: 0.00%,
+    block: Block {
+        overall_time: 1.131541ms,
+        get_bad_time: 9 times in 11.231000µs,
+        blocked_time: 131 times in 216.270000µs,
+        get_pred_time: 548.291µs,
+        mic_time: 80.986µs,
+        push_time: 144.808µs,
+    },
+    propagate: Propagate {
+        overall_time: 144.556µs,
+        push_inf_time: 738.957µs,
+    },
+    xor_gen: success: 0, fail: 0, success rate: NaN%,
+    num_auxiliary_var: 0,
+    test: success: 0, fail: 0, success rate: NaN%,
+}
+SAT

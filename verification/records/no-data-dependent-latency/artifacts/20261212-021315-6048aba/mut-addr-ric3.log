@@ -1,0 +1,69 @@
+[02:12:52 INFO] the model to be checked: <art>/mut-addr.aig
+[02:12:52 INFO] origin ts has 664 vars, 70 inputs, 108 latches, 0 constraints, 1915 clauses and 5515 lits in cnf
+[02:12:52 INFO] trivial simplified ts: 431 vars, 51 inputs, 108 latches, 0 constraints, 1656 clauses and 5962 lits in cnf
+[02:12:52 INFO] scorr: eliminates 6 latchs out of 108 in 0.02s
+[02:12:52 INFO] scorr: simplified ts: 373 vars, 3 inputs, 102 latches, 0 constraints, 1453 clauses and 4976 lits in cnf
+[02:12:52 INFO] frts: eliminates 2 out of 373 vars in 0.00s
+[02:12:52 INFO] frts: simplified ts: 354 vars, 3 inputs, 102 latches, 0 constraints, 1410 clauses and 4881 lits in cnf
+[02:12:52 INFO] preprocessed ts has 354 vars, 3 inputs, 102 latches, 0 constraints, 1410 clauses and 4881 lits in cnf
+[02:12:52 INFO] IC3 found no counterexample up to depth 0
+[02:12:52 INFO] IC3 found no counterexample up to depth 1
+[02:12:52 INFO] IC3 found no counterexample up to depth 2
+[02:12:52 INFO] IC3 found no counterexample up to depth 3
+[02:12:52 INFO] IC3 found no counterexample up to depth 4
+[02:12:52 INFO] IC3 found no counterexample up to depth 5
+[02:12:52 INFO] IC3 found no counterexample up to depth 6
+[02:12:52 INFO] IC3 found no counterexample up to depth 7
+[02:12:52 INFO] IC3 found no counterexample up to depth 8
+[02:12:52 INFO] IC3 found no counterexample up to depth 9
+[02:12:52 INFO] IC3 found no counterexample up to depth 10
+[02:12:52 INFO] IC3 found no counterexample up to depth 11
+[02:12:52 INFO] IC3 found no counterexample up to depth 12
+[02:12:52 INFO] IC3 found no counterexample up to depth 13
+[02:12:52 INFO] IC3 found no counterexample up to depth 14
+[02:12:52 INFO] IC3 found no counterexample up to depth 15
+[02:12:52 INFO] IC3 found no counterexample up to depth 16
+[02:12:52 INFO] IC3 found no counterexample up to depth 17
+[02:12:52 INFO] IC3 found no counterexample up to depth 18
+[02:12:52 INFO] IC3 found no counterexample up to depth 19
+[02:12:52 INFO] IC3 found no counterexample up to depth 20
+[02:12:52 INFO] IC3 found no counterexample up to depth 21
+[02:12:52 INFO] IC3 found no counterexample up to depth 22
+[02:12:52 INFO] IC3 found no counterexample up to depth 23
+[02:12:52 INFO] IC3 found no counterexample up to depth 24
+[02:12:52 INFO] IC3 found a counterexample at depth 34
+[02:12:52 INFO] obligations: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 45, 92]
+[02:12:52 INFO] frames [27]: 102 5 7 9 5 12 6 3 1 3 1 1 1 1 1 1 1 34 3 3 2 2 2 2 3 60 51 
+[02:12:52 INFO] SolverStatistic {
+    num_solve: 15601,
+    avg_solve_time: 9.012µs,
+    avg_decide_var: 0.406192,
+    num_simplify_subsume: 0,
+    num_simplify_self_subsume: 0,
+}
+[02:12:52 INFO] Statistic {
+    time: 0.15s,
+    num_mic: 400,
+    avg_mic_cube_len: 1.865000,
+    avg_po_cube_len: 17.337468,
+    mic_drop: success: 155, fail: 589, success rate: 20.83%,
+    num_down: 744,
+    num_down_sat: 526,
+    ctp: success: 0, fail: 1199, success rate: 0.00%,
+    block: Block {
+        overall_time: 18.648018ms,
+        get_bad_time: 31 times in 47.912000µs,
+        blocked_time: 586 times in 5.154932ms,
+        get_pred_time: 6.416646ms,
+        mic_time: 6.670452ms,
+        push_time: 1.041389ms,
+    },
+    propagate: Propagate {
+        overall_time: 82.069427ms,
+        push_inf_time: 16.215451ms,
+    },
+    xor_gen: success: 0, fail: 0, success rate: NaN%,
+    num_auxiliary_var: 0,
+    test: success: 0, fail: 0, success rate: NaN%,
+}
+SAT
