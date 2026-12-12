@@ -25,7 +25,7 @@
   ],
   "derived": [
     {
-      "path": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-klt-yosys.v",
+      "path": "verification/records/librelane-gds-signoff-check/artifacts/20261212-083700-d18467b/reference-klt-yosys.v",
       "generator": "klt synthesize flow/synthesize-protocol-emulator.json",
       "check": {
         "argv": [

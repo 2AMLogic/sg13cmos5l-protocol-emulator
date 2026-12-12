@@ -198,7 +198,7 @@ design detail. Representative issues:
     single nominal-RC extracted SPEF with timing-endpoint-complete SDC
     boundary constraints: setup and hold both close at 20 ns at all three
     corners
-    ([record](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md)).
+    ([record](../../verification/records/sta-corner-sweep/records/20261212-083730-d18467b.md)).
     The GDS still comes from LibreLane alone — the klt place-and-route leg
     stops at placement (#389) — and the earlier klt-vs-LibreLane hold
     disagreement is closed as a geometry-stage artifact (no CTS, no routing,

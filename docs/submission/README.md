@@ -498,7 +498,7 @@ reconciling the two (evidence re-runs and re-stamp) is issue #290. What is still
 missing is a per-run record: the klt DRC report's `provenance.pdk` is `null`
 (`verification/records/librelane-gds-signoff-check/artifacts/20261027-190021-1ec5186/klt-drc.json` <!-- superseded-ok: historical klt 0.8.0 DRC envelope where provenance.pdk was null; live 8x4 klt 0.10.0 DRC is 20261211-203500-8902fe6 -->,
 klt 0.8.0, KLayout 0.30.12), so the PDK a given klt run used was not
-machine-recorded there (`klt 0.10.0` now stamps `provenance.pdk.version`, see `20261212-021600-420f513`), and nothing machine-checks that the local `PDK_ROOT` is
+machine-recorded there (`klt 0.10.0` now stamps `provenance.pdk.version`, see `20261212-083700-d18467b`), and nothing machine-checks that the local `PDK_ROOT` is
 `2bbec755`. The klt DRC deck is
 klt's own `sg13cmos5l` deck (content hash `sha256:5a43b8eb…` as measured by the klt that produced the cited report, `klt 0.8.0` — `klt-pin: historical`; this repo no longer pins klt, issue #371, and the deck hash has moved at every version change, see `layout/toolchain.json`), not the IHP file
 precheck runs, so the two DRC results are different evidence.
@@ -507,7 +507,7 @@ precheck runs, so the two DRC results are different evidence.
 
 "Precheck" below means `ihp-sg13cmos5l.drc` plus the structural checks above
 (TT/LibreLane CI). klt evidence is the klt flow's `klt drc` report on the 8x4 4-engine + owl emblem CI GDS,
-`verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json`
+`verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json` <!-- superseded-ok: DRC artifact retained by reference in live record 20261212-083700-d18467b -->
 (`klt 0.10.0`, `status: violations`, 17,936 violations = 4 x 4,484, every one inside the 4 foundry SRAM macros: `nwell.enclosing.pactiv.1` 17,408 and `nwell.space.2` 528, 0 outside the macros; see the record).
 
 | Layout we draw | Checked by precheck | Absent from precheck | Evidence |

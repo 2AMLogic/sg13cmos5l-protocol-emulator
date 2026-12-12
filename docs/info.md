@@ -231,7 +231,7 @@ flow-of-record post-route geometry — def mode (OpenSTA) over the LibreLane
 routed DEF with the run's single nominal-RC extracted SPEF and timing-endpoint
 boundary constraints from the final SDC, run at `klt 0.10.0` and stamped with
 the PDK commit `e73adb404573`
-([record](../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md),
+([record](../verification/records/sta-corner-sweep/records/20261212-083730-d18467b.md),
 superseding the pre-CTS netlist estimate whose hold failed at all three) —
 but row 4's corner set is still unratified (DR 0007 Proposed), min/max-RC
 margins are unmeasured, and nothing is measured on silicon,
@@ -574,7 +574,7 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   worst setup slack +6.71 ns at the slow corner (the binding path is an SRAM read into address/decode)
   and the worst hold slack +0.069 ns at the fast corner. Buffering each SRAM `A_DOUT[15:0]` bit with `sg13cmos5l_buf_4` under `SYNTHESIS` (#261) eliminates the SRAM output max-capacitance dependency by construction.
   The placed standard-cell area on the 8×4 die is 231,693 µm² (16,892 instances, 22.73 % stdcell util; LibreLane flow), 34.80 %
-  of the 8×4 core (`1,208,169 µm²`) together with the four 28,127 µm² SRAM macros and the passive `tt_2am_owl_emblem` artwork macro (`188,713 µm²` total macro area). On the klt/Yosys flow top-level synthesis reports 144,591 µm² (9,974 instances).
+  of the 8×4 core (`1,208,169 µm²`) together with the four 28,127 µm² SRAM macros and the passive `tt_2am_owl_emblem` artwork macro (`188,713 µm²` total macro area). On the klt/Yosys flow top-level synthesis reports 145,624 µm² (9,735 instances; Yosys 0.67+post).
   Firmware, the control-space, boot-ROM, SPI-flash-boot, UART-load, primitive and load-integrity benches on that 8×4 netlist at zero delay:
   [`firmware-gate-level`](../verification/records/firmware-gate-level/records/20261212-021740-420f513.md).
   Firmware with back-annotated delays: UART TX, UART RX, SPI and I2C repeated START, as above; nothing else.
@@ -583,7 +583,7 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   run's single nominal-RC extracted SPEF and timing-endpoint-complete 42-port final-SDC
   boundary constraints reports 0 setup and 0 hold violations at the three
   corners, agreeing with LibreLane's post-route analysis on the timing verdict
-  ([record](../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md);
+  ([record](../verification/records/sta-corner-sweep/records/20261212-083730-d18467b.md);
   electrical DRV rules such as `set_max_fanout 16`, `set_clock_transition 0.15` and `set_timing_derate` are not applied by `klt sta`).
   A residual numeric offset (klt the more optimistic; the SDC's derates and
   clock transition omitted by `klt sta`'s request schema, klayout-tools #7025 → #7014/#7015)

@@ -1,6 +1,19 @@
 # T1 item 1 (Design sources), Digital column: the committed RTL sources and
 # the synthesized gate-level netlists derived from them.
 #
+# Refreshed 2026-12-12 for issue #509: retired the hand-written SRAM blackbox
+# from `sources` in flow/synthesize-{program-memory,protocol-emulator}.json in
+# favour of `request.macros` (PDK LEF + nominal Liberty view) and shortened
+# flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v's header to document its
+# remaining callers (LibreLane Verilator lint via src/config.json `vh` and
+# formal/verify_spine.py). RTL, art/, and the LibreLane post-route netlist
+# (`reference-asrouted.v`, gds run 48902157729) are unchanged; the klt/Yosys
+# derived netlist of record now describes synthesis-baseline
+# 20261212-083710-d18467b / librelane-gds-signoff-check
+# 20261212-083700-d18467b (9,735 instances, 145,623.8952 um^2 stdcells on
+# klt 0.10.0 / Yosys 0.67+post / IHP-Open-PDK e73adb404573, byte-identical to
+# the pre-#509 blackbox-source recipe under the same toolchain).
+#
 # Refreshed 2026-12-12 for the S.2 4-engine + 2AM owl emblem release (DR 0027
 # Ratified, 8x4 tiles per DR 0026): src/tt_um_2amlogic_protocol_emulator.v
 # instantiates 4 homogeneous protocol engines with rtl/protocol_engine_shim.v
@@ -101,10 +114,12 @@ sha256:5d5fc8a5c52577476563329c9bf9014ee5c0e2cf87eca33af32fc64edf1d1ab1  firmwar
 
 ## The program-memory hard macro (RM_IHPSG13_1P_256x16_c2_bm_bist, PDK SRAM)
 
-# Not RTL of this repository: a PDK hard block. The klt/Yosys leg reads this
-# port-list declaration as a black box; the LibreLane leg reads the PDK's
-# LEF/liberty named in src/config.json.
-sha256:f6db947091f94805d4e178cf31cbaa2d185bed36d4747ad165c34c592e07ac6f  flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v
+# Not RTL of this repository: a PDK hard block. LibreLane's Verilator lint step
+# reads this port-list declaration as `MACROS[...].vh` in src/config.json (and
+# formal/verify_spine.py loads it in Yosys formal elaboration); the klt/Yosys
+# synthesis recipes declare the SRAM via `request.macros` (PDK LEF + nominal
+# Liberty view) rather than listing this file in `sources` (issue #509).
+sha256:33965d7cb44a8a0426c9519ddbd0d682f930e999949500e020b0ebf8ddc253b6  flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v
 # Simulation only (vendored byte-for-byte from the PDK; provenance and licence
 # in rtl/vendor/README.md). Never synthesized.
 sha256:9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a  rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v
@@ -113,8 +128,8 @@ sha256:e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787  rtl/ven
 ## How the netlists are derived (two flows, named separately per CLAUDE.md)
 
 # klt/Yosys flow: the synthesis request (sources, top, cell library
-# sg13cmos5l_stdcell, corner typ_1p20V_25C, 20 ns).
-sha256:f84368c8a417ae8998be94204cbd22c5cb452c1306b7b761e954ed6579c1778a  flow/synthesize-protocol-emulator.json
+# sg13cmos5l_stdcell, corner typ_1p20V_25C, 20 ns, SRAM macro via request.macros).
+sha256:1d7ab402ebdeef3b7523aff30402d9bb501acc989ccc2ee1cde12c94c57f5f94  flow/synthesize-protocol-emulator.json
 # LibreLane flow (the competition's, via the gds workflow): the template's
 # project file and this design's LibreLane configuration. src/config.json is
 # also pinned by the GDS-check record's provenance; info.yaml and
@@ -126,11 +141,11 @@ file  src/pdn_cfg.tcl
 ## The derived gate-level netlists of record
 
 # klt/Yosys flow: `klt synthesize flow/synthesize-protocol-emulator.json`
-# run by synthesis-baseline record 20261011-114659-e5a0bae and frozen by
-# librelane-gds-signoff-check record 20261011-144308-e5a0bae (2,526 instances,
-# 35,224.3836 um^2 on that flow, Yosys 0.69+post). This is the reference T1
-# item 4's LVS compares against.
-sha256:2e6534e94a2b02eeda497990a498599a44ee9a31ca90308549051beaed834881  verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-klt-yosys.v
+# run by synthesis-baseline record 20261212-083710-d18467b and frozen by
+# librelane-gds-signoff-check record 20261212-083700-d18467b (9,735 instances,
+# 145,623.8952 um^2 stdcells on klt 0.10.0 / Yosys 0.67+post). This is the
+# reference T1 item 4's LVS compares against.
+sha256:c920eaf4154a94f559b3d9b96d4f51dfb29fe91140af502b45996832db1beadf  verification/records/librelane-gds-signoff-check/artifacts/20261212-083700-d18467b/reference-klt-yosys.v
 
 # LibreLane flow: the post-route netlist of gds run 48902157729 at 5566c9eb5
 # (tt_submission artifact), frozen by librelane-gds-signoff-check record

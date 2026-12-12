@@ -1,0 +1,712 @@
+[
+{
+  "corner": "slow_1p08V_125C",
+  "run_status": "ok",
+  "elapsed_s": 5,
+  "response": {
+    "schema_version": 2,
+    "engine": "openroad",
+    "engine_version": "26Q3-1510-g6cb3f2b704",
+    "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+    "status": "ok",
+    "def_path": null,
+    "verilog_path": {
+      "path": "flow/sta-sweep/tt_um_2amlogic_protocol_emulator_synth.v",
+      "scope": "repo"
+    },
+    "geometry_source": "netlist_estimate",
+    "wire_load_model": "1k",
+    "wire_load_mode": "top",
+    "macros": [
+      {
+        "cell": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+        "lef": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_256x16_c2_bm_bist.lef",
+        "lib": {
+          "fast_1p32V_m40C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_fast_1p32V_m55C.lib",
+          "slow_1p08V_125C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_slow_1p08V_125C.lib",
+          "typ_1p20V_25C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_typ_1p20V_25C.lib"
+        },
+        "gds": null,
+        "verilog_blackbox": null
+      },
+      {
+        "cell": "tt_2am_owl_emblem",
+        "lef": "<repo>/art/tt_2am_owl_emblem.lef",
+        "lib": {
+          "fast_1p32V_m40C": "<repo>/art/tt_2am_owl_emblem.lib",
+          "slow_1p08V_125C": "<repo>/art/tt_2am_owl_emblem.lib",
+          "typ_1p20V_25C": "<repo>/art/tt_2am_owl_emblem.lib"
+        },
+        "gds": null,
+        "verilog_blackbox": null
+      }
+    ],
+    "blackboxed_cells": [],
+    "clock_mode": "ideal",
+    "clock_targets": {
+      "clocks": [
+        {
+          "port": "clk",
+          "period_ns": 20.0
+        }
+      ],
+      "clock_groups": []
+    },
+    "clock_uncertainty": {
+      "applied": false
+    },
+    "clock_transition": {
+      "applied": false
+    },
+    "timing_derate": {
+      "applied": false
+    },
+    "spef_path": null,
+    "worst_slack_ns": -3.6777,
+    "total_negative_slack_ns": -1557.47,
+    "worst_hold_slack_ns": -0.21026,
+    "total_negative_hold_slack_ns": -12.7293,
+    "fmax_mhz": 42.2338,
+    "timing_status": "constrained",
+    "constraint_completeness": {
+      "status": "complete",
+      "unconstrained_endpoints": {
+        "status": "ok",
+        "count": 0,
+        "sample": [],
+        "truncated": false,
+        "reason": null
+      },
+      "unclocked_registers": {
+        "status": "ok",
+        "count": 0,
+        "sample": [],
+        "truncated": false,
+        "reason": null
+      },
+      "sample_limit": 20
+    },
+    "liberty_warnings": {
+      "count": 0,
+      "by_code": {
+        "STA-1253": 0,
+        "STA-1311": 0
+      },
+      "sample": [],
+      "sample_limit": 5,
+      "truncated": false
+    },
+    "setup_violation_count": 652,
+    "hold_violation_count": 92,
+    "worst_setup_path": {
+      "status": "ok",
+      "check_type": "setup",
+      "engine_check_role": "setup",
+      "startpoint": "u_prog_mem/u_sram/A_DOUT[15]",
+      "endpoint": "u_boot_rom/_1086_/D",
+      "slack_ns": -3.6777,
+      "consistent_with_aggregate": true,
+      "reason": null
+    },
+    "worst_hold_path": {
+      "status": "ok",
+      "check_type": "hold",
+      "engine_check_role": "hold",
+      "startpoint": "u_eng1_pm/_378_/Q",
+      "endpoint": "u_eng1_pm/u_sram/A_ADDR[4]",
+      "slack_ns": -0.21026,
+      "consistent_with_aggregate": true,
+      "reason": null
+    },
+    "worst_paths_by_group": {
+      "status": "ok",
+      "reason": null,
+      "setup": [
+        {
+          "check_type": "setup",
+          "engine_check_role": "setup",
+          "startpoint": "u_prog_mem/u_sram/A_DOUT[15]",
+          "endpoint": "u_boot_rom/_1086_/D",
+          "slack_ns": -3.6777
+        },
+        {
+          "check_type": "recovery",
+          "engine_check_role": "recovery",
+          "startpoint": "rst_n",
+          "endpoint": "u_eng1_core/_2829_/RESET_B",
+          "slack_ns": -2.36832
+        }
+      ],
+      "hold": [
+        {
+          "check_type": "hold",
+          "engine_check_role": "hold",
+          "startpoint": "u_eng1_pm/_378_/Q",
+          "endpoint": "u_eng1_pm/u_sram/A_ADDR[4]",
+          "slack_ns": -0.21026
+        },
+        {
+          "check_type": "removal",
+          "engine_check_role": "removal",
+          "startpoint": "rst_n",
+          "endpoint": "_1956_/RESET_B",
+          "slack_ns": 4.16264
+        }
+      ]
+    },
+    "clock_skew_ns": 5e-05,
+    "estimated_power_mw": 4.5952,
+    "power_basis": {
+      "activity_source": "engine_default",
+      "activity": null,
+      "duty": null,
+      "parasitics": "estimate_only"
+    },
+    "provenance": {
+      "klt_version": "0.10.0",
+      "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
+      "klt_reinstall_spec": "klayout-tools==0.10.0",
+      "klayout_version": "0.30.14",
+      "pdk": {
+        "name": "ihp-sg13cmos5l",
+        "source": "PDK_ROOT environment variable",
+        "version": null,
+        "ambiguous_sources": [
+          "search root: ~/share/pdk"
+        ],
+        "install": null,
+        "store_layout": "flat"
+      },
+      "deck": {
+        "name": "sg13cmos5l_stdcell__slow_1p08V_125C",
+        "content_hash": "sha256:3ee222c580ba33acb2131ac2bf224ff8ee9700751835b73aaec72b670bb31d3c",
+        "released": false,
+        "path": {
+          "path": null,
+          "scope": "external"
+        }
+      },
+      "input": {
+        "content_hash": "sha256:c920eaf4154a94f559b3d9b96d4f51dfb29fe91140af502b45996832db1beadf",
+        "role": "netlist"
+      }
+    },
+    "wire_load": {
+      "model": "1k",
+      "model_source": "request",
+      "mode": "top",
+      "mode_source": "request"
+    },
+    "spef_annotation": null,
+    "clock_propagation": null,
+    "sdf": null,
+    "electrical_checks": null,
+    "engine_log": {
+      "invocation_id": "e571c6ef38644ab1afa0fe0df5a4e890",
+      "script_name": "sta_tt_um_2amlogic_protocol_emulator_synth.tcl",
+      "script_path": {
+        "path": "flow/sta-corners/slow_1p08V_125C/.klt/sta/sta_tt_um_2amlogic_protocol_emulator_synth.tcl",
+        "scope": "repo"
+      },
+      "script_sha256": "bc91ddd5fbc2bee02d3d3dd49e9027ec5f729096c16702bc011779a40bb79ed4",
+      "metrics_path": {
+        "path": "flow/sta-corners/slow_1p08V_125C/.klt/sta/tt_um_2amlogic_protocol_emulator_synth_metrics.json",
+        "scope": "repo"
+      },
+      "outcome": "exited",
+      "returncode": 0,
+      "container_id": null,
+      "directory": {
+        "path": "flow/sta-corners/slow_1p08V_125C/.klt/sta/openroad-logs/e571c6ef38644ab1afa0fe0df5a4e890",
+        "scope": "repo"
+      },
+      "stdout_path": {
+        "path": "flow/sta-corners/slow_1p08V_125C/.klt/sta/openroad-logs/e571c6ef38644ab1afa0fe0df5a4e890/stdout.log",
+        "scope": "repo"
+      },
+      "stderr_path": {
+        "path": "flow/sta-corners/slow_1p08V_125C/.klt/sta/openroad-logs/e571c6ef38644ab1afa0fe0df5a4e890/stderr.log",
+        "scope": "repo"
+      },
+      "metadata_path": {
+        "path": "flow/sta-corners/slow_1p08V_125C/.klt/sta/openroad-logs/e571c6ef38644ab1afa0fe0df5a4e890/invocation.json",
+        "scope": "repo"
+      },
+      "retention_errors": []
+    }
+  }
+},
+{
+  "corner": "typ_1p20V_25C",
+  "run_status": "ok",
+  "elapsed_s": 5,
+  "response": {
+    "schema_version": 2,
+    "engine": "openroad",
+    "engine_version": "26Q3-1510-g6cb3f2b704",
+    "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+    "status": "ok",
+    "def_path": null,
+    "verilog_path": {
+      "path": "flow/sta-sweep/tt_um_2amlogic_protocol_emulator_synth.v",
+      "scope": "repo"
+    },
+    "geometry_source": "netlist_estimate",
+    "wire_load_model": "1k",
+    "wire_load_mode": "top",
+    "macros": [
+      {
+        "cell": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+        "lef": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_256x16_c2_bm_bist.lef",
+        "lib": {
+          "fast_1p32V_m40C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_fast_1p32V_m55C.lib",
+          "slow_1p08V_125C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_slow_1p08V_125C.lib",
+          "typ_1p20V_25C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_typ_1p20V_25C.lib"
+        },
+        "gds": null,
+        "verilog_blackbox": null
+      },
+      {
+        "cell": "tt_2am_owl_emblem",
+        "lef": "<repo>/art/tt_2am_owl_emblem.lef",
+        "lib": {
+          "fast_1p32V_m40C": "<repo>/art/tt_2am_owl_emblem.lib",
+          "slow_1p08V_125C": "<repo>/art/tt_2am_owl_emblem.lib",
+          "typ_1p20V_25C": "<repo>/art/tt_2am_owl_emblem.lib"
+        },
+        "gds": null,
+        "verilog_blackbox": null
+      }
+    ],
+    "blackboxed_cells": [],
+    "clock_mode": "ideal",
+    "clock_targets": {
+      "clocks": [
+        {
+          "port": "clk",
+          "period_ns": 20.0
+        }
+      ],
+      "clock_groups": []
+    },
+    "clock_uncertainty": {
+      "applied": false
+    },
+    "clock_transition": {
+      "applied": false
+    },
+    "timing_derate": {
+      "applied": false
+    },
+    "spef_path": null,
+    "worst_slack_ns": 3.89402,
+    "total_negative_slack_ns": 0,
+    "worst_hold_slack_ns": -0.11556,
+    "total_negative_hold_slack_ns": -6.65329,
+    "fmax_mhz": 62.0887,
+    "timing_status": "constrained",
+    "constraint_completeness": {
+      "status": "complete",
+      "unconstrained_endpoints": {
+        "status": "ok",
+        "count": 0,
+        "sample": [],
+        "truncated": false,
+        "reason": null
+      },
+      "unclocked_registers": {
+        "status": "ok",
+        "count": 0,
+        "sample": [],
+        "truncated": false,
+        "reason": null
+      },
+      "sample_limit": 20
+    },
+    "liberty_warnings": {
+      "count": 0,
+      "by_code": {
+        "STA-1253": 0,
+        "STA-1311": 0
+      },
+      "sample": [],
+      "sample_limit": 5,
+      "truncated": false
+    },
+    "setup_violation_count": 0,
+    "hold_violation_count": 92,
+    "worst_setup_path": {
+      "status": "ok",
+      "check_type": "recovery",
+      "engine_check_role": "recovery",
+      "startpoint": "rst_n",
+      "endpoint": "u_eng1_core/_2829_/RESET_B",
+      "slack_ns": 3.89402,
+      "consistent_with_aggregate": true,
+      "reason": null
+    },
+    "worst_hold_path": {
+      "status": "ok",
+      "check_type": "hold",
+      "engine_check_role": "hold",
+      "startpoint": "u_eng1_pm/_378_/Q",
+      "endpoint": "u_eng1_pm/u_sram/A_ADDR[4]",
+      "slack_ns": -0.11556,
+      "consistent_with_aggregate": true,
+      "reason": null
+    },
+    "worst_paths_by_group": {
+      "status": "ok",
+      "reason": null,
+      "setup": [
+        {
+          "check_type": "recovery",
+          "engine_check_role": "recovery",
+          "startpoint": "rst_n",
+          "endpoint": "u_eng1_core/_2829_/RESET_B",
+          "slack_ns": 3.89402
+        },
+        {
+          "check_type": "setup",
+          "engine_check_role": "setup",
+          "startpoint": "u_prog_mem/u_sram/A_DOUT[15]",
+          "endpoint": "u_boot_rom/_1086_/D",
+          "slack_ns": 5.36115
+        }
+      ],
+      "hold": [
+        {
+          "check_type": "hold",
+          "engine_check_role": "hold",
+          "startpoint": "u_eng1_pm/_378_/Q",
+          "endpoint": "u_eng1_pm/u_sram/A_ADDR[4]",
+          "slack_ns": -0.11556
+        },
+        {
+          "check_type": "removal",
+          "engine_check_role": "removal",
+          "startpoint": "rst_n",
+          "endpoint": "_1956_/RESET_B",
+          "slack_ns": 4.09743
+        }
+      ]
+    },
+    "clock_skew_ns": 4e-05,
+    "estimated_power_mw": 5.7961,
+    "power_basis": {
+      "activity_source": "engine_default",
+      "activity": null,
+      "duty": null,
+      "parasitics": "estimate_only"
+    },
+    "provenance": {
+      "klt_version": "0.10.0",
+      "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
+      "klt_reinstall_spec": "klayout-tools==0.10.0",
+      "klayout_version": "0.30.14",
+      "pdk": {
+        "name": "ihp-sg13cmos5l",
+        "source": "PDK_ROOT environment variable",
+        "version": null,
+        "ambiguous_sources": [
+          "search root: ~/share/pdk"
+        ],
+        "install": null,
+        "store_layout": "flat"
+      },
+      "deck": {
+        "name": "sg13cmos5l_stdcell__typ_1p20V_25C",
+        "content_hash": "sha256:34163f3e7de9f854afac57332ba06f1739b78e7ac35660a8a5ddd39c570124ad",
+        "released": false,
+        "path": {
+          "path": null,
+          "scope": "external"
+        }
+      },
+      "input": {
+        "content_hash": "sha256:c920eaf4154a94f559b3d9b96d4f51dfb29fe91140af502b45996832db1beadf",
+        "role": "netlist"
+      }
+    },
+    "wire_load": {
+      "model": "1k",
+      "model_source": "request",
+      "mode": "top",
+      "mode_source": "request"
+    },
+    "spef_annotation": null,
+    "clock_propagation": null,
+    "sdf": null,
+    "electrical_checks": null,
+    "engine_log": {
+      "invocation_id": "1e8df69229ce4480a860c6656e88b0c0",
+      "script_name": "sta_tt_um_2amlogic_protocol_emulator_synth.tcl",
+      "script_path": {
+        "path": "flow/sta-corners/typ_1p20V_25C/.klt/sta/sta_tt_um_2amlogic_protocol_emulator_synth.tcl",
+        "scope": "repo"
+      },
+      "script_sha256": "09d01b54b714a78dce1670c09fb1a57dad2c073b07d927bd8c4feca6e6f8f356",
+      "metrics_path": {
+        "path": "flow/sta-corners/typ_1p20V_25C/.klt/sta/tt_um_2amlogic_protocol_emulator_synth_metrics.json",
+        "scope": "repo"
+      },
+      "outcome": "exited",
+      "returncode": 0,
+      "container_id": null,
+      "directory": {
+        "path": "flow/sta-corners/typ_1p20V_25C/.klt/sta/openroad-logs/1e8df69229ce4480a860c6656e88b0c0",
+        "scope": "repo"
+      },
+      "stdout_path": {
+        "path": "flow/sta-corners/typ_1p20V_25C/.klt/sta/openroad-logs/1e8df69229ce4480a860c6656e88b0c0/stdout.log",
+        "scope": "repo"
+      },
+      "stderr_path": {
+        "path": "flow/sta-corners/typ_1p20V_25C/.klt/sta/openroad-logs/1e8df69229ce4480a860c6656e88b0c0/stderr.log",
+        "scope": "repo"
+      },
+      "metadata_path": {
+        "path": "flow/sta-corners/typ_1p20V_25C/.klt/sta/openroad-logs/1e8df69229ce4480a860c6656e88b0c0/invocation.json",
+        "scope": "repo"
+      },
+      "retention_errors": []
+    }
+  }
+},
+{
+  "corner": "fast_1p32V_m40C",
+  "run_status": "ok",
+  "elapsed_s": 4,
+  "response": {
+    "schema_version": 2,
+    "engine": "openroad",
+    "engine_version": "26Q3-1510-g6cb3f2b704",
+    "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+    "status": "ok",
+    "def_path": null,
+    "verilog_path": {
+      "path": "flow/sta-sweep/tt_um_2amlogic_protocol_emulator_synth.v",
+      "scope": "repo"
+    },
+    "geometry_source": "netlist_estimate",
+    "wire_load_model": "1k",
+    "wire_load_mode": "top",
+    "macros": [
+      {
+        "cell": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+        "lef": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_256x16_c2_bm_bist.lef",
+        "lib": {
+          "fast_1p32V_m40C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_fast_1p32V_m55C.lib",
+          "slow_1p08V_125C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_slow_1p08V_125C.lib",
+          "typ_1p20V_25C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_typ_1p20V_25C.lib"
+        },
+        "gds": null,
+        "verilog_blackbox": null
+      },
+      {
+        "cell": "tt_2am_owl_emblem",
+        "lef": "<repo>/art/tt_2am_owl_emblem.lef",
+        "lib": {
+          "fast_1p32V_m40C": "<repo>/art/tt_2am_owl_emblem.lib",
+          "slow_1p08V_125C": "<repo>/art/tt_2am_owl_emblem.lib",
+          "typ_1p20V_25C": "<repo>/art/tt_2am_owl_emblem.lib"
+        },
+        "gds": null,
+        "verilog_blackbox": null
+      }
+    ],
+    "blackboxed_cells": [],
+    "clock_mode": "ideal",
+    "clock_targets": {
+      "clocks": [
+        {
+          "port": "clk",
+          "period_ns": 20.0
+        }
+      ],
+      "clock_groups": []
+    },
+    "clock_uncertainty": {
+      "applied": false
+    },
+    "clock_transition": {
+      "applied": false
+    },
+    "timing_derate": {
+      "applied": false
+    },
+    "spef_path": null,
+    "worst_slack_ns": 8.23109,
+    "total_negative_slack_ns": 0,
+    "worst_hold_slack_ns": -0.07773,
+    "total_negative_hold_slack_ns": -4.31394,
+    "fmax_mhz": 84.9696,
+    "timing_status": "constrained",
+    "constraint_completeness": {
+      "status": "complete",
+      "unconstrained_endpoints": {
+        "status": "ok",
+        "count": 0,
+        "sample": [],
+        "truncated": false,
+        "reason": null
+      },
+      "unclocked_registers": {
+        "status": "ok",
+        "count": 0,
+        "sample": [],
+        "truncated": false,
+        "reason": null
+      },
+      "sample_limit": 20
+    },
+    "liberty_warnings": {
+      "count": 0,
+      "by_code": {
+        "STA-1253": 0,
+        "STA-1311": 0
+      },
+      "sample": [],
+      "sample_limit": 5,
+      "truncated": false
+    },
+    "setup_violation_count": 0,
+    "hold_violation_count": 92,
+    "worst_setup_path": {
+      "status": "ok",
+      "check_type": "recovery",
+      "engine_check_role": "recovery",
+      "startpoint": "rst_n",
+      "endpoint": "u_eng1_core/_2829_/RESET_B",
+      "slack_ns": 8.23109,
+      "consistent_with_aggregate": true,
+      "reason": null
+    },
+    "worst_hold_path": {
+      "status": "ok",
+      "check_type": "hold",
+      "engine_check_role": "hold",
+      "startpoint": "u_eng1_pm/_378_/Q",
+      "endpoint": "u_eng1_pm/u_sram/A_ADDR[4]",
+      "slack_ns": -0.07773,
+      "consistent_with_aggregate": true,
+      "reason": null
+    },
+    "worst_paths_by_group": {
+      "status": "ok",
+      "reason": null,
+      "setup": [
+        {
+          "check_type": "recovery",
+          "engine_check_role": "recovery",
+          "startpoint": "rst_n",
+          "endpoint": "u_eng1_core/_2829_/RESET_B",
+          "slack_ns": 8.23109
+        },
+        {
+          "check_type": "setup",
+          "engine_check_role": "setup",
+          "startpoint": "u_prog_mem/u_sram/A_DOUT[15]",
+          "endpoint": "u_boot_rom/_1086_/D",
+          "slack_ns": 10.75742
+        }
+      ],
+      "hold": [
+        {
+          "check_type": "hold",
+          "engine_check_role": "hold",
+          "startpoint": "u_eng1_pm/_378_/Q",
+          "endpoint": "u_eng1_pm/u_sram/A_ADDR[4]",
+          "slack_ns": -0.07773
+        },
+        {
+          "check_type": "removal",
+          "engine_check_role": "removal",
+          "startpoint": "rst_n",
+          "endpoint": "_1956_/RESET_B",
+          "slack_ns": 4.06388
+        }
+      ]
+    },
+    "clock_skew_ns": 4e-05,
+    "estimated_power_mw": 7.3584,
+    "power_basis": {
+      "activity_source": "engine_default",
+      "activity": null,
+      "duty": null,
+      "parasitics": "estimate_only"
+    },
+    "provenance": {
+      "klt_version": "0.10.0",
+      "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
+      "klt_reinstall_spec": "klayout-tools==0.10.0",
+      "klayout_version": "0.30.14",
+      "pdk": {
+        "name": "ihp-sg13cmos5l",
+        "source": "PDK_ROOT environment variable",
+        "version": null,
+        "ambiguous_sources": [
+          "search root: ~/share/pdk"
+        ],
+        "install": null,
+        "store_layout": "flat"
+      },
+      "deck": {
+        "name": "sg13cmos5l_stdcell__fast_1p32V_m40C",
+        "content_hash": "sha256:af12d75a72d19648fa690027d29843fbae550aa91f4e40dd3339c7116d6e425d",
+        "released": false,
+        "path": {
+          "path": null,
+          "scope": "external"
+        }
+      },
+      "input": {
+        "content_hash": "sha256:c920eaf4154a94f559b3d9b96d4f51dfb29fe91140af502b45996832db1beadf",
+        "role": "netlist"
+      }
+    },
+    "wire_load": {
+      "model": "1k",
+      "model_source": "request",
+      "mode": "top",
+      "mode_source": "request"
+    },
+    "spef_annotation": null,
+    "clock_propagation": null,
+    "sdf": null,
+    "electrical_checks": null,
+    "engine_log": {
+      "invocation_id": "bb7cb3cdefb746c5ac53aeca34acc649",
+      "script_name": "sta_tt_um_2amlogic_protocol_emulator_synth.tcl",
+      "script_path": {
+        "path": "flow/sta-corners/fast_1p32V_m40C/.klt/sta/sta_tt_um_2amlogic_protocol_emulator_synth.tcl",
+        "scope": "repo"
+      },
+      "script_sha256": "90b5b56624f2c67917078d0dc8a8a1eb9db2aeffe030476412bc5576f9c0eb88",
+      "metrics_path": {
+        "path": "flow/sta-corners/fast_1p32V_m40C/.klt/sta/tt_um_2amlogic_protocol_emulator_synth_metrics.json",
+        "scope": "repo"
+      },
+      "outcome": "exited",
+      "returncode": 0,
+      "container_id": null,
+      "directory": {
+        "path": "flow/sta-corners/fast_1p32V_m40C/.klt/sta/openroad-logs/bb7cb3cdefb746c5ac53aeca34acc649",
+        "scope": "repo"
+      },
+      "stdout_path": {
+        "path": "flow/sta-corners/fast_1p32V_m40C/.klt/sta/openroad-logs/bb7cb3cdefb746c5ac53aeca34acc649/stdout.log",
+        "scope": "repo"
+      },
+      "stderr_path": {
+        "path": "flow/sta-corners/fast_1p32V_m40C/.klt/sta/openroad-logs/bb7cb3cdefb746c5ac53aeca34acc649/stderr.log",
+        "scope": "repo"
+      },
+      "metadata_path": {
+        "path": "flow/sta-corners/fast_1p32V_m40C/.klt/sta/openroad-logs/bb7cb3cdefb746c5ac53aeca34acc649/invocation.json",
+        "scope": "repo"
+      },
+      "retention_errors": []
+    }
+  }
+}]

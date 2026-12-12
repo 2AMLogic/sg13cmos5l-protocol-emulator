@@ -1,0 +1,202 @@
+{
+  "schema_version": 2,
+  "engine": "yosys",
+  "engine_version": "0.67+post",
+  "hdl_toplevel": "protocol_program_memory",
+  "parameters": {},
+  "defines": {},
+  "run_id": "run-bd1055939b6f4169b580df1a34a2f1bd",
+  "status": "ok",
+  "instance_count": 244,
+  "area_um2": 4722.8454,
+  "sequential_area_um2": 2400.4512,
+  "instance_counts_by_type": {
+    "RM_IHPSG13_1P_256x16_c2_bm_bist": 1,
+    "sg13cmos5l_a21o_1": 1,
+    "sg13cmos5l_a21oi_1": 13,
+    "sg13cmos5l_a22oi_1": 1,
+    "sg13cmos5l_and2_1": 4,
+    "sg13cmos5l_and3_1": 1,
+    "sg13cmos5l_and4_1": 2,
+    "sg13cmos5l_dfrbpq_1": 49,
+    "sg13cmos5l_inv_1": 4,
+    "sg13cmos5l_mux2_1": 32,
+    "sg13cmos5l_nand2_1": 28,
+    "sg13cmos5l_nand2b_1": 1,
+    "sg13cmos5l_nand3_1": 4,
+    "sg13cmos5l_nand3b_1": 1,
+    "sg13cmos5l_nand4_1": 4,
+    "sg13cmos5l_nor2_1": 2,
+    "sg13cmos5l_nor2b_1": 7,
+    "sg13cmos5l_nor3_1": 3,
+    "sg13cmos5l_o21ai_1": 25,
+    "sg13cmos5l_or2_1": 4,
+    "sg13cmos5l_xnor2_1": 41,
+    "sg13cmos5l_xor2_1": 16
+  },
+  "macros": [
+    {
+      "cell": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+      "lef": {
+        "path": null,
+        "scope": "external"
+      },
+      "lib": {
+        "typ_1p20V_25C": {
+          "path": null,
+          "scope": "external"
+        }
+      },
+      "gds": {
+        "path": null,
+        "scope": "absent"
+      },
+      "verilog_blackbox": {
+        "path": null,
+        "scope": "absent"
+      },
+      "blackbox_source": "liberty",
+      "blackbox_path": {
+        "path": null,
+        "scope": "external"
+      }
+    }
+  ],
+  "macro_instance_counts_by_type": {
+    "RM_IHPSG13_1P_256x16_c2_bm_bist": 1
+  },
+  "macro_instance_count": 1,
+  "cells_without_area": [
+    "RM_IHPSG13_1P_256x16_c2_bm_bist"
+  ],
+  "leakage_power_nw": 55.12074530000001,
+  "leakage_by_type_nw": {
+    "sg13cmos5l_a21o_1": 0.158296,
+    "sg13cmos5l_a21oi_1": 0.11447700000000001,
+    "sg13cmos5l_a22oi_1": 0.13888499999999998,
+    "sg13cmos5l_and2_1": 0.13761,
+    "sg13cmos5l_and3_1": 0.14666200000000001,
+    "sg13cmos5l_and4_1": 0.151909,
+    "sg13cmos5l_dfrbpq_1": 0.510517,
+    "sg13cmos5l_inv_1": 0.0630032,
+    "sg13cmos5l_mux2_1": 0.246339,
+    "sg13cmos5l_nand2_1": 0.0812456,
+    "sg13cmos5l_nand2b_1": 0.128618,
+    "sg13cmos5l_nand3_1": 0.08718479999999999,
+    "sg13cmos5l_nand3b_1": 0.134524,
+    "sg13cmos5l_nand4_1": 0.0915718,
+    "sg13cmos5l_nor2_1": 0.08292350000000001,
+    "sg13cmos5l_nor2b_1": 0.130258,
+    "sg13cmos5l_nor3_1": 0.0950841,
+    "sg13cmos5l_o21ai_1": 0.126648,
+    "sg13cmos5l_or2_1": 0.114895,
+    "sg13cmos5l_xnor2_1": 0.194767,
+    "sg13cmos5l_xor2_1": 0.184817
+  },
+  "timing": null,
+  "clock_targets": {
+    "clocks": [],
+    "delay_target_ps": 20000,
+    "delay_target_basis": "clock_period_ns",
+    "per_clock_enforced": false
+  },
+  "sta": null,
+  "sta_unavailable_reason": "the optional klt_statime_native extension is not installed (it is not shipped with the published klayout-tools package), so no gate-level static timing analysis was attempted -- from a repo checkout, run `uv sync --group statime` (or `maturin develop --release` inside native/statime/) and re-run to populate `sta`; from an installed package, `klt sta` with a `verilog` request gives a netlist-level timing estimate (needs OpenSTA)",
+  "structural": {
+    "latches": 0,
+    "expected_latches": 0,
+    "unexpected_latches": 0,
+    "comb_loops": 0,
+    "multi_driven": 0,
+    "has_critical": false
+  },
+  "cell_exclusions": {
+    "mode": "additive",
+    "requested": [],
+    "library_defaults": [],
+    "effective": [],
+    "validated": null,
+    "engine_supports_dont_use": null
+  },
+  "abc_constr": {
+    "source": null,
+    "driving_cell": null,
+    "load_ff": null
+  },
+  "warnings": {
+    "total": 2,
+    "by_category": {
+      "macro_area_excluded": 1,
+      "unsupported_cell_library": 1
+    },
+    "representatives": [
+      {
+        "category": "macro_area_excluded",
+        "count": 1,
+        "text": "area_um2 excludes the hard macro(s) RM_IHPSG13_1P_256x16_c2_bm_bist: the standard-cell liberty stat -liberty was handed has no area for them. Add the area of RM_IHPSG13_1P_256x16_c2_bm_bist from its macro liberty (response.macros[].lib) before comparing area_um2 to an area budget."
+      },
+      {
+        "category": "unsupported_cell_library",
+        "count": 1,
+        "text": "cell_library 'sg13cmos5l_stdcell' has no verified mapping for: ABC -constr (driving cell/output load), load-driven sizing/buffering and ABC timing (timing is null); setundef -zero/hilomap (bare 0/1/x constants may remain unroutable in place-and-route). These capabilities were skipped. The closest cell_library with a verified tie-cell mapping is 'sg13g2_stdcell'; the keys that do have one are: asap7sc7p5t_28_R, asap7sc7p5t_rvt, gf180mcu_fd_sc_mcu7t5v0, gf180mcu_fd_sc_mcu9t5v0, sg13g2_stdcell, sky130_fd_sc_hd -- pass one of these as pdk.cell_library if it is the library you meant."
+      }
+    ]
+  },
+  "memory_mapping": {
+    "status": "none_detected",
+    "reason": null,
+    "modules": [],
+    "script_path": {
+      "path": "flow/.klt/synthesize/run-bd1055939b6f4169b580df1a34a2f1bd/protocol_program_memory_memory_evidence.ys",
+      "scope": "repo"
+    }
+  },
+  "blackbox_modules": [
+    "RM_IHPSG13_1P_256x16_c2_bm_bist"
+  ],
+  "netlist_path": {
+    "path": "flow/.klt/synthesize/run-bd1055939b6f4169b580df1a34a2f1bd/protocol_program_memory_synth.v",
+    "scope": "repo"
+  },
+  "netlist_sha256": "4e7253c4f1715af2ceb57870b2df044497332ffa5a559f3d9b727b3413890dd1",
+  "netlist_sha256_banner_normalised": "81738916bf2c83bee09ed9517450c0eaa16c6f7103362b2fafaf3faed2cb54d0",
+  "script_path": {
+    "path": "flow/.klt/synthesize/run-bd1055939b6f4169b580df1a34a2f1bd/synth_protocol_program_memory.ys",
+    "scope": "repo"
+  },
+  "run_script_path": {
+    "path": "flow/.klt/synthesize/run-bd1055939b6f4169b580df1a34a2f1bd/synth_protocol_program_memory.run.ys",
+    "scope": "repo"
+  },
+  "provenance": {
+    "klt_version": "0.10.0",
+    "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
+    "klt_reinstall_spec": "klayout-tools==0.10.0",
+    "klayout_version": "0.30.14",
+    "pdk": {
+      "name": "ihp-sg13cmos5l",
+      "source": "PDK_ROOT environment variable",
+      "version": null,
+      "ambiguous_sources": [
+        "search root: ~/share/pdk"
+      ],
+      "install": null,
+      "store_layout": "flat"
+    },
+    "deck": {
+      "name": "sg13cmos5l_stdcell__typ_1p20V_25C",
+      "content_hash": "sha256:34163f3e7de9f854afac57332ba06f1739b78e7ac35660a8a5ddd39c570124ad",
+      "released": false
+    },
+    "input": {
+      "content_hash": "sha256:d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022",
+      "role": "source"
+    },
+    "parameters": {},
+    "defines": {}
+  },
+  "equivalence": null,
+  "restructuring": null,
+  "arithmetic": null,
+  "baseline": null
+}

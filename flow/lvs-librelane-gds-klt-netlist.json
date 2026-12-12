@@ -5,7 +5,7 @@
     "top": "tt_um_2amlogic_protocol_emulator"
   },
   "reference": {
-    "netlist": "../verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-klt-yosys-with-macro-stub.v",
+    "netlist": "../verification/records/librelane-gds-signoff-check/artifacts/20261212-083700-d18467b/reference-klt-yosys-with-macro-stub.v",
     "top": "tt_um_2amlogic_protocol_emulator",
     "form": "gate-level-verilog",
     "library": "sg13cmos5l_stdcell",

@@ -66,7 +66,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/design-sources.txt",
         "passed": true,
-        "content_hash": "sha256:5ac415710156fe1c86bef9bfdb79164be63c15e6bddbf00291fa365753aca8df"
+        "content_hash": "sha256:f272ab3e8b3e8cef05d56232c2a1cd45a6953fb7a3167504835bfde9e40d156d"
       },
       {
         "check": "present",
