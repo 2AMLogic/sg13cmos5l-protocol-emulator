@@ -38,7 +38,7 @@
     },
     "3": {
       "target": "No data-dependent instruction latency",
-      "measured": "ABC PDR and rIC3 1.5.2 proved all 5 standalone loader assertions unbounded. On the integrated loader and core, ABC PDR proved all 14 assertions and rIC3 proved the 8 core-timing assertions unbounded. A separate 4,116-cycle directed simulation exercised 256-word loader saturation. Negative controls disproved 3 core and 5 load or issue mutants. Integrated run-phase fetch aliases addresses modulo 8 and reset releases once",
+      "measured": "ABC PDR and rIC3 1.5.2 proved all 5 standalone loader assertions unbounded. On the integrated loader and core, ABC PDR proved all 14 assertions and rIC3 proved the 8 core-timing assertions unbounded. In a separate 4,116-cycle directed simulation the loader wrote addresses 0 through 255 in order. Write 256 set full and suppressed further load writes. Negative controls disproved 3 core and 5 load or issue mutants. Integrated run-phase fetch aliases addresses modulo 8 and reset releases once. The core timing monitor observes the registered fetch address. A self-branch can stall at its legal target, and WCTL RUN leaves the next address unconstrained on its retirement edge. Both paths need a direct issue or retirement check",
       "conditions": "RTL, eight-word aliased SRAM in the integrated model, Z3/rIC3 BMC, Z3 covers and directed simulation",
       "evidence": [
         {
