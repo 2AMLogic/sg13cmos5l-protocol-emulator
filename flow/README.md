@@ -240,9 +240,13 @@ recorded rather than silently resolved.
   Mentions in `_klt.sh` / `run-sta-corner-sweep.sh` comments stay on
   purpose, because live records hash those files whole.
 
-Run the (now-canonical) synthesis leg with:
+Run the (now-canonical) synthesis leg with `PDK_ROOT` exported (the recipes
+declare the SRAM macro under `request.macros` using `$PDK_ROOT/...`, which
+`klt` currently expands only from the environment — `2AMLogic/klayout-tools#9867`;
+the bash runners export it automatically via `flow/_klt.sh`):
 
 ```bash
+export PDK_ROOT="$(klt pdk find --pdk ihp-sg13cmos5l --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["root"])')"
 klt synthesize flow/synthesize-protocol-emulator.json --pdk ihp-sg13cmos5l --format json
 ```
 
