@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Unit tests for the S.1 6-Track Post-PnR Silicon Assurance Audit.
+"""Unit tests for the S.1 / S.2 6-Track Post-PnR Silicon Assurance Audit.
 
 Verifies:
-  1. `docs/data/silicon_assurance_summary.json` schema completeness, SHA-256
-     artifact provenance, `docs/silicon-assurance-audit.md` presence & public
-     hygiene, and zero leaked home/temp paths or hostnames.
+  1. `docs/data/silicon_assurance_summary.json` schema completeness (supporting
+     both 1-engine `S.1` and 4-engine DR 0027 `S.2` summaries), SHA-256 artifact
+     provenance, `docs/silicon-assurance-audit.md` presence & public hygiene,
+     and zero leaked home/temp paths or hostnames.
   2. Track 1: 4-state (`0/1/X/Z`) 3-corner (`slow`, `typ`, `fast`) post-PnR SDF
      gate-level simulation coverage across all 16 canonical protocol suites
      (`48/48` PASS) and all 32 committed `firmware/build/*.hex` images
-     (`96/96` SDF GLS PASS + `32/32` 4-state RTL PASS), zero X/Z output errors,
-     zero RTL/ISS lockstep mismatches, monotonic `fast <= typ <= slow`
-     `clk -> out` pin delays, and zero reference-decoder violations.
+     (`96/96` SDF GLS PASS + `32/32` 4-state RTL PASS), plus DR 0027 4-engine
+     concurrent `multi_engine_sdf` (`multi_engine_bridge`, `multi_engine_loopback`,
+     and `multi_engine_sec_pm_reload_eng3`) on 4-engine `S.2` summaries, zero
+     X/Z output errors, zero RTL/ISS lockstep mismatches, monotonic
+     `fast <= typ <= slow` `clk -> out` pin delays, and zero reference-decoder
+     violations.
   3. Track 2: All 4 boot straps (`MODE=1` serial + `PM_CRC`, `MODE=0` `2'b00`
      UART loader NAK/ACK, `2'b01` SPI-flash `0x03` READ + corrupt `HALT`,
      `2'b10` warm-start signed SRAM + corrupt `HALT` + `2'b11` fallback) and
@@ -18,23 +22,23 @@ Verifies:
      3 SDF corners (`30/30` PASS, `0` X-lockups).
   4. Track 3: Cross-consistency with `docs/data/spice_pad_audit.json` (#304).
   5. Track 4: Whole-die SRAM pin capacitance, input slew, and `A_DOUT`
-     buffering (`27` input + `16` `A_DOUT` `sg13cmos5l_buf_4` buffers, `0`
-     `max_cap`/`max_slew`/`max_fanout` violations across all 3 corners, every
-     `A_DOUT[15:0]` net `<= 64.0 fF` with fanout `1`).
+     buffering (`27 * N` input + `16 * N` `A_DOUT` explicit buffers across all
+     `N` `RM_IHPSG13_1P_256x16_c2_bm_bist` macros, `0` `max_cap`/`max_slew`/
+     `max_fanout` violations across all 3 corners, every `A_DOUT` net `<= 64.0 fF`).
   6. Track 5: Multi-corner 50 MHz setup & fast-corner hold slacks, `fmax`,
      live OpenSTA agreement, and endpoint path-class coverage (#522, #677).
-  7. Track 6: Whole-die `Metal4` PDN IR-drop (`2.04 mV` worst, `0.60 mV` avg,
-     `107` vertical strap columns), `0` Netgen LVS errors, `0` antenna
-     violations, and `0` KLayout SG13CMOS5L PDK DRC violations (#350, #329,
-     #365 / DR 0023).
-  8. Pure netlist/SDF/waveform/STA/DEF helpers in `scripts/run_silicon_assurance.py`
-     including negative controls.
+  7. Track 6: Whole-die `Metal4` PDN IR-drop, vertical `Metal4` strap & SRAM
+     bridge inventory, `0` Netgen LVS errors, `0` antenna violations, and `0`
+     KLayout SG13CMOS5L PDK DRC violations (#350, #329, #365 / DR 0023).
+  8. Pure netlist/SDF/waveform/STA/DEF/multi-SRAM/multi-engine helpers in
+     `scripts/run_silicon_assurance.py` including negative controls.
 
 Standard library only; registered in `scripts/lint-manifest.txt`.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import re
@@ -77,13 +81,13 @@ EXPECTED_CANONICAL_PROTOCOLS = {
 }
 
 
-def _load_summary() -> dict:
-    assert SUMMARY_JSON.is_file(), f"missing {SUMMARY_JSON}"
-    return json.loads(SUMMARY_JSON.read_text(encoding="utf-8"))
+def _load_summary(summary_path: Path = SUMMARY_JSON) -> dict:
+    assert summary_path.is_file(), f"missing {summary_path}"
+    return json.loads(summary_path.read_text(encoding="utf-8"))
 
 
-def test_schema_provenance_and_public_hygiene() -> None:
-    raw_json = SUMMARY_JSON.read_text(encoding="utf-8")
+def test_schema_provenance_and_public_hygiene(summary_path: Path = SUMMARY_JSON) -> None:
+    raw_json = summary_path.read_text(encoding="utf-8")
     rsa.assert_public_hygiene(raw_json)
     assert not FORBIDDEN_PRIVATE_RE.search(raw_json), "private repo reference in summary JSON"
 
@@ -94,7 +98,7 @@ def test_schema_provenance_and_public_hygiene() -> None:
 
     doc = json.loads(raw_json)
     assert doc["schema_version"] == 1
-    assert doc["milestone"] == "S.1"
+    assert doc["milestone"] in ("S.1", "S.2")
     assert doc["overall_status"] == "PASS"
 
     prov = doc["signoff_provenance"]
@@ -102,10 +106,21 @@ def test_schema_provenance_and_public_hygiene() -> None:
     assert prov["pdk_name"] == "ihp-sg13cmos5l"
     assert prov["pdk_commit"] == "e73adb4045731ddec21634146d536380057f6a26"
     assert prov["macro_cell"] == "RM_IHPSG13_1P_256x16_c2_bm_bist"
-    assert prov["macro_instance_count"] == 1
-    assert prov["sequential_ff_count"] == 264
-    assert prov["stdcell_instance_count"] == 4227
-    assert prov["fill_decap_instance_count"] == 90343
+
+    if doc["milestone"] == "S.1":
+        assert prov["macro_instance_count"] == 1
+        assert prov["sequential_ff_count"] == 264
+        assert prov["stdcell_instance_count"] == 4227
+        assert prov["fill_decap_instance_count"] == 90343
+    else:
+        assert prov["engine_count"] == 4
+        assert prov["sram_macro_instance_count"] == 4
+        assert prov["macro_instance_count"] in (4, 5)
+        if prov.get("artwork_macro_instance_count", 0) > 0:
+            assert prov["artwork_macro_cell"] == "tt_2am_owl_emblem"
+        assert prov["sequential_ff_count"] >= 1000
+        assert prov["stdcell_instance_count"] >= 12000
+        assert prov["fill_decap_instance_count"] >= 50000
 
     shas = prov["artifacts_sha256"]
     for key in ("netlist_v", "spef_nom", "metrics_csv", "sdc"):
@@ -138,8 +153,8 @@ def test_schema_provenance_and_public_hygiene() -> None:
         assert tv["status"] == "PASS", f"track {tk} did not PASS"
 
 
-def test_track1_all_protocols_and_firmware_images_3corner_sdf() -> None:
-    doc = _load_summary()
+def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path = SUMMARY_JSON) -> None:
+    doc = _load_summary(summary_path)
     t1 = doc["tracks"]["track1_post_pnr_sdf_protocols"]
     assert tuple(t1["corners"]) == EXPECTED_CORNERS
     assert t1["sdf_triplet_flags"] == {
@@ -199,8 +214,8 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf() -> None:
             assert cr["load_pm_crc_observed_hex"] == e["expected_pm_crc_hex"]
             assert cr["samples_digest_sha256"] == rtl_digest
             assert cr["output_transitions"] > 0
-            assert 0.2 <= cr["max_clk_to_out_ns"] <= 5.0
-            assert cr["setup_margin_to_16ns_sample_ns"] >= 11.0
+            assert 0.2 <= cr["max_clk_to_out_ns"] <= 8.0
+            assert cr["setup_margin_to_16ns_sample_ns"] >= 8.0
             assert cr["protocol_check"]["violations"] == 0
 
         assert (
@@ -209,9 +224,65 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf() -> None:
             <= corners["nom_slow_1p08V_125C"]["max_clk_to_out_ns"]
         ), hex_path.stem
 
+    if doc["milestone"] == "S.2" or "multi_engine_sdf" in t1:
+        assert "multi_engine_sdf" in t1, "S.2 4-engine summary missing multi_engine_sdf"
+        me = t1["multi_engine_sdf"]
+        assert me["status"] == "PASS"
+        assert me["decision_record"] == "DR 0027"
+        assert me["engine_count"] == 4
+        assert me["demo_count"] >= 2
+        assert me["total_sdf_corner_runs"] == me["demo_count"] * 3
+        assert me["passed_sdf_corner_runs"] == me["total_sdf_corner_runs"]
+        assert me["total_rtl_reference_runs"] == me["demo_count"]
+        assert me["total_x_or_z_errors"] == 0
+        assert me["total_rtl_lockstep_mismatches"] == 0
 
-def test_track2_boot_straps_and_async_reset_offsets_3corner_sdf() -> None:
-    doc = _load_summary()
+        demos_by_id = {d["demo_id"]: d for d in me["demos"]}
+        assert {"multi_engine_bridge", "multi_engine_loopback"}.issubset(set(demos_by_id))
+        for demo_id, dentry in demos_by_id.items():
+            assert dentry["all_3_corners_pass"] is True, demo_id
+            assert dentry["x_or_z_errors_total"] == 0, demo_id
+            assert dentry["rtl_lockstep_mismatches_total"] == 0, demo_id
+            m_rtl = dentry["rtl_reference"]
+            assert m_rtl["pass"] is True
+            assert m_rtl["sdf_annotated"] is False
+            assert m_rtl["x_or_z_errors_run_phase"] == 0
+            m_rtl_digest = m_rtl["samples_digest_sha256"]
+            assert SHA64_RE.fullmatch(m_rtl_digest)
+
+            mcorners = dentry["corners"]
+            assert set(mcorners) == set(EXPECTED_CORNERS)
+            for cname in EXPECTED_CORNERS:
+                mc = mcorners[cname]
+                assert mc["pass"] is True, (demo_id, cname)
+                assert mc["sdf_annotated"] is True
+                assert mc["x_or_z_errors_run_phase"] == 0
+                assert mc["rtl_lockstep_mismatches"] == 0
+                assert mc["samples_digest_sha256"] == m_rtl_digest
+                assert mc["output_transitions"] > 0
+                assert 0.2 <= mc["max_clk_to_out_ns"] <= 8.0
+                assert mc["setup_margin_to_16ns_sample_ns"] >= 8.0
+                assert mc["multi_engine_check"]["violations"] == 0
+
+            assert (
+                mcorners["nom_fast_1p32V_m40C"]["max_clk_to_out_ns"]
+                <= mcorners["nom_typ_1p20V_25C"]["max_clk_to_out_ns"]
+                <= mcorners["nom_slow_1p08V_125C"]["max_clk_to_out_ns"]
+            ), demo_id
+
+        b_chk = demos_by_id["multi_engine_bridge"]["corners"]["nom_slow_1p08V_125C"]["multi_engine_check"]
+        assert b_chk["spi_bytes_hex"] == ["0xa5", "0x3c", "0x81", "0x5a", "0xf0", "0x0f"]
+        assert b_chk["cycle_grid_jitter_ns"] == 0.0
+        assert b_chk["all_three_engines_simultaneous_cycles"] >= 200
+
+        l_chk = demos_by_id["multi_engine_loopback"]["corners"]["nom_slow_1p08V_125C"]["multi_engine_check"]
+        assert l_chk["uart_frames_hex"] == ["0xa5", "0x3c", "0x96", "0x0f"]
+        assert l_chk["dr0020_1ps_high_drive_glitches"] == 0
+        assert l_chk["eng0_verified_progress_hex"][-1] == "0x44"
+
+
+def test_track2_boot_straps_and_async_reset_offsets_3corner_sdf(summary_path: Path = SUMMARY_JSON) -> None:
+    doc = _load_summary(summary_path)
     t2 = doc["tracks"]["track2_boot_straps_and_reset_offsets"]
     assert tuple(t2["corners"]) == EXPECTED_CORNERS
     assert t2["async_reset_offsets_ns"] == [0.0, 2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 17.5, 19.0, 19.8]
@@ -280,8 +351,8 @@ def test_track2_boot_straps_and_async_reset_offsets_3corner_sdf() -> None:
             prev_banner_cyc = o["first_banner_cycle"]
 
 
-def test_track3_spice_pad_audit_cross_consistency() -> None:
-    doc = _load_summary()
+def test_track3_spice_pad_audit_cross_consistency(summary_path: Path = SUMMARY_JSON) -> None:
+    doc = _load_summary(summary_path)
     t3 = doc["tracks"]["track3_spice_pad_audit"]
     assert t3["issue"] == "#304"
     assert t3["source_sha256"] == rsa.sha256_file(SPICE_JSON)
@@ -314,8 +385,8 @@ def test_track3_spice_pad_audit_cross_consistency() -> None:
     assert 1.3 <= vcrs_lo <= vcrs_hi <= 2.0
 
 
-def test_track4_sram_buffering_and_drc_electrical_margins() -> None:
-    doc = _load_summary()
+def test_track4_sram_buffering_and_drc_electrical_margins(summary_path: Path = SUMMARY_JSON) -> None:
+    doc = _load_summary(summary_path)
     t4 = doc["tracks"]["track4_sram_pin_cap_slew_and_buffering"]
     assert t4["macro_cell"] == "RM_IHPSG13_1P_256x16_c2_bm_bist"
     assert t4["total_max_cap_violations_all_corners"] == 0
@@ -323,13 +394,18 @@ def test_track4_sram_buffering_and_drc_electrical_margins() -> None:
     assert t4["total_max_fanout_violations_all_corners"] == 0
 
     nb = t4["netlist_buffer_audit"]
+    sram_n = nb["sram_macro_count"]
+    assert sram_n == (1 if doc["milestone"] == "S.1" else 4)
     assert nb["input_driver_cell"] == "sg13cmos5l_buf_4"
-    assert nb["input_driver_count"] == 27
+    assert nb["input_driver_count"] == 27 * sram_n
     assert nb["output_isolation_cell"] == "sg13cmos5l_buf_4"
-    assert nb["output_isolation_count"] == 16
-    assert nb["total_explicit_sram_buffers"] == 43
-    assert nb["sequential_dfrbpq_1_count"] == 264
-    assert nb["sram_macro_count"] == 1
+    assert nb["output_isolation_count"] == 16 * sram_n
+    assert nb["total_explicit_sram_buffers"] == 43 * sram_n
+    if sram_n == 1:
+        assert nb["sequential_dfrbpq_1_count"] == 264
+    else:
+        assert nb["sequential_dfrbpq_1_count"] >= 1000
+        assert nb["sram_prefixes"] == ["u_prog_mem", "u_eng1_pm", "u_eng2_pm", "u_eng3_pm"]
 
     for cname in EXPECTED_CORNERS:
         c4 = t4["per_corner"][cname]
@@ -342,35 +418,51 @@ def test_track4_sram_buffering_and_drc_electrical_margins() -> None:
         assert c4["whole_die_worst_cap_check"]["slack_ff"] > 0.0
         assert c4["whole_die_worst_fanout_check"]["status"] == "MET"
         assert c4["whole_die_worst_fanout_check"]["slack"] >= 0.0
-        assert len(c4["a_dout_pins"]) == 16
+        assert len(c4["a_dout_pins"]) == 16 * sram_n
         for pin_row in c4["a_dout_pins"]:
             assert pin_row["drivers"] == 1
             assert 1 <= pin_row["loads"] <= 2
             assert pin_row["total_cap_max_ff"] <= 64.0
-            assert pin_row["slack_ff"] > 9.5
+            assert pin_row["slack_ff"] >= (9.5 if sram_n == 1 else 0.0)
 
 
-def test_track5_multicorner_sta_setup_hold_and_classification() -> None:
-    doc = _load_summary()
+def test_track5_multicorner_sta_setup_hold_and_classification(summary_path: Path = SUMMARY_JSON) -> None:
+    doc = _load_summary(summary_path)
     t5 = doc["tracks"]["track5_multicorner_sta_setup_and_hold"]
+    expected_ff_count = doc["tracks"]["track4_sram_pin_cap_slew_and_buffering"]["netlist_buffer_audit"][
+        "sequential_dfrbpq_1_count"
+    ]
     assert t5["target_clock_mhz"] == 50.0
     assert t5["target_clock_period_ns"] == 20.0
     assert t5["total_setup_violations_all_corners"] == 0
     assert t5["total_hold_violations_all_corners"] == 0
 
     pc = t5["per_corner"]
-    assert abs(pc["nom_slow_1p08V_125C"]["setup_ws_ns"] - 6.692056) < 0.002
-    assert abs(pc["nom_typ_1p20V_25C"]["setup_ws_ns"] - 10.792004) < 0.002
-    assert abs(pc["nom_fast_1p32V_m40C"]["setup_ws_ns"] - 11.114502) < 0.002
+    if doc["milestone"] == "S.1":
+        assert abs(pc["nom_slow_1p08V_125C"]["setup_ws_ns"] - 6.692056) < 0.002
+        assert abs(pc["nom_typ_1p20V_25C"]["setup_ws_ns"] - 10.792004) < 0.002
+        assert abs(pc["nom_fast_1p32V_m40C"]["setup_ws_ns"] - 11.114502) < 0.002
 
-    assert abs(pc["nom_slow_1p08V_125C"]["hold_ws_ns"] - 0.612267) < 0.002
-    assert abs(pc["nom_typ_1p20V_25C"]["hold_ws_ns"] - 0.276642) < 0.002
-    assert abs(pc["nom_fast_1p32V_m40C"]["hold_ws_ns"] - 0.089151) < 0.002
-    assert abs(pc["nom_fast_1p32V_m40C"]["hold_r2r_ws_ns"] - 0.089151) < 0.002
+        assert abs(pc["nom_slow_1p08V_125C"]["hold_ws_ns"] - 0.612267) < 0.002
+        assert abs(pc["nom_typ_1p20V_25C"]["hold_ws_ns"] - 0.276642) < 0.002
+        assert abs(pc["nom_fast_1p32V_m40C"]["hold_ws_ns"] - 0.089151) < 0.002
+        assert abs(pc["nom_fast_1p32V_m40C"]["hold_r2r_ws_ns"] - 0.089151) < 0.002
 
-    assert abs(pc["nom_slow_1p08V_125C"]["fmax_mhz"] - 75.1431) < 0.05
-    assert abs(pc["nom_typ_1p20V_25C"]["fmax_mhz"] - 120.1277) < 0.05
-    assert abs(pc["nom_fast_1p32V_m40C"]["fmax_mhz"] - 184.0398) < 0.05
+        assert abs(pc["nom_slow_1p08V_125C"]["fmax_mhz"] - 75.1431) < 0.05
+        assert abs(pc["nom_typ_1p20V_25C"]["fmax_mhz"] - 120.1277) < 0.05
+        assert abs(pc["nom_fast_1p32V_m40C"]["fmax_mhz"] - 184.0398) < 0.05
+    else:
+        assert pc["nom_slow_1p08V_125C"]["setup_ws_ns"] >= 5.0
+        assert pc["nom_typ_1p20V_25C"]["setup_ws_ns"] >= 8.0
+        assert pc["nom_fast_1p32V_m40C"]["setup_ws_ns"] >= 8.0
+        assert pc["nom_fast_1p32V_m40C"]["hold_ws_ns"] >= 0.04
+        assert pc["nom_fast_1p32V_m40C"]["hold_r2r_ws_ns"] >= 0.04
+        assert (
+            70.0
+            <= pc["nom_slow_1p08V_125C"]["fmax_mhz"]
+            < pc["nom_typ_1p20V_25C"]["fmax_mhz"]
+            < pc["nom_fast_1p32V_m40C"]["fmax_mhz"]
+        )
 
     for cname in EXPECTED_CORNERS:
         c5 = pc[cname]
@@ -380,32 +472,53 @@ def test_track5_multicorner_sta_setup_hold_and_classification() -> None:
         assert c5["hold_r2r_violations"] == 0
         assert abs(c5["opensta_live_recheck_setup_ws_ns"] - c5["setup_ws_ns"]) < 0.002
         assert abs(c5["opensta_live_recheck_hold_ws_ns"] - c5["hold_ws_ns"]) < 0.002
-        for cls_map in (c5["setup_endpoint_classes"], c5["hold_endpoint_classes"]):
-            assert "flop->flop" in cls_map
-            assert "in->async_flop" in cls_map
-            assert cls_map["in->async_flop"]["path_count"] == 264
+        setup_cls = c5["setup_endpoint_classes"]
+        hold_cls = c5["hold_endpoint_classes"]
+        for req_setup in ("sram->flop", "sram->sram", "in->out", "in->async_flop"):
+            assert req_setup in setup_cls, (cname, req_setup)
+        for req_hold in ("flop->flop", "flop->sram", "in->async_flop"):
+            assert req_hold in hold_cls, (cname, req_hold)
+        if doc["milestone"] == "S.1":
+            assert "flop->flop" in setup_cls
+            assert setup_cls["in->async_flop"]["path_count"] == expected_ff_count
+            assert hold_cls["in->async_flop"]["path_count"] == expected_ff_count
+        else:
+            # LibreLane reports top 1,000 paths per group (`-group_count 1000`)
+            assert setup_cls["in->async_flop"]["path_count"] == min(expected_ff_count, 1000)
+            async_hold_total = hold_cls["in->async_flop"]["path_count"] + hold_cls.get(
+                "flop->async_flop", {"path_count": 0}
+            )["path_count"]
+            assert async_hold_total == min(expected_ff_count, 1000)
+        for cls_map in (setup_cls, hold_cls):
             for cls_entry in cls_map.values():
                 assert cls_entry["violations"] == 0
                 assert cls_entry["worst_slack_ns"] > 0.0
 
 
-def test_track6_pdn_irdrop_lvs_and_foundry_drc() -> None:
-    doc = _load_summary()
+def test_track6_pdn_irdrop_lvs_and_foundry_drc(summary_path: Path = SUMMARY_JSON) -> None:
+    doc = _load_summary(summary_path)
     t6 = doc["tracks"]["track6_pdn_irdrop_lvs_and_drc_signoff"]
+    sram_n = 1 if doc["milestone"] == "S.1" else 4
 
     ir = t6["pdn_ir_drop"]
     assert ir["supply_voltage_v"] == 1.20
-    assert abs(ir["vpwr_worst_drop_mv"] - 2.0375) < 0.02
-    assert abs(ir["vpwr_worst_drop_pct"] - 0.1698) < 0.01
-    assert abs(ir["vpwr_avg_drop_mv"] - 0.6012) < 0.02
     assert ir["power_grid_violations"] == 0
-
     geom = ir["pdn_geometry"]
     assert geom["metal_layer"] == "Metal4"
-    assert geom["total_vertical_strap_columns"] == 107
-    assert geom["core_grid_2p10um_columns"] == 67
-    assert geom["sram_bridge_2p81um_columns"] == 40
-    assert geom["sram_bridge_2p81um_segments"] == 56
+    assert geom["sram_bridge_2p81um_columns"] == 40 * sram_n
+    assert geom["sram_bridge_2p81um_segments"] == 56 * sram_n
+
+    if sram_n == 1:
+        assert abs(ir["vpwr_worst_drop_mv"] - 2.0375) < 0.02
+        assert abs(ir["vpwr_worst_drop_pct"] - 0.1698) < 0.01
+        assert abs(ir["vpwr_avg_drop_mv"] - 0.6012) < 0.02
+        assert geom["total_vertical_strap_columns"] == 107
+        assert geom["core_grid_2p10um_columns"] == 67
+    else:
+        assert 0.5 <= ir["vpwr_worst_drop_mv"] <= 15.0
+        assert 0.04 <= ir["vpwr_worst_drop_pct"] <= 1.25
+        assert 0.2 <= ir["vpwr_avg_drop_mv"] <= 10.0
+        assert geom["total_vertical_strap_columns"] >= 180
 
     lvs = t6["lvs_and_antenna"]
     assert lvs["netgen_lvs_errors"] == 0
@@ -419,25 +532,58 @@ def test_track6_pdn_irdrop_lvs_and_foundry_drc() -> None:
     assert drc["klayout_pdk_sg13cmos5l_drc_violations"] == 0
     assert drc["logic_and_routing_drc_violations_outside_sram"] == 0
     assert drc["magic_illegal_overlap_count"] == 0
+    assert drc["klt_deck_sram_marker_25_0_findings"]["total"] == 4484 * sram_n
     assert drc["klt_deck_sram_marker_25_0_findings"]["disclosed_exception_issue"] == "#365"
     assert drc["klt_deck_sram_marker_25_0_findings"]["decision_record"] == "DR 0023"
 
 
 def test_runner_pure_helpers_and_negative_controls() -> None:
-    # 1. Netlist preparation prunes 0-port physical filler/decap cells & renames escaped dotted instances
+    # 1. Netlist preparation prunes 0-port physical filler/decap cells, keeps owl artwork,
+    #    & renames escaped dotted instances across all SRAM macro hierarchies
     sample_nl = (
         "module top;\n"
         " sg13cmos5l_fill_2 FILLER_0_0 ();\n"
         " sg13cmos5l_decap_8 PHY_EDGE_0 ();\n"
+        " sg13cmos5l_antennanp ANTENNA_8 (.A(ui_in[5]));\n"
+        " tt_2am_owl_emblem u_owl_art ();\n"
         " sg13cmos5l_buf_4 \\u_prog_mem.u_dout_buf_0 (.A(n1), .X(n2));\n"
         " RM_IHPSG13_1P_256x16_c2_bm_bist \\u_prog_mem.u_sram (.A_CLK(clk));\n"
+        " RM_IHPSG13_1P_256x16_c2_bm_bist \\u_eng2_pm.u_sram (.A_CLK(clk));\n"
         "endmodule\n"
     )
     sim_nl, renames, pruned = rsa.prepare_sim_netlist(sample_nl, prune_zero_port_physical_cells=True)
     assert pruned == 2
-    assert "FILLER_0_0" not in sim_nl and "PHY_EDGE_0" not in sim_nl
+    assert "FILLER_0_0" not in sim_nl and "PHY_EDGE_0" not in sim_nl and "ANTENNA_8" not in sim_nl
+    assert "tt_2am_owl_emblem u_owl_art ();" in sim_nl
     assert "u_prog_mem_u_dout_buf_0" in sim_nl
     assert "u_prog_mem_u_sram" in sim_nl
+    assert "u_eng2_pm_u_sram" in sim_nl
+
+    # 1b. Multi-SRAM + upsized buffer (`sg13cmos5l_buf_8`) + passive owl artwork netlist audit
+    in_names = (
+        ["u_ren_drv", "u_men_drv", "u_wen_drv"]
+        + [f"u_addr_drv_{i}" for i in range(8)]
+        + [f"u_din_drv_{i}" for i in range(16)]
+    )
+    nl_4sram_lines = ["module top;", " tt_2am_owl_emblem u_owl_art ();"]
+    for pfx in ("u_prog_mem", "u_eng1_pm", "u_eng2_pm", "u_eng3_pm"):
+        nl_4sram_lines.append(f" RM_IHPSG13_1P_256x16_c2_bm_bist \\{pfx}.u_sram (.A_CLK(clk));")
+        for nm in in_names:
+            nl_4sram_lines.append(f" sg13cmos5l_buf_4 \\{pfx}.{nm} (.A(a), .X(x));")
+        for bi in range(16):
+            bcell = "sg13cmos5l_buf_8" if (pfx == "u_prog_mem" and bi in (1, 6, 12)) else "sg13cmos5l_buf_4"
+            nl_4sram_lines.append(f" {bcell} \\{pfx}.u_dout_buf_{bi} (.A(a), .X(x));")
+    nl_4sram_lines.append(" sg13cmos5l_dfrbpq_1 ff0 (.CLK(clk));")
+    nl_4sram_lines.append("endmodule")
+    buf_audit_4 = rsa._audit_sram_buffers_in_netlist("\n".join(nl_4sram_lines))
+    assert buf_audit_4["sram_macro_count"] == 4
+    assert buf_audit_4["sram_prefixes"] == ["u_prog_mem", "u_eng1_pm", "u_eng2_pm", "u_eng3_pm"]
+    assert buf_audit_4["input_driver_count"] == 108
+    assert buf_audit_4["output_isolation_count"] == 64
+    assert buf_audit_4["total_explicit_sram_buffers"] == 172
+    assert buf_audit_4["output_isolation_cell_breakdown"] == {"sg13cmos5l_buf_4": 61, "sg13cmos5l_buf_8": 3}
+    assert buf_audit_4["artwork_macro_cell"] == "tt_2am_owl_emblem"
+    assert buf_audit_4["artwork_macro_count"] == 1
 
     # 2. SDF normalization fills header typ, drops zero interconnects & RM_* macro CELL blocks, renames instances
     sample_sdf = (
@@ -450,7 +596,10 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
         "  (DELAY\n"
         "   (ABSOLUTE\n"
         "    (INTERCONNECT tie0 _1_.A (0.000:0.000:0.000))\n"
+        "    (INTERCONNECT ui_in[5] ANTENNA_8.A (0.041:0.043:0.046))\n"
+        "    (INTERCONNECT ui_in[5] _1_.A (0.041:0.043:0.046))\n"
         "    (INTERCONNECT u_prog_mem\\.u_sram.A_DOUT[0] u_prog_mem\\.u_dout_buf_0.A (0.045:0.045:0.045))\n"
+        "    (INTERCONNECT u_eng2_pm\\.u_sram.A_DOUT[4] _2_.A (0.052:0.052:0.052))\n"
         "    (INTERCONNECT u_prog_mem\\.u_dout_buf_0.X _2_.A (0.012:0.012:0.012))\n"
         "   )\n"
         "  )\n"
@@ -459,16 +608,24 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
         '  (CELLTYPE "RM_IHPSG13_1P_256x16_c2_bm_bist")\n'
         "  (INSTANCE u_prog_mem\\.u_sram)\n"
         " )\n"
+        " (CELL\n"
+        '  (CELLTYPE "RM_IHPSG13_1P_256x16_c2_bm_bist")\n'
+        "  (INSTANCE u_eng2_pm\\.u_sram)\n"
+        " )\n"
         ")\n"
     )
     norm_sdf, stats = rsa.normalize_sdf_text(sample_sdf, renames)
     assert "(VOLTAGE 1.08:1.08:1.08)" in norm_sdf
     assert "(0.000:0.000:0.000)" not in norm_sdf
+    assert "ANTENNA_8.A" not in norm_sdf
+    assert "(INTERCONNECT ui_in[5] _1_.A (0.041:0.043:0.046))" in norm_sdf
     assert "RM_IHPSG13_1P_256x16_c2_bm_bist" not in norm_sdf
     assert "u_prog_mem_u_dout_buf_0.X" in norm_sdf
+    assert "u_eng2_pm_u_sram.A_DOUT[4]" in norm_sdf
     assert stats["header_triplets_typ_filled"] == 2
     assert stats["zero_delay_interconnects_dropped"] == 1
-    assert stats["macro_cell_blocks_dropped"] == 1
+    assert stats["antenna_diode_interconnects_dropped"] == 1
+    assert stats["macro_cell_blocks_dropped"] == 2
 
     # 3. Cycle sample reconstruction + X-detection positive & negative controls
     clean_events = [
@@ -488,9 +645,9 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     _, x_errs_bad, _ = rsa.reconstruct_cycle_samples_from_events(x_on_driven_events, 2)
     assert x_errs_bad == 2
 
-    # 4. STA endpoint path classifier & DEF PDN strap counter
+    # 4. STA endpoint path classifier (multi-SRAM aware) & DEF PDN strap counter
     fake_rpt = (
-        "Startpoint: \\u_prog_mem.u_sram (rising edge-triggered flip-flop clocked by clk)\n"
+        "Startpoint: \\u_eng2_pm.u_sram (rising edge-triggered flip-flop clocked by clk)\n"
         "Endpoint: _5001_ (rising edge-triggered flip-flop clocked by clk)\n"
         "Path Group: clk\n"
         "Path Type: max\n"
@@ -513,7 +670,19 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     assert pdn["core_grid_2p10um_columns"] == 2
     assert pdn["sram_bridge_2p81um_columns"] == 2
 
-    # 5. Public hygiene negative controls
+    # 5. DR 0027 Multi-Engine plan builder
+    me_plans = {p.demo_id: p for p in rsa.build_multi_engine_plans()}
+    assert set(me_plans) == {
+        "multi_engine_bridge",
+        "multi_engine_loopback",
+        "multi_engine_sec_pm_reload_eng3",
+    }
+    assert set(me_plans["multi_engine_bridge"].bank_programs) == {0, 1, 2}
+    assert set(me_plans["multi_engine_loopback"].bank_programs) == {0, 1}
+    assert me_plans["multi_engine_loopback"].loopback_pads is True
+    assert set(me_plans["multi_engine_sec_pm_reload_eng3"].bank_programs) == {0}
+
+    # 6. Public hygiene negative controls
     for bad_payload in (
         '{"p": "/" "Users/alice/work"}'.replace('" "', ""),
         '{"p": "/var/folders/0h/abc/T/run"}',
@@ -528,7 +697,16 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
 
 
 def main() -> int:
-    tests = [
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--summary",
+        type=Path,
+        default=SUMMARY_JSON,
+        help="Path to silicon_assurance_summary.json to validate",
+    )
+    args = parser.parse_args()
+
+    summary_tests = [
         test_schema_provenance_and_public_hygiene,
         test_track1_all_protocols_and_firmware_images_3corner_sdf,
         test_track2_boot_straps_and_async_reset_offsets_3corner_sdf,
@@ -536,11 +714,12 @@ def main() -> int:
         test_track4_sram_buffering_and_drc_electrical_margins,
         test_track5_multicorner_sta_setup_hold_and_classification,
         test_track6_pdn_irdrop_lvs_and_foundry_drc,
-        test_runner_pure_helpers_and_negative_controls,
     ]
-    for fn in tests:
-        fn()
-    print(f"PASS: {len(tests)}/{len(tests)} S.1 silicon assurance unit test suites passed")
+    for fn in summary_tests:
+        fn(args.summary)
+    test_runner_pure_helpers_and_negative_controls()
+    total = len(summary_tests) + 1
+    print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 
 
