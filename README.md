@@ -158,8 +158,12 @@ scripts/signoff-report.sh --check-latest   # re-grade the T1 checklist
 
 For synthesis, DRC/LVS, gate-level simulation and post-layout simulation,
 set `PDK_ROOT` to the IHP-Open-PDK installation used by the record you are
-reproducing. The Tiny Tapeout `gds` workflow provisions the LibreLane PDK
-independently. Issue #290 tracks revision differences across the two flows.
+reproducing: the live 8×4 LibreLane (`ttihp27a`) and `klt`-flow PDK records
+both use IHP-Open-PDK `e73adb4045731ddec21634146d536380057f6a26` (118 commits
+ahead of `f7bca32694fe`, which `klayout-tools`'s `scripts/fetch-ihp-sg13cmos5l.sh`
+currently pins; earlier 2×2 records name `2bbec755dc67` or `f7bca32694fe` in
+their own provenance). The Tiny Tapeout `gds` workflow provisions the LibreLane
+PDK independently, so the two flows' revisions are always attributed separately.
 The formal checks use the OSS CAD Suite release pinned in
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml). For the fleet klt
 version and PDK lookup instructions, see [the environment record](docs/environment.md).

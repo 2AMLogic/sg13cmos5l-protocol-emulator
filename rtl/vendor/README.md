@@ -21,7 +21,8 @@ Decision item 1 (the program-memory macro swap).
 | Source install | `<PDK_ROOT>/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog/` |
 | …which is a symlink to | `<PDK_ROOT>/ihp-sg13g2/libs.ref/sg13g2_sram/verilog/` (IHP ships **one** SRAM macro set shared by SG13G2 and CMOS5L — see DR 0005 "Finding 1") |
 | Upstream project | [IHP-GmbH/IHP-Open-PDK](https://github.com/IHP-GmbH/IHP-Open-PDK) |
-| PDK revision used by the flow of record | `2bbec755dc67…` (the revision `tt-gds-action@ihp-cmos5l`'s `install_sg13cmos5l.sh` checks out; recorded in DR 0005) |
+| Source PDK revision of these vendored copies | `2bbec755dc67…` (the historical `tt-gds-action@ihp-cmos5l` flow-of-record revision recorded in DR 0005, from which the two files below were copied verbatim) |
+| Current flow-of-record PDK revision | `e73adb404573…` (`tt-gds-action@715292c3…` / `ttihp27a`, DR 0026; 118 commits ahead of `klayout-tools`'s `f7bca32694fe` fetch pin). Upstream `RM_IHPSG13_1P_256x16_c2_bm_bist.v` in both `f7bca32694fe` and `e73adb404573` (`sha256:645c4757…`) adds `` `timescale 1ns/10ps `` and a simulation-only `A_DLY === 1'b1` guard; the committed copies below remain at `2bbec755dc67…` (`sha256:9d456840…` / `e2e43ec0…`) so existing record provenance hashes stay intact until an intentional vendor refresh. |
 | Licence | Apache-2.0, "Copyright 2023/2025 IHP PDK Authors" — the licence header is intact in each file and is not modified here |
 | Modifications | **None.** Byte-for-byte copies. |
 

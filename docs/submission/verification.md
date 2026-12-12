@@ -354,7 +354,12 @@ npm run lint                            # the full set of record and inventory c
 scripts/signoff-report.sh --check-latest
 ```
 
-PDK legs take `PDK_ROOT` at IHP-Open-PDK `2bbec755dc67`; the formal legs need
+PDK legs take `PDK_ROOT` at IHP-Open-PDK `e73adb4045731ddec21634146d536380057f6a26`
+for the live 8×4 `ttihp27a` LibreLane and `klt`-flow records (`klayout-tools`'s
+`scripts/fetch-ihp-sg13cmos5l.sh` still pins `f7bca32694fe`, 118 commits behind,
+so reproducing the live 8×4 gate-level, SDF, synthesis and P&R legs requires
+pointing `PDK_ROOT` at `e73adb404573`; earlier 2×2 records name `2bbec755dc67`
+or `f7bca32694fe` in their own provenance). The formal legs need
 the OSS CAD Suite release pinned in `.github/workflows/ci.yml`. The SDF and
 LibreLane legs start from a `gds` run's artifacts (`gh run download`). The
 multi-corner and Monte Carlo SPICE grids that fleet hosts must not run locally

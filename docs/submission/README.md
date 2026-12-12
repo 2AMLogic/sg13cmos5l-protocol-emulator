@@ -493,8 +493,9 @@ their PDK independently — the TT CI script fetches `2bbec755` itself, while
 the klt flow gets whatever klt's own fetch script materializes.
 klayout-tools#2720 (merged 2026-10-12, not in the pinned klt v0.7.0) repoints
 the klt fetch at IHP-Open-PDK `dev` @ `f7bca326`, so the klt flow's revision
-will diverge from the flow of record at the klt pin bump (issue #289);
-reconciling the two (evidence re-runs and re-stamp) is issue #290. What is still
+diverged from the then-current flow of record at the klt pin bump (issue #289);
+reconciling the two (evidence re-runs and re-stamp) is tracked by issue #290
+(see the 2026-12-12 update below). What is still
 missing is a per-run record: the klt DRC report's `provenance.pdk` is `null`
 (`verification/records/librelane-gds-signoff-check/artifacts/20261027-190021-1ec5186/klt-drc.json` <!-- superseded-ok: historical klt 0.8.0 DRC envelope where provenance.pdk was null; live 8x4 klt 0.10.0 DRC is 20261211-203500-8902fe6 -->,
 klt 0.8.0, KLayout 0.30.12), so the PDK a given klt run used was not
@@ -502,6 +503,19 @@ machine-recorded there (`klt 0.10.0` now stamps `provenance.pdk.version`, see `2
 `2bbec755`. The klt DRC deck is
 klt's own `sg13cmos5l` deck (content hash `sha256:5a43b8eb…` as measured by the klt that produced the cited report, `klt 0.8.0` — `klt-pin: historical`; this repo no longer pins klt, issue #371, and the deck hash has moved at every version change, see `layout/toolchain.json`), not the IHP file
 precheck runs, so the two DRC results are different evidence.
+
+**2026-12-12 update (issue #290; preserves the 2026-10-11 table above as history).**
+Both flows have moved past `f7bca32694fe` to IHP-Open-PDK `e73adb4045731ddec21634146d536380057f6a26`
+(118 commits ahead of `f7bca32694fe`, 230 commits ahead of `2bbec755dc67`, 0 behind):
+
+| Consumer (as of 2026-12-12) | Commit | Basis |
+|---|---|---|
+| `gds` and `precheck` actions (TT/LibreLane CI flow of record) | `e73adb4045731ddec21634146d536380057f6a26` | `.github/workflows/gds.yaml` pins `TinyTapeout/tt-gds-action@715292c32fb10dbb8efe8e4378e66828e6977c05` (`ttihp27a`, DR 0026, PR #483); run 48857420657's `pdk.json` records LibreLane `3.1.0rc1` and `PDK_VERSION e73adb404573…` (`verification/records/librelane-corner-timing/artifacts/20261211-203600-8902fe6/pdk.json`) |
+| Live klt-flow PDK records (2026-12-11 S.0/S.1 refreshes, PRs #490 and #818) | `e73adb4045731ddec21634146d536380057f6a26` | All 11 PDK-backed klt-flow legs were re-minted at fleet `klt 0.10.0` (repo unpinned since issue #371) on `e73adb404573`: `librelane-gds-signoff-check` (`20261211-203500-8902fe6`), `synthesis-baseline` (`20261211-203510-8902fe6`), `die-area-baseline` (`20261211-203610-8902fe6`), `power-par-pdn` (`20261211-203615-8902fe6`), `sta-corner-sweep` (`20261211-203700-8902fe6`), `program-memory-macro-feasibility` (`20261211-203705-8902fe6`), `post-layout-sdf-regression` (`20261211-204000-8902fe6`, `20261211-230530-29399d1`), `firmware-ps2-gate-level` (`20261211-230500-29399d1`), `firmware-ws2812-gate-level` (`20261211-204105-8902fe6`), `reset-power-up` (`20261211-230510-29399d1`), and `firmware-gate-level` (`20261211-230520-29399d1`) |
+| `klayout-tools` fetch script (`scripts/fetch-ihp-sg13cmos5l.sh`) | `f7bca32694fe3d58be0cc7d9df4b9f5db7161a14` (**lags by 118 commits**) | Upstream `klayout-tools#2720` pin; still unchanged on `klayout-tools` `main` as of 2026-12-12 |
+
+- **Two-flows & fetch-script finding:** the live TT/LibreLane (`ttihp27a`) and klt-flow evidence records both match at `e73adb404573`, so re-minting the klt legs back onto `f7bca32694fe` would be a 118-commit PDK downgrade. Between `f7bca32694fe` and `e73adb404573`, the standard-cell `.lib` corners (`typ`/`slow`/`fast`), `sg13cmos5l_stdcell.lef`, `sg13cmos5l_udp.v`, `sg13cmos5l_io.v`, and the SRAM macro LEF/lib/GDS are byte-identical, whereas `sg13cmos5l_stdcell.v` (`b0adbc84…` → `485945f1…`, `USE_POWER_PINS` chained-buf models), `sg13cmos5l_tech.lef` (`3edd5a1a…` → `d16bb609…`), and `ihp-sg13cmos5l.drc` (`12b03e30…` → `44956c78…`) moved forward in `e73adb404573`. Reproducing the live 8×4 records therefore requires pointing `PDK_ROOT` at `e73adb404573` rather than relying on `fetch-ihp-sg13cmos5l.sh`'s `f7bca326` pin.
+- **`rf[np]mos` minimum width (0.39 um, introduced in `f7bca326` / IHP-Open-PDK PR #1246, contained in `e73adb404573`):** no committed design in this repository uses `rf[np]mos` devices (`git grep -niE 'rf[np]?mos|minW' -- . ':!verification/records'` returns 0 hits as of 2026-12-12). The design is purely digital (`sg13cmos5l_stdcell` standard cells plus the foundry `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAM macro), and both TT `precheck` (run 48857420657) and `klt drc`/`extract`/`lvs` (`20261211-203500-8902fe6`) ran on `e73adb404573` with 0 violations outside the SRAM macro and 0 post-route LVS errors.
 
 ### Coverage
 
@@ -548,10 +562,11 @@ Residual gaps that neither the in-flow gate nor precheck covers, and that this
 recommendation does **not** claim are closed: metal density and the KLayout
 antenna runset (separate decks, not included by `ihp-sg13cmos5l.drc`), net-level
 shorts in the PDN bridges (covered only by the TT/LibreLane CI LVS and PSM
-records), and the missing halo (no rule exists). Separately, the klt flow's PDK
-commit is recorded only in prose (`layout/toolchain.json` `_comment`, `2bbec755`,
-matching both actions); its per-run DRC report carries `provenance.pdk: null`
-(Finding 2). None of these changes the choice between precheck and the in-flow
+records), and the missing halo (no rule exists). Separately, as of the 2026-10-11 audit, the klt flow's PDK
+commit was recorded only in prose (`layout/toolchain.json` `_comment`, `2bbec755`,
+matching both actions) and its per-run DRC report carried `provenance.pdk: null`
+(Finding 2; superseded by `klt 0.10.0` and `e73adb404573` — see the 2026-12-12
+update under *IHP-Open-PDK commit comparison* above). None of these changes the choice between precheck and the in-flow
 KLayout gate, so no follow-on issue is filed. Re-check this section when the
 `tt-gds-action` pin or `tt-support-tools` tip moves; the latter is not pinned by
 us.

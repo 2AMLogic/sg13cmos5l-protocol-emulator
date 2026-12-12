@@ -2,6 +2,15 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-12 for issue #290 (PDK revision re-stamp): updated the
+# `## Environment, pinned` PDK and LibreLane block below from the historical
+# `ihp-cmos5l` / `2bbec755` instructions to `ttihp27a` (`715292c3…`, LibreLane
+# `3.1.0rc1`) and IHP-Open-PDK `e73adb4045731ddec21634146d536380057f6a26`
+# (matching the 2026-12-11 S.0/S.1 refreshes below and all live PDK-backed
+# records, 118 commits ahead of `f7bca32694fe` which `klayout-tools`'s fetch
+# script currently pins), and recorded that no committed design uses `rf[np]mos`
+# devices.
+#
 # Refreshed 2026-12-11 for the S.1 Release Candidate (7-layer Lean 4 + SMT/IC3
 # formal spine, #529/#582 second-engine & 4,097-edge serial-load proofs, and
 # #304 SPICE-calibrated finite-slew open-drain `verification/uio_pads.py`):
@@ -157,25 +166,31 @@
 # cocotb 2.1.0 and cocotb-tools 0.1.0 are pinned in scripts/setup-env.sh.
 #   ./scripts/setup-env.sh
 # Simulator: Icarus Verilog on PATH (the records name 13.0).
-# PDK, for every leg marked [PDK]: IHP-Open-PDK
-#   2bbec755dc67ca3db0261c3d6163e15735d66710
-# the revision the LibreLane gds runs used (their pdk.json, frozen in
-# librelane-gds-signoff-check record 20261010-175000-f8428aa) and the one every
-# local PDK leg below ran against. Fetch it the way the template's action does:
+# PDK, for every live 8x4 leg marked [PDK]: IHP-Open-PDK
+#   e73adb4045731ddec21634146d536380057f6a26
+# the revision the ttihp27a LibreLane gds run 48857420657 used (its pdk.json,
+# frozen in librelane-corner-timing/artifacts/20261211-203600-8902fe6/pdk.json)
+# and the revision every live 2026-12-11 local [PDK] leg ran against (118
+# commits ahead of f7bca32694fe, which klayout-tools's
+# scripts/fetch-ihp-sg13cmos5l.sh currently pins; pre-2026-12-11 2x2 records
+# used 2bbec755dc67 or f7bca32694fe as named in each record's provenance).
+# No committed design uses rf[np]mos devices (0 hits for rf[np]?mos|minW
+# outside verification/records/; e73adb404573 includes the f7bca326 rf[np]mos
+# minimum-width update). Fetch the live PDK revision the way the action does:
 #   git init "$PDK_ROOT"
-#   git -C "$PDK_ROOT" fetch --depth 1 https://github.com/IHP-GmbH/IHP-Open-PDK.git 2bbec755dc67ca3db0261c3d6163e15735d66710
+#   git -C "$PDK_ROOT" fetch --depth 1 https://github.com/IHP-GmbH/IHP-Open-PDK.git e73adb4045731ddec21634146d536380057f6a26
 #   git -C "$PDK_ROOT" checkout FETCH_HEAD
 # Formal legs: yosys, yosys-smtbmc, yosys-abc, z3. The pinned set is the OSS
 # CAD Suite release in .github/workflows/ci.yml's `formal` job (2026-10-09,
 # sha256-verified); that job is the hosted cold start (workflow_dispatch).
-# LibreLane legs [LL]: .github/workflows/gds.yaml (the Tiny Tapeout template's
-# workflow, kept verbatim). Cold start: push to a fork, or `gh workflow run
-# gds.yaml`. The flow and PDK are chosen by TinyTapeout/tt-gds-action at the
-# branch ref `ihp-cmos5l` (head 3412659307918422f3f0727917cf9b499aaca588 since
-# 2026-09-14), whose install_sg13cmos5l.sh pins IHP_PDK_REV to the revision
-# above; this repository does not pin that branch to a SHA, so each run's own
-# pdk.json is the record of what it used (LibreLane 3.1.0.dev3, PDK 2bbec755
-# for every run cited here).
+# LibreLane legs [LL]: .github/workflows/gds.yaml (based on the Tiny Tapeout
+# template, pinned to ttihp27a per DR 0026). Cold start: push to a fork, or
+# `gh workflow run gds.yaml`. The flow and PDK are chosen by
+# TinyTapeout/tt-gds-action@715292c32fb10dbb8efe8e4378e66828e6977c05 (ttihp27a;
+# earlier pre-DR-0026 2x2 runs used the `ihp-cmos5l` branch at 34126593…,
+# LibreLane 3.1.0.dev3 and IHP-Open-PDK 2bbec755dc67), and each run's own
+# pdk.json is the record of what it used (LibreLane 3.1.0rc1, PDK e73adb404573
+# for live 8x4 run 48857420657).
 file  layout/toolchain.json
 file  scripts/setup-env.sh
 file  scripts/run-rtl-benches.sh
