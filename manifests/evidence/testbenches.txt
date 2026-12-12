@@ -2,6 +2,14 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-12 for issue #304 (RTL I2C pull-up rise-time sweep and
+# 0.3/0.7 V_DD dual-threshold margin grading): an `i2c-rise-time` experiment
+# line is added (`verification/test_firmware_i2c_rise_time.py`,
+# `verification/request-firmware-i2c-rise-time.json`, `verification/i2c_rise_time.py`,
+# `verification/test_i2c_rise_time.py`), and `uio-pad-model` records the new
+# RTL finite-slew / inertial-glitch tests in `verification/test_uio_pads.py`.
+# The PDK revision is unchanged.
+#
 # Refreshed 2026-12-11 for the S.1 Release Candidate (7-layer Lean 4 + SMT/IC3
 # formal spine, #529/#582 second-engine & 4,097-edge serial-load proofs, and
 # #304 SPICE-calibrated finite-slew open-drain `verification/uio_pads.py`):
@@ -275,6 +283,7 @@ experiment  firmware-usb-ls  verification/test_firmware_usb_ls.py + reference_mo
 experiment  firmware-i2s  verification/test_firmware_i2s.py + reference_models/i2s.py; `klt functional-verification verification/request-firmware-i2s.json --format json`; model self-test `python3 verification/test_i2s_model.py` (in `npm run lint`); mutant programs and the delayed-SD capture control are tests in the bench; no gate-level leg (issue #451)
 experiment  firmware-uart-rx  verification/test_firmware_uart_rx.py; `klt functional-verification verification/request-firmware-uart-rx.json --format json`
 experiment  i2c-ack-window  `./verification/formal/run-i2c-ack-window.sh <dir>` (formal toolchain: yosys, yosys-abc, iverilog/vvp, python3, git history; no PDK, no z3); bounded ABC bmc3 on the actual core running the committed i2c_fast/i2c_std images, covers, and 13 firmware mutants per grade each replayed in Icarus (issue #259)
+experiment  i2c-rise-time  verification/test_firmware_i2c_rise_time.py + verification/i2c_rise_time.py (UM10204 0.3/0.7 V_DD threshold grader; self-test `python3 verification/test_i2c_rise_time.py`, in `npm run lint`); `klt functional-verification verification/request-firmware-i2c-rise-time.json --format json` (RTL pull-up rise-time sweep at t_r = 0, 120 ns and UM10204 maximums 300/1000 ns across all six committed I2C images, issue #304)
 experiment  isa-lockstep  verification/test_isa_lockstep.py + reference_models/isa.py; `klt functional-verification verification/request-isa-lockstep.json --format json`; controls `python3 verification/isa_lockstep_mutants.py --out <dir>`
 experiment  librelane-corner-timing  [LL] gds workflow; `gh run download <run-id>`; the figures are GDS_logs runs/wokwi/final/metrics.json, projected as the records describe
 experiment  librelane-erc  [PDK] from the repository root: `python3 flow/gen-erc-librelane-gds-spec.py` (klt's interpreter, needs `klayout.db`) regenerates flow/erc-librelane-gds.json from the LibreLane GDS, then `klt erc <gds> flow/erc-librelane-gds.json --top tt_um_2amlogic_protocol_emulator --deck sg13cmos5l --findings-only --omit-antenna-tables --compact --format json` with the fleet klt in a throwaway venv (--deck added 2026-11-21, issue #523: a deckless klt 0.9.2 run discloses the substrate-path supply short as substrate_isolation_undecidable, which signoff gates item 11 on)

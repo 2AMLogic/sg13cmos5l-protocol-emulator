@@ -43,13 +43,13 @@ Standard library only (no cocotb).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
-from typing import Sequence
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 from reference_models.i2c import (
-    I2cReport,
     STRETCH_DETECT_FACTOR,
+    I2cReport,
     minimum_ns,
     minimum_period_ns,
 )

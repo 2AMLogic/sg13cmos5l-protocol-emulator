@@ -26,7 +26,7 @@
       ],
       "owner": {
         "issues": [
-          304
+          821
         ]
       }
     },
@@ -215,11 +215,14 @@
     },
     "12": {
       "target": "I2C Standard and Fast-mode minimum timings",
-      "measured": "Minimums met in cycles on a logical pad model (70/55 Fast-mode images verified at RTL, zero-delay gate level and 3-corner SDF on the 8x4 netlist); pad electricals uncharacterized and DR 0012 unratified",
-      "conditions": "RTL, zero-delay gate level and 3-corner SDF on 8x4 netlist, logical pad model",
+      "measured": "Minimums met in cycles on a zero-delay pad model (70/55 Fast-mode images verified at RTL, zero-delay gate level and 3-corner SDF on the 8x4 netlist); RTL pull-up rise-time sweep (#304) passes i2c_fast (70/55) and i2c_*_sr_poll up to UM10204 t_r maximums (300/1000 ns) at 0.3/0.7 V_DD thresholds while exposing fixed-count margin shortfalls on i2c_fast_sr (t_SU;STA), i2c_std (t_SU;STO, t_HIGH) and i2c_std_sr (t_SU;STA, t_SU;STO, t_HIGH) tracked in #821; DR 0012 unratified",
+      "conditions": "RTL (zero-delay and t_r = 0/120/300/1000 ns), zero-delay gate level and 3-corner SDF on 8x4 netlist",
       "evidence": [
         {
           "experiment": "firmware-i2c"
+        },
+        {
+          "experiment": "i2c-rise-time"
         },
         {
           "experiment": "i2c-ack-window"
@@ -235,7 +238,7 @@
       "owner": {
         "issues": [
           275,
-          304
+          821
         ],
         "waits": "DR 0012 (runtime uio direction) ratification"
       }

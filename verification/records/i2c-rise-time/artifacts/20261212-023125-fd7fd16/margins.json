@@ -1,0 +1,5080 @@
+{
+  "schema_version": 1,
+  "issue": "#304",
+  "flow": "rtl-simulation (Icarus Verilog + cocotb via klt functional-verification; no synthesis or timing flow)",
+  "nominal_clock_period_ns": 20,
+  "threshold_model": "UM10204 Table 11 / Fig. 31 0.3 V_DD and 0.7 V_DD linear transport ramp",
+  "runs": [
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "addr_ack_data_nack",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1399.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1299.0
+          }
+        },
+        "violations": []
+      }
+    },
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "addr_nack",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1300.0
+          }
+        },
+        "violations": []
+      }
+    },
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "addr_ack_data_nack",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1520.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 220.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1080.0,
+            "limit_ns": 600.0,
+            "margin_ns": 480.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1280.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1180.0
+          }
+        },
+        "violations": []
+      }
+    },
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "addr_nack",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1520.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 220.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1080.0,
+            "limit_ns": 600.0,
+            "margin_ns": 480.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1280.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1180.0
+          }
+        },
+        "violations": []
+      }
+    },
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "addr_ack_data_nack",
+      "rise_ns": 300.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1700.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 400.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 900.0,
+            "limit_ns": 600.0,
+            "margin_ns": 300.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1000.0
+          }
+        },
+        "violations": []
+      }
+    },
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "addr_nack",
+      "rise_ns": 300.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1700.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 400.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 900.0,
+            "limit_ns": 600.0,
+            "margin_ns": 300.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1000.0
+          }
+        },
+        "violations": []
+      }
+    },
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "addr_ack_data_nack",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5159.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4909.0
+          }
+        },
+        "violations": []
+      }
+    },
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "addr_nack",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4910.0
+          }
+        },
+        "violations": []
+      }
+    },
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "addr_ack_data_nack",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5280.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 580.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3980.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -20.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5040.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4790.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3980.000ns < 4000.000ns minimum"
+        ]
+      }
+    },
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "addr_nack",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5280.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 580.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3980.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -20.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5040.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4790.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3980.000ns < 4000.000ns minimum"
+        ]
+      }
+    },
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "addr_ack_data_nack",
+      "rise_ns": 1000.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": false,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 6160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 1460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": [
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -900.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 4160.0,
+            "limit_ns": 250.0,
+            "margin_ns": 3910.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3100.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      }
+    },
+    {
+      "suite": "test_firmware_i2c",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "addr_nack",
+      "rise_ns": 1000.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": false,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 6160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 1460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": [
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -900.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 4160.0,
+            "limit_ns": 250.0,
+            "margin_ns": 3910.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3100.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      }
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_fast_sr.hex",
+      "mode": "fast",
+      "scenario": "unstretched",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 600.0,
+            "limit_ns": 600.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 600.0,
+            "limit_ns": 600.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1399.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1299.0
+          }
+        },
+        "violations": []
+      },
+      "polled": false,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_fast_sr.hex",
+      "mode": "fast",
+      "scenario": "unstretched",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": false,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 480.0,
+            "limit_ns": 600.0,
+            "margin_ns": -120.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1520.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 220.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": [
+          "t_SU;STA 480.000ns < 600.000ns minimum"
+        ]
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 480.0,
+            "limit_ns": 600.0,
+            "margin_ns": -120.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1080.0,
+            "limit_ns": 600.0,
+            "margin_ns": 480.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1279.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1179.0
+          }
+        },
+        "violations": [
+          "t_SU;STA 480.000ns < 600.000ns minimum"
+        ]
+      },
+      "polled": false,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_fast_sr.hex",
+      "mode": "fast",
+      "scenario": "unstretched",
+      "rise_ns": 300.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": false,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 300.0,
+            "limit_ns": 600.0,
+            "margin_ns": -300.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1700.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 400.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": [
+          "t_SU;STA 300.000ns < 600.000ns minimum"
+        ]
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 300.0,
+            "limit_ns": 600.0,
+            "margin_ns": -300.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 900.0,
+            "limit_ns": 600.0,
+            "margin_ns": 300.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1099.0,
+            "limit_ns": 100.0,
+            "margin_ns": 999.0
+          }
+        },
+        "violations": [
+          "t_SU;STA 300.000ns < 600.000ns minimum"
+        ]
+      },
+      "polled": false,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_fast_sr_poll.hex",
+      "mode": "fast",
+      "scenario": "unstretched",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 640.0,
+            "limit_ns": 600.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1240.0,
+            "limit_ns": 600.0,
+            "margin_ns": 640.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2540.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 40.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 640.0,
+            "limit_ns": 600.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1240.0,
+            "limit_ns": 600.0,
+            "margin_ns": 640.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2540.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1399.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1299.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_fast_sr_poll.hex",
+      "mode": "fast",
+      "scenario": "stretched",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 619.0,
+            "limit_ns": 600.0,
+            "margin_ns": 19.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1259.0,
+            "limit_ns": 600.0,
+            "margin_ns": 659.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2540.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 40.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 1,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 619.0,
+            "limit_ns": 600.0,
+            "margin_ns": 19.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1259.0,
+            "limit_ns": 600.0,
+            "margin_ns": 659.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2540.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1399.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1299.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_fast_sr_poll.hex",
+      "mode": "fast",
+      "scenario": "unstretched",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 640.0,
+            "limit_ns": 600.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1360.0,
+            "limit_ns": 600.0,
+            "margin_ns": 760.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1520.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 220.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2660.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 160.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 640.0,
+            "limit_ns": 600.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1240.0,
+            "limit_ns": 600.0,
+            "margin_ns": 640.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2660.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 160.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1279.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1179.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_fast_sr_poll.hex",
+      "mode": "fast",
+      "scenario": "stretched",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 619.0,
+            "limit_ns": 600.0,
+            "margin_ns": 19.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1379.0,
+            "limit_ns": 600.0,
+            "margin_ns": 779.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1520.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 220.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2660.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 160.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 1,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 619.0,
+            "limit_ns": 600.0,
+            "margin_ns": 19.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1259.0,
+            "limit_ns": 600.0,
+            "margin_ns": 659.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2660.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 160.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1279.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1179.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_fast_sr_poll.hex",
+      "mode": "fast",
+      "scenario": "unstretched",
+      "rise_ns": 300.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 640.0,
+            "limit_ns": 600.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1540.0,
+            "limit_ns": 600.0,
+            "margin_ns": 940.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1700.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 400.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2840.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 340.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 640.0,
+            "limit_ns": 600.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1240.0,
+            "limit_ns": 600.0,
+            "margin_ns": 640.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2840.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 340.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1099.0,
+            "limit_ns": 100.0,
+            "margin_ns": 999.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_fast_sr_poll.hex",
+      "mode": "fast",
+      "scenario": "stretched",
+      "rise_ns": 300.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 619.0,
+            "limit_ns": 600.0,
+            "margin_ns": 19.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1559.0,
+            "limit_ns": 600.0,
+            "margin_ns": 959.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1700.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 400.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2840.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 340.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 1,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 619.0,
+            "limit_ns": 600.0,
+            "margin_ns": 19.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1259.0,
+            "limit_ns": 600.0,
+            "margin_ns": 659.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1140.0,
+            "limit_ns": 600.0,
+            "margin_ns": 540.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2840.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 340.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1099.0,
+            "limit_ns": 100.0,
+            "margin_ns": 999.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_std_sr.hex",
+      "mode": "std",
+      "scenario": "unstretched",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4700.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4700.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5159.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4909.0
+          }
+        },
+        "violations": []
+      },
+      "polled": false,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_std_sr.hex",
+      "mode": "std",
+      "scenario": "unstretched",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": false,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4580.0,
+            "limit_ns": 4700.0,
+            "margin_ns": -120.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5280.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 580.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": [
+          "t_SU;STA 4580.000ns < 4700.000ns minimum"
+        ]
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4580.0,
+            "limit_ns": 4700.0,
+            "margin_ns": -120.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3980.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -20.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5039.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4789.0
+          }
+        },
+        "violations": [
+          "t_SU;STA 4580.000ns < 4700.000ns minimum",
+          "t_SU;STO 3980.000ns < 4000.000ns minimum"
+        ]
+      },
+      "polled": false,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_std_sr.hex",
+      "mode": "std",
+      "scenario": "unstretched",
+      "rise_ns": 1000.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": false,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 3700.0,
+            "limit_ns": 4700.0,
+            "margin_ns": -1000.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 6160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 1460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": [
+          "t_SU;STA 3700.000ns < 4700.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 3700.0,
+            "limit_ns": 4700.0,
+            "margin_ns": -1000.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -900.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 4159.0,
+            "limit_ns": 250.0,
+            "margin_ns": 3909.0
+          }
+        },
+        "violations": [
+          "t_SU;STA 3700.000ns < 4700.000ns minimum",
+          "t_SU;STO 3100.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "polled": false,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_std_sr_poll.hex",
+      "mode": "std",
+      "scenario": "unstretched",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4740.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4140.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 140.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4880.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 880.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10040.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 40.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4740.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4140.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 140.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4880.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 880.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10040.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5159.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4909.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_std_sr_poll.hex",
+      "mode": "std",
+      "scenario": "stretched",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4719.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 19.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4159.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 159.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4859.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 859.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10040.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 40.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 1,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4719.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 19.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4159.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 159.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4859.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 859.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10040.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5159.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4909.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_std_sr_poll.hex",
+      "mode": "std",
+      "scenario": "unstretched",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4740.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4260.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 260.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5280.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 580.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4880.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 880.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10160.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 160.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4740.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 40.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4140.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 140.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4880.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 880.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10160.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 160.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5039.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4789.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_std_sr_poll.hex",
+      "mode": "std",
+      "scenario": "stretched",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4719.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 19.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4279.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 279.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5280.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 580.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4859.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 859.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10160.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 160.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 1,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4719.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 19.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4159.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 159.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4859.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 859.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10160.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 160.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5039.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4789.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_std_sr_poll.hex",
+      "mode": "std",
+      "scenario": "unstretched",
+      "rise_ns": 1000.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4760.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 60.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 1160.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 6160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 1460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4900.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 900.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 11060.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 1060.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4760.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 60.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4160.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 160.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4900.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 900.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 11060.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 1060.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 4159.0,
+            "limit_ns": 250.0,
+            "margin_ns": 3909.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_sr",
+      "image": "firmware/build/i2c_std_sr_poll.hex",
+      "mode": "std",
+      "scenario": "stretched",
+      "rise_ns": 1000.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4739.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 39.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 5119.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 1119.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 6160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 1460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4879.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 879.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 11060.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 1060.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90,
+          161,
+          180
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 1,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STA(min)": {
+            "measured_ns": 4739.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 39.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4119.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 119.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4879.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 879.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 11060.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 1060.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 4159.0,
+            "limit_ns": 250.0,
+            "margin_ns": 3909.0
+          }
+        },
+        "violations": []
+      },
+      "polled": true,
+      "uo_out_hex": "0xb4"
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "early_both_ack",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1399.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1299.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "early_addr_nack",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1300.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 0
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "after-former-IN",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 959.0,
+            "limit_ns": 100.0,
+            "margin_ns": 859.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 22,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "latest-legal",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 600.0,
+            "margin_ns": 500.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 119.0,
+            "limit_ns": 100.0,
+            "margin_ns": 19.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 64,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "early_both_ack",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1520.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 220.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1080.0,
+            "limit_ns": 600.0,
+            "margin_ns": 480.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1280.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1180.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "early_addr_nack",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1520.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 220.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1080.0,
+            "limit_ns": 600.0,
+            "margin_ns": 480.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1280.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1180.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 0
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "after-former-IN",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1520.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 220.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1080.0,
+            "limit_ns": 600.0,
+            "margin_ns": 480.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 959.0,
+            "limit_ns": 100.0,
+            "margin_ns": 859.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 22,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "latest-legal",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1520.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 220.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1080.0,
+            "limit_ns": 600.0,
+            "margin_ns": 480.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 980.0,
+            "limit_ns": 600.0,
+            "margin_ns": 380.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 119.0,
+            "limit_ns": 100.0,
+            "margin_ns": 19.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 64,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "early_both_ack",
+      "rise_ns": 300.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1700.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 400.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 900.0,
+            "limit_ns": 600.0,
+            "margin_ns": 300.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1000.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "early_addr_nack",
+      "rise_ns": 300.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1700.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 400.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 900.0,
+            "limit_ns": 600.0,
+            "margin_ns": 300.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 1100.0,
+            "limit_ns": 100.0,
+            "margin_ns": 1000.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 0
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "after-former-IN",
+      "rise_ns": 300.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1700.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 400.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 900.0,
+            "limit_ns": 600.0,
+            "margin_ns": 300.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 959.0,
+            "limit_ns": 100.0,
+            "margin_ns": 859.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 22,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_fast.hex",
+      "mode": "fast",
+      "scenario": "latest-legal",
+      "rise_ns": 300.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 1200.0,
+            "limit_ns": 600.0,
+            "margin_ns": 600.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1700.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 400.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 1300.0,
+            "limit_ns": 600.0,
+            "margin_ns": 700.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 900.0,
+            "limit_ns": 600.0,
+            "margin_ns": 300.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 1400.0,
+            "limit_ns": 1300.0,
+            "margin_ns": 100.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 800.0,
+            "limit_ns": 600.0,
+            "margin_ns": 200.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 2500.0,
+            "limit_ns": 2500.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 119.0,
+            "limit_ns": 100.0,
+            "margin_ns": 19.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 64,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "early_both_ack",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5159.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4909.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "early_addr_nack",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4910.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 0
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "after-former-IN",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 4519.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4269.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 32,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "latest-legal",
+      "rise_ns": 0.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": true,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 840.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 279.0,
+            "limit_ns": 250.0,
+            "margin_ns": 29.0
+          }
+        },
+        "violations": []
+      },
+      "ack_delay_cycles": 244,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "early_both_ack",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5280.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 580.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3980.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -20.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5040.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4790.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3980.000ns < 4000.000ns minimum"
+        ]
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "early_addr_nack",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5280.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 580.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3980.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -20.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 5040.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4790.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3980.000ns < 4000.000ns minimum"
+        ]
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 0
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "after-former-IN",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5280.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 580.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3980.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -20.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 4519.0,
+            "limit_ns": 250.0,
+            "margin_ns": 4269.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3980.000ns < 4000.000ns minimum"
+        ]
+      },
+      "ack_delay_cycles": 32,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "latest-legal",
+      "rise_ns": 120.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": true,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5280.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 580.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": []
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3980.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -20.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 4720.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 720.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 279.0,
+            "limit_ns": 250.0,
+            "margin_ns": 29.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3980.000ns < 4000.000ns minimum"
+        ]
+      },
+      "ack_delay_cycles": 244,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "early_both_ack",
+      "rise_ns": 1000.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": false,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 6160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 1460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": [
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -900.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 4160.0,
+            "limit_ns": 250.0,
+            "margin_ns": 3910.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3100.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "early_addr_nack",
+      "rise_ns": 1000.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": false,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 6160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 1460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": [
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -900.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 4160.0,
+            "limit_ns": 250.0,
+            "margin_ns": 3910.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3100.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "ack_delay_cycles": 0,
+      "controller_z_flag": 0
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "after-former-IN",
+      "rise_ns": 1000.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": false,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 6160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 1460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": [
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -900.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 4160.0,
+            "limit_ns": 250.0,
+            "margin_ns": 3910.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3100.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "ack_delay_cycles": 32,
+      "controller_z_flag": 1
+    },
+    {
+      "suite": "test_firmware_i2c_ack",
+      "image": "firmware/build/i2c_std.hex",
+      "mode": "std",
+      "scenario": "latest-legal",
+      "rise_ns": 1000.0,
+      "fall_ns": 0.0,
+      "binary_reference_model": {
+        "ok": false,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 6160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 1460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          }
+        },
+        "violations": [
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "thresholds_0p3_0p7_vdd": {
+        "ok": false,
+        "address": 80,
+        "read_bit": 0,
+        "data_bytes": [
+          90
+        ],
+        "acks": [
+          true,
+          true
+        ],
+        "stretched_clocks": 0,
+        "parameters": {
+          "t_HD;STA(min)": {
+            "measured_ns": 4100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": 100.0
+          },
+          "t_SU;STO": {
+            "measured_ns": 3100.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -900.0
+          },
+          "t_LOW(min)": {
+            "measured_ns": 5160.0,
+            "limit_ns": 4700.0,
+            "margin_ns": 460.0
+          },
+          "t_HIGH(min)": {
+            "measured_ns": 3840.0,
+            "limit_ns": 4000.0,
+            "margin_ns": -160.0
+          },
+          "t_SCL(min)": {
+            "measured_ns": 10000.0,
+            "limit_ns": 10000.0,
+            "margin_ns": 0.0
+          },
+          "t_SU;DAT(min)": {
+            "measured_ns": 279.0,
+            "limit_ns": 250.0,
+            "margin_ns": 29.0
+          }
+        },
+        "violations": [
+          "t_SU;STO 3100.000ns < 4000.000ns minimum",
+          "t_HIGH 3840.000ns < 4000.000ns minimum"
+        ]
+      },
+      "ack_delay_cycles": 244,
+      "controller_z_flag": 1
+    }
+  ]
+}

@@ -227,8 +227,8 @@ design detail. Representative issues:
   reduce this risk; they do not remove it.
 - **No human or silicon ground truth.** Nothing has been taped out or measured.
   Pad electrical timing is not characterised: the
-  [pad model](../../verification/records/uio-pad-model/records/20261211-225840-29399d1.md)
-  is logical and zero-delay. Post-layout simulation runs the SRAM as a
+  [pad model](../../verification/records/uio-pad-model/records/20261212-022834-fd7fd16.md)
+  is logical and zero-delay by default (RTL pull-up rise-time sweep in [i2c-rise-time 20261212-023125](../../verification/records/i2c-rise-time/records/20261212-023125-fd7fd16.md), #304). Post-layout simulation runs the SRAM as a
   zero-delay functional model, so its read timing is evidenced only by STA.
 - **Partly unratified targets.** Rows 13 and 14, and the decision records
   other than DR 0001-0004, are still Proposed; passes against them are

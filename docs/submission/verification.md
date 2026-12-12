@@ -90,11 +90,16 @@ not interchangeable, so the matrix in section 3 names one for every row.
 | **Physical signoff** | The Tiny Tapeout `gds`/`precheck` workflow (LibreLane); klt DRC/extract/LVS as a second opinion | n/a | See section 6. |
 | **Synthesis area** | **klt/Yosys** flow (`synthesis-baseline`) and, separately, LibreLane's own synthesis | n/a | Two flows, two numbers, never merged. |
 
-The pad model used by the I2C and SPI evidence is **logical and zero-delay**
-(`verification/uio_pads.py`). Per pin, `uio_oe` and `uio_out` drive a resolved
-line with an optional pull-up, and `uio_in` reads the resolved line. It is
-useful because it exercises the design's own `uio_oe`; it says nothing about
-pull-up rise time or pad drive strength.
+The pad model used by the I2C and SPI evidence (`verification/uio_pads.py`) is
+**logical and zero-delay by default** (`rise_time_ns=0.0`, `fall_time_ns=0.0`).
+Per pin, `uio_oe` and `uio_out` drive a resolved line with an optional pull-up,
+and `uio_in` reads the resolved line, so all zero-delay benches stay unchanged.
+Since issue #304, the same model supports optional per-pin transport delays
+(`rise_time_ns` on passive pull-up release and `fall_time_ns` on active
+pull-low, with inertial glitch rejection after settled-value contention),
+exercised on RTL by `uio-pad-model` and swept across all six committed I2C
+images in `i2c-rise-time` (separate from the transistor-level `ngspice-47` pad
+transients in `docs/data/spice_pad_audit.json`).
 
 ## 3. Claim matrix
 
@@ -127,7 +132,8 @@ independent model.
 | SPI modes 0-3, CS/MOSI/SCLK on `uio[0]/[1]/[3]`, MISO `uio[2]` | `reference_models/spi.py` | [firmware-spi 20261211-225824](../../verification/records/firmware-spi/records/20261211-225824-29399d1.md): PASS 5/5 -- MOSI setup and hold graded at every sampling edge of both bursts in all four modes, minimum half the SCLK period (issues #675, #679); CPHA=1 functional-burst MISO-delay margin: [firmware-spi 20261211-225828](../../verification/records/firmware-spi/records/20261211-225828-29399d1.md): PASS 2/2 | `... request-firmware-spi.json ...` | Pad model is logical, zero-delay. |
 | I2C Standard and Fast, write; write / repeated START / read with clock stretching | `reference_models/i2c.py` (checks against NXP UM10204 AC limits) | [firmware-i2c 20261211-225439](../../verification/records/firmware-i2c/records/20261211-225439-29399d1.md): PASS 4/4; [Sr/stretch 20261211-225451](../../verification/records/firmware-i2c/records/20261211-225451-29399d1.md): PASS 5/5 | `... request-firmware-i2c.json ...`, `... request-firmware-i2c-sr.json ...` | Runs through the design's own `uio_oe` (issue #136). Standard mode uses 500 cycles per ordinary data/ACK clock (258 low / 242 high; 10 us, i.e. 100 kHz at a *nominal* 50 MHz, arithmetic only) so the UM10204 100 kHz f_SCL maximum is bounded by the model; ruled `enforce_500` on #125, 2026-10-10. Fast is 125 cycles (70 low / 55 high, #272). |
 | Reference models are sound on their own, including a 2.5 %-slow UART negative control and frame-pitch grading | Self-validation with random stimulus | [protocol-reference-models 20261127-071837](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md): PASS 13/13 | `... request-protocol-models.json ...` | UART model documents an isolated-frame blind spot, asserted by a test. |
-| Pad model resolves the real `uio_oe`/`uio_out`; five pad-path RTL defects are caught by both I2C benches | `verification/uio_pads.py` + `test_uio_pad_resolution.py` | [uio-pad-model 20261211-225840](../../verification/records/uio-pad-model/records/20261211-225840-29399d1.md): 5/5, 4/4, 5/5 | `... request-uio-pads.json ...`; `python3 verification/uio_pad_mutants.py --out <dir>` | **Logical, zero-delay pad model**: no electrical behaviour. |
+| Pad model resolves the real `uio_oe`/`uio_out`, exercises per-pin `rise_time_ns`/`fall_time_ns` slew and inertial glitch rejection on RTL (#304); five pad-path RTL defects are caught by both I2C benches | `verification/uio_pads.py` + `test_uio_pad_resolution.py` + `test_uio_pads_slew.py` | [uio-pad-model 20261212-022834](../../verification/records/uio-pad-model/records/20261212-022834-fd7fd16.md): 7/7, 4/4, 5/5 | `... request-uio-pads.json ...`; `python3 verification/uio_pad_mutants.py --out <dir>` | Zero-delay by default; finite-slew mode is a linear transport delay (not an analog RC circuit). |
+| I2C pull-up rise-time sweep across all six committed images (`i2c_fast` 70/55, `i2c_std` 258/242, `i2c_*_sr`, `i2c_*_sr_poll`) at `t_r = 0, 120 ns` and UM10204 max (`300 ns` Fast, `1000 ns` Std) | `reference_models/i2c.py` (binary single-edge) + `i2c_rise_time.py` (UM10204 `0.3/0.7 V_DD` thresholds + `t_SU;DAT`) | [i2c-rise-time 20261212-023125](../../verification/records/i2c-rise-time/records/20261212-023125-fd7fd16.md): PASS 4/4 (54 sweep runs + negative controls, RTL simulation only) | `klt functional-verification verification/request-firmware-i2c-rise-time.json --format json`; `python3 verification/test_i2c_rise_time.py` | **RTL simulation only** (no synthesis, gate-level or SDF flow; nominal 20 ns clock). `i2c_fast` (70/55) and both `*_sr_poll` images pass to UM10204 `t_r` maximums under both graders. **Findings filed as #821** (no spec relaxed): fixed-count `i2c_fast_sr` fails `t_SU;STA` (`-120 / -300 ns` at `120 / 300 ns`), `i2c_std` fails `0.7->0.3 V_DD` `t_SU;STO` (`-20 / -900 ns`) and `t_HIGH` (`-160 ns` at `1000 ns`), and `i2c_std_sr` fails `t_SU;STA`, `t_SU;STO` and `t_HIGH`. Gate-level/SDF rise-time extension is a follow-on (#304 dated note 2026-12-12). |
 
 ### 3.3 Constrained-random regression
 
@@ -295,6 +301,7 @@ header of `flow/run-post-layout-sdf.sh`:
   the gate-level reset bench. The records show (a), (b) and the reselect cycle
   passing on the routed netlist, but this document does not upgrade the row.
 - Standard-mode I2C runs at 500 cycles per data/ACK clock (#125, ruled `enforce_500`); the kHz figure is arithmetic at an unconfirmed 50 MHz.
+- **I2C pull-up rise-time sweep (2026-12-12, #304):** [i2c-rise-time 20261212-023125](../../verification/records/i2c-rise-time/records/20261212-023125-fd7fd16.md) is **RTL simulation only** under a linear transport delay (`rise_time_ns` / `fall_time_ns`), not gate-level or SDF. `i2c_fast` (70/55) and `i2c_*_sr_poll` pass to UM10204 `t_r` maximums, while fixed-count `i2c_fast_sr`, `i2c_std` and `i2c_std_sr` exhibit margin shortfalls tracked in #821; no spec limit was relaxed.
 - Row 13 (D6) has firmware and evidence, but the row is still **Proposed and
   unmet** in `spec/target-spec.md`. Primary column, WS2812 ([`row13-ws2812.md`](row13-ws2812.md)) passes an independent WS2812B
   model at RTL ([firmware-ws2812 20261211-212454](../../verification/records/firmware-ws2812/records/20261211-212454-8902fe6.md): 6/6)

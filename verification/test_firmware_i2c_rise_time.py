@@ -55,9 +55,9 @@ except ImportError:
 
 REPO_ROOT = find_repo_root(globals().get("__file__"))
 
-import i2c_rise_time as irt  # noqa: E402
-from reference_models.i2c import check_transfer  # noqa: E402
-from test_firmware_i2c import (  # noqa: E402
+import i2c_rise_time as irt
+from reference_models.i2c import check_transfer
+from test_firmware_i2c import (
     ADDRESS,
     CAPTURE_MARGIN_CYCLES,
     CLK_PERIOD_NS,
@@ -67,31 +67,29 @@ from test_firmware_i2c import (  # noqa: E402
     READ_BIT,
     SCL_BIT,
     SDA_BIT,
-    STD,
     committed_total_cycles,
     drive_peripheral,
     load_committed_image,
     without_uio_od,
 )
-from test_firmware_i2c_ack import (  # noqa: E402
+from test_firmware_i2c_ack import (
     ADDR_ACK_FALL,
     DATA_ACK_FALL,
     assert_controller_read,
     drive_ack_responder,
     late_ack_delays,
 )
-from test_firmware_i2c_sr import (  # noqa: E402
+from test_firmware_i2c_sr import (
     ACK_FALLS,
-    POLL as SR_POLL,
     READ_BYTE,
     READ_FALLS,
-    VARIANTS as SR_VARIANTS,
-    assert_decode as assert_sr_decode,
-    committed_words as sr_committed_words,
     drive_peripheral_sr,
 )
-from test_protocol_emulator import load_program  # noqa: E402
-from uio_pads import assert_i2c_open_drain, i2c_board  # noqa: E402
+from test_firmware_i2c_sr import VARIANTS as SR_VARIANTS
+from test_firmware_i2c_sr import assert_decode as assert_sr_decode
+from test_firmware_i2c_sr import committed_words as sr_committed_words
+from test_protocol_emulator import load_program
+from uio_pads import assert_i2c_open_drain, i2c_board
 
 _REPORT_ROWS: list[dict] = []
 

@@ -7,16 +7,16 @@ Standard library only (no cocotb); wired into `scripts/lint-manifest.txt`.
 
 from __future__ import annotations
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 VERIF_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(VERIF_DIR))
 
-import i2c_rise_time as irt  # noqa: E402
-from reference_models import i2c  # noqa: E402
-from reference_models.waveform import Signal  # noqa: E402
-from uio_pads import i2c_board  # noqa: E402
+import i2c_rise_time as irt
+from reference_models import i2c
+from reference_models.waveform import Signal
+from uio_pads import i2c_board
 
 SCL_BIT = 2
 SDA_BIT = 3

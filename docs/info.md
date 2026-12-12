@@ -314,7 +314,7 @@ Notes, all from the cited records:
   `0x0C` (SCL and SDA open-drain) right after releasing both lines. The
   SPI and I2C benches run on a pad model
   ([`uio_pads.py`](../verification/uio_pads.py),
-  [record](../verification/records/uio-pad-model/records/20261211-225841-29399d1.md))
+  [record](../verification/records/uio-pad-model/records/20261212-022835-fd7fd16.md))
   that resolves each line from the design's `uio_oe` and `uio_out`, a
   pull-up and the peripheral, and reads it back on `uio_in`; the lines the
   reference model grades are those. With `UIO_OD` left at reset the I2C
@@ -591,11 +591,12 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   away; the earlier pre-CTS, pre-route netlist estimate's hold failure is
   superseded history. The klt place-and-route leg stops at placement (#389).
 - **Silicon:** none.
-- **Pads.** The I2C results are on a logical, zero-delay pad model
-  ([record](../verification/records/uio-pad-model/records/20261211-225841-29399d1.md)):
+- **Pads.** The default I2C results use a logical, zero-delay pad model
+  ([record](../verification/records/uio-pad-model/records/20261212-022835-fd7fd16.md)):
   they show which lines the design drives, and when, through `uio_oe`.
-  They are not electrical evidence: no pad cell, pull-up rise time, pad
-  delay or drive strength has been simulated or measured.
+  Issue #304 adds an optional transport rise/fall delay swept at RTL in
+  [i2c-rise-time](../verification/records/i2c-rise-time/records/20261212-023125-fd7fd16.md)
+  (fixed-count shortfalls tracked in #821; gate-level/SDF extension pending).
 - DR 0001, DR 0005 and DR 0012 are `Proposed`, not ratified.
 
 ## External hardware
