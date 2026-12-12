@@ -515,8 +515,8 @@ record.
   `klt` routed-SDF core and 4-protocol records cited above, the 6-track silicon
   assurance suite ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md))
   runs 3-corner 4-state (`0/1/X/Z`) SDF GLS across all 15 single-engine
-  protocols, all 3 multi-engine concurrent workloads, all 4 boot straps, and 11
-  reset-release offsets (`140/140` PASS), plus `ngspice-47` PSP103
+  protocols, all 3 multi-engine concurrent workloads, all 4 boot straps, and 10
+  full-period (`0.0..19.8 ns`) reset-release offsets (`140/140` PASS), plus `ngspice-47` PSP103
   transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits.
 - **2026-10-13 (issue #303): `IN` samples asynchronous pins directly.** There is
   no hardware two-flop input synchronizer, preserving deterministic 1-cycle `IN`

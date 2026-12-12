@@ -751,9 +751,10 @@ unchanged.
    `PID`, payload, and CRC, followed by `SE0` + `J` EOP) and passes against the
    independent bit-level decoder `verification/reference_models/usb_ls.py` (with
    5 negative controls rejected) at RTL, zero-delay gate level, 3-corner
-   4-state post-route SDF GLS, and transistor-level `ngspice-47` PSP103 pad
-   simulation (`27 Ω` series + `1.5 kΩ` `D−` pull-up + `50 pF`, crossover
-   `V_CRS = 1.594..1.926 V` inside `[1.30, 2.00] V`). The claim remains strictly
+   4-state post-route SDF GLS, and transistor-level `ngspice-47` PSP103
+   `ttihp27a` `sg13cmos5l_IOPadInOut30mA` pad simulation (`33 Ω` series
+   termination into `50..350 pF`, crossover `V_CRS = 1.4686..1.8147 V`, `9/9`
+   inside `[1.30, 2.00] V`). The claim remains strictly
    the TX-only packet transmitter stated in § Verdicts, not an enumerating USB
    device.
 2. **Control indices `0x1A..0x1F` allocated by ratified DR 0027:** The six

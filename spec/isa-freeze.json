@@ -260,7 +260,7 @@
       "kind": "no-behaviour-change",
       "invalidates_row13_evidence": false,
       "sha256_before": "725da38e25af06f7bf35616498a1875973b943a7881a537cbb1618ca8e636a5c",
-      "sha256_after": "e7c57c7459d1b05123e6cebe85b14a5e1b57b0fe370b41f5611b67a87b0e9c11",
+      "sha256_after": "b8f8ecbcdea9f3070b53d1780b7b4e19b552dc778da4e2026e09edb2c58fa1ce",
       "dr": 28,
       "ref": "#299",
       "summary": "Batch-2 two-key act (issue #299, DR 0028): Status line flipped from Proposed to Ratified 2026-12-12 (2026-10-09 status paragraph preserved verbatim in a blockquote) plus dated 2026-12-12 note recording shipped firmware/asm/usb_ls_tx.asm, DR 0027's allocation of 0x1A..0x1F, and explicit deferral of P3/P4 past 2027-01-18; P1/P2 interface and row-13 exclusions unchanged"
