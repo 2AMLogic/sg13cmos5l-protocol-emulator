@@ -12,7 +12,8 @@ PATH so CI's tool-light `records` job (`npm run lint`) verifies:
      and rejects undecided proofs, missed mutants, and mutant-only tool crashes;
   4. `run-serial-load-shift-in.sh` passes when standalone + integrated positive
      legs and covers pass and all 3 loader mutants are disproved across BMC,
-     ABC PDR and rIC3, and the first-issue mutant fails its named assertion.
+     ABC PDR and rIC3. The alias and post-reset replays must detect their
+     respective obs_fetch_match and first_serial_issue failures.
      The gates reject unreached covers, unrelated failures, missed mutants, and
      mutant-only solver crashes.
 
@@ -63,6 +64,21 @@ if "sim -q -clock clk" in script and "protocol_program_memory_mut_final.v" in sc
     elif mode == "crash":
         print("ERROR: simulator crashed")
     sys.exit(0 if mode == "missed" else 1)
+if "sim -q -clock clk" in script and "formal_top_load_replay.v" in script:
+    if "-D ALIASED_8_SRAM" in script:
+        assertion = "obs_fetch_match"
+        mode = os.environ.get("FAKE_ALIAS_REPLAY", "detected")
+    elif "-D REPLAY_RESET" in script and "protocol_core_mut_first_issue.v" in script:
+        assertion = "first_serial_issue"
+        mode = os.environ.get("FAKE_RESET_REPLAY", "detected")
+    else:
+        sys.exit(0)
+    if mode == "missed":
+        sys.exit(0)
+    if mode == "wrong_assertion":
+        assertion = "serial_commit"
+    print(f"ERROR: Assertion formal_top_load_replay.dut.u_load_prop.{assertion} (monitor) failed.")
+    sys.exit(1)
 for m in re.finditer(r"write_smt2\\s+(?:-wires\\s+)?(\\S+)", script):
     Path(m.group(1)).write_text("; mock smt2\\n")
 for m in re.finditer(r"-ywmap\\s+(\\S+)\\s+(\\S+)", script):
@@ -136,10 +152,10 @@ if "mut" in aig:
     else:
         print("Output 0 of miter was asserted in frame 3.")
         print("Properties:  All = 5. Proved = 2. Disproved = 3. Undecided = 0.   Time = 0.10 sec")
-elif "integrated" in aig:
-    print("Properties:  All = 14. Proved = 14. Disproved = 0. Undecided = 0.   Time = 0.20 sec")
 else:
-    print("Properties:  All = 5. Proved = 5. Disproved = 0. Undecided = 0.   Time = 0.10 sec")
+    counts = {"load-integrated-coreprop.aig": 8, "load-integrated-loadprop.aig": 6}
+    count = counts.get(os.path.basename(aig), 5)
+    print(f"Properties:  All = {count}. Proved = {count}. Disproved = 0. Undecided = 0.   Time = 0.10 sec")
 """,
     )
     write_exec(
@@ -273,6 +289,8 @@ class Formal529GatesTest(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("RESULT: all expectations met", res.stdout)
         self.assertIn("first_serial_issue", res.stdout)
+        self.assertIn("Full-256 SRAM witness: PASS", res.stdout)
+        self.assertIn("Mid-run reset witness: PASS", res.stdout)
         self.assertEqual(core.read_bytes(), core_before)
         self.assertEqual(
             (REPO_ROOT / "rtl" / "protocol_program_memory.v").read_bytes(), mem_before
@@ -286,6 +304,10 @@ class Formal529GatesTest(unittest.TestCase):
         for var, val in (
             ("FAKE_FINAL_WRITE", "missed"),
             ("FAKE_FINAL_WRITE", "crash"),
+            ("FAKE_ALIAS_REPLAY", "missed"),
+            ("FAKE_ALIAS_REPLAY", "wrong_assertion"),
+            ("FAKE_RESET_REPLAY", "missed"),
+            ("FAKE_RESET_REPLAY", "wrong_assertion"),
             ("FAKE_SMTBMC_MODE", "mut_crash"),
             ("FAKE_SMTBMC_MODE", "mut_pass"),
             ("FAKE_SMTBMC_MODE", "wrong_issue_assertion"),

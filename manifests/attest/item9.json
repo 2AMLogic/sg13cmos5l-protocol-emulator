@@ -39,6 +39,7 @@
     "verification/formal/formal_top.v",
     "verification/formal/formal_top_i2c_ack.v",
     "verification/formal/formal_top_load.v",
+    "verification/formal/formal_top_load_replay.v",
     "verification/formal/formal_top_pin_write.v",
     "verification/formal/i2c_ack_images.py",
     "verification/formal/i2c_ack_window.sv",

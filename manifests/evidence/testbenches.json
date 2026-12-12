@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 367/367 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 369/369 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 367,
-    "passed_count": 367,
+    "check_count": 369,
+    "passed_count": 369,
     "checks": [
       {
         "check": "present",
@@ -255,7 +255,14 @@
         "role": "testbench",
         "path": "verification/formal/formal_top_load.v",
         "passed": true,
-        "content_hash": "sha256:0385a8763dc8dec973bf8502564abea1560354c810ca54a6b3a144ce5fc80654"
+        "content_hash": "sha256:950656e119cd11387d6ea5e8327bf410193728e9554a9c8fb4e6dcd64aee9f58"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/formal/formal_top_load_replay.v",
+        "passed": true,
+        "content_hash": "sha256:557688b14d4653d537593b61b4dc0734952628fa341bcb48007d72fc64db1d34"
       },
       {
         "check": "present",
@@ -332,14 +339,14 @@
         "role": "testbench",
         "path": "verification/formal/run-serial-load-shift-in.sh",
         "passed": true,
-        "content_hash": "sha256:afd90085a9e6136ecc8cd95bed7b7fdb4dbf57769cdf1871a8a5a1302beb90a2"
+        "content_hash": "sha256:661ce8afc39cdba21d2ae56cf7200fbb6b0d031c373ec0bbdf127591b3137340"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/formal/serial_load_latency.sv",
         "passed": true,
-        "content_hash": "sha256:ffd015131533b9552d3720cd608e020d81063f2ee0d2666b022bf69623f3f615"
+        "content_hash": "sha256:f0e2c0603f6652b1467525004700d507d0d0760286fad565d341450e9110427f"
       },
       {
         "check": "present",
@@ -1067,7 +1074,7 @@
         "role": "testbench",
         "path": "verification/test_formal_529_gates.py",
         "passed": true,
-        "content_hash": "sha256:f83340326229966e7d83fda5c70968ee79fc02eb7fe1263b29ddff47715afb45"
+        "content_hash": "sha256:e741e7d0af8ed0c256b2ac6057c1933463f08960487825487c6b156149684564"
       },
       {
         "check": "present",
@@ -1539,6 +1546,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/formal/formal_top_load.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/formal/formal_top_load_replay.v",
         "declared": 0,
         "passed": true
       },
@@ -2606,7 +2620,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:4dd1cb38b1d7d2ce44315de8e6914611b01d52bf8b87623dba920b38387f0cbc"
+      "content_hash": "sha256:b597aa483424b978ed95d994f92bc9bf609258e4ac67f8cf2dcb8935ed9879d3"
     }
   }
 }
