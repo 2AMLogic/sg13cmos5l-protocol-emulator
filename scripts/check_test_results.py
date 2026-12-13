@@ -49,7 +49,7 @@ non-integer counter is malformed and fails.
 Zero dependencies beyond the Python 3 standard library (`xml.etree.ElementTree`).
 
 Usage:
-    python3 scripts/check_test_results.py [path/to/results.xml]
+    python3 scripts/check_test_results.py [--expect-executed N] [path/to/results.xml]
 
     Default path: test/results.xml, resolved relative to the repository root
     (the parent of this script's directory), not the current working
@@ -58,13 +58,15 @@ Usage:
 
 Exit codes: 0 the run passed (file present, parses, zero failures/errors
 by either signal across every `<testsuite>`, and at least one executed
-`<testcase>`); 1 otherwise (missing file, unparseable XML, no `<testsuite>`
-element found, a negative or non-integer counter, no executed testcase, or a
+`<testcase>`, or exactly N when `--expect-executed N` is given); 1 otherwise
+(missing file, unparseable XML, no `<testsuite>` element found, a negative or
+non-integer counter, no executed testcase, executed count mismatch, or a
 nonzero failure/error count); 2 usage error.
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -134,7 +136,21 @@ def evaluate_testsuite(testsuite: ET.Element) -> tuple[int, int, int]:
     return failures, errors, executed
 
 
-def evaluate(xml_text: str) -> tuple[bool, list[str]]:
+def _positive_int(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"{raw!r} is not an integer") from exc
+    if value <= 0:
+        raise argparse.ArgumentTypeError(f"{raw!r} must be a positive integer")
+    return value
+
+
+def evaluate(
+    xml_text: str,
+    *,
+    expected_executed: int | None = None,
+) -> tuple[bool, list[str]]:
     """Return (passed, report_lines) for the JUnit XML text `xml_text`.
 
     Raises ResultsError for input that cannot be evaluated at all or is
@@ -143,6 +159,9 @@ def evaluate(xml_text: str) -> tuple[bool, list[str]]:
     `<testcase>` in any suite) -- callers must treat that as a failure, not
     skip the check.
     """
+    if expected_executed is not None and expected_executed <= 0:
+        raise ValueError("expected_executed must be a positive integer")
+
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
@@ -176,7 +195,11 @@ def evaluate(xml_text: str) -> tuple[bool, list[str]]:
             "an empty or fully skipped run demonstrates nothing"
         )
 
-    passed = total_failures == 0 and total_errors == 0
+    passed = (
+        total_failures == 0
+        and total_errors == 0
+        and (expected_executed is None or total_executed == expected_executed)
+    )
     lines.append(
         f"  total: failures={total_failures} errors={total_errors} executed={total_executed}"
     )
@@ -184,13 +207,31 @@ def evaluate(xml_text: str) -> tuple[bool, list[str]]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="check_test_results.py",
+        description="Assert that a cocotb JUnit summary actually passed.",
+    )
+    parser.add_argument(
+        "--expect-executed",
+        type=_positive_int,
+        default=None,
+        metavar="N",
+        help="require exactly N executed (non-skipped) <testcase> elements across all suites",
+    )
+    parser.add_argument(
+        "results_xml",
+        nargs="?",
+        default=None,
+        help=f"path to JUnit XML report (default: <repo>/{DEFAULT_RESULTS_PATH})",
+    )
     args = sys.argv[1:] if argv is None else argv
-    if len(args) > 1:
-        print("usage: check_test_results.py [path/to/results.xml]", file=sys.stderr)
-        return 2
+    try:
+        parsed = parser.parse_args(args)
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else 2
 
-    if args:
-        path = Path(args[0])
+    if parsed.results_xml is not None:
+        path = Path(parsed.results_xml)
         if not path.is_absolute():
             path = Path.cwd() / path
     else:
@@ -204,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         text = path.read_text(encoding="utf-8")
         if not text.strip():
             raise ResultsError("results.xml is empty")
-        passed, lines = evaluate(text)
+        passed, lines = evaluate(text, expected_executed=parsed.expect_executed)
     except ResultsError as exc:
         print(f"FAIL: {path}: {exc}")
         return 1
@@ -216,7 +257,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"PASS: {path} reports zero failures and zero errors")
         return 0
 
-    print(f"FAIL: {path} reports at least one failure or error")
+    if parsed.expect_executed is not None:
+        print(
+            f"FAIL: {path} reports failures/errors or executed count mismatch "
+            f"(expected executed={parsed.expect_executed})"
+        )
+    else:
+        print(f"FAIL: {path} reports at least one failure or error")
     return 1
 
 

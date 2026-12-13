@@ -198,21 +198,23 @@ mutant_for() {  # the faulted netlist that must make <module> fail
   esac
 }
 
-run_bench() {  # run_bench <tag> <netlist> <module>  -> sets RC, prints counts
-  local tag="$1" nl="$2" mod="$3" dir="${SCRATCH}/${1}/${3}"
+run_bench() {  # run_bench <tag> <netlist> <module>  -> prints counts
+  local tag="$1" nl="$2" mod="$3"
+  local dir="${SCRATCH}/${tag}/${mod}"
   mkdir -p "$dir"
+  rm -f "${dir}/results.xml"
   set +e
   (cd "$dir" && PYTHONPATH="${REPO_ROOT}/verification" make -f "${REPO_ROOT}/test/Makefile" \
       PWD="${REPO_ROOT}/test" GATES=yes GATE_LEVEL_NETLIST="$nl" \
       COCOTB_TEST_MODULES="$mod" SIM_BUILD="${dir}/sim_build") > "${dir}/console.txt" 2>&1
-  RC=$?
+  local rc=$?
   set -e
-  python3 -I - "${dir}/results.xml" "$RC" <<'PYEOF'
+  python3 -I - "${dir}/results.xml" "$rc" <<'PYEOF'
 import sys, xml.etree.ElementTree as ET
 path, rc = sys.argv[1:3]
 try:
     root = ET.parse(path).getroot()
-except Exception as e:
+except Exception:
     print(f"tests=0 failed=0 unparsed=1 rc={rc}"); sys.exit(0)
 cases = list(root.iter("testcase"))
 failed = [c for c in cases if c.find("failure") is not None or c.find("error") is not None]
@@ -230,8 +232,13 @@ sep=""
 for mod in "${MODULES[@]}"; do
   out="$(run_bench pass "$NETLIST" "$mod")"
   echo "PASS-RUN  ${mod}: ${out}" >&2
-  ok=1
-  [[ "$out" == *"unparsed=0"* && "$out" == *"failed=0"* && "$out" != *"tests=0 "* && "$out" == *"rc=0" ]] || ok=0
+  ok=0
+  if [[ "$out" == *" rc=0" ]] \
+      && python3 -I "${REPO_ROOT}/scripts/check_test_results.py" "${SCRATCH}/pass/${mod}/results.xml" > "${SCRATCH}/pass/${mod}/check-results.txt" 2>&1; then
+    ok=1
+  elif [ -f "${SCRATCH}/pass/${mod}/check-results.txt" ]; then
+    sed 's/^/  /' "${SCRATCH}/pass/${mod}/check-results.txt" >&2
+  fi
   [ "$ok" -eq 1 ] || FAILED=1
   echo "${sep}    {\"kind\": \"golden\", \"module\": \"${mod}\", \"result\": \"${out}\", \"as_required\": $([ $ok -eq 1 ] && echo true || echo false)}" >> "${SCRATCH}/summary.json"; sep=","
 done
@@ -240,7 +247,7 @@ for mod in "${MODULES[@]}"; do
   echo "MUTANT-RUN ${mod}: ${out}" >&2
   ok=1
   # must fail inside the bench: parsed results with >=1 failed test
-  [[ "$out" == *"unparsed=0"* && "$out" != *"failed=0"* && "$out" != *"rc=0" ]] || ok=0
+  [[ "$out" == *" unparsed=0 "* && "$out" != *" failed=0 "* && "$out" != *" rc=0" ]] || ok=0
   [ "$ok" -eq 1 ] || FAILED=1
   echo "${sep}    {\"kind\": \"negative-control\", \"module\": \"${mod}\", \"result\": \"${out}\", \"as_required\": $([ $ok -eq 1 ] && echo true || echo false)}" >> "${SCRATCH}/summary.json"; sep=","
 done
@@ -249,7 +256,7 @@ for mod in "${MODULES[@]}"; do
   out="$(run_bench mutant-pad "$MUTANT_PAD" "$mod")"
   echo "PAD-FAULT-RUN ${mod}: ${out}" >&2
   ok=1
-  [[ "$out" == *"unparsed=0"* && "$out" != *"failed=0"* && "$out" != *"rc=0" ]] || ok=0
+  [[ "$out" == *" unparsed=0 "* && "$out" != *" failed=0 "* && "$out" != *" rc=0" ]] || ok=0
   [ "$ok" -eq 1 ] || FAILED=1
   echo "${sep}    {\"kind\": \"negative-control-pad\", \"fault\": \"uio_oe[3] stuck at 0\", \"module\": \"${mod}\", \"result\": \"${out}\", \"as_required\": $([ $ok -eq 1 ] && echo true || echo false)}" >> "${SCRATCH}/summary.json"; sep=","
 done
