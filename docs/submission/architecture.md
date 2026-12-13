@@ -437,9 +437,9 @@ measurement:
   benches, twelve of twelve `(corner, protocol)` cells.
   [`verification.md`](verification.md) section 5 states that bench set.
   A second SDF run sits outside these cocotb records: the silicon-assurance
-  run ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
+  run ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md),
   `scripts/run_silicon_assurance.py`,
-  [`silicon_assurance_summary.json`](../data/silicon_assurance_summary.json))
+  [`silicon_assurance_summary.json`](../../docs/data/silicon_assurance_summary.json))
   runs every committed firmware image, all 32 with PS/2 and WS2812 among
   them, in 4-state SDF gate-level simulation on the same netlist, SDFs and
   SDC at the same three corners (`96/96` corner runs), and the 3
