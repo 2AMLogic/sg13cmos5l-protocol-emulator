@@ -1,0 +1,4 @@
+128198c128198
+<  sg13cmos5l_dfrbpq_1 _24171_ (.RESET_B(net910),
+---
+>  sg13cmos5l_dfrbpq_1 _24171_ (.RESET_B(1'b1),
