@@ -94,7 +94,7 @@
         "role": "hygiene",
         "path": "scripts/install-oss-cad-suite.sh",
         "passed": true,
-        "content_hash": "sha256:6fe6d031c0467ade3b7789583ddb30862dd1aeb39b84e887a6f7410e23674626"
+        "content_hash": "sha256:a2f4e1dae0286dbbac9d69eaa541e497bdbe1dc9b636a8485ee244ce32f25f1e"
       },
       {
         "check": "present",

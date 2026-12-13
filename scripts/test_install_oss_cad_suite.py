@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import stat
 import subprocess
 import tarfile
@@ -16,9 +17,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 INSTALLER = REPO_ROOT / "scripts" / "install-oss-cad-suite.sh"
-EXPECTED_URL = (
+FIXTURE_DATE = "20010203"
+FIXTURE_URL = (
     "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/"
-    "2026-10-09/oss-cad-suite-linux-x64-20261009.tgz"
+    "2001-02-03/oss-cad-suite-linux-x64-20010203.tgz"
 )
 
 
@@ -66,16 +68,31 @@ class InstallOssCadSuiteTest(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def _run_installer(self, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    def _fixture_installer(self, digest: str) -> Path:
+        source = INSTALLER.read_text(encoding="utf-8")
+        for name, pattern, value in (
+            ("OSS_CAD_DATE", r"[0-9]{8}", FIXTURE_DATE),
+            ("OSS_CAD_SHA256", r"[0-9a-f]{64}", digest),
+        ):
+            source, count = re.subn(
+                rf'^{name}="{pattern}"$', f'{name}="{value}"', source, flags=re.MULTILINE
+            )
+            self.assertEqual(count, 1, f"expected one literal {name} pin in the installer")
+        installer = self.tmp / INSTALLER.name
+        installer.write_text(source, encoding="utf-8")
+        installer.chmod(0o755)
+        return installer
+
+    def _run_installer(self, installer: Path) -> subprocess.CompletedProcess[str]:
         env = {
             "PATH": f"{self.fake_bin}:{os.environ.get('PATH', '')}",
             "RUNNER_TEMP": str(self.runner_temp),
             "GITHUB_PATH": str(self.github_path),
+            "OSS_CAD_DATE": "inherited-date",
+            "OSS_CAD_SHA256": self.fixture_sha,
         }
-        if extra_env:
-            env.update(extra_env)
         return subprocess.run(
-            [str(INSTALLER)],
+            [str(installer)],
             env=env,
             capture_output=True,
             text=True,
@@ -87,7 +104,7 @@ class InstallOssCadSuiteTest(unittest.TestCase):
         self.assertTrue(os.access(INSTALLER, os.X_OK), f"not executable: {INSTALLER}")
 
     def test_fixture_success_extracts_and_records_path_in_order(self) -> None:
-        proc = self._run_installer({"OSS_CAD_SHA256": self.fixture_sha})
+        proc = self._run_installer(self._fixture_installer(self.fixture_sha))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
         curl_args = json.loads(self.curl_log.read_text(encoding="utf-8"))
@@ -99,7 +116,7 @@ class InstallOssCadSuiteTest(unittest.TestCase):
                 "3",
                 "-o",
                 str(self.runner_temp / "oss-cad.tgz"),
-                EXPECTED_URL,
+                FIXTURE_URL,
             ],
         )
 
@@ -115,16 +132,24 @@ class InstallOssCadSuiteTest(unittest.TestCase):
         )
 
     def test_wrong_digest_stops_before_extraction_or_path_change(self) -> None:
-        proc = self._run_installer()
+        proc = self._run_installer(self._fixture_installer("0" * 64))
         self.assertNotEqual(proc.returncode, 0, "expected sha256 mismatch failure")
 
         curl_args = json.loads(self.curl_log.read_text(encoding="utf-8"))
-        self.assertEqual(curl_args[-1], EXPECTED_URL)
+        self.assertEqual(curl_args[-1], FIXTURE_URL)
         self.assertIn("--retry", curl_args)
         self.assertEqual(curl_args[curl_args.index("--retry") + 1], "3")
 
         extract_dir = self.runner_temp / "oss-cad"
         self.assertEqual(list(extract_dir.iterdir()), [])
+        self.assertEqual(self.github_path.read_text(encoding="utf-8"), "")
+
+    def test_production_pins_ignore_the_environment(self) -> None:
+        proc = self._run_installer(INSTALLER)
+        self.assertNotEqual(proc.returncode, 0, "installer accepted the fixture using the inherited digest")
+        curl_args = json.loads(self.curl_log.read_text(encoding="utf-8"))
+        self.assertNotIn("inherited-date", curl_args[-1])
+        self.assertEqual(list((self.runner_temp / "oss-cad").iterdir()), [])
         self.assertEqual(self.github_path.read_text(encoding="utf-8"), "")
 
     def test_workflows_share_installer_and_fpga_filters_on_it(self) -> None:
