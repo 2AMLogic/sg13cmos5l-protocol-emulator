@@ -548,7 +548,7 @@ No pin claim here is backed by silicon or by the LibreLane flow.
 ## Evidence not yet in hand
 
 - **Tiny Tapeout LibreLane flow.** The routed-netlist SDF regression of the
-  submitted 8×4 4-engine + owl emblem core ([record](../verification/records/post-layout-sdf-regression/records/20261213-012241-9e81fe2.md),
+  submitted 8×4 4-engine + owl emblem core ([record](../verification/records/post-layout-sdf-regression/records/20261213-122807-388a12b.md),
   LibreLane run 48902157729 at `5566c9eb5`, with DR 0027's 4 homogeneous protocol engines, `tt_2am_owl_emblem`, DR 0015's P1 and P2, the UART-load boot ROM with its count-complement check, the load check's readout, DR 0020's open-drain pad data and #261's SRAM `A_DOUT` buffers) passes at all three corners: 12 of the core
   bench's 13 tests pass and the white-box flag test is skipped (it reads
   core internals a flattened netlist does not have), so the C flag has no
@@ -560,10 +560,10 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   timing is LibreLane STA evidence only), setup/hold is checked only
   against the cell models' 0 ns placeholder limits, not the SDF's
   characterised ones.
-  Four firmware benches also run there with delays ([protocol record](../verification/records/post-layout-sdf-regression/records/20261213-030433-9e81fe2.md)): UART TX (6 rates),
+  Four firmware benches also run there with delays ([protocol record](../verification/records/post-layout-sdf-regression/records/20261213-122808-388a12b.md)): UART TX (6 rates),
   UART RX (3 rates), SPI modes 0-3 and the I2C write / repeated-START / read / clock-stretch
   programs (including the 70/55 Fast-mode `t_LOW` split) pass at all three corners, with every run-phase output transition measured
-  0.96 to 2.55 ns after the clock pin edge. On the I2C run the open-drain pads
+  1.01 to 2.70 ns after the clock pin edge with the submission PDK (`e73adb404573`). On the I2C run the open-drain pads
   only ever pull low. On the netlist before DR 0020 the same run fails at
   every corner: `uio_out` reached the pins 50 to 210 ps before `uio_oe` and
   the pads drove SCL and SDA high for that window on each release (issue
