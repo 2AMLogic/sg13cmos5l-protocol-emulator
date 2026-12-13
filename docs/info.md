@@ -367,8 +367,8 @@ Notes, all from the cited records:
 ## How to run a protocol
 
 Prerequisites for the Python-only steps: Python 3 (>= 3.9), nothing else.
-The simulation steps need `klt` at the `layout/toolchain.json` pin plus
-Icarus, provisioned by `./scripts/setup-env.sh` (see
+The simulation steps use Icarus and the fleet `klt` release. Run
+`./scripts/setup-env.sh` to install `klayout-tools` (see
 [`verification/README.md`](../verification/README.md)).
 
 1. **Check the images are the ones built from source** (Python only):
@@ -562,7 +562,7 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   timing is LibreLane STA evidence only), setup/hold is checked only
   against the cell models' 0 ns placeholder limits, not the SDF's
   characterised ones.
-  The klt protocol suite runs four firmware benches with delays ([protocol record](../verification/records/post-layout-sdf-regression/records/20261213-135201-1e8d71c.md)): UART TX (6 rates),
+  The klt protocol suite runs four firmware benches with delays ([protocol record](../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md)): UART TX (6 rates),
   UART RX (3 rates), SPI modes 0-3 and the I2C write / repeated-START / read / clock-stretch
   programs (including the 70/55 Fast-mode `t_LOW` split) pass at all three corners, with every run-phase output transition measured
   1.01 to 2.70 ns after the clock pin edge with the submission PDK (`e73adb404573`). On the I2C run the open-drain pads
