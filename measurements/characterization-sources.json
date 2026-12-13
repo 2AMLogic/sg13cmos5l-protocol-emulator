@@ -166,7 +166,7 @@
     },
     "10": {
       "target": "UART per-frame drift <= 2 %",
-      "measured": "SDF post-route TX measured in time units on the 8x4 4-engine + owl emblem netlist at the 20 ns SDC clock, 3 corners x 6 rates (committed 50/434/5,208 and template 100/217/250 cycles/bit): with 1ns/10ps cell models the quantized last-edge residuals are +10/-30/-20 ps (typ/slow/fast), worst per-frame last-edge drift 0.0030 % committed / 0.0015 % template of the bit period (bound 2 %), 1.025x control fails at 20-22.5 %; RX sample timing measured the same way at 3 corners x 3 rates (50/434/5,208 cycles/bit): every sample inside the sender's bit, consecutive sample marks one programmed period apart at the pin, cumulative per-frame drift 0 ps, first-sample offset -3.28 / -0.38 / -0.03 % (the start-detect poll's constant offset, not drift), a 1.025x re-timed sender still received at 19.5122 % drift (record 20261213-122808-388a12b); pad and package timing unavailable",
+      "measured": "SDF post-route TX measured in time units on the 8x4 4-engine + owl emblem netlist at the 20 ns SDC clock, 3 corners x 6 rates (committed 50/434/5,208 and template 100/217/250 cycles/bit): with 1ns/10ps cell models the quantized last-edge residuals are +10/-30/-20 ps (typ/slow/fast), worst per-frame last-edge drift 0.0030 % committed / 0.0015 % template of the bit period (bound 2 %), 1.025x control fails at 20-22.5 %; RX sample timing measured the same way at 3 corners x 3 rates (50/434/5,208 cycles/bit): every sample inside the sender's bit, consecutive sample marks one programmed period apart at the pin, cumulative per-frame drift 0 ps, first-sample offset -3.28 / -0.38 / -0.03 % (the start-detect poll's constant offset, not drift), a 1.025x re-timed sender still received at 19.5122 % drift (record 20261213-135201-1e8d71c). Connector timing also depends on reference-clock tolerance and pad and package delays",
       "conditions": "SDF-annotated 8x4 post-route netlist (LibreLane gds run 48902157729), submission PDK e73adb404573, 20 ns SDC clock, nom_typ_1p20V_25C / nom_slow_1p08V_125C / nom_fast_1p32V_m40C; SRAM functional (zero-delay model), Icarus drops SDF TIMINGCHECKs, no pad, IO cell or package in the netlist (the PDK's sg13cmos5l_io models exist but no pad-instantiated netlist or SDF does); the random suite's rates measured from its own template on the routed netlist",
       "evidence": [
         {
@@ -177,7 +177,7 @@
           "experiment": "firmware-uart-rx"
         },
         {
-          "record_id": "20261213-122808-388a12b",
+          "record_id": "20261213-135201-1e8d71c",
           "experiment": "post-layout-sdf-regression"
         },
         {
@@ -190,7 +190,7 @@
     },
     "11": {
       "target": "SPI modes 0-3, SCLK <= f_clk/4",
-      "measured": "All four modes at the f_clk/4 ceiling as a cycle ratio; in the ceiling and functional bursts of each single-byte program (spi_mode0 through spi_mode3), MOSI changes on the data edge -- the trailing edge for CPHA=0 (modes 0 and 2, issue #675), the leading edge for CPHA=1 (modes 1 and 3, issue #679) -- and is measured, from the captured waveform, stable for at least half the SCLK period before and after every sampling edge (2 core cycles on the 4-cycle ceiling burst, 5 on the 10-cycle functional burst; the minimum the independent model's own encoder emits), the same rows at RTL, on the zero-delay 8x4 gate-level netlist and under SDF at 3 corners; the MOSI level stable at the edges decodes the payload and the earlier zero-setup programs are rejected by the grade; the constrained-random SPI template carries the same timing at every SCLK period it sweeps and its bench grades it (issue #679); the mode-0 three-byte burst under one CS (`spi_mode0_burst3`, issue #286) moves MOSI on the trailing edge the same way and is graded at every one of its 24 sampling edges at RTL, its byte-boundary SCLK gap measured at [2, 2] cycles; ngspice-47 PSP103 quantifies sg13cmos5l_io push-pull slew (t_r = 0.728..1.258 ns), while pad-instantiated netlist SDF and silicon clock remain post-tape-out",
+      "measured": "All four modes transmit at f_clk/4 and retain RX at f_clk/10 (12.5 MHz and 5 MHz at a 50 MHz core clock). In the ceiling and functional bursts of each single-byte program (spi_mode0 through spi_mode3), MOSI changes on the data edge -- the trailing edge for CPHA=0 (modes 0 and 2, issue #675), the leading edge for CPHA=1 (modes 1 and 3, issue #679) -- and is measured, from the captured waveform, stable for at least half the SCLK period before and after every sampling edge (2 core cycles on the 4-cycle ceiling burst, 5 on the 10-cycle functional burst; the minimum the independent model's own encoder emits), the same rows at RTL, on the zero-delay 8x4 gate-level netlist and under SDF at 3 corners; the MOSI level stable at the edges decodes the payload and the earlier zero-setup programs are rejected by the grade; the constrained-random SPI template carries the same timing at every SCLK period it sweeps and its bench grades it (issue #679); the mode-0 three-byte burst under one CS (`spi_mode0_burst3`, issue #286) moves MOSI on the trailing edge the same way and is graded at every one of its 24 sampling edges at RTL, its byte-boundary SCLK gap measured at [2, 2] cycles; ngspice-47 PSP103 quantifies sg13cmos5l_io push-pull slew (t_r = 0.728..1.258 ns), while pad-instantiated netlist SDF and silicon clock remain post-tape-out",
       "conditions": "Cycle counts: four single-byte programs at RTL, zero-delay 8x4 gate level and SDF at three corners. Three-byte mode-0 burst at RTL only",
       "evidence": [
         {
@@ -206,7 +206,7 @@
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261213-122808-388a12b"
+          "record_id": "20261213-135201-1e8d71c"
         },
         {
           "experiment": "random-regression"
@@ -232,7 +232,7 @@
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261213-122808-388a12b"
+          "record_id": "20261213-135201-1e8d71c"
         }
       ],
       "owner": {
@@ -276,7 +276,7 @@
           "experiment": "reset-pin-through"
         },
         {
-          "record_id": "20261213-122807-388a12b",
+          "record_id": "20261213-135200-1e8d71c",
           "experiment": "post-layout-sdf-regression"
         }
       ],

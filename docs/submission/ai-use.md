@@ -128,7 +128,7 @@ reports but is not a required check on `main`.
   (netlist SHA-256 `027f17bd…`). The later protocol regression ran UART TX,
   UART RX, SPI and I²C on the 8×4 4-engine + owl emblem netlist from GDS run 48902157729 (`49f333b3…`).
   All four protocols passed at all three corners. [Protocol regression
-  record](../../verification/records/post-layout-sdf-regression/records/20261213-122808-388a12b.md).
+  record](../../verification/records/post-layout-sdf-regression/records/20261213-135201-1e8d71c.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
   ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).
