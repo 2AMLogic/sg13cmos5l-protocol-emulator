@@ -242,33 +242,32 @@ header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73a
 ## 6. Physical signoff and its limits
 
 - The Tiny Tapeout `gds` workflow (LibreLane) is the flow of record for the
-  submitted GDS (DR 0002). All four jobs (`gds`, `precheck`, `gl_test`,
-  `viewer`) were green on the final top's run 38136727636 at `6dd0e9d` (a
-  run of the PR branch that became PR #260), as cited by the records above.
-  `main`'s own `gds` runs since PR #260 merged build the same design files
-  and are green too, for example run 38166393534 at `cd47c724`. D1 stays Partial until that run is linked as
-  the run of record from the tracker's D1 row and the root `README.md`.
-- The klt DRC is `violations` on that GDS at klt `0.8.0`: 4,484 findings, all inside the foundry SRAM macro (`nwell.enclosing.pactiv.1` 4,352, `nwell.space.2` 132), none in the logic or routing. They are NEW rules in the `0.8.0` deck (the earlier pin's deck graded `clean` on the same bytes). This document does not waive them; whether macro-internal findings count against T1 item 3 is open. The klt-flow LVS check against the
-  klt/Yosys reference is `unmet / check_failed`: since klayout-tools#2941
-  closed, the converter accepts the reference and the compare runs, and it
-  returns `mismatch` (94 layout errors on the 8x4 4-engine netlist), because that reference
-  is the pre-place-and-route netlist and the layout is routed; the
-  compare against the run's own post-route netlist is `match`
-  ([librelane-gds-signoff-check 20261212-021600](../../verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md)).
+  submitted 8×4 GDS (DR 0002). On [run 48902157729](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/48902157729)
+  at `5566c9eb5`, `gds`, `precheck` and `gl_test` passed. The workflow
+  skipped `viewer`. The [submission tracker](README.md#deliverables) marks D1
+  **Ready** and links this run.
+- On that GDS, `klt 0.10.0` DRC reported `violations` with 17,936 findings
+  across the four foundry SRAM macros, 4,484 per macro and zero outside them.
+  The rule totals were 17,408 for `nwell.enclosing.pactiv.1` and 528 for
+  `nwell.space.2`. The check applied no waivers. The same
+  [physical signoff record](../../verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md)
+  reports LVS `match` against the run's post-route reference. LVS against the
+  pre-place-and-route klt/Yosys reference reports `mismatch` with 94 layout
+  errors, graded `unmet / check_failed`.
 - The T1 verdict of record is `tier: null`, **5 of 11 items met** (items 1, 2, 7, 9, 10) and **1 `not_applicable`**, graded by klt `0.10.0`
   (the latest [`signoff-baseline`](../../verification/records/signoff-baseline/records/) record, the one
   `scripts/signoff-report.sh --check-latest` verifies).
-  Item 3 moved from met to unmet at the klt `0.8.0` deck (`klt-pin: historical`) and remains `unmet` pending upstream sub-cell foundry-exception grading ([DR 0023](../../spec/decision-records/0023-sram-macro-nwell-drc-findings.md)); item 7
-  moved to met at klt `0.9.0` because the grader gained a way to verify its citation's bytes
+  Item 3 is **unmet** on the submission GDS. The klt `0.8.0` deck
+  (`klt-pin: historical`) first reported the SRAM findings
+  ([DR 0023](../../spec/decision-records/0023-sram-macro-nwell-drc-findings.md)).
+  Item 7 moved to met at klt `0.9.0` because the grader gained a way to verify its citation's bytes
   (klayout-tools#4893), not because new evidence was produced — see that record's Result.
   Item 6 is `not_applicable` under the hash-bound statement covering **all 14 ratified rows (1–14)** (`spec/statistical-claims-na.md`, #348 and DR 0028).
-- The template's `gl_test` job checks results with `! grep failure results.xml`
-  on the `ihp-cmos5l` branch, which would not match an `<error>` element. The
-  repository-owned gate (#215, #216; `scripts/check_test_results.py
-  test/results.xml`) runs in that job after `gl_sim` and passed on the runs
-  cited above — first on run 38083802720, then on the final run 38136727636 —
-  closing tracker risk R2's caveat (b); see the tracker's 2026-10-11 R2
-  update.
+- The template's `gl_test` check on the `ihp-cmos5l` branch searches
+  `results.xml` for `failure`. The repository-owned results gate also checks
+  for `<error>` elements (#215, #216). It passed after `gl_sim` on submission
+  run 48902157729. Historical runs 38083802720 and 38136727636 established the
+  gate and closed caveat (b) in the tracker's 2026-10-11 R2 update.
 
 ## What this does not show
 
