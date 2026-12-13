@@ -218,23 +218,32 @@ header of `flow/run-post-layout-sdf.sh`:
   and four protocol benches, UART TX (6 rates), UART RX (3 rates), SPI and I2C
   repeated-START firmware
   ([20261212-022010](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md),
-  #217 / #655 harness; twelve of twelve (corner, protocol) cells). The
-  silicon-assurance run
+  #217 / #655 harness; twelve of twelve (corner, protocol) cells).
+
+  The silicon-assurance run has two tracks for SDF simulation
   ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
   `scripts/run_silicon_assurance.py`, summary
-  [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json))
-  runs every committed firmware image, all 32 across the 15 protocols (`96/96`
-  corner runs), the 3 multi-engine workloads (`9/9`), the 4 boot paths and 10
-  `rst_n` release offsets, grading each run for no X or Z on driven outputs,
-  cycle-exact agreement with the 4-state RTL reference run (and with the ISS
-  for every single-engine image), and decoding by the reference models. It
-  annotates the same frozen netlist, SDFs and SDC as the records
-  (byte-identical, by sha256) and applies the same SDF normalization and
-  simulator, so the SRAM and timing-check omissions above apply to it too; it
-  is a committed run summary, not an append-only record, and CI checks its
-  schema and provenance (`scripts/test_silicon_assurance.py`) without
-  re-running the simulations. The constrained-random regression has no SDF run
-  in either.
+  [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)).
+
+  - **Track 1** covers all 32 firmware images across 15 protocols (`96/96`
+    corner runs) and all 3 multi-engine workloads (`9/9`). It checks driven
+    outputs for X/Z, compares pin samples cycle by cycle against the 4-state
+    RTL reference at the 16 ns strobe, and grades each workload's output
+    against its reference model. The single-engine images also match the ISS.
+  - **Track 2** runs only at the three SDF corners. Nine cases across four
+    boot paths check outcomes including payload execution, rejection of
+    corrupt images, and fallback to idle (`27/27`). For each of ten `rst_n`
+    release offsets (`30/30`), the bench requires zero X errors, the first
+    `0xA5` banner on cycle 2329 or 2330, and both `0x5A` and `0xA0`.
+
+  The two SDF suites use Icarus and share the frozen netlist, SDC and three
+  raw corner SDFs, as verified by SHA-256. The silicon-assurance normalizer
+  additionally drops four interconnects to antenna diodes per corner. Both
+  suites use functional SRAM models and omit SDF timing checks. The
+  silicon-assurance summary lives outside the append-only record series.
+  CI checks its schema and provenance (`scripts/test_silicon_assurance.py`)
+  without rerunning the simulations. The constrained-random regression runs
+  only at RTL.
 - **C-flag semantics** have no post-layout evidence: the white-box test is
   skipped.
 - **Stimulus alignment.** Four offsets are recorded in `alignment_ps` across all
@@ -318,9 +327,10 @@ header of `flow/run-post-layout-sdf.sh`:
   ([firmware-ps2-gate-level 20261212-021720](../../verification/records/firmware-ps2-gate-level/records/20261212-021720-420f513.md));
   the pad model has zero delay; its only SDF-annotated run is the
   silicon-assurance run (section 5), and there is no board.
-- Target-spec row 2's stretch protocols (low-speed USB, 10BASE-T; DR 0015)
-  are not designed or tested. This is separate from row 13's stretch column
-  above.
+- For target-spec row 2, Track 1 (section 5) tests low-speed USB transmit.
+  The receiver model decoded the `usb_ls_tx` firmware's SETUP and DATA0
+  packets at all three SDF corners. USB receive and 10BASE-T remain
+  deferred under DR 0015.
 - Ratification binds targets, not results: rows 1-12 and DRs 0001-0004 are
   Ratified (PR #242, DR 0009). Against those targets, rows 1, 3, 4, 6, 7,
   10, 11 and 12 are still graded unmet, row 8 partially realized, row 9 on
