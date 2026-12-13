@@ -147,10 +147,26 @@ for Partial.
   in `src/config.json`. Both are in the records of gds run 38136727636
   (`librelane-corner-timing` `20261011-144900-e5a0bae` <!-- superseded-ok: the 2026-10-11 record of gds run 38136727636; the chain tip is 20261211-203600-8902fe6 -->,
   `post-layout-sdf-regression` `20261011-114800-e5a0bae` <!-- superseded-ok: the record that first carried this result; the chain tip is 20261211-230530-29399d1 -->). #217 closed at
-  2026-10-11T16:34Z on that evidence: UART TX, SPI and I2C repeated START
-  have routed-SDF runs at all three corners; the boot programs, UART RX,
-  PS/2, WS2812 and the random regression do not. D1 still has to be
-  re-linked to the final top's run. Nothing here is a silicon claim.
+  2026-10-11T16:34Z on that evidence. On that date UART TX, SPI and I2C
+  repeated START had routed-SDF runs at all three corners, and the boot
+  programs, UART RX, PS/2, WS2812 and the random regression did not. SDF
+  coverage has grown since (as of 2026-12-13, `b816725e`). Two runs exist.
+  The `post-layout-sdf-regression` cocotb records run four protocol firmware
+  benches on the routed netlist with SDF delays at all three corners: UART TX
+  (6 rates), UART RX (3 rates), SPI and I2C repeated START, twelve of twelve
+  `(corner, protocol)` cells; [`verification.md`](verification.md) section 5
+  states that bench set and its limits. The silicon-assurance run
+  (`scripts/run_silicon_assurance.py`;
+  [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
+  [`silicon_assurance_summary.json`](../data/silicon_assurance_summary.json))
+  runs every committed firmware image, all 32 with PS/2 and WS2812 among
+  them, in 4-state SDF gate-level simulation at the same three corners on the
+  same netlist, SDFs and SDC (`96/96` corner runs), and the 3 multi-engine
+  workloads (`9/9`), the 4 boot paths (`4/4` at each corner) and 10
+  reset-release offsets (`30/30`). The boot programs, PS/2 and WS2812 have no
+  bench in the cocotb records, and the random regression has no SDF run in
+  either. D1 still has to be re-linked to the final top's run. Nothing here
+  is a silicon claim.
 
 ## Judge quickstart (D2, D3)
 
@@ -193,7 +209,14 @@ freeze (merge `1696045b`), and no ISA-defining file changed. The program
 passes an independent WS2812B model at RTL and on the gate-level netlist.
 The judge-facing write-up, including what the frozen ISA made easy and hard,
 is [`row13-ws2812.md`](row13-ws2812.md). **State: partial.** The row is
-Proposed and unmet. There is no SDF run, no board and no video. The stretch
+Proposed and unmet. On that date there was no SDF run; there is still no
+board and no video. Since then the committed WS2812 image has run in 4-state
+SDF gate-level simulation at all three corners in the silicon-assurance run
+([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
+[`silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)),
+which runs all 32 committed firmware images. WS2812 is still not one of the
+four protocol benches (UART TX, UART RX, SPI and I2C repeated START) in the
+`post-layout-sdf-regression` cocotb records. The stretch
 column (a new role or pin direction) was then issue #235, closed 2026-10-11
 with the PS/2 device in the next update.
 
@@ -205,7 +228,16 @@ a dated note in DR 0018 after the freeze, with no pinned file changed. An
 independent host model, running on the silicon-true pad model, graded it at
 RTL and on the gate-level netlist; see `docs/info.md` and
 [`row13-ps2.md`](row13-ps2.md). **State: partial.** The row is Proposed and
-unmet, the pad model has zero delay, and there is no SDF run, no board and no
+unmet and the pad model has zero delay. On that date there was no SDF run,
+no board and no video. Since then the committed `ps2_device` image has run
+in 4-state SDF gate-level simulation at all three corners in the
+silicon-assurance run
+([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
+[`silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)),
+which runs all 32 committed firmware images. PS/2 is still not one of the
+four protocol benches (UART TX, UART RX, SPI and I2C repeated START) in the
+`post-layout-sdf-regression` cocotb records. The silicon-assurance run's
+pull-ups are ideal and delay-free too, and there is still no board and no
 video.
 
 ### D4 dated update, 2026-10-10 (issue #214)
@@ -247,13 +279,26 @@ supersede its stale parts:
   UART load checks before it commits a word; a coordinated corruption of
   count and complement that also aliases the CRC is still not rejected), no
   SDF run for the boot programs, UART RX, PS/2, WS2812 or the random
-  regression, bounded versus unbounded formal scope, SRAM timing omitted from
+  regression (narrowed since; see the end of this item), bounded versus
+  unbounded formal scope, SRAM timing omitted from
   SDF, decision records and rows 13-14 still Proposed (target-spec rows 1-12
   and DRs 0001-0004 were ratified by PR #242 on 2026-10-11), and no silicon.
   Resolved since the first version and described as such: the PM_CRC readout
   (PR #167, merged 2026-10-10), the Standard-mode I2C allocation (#125,
   closed 2026-10-11, ruled `enforce_500`), and routed-SDF runs of UART TX,
   SPI and I2C repeated START (#217, closed 2026-10-11).
+  The SDF limit has since narrowed (as of 2026-12-13, `b816725e`). UART RX
+  now has a three-corner cocotb bench, so the `post-layout-sdf-regression`
+  records run four protocol benches: UART TX, UART RX, SPI and I2C repeated
+  START. The silicon-assurance run
+  ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
+  [`silicon_assurance_summary.json`](../data/silicon_assurance_summary.json))
+  gives all 32 committed firmware images, PS/2 and WS2812 included, and the 4
+  boot paths a 4-state SDF gate-level run at all three corners. What remains
+  of the limit: the boot programs, PS/2 and WS2812 have no bench in the
+  cocotb records, and the random regression has no SDF run.
+  [`verification.md`](verification.md) section 5 states the cocotb bench set
+  and its limits.
 - **State:** still **Partial**, not Ready. The ISA is frozen mechanically —
   DR 0017 pins the ISA-defining files in `spec/isa-freeze.json` and
   `npm run lint` enforces the pins — and target-spec rows 1-12 and DRs
