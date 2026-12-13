@@ -45,7 +45,7 @@
         "role": "testbench",
         "path": "flow/run-die-area-par.sh",
         "passed": true,
-        "content_hash": "sha256:6b8c20b9677cad34dfaf42866115cf09cf93f418372c252d4c7af6813cb7e6c0"
+        "content_hash": "sha256:a26774fec5d3dadf0a6f276b03afcb569cf8be1625a517938583e934972ba023"
       },
       {
         "check": "present",
@@ -66,7 +66,7 @@
         "role": "testbench",
         "path": "flow/run-post-layout-sdf.sh",
         "passed": true,
-        "content_hash": "sha256:69f402e73b7e383587050a676b7a571f67d84f25de4c0049390be3405b5f6940"
+        "content_hash": "sha256:8e77d72816c315b0a6277c0de73d4d58016d90cb9944161d59f6ab5e3750cd7b"
       },
       {
         "check": "present",

@@ -111,7 +111,7 @@
     },
     "7": {
       "target": "Area: submitted at the 8x4 allocation (DR 0026 supersedes the <=2x2 target; competition rules \"Update November 9th\")",
-      "measured": "Allocation is 8x4 (die 1724.16 x 710.64 um, 1,225,257.0624 um^2; core 1,208,172.672 um^2; DRs 0005, 0014, 0026 and 0027 all Ratified) implementing the DR 0027 4-engine architecture + passive 2AM owl emblem. On the LibreLane post-route flow (gds run 48902157729), placed standard cells (231,693 um^2, 16,892 instances, 22.73 % stdcell util) and the 5 macros (4 x RM_IHPSG13_1P_256x16_c2_bm_bist SRAMs + tt_2am_owl_emblem, 188,713 um^2) occupy 34.80 % of the fixed 8x4 core. On the klt flow at placement (stage place, no CTS, routing or PDN; 4 SRAMs + owl macro declared via request.macros), the utilization-sized top die measures 840,641 um^2 / core 830,814 um^2 at 41.15 % placed utilization (40 % requested), 6.3869x the 2x2 die (131,620.2048 um^2) and 68.61 % of the 8x4 die (estimated occupied area 341,872.48 um^2; program memory alone die 84,404.8 um^2, 6.89 % of the 8x4 die, at 40.76 %). Fixed-window full routing fit on klt remains unverified",
+      "measured": "Allocation is 8x4 (die 1724.16 x 710.64 um, 1,225,257.0624 um^2; core 1,208,172.672 um^2; DRs 0005, 0014, 0026 and 0027 all Ratified) implementing the DR 0027 4-engine architecture + passive 2AM owl emblem. On the LibreLane post-route flow (gds run 48902157729), placed standard cells (231,693 um^2, 16,892 instances, 22.73 % stdcell util) and the 5 macros (4 x RM_IHPSG13_1P_256x16_c2_bm_bist SRAMs + tt_2am_owl_emblem, 188,713 um^2) occupy 34.80 % of the fixed 8x4 core. On the klt flow at placement (stage place, no CTS, routing or PDN; 4 SRAMs + owl macro declared via request.macros), the utilization-sized top die measures 843,238 um^2 / core 832,126 um^2 at 41.13 % placed utilization (40 % requested), 6.4066x the 2x2 die (131,620.2048 um^2) and 68.82 % of the 8x4 die (estimated occupied area 342,215.15 um^2; program memory alone die 84,433.8 um^2, 6.89 % of the 8x4 die, at 40.74 %). Fixed-window full routing fit on klt remains unverified",
       "conditions": "tt 8x4 core 1718.40 x 703.08 um (1,208,172.672 um^2; LibreLane post-route) and klt utilization-sized placement",
       "evidence": [
         {
@@ -166,7 +166,7 @@
     },
     "10": {
       "target": "UART per-frame drift <= 2 %",
-      "measured": "SDF post-route TX measured in time units on the 8x4 4-engine + owl emblem netlist at the 20 ns SDC clock, 3 corners x 6 rates (committed 50/434/5,208 and template 100/217/250 cycles/bit): with 1ns/10ps cell models the quantized last-edge residuals are +10/-30/-20 ps (typ/slow/fast), worst per-frame last-edge drift 0.0030 % committed / 0.0015 % template of the bit period (bound 2 %), 1.025x control fails at 20-22.5 %; RX sample timing measured the same way at 3 corners x 3 rates (50/434/5,208 cycles/bit): every sample inside the sender's bit, consecutive sample marks one programmed period apart at the pin, cumulative per-frame drift 0 ps, first-sample offset -3.28 / -0.38 / -0.03 % (the start-detect poll's constant offset, not drift), a 1.025x re-timed sender still received at 19.5122 % drift (record 20261212-022010-420f513); pad and package timing unavailable",
+      "measured": "SDF post-route TX measured in time units on the 8x4 4-engine + owl emblem netlist at the 20 ns SDC clock, 3 corners x 6 rates (committed 50/434/5,208 and template 100/217/250 cycles/bit): with 1ns/10ps cell models the quantized last-edge residuals are +20/-10/-20 ps (typ/slow/fast), worst per-frame last-edge drift 0.0020 % committed / 0.0010 % template of the bit period (bound 2 %), 1.025x control fails at 20-22.5 %; RX sample timing measured the same way at 3 corners x 3 rates (50/434/5,208 cycles/bit): every sample inside the sender's bit, consecutive sample marks one programmed period apart at the pin, cumulative per-frame drift 0 ps, first-sample offset -3.28 / -0.38 / -0.03 % (the start-detect poll's constant offset, not drift), a 1.025x re-timed sender still received at 19.5122 % drift (record 20261213-030433-9e81fe2); pad and package timing unavailable",
       "conditions": "SDF-annotated 8x4 post-route netlist (LibreLane gds run 48902157729), 20 ns SDC clock, nom_typ_1p20V_25C / nom_slow_1p08V_125C / nom_fast_1p32V_m40C; SRAM functional (zero-delay model), Icarus drops SDF TIMINGCHECKs, no pad, IO cell or package in the netlist (the PDK's sg13cmos5l_io models exist but no pad-instantiated netlist or SDF does); the random suite's rates measured from its own template on the routed netlist",
       "evidence": [
         {
@@ -177,7 +177,7 @@
           "experiment": "firmware-uart-rx"
         },
         {
-          "record_id": "20261212-022010-420f513",
+          "record_id": "20261213-030433-9e81fe2",
           "experiment": "post-layout-sdf-regression"
         },
         {
@@ -206,7 +206,7 @@
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261212-022010-420f513"
+          "record_id": "20261213-030433-9e81fe2"
         },
         {
           "experiment": "random-regression"
@@ -232,7 +232,7 @@
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261212-022010-420f513"
+          "record_id": "20261213-030433-9e81fe2"
         }
       ],
       "owner": {
@@ -276,7 +276,7 @@
           "experiment": "reset-pin-through"
         },
         {
-          "record_id": "20261212-022000-420f513",
+          "record_id": "20261213-012241-9e81fe2",
           "experiment": "post-layout-sdf-regression"
         }
       ],
@@ -352,7 +352,7 @@
     },
     {
       "item": "klt place-and-route die area",
-      "value": "At stage place (no CTS, routing or PDN) the utilization-sized 4-engine + owl emblem top-level die measures 840,641 um^2 / core 830,814 um^2 at 41.15 % placed utilization (40 % requested) -- 6.3869x the 2x2 window die of 131,620.2048 um^2 and 68.61 % of the 8x4 allocation of 1,225,257.0624 um^2 (`flow/tt-cmos5l-reference.json`). Estimated occupied core area is 341,872.48 um^2 (28.30 % of the fixed 8x4 core of 1,208,169.216 um^2); fixed-window fit on klt unverified; program memory alone: die 84,404.8 um^2 (0.6413x the 2x2 window, 6.89 % of the 8x4 window) at 40.76 % (klt 0.10.0, IHP-Open-PDK e73adb404573, 4 SRAM macros + owl emblem declared via request.macros)",
+      "value": "At stage place (no CTS, routing or PDN) the utilization-sized 4-engine + owl emblem top-level die measures 843,238 um^2 / core 832,126 um^2 at 41.13 % placed utilization (40 % requested) -- 6.4066x the 2x2 window die of 131,620.2048 um^2 and 68.82 % of the 8x4 allocation of 1,225,257.0624 um^2 (`flow/tt-cmos5l-reference.json`). Estimated occupied core area is 342,215.15 um^2 (28.33 % of the fixed 8x4 core of 1,208,169.216 um^2); fixed-window fit on klt unverified; program memory alone: die 84,433.8 um^2 (0.6415x the 2x2 window, 6.89 % of the 8x4 window) at 40.74 % (klt 0.10.0, OpenROAD 26Q3-1510-g6cb3f2b704, Yosys 0.67+post, IHP-Open-PDK f7bca32694fe, 4 SRAM macros + owl emblem declared via request.macros)",
       "flow": "klt (OpenROAD)",
       "evidence": [
         {
@@ -372,7 +372,7 @@
     ]
   },
   "findings": [
-    "Row 7 compares occupied area on the 8x4 submission allocation (die 1724.16 x 710.64 um = 1,225,257.0624 um^2, core 1,208,172.672 um^2; DRs 0005, 0014, 0026 and 0027 all Ratified) implementing the DR 0027 4-engine architecture + passive 2AM owl emblem. LibreLane post-route reports 231,693 um^2 of placed standard cells (16,892 instances, 22.73 % stdcell util; up from 178,780 um^2 / 13,061 cells at synthesis after CTS and timing repair) plus 188,713 um^2 across the 4 SRAM macros and passive owl emblem, for 34.80 % total utilization of the fixed 8x4 core. On klt, synthesis reports 144,590.7078 um^2 of standard cells (9,974 instances) before adding the 4 SRAMs and owl macro. At placement (stage place, preceding CTS, routing and PDN), 41.15 % utilization of the 830,814 um^2 core on the utilization-sized 840,641 um^2 die (68.61 % of the 8x4 die, 6.3869x the 2x2 die) implies about 341,872.48 um^2 of cells and macros. A fixed-window klt full-routing run remains unverified, so the tracker keeps row 7 unmet; the report follows the tracker and does not pick either flow's number as the answer.",
+    "Row 7 compares occupied area on the 8x4 submission allocation (die 1724.16 x 710.64 um = 1,225,257.0624 um^2, core 1,208,172.672 um^2; DRs 0005, 0014, 0026 and 0027 all Ratified) implementing the DR 0027 4-engine architecture + passive 2AM owl emblem. LibreLane post-route reports 231,693 um^2 of placed standard cells (16,892 instances, 22.73 % stdcell util; up from 178,780 um^2 / 13,061 cells at synthesis after CTS and timing repair) plus 188,713 um^2 across the 4 SRAM macros and passive owl emblem, for 34.80 % total utilization of the fixed 8x4 core. On klt, synthesis reports 144,590.7078 um^2 of standard cells (9,974 instances) before adding the 4 SRAMs and owl macro. At placement (stage place, preceding CTS, routing and PDN), 41.13 % utilization of the 832,126 um^2 core on the utilization-sized 843,238 um^2 die (68.82 % of the 8x4 die, 6.4066x the 2x2 die) implies about 342,215.15 um^2 of cells and macros. A fixed-window klt full-routing run remains unverified, so the tracker keeps row 7 unmet; the report follows the tracker and does not pick either flow's number as the answer.",
     "Row 4: On the 8x4 4-engine + owl emblem + buffered-A_DOUT layout (gds run 48902157729), LibreLane closes 3 of the 6 declared corners with 0 setup, 0 hold, 0 max-cap, 0 max-slew and 0 max-fanout violations (setup WS +6.706 / +9.815 / +10.489 ns, hold WS +0.5230 / +0.2339 / +0.0691 ns), and the klt flow's OpenSTA run agrees post-route over the same routed DEF and shared single nominal-RC SPEF (def mode, strict 42-port SDC and 16,954/16,957 SPEF validation: 0 setup and 0 hold violations at the same 3 corners, setup WNS +7.36434 / +9.90742 / +10.54940 ns, hold WNS +0.56135 / +0.25776 / +0.08482 ns; electrical checks max_transition and max_capacitance pass with 0 violations while set_max_fanout 16, set_clock_transition 0.15 and set_timing_derate are not applied by klt sta and min/max-RC margins remain unmeasured). Typical and fast implied Fmax (99.08 / 105.81 MHz) bind on the ui_in[1] -> uo_out[5] 4 ns I/O budget rather than an internal core path. Both figures stay separately labelled and neither is picked."
   ]
 }
