@@ -49,7 +49,7 @@ that core, produces waveforms that an *independent* checker accepts.
 | Timing contract | No data-dependent latency; pin writes land one cycle after the `OUT` | Formal monitors (SVA) written from DR 0001's text, checked with Yosys/ABC/Z3 |
 | Protocol level | Committed firmware drives pins; a model grades the waveform | `verification/reference_models/{uart,spi,i2c,spi_flash}.py`, validated on their own (13/13, `protocol-reference-models`) |
 | Load and boot | Serial load, boot ROM, SPI-flash and UART boot, reset/power-up | An independent UART host (`uart_boot_host.py`), SPI-flash model, CRC-16/XMODEM from `binascii`, and a reset-coverage listing |
-| Netlist level | The same benches on the LibreLane routed netlist | The same oracles; zero-delay, then SDF-annotated for the core bench and the UART TX, SPI and I2C repeated-START firmware |
+| Netlist level | The same benches on the LibreLane routed netlist | The same oracles; zero-delay, then SDF-annotated for the benches listed once in section 5 |
 
 Two rules make a pass worth citing:
 
@@ -153,7 +153,7 @@ failing `.asm` byte for byte.
 |---|---|---|---|---|---|
 | The directed firmware benches (UART TX 3, UART RX 11, SPI 5, I2C 4, I2C Sr 5), control space (10), boot ROM (7), SPI boot (6), primitives (11), UART boot (8, pin-only) and load integrity (9, pin-only) pass on the 8x4 routed netlist; each of the eleven modules fails on its own stuck-at fault (and the SPI/I2C modules on a `uio_oe[3]` stuck-at-0) | The same oracles as RTL | **Zero-delay**, LibreLane 8x4 netlist of gds run 48902157729 (`5566c9eb5`) | [firmware-gate-level 20261212-021740](../../verification/records/firmware-gate-level/records/20261212-021740-420f513.md): 25 rows, `as_required` on every row | `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` | `test_boot_uart` is pin-only on gates (white-box reads and two long runs are skipped). No SDF, no SRAM timing, no pad characterization. Not the constrained-random regression. |
 | The core bench (12 pin-observing tests, 1 skipped) and the five-offset reset-release sweep (15/15) pass at all three corners with real post-route delay | Same bench file, drive/sample aligned to the SDC (`verification/sdf_alignment.py`) | **SDF-annotated**, LibreLane 8x4 netlist + SDF | [post-layout-sdf-regression 20261212-022000](../../verification/records/post-layout-sdf-regression/records/20261212-022000-420f513.md): 12 passed, 0 failed, 1 skipped at each corner; 15/15 reset-release offsets | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --from <download>`, where `<download>` is the `GDS_logs` and `tt_submission` artifacts of gds run 48902157729 | Section 5. The skipped test is white-box and is *skipped, not passed*. |
-| UART TX (6 rates), UART RX (3 rates), SPI modes 0-3 and I2C write / repeated START / read / clock stretch (70/55 Fast-mode `t_LOW`) pass in all twelve (corner, protocol) cells with real post-route delay; the SPI timing negative control fails in 20/20 re-grades | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, LibreLane 8x4 netlist + SDF of gds run 48902157729 | [post-layout-sdf-regression 20261212-022010](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md): runner exit 0, twelve of twelve cells pass (UART TX 5/5 across 6 rates, UART RX 12/12 across 3 rates, SPI 5/5, I2C Sr 5/5) | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | Section 5. Boot programs, PS/2, WS2812 and the random regression have no SDF run. |
+| UART TX (6 rates), UART RX (3 rates), SPI modes 0-3 and I2C write / repeated START / read / clock stretch (70/55 Fast-mode `t_LOW`) pass in all twelve (corner, protocol) cells with real post-route delay; the SPI timing negative control fails in 20/20 re-grades | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, LibreLane 8x4 netlist + SDF of gds run 48902157729 | [post-layout-sdf-regression 20261212-022010](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md): runner exit 0, twelve of twelve cells pass (UART TX 5/5 across 6 rates, UART RX 12/12 across 3 rates, SPI 5/5, I2C Sr 5/5) | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | Section 5, which states the SDF bench set once. The constrained-random regression has no SDF run. |
 
 The `5566c9eb5` 8x4 4-engine (`DR 0027`) + 2AM owl emblem + buffered-`A_DOUT` netlist is current for the design (gds run 48902157729,
 `tiles: "8x4"`, DR 0026, DR 0027, and the #261 SRAM `A_DOUT` max-capacitance buffers): all
@@ -210,12 +210,31 @@ header of `flow/run-post-layout-sdf.sh`:
 - **Timing checks are not applied.** Icarus drops SDF `TIMINGCHECK` entries
   (`partial: true`), so the cell models' `$setuphold` checks run against
   their 0 ns placeholders.
-- **The core bench, five reset-release offsets, and four protocol benches run.**
-  UART TX (6 rates), UART RX (3 rates), SPI and I2C repeated-START firmware
-  benches run on the 8x4 routed netlist with SDF delays at all three corners
-  ([record](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md),
-  #217 / #655 harness). The boot programs, PS/2, WS2812 and the
-  constrained-random regression have no SDF run.
+- **Which benches run with SDF is stated here, once.** Two runs exist, both
+  on the 8x4 routed netlist with SDF delays at all three corners. The
+  `post-layout-sdf-regression` cocotb records run the core bench (12
+  passed, 1 skipped per corner) and five reset-release offsets (15/15)
+  ([20261212-022000](../../verification/records/post-layout-sdf-regression/records/20261212-022000-420f513.md)),
+  and four protocol benches, UART TX (6 rates), UART RX (3 rates), SPI and I2C
+  repeated-START firmware
+  ([20261212-022010](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md),
+  #217 / #655 harness; twelve of twelve (corner, protocol) cells). The
+  silicon-assurance run
+  ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
+  `scripts/run_silicon_assurance.py`, summary
+  [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json))
+  runs every committed firmware image, all 32 across the 15 protocols (`96/96`
+  corner runs), the 3 multi-engine workloads (`9/9`), the 4 boot paths and 10
+  `rst_n` release offsets, grading each run for no X or Z on driven outputs,
+  cycle-exact agreement with the 4-state RTL reference run (and with the ISS
+  for every single-engine image), and decoding by the reference models. It
+  annotates the same frozen netlist, SDFs and SDC as the records
+  (byte-identical, by sha256) and applies the same SDF normalization and
+  simulator, so the SRAM and timing-check omissions above apply to it too; it
+  is a committed run summary, not an append-only record, and CI checks its
+  schema and provenance (`scripts/test_silicon_assurance.py`) without
+  re-running the simulations. The constrained-random regression has no SDF run
+  in either.
 - **C-flag semantics** have no post-layout evidence: the white-box test is
   skipped.
 - **Stimulus alignment.** Four offsets are recorded in `alignment_ps` across all
@@ -271,10 +290,9 @@ header of `flow/run-post-layout-sdf.sh`:
   a *nominal* 50 MHz that target-spec row 4 does not confirm.
 - The constrained-random regression is RTL-only. Gate-level and SDF runs use
   the directed benches.
-- Only three firmware benches (UART TX, SPI, I2C repeated START) have an
-  SDF-annotated run; the boot programs, UART RX, PS/2, WS2812 and the
-  constrained-random regression do not, and the SRAM macro is simulated
-  without its timing.
+- Which benches have an SDF-annotated run is stated once, in section 5. The
+  constrained-random regression has none, and the SRAM macro is simulated
+  without its timing in every SDF run.
 - Both formal properties are unbounded only for their harness models
   (section 4). Neither covers a protocol.
 - The UART load rejects every single-bit flip of the count and its
@@ -291,13 +309,15 @@ header of `flow/run-post-layout-sdf.sh`:
   model at RTL ([firmware-ws2812 20261212-033928](../../verification/records/firmware-ws2812/records/20261212-033928-420f513.md): 6/6)
   and on the LibreLane 8x4 netlist, zero-delay
   ([firmware-ws2812-gate-level 20261212-021710](../../verification/records/firmware-ws2812-gate-level/records/20261212-021710-420f513.md): 6/6, wait-counter stuck-at fails 5 of 6).
-  There is no SDF run of it, no board and no video. Stretch column, a PS/2
+  Its only SDF-annotated run is the silicon-assurance run (section 5); there
+  is no board and no video. Stretch column, a PS/2
   device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
   passes an independent host model at RTL
   ([firmware-ps2 20261212-033723](../../verification/records/firmware-ps2/records/20261212-033723-420f513.md): 18/18)
   and on the LibreLane 8x4 netlist, zero-delay
   ([firmware-ps2-gate-level 20261212-021720](../../verification/records/firmware-ps2-gate-level/records/20261212-021720-420f513.md));
-  the pad model has zero delay, and there is no SDF run and no board.
+  the pad model has zero delay; its only SDF-annotated run is the
+  silicon-assurance run (section 5), and there is no board.
 - Target-spec row 2's stretch protocols (low-speed USB, 10BASE-T; DR 0015)
   are not designed or tested. This is separate from row 13's stretch column
   above.
@@ -367,8 +387,10 @@ added four complementary verification layers:
    `21/21` synthetic mutant kills.
 2. **6-Track Silicon Assurance ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md), `python3 scripts/run_silicon_assurance.py`)**:
    4-state (`0/1/X/Z`) 3-corner post-route SDF GLS across all 15 protocol
-   families, all 3 multi-engine concurrent workloads, all 4 boot modes, and 11
-   asynchronous `rst_n` release offsets (`140/140` PASS), plus `ngspice-47`
+   families, all 3 multi-engine concurrent workloads, all 4 boot modes, and 10
+   asynchronous `rst_n` release offsets (`140/140` Track 1 runs PASS: `105`
+   SDF corner runs and `35` 4-state RTL reference runs; Track 2 `27/27`
+   boot-case and `30/30` offset corner runs PASS), plus `ngspice-47`
    PSP103 transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits
    (`docs/data/spice_pad_audit.json`).
 3. **Digital Twin HIL ([`docs/digital-twin-hil.md`](../digital-twin-hil.md), `python3 scripts/run_digital_twin_hil.py`)**:
