@@ -225,11 +225,11 @@ header of `flow/run-post-layout-sdf.sh`:
   `scripts/run_silicon_assurance.py`, summary
   [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)).
 
-  - **Track 1** covers all 32 firmware images across 15 protocols (`96/96`
-    corner runs) and all 3 multi-engine workloads (`9/9`). It checks driven
-    outputs for X/Z, compares pin samples cycle by cycle against the 4-state
-    RTL reference at the 16 ns strobe, and grades each workload's output
-    against its reference model. The single-engine images also match the ISS.
+  - **Track 1** covers the 32 loadable images in `firmware/build/*.hex`
+    across 15 protocols (`96/96` corner runs) and all 3 multi-engine workloads
+    (`9/9`). At the 16 ns strobe in each cycle, every sampled driven output
+    was known and matched the 4-state RTL reference. Each workload passed its
+    reference-model checks. The single-engine images also matched the ISS.
   - **Track 2** runs only at the three SDF corners. Nine cases across four
     boot paths check outcomes including payload execution, rejection of
     corrupt images, and fallback to idle (`27/27`). For each of ten `rst_n`
@@ -258,8 +258,8 @@ header of `flow/run-post-layout-sdf.sh`:
   disclosed in the record that introduced it
   ([20261010-205119-af36071](../../verification/records/post-layout-sdf-regression/records/20261010-205119-af36071.md) <!-- superseded-ok: the record that needed the workaround, cited as history -->),
   and changes nothing in the simulation.
-- The grader still renders T1 item 7 unmet on a provenance-binding limit (see
-  `manifests/README.md`), even though the regression passes.
+- The signoff grader marks T1 item 7 (post-layout simulation) as met.
+  Section 6 explains how the grader verifies the cited evidence.
 
 ## 6. Physical signoff and its limits
 
