@@ -3,28 +3,28 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 10,
-  "summary": "T1 item 10 (Repo hygiene): 16/16 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 10 (Repo hygiene): 17/17 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item10.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 16,
-    "passed_count": 16,
+    "check_count": 17,
+    "passed_count": 17,
     "checks": [
       {
         "check": "present",
         "role": "hygiene",
         "path": ".github/workflows/ci.yml",
         "passed": true,
-        "content_hash": "sha256:481232571ce074d1e219b16039a136af88a9c8c7ec84292dddcaae3e2c7842c4"
+        "content_hash": "sha256:ed9d2d708f1446d3739c3eb5226842ee0b9e52be633ebda6f1e02e1910c485ab"
       },
       {
         "check": "present",
         "role": "hygiene",
         "path": ".github/workflows/fpga.yaml",
         "passed": true,
-        "content_hash": "sha256:e909e83e9cfbcd6af3f0ad00ce2fe491d23288c603c16071bcc8fc4955aa74fe"
+        "content_hash": "sha256:2a2170eafab8a21d0c1b2f82372521f7124b9610b1e6c22217101f397eb2f227"
       },
       {
         "check": "present",
@@ -73,7 +73,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/hygiene.txt",
         "passed": true,
-        "content_hash": "sha256:14716c4c3e7a4e81bd5d2d8f966bebefadb4c55fee9df7ed69b9adf07894ea88"
+        "content_hash": "sha256:e19f8030b1b6d224fa20ee09d6f1ca52b6551d82cccd7aa5701f1f5c5b6c94d3"
       },
       {
         "check": "present",
@@ -88,6 +88,13 @@
         "path": "scripts/check_evidence_inventories.py",
         "passed": true,
         "content_hash": "sha256:23601f7131b3ac5a1bbf2ec63e2d0782edc9e93e1df98e0df3166d47d5a6b087"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "scripts/install-oss-cad-suite.sh",
+        "passed": true,
+        "content_hash": "sha256:6fe6d031c0467ade3b7789583ddb30862dd1aeb39b84e887a6f7410e23674626"
       },
       {
         "check": "present",
@@ -162,7 +169,7 @@
         "path": "manifests/attest/item10.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:ba23d78ef8e3bbe04e5b3769e0737c3a46e32acb385af77391f40030c00717e7"
+      "content_hash": "sha256:d116360d8c1781f80f914c28f8ca81dd5ad9acfcd6c537a96f71ef07d6f0413b"
     }
   }
 }
