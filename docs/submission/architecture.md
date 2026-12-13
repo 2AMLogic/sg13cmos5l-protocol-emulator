@@ -432,8 +432,21 @@ measurement:
   Since 2026-10-11 the same records carry the UART TX, SPI and I2C
   repeated-START firmware benches on the routed netlist with SDF delays, at
   the same three corners (#217's harness; the records leave open whether
-  that closes #217, and #217 was closed on that evidence on 2026-10-11). The boot programs, UART
-  RX, PS/2 and WS2812 have no routed-SDF run.
+  that closes #217, and #217 was closed on that evidence on 2026-10-11). The
+  current protocol record also carries UART RX (3 rates): four protocol
+  benches, twelve of twelve `(corner, protocol)` cells.
+  [`verification.md`](verification.md) section 5 states that bench set.
+  A second SDF run sits outside these cocotb records: the silicon-assurance
+  run ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md),
+  `scripts/run_silicon_assurance.py`,
+  [`silicon_assurance_summary.json`](../../docs/data/silicon_assurance_summary.json))
+  runs every committed firmware image, all 32 with PS/2 and WS2812 among
+  them, in 4-state SDF gate-level simulation on the same netlist, SDFs and
+  SDC at the same three corners (`96/96` corner runs), and the 3
+  multi-engine workloads (`9/9`), the 4 boot paths (`4/4` at each corner)
+  and 10 reset-release offsets (`30/30`). The boot programs, PS/2 and WS2812
+  have SDF evidence from that run only, and the constrained-random
+  regression has no SDF run in either.
 - The `uio` pad model the protocol benches run on is logical and
   zero-delay: [`uio-pad-model`](../../verification/records/uio-pad-model/).
   It resolves the design's `uio_oe`/`uio_out`; it is not a characterization
@@ -448,7 +461,7 @@ measurement:
   [`post-layout-sdf-regression`](../../verification/records/post-layout-sdf-regression/)
   (the pre-fix failures in the superseded `20261011-114800-e5a0bae` chain <!-- superseded-ok: frozen history of the #244 negative control -->
   and the fixed-netlist pass in the live 8x4 routed protocol record
-  [`20261213-030433-9e81fe2`](../../verification/records/post-layout-sdf-regression/records/20261213-030433-9e81fe2.md),
+  [`20261213-173254-9e864d7`](../../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md),
   superseding the earlier 2x2 run record
   [`20261208-144827-1e3d0f2`](../../verification/records/post-layout-sdf-regression/records/20261208-144827-1e3d0f2.md) <!-- superseded-ok: the 2x2 run superseded by the 8x4 refresh; named as lineage -->;
   that chain supersedes the pre-fix one). The Tiny Tapeout

@@ -282,10 +282,12 @@ The table is mechanically checked against `firmware/asm/`,
 
 Notes, all from the cited records:
 
-- UART: bit period exactly 50 cycles, 0.000 % drift against the 2 % bound
-  (target-spec row 10), measured at the pin.
-- SPI: SCLK period exactly 4 cycles on the ceiling burst in all four modes;
-  both data streams decoded byte-exact by the independent model. In every
+- UART: the RTL TX waveform has a 50-cycle bit period and 0.000 % drift
+  against the programmed period (target-spec row 10). Connector timing
+  also depends on the reference clock, pad and package.
+- SPI: at a 50 MHz core clock, all four modes transmit at 12.5 MHz
+  (4 cycles/bit) and retain the received byte at 5 MHz (10 cycles/bit).
+  The independent model decoded both data streams byte-exactly. In every
   burst of every program MOSI changes on the data edge -- the trailing edge
   for CPHA=0 (modes 0 and 2, issue #675), the leading edge for CPHA=1
   (modes 1 and 3, issue #679) -- and is measured, from the captured
@@ -365,8 +367,8 @@ Notes, all from the cited records:
 ## How to run a protocol
 
 Prerequisites for the Python-only steps: Python 3 (>= 3.9), nothing else.
-The simulation steps need `klt` at the `layout/toolchain.json` pin plus
-Icarus, provisioned by `./scripts/setup-env.sh` (see
+The simulation steps use Icarus and the fleet `klt` release. Run
+`./scripts/setup-env.sh` to install `klayout-tools` (see
 [`verification/README.md`](../verification/README.md)).
 
 1. **Check the images are the ones built from source** (Python only):
@@ -548,7 +550,7 @@ No pin claim here is backed by silicon or by the LibreLane flow.
 ## Evidence not yet in hand
 
 - **Tiny Tapeout LibreLane flow.** The routed-netlist SDF regression of the
-  submitted 8×4 4-engine + owl emblem core ([record](../verification/records/post-layout-sdf-regression/records/20261213-012241-9e81fe2.md),
+  submitted 8×4 4-engine + owl emblem core ([record](../verification/records/post-layout-sdf-regression/records/20261213-135200-1e8d71c.md),
   LibreLane run 48902157729 at `5566c9eb5`, with DR 0027's 4 homogeneous protocol engines, `tt_2am_owl_emblem`, DR 0015's P1 and P2, the UART-load boot ROM with its count-complement check, the load check's readout, DR 0020's open-drain pad data and #261's SRAM `A_DOUT` buffers) passes at all three corners: 12 of the core
   bench's 13 tests pass and the white-box flag test is skipped (it reads
   core internals a flattened netlist does not have), so the C flag has no
@@ -560,15 +562,19 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   timing is LibreLane STA evidence only), setup/hold is checked only
   against the cell models' 0 ns placeholder limits, not the SDF's
   characterised ones.
-  Four firmware benches also run there with delays ([protocol record](../verification/records/post-layout-sdf-regression/records/20261213-030433-9e81fe2.md)): UART TX (6 rates),
+  The klt protocol suite runs four firmware benches with delays ([protocol record](../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md)): UART TX (6 rates),
   UART RX (3 rates), SPI modes 0-3 and the I2C write / repeated-START / read / clock-stretch
   programs (including the 70/55 Fast-mode `t_LOW` split) pass at all three corners, with every run-phase output transition measured
-  0.96 to 2.55 ns after the clock pin edge. On the I2C run the open-drain pads
+  1.01 to 2.70 ns after the clock pin edge with the submission PDK (`e73adb404573`). On the I2C run the open-drain pads
   only ever pull low. On the netlist before DR 0020 the same run fails at
   every corner: `uio_out` reached the pins 50 to 210 ps before `uio_oe` and
   the pads drove SCL and SDA high for that window on each release (issue
-  #244). The boot programs, PS/2 and WS2812 have not been run with
-  delays, and no pad cell is in the simulation. LibreLane timing and area evidence on the 8×4 (`1724.16 × 710.64 µm`) allocation is in
+  #244). These measurements are at the routed core boundary. In the separate
+  silicon-assurance suite, PS/2 and WS2812 each passed at all three SDF corners
+  in Track 1. Track 2 passed 27/27 boot cases and 30/30 reset-release cases
+  (ten offsets at three corners). [Silicon-assurance scorecard](silicon-assurance-audit.md#executive-scorecard)
+
+  LibreLane timing and area evidence on the 8×4 (`1724.16 × 710.64 µm`) allocation is in
   [`librelane-corner-timing`](../verification/records/librelane-corner-timing/records/20261212-021620-420f513.md):
   zero setup, hold, max-slew, max-capacitance and max-fanout violations at all three corners at 20 ns, with the
   worst setup slack +6.71 ns at the slow corner (the binding path is an SRAM read into address/decode)
@@ -577,7 +583,6 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   of the 8×4 core (`1,208,169 µm²`) together with the four 28,127 µm² SRAM macros and the passive `tt_2am_owl_emblem` artwork macro (`188,713 µm²` total macro area). On the klt/Yosys flow top-level synthesis reports 144,591 µm² (9,974 instances).
   Firmware, the control-space, boot-ROM, SPI-flash-boot, UART-load, primitive and load-integrity benches on that 8×4 netlist at zero delay:
   [`firmware-gate-level`](../verification/records/firmware-gate-level/records/20261212-021740-420f513.md).
-  Firmware with back-annotated delays: UART TX, UART RX, SPI and I2C repeated START, as above; nothing else.
 - **klt synthesis and timing.** `klt sta` now runs on the macro-backed 8×4 design
   post-route: def mode (OpenSTA) over the flow-of-record 8×4 routed DEF with the
   run's single nominal-RC extracted SPEF and timing-endpoint-complete 42-port final-SDC
@@ -655,9 +660,8 @@ DR 0015 (DR 0011 holds the current-ISA baseline).
 
 **Pad speed is unverified.** CMOS5L has no silicon yet and no pad
 characterization; Tiny Tapeout is checking whether SG13G2-derived numbers
-exist. Any claim of a maximum toggle rate at the pins, including the SPI SCLK
-ceiling of f_clk/4 (12.5 MHz at 50 MHz), holds for the core's cycle timing
-only, not at the pad.
+exist. At a 50 MHz core clock the SPI SCLK ceilings are 12.5 MHz for TX
+and 5 MHz when retaining RX. Both rates describe the core's cycle timing.
 
 ### One device on the `uio` header at a time (decided in #196, 2026-10-09)
 
