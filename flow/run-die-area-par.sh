@@ -46,10 +46,11 @@
 # the two are never silently interchanged.
 #
 # Environment requirements (docs/environment.md, flow/README.md):
-#   - `klt` on $PATH at the exact commit layout/toolchain.json pins
-#     (scripts/setup-env.sh provisions it). If your ambient `klt` is
-#     stale, install the pinned build somewhere and point `KLT_BIN` at
-#     it -- the pinned revision must postdate
+#   - `klt` on $PATH. This repo pins no klt version and tracks the
+#     fleet's (issue #371): layout/toolchain.json's `klt_install` is the
+#     bare requirement `klayout-tools`, which scripts/setup-env.sh
+#     installs. To run a specific build instead, point `KLT_BIN` at it
+#     -- the build must postdate
 #     2AMLogic/klayout-tools#1861 (single-underscore IHP liberty naming).
 #   - An `openroad` binary on $PATH. On hosts where `openroad` is the
 #     docker wrapper scripts/install-openroad-docker.sh generates, $PWD
