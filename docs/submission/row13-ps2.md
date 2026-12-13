@@ -97,7 +97,15 @@ and an unchecked host parity (caught by the byte comparison).
 - The keyboard and mouse command sets are not implemented, only the byte layer
   (echo, and 0xFE on an error). The device holds one pending byte, not 16. A host
   that never releases DATA after the ACK is not modelled.
-- The pad model has zero delay and ideal pull-ups. There is no SDF run, no
-  pull-up rise time and no board.
+- The pad model has zero delay and ideal pull-ups. The committed `ps2_device`
+  image has a 4-state SDF gate-level run at all three corners in the
+  silicon-assurance run
+  ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
+  [`silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)),
+  which runs all 32 committed firmware images. PS/2 is not one of the four
+  protocol benches (UART TX, UART RX, SPI and I2C repeated START) in the
+  `post-layout-sdf-regression` cocotb records. The silicon-assurance run's
+  pull-ups are ideal and delay-free too, so neither run gives a pull-up rise
+  time, and there is no board.
 - The stretch column's other candidate that samples a clock someone else
   drives (SWD target) is not built.

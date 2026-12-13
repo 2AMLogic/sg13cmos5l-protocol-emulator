@@ -432,8 +432,21 @@ measurement:
   Since 2026-10-11 the same records carry the UART TX, SPI and I2C
   repeated-START firmware benches on the routed netlist with SDF delays, at
   the same three corners (#217's harness; the records leave open whether
-  that closes #217, and #217 was closed on that evidence on 2026-10-11). The boot programs, UART
-  RX, PS/2 and WS2812 have no routed-SDF run.
+  that closes #217, and #217 was closed on that evidence on 2026-10-11). The
+  current protocol record also carries UART RX (3 rates): four protocol
+  benches, twelve of twelve `(corner, protocol)` cells.
+  [`verification.md`](verification.md) section 5 states that bench set.
+  A second SDF run sits outside these cocotb records: the silicon-assurance
+  run ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md),
+  `scripts/run_silicon_assurance.py`,
+  [`silicon_assurance_summary.json`](../../docs/data/silicon_assurance_summary.json))
+  runs every committed firmware image, all 32 with PS/2 and WS2812 among
+  them, in 4-state SDF gate-level simulation on the same netlist, SDFs and
+  SDC at the same three corners (`96/96` corner runs), and the 3
+  multi-engine workloads (`9/9`), the 4 boot paths (`4/4` at each corner)
+  and 10 reset-release offsets (`30/30`). The boot programs, PS/2 and WS2812
+  have SDF evidence from that run only, and the constrained-random
+  regression has no SDF run in either.
 - The `uio` pad model the protocol benches run on is logical and
   zero-delay: [`uio-pad-model`](../../verification/records/uio-pad-model/).
   It resolves the design's `uio_oe`/`uio_out`; it is not a characterization
