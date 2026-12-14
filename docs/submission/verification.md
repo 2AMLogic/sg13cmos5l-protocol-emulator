@@ -92,11 +92,20 @@ over three corners met the 300 ns I2C Fast-mode limit.
 
 ## 3. Claim matrix
 
-Records are the live ones on `main` at `a9ac6940`. "Repro" is the exact command from
-the record's *Run configuration*; the one-line cold start for the RTL benches is
-`scripts/run-rtl-benches.sh` after `./scripts/setup-env.sh`. The index of every
-command, bench and pinned tool is
-[`manifests/evidence/testbenches.txt`](../../manifests/evidence/testbenches.txt).
+Open the record linked in each row for its *Design provenance*, full *Run
+configuration*, tool versions and artifacts. The **Repro** column abbreviates
+some commands. For repository inputs, use the record's `git_revision` and
+verify file contents against its `provenance.inputs` SHA-256 hashes, following
+tracked symlinks. For the exceptions below, use the [input checkout at
+`d6cfe5194`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/d6cfe5194cc2458f2e7727d37cb83888d3afa4e8).
+
+| Record or suite | Inputs verified at `d6cfe5194` |
+|---|---|
+| October 13 unbounded latency proof (§3.1), December seeded random regression (§3.3), and all three timing and area records (§3.6) | All listed repository inputs match for each record. For LibreLane timing, the record also identifies the original GDS run and its artifacts. |
+| December core/reset and protocol SDF (§3.5) | Both archives record base `420f513`. All 24 core/reset and 95 protocol input hashes match, including the archived runner and benches. Use submission PDK `e73adb404573` and the routed artifacts from GDS run `48902157729`. |
+
+For a cold start of the RTL benches, run `./scripts/setup-env.sh` followed by
+`scripts/run-rtl-benches.sh`. [Bench and tool index](../../manifests/evidence/testbenches.txt)
 
 ### 3.1 Instruction set and timing contract
 
@@ -399,15 +408,17 @@ added four complementary verification layers:
   own threshold-aware sweep. [Archived invocation and per-image results in PR #823](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/pull/823/files#diff-db4133e68b7899293e6f3ba712de94eb46ff9cb7dc18dceda881f356e7ca13dcR174)
 
   At 300 ns of modeled rise delay, `i2c_fast_sr` missed repeated-START setup
-  by 300 ns. At 1,000 ns, `i2c_std` missed STOP setup by 900 ns and
-  `i2c_std_sr` missed repeated-START setup by 1,000 ns. The 70/55 Fast-mode
-  write image (`i2c_fast`) and the two SCL-polling images
+  by 300 ns. At 1,000 ns rise, both `i2c_std` and `i2c_std_sr` held SCL high
+  for 3,840 ns against the 4,000 ns minimum (−160 ns). Both missed STOP setup
+  by 900 ns. `i2c_std_sr` also missed repeated-START setup by 1,000 ns.
+  The 70/55 Fast-mode write image (`i2c_fast`) and the two SCL-polling images
   (`i2c_fast_sr_poll`, `i2c_std_sr_poll`) passed the checked intervals at
   0, 120 and 300 ns in Fast-mode and 0, 120 and 1,000 ns in Standard-mode.
   Those runs used equal SCL and SDA rise delays and zero fall delay. In a
   separate Fast-mode write control with 120 ns rise and fall delays, SCL low
-  measured 1,280 ns against the 1,300 ns minimum. Firmware corrections and
-  remeasurement are tracked in [#821](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821).
+  measured 1,280 ns against the 1,300 ns minimum. After the firmware corrections,
+  remeasure SCL-high, STOP setup and repeated-START setup on the four-engine RTL
+  under [#821](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821).
 
   The archived grader's transport-delay model places the 30% rising
   threshold at line release and the 70% threshold one modeled rise interval
