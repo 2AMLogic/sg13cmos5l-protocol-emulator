@@ -149,9 +149,11 @@ ok=0; [ $RC -eq 1 ] && grep -q 'STALE justification `u_core.no_such_register`' "
 note negative-control "reset-coverage (ii) stale justification" "$ok" "exit ${RC}"
 
 # ---- the bench -------------------------------------------------------------
-run_bench() {  # run_bench <tag> <netlist> -> prints "tests= failed= unparsed= rc="
-  local tag="$1" nl="$2" dir="${SCRATCH}/${1}"
+run_bench() {  # run_bench <tag> <netlist> -> prints "tests= failed= unparsed= rc= failing="
+  local tag="$1" nl="$2"
+  local dir="${SCRATCH}/${tag}"
   mkdir -p "$dir"
+  rm -f "${dir}/results.xml" "${dir}/bench-summary.json"
   set +e
   (cd "$dir" && PYTHONPATH="${REPO_ROOT}/verification" RESET_POWER_UP_NETLIST="$nl" \
       RESET_POWER_UP_SUMMARY="${dir}/bench-summary.json" \
@@ -168,7 +170,7 @@ try:
 except Exception:
     print(f"tests=0 failed=0 unparsed=1 rc={rc} failing="); sys.exit(0)
 cases = list(root.iter("testcase"))
-failed = [c.get("name") for c in cases if c.find("failure") is not None or c.find("error") is not None]
+failed = [c.get("name") or "<unnamed>" for c in cases if c.find("failure") is not None or c.find("error") is not None]
 print(f"tests={len(cases)} failed={len(failed)} unparsed=0 rc={rc} failing={','.join(failed)}")
 PYEOF
 }
@@ -185,7 +187,13 @@ PYEOF
 }
 
 out="$(run_bench golden "$NETLIST")"
-ok=0; [[ "$out" == *"tests=5 failed=0 unparsed=0 rc=0"* ]] && ok=1
+ok=0
+if [[ "$out" == "tests=5 "* && "$out" == *" rc=0 "* ]] \
+    && python3 -I "${REPO_ROOT}/scripts/check_test_results.py" --expect-executed 5 "${SCRATCH}/golden/results.xml" > "${SCRATCH}/golden/check-results.txt" 2>&1; then
+  ok=1
+elif [ -f "${SCRATCH}/golden/check-results.txt" ]; then
+  sed 's/^/  /' "${SCRATCH}/golden/check-results.txt" >&2
+fi
 note golden "$MODULE" "$ok" "$out"
 
 out="$(run_bench mutant-noreset "$MUT_NORESET")"
