@@ -83,11 +83,12 @@ recorded rather than silently resolved.
   to `die_area_summary.py` (next entry), which writes
   `flow/die-area-par-results.json`. **Reference windows, not a tile pitch**
   (issue #752): the summary compares klt's measured die area against two
-  windows looked up by name in `flow/tt-cmos5l-reference.json` — the `2x2`
-  row-7 target and the `8x4` competition maximum — each the area
+  windows looked up by name in `flow/tt-cmos5l-reference.json` — the `8x4`
+  ratified row-7 target (DR 0026) and the `2x2` historical die-area
+  comparison — each the area
   `(urx − llx) × (ury − lly)` of the DIE_AREA the flow of record hardens a
   `tiles` value into, and sets the occupied-core estimate (core area ×
-  placed utilization) against the `2x2` reference core. Until 2026-12 the
+  placed utilization) against the `8x4` reference core. Until 2026-12 the
   runner instead multiplied the template comment's ≈167 × 108 µm tile by a
   tile count (issue #39 found the constant superseded; PR #689's review
   found the runner still emitting it), reading a die that is 1.23× the 2×2
@@ -285,7 +286,8 @@ Each entry in `die_area_vs_reference_windows[]` gives the window's
 `window`, `role`, `units` and `window_die_area_um2`, plus the measured
 die's `ratio` and `percent` of that area. `occupied_core_vs_reference_core`
 compares the occupied-core estimate with the `window_core_area_um2` of
-the `2x2` window. At the top level:
+the `8x4` window, the ratified row 7 target (DR 0026); the `2x2` window is
+a historical die-area comparison only. At the top level:
 `reference_geometry` (the `source`, the vendored provenance of the table,
 the `site`, and each window's `die_um`, `die_area_um2`, `core_um` and
 `core_area_um2`), `floorplan_inputs` (read back from the request the

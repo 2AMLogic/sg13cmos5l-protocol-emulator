@@ -48,11 +48,12 @@
 # netlist does not have) is reported SKIPPED by that module, never passed.
 #
 # Environment requirements (docs/environment.md, layout/toolchain.json):
-#   - `klt` at the exact commit layout/toolchain.json pins (KLT_BIN
-#     override honored). The SDF path needs klayout-tools' `functional-
-#     verification` `options.sdf` support plus its Icarus SDF workarounds
-#     (klayout-tools #962/#1004/#1056/#1619 era), so the pin must be at
-#     1d964cf4 or later.
+#   - `klt` on $PATH (KLT_BIN override honored). This repo pins no klt
+#     version and tracks the fleet's (issue #371); to run a specific
+#     build, point `KLT_BIN` at it. The SDF path needs klayout-tools'
+#     `functional-verification` `options.sdf` support plus its Icarus
+#     SDF workarounds (klayout-tools #962/#1004/#1056/#1619 era), so the
+#     build must be at 1d964cf4 (2026-09-21) or later.
 #   - Icarus Verilog >= 13.0 (options.sdf probes it: -ginterconnect does
 #     not exist before 13.0).
 #   - A resolvable `ihp-sg13cmos5l` PDK (klt pdk find): the request's

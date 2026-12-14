@@ -1350,7 +1350,10 @@ def grade_protocol_waveform(
             "address_hex": f"0x{rep.address:02x}",
             "data_bytes_hex": [f"0x{b:02x}" for b in rep.data_bytes],
             "measurements": {k: round(float(v), 2) for k, v in rep.measurements.items() if isinstance(v, (int, float))},
-            "summary": f"UM10204 {'Fast' if is_fast else 'Standard'}-mode transfer conformant (0 DR 0020 glitches)",
+            "summary": (
+                f"Passed applicable row 12 timing checks for UM10204 {'Fast' if is_fast else 'Standard'}-mode "
+                "on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
+            ),
         }
 
     if name == "ws2812":
@@ -1366,7 +1369,7 @@ def grade_protocol_waveform(
             "violations": 0,
             "frames_decoded": len(dec.frames),
             "pixels_per_frame": px_count,
-            "summary": f"Decoded {px_count}-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations",
+            "summary": f"Decoded {px_count} GRB pixels (24 bits each) with 0 reported pulse-timing violations",
         }
 
     if name == "dmx512_tx":

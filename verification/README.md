@@ -267,20 +267,15 @@ coverage.
   nothing. `test_reset_coverage.py` is its stdlib self-test (`npm run
   lint`).
 
-**Host obligation after deselect (target-spec row 14; organizers'
-2026-10-09 update).** Deselecting the design powers it down: the program
-memory's contents are lost, and nothing on the chip restores them. After
-every select the host must pulse `rst_n` and reload the program (a serial
-load with `MODE` high, DR 0001 layer 1; or, once they exist, a boot
-loader DR 0013 layer 2 names). A reset *without* a reload is safe but
-useless: the core runs the boot ROM, which on strap 00 waits in the UART
-loader (issue #139: TX idles high, no `uio` pin is driven, `uio_out` reads
-its 0xFF guard) and on strap 01 halts in the SPI stub with every pin at its
-reset value (on strap 10 it first checks the memory and runs it
-only if it holds a signed image, which power-up contents are not, short
-of DR 0013's all-zero weak case, which since #168 is refused for its zero
-signature) — `test_reset_power_up.py::test_reselect` shows this on
-gates. The host-side loader is issue #118.
+**Host obligation after deselect (target-spec row 14).** Deselecting the
+design powers it down, which leaves SRAM contents unspecified. After
+power-up or reselect, pulse `rst_n` and reload the program using serial
+load (MODE high), UART (MODE low, strap `00`) or SPI flash (MODE low,
+strap `01`), as documented in [DR 0013](../spec/decision-records/0013-program-loading.md).
+`test_reset_power_up.py::test_reselect` checks the reload sequence on the
+gate-level netlist. While the design stays selected and powered, reset
+leaves the SRAM array intact. Strap `10` runs a retained image only after
+its nonzero CRC signature passes verification.
 - `test_program_memory.py` — cocotb testbench for
   `rtl/protocol_program_memory.v`, the program memory and serial
   load-phase logic (target-spec row 6, issue #19): loads known programs
