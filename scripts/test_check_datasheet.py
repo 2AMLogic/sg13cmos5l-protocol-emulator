@@ -105,6 +105,22 @@ class ReadmeCatalogDrift(TreeTestCase):
         self.assertIn("row 1", errs[0])
         self.assertIn("Words `34` != committed reports `34–177`", errs[0])
 
+    def test_mixed_quoted_and_unquoted_images_all_contribute_to_range(self):
+        self.edit_readme("| `uart_tx.asm`,", "| uart_tx.asm,")
+        self.assertEqual(self.readme_errors(), [])
+        self.edit_readme("`uart_tx_9600.asm` | `34–177` |", "`uart_tx_9600.asm` | `177` |")
+        errs = self.readme_errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("README.md catalog row 1", errs[0])
+        self.assertIn("Words `177` != committed reports `34–177`", errs[0])
+
+    def test_unparsed_text_after_image_fails(self):
+        self.edit_readme("| `ws2812.asm` |", "| `ws2812.asm` plus another image |")
+        errs = self.readme_errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("README.md catalog row 5", errs[0])
+        self.assertIn("Firmware Image(s)", errs[0])
+
     def test_range_rejected_where_images_agree(self):
         self.edit_readme("| `swd_probe.asm` | `256` |", "| `swd_probe.asm` | `256–256` |")
         errs = self.readme_errors()
@@ -121,6 +137,41 @@ class ReadmeCatalogDrift(TreeTestCase):
         errs = self.readme_errors()
         self.assertEqual(len(errs), 1, errs)
         self.assertIn("README.md: firmware catalog table missing", errs[0])
+
+    def test_catalog_requires_a_matching_delimiter_row(self):
+        delimiter = "|---:|---|---|---:|---|---|---|\n"
+        path = self.root / "README.md"
+        original = path.read_text()
+        for replacement in ("", delimiter.replace("---:", "bad"), delimiter.replace("|---|", "|", 1)):
+            with self.subTest(replacement=replacement):
+                path.write_text(original)
+                self.edit_readme(delimiter, replacement)
+                errs = self.readme_errors()
+                self.assertEqual(len(errs), 1, errs)
+                self.assertIn("delimiter", errs[0])
+
+    def test_empty_catalog_table_fails(self):
+        path = self.root / "README.md"
+        head, sep, body = path.read_text().partition("| 1 | **UART 8N1 TX**")
+        self.assertTrue(sep)
+        _, blank, rest = body.partition("\n\n")
+        path.write_text(head + blank + rest)
+        errs = self.readme_errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("no data rows", errs[0])
+
+    def test_row_without_outer_pipes_is_still_checked(self):
+        path = self.root / "README.md"
+        lines = path.read_text().splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith(("|---:|---|---|---:|", "| 5 | **WS2812B")):
+                lines[i] = line.strip("|")
+        path.write_text("\n".join(lines) + "\n")
+        self.assertEqual(self.readme_errors(), [])
+        self.edit_readme("| `ws2812.asm` | `60` |", "| `ws2812.asm` | `70` |")
+        self.assertEqual(self.readme_errors(), [
+            "README.md catalog row 5 (`ws2812.asm`): Words `70` != committed reports `60`",
+        ])
 
     def test_image_report_missing_fails(self):
         (self.root / "firmware/build/ws2812.cycles.txt").unlink()

@@ -32,6 +32,7 @@ checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
     python3 scripts/check_datasheet.py [--root DIR]
 """
 import argparse
+import csv
 import re
 import sys
 from pathlib import Path
@@ -41,8 +42,6 @@ END = "<!-- firmware-images:end -->"
 LINK = re.compile(r"\]\(([^)]+)\)")
 IMAGE = re.compile(r"^\|\s*\[`([^`]+)`\]\(([^)]+)\)")
 WORDS = re.compile(r"^WORDS (\d+)$", re.M)
-CATALOG_ROW = re.compile(r"^\|\s*(\d+)\s*\|")
-CATALOG_CODE = re.compile(r"`([^`]+)`")
 PLAIN_ASM = re.compile(r"[A-Za-z0-9_]+\.asm")
 CATALOG_HEADER = ("#", "Protocol", "Firmware Image(s)")
 RANGE_DASH = "\u2013"
@@ -111,7 +110,7 @@ def check_info(root: Path) -> list:
 
 def _cells(line: str) -> list:
     """A markdown table row's cells, each stripped of padding."""
-    return [c.strip() for c in line.strip().strip("|").split("|")]
+    return [c.strip() for c in line.strip().removeprefix("|").removesuffix("|").split("|")]
 
 
 def _plain(cell: str) -> str:
@@ -145,18 +144,32 @@ def check_readme(root: Path) -> list:
     errs = []
     if len(headers) > 1:
         errs.append(f"{at}: firmware catalog table header found more than once")
-    for line in lines[headers[0] + 1:]:
-        if not line.startswith("|"):
+    header = headers[0]
+    table = iter(lines[header + 1:])
+    delimiter = _cells(next(table, ""))
+    if (len(delimiter) != len(_cells(lines[header]))
+            or not all(re.fullmatch(r":?-+:?", cell) for cell in delimiter)):
+        return errs + [f"{at}: firmware catalog table missing a valid delimiter row after its header"]
+
+    row_count = 0
+    for lineno, line in enumerate(table, start=header + 3):
+        if "|" not in line:
             break
-        m = CATALOG_ROW.match(line)
-        if not m:
-            continue
-        row = m.group(1)
         cells = _cells(line)
-        if len(cells) < 4:
-            errs.append(f"{at} catalog row {row}: expected 7 columns, found {len(cells)}")
+        row = cells[0]
+        if not row.isdecimal():
+            errs.append(f"{at} line {lineno}: expected a numbered firmware catalog row")
             continue
-        names = CATALOG_CODE.findall(cells[2])
+        row_count += 1
+        if len(cells) < 4:
+            errs.append(f"{at} catalog row {row}: expected at least 4 columns, found {len(cells)}")
+            continue
+        try:
+            names = next(csv.reader([cells[2]], quotechar="`", skipinitialspace=True, strict=True))
+        except csv.Error:
+            errs.append(f"{at} catalog row {row}: invalid comma-separated Firmware Image(s) list: {cells[2]}")
+            continue
+        names = [name.strip() for name in names]
         shorthand = [n for n in names if not PLAIN_ASM.fullmatch(n)]
         if shorthand:
             errs.append(f"{at} catalog row {row}: Firmware Image(s) names "
@@ -188,6 +201,8 @@ def check_readme(root: Path) -> list:
             detail = "" if len(counts) == 1 else " (" + ", ".join(f"{s} {c}" for s, c in counts.items()) + ")"
             errs.append(f"{at} catalog row {row} ({listed}): Words `{_plain(cells[3])}` != committed "
                         f"reports `{expected}`{detail}")
+    if not row_count:
+        errs.append(f"{at}: firmware catalog table has no data rows")
     return errs
 
 
