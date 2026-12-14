@@ -407,6 +407,12 @@ added four complementary verification layers:
   the four-engine submission by SHA-256. The four-engine RTL still needs its
   own threshold-aware sweep. [Archived invocation and per-image results in PR #823](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/pull/823/files#diff-db4133e68b7899293e6f3ba712de94eb46ff9cb7dc18dceda881f356e7ca13dcR174)
 
+  With zero fall delay, all six images passed at zero rise. At 120 ns rise,
+  the first failing sample, repeated-START setup measured 480 ns against
+  600 ns for `i2c_fast_sr` and 4,580 ns against 4,700 ns for `i2c_std_sr`
+  (both −120 ns). STOP setup measured 3,980 ns against 4,000 ns (−20 ns)
+  for both `i2c_std` and `i2c_std_sr`.
+
   At 300 ns of modeled rise delay, `i2c_fast_sr` missed repeated-START setup
   by 300 ns. At 1,000 ns rise, both `i2c_std` and `i2c_std_sr` held SCL high
   for 3,840 ns against the 4,000 ns minimum (−160 ns). Both missed STOP setup
@@ -416,9 +422,14 @@ added four complementary verification layers:
   0, 120 and 300 ns in Fast-mode and 0, 120 and 1,000 ns in Standard-mode.
   Those runs used equal SCL and SDA rise delays and zero fall delay. In a
   separate Fast-mode write control with 120 ns rise and fall delays, SCL low
-  measured 1,280 ns against the 1,300 ns minimum. After the firmware corrections,
-  remeasure SCL-high, STOP setup and repeated-START setup on the four-engine RTL
-  under [#821](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821).
+  measured 1,280 ns against the 1,300 ns minimum (−20 ns).
+
+  After #821's firmware corrections to `i2c_fast_sr`, `i2c_std` and
+  `i2c_std_sr`, remeasure SCL-high, STOP setup and repeated-START setup on
+  the four-engine RTL at the same zero-fall rise samples. Also repeat the
+  separate `i2c_fast` write control on the four-engine RTL at 120 ns rise
+  and 120 ns fall and report its SCL-low margin against 1,300 ns.
+  [Firmware correction scope](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)
 
   The archived grader's transport-delay model places the 30% rising
   threshold at line release and the 70% threshold one modeled rise interval

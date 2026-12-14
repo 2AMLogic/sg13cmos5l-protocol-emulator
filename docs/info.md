@@ -319,15 +319,24 @@ Notes, all from the cited records:
 
   The 54-transfer I2C sweep used the earlier single-engine RTL at revision
   `5ec7ce19f12689cdb4974d8b85fd39487f4f549b` and a nominal 50 MHz clock.
-  Three fixed-count images missed timing at their mode's highest sampled rise
-  delay. The 70/55 Fast-mode write image (`i2c_fast`) and the SCL-polling
-  images (`i2c_fast_sr_poll`, `i2c_std_sr_poll`) passed the checked intervals
-  at 0, 120 and 300 ns in Fast-mode and 0, 120 and 1,000 ns in Standard-mode.
-  Those runs used equal SCL and SDA rise delays and zero fall delay. In a
-  separate Fast-mode write control with 120 ns rise and fall delays, SCL low
-  measured 1,280 ns against a 1,300 ns minimum. All six firmware images match
-  the four-engine submission by SHA-256. The four-engine RTL still needs its
-  own threshold-aware sweep. [Archived invocation and per-image results in PR #823](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/pull/823/files#diff-db4133e68b7899293e6f3ba712de94eb46ff9cb7dc18dceda881f356e7ca13dcR174)
+  With equal SCL and SDA rise delays and zero fall delay, all six images met
+  the checked minima at zero rise. Three fixed-count images first missed
+  timing at the 120 ns sample. The margins below are measured time minus
+  the required minimum.
+
+  | Image | Margin at 120 ns rise | Margin at the mode's maximum rise |
+  | --- | --- | --- |
+  | `i2c_fast_sr` | Repeated-START setup −120 ns (480 of 600 ns) | At 300 ns rise, repeated-START setup −300 ns |
+  | `i2c_std` | STOP setup −20 ns (3,980 of 4,000 ns) | At 1,000 ns rise, SCL-high −160 ns and STOP setup −900 ns |
+  | `i2c_std_sr` | Repeated-START setup −120 ns (4,580 of 4,700 ns) and STOP setup −20 ns (3,980 of 4,000 ns) | At 1,000 ns rise, SCL-high −160 ns, STOP setup −900 ns and repeated-START setup −1,000 ns |
+
+  The 70/55 Fast-mode write image (`i2c_fast`) and the SCL-polling images
+  (`i2c_fast_sr_poll`, `i2c_std_sr_poll`) passed every zero-fall sample for
+  their mode. In a separate `i2c_fast` control with 120 ns rise and 120 ns
+  fall, SCL low measured 1,280 ns against the 1,300 ns minimum (−20 ns).
+  All six firmware images match the four-engine submission by SHA-256.
+  The four-engine RTL still needs the threshold sweep and the SCL-low control.
+  [Archived invocation and per-image results in PR #823](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/pull/823/files#diff-db4133e68b7899293e6f3ba712de94eb46ff9cb7dc18dceda881f356e7ca13dcR174)
 
   The reported margins use a transport-delay model with the 30% rising
   threshold at line release and the 70% threshold one modeled rise interval
