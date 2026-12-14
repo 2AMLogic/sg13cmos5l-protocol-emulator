@@ -99,9 +99,13 @@ ordinary input. The readout changes nothing else about loading: the same
 pins, the same edges, and a host that ignores `uo_out` loads exactly as
 before. The remaining pins (`ui_in[6:2]`, `uio`) are untouched by loading.
 
-**With MODE low at reset the core does not run program memory. It runs a
-boot ROM** (DR 0013, layer 2). After a power-up or a reselect the SRAM holds nothing a host put
-there, so the core fetches from a small on-chip ROM instead. The ROM is
+**After power-up or reselect, pulse `rst_n` and reload the image.** SRAM
+contents are unspecified after power loss. Use a serial load with MODE high,
+or set MODE low and select UART load (strap `00`) or SPI-flash boot
+(strap `01`).
+
+**With MODE low at reset the core starts in the boot ROM** (DR 0013,
+layer 2). The ROM is
 synthesized logic. Its 232 words use the 256-word fetch address space
 documented in DR 0013's boot-image size update, and its contents
 are a program in this same instruction set
@@ -113,7 +117,7 @@ program's first instruction reads two straps on `ui_in[6:5]`:
 |---|---|---|
 | `00` | UART load | implemented (issue #139) |
 | `01` | SPI-flash boot: read 512 bytes from a QSPI Pmod flash, check, run | implemented |
-| `10` | warm start: run the image already in program memory if it checks | implemented |
+| `10` | warm start while powered: run a retained image after its CRC check passes | implemented |
 | `11` | reserved, behaves as `00` | implemented, as `00` |
 
 Neither boot program is a stub. The SPI-flash
@@ -155,8 +159,8 @@ in the state a warm start leaves, with `PM_CRC` holding the image's CRC. In RTL
 simulation the loader accepted hosts up to 5 % slow and 4 % fast
 (`verification/records/boot-uart/`). 
 
-The warm
-start is for an `rst_n` pulse while the design stays selected. It runs
+**Warm start (strap `10`).** An `rst_n` pulse restarts the core without
+erasing SRAM while the design stays selected and powered. The ROM runs
 program memory from address 0 only if word 255 equals the CRC-16/XMODEM of
 words 0–254 (high byte of each word first); otherwise it falls through to
 the UART load. A passing warm start executes the image's first

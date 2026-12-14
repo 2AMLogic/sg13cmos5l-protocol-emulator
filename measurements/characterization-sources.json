@@ -267,7 +267,7 @@
     },
     "14": {
       "target": "Reset, power-up and reselect",
-      "measured": "Ratified as a target (DR 0028 alongside DR 0013): (a), (b), (c) and reselect pass zero-delay random/X power-up GL across all 1,177 state elements, 3-corner recovery/removal STA closes, and release-offset sweeps pass under 3-corner SDF; pad-instantiated reset-path SDF and silicon remain post-tape-out",
+      "measured": "Ratified as a target (DR 0028 alongside DR 0013). The reset inventory has 1,177 entries: 1,176 state-bearing instances (1,172 flops and four SRAMs) plus the passive owl emblem. Zero-delay random/X power-up and reselect regressions pass. Three-corner recovery/removal STA closes and three-corner SDF release-offset sweeps pass. Pad-instantiated reset-path SDF and silicon measurements remain post-tape-out.",
       "conditions": "LibreLane 8x4 4-engine netlist, zero-delay and 3-corner SDF",
       "evidence": [
         {
