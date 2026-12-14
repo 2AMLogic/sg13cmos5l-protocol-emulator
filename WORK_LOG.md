@@ -21,6 +21,25 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ## Entries
 
+### 2026-12-13
+
+- **PR #841**: fix(flow): use check_test_results.py for gate-level golden verdicts
+- **PR #839**: docs(submission): correct SDF coverage in three submission docs
+- **Issue #840** (closed): Reuse the cocotb golden verdict for firmware and reset evidence
+- **Issue #837** (closed): Submission docs beyond verification.md still say the boot programs, UART RX, PS/2 and WS2812 have no SDF run
+
+### 2026-12-12
+
+- **PR #830**: fix(formal): escape && in run-serial-load-shift-in.sh awk sub() replacement
+- **PR #827**: feat(s3): Batch-2 two-key ratification (DR 0028), 52.98 MHz ECP5 FPGA closure & Release S.3 submission package
+- **PR #826**: feat(s2): 4-engine concurrent architecture (DR 0027), CMOS5L owl artwork, Digital Twin HIL & Icepi Zero ECP5 FPGA
+- **PR #818**: feat(s1): 7-layer Lean 4 + SMT/IC3 formal spine and 6-track post-PnR silicon assurance (#529, #582, #304)
+- **Issue #824** (closed): Verify row 3 timing across the full SRAM address space and mid-run reset
+- **Issue #677** (closed): klt post-route STA times every PVT corner against one nominal SPEF, with the fast-corner hold margin at +0.103 ns
+- **Issue #582** (closed): Formal gate: add the serial-load shift-in runner to the dispatch-only formal job
+- **Issue #529** (closed): Formal: re-prove no_data_dependent_latency on a second engine and model the serial-load shift-in (characterization row 3)
+- **Issue #405** (closed): flow/: run-ps2-gate-level.sh and run-ws2812-gate-level.sh are 74 of 80 executable lines identical — consolidate, or record why not
+
 ### 2026-12-11
 
 - **PR #490**: feat(s0): buffer SRAM A_DOUT, Fast-mode I2C 70/55, post-route STA, UART SDF, gap-digest & 8x4 evidence refresh (#261, #272, #522, #655, #688, #656)
