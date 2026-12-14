@@ -303,17 +303,18 @@ Notes, all from the cited records:
   the earlier programs, kept as fixtures, decode `0x00` there and are
   rejected by the grade. All four images are 141 or 142 words; the CPHA=0
   ones run 202 cycles, the CPHA=1 ones 199.
-- I2C: with ideal pull-ups the reference model finds every UM10204
-  Table 10 minimum met in exact cycles, `t_SU;STA` included (`_sr`: 30 cycles Fast, 235
-  Standard); the `_sr` transfer decodes `data=[0x5a, 0xa1, 0xb4]`,
+- With ideal pull-ups and a nominal 20 ns clock period, the tested I2C firmware
+  meets the five controller timing minima in [target-spec row 12](../spec/target-spec.md#rows)
+  (UM10204 Rev. 7.0, Table 11). The `_sr` images meet the repeated-START setup
+  minimum (`t_SU;STA`) in exactly 30 cycles in Fast mode and 235 in Standard mode.
+  The `_sr` transfer decodes `data=[0x5a, 0xa1, 0xb4]`,
   `acks=[True, True, True, False]` and publishes `0xB4` on `uo_out`. The
   `_poll` rise phases are budget + 2 cycles by construction. Since issue
-  #125 the reference model also bounds every data/ACK clock's complete
-  period by Table 10's f_SCL maximum (10000 ns Standard, 2500 ns Fast at the
-  nominal 20 ns clock), and the Standard programs pace 500-cycle clocks
-  (they were 435 cycles, ~114.9 kHz at the nominal clock, until then);
-  the kHz figures are arithmetic at the unconfirmed clock. The only
-  data-dependent branches are the sanctioned ACK/poll handshakes, which the
+  #125 the reference model also checks each data/ACK clock period against the
+  mode's maximum SCL frequency. The minimum period is 10,000 ns in Standard
+  mode and 2,500 ns in Fast mode. The Standard programs now use 500-cycle
+  clocks (previously 435 cycles, about 114.9 kHz at the nominal clock).
+  The only data-dependent branches are the sanctioned ACK/poll handshakes, which the
   assembler reports as warnings (1 per write-only image, 10 per `_poll`
   image).
 
