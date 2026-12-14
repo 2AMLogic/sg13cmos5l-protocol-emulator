@@ -1366,7 +1366,7 @@ def grade_protocol_waveform(
             "violations": 0,
             "frames_decoded": len(dec.frames),
             "pixels_per_frame": px_count,
-            "summary": f"Decoded {px_count}-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations",
+            "summary": f"Decoded {px_count} GRB pixels (24 bits each) with 0 reported pulse-timing violations",
         }
 
     if name == "dmx512_tx":

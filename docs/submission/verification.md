@@ -81,11 +81,14 @@ not interchangeable, so the matrix in section 3 names one for every row.
 | **Physical signoff** | The Tiny Tapeout `gds`/`precheck` workflow (LibreLane); klt DRC/extract/LVS as a second opinion | n/a | See section 6. |
 | **Synthesis area** | **klt/Yosys** flow (`synthesis-baseline`) and, separately, LibreLane's own synthesis | n/a | Two flows, two numbers, never merged. |
 
-The pad model used by the I2C and SPI evidence is **logical and zero-delay**
+The pad model used by the directed digital I2C and SPI benches is **logical and zero-delay**
 (`verification/uio_pads.py`). Per pin, `uio_oe` and `uio_out` drive a resolved
-line with an optional pull-up, and `uio_in` reads the resolved line. It is
-useful because it exercises the design's own `uio_oe`; it says nothing about
-pull-up rise time or pad drive strength.
+line with an optional pull-up, and `uio_in` reads the resolved line. The bench
+checks when the design drives and releases each line. Track 3 separately
+simulated the CMOS5L I/O cells with external pull-up resistors and bus
+capacitance. For 9 of 15 resistor/load pairs the worst 30%–70% rise time
+over three corners met the 300 ns I2C Fast-mode limit.
+[Track 3 pad audit](../silicon-assurance-audit.md#key-analog--protocol-pad-findings)
 
 ## 3. Claim matrix
 
@@ -271,9 +274,10 @@ header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73a
 
 ## What this does not show
 
-- No measured silicon, no electrical pad characterization, no measured
-  wall-clock baud. Cycle counts are exact; baud and frequency are arithmetic at
-  a *nominal* 50 MHz that target-spec row 4 does not confirm.
+- Silicon measurements of pad timing and wall-clock baud remain open.
+  The protocol rates reported here use cycle counts at a nominal 50 MHz
+  core clock. Track 3's electrical results describe simulated pad cells
+  under the loads specified in the audit.
 - The constrained-random regression runs only at RTL. The directed SDF
   suites in [section 5](#5-sdf-annotated-run-what-the-annotation-does-and-does-not-cover)
   check behavior at the routed core boundary using a functional SRAM model.
@@ -388,7 +392,11 @@ added four complementary verification layers:
 - **Fabricated silicon characterization (March 2027 `ttihp27a` shuttle):**
   Measure real wall-clock oscillator frequency, load/readback, and pad edge
   rates on physical silicon (`measurements/`, tracked in #530).
-- **Optional fixed-count I²C rise-time margin padding:** The SCL-polling images
-  (`i2c_{std,fast}_sr_poll.asm`) and 70/55 `i2c_fast.asm` pass across finite
-  pull-up `t_r`; optional cycle padding on the remaining non-polling fixed-count
-  images under worst-case external bus capacitance is tracked in #821.
+- **Fixed-count I²C firmware timing.** The threshold-aware RTL sweep at a
+  nominal 50 MHz found negative margins for three images at their grade's
+  maximum rise time. At 300 ns, `i2c_fast_sr` missed repeated-START setup
+  by 300 ns. At 1,000 ns, `i2c_std` missed STOP setup by 900 ns and
+  `i2c_std_sr` missed repeated-START setup by 1,000 ns. These are the
+  worst margins for each image. The two SCL-polling images and the 70/55
+  Fast-mode write image passed the sweep. Firmware corrections and
+  remeasurement are tracked in [#821](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821).

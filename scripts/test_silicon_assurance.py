@@ -39,6 +39,7 @@ Standard library only; registered in `scripts/lint-manifest.txt`.
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import json
 from pathlib import Path
 import re
@@ -279,6 +280,36 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         assert l_chk["uart_frames_hex"] == ["0xa5", "0x3c", "0x96", "0x0f"]
         assert l_chk["dr0020_1ps_high_drive_glitches"] == 0
         assert l_chk["eng0_verified_progress_hex"][-1] == "0x44"
+
+
+def test_ws2812_pulse_summary(summary_path: Path = SUMMARY_JSON) -> None:
+    plan = rsa.build_protocol_plan("ws2812")
+    signal = rsa.Signal(0)
+    rsa.ws2812.encode_frame(signal, [(1, 2, 3)] * 8, t0=1000)
+    events = [(0, "00000000", "00000000", "00000000")]
+    for t_ns, level in signal.transitions:
+        uo_out = "10000000" if level else "00000000"
+        events.append((round(t_ns * 1000), uo_out, "00000000", "00000000"))
+
+    track = _load_summary(summary_path)["tracks"]["track1_post_pnr_sdf_protocols"]
+    image = next(row for row in track["firmware_images"] if row["image"] == "ws2812")
+    suite = next(row for row in track["canonical_protocols"] if row["protocol_id"] == "ws2812")
+    expected = "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
+    for tail_ns, latched in [(1000, False), (60000, True)]:
+        cycles = round((signal.transitions[-1][0] + tail_ns) / rsa.CLK_PERIOD_NS)
+        decoded = rsa.ws2812.Ws2812Decoder(require_leading_reset=False).decode(
+            signal, 0, cycles * rsa.CLK_PERIOD_NS
+        )
+        assert decoded.frames[0].latched == latched
+        grade = rsa.grade_protocol_waveform(replace(plan, num_cycles=cycles), events, [])
+        assert grade["pixels_per_frame"] == 8 and grade["violations"] == 0
+        assert grade["summary"] == expected
+
+    assert suite["protocol_check_summary"] == expected
+    for result in (image["rtl_reference"], *image["corners"].values()):
+        check = result["protocol_check"]
+        assert check["pixels_per_frame"] == 8 and check["violations"] == 0
+        assert check["summary"] == expected
 
 
 def test_track2_boot_straps_and_async_reset_offsets_3corner_sdf(summary_path: Path = SUMMARY_JSON) -> None:
@@ -709,6 +740,7 @@ def main() -> int:
     summary_tests = [
         test_schema_provenance_and_public_hygiene,
         test_track1_all_protocols_and_firmware_images_3corner_sdf,
+        test_ws2812_pulse_summary,
         test_track2_boot_straps_and_async_reset_offsets_3corner_sdf,
         test_track3_spice_pad_audit_cross_consistency,
         test_track4_sram_buffering_and_drc_electrical_margins,

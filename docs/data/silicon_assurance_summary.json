@@ -227,7 +227,7 @@
             "nom_typ_1p20V_25C": 3.0,
             "nom_fast_1p32V_m40C": 2.0
           },
-          "protocol_check_summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
+          "protocol_check_summary": "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
         },
         {
           "protocol_id": "dmx512",
@@ -3897,7 +3897,7 @@
               "violations": 0,
               "frames_decoded": 1,
               "pixels_per_frame": 8,
-              "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
+              "summary": "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
             }
           },
           "corners": {
@@ -3918,7 +3918,7 @@
                 "violations": 0,
                 "frames_decoded": 1,
                 "pixels_per_frame": 8,
-                "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
+                "summary": "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -3939,7 +3939,7 @@
                 "violations": 0,
                 "frames_decoded": 1,
                 "pixels_per_frame": 8,
-                "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
+                "summary": "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -3960,7 +3960,7 @@
                 "violations": 0,
                 "frames_decoded": 1,
                 "pixels_per_frame": 8,
-                "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
+                "summary": "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
               },
               "rtl_lockstep_mismatches": 0
             }
