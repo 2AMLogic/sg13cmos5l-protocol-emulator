@@ -392,11 +392,26 @@ added four complementary verification layers:
 - **Fabricated silicon characterization (March 2027 `ttihp27a` shuttle):**
   Measure real wall-clock oscillator frequency, load/readback, and pad edge
   rates on physical silicon (`measurements/`, tracked in #530).
-- **Fixed-count I²C firmware timing.** The threshold-aware RTL sweep at a
-  nominal 50 MHz found negative margins for three images at their grade's
-  maximum rise time. At 300 ns, `i2c_fast_sr` missed repeated-START setup
+- **Fixed-count I²C firmware timing.** A 54-transfer threshold-aware sweep at
+  nominal 50 MHz used the earlier single-engine RTL at revision
+  `5ec7ce19f12689cdb4974d8b85fd39487f4f549b`. The six firmware images match
+  the four-engine submission by SHA-256. The four-engine RTL still needs its
+  own threshold-aware sweep. [Archived invocation and per-image results in PR #823](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/pull/823/files#diff-db4133e68b7899293e6f3ba712de94eb46ff9cb7dc18dceda881f356e7ca13dcR174)
+
+  At 300 ns of modeled rise delay, `i2c_fast_sr` missed repeated-START setup
   by 300 ns. At 1,000 ns, `i2c_std` missed STOP setup by 900 ns and
-  `i2c_std_sr` missed repeated-START setup by 1,000 ns. These are the
-  worst margins for each image. The two SCL-polling images and the 70/55
-  Fast-mode write image passed the sweep. Firmware corrections and
+  `i2c_std_sr` missed repeated-START setup by 1,000 ns. The 70/55 Fast-mode
+  write image (`i2c_fast`) and the two SCL-polling images
+  (`i2c_fast_sr_poll`, `i2c_std_sr_poll`) passed the checked intervals at
+  0, 120 and 300 ns in Fast-mode and 0, 120 and 1,000 ns in Standard-mode.
+  Those runs used equal SCL and SDA rise delays and zero fall delay. In a
+  separate Fast-mode write control with 120 ns rise and fall delays, SCL low
+  measured 1,280 ns against the 1,300 ns minimum. Firmware corrections and
   remeasurement are tracked in [#821](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821).
+
+  The archived grader's transport-delay model places the 30% rising
+  threshold at line release and the 70% threshold one modeled rise interval
+  later. A separate slow-corner SPICE simulation with a 2.2 kΩ pull-up and
+  a 100 pF load places those crossings 76.06 ns and 262.85 ns after release,
+  a 186.79 ns interval between the thresholds.
+  [Archived grader](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/1dbec072987ec75d12d55333e7a46cae19ff478a/verification/i2c_rise_time.py#L35) · [Pad audit](../data/spice_pad_audit.json#L953)

@@ -315,8 +315,26 @@ Notes, all from the cited records:
   the kHz figures are arithmetic at the unconfirmed clock. The only
   data-dependent branches are the sanctioned ACK/poll handshakes, which the
   assembler reports as warnings (1 per write-only image, 10 per `_poll`
-  image). Three fixed-count images miss timing at their mode's maximum
-  rise time. [Per-image margins](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)
+  image).
+
+  The 54-transfer I2C sweep used the earlier single-engine RTL at revision
+  `5ec7ce19f12689cdb4974d8b85fd39487f4f549b` and a nominal 50 MHz clock.
+  Three fixed-count images missed timing at their mode's highest sampled rise
+  delay. The 70/55 Fast-mode write image (`i2c_fast`) and the SCL-polling
+  images (`i2c_fast_sr_poll`, `i2c_std_sr_poll`) passed the checked intervals
+  at 0, 120 and 300 ns in Fast-mode and 0, 120 and 1,000 ns in Standard-mode.
+  Those runs used equal SCL and SDA rise delays and zero fall delay. In a
+  separate Fast-mode write control with 120 ns rise and fall delays, SCL low
+  measured 1,280 ns against a 1,300 ns minimum. All six firmware images match
+  the four-engine submission by SHA-256. The four-engine RTL still needs its
+  own threshold-aware sweep. [Archived invocation and per-image results in PR #823](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/pull/823/files#diff-db4133e68b7899293e6f3ba712de94eb46ff9cb7dc18dceda881f356e7ca13dcR174)
+
+  The reported margins use a transport-delay model with the 30% rising
+  threshold at line release and the 70% threshold one modeled rise interval
+  later. At the slow SPICE corner with a 2.2 kΩ pull-up and a 100 pF load,
+  the simulated crossings occur 76.06 ns and 262.85 ns after release, a
+  186.79 ns interval between the thresholds. [Pad audit](data/spice_pad_audit.json#L953)
+  [Firmware correction and remeasurement (#821)](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)
 - The SPI images set `UIO_DIR` to `0x0B` (CS, MOSI and SCLK push-pull)
   right after writing their idle image; the I2C images set `UIO_OD` to
   `0x0C` (SCL and SDA open-drain) right after releasing both lines. The
