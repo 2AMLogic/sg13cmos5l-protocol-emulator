@@ -308,12 +308,13 @@ Notes, all from the cited records:
   (UM10204 Rev. 7.0, Table 11). The `_sr` images meet the repeated-START setup
   minimum (`t_SU;STA`) in exactly 30 cycles in Fast mode and 235 in Standard mode.
   The `_sr` transfer decodes `data=[0x5a, 0xa1, 0xb4]`,
-  `acks=[True, True, True, False]` and publishes `0xB4` on `uo_out`. The
-  `_poll` rise phases are budget + 2 cycles by construction. Since issue
-  #125 the reference model also checks each data/ACK clock period against the
-  mode's maximum SCL frequency. The minimum period is 10,000 ns in Standard
-  mode and 2,500 ns in Fast mode. The Standard programs now use 500-cycle
-  clocks (previously 435 cycles, about 114.9 kHz at the nominal clock).
+  `acks=[True, True, True, False]` and publishes `0xB4` on `uo_out`.
+  Since #125 the reference model checks each data/ACK clock against the mode's
+  minimum SCL period. The fixed-count write and repeated-START images use
+  500 cycles (10,000 ns) in Standard mode and 125 cycles (2,500 ns) in Fast
+  mode. Without stretching, `i2c_std_sr_poll` takes 502 cycles (10,040 ns)
+  and `i2c_fast_sr_poll` takes 127 cycles (2,540 ns). A peripheral holding
+  SCL low can extend either polling period.
   The only data-dependent branches are the sanctioned ACK/poll handshakes, which the
   assembler reports as warnings (1 per write-only image, 10 per `_poll`
   image).
