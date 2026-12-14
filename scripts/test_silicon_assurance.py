@@ -43,6 +43,7 @@ from dataclasses import replace
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -280,6 +281,30 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         assert l_chk["uart_frames_hex"] == ["0xa5", "0x3c", "0x96", "0x0f"]
         assert l_chk["dr0020_1ps_high_drive_glitches"] == 0
         assert l_chk["eng0_verified_progress_hex"][-1] == "0x44"
+
+
+def test_i2c_timing_summaries(summary_path: Path = SUMMARY_JSON) -> None:
+    track = _load_summary(summary_path)["tracks"]["track1_post_pnr_sdf_protocols"]
+    suite = next(row for row in track["canonical_protocols"] if row["protocol_id"] == "i2c_controller")
+    images = {image["image"]: image for image in track["firmware_images"]}
+    assert set(suite["verified_images"]) == {p.stem for p in (REPO_ROOT / "firmware/build").glob("i2c_*.hex")}
+    assert suite["primary_image"] in suite["verified_images"]
+    for name in suite["verified_images"]:
+        image = images[name]
+        mode = "Fast" if "fast" in name else "Standard"
+        expected = (
+            f"Passed applicable row 12 timing checks for UM10204 {mode}-mode "
+            "on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
+        )
+        grade = subprocess.run(
+            [sys.executable, rsa.__file__, "--dry-iss", "--only-images", name],
+            check=True, capture_output=True, text=True,
+        )
+        assert any(line.endswith(expected) for line in grade.stderr.splitlines()), name
+        for run in (image["rtl_reference"], *image["corners"].values()):
+            assert run["protocol_check"]["summary"] == expected, name
+        if name == suite["primary_image"]:
+            assert suite["protocol_check_summary"] == expected
 
 
 def test_ws2812_pulse_summary(summary_path: Path = SUMMARY_JSON) -> None:
@@ -740,6 +765,7 @@ def main() -> int:
     summary_tests = [
         test_schema_provenance_and_public_hygiene,
         test_track1_all_protocols_and_firmware_images_3corner_sdf,
+        test_i2c_timing_summaries,
         test_ws2812_pulse_summary,
         test_track2_boot_straps_and_async_reset_offsets_3corner_sdf,
         test_track3_spice_pad_audit_cross_consistency,

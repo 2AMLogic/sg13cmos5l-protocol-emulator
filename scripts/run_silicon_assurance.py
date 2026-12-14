@@ -1350,7 +1350,10 @@ def grade_protocol_waveform(
             "address_hex": f"0x{rep.address:02x}",
             "data_bytes_hex": [f"0x{b:02x}" for b in rep.data_bytes],
             "measurements": {k: round(float(v), 2) for k, v in rep.measurements.items() if isinstance(v, (int, float))},
-            "summary": f"UM10204 {'Fast' if is_fast else 'Standard'}-mode transfer conformant (0 DR 0020 glitches)",
+            "summary": (
+                f"Passed applicable row 12 timing checks for UM10204 {'Fast' if is_fast else 'Standard'}-mode "
+                "on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
+            ),
         }
 
     if name == "ws2812":
