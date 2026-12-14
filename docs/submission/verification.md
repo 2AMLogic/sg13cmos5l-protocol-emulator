@@ -128,7 +128,7 @@ independent model.
 | UART TX (three rates) | `reference_models/uart.py` | [firmware-uart 20261212-033903](../../verification/records/firmware-uart/records/20261212-033903-420f513.md): PASS 3/3 | `klt functional-verification verification/request-firmware-uart.json --format json` | Cycles, not baud: the clock is unconfirmed (row 4). |
 | UART RX (50 / 434 / 5,208 cycles per bit) on `ui_in[1]`, bounded jitter and ±2 % rate error, cycle-exact sample spacing; `ui_in[0]` has no effect | The model's encoder/decoder | [firmware-uart-rx 20261212-033904](../../verification/records/firmware-uart-rx/records/20261212-033904-420f513.md): PASS 11/11 (adds the 434-cycle `uart_tx_115200` transmitter, issue #281) | `... request-firmware-uart-rx.json ...` | RTL, cycles not baud. |
 | SPI modes 0-3, CS/MOSI/SCLK on `uio[0]/[1]/[3]`, MISO `uio[2]` | `reference_models/spi.py` | [firmware-spi 20261212-033843](../../verification/records/firmware-spi/records/20261212-033843-420f513.md): PASS 5/5 -- MOSI setup and hold graded at every sampling edge of both bursts in all four modes, minimum half the SCLK period (issues #675, #679); CPHA=1 functional-burst MISO-delay margin: [firmware-spi 20261212-033847](../../verification/records/firmware-spi/records/20261212-033847-420f513.md): PASS 2/2 | `... request-firmware-spi.json ...` | Pad model is logical, zero-delay. |
-| I2C Standard and Fast, write; write / repeated START / read with clock stretching | `reference_models/i2c.py` (checks against NXP UM10204 AC limits) | [firmware-i2c 20261212-024828](../../verification/records/firmware-i2c/records/20261212-024828-420f513.md): PASS 4/4; [Sr/stretch 20261212-024840](../../verification/records/firmware-i2c/records/20261212-024840-420f513.md): PASS 5/5 | `... request-firmware-i2c.json ...`, `... request-firmware-i2c-sr.json ...` | Runs through the design's own `uio_oe` (issue #136). The fixed-count write and repeated-START images use 500 cycles per data/ACK clock in Standard mode (258 low + 242 high, #125) and 125 in Fast mode (70 low + 55 high, #272). The SCL-polling images take 502 cycles in Standard mode and 127 in Fast mode without stretching. A peripheral holding SCL low can extend either polling period. |
+| I2C Standard and Fast, write; write / repeated START / read with clock stretching | `reference_models/i2c.py` (checks against NXP UM10204 AC limits) | [firmware-i2c 20261212-024828](../../verification/records/firmware-i2c/records/20261212-024828-420f513.md): PASS 4/4; [Sr/stretch 20261212-024840](../../verification/records/firmware-i2c/records/20261212-024840-420f513.md): PASS 5/5 | `... request-firmware-i2c.json ...`, `... request-firmware-i2c-sr.json ...` | Runs through the design's own `uio_oe` (issue #136). The fixed-count write and repeated-START images use 500 cycles per data/ACK clock in Standard mode (258 low + 242 high, #125) and 125 in Fast mode (70 low + 55 high, #272). With ideal pull-ups and no stretching, the SCL-polling images take 502 cycles in Standard mode and 127 in Fast mode. A finite rise time or a peripheral holding SCL low can extend either period. |
 | Reference models are sound on their own, including a 2.5 %-slow UART negative control and frame-pitch grading | Self-validation with random stimulus | [protocol-reference-models 20261127-071837](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md): PASS 13/13 | `... request-protocol-models.json ...` | UART model documents an isolated-frame blind spot, asserted by a test. |
 | Pad model resolves the real `uio_oe`/`uio_out`; five pad-path RTL defects are caught by both I2C benches | `verification/uio_pads.py` + `test_uio_pad_resolution.py` | [uio-pad-model 20261212-034010](../../verification/records/uio-pad-model/records/20261212-034010-420f513.md): 5/5, 4/4, 5/5 | `... request-uio-pads.json ...`; `python3 verification/uio_pad_mutants.py --out <dir>` | **Logical, zero-delay pad model**: no electrical behaviour. |
 
@@ -302,10 +302,17 @@ header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73a
   power-up states and reselect. Both SDF reset-release sweeps passed on the
   routed core. The gap tracker still calls for pad-instantiated reset-path
   SDF and silicon measurements. [Current dispositions](../../spec/gap-to-submission.md)
-- At the nominal 50 MHz core clock, the fixed-count I2C images use 500 cycles
-  per data/ACK clock in Standard mode (100 kHz) and 125 in Fast mode (400 kHz).
-  The unstretched SCL-polling periods are 502 cycles in Standard mode and 127
-  in Fast mode. Clock stretching can lengthen either polling period.
+- At a nominal 50 MHz, Track 1 measured these minimum data/ACK clock periods
+  with ideal pull-ups and no clock stretching. The polling images wait for
+  SCL to read high after release, so finite rise time or clock stretching can
+  lengthen their periods. [Track 1 measurements](../data/silicon_assurance_summary.json)
+
+  | Transfer | Standard image | Period (cycles) | Fast image | Period (cycles) |
+  |---|---|---:|---|---:|
+  | Write | `i2c_std` | 500 | `i2c_fast` | 125 |
+  | Fixed-count repeated START | `i2c_std_sr` | 500 | `i2c_fast_sr` | 125 |
+  | SCL-polling repeated START | `i2c_std_sr_poll` | 502 | `i2c_fast_sr_poll` | 127 |
+
 - Row 13 (D6) is a **ratified target** and remains **unmet** pending silicon
   clock and pad measurements. In the primary column, WS2812 ([`row13-ws2812.md`](row13-ws2812.md)) passes an independent WS2812B
   model at RTL ([firmware-ws2812 20261212-033928](../../verification/records/firmware-ws2812/records/20261212-033928-420f513.md): 6/6)
@@ -404,39 +411,25 @@ added four complementary verification layers:
 - **Fabricated silicon characterization (March 2027 `ttihp27a` shuttle):**
   Measure real wall-clock oscillator frequency, load/readback, and pad edge
   rates on physical silicon (`measurements/`, tracked in #530).
-- **Fixed-count I²C firmware timing.** A 54-transfer threshold-aware sweep at
-  nominal 50 MHz used the earlier single-engine RTL at revision
-  `5ec7ce19f12689cdb4974d8b85fd39487f4f549b`. The six firmware images match
-  the four-engine submission by SHA-256. The four-engine RTL still needs its
-  own threshold-aware sweep. [Archived invocation and per-image results in PR #823](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/pull/823/files#diff-db4133e68b7899293e6f3ba712de94eb46ff9cb7dc18dceda881f356e7ca13dcR174)
+- **I²C firmware timing (row 12, unmet).** Track 1 sampled all six images
+  with ideal pull-ups at a nominal 20 ns core period. For the fixed-count
+  repeated-START images, setup measured 600 ns in Fast mode and 4,700 ns in
+  Standard mode, exactly the respective minima. The Standard write and
+  fixed-count repeated-START images each had 4,100 ns of STOP setup against
+  the 4,000 ns minimum. [Per-image digital measurements](../data/silicon_assurance_summary.json)
 
-  With zero fall delay, all six images passed at zero rise. At 120 ns rise,
-  the first failing sample, repeated-START setup measured 480 ns against
-  600 ns for `i2c_fast_sr` and 4,580 ns against 4,700 ns for `i2c_std_sr`
-  (both −120 ns). STOP setup measured 3,980 ns against 4,000 ns (−20 ns)
-  for both `i2c_std` and `i2c_std_sr`.
+  Track 3 drove the submission I/O pad with periodic SCL waveforms in
+  ngspice. For the Standard 258/242-cycle clock, 14 of the 15 resistor/load
+  pairs met the 1,000 ns rise-time limit across all three corners. Of those,
+  two missed the 4,000 ns SCL-high minimum (2.2 kΩ / 400 pF and
+  4.7 kΩ / 200 pF). At the latter load and the slow corner, the rise time
+  was 797.3 ns and SCL high was 3,726.5 ns. For the Fast 70/55-cycle clock,
+  all nine pairs within the 300 ns rise-time limit passed the checked
+  high and low times across the three corners. [Pad audit](../data/spice_pad_audit.json#L1320)
 
-  At 300 ns of modeled rise delay, `i2c_fast_sr` missed repeated-START setup
-  by 300 ns. At 1,000 ns rise, both `i2c_std` and `i2c_std_sr` held SCL high
-  for 3,840 ns against the 4,000 ns minimum (−160 ns). Both missed STOP setup
-  by 900 ns. `i2c_std_sr` also missed repeated-START setup by 1,000 ns.
-  The 70/55 Fast-mode write image (`i2c_fast`) and the two SCL-polling images
-  (`i2c_fast_sr_poll`, `i2c_std_sr_poll`) passed the checked intervals at
-  0, 120 and 300 ns in Fast-mode and 0, 120 and 1,000 ns in Standard-mode.
-  Those runs used equal SCL and SDA rise delays and zero fall delay. In a
-  separate Fast-mode write control with 120 ns rise and fall delays, SCL low
-  measured 1,280 ns against the 1,300 ns minimum (−20 ns).
-
-  After #821's firmware corrections to `i2c_fast_sr`, `i2c_std` and
-  `i2c_std_sr`, remeasure SCL-high, STOP setup and repeated-START setup on
-  the four-engine RTL at the same zero-fall rise samples. Also repeat the
-  separate `i2c_fast` write control on the four-engine RTL at 120 ns rise
-  and 120 ns fall and report its SCL-low margin against 1,300 ns.
-  [Firmware correction scope](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)
-
-  The archived grader's transport-delay model places the 30% rising
-  threshold at line release and the 70% threshold one modeled rise interval
-  later. A separate slow-corner SPICE simulation with a 2.2 kΩ pull-up and
-  a 100 pF load places those crossings 76.06 ns and 262.85 ns after release,
-  a 186.79 ns interval between the thresholds.
-  [Archived grader](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/1dbec072987ec75d12d55333e7a46cae19ff478a/verification/i2c_rise_time.py#L35) · [Pad audit](../data/spice_pad_audit.json#L953)
+  Issue #821 tracks the fixed-count images `i2c_std`, `i2c_std_sr` and
+  `i2c_fast_sr`. The four-engine sweep still needs to measure SCL high,
+  STOP setup and repeated-START setup with equal SCL/SDA rise delays of
+  0 ns, 120 ns and the mode limit (300 ns Fast, 1,000 ns Standard) at zero
+  fall delay. The separate SCL-low control for `i2c_fast` at 120 ns rise
+  and 120 ns fall and the silicon clock and pad measurements also remain open. [Firmware timing follow-up (#821)](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)

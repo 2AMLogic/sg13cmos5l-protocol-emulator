@@ -303,8 +303,8 @@ Notes, all from the cited records:
   the earlier programs, kept as fixtures, decode `0x00` there and are
   rejected by the grade. All four images are 141 or 142 words; the CPHA=0
   ones run 202 cycles, the CPHA=1 ones 199.
-- With ideal pull-ups and a nominal 20 ns clock period, the tested I2C firmware
-  meets the five controller timing minima in [target-spec row 12](../spec/target-spec.md#rows)
+- With ideal pull-ups and a nominal 20 ns clock period, the sampled I2C transfers
+  passed the applicable controller timing checks in [target-spec row 12](../spec/target-spec.md#rows)
   (UM10204 Rev. 7.0, Table 11). The `_sr` images meet the repeated-START setup
   minimum (`t_SU;STA`) in exactly 30 cycles in Fast mode and 235 in Standard mode.
   The `_sr` transfer decodes `data=[0x5a, 0xa1, 0xb4]`,
@@ -313,39 +313,19 @@ Notes, all from the cited records:
   minimum SCL period. The fixed-count write and repeated-START images use
   500 cycles (10,000 ns) in Standard mode and 125 cycles (2,500 ns) in Fast
   mode. Without stretching, `i2c_std_sr_poll` takes 502 cycles (10,040 ns)
-  and `i2c_fast_sr_poll` takes 127 cycles (2,540 ns). A peripheral holding
-  SCL low can extend either polling period.
+  and `i2c_fast_sr_poll` takes 127 cycles (2,540 ns). A finite pull-up rise
+  time or a peripheral holding SCL low can extend either polling period. [Sampled digital results](data/silicon_assurance_summary.json)
   The only data-dependent branches are the sanctioned ACK/poll handshakes, which the
   assembler reports as warnings (1 per write-only image, 10 per `_poll`
   image).
 
-  The 54-transfer I2C sweep used the earlier single-engine RTL at revision
-  `5ec7ce19f12689cdb4974d8b85fd39487f4f549b` and a nominal 50 MHz clock.
-  With equal SCL and SDA rise delays and zero fall delay, all six images met
-  the checked minima at zero rise. Three fixed-count images first missed
-  timing at the 120 ns sample. The margins below are measured time minus
-  the required minimum.
-
-  | Image | Margin at 120 ns rise | Margin at the mode's maximum rise |
-  | --- | --- | --- |
-  | `i2c_fast_sr` | Repeated-START setup −120 ns (480 of 600 ns) | At 300 ns rise, repeated-START setup −300 ns |
-  | `i2c_std` | STOP setup −20 ns (3,980 of 4,000 ns) | At 1,000 ns rise, SCL-high −160 ns and STOP setup −900 ns |
-  | `i2c_std_sr` | Repeated-START setup −120 ns (4,580 of 4,700 ns) and STOP setup −20 ns (3,980 of 4,000 ns) | At 1,000 ns rise, SCL-high −160 ns, STOP setup −900 ns and repeated-START setup −1,000 ns |
-
-  The 70/55 Fast-mode write image (`i2c_fast`) and the SCL-polling images
-  (`i2c_fast_sr_poll`, `i2c_std_sr_poll`) passed every zero-fall sample for
-  their mode. In a separate `i2c_fast` control with 120 ns rise and 120 ns
-  fall, SCL low measured 1,280 ns against the 1,300 ns minimum (−20 ns).
-  All six firmware images match the four-engine submission by SHA-256.
-  The four-engine RTL still needs the threshold sweep and the SCL-low control.
-  [Archived invocation and per-image results in PR #823](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/pull/823/files#diff-db4133e68b7899293e6f3ba712de94eb46ff9cb7dc18dceda881f356e7ca13dcR174)
-
-  The reported margins use a transport-delay model with the 30% rising
-  threshold at line release and the 70% threshold one modeled rise interval
-  later. At the slow SPICE corner with a 2.2 kΩ pull-up and a 100 pF load,
-  the simulated crossings occur 76.06 ns and 262.85 ns after release, a
-  186.79 ns interval between the thresholds. [Pad audit](data/spice_pad_audit.json#L953)
-  [Firmware correction and remeasurement (#821)](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)
+  Row 12 remains unmet. In the ngspice pad audit, the Standard-mode
+  258-low/242-high clock at 50 MHz gave 3,726.5 ns of SCL high against the
+  4,000 ns minimum (slow corner, 4.7 kΩ pull-up, 200 pF load). The 30%–70%
+  rise time was 797.3 ns, within the 1,000 ns limit. This simulation drove
+  the pad with a periodic clock. Per-image START, STOP and clock margins on
+  the four-engine submission with finite rise and fall times remain open.
+  [Pad audit](data/spice_pad_audit.json#L1320) · [Firmware timing follow-up (#821)](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)
 - The SPI images set `UIO_DIR` to `0x0B` (CS, MOSI and SCLK push-pull)
   right after writing their idle image; the I2C images set `UIO_OD` to
   `0x0C` (SCL and SDA open-drain) right after releasing both lines. The
