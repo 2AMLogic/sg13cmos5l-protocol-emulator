@@ -235,7 +235,7 @@ header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73a
   disclosed in the record that introduced it
   ([20261010-205119-af36071](../../verification/records/post-layout-sdf-regression/records/20261010-205119-af36071.md) <!-- superseded-ok: the record that needed the workaround, cited as history -->),
   and changes nothing in the simulation.
-- The [signoff record](../../verification/records/signoff-baseline/records/20261213-232757-12e4374.md)
+- The [signoff record](../../verification/records/signoff-baseline/records/20261214-002521-5fc959a.md)
   grades T1 item 7 (post-layout verification) **met**. Section 6 describes
   how klt verifies the cited evidence.
 
