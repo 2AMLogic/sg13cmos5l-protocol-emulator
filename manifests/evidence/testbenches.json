@@ -52,7 +52,7 @@
         "role": "testbench",
         "path": "flow/run-firmware-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:c90fa52b30e87671041659691c1eab94f7ac33a2a98601e884931c80bee5057d"
+        "content_hash": "sha256:3280c1872ca7f5ab85363063b50f16136ad8a0a1c6fcde7b45b9c19a66a76dad"
       },
       {
         "check": "present",
@@ -87,7 +87,7 @@
         "role": "testbench",
         "path": "flow/run-reset-power-up-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:1f5700402d2583e67e22573c081ecfca6fcc1a31089b96074663f7c8a6b35a3b"
+        "content_hash": "sha256:15918c79a01520481a70d806e7cda114f7f746c4efddcc55459e6e788e59b047"
       },
       {
         "check": "present",

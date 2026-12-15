@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/check_datasheet.py (issue #110). Stdlib only.
+"""Tests for scripts/check_datasheet.py (issue #110, README catalog #843). Stdlib only.
 
     python3 scripts/test_check_datasheet.py
 """
@@ -18,13 +18,16 @@ REPO = Path(__file__).resolve().parents[1]
 def copy_tree(dst: Path) -> None:
     (dst / "docs").mkdir()
     shutil.copy(REPO / "docs" / "info.md", dst / "docs" / "info.md")
+    shutil.copy(REPO / "README.md", dst / "README.md")
     shutil.copytree(REPO / "firmware" / "asm", dst / "firmware" / "asm")
     shutil.copytree(REPO / "firmware" / "build", dst / "firmware" / "build")
     # only link targets are needed; share the checkout's tree, read-only
     (dst / "verification").symlink_to(REPO / "verification")
 
 
-class DatasheetDrift(unittest.TestCase):
+class TreeTestCase(unittest.TestCase):
+    """A scratch copy of every tree the checker reads."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
@@ -33,6 +36,8 @@ class DatasheetDrift(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+
+class DatasheetDrift(TreeTestCase):
     def test_committed_tree_is_in_step(self):
         self.assertEqual(check_datasheet.check(self.root), [])
 
@@ -63,6 +68,144 @@ class DatasheetDrift(unittest.TestCase):
         p.write_text("".join(lines))
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("i2c_std.asm is committed" in e for e in errs), errs)
+
+
+class ReadmeCatalogDrift(TreeTestCase):
+    """README.md's firmware catalog repeats docs/info.md's Words column
+    (issue #843); these pin the checker to that table."""
+
+    def edit_readme(self, old: str, new: str) -> None:
+        p = self.root / "README.md"
+        text = p.read_text()
+        self.assertEqual(text.count(old), 1, old)
+        p.write_text(text.replace(old, new))
+
+    def readme_errors(self) -> list:
+        return [e for e in check_datasheet.check(self.root) if e.startswith("README.md")]
+
+    def test_only_the_readme_error_is_reported_for_a_count_edit(self):
+        self.edit_readme("| `ws2812.asm` | `60` |", "| `ws2812.asm` | `70` |")
+        self.assertEqual(
+            check_datasheet.check(self.root),
+            ["README.md catalog row 5 (`ws2812.asm`): Words `70` != committed reports `60`"],
+        )
+
+    def test_range_edit_fails_and_names_the_expected_range(self):
+        self.edit_readme("`uart_tx_9600.asm` | `34–177` |", "`uart_tx_9600.asm` | `34–54` |")
+        errs = self.readme_errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("README.md catalog row 1 (`uart_tx.asm`, `uart_tx_115200.asm`, `uart_tx_9600.asm`): "
+                      "Words `34–54` != committed reports `34–177` (uart_tx 34, uart_tx_115200 177, "
+                      "uart_tx_9600 177)", errs[0])
+
+    def test_single_count_rejected_where_images_differ(self):
+        self.edit_readme("`uart_tx_9600.asm` | `34–177` |", "`uart_tx_9600.asm` | `34` |")
+        errs = self.readme_errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("row 1", errs[0])
+        self.assertIn("Words `34` != committed reports `34–177`", errs[0])
+
+    def test_mixed_quoted_and_unquoted_images_all_contribute_to_range(self):
+        self.edit_readme("| `uart_tx.asm`,", "| uart_tx.asm,")
+        self.assertEqual(self.readme_errors(), [])
+        self.edit_readme("`uart_tx_9600.asm` | `34–177` |", "`uart_tx_9600.asm` | `177` |")
+        errs = self.readme_errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("README.md catalog row 1", errs[0])
+        self.assertIn("Words `177` != committed reports `34–177`", errs[0])
+
+    def test_unparsed_text_after_image_fails(self):
+        self.edit_readme("| `ws2812.asm` |", "| `ws2812.asm` plus another image |")
+        errs = self.readme_errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("README.md catalog row 5", errs[0])
+        self.assertIn("Firmware Image(s)", errs[0])
+
+    def test_range_rejected_where_images_agree(self):
+        self.edit_readme("| `swd_probe.asm` | `256` |", "| `swd_probe.asm` | `256–256` |")
+        errs = self.readme_errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("row 7", errs[0])
+        self.assertIn("Words `256–256` != committed reports `256`", errs[0])
+
+    def test_catalog_table_missing_fails(self):
+        p = self.root / "README.md"
+        header = "| # | Protocol | Firmware Image(s) | Words (`/256`) |"
+        text = p.read_text()
+        self.assertEqual(text.count(header), 1)
+        p.write_text("".join(ln for ln in text.splitlines(True) if not ln.startswith(header)))
+        errs = self.readme_errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("README.md: firmware catalog table missing", errs[0])
+
+    def test_catalog_requires_a_matching_delimiter_row(self):
+        delimiter = "|---:|---|---|---:|---|---|---|\n"
+        path = self.root / "README.md"
+        original = path.read_text()
+        for replacement in ("", delimiter.replace("---:", "bad"), delimiter.replace("|---|", "|", 1)):
+            with self.subTest(replacement=replacement):
+                path.write_text(original)
+                self.edit_readme(delimiter, replacement)
+                errs = self.readme_errors()
+                self.assertEqual(len(errs), 1, errs)
+                self.assertIn("delimiter", errs[0])
+
+    def test_empty_catalog_table_fails(self):
+        path = self.root / "README.md"
+        head, sep, body = path.read_text().partition("| 1 | **UART 8N1 TX**")
+        self.assertTrue(sep)
+        _, blank, rest = body.partition("\n\n")
+        path.write_text(head + blank + rest)
+        errs = self.readme_errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("no data rows", errs[0])
+
+    def test_row_without_outer_pipes_is_still_checked(self):
+        path = self.root / "README.md"
+        lines = path.read_text().splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith(("|---:|---|---|---:|", "| 5 | **WS2812B")):
+                lines[i] = line.strip("|")
+        path.write_text("\n".join(lines) + "\n")
+        self.assertEqual(self.readme_errors(), [])
+        self.edit_readme("| `ws2812.asm` | `60` |", "| `ws2812.asm` | `70` |")
+        self.assertEqual(self.readme_errors(), [
+            "README.md catalog row 5 (`ws2812.asm`): Words `70` != committed reports `60`",
+        ])
+
+    def test_image_report_missing_fails(self):
+        (self.root / "firmware/build/ws2812.cycles.txt").unlink()
+        errs = self.readme_errors()
+        self.assertEqual(errs, ["README.md catalog row 5 (`ws2812.asm`): unreadable cycle report: "
+                                "firmware/build/ws2812.cycles.txt missing"], errs)
+
+    def test_image_report_without_words_header_fails(self):
+        p = self.root / "firmware/build/ws2812.cycles.txt"
+        p.write_text(p.read_text().replace("WORDS 60", "WORDS sixty"))
+        errs = self.readme_errors()
+        self.assertEqual(errs, ["README.md catalog row 5 (`ws2812.asm`): unreadable cycle report: "
+                                "firmware/build/ws2812.cycles.txt has no `WORDS n` header"], errs)
+
+    def test_image_name_typo_fails(self):
+        self.edit_readme("| `ws2812.asm` |", "| `ws2812_tx.asm` |")
+        errs = self.readme_errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("README.md catalog row 5 (`ws2812_tx.asm`): unreadable cycle report: "
+                      "firmware/build/ws2812_tx.cycles.txt missing", errs[0])
+
+    def test_brace_abbreviation_fails(self):
+        self.edit_readme("`spi_mode0.asm`, `spi_mode1.asm`, `spi_mode2.asm`",
+                         "`spi_mode{0,1,2}.asm`")
+        errs = self.readme_errors()
+        self.assertEqual(errs, ["README.md catalog row 3: Firmware Image(s) names `spi_mode{0,1,2}.asm`, "
+                                "which is not a plain `<stem>.asm` basename "
+                                "(one committed image per name)"], errs)
+
+    def test_emptied_images_cell_fails(self):
+        self.edit_readme("| `ws2812.asm` | `60` |", "|  | `60` |")
+        errs = self.readme_errors()
+        self.assertEqual(errs, ["README.md catalog row 5: no `.asm` image named in the "
+                                "Firmware Image(s) cell"], errs)
 
 
 if __name__ == "__main__":
