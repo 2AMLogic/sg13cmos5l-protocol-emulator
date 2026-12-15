@@ -205,8 +205,10 @@ From [`post-layout-sdf-regression 20261212-022010`](../../verification/records/p
 header of `flow/run-post-layout-sdf.sh`:
 
 - **SRAM timing is omitted.** The macro runs as a zero-delay `FUNCTIONAL`
-  model; the runner removes its SDF `CELL` block. Its read timing is
-  LibreLane STA evidence only.
+  model, and the runner removes its SDF `CELL` block. Three-corner STA
+  checks design paths using the SRAM macro’s characterized pin delays and
+  timing constraints. Timing inside the memory array remains unverified.
+  [STA corner sweep](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md).
 - **Timing checks are not applied.** Icarus drops SDF `TIMINGCHECK` entries
   (`partial: true`), so the cell models' `$setuphold` checks run against
   their 0 ns placeholders.
