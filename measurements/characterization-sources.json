@@ -134,8 +134,8 @@
     },
     "8": {
       "target": "cocotb + gate-level + formal + constrained-random",
-      "measured": "SDF-annotated post-route and zero-delay gate-level regressions pass on the 8x4 4-engine netlist at 3 corners (70/55 Fast-mode I2C images included, #275 closed); SRAM internal timing runs in FUNCTIONAL mode in Icarus (covered by 3-corner STA) and SDF setup/hold limits are not checked by Icarus",
-      "conditions": "LibreLane 8x4 post-route netlist, zero-delay and SDF, 3 corners",
+      "measured": "On the 8x4 4-engine netlist, the zero-delay gate-level regression passes in one functional configuration. The SDF-annotated post-route regressions pass across three corners. Both include the 70/55 Fast-mode I2C images (#275 closed). Icarus uses a zero-delay FUNCTIONAL SRAM model and omits SDF setup/hold checks. Three-corner STA checks design paths using characterized delays and timing constraints at the SRAM pins. Timing inside the memory array remains unverified. The fast corner pairs −40 °C logic with −55 °C SRAM at 1.32 V ([DR 0007](../spec/decision-records/0007-row4-corner-set-under-the-macro.md#the-fast-corner-temperature-pairing)).",
+      "conditions": "LibreLane 8x4 post-route netlist with one zero-delay functional configuration and three SDF corners",
       "evidence": [
         {
           "experiment": "post-layout-sdf-regression"
