@@ -49,7 +49,7 @@ that core, produces waveforms that an *independent* checker accepts.
 | Timing contract | No data-dependent latency; pin writes land one cycle after the `OUT` | Formal monitors (SVA) written from DR 0001's text, checked with Yosys/ABC/Z3 |
 | Protocol level | Committed firmware drives pins; a model grades the waveform | `verification/reference_models/{uart,spi,i2c,spi_flash}.py`, validated on their own (13/13, `protocol-reference-models`) |
 | Load and boot | Serial load, boot ROM, SPI-flash and UART boot, reset/power-up | An independent UART host (`uart_boot_host.py`), SPI-flash model, CRC-16/XMODEM from `binascii`, and a reset-coverage listing |
-| Netlist level | Directed benches on the LibreLane routed netlist, at zero delay and with three-corner SDF | The klt benches check core, reset and protocol behavior, including UART RX. Silicon-assurance Track 1 decodes firmware waveforms and Track 2 checks boot and reset release. Section 5 gives the coverage of each suite. |
+| Netlist level | Directed benches on the LibreLane routed netlist | Independent oracles at zero delay and with SDF; section 5 gives the coverage of each suite. |
 
 Two rules make a pass worth citing:
 
@@ -217,22 +217,47 @@ From [`post-layout-sdf-regression 20261213-173254`](../../verification/records/p
 header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73adb404573`).
 
 - **SRAM timing is omitted.** The macro runs as a zero-delay `FUNCTIONAL`
-  model; the runner removes its SDF `CELL` block. Its read timing is
-  LibreLane STA evidence only.
+  model, and the runner removes its SDF `CELL` block. Three-corner STA
+  checks design paths using the SRAM macro’s characterized pin delays and
+  timing constraints. Timing inside the memory array remains unverified.
+  [STA corner sweep](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md).
 - **Timing checks are not applied.** Icarus drops SDF `TIMINGCHECK` entries
   (`partial: true`), so the cell models' `$setuphold` checks run against
   their 0 ns placeholders.
-- **klt SDF regression.** The 12 pin-observing core tests and five
-  reset-release offsets passed at all three corners. The protocol suite passed
-  UART TX (six rates), UART RX (three rates), SPI modes 0–3 and I2C repeated
-  START at each corner.
-  [Core and reset record](../../verification/records/post-layout-sdf-regression/records/20261213-135200-1e8d71c.md)
-  · [Protocol record](../../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md)
-- **Silicon assurance.** Track 1 decoded the committed PS/2 and WS2812 images
-  at the routed core boundary at all three corners. Track 2 passed nine
-  boot cases and ten reset-release offsets at each corner. The
-  constrained-random firmware regression runs only at RTL.
-  [Assurance scorecard](../silicon-assurance-audit.md#executive-scorecard)
+- **Which benches run with SDF is stated here, once.** Two runs exist, both
+  on the 8x4 routed netlist with SDF delays at all three corners. The
+  `post-layout-sdf-regression` cocotb records run the core bench (12
+  passed, 1 skipped per corner) and five reset-release offsets (15/15)
+  ([20261213-135200](../../verification/records/post-layout-sdf-regression/records/20261213-135200-1e8d71c.md)),
+  and four protocol benches, UART TX (6 rates), UART RX (3 rates), SPI and I2C
+  repeated-START firmware
+  ([20261213-173254](../../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md),
+  #217 / #655 harness; twelve of twelve (corner, protocol) cells).
+
+  The silicon-assurance run has two tracks for SDF simulation
+  ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
+  `scripts/run_silicon_assurance.py`, summary
+  [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)).
+
+  - **Track 1** covers the 32 loadable images in `firmware/build/*.hex`
+    across 15 protocols (`96/96` corner runs) and all 3 multi-engine workloads
+    (`9/9`). At the 16 ns strobe in each cycle, every sampled driven output
+    was known and matched the 4-state RTL reference. Each workload passed its
+    reference-model checks. The single-engine images also matched the ISS.
+  - **Track 2** runs only at the three SDF corners. Nine cases across four
+    boot paths check outcomes including payload execution, rejection of
+    corrupt images, and fallback to idle (`27/27`). For each of ten `rst_n`
+    release offsets (`30/30`), the bench requires zero X errors, the first
+    `0xA5` banner on cycle 2329 or 2330, and both `0x5A` and `0xA0`.
+
+  The two SDF suites use Icarus and share the frozen netlist, SDC and three
+  raw corner SDFs, as verified by SHA-256. The silicon-assurance normalizer
+  additionally drops four interconnects to antenna diodes per corner. Both
+  suites use functional SRAM models and omit SDF timing checks. The
+  silicon-assurance summary lives outside the append-only record series.
+  CI checks its schema and provenance (`scripts/test_silicon_assurance.py`)
+  without rerunning the simulations. The constrained-random regression runs
+  only at RTL.
 - **C-flag semantics** have no post-layout evidence: the white-box test is
   skipped.
 - **Stimulus alignment.** Four offsets are recorded in `alignment_ps` across all
@@ -247,9 +272,8 @@ header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73a
   disclosed in the record that introduced it
   ([20261010-205119-af36071](../../verification/records/post-layout-sdf-regression/records/20261010-205119-af36071.md) <!-- superseded-ok: the record that needed the workaround, cited as history -->),
   and changes nothing in the simulation.
-- The [signoff record](../../verification/records/signoff-baseline/records/20261214-172612-0ebbd52.md)
-  grades T1 item 7 (post-layout verification) **met**. Section 6 describes
-  how klt verifies the cited evidence.
+- The signoff grader marks T1 item 7 (post-layout simulation) as met.
+  Section 6 explains how the grader verifies the cited evidence.
 
 ## 6. Physical signoff and its limits
 

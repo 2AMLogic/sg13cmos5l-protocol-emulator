@@ -21,6 +21,45 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ## Entries
 
+### 2026-12-17
+
+- **PR #848**: Bump Repo Skills 0.27.8 -> 0.29.20
+
+### 2026-12-16
+
+- **PR #846**: chore(loom): resync installed Loom to v0.20.144
+- **PR #838**: docs(spec): state gap row 8 coverage per level and single-source the SDF bench set in verification.md
+- **PR #842**: chore(loom): resync installed Loom to v0.20.136
+- **Issue #836** (closed): Row 8 claims 3-corner SDF coverage of all 15 protocols, and verification.md section 5 contradicts itself on UART RX
+
+### 2026-12-14
+
+- **PR #844**: fix: correct README firmware catalog word counts and lint the table
+- **Issue #843** (closed): Check README firmware catalog word counts against committed cycle reports (13 of 15 rows stale)
+
+### 2026-12-13
+
+- **PR #841**: fix(flow): use check_test_results.py for gate-level golden verdicts
+- **PR #839**: docs(submission): correct SDF coverage in three submission docs
+- **Issue #840** (closed): Reuse the cocotb golden verdict for firmware and reset evidence
+- **Issue #837** (closed): Submission docs beyond verification.md still say the boot programs, UART RX, PS/2 and WS2812 have no SDF run
+
+### 2026-12-12
+
+- **Issue #27** (closed): Create the gap-to-T1 / bronze tracker — this is the only canary in the fleet without one
+- **Issue #275** (closed): Re-run firmware gate-level and post-layout SDF regression on the 70/55 Fast-mode I2C image (#272)
+- **Issue #290** (closed): Re-mint klt-flow evidence and re-stamp PDK statements on IHP-Open-PDK f7bca326
+- **Issue #304** (closed): Verification: I2C pad model has no pull-up rise time, so fixed-count firmware margins are graded as if t_r = 0
+- **PR #830**: fix(formal): escape && in run-serial-load-shift-in.sh awk sub() replacement
+- **PR #827**: feat(s3): Batch-2 two-key ratification (DR 0028), 52.98 MHz ECP5 FPGA closure & Release S.3 submission package
+- **PR #826**: feat(s2): 4-engine concurrent architecture (DR 0027), CMOS5L owl artwork, Digital Twin HIL & Icepi Zero ECP5 FPGA
+- **PR #818**: feat(s1): 7-layer Lean 4 + SMT/IC3 formal spine and 6-track post-PnR silicon assurance (#529, #582, #304)
+- **Issue #824** (closed): Verify row 3 timing across the full SRAM address space and mid-run reset
+- **Issue #677** (closed): klt post-route STA times every PVT corner against one nominal SPEF, with the fast-corner hold margin at +0.103 ns
+- **Issue #582** (closed): Formal gate: add the serial-load shift-in runner to the dispatch-only formal job
+- **Issue #529** (closed): Formal: re-prove no_data_dependent_latency on a second engine and model the serial-load shift-in (characterization row 3)
+- **Issue #405** (closed): flow/: run-ps2-gate-level.sh and run-ws2812-gate-level.sh are 74 of 80 executable lines identical — consolidate, or record why not
+
 ### 2026-12-11
 
 - **PR #490**: feat(s0): buffer SRAM A_DOUT, Fast-mode I2C 70/55, post-route STA, UART SDF, gap-digest & 8x4 evidence refresh (#261, #272, #522, #655, #688, #656)
@@ -540,26 +579,4 @@ Chronological record of merged pull requests and closed issues, newest first.
 - **Issue #320** (closed): verification/_dut.py has no caller but README says benches import it; fix doc now, delete at next re-mint
 - **Issue #319** (closed): Generate the four SPI mode firmware variants from one generator (as gen_i2c_sr.py does for I2C)
 - **Issue #318** (closed): Generate the four nested-WAIT UART firmware variants from one generator (as gen_i2c_sr.py does for I2C)
-
-### 2026-10-14
-
-- **PR #312**: Firmware: SPI modes 1/3 functional-burst IN placed 4 cycles after the MISO launch edge (#309)
-- **PR #311**: refactor(verification): share mutant-runner scaffolding across ten *_mutants.py scripts
-- **PR #310**: Verification: rst_n release-offset bench under SDF back-annotation (row 14) (#305)
-- **Issue #309** (closed): Firmware: SPI modes 1/3 functional burst samples MISO one core cycle after the peripheral's launch edge
-- **Issue #305** (closed): Verification: rst_n release-offset bench under SDF back-annotation (row 14, split from #300)
-- **Issue #295** (closed): Consolidate duplicated runner scaffolding across ten verification/*_mutants.py scripts
-
-### 2026-10-13
-
-- **PR #308**: Record rst_n recovery/removal timing at all reset flops (#300)
-- **PR #307**: Spec: DR 0021 direct sampling of asynchronous pins by IN (#303)
-- **PR #302**: Spec: second ratification batch worksheet and RTL-citation checker (#299)
-- **PR #298**: Formal: unbounded proof for no_data_dependent_latency on the real core (#293)
-- **PR #297**: CI: wire test_check_docs_issue_states.py into npm run lint
-- **Issue #303** (closed): Spec: no decision record covers direct (unsynchronized) sampling of asynchronous pins by IN
-- **Issue #300** (closed): Verification: no evidence for rst_n release timing under real delays (row 14 recovery/removal gap has no open issue)
-- **Issue #299** (closed): Spec: prepare the second ratification batch (the still-Proposed DRs and rows 13-14 the shipped design depends on) ahead of 2027-01-18
-- **Issue #294** (closed): CI: wire scripts/test_check_docs_issue_states.py into npm run lint (the only unwired script self-test)
-- **Issue #293** (closed): Formal: close the unbounded proof for no_data_dependent_latency (row 3)
 
