@@ -45,7 +45,7 @@
         "role": "testbench",
         "path": "flow/run-die-area-par.sh",
         "passed": true,
-        "content_hash": "sha256:6b8c20b9677cad34dfaf42866115cf09cf93f418372c252d4c7af6813cb7e6c0"
+        "content_hash": "sha256:af4d8386d54217d0a6916d2b428b7c1dff6a259f60b9b4a77cb464480c86d85c"
       },
       {
         "check": "present",
@@ -66,7 +66,7 @@
         "role": "testbench",
         "path": "flow/run-post-layout-sdf.sh",
         "passed": true,
-        "content_hash": "sha256:69f402e73b7e383587050a676b7a571f67d84f25de4c0049390be3405b5f6940"
+        "content_hash": "sha256:8e77d72816c315b0a6277c0de73d4d58016d90cb9944161d59f6ab5e3750cd7b"
       },
       {
         "check": "present",
@@ -164,7 +164,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:cec210dfd8de8bcf9754cf18fa66c21828d67b70f2448e302df76a6a760ea27f"
+        "content_hash": "sha256:aa98487d099d407172ba923eef9a667d0fecd88ac06f21321044dc8b889d2b50"
       },
       {
         "check": "present",
@@ -220,7 +220,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:7491c540f071235784fadd944aeb24f9f2aa61479f495d5b74125c205af76b29"
+        "content_hash": "sha256:53adc933c3f7d838c5a517573f456df17859217f3de786acc4487e082a572c11"
       },
       {
         "check": "present",

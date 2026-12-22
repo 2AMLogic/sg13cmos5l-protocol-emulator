@@ -1,6 +1,6 @@
 # How this design was verified
 
-Status: **current report (Release `S.3`, refreshed 2026-12-12).** First written
+Status: **current report (Release `S.3`, refreshed 2026-12-13).** First written
 before ratification (issue #214) and refreshed through all four two-key
 (`RATIFY-KEY`) ratification acts: PR #242 ([DR 0009](../../spec/decision-records/0009-two-key-ratification-act.md)),
 PR #483 ([DR 0026](../../spec/decision-records/0026-adopt-8x4-allocation.md)),
@@ -49,7 +49,7 @@ that core, produces waveforms that an *independent* checker accepts.
 | Timing contract | No data-dependent latency; pin writes land one cycle after the `OUT` | Formal monitors (SVA) written from DR 0001's text, checked with Yosys/ABC/Z3 |
 | Protocol level | Committed firmware drives pins; a model grades the waveform | `verification/reference_models/{uart,spi,i2c,spi_flash}.py`, validated on their own (13/13, `protocol-reference-models`) |
 | Load and boot | Serial load, boot ROM, SPI-flash and UART boot, reset/power-up | An independent UART host (`uart_boot_host.py`), SPI-flash model, CRC-16/XMODEM from `binascii`, and a reset-coverage listing |
-| Netlist level | The same benches on the LibreLane routed netlist | The same oracles; zero-delay, then SDF-annotated for the benches listed once in section 5 |
+| Netlist level | Directed benches on the LibreLane routed netlist | Independent oracles at zero delay and with SDF; section 5 gives the coverage of each suite. |
 
 Two rules make a pass worth citing:
 
@@ -76,31 +76,43 @@ not interchangeable, so the matrix in section 3 names one for every row.
 | **RTL simulation** | Icarus 13.0 + cocotb 2.1.0, via `klt functional-verification` | none | Function and cycle counts. No synthesis or timing information. |
 | **Formal** | Yosys + `yosys-smtbmc`/Z3, and `yosys-abc` (`scorr` + `pdr`) | none | Proofs hold for the *harness model* only (section 4). |
 | **Zero-delay gate level** | Icarus + cocotb on the **LibreLane** routed netlist (`flow/run-firmware-gate-level.sh`, `flow/run-reset-power-up-gate-level.sh`) | none | Catches synthesis divergence (X-propagation, inferred state). Says nothing about timing. |
-| **SDF-annotated routed simulation** | Same netlist with the LibreLane post-route SDF, three PVT corners (`flow/run-post-layout-sdf.sh`) | back-annotated, with omissions (section 5) | Does a bench's outcome change with real delay. The core bench, five reset-release offsets, and four protocol benches (section 5). |
+| **SDF-annotated routed simulation** | Same netlist with the LibreLane post-route SDF, three PVT corners (`flow/run-post-layout-sdf.sh` and silicon-assurance Tracks 1–2) | back-annotated, with omissions (section 5) | Checks directed behavior at the routed core boundary across slow, typical and fast corners. See section 5 for the two suites. |
 | **STA** | **LibreLane** post-route OpenSTA, 20 ns clock, three corners; separately **klt**/OpenSTA (`klt sta`, def mode over the flow-of-record 8x4 routed DEF + its single nominal-RC SPEF) at the three macro-characterized corners | n/a | The LibreLane post-route numbers are the timing of record. The klt leg is a second OpenSTA analysis of the same 8x4 post-route DEF and shared single nominal-RC SPEF (propagated clock, timing-endpoint-complete 42-port SDC boundary constraints; not an independent timing engine or parasitic extraction, and electrical rules such as `set_max_fanout 16`, `set_clock_transition 0.15` and `set_timing_derate` are not applied): setup and hold both close at 20 ns at all three corners ([record](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md)). A residual numeric offset vs LibreLane (klt the more optimistic) comes from the SDC derates and clock transition omitted by `klt sta`'s request schema; recorded as a finding, never merged (section 3.6). |
 | **Physical signoff** | The Tiny Tapeout `gds`/`precheck` workflow (LibreLane); klt DRC/extract/LVS as a second opinion | n/a | See section 6. |
 | **Synthesis area** | **klt/Yosys** flow (`synthesis-baseline`) and, separately, LibreLane's own synthesis | n/a | Two flows, two numbers, never merged. |
 
-The pad model used by the I2C and SPI evidence is **logical and zero-delay**
+The pad model used by the directed digital I2C and SPI benches is **logical and zero-delay**
 (`verification/uio_pads.py`). Per pin, `uio_oe` and `uio_out` drive a resolved
-line with an optional pull-up, and `uio_in` reads the resolved line. It is
-useful because it exercises the design's own `uio_oe`; it says nothing about
-pull-up rise time or pad drive strength.
+line with an optional pull-up, and `uio_in` reads the resolved line. The bench
+checks when the design drives and releases each line. Track 3 separately
+simulated the CMOS5L I/O cells with external pull-up resistors and bus
+capacitance. For 9 of 15 resistor/load pairs the worst 30%–70% rise time
+over three corners met the 300 ns I2C Fast-mode limit.
+[Track 3 pad audit](../silicon-assurance-audit.md#key-analog--protocol-pad-findings)
 
 ## 3. Claim matrix
 
-Records are the live ones on `main` at `a9ac6940`. "Repro" is the exact command from
-the record's *Run configuration*; the one-line cold start for the RTL benches is
-`scripts/run-rtl-benches.sh` after `./scripts/setup-env.sh`. The index of every
-command, bench and pinned tool is
-[`manifests/evidence/testbenches.txt`](../../manifests/evidence/testbenches.txt).
+Open the record linked in each row for its *Design provenance*, full *Run
+configuration*, tool versions and artifacts. The **Repro** column abbreviates
+some commands. For repository inputs, use the record's `git_revision` and
+verify file contents against its `provenance.inputs` SHA-256 hashes, following
+tracked symlinks. For the exceptions below, use the [input checkout at
+`d6cfe5194`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/d6cfe5194cc2458f2e7727d37cb83888d3afa4e8).
+
+| Record or suite | Inputs verified at `d6cfe5194` |
+|---|---|
+| October 13 unbounded latency proof (§3.1), December seeded random regression (§3.3), and all three timing and area records (§3.6) | All listed repository inputs match for each record. For LibreLane timing, the record also identifies the original GDS run and its artifacts. |
+| December core/reset and protocol SDF (§3.5) | Both archives record base `420f513`. All 24 core/reset and 95 protocol input hashes match, including the archived runner and benches. Use submission PDK `e73adb404573` and the routed artifacts from GDS run `48902157729`. |
+
+For a cold start of the RTL benches, run `./scripts/setup-env.sh` followed by
+`scripts/run-rtl-benches.sh`. [Bench and tool index](../../manifests/evidence/testbenches.txt)
 
 ### 3.1 Instruction set and timing contract
 
 | Claim | Oracle | Level / flow | Record | Repro | Limits |
 |---|---|---|---|---|---|
-| All 16 opcodes and the DR 0012 control space match the ISS on every edge of 400 seeded programs (32,471 edges); counted coverage gate met | `reference_models/isa.py` | RTL, Icarus | [isa-lockstep 20261011-182004](../../verification/records/isa-lockstep/records/20261011-182004-080e6be.md) <!-- superseded-ok: the record live at the main this page reviews; re-minted for issue #271 when DR 0001 gained dated notes -->: PASS 4/4 | `klt functional-verification verification/request-isa-lockstep.json --format json` | Programs run from program memory after a serial load; boot-ROM fetch is not in scope. Reads RTL hierarchy, so no gate-level lockstep. The four details DR 0001 leaves open are ruled by DR 0016, which is **Proposed**. |
-| ISS lockstep catches single-defect cores | Ten mutant cores (`isa_lockstep_mutants.py`) | RTL | same record | `python3 verification/isa_lockstep_mutants.py --out <dir>` | The mutant list is the record's; a defect outside it is not claimed. |
+| All 16 opcodes and the DR 0012 control space match the ISS on every edge of 400 programs (35,843 edges, seed `20261010`). The counted coverage gate passed. | `reference_models/isa.py` | RTL, Icarus | [isa-lockstep 20261212-033953](../../verification/records/isa-lockstep/records/20261212-033953-420f513.md) (PASS 4/4); the [review rerun](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/pull/833#issuecomment-7688451415) recorded `trace_sha256=dc059cf22f485a91ace0db7cb16c044bef385e86705472f8e8dc763105574d80` | `klt functional-verification verification/request-isa-lockstep.json --format json` | Programs run from program memory after a serial load. The comparison uses RTL hierarchy and covers program-memory execution. Ratified DR 0016 specifies the four flag and shift details left open by DR 0001. |
+| ISS lockstep catches single-defect cores | Ten mutant cores (`isa_lockstep_mutants.py`) | RTL | [October negative-control evidence](../../verification/records/isa-lockstep/records/20261011-182004-080e6be.md) <!-- superseded-ok: historical negative-control result carried forward by the December record --> | `python3 verification/isa_lockstep_mutants.py --out <dir>` | The result covers the ten mutants enumerated in the record. |
 | Control space: reset values, readback, reserved indices, fixed stalls, I2C images use `UIO_OD` open-drain | Bench plus mutants | RTL | [control-space 20261212-023000](../../verification/records/control-space/records/20261212-023000-420f513.md): PASS 10/10 | `klt functional-verification verification/request-control-space.json --format json`; `python3 verification/control_space_mutants.py --out <dir>` | Zero-delay; gate-level copy in 3.5. |
 | `no_data_dependent_latency` holds on the shipped core, from either instruction source | Independent SVA monitor over DR 0001's latency table | **Formal**, unbounded for the harness model (ABC `scorr; pdr -a`, 8/8 assertions proved), cross-checked by BMC depth 30 | [no-data-dependent-latency 20261013-003554](../../verification/records/no-data-dependent-latency/records/20261013-003554-0a242d7.md): PASS, 14 covers reached, the three real-core mutants disproved by the same PDR flow (supersedes the bounded-only [20261010-160900](../../verification/records/no-data-dependent-latency/records/20261010-160900-9d62f29.md) <!-- superseded-ok: the bounded-only record this one supersedes, cited as history -->) | `./verification/formal/run-no-data-dependent-latency.sh <dir>`; `verification/formal/test-mutant-gate.sh` | **Unbounded only for the harness model**: a free 8-word program table and an 8-word ROM table, with `serial_loaded` a constant per trace; the serial-load shift-in is not modelled. z3 k-induction still does not close (informational). This record postdates the review date above (issue #293). |
 | `pin_write_latency`: an `OUT` is visible one cycle later, never earlier, nothing else moves an output | Independent shadow-ISA monitor | **Formal**, ABC `scorr`+`pdr` | [pin-write-latency 20261010-161000](../../verification/records/pin-write-latency/records/20261010-161000-9d62f29.md): 6/6 (EDGE) and 8/8 (FINE) proved; 15 of 15 mutants rejected | `./verification/formal/run-pin-write-latency.sh <dir>` | **Unbounded only within the harness model**, and resting on one engine; the scorr-independent bounded cross-check reached only 9 cycles (EDGE) and 14 samples (FINE). Serial shift-in is not modelled. |
@@ -116,7 +128,7 @@ independent model.
 | UART TX (three rates) | `reference_models/uart.py` | [firmware-uart 20261212-033903](../../verification/records/firmware-uart/records/20261212-033903-420f513.md): PASS 3/3 | `klt functional-verification verification/request-firmware-uart.json --format json` | Cycles, not baud: the clock is unconfirmed (row 4). |
 | UART RX (50 / 434 / 5,208 cycles per bit) on `ui_in[1]`, bounded jitter and ±2 % rate error, cycle-exact sample spacing; `ui_in[0]` has no effect | The model's encoder/decoder | [firmware-uart-rx 20261212-033904](../../verification/records/firmware-uart-rx/records/20261212-033904-420f513.md): PASS 11/11 (adds the 434-cycle `uart_tx_115200` transmitter, issue #281) | `... request-firmware-uart-rx.json ...` | RTL, cycles not baud. |
 | SPI modes 0-3, CS/MOSI/SCLK on `uio[0]/[1]/[3]`, MISO `uio[2]` | `reference_models/spi.py` | [firmware-spi 20261212-033843](../../verification/records/firmware-spi/records/20261212-033843-420f513.md): PASS 5/5 -- MOSI setup and hold graded at every sampling edge of both bursts in all four modes, minimum half the SCLK period (issues #675, #679); CPHA=1 functional-burst MISO-delay margin: [firmware-spi 20261212-033847](../../verification/records/firmware-spi/records/20261212-033847-420f513.md): PASS 2/2 | `... request-firmware-spi.json ...` | Pad model is logical, zero-delay. |
-| I2C Standard and Fast, write; write / repeated START / read with clock stretching | `reference_models/i2c.py` (checks against NXP UM10204 AC limits) | [firmware-i2c 20261212-024828](../../verification/records/firmware-i2c/records/20261212-024828-420f513.md): PASS 4/4; [Sr/stretch 20261212-024840](../../verification/records/firmware-i2c/records/20261212-024840-420f513.md): PASS 5/5 | `... request-firmware-i2c.json ...`, `... request-firmware-i2c-sr.json ...` | Runs through the design's own `uio_oe` (issue #136). Standard mode uses 500 cycles per ordinary data/ACK clock (258 low / 242 high; 10 us, i.e. 100 kHz at a *nominal* 50 MHz, arithmetic only) so the UM10204 100 kHz f_SCL maximum is bounded by the model; ruled `enforce_500` on #125, 2026-10-10. Fast is 125 cycles (70 low / 55 high, #272). |
+| I2C Standard and Fast, write; write / repeated START / read with clock stretching | `reference_models/i2c.py` (checks against NXP UM10204 AC limits) | [firmware-i2c 20261212-024828](../../verification/records/firmware-i2c/records/20261212-024828-420f513.md): PASS 4/4; [Sr/stretch 20261212-024840](../../verification/records/firmware-i2c/records/20261212-024840-420f513.md): PASS 5/5 | `... request-firmware-i2c.json ...`, `... request-firmware-i2c-sr.json ...` | Runs through the design's own `uio_oe` (issue #136). The fixed-count write and repeated-START images use 500 cycles per data/ACK clock in Standard mode (258 low + 242 high, #125) and 125 in Fast mode (70 low + 55 high, #272). With ideal pull-ups and no stretching, the SCL-polling images take 502 cycles in Standard mode and 127 in Fast mode. A finite rise time or a peripheral holding SCL low can extend either period. |
 | Reference models are sound on their own, including a 2.5 %-slow UART negative control and frame-pitch grading | Self-validation with random stimulus | [protocol-reference-models 20261127-071837](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md): PASS 13/13 | `... request-protocol-models.json ...` | UART model documents an isolated-frame blind spot, asserted by a test. |
 | Pad model resolves the real `uio_oe`/`uio_out`; five pad-path RTL defects are caught by both I2C benches | `verification/uio_pads.py` + `test_uio_pad_resolution.py` | [uio-pad-model 20261212-034010](../../verification/records/uio-pad-model/records/20261212-034010-420f513.md): 5/5, 4/4, 5/5 | `... request-uio-pads.json ...`; `python3 verification/uio_pad_mutants.py --out <dir>` | **Logical, zero-delay pad model**: no electrical behaviour. |
 
@@ -141,25 +153,25 @@ failing `.asm` byte for byte.
 | Claim | Oracle | Record | Repro | Limits |
 |---|---|---|---|---|
 | Serial program-load path and loader pin sequence | CRC-16/XMODEM from `binascii`; loader generator tests | [firmware-loadseq 20261212-024841](../../verification/records/firmware-loadseq/records/20261212-024841-420f513.md): 6/6 and 3/3 | `... request-loadseq.json ...`, `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` | The `PM_CRC` readout on `uo_out` (DR 0013 layer 1, #167 merged) is built and graded against `binascii.crc_hqx` by [load-integrity 20261212-034001](../../verification/records/load-integrity/records/20261212-034001-420f513.md): PASS 9/9, RTL (pin-only on gates in 3.5). |
-| Boot ROM: with `MODE` low the core runs the ROM and never decodes program memory unless a boot program verified the image; warm start refuses signature `0x0000` | Independent ISA prediction of the idle state; ROM mutants | [boot-rom 20261212-022152](../../verification/records/boot-rom/records/20261212-022152-420f513.md): PASS 7/7, 13 of 13 mutants caught | `... request-boot-rom.json ...`; `python3 verification/boot_rom_mutants.py --out <dir>` | RTL. DR 0013 is Proposed. |
+| Boot ROM: with `MODE` low the core runs the ROM and never decodes program memory unless a boot program verified the image; warm start refuses signature `0x0000` | Independent ISA prediction of the idle state; ROM mutants | [boot-rom 20261212-022152](../../verification/records/boot-rom/records/20261212-022152-420f513.md): PASS 7/7, 13 of 13 mutants caught | `... request-boot-rom.json ...`; `python3 verification/boot_rom_mutants.py --out <dir>` | RTL. Track 2 checks the routed boot paths (section 5). |
 | SPI-flash boot reads one clean mode-0 `0x03` transaction, runs only a signed image, blank/zero/corrupt flash never reaches `RUN` | `reference_models/spi_flash.py` | [boot-spi 20261212-022159](../../verification/records/boot-spi/records/20261212-022159-420f513.md): PASS 6/6, 12 of 12 mutants caught | `... request-boot-spi.json ...`; `python3 verification/boot_spi_mutants.py --out <dir>` | RTL. A model of one flash behaviour, not a part datasheet. |
 | UART load at nominal rate and ±2 %, corrupted payloads, bad CRCs, a count whose complement does not match (#211) and a wrong magic never reach `RUN`; a loaded `uart_tx` program is graded by its own model | `uart_boot_host.py` | [boot-uart 20261212-022329](../../verification/records/boot-uart/records/20261212-022329-420f513.md): PASS 8/8, 8 of 8 ROM mutants caught (earlier frame: [20261010-132617](../../verification/records/boot-uart/records/20261010-132617-8372c57.md), 8/8, 7 of 7 <!-- superseded-ok: the pre-#211 frame, kept as history -->) | `... request-boot-uart.json ...`; `python3 verification/boot_uart_mutants.py --out <dir>` | Finding F8 and its residue: next row. |
 | DR 0013 finding F8, resolved by #211: the frame carries `~(N-1)` after the count and the loader checks it before committing a word; F8's single count-bit flip and every other single-bit flip of the count and complement bytes are answered `15 00 00` and never reach `RUN`; the valid frame still loads and runs | The bench asserts rejection (before #211 it pinned the acceptance, [20261010-164351](../../verification/records/boot-uart/records/20261010-164351-57c5c8c.md) <!-- superseded-ok: the pre-#211 acceptance bench, cited as history -->) | [boot-uart count alias 20261212-022330](../../verification/records/boot-uart/records/20261212-022330-420f513.md): PASS 1/1; the `complement-check-removed` ROM mutant makes it fail | `klt functional-verification verification/request-boot-uart-count-alias.json --format json` | RTL only, not on gates. Residue: a corruption that changes count and complement consistently (two or more bit errors placed to match) and also aliases the CRC is not rejected. No spec was relaxed. |
-| Reset and power-up (row 14 a, b, c) on the LibreLane 8x4 4-engine netlist: 1,177 state elements (1,172 flops + 4 SRAMs + passive owl artwork macro; 539 reset from `rst_n` alone + 638 justified); X and seeded random power-up states agree; reselect reproduces the first run | Reset-coverage listing; the same bench across seeds | [reset-power-up 20261213-211137](../../verification/records/reset-power-up/records/20261213-211137-046eb56.md): 5/5, every negative control failing as required | `PDK_ROOT=<pdk> ./flow/run-reset-power-up-gate-level.sh` | Zero-delay. The host's reload obligation after deselect is in `verification/README.md`. |
+| Reset and power-up (row 14 a, b, c) on the LibreLane 8x4 4-engine netlist: the 1,177 inventory entries comprise 1,172 flops, 4 SRAMs and 1 passive owl emblem. Of the 1,176 state-bearing instances, 539 reset from `rst_n` alone and 637 have separate justifications. X and seeded random power-up states agree, and reselect with a reload reproduces the first run. | Reset-coverage listing; the same bench across seeds | [reset-power-up 20261213-211137](../../verification/records/reset-power-up/records/20261213-211137-046eb56.md): 5/5, every negative control failing as required | `PDK_ROOT=<pdk> ./flow/run-reset-power-up-gate-level.sh` | Zero-delay. The host's reload obligation after deselect is in `verification/README.md`. |
 
 ### 3.5 Gate level and post-route
 
 | Claim | Oracle | Level / flow | Record | Repro | Limits |
 |---|---|---|---|---|---|
 | The directed firmware benches (UART TX 3, UART RX 11, SPI 5, I2C 4, I2C Sr 5), control space (10), boot ROM (7), SPI boot (6), primitives (11), UART boot (8, pin-only) and load integrity (9, pin-only) pass on the 8x4 routed netlist; each of the eleven modules fails on its own stuck-at fault (and the SPI/I2C modules on a `uio_oe[3]` stuck-at-0) | The same oracles as RTL | **Zero-delay**, LibreLane 8x4 netlist of gds run 48902157729 (`5566c9eb5`) | [firmware-gate-level 20261213-222450](../../verification/records/firmware-gate-level/records/20261213-222450-046eb56.md): 25 rows, `as_required` on every row | `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` | `test_boot_uart` is pin-only on gates (white-box reads and two long runs are skipped). No SDF, no SRAM timing, no pad characterization. Not the constrained-random regression. |
-| The core bench (12 pin-observing tests, 1 skipped) and the five-offset reset-release sweep (15/15) pass at all three corners with real post-route delay | Same bench file, drive/sample aligned to the SDC (`verification/sdf_alignment.py`) | **SDF-annotated**, LibreLane 8x4 netlist + SDF | [post-layout-sdf-regression 20261212-022000](../../verification/records/post-layout-sdf-regression/records/20261212-022000-420f513.md): 12 passed, 0 failed, 1 skipped at each corner; 15/15 reset-release offsets | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --from <download>`, where `<download>` is the `GDS_logs` and `tt_submission` artifacts of gds run 48902157729 | Section 5. The skipped test is white-box and is *skipped, not passed*. |
-| UART TX (6 rates), UART RX (3 rates), SPI modes 0-3 and I2C write / repeated START / read / clock stretch (70/55 Fast-mode `t_LOW`) pass in all twelve (corner, protocol) cells with real post-route delay; the SPI timing negative control fails in 20/20 re-grades | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, LibreLane 8x4 netlist + SDF of gds run 48902157729 | [post-layout-sdf-regression 20261212-022010](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md): runner exit 0, twelve of twelve cells pass (UART TX 5/5 across 6 rates, UART RX 12/12 across 3 rates, SPI 5/5, I2C Sr 5/5) | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | Section 5, which states the SDF bench set once. The constrained-random regression has no SDF run. |
+| The core bench (12 pin-observing tests, 1 skipped) and the five-offset reset-release sweep (15/15) pass at all three corners with real post-route delay | Same bench file, drive/sample aligned to the SDC (`verification/sdf_alignment.py`) | **SDF-annotated**, LibreLane 8x4 netlist + SDF | [post-layout-sdf-regression 20261213-135200](../../verification/records/post-layout-sdf-regression/records/20261213-135200-1e8d71c.md): 12 passed, 0 failed, 1 skipped at each corner; 15/15 reset-release offsets | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --from <download>`, where `<download>` is the `GDS_logs` and `tt_submission` artifacts of gds run 48902157729 | Section 5. The skipped test is white-box and is *skipped, not passed*. |
+| UART TX (6 rates), UART RX (3 rates), SPI modes 0-3 and I2C write / repeated START / read / clock stretch (70/55 Fast-mode `t_LOW`) pass in all twelve (corner, protocol) cells with real post-route delay; the SPI timing negative control fails in 20/20 re-grades | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, LibreLane 8x4 netlist + SDF of gds run 48902157729 | [post-layout-sdf-regression 20261213-173254](../../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md): runner exit 0, twelve of twelve cells pass (UART TX 5/5 across 6 rates, UART RX 12/12 across 3 rates, SPI 5/5, I2C Sr 5/5) | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | See section 5 for the klt and silicon-assurance suites. The constrained-random regression has no SDF run. |
 
 The `5566c9eb5` 8x4 4-engine (`DR 0027`) + 2AM owl emblem + buffered-`A_DOUT` netlist is current for the design (gds run 48902157729,
 `tiles: "8x4"`, DR 0026, DR 0027, and the #261 SRAM `A_DOUT` max-capacitance buffers): all
 cited gate-level records and the runners' `NETLIST` defaults
 (`flow/run-{firmware,ps2,reset-power-up,ws2812}-gate-level.sh`) name the same frozen copy
-(`post-layout-sdf-regression/artifacts/20261212-022000-420f513/`).
+(`post-layout-sdf-regression/artifacts/20261212-022000-420f513/` <!-- superseded-ok: frozen 8x4 netlist/SDC/SDF directory reused unchanged by live record 20261213-135200-1e8d71c -->).
 
 ### 3.6 Timing, area and signoff (numbers, by flow)
 
@@ -200,9 +212,9 @@ by side; a mismatch is a finding, not a figure to choose between.
 
 ## 5. SDF-annotated run: what the annotation does and does not cover
 
-From [`post-layout-sdf-regression 20261212-022010`](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md)
+From [`post-layout-sdf-regression 20261213-173254`](../../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md)
 (8x4 4-engine + owl emblem + buffered-`A_DOUT` routed protocol suite) and the
-header of `flow/run-post-layout-sdf.sh`:
+header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73adb404573`).
 
 - **SRAM timing is omitted.** The macro runs as a zero-delay `FUNCTIONAL`
   model, and the runner removes its SDF `CELL` block. Three-corner STA
@@ -216,10 +228,10 @@ header of `flow/run-post-layout-sdf.sh`:
   on the 8x4 routed netlist with SDF delays at all three corners. The
   `post-layout-sdf-regression` cocotb records run the core bench (12
   passed, 1 skipped per corner) and five reset-release offsets (15/15)
-  ([20261212-022000](../../verification/records/post-layout-sdf-regression/records/20261212-022000-420f513.md)),
+  ([20261213-135200](../../verification/records/post-layout-sdf-regression/records/20261213-135200-1e8d71c.md)),
   and four protocol benches, UART TX (6 rates), UART RX (3 rates), SPI and I2C
   repeated-START firmware
-  ([20261212-022010](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md),
+  ([20261213-173254](../../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md),
   #217 / #655 harness; twelve of twelve (corner, protocol) cells).
 
   The silicon-assurance run has two tracks for SDF simulation
@@ -266,44 +278,43 @@ header of `flow/run-post-layout-sdf.sh`:
 ## 6. Physical signoff and its limits
 
 - The Tiny Tapeout `gds` workflow (LibreLane) is the flow of record for the
-  submitted GDS (DR 0002). All four jobs (`gds`, `precheck`, `gl_test`,
-  `viewer`) were green on the final top's run 38136727636 at `6dd0e9d` (a
-  run of the PR branch that became PR #260), as cited by the records above.
-  `main`'s own `gds` runs since PR #260 merged build the same design files
-  and are green too, for example run 38166393534 at `cd47c724`. D1 stays Partial until that run is linked as
-  the run of record from the tracker's D1 row and the root `README.md`.
-- The klt DRC is `violations` on that GDS at klt `0.8.0`: 4,484 findings, all inside the foundry SRAM macro (`nwell.enclosing.pactiv.1` 4,352, `nwell.space.2` 132), none in the logic or routing. They are NEW rules in the `0.8.0` deck (the earlier pin's deck graded `clean` on the same bytes). This document does not waive them; whether macro-internal findings count against T1 item 3 is open. The klt-flow LVS check against the
-  klt/Yosys reference is `unmet / check_failed`: since klayout-tools#2941
-  closed, the converter accepts the reference and the compare runs, and it
-  returns `mismatch` (94 layout errors on the 8x4 4-engine netlist), because that reference
-  is the pre-place-and-route netlist and the layout is routed; the
-  compare against the run's own post-route netlist is `match`
-  ([librelane-gds-signoff-check 20261212-021600](../../verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md)).
+  submitted 8×4 GDS (DR 0002). On [run 48902157729](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/48902157729)
+  at `5566c9eb5`, `gds`, `precheck` and `gl_test` passed. The workflow
+  skipped `viewer`. The [submission tracker](README.md#deliverables) marks D1
+  **Ready** and links this run.
+- On that GDS, `klt 0.10.0` DRC reported `violations` with 17,936 findings
+  across the four foundry SRAM macros, 4,484 per macro and zero outside them.
+  The rule totals were 17,408 for `nwell.enclosing.pactiv.1` and 528 for
+  `nwell.space.2`. The check applied no waivers. The same
+  [physical signoff record](../../verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md)
+  reports LVS `match` against the run's post-route reference. LVS against the
+  pre-place-and-route klt/Yosys reference reports `mismatch` with 94 layout
+  errors, graded `unmet / check_failed`.
 - The T1 verdict of record is `tier: null`, **5 of 11 items met** (items 1, 2, 7, 9, 10) and **1 `not_applicable`**, graded by klt `0.10.0`
   (the latest [`signoff-baseline`](../../verification/records/signoff-baseline/records/) record, the one
   `scripts/signoff-report.sh --check-latest` verifies).
-  Item 3 moved from met to unmet at the klt `0.8.0` deck (`klt-pin: historical`) and remains `unmet` pending upstream sub-cell foundry-exception grading ([DR 0023](../../spec/decision-records/0023-sram-macro-nwell-drc-findings.md)); item 7
-  moved to met at klt `0.9.0` because the grader gained a way to verify its citation's bytes
+  Item 3 is **unmet** on the submission GDS. The klt `0.8.0` deck
+  (`klt-pin: historical`) first reported the SRAM findings
+  ([DR 0023](../../spec/decision-records/0023-sram-macro-nwell-drc-findings.md)).
+  Item 7 moved to met at klt `0.9.0` because the grader gained a way to verify its citation's bytes
   (klayout-tools#4893), not because new evidence was produced — see that record's Result.
   Item 6 is `not_applicable` under the hash-bound statement covering **all 14 ratified rows (1–14)** (`spec/statistical-claims-na.md`, #348 and DR 0028).
-- The template's `gl_test` job checks results with `! grep failure results.xml`
-  on the `ihp-cmos5l` branch, which would not match an `<error>` element. The
-  repository-owned gate (#215, #216; `scripts/check_test_results.py
-  test/results.xml`) runs in that job after `gl_sim` and passed on the runs
-  cited above — first on run 38083802720, then on the final run 38136727636 —
-  closing tracker risk R2's caveat (b); see the tracker's 2026-10-11 R2
-  update.
+- The template's `gl_test` check on the `ihp-cmos5l` branch searches
+  `results.xml` for `failure`. The repository-owned results gate also checks
+  for `<error>` elements (#215, #216). It passed after `gl_sim` on submission
+  run 48902157729. Historical runs 38083802720 and 38136727636 established the
+  gate and closed caveat (b) in the tracker's 2026-10-11 R2 update.
 
 ## What this does not show
 
-- No measured silicon, no electrical pad characterization, no measured
-  wall-clock baud. Cycle counts are exact; baud and frequency are arithmetic at
-  a *nominal* 50 MHz that target-spec row 4 does not confirm.
-- The constrained-random regression is RTL-only. Gate-level and SDF runs use
-  the directed benches.
-- Which benches have an SDF-annotated run is stated once, in section 5. The
-  constrained-random regression has none, and the SRAM macro is simulated
-  without its timing in every SDF run.
+- Silicon measurements of pad timing and wall-clock baud remain open.
+  The protocol rates reported here use cycle counts at a nominal 50 MHz
+  core clock. Track 3's electrical results describe simulated pad cells
+  under the loads specified in the audit.
+- The constrained-random regression runs only at RTL. The directed SDF
+  suites in [section 5](#5-sdf-annotated-run-what-the-annotation-does-and-does-not-cover)
+  check behavior at the routed core boundary using a functional SRAM model.
+  Connector timing still needs pin measurements.
 - Both formal properties are unbounded only for their harness models
   (section 4). Neither covers a protocol.
 - The UART load rejects every single-bit flip of the count and its
@@ -311,34 +322,39 @@ header of `flow/run-post-layout-sdf.sh`:
   that changes count and complement consistently and also aliases the CRC is
   not rejected (section 3.4). The zero-filler recovery behaviour (F6) is an
   exact consequence of the CRC, documented in DR 0013.
-- Row 14 is graded **unmet** in `spec/target-spec.md`; its dated notes pre-date
-  the gate-level reset bench. The records show (a), (b) and the reselect cycle
-  passing on the routed netlist, but this document does not upgrade the row.
-- Standard-mode I2C runs at 500 cycles per data/ACK clock (#125, ruled `enforce_500`); the kHz figure is arithmetic at an unconfirmed 50 MHz.
-- Row 13 (D6) has firmware and evidence, but the row is still **Proposed and
-  unmet** in `spec/target-spec.md`. Primary column, WS2812 ([`row13-ws2812.md`](row13-ws2812.md)) passes an independent WS2812B
+- Row 14 remains **unmet**. Gate-level tests cover random and unknown
+  power-up states and reselect. Both SDF reset-release sweeps passed on the
+  routed core. The gap tracker still calls for pad-instantiated reset-path
+  SDF and silicon measurements. [Current dispositions](../../spec/gap-to-submission.md)
+- At a nominal 50 MHz, Track 1 measured these minimum data/ACK clock periods
+  with ideal pull-ups and no clock stretching. The polling images wait for
+  SCL to read high after release, so finite rise time or clock stretching can
+  lengthen their periods. [Track 1 measurements](../data/silicon_assurance_summary.json)
+
+  | Transfer | Standard image | Period (cycles) | Fast image | Period (cycles) |
+  |---|---|---:|---|---:|
+  | Write | `i2c_std` | 500 | `i2c_fast` | 125 |
+  | Fixed-count repeated START | `i2c_std_sr` | 500 | `i2c_fast_sr` | 125 |
+  | SCL-polling repeated START | `i2c_std_sr_poll` | 502 | `i2c_fast_sr_poll` | 127 |
+
+- Row 13 (D6) is a **ratified target** and remains **unmet** pending silicon
+  clock and pad measurements. In the primary column, WS2812 ([`row13-ws2812.md`](row13-ws2812.md)) passes an independent WS2812B
   model at RTL ([firmware-ws2812 20261212-033928](../../verification/records/firmware-ws2812/records/20261212-033928-420f513.md): 6/6)
   and on the LibreLane 8x4 netlist, zero-delay
   ([firmware-ws2812-gate-level 20261212-021710](../../verification/records/firmware-ws2812-gate-level/records/20261212-021710-420f513.md): 6/6, wait-counter stuck-at fails 5 of 6).
-  Its only SDF-annotated run is the silicon-assurance run (section 5); there
-  is no board and no video. Stretch column, a PS/2
-  device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
+  In the stretch column, a PS/2 device on two open-drain lines (#235, closed)
   passes an independent host model at RTL
   ([firmware-ps2 20261212-033723](../../verification/records/firmware-ps2/records/20261212-033723-420f513.md): 18/18)
   and on the LibreLane 8x4 netlist, zero-delay
   ([firmware-ps2-gate-level 20261212-021720](../../verification/records/firmware-ps2-gate-level/records/20261212-021720-420f513.md));
-  the pad model has zero delay; its only SDF-annotated run is the
-  silicon-assurance run (section 5), and there is no board.
-- For target-spec row 2, Track 1 (section 5) tests low-speed USB transmit.
-  The receiver model decoded the `usb_ls_tx` firmware's SETUP and DATA0
-  packets at all three SDF corners. USB receive and 10BASE-T remain
-  deferred under DR 0015.
-- Ratification binds targets, not results: rows 1-12 and DRs 0001-0004 are
-  Ratified (PR #242, DR 0009). Against those targets, rows 1, 3, 4, 6, 7,
-  10, 11 and 12 are still graded unmet, row 8 partially realized, row 9 on
-  track and row 5 met at the stub level (the State column of
-  `spec/target-spec.md` is the source). Rows 13 and 14 and DRs 0005,
-  0007, 0008, 0010-0018 and 0020 are Proposed. The two keys are agent skills
+  the pad model uses ideal pull-ups. Track 1 also decoded both committed
+  images at all three SDF corners at the routed core boundary. [PS/2 evidence](row13-ps2.md)
+- For row 2, Track 1 decoded the low-speed USB transmit firmware at all three
+  SDF corners. USB receive and 10BASE-T remain deferred under DR 0015.
+- DR 0009 bound rows 1–12. [DR 0028](../../spec/decision-records/0028-second-two-key-ratification-act.md)
+  bound rows 13–14, bringing all 14 rows into the ratified target spec.
+  The [gap tracker](../../spec/gap-to-submission.md) records each target’s
+  current disposition. The two keys are agent skills
   under separate forge identities, both dispatched by one coordinating
   session (DR 0009's recorded limit on independence); no independent human
   engineering review has taken place.
@@ -370,7 +386,7 @@ spec change and goes through a decision record.
 ## Reproducing
 
 ```bash
-./scripts/setup-env.sh                  # klt at the layout/toolchain.json pin, cocotb 2.1.0
+./scripts/setup-env.sh                  # fleet klayout-tools release, cocotb 2.1.0
 scripts/run-rtl-benches.sh              # every PDK-free RTL bench
 python3 verification/check_records.py   # append-only + hash-freshness lint of all records
 npm run lint                            # the full set of record and inventory checks
@@ -379,8 +395,9 @@ scripts/signoff-report.sh --check-latest
 
 PDK legs take `PDK_ROOT` at **`IHP-Open-PDK e73adb4045731ddec21634146d536380057f6a26`**
 (matching `ttihp27a` and all live `8×4` `klt 0.10.0` records; 118 commits ahead
-of `klayout-tools`'s `f7bca32694fe` fetch-script pin, issue #290); the formal
-legs run via `python3 formal/verify_spine.py` using Lean 4 + the OSS CAD Suite
+of `klayout-tools`'s `f7bca32694fe` fetch-script pin, issue #290). To reproduce
+the archived SDF runs, set `KLT_BIN` to klt `0.10.0` (commit `9152898a`). The
+formal legs run via `python3 formal/verify_spine.py` using Lean 4 + the OSS CAD Suite
 release pinned in `.github/workflows/ci.yml`. The SDF and LibreLane legs start
 from a `gds` run's artifacts (`gh run download`), and the transistor-level pad
 and Pmod transient audit runs via `python3 scripts/run_spice_pad_audit.py`
@@ -418,7 +435,25 @@ added four complementary verification layers:
 - **Fabricated silicon characterization (March 2027 `ttihp27a` shuttle):**
   Measure real wall-clock oscillator frequency, load/readback, and pad edge
   rates on physical silicon (`measurements/`, tracked in #530).
-- **Optional fixed-count I²C rise-time margin padding:** The SCL-polling images
-  (`i2c_{std,fast}_sr_poll.asm`) and 70/55 `i2c_fast.asm` pass across finite
-  pull-up `t_r`; optional cycle padding on the remaining non-polling fixed-count
-  images under worst-case external bus capacitance is tracked in #821.
+- **I²C firmware timing (row 12, unmet).** Track 1 sampled all six images
+  with ideal pull-ups at a nominal 20 ns core period. For the fixed-count
+  repeated-START images, setup measured 600 ns in Fast mode and 4,700 ns in
+  Standard mode, exactly the respective minima. The Standard write and
+  fixed-count repeated-START images each had 4,100 ns of STOP setup against
+  the 4,000 ns minimum. [Per-image digital measurements](../data/silicon_assurance_summary.json)
+
+  Track 3 drove the submission I/O pad with periodic SCL waveforms in
+  ngspice. For the Standard 258/242-cycle clock, 14 of the 15 resistor/load
+  pairs met the 1,000 ns rise-time limit across all three corners. Of those,
+  two missed the 4,000 ns SCL-high minimum (2.2 kΩ / 400 pF and
+  4.7 kΩ / 200 pF). At the latter load and the slow corner, the rise time
+  was 797.3 ns and SCL high was 3,726.5 ns. For the Fast 70/55-cycle clock,
+  all nine pairs within the 300 ns rise-time limit passed the checked
+  high and low times across the three corners. [Pad audit](../data/spice_pad_audit.json#L1320)
+
+  Issue #821 tracks the fixed-count images `i2c_std`, `i2c_std_sr` and
+  `i2c_fast_sr`. The four-engine sweep still needs to measure SCL high,
+  STOP setup and repeated-START setup with equal SCL/SDA rise delays of
+  0 ns, 120 ns and the mode limit (300 ns Fast, 1,000 ns Standard) at zero
+  fall delay. The separate SCL-low control for `i2c_fast` at 120 ns rise
+  and 120 ns fall and the silicon clock and pad measurements also remain open. [Firmware timing follow-up (#821)](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)

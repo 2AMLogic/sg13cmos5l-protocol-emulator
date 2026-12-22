@@ -210,7 +210,7 @@
             "nom_typ_1p20V_25C": 3.0,
             "nom_fast_1p32V_m40C": 2.0
           },
-          "protocol_check_summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+          "protocol_check_summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
         },
         {
           "protocol_id": "ws2812",
@@ -227,7 +227,7 @@
             "nom_typ_1p20V_25C": 3.0,
             "nom_fast_1p32V_m40C": 2.0
           },
-          "protocol_check_summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
+          "protocol_check_summary": "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
         },
         {
           "protocol_id": "dmx512",
@@ -881,7 +881,7 @@
                 "t_LOW(min)": 1400.0,
                 "t_HIGH(min)": 1100.0
               },
-              "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+              "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
             }
           },
           "corners": {
@@ -912,7 +912,7 @@
                   "t_LOW(min)": 1400.0,
                   "t_HIGH(min)": 1100.0
                 },
-                "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -943,7 +943,7 @@
                   "t_LOW(min)": 1400.0,
                   "t_HIGH(min)": 1100.0
                 },
-                "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -974,7 +974,7 @@
                   "t_LOW(min)": 1400.0,
                   "t_HIGH(min)": 1100.0
                 },
-                "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             }
@@ -1019,7 +1019,7 @@
                 "t_LOW(min)": 1400.0,
                 "t_HIGH(min)": 1100.0
               },
-              "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+              "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
             }
           },
           "corners": {
@@ -1054,7 +1054,7 @@
                   "t_LOW(min)": 1400.0,
                   "t_HIGH(min)": 1100.0
                 },
-                "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1089,7 +1089,7 @@
                   "t_LOW(min)": 1400.0,
                   "t_HIGH(min)": 1100.0
                 },
-                "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1124,7 +1124,7 @@
                   "t_LOW(min)": 1400.0,
                   "t_HIGH(min)": 1100.0
                 },
-                "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             }
@@ -1169,7 +1169,7 @@
                 "t_LOW(min)": 1400.0,
                 "t_HIGH(min)": 1140.0
               },
-              "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+              "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
             }
           },
           "corners": {
@@ -1204,7 +1204,7 @@
                   "t_LOW(min)": 1400.0,
                   "t_HIGH(min)": 1140.0
                 },
-                "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1239,7 +1239,7 @@
                   "t_LOW(min)": 1400.0,
                   "t_HIGH(min)": 1140.0
                 },
-                "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1274,7 +1274,7 @@
                   "t_LOW(min)": 1400.0,
                   "t_HIGH(min)": 1140.0
                 },
-                "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Fast-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             }
@@ -1315,7 +1315,7 @@
                 "t_LOW(min)": 5160.0,
                 "t_HIGH(min)": 4840.0
               },
-              "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+              "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
             }
           },
           "corners": {
@@ -1346,7 +1346,7 @@
                   "t_LOW(min)": 5160.0,
                   "t_HIGH(min)": 4840.0
                 },
-                "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1377,7 +1377,7 @@
                   "t_LOW(min)": 5160.0,
                   "t_HIGH(min)": 4840.0
                 },
-                "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1408,7 +1408,7 @@
                   "t_LOW(min)": 5160.0,
                   "t_HIGH(min)": 4840.0
                 },
-                "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             }
@@ -1453,7 +1453,7 @@
                 "t_LOW(min)": 5160.0,
                 "t_HIGH(min)": 4840.0
               },
-              "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+              "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
             }
           },
           "corners": {
@@ -1488,7 +1488,7 @@
                   "t_LOW(min)": 5160.0,
                   "t_HIGH(min)": 4840.0
                 },
-                "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1523,7 +1523,7 @@
                   "t_LOW(min)": 5160.0,
                   "t_HIGH(min)": 4840.0
                 },
-                "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1558,7 +1558,7 @@
                   "t_LOW(min)": 5160.0,
                   "t_HIGH(min)": 4840.0
                 },
-                "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             }
@@ -1603,7 +1603,7 @@
                 "t_LOW(min)": 5160.0,
                 "t_HIGH(min)": 4860.0
               },
-              "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+              "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
             }
           },
           "corners": {
@@ -1638,7 +1638,7 @@
                   "t_LOW(min)": 5160.0,
                   "t_HIGH(min)": 4860.0
                 },
-                "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1673,7 +1673,7 @@
                   "t_LOW(min)": 5160.0,
                   "t_HIGH(min)": 4860.0
                 },
-                "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1708,7 +1708,7 @@
                   "t_LOW(min)": 5160.0,
                   "t_HIGH(min)": 4860.0
                 },
-                "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+                "summary": "Passed applicable row 12 timing checks for UM10204 Standard-mode on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
               },
               "rtl_lockstep_mismatches": 0
             }
@@ -3897,7 +3897,7 @@
               "violations": 0,
               "frames_decoded": 1,
               "pixels_per_frame": 8,
-              "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
+              "summary": "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
             }
           },
           "corners": {
@@ -3918,7 +3918,7 @@
                 "violations": 0,
                 "frames_decoded": 1,
                 "pixels_per_frame": 8,
-                "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
+                "summary": "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -3939,7 +3939,7 @@
                 "violations": 0,
                 "frames_decoded": 1,
                 "pixels_per_frame": 8,
-                "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
+                "summary": "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -3960,7 +3960,7 @@
                 "violations": 0,
                 "frames_decoded": 1,
                 "pixels_per_frame": 8,
-                "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
+                "summary": "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
               },
               "rtl_lockstep_mismatches": 0
             }

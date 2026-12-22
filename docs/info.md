@@ -23,8 +23,8 @@ four addressable 8-bit ports — `ui_in` and `uio_in` readable by `IN`,
 bidirectional pin is set by firmware at run time, through the control
 space below; after reset every one is an input.
 
-**Control space** (`spec/decision-records/0012-control-space-and-runtime-pin-direction.md`,
-Proposed). Two operand combinations that used to be no-ops address
+**Control space.** Ratified [DR 0012](../spec/decision-records/0012-control-space-and-runtime-pin-direction.md)
+defines two operand combinations that address
 control registers, with the register index in `imm8`: `WCTL k, Rs` (`OUT`
 to port `00`) writes one and `RCTL Rd, k` (`IN` from port `10`) reads one.
 
@@ -50,8 +50,9 @@ to port `00`) writes one and `RCTL Rd, k` (`IN` from port `10`) reads one.
 | `0x18` | `LINE_OUT` | R | 1 | bit 0 the line level, bit 1 its complement (one `OUT` drives a differential pair) |
 | `0x19` | `LINE_STUF` | R | 1 | bit 0: the last `LINE_PUT` was a stuff slot, so present the same bit again |
 
-`0x10`–`0x19` are DR 0015's protocol-neutral primitives (Proposed): **P1**,
-a CRC / LFSR step with a programmable polynomial, and **P2**, NRZI coding
+`0x10`–`0x19` implement the two protocol-neutral primitives in ratified
+[DR 0015](../spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md). **P1** is
+a CRC / LFSR step with a programmable polynomial, and **P2** implements NRZI coding
 with a bit-stuffing counter. Neither knows a frame; the firmware builds the
 packet and uses them for the line coding and the CRC. They are checked
 against the published CRC catalogue values (CRC-5/USB, CRC-16/USB, CRC-32,
@@ -87,7 +88,7 @@ program cannot be reprogrammed out from under itself — re-entering load
 phase needs a fresh `rst_n` pulse with MODE high.
 
 **The load can be checked before anything runs**
-(`spec/decision-records/0013-program-loading.md` layer 1, Proposed). For
+(ratified [DR 0013](../spec/decision-records/0013-program-loading.md), layer 1). For
 as long as the design is in load phase, `uo_out` shows the running
 `PM_CRC` of the words committed so far: its low byte while `ui_in[1]` is 0
 and its high byte while `ui_in[1]` is 1. The host compares the two bytes
@@ -98,13 +99,15 @@ ordinary input. The readout changes nothing else about loading: the same
 pins, the same edges, and a host that ignores `uo_out` loads exactly as
 before. The remaining pins (`ui_in[6:2]`, `uio`) are untouched by loading.
 
-**With MODE low at reset the core does not run program memory. It runs a
-boot ROM** (`spec/decision-records/0013-program-loading.md` layer 2,
-Proposed). After a power-up or a reselect the SRAM holds nothing a host put
-there, so the core fetches from a small on-chip ROM instead. The ROM is
-synthesized logic, 232 words (DR 0013 proposed a cap of 128; the UART
-load alone is 138 words and does not fit it, finding F4, so the cap is the
-256-word fetch address space until the record decides), and its contents
+**After power-up or reselect, pulse `rst_n` and reload the image.** SRAM
+contents are unspecified after power loss. Use a serial load with MODE high,
+or set MODE low and select UART load (strap `00`) or SPI-flash boot
+(strap `01`).
+
+**With MODE low at reset the core starts in the boot ROM** (DR 0013,
+layer 2). The ROM is
+synthesized logic. Its 232 words use the 256-word fetch address space
+documented in DR 0013's boot-image size update, and its contents
 are a program in this same instruction set
 ([`firmware/asm/boot/boot_rom.asm`](../firmware/asm/boot/boot_rom.asm));
 `rtl/protocol_boot_rom.v` is generated from the committed image. The boot
@@ -114,7 +117,7 @@ program's first instruction reads two straps on `ui_in[6:5]`:
 |---|---|---|
 | `00` | UART load | implemented (issue #139) |
 | `01` | SPI-flash boot: read 512 bytes from a QSPI Pmod flash, check, run | implemented |
-| `10` | warm start: run the image already in program memory if it checks | implemented |
+| `10` | warm start while powered: run a retained image after its CRC check passes | implemented |
 | `11` | reserved, behaves as `00` | implemented, as `00` |
 
 Neither boot program is a stub. The SPI-flash
@@ -156,8 +159,8 @@ in the state a warm start leaves, with `PM_CRC` holding the image's CRC. In RTL
 simulation the loader accepted hosts up to 5 % slow and 4 % fast
 (`verification/records/boot-uart/`). 
 
-The warm
-start is for an `rst_n` pulse while the design stays selected. It runs
+**Warm start (strap `10`).** An `rst_n` pulse restarts the core without
+erasing SRAM while the design stays selected and powered. The ROM runs
 program memory from address 0 only if word 255 equals the CRC-16/XMODEM of
 words 0–254 (high byte of each word first); otherwise it falls through to
 the UART load. A passing warm start executes the image's first
@@ -174,9 +177,11 @@ Only a `WCTL RUN` leaves the ROM, and nothing re-enters it without a reset.
 
 `HALT` idles the core until the next reset. See the root
 [README](../README.md) for the target specification, and
-`spec/decision-records/0001-isa.md` for the full opcode table and the
-per-protocol cycle budgets. Note that DR 0001 and DR 0005 (the SRAM-macro
-program memory) are both `Proposed`, not ratified.
+[DR 0001](../spec/decision-records/0001-isa.md) for the full opcode table and the
+per-protocol cycle budgets. DR 0009 ratified the ISA. DR 0028 ratified
+DR 0005's SRAM-macro implementation and DR 0012's runtime pin direction.
+[First ratification act](../spec/decision-records/0009-two-key-ratification-act.md) ·
+[Second ratification act](../spec/decision-records/0028-second-two-key-ratification-act.md)
 
 ## How to test
 
@@ -232,10 +237,10 @@ routed DEF with the run's single nominal-RC extracted SPEF and timing-endpoint
 boundary constraints from the final SDC, run at `klt 0.10.0` and stamped with
 the PDK commit `e73adb404573`
 ([record](../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md),
-superseding the pre-CTS netlist estimate whose hold failed at all three) —
-but row 4's corner set is still unratified (DR 0007 Proposed), min/max-RC
-margins are unmeasured, and nothing is measured on silicon,
-so no wall-clock rate is claimed here. Nothing in this table was run on
+superseding the pre-CTS netlist estimate whose hold failed at all three).
+[DR 0007](../spec/decision-records/0007-row4-corner-set-under-the-macro.md)
+binds those three corners. Row 4 remains unmet pending min/max-RC extraction
+and silicon clock measurements. Nothing in this table was run on
 the Tiny Tapeout LibreLane flow or on silicon (see the
 "Evidence not yet in hand" section below).
 
@@ -282,10 +287,12 @@ The table is mechanically checked against `firmware/asm/`,
 
 Notes, all from the cited records:
 
-- UART: bit period exactly 50 cycles, 0.000 % drift against the 2 % bound
-  (target-spec row 10), measured at the pin.
-- SPI: SCLK period exactly 4 cycles on the ceiling burst in all four modes;
-  both data streams decoded byte-exact by the independent model. In every
+- UART: the RTL TX waveform has a 50-cycle bit period and 0.000 % drift
+  against the programmed period (target-spec row 10). Connector timing
+  also depends on the reference clock, pad and package.
+- SPI: at a 50 MHz core clock, all four modes transmit at 12.5 MHz
+  (4 cycles/bit) and retain the received byte at 5 MHz (10 cycles/bit).
+  The independent model decoded both data streams byte-exactly. In every
   burst of every program MOSI changes on the data edge -- the trailing edge
   for CPHA=0 (modes 0 and 2, issue #675), the leading edge for CPHA=1
   (modes 1 and 3, issue #679) -- and is measured, from the captured
@@ -296,19 +303,29 @@ Notes, all from the cited records:
   the earlier programs, kept as fixtures, decode `0x00` there and are
   rejected by the grade. All four images are 141 or 142 words; the CPHA=0
   ones run 202 cycles, the CPHA=1 ones 199.
-- I2C: every UM10204 Table 10 minimum is met in exact cycles by the
-  reference model, `t_SU;STA` included (`_sr`: 30 cycles Fast, 235
-  Standard); the `_sr` transfer decodes `data=[0x5a, 0xa1, 0xb4]`,
-  `acks=[True, True, True, False]` and publishes `0xB4` on `uo_out`. The
-  `_poll` rise phases are budget + 2 cycles by construction. Since issue
-  #125 the reference model also bounds every data/ACK clock's complete
-  period by Table 10's f_SCL maximum (10000 ns Standard, 2500 ns Fast at the
-  nominal 20 ns clock), and the Standard programs pace 500-cycle clocks
-  (they were 435 cycles, ~114.9 kHz at the nominal clock, until then);
-  the kHz figures are arithmetic at the unconfirmed clock. The only
-  data-dependent branches are the sanctioned ACK/poll handshakes, which the
+- With ideal pull-ups and a nominal 20 ns clock period, the sampled I2C transfers
+  passed the applicable controller timing checks in [target-spec row 12](../spec/target-spec.md#rows)
+  (UM10204 Rev. 7.0, Table 11). The `_sr` images meet the repeated-START setup
+  minimum (`t_SU;STA`) in exactly 30 cycles in Fast mode and 235 in Standard mode.
+  The `_sr` transfer decodes `data=[0x5a, 0xa1, 0xb4]`,
+  `acks=[True, True, True, False]` and publishes `0xB4` on `uo_out`.
+  Since #125 the reference model checks each data/ACK clock against the mode's
+  minimum SCL period. The fixed-count write and repeated-START images use
+  500 cycles (10,000 ns) in Standard mode and 125 cycles (2,500 ns) in Fast
+  mode. Without stretching, `i2c_std_sr_poll` takes 502 cycles (10,040 ns)
+  and `i2c_fast_sr_poll` takes 127 cycles (2,540 ns). A finite pull-up rise
+  time or a peripheral holding SCL low can extend either polling period. [Sampled digital results](data/silicon_assurance_summary.json)
+  The only data-dependent branches are the sanctioned ACK/poll handshakes, which the
   assembler reports as warnings (1 per write-only image, 10 per `_poll`
   image).
+
+  Row 12 remains unmet. In the ngspice pad audit, the Standard-mode
+  258-low/242-high clock at 50 MHz gave 3,726.5 ns of SCL high against the
+  4,000 ns minimum (slow corner, 4.7 kΩ pull-up, 200 pF load). The 30%–70%
+  rise time was 797.3 ns, within the 1,000 ns limit. This simulation drove
+  the pad with a periodic clock. Per-image START, STOP and clock margins on
+  the four-engine submission with finite rise and fall times remain open.
+  [Pad audit](data/spice_pad_audit.json#L1320) · [Firmware timing follow-up (#821)](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)
 - The SPI images set `UIO_DIR` to `0x0B` (CS, MOSI and SCLK push-pull)
   right after writing their idle image; the I2C images set `UIO_OD` to
   `0x0C` (SCL and SDA open-drain) right after releasing both lines. The
@@ -332,10 +349,10 @@ Notes, all from the cited records:
   at least 15,499 cycles. It decoded the loaded GRB frame, the committed 8
   pixels and seeded 1- to 73-pixel frames, at RTL and on the LibreLane
   netlist, zero-delay ([gate-level record](../verification/records/firmware-ws2812-gate-level/records/20261212-021710-420f513.md)). Three mutant programs (a
-  short T1H, a dropped bit, a short reset) are rejected. This is primary-column
-  evidence only, and row 13 stays Proposed and unmet. The stretch column (a
-  role or pin direction the core protocols never use) is not done: issue #235.
-  The write-up is [`submission/row13-ws2812.md`](submission/row13-ws2812.md).
+  short T1H, a dropped bit, a short reset) are rejected. In the separate
+  routed SDF run, the checker decoded eight GRB pixels with zero reported
+  pulse-timing violations at each corner. WS2812 supplies the primary
+  example for ratified row 13. [WS2812 evidence](submission/row13-ws2812.md)
 - PS/2 device (target-spec row 13, **stretch column**; *dated note 2026-10-11,
   issue #235*): `ps2_device` plays a PS/2 keyboard/mouse device on `uio[2]`
   (CLK) and `uio[3]` (DATA), both open-drain with pull-ups, and a host drives
@@ -357,16 +374,19 @@ Notes, all from the cited records:
   and early data, even parity, push-pull pads, an unchecked host parity) are
   rejected. Only the timing on the two lines is graded; the keyboard and mouse
   command sets are not implemented, and the model does not cover a host that
-  never releases DATA after the ACK. This is stretch-column evidence only:
-  row 13 stays Proposed and unmet. The pins are the standard I2C Pmod row, so
+  never releases DATA after the ACK. PS/2 supplies the stretch example.
+  Row 13 remains unmet pending silicon clock and pad measurements.
+  [PS/2 evidence](submission/row13-ps2.md)
+
+  The pins are the standard I2C Pmod row, so
   an I2C-wired board needs no jumper; the pad model has zero delay and ideal
   pull-ups, so no pull-up rise time is claimed.
 
 ## How to run a protocol
 
 Prerequisites for the Python-only steps: Python 3 (>= 3.9), nothing else.
-The simulation steps need `klt` at the `layout/toolchain.json` pin plus
-Icarus, provisioned by `./scripts/setup-env.sh` (see
+The simulation steps use Icarus and the fleet `klt` release. Run
+`./scripts/setup-env.sh` to install `klayout-tools` (see
 [`verification/README.md`](../verification/README.md)).
 
 1. **Check the images are the ones built from source** (Python only):
@@ -488,20 +508,13 @@ Not in this recipe: playback of the generated sequence on a physical chip
 has not been demonstrated. `loadseq.py` produces and simulation-verifies the
 pin sequence, but no board adapter ships and no silicon exists to run it on.
 
-## Pins (PROVISIONAL)
+## Pins
 
-**Status: provisional.** The pin-role decision record is DR 0010
-([issue #94](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/94)),
-which is **Proposed** and unratified; target-spec row 5 fixes only the
-template's pin *budget*, not roles. This section documents what the
-committed firmware **observably uses** and the RTL's current limitation.
-The roles below match DR 0010's proposed target pin plan (SPI and I2C
-moved in #155, UART receive in #178), but until DR 0010 is ratified this
-is not a ratified pin plan and the roles can still change. *(Restated
-2026-11-15, issue #416; the provisional verdict and the pin tables are
-unchanged.)*
+Target-spec row 5 fixes the pin budget. DR 0028 ratified the protocol pin
+roles in DR 0010, including the SPI and I2C assignments from #155 and UART
+receive from #178. [Protocol pin roles](../spec/decision-records/0010-protocol-pin-roles.md)
 
-Fixed by the RTL (`src/tt_um_2amlogic_protocol_emulator.v`), not provisional:
+The top-level RTL (`src/tt_um_2amlogic_protocol_emulator.v`) defines the following signals.
 
 | Pin | Role |
 |---|---|
@@ -513,7 +526,7 @@ Fixed by the RTL (`src/tt_um_2amlogic_protocol_emulator.v`), not provisional:
 | `uio_oe[7:0]` | set by firmware: `UIO_OD[n]` → open-drain (`uio_oe[n]` is the complement of the port-11 bit a program wrote with `OUT`), else `UIO_DIR[n]` → push-pull, else input. **0 after reset**: every bidirectional pin is an input until a program writes `UIO_DIR` or `UIO_OD` |
 | `uio_out[7:0]` | the pad data: the port-11 register written by `OUT`, except on an open-drain pin, where it is tied to 0 so the pad can only pull low or release ([DR 0020](../spec/decision-records/0020-open-drain-pad-data-tied-low.md)). Reaches a pin only where `uio_oe` enables it |
 
-Observed in committed firmware (provisional, per image family):
+The committed firmware uses these pins for each protocol family.
 
 | Family | Signal | Pin | Reaches a pin in the current RTL? |
 |---|---|---|---|
@@ -543,12 +556,13 @@ the lines that logic produces on a pad model: the benches resolve each
 line from `uio_oe`/`uio_out`, the board's pulls and the peripheral, and
 grade those lines (records above). That model is logical and zero-delay;
 it is not a pad cell, and says nothing about rise time or drive strength.
-No pin claim here is backed by silicon or by the LibreLane flow.
+The routed-netlist results below cover the core boundary. Connector timing
+still requires silicon measurements.
 
 ## Evidence not yet in hand
 
 - **Tiny Tapeout LibreLane flow.** The routed-netlist SDF regression of the
-  submitted 8×4 4-engine + owl emblem core ([record](../verification/records/post-layout-sdf-regression/records/20261212-022000-420f513.md),
+  submitted 8×4 4-engine + owl emblem core ([record](../verification/records/post-layout-sdf-regression/records/20261213-135200-1e8d71c.md),
   LibreLane run 48902157729 at `5566c9eb5`, with DR 0027's 4 homogeneous protocol engines, `tt_2am_owl_emblem`, DR 0015's P1 and P2, the UART-load boot ROM with its count-complement check, the load check's readout, DR 0020's open-drain pad data and #261's SRAM `A_DOUT` buffers) passes at all three corners: 12 of the core
   bench's 13 tests pass and the white-box flag test is skipped (it reads
   core internals a flattened netlist does not have), so the C flag has no
@@ -560,24 +574,33 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   timing is LibreLane STA evidence only), setup/hold is checked only
   against the cell models' 0 ns placeholder limits, not the SDF's
   characterised ones.
-  Four firmware benches also run there with delays ([protocol record](../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md)): UART TX (6 rates),
+  The klt protocol suite runs four firmware benches with delays ([protocol record](../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md)): UART TX (6 rates),
   UART RX (3 rates), SPI modes 0-3 and the I2C write / repeated-START / read / clock-stretch
   programs (including the 70/55 Fast-mode `t_LOW` split) pass at all three corners, with every run-phase output transition measured
-  1.0 to 2.7 ns after the clock pin edge. On the I2C run the open-drain pads
+  1.01 to 2.70 ns after the clock pin edge with the submission PDK (`e73adb404573`). On the I2C run the open-drain pads
   only ever pull low. On the netlist before DR 0020 the same run fails at
   every corner: `uio_out` reached the pins 50 to 210 ps before `uio_oe` and
   the pads drove SCL and SDA high for that window on each release (issue
-  #244). The boot programs, PS/2 and WS2812 have not been run with
-  delays, and no pad cell is in the simulation. LibreLane timing and area evidence on the 8×4 (`1724.16 × 710.64 µm`) allocation is in
+  #244). These measurements are at the routed core boundary. In the separate
+  silicon-assurance suite, PS/2 and WS2812 each passed at all three SDF corners
+  in Track 1. Track 2 passed 27/27 boot cases and 30/30 reset-release cases
+  (ten offsets at three corners). [Silicon-assurance scorecard](silicon-assurance-audit.md#executive-scorecard)
+
+  LibreLane timing and area evidence on the 8×4 (`1724.16 × 710.64 µm`) allocation is in
   [`librelane-corner-timing`](../verification/records/librelane-corner-timing/records/20261212-021620-420f513.md):
   zero setup, hold, max-slew, max-capacitance and max-fanout violations at all three corners at 20 ns, with the
   worst setup slack +6.71 ns at the slow corner (the binding path is an SRAM read into address/decode)
   and the worst hold slack +0.069 ns at the fast corner. Buffering each SRAM `A_DOUT[15:0]` bit with `sg13cmos5l_buf_4` under `SYNTHESIS` (#261) eliminates the SRAM output max-capacitance dependency by construction.
   The placed standard-cell area on the 8×4 die is 231,693 µm² (16,892 instances, 22.73 % stdcell util; LibreLane flow), 34.80 %
-  of the 8×4 core (`1,208,169 µm²`) together with the four 28,127 µm² SRAM macros and the passive `tt_2am_owl_emblem` artwork macro (`188,713 µm²` total macro area). On the klt/Yosys flow top-level synthesis reports 144,591 µm² (9,974 instances).
+  of the 8×4 core (`1,208,170 µm²` in the [LibreLane final metrics](../verification/records/librelane-corner-timing/artifacts/20261212-021620-420f513/final-metrics.json), field `design__core__area`) together with the four 28,127 µm² SRAM macros and the passive `tt_2am_owl_emblem` artwork macro (`188,713 µm²` total macro area).
+  The standalone klt synthesis baseline (Yosys 0.71+post) reports 9,974
+  instances and 144,591 µm² of standard cells. Synthesis for the independent
+  klt placement run (Yosys 0.67+post) reports 9,735 instances and
+  145,623.90 µm² of standard cells. Both instance counts include the five macros.
+  [Standalone synthesis baseline](../verification/records/synthesis-baseline/records/20261212-021610-420f513.md) ·
+  [Placement-run synthesis results](../verification/records/die-area-baseline/artifacts/20261213-152328-9049965/die-area-par-results.json)
   Firmware, the control-space, boot-ROM, SPI-flash-boot, UART-load, primitive and load-integrity benches on that 8×4 netlist at zero delay:
   [`firmware-gate-level`](../verification/records/firmware-gate-level/records/20261213-222450-046eb56.md).
-  Firmware with back-annotated delays: UART TX, UART RX, SPI and I2C repeated START, as above; nothing else.
 - **klt synthesis and timing.** `klt sta` now runs on the macro-backed 8×4 design
   post-route: def mode (OpenSTA) over the flow-of-record 8×4 routed DEF with the
   run's single nominal-RC extracted SPEF and timing-endpoint-complete 42-port final-SDC
@@ -591,12 +614,13 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   away; the earlier pre-CTS, pre-route netlist estimate's hold failure is
   superseded history. The klt place-and-route leg stops at placement (#389).
 - **Silicon:** none.
-- **Pads.** The I2C results are on a logical, zero-delay pad model
-  ([record](../verification/records/uio-pad-model/records/20261212-034011-420f513.md)):
-  they show which lines the design drives, and when, through `uio_oe`.
-  They are not electrical evidence: no pad cell, pull-up rise time, pad
-  delay or drive strength has been simulated or measured.
-- DR 0001, DR 0005 and DR 0012 are `Proposed`, not ratified.
+- **Pads.** The digital I2C bench uses a logical, zero-delay pad model to
+  check when `uio_oe` pulls each line low or releases it. Track 3 separately
+  simulated the CMOS5L pad cells with external pull-ups and bus capacitance.
+  In 9 of 15 resistor/load pairs, the worst 30%–70% rise time across three
+  corners met the 300 ns Fast-mode limit. Silicon pad measurements remain open.
+  [Digital pad bench](../verification/records/uio-pad-model/records/20261212-034011-420f513.md) ·
+  [Track 3 pad audit](silicon-assurance-audit.md#key-analog--protocol-pad-findings)
 
 ## External hardware
 
@@ -653,11 +677,11 @@ off-chip 24–44 Ω series resistors plus the USB Low-Speed pull-up/pull-down
 network (or a 3.3 V USB transceiver); USB RX and 10BASE-T remain deferred per
 DR 0015 (DR 0011 holds the current-ISA baseline).
 
-**Pad speed is unverified.** CMOS5L has no silicon yet and no pad
-characterization; Tiny Tapeout is checking whether SG13G2-derived numbers
-exist. Any claim of a maximum toggle rate at the pins, including the SPI SCLK
-ceiling of f_clk/4 (12.5 MHz at 50 MHz), holds for the core's cycle timing
-only, not at the pad.
+**SPI pad timing.** At a 50 MHz core clock the firmware transmits at up to
+12.5 MHz and retains received data at up to 5 MHz. Track 3 simulated the
+12.5 MHz push-pull waveform with 15–50 pF loads across three corners.
+The achievable connector rate still requires a silicon measurement.
+[Track 3 pad audit](silicon-assurance-audit.md#key-analog--protocol-pad-findings)
 
 ### One device on the `uio` header at a time (decided in #196, 2026-10-09)
 
