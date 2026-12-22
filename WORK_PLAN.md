@@ -3,7 +3,7 @@
 This roadmap is generated from the current GitHub label state.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-22T16:21:59Z (snapshot; compare against live labels)_
+_Generated: 2026-12-22T20:51:17Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -84,7 +84,7 @@ _None._
 | Important | 0 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 2 |
-| Held, no other bucket | 3 |
+| Held, no other bucket | 4 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 3 |
 | Curated | 6 |
