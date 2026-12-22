@@ -3,12 +3,13 @@
 This roadmap is generated from the current GitHub label state.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-22T08:23:18Z (snapshot; compare against live labels)_
+_Generated: 2026-12-22T16:21:59Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints *(held: champion ratification hold)*
+- **#852**: Bump Repo Skills 0.29.20 -> 0.29.29 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -45,7 +46,7 @@ Issues currently being built (`loom:building`).
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#850**: chore(loom): resync installed Loom to v0.20.164
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -53,6 +54,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 
 - **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints — closes #813 *(held: champion ratification hold)*
 - **#835**: chore(ci): share pinned OSS CAD Suite installer in formal and FPGA — closes #834
+- **#852**: Bump Repo Skills 0.29.20 -> 0.29.29 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -67,7 +69,7 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#404**: Dedupe the two single-protocol gate-level runners: 78 of 82 body lines are identical *(hermit)*
+_None._
 
 ## Epics
 
@@ -77,15 +79,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 2 |
 | Very important | 0 |
 | Important | 0 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 2 |
-| Held, no other bucket | 4 |
-| PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 2 |
+| Held, no other bucket | 3 |
+| PRs awaiting review | 0 |
+| Approved PRs awaiting merge | 3 |
 | Curated | 6 |
-| Architect / Hermit proposals | 1 |
+| Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

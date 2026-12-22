@@ -21,6 +21,13 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ## Entries
 
+### 2026-12-22
+
+- **PR #854**: chore(loom): resync installed Loom to v0.20.165
+- **PR #853**: refactor(flow): share one gate-level runner body between the PS/2 and WS2812 wrappers and re-mint their records
+- **PR #850**: chore(loom): resync installed Loom to v0.20.164
+- **Issue #404** (closed): Dedupe the two single-protocol gate-level runners: 78 of 82 body lines are identical
+
 ### 2026-12-17
 
 - **PR #848**: Bump Repo Skills 0.27.8 -> 0.29.20
@@ -555,28 +562,4 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 - **PR #345**: feat: store bulk evidence in the artifact store, commit manifests
 - **Issue #344** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
-
-### 2026-10-21
-
-- **PR #316**: test: run firmware artifact parser self-test in npm run lint
-- **Issue #315** (closed): test_firmware_artifacts.py never runs: needs pytest (removed in #62) and isn't in npm run lint
-
-### 2026-10-20
-
-- **PR #340**: docs: correct boot ROM size and cap in rtl/README.md
-- **Issue #339** (closed): rtl/README.md: stale boot ROM claim (says 30 words, cap 128; actual 232 words, cap 256)
-- **PR #301**: Tooling: manifest-driven lint runner + self-test wiring inventory (#296)
-- **Issue #296** (closed): Tooling: replace the 38-command npm lint && chain with a manifest runner that reports all failures and enforces self-test wiring
-
-### 2026-10-17
-
-- **PR #331**: docs: diagnose item 7 unverifiable_provenance cause in manifests README (partial #330)
-- **PR #332**: Bump klt pin to b447d889; item 4 LVS now runs and returns mismatch
-- **PR #323**: docs: correct README claim that _dut.py is imported by a bench
-- **PR #322**: refactor(firmware): generate the four SPI mode programs from one script
-- **PR #321**: refactor(firmware): generate nested-WAIT UART programs from one script
-- **Issue #325** (closed): Delete unused verification/_dut.py at next re-mint of its hashing records
-- **Issue #320** (closed): verification/_dut.py has no caller but README says benches import it; fix doc now, delete at next re-mint
-- **Issue #319** (closed): Generate the four SPI mode firmware variants from one generator (as gen_i2c_sr.py does for I2C)
-- **Issue #318** (closed): Generate the four nested-WAIT UART firmware variants from one generator (as gen_i2c_sr.py does for I2C)
 
