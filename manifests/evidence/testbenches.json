@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 375/375 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 377/377 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 375,
-    "passed_count": 375,
+    "check_count": 377,
+    "passed_count": 377,
     "checks": [
       {
         "check": "present",
@@ -18,6 +18,13 @@
         "path": "firmware/tools/test_loadseq.py",
         "passed": true,
         "content_hash": "sha256:17c8d0a3aa5b9f71772c5a82b553238dfd7e91ba1ecc7831b83c3a2ca48c104c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "flow/_gate_level_run.sh",
+        "passed": true,
+        "content_hash": "sha256:934b6cecc825e0345025df158d3d0cd6dd57ba32d30b0fb02bff4817f95e68a6"
       },
       {
         "check": "present",
@@ -80,7 +87,7 @@
         "role": "testbench",
         "path": "flow/run-ps2-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:d9e100e7b8b44394a68f81671be1d509ba02ffea40af16b1014f253ba4d36c3b"
+        "content_hash": "sha256:df25d1eb774cf9d62aacb4302d3a8f6bbf335082934f860319fdcb918aca0709"
       },
       {
         "check": "present",
@@ -115,7 +122,7 @@
         "role": "testbench",
         "path": "flow/run-ws2812-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:6fa48577a6cf69797cd2a46e8f000f77f0b56a30c18ef2368234bf349b09f338"
+        "content_hash": "sha256:05d8152d85db404eaec73c94150e290bd06e2dfbfe3b258a95d203d396c1622e"
       },
       {
         "check": "present",
@@ -1329,6 +1336,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "firmware/tools/test_loadseq.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "flow/_gate_level_run.sh",
         "declared": 0,
         "passed": true
       },
@@ -2662,7 +2676,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:9aa0775a7fe9e4d7a46a6ae52da1dba71e0eafcc19c2ce8e19efa897eb817d08"
+      "content_hash": "sha256:a6908165331359d11125f29ec79d298c0095298808574acfe7242b21877b32e5"
     }
   }
 }

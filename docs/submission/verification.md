@@ -319,14 +319,14 @@ header of `flow/run-post-layout-sdf.sh`:
   unmet** in `spec/target-spec.md`. Primary column, WS2812 ([`row13-ws2812.md`](row13-ws2812.md)) passes an independent WS2812B
   model at RTL ([firmware-ws2812 20261212-033928](../../verification/records/firmware-ws2812/records/20261212-033928-420f513.md): 6/6)
   and on the LibreLane 8x4 netlist, zero-delay
-  ([firmware-ws2812-gate-level 20261212-021710](../../verification/records/firmware-ws2812-gate-level/records/20261212-021710-420f513.md): 6/6, wait-counter stuck-at fails 5 of 6).
+  ([firmware-ws2812-gate-level 20261222-101101](../../verification/records/firmware-ws2812-gate-level/records/20261222-101101-e1840b6.md): 6/6, wait-counter stuck-at fails 5 of 6).
   Its only SDF-annotated run is the silicon-assurance run (section 5); there
   is no board and no video. Stretch column, a PS/2
   device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
   passes an independent host model at RTL
   ([firmware-ps2 20261212-033723](../../verification/records/firmware-ps2/records/20261212-033723-420f513.md): 18/18)
   and on the LibreLane 8x4 netlist, zero-delay
-  ([firmware-ps2-gate-level 20261212-021720](../../verification/records/firmware-ps2-gate-level/records/20261212-021720-420f513.md));
+  ([firmware-ps2-gate-level 20261222-101104](../../verification/records/firmware-ps2-gate-level/records/20261222-101104-e1840b6.md));
   the pad model has zero delay; its only SDF-annotated run is the
   silicon-assurance run (section 5), and there is no board.
 - For target-spec row 2, Track 1 (section 5) tests low-speed USB transmit.

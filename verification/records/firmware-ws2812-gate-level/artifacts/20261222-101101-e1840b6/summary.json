@@ -1,0 +1,20 @@
+{
+  "netlist": "<repo>/verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/tt_um_2amlogic_protocol_emulator.v",
+  "netlist_sha256": "49f333b305d3345c903000c84d627b6e1cc2d7d3b801c7d67822abb9d8c27bdf",
+  "flow": "LibreLane (Tiny Tapeout gds workflow) netlist; Icarus+cocotb zero-delay simulation",
+  "runs": [
+    {
+      "kind": "golden",
+      "module": "test_firmware_ws2812",
+      "result": "tests=6 failed=0 unparsed=0 rc=0",
+      "as_required": true
+    },
+    {
+      "kind": "negative-control",
+      "fault": "\\u_core.wait_cnt[0] stuck at 0",
+      "module": "test_firmware_ws2812",
+      "result": "tests=6 failed=5 unparsed=0 rc=2",
+      "as_required": true
+    }
+  ]
+}
