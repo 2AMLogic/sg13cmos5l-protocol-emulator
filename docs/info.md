@@ -331,7 +331,7 @@ Notes, all from the cited records:
   target), each at least 140 ns inside its datasheet window, and a reset of
   at least 15,499 cycles. It decoded the loaded GRB frame, the committed 8
   pixels and seeded 1- to 73-pixel frames, at RTL and on the LibreLane
-  netlist, zero-delay ([gate-level record](../verification/records/firmware-ws2812-gate-level/records/20261212-021710-420f513.md)). Three mutant programs (a
+  netlist, zero-delay ([gate-level record](../verification/records/firmware-ws2812-gate-level/records/20261222-101101-e1840b6.md)). Three mutant programs (a
   short T1H, a dropped bit, a short reset) are rejected. This is primary-column
   evidence only, and row 13 stays Proposed and unmet. The stretch column (a
   role or pin direction the core protocols never use) is not done: issue #235.
@@ -350,7 +350,7 @@ Notes, all from the cited records:
   line the host drives on a clock it generates. An independent host model
   written from Chapweske's description graded every edge on the pads, at RTL
   ([record](../verification/records/firmware-ps2/records/20261212-033723-420f513.md)) and on the LibreLane netlist, zero-delay
-  ([gate-level record](../verification/records/firmware-ps2-gate-level/records/20261212-021720-420f513.md)): CLK low 40.12 to 40.14 µs and CLK high 40.70
+  ([gate-level record](../verification/records/firmware-ps2-gate-level/records/20261222-101104-e1840b6.md)): CLK low 40.12 to 40.14 µs and CLK high 40.70
   to 41.66 µs (limits 30 to 50), data change 20.34 µs before the falling edge
   (5 to 25), hold-off 80.2 µs or more (50), all at the 20 ns target clock.
   Eight negative controls (no inhibit check, a short hold-off, no ACK, late
