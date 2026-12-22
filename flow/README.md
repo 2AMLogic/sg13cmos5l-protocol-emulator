@@ -15,6 +15,15 @@ recorded rather than silently resolved.
   `klt_require_verbs`, `klt_export_pdk_root`, and `klt_response_path`
   (the `{path, scope}` / `2AMLogic/klayout-tools#2073` unwrap, named in
   exactly this one place — issue #47).
+- `_gate_level_run.sh` — the shared executable body of the two
+  single-protocol gate-level runners (`run-ps2-gate-level.sh`,
+  `run-ws2812-gate-level.sh`), sourced-not-executed like `_klt.sh` (issue
+  #404): the netlist/PDK/tool checks, the `\u_core.wait_cnt[0]` stuck-at-0
+  fault injection, the two `test/Makefile GATES=yes` runs, the
+  `results.xml` count parse and the `summary.json` writer, parameterised
+  on the runner's `SCRATCH`, `NETLIST`, `MODULE` and protocol label. One
+  runner file per protocol stays, because each experiment's live record
+  hashes its runner.
 - `synthesize-protocol-emulator.json` — a `klt.synthesize.request/1` recipe
   synthesizing `src/tt_um_2amlogic_protocol_emulator.v` against
   `sg13cmos5l_stdcell` via Yosys.
