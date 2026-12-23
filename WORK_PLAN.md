@@ -3,13 +3,12 @@
 This roadmap is generated from the current GitHub label state.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-22T20:51:17Z (snapshot; compare against live labels)_
+_Generated: 2026-12-23T21:04:26Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints *(held: champion ratification hold)*
-- **#852**: Bump Repo Skills 0.29.20 -> 0.29.29 *(held: champion merge-risk hold)*
+_None._
 
 ## Very Important
 
@@ -52,9 +51,8 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints — closes #813 *(held: champion ratification hold)*
 - **#835**: chore(ci): share pinned OSS CAD Suite installer in formal and FPGA — closes #834
-- **#852**: Bump Repo Skills 0.29.20 -> 0.29.29 *(held: champion merge-risk hold)*
+- **#852**: Bump Repo Skills 0.29.20 -> 0.29.29
 
 ## Proposed
 
@@ -79,14 +77,14 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 2 |
+| Operator merge-risk holds | 0 |
 | Very important | 0 |
 | Important | 0 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 2 |
 | Held, no other bucket | 4 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 3 |
+| Approved PRs awaiting merge | 2 |
 | Curated | 6 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
