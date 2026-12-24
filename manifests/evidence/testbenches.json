@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 413/413 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 419/419 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 413,
-    "passed_count": 413,
+    "check_count": 419,
+    "passed_count": 419,
     "checks": [
       {
         "check": "present",
@@ -150,7 +150,7 @@
         "role": "testbench",
         "path": "formal/verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:9512280eb9546f63f39186c9533623cf00c83a28756b7517bc8ffb93a2b70377"
+        "content_hash": "sha256:8d154e66aae4827d1b12558f7a0439f9e1aefc2a2ef9b138f45b2d466a0a9568"
       },
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:0133045c8e834d66f0ad7a214e31a1e03986cc67e150c798710ba53538db43ae"
+        "content_hash": "sha256:fff11aaed20f9801ffa4db4a66a4f3d384b7efa6ecc094f04ab2c88bb3bc2660"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:66e27d13ac39f2f382c7738126d3f452b7098b403112638abfe4e5eccdc14186"
+        "content_hash": "sha256:b4c26604a243d4292b18a29d7588b4e1ae8c05536d4327b0d46850366acf6ec8"
       },
       {
         "check": "present",
@@ -241,7 +241,7 @@
         "role": "testbench",
         "path": "scripts/test_verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:fc0753a86a62163786792ae667e85fd8fff5123be27ec9bf17b43195e394e79a"
+        "content_hash": "sha256:0cad7cb3f6b52a17b97b1a4f910385c69386da35f053533823380ee7f8e091ee"
       },
       {
         "check": "present",
@@ -333,6 +333,13 @@
         "path": "verification/control_space_mutants.py",
         "passed": true,
         "content_hash": "sha256:c5de78892474c3be543de022b9b504924efce296372ff361252767655430275c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/duts/onewire_two_chip_top.v",
+        "passed": true,
+        "content_hash": "sha256:4281a90e447a66c9301c0885268485a0c498ff25023d38186e706f2d94edec14"
       },
       {
         "check": "present",
@@ -549,7 +556,7 @@
         "role": "testbench",
         "path": "verification/reference_models/onewire.py",
         "passed": true,
-        "content_hash": "sha256:2264886db9b8598b6563b7122b360a6021594f0f10c3d1f89bfbef895e070f51"
+        "content_hash": "sha256:c1e299b42f4837eabf460972ac1aa698573595cde86f3072f64809cece0cf426"
       },
       {
         "check": "present",
@@ -746,6 +753,13 @@
         "path": "verification/request-firmware-nec-ir.json",
         "passed": true,
         "content_hash": "sha256:eb88afaa2b3ca161b7ccf28dc86c961496f51ce6ac0c52ef8b0df1a83a50fe2f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-onewire-device.json",
+        "passed": true,
+        "content_hash": "sha256:fa00939f546d50ab69d104ee8164e836951dda7cf55875632ce438b67995967e"
       },
       {
         "check": "present",
@@ -1135,6 +1149,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_onewire_device.py",
+        "passed": true,
+        "content_hash": "sha256:2d3e9a01360618bec4779c8e2080da1f02b2a34dfd48b54544cb712bba3d0d28"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_ps2.py",
         "passed": true,
         "content_hash": "sha256:0ba89dd9bbdd960d0e1e3722341c671e19b0b738ad5077b7f90ef38ec4fa1d23"
@@ -1291,7 +1312,7 @@
         "role": "testbench",
         "path": "verification/test_onewire_model.py",
         "passed": true,
-        "content_hash": "sha256:307cd8689590bd8a1fb842879bedd543efdbfaebf3546536cf0fb0fb621e2071"
+        "content_hash": "sha256:973d215b86cc3bb4233258977baba131332b4bc59be6ba5e09b4f41d34aba73d"
       },
       {
         "check": "present",
@@ -1783,6 +1804,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/duts/onewire_two_chip_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/formal/formal_top.v",
         "declared": 0,
         "passed": true
@@ -2196,6 +2224,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-onewire-device.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-onewire.json",
         "declared": 0,
         "passed": true
@@ -2581,6 +2616,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_onewire_device.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_ps2.py",
         "declared": 0,
         "passed": true
@@ -2928,7 +2970,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:68afa83facba24a19408da86680727f5a96b72c4ee81b517c2fb9f25f14e8694"
+      "content_hash": "sha256:88c013f4560c1943bcb53f879e247e731630ddc58850c382d77d4735526a7b1b"
     }
   }
 }
