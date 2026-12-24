@@ -85,7 +85,7 @@ EXTERNAL_FLASH_REFUSED = (
     "uio[0..3] (the flash's /CS, MOSI, MISO and SCK) after boot, because UIO_DIR is its scratch "
     "register (DR 0030, section 6). With the module wired to Pins 36/11/12/35 that is contention "
     "on MISO and arbitrary commands to the flash. No flash-safe CAN image exists until #870, and "
-    "the layout's boot slot is erased until #866. Drop --external-flash to boot from the wrapper "
+    "the layout's boot slot holds the supervisor (#866), not can_2a. Drop --external-flash to boot from the wrapper "
     "BRAM, and take the module's four signal wires off the board before any CAN run on it."
 )
 

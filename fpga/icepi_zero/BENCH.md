@@ -240,7 +240,7 @@ Label the two unstacked Icepi Zero boards clearly with tape: **`BOARD A`** and
 
 ### Stage D — The 3.3 V `W25Q128JV` SPI Flash Module on `BOARD B` (#874)
 
-*(Program the flash module first using Section 4.3 before wiring it to `BOARD B`. None of these pins overlap Stage B or Stage C, **but the module may not stay wired through a CAN run**: `can_2a` drives `uio[0..3]` once it runs (Section 2). Power both boards off and lift the module's four signal wires (Pins `36`, `11`, `12`, `35`) before `--bench can-handshake` or `--bench identify`; `GND` and `3V3` may stay. While #866 is open, the layout of Section 4.3 has an erased boot slot, so a `strap = 01` start from the module halts in the boot ROM with every `uio` an input: nothing boots from it.)*
+*(Program the flash module first using Section 4.3 before wiring it to `BOARD B`. None of these pins overlap Stage B or Stage C, **but the module may not stay wired through a CAN run**: `can_2a` drives `uio[0..3]` once it runs (Section 2). Power both boards off and lift the module's four signal wires (Pins `36`, `11`, `12`, `35`) before `--bench can-handshake` or `--bench identify`; `GND` and `3V3` may stay. A `strap = 01` start from the module boots the Engine 0 supervisor of the Section 4.3 layout (#866), not `can_2a`: it reads the flash over `uio[0..3]`, releases them, and starts no protocol engine while the classifier slot is pending. No bench command here exercises it.)*
 
 1. **Power off:** Unplug the USB cables from **both** `BOARD A` and `BOARD B`. Confirm all onboard LEDs are **OFF**.
 2. **Wire 1 (Flash Ground — Black):** Connect **`BOARD B` Pin 34 (`GND`)** to Flash module **`GND`**.
@@ -386,9 +386,10 @@ of them, so the full layout needs the module. `mkflash.py --layout` builds
 it and `--layout --check` compares a readback with it slot by slot (it
 names a slot that holds another slot's image, or a pending slot that is not
 erased), so write and compare **all twelve slots**, not the first 512 bytes.
-The layout's boot slot is the supervisor's (#866); while #866 is open the
-slot is erased and **nothing boots from the module**. `can_2a` is never
-written there in either case.
+The layout's boot slot holds the supervisor (`firmware/asm/supervisor.asm`,
+#866), so a `strap = 01` start from the module boots that, **not** `can_2a`,
+which is never written to the boot slot. The supervisor is verified in RTL
+simulation, not on this bench.
 
 1. **Enable `SPI0` on the Raspberry Pi:**
    ```bash
@@ -496,7 +497,7 @@ python3 fpga/icepi_zero/run_icepi_zero.py \
 # 3b. There is no variant of 3a that boots from the W25Q128JV module: `--external-flash` is refused
 #     (FAIL [identify] --external-flash is refused: ...). can_2a drives uio[0..3] after boot, so it must
 #     not be booted with the module wired (Section 2, #984), and the layout on the module (Section 4.3)
-#     has no boot image at address 0 while #866 is open. The module is checked by the
+#     boots the supervisor at address 0, not can_2a (#866). The module is checked by the
 #     Section 4.3 readback, not by a boot.
 
 # Direct low-level header-input run with explicit --host-mask (default stays 0xFF; 0xFE opens ui_in[0], 0xFD opens ui_in[1]):
@@ -518,6 +519,6 @@ python3 fpga/icepi_zero/run_icepi_zero.py \
 | **2. `CMD_PING` timeout or `PM_CRC` / `STAGE_BANK` CRC mismatch** | Check onboard `LED0` (~1.5 Hz blink confirms our bitstream is loaded and `50 MHz` clock is running). Run `python3 fpga/icepi_zero/run_icepi_zero.py --flash` again. | **a)** Board power-cycled after a volatile SRAM `--flash` and booted an old factory image from config flash — re-run `--flash` (or `--flash --write-flash`). **b)** Wrong serial device (e.g. talking to another USB dongle) or baud != `1000000`. **c)** Board is still stacked on the Raspberry Pi! Unpower and unstack immediately. |
 | **3. No CAN acknowledge (`0x61` instead of `0x41`, or Board B != `0xC1`)** | Run `python3 fpga/icepi_zero/run_icepi_zero.py --port /dev/ttyUSB0 --read-pins` and `--port /dev/ttyUSB1 --read-pins`. At idle, `ui_ext_sync` bit 2 (`0x04`, Pin 3) MUST read `1` on both boards! | **a)** Missing common ground (`Pin 25 <-> Pin 25`). **b)** Jumper landed on Pin 5 or Pin 27 instead of **Pin 3 (`GPIO2`)**, or Pin 22/26 instead of **Pin 24 (`GPIO8`)** — re-check against the Section 2 diagram. **c)** Forgot `--can-wired-and` / `--host-mask 0xFE` on manual `--port` runs (use `--bench can-handshake`). **d)** Board B already halted after receiving an earlier frame — `--bench can-handshake` re-arms Board B before Board A transmits. |
 | **4. Output contention / warm FPGA / sudden USB brown-out** | **UNPLUG BOTH USB CABLES IMMEDIATELY.** Do not debug while powered. | **a)** Board still stacked on Raspberry Pi Zero 2 W (e.g. Pin 8 `GPIO14` clash). **b)** Straight 40-pin ribbon cable used, or `Board A Pin 24` wired to `Board B Pin 24`. **c)** A wire touched **Pin 2 or Pin 4 (`+5 V`)**. Re-verify every item on the Photo Checklist before re-powering. |
-| **5. SPI flash boot (`strap = 01`) does nothing (`uo_out` stays `0x00`)** | Probe **Pin 36 (`uio_io[0]`, `/CS`)** on LA: boot makes one ~1.2 ms low pulse (`4,128` SCK clocks on Pin 35). | **a)** No `/CS` pulse: the release was not a flash boot (`--boot-rom --strap 1` on a `--port` run; `--bench identify` does it for Board B). **b)** `/CS` pulses, no MISO data: `/HOLD` or `/WP` floating low on `W25Q128JV` breakout (tie both to **Pin 1 `3V3`**), or `DI`/`DO` (`Pin 11`/`Pin 12`) swapped. **c)** `/CS` pulses with data, still `0x00`: the image at address `0` failed CRC or has `0x0000` signature. On the wrapper BRAM that is the `can_2a` boot image, which `run_icepi_zero.py` builds and checks itself. **On the module it is expected while #866 is open**: the layout of Section 4.3 has an erased boot slot, so the boot halts with every `uio` an input; check the module with the Section 4.3 readback instead. |
+| **5. SPI flash boot (`strap = 01`) does nothing (`uo_out` stays `0x00`)** | Probe **Pin 36 (`uio_io[0]`, `/CS`)** on LA: boot makes one ~1.2 ms low pulse (`4,128` SCK clocks on Pin 35). | **a)** No `/CS` pulse: the release was not a flash boot (`--boot-rom --strap 1` on a `--port` run; `--bench identify` does it for Board B). **b)** `/CS` pulses, no MISO data: `/HOLD` or `/WP` floating low on `W25Q128JV` breakout (tie both to **Pin 1 `3V3`**), or `DI`/`DO` (`Pin 11`/`Pin 12`) swapped. **c)** `/CS` pulses with data, still `0x00`: the image at address `0` failed CRC or has `0x0000` signature. On the wrapper BRAM that is the `can_2a` boot image, which `run_icepi_zero.py` builds and checks itself. **On the module `uo_out = 0x00` is expected even after a good boot**: the supervisor of Section 4.3's layout drives no `uo_out` pin. By its firmware a good boot is followed by a second `/CS` pulse (`4,144` SCK clocks, the classifier-slot fetch); check the module's contents with the Section 4.3 readback. |
 | **6. `FAIL [identify] --external-flash is refused: ...`** | Read the message; it points at Section 2. | Deliberate (#984): `can_2a` drives `uio[0..3]` after boot, so it is never booted with the `W25Q128JV` module wired, and no CAN image that leaves the flash pins alone exists until #870. Run command 3a (wrapper BRAM) with the module's four signal wires off `BOARD B`. |
 | **7. `mkflash.py --layout --check` fails on the module's readback** | The line names the slot, the byte, and what the layout expects there. | **a)** `holds the image of slot ...`: two slots are swapped (a hand-built or stale image) — rebuild with `mkflash.py --layout` and rewrite the layout's sectors (Section 4.3, step 4). **b)** `not erased` on a pending slot: an older image is still on the module — check that the write used `-l /tmp/layout.layout -i layout`, which erases what it writes. **c)** `the layout ends at`: the readback is short — read back the whole `layout` region. |

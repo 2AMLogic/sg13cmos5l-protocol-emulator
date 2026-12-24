@@ -562,6 +562,13 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             )
         for needle in ("uio[0..3]", "UIO_DIR", "DR 0030", "#870", "#866", "Pins 36/11/12/35"):
             self.assertIn(needle, str(ctx.exception))
+        # The layout ships a boot image (#866): neither text may still call the slot erased.
+        slots = runner.mkflash.read_layout(REPO_ROOT / "firmware" / "flash_layout.json")
+        self.assertFalse(slots[0]["pending"])
+        bench = (REPO_ROOT / "fpga" / "icepi_zero" / "BENCH.md").read_text(encoding="utf-8")
+        for stale in ("erased until #866", "#866 is open", "erased boot slot"):
+            self.assertNotIn(stale, str(ctx.exception))
+            self.assertNotIn(stale, bench)
 
     def test_stage_flash_refuses_the_layout_and_names_the_module(self) -> None:
         codec = runner.HostBridgeCodec
