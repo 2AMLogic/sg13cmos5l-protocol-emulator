@@ -95,7 +95,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "99/99 PASS",
+    "track1_all_firmware_image_corner_runs": "102/102 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -123,10 +123,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 33,
-      "total_sdf_corner_runs": 99,
-      "passed_sdf_corner_runs": 99,
-      "total_rtl_reference_runs": 33,
+      "firmware_image_count": 34,
+      "total_sdf_corner_runs": 102,
+      "passed_sdf_corner_runs": 102,
+      "total_rtl_reference_runs": 34,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -1710,6 +1710,104 @@
                   "t_HIGH(min)": 4860.0
                 },
                 "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "i2c_target",
+          "hex_file": "firmware/build/i2c_target.hex",
+          "hex_sha256": "963bbc7297bd6876b85526948c69ff697bab80299f161613e9a74af9dbad72b9",
+          "protocol_suite": "i2c_target",
+          "word_count": 183,
+          "run_cycles": 29923,
+          "expected_pm_crc_hex": "0xa0fa",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0xa0fa",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 127,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.43,
+            "samples_digest_sha256": "5eed77a20b332e67f5cb48a77762e1d222f8478227632a14849de0f24b25b129",
+            "protocol_check": {
+              "decoder": "reference_models.i2c.check_transfer + i2c_controller",
+              "violations": 0,
+              "fast_mode": true,
+              "transfers_decoded": 9,
+              "stretched_clocks": 2,
+              "summary": "9 UM10204 Fast-mode target transfers (ACK/NACK, ~reg readback, Sr, 2x 513-cyc SCL stretch; 0 DR 0020 glitches)"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xa0fa",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 176,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 80.74,
+              "samples_digest_sha256": "5eed77a20b332e67f5cb48a77762e1d222f8478227632a14849de0f24b25b129",
+              "protocol_check": {
+                "decoder": "reference_models.i2c.check_transfer + i2c_controller",
+                "violations": 0,
+                "fast_mode": true,
+                "transfers_decoded": 9,
+                "stretched_clocks": 2,
+                "summary": "9 UM10204 Fast-mode target transfers (ACK/NACK, ~reg readback, Sr, 2x 513-cyc SCL stretch; 0 DR 0020 glitches)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xa0fa",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 176,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 80.85,
+              "samples_digest_sha256": "5eed77a20b332e67f5cb48a77762e1d222f8478227632a14849de0f24b25b129",
+              "protocol_check": {
+                "decoder": "reference_models.i2c.check_transfer + i2c_controller",
+                "violations": 0,
+                "fast_mode": true,
+                "transfers_decoded": 9,
+                "stretched_clocks": 2,
+                "summary": "9 UM10204 Fast-mode target transfers (ACK/NACK, ~reg readback, Sr, 2x 513-cyc SCL stretch; 0 DR 0020 glitches)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xa0fa",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 175,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 79.25,
+              "samples_digest_sha256": "5eed77a20b332e67f5cb48a77762e1d222f8478227632a14849de0f24b25b129",
+              "protocol_check": {
+                "decoder": "reference_models.i2c.check_transfer + i2c_controller",
+                "violations": 0,
+                "fast_mode": true,
+                "transfers_decoded": 9,
+                "stretched_clocks": 2,
+                "summary": "9 UM10204 Fast-mode target transfers (ACK/NACK, ~reg readback, Sr, 2x 513-cyc SCL stretch; 0 DR 0020 glitches)"
               },
               "rtl_lockstep_mismatches": 0
             }
