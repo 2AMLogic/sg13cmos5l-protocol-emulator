@@ -95,7 +95,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "105/105 PASS",
+    "track1_all_firmware_image_corner_runs": "108/108 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -123,10 +123,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 35,
-      "total_sdf_corner_runs": 105,
-      "passed_sdf_corner_runs": 105,
-      "total_rtl_reference_runs": 35,
+      "firmware_image_count": 36,
+      "total_sdf_corner_runs": 108,
+      "passed_sdf_corner_runs": 108,
+      "total_rtl_reference_runs": 36,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -388,6 +388,7 @@
           "protocol_id": "onewire",
           "primary_image": "onewire_master",
           "verified_images": [
+            "onewire_device",
             "onewire_master"
           ],
           "word_count": 252,
@@ -2291,6 +2292,112 @@
                   "0xa5"
                 ],
                 "summary": "Decoded 32-bit NEC IR envelope on ui_in[4] -> published addr=0x42, cmd=0xA5 on uo_out"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "onewire_device",
+          "hex_file": "firmware/build/onewire_device.hex",
+          "hex_sha256": "b5b12e3ceb8986f0da1b73464521b3f14c56cfeb2e552b95138f04179457b6c9",
+          "protocol_suite": "onewire",
+          "word_count": 239,
+          "run_cycles": 1065450,
+          "expected_pm_crc_hex": "0xc6be",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0xc6be",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 203,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 13.87,
+            "samples_digest_sha256": "85011bb3e1861a119b668fed655b6f773e1892b244579a89daa4257660eb459c",
+            "protocol_check": {
+              "decoder": "reference_models.onewire.Ds18b20DeviceChecker",
+              "violations": 0,
+              "rom_hex": "288e2f43010c00fe",
+              "temperatures_c": [
+                25.0625,
+                25.375
+              ],
+              "summary": "DS18B20 device Read ROM (288e2f43010c00fe) + Convert T + 2 Read Scratchpads (25.0625 -> 25.3750 C, live P1 CRC-8 OK)"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xc6be",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 208,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 1949.79,
+              "samples_digest_sha256": "85011bb3e1861a119b668fed655b6f773e1892b244579a89daa4257660eb459c",
+              "protocol_check": {
+                "decoder": "reference_models.onewire.Ds18b20DeviceChecker",
+                "violations": 0,
+                "rom_hex": "288e2f43010c00fe",
+                "temperatures_c": [
+                  25.0625,
+                  25.375
+                ],
+                "summary": "DS18B20 device Read ROM (288e2f43010c00fe) + Convert T + 2 Read Scratchpads (25.0625 -> 25.3750 C, live P1 CRC-8 OK)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xc6be",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 208,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 1937.57,
+              "samples_digest_sha256": "85011bb3e1861a119b668fed655b6f773e1892b244579a89daa4257660eb459c",
+              "protocol_check": {
+                "decoder": "reference_models.onewire.Ds18b20DeviceChecker",
+                "violations": 0,
+                "rom_hex": "288e2f43010c00fe",
+                "temperatures_c": [
+                  25.0625,
+                  25.375
+                ],
+                "summary": "DS18B20 device Read ROM (288e2f43010c00fe) + Convert T + 2 Read Scratchpads (25.0625 -> 25.3750 C, live P1 CRC-8 OK)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xc6be",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 208,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 1501.5,
+              "samples_digest_sha256": "85011bb3e1861a119b668fed655b6f773e1892b244579a89daa4257660eb459c",
+              "protocol_check": {
+                "decoder": "reference_models.onewire.Ds18b20DeviceChecker",
+                "violations": 0,
+                "rom_hex": "288e2f43010c00fe",
+                "temperatures_c": [
+                  25.0625,
+                  25.375
+                ],
+                "summary": "DS18B20 device Read ROM (288e2f43010c00fe) + Convert T + 2 Read Scratchpads (25.0625 -> 25.3750 C, live P1 CRC-8 OK)"
               },
               "rtl_lockstep_mismatches": 0
             }
