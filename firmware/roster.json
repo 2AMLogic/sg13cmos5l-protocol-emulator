@@ -6,7 +6,7 @@
     "target_core_clock_hz": 50000000,
     "confirmed_on_sta": false,
     "fpga_icepi_zero_achieved_fmax_mhz": 52.98,
-    "note": "All primary bit and clock rates are given in exact core clock cycles. Wall-clock Hz / baud / bit/s figures assume target-spec row 4's unconfirmed 50 MHz nominal clock (20 ns/cycle); the Icepi Zero FPGA build closes at 52.98 MHz (fpga/icepi_zero/README.md)."
+    "note": "All primary bit and clock rates are given in exact core clock cycles. Wall-clock Hz / baud / bit/s figures assume target-spec row 4's unconfirmed 50 MHz nominal clock (20 ns/cycle); confirmed_on_sta stays false because it mirrors target-spec row 4's unmet status (min/max-RC interconnect corners and taped-out silicon clock remain unmeasured pre-silicon in spec/gap-to-submission.md, consistent with firmware/README.md), so post-route OpenSTA closing the shipped layout at 60 MHz over nominal SPEF (+3.37 ns worst setup slack, verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md) is deliberately not what this field tracks. The Icepi Zero FPGA build closes at 52.98 MHz (fpga/icepi_zero/README.md)."
   },
   "pin_map_baseline": {
     "authority": "spec/decision-records/0010-protocol-pin-roles.md",
@@ -1791,7 +1791,7 @@
       "protocol_has_wire_reply": false,
       "demo_mode": "excluded",
       "counts_as_conversation": false,
-      "exclusion_reason": "Excluded from the FPGA hopping demo: 10BASE-T TX requires a 60 MHz core clock (6 cycles per 100 ns bit, 3 cycles per 50 ns Manchester half-bit; open PR #861 / issue #877 is not on main, and DR 0015 defers 10BASE-T on the frozen ISA without P3/P4), whereas the Icepi Zero FPGA build closes at 52.98 MHz (fpga/icepi_zero/README.md).",
+      "exclusion_reason": "Excluded from the FPGA hopping demo: 10BASE-T TX requires a 60 MHz core clock (6 cycles per 100 ns bit, 3 cycles per 50 ns Manchester half-bit), whereas the Icepi Zero FPGA build closes at 52.98 MHz (fpga/icepi_zero/README.md), and 10BASE-T RX stays deferred on the frozen ISA by ratified DR 0015. (Updated after PR #861 merged onto main: two-engine 10BASE-T TX firmware is now on main at verification/cocotb/multi_engine_eth_10bt/eth_10bt_{p,n}.asm and DR 0029, Status Proposed, proposes admitting 10BASE-T transmit on the frozen ISA without P3 — replacing DR 0015's deferral of TX only while keeping 10BASE-T excluded from target-spec row 13 — with promotion to firmware/asm/ gated on open issue #877's routed-netlist runs.)",
       "conditional_on_issue": null,
       "success_criterion": {
         "kind": "none",
