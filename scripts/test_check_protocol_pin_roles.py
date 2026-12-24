@@ -2962,7 +2962,7 @@ def _(fx):
     expect_fail(fx, "emulator-map.protocols.uart.uart_rx: the uart_rx phase is already can's", EMU)
     fx.reset()
     fx.mutate_emulator_table(lambda t: t["protocols"].pop("modbus"))
-    fx.mutate_emulator_table(lambda t: t["inventory"].clear())  # its `on: modbus` row
+    fx.mutate_emulator_table(lambda t: t["inventory"][0].pop("on"))  # its row names modbus
     # a map that is not sound is reported without reading the manifest
     out = expect_fail(fx, "emulator-map.protocols: no protocol places the modbus phase, so a modbus image "
                           "cannot be held to the row", EMU)
