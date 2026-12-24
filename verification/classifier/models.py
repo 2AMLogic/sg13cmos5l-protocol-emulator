@@ -111,7 +111,9 @@ def clamp(x: int, limit: int) -> int:
 
 def leader(scores):
     """``(class, lead)``: the class with the highest score and how far it is
-    ahead of the next one."""
+    ahead of the next one (``0 .. 2 * limit``, so a firmware comparing 8-bit
+    scores must compare unsigned or saturate the difference rather than use
+    a signed byte subtraction that wraps above 127)."""
     best = second = None
     for c, s in enumerate(scores):
         if best is None or s > scores[best]:

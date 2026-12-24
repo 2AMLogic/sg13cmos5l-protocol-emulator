@@ -16,14 +16,14 @@ import copy
 import io
 import json
 import random
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from classifier import baselines, compare, features, generate, models, score, split, train, traces
-
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from classifier import baselines, compare, features, generate, models, score, split, train, traces
 
 
 def wire(initial, edges):
@@ -235,6 +235,17 @@ class SaturationTest(unittest.TestCase):
         table = models.ScoreTable(weights, bias, 0, limit=10)
         # 8 + 7 saturates at 10, then - 7 gives 3; one clamp would give 8
         self.assertEqual(table.step([8] + bias[1:], ev, 0, wb)[0], 3)
+
+    def test_opposite_rails_commit_without_signed_byte_wrap(self):
+        # 127 - (-127) is 254 (0xFE = -2 signed): a firmware comparing via
+        # 8-bit signed subtraction would wrap and miss the stop condition.
+        ev = features.Events([100, 200, 300, 400], [0, 1, 0, 1], [40, 40, 40, 40],
+                             [1, 1, 1, 1], [1, 0, 1, 0], [1, 1, 1, 1], [0, 1, 1, 1], 500)
+        weights = [[0] * models.UNIGRAM_COLUMNS for _ in range(models.N_CLASSES)]
+        bias = [127] + [-127] * (models.N_CLASSES - 1)
+        table = models.ScoreTable(weights, bias, margin=32, limit=127)
+        self.assertEqual(models.leader(bias), (0, 254))
+        self.assertEqual(table.classify_events(ev), (models.CLASSES[0], 400))
 
 
 class ScoreTableTest(unittest.TestCase):

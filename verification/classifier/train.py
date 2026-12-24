@@ -37,7 +37,8 @@ phase will choose and the host cannot predict, and it is a finding for the
 port, not a number the host model runs on.  The test set is never
 read: this script does not generate it and ``compare.py`` refuses it.
 
-Standard library only, so the weights are byte-identical on any machine.
+Standard library only; the weights are byte-identical on the CI platform,
+and ``--check`` is the gate.
 """
 
 from __future__ import annotations
@@ -224,7 +225,7 @@ def select_table(float_weights, bias, shape, validation: Prepared):
     # is moved one poll either way, which is the firmware's rounding
     moved = [list(criterion(validation.report(table, d))) for d in JITTERS]
     return dict(shape=shape, scale=scale, margin=margin, min_events=MIN_EVENTS, max_events=MAX_EVENTS,
-                limit=127, weights=weights, bias=bias_q, validation=list(key), validation_moved=moved), None
+                limit=127, weights=weights, bias=bias_q, validation=list(key), validation_moved=moved)
 
 
 # ----------------------------------------------------------------- trees
@@ -406,7 +407,7 @@ def build(iterations=ITERATIONS):
         data = [(table_columns(ev, wb, shape, MAX_EVENTS), y)
                 for ev, wb, y in zip(fit_p.events, fit_p.buckets, fit_p.labels)]
         weights, bias = fit_table(data, shape, iterations)
-        spec, _ = select_table(weights, bias, shape, val_p)
+        spec = select_table(weights, bias, shape, val_p)
         spec["name"] = f"score-table-{shape}"
         spec["columns"] = models.SHAPES[shape]
         spec["table_bytes"] = math.ceil(models.N_CLASSES * (models.SHAPES[shape] + 1) * 4 / 8)

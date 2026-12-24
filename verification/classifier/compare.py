@@ -76,15 +76,17 @@ def candidates(doc: dict, references=None) -> dict:
     return out
 
 
-def run(trace_set, references, jitter: int = 0):
+def run(trace_set, references, jitter: int = 0, doc: dict | None = None):
     """``[(name, summary, table size, results)]`` over ``trace_set``; with
     ``jitter`` every measured width is moved by that many polls first
     (the baselines read the exact waveform and do not move)."""
+    if doc is None:
+        doc = models.load()
     events = [features.events(t.waveform()) for t in trace_set]
     if jitter:
         events = [features.jitter_events(ev, jitter) for ev in events]
     out = []
-    for name, model in candidates(models.load(), references).items():
+    for name, model in candidates(doc, references).items():
         results = []
         for trace, ev in zip(trace_set, events):
             if isinstance(model, baselines.BASELINES):
@@ -132,7 +134,7 @@ def main(argv=None) -> int:
     sets = {"validation": [validation], "fit": [fit],
             "train": [validation, fit]}[args.split]
     for part in sets:
-        rows = run(part, references)
+        rows = run(part, references, doc=doc)
         label = "validation" if part is validation else "fit"
         print(f"\n## {label} split ({len(part)} traces; training set {digest[:12]})\n")
         print(markdown(rows))
@@ -144,8 +146,8 @@ def main(argv=None) -> int:
         print("\n## widths moved by one poll either way (validation split)\n")
         print("| model | wrong -1 poll | unknown -1 | wrong +1 poll | unknown +1 |")
         print("|---|---|---|---|---|")
-        minus = run(validation, references, -1)
-        plus = run(validation, references, 1)
+        minus = run(validation, references, -1, doc=doc)
+        plus = run(validation, references, 1, doc=doc)
         for (n1, a, _, _), (n2, b, _, _) in zip(minus, plus):
             print(f"| {n1} | {a['wrong']} | {a['unknown']} | {b['wrong']} | {b['unknown']} |")
     return 0
