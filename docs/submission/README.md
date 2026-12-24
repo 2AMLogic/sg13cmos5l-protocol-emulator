@@ -81,8 +81,9 @@ it does not change a state.
   the row overstated post-route coverage by 35 runs. It now states the
   split, as [`verification.md`](verification.md) already did.
   The same correction is made in `docs/ROADMAP.md`,
-  [`architecture.md`](architecture.md) and the root `README.md`. The root `README.md` is T1 item-10 evidence, so item 10 is re-attested and
-the sign-off baseline re-minted in the same change (`manifests/README.md`).
+  [`architecture.md`](architecture.md) and the root `README.md`. The root
+  `README.md` is T1 item-10 evidence, so item 10 is re-attested and the
+  sign-off baseline re-minted in the same change (`manifests/README.md`).
 
 ### D1 and D3 dated update, 2026-12-24 (issue #927)
 
