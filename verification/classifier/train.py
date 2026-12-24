@@ -78,6 +78,17 @@ FOREST_MIN_LEAF = 4
 FOREST_SHARE = 0.5
 FOREST_BINS = 16
 
+#: Hyper-parameters for the one-engine firmware score table
+#: (``classify_learned.asm``, 243 words: ternary weights ``{-1, 0, +1}`` for
+#: the 5 named classes with ``unknown`` pinned to 0 so all 5 weights pack into
+#: one 16-bit ``LDI Rd, imm8`` word per column).
+FW_ITERATIONS = 64
+FW_LEARNING_RATE = 0.08
+FW_WEIGHT_LIMIT = 1
+FW_SCORE_LIMIT = 63
+FW_SCALES = (1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0)
+FW_MARGINS = tuple(range(3, 24))
+
 
 # --------------------------------------------------------------- the data
 JITTERS = (-1, 0, 1)
@@ -226,6 +237,137 @@ def select_table(float_weights, bias, shape, validation: Prepared):
     moved = [list(criterion(validation.report(table, d))) for d in JITTERS]
     return dict(shape=shape, scale=scale, margin=margin, min_events=MIN_EVENTS, max_events=MAX_EVENTS,
                 limit=127, weights=weights, bias=bias_q, validation=list(key), validation_moved=moved)
+
+
+class FirmwarePrepared:
+    """Cycle-accurate firmware events for every trace of a set, plus +/-1 poll
+    width-moved variants."""
+
+    def __init__(self, trace_set):
+        self.traces = list(trace_set)
+        self.moved = {
+            d: [features.firmware_events(t.waveform(), jitter_polls=d) for t in self.traces]
+            for d in JITTERS
+        }
+        self.events = self.moved[0]
+        self.labels = [models.CLASSES.index(t.label) for t in self.traces]
+
+    def results(self, model: models.ScoreTable, delta: int = 0):
+        out = []
+        for trace, fw_ev in zip(self.traces, self.moved[delta]):
+            answer, commit = model.classify_firmware(fw_ev)
+            out.append(score.Result(trace.trace_id, answer, commit))
+        return out
+
+    def report(self, model: models.ScoreTable, delta: int = 0):
+        return score.score(self.traces, self.results(model, delta))
+
+
+def fit_firmware_table(data, iterations=FW_ITERATIONS, lr=FW_LEARNING_RATE, l2=L2):
+    """Full-batch Adam for the 21-column firmware table with ``unknown``
+    (index ``UNKNOWN_INDEX == 5``) pinned to zero weights and zero bias during
+    optimisation so 5 ternary weights fit in one 16-bit ``LDI Rd, imm8`` word."""
+    n_col = models.SHAPES["firmware"]
+    known_indices = [k for k in range(models.N_CLASSES) if k != models.UNKNOWN_INDEX]
+    weights = [[0.0] * n_col for _ in range(models.N_CLASSES)]
+    bias = [0.0] * models.N_CLASSES
+    m_w = [[0.0] * n_col for _ in range(models.N_CLASSES)]
+    v_w = [[0.0] * n_col for _ in range(models.N_CLASSES)]
+    m_b = [0.0] * models.N_CLASSES
+    v_b = [0.0] * models.N_CLASSES
+    for it in range(1, iterations + 1):
+        g_w = [[0.0] * n_col for _ in range(models.N_CLASSES)]
+        g_b = [0.0] * models.N_CLASSES
+        count = 0
+        for cols, y in data:
+            logits = bias[:]
+            errors = []
+            for i, cols_i in enumerate(cols):
+                for k in known_indices:
+                    row = weights[k]
+                    s = logits[k]
+                    for col in cols_i:
+                        s += row[col]
+                    logits[k] = s
+                if i + 1 >= MIN_EVENTS:
+                    p = softmax(logits)
+                    errors.append((i, [p[k] - (k == y) for k in range(models.N_CLASSES)]))
+                    count += 1
+            if not errors:
+                continue
+            suffix = [0.0] * models.N_CLASSES
+            j = len(errors) - 1
+            for i in range(len(cols) - 1, -1, -1):
+                if j >= 0 and errors[j][0] == i:
+                    e = errors[j][1]
+                    for k in known_indices:
+                        suffix[k] += e[k]
+                        g_b[k] += e[k]
+                    j -= 1
+                for k in known_indices:
+                    q = suffix[k]
+                    if q:
+                        row = g_w[k]
+                        for col in cols[i]:
+                            row[col] += q
+        b1, b2, eps = 0.9, 0.999, 1e-8
+        c1 = 1 - b1 ** it
+        c2 = 1 - b2 ** it
+        for k in known_indices:
+            g = g_b[k] / count
+            m_b[k] = b1 * m_b[k] + (1 - b1) * g
+            v_b[k] = b2 * v_b[k] + (1 - b2) * g * g
+            bias[k] -= lr * (m_b[k] / c1) / (math.sqrt(v_b[k] / c2) + eps)
+            row, g_row = weights[k], g_w[k]
+            for col in range(n_col):
+                g = g_row[col] / count + l2 * row[col]
+                m_w[k][col] = b1 * m_w[k][col] + (1 - b1) * g
+                v_w[k][col] = b2 * v_w[k][col] + (1 - b2) * g * g
+                row[col] -= lr * (m_w[k][col] / c1) / (math.sqrt(v_w[k][col] / c2) + eps)
+    return weights, bias
+
+
+def select_firmware_table(float_weights, bias, validation: FirmwarePrepared):
+    """Choose ``(scale, margin)`` for the ternary one-engine firmware table on
+    the validation split."""
+    best = None
+    for scale in FW_SCALES:
+        weights, bias_q = quantise(float_weights, bias, scale, limit=FW_WEIGHT_LIMIT)
+        weights[models.UNKNOWN_INDEX] = [0] * models.SHAPES["firmware"]
+        bias_q[models.UNKNOWN_INDEX] = 0
+        for margin in FW_MARGINS:
+            table = models.ScoreTable(weights, bias_q, margin, "firmware",
+                                      MIN_EVENTS, features.FW_MAX_EVENTS, FW_SCORE_LIMIT,
+                                      "score-table-firmware")
+            key = criterion(validation.report(table))
+            if best is None or key < best[0]:
+                best = (key, scale, margin, weights, bias_q)
+    if best is None:
+        raise ValueError("no firmware scale and margin scored")
+    key, scale, margin, weights, bias_q = best
+    table = models.ScoreTable(weights, bias_q, margin, "firmware",
+                              MIN_EVENTS, features.FW_MAX_EVENTS, FW_SCORE_LIMIT,
+                              "score-table-firmware")
+    moved = [list(criterion(validation.report(table, d))) for d in JITTERS]
+    return dict(
+        name="score-table-firmware",
+        shape="firmware",
+        scale=scale,
+        margin=margin,
+        min_events=MIN_EVENTS,
+        max_events=features.FW_MAX_EVENTS,
+        cap_base=features.FW_CAP_BASE,
+        poll_ns=features.FW_POLL_NS,
+        change_cycles=features.FW_CHANGE_CYCLES,
+        weight_limit=FW_WEIGHT_LIMIT,
+        limit=FW_SCORE_LIMIT,
+        columns=models.SHAPES["firmware"],
+        table_bytes=table.table_bytes(),
+        weights=weights,
+        bias=bias_q,
+        validation=list(key),
+        validation_moved=moved,
+    )
 
 
 # ----------------------------------------------------------------- trees
@@ -414,6 +556,14 @@ def build(iterations=ITERATIONS):
         doc[key] = spec
         print(f"{spec['name']}: scale {spec['scale']} margin {spec['margin']} "
               f"validation {spec['validation']}, moved {spec['validation_moved']}", flush=True)
+    fw_iters = FW_ITERATIONS if iterations == ITERATIONS else iterations
+    fit_fw, val_fw = FirmwarePrepared(fit), FirmwarePrepared(validation)
+    fw_data = [(list(ev.columns), y) for ev, y in zip(fit_fw.events, fit_fw.labels)]
+    fw_weights, fw_bias = fit_firmware_table(fw_data, fw_iters)
+    fw_spec = select_firmware_table(fw_weights, fw_bias, val_fw)
+    doc["score_table_firmware"] = fw_spec
+    print(f"{fw_spec['name']}: scale {fw_spec['scale']} margin {fw_spec['margin']} "
+          f"validation {fw_spec['validation']}, moved {fw_spec['validation_moved']}", flush=True)
     tree_choice = None
     for horizon in HORIZONS:
         nodes = fit_tree(fit_p, horizon)

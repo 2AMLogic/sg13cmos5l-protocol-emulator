@@ -95,6 +95,39 @@ N_WIDTH_BUCKETS = len(WIDTH_EDGES) + 1
 #: with fewer events than it looks at.
 NO_EVENT = N_WIDTH_BUCKETS
 
+#: Canonical Engine 1 -> Engine 0 mailbox verdict bytes shared across
+#: ``supervisor.asm`` (#866), the rule classifier (#867), and the learned
+#: classifier (#868) on DR 0030's flash layout:
+#:
+#: * protocols with a DR 0030 flash slot emit their non-zero slot index
+#:   (``cmd[7:6] = 00``, ``slot = 2..6`` -> load into Engine 2);
+#: * ``ws2812`` (``0x80``: ``cmd[7:6] = 10, slot = 0``) and ``unknown``
+#:   (``0xC0``: ``cmd[7:6] = 11, slot = 0``) emit distinct non-zero stop
+#:   commands that leave ``uio_oe[7:4] == 0``.
+VERDICT_MBOX_BYTES = {
+    "uart": 0x02,
+    "can": 0x04,
+    "i2c": 0x05,
+    "spi": 0x06,
+    "ws2812": 0x80,
+    "unknown": 0xC0,
+}
+MBOX_BYTE_VERDICTS = {byte: name for name, byte in VERDICT_MBOX_BYTES.items()}
+
+#: Cycle-exact constants of ``firmware/asm/classify_learned.asm``.
+FW_POLL_CYCLES = 7
+FW_POLL_NS = FW_POLL_CYCLES * CYCLE_NS
+FW_CHANGE_CYCLES = 14
+FW_CAP_BASE = 243
+FW_MAX_EVENTS = 256 - FW_CAP_BASE
+FW_PRE_WRAPS = 120
+FW_HI_MAX = 15
+FW_INITIAL_PREV_WB = 30
+FW_N_WIDTH_BUCKETS = 14
+FW_N_ACTIVE = 4
+FW_N_DELTA = 3
+FW_COLUMNS = FW_N_WIDTH_BUCKETS + FW_N_ACTIVE + FW_N_DELTA
+
 
 class Events:
     """The measured changes of one waveform, as parallel lists."""
@@ -233,3 +266,184 @@ def jitter_events(ev: Events, delta: int) -> Events:
     widths = [min(max(w + delta, 1), COUNT_MAX) for w in ev.widths]
     return Events(ev.times, ev.values, widths, ev.bits, ev.dirs, ev.active, multiples_of(widths),
                   ev.duration_ns)
+
+
+class FirmwareEvents:
+    """Cycle-accurate events captured and scored by ``classify_learned.asm``."""
+
+    __slots__ = ("captured", "columns", "base_edges", "end_unknown_cycles",
+                 "timeout_ns", "duration_ns")
+
+    def __init__(self, captured, columns, base_edges, end_unknown_cycles: int,
+                 timeout_ns: int, duration_ns: int):
+        self.captured = captured
+        self.columns = columns
+        self.base_edges = base_edges
+        self.end_unknown_cycles = end_unknown_cycles
+        self.timeout_ns = timeout_ns
+        self.duration_ns = duration_ns
+
+    def __len__(self):
+        return len(self.columns)
+
+
+def firmware_width_bucket(hi_code: int, lo: int) -> tuple[int, int, int]:
+    """``(bucket, pre_cycles, fp_iters)`` matching ``wb_sh2`` / ``fp_lp`` in
+    ``classify_learned.asm`` over ``hi_code in 0..15`` and ``lo in 0..255``."""
+    if hi_code == 0:
+        h, base, pre_cyc = (lo >> 2) + 2, 0, 6
+    else:
+        h, base, pre_cyc = (hi_code >> 2) + 2, 11, 8
+    fp_iters = 0
+    ht = h
+    while (ht & 0xFC) != 0:
+        ht >>= 1
+        fp_iters += 1
+    return base + 2 * fp_iters + ht - 2, pre_cyc, fp_iters
+
+
+def firmware_delta_column(prev_wb: int, wb: int) -> tuple[int, int]:
+    """``(column, cycles)`` matching ``fp_done`` .. ``got_del`` in
+    ``classify_learned.asm``."""
+    d = (prev_wb - wb) & 0xFF
+    base = FW_N_WIDTH_BUCKETS + FW_N_ACTIVE
+    if d == 0:
+        return base, 3
+    if ((d + 1) & 0xFF) == 0:
+        return base + 1, 7
+    if d == 1:
+        return base + 1, 10
+    return base + 2, 11
+
+
+def build_bus_timeline(waveform) -> tuple[list[int], list[int]]:
+    """``(times_ns, uio_in_bytes)`` placing logical wire ``i`` on DR 0030's
+    unknown-bus pin ``uio[4 + i]`` (``W0..W3``), with unused bus wires pulled
+    high as DR 0030 section 4 specifies."""
+    changes = []
+    for i, wire in enumerate(waveform.wires):
+        changes.extend((t, i, v) for t, v in wire.edges)
+    changes.sort()
+    cur = 0xF0
+    for i, wire in enumerate(waveform.wires):
+        if not wire.initial:
+            cur &= ~(1 << (4 + i))
+    tl_times = [0]
+    tl_vals = [cur]
+    j = 0
+    n = len(changes)
+    while j < n:
+        t = changes[j][0]
+        while j < n and changes[j][0] == t:
+            _, i, v = changes[j]
+            if v:
+                cur |= 1 << (4 + i)
+            else:
+                cur &= ~(1 << (4 + i))
+            j += 1
+        tl_times.append(t)
+        tl_vals.append(cur)
+    return tl_times, tl_vals
+
+
+def firmware_events(waveform, cap_base: int = FW_CAP_BASE,
+                    jitter_polls: int = 0) -> FirmwareEvents:
+    """Exact cycle-by-cycle events and scoring timestamps of
+    ``classify_learned.asm`` on ``waveform``."""
+    cap_len = 256 - cap_base
+    tl_times, tl_vals = build_bus_timeline(waveform)
+    max_edge = waveform.duration_ns // CYCLE_NS
+    if max_edge < 14:
+        return FirmwareEvents((), (), (), 0, waveform.duration_ns, waveform.duration_ns)
+
+    init_bus = tl_vals[bisect_right(tl_times, 14 * CYCLE_NS) - 1] & 0xF0
+    r1_bus = init_bus
+    hi_code = 0
+    pre_wraps = FW_PRE_WRAPS
+    r2 = 1
+    edge = 20
+    captured = []
+    ev_start_edge = None
+
+    while edge <= max_edge:
+        t_now = edge * CYCLE_NS
+        cur_bus = tl_vals[bisect_right(tl_times, t_now) - 1] & 0xF0
+        if cur_bus == r1_bus:
+            next_idx = bisect_right(tl_times, t_now)
+            polls_to_wrap = (256 - r2) if r2 != 0 else 256
+            if next_idx < len(tl_times):
+                safe_p = min((tl_times[next_idx] - 1 - t_now) // FW_POLL_NS, polls_to_wrap - 1)
+            else:
+                safe_p = polls_to_wrap - 1
+            step_p = min(safe_p, (max_edge - edge) // FW_POLL_CYCLES)
+            if step_p > 0:
+                edge += FW_POLL_CYCLES * step_p
+                r2 = (r2 + step_p) & 0xFF
+                t_now = edge * CYCLE_NS
+                cur_bus = tl_vals[bisect_right(tl_times, t_now) - 1] & 0xF0
+
+        if cur_bus != r1_bus:
+            r1_bus = cur_bus
+            captured.append((cur_bus, hi_code, r2))
+            hi_code = 0
+            if len(captured) == cap_len:
+                ev_start_edge = edge + 11
+                break
+            r2 = 2
+            edge += FW_CHANGE_CYCLES
+        else:
+            r2 = (r2 + 1) & 0xFF
+            if r2 != 0:
+                edge += FW_POLL_CYCLES
+            else:
+                if hi_code < FW_HI_MAX:
+                    hi_code += 1
+                    r2 = 1
+                    edge += 16
+                else:
+                    if captured:
+                        ev_start_edge = edge + 18
+                        break
+                    pre_wraps -= 1
+                    if pre_wraps == 0:
+                        timeout_ns = min((edge + 21) * CYCLE_NS, waveform.duration_ns)
+                        return FirmwareEvents((), (), (), 0, timeout_ns, waveform.duration_ns)
+                    r2 = 1
+                    edge += 24
+
+    if ev_start_edge is None:
+        return FirmwareEvents(tuple(captured), (), (), 0, waveform.duration_ns,
+                              waveform.duration_ns)
+
+    if jitter_polls:
+        jittered = []
+        for new_bus, hi_c, lo in captured:
+            total_polls = max(1, min((hi_c << 8) + lo + jitter_polls, (FW_HI_MAX << 8) | 0xFF))
+            jittered.append((new_bus, total_polls >> 8, total_polls & 0xFF))
+        captured = jittered
+
+    cols_out = []
+    edges_out = []
+    prev_bus = init_bus
+    changed = 0
+    prev_wb = FW_INITIAL_PREV_WB
+    cur_edge = ev_start_edge
+    for new_bus, hi_c, lo in captured:
+        diff = (new_bus ^ prev_bus) & 0xF0
+        prev_bus = new_bus
+        changed |= diff
+        act = popcount(changed)
+        wb, wb_pre_cyc, fp_iters = firmware_width_bucket(hi_c, lo)
+        c_del, del_cyc = firmware_delta_column(prev_wb, wb)
+        prev_wb = wb
+        c_act = FW_N_WIDTH_BUCKETS + act - 1
+        ev_body_cyc = (
+            26 + 5 * act + 7 + wb_pre_cyc + (7 * fp_iters + 3) + 3 + del_cyc + 8 + 369 + 7
+        )
+        cur_edge += ev_body_cyc
+        cols_out.append((wb, c_del, c_act))
+        edges_out.append(cur_edge)
+
+    end_unknown_cyc = 7 if len(captured) == cap_len else 17
+    return FirmwareEvents(tuple(captured), tuple(cols_out), tuple(edges_out),
+                          end_unknown_cyc, waveform.duration_ns, waveform.duration_ns)

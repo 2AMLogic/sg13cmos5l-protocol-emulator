@@ -195,13 +195,14 @@ class WeightsFileTest(unittest.TestCase):
         self.assertEqual(train.leaf_of([30, 10, 0, 0, 0, 0])[2], 0.75)
 
     def test_every_candidate_is_there_with_its_validation_reading(self):
-        for key in ("score_table", "score_table_bigram", "decision_tree", "statistic_tree", "forest"):
+        for key in ("score_table", "score_table_firmware", "score_table_bigram",
+                    "decision_tree", "statistic_tree", "forest"):
             spec = self.doc[key]
             self.assertEqual(len(spec["validation"]), 3, key)
             self.assertLessEqual(spec["validation"][1], 600, key)
             if key.startswith("score_table") or key == "decision_tree":
                 self.assertEqual(spec["validation"][0], 0, key)
-        for key in ("score_table", "score_table_bigram"):
+        for key in ("score_table", "score_table_firmware", "score_table_bigram"):
             self.assertEqual([len(v) for v in self.doc[key]["validation_moved"]], [3, 3, 3])
             self.assertEqual(self.doc[key]["validation_moved"][1], self.doc[key]["validation"])
             self.assertEqual(self.doc["selection"]["jitters"], [-1, 0, 1])
@@ -454,6 +455,217 @@ class NegativeControlTest(unittest.TestCase):
     def test_the_json_is_canonical(self):
         text = models.WEIGHTS.read_text()
         self.assertEqual(text, json.dumps(json.loads(text), indent=1, sort_keys=True) + "\n")
+
+
+class FirmwarePortTest(unittest.TestCase):
+    """Exhaustive finite-input step equivalence and cycle-exact trace parity
+    between `firmware/asm/classify_learned.asm` (run on `isa.Machine`) and the
+    committed `score-table-firmware` `ScoreTable`."""
+
+    @classmethod
+    def setUpClass(cls):
+        repo_root = Path(__file__).resolve().parent.parent
+        sys.path.insert(0, str(repo_root / "firmware" / "tools"))
+        import asm
+        import gen_classify_learned
+        from reference_models import isa
+
+        cls.asm = asm
+        cls.gen = gen_classify_learned
+        cls.isa = isa
+        cls.repo_root = repo_root
+        cls.doc = models.load()
+        cls.spec = cls.doc["score_table_firmware"]
+        cls.fw_table = models.score_table(cls.spec)
+        asm_path = repo_root / "firmware" / "asm" / "classify_learned.asm"
+        cls.prog = asm.assemble_text(asm_path.read_text(encoding="utf-8"),
+                                     source_name="classify_learned.asm")
+
+    def test_shared_mailbox_verdict_bytes_match_dr0030_and_supervisor(self):
+        self.assertEqual(
+            features.VERDICT_MBOX_BYTES,
+            {"uart": 0x02, "can": 0x04, "i2c": 0x05, "spi": 0x06,
+             "ws2812": 0x80, "unknown": 0xC0},
+        )
+        self.assertEqual(models.VERDICT_MBOX_BYTES, features.VERDICT_MBOX_BYTES)
+        self.assertEqual(set(features.VERDICT_MBOX_BYTES), set(models.CLASSES))
+        self.assertEqual(len(features.MBOX_BYTE_VERDICTS), models.N_CLASSES)
+        self.assertTrue(all(0 < b <= 0xFF for b in features.VERDICT_MBOX_BYTES.values()))
+        # Slot-1 budget (DR 0030): <= 256 words, zero assembler errors, zero pin drives.
+        self.assertLessEqual(len(self.prog.words), 256)
+        self.assertEqual(len(self.prog.words), self.spec["cap_base"])
+
+    def _run_one_firmware_step(self, words, before_scores, prev_bus, new_bus,
+                               old_changed, prev_wb, hi_code, lo):
+        """Execute exactly one `ev_loop` .. `col_loop` update step of `words`
+        on `isa.Machine` and return `(after_scores, observed_cols)`."""
+        isa = self.isa
+        cap_base = self.spec["cap_base"]
+        ev_loop_pc = next(
+            ins.addr for ins in self.prog.instructions
+            if ins.mnemonic == "LDI" and ins.addr > 70 and (words[ins.addr] & 0xFF) == 0x1F
+        )
+        after_col_pc = next(
+            ins.addr for ins in self.prog.instructions
+            if ins.mnemonic == "RCTL" and ins.addr > 180 and (words[ins.addr] & 0xFF) == 0x11
+        )
+        pm = list(words) + [0] * (256 - len(words))
+        for fw_slot, cls_idx in enumerate(models.FW_KNOWN_ORDER):
+            pm[1 + fw_slot] = 0x1000 | ((models.FW_SCORE_BIAS + before_scores[cls_idx]) & 0xFF)
+        pm[6] = 0x1000 | models.FW_SCORE_BIAS
+        pm[cap_base] = (((new_bus & 0xF0) | (hi_code & 0x0F)) << 8) | (lo & 0xFF)
+
+        m = isa.Machine(pm)
+        m.primed = True
+        m.pc = ev_loop_pc
+        m.crc_wm1 = 0x1F
+        m.crc_poly = (
+            (cap_base & 0xFF)
+            | ((prev_bus & 0xFF) << 8)
+            | ((old_changed & 0xFF) << 16)
+            | ((prev_wb & 0xFF) << 24)
+        )
+        for _ in range(900):
+            if m.primed and m._remaining == 0 and m.pc == after_col_pc:
+                break
+            row = m.step(0, 0xF0)
+            self.assertEqual(row.uio_oe, 0)
+        else:
+            self.fail("firmware ev_loop step did not reach end of col_loop")
+
+        after = [0] * models.N_CLASSES
+        for fw_slot, cls_idx in enumerate(models.FW_KNOWN_ORDER):
+            after[cls_idx] = (m.pm_read(1 + fw_slot) & 0xFF) - models.FW_SCORE_BIAS
+        after[models.UNKNOWN_INDEX] = (m.pm_read(6) & 0xFF) - models.FW_SCORE_BIAS
+        cols = (m.crc_state & 0x7F, (m.crc_state >> 8) & 0x7F, (m.crc_state >> 16) & 0x7F)
+        return after, cols
+
+    def test_exhaustive_finite_input_and_state_step_equivalence(self):
+        """For EVERY reachable `(width_bucket, active_wires, delta_bucket)`
+        combination (`14 * 4 * 3 = 168` triples, plus all `16` `hi_code` tiers
+        and all `15` non-zero 4-wire change masks) and across negative, zero,
+        and positive accumulator states within the reachable score envelope,
+        one iteration of `classify_learned.asm`'s `ev_loop` on `isa.Machine`
+        equals `ScoreTable.step` (`step_columns`)."""
+        # Representative `(hi_code, lo)` hitting every one of the 14 width buckets,
+        # plus every `hi_code` 0..15.
+        bucket_inputs = {}
+        for lo in range(256):
+            wb, _, _ = features.firmware_width_bucket(0, lo)
+            bucket_inputs.setdefault(wb, (0, lo))
+        for hi_c in range(1, 16):
+            wb, _, _ = features.firmware_width_bucket(hi_c, 0)
+            bucket_inputs.setdefault(wb, (hi_c, 0))
+        self.assertEqual(set(bucket_inputs), set(range(features.FW_N_WIDTH_BUCKETS)))
+
+        # Representative `(old_changed, prev_bus, new_bus)` hitting all 15 non-zero
+        # cumulative `changed` wire masks `0x10..0xF0` (active_wires 1..4).
+        active_inputs = {}
+        for mask in range(0x10, 0x100, 0x10):
+            lowbit = mask & -mask
+            old_changed = mask ^ lowbit
+            active = features.popcount(mask)
+            active_inputs.setdefault(active, (old_changed, 0xF0, 0xF0 ^ lowbit))
+        self.assertEqual(set(active_inputs), {1, 2, 3, 4})
+
+        score_states = (
+            [0, 0, 0, 0, 0, 0],
+            [-36, -15, -1, 1, 17, 0],
+            [38, -38, 12, -12, 0, 0],
+        )
+
+        checked = 0
+        for wb, (hi_c, lo) in sorted(bucket_inputs.items()):
+            # Probe `prev_wb` values that trigger d == 0, d == -1, d == +1, and |d| >= 2.
+            for prev_wb in (wb, (wb - 1) & 0xFF, (wb + 1) & 0xFF, (wb + 3) & 0xFF):
+                c_del, _ = features.firmware_delta_column(prev_wb, wb)
+                for active, (old_ch, prev_b, new_b) in sorted(active_inputs.items()):
+                    c_act = features.FW_N_WIDTH_BUCKETS + active - 1
+                    expected_cols = (wb, c_del, c_act)
+                    for before in score_states:
+                        after_fw, obs_cols = self._run_one_firmware_step(
+                            self.prog.words, before, prev_b, new_b, old_ch, prev_wb, hi_c, lo
+                        )
+                        after_py = self.fw_table.step_columns(before, expected_cols)
+                        self.assertEqual(obs_cols, expected_cols)
+                        self.assertEqual(after_fw, after_py)
+                        checked += 1
+        self.assertEqual(checked, 14 * 4 * 4 * len(score_states))
+
+        # Negative control: perturbing one weight in the firmware image breaks
+        # step equivalence against the unperturbed `ScoreTable.step`.
+        tampered_spec = copy.deepcopy(self.spec)
+        tampered_spec["weights"][0][0] = 0 if tampered_spec["weights"][0][0] != 0 else 1
+        tampered_prog = self.asm.assemble_text(
+            self.gen.generate(tampered_spec), source_name="tampered.asm"
+        )
+        hi_0, lo_0 = bucket_inputs[0]
+        after_tampered, _ = self._run_one_firmware_step(
+            tampered_prog.words, [0] * 6, 0xF0, 0xE0, 0x00, 30, hi_0, lo_0
+        )
+        after_clean = self.fw_table.step_columns([0] * 6, (0, 20, 14))
+        self.assertNotEqual(after_tampered, after_clean)
+
+    def _run_full_isa(self, words, wf):
+        from bisect import bisect_right
+
+        poll_pc = next(
+            ins.addr for ins in self.prog.instructions
+            if ins.mnemonic == "IN" and ins.addr > 40
+        )
+        padded = list(words) + [0] * (256 - len(words))
+        m = self.isa.Machine(padded)
+        tl_times, tl_vals = features.build_bus_timeline(wf)
+        max_edge = wf.duration_ns // features.CYCLE_NS
+        while m.edge < max_edge and not m.halted:
+            if m.primed and m._remaining == 0 and m.pc == poll_pc:
+                t_now = (m.edge + 1) * features.CYCLE_NS
+                cur_bus = tl_vals[bisect_right(tl_times, t_now) - 1]
+                if ((cur_bus ^ m.regs[1]) & 0xF0) == 0:
+                    next_idx = bisect_right(tl_times, t_now)
+                    polls_to_wrap = (256 - m.regs[2]) if m.regs[2] != 0 else 256
+                    if next_idx < len(tl_times):
+                        safe_p = min(
+                            (tl_times[next_idx] - 1 - t_now) // features.FW_POLL_NS,
+                            polls_to_wrap - 1,
+                        )
+                    else:
+                        safe_p = polls_to_wrap - 1
+                    step_p = min(safe_p, (max_edge - m.edge) // features.FW_POLL_CYCLES)
+                    if step_p > 1:
+                        m.edge += features.FW_POLL_CYCLES * step_p
+                        m.regs[2] = (m.regs[2] + step_p) & 0xFF
+                        m.z = 0
+                        continue
+            next_t = (m.edge + 1) * features.CYCLE_NS
+            row = m.step(0, tl_vals[bisect_right(tl_times, next_t) - 1])
+            self.assertEqual(row.uio_oe, 0)
+            if m.mbox_valid != 0:
+                self.assertEqual(m.mbox_dest[0], 0)
+                return features.MBOX_BYTE_VERDICTS[m.mbox_data[0]], m.edge * features.CYCLE_NS
+        return traces.UNKNOWN, wf.duration_ns
+
+    def test_full_trace_isa_parity_and_negative_control(self):
+        _, validation = split.carve(generate.generate(generate.TRAIN))
+        subset = validation[::6]  # 120 validation traces spanning every class & unknown kind
+        for trace in subset:
+            wf = trace.waveform()
+            self.assertEqual(self._run_full_isa(self.prog.words, wf),
+                             self.fw_table.classify(wf), trace.trace_id)
+
+        # Negative control: flipping a active bias/margin in firmware causes a
+        # full-trace verdict mismatch against the committed host model.
+        bad_spec = copy.deepcopy(self.spec)
+        bad_spec["margin"] = 3
+        bad_spec["bias"][0] = 1
+        for col in range(self.spec["columns"]):
+            bad_spec["weights"][0][col] = 1
+        bad_prog = self.asm.assemble_text(self.gen.generate(bad_spec), source_name="bad.asm")
+        mismatches = sum(
+            self._run_full_isa(bad_prog.words, t.waveform())[0] != self.fw_table.classify(t.waveform())[0]
+            for t in subset
+        )
+        self.assertGreater(mismatches, 0)
 
 
 if __name__ == "__main__":

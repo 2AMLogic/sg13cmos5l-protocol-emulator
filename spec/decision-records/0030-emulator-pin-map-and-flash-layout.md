@@ -402,7 +402,8 @@ writes.
   },
   "bench_debug": {"uart_rx": {"port": "uio", "bits": {"SAMPLE_MARK": 6, "FRAME_ERROR": 7}}},
   "inventory": [
-    {"file": "firmware/asm/supervisor.asm", "profile": "supervisor", "patterns": ["asm_ports", "supervisor_flash_pins"]}
+    {"file": "firmware/asm/supervisor.asm", "profile": "supervisor", "patterns": ["asm_ports", "supervisor_flash_pins"]},
+    {"file": "firmware/asm/classify_learned.asm", "profile": "classifier", "patterns": ["asm_ports", "classifier_bus_listen"]}
   ]
 }
 ```
