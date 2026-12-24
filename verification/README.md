@@ -77,6 +77,16 @@ coverage.
   (every conformant DUT burst compressed to 0.9x the f_clk/4 ceiling must
   fail), and write a per-run report (`PE_SDF_PROTOCOL_REPORT`). With
   `PE_ALIGN_*` unset they patch nothing.
+- `sdf_protocol_eth_10bt.py` with `sdf_td_skew.py` — the post-layout entry
+  point for the 10BASE-T transmit bench (issue #877), used only by
+  `flow/run-post-layout-sdf-eth-10bt.sh`. The bench file is unchanged; the
+  wrapper moves its load to the SDC input delay and its capture to the SDC
+  sample point (the bench has no reactive peripheral), and a retained
+  `PinDelayMonitor` timestamps every output change with its launching clk
+  edge. `sdf_td_skew.py` pairs the `uo_out[0]` / `uio_out[0]` transitions one
+  clk edge launched, measures their skew and each line's error from the 50 ns
+  grid, and checks no transition inside a burst moves one line alone; the
+  raw times are never fed to `decode()`.
 - `test_control_space.py` — cocotb bench for DR 0012's control space
   (issue #135) on the top: reset values, readback, the `uio_oe` pin-mode
   rule, reserved-index behaviour, the fixed 2-cycle stall and its
@@ -328,8 +338,25 @@ gates. The host-side loader is issue #118.
   and switch sets; the traces themselves are not committed (DR 0022), and
   `test_classifier_traces.py` regenerates them and fails on any difference.
   `test_classifier_score.py` are the scorer's hand-computed cases.
+  `sigrok_import.py` (issue #878) imports real-world logic-analyser
+  captures from `sigrokproject/sigrok-dumps` at pinned commit
+  `0ad13477abc959d37fc9a5acbd23901c371c9c76` (`https://github.com/sigrokproject/sigrok-dumps`)
+  into the same `Trace` format (credit: the **sigrok project** and the
+  `sigrok-dumps` capture contributors, who dedicated the public-domain
+  dumps used here). Neither raw `.sr` archives nor converted real-capture
+  trace sets are committed (DR 0022); instead, `sigrok_manifest.json`
+  records every inspected capture's SHA-256, source folder, device group,
+  public-domain licence basis, channel-to-wire map, verified label (with
+  DMX512 counted as `uart`), decode evidence, and split or drop reason
+  (including the `>= 3.0` samples-per-shortest-pulse drop rule and
+  per-folder licence exclusions), and `final_exam_folders.txt` holds back
+  disjoint device-grouped source folders per protocol before any
+  classifier trains (with CAN and WS2812 reported strictly as integer
+  counts, never percentages). `test_sigrok_import.py` is its offline
+  synthetic-fixture and manifest self-test.
   Simulator-free: `python3 verification/test_classifier_traces.py`,
-  `python3 verification/test_classifier_score.py` (both in `npm run lint`).
+  `python3 verification/test_classifier_score.py`,
+  `python3 verification/test_sigrok_import.py` (all three in `npm run lint`).
 - `reference_models/` — the §4 independent reference models (pure Python,
   sharing no code with `src/`/`rtl/`): `waveform.py` (piecewise-constant
   signal abstraction), `uart.py` (8N1 + per-frame drift measurement
@@ -521,6 +548,27 @@ gates. The host-side loader is issue #118.
   `\u_core.wait_cnt[0]` stuck-at fault. Driven by `klt
   functional-verification` (`request-firmware-ws2812.json`); evidence in
   `records/firmware-ws2812/` and `records/firmware-ws2812-gate-level/`.
+- `test_firmware_can.py` and `test_firmware_can_pair.py` — the **CAN 2.0A**
+  benches (issue #450 and issue #871). The first runs the committed
+  `firmware/asm/can_2a.asm` on one chip against a scripted other end, graded
+  by `reference_models/can_2a.py`; the second runs **two copies of the chip
+  on one simulated bus, each on its own clock** (`duts/can_pair_top.v`, a
+  bench-only wrapper), through a wired-AND transceiver-pair model (160 ns
+  round trip, a bench-controlled transceiver enable per node) with no
+  scripted other end: copy B is released first, transmits unACKed (`0x61`)
+  and listens; copy A is released later and gets B's ACK (A `0x41`,
+  B `0xC1`). The bus waveform is decoded by the model (each transmitter on
+  its own bit time; an ACKed frame through its CRC sequence, its ACK
+  checked on the bus directly). Negative controls: a listener generated
+  from `gen_can_2a.py` with the wrong CRC polynomial (`0x61`/`0xC3`, no
+  ACK) and B disconnected in a named wire bit (before the ACK slot: B
+  `0xC5`, A `0x61`; after it: A `0x41`). `test_clock_mismatch_bounds`
+  pins the measured clock-mismatch range;
+  `request-firmware-can-pair-sweep.json` runs the 126-point sweep that
+  measured it (evidence only, not in the per-PR gate). Driven by `klt
+  functional-verification` (`request-firmware-can.json`,
+  `request-firmware-can-pair.json`); evidence in `records/firmware-can/`.
+  RTL simulation only.
 - `test_firmware_ps2.py` — the **row-13 stretch** bench (issue #235; the
   protocol choice is the dated note of 2026-10-11 in DR 0018, made after DR
   0017's ISA freeze): the committed `firmware/asm/ps2_device.asm` plays a PS/2
@@ -615,6 +663,25 @@ gates. The host-side loader is issue #118.
   (`npm run lint`). Driven by `klt functional-verification`
   (`request-firmware-modbus.json`); evidence in
   `records/firmware-modbus/` (RTL only; no gate-level run is claimed).
+- `classifier_study/second_task/` — the **second task** of the
+  compress-or-train-small study (issue #920, epic #909), a time-series
+  classification unrelated to protocols. `CRITERIA.md` was committed first
+  and alone; `CANDIDATES.md` scores four public datasets against it from
+  their published descriptions only, with no model run and no published
+  accuracy used, and chooses UCI 240 (Human Activity Recognition Using
+  Smartphones); a dated note records that the archive's own licence terms
+  are stricter than the repository page's. `importer.py` (standard library
+  only) fetches the archive, checks it against the SHA-256 in
+  `source.json`, drops overlapping windows, splits by subject with the
+  source's held-out subjects as test, quantises to 16 levels with a map
+  fitted on the training split, and writes the train, validation and test
+  files `FORMAT.md` describes (the loader `read_split` is for #917). The
+  splits live under `cache/`, are rebuilt from the committed URL, hash and
+  seed, and are not committed (DR 0022). `test_second_task_import.py` is
+  its simulator-free self-test on a made-up copy of the dataset's layout
+  (`npm run lint`): same seed, same bytes; no group or sequence in two
+  splits; overlapping windows dropped; the limits of `CRITERIA.md` refuse
+  what breaks them; a wrong hash refused.
 - `bus_devices/`, `test_bus_devices.py`, `test_firmware_bus_devices.py` —
   the **reactive simulated bus devices** (issue #879, epic #862 Phase 1):
   `bus_devices/can_node.py` (`CanBusNode`) and `bus_devices/uart_terminal.py`

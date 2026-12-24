@@ -26,7 +26,7 @@ flowchart TD
 |---|---|---|---|
 | **Machine-Checked Proof Spine** | Lean 4 (`4.36.0`, standard kernel only) | `formal/SpineProofs.lean` + `formal/lean/Layer1..8.lean` | **109 public theorems** (`0` `sorry`, `0` custom axioms) |
 | **Boot-ROM Table Equivalence** | Lean 4 + Python + `asm.py` | Lean `bootRomWord` vs `boot_rom.hex` vs `rtl/protocol_boot_rom.v` vs `boot_rom.asm` | **256 / 256 words** (`232` shipped + `24` `HALT` fill) |
-| **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` (including `0x1A..0x1F`) + all `33` `.cycles.txt` reports | **65,536 / 65,536 words** + **33 firmware reports** |
+| **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` (including `0x1A..0x1F`) + all `34` `.cycles.txt` reports | **65,536 / 65,536 words** + **34 firmware reports** |
 | **Direct RTL Unbounded Proofs** | Yosys `write_smt2 -wires` + Z3 | `formal/smt/*.smt2` across `protocol_core`, `protocol_engine_shim`, `protocol_program_memory`, `protocol_boot_rom`, 4-engine top | **50 unbounded SMT checks** (`7` suites) |
 | **4-SRAM Gate-Level Sequential LEC** | Yosys (`zinit -all`) + `yosys-abc` (`dsec`) | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`49f333b3…`, all 4 SRAMs; `--gl-netlist` overrides) | **47 unbounded sequential port-bundle assertions / 380 output bits** (`24` pad bits + `4 x 89` SRAM pins + CTS clock collapse) |
 | **Second-Engine Model Checking** | `rIC3` (IC3) + `ABC pdr` + Yosys `sim` | `verification/formal/no_data_dependent_latency.sv` & `serial_load_latency.sv` | **27 unbounded IC3/PDR assertions + 4,097-edge SRAM shift-in** |
