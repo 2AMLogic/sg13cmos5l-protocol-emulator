@@ -877,12 +877,13 @@ concrete_mutation_case(
 def _(fx):
     """Issue #711's rule, for DR 0027's pin masks: `WCTL 0x1C, R0` assembles
     to the same word as `WCTL PIN_UIO_MASK, R0`, so it must be the same
-    checked site. Checked in process, without the emulator record, so the
-    case rests on the concrete layer alone."""
+    checked site. Checked in process, asserting on the concrete layer; the
+    emulator record is loaded because it inventories files on this tree."""
     rel = "firmware/asm/eth_10bt_p.asm"
 
     def sites():
-        ck = load_checker().Checker(fx.root, RECORD)
+        ck = load_checker().Checker(fx.root, RECORD, EMU_RECORD)
+        ck.load_emulator()
         assert ck.load_table(), ck.schema.errors
         ck.run_inventory()
         assert ck.concrete.ok, ck.concrete.errors
