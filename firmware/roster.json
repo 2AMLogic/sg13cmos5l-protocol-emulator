@@ -1224,14 +1224,15 @@
       },
       "board_b": {
         "role": "ds18b20_device",
-        "image": null,
+        "image": "firmware/asm/onewire_device.asm",
         "alternate_images": [],
-        "words": null,
+        "words": 239,
         "tracking_issue": 904,
         "parent_tracking_issue": 894,
         "engine": "engine_2 (loaded by engine_0 supervisor #866, owning DQ bit in PIN_UIO_MASK)",
         "engine_constraints": [
-          "Must drive nothing until observing a >= 480 us (24,000-cycle) reset low so mid-slot starts are safe, and use UIO_OD so stopping mid-reply releases DQ (#904)."
+          "Must drive nothing until observing a >= 480 us (23,976-cycle) continuous reset low so mid-slot starts are safe, and use UIO_OD = 0x08 so stopping mid-reply releases DQ (#904).",
+          "Uses PM_ADDR for persistent temperature LSB (+5 per scratchpad read), LINE_CFG as 7-bit per-core scratch, and DR 0015 P1 CRC-8/MAXIM (CRC_CFG = 0x27, CRC_POLY = 0x8C); touches no uo_out pin."
         ],
         "pins": [
           {
@@ -1247,10 +1248,15 @@
         ],
         "speed_cycles_per_bit": 3218,
         "speed_unit": "cycles_per_slot",
-        "speed_detail": "Must emit presence low covering master's +3,502-cycle sample, distinguish ~102-cycle write-1 from ~3,077-cycle write-0 lows, and hold read-0 low past master's ~449-cycle sample.",
+        "speed_detail": "Reset low threshold 23,976 cycles (~479.52 us, sampled every 21 cycles), presence delay ~1,503 cycles (~30.06 us) and hold 6,003 cycles (~120.06 us), write-slot sample ~1,505 cycles (~30.10 us) after fall, read-0 hold 1,253 cycles (~25.06 us).",
         "nominal_rate_at_50mhz": "~15.0-16.6 kbit/s standard-speed slots (at unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #904 (split from #894): looping DS18B20 device firmware answering reset, 0x33, 0xCC/0x44, and 0xCC/0xBE with live Dallas CRC-8 (plus 0x4E Write Scratchpad if paired with a varying initiator)."
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "varying",
+          "summary": "Loops forever (0 HALT) on open-drain uio[3] (DQ, UIO_OD = 0x08): stays silent until a >= 480 us reset low, answers with a ~30 us delayed / 120 us low presence pulse, and serves Read ROM (0x33), Skip ROM + Convert T (0xCC 0x44, two busy 0 slots then ready 1s), and Skip ROM + Read Scratchpad (0xCC 0xBE) with temperature advancing by +0.3125 C (+5 LSB) per read and live P1 Dallas CRC-8."
+        },
+        "changes_needed_for_demo": "Ready functionally as committed for #904's changing-temperature DS18B20 conversation; add 0x4E Write Scratchpad storage only if Board A is upgraded to loop varying writes under #874's value-dependent reply rule, and remap DQ if #865 moves 1-Wire off uio[3]."
       }
     },
     {

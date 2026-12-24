@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 377/377 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 383/383 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 377,
-    "passed_count": 377,
+    "check_count": 383,
+    "passed_count": 383,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:cec210dfd8de8bcf9754cf18fa66c21828d67b70f2448e302df76a6a760ea27f"
+        "content_hash": "sha256:cdca1064c609e0b187e472b600b938baf17c1b10670a889e32241b46a16c4b73"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:7491c540f071235784fadd944aeb24f9f2aa61479f495d5b74125c205af76b29"
+        "content_hash": "sha256:f62092349baf09206ce06c6ded441ec48d5d357e252e7fa3081c091a5e103796"
       },
       {
         "check": "present",
@@ -270,6 +270,13 @@
         "path": "verification/control_space_mutants.py",
         "passed": true,
         "content_hash": "sha256:c5de78892474c3be543de022b9b504924efce296372ff361252767655430275c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/duts/onewire_two_chip_top.v",
+        "passed": true,
+        "content_hash": "sha256:4281a90e447a66c9301c0885268485a0c498ff25023d38186e706f2d94edec14"
       },
       {
         "check": "present",
@@ -486,7 +493,7 @@
         "role": "testbench",
         "path": "verification/reference_models/onewire.py",
         "passed": true,
-        "content_hash": "sha256:2264886db9b8598b6563b7122b360a6021594f0f10c3d1f89bfbef895e070f51"
+        "content_hash": "sha256:c1e299b42f4837eabf460972ac1aa698573595cde86f3072f64809cece0cf426"
       },
       {
         "check": "present",
@@ -669,6 +676,13 @@
         "path": "verification/request-firmware-nec-ir.json",
         "passed": true,
         "content_hash": "sha256:eb88afaa2b3ca161b7ccf28dc86c961496f51ce6ac0c52ef8b0df1a83a50fe2f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-onewire-device.json",
+        "passed": true,
+        "content_hash": "sha256:fa00939f546d50ab69d104ee8164e836951dda7cf55875632ce438b67995967e"
       },
       {
         "check": "present",
@@ -1023,6 +1037,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_onewire_device.py",
+        "passed": true,
+        "content_hash": "sha256:2d3e9a01360618bec4779c8e2080da1f02b2a34dfd48b54544cb712bba3d0d28"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_ps2.py",
         "passed": true,
         "content_hash": "sha256:0ba89dd9bbdd960d0e1e3722341c671e19b0b738ad5077b7f90ef38ec4fa1d23"
@@ -1165,7 +1186,7 @@
         "role": "testbench",
         "path": "verification/test_onewire_model.py",
         "passed": true,
-        "content_hash": "sha256:307cd8689590bd8a1fb842879bedd543efdbfaebf3546536cf0fb0fb621e2071"
+        "content_hash": "sha256:973d215b86cc3bb4233258977baba131332b4bc59be6ba5e09b4f41d34aba73d"
       },
       {
         "check": "present",
@@ -1594,6 +1615,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/duts/onewire_two_chip_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/formal/formal_top.v",
         "declared": 0,
         "passed": true
@@ -1993,6 +2021,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-onewire-device.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-onewire.json",
         "declared": 0,
         "passed": true
@@ -2343,6 +2378,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_onewire_device.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_ps2.py",
         "declared": 0,
         "passed": true
@@ -2665,9 +2707,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.0",
-    "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
-    "klt_reinstall_spec": "klayout-tools==0.10.0",
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -2676,7 +2718,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:a6908165331359d11125f29ec79d298c0095298808574acfe7242b21877b32e5"
+      "content_hash": "sha256:dd56c0cd4820af782e41ef4babf77f066c8286ddeed5ab80f33a5ab4ed56cfc1"
     }
   }
 }

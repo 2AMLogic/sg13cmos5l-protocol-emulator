@@ -1497,6 +1497,27 @@ adjacency_case(
     "        LDI   R3, 0x09\n        OUT   UIO_OUT, R3      ; release DQ",
     "pin image 0x09 for OUT UIO_OUT",
 )
+concrete_mutation_case(
+    "1-Wire device pin image mutated outside {0, DQ}",
+    "firmware/asm/onewire_device.asm",
+    "        LDI   R1, 0x08\n        OUT   UIO_OUT, R1      ; DQ released (1) before enabling UIO_OD",
+    "        LDI   R1, 0x04\n        OUT   UIO_OUT, R1      ; DQ released (1) before enabling UIO_OD",
+    "pin image 0x04 for OUT UIO_OUT; a 1-Wire device writes only 0 (assert) or the released DQ mask 0x08",
+)
+concrete_mutation_case(
+    "1-Wire device gains a forbidden OUT to UO_OUT",
+    "firmware/asm/onewire_device.asm",
+    "        OUT   UIO_OUT, R0      ; pull DQ low: presence pulse",
+    "        OUT   UO_OUT, R0       ; forbidden result write",
+    "OUT to port UO_OUT; the table allows ['UIO_OUT'] for this profile",
+)
+concrete_mutation_case(
+    "1-Wire device bench DQ_BIT mutated",
+    "verification/test_firmware_onewire_device.py",
+    "DQ_BIT = 3",
+    "DQ_BIT = 2",
+    "DQ_BIT is uio[2]",
+)
 adjacency_case(
     "SWD per-bit image: a WAIT between the LDI and its OUT is not an image site",
     "firmware/asm/swd_probe.asm",
