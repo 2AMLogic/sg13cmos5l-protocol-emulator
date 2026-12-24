@@ -100,10 +100,15 @@ cross-checks).
 | Clock | 50 MHz, met at all three corners after routing. Worst setup slack is +6.7 ns and worst hold slack +0.07 ns |
 | Tiny Tapeout checks | `gds`, `precheck`, `gl_test` and `viewer` pass on `main` |
 
-Timing is from the Tiny Tapeout LibreLane flow
+Timing, the chip's size and the 16,892 logic cells are from the Tiny Tapeout
+LibreLane flow, measured after routing
 ([record](verification/records/librelane-corner-timing/records/20261212-021620-420f513.md)).
-Our own `klt` flow cross-checks it
-([record](verification/records/sta-corner-sweep/records/20261212-021630-420f513.md)).
+Our own `klt` flow cross-checks the timing
+([record](verification/records/sta-corner-sweep/records/20261212-021630-420f513.md))
+and counts 9,974 instances when it synthesizes the same design, before
+placement
+([record](verification/records/synthesis-baseline/records/20261212-021610-420f513.md)).
+The two counts measure different stages, so they are not expected to be equal.
 
 ## Limits
 
@@ -114,7 +119,8 @@ Our own `klt` flow cross-checks it
   decodes correctly, but `i2c_std`, `i2c_std_sr` and `i2c_fast_sr` can miss I²C
   minimum times when the lines rise slowly
   ([#821](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)).
-  Use the `_poll` versions there.
+  On a slow bus use `i2c_std_sr_poll.asm`, `i2c_fast_sr_poll.asm` or
+  `i2c_fast.asm` instead. There is no polling version of plain `i2c_std`.
 - **USB is transmit-only.** It sends packets; it is not a USB device.
 - No independent human engineer has reviewed the design.
 
