@@ -2908,6 +2908,51 @@ emu_table_mutation_case(
     "bus.wires.W3", "uio[3]",
     "DR 0010 gives uio[3] electrical role runtime and protocol roles ['i2c_transfer', 'onewire', "
     "'ps2', 'spi_transfer', 'swd']")
+@case("emulator-map: an unlisted phase with a role on the bus row fails (#970)")
+def _(fx):
+    fx.mutate_emulator_table(lambda t: t["bus"].pop("standalone_phases"))
+    expect_fail(fx, "bus.wires.W1: DR 0010 gives uio[5] electrical role runtime and protocol roles "
+                "['ws2812_rx']; the bus row must have no role there", EMU)
+
+
+@case("emulator-map: a stand-alone phase on the row must be a runtime pin")
+def _(fx):
+    def fixed(t):
+        pin(t, "uio[5]")["electrical_role"] = "push_pull"
+        t["push_pull_mask"] = "0x20"
+        t["pin_modes"]["ws2812_rx"]["uio_dir"] = "0xC0"
+    fx.mutate_table(fixed)
+    expect_fail(fx, "bus.wires.W1: DR 0010 gives uio[5] electrical role push_pull", EMU)
+
+
+for _name, _phase, _why, _needle in (
+    ("a stand-alone phase DR 0010 does not have", "nope", "x", "nope: not a phase of DR 0010's table"),
+    ("a stand-alone phase the map places", "uart_rx", "x", "uart_rx: the map places this phase on the row"),
+    ("a stand-alone phase without a reason", "ws2812_rx", " ", "ws2812_rx: needs the reason"),
+    ("a stand-alone phase with no role on the row", "nec_ir_rx", "x",
+     "nec_ir_rx: DR 0010 gives the phase no role on a bus wire; drop the entry"),
+):
+    @case(f"emulator-map: {_name} fails")
+    def _(fx, phase=_phase, why=_why, needle=_needle):
+        fx.mutate_emulator_table(lambda t: t["bus"]["standalone_phases"].__setitem__(phase, why))
+        expect_fail(fx, f"emulator-map.bus.standalone_phases.{needle}", EMU)
+
+
+@case("emulator-map: a stand-alone image in any layout slot fails, boot and classifier included")
+def _(fx):
+    hexfile = "firmware/build/ws2812_rx.hex"
+    fx.path(hexfile).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(REPO_ROOT / hexfile, fx.path(hexfile))
+    for i in (0, 1, 2):
+        def put(doc, i=i):
+            doc["slots"][i]["image"] = "build/ws2812_rx.hex"
+            doc["slots"][i].pop("pending", None)
+        fx.mutate_json(LAYOUT, put)
+        expect_fail(fx, f"slots[{i}]: firmware/asm/ws2812_rx.asm is a ws2812_rx image, which "
+                    "`bus.standalone_phases` lets drive the bus row", EMU)
+        fx.reset()
+
+
 emu_table_mutation_case(
     "emulator-map: two wires on one pin fail",
     "bus.wires.W3", "uio[6]", "uio[6] is already wire W2")
