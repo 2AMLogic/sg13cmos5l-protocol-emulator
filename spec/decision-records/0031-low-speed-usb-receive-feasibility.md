@@ -238,7 +238,9 @@ bit in bit 7).
 | Byte boundary (`e2_bit` − `JMP` + `e2_byte_end`: byte out, count reloaded) | 17 |
 | Stuffed bit (pop → `stuffed`: check it is `0`, undo the shift → back to the poll) | 15 |
 | A held `1` after a seventh `1` (`e2_tail_bit`, see **Dribble and P2** below) | 6 |
-| Sketch | 42 words |
+| Reject loop after a stuff error: poll, or pop and discard one data bit (`e2_reject_poll`, `e2_reject_bit`) | 3 + 3 |
+| Event byte: pop, event test, `JMP init`, per-packet reset, back to the poll (`e2_event`, `e2_init`) | 9 |
+| Sketch | 47 words |
 
 So E2 is busy for at most 17 cycles per wire bit out of the 33 it has, **in
 the sketch**. The sketch feeds `CRC_BIT` every de-stuffed bit, and 15/17
@@ -260,10 +262,21 @@ grows from 17 to about **23** cycles when the low byte differs and **27** when
 both match. This is not assembled or modelled; #913 must count it.
 
 `0031_recount.py` part 3 runs E1 and E2 together in the reference model on the
-in-budget waveforms of §5.3 (single packets, clock −1.5 %, nominal, +1.5 %):
-E2's de-stuffed bytes and the CRC register over them are exact in **1350 / 1350**
+in-budget waveforms of §5.3 (single packets and a token with its data packet
+back to back, clock −1.5 %, nominal, +1.5 %):
+E2's de-stuffed bytes and the CRC register over them are exact in **1620 / 1620**
 runs (the same six start delays), with P1 seeded from outside the sketch.
 **[modelled]**
+
+**Per-packet state.** P2's run count outlives a packet: only a `WCTL
+LINE_CFG` or reset clears it (`rtl/protocol_core.v`). Five trailing `1`s and
+one dribble bit leave it at 6, and the next packet's first SYNC `0` would then
+be flagged as stuffed and dropped. Dribble bits also consume `R3`, the bit
+count. E2 owns both: every event byte jumps back to `init`, which rewrites
+`LINE_CFG` and reloads `R3` (9 cycles from the pop, in a gap of at least 100
+cycles). A rejected packet is discarded up to its event byte and leaves by the
+same path. P1's seed is per-packet state too; the sketch does not set P1, so
+Step 2 must re-seed it here. **[counted]**
 
 **Dribble and P2.** Dribble (§7.1.9.1) holds the last level into EOP, so it
 decodes as extra `1`s *added to* whatever run of `1`s the packet already ends
@@ -286,11 +299,14 @@ decide. The sketch does not count the tail's `1`s against the eleven-bit
 limit. A spurious `0` from E1 during the tail (§5.1) would reject a good packet.
 
 Part 3 runs dribble of 0 to 6 bit times over the clock and jitter settings of
-§5.3 (start delay 0), on the five single packets and two whose wire bits end
-in five `1`s: E2 takes its `event` exit with the bytes unchanged in
-**2205 / 2205** runs, and the ungated CRC register has moved in all 1890 with
+§5.3 (start delay 0), on the cases above, two packets whose wire bits end in
+five `1`s, and each of those two followed by a second packet, with the dribble
+on every packet: E2 takes its `event` exit with the bytes unchanged in
+**3150 / 3150** runs, and the ungated CRC register has moved in all 2700 with
 dribble, which is why the gate above is needed. A stuffed `0` sent as `1`
-mid-packet takes the `reject` exit. The smallest drain margin over these runs
+mid-packet takes the `reject` exit and the token behind it is received. With
+the per-packet reset removed, the second packet is wrong in both pairs at one
+dribble bit (control). The smallest drain margin over these runs
 is 5 cycles (§5.4). **[modelled]**
 
 The rest of E2's work happens between packets, when it has at least an EOP (2
@@ -395,7 +411,7 @@ only when a change arrives at the very start of its window, which in budget
 takes the previous estimate 2 cycles late and the change early at once; the
 model's closest gap in budget was those 14 cycles. Part 3 of `0031_recount.py`
 (§5.2) measures the drain with E2 running: at least 5 cycles between E2's last
-read of a byte and E1's next write, dribble runs included (6 without them).
+read of a byte and E1's next write, with and without dribble.
 **[counted + modelled]**
 
 The CRC field gate (§5.2) eats into this. With a 23-cycle boundary the next
@@ -425,6 +441,10 @@ from the RTL; not run]
   take the CRC verdict at each byte boundary and keep the last, so a dribble
   bit cannot corrupt it (§5.2); keep the address and the toggle bits in program-memory data
   words (DR 0012's `PM_DATA_*`), as `ws2812.asm` keeps its pixel table.
+  All eight SYNC bits must still go through `LINE_PUT`, even though their byte
+  is dropped: the stuff count opens at one on SYNC's final `1` (§2.1; the same
+  rule `sky130-usb2-phy`'s DR 0010 records, where getting it wrong mis-de-stuffed
+  a packet). A Step 2 that skips the SYNC bits must keep that `1` in the count.
 - **E2, reset:** time the gap between `0xFF` and `0xFE` with a counted
   idle loop (two registers make a 16-bit iteration count; about 20 words) and
   call it a reset somewhere between 3 µs and 8 ms, between an EOP's SE0 and
@@ -575,14 +595,14 @@ Low speed is the ceiling: full speed, 12 Mbit/s, is 4.17 cycles per bit at
 pin or word limit found here blocks it. That registers suffice is
 [estimated], not shown: E2's four are all in use and the CRC field gate's
 verdict has to live in the program counter,
-with duplicated loop bodies (§5.2), which costs words (the E2 sketch takes 42
+with duplicated loop bodies (§5.2), which costs words (the E2 sketch takes 47
 of 256); it is not written. The turnaround clears the
 maximum by 139 cycles and the minimum by 10 before poll uncertainty, about 1
 after it, but only with a 31-cycle reply pad that no listing holds: **no counted
 path clears the minimum**, and the sketch's own path replies at 1.5 bit times,
 too early (§6); reset detection is an idle loop with a wide legal window
 (§5.5, estimated); the device state fits in program-memory data words; the four
-sketches take 7 + 97 + 42 + 30 words and the full programs are estimated at
+sketches take 7 + 97 + 47 + 30 words and the full programs are estimated at
 7, 97, 150–220 and 150–200 words of 256 each [estimated]. What is **not**
 known is whether the firmware, the host model and the bench legs can be
 finished and verified by **2027-01-10**, the original request's stop date,
@@ -679,8 +699,9 @@ python3 firmware/tools/asm.py spec/decision-records/sketches/0031-e1-usb-ls-line
 0031-e0: WORDS 7   e0_setup 7
 0031-e1: WORDS 97  e1_init 3  e1_sop 17  e1_cell_a_window 28  e1_cell_a_one 5
                    e1_cell_b_window 28  e1_cell_b_one 6  e1_found 20
-0031-e2: WORDS 42  e2_init 5  e2_poll 3  e2_bit 15  e2_byte_end 3  e2_stuffed 5
-                   e2_tail_poll 3  e2_tail_bit 6
+0031-e2: WORDS 47  e2_init 5  e2_poll 3  e2_bit 15  e2_byte_end 3  e2_stuffed 5
+                   e2_tail_poll 3  e2_tail_bit 6  e2_reject_poll 3  e2_reject_bit 3
+                   e2_event 1
 0031-e3: WORDS 30  e3_poll 3  e3_setup 25  e3_first_bit 4
 ```
 

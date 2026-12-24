@@ -5,7 +5,7 @@
 ; only so the record's per-bit cycle counts come from firmware/tools/asm.py.
 ; NOT a shipped program: it lives outside firmware/asm/ and Step 2 of
 ; issue #858 may restructure it. Only the steady-state bit path, the tail
-; after a seventh 1 and the two exits are written out; PID decode, CRC check, token handling, reset timing
+; after a seventh 1, the reject loop and the per-packet reset are written out; PID decode, CRC check, token handling, reset timing
 ; and the request to Engine 3 are not in this sketch.
 ;
 ; Engine 1 delivers one mailbox byte per wire bit (0x00 / 0x01) and two event
@@ -119,7 +119,28 @@ tail:
         BNZ    tail             ; 1  a held 1 -> 6 cycles back to the poll
 .endcyclesec
 
+; A stuff error. Discard the rest of the packet, up to its first event byte.
+.cyclesec e2_reject_poll
 reject:
-        HALT                   ; placeholders: the record does not count
-event:                         ; what follows either exit
-        HALT
+        RCTL   R0, MBOX_STATUS  ; 1
+        AND    R0, R2           ; 1  Z iff inbox empty
+        BZ     reject           ; 1
+.endcyclesec
+.cyclesec e2_reject_bit
+        RCTL   R0, MBOX_DATA    ; 1  the byte (pops it)
+        AND    R0, R2           ; 1  Z iff a data bit
+        BZ     reject           ; 1  discard it
+.endcyclesec
+; an event byte falls through
+
+; ---------------------------------------------------------------------------
+; Per-packet state is reset here: the WCTL LINE_CFG in `init` is the only thing
+; that clears P2's run count, and R3 may hold dribble bits. Without it a count
+; of 6 left by one packet drops a bit of the next. Both event bytes (0xFF,
+; 0xFE) pass through; the second reset is harmless. P1's seed is per-packet
+; state too and is not in this sketch.
+; ---------------------------------------------------------------------------
+.cyclesec e2_event
+event:
+        JMP    init             ; 1  + e2_init 5; verdict handling: Step 2
+.endcyclesec

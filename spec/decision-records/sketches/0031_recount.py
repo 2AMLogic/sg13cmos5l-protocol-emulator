@@ -38,11 +38,12 @@ under `verification/records/`.
 
 Usage: python3 spec/decision-records/sketches/0031_recount.py
 3. Engine 1 feeding Engine 2. The two sketches run together on the same
-   in-budget waveforms (single packets). Engine 2's bytes and CRC register are
-   compared with the packet's bits before stuffing (and, with 0..6 dribble bit
-   times, the bytes must be unchanged and E2 must take its `event` exit; a real
-   stuff error must take `reject`), and no Engine 1 write may
-   land between Engine 2's pop of a byte and its last re-read of it.
+   in-budget waveforms, single packets and packets back to back. Engine 2's
+   bytes and CRC register for each packet are compared with its bits before
+   stuffing (and, with 0..6 dribble bit times, the bytes must be unchanged and
+   E2 must take its `event` exit; a real stuff error must take `reject`), and
+   no Engine 1 write may land between Engine 2's pop of a byte and its last
+   re-read of it. Removing E2's per-packet reset must break the second packet.
 
 Standard library only. Exit 0 when every stated total matches, every in-budget
 run decodes exactly and at least one control fails; 1 otherwise.
@@ -115,13 +116,16 @@ def recount(progs):
         ("E1 change seen: found entry -> next cell IN (e1_found)", 20, s1["e1_found"]),
         ("E1 one poll (IN, AND, XOR, BNZ)", 4, poll_cost),
         ("E1 work in a bit-1 cell after the window (e1_cell_a_one)", 5, s1["e1_cell_a_one"]),
-        ("E2 words", 42, len(e2.instructions)),
+        ("E2 words", 47, len(e2.instructions)),
         ("E2 inbox poll, one iteration (e2_poll)", 3, s2["e2_poll"]),
         ("E2 ordinary bit (e2_bit)", 15, s2["e2_bit"]),
         ("E2 byte boundary (e2_bit - JMP + e2_byte_end)", 17, s2["e2_bit"] - 1 + s2["e2_byte_end"]),
         ("E2 stuffed bit (pop .. BNZ stuffed + e2_stuffed)", 15, stuffed_path(e2)),
         ("E2 tail poll, one iteration (e2_tail_poll)", 3, s2["e2_tail_poll"]),
         ("E2 tail, a held 1 (e2_tail_bit)", 6, s2["e2_tail_bit"]),
+        ("E2 reject poll, one iteration (e2_reject_poll)", 3, s2["e2_reject_poll"]),
+        ("E2 reject, a discarded bit (e2_reject_bit)", 3, s2["e2_reject_bit"]),
+        ("E2 event byte: pop .. BNZ event, JMP init, e2_init", 9, 3 + s2["e2_event"] + s2["e2_init"]),
         ("E3 words", 30, len(e3.instructions)),
         ("E3 inbox poll, one iteration (e3_poll)", 3, s3["e3_poll"]),
         ("E3 request read -> first slot (e3_setup)", 25, s3["e3_setup"]),
@@ -233,17 +237,20 @@ def run_line_engine(e0_words, e1, line, expected, max_edges):
 # ---------------------------------------------------------------------------
 # Part 3: Engine 1 feeding Engine 2 (de-stuffing, CRC feed, mailbox drain)
 # ---------------------------------------------------------------------------
-def run_two_engines(e0_words, e1, e2, line, max_edges=20000):
-    """Run E1 and E2 together until E2 halts. Returns (which HALT E2 reached:
-    "event", "reject" or None; bytes E2 handed on, E2's CRC register, smallest number of cycles between
+def run_two_engines(e0_words, e1, e2, line, packets=1, max_edges=60000, e2_words=None):
+    """Run E1 and E2 together until E2 has seen both event bytes of `packets`
+    packets. Returns (one (exit, bytes E2 handed on, E2's CRC register) per
+    packet, exit being "event" or "reject"; smallest number of cycles between
     E2's last read of a mailbox byte and E1's next write; negative means E1
-    overwrote a byte Engine 2 was still using)."""
-    emu = isa.MultiEngineEmulator({0: e0_words, 1: e1.words, 2: e2.words, 3: POPPER})
+    overwrote a byte Engine 2 was still using). `e2_words` replaces E2's
+    program words, for a control."""
+    emu = isa.MultiEngineEmulator({0: e0_words, 1: e1.words, 2: e2_words or e2.words, 3: POPPER})
     reads = {i.addr for i in e2.instructions if i.text == "RCTL R0, MBOX_DATA"}
     core = emu.engines[2]
-    halts = {at(e2, "HALT", 0): "reject", at(e2, "HALT", 1): "event"}
-    exit_taken = None
-    got, last_read, slack, valid, nxt, seeded = [], None, None, 0, None, False
+    event_at = at(e2, "JMP init")
+    reject_at = at(e2, "RCTL R0, MBOX_STATUS", 2)  # poll, tail, reject
+    results, got, rejected, events = [], [], False, 0
+    last_read, slack, valid, nxt, seeded = None, None, 0, None, False
     for _ in range(max_edges):
         e = emu.edge + 1
         pre = emu.mbox_data[2]
@@ -268,11 +275,17 @@ def run_two_engines(e0_words, e1, e2, line, max_edges=20000):
         if emu.mbox_valid >> 3 & 1:
             got.append(emu.mbox_data[3])
             emu.mbox_valid &= ~(1 << 3)
-        if cur in halts:
-            exit_taken = halts[cur]
-        if core.halted:
-            break
-    return exit_taken, got, core.crc_state, slack
+        if cur == reject_at:
+            rejected = True
+        if cur == event_at:
+            events += 1
+            if events % 2:  # the 0xFF: the packet has ended
+                results.append(("reject" if rejected else "event", got, core.crc_state))
+                got, rejected = [], False
+                core.crc_state = 0xFFFF  # per-packet seed, also from outside
+            elif events == 2 * packets:
+                break
+    return results, slack
 
 
 def expected_e2(bits):
@@ -381,17 +394,21 @@ def main():
     good, total = sweep((-0.05, 0.05), ("none",), (0.0,))
     print(f"  for information: clock offset +-5 % (beyond +-1.5 %, still decodes): {good}/{total}")
     print("\npart 3: Engines 1 and 2 together in the ISA reference model (not the RTL)")
+    def exact(results, pkts):
+        return (len(results) == len(pkts)
+                and all(how == "event" and (got, crc) == expected_e2(bits)
+                        for (how, got, crc), bits in zip(results, pkts)))
+
     good = total = 0
     slack = None
     for eps in (-0.015, 0.0, 0.015):
         for pattern in ("none", "alt", 1, 2, 3):
             for amp in (0.0, 0.9, 1.775):
-                # E2 halts at the first EOP, so single packets only.
-                for (name, pkts), phase in itertools.product(cases[:-1], SOP_PHASES):
+                for (name, pkts), phase in itertools.product(cases, SOP_PHASES):
                     line = waveform(pkts, NOMINAL_BIT * (1.0 + eps), offsets(pattern, amp), phase)[0]
-                    how, got, crc, s = run_two_engines(e0_words, e1, progs[E2], line)
+                    results, s = run_two_engines(e0_words, e1, progs[E2], line, len(pkts))
                     total += 1
-                    good += how == "event" and (got, crc) == expected_e2(pkts[0])
+                    good += exact(results, pkts)
                     if s is not None:
                         slack = s if slack is None else min(slack, s)
     print(f"  de-stuffed bytes and CRC register exact: {good}/{total}")
@@ -399,10 +416,12 @@ def main():
     drain_bad = good != total or slack is None or slack <= 0
 
     # Dribble (s.7.1.9.1): the last level is held 1..6 bit times past the last
-    # data bit. E2 must leave by the `event` exit with the same bytes. The
-    # sketch has no CRC gate, so its final CRC register must have moved. Two
-    # payloads are added whose stuffed wire ends in five 1s, the longest a
-    # stuffer allows, so that dribble of 2 or more raises LINE_STUF.
+    # data bit of every packet. E2 must leave each by the `event` exit with the
+    # same bytes. The sketch has no CRC gate, so its CRC register must have
+    # moved. Added: two payloads whose stuffed wire ends in five 1s, the longest
+    # a stuffer allows, so that dribble of 2 or more raises LINE_STUF; and each
+    # of them followed by a second packet, which P2's count and the bit count
+    # must not reach.
     def trailing_ones(bits):
         wire = usb_ls.usb_stuff_bits(bits)[0]
         return len(wire) - len("".join(map(str, wire)).rstrip("1"))
@@ -413,40 +432,59 @@ def main():
         bits = usb_ls.encode_data_bits(0xC3, bytes(drib_rng.getrandbits(8) for _ in range(8)))
         if trailing_ones(bits) == 5:
             long_tail.append((f"DATA0 ending in five 1s, #{len(long_tail) + 1}", [bits]))
-    drib_cases = cases[:-1] + long_tail
-    same = moved = total_d = 0
+    pairs = [(f"{name}, then a second DATA0", pkts + [setup_data]) for name, pkts in long_tail]
+    same = moved = total_d = with_d = 0
     for eps in (-0.015, 0.0, 0.015):
         for pattern in ("none", "alt", 1, 2, 3):
             for amp in (0.0, 0.9, 1.775):
-                for (name, pkts), d in itertools.product(drib_cases, range(7)):
+                for (name, pkts), d in itertools.product(cases + long_tail + pairs, range(7)):
                     line = waveform(pkts, NOMINAL_BIT * (1.0 + eps), offsets(pattern, amp),
                                     dribble=d)[0]
-                    how, got, crc, s = run_two_engines(e0_words, e1, progs[E2], line)
-                    want_bytes, want_crc = expected_e2(pkts[0])
+                    results, s = run_two_engines(e0_words, e1, progs[E2], line, len(pkts))
                     total_d += 1
-                    same += how == "event" and got == want_bytes
-                    moved += d > 0 and crc != want_crc
+                    complete = len(results) == len(pkts)
+                    same += complete and all(how == "event" and got == expected_e2(bits)[0]
+                                             for (how, got, _), bits in zip(results, pkts))
+                    if d:
+                        with_d += 1
+                        moved += complete and all(crc != expected_e2(bits)[1]
+                                                  for (_, _, crc), bits in zip(results, pkts))
                     if s is not None:
                         slack = min(slack, s) if slack is not None else s
-    with_d = total_d * 6 // 7
     print(f"  dribble 0..6 bit times: event exit and bytes exact {same}/{total_d}, "
           f"ungated CRC register moved {moved}/{with_d}")
     print(f"  smallest drain margin including the dribble runs (cycles): {slack}")
     drain_bad = drain_bad or same != total_d or moved != with_d or slack is None or slack <= 0
 
     # Control: a real stuff error (the first stuffed 0 sent as a 1, mid-packet)
-    # must leave by the `reject` exit.
+    # must be rejected, and the good packet behind it accepted.
     def broken_stuffer(bits):
         wire, positions = usb_ls.usb_stuff_bits(bits)
         wire = list(wire)
-        k = next(k for k in range(6, len(wire)) if wire[k - 6:k] == [1] * 6)
-        wire[k] = 1
+        k = next((k for k in range(6, len(wire)) if wire[k - 6:k] == [1] * 6), None)
+        if k is not None:  # the token has no stuffed bit and stays good
+            wire[k] = 1
         return wire, positions
 
-    line = waveform([ones], NOMINAL_BIT, offsets("none", 0.0), stuff=broken_stuffer)[0]
-    how = run_two_engines(e0_words, e1, progs[E2], line)[0]
-    print(f"  control: stuffed 0 sent as 1 mid-packet -> E2 exit: {how}")
-    drain_bad = drain_bad or how != "reject"
+    line = waveform([ones, token], NOMINAL_BIT, offsets("none", 0.0), stuff=broken_stuffer)[0]
+    results = run_two_engines(e0_words, e1, progs[E2], line, 2)[0]
+    print(f"  control: stuffed 0 sent as 1 mid-packet, then a token -> E2 exits: "
+          f"{[r[0] for r in results]}")
+    drain_bad = drain_bad or not (
+        [r[0] for r in results] == ["reject", "event"] and exact(results[1:], [token]))
+
+    # Control: without the per-packet reset (`event` jumps to `poll`, not
+    # `init`) a second packet behind a dribbled one must come out wrong.
+    e2 = progs[E2]
+    no_reset = list(e2.words)
+    no_reset[at(e2, "JMP init")] = isa.encode("JMP", imm=at(e2, "RCTL R0, MBOX_STATUS"))
+    broken = 0
+    for name, pkts in pairs:
+        line = waveform(pkts, NOMINAL_BIT, offsets("none", 0.0), dribble=1)[0]
+        results = run_two_engines(e0_words, e1, e2, line, 2, e2_words=no_reset)[0]
+        broken += not (len(results) == 2 and results[1][1] == expected_e2(pkts[1])[0])
+    print(f"  control: no per-packet reset, 1 dribble bit -> second packet wrong {broken}/{len(pairs)}")
+    drain_bad = drain_bad or broken != len(pairs)
     if drain_bad:
         print("part 3: Engine 2 lost, altered or mis-stuffed a bit")
     if bad:
