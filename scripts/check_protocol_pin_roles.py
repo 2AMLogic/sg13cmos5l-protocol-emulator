@@ -286,6 +286,9 @@ BENCH_DEBUG_VOCAB = {"uart_rx": {"SAMPLE_MARK", "FRAME_ERROR"}}
 # fails while a handler's classification is undecided.
 METADATA_PROFILES = frozenset({"info"})
 
+#: Fewest masked pin samples `prof_i2c_target` accepts (see the check site).
+I2C_TARGET_MIN_SAMPLES = 24
+
 ISA_PORT_CODES = {"UI_IN": 0, "UIO_IN": 1, "UO_OUT": 2, "UIO_OUT": 3}
 PORT_ASM = {
     ("ui_in", "in"): "UI_IN",
@@ -817,6 +820,15 @@ class Checker:
                 continue
             self.inv[ent["file"]] = ent
 
+    def on_map_usable(self, protocol: str) -> bool:
+        """Whether `on_map(protocol)` can be entered: the map has the protocol
+        and every wire it names, each on a `uio` pin. A map without them is already reported by its
+        own validation, so the image is skipped rather than crashed on."""
+        roles = self.emu_protocols.get(protocol)
+        return roles is not None and all(
+            wire in self.emu_wires and self.emu_wires[wire][0] == "uio"
+            for phase in roles.values() for wire in phase.values())
+
     @contextmanager
     def on_map(self, protocol: str):
         """While held, DR 0010's pin lookups answer with `protocol`'s roles on
@@ -1074,7 +1086,7 @@ class Checker:
             # profiles on concrete-firmware-bench; a missing file skips the
             # handler, not the `patterns` check below.
             text = self.read(rel, self.meta if prof in METADATA_PROFILES else self.concrete)
-            if text is not None and ("on" not in ent or ent["on"] in self.emu_protocols):
+            if text is not None and ("on" not in ent or self.on_map_usable(ent["on"])):
                 if "on" in ent:
                     with self.on_map(ent["on"]):
                         fn(rel, ent, text)
@@ -1402,8 +1414,15 @@ class Checker:
                           f"SCL|SDA 0x{scl | sda:02X} (pattern i2c_target_images)")
                 if i["m"] == "OUT":
                     break
-        scl_pin, sda_pin = self.role_pin("i2c_transfer", "SCL")[1], self.role_pin("i2c_transfer", "SDA")[1]
-        if scl_pin is not None and sda_pin is not None and scl_pin != sda_pin - 1:
+        scl_at, sda_at = self.role_pin("i2c_transfer", "SCL"), self.role_pin("i2c_transfer", "SDA")
+        if scl_at is None or sda_at is None:
+            c.err(f"{rel}: the table gives i2c_transfer no pin for SCL and SDA")
+            return
+        scl_pin, sda_pin = scl_at[1], sda_at[1]
+        if scl_pin != sda_pin - 1:
+            # A property of the image, not of DR 0030: a re-map of the bus row
+            # means rewriting the `SHF R2, LEFT` SCL tests in
+            # firmware/asm/i2c_target.asm, not just this check.
             c.err(f"{rel}: SCL is uio[{scl_pin}] and SDA uio[{sda_pin}]; this image "
                   "finds SCL one bit below SDA with `SHF LEFT` under SDA's mask")
         sites, unmatched = 0, 0
@@ -1411,28 +1430,28 @@ class Checker:
             if not (i["m"] == "IN" and i["ops"][1] == "UIO_IN"):
                 continue
             rx = i["ops"][0]
-            prev_op = ins[idx - 1]["m"] if idx else None
             found = None
-            for k in ins[idx + 1:]:
+            for pos, k in enumerate(ins[idx + 1:], idx + 1):
                 if k["m"] == "IN":
                     break
                 if k["m"] == "AND" and k["ops"][0] == rx:
-                    found = k
+                    found = pos
                     break
             if found is None:
                 unmatched += 1
                 continue
-            _j, w = self.prev_write(ins, ins.index(found), found["ops"][1])
+            _j, w = self.prev_write(ins, found, ins[found]["ops"][1])
             sites += 1
             if w is None or w["m"] != "LDI" or self.imm(w["ops"][1]) != sda:
                 c.err(f"{rel}:{i['no']}: IN UIO_IN masked with "
                       f"{w['raw_ops'][1] if w else '(none)'}; the table's SDA mask is 0x{sda:02X} "
                       "(pattern i2c_target_masks)")
-            elif ins[idx + 1]["m"] == "SHF" and ins[idx + 1]["ops"][1].upper() == "LEFT":
-                pass  # SCL, one bit below SDA, under the same mask
-        if sites < 24 or unmatched:
+        # A floor against a vacuous pass (samples deleted or no longer
+        # recognised), set below the committed image's 29 static sample sites.
+        # It is not derived from the protocol: raise it with the image.
+        if sites < I2C_TARGET_MIN_SAMPLES or unmatched:
             c.err(f"{rel}: {sites} masked pin samples ({unmatched} unmasked); expected "
-                  "at least 24, every IN UIO_IN masked (pattern i2c_target_masks)")
+                  f"at least {I2C_TARGET_MIN_SAMPLES}, every IN UIO_IN masked (pattern i2c_target_masks)")
         c.notes.append(f"{rel}: {sites} masked pin samples on SCL uio[{scl_pin}] / SDA uio[{sda_pin}]")
 
     def prof_i2c_gen(self, rel, ent, text):
