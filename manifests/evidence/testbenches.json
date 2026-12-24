@@ -1060,7 +1060,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_host_supervisor.py",
         "passed": true,
-        "content_hash": "sha256:8fa36937f34a59db3ce7b3e69b1dd78e8977c7ddabbe9b3c1e47d912d59bbda1"
+        "content_hash": "sha256:797874dbbeada1454ea0e9987435de3c36b8054aee7de9272940998ef6e0bf95"
       },
       {
         "check": "present",
