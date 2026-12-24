@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 405/405 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 409/409 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 405,
-    "passed_count": 405,
+    "check_count": 409,
+    "passed_count": 409,
     "checks": [
       {
         "check": "present",
@@ -722,6 +722,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-modbus-client.json",
+        "passed": true,
+        "content_hash": "sha256:fdf1145d47cbecbcda644625b88f49291c785d978b1ac9f4e6e20357aa02773c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-modbus.json",
         "passed": true,
         "content_hash": "sha256:07575cd2d8a15479bb35ca0a4685e7815461da768be685df78cf30f420af9e1d"
@@ -1089,6 +1096,13 @@
         "path": "verification/test_firmware_modbus.py",
         "passed": true,
         "content_hash": "sha256:5d02d60d246d3679033c67e23e665623b4a17c88f1534f3b27e9c9069822a94e"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_modbus_client.py",
+        "passed": true,
+        "content_hash": "sha256:d1480539af8fcd62b2b638fbb317cd2ed2c9b6d56793d1e0133869064fcbde7c"
       },
       {
         "check": "present",
@@ -2140,6 +2154,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-modbus-client.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-modbus.json",
         "declared": 0,
         "passed": true
@@ -2511,6 +2532,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_modbus_client.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_nec_ir.py",
         "declared": 0,
         "passed": true
@@ -2872,7 +2900,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:4983c91ba1dfd9805578ec86c93c8a53ca1ff95f08aeaf9094f5cd86a645629c"
+      "content_hash": "sha256:f4f8ccaa273cf1e574f6ec01aacc9684ebc9de866a1092c57180919e10769bca"
     }
   }
 }
