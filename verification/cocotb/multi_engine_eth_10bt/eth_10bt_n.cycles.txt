@@ -1,6 +1,6 @@
 cycle-accounting report (DR 0003 firmware toolchain)
 program: eth_10bt_n
-source: firmware/asm/eth_10bt_n.asm
+source: verification/cocotb/multi_engine_eth_10bt/eth_10bt_n.asm
 WORDS 209
 TOTAL-CYCLES 488
 CYCLES name=eth_octet start=28 end=74 cycles=48 branches=true

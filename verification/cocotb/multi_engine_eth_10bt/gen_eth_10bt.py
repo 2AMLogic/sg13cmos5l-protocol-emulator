@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Generate the two lockstep 10BASE-T transmit programs (TD+ and TD-).
 
-    python3 firmware/tools/gen_eth_10bt.py          # (re)write firmware/asm/eth_10bt_{p,n}.asm
-    python3 firmware/tools/gen_eth_10bt.py --check  # exit 1 on drift; regenerate and
-                                                    # re-assemble (firmware/tools/asm.py)
+    python3 gen_eth_10bt.py          # write eth_10bt_{p,n}.asm next to this file
+    python3 gen_eth_10bt.py --check  # fail if the committed files differ
 
 10 Mbit/s Manchester at a 60 MHz core clock is 3 cycles per half-bit. Each
 engine holds the current octet in one register and its complement in another
@@ -20,8 +19,7 @@ import struct
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-ASM_DIR = ROOT / "firmware" / "asm"
+ASM_DIR = Path(__file__).resolve().parent
 POLY = 0xEDB88320
 PREAMBLE = bytes([0x55] * 7 + [0xD5])
 MESSAGE = b"HELLO JANE STREET!"
