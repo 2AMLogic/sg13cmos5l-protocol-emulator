@@ -38,6 +38,14 @@ firmware/
                          cycles per bit, refreshed with a >280 us reset
                          (target-spec row 13, issue #141; protocol chosen
                          by DR 0018 after DR 0017's ISA freeze)
+    ws2812_rx.asm        WS2812 / WS2812B single-wire RECEIVER on ui_in[1]
+                         (164 words, scratch 176..199): waits for a >50 us
+                         reset low, samples pixel 0's 24 GRB bits at +28
+                         cycles after each 3-cycle rising-edge poll, and
+                         publishes (G, R, B) on uo_out[7:0] with one-hot
+                         push-pull strobes on uio[5..7] (G_STB, R_STB, B_STB,
+                         UIO_DIR = 0xE0), forever (issue #905, post-DR 0028
+                         addition on the frozen DR 0017 ISA)
     ps2_device.asm       PS/2 keyboard/mouse DEVICE on uio[2] (CLK) and
                          uio[3] (DATA), both open-drain: generates the clock
                          the host may inhibit, receives host bytes with an
@@ -1925,7 +1933,7 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 3 | I²C | `conversation` | 2 / 2 | `i2c_*_sr_poll.asm` (halts, fixed) | `null` | #876 |
 | 4 | MIDI | `one-way` | 1 / 0 | `midi_tx.asm` (halts, fixed) | `midi_rx.asm` (loops) | #887 |
 | 5 | DMX512 | `one-way` | 1 / 0 | `dmx512_tx.asm` (loops, varying) | `null` | #906 (#892) |
-| 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `null` | #905 (#892) |
+| 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `ws2812_rx.asm` (loops) | #905 (#892) |
 | 7 | I²S | `one-way` | 3 / 0 | `i2s_tx.asm` (loops, sine table) | `null` | #907 (#892) |
 | 8 | Modbus RTU | `conversation` | 1 / 1 | `null` (client) | `modbus_rtu.asm` (loops, server) | #893 |
 | 9 | PS/2 | `conversation` | 2 / 2 | `ps2_host.asm` (loops, varying) | `ps2_device.asm` (loops, device) | #903 (#894) |

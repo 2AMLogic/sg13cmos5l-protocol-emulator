@@ -85,7 +85,7 @@ addressable program memory (DR 0012), so a buffer costs words.
 | UART (8N1, TX and RX at 50 / 434 / 5,208 cycles/bit) | target-spec rows 1 and 10; the firmware-images table in [`docs/info.md`](info.md#protocols-as-firmware) |
 | SPI controller (modes 0–3, bursts) | target-spec row 11; [`docs/info.md`](info.md#protocols-as-firmware) |
 | I2C controller (Standard and Fast mode, read, repeated START, clock stretching) | target-spec row 12; [`docs/info.md`](info.md#protocols-as-firmware) |
-| WS2812 (row 13 primary column) | [`docs/submission/row13-ws2812.md`](submission/row13-ws2812.md) |
+| WS2812 (row 13 primary column + post-DR 0028 RX #905) | [`docs/submission/row13-ws2812.md`](submission/row13-ws2812.md) (`ws2812.asm` TX, 60 words); [`ws2812_rx.asm`](../firmware/asm/ws2812_rx.asm) (RX, 164 words on `ui_in[1]`, strobed `(G, R, B)` on `uo_out[7:0]` + `uio[5..7]`, [`test_firmware_ws2812_rx.py`](../verification/test_firmware_ws2812_rx.py), record under [`verification/records/firmware-ws2812-rx/`](../verification/records/firmware-ws2812-rx/)) |
 | PS/2 device and host (row 13 stretch column + #903 conversation counterpart) | [`docs/submission/row13-ps2.md`](submission/row13-ps2.md) (`ps2_device.asm`, 213 words); [`firmware/README.md`](../firmware/README.md) § `ps2_host.asm` (235 words, two-chip host↔device conversation under `verification/records/firmware-ps2-host/`) |
 | SWD probe (multi-protocol extra credit, issue #452) | [`docs/submission/row13-swd.md`](submission/row13-swd.md) |
 | Modbus RTU server (multi-protocol extra credit, issue #446) | [`firmware/README.md`](../firmware/README.md) § `modbus_rtu.asm`; evidence under `verification/records/firmware-modbus/` |
