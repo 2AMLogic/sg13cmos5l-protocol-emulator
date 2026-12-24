@@ -205,6 +205,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "i2c_fast_sr_poll": "i2c_controller",
     "i2c_std_sr_poll": "i2c_controller",
     "ws2812": "ws2812",
+    "ws2812_rx": "ws2812",
     "dmx512_tx": "dmx512",
     "i2s_tx": "i2s_tx",
     "nec_ir": "nec_ir",
@@ -1200,6 +1201,34 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
         assert not slave.violations, f"onewire Ds18b20 violations: {slave.violations}"
         ext_od_timelines[dq_bit] = dq_tl
 
+    # 12. WS2812B single-wire receiver on ui_in[1] (mask 0x02, idle low)
+    elif image_name == "ws2812_rx":
+        rx_bit = 1
+        changes: dict[int, int] = {0: 0x00}
+        cur = 2600  # 52.0 us initial reset low (> 50 us datasheet RES)
+
+        def _append_ws2812_frame(pixels: list[tuple[int, int, int]], reset_cycles: int) -> None:
+            nonlocal cur
+            for g, r, b in pixels:
+                word24 = (g << 16) | (r << 8) | b
+                for bit_pos in range(23, -1, -1):
+                    one = (word24 >> bit_pos) & 1
+                    hi_cyc = 40 if one else 20
+                    changes[cur] = 1 << rx_bit
+                    changes[cur + hi_cyc] = 0x00
+                    cur += 63
+            cur += reset_cycles
+
+        # Frame 1: 2-pixel frame (pixel 0 = 5A/C3/A5 published, pixel 1 = 11/22/33 absorbed)
+        _append_ws2812_frame([(0x5A, 0xC3, 0xA5), (0x11, 0x22, 0x33)], 2600)
+        # Frame 2: 1-pixel frame (pixel 0 = 96/69/0F published)
+        _append_ws2812_frame([(0x96, 0x69, 0x0F)], 350)
+        cur_ui = 0x00
+        for cyc in range(cur):
+            if cyc in changes:
+                cur_ui = changes[cyc]
+            _record_step(cyc, cur_ui, 0x00)
+
     else:
         raise ValueError(f"Unhandled firmware image {image_name!r}")
 
@@ -1447,6 +1476,46 @@ def grade_protocol_waveform(
             "frames_decoded": len(dec.frames),
             "pixels_per_frame": px_count,
             "summary": f"Decoded {px_count}-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations",
+        }
+
+    if name == "ws2812_rx":
+        # 1 ps continuous-time check: active strobe bits uio_out[7:5] & uio_oe[7:5]
+        # must always be zero or one-hot (never multi-bit glitching across SDF corners)
+        for tps, _, uio_b, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS and "x" not in uio_b.lower() and "x" not in oe_b.lower():
+                stb3 = sum(
+                    (1 << k)
+                    for k in range(3)
+                    if oe_b[7 - (5 + k)] == "1" and uio_b[7 - (5 + k)] == "1"
+                )
+                assert stb3 in (0, 1, 2, 4), (
+                    f"ws2812_rx: non-one-hot strobe mask 0b{stb3:03b} at t={tps} ps"
+                )
+        raw_strobes: list[tuple[int, int]] = []
+        prev_stb = 0
+        prev_uo = 0
+        for uo, uio_o, uio_oe in samples:
+            assert (uio_oe & ~0xE0) == 0, f"ws2812_rx drove unexpected uio_oe=0x{uio_oe:02x}"
+            stb = uio_o & uio_oe & 0xE0
+            assert stb in (0, 0x20, 0x40, 0x80), f"ws2812_rx non-one-hot stb=0x{stb:02x}"
+            if stb != 0 and prev_stb == 0:
+                assert uo == prev_uo, f"ws2812_rx strobe 0x{stb:02x} lacked 1-cycle uo_out setup"
+                raw_strobes.append((stb, uo))
+            prev_stb = stb
+            prev_uo = uo
+        assert len(raw_strobes) == 6, f"ws2812_rx expected 6 byte strobes, got {raw_strobes}"
+        pixels_out = []
+        for idx in range(0, 6, 3):
+            (m0, g), (m1, r), (m2, b) = raw_strobes[idx : idx + 3]
+            assert (m0, m1, m2) == (0x20, 0x40, 0x80), (m0, m1, m2)
+            pixels_out.append((g, r, b))
+        expected_px = [(0x5A, 0xC3, 0xA5), (0x96, 0x69, 0x0F)]
+        assert pixels_out == expected_px, f"ws2812_rx got {pixels_out}, expected {expected_px}"
+        return {
+            "decoder": "ws2812_rx_strobed_grb_publication",
+            "violations": 0,
+            "pixels_published_hex": [f"{g:02x}{r:02x}{b:02x}" for g, r, b in pixels_out],
+            "summary": "Decoded 2 WS2812B frames on ui_in[1] -> published G/R/B 5ac3a5, 96690f with 1-ps clean uio[7:5] strobes",
         }
 
     if name == "dmx512_tx":
@@ -3650,8 +3719,12 @@ def _load_metrics_csv(metrics_csv_path: Path) -> dict[str, Any]:
     return out
 
 
-def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
-    """Locate `.v`, `.nom.spef`, `metrics.csv`, and optional `GDS_logs` files."""
+def _resolve_signoff_files(
+    signoff_dir: Path,
+    *,
+    require_sta_inputs: bool = True,
+) -> dict[str, Any]:
+    """Locate `.v`, `.nom.spef`, `metrics.csv`, and optional `GDS_logs` / flat SDF files."""
     netlists = sorted(
         p
         for p in signoff_dir.rglob(f"{HDL_TOPLEVEL}.v")
@@ -3660,10 +3733,10 @@ def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
     if not netlists:
         raise FileNotFoundError(f"Could not find {HDL_TOPLEVEL}.v under {signoff_dir}")
     spefs = sorted(signoff_dir.rglob(f"{HDL_TOPLEVEL}.nom.spef"))
-    if not spefs:
+    if require_sta_inputs and not spefs:
         raise FileNotFoundError(f"Could not find {HDL_TOPLEVEL}.nom.spef under {signoff_dir}")
     metrics_csvs = sorted(signoff_dir.rglob("metrics.csv"))
-    if not metrics_csvs:
+    if require_sta_inputs and not metrics_csvs:
         raise FileNotFoundError(f"Could not find metrics.csv under {signoff_dir}")
 
     # Also inspect sibling/ancestor `GDS_logs` if `--signoff-dir` points at `tt_submission/tt_submission`
@@ -3683,16 +3756,23 @@ def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
 
     gds_files = sorted(signoff_dir.rglob(f"{HDL_TOPLEVEL}.gds"))
     sdcs = _find_in_roots(lambda p: p.name == f"{HDL_TOPLEVEL}.sdc" and "final" in p.parts)
+    if not sdcs:
+        sdcs = sorted(signoff_dir.rglob(f"{HDL_TOPLEVEL}.sdc"))
     defs = _find_in_roots(lambda p: p.name == f"{HDL_TOPLEVEL}.def" and "final" in p.parts)
     commit_jsons = sorted(signoff_dir.rglob("commit_id.json"))
     pdk_jsons = sorted(signoff_dir.rglob("pdk.json"))
     stapostpnr_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "57-openroad-stapostpnr")
     final_sdf_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "sdf" and "final" in p.parts)
+    flat_sdfs = {
+        c.name: cand[0]
+        for c in CORNER_SPECS
+        if (cand := sorted(signoff_dir.glob(f"{c.name}.sdf")))
+    }
 
     return {
         "netlist": netlists[0],
-        "spef": spefs[0],
-        "metrics_csv": metrics_csvs[0],
+        "spef": spefs[0] if spefs else None,
+        "metrics_csv": metrics_csvs[0] if metrics_csvs else None,
         "gds": gds_files[0] if gds_files else None,
         "sdc": sdcs[0] if sdcs else None,
         "def": defs[0] if defs else None,
@@ -3700,6 +3780,7 @@ def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
         "pdk_json": pdk_jsons[0] if pdk_jsons else None,
         "stapostpnr": stapostpnr_dirs[0] if stapostpnr_dirs else None,
         "final_sdf_dir": final_sdf_dirs[0] if final_sdf_dirs else None,
+        "flat_sdfs": flat_sdfs,
     }
 
 
@@ -3982,12 +4063,12 @@ def main() -> int:
     resolved_pdk_root = _resolve_pdk_root(args.pdk_root)
     if not (resolved_pdk_root / "ihp-sg13cmos5l" / "libs.ref").is_dir():
         raise SystemExit(f"FATAL: could not find ihp-sg13cmos5l/libs.ref under {args.pdk_root}")
-    if args.openroad_bin is None:
+    if refresh_set is None and args.openroad_bin is None:
         raise SystemExit("FATAL: --openroad-bin (or openroad on PATH) is required")
 
-    sfiles = _resolve_signoff_files(args.signoff_dir)
-    assert sfiles["netlist"] is not None and sfiles["spef"] is not None and sfiles["metrics_csv"] is not None
-    metrics = _load_metrics_csv(sfiles["metrics_csv"])
+    sfiles = _resolve_signoff_files(args.signoff_dir, require_sta_inputs=(refresh_set is None))
+    assert sfiles["netlist"] is not None
+    metrics = _load_metrics_csv(sfiles["metrics_csv"]) if sfiles["metrics_csv"] is not None else {}
 
     commit_meta = (
         json.loads(sfiles["commit_json"].read_text(encoding="utf-8"))
@@ -4058,6 +4139,8 @@ def main() -> int:
             existing_doc = json.loads(args.output.read_text(encoding="utf-8"))
             ex_shas = existing_doc["signoff_provenance"]["artifacts_sha256"]
             for key, sfile_key in (("netlist_v", "netlist"), ("spef_nom", "spef"), ("metrics_csv", "metrics_csv")):
+                if sfiles[sfile_key] is None and key != "netlist_v":
+                    continue
                 cur_sha = sha256_file(sfiles[sfile_key])
                 if ex_shas[key] != cur_sha:
                     raise SystemExit(
@@ -4065,6 +4148,11 @@ def main() -> int:
                     )
 
         sta_by_corner: dict[str, dict[str, Any]] = {}
+        has_final_sdfs = bool(
+            sfiles["final_sdf_dir"]
+            and all(list((sfiles["final_sdf_dir"] / c.name).glob("*.sdf")) for c in CORNER_SPECS)
+        )
+        has_flat_sdfs = set(sfiles["flat_sdfs"]) == {c.name for c in CORNER_SPECS}
         if refresh_set is None:
             print("== Step 2 / Tracks 4-5: Running 3-corner OpenSTA SDF extraction & SRAM/STA queries ==", file=sys.stderr)
             with ThreadPoolExecutor(max_workers=3) as sta_pool:
@@ -4090,13 +4178,13 @@ def main() -> int:
                         f"hold_ws={sta_by_corner[cspec.name]['hold_ws_ns']:+.4f} ns",
                         file=sys.stderr,
                     )
-        elif not (sfiles["final_sdf_dir"] and all(
-            list((sfiles["final_sdf_dir"] / c.name).glob("*.sdf")) for c in CORNER_SPECS
-        )):
-            raise SystemExit("FATAL: --refresh-images requires signoff final/sdf/<corner>/*.sdf files")
+        elif not (has_final_sdfs or has_flat_sdfs):
+            raise SystemExit(
+                "FATAL: --refresh-images requires signoff final/sdf/<corner>/*.sdf or flat <corner>.sdf files"
+            )
 
-        # Normalize all 3 SDFs (preferring sign-off final/sdf/*.sdf bytes if present, while
-        # verifying OpenSTA's freshly extracted SDFs match!)
+        # Normalize all 3 SDFs (preferring sign-off final/sdf/*.sdf or flat <corner>.sdf bytes if present,
+        # while verifying SHA-256 provenance against existing_doc on --refresh-images!)
         norm_sdfs: dict[str, Path] = {}
         raw_sdf_shas: dict[str, str] = {}
         norm_sdf_shas: dict[str, str] = {}
@@ -4105,7 +4193,7 @@ def main() -> int:
             signoff_sdf_candidates = (
                 sorted((sfiles["final_sdf_dir"] / cspec.name).glob("*.sdf"))
                 if sfiles["final_sdf_dir"] and (sfiles["final_sdf_dir"] / cspec.name).is_dir()
-                else []
+                else ([sfiles["flat_sdfs"][cspec.name]] if cspec.name in sfiles["flat_sdfs"] else [])
             )
             chosen_raw_sdf = (
                 signoff_sdf_candidates[0]
@@ -4121,6 +4209,13 @@ def main() -> int:
             norm_sdfs[cspec.name] = norm_path
             norm_sdf_shas[cspec.name] = sha256_file(norm_path)
             sdf_norm_stats[cspec.name] = nstats
+            if existing_doc is not None:
+                ex_sdf_raw = existing_doc["signoff_provenance"]["artifacts_sha256"]["sdf_raw"][cspec.name]
+                ex_sdf_norm = existing_doc["signoff_provenance"]["artifacts_sha256"]["sdf_normalized"][cspec.name]
+                if raw_sdf_shas[cspec.name] != ex_sdf_raw or norm_sdf_shas[cspec.name] != ex_sdf_norm:
+                    raise SystemExit(
+                        f"FATAL: --refresh-images SDF sha256 mismatch on {cspec.name}; run full rebuild"
+                    )
 
         # 3. Compile ONE reusable parameterized protocol runner `vvp` binary for RTL + each SDF corner
         print("== Track 1: Compiling 4-state RTL + 3-corner post-PnR SDF Icarus Verilog binaries ==", file=sys.stderr)
@@ -4279,15 +4374,19 @@ def main() -> int:
                     }
                 )
             t1_ref = existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]
-            total_ref_sdf = len(firmware_entries_ref) * len(CORNER_SPECS)
-            t1_ref["firmware_image_count"] = len(firmware_entries_ref)
-            t1_ref["total_sdf_corner_runs"] = total_ref_sdf
-            t1_ref["passed_sdf_corner_runs"] = total_ref_sdf
-            t1_ref["total_rtl_reference_runs"] = len(firmware_entries_ref)
             t1_ref["firmware_images"] = firmware_entries_ref
             t1_ref["canonical_protocols"] = canonical_entries_ref
+            t1_ref["firmware_image_count"] = len(firmware_entries_ref)
+            t1_ref["total_sdf_corner_runs"] = len(firmware_entries_ref) * len(CORNER_SPECS)
+            t1_ref["passed_sdf_corner_runs"] = sum(
+                1
+                for fe in firmware_entries_ref
+                for c in CORNER_SPECS
+                if fe["corners"][c.name]["pass"]
+            )
+            t1_ref["total_rtl_reference_runs"] = len(firmware_entries_ref)
             existing_doc["headline_summary"]["track1_all_firmware_image_corner_runs"] = (
-                f"{total_ref_sdf}/{total_ref_sdf} PASS"
+                f"{t1_ref['passed_sdf_corner_runs']}/{t1_ref['total_sdf_corner_runs']} PASS"
             )
             existing_doc["tracks"]["track3_spice_pad_audit"] = build_track3_summary(SPICE_AUDIT_PATH)
             serialized = json.dumps(existing_doc, indent=2) + "\n"

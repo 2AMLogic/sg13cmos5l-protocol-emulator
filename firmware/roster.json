@@ -6,7 +6,7 @@
     "target_core_clock_hz": 50000000,
     "confirmed_on_sta": false,
     "fpga_icepi_zero_achieved_fmax_mhz": 52.98,
-    "note": "All primary bit and clock rates are given in exact core clock cycles. Wall-clock Hz / baud / bit/s figures assume target-spec row 4's unconfirmed 50 MHz nominal clock (20 ns/cycle); the Icepi Zero FPGA build closes at 52.98 MHz (fpga/icepi_zero/README.md)."
+    "note": "All primary bit and clock rates are given in exact core clock cycles. Wall-clock Hz / baud / bit/s figures assume target-spec row 4's unconfirmed 50 MHz nominal clock (20 ns/cycle); confirmed_on_sta stays false because it mirrors target-spec row 4's unmet status (min/max-RC interconnect corners and taped-out silicon clock remain unmeasured pre-silicon in spec/gap-to-submission.md, consistent with firmware/README.md), so post-route OpenSTA closing the shipped layout at 60 MHz over nominal SPEF (+3.37 ns worst setup slack, verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md) is deliberately not what this field tracks. The Icepi Zero FPGA build closes at 52.98 MHz (fpga/icepi_zero/README.md)."
   },
   "pin_map_baseline": {
     "authority": "spec/decision-records/0010-protocol-pin-roles.md",
@@ -639,31 +639,55 @@
       },
       "board_b": {
         "role": "receiver",
-        "image": null,
+        "image": "firmware/asm/ws2812_rx.asm",
         "alternate_images": [],
-        "words": null,
+        "words": 164,
         "tracking_issue": 905,
         "parent_tracking_issue": 892,
         "engine": "engine_2 (loaded by engine_0 supervisor #866)",
         "engine_constraints": [
-          "Must drive zero bus pins and synchronise on >= 2,500 cycles (50 us at 50 MHz) of continuous low before decoding pixel 0's 24 bits (#905)."
+          "Drives uio[5..7] byte strobes (UIO_DIR = 0xE0); never drives the WS2812 wire.",
+          "Synchronises on >= 2,500 cycles (50 us at 50 MHz) of continuous low before decoding pixel 0's 24 bits (#905)."
         ],
         "pins": [
           {
-            "signal": "DIN",
+            "signal": "RX",
             "pin": "ui_in[1]",
             "direction": "in",
             "electrical": "input"
+          },
+          {
+            "signal": "G_STB",
+            "pin": "uio[5]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "R_STB",
+            "pin": "uio[6]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "B_STB",
+            "pin": "uio[7]",
+            "direction": "out",
+            "electrical": "push_pull"
           }
         ],
-        "result_pins": "uo_out[7:0] (first pixel G, R, B bytes in documented order per #905)",
+        "result_pins": "uo_out[7:0] (first pixel G, R, B bytes); uio[5]=G_STB, uio[6]=R_STB, uio[7]=B_STB (push-pull, one-hot)",
         "lanes": [],
         "speed_cycles_per_bit": 63,
         "speed_unit": "cycles_per_bit",
-        "speed_detail": "63 core cycles per bit; single sample ~28-29 cycles after rising-edge detect separates T0H (<= 27.5 cycles) from T1H (>= 32.5 cycles).",
+        "speed_detail": "63 core cycles per bit; single sample 28 cycles after the rising-edge-detecting IN separates T0H (<= 27.5 cycles) from T1H (>= 32.5 cycles).",
         "nominal_rate_at_50mhz": "793.65 kbit/s (at unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #905 (split from #892): endless WS2812 receiver synchronising on reset low, decoding first pixel G/R/B, and registering its DR 0010 profile."
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "receiver_only",
+          "summary": "Waits for reset low, decodes pixel 0's G, R, B, publishes each on uo_out with a one-hot strobe, ignores pixels 1..N-1, and repeats forever."
+        },
+        "changes_needed_for_demo": "Usable as committed (#905)."
       }
     },
     {
@@ -1798,7 +1822,7 @@
       "protocol_has_wire_reply": false,
       "demo_mode": "excluded",
       "counts_as_conversation": false,
-      "exclusion_reason": "Excluded from the FPGA hopping demo: 10BASE-T TX requires a 60 MHz core clock (6 cycles per 100 ns bit, 3 cycles per 50 ns Manchester half-bit; open PR #861 / issue #877 is not on main, and DR 0015 defers 10BASE-T on the frozen ISA without P3/P4), whereas the Icepi Zero FPGA build closes at 52.98 MHz (fpga/icepi_zero/README.md).",
+      "exclusion_reason": "Excluded from the FPGA hopping demo: 10BASE-T TX requires a 60 MHz core clock (6 cycles per 100 ns bit, 3 cycles per 50 ns Manchester half-bit), whereas the Icepi Zero FPGA build closes at 52.98 MHz (fpga/icepi_zero/README.md), and 10BASE-T RX stays deferred on the frozen ISA by ratified DR 0015. (Updated after PR #861 merged onto main: two-engine 10BASE-T TX firmware is now on main at verification/cocotb/multi_engine_eth_10bt/eth_10bt_{p,n}.asm and DR 0029, Status Proposed, proposes admitting 10BASE-T transmit on the frozen ISA without P3 — replacing DR 0015's deferral of TX only while keeping 10BASE-T excluded from target-spec row 13 — with promotion to firmware/asm/ gated on open issue #877's routed-netlist runs.)",
       "conditional_on_issue": null,
       "success_criterion": {
         "kind": "none",

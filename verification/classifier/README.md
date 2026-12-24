@@ -1,0 +1,223 @@
+# Classifier contest: labelled bus recordings and the scorer (issue #864)
+
+Rules and machine learning need the same data and the same scorer, both
+fixed before either is built. This directory is that contract for epic
+#862: #867 and #868 train on the training set and are scored on the test
+set, #869 chooses between them by `score.py`'s numbers, #878 imports real
+captures into the same format, #879 records live sessions in it, and #886
+scores protocol switches with it.
+
+Nothing here touches the RTL or the ISA (DR 0017 froze it).
+
+## The trace format (`traces.py`)
+
+A `Trace` is one recording of the unknown bus:
+
+| field | what it is | who may read it |
+|---|---|---|
+| `trace_id` | name, unique in a set: `<split>-<kind>-<gen or ind>-<index>` | the scorer |
+| `wires` | 1 to 4 logical wires, each an initial level and `(time_ns, level)` edges | **the classifier** |
+| `duration_ns` | how long the wires were watched | **the classifier** |
+| `time_resolution_ns` | sample period of a sampled capture (1 for these sets) | **the classifier** |
+| `label` | `uart`, `can`, `i2c`, `spi`, `ws2812` or `unknown` | the scorer only |
+| `bit_time_ns` | the transmitter's bit time; None for `unknown` | the scorer only |
+| `source` | `generator`, `independent`, `generator:switch`, or a capture folder | the record |
+| `switches` | `[(first edge of the new protocol, its label)]` | the scorer only |
+| `params` | the generator's parameters (kind, baud, clock offset, what the channel did) | the record |
+
+* Wires are logical, not chip pins. The pin map is #865.
+* Times are whole nanoseconds. `Wire.signal()` gives a reference-model
+  `Signal` (float ns).
+* **A classifier is given `trace.waveform()` and nothing else.** The
+  waveform has the wires, the duration and the resolution; it has no
+  label, bit time or parameter. `score.results_of` enforces that for a
+  host model.
+* A switch's time is always the time of an edge; `label` is the protocol
+  before the first switch.
+* MIDI, DMX512 and Modbus are `uart`: only their speed differs.
+
+### Sets, bytes and the hash
+
+`set_bytes` is a header line and one canonical JSON line per trace in
+trace-id order; `set_digest` is its SHA-256. `write_traces` / `read_traces`
+use that as a file (JSON lines). The traces are not committed (DR 0022);
+`test_set.json` commits the generator's seed and the digest.
+
+## The two sources and the split (`generate.py`, `independent_source.py`, `channel.py`)
+
+| set | traces | seed | where the traffic comes from |
+|---|---|---|---|
+| training | 3600 | 864001 | the generator only |
+| test | 1400 | 864002 | 60 % generator, 40 % independent source |
+| switch | 200 | 864003 | 10 per ordered pair of known protocols, built like test traces |
+
+Composition per set (training / test): `uart`, `can`, `i2c`, `spi`,
+`ws2812` 600 / 200 each; `unknown` is noise 150 / 100, an idle line 100 /
+50, a stuck line 150 / 100, DALI 100 / 75 and 1-Wire 100 / 75.
+
+The **generator** builds on the reference models' encoders
+(`uart.encode_frame`, `dmx512.encode_packet`, `can_2a.encode_frame`,
+`i2c.encode_transfer`, `spi.encode_burst`, `ws2812.encode_frame`,
+`dali.cells`) and an inline 1-Wire master. Its bit rates come from short
+tables of common rates (`RANGES`).
+
+The **independent source** shares no encoder code with it or with the
+reference models: UART is run-length encoded, CAN's CRC is an integer
+polynomial remainder and stuffing a look-back, I2C, SPI, WS2812 and the
+unknown kinds are built from event lists and level runs. It covers the
+five named protocols plus noise, DALI and 1-Wire, at rates outside the
+training tables, and it refuses the training split. Both sources' traffic
+is accepted by the reference decoders (`test_classifier_traces.py`).
+
+The test set's rates are drawn continuously between the training table's
+ends, with wider clock offsets, so a test rate meets a training one only
+by chance. Every range is in `RANGES` and `UNKNOWN_RANGES`; the
+probabilities of each channel effect are in `CHANNEL`.
+
+**The channel** (`channel.finish`) then records the traffic: a start inside
+the first frame (20 % / 25 %), swapped wires or unused flat wires (15 % /
+25 % swap, 30 % / 40 % padding), per-edge jitter (at most a tenth of the
+shortest pulse, 20 ns on I2C so SDA never moves while SCL is high), 1 to
+5 glitches of 3 to 60 ns, and a tail of 1 to 20 bit times. An idle line
+gets no glitch, so it stays edge-free.
+
+Every trace is drawn from its own `random.Random`, seeded from the set's
+master seed; nothing else is random and no set is iterated, so the same
+seed gives byte-identical traces on any machine.
+
+### The frozen hash
+
+```
+python3 verification/classifier/generate.py --split test --print-hash
+python3 verification/classifier/generate.py --split test --check      # exit 1 on a difference
+python3 verification/classifier/generate.py --split test --out DIR/traces.jsonl
+```
+
+`test_set.json` holds the digest of the test and switch sets, frozen
+2026-12-24 before any classifier was tuned. `test_classifier_traces.py`
+regenerates the test set and fails if the digest moved, so any change to
+the generator, the independent source or the channel shows up in lint.
+**Do not re-pin (`--pin`) after a classifier has been tuned on the old
+set**: that is tuning on the test set. A re-freeze needs a decision record
+saying why.
+
+## The scorer (`score.py`, `baselines.py`)
+
+A classifier returns one `Result` per trace: `(trace_id, answer,
+commit_ns)` plus optional `events`, later changes of the answer as
+`(time_ns, answer)`. `answer` is a protocol name, `"unknown"` or None (no
+answer by the end of the trace). An RTL bench hands its answers over as
+JSON lines and `read_results` reads them, so the scorer does not change
+between a host model and the RTL.
+
+| outcome | when |
+|---|---|
+| correct | the answer is the label. On `unknown` traffic that is `"unknown"` or no answer |
+| wrong | the answer is a protocol name other than the label. A name given to `unknown` traffic is wrong |
+| unknown | `"unknown"` on a known protocol. No answer by the end of the trace counts here too; the two are reported separately |
+
+* **Time to recognition** is `commit_ns` minus the time of the first edge,
+  for correct protocol names only, as the median and the nearest-rank 95th
+  percentile, in µs and in the transmitter's bit times. A trace with no
+  edge has no time; no time is reported for `unknown` traffic, which has
+  no bit time.
+* Every rate carries `k / n` and the 95 % Wilson interval. With zero
+  wrong names the upper bound is `z² / (n + z²)`, under 1 % from
+  `n` = 299 on; the test set has 1400 traces, so it resolves #869's 1 %.
+* The **wrong-name rate is over all traces**, `unknown` ones included, as
+  #869 proposes. #869 also wants its pooled median over traces both
+  finalists name correctly; `score()` returns every `Outcome` so it can
+  take that intersection.
+* A protocol name committed before the first edge is refused; one
+  committed after the end of the trace is no answer.
+
+The two **baselines** are the floor: `AlwaysUnknown` (never wrong, never
+recognises anything) and `BitWidthGuess` (the protocol whose typical
+shortest pulse is nearest on a log scale; never says unknown; its table is
+a few data-sheet values, not fitted to any set).
+
+```
+python3 verification/classifier/score.py --split test --baseline both
+python3 verification/classifier/score.py --split test --results run.jsonl --check
+python3 verification/classifier/score.py --split switch --baseline both
+```
+
+### Switches (#886)
+
+`score_switches` scores traces with a switch. For each switch at `t` from
+the old protocol to the new one: the classifier *held* the old name if
+that was its answer at `t`. The **time to rejection** runs from `t` until
+its answer first becomes something else (undefined when the old name was
+not held or never dropped); the **time to acceptance** runs from `t` until
+its answer first becomes the new name. Every committed name is checked
+against the protocol on the wires at that moment. `false_rejections`
+counts drops of a correct name on steady traffic per hour of it. #886
+should confirm these readings before measuring; they are proposals.
+
+## Files
+
+| file | what |
+|---|---|
+| `traces.py` | the format, canonical bytes, the digest, file I/O |
+| `channel.py` | the channel effects, applied after any encoder |
+| `generate.py` | the generator, the sets, the splice, the command line |
+| `independent_source.py` | the second source |
+| `baselines.py` | the two trivial classifiers |
+| `score.py` | the scorer and its command line |
+| `test_set.json` | seeds and SHA-256 of the frozen sets |
+| `sigrok_import.py` | real-capture `.sr` importer, licence/hash/decode audit (#878) |
+| `sigrok_manifest.json` | per-capture SHA-256, licence basis, wire map, decode evidence, split/drop (#878) |
+| `final_exam_folders.txt` | held-back device-grouped source folders for the final exam (#878) |
+| `../test_classifier_traces.py` | format, hash, split, channel, reference decoders |
+| `../test_classifier_score.py` | hand-computed scorer cases |
+| `../test_sigrok_import.py` | offline `.sr` importer, split, licence, hash & count-only checks (#878) |
+
+## Real-world captures and the final exam (`sigrok_import.py`, issue #878)
+
+Real logic-analyser captures come from
+[`sigrokproject/sigrok-dumps`](https://github.com/sigrokproject/sigrok-dumps)
+at pinned commit `0ad13477abc959d37fc9a5acbd23901c371c9c76`, credited to
+the **sigrok project** and the `sigrok-dumps` contributors who released
+their captures into the public domain.
+
+* **No captures committed (DR 0022):** clone or fetch into `$TMPDIR` and
+  verify every `.sr` archive against `sigrok_manifest.json` (`--check-hashes`
+  or `--out`); any SHA-256 mismatch aborts with `HashMismatchError`.
+* **Licence check:** each folder's documentation and companion scripts are
+  checked; folders that are not clearly public domain (for example GPL
+  firmware binaries flashed over JTAG, GPL test-file generators, or
+  third-party broadcast audio) are left out and recorded with their
+  `drop_reason`.
+* **Label & sampling check:** channels are mapped to up to four logical
+  wires (ignoring unrelated probes on mixed-bus harnesses) and every kept
+  capture is decoded before its label is accepted (DMX512 counts as `uart`).
+  Any capture with fewer than `3.0` effective samples in the protocol's
+  shortest pulse (`MIN_SAMPLES_PER_PULSE = 3.0`) is dropped as `too_slow`;
+  kept edge times stay exact integer multiples of `time_resolution_ns`.
+* **Source-folder & device-group split:** `Trace.source` is the capture's
+  directory in `sigrok-dumps`. Multi-directory captures of the same physical
+  board or test rig share a `device_group` (`DEVICE_GROUPS`) so no folder or
+  device appears in both training and `final_exam_folders.txt`.
+* **Separate from `test_set.json`:** the final exam is scored separately and
+  does not alter #864's frozen `test_set.json` hash used by #869. CAN and
+  WS2812 have few independent source folders and are reported strictly as
+  integer counts, never percentages.
+
+```
+python3 verification/classifier/sigrok_import.py --summary
+python3 verification/classifier/sigrok_import.py --fetch-dir "$TMPDIR/sigrok-dumps" --split train --out "$TMPDIR/sigrok_train.jsonl"
+python3 verification/classifier/sigrok_import.py --dumps-dir "$TMPDIR/sigrok-dumps" --split final_exam --out "$TMPDIR/sigrok_final_exam.jsonl"
+```
+
+## What a later issue should know
+
+* **#878 (real captures):** write traces with `make_trace`, set `source`
+  to the capture's folder and `time_resolution_ns` to its sample period,
+  and keep edge times to multiples of that period.
+* **#879 (live devices):** record with the same `make_trace`; a device
+  swapped mid-run is one trace with `switches`.
+* **#867 / #868:** take `trace.waveform()`; the host model and the
+  firmware should quantise time the same way. Tune on the training set
+  only, and commit the thresholds or weights before touching test traces.
+* **#869:** `score()` on the test set, with `--check` so the set's digest
+  is known to match the frozen one.

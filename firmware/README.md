@@ -38,6 +38,14 @@ firmware/
                          cycles per bit, refreshed with a >280 us reset
                          (target-spec row 13, issue #141; protocol chosen
                          by DR 0018 after DR 0017's ISA freeze)
+    ws2812_rx.asm        WS2812 / WS2812B single-wire RECEIVER on ui_in[1]
+                         (164 words, scratch 176..199): waits for a >50 us
+                         reset low, samples pixel 0's 24 GRB bits at +28
+                         cycles after each 3-cycle rising-edge poll, and
+                         publishes (G, R, B) on uo_out[7:0] with one-hot
+                         push-pull strobes on uio[5..7] (G_STB, R_STB, B_STB,
+                         UIO_DIR = 0xE0), forever (issue #905, post-DR 0028
+                         addition on the frozen DR 0017 ISA)
     ps2_device.asm       PS/2 keyboard/mouse DEVICE on uio[2] (CLK) and
                          uio[3] (DATA), both open-drain: generates the clock
                          the host may inhibit, receives host bytes with an
@@ -135,8 +143,14 @@ firmware/
                           frame (issue #139)
     test_loadseq.py       its unit tests
     mkflash.py            turns a .hex into the 512-byte signed flash image
-                          the SPI-flash boot loads (issue #140);
-                          test_mkflash.py tests it
+                          the SPI-flash boot loads (issue #140), or, with
+                          --layout, builds and checks the emulator's
+                          multi-image flash from flash_layout.json (DR 0030,
+                          issue #865); test_mkflash.py tests both
+  flash_layout.json  the emulator's flash layout (DR 0030, Proposed): the
+                      boot image at address 0, the classifier, and one
+                      slot per protocol, each with its CRC; the boot and
+                      classifier slots are pending (#866, #867)
 ```
 
 ## Cold-start invocation (a third party can run this from a fresh clone)
@@ -1552,6 +1566,52 @@ Bench: `verification/test_firmware_can.py`
 klt functional-verification verification/request-firmware-can.json --format json
 ```
 
+**Two copies of the image on one bus (issue #871, RTL simulation).** No
+second image and no RTL change: `verification/test_firmware_can_pair.py`
+(`verification/request-firmware-can-pair.json`) runs two copies of the
+chip from the bench-only `verification/duts/can_pair_top.v`, each loaded
+over its own load pins and clocked from its own clock, through a
+wired-AND bus behind a transceiver pair (160 ns round trip). Two copies
+released together would send the same frame at once and neither would
+ACK, so the bench is the two-board sequence: copy B first (it transmits,
+nobody answers, it reports `0x61` and listens), then copy A (A `0x41`,
+B `0xC1`). Measured clock-mismatch range, B relative to A, at every
+phase of B's SOF poll: **B's clock from 0.7 % faster to 0.15 % slower.**
+It is not symmetric about zero because the image's receive loop runs 401
+cycles per bit against its transmit loop's 400. B slower than that: B's
+last samples slide past the ends of A's bits, B reports `0xC3` and never
+ACKs, A reports `0x61`. B faster than that: B receives and ACKs (`0xC1`)
+but its ACK pulse is over before A samples, A reports `0x61`. Between
+those all-phase edges the outcome depends on where A's SOF falls in
+B's SOF poll: at +1800 ppm 5 of 11 poll phases still pass and at -7200 ppm
+6 of 11; from +1900 ppm up and from -8000 ppm down every session tested
+fails.
+
+Three things a bench must know (for issues #872 / #873):
+
+1. **TXD is not released outside the run phase.** `uo_out` carries PM_CRC
+   bytes while a chip is in reset or loading, and the core resets
+   `uo_out` to 0 (dominant) until this image's first `OUT`: a transceiver
+   enabled while its chip is not running holds the bus dominant and stops
+   every other node. The model gives each node a bench-controlled enable,
+   asserted 1 us after reset release (an SN65HVD230's Rs pin taken out of
+   standby would do). The bench needs the same, or must not release
+   either board until both are loaded.
+2. **CAN_RXD is the load pin.** `ui_in[0]` carries program bits during the
+   load; the bus can drive it only once the load phase is over.
+3. The range above is RTL. `IN` samples `ui_in[0]` unsynchronised (DR
+   0021), and the transceiver pair's real delay is not the model's 160 ns.
+
+The bench's bad-CRC listener is generated, not hand-edited:
+`gen_can_2a.generate(crc_poly=0x4598)` is this same program under a wrong
+polynomial and differs from the committed image in exactly one word (the
+polynomial's low byte). Under it the CRC readout's byte-reversal loops
+-- which run once per significant bit of a CRC byte -- take two
+iterations fewer, so the control's own frame is 14 cycles short in one
+bit window. The committed frame never takes that path (its CRC, 0x62D2,
+has both state[14] and state[7] set) and `test_gen_can_2a.py` keeps it
+on the grid.
+
 ### `i2s_tx.asm` — I2S audio transmitter (issue #451)
 
 The multi-protocol extra credit's frame-clocked entry (catalog #443):
@@ -1993,10 +2053,14 @@ conversation:
 - **`excluded` (3 entries)**: `USB low-speed` (`usb_ls_tx.asm` is TX-only at
   33 cycles/bit; RX/turnaround waits on #858's feasibility go/no-go), `JTAG`
   (not yet on `main`; waits on #859 plus a TAP target responder), and
-  `10BASE-T` (excluded on FPGA hardware because 10BASE-T needs a 60 MHz clock
-  while the Icepi Zero FPGA build closes at `52.98 MHz`,
-  [`fpga/icepi_zero/README.md`](../fpga/icepi_zero/README.md), and RX is
-  deferred on the frozen ISA by DR 0015).
+  `10BASE-T` (two-engine TX firmware is on `main` at
+  `verification/cocotb/multi_engine_eth_10bt/eth_10bt_{p,n}.asm` after PR #861
+  merged, with Proposed DR 0029 proposing to admit 10BASE-T TX on the frozen
+  ISA without P3 and promotion to `firmware/asm/` waiting on #877's
+  routed-netlist runs; excluded on FPGA hardware because 10BASE-T TX needs a
+  60 MHz clock while the Icepi Zero FPGA build closes at `52.98 MHz`,
+  [`fpga/icepi_zero/README.md`](../fpga/icepi_zero/README.md), and RX stays
+  deferred on the frozen ISA by ratified DR 0015).
 
 ### 4×4 lane fit (#887) and wrapper notes
 
@@ -2029,7 +2093,7 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 3 | I²C | `conversation` | 2 / 2 | `i2c_*_sr_poll.asm` (halts, fixed) | `null` | #876 |
 | 4 | MIDI | `one-way` | 1 / 0 | `midi_tx.asm` (halts, fixed) | `midi_rx.asm` (loops) | #887 |
 | 5 | DMX512 | `one-way` | 1 / 0 | `dmx512_tx.asm` (loops, varying) | `null` | #906 (#892) |
-| 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `null` | #905 (#892) |
+| 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `ws2812_rx.asm` (loops) | #905 (#892) |
 | 7 | I²S | `one-way` | 3 / 0 | `i2s_tx.asm` (loops, sine table) | `null` | #907 (#892) |
 | 8 | Modbus RTU | `conversation` | 1 / 1 | `null` (client) | `modbus_rtu.asm` (loops, server) | #893 |
 | 9 | PS/2 | `conversation` | 2 / 2 | `null` (host) | `ps2_device.asm` (loops, device) | #903 (#894) |

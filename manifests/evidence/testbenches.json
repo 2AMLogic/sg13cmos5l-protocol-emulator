@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 377/377 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 405/405 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 377,
-    "passed_count": 377,
+    "check_count": 405,
+    "passed_count": 405,
     "checks": [
       {
         "check": "present",
@@ -150,7 +150,7 @@
         "role": "testbench",
         "path": "formal/verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:1d39b733ecb3be969b8658ebe986ab27b46ee23c24442e0464de544a965f4ce7"
+        "content_hash": "sha256:9512280eb9546f63f39186c9533623cf00c83a28756b7517bc8ffb93a2b70377"
       },
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:cec210dfd8de8bcf9754cf18fa66c21828d67b70f2448e302df76a6a760ea27f"
+        "content_hash": "sha256:5260f341a4a0004d4ad52ef473fa3fc145e11e08097ea06e84b9027ed62ce06f"
       },
       {
         "check": "present",
@@ -213,7 +213,7 @@
         "role": "testbench",
         "path": "scripts/test_icepi_zero_fpga.py",
         "passed": true,
-        "content_hash": "sha256:2f877a73989d89338c5cd91dc90d809d5cf02a06ce278da7e1c3e03d06f4f666"
+        "content_hash": "sha256:72fc8ca91582198d55503f088c24f7bbe928b2db954cfdb8830843b7973dd8e7"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:7491c540f071235784fadd944aeb24f9f2aa61479f495d5b74125c205af76b29"
+        "content_hash": "sha256:67932fc08c1f0f269a3f6175e1f492b78474906a297d27c03dfa3c98d64a76b2"
       },
       {
         "check": "present",
@@ -241,7 +241,7 @@
         "role": "testbench",
         "path": "scripts/test_verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:8271a3982fe27db7171140341048d19190d8ac62c830df10df9d7e6d7d9dbb60"
+        "content_hash": "sha256:fc0753a86a62163786792ae667e85fd8fff5123be27ec9bf17b43195e394e79a"
       },
       {
         "check": "present",
@@ -263,6 +263,69 @@
         "path": "verification/boot_uart_mutants.py",
         "passed": true,
         "content_hash": "sha256:d1566437a4a9c557e8eecf43526c265cb87b1a3207b58c1b31e0cf574c5d8787"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/__init__.py",
+        "passed": true,
+        "content_hash": "sha256:a5fcba76df887b0a2847ebdcc1701e2f6f3b0e860c0e8e4776295e3c30714000"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/can_node.py",
+        "passed": true,
+        "content_hash": "sha256:2349cd4af99d38b1fc4961c2dedcf233552d85939cec6da3752420195c0396b6"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/cocotb_harness.py",
+        "passed": true,
+        "content_hash": "sha256:45c9f6997a5dad8deccf9bb1bddedae6c6a636f230015fb50693e6db8c80ab8c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/pins.py",
+        "passed": true,
+        "content_hash": "sha256:277cc68c7acb471271213466541af063b2258ec1340add8ea5beed789e9ad1da"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/recorder.py",
+        "passed": true,
+        "content_hash": "sha256:4a5c8001ecf9501c4c60ce8a2141f993e19abb55d3901114a7aeaf284eda84a6"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/sim.py",
+        "passed": true,
+        "content_hash": "sha256:347d43f867316fea3ce6fbc21010ce9ceea5d4f583397a9b30e7650d5957d6cd"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/swap_demo.py",
+        "passed": true,
+        "content_hash": "sha256:40dce51720aef51e8384cefc96a3cac43ed63e54fba73371150637377cdb9edc"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/timebase.py",
+        "passed": true,
+        "content_hash": "sha256:f4cdddfe050042d76406467a16337e88af51817880e575848c6c4f6308047c41"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/uart_terminal.py",
+        "passed": true,
+        "content_hash": "sha256:3f8240cc96cf7913bf2a937a172697784e82adacad285a4cf8e921b896137a05"
       },
       {
         "check": "present",
@@ -423,7 +486,7 @@
         "role": "testbench",
         "path": "verification/reference_models/can_2a.py",
         "passed": true,
-        "content_hash": "sha256:a7c2ae0865f8680a6701110e8cf71187925dced0cde5c258f441c6e60babf086"
+        "content_hash": "sha256:44d7777f24aa32ee4d2a478b2a2a10d8a1fe40373e7f4134c82dcb37bfd6e2a4"
       },
       {
         "check": "present",
@@ -596,6 +659,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-bus-devices.json",
+        "passed": true,
+        "content_hash": "sha256:a7dfa7d79c244f49c627ee59b00c63eac92647b0203a75a2bf9f5d47a7cc0ec0"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-can.json",
         "passed": true,
         "content_hash": "sha256:0499341b9c4c3f44d6888c292cf639a36b57f2a52c7cac6445291b398cd4b6a1"
@@ -739,6 +809,13 @@
         "path": "verification/request-firmware-usb-ls.json",
         "passed": true,
         "content_hash": "sha256:ed86d724f59389e9609c7556b12f2b9db0cc69fa5fe33624c2f9f735c8c3aa22"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-ws2812-rx.json",
+        "passed": true,
+        "content_hash": "sha256:12fb7025181fd1899df759c2c3d19e5a21be64021069d9e1e3f081cffebb20a0"
       },
       {
         "check": "present",
@@ -904,9 +981,16 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_bus_devices.py",
+        "passed": true,
+        "content_hash": "sha256:dc8b58c84101bce022bfbc2b6577fa834504a5480abf53979af19ef55b664237"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_can_2a_model.py",
         "passed": true,
-        "content_hash": "sha256:9669727cd83cff3831f68d146cb8f2f9cdeed2dfb8cbac1cbdd4a28062418cb2"
+        "content_hash": "sha256:317656298d04c7f81b6df4cb424897da4ad46996abe3e725239a1b49ffe531b5"
       },
       {
         "check": "present",
@@ -935,6 +1019,13 @@
         "path": "verification/test_firmware_artifacts.py",
         "passed": true,
         "content_hash": "sha256:a83b5ad73614f4c45e37eb98bb49b7f4a940100332cb7655b0a9d5dc34a32d2c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_bus_devices.py",
+        "passed": true,
+        "content_hash": "sha256:4ef2b046e46dd24ed34bee4faf195253f0bd16b476bfc48ea701d36e8a4d44fc"
       },
       {
         "check": "present",
@@ -1096,6 +1187,13 @@
         "path": "verification/test_firmware_ws2812.py",
         "passed": true,
         "content_hash": "sha256:859284cedecff2befb04588e2718bb7bafcfb50975c840fd4c65e0ad0f4d05db"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_ws2812_rx.py",
+        "passed": true,
+        "content_hash": "sha256:9dc3947a554dfa545b1e40145fed4fe9126994c908bf6300eabb11ea92e53c5c"
       },
       {
         "check": "present",
@@ -1587,6 +1685,69 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/bus_devices/__init__.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/bus_devices/can_node.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/bus_devices/cocotb_harness.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/bus_devices/pins.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/bus_devices/recorder.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/bus_devices/sim.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/bus_devices/swap_demo.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/bus_devices/timebase.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/bus_devices/uart_terminal.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/control_space_mutants.py",
         "declared": 0,
         "passed": true
@@ -1916,6 +2077,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-bus-devices.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-can.json",
         "declared": 0,
         "passed": true
@@ -2057,6 +2225,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-firmware-usb-ls.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-ws2812-rx.json",
         "declared": 0,
         "passed": true
       },
@@ -2224,6 +2399,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_bus_devices.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_can_2a_model.py",
         "declared": 0,
         "passed": true
@@ -2253,6 +2435,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_artifacts.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_bus_devices.py",
         "declared": 0,
         "passed": true
       },
@@ -2414,6 +2603,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_ws2812.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_ws2812_rx.py",
         "declared": 0,
         "passed": true
       },
@@ -2676,7 +2872,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:a6908165331359d11125f29ec79d298c0095298808574acfe7242b21877b32e5"
+      "content_hash": "sha256:4983c91ba1dfd9805578ec86c93c8a53ca1ff95f08aeaf9094f5cd86a645629c"
     }
   }
 }
