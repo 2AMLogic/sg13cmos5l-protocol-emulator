@@ -4,7 +4,8 @@ Search run on **2026-12-24** for #916, before any training compute was spent.
 It records what was asked, where, what came back, and what was kept or
 dropped, so that it can be repeated. The notes on each cited source are in
 [`source-notes.md`](source-notes.md). The text they support is in
-[`related-work.md`](related-work.md).
+[`related-work.md`](related-work.md) and in the Related work section of the
+draft, which were brought into line with each other on 2026-12-24.
 
 ## 1. Scope and method
 
@@ -17,6 +18,12 @@ dropped, so that it can be repeated. The notes on each cited source are in
   IEEE Xplore, the ACM Digital Library and Web of Science accept no
   automated client, so they were not searched. A person with library access
   should repeat the queries in topics A and C there.
+- **The two Semantic Scholar attempts are not in the stored hits.** They were
+  not made through `tools/litsearch.py`, which has no Semantic Scholar
+  service, so the script's rule that a refused request shows in the log did not
+  cover them. Their queries were not recorded; the only trace of them is the
+  sentence above, a gap noted by the review of #937. The DBLP refusals are
+  in the stored file, each with its query.
 - **Depth:** titles and abstracts, except for the works marked *read in full*
   below.
 - **Not chased:** the works named in the reference lists of the sources read in
@@ -55,7 +62,10 @@ small model directly won.
 | With a control that separates compression from hand-written rules? | Not found | doubleAI adds hand-written procedures with no such control. |
 | With the deployed program checked against its model on every quantised input and state? | Not found | Closest: class agreement on test windows (arXiv:2606.17249), and enumeration over a quantised input space for the ACAS Xu networks (arXiv:2108.07961, abstract read). |
 
-The same answer was posted on #909 on 2026-12-24.
+The same answer was posted on #909 on 2026-12-24. It was applied to
+`CLAIMS.md` and to the draft on the same day: claim 8 has the two sentences
+below, and the Related work section of the draft is written to assert no more
+than they do.
 
 **Proposed wording for claim 8.** No earlier work that we found compares
 training a small model with training a large one and compressing it where the
@@ -74,6 +84,9 @@ search, on the services in Section 1.
   a weak baseline.
 - The related-work paragraph of the draft describes Bonsai and ProtoNN only as
   classifiers built for small devices. They ran the comparison first.
+
+The first and third of these were applied to the draft on 2026-12-24. The
+second is a change to the study design, and it is left for #911.
 
 ## 3. Queries by topic
 
@@ -390,7 +403,8 @@ reverse-engineers a network protocol from packets.
 - **Four indexes were not searched.** DBLP and Semantic Scholar refused the
   requests. Google Scholar, IEEE Xplore, the ACM Digital Library and Web of
   Science were not tried, because they block automated clients. Embedded-systems
-  work is often indexed only in IEEE Xplore, so topic C is the weakest.
+  work is often indexed only in IEEE Xplore, so topic C is the weakest. Of the
+  refusals, only the two from DBLP are in the stored file (Section 1).
 - **One GitHub query was refused** for rate limit and was not repeated. Its
   words were covered by the four other GitHub queries, which found nothing.
 - **Crossref was not useful.** Its search matched single words in standards
@@ -407,12 +421,30 @@ reverse-engineers a network protocol from packets.
 
 ## 6. What is left for this issue
 
-These wait for #925 to merge, because they edit its files.
+The first three items that stood here were done on 2026-12-24, after #925
+merged:
 
-- Apply the changes proposed in `source-notes.md` to the draft and to
-  `CLAIMS.md`.
-- Replace the related-work paragraph with the text in `related-work.md`.
-- Reword claim 8 as proposed in Section 2.
+- The changes proposed in `source-notes.md` are applied to the draft and to
+  `CLAIMS.md`. Each note in that file now ends with **Change made**.
+- The Related work section of the draft carries the text of
+  `related-work.md`, and the paragraph it replaced is gone. Three topics are kept open there by name,
+  because their works have been read only by title or abstract: early
+  classification of time series and sequential tests; trees and programs read
+  out of trained networks; formal checking of quantised models.
+- Claim 8 is reworded as proposed in Section 2, and names this log as its
+  evidence.
+
+Two items remain. Neither is needed to close #916.
+
 - Read every work marked "title" or "abstract" before the paper cites it.
+  `CLAIMS.md` names the first four to read. If a reading shows that a work
+  answers the question, say so on #909 before the compute is spent, and change
+  claim 8.
 - Have a person with library access repeat the queries of topics A and C on
-  IEEE Xplore and Google Scholar, and add what they find to this log.
+  IEEE Xplore and Google Scholar, and add what they find to this log. Section 1
+  says why it needs a person, and the tables in Section 3 give the queries as
+  they were run.
+
+If the search is repeated, the Related work section of the draft changes with
+it. Its sentences that say nothing was found are statements about this search,
+and its opening says how far the search went.
