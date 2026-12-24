@@ -58,7 +58,7 @@ BASELINE_REL = "verification/home-path-baseline.txt"
 ALLOWED_NAMES = frozenset({"ubuntu", "runner", "vscode"})
 
 # Vendored tooling, overwritten on resync from its own repository.
-EXCLUDED_DIRS = (".loom", ".claude", ".agents")
+EXCLUDED_DIRS = (".loom", ".claude", ".agents", ".anvil")
 
 _NAME = r"[A-Za-z0-9._-]+"
 # POSIX ERE for `git grep`; the leading group stands in for a lookbehind.
