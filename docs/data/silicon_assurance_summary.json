@@ -94,8 +94,8 @@
     "total_tracks": 6,
     "passed_tracks": 6,
     "failed_tracks": 0,
-    "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "96/96 PASS",
+    "track1_canonical_protocol_corner_runs": "51/51 PASS",
+    "track1_all_firmware_image_corner_runs": "99/99 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -119,14 +119,14 @@
         "nom_typ_1p20V_25C": "-Ttyp",
         "nom_fast_1p32V_m40C": "-Tmin"
       },
-      "shipped_protocol_count": 15,
-      "canonical_protocol_suite_count": 16,
-      "canonical_protocol_corner_runs": 48,
-      "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 32,
-      "total_sdf_corner_runs": 96,
-      "passed_sdf_corner_runs": 96,
-      "total_rtl_reference_runs": 32,
+      "shipped_protocol_count": 16,
+      "canonical_protocol_suite_count": 17,
+      "canonical_protocol_corner_runs": 51,
+      "canonical_protocol_corner_passes": 51,
+      "firmware_image_count": 33,
+      "total_sdf_corner_runs": 99,
+      "passed_sdf_corner_runs": 99,
+      "total_rtl_reference_runs": 33,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -415,6 +415,23 @@
             "nom_fast_1p32V_m40C": 2.0
           },
           "protocol_check_summary": "Decoded Low-Speed USB 1.1 SETUP + 8-byte DATA0 packets (NRZI + 6-ones stuffing + CRC-5/16 OK)"
+        },
+        {
+          "protocol_id": "jtag_controller",
+          "primary_image": "jtag_probe",
+          "verified_images": [
+            "jtag_probe"
+          ],
+          "word_count": 128,
+          "run_cycles": 679,
+          "all_3_corners_pass": true,
+          "x_or_z_errors_total": 0,
+          "max_clk_to_out_ns_by_corner": {
+            "nom_slow_1p08V_125C": 5.0,
+            "nom_typ_1p20V_25C": 3.0,
+            "nom_fast_1p32V_m40C": 2.0
+          },
+          "protocol_check_summary": "Completed IEEE 1149.1 Test-Logic-Reset, 32-bit IDCODE 0x4BA00477 read, 16-bit BYPASS IR load, and 1-bit delayed 0x4B BYPASS DR scan (77 TCK edges)"
         }
       ],
       "firmware_images": [
@@ -1799,6 +1816,112 @@
                 "violations": 0,
                 "words_decoded": 34,
                 "summary": "Decoded 34 16-bit PCM stereo I2S words at 16 cyc/BCLK with 0 violations"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "jtag_probe",
+          "hex_file": "firmware/build/jtag_probe.hex",
+          "hex_sha256": "e470f94f8eb79d8e66e2ae9ff05f27a4d18858a4720f1bab56e84512b8cdadf0",
+          "protocol_suite": "jtag_controller",
+          "word_count": 128,
+          "run_cycles": 679,
+          "expected_pm_crc_hex": "0x32de",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x32de",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 200,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.06,
+            "samples_digest_sha256": "40f4af0a95e63bba95b98134fc1d1f9555874dc94fa92bfbe525dd5e59f790b3",
+            "protocol_check": {
+              "decoder": "reference_models.jtag.JtagTap",
+              "violations": 0,
+              "tck_rising_edges": 77,
+              "idcode_hex": "0x4ba00477",
+              "ir_length_ceiling": 16,
+              "bypass_captured_bit": 0,
+              "bypass_pattern_hex": "0x4b",
+              "summary": "Completed IEEE 1149.1 Test-Logic-Reset, 32-bit IDCODE 0x4BA00477 read, 16-bit BYPASS IR load, and 1-bit delayed 0x4B BYPASS DR scan (77 TCK edges)"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x32de",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 207,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 25.19,
+              "samples_digest_sha256": "40f4af0a95e63bba95b98134fc1d1f9555874dc94fa92bfbe525dd5e59f790b3",
+              "protocol_check": {
+                "decoder": "reference_models.jtag.JtagTap",
+                "violations": 0,
+                "tck_rising_edges": 77,
+                "idcode_hex": "0x4ba00477",
+                "ir_length_ceiling": 16,
+                "bypass_captured_bit": 0,
+                "bypass_pattern_hex": "0x4b",
+                "summary": "Completed IEEE 1149.1 Test-Logic-Reset, 32-bit IDCODE 0x4BA00477 read, 16-bit BYPASS IR load, and 1-bit delayed 0x4B BYPASS DR scan (77 TCK edges)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x32de",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 207,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 25.57,
+              "samples_digest_sha256": "40f4af0a95e63bba95b98134fc1d1f9555874dc94fa92bfbe525dd5e59f790b3",
+              "protocol_check": {
+                "decoder": "reference_models.jtag.JtagTap",
+                "violations": 0,
+                "tck_rising_edges": 77,
+                "idcode_hex": "0x4ba00477",
+                "ir_length_ceiling": 16,
+                "bypass_captured_bit": 0,
+                "bypass_pattern_hex": "0x4b",
+                "summary": "Completed IEEE 1149.1 Test-Logic-Reset, 32-bit IDCODE 0x4BA00477 read, 16-bit BYPASS IR load, and 1-bit delayed 0x4B BYPASS DR scan (77 TCK edges)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x32de",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 207,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 21.93,
+              "samples_digest_sha256": "40f4af0a95e63bba95b98134fc1d1f9555874dc94fa92bfbe525dd5e59f790b3",
+              "protocol_check": {
+                "decoder": "reference_models.jtag.JtagTap",
+                "violations": 0,
+                "tck_rising_edges": 77,
+                "idcode_hex": "0x4ba00477",
+                "ir_length_ceiling": 16,
+                "bypass_captured_bit": 0,
+                "bypass_pattern_hex": "0x4b",
+                "summary": "Completed IEEE 1149.1 Test-Logic-Reset, 32-bit IDCODE 0x4BA00477 read, 16-bit BYPASS IR load, and 1-bit delayed 0x4B BYPASS DR scan (77 TCK edges)"
               },
               "rtl_lockstep_mismatches": 0
             }

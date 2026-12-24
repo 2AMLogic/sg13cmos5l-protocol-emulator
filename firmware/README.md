@@ -98,6 +98,12 @@ firmware/
                          (live P1 CRC-5/USB) + DATA0 8-byte GET_DESCRIPTOR
                          payload (live P1 CRC-16/USB) with P2 NRZI zero-toggles
                          and live 6-ones bit stuffing on the frozen DR 0017 ISA
+    jtag_probe.asm       IEEE 1149.1 JTAG CONTROLLER (probe/host) on the
+                         Digilent 6-pin upper uio row (TMS=uio[0], TDI=uio[1],
+                         TDO=uio[2], TCK=uio[3]; UIO_DIR=0x0B): 5x TMS=1
+                         Test-Logic-Reset, 32-bit IDCODE read, 16-bit all-ones
+                         BYPASS IR load (MAX_IR_LEN=16), and 9-bit 0x4B BYPASS
+                         DR scan reported on uo_out (issue #859, 0 RTL edits)
     boot/boot_rom.asm    the on-chip boot ROM's program (issues #138 and
                          #139, DR 0013 layer 2: warm start and UART load).
                          Not loaded into program memory: the ROM in
@@ -1822,4 +1828,83 @@ because `uo_out` carries `PM_CRC` during serial loading.
 ```bash
 python3 verification/test_usb_ls_model.py
 klt functional-verification verification/request-firmware-usb-ls.json --format json
+```
+
+## `jtag_probe.asm` — IEEE 1149.1 JTAG controller (issue #859)
+
+[`firmware/asm/jtag_probe.asm`](asm/jtag_probe.asm) (**128 of 256 words**,
+report [`firmware/build/jtag_probe.cycles.txt`](build/jtag_probe.cycles.txt),
+**0 assembler data-dependent-latency warnings**) implements an IEEE 1149.1 JTAG
+controller (probe/host) purely in firmware on the frozen DR 0017 16-opcode ISA
+with zero RTL or control-space changes.
+
+**Digilent 6-pin JTAG / Pmod header pinout (upper `uio` row, `UIO_DIR = 0x0B`, `UIO_OD = 0x00`).**
+IEEE 1149.1 names `TDI` and `TDO` from the target TAP's perspective. Because
+the ASIC acts as the JTAG **controller/probe** (like a Digilent JTAG-HS2 cable),
+its upper `uio[3:0]` row matches the 6-pin 100-mil Digilent JTAG header pin-for-pin:
+
+| Upper Pmod / JTAG-HS2 Pin | Pad | Signal | Direction (from ASIC) | Notes |
+|---:|---|---|---|---|
+| Pin 1 | `uio[0]` | `TMS` | Push-pull output (`0x01`) | Preloaded high (`0x01`) before `WCTL UIO_DIR, 0x0B` |
+| Pin 2 | `uio[1]` | `TDI` | Push-pull output (`0x02`) | Drives target TAP's `TDI` input |
+| Pin 3 | `uio[2]` | `TDO` | Input (`0x04`) | Samples target TAP's `TDO` output (`UIO_DIR[2] = 0`) |
+| Pin 4 | `uio[3]` | `TCK` | Push-pull output (`0x08`) | Preloaded low (`0`) before `WCTL UIO_DIR, 0x0B`, rests low at `HALT` |
+| Pin 5 | `GND` | `GND` | Common ground | Connect 1-to-1 to target JTAG Pin 5 |
+| Pin 6 | `3V3` | `VCC` / `VDD` | 3.3 V supply (`VREF`) | Leave unconnected for self-powered targets; level-shift for non-3.3 V TAPs |
+
+**Supported IR length ceiling (`MAX_IR_LEN = 16` bits) and end-to-end sequence.**
+1. **`Test-Logic-Reset`**: clocks `5` rising `TCK` edges with `TMS = 1` (forces
+   any 16-state IEEE 1149.1 TAP into `Test-Logic-Reset` and selects `IDCODE` on
+   TAPs that implement it).
+2. **`IDCODE` 32-bit `Shift-DR` read**: navigates `Test-Logic-Reset ->
+   Run-Test/Idle -> Select-DR-Scan -> Capture-DR -> Shift-DR` (`4` `TCK`
+   clocks) and shifts `32` bits LSB-first (`31` clocks with `TMS = 0`, `32`nd
+   clock with `TMS = 1 -> Exit1-DR`), streaming each masked `TDO` sample
+   (`0x04` or `0x00`) onto `uo_out` with zero data-dependent branches.
+3. **Mandatory `BYPASS` `Shift-IR` load (`MAX_IR_LEN = 16`)**: navigates
+   `Exit1-DR -> Update-DR -> Select-DR-Scan -> Select-IR-Scan -> Capture-IR ->
+   Shift-IR` (`5` `TCK` clocks) and shifts `16` ones (`TDI = 1`; `15` clocks
+   with `TMS = 0`, `16`th clock with `TMS = 1 -> Exit1-IR`), streaming the
+   observed `TDO` bits (starting with the mandatory binary `...01` IR capture,
+   followed by shifted-in `1`s when `ir_length < 16`) onto `uo_out`. Shifting
+   `16` ones loads the mandatory all-ones `BYPASS` opcode into any single TAP
+   (or series scan chain) whose total IR length is `2 <= ir_length <= 16` bits.
+4. **1-bit `BYPASS` `Shift-DR` pattern scan (`0x4B`)**: navigates `Exit1-IR ->
+   Update-IR -> Select-DR-Scan -> Capture-DR -> Shift-DR` (`4` `TCK` clocks,
+   latching `BYPASS` on the `Update-IR` falling edge and capturing mandatory
+   `0` into the 1-bit `BYPASS` DR) and shifts the non-palindromic 8-bit test
+   pattern `0x4B` (`0b0100_1011`, LSB-first) plus `1` flush bit (`9` `Shift-DR`
+   clocks, `9`th with `TMS = 1 -> Exit1-DR`), observing `[0] + bits_lsb(0x4B)`
+   (the captured `0` followed by `0x4B` delayed by `1` `TCK` bit) on `uo_out`.
+5. **Clean park**: navigates `Exit1-DR -> Update-DR -> Run-Test/Idle` (`2`
+   `TCK` clocks, `77` `TCK` rising edges total across the run), leaves
+   `TCK = 0, TMS = 0, TDI = 0`, and executes `HALT`.
+
+**Cycle accounting and `TDO` falling-edge sample margin.**
+All figures below are exact core clock cycles (`1` cycle = `20 ns` only at
+target-spec row 4's **unconfirmed** `50 MHz` core clock; wall-clock MHz figures
+are arithmetic, not silicon measurements). IEEE 1149.1 TAPs update `TDO` on the
+**falling** edge of `TCK`; `jtag_probe.asm` changes `TMS` and `TDI` strictly
+while `TCK = 0` (never on the same `OUT` that moves `TCK`) and samples `TDO`
+(`IN R3, UIO_IN`) inside the `TCK`-low window before the next rising `TCK` edge:
+
+| Phase / `.cyclesec` | `TCK` high (cycles) | `TCK` low (cycles) | Loop period (cycles) | `TDO` sample after `TCK` fall | `TDO` sample before `TCK` rise |
+|---|---:|---:|---:|---:|---:|
+| `Test-Logic-Reset` (`tlr_bit`) | `1` | `3` (`6` on exit) | `4` | n/a (`TDO` hi-Z) | n/a (`TDO` hi-Z) |
+| State-navigation pulses | `1` | `1..4` | `2..5` | n/a (`TDO` hi-Z) | n/a (`TDO` hi-Z) |
+| `Shift-DR` `IDCODE` (`idcode_bit`) | `1` | `8` (`9` on bit 31 exit) | `9` (`~5.56 MHz` at unconfirmed `50 MHz`) | **`4` cycles** (`80 ns` @ `50 MHz`) | **`4` cycles** (`5` on bit 31) |
+| `Shift-IR` `BYPASS` (`ir_bit`) | `1` | `8` (`10` on bit 15 exit) | `9` (`~5.56 MHz` at unconfirmed `50 MHz`) | **`4` cycles** (`80 ns` @ `50 MHz`) | **`4` cycles** (`6` on bit 15) |
+| `Shift-DR` `BYPASS` (`bypass_bit`) | `1` | `16` (`14` entry, `10` bit 8 exit) | `17` (`~2.94 MHz` at unconfirmed `50 MHz`) | **`4` cycles** (bit 0) / **`5` cycles** (bits 1..8) | **`10` cycles** (`5` on bit 8) |
+
+Verified at RTL across `ir_length` in `{4, 5, 8, 16}` and four 32-bit `IDCODE`
+values plus three negative controls (wrong `TMS` sequence, late `TDO` sample
+after falling `TCK`, and MSB-first bit order) in
+[`verification/test_firmware_jtag.py`](../verification/test_firmware_jtag.py)
+([record](../verification/records/firmware-jtag/records/20261224-094925-df842f5.md))
+and across all 3 post-PnR 4-state SDF corners (`slow`/`typ`/`fast`, `0` `X`/`Z`
+errors, `0` RTL/ISS lockstep mismatches) via `scripts/run_silicon_assurance.py`.
+
+```bash
+python3 verification/test_jtag_model.py
+klt functional-verification verification/request-firmware-jtag.json --format json
 ```

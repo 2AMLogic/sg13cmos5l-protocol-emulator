@@ -70,6 +70,7 @@ from reference_models import (  # noqa: E402
     i2c,
     i2s,
     isa,
+    jtag,
     midi,
     modbus_rtu,
     nec_ir,
@@ -184,6 +185,7 @@ CANONICAL_PROTOCOL_MAP: dict[str, str] = {
     "can_2a": "can_2a",
     "onewire": "onewire_master",
     "usb_ls_tx": "usb_ls_tx",
+    "jtag_controller": "jtag_probe",
 }
 
 IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
@@ -216,6 +218,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "can_2a": "can_2a",
     "onewire_master": "onewire",
     "usb_ls_tx": "usb_ls_tx",
+    "jtag_probe": "jtag_controller",
     "midi_tx": "midi_tx",
     "midi_rx": "midi_rx",
     "demo_roundtrip": "isa_roundtrip",
@@ -1120,6 +1123,44 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
         assert not slave.violations, f"onewire Ds18b20 violations: {slave.violations}"
         ext_od_timelines[dq_bit] = dq_tl
 
+    # 12. IEEE 1149.1 JTAG controller (TMS=uio[0], TDI=uio[1], TDO=uio[2], TCK=uio[3])
+    elif image_name == "jtag_probe":
+        tms_bit, tdi_bit, tdo_bit, tck_bit = 0, 1, 2, 3
+        tap = jtag.JtagTap(ir_length=5, idcode=0x4BA00477, ir_capture=0b10101)
+        cur_uio_in = (1 << tms_bit) | (1 << tdi_bit) | (1 << tdo_bit)
+        for cyc in range(900):
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            tms_oe = bool((uio_oe_v >> tms_bit) & 1)
+            tdi_oe = bool((uio_oe_v >> tdi_bit) & 1)
+            tdo_oe = bool((uio_oe_v >> tdo_bit) & 1)
+            tck_oe = bool((uio_oe_v >> tck_bit) & 1)
+            tms_lvl = ((uio_out_v >> tms_bit) & 1) if tms_oe else 1
+            tdi_lvl = ((uio_out_v >> tdi_bit) & 1) if tdi_oe else 1
+            tck_lvl = ((uio_out_v >> tck_bit) & 1) if tck_oe else 0
+            tap.on_pad(
+                float((cyc + 1) * 20),
+                tck_lvl,
+                tms_lvl,
+                tdi_lvl,
+                tck_host_oe=tck_oe,
+                tms_host_oe=tms_oe,
+                tdi_host_oe=tdi_oe,
+                tdo_host_oe=tdo_oe,
+            )
+            tdo_lvl = tap.drive if tap.drive is not None else 1
+            cur_uio_in = (
+                (tms_lvl << tms_bit)
+                | (tdi_lvl << tdi_bit)
+                | (tdo_lvl << tdo_bit)
+                | (tck_lvl << tck_bit)
+            )
+            if m.halted:
+                for tail in range(1, 20):
+                    _record_step(cyc + tail, 0x00, cur_uio_in)
+                break
+        tap.finish(float(len(iss_expected) * 20))
+        assert not tap.violations, f"jtag ISS violations: {tap.violations}"
+
     else:
         raise ValueError(f"Unhandled firmware image {image_name!r}")
 
@@ -1627,6 +1668,67 @@ def grade_protocol_waveform(
             "violations": 0,
             "packets": ["SETUP(addr=0x3f,endp=0,crc5=0x0e)", f"DATA0({p1.data.hex()},crc16=0xfbf4)"],
             "summary": "Decoded Low-Speed USB 1.1 SETUP + 8-byte DATA0 packets (NRZI + 6-ones stuffing + CRC-5/16 OK)",
+        }
+
+    if name == "jtag_probe":
+        tms_bit, tdi_bit, tdo_bit, tck_bit = 0, 1, 2, 3
+        tap = jtag.JtagTap(ir_length=5, idcode=0x4BA00477, ir_capture=0b10101)
+        tck_rises: list[int] = []
+        prev_tck = 0
+        for cyc, (_, uio_o, uio_oe) in enumerate(samples):
+            tms_oe = bool((uio_oe >> tms_bit) & 1)
+            tdi_oe = bool((uio_oe >> tdi_bit) & 1)
+            tdo_oe = bool((uio_oe >> tdo_bit) & 1)
+            tck_oe = bool((uio_oe >> tck_bit) & 1)
+            tms_v = ((uio_o >> tms_bit) & 1) if tms_oe else 1
+            tdi_v = ((uio_o >> tdi_bit) & 1) if tdi_oe else 1
+            tck_v = ((uio_o >> tck_bit) & 1) if tck_oe else 0
+            if prev_tck == 0 and tck_v == 1:
+                tck_rises.append(cyc)
+            prev_tck = tck_v
+            tap.on_pad(
+                float((cyc + 1) * CLK_PERIOD_NS),
+                tck_v,
+                tms_v,
+                tdi_v,
+                tck_host_oe=tck_oe,
+                tms_host_oe=tms_oe,
+                tdi_host_oe=tdi_oe,
+                tdo_host_oe=tdo_oe,
+            )
+        tap.finish(float((len(samples) + 1) * CLK_PERIOD_NS))
+        assert not tap.violations, f"jtag violations: {tap.violations}"
+        assert len(tck_rises) == 77, f"jtag expected 77 TCK rises, got {len(tck_rises)}"
+        assert tap.active_instruction == "BYPASS", tap.active_instruction
+        shift_dr_rises = [
+            tck_rises[idx]
+            for idx, (pre_st, _post_st, _tms, _tdi, _tdo) in enumerate(tap.wire)
+            if pre_st == jtag.SHIFT_DR
+        ]
+        shift_ir_rises = [
+            tck_rises[idx]
+            for idx, (pre_st, _post_st, _tms, _tdi, _tdo) in enumerate(tap.wire)
+            if pre_st == jtag.SHIFT_IR
+        ]
+        assert len(shift_dr_rises) == 41, len(shift_dr_rises)
+        assert len(shift_ir_rises) == 16, len(shift_ir_rises)
+        id_bits = [(samples[c][0] >> tdo_bit) & 1 for c in shift_dr_rises[:32]]
+        ir_bits = [(samples[c][0] >> tdo_bit) & 1 for c in shift_ir_rises]
+        byp_bits = [(samples[c][0] >> tdo_bit) & 1 for c in shift_dr_rises[32:]]
+        idcode_32 = sum(b << i for i, b in enumerate(id_bits))
+        byp_pattern = sum(b << i for i, b in enumerate(byp_bits[1:]))
+        assert idcode_32 == 0x4BA00477, f"jtag idcode=0x{idcode_32:08x}"
+        assert ir_bits[:2] == [1, 0], f"jtag IR capture LSBs {ir_bits[:2]}"
+        assert byp_bits[0] == 0 and byp_pattern == 0x4B, (byp_bits[0], hex(byp_pattern))
+        return {
+            "decoder": "reference_models.jtag.JtagTap",
+            "violations": 0,
+            "tck_rising_edges": len(tck_rises),
+            "idcode_hex": f"0x{idcode_32:08x}",
+            "ir_length_ceiling": 16,
+            "bypass_captured_bit": byp_bits[0],
+            "bypass_pattern_hex": f"0x{byp_pattern:02x}",
+            "summary": "Completed IEEE 1149.1 Test-Logic-Reset, 32-bit IDCODE 0x4BA00477 read, 16-bit BYPASS IR load, and 1-bit delayed 0x4B BYPASS DR scan (77 TCK edges)",
         }
 
     raise ValueError(f"No protocol grader for {name!r}")
@@ -3515,8 +3617,8 @@ def _load_metrics_csv(metrics_csv_path: Path) -> dict[str, Any]:
     return out
 
 
-def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
-    """Locate `.v`, `.nom.spef`, `metrics.csv`, and optional `GDS_logs` files."""
+def _resolve_signoff_files(signoff_dir: Path, *, refresh_only: bool = False) -> dict[str, Any]:
+    """Locate `.v`, `.nom.spef`, `metrics.csv`, and optional `GDS_logs` / flat SDF files."""
     netlists = sorted(
         p
         for p in signoff_dir.rglob(f"{HDL_TOPLEVEL}.v")
@@ -3525,10 +3627,10 @@ def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
     if not netlists:
         raise FileNotFoundError(f"Could not find {HDL_TOPLEVEL}.v under {signoff_dir}")
     spefs = sorted(signoff_dir.rglob(f"{HDL_TOPLEVEL}.nom.spef"))
-    if not spefs:
+    if not spefs and not refresh_only:
         raise FileNotFoundError(f"Could not find {HDL_TOPLEVEL}.nom.spef under {signoff_dir}")
     metrics_csvs = sorted(signoff_dir.rglob("metrics.csv"))
-    if not metrics_csvs:
+    if not metrics_csvs and not refresh_only:
         raise FileNotFoundError(f"Could not find metrics.csv under {signoff_dir}")
 
     # Also inspect sibling/ancestor `GDS_logs` if `--signoff-dir` points at `tt_submission/tt_submission`
@@ -3547,17 +3649,22 @@ def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
         return found
 
     gds_files = sorted(signoff_dir.rglob(f"{HDL_TOPLEVEL}.gds"))
-    sdcs = _find_in_roots(lambda p: p.name == f"{HDL_TOPLEVEL}.sdc" and "final" in p.parts)
+    sdcs = _find_in_roots(lambda p: p.name == f"{HDL_TOPLEVEL}.sdc" and ("final" in p.parts or refresh_only))
     defs = _find_in_roots(lambda p: p.name == f"{HDL_TOPLEVEL}.def" and "final" in p.parts)
     commit_jsons = sorted(signoff_dir.rglob("commit_id.json"))
     pdk_jsons = sorted(signoff_dir.rglob("pdk.json"))
     stapostpnr_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "57-openroad-stapostpnr")
     final_sdf_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "sdf" and "final" in p.parts)
+    flat_sdfs: dict[str, Path] = {}
+    for cspec in CORNER_SPECS:
+        matches = sorted(signoff_dir.rglob(f"{cspec.name}.sdf"))
+        if matches:
+            flat_sdfs[cspec.name] = matches[0]
 
     return {
         "netlist": netlists[0],
-        "spef": spefs[0],
-        "metrics_csv": metrics_csvs[0],
+        "spef": spefs[0] if spefs else None,
+        "metrics_csv": metrics_csvs[0] if metrics_csvs else None,
         "gds": gds_files[0] if gds_files else None,
         "sdc": sdcs[0] if sdcs else None,
         "def": defs[0] if defs else None,
@@ -3565,6 +3672,7 @@ def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
         "pdk_json": pdk_jsons[0] if pdk_jsons else None,
         "stapostpnr": stapostpnr_dirs[0] if stapostpnr_dirs else None,
         "final_sdf_dir": final_sdf_dirs[0] if final_sdf_dirs else None,
+        "flat_sdfs": flat_sdfs,
     }
 
 
@@ -3840,6 +3948,13 @@ def main() -> int:
         print(f"PASS: all {len(plans)} firmware images verified on ISS + reference decoders", file=sys.stderr)
         return 0
 
+    if args.signoff_dir is None and refresh_set is not None:
+        committed_sdf_dirs = sorted(
+            (REPO_ROOT / "verification" / "records" / "post-layout-sdf-regression" / "artifacts").glob("*")
+        )
+        if committed_sdf_dirs:
+            args.signoff_dir = committed_sdf_dirs[-1]
+
     if args.signoff_dir is None or not args.signoff_dir.is_dir():
         raise SystemExit("FATAL: --signoff-dir (or PE_SIGNOFF_DIR) pointing to 8x4 sign-off artifacts is required")
     if args.pdk_root is None:
@@ -3847,12 +3962,14 @@ def main() -> int:
     resolved_pdk_root = _resolve_pdk_root(args.pdk_root)
     if not (resolved_pdk_root / "ihp-sg13cmos5l" / "libs.ref").is_dir():
         raise SystemExit(f"FATAL: could not find ihp-sg13cmos5l/libs.ref under {args.pdk_root}")
-    if args.openroad_bin is None:
+    if refresh_set is None and args.openroad_bin is None:
         raise SystemExit("FATAL: --openroad-bin (or openroad on PATH) is required")
 
-    sfiles = _resolve_signoff_files(args.signoff_dir)
-    assert sfiles["netlist"] is not None and sfiles["spef"] is not None and sfiles["metrics_csv"] is not None
-    metrics = _load_metrics_csv(sfiles["metrics_csv"])
+    sfiles = _resolve_signoff_files(args.signoff_dir, refresh_only=(refresh_set is not None))
+    assert sfiles["netlist"] is not None
+    if refresh_set is None:
+        assert sfiles["spef"] is not None and sfiles["metrics_csv"] is not None
+    metrics = _load_metrics_csv(sfiles["metrics_csv"]) if sfiles["metrics_csv"] is not None else {}
 
     commit_meta = (
         json.loads(sfiles["commit_json"].read_text(encoding="utf-8"))
@@ -3923,6 +4040,8 @@ def main() -> int:
             existing_doc = json.loads(args.output.read_text(encoding="utf-8"))
             ex_shas = existing_doc["signoff_provenance"]["artifacts_sha256"]
             for key, sfile_key in (("netlist_v", "netlist"), ("spef_nom", "spef"), ("metrics_csv", "metrics_csv")):
+                if sfiles[sfile_key] is None:
+                    continue
                 cur_sha = sha256_file(sfiles[sfile_key])
                 if ex_shas[key] != cur_sha:
                     raise SystemExit(
@@ -3955,10 +4074,16 @@ def main() -> int:
                         f"hold_ws={sta_by_corner[cspec.name]['hold_ws_ns']:+.4f} ns",
                         file=sys.stderr,
                     )
-        elif not (sfiles["final_sdf_dir"] and all(
-            list((sfiles["final_sdf_dir"] / c.name).glob("*.sdf")) for c in CORNER_SPECS
-        )):
-            raise SystemExit("FATAL: --refresh-images requires signoff final/sdf/<corner>/*.sdf files")
+        else:
+            has_final_sdfs = bool(
+                sfiles["final_sdf_dir"]
+                and all(list((sfiles["final_sdf_dir"] / c.name).glob("*.sdf")) for c in CORNER_SPECS)
+            )
+            has_flat_sdfs = all(c.name in sfiles["flat_sdfs"] for c in CORNER_SPECS)
+            if not (has_final_sdfs or has_flat_sdfs):
+                raise SystemExit(
+                    "FATAL: --refresh-images requires signoff final/sdf/<corner>/*.sdf or <corner>.sdf files"
+                )
 
         # Normalize all 3 SDFs (preferring sign-off final/sdf/*.sdf bytes if present, while
         # verifying OpenSTA's freshly extracted SDFs match!)
@@ -3972,11 +4097,12 @@ def main() -> int:
                 if sfiles["final_sdf_dir"] and (sfiles["final_sdf_dir"] / cspec.name).is_dir()
                 else []
             )
-            chosen_raw_sdf = (
-                signoff_sdf_candidates[0]
-                if signoff_sdf_candidates
-                else sta_by_corner[cspec.name]["sdf_path"]
-            )
+            if signoff_sdf_candidates:
+                chosen_raw_sdf = signoff_sdf_candidates[0]
+            elif cspec.name in sfiles["flat_sdfs"]:
+                chosen_raw_sdf = sfiles["flat_sdfs"][cspec.name]
+            else:
+                chosen_raw_sdf = sta_by_corner[cspec.name]["sdf_path"]
             raw_sdf_shas[cspec.name] = sha256_file(chosen_raw_sdf)
             norm_text, nstats = normalize_sdf_text(
                 chosen_raw_sdf.read_text(encoding="utf-8"), renames
@@ -3986,6 +4112,16 @@ def main() -> int:
             norm_sdfs[cspec.name] = norm_path
             norm_sdf_shas[cspec.name] = sha256_file(norm_path)
             sdf_norm_stats[cspec.name] = nstats
+            if existing_doc is not None:
+                ex_shas = existing_doc["signoff_provenance"]["artifacts_sha256"]
+                if ex_shas["sdf_raw"][cspec.name] != raw_sdf_shas[cspec.name]:
+                    raise SystemExit(
+                        f"FATAL: --refresh-images raw SDF SHA-256 mismatch on {cspec.name}"
+                    )
+                if ex_shas["sdf_normalized"][cspec.name] != norm_sdf_shas[cspec.name]:
+                    raise SystemExit(
+                        f"FATAL: --refresh-images normalized SDF SHA-256 mismatch on {cspec.name}"
+                    )
 
         # 3. Compile ONE reusable parameterized protocol runner `vvp` binary for RTL + each SDF corner
         print("== Track 1: Compiling 4-state RTL + 3-corner post-PnR SDF Icarus Verilog binaries ==", file=sys.stderr)
@@ -4017,7 +4153,7 @@ def main() -> int:
                 multi_vvp_bins[cspec.name] = mout_b
                 compile_jobs.append((f"multi_{cspec.name}", mout_b, mtb, False, cspec.iverilog_triplet_flag))
 
-        with ThreadPoolExecutor(max_workers=min(8, len(compile_jobs))) as cpool:
+        with ThreadPoolExecutor(max_workers=min(max(1, args.jobs), len(compile_jobs))) as cpool:
             cfuts = [
                 cpool.submit(
                     _compile_iverilog,
@@ -4143,8 +4279,30 @@ def main() -> int:
                         "protocol_check_summary": e["corners"]["nom_slow_1p08V_125C"]["protocol_check"]["summary"],
                     }
                 )
-            existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"] = firmware_entries_ref
-            existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["canonical_protocols"] = canonical_entries_ref
+            t1_ref = existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]
+            t1_ref["shipped_protocol_count"] = 16
+            t1_ref["canonical_protocol_suite_count"] = len(canonical_entries_ref)
+            t1_ref["canonical_protocol_corner_runs"] = len(canonical_entries_ref) * len(CORNER_SPECS)
+            t1_ref["canonical_protocol_corner_passes"] = sum(
+                len(CORNER_SPECS) for ce in canonical_entries_ref if ce["all_3_corners_pass"]
+            )
+            t1_ref["firmware_image_count"] = len(firmware_entries_ref)
+            t1_ref["total_sdf_corner_runs"] = len(firmware_entries_ref) * len(CORNER_SPECS)
+            t1_ref["passed_sdf_corner_runs"] = sum(
+                1
+                for fe in firmware_entries_ref
+                for c in CORNER_SPECS
+                if fe["corners"][c.name]["pass"]
+            )
+            t1_ref["total_rtl_reference_runs"] = len(firmware_entries_ref)
+            t1_ref["firmware_images"] = firmware_entries_ref
+            t1_ref["canonical_protocols"] = canonical_entries_ref
+            existing_doc["headline_summary"]["track1_canonical_protocol_corner_runs"] = (
+                f"{t1_ref['canonical_protocol_corner_passes']}/{t1_ref['canonical_protocol_corner_runs']} PASS"
+            )
+            existing_doc["headline_summary"]["track1_all_firmware_image_corner_runs"] = (
+                f"{t1_ref['passed_sdf_corner_runs']}/{t1_ref['total_sdf_corner_runs']} PASS"
+            )
             existing_doc["tracks"]["track3_spice_pad_audit"] = build_track3_summary(SPICE_AUDIT_PATH)
             serialized = json.dumps(existing_doc, indent=2) + "\n"
             assert_public_hygiene(serialized)
@@ -4658,7 +4816,7 @@ def main() -> int:
             "status": "PASS",
             "corners": [c.name for c in CORNER_SPECS],
             "sdf_triplet_flags": {c.name: c.iverilog_triplet_flag for c in CORNER_SPECS},
-            "shipped_protocol_count": 15,
+            "shipped_protocol_count": 16,
             "canonical_protocol_suite_count": len(canonical_protocol_entries),
             "canonical_protocol_corner_runs": canonical_sdf_runs,
             "canonical_protocol_corner_passes": canonical_sdf_runs,

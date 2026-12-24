@@ -371,6 +371,10 @@ inventory is a hard failure.
     "swd": {
       "uio_dir": "0x0C",
       "uio_od": "0x00"
+    },
+    "jtag": {
+      "uio_dir": "0x0B",
+      "uio_od": "0x00"
     }
   },
   "bench_debug": {
@@ -503,6 +507,12 @@ inventory is a hard failure.
     "usb_ls_tx": [
       "USB_DP",
       "USB_DM"
+    ],
+    "jtag": [
+      "TMS",
+      "TDI",
+      "TDO",
+      "TCK"
     ]
   },
   "pins": [
@@ -535,7 +545,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "CAN_RXD",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": "PROG_SER during the load phase; CAN_RXD (run phase) is the CAN transceiver's R output read by the issue #450 image -- the load phase ends before any protocol image runs, so the two roles never coincide"
     },
@@ -568,7 +579,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "RX",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -601,7 +613,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -634,7 +647,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -667,7 +681,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -700,7 +715,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -733,7 +749,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -766,7 +783,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -799,7 +817,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "CAN_TXD",
         "modbus": "TX",
-        "usb_ls_tx": "USB_DP"
+        "usb_ls_tx": "USB_DP",
+        "jtag": "unused"
       },
       "shared_pin_rationale": "One image runs at a time: the UART/DMX512 transmitters, the Low-Speed USB 1.1 transmitter (USB_DP) and the CAN node (issue #450) each drive this pad from their own image; the result[0] role belongs to the echo images"
     },
@@ -832,7 +851,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "DE",
-        "usb_ls_tx": "USB_DM"
+        "usb_ls_tx": "USB_DM",
+        "jtag": "unused"
       },
       "shared_pin_rationale": "One image runs at a time: Modbus DE (issue #446) and Low-Speed USB 1.1 D- (USB_DM) each drive this pad from their own image; the result[1] role belongs to the echo images"
     },
@@ -865,7 +885,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -898,7 +919,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -931,7 +953,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -964,7 +987,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -997,7 +1021,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1030,7 +1055,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1063,7 +1089,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "TMS"
       },
       "shared_pin_rationale": ""
     },
@@ -1096,9 +1123,10 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "TDI"
       },
-      "shared_pin_rationale": "The SPI image drives MOSI. The DALI image samples the isolated receiver here with UIO_DIR bit 1 clear."
+      "shared_pin_rationale": "The SPI image drives MOSI and the JTAG controller image (#859) drives TDI (both push-pull, UIO_DIR bit 1 = 1). The DALI image samples the isolated receiver here with UIO_DIR bit 1 clear. One image runs at a time."
     },
     {
       "pin": "uio[2]",
@@ -1129,9 +1157,10 @@ inventory is a hard failure.
         "swd": "SWCLK",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "TDO"
       },
-      "shared_pin_rationale": "Standard SPI and I2C Pmod rows overlap here by Tiny Tapeout's design: one row carries one protocol and one firmware image is loaded per run. The SPI images leave the pin an input (UIO_DIR bit 2 = 0, UIO_OD bit 2 = 0) and sample MISO on uio_in[2]; the I2C images make it open-drain SCL (UIO_OD bit 2); the SWD images drive it push-pull as SWCLK (UIO_DIR bit 2). DR 0012 sets the mode per image, so no image sees the other's role."
+      "shared_pin_rationale": "Standard SPI, I2C and Digilent 6-pin JTAG Pmod rows overlap here by Tiny Tapeout's design: one row carries one protocol and one firmware image is loaded per run. The SPI and JTAG (#859) images leave the pin an input (UIO_DIR bit 2 = 0, UIO_OD bit 2 = 0) and sample MISO / TDO on uio_in[2]; the I2C and PS/2 images make it open-drain SCL / PS2_CLK (UIO_OD bit 2); the SWD image drives it push-pull as SWCLK (UIO_DIR bit 2). DR 0012 sets the mode per image, so no image sees the other's role."
     },
     {
       "pin": "uio[3]",
@@ -1162,9 +1191,10 @@ inventory is a hard failure.
         "swd": "SWDIO",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "TCK"
       },
-      "shared_pin_rationale": "Push-pull SCLK (SCK) in the SPI images (UIO_DIR bit 3), open-drain SDA in the I2C images (UIO_OD bit 3), and SWDIO in the SWD images -- push-pull while the probe drives it (UIO_DIR bit 3), released for the target's response phases (added by #452): several electrical roles on one pad, legal only because DR 0012 sets the pin mode at run time per image and one image is loaded per run. No role exists while another profile runs."
+      "shared_pin_rationale": "Push-pull SCLK (SCK) in the SPI images and push-pull TCK in the JTAG controller image (#859) (UIO_DIR bit 3), open-drain SDA / PS2_DATA / DQ in the I2C, PS/2 and 1-Wire images (UIO_OD bit 3), and SWDIO in the SWD images -- push-pull while the probe drives it (UIO_DIR bit 3), released for the target's response phases (added by #452): several electrical roles on one pad, legal only because DR 0012 sets the pin mode at run time per image and one image is loaded per run. No role exists while another profile runs."
     },
     {
       "pin": "uio[4]",
@@ -1195,7 +1225,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1228,7 +1259,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1261,7 +1293,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1294,7 +1327,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "jtag": "unused"
       },
       "shared_pin_rationale": ""
     }
@@ -1739,6 +1773,22 @@ inventory is a hard failure.
       "patterns": [
         "bench_usb_ls"
       ]
+    },
+    {
+      "file": "firmware/asm/jtag_probe.asm",
+      "profile": "jtag",
+      "patterns": [
+        "asm_ports",
+        "jtag_images",
+        "jtag_sample"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_jtag.py",
+      "profile": "bench_jtag",
+      "patterns": [
+        "bench_jtag"
+      ]
     }
   ]
 }
@@ -1770,6 +1820,9 @@ inventory is a hard failure.
 | `bench_modbus` | the Modbus bench's `RX_BIT` and `TX_BIT, DE_BIT` constants name the table's `modbus` pins (added by #446) |
 | `usb_ls_images` | in `usb_ls_tx.asm`: `USB_DP` and `USB_DM` sit on `uo_out[1:0]`, the first `LDI R1, imm` is the Low-Speed idle-`J` image (`USB_DM`, `D- = 1, D+ = 0`), every `OUT UO_OUT` comes from `R1` (written by `RCTL R1, LINE_OUT`, `LDI R1` of `0`/idle-`J`, or `XOR R1, R1` for `SE0`), every `WCTL LINE_CFG` configures NRZI zero-toggles + 6-ones stuffing with the initial line level matching Low-Speed idle `J`, and neither `UIO_DIR` nor `UIO_OD` is written |
 | `bench_usb_ls` | the Low-Speed USB bench's `DP_PIN, DP_BIT` and `DM_PIN, DM_BIT` constants name the table's `usb_ls_tx` pins |
+| `jtag_images` | in `jtag_probe.asm`: the preloaded setup registers hold `R0 = TMS` (`TCK=0, TDI=0, TMS=1`) and `R1 = TMS\|TDI\|TCK` (`UIO_DIR = 0x0B`), every `OUT UIO_OUT` uses only `TMS\|TDI\|TCK` bits (never `TDO` or `uio[7:4]`) and exercises all three outputs, `WCTL UIO_DIR` writes `TMS\|TDI\|TCK` after the initial `OUT UIO_OUT`, and `WCTL UIO_OD` never appears (post-DR 0028 addition, #859) |
+| `jtag_sample` | each `IN Rx, UIO_IN` in `jtag_probe.asm` is immediately followed by `AND Rx, R0` with `R0` holding the `TDO` bit mask (`0x04`) (post-DR 0028 addition, #859) |
+| `bench_jtag` | the JTAG bench's `TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT` constants name the table's `jtag` pins (post-DR 0028 addition, #859) |
 | `bench_*` | the named module-level constants and capture specs of each bench (`TX_PIN/TX_BIT`, `CS_BIT…`, `MISO_PIN/MISO_BIT`, `SCL_PIN/SDA_PIN`, `DIN_PIN/DIN_BIT` (#141), `CLK_BIT/DATA_BIT` (#235), `SWCLK_BIT/SWDIO_BIT` (#452), `BCLK_PIN/BCLK_BIT`, `WS_PIN/WS_BIT`, `SD_PIN/SD_BIT` (#451); since issue #136 also `LINE_PIN`, `CAPTURE_SPECS`, the `i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)` wiring of the pad model, and every `pads.*` call naming a pad as `SCL_BIT`/`SDA_BIT`, in place of the removed `_RELEASED`, `_ACK_PULL`, `(sda_drive << N)` and `per_scl`/`per_sda`; since issue #155 the SPI bench's `CAPTURE_SPECS` port and bit for CS/SCLK/MOSI, `LINE_PIN`, the `spi_board(dut, cs=CS_BIT, sclk=SCLK_BIT, mosi=MOSI_BIT, miso=MISO_BIT)` wiring and its `pads.*` calls by named bit; since issue #488 the NEC IR RX bench's `RX_PIN/RX_BIT`), and `load_program`'s `ui_in` assignments |
 | `top_load_wiring` / `top_uio_oe` / `top_port_passthrough` | `.mode_pin(ui_in[n])`, `.serial_in(ui_in[n])`, `assign uio_oe = …;`, whole-bus `.port_*` connections |
 | `core_uio_out_reset` | the `port_uio_out <= 8'hXX;` reset literal |
@@ -2212,3 +2265,34 @@ NRZI zero-toggles, 6-ones stuffing) aligns `LINE_OUT` directly with
 swapping. Every `uio` pad stays an input (`UIO_DIR = UIO_OD = 0x00`), so
 `usb_ls_tx` needs no `pin_modes` entry. The `usb_ls_images` and `bench_usb_ls`
 patterns hold the firmware and cocotb bench to this assignment.
+
+## Update of 2026-12-24 — IEEE 1149.1 JTAG controller (#859)
+
+*Post-DR 0028 addition: this dated update is appended after the 2026-12-12
+DR 0028 ratification act and is **not** part of the DR 0028 ratification.
+The `Status:` line at the top of this record is unchanged.*
+
+`jtag_probe.asm` implements an IEEE 1149.1 JTAG controller (probe/host) on
+the upper bidirectional Pmod row (`uio[3:0]`), matching the Digilent 6-pin
+100-mil JTAG header and Digilent JTAG-HS2 cable silkscreen order (`Pins 1..6`):
+
+| Pmod / JTAG-HS2 Pin | Pad | Signal | Direction (from controller ASIC) | Electrical role |
+|---|---|---|---|---|
+| Pin 1 | `uio[0]` | `TMS` | Output (`0x01`) | Push-pull (`UIO_DIR[0] = 1`) |
+| Pin 2 | `uio[1]` | `TDI` | Output (`0x02`, drives target TAP `TDI` input) | Push-pull (`UIO_DIR[1] = 1`) |
+| Pin 3 | `uio[2]` | `TDO` | Input (`0x04`, reads target TAP `TDO` output) | Input (`UIO_DIR[2] = 0`, `UIO_OD[2] = 0`) |
+| Pin 4 | `uio[3]` | `TCK` | Output (`0x08`) | Push-pull (`UIO_DIR[3] = 1`) |
+| Pin 5 | `GND` | `GND` | Common ground | Supply return |
+| Pin 6 | `3V3` | `VCC` / `VDD` | 3.3 V rail (`VREF` on JTAG-HS2) | Leave Pin 6 unconnected for self-powered targets; level-shift for non-3.3 V TAPs |
+
+IEEE 1149.1 names `TDI` and `TDO` from the **target TAP's** perspective, so as
+a controller/probe (the same role as a Digilent JTAG-HS2 cable) our chip
+drives `TDI` on `uio[1]` (Pin 2) and samples `TDO` on `uio[2]` (Pin 3): Pins
+1–5 wire 1-to-1 to a 3.3 V target board's 6-pin Digilent JTAG header, using
+the same direction mask (`UIO_DIR = 0x0B`, `UIO_OD = 0x00`) as the standard
+SPI Pmod upper row. `jtag_probe.asm` preloads `TCK = 0, TDI = 0, TMS = 1`
+(`0x01`) before enabling `UIO_DIR = 0x0B`, never touches `UIO_OD`, samples
+`TDO` in the `TCK`-low phase before each rising `TCK` edge, and streams each
+masked `TDO` observation (`0x04` or `0x00`) onto `uo_out`. The `jtag_images`,
+`jtag_sample`, and `bench_jtag` extraction patterns hold the firmware and
+`verification/test_firmware_jtag.py` to this pin plan.

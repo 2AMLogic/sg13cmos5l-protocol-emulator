@@ -32,6 +32,7 @@ python3 verification/test_nec_ir_model.py
 python3 verification/test_ps2_model.py
 python3 verification/test_dali_model.py
 python3 verification/test_swd_model.py
+python3 verification/test_jtag_model.py
 python3 verification/test_modbus_rtu_model.py
 python3 verification/test_can_2a_model.py
 python3 verification/test_usb_ls_model.py

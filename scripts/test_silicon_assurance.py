@@ -78,6 +78,7 @@ EXPECTED_CANONICAL_PROTOCOLS = {
     "can_2a",
     "onewire",
     "usb_ls_tx",
+    "jtag_controller",
 }
 
 
@@ -162,10 +163,10 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         "nom_typ_1p20V_25C": "-Ttyp",
         "nom_fast_1p32V_m40C": "-Tmin",
     }
-    assert t1["shipped_protocol_count"] == 15
-    assert t1["canonical_protocol_suite_count"] == 16
-    assert t1["canonical_protocol_corner_runs"] == 48
-    assert t1["canonical_protocol_corner_passes"] == 48
+    assert t1["shipped_protocol_count"] == 16
+    assert t1["canonical_protocol_suite_count"] == 17
+    assert t1["canonical_protocol_corner_runs"] == 51
+    assert t1["canonical_protocol_corner_passes"] == 51
     assert t1["total_x_or_z_errors"] == 0
     assert t1["total_rtl_lockstep_mismatches"] == 0
     assert t1["total_iss_lockstep_mismatches"] == 0
@@ -183,10 +184,10 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         ), (pid, dlys)
 
     disk_hex_files = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
-    assert t1["firmware_image_count"] == len(disk_hex_files) == 32
-    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 96
-    assert t1["passed_sdf_corner_runs"] == 96
-    assert t1["total_rtl_reference_runs"] == 32
+    assert t1["firmware_image_count"] == len(disk_hex_files) == 33
+    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 99
+    assert t1["passed_sdf_corner_runs"] == 99
+    assert t1["total_rtl_reference_runs"] == 33
 
     fw_by_name = {e["image"]: e for e in t1["firmware_images"]}
     assert set(fw_by_name) == {p.stem for p in disk_hex_files}

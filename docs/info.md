@@ -277,6 +277,7 @@ The table is mechanically checked against `firmware/asm/`,
 | [`i2s_tx`](../firmware/asm/i2s_tx.asm) | I2S (Philips) stereo audio transmitter on `uo_out[6]` (BCLK), `uo_out[5]` (WS) and `uo_out[7]` (SD) to an external 3-wire I2S DAC (TI PCM5102A): 16-bit samples in 32-BCLK slots (64 BCLK/frame), one-BCLK WS-to-MSB delay, streaming a 16-frame table in program memory forever (multi-protocol extra credit, issue #451) | 16 per BCLK (8 low + 8 high); 512 per slot; 1,024 per frame | 256 | 306 | [`test_firmware_i2s.py`](../verification/test_firmware_i2s.py) | [firmware-i2s 20261212-024836-420f513](../verification/records/firmware-i2s/records/20261212-024836-420f513.md) |
 | [`onewire_master`](../firmware/asm/onewire_master.asm) | 1-Wire bus master on `uio[3]` (DQ, open-drain), one DS18B20: reset + presence, Read ROM and Read Scratchpad with the Dallas CRC-8 checked, Convert T polled, temperature + status published on `uo_out` (multi-protocol extra credit, issue #447) | reset low 24,002; write-1 low about 102, write-0 low about 3,077; read low about 99, sample about 449 after the fall; slot 3,019..3,332 fall to fall | 252 | 9356 | [`test_firmware_onewire.py`](../verification/test_firmware_onewire.py) | [firmware-onewire 20261212-033342-420f513](../verification/records/firmware-onewire/records/20261212-033342-420f513.md) |
 | [`usb_ls_tx`](../firmware/asm/usb_ls_tx.asm) | Low-Speed USB 1.1 transmitter on `uo_out[0]` (`USB_DP`, D+) and `uo_out[1]` (`USB_DM`, D-): `SETUP` token (ADDR `0x3F`, ENDP `0`, live P1 CRC-5 `0x0E`) + `DATA0` 8-byte `GET_DESCRIPTOR` payload (`80 06 FF 01 00 00 12 00`, live P1 CRC-16 `0xFBF4`) with P2 NRZI zero-toggles, live 6-ones bit stuffing, and 2-bit `SE0` EOPs (DR 0015 P1 + P2) | 33 per bit (+1.0101% vs 1.50 Mbit/s at the unconfirmed 50 MHz); EOP `SE0` 66; idle `J` 165 | 247 | 1352 | [`test_firmware_usb_ls.py`](../verification/test_firmware_usb_ls.py) | [firmware-usb-ls 20261212-033924-420f513](../verification/records/firmware-usb-ls/records/20261212-033924-420f513.md) |
+| [`jtag_probe`](../firmware/asm/jtag_probe.asm) | IEEE 1149.1 JTAG controller (probe/host) on the Digilent 6-pin upper `uio` row (`TMS = uio[0]`, `TDI = uio[1]`, `TDO = uio[2]`, `TCK = uio[3]`; `UIO_DIR = 0x0B`): `Test-Logic-Reset` (5 `TMS=1` rises), 32-bit `IDCODE` read, 16-bit all-ones `BYPASS` IR load (`MAX_IR_LEN = 16`), and 9-bit `0x4B` `BYPASS` DR scan streamed onto `uo_out` (issue #859) | TCK high/low 1/3 (reset), 1/8 (IDCODE & IR shift), 1/16 (BYPASS shift); TDO sampled 4..5 cycles after TCK fall; 77 rising edges | 128 | 128 | [`test_firmware_jtag.py`](../verification/test_firmware_jtag.py) | [firmware-jtag 20261224-094925-df842f5](../verification/records/firmware-jtag/records/20261224-094925-df842f5.md) |
 | [`demo_roundtrip`](../firmware/asm/demo_roundtrip.asm) | none (assembler and load-phase round-trip coverage program) | n/a | 27 | 30 | [`test_firmware_roundtrip.py`](../verification/test_firmware_roundtrip.py) | [firmware-assembler-roundtrip 20261212-023007-420f513](../verification/records/firmware-assembler-roundtrip/records/20261212-023007-420f513.md) |
 <!-- firmware-images:end -->
 
@@ -526,6 +527,8 @@ Observed in committed firmware (provisional, per image family):
 | I2C | SCL (1 = released) | `uio[2]` (port 11 bit 2) | yes in RTL, open-drain (`UIO_OD` = `0x0C`; the pad data is tied to 0 and `uio_oe` carries the bit, DR 0020); verified through a logical pad model at RTL, on the gate-level netlist at zero delay, and on the routed netlist with SDF delays (the repeated-START programs) |
 | I2C | SDA (1 = released) | `uio[3]` (`uio_out[3]`) | as SCL |
 | I2C | SCL / SDA sampled | `uio_in[2]` / `uio_in[3]` | yes (input) |
+| JTAG | TMS / TDI / TCK | `uio[0]` / `uio[1]` / `uio[3]` | yes in RTL and 3-corner 4-state SDF, push-pull (`UIO_DIR` = `0x0B`, `UIO_OD` = `0x00`; Digilent 6-pin JTAG Pmod Pins 1, 2, 4) |
+| JTAG | TDO sampled / bit stream | `uio[2]` (`uio_in[2]`, Pin 3) / `uo_out[7:0]` (`0x04` or `0x00`) | yes (input / dedicated output) |
 
 SPI and I2C are on the upper `uio` row as Tiny Tapeout's standard SPI and
 I2C Pmods wire it (DR 0010's target plan, moved by issue #155). The two
@@ -631,6 +634,15 @@ Pmods that put UART, SPI or I2C on one four-pin `uio` row. Against those:
   **I2C** (SCL `uio[2]`, SDA `uio[3]`) are on the upper `uio` row exactly as
   the standard SPI and I2C Pmods wire it. An unmodified Pmod plugs in; no
   wire adapter is needed.
+- **JTAG controller** (`jtag_probe.asm`, issue #859) uses the same upper `uio`
+  row (`UIO_DIR = 0x0B`, `UIO_OD = 0x00`) in standard **Digilent 6-pin JTAG /
+  JTAG-HS2 header order** (`Pin 1 = TMS = uio[0]`, `Pin 2 = TDI = uio[1]`,
+  `Pin 3 = TDO = uio[2]`, `Pin 4 = TCK = uio[3]`, `Pin 5 = GND`,
+  `Pin 6 = 3V3 / VDD`). Because IEEE 1149.1 names `TDI` and `TDO` from the
+  target TAP's perspective and this chip acts as the JTAG controller/probe,
+  Pins 1–5 wire 1-to-1 straight across to a 3.3 V target's 6-pin Digilent JTAG
+  header (leave Pin 6 disconnected if the target is self-powered, or insert a
+  level shifter for non-3.3 V TAPs).
 
 All three protocols now follow the recommended pinouts (DR 0010, "Target pin
 plan"): SPI and I2C moved in #155 and UART receive in #178.

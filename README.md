@@ -107,6 +107,7 @@ extracted delays at three corners.
 | 13 | **DALI Forward Frame TX (Manchester)** | `dali_master.asm` | `230` | `1200 bit/s` IEEE Manchester (`416.67 µs` half-bit) + 2-stop-bit idle | `reference_models/dali.py` | RTL, **3-Corner 4-State SDF**, SPICE |
 | 14 | **MIDI 1.0 Serial TX** | `midi_tx.asm` | `108` | `31.25 kbaud` (`1,600` cyc/bit = `0.000%` quantization error at 50 MHz) | `reference_models/midi.py` | RTL, **3-Corner 4-State SDF**, SPICE |
 | 15 | **NEC Infrared TX & Demodulated RX** + **I²S Audio TX** | `nec_ir.asm`, `nec_ir_rx.asm`, `i2s_tx.asm` | `139–256` | `38 kHz` carrier burst TX + envelope RX decoder; `1.5625 MHz` stereo 16-bit I²S | `reference_models/{nec_ir,i2s}.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+| 16 | **IEEE 1149.1 JTAG Controller** | `jtag_probe.asm` | `128` | `Test-Logic-Reset`, 32-bit `IDCODE` read, 16-bit `BYPASS` IR load & 1-bit delayed `BYPASS` DR scan (`77` `TCK` rises) | `reference_models/jtag.py` | RTL, **3-Corner 4-State SDF** |
 
 Two multi-engine demos run on the same hardware: the
 [UART to SPI and WS2812 bridge](verification/cocotb/multi_engine_bridge/test_multi_engine_bridge.py)

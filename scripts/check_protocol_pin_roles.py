@@ -87,6 +87,7 @@ PIN_MODE_PROFILES = {
     "dali": ("dali",),
     "swd": ("swd",),
     "onewire": ("onewire",),
+    "jtag": ("jtag",),
 }
 PIN_MODE_REGS = ("uio_dir", "uio_od")
 # DR 0012 control registers the WCTL checks name, by index: the slice of
@@ -103,13 +104,14 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 
 # Role classes (what the role does electrically).
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
-            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM"} | {f"RESULT[{i}]" for i in range(8)}
+            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM",
+            "TMS", "TDI", "TCK"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
 CAN_UIO_DIR_SETUP = 0x05
 
-SAMPLE = {"MISO", "RX", "IR_RX", "SWDIO", "CAN_RXD"}
+SAMPLE = {"MISO", "RX", "IR_RX", "SWDIO", "CAN_RXD", "TDO"}
 
 # Phase role vocabulary (the record's `phases` object must match exactly).
 PHASE_VOCAB = {
@@ -162,6 +164,9 @@ PHASE_VOCAB = {
     # DR 0015 P1 + P2 end-to-end: Low-Speed USB 1.1 differential transmitter
     # on dedicated push-pull outputs (USB_DP = D+, USB_DM = D-).
     "usb_ls_tx": {"USB_DP", "USB_DM"},
+    # Post-DR 0028 IEEE 1149.1 JTAG controller (issue #859) on the Digilent
+    # 6-pin upper uio row: TMS, TDI and TCK push-pull outputs; TDO input.
+    "jtag": {"TMS", "TDI", "TDO", "TCK"},
 }
 
 # Extraction patterns this script implements. An inventory entry naming any
@@ -201,6 +206,9 @@ PATTERNS = {
     "bench_can",            # TX_PIN/TX_BIT + RX_BIT = port, n, n
     "usb_ls_images",        # usb_ls_tx.asm: Low-Speed idle-J, LINE_OUT pair, SE0, LINE_CFG polarity
     "bench_usb_ls",         # DP_PIN/DP_BIT + DM_PIN/DM_BIT = "port", n
+    "jtag_images",          # jtag_probe.asm: idle TMS preload, UIO_DIR=TMS|TDI|TCK, no UIO_OD, output images within TMS|TDI|TCK
+    "jtag_sample",          # jtag_probe.asm: each IN UIO_IN masked immediately by AND Rx, R0 with R0 == TDO mask
+    "bench_jtag",           # TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT = n0, n1, n2, n3
     "onewire_images",       # onewire_master.asm: every LDI -> OUT UIO_OUT pin image is 0 or the DQ mask
     "onewire_in_mask",      # onewire_master.asm: each IN UIO_IN sample is masked with the DQ bit
     "bench_onewire",        # DQ_BIT = n; pads calls name DQ_BIT; no uio_in writes
@@ -1559,6 +1567,123 @@ class Checker:
         # with the mask register that holds the SWDIO-high image (R0)
         sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{dio:02X}, the SWDIO mask")
 
+    # ------------------------------------------------------- profile: jtag
+    def prof_jtag(self, rel, ent, text):
+        """IEEE 1149.1 JTAG controller (issue #859): TMS, TDI and TCK driven
+        push-pull on the table's `jtag` pins (UIO_DIR = TMS|TDI|TCK, UIO_OD = 0)
+        and TDO sampled on `jtag.TDO`, streaming masked TDO samples onto UO_OUT.
+        Checks: ports match, first LDI R0 is the idle TMS-high/TCK-low image
+        and first LDI R1 is the push-pull UIO_DIR mask, every UIO_OUT write uses
+        only TMS|TDI|TCK bits (and exercises all three), UIO_OD is never
+        written, and every IN UIO_IN is immediately masked by AND Rx, R0 whose
+        nearest LDI R0 equals the TDO mask."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        tms = self.mask_of("jtag", "TMS")
+        tdi = self.mask_of("jtag", "TDI")
+        tdo = self.mask_of("jtag", "TDO")
+        tck = self.mask_of("jtag", "TCK")
+        if not (tms and tdi and tdo and tck):
+            c.err(f"{rel}: the table's jtag phase is missing TMS / TDI / TDO / TCK")
+            return
+        out_mask = tms | tdi | tck
+        outs = self.phase_ports("jtag", ["TMS", "TDI", "TCK"], "out")
+        ins_p = self.phase_ports("jtag", ["TDO"], "in")
+        self.check_ports(rel, ins, outs, ins_p, extra_out={"UO_OUT"})
+
+        first: dict[str, int | None] = {"R0": None, "R1": None}
+        for i in ins:
+            if i["m"] == "LDI" and i["ops"][0] in first and first[i["ops"][0]] is None:
+                first[i["ops"][0]] = self.imm(i["ops"][1])
+        c.sites += 2
+        if first["R0"] != tms or first["R1"] != out_mask:
+            c.err(
+                f"{rel}: preloaded setup registers are R0={first['R0']} R1={first['R1']}; "
+                f"expected R0=0x{tms:02X} (idle TMS=1, TCK=0) and R1=0x{out_mask:02X} "
+                "(UIO_DIR = TMS|TDI|TCK)"
+            )
+
+        driven_union = 0
+        for idx, i in enumerate(ins):
+            if i["m"] == "OUT" and i["ops"][0] == "UIO_OUT":
+                c.sites += 1
+                reg = i["ops"][1]
+                w_idx, w = self.prev_write(ins, idx, reg)
+                if w is not None and w["m"] == "LDI":
+                    v = self.imm(w["ops"][1])
+                    if v is None or (v & ~out_mask):
+                        c.err(
+                            f"{rel}:{w['no']}: pin image {format_instr(w)} sets bit(s) outside "
+                            f"TMS|TDI|TCK mask 0x{out_mask:02X}"
+                        )
+                    else:
+                        driven_union |= v
+                elif w is not None and w["m"] == "OR":
+                    _k, ldi_w = self.prev_write(ins, w_idx, w["ops"][0])
+                    v = self.imm(ldi_w["ops"][1]) if (ldi_w and ldi_w["m"] == "LDI") else None
+                    if v != tck:
+                        c.err(
+                            f"{rel}:{i['no']}: computed OUT UIO_OUT via OR must combine TCK mask "
+                            f"0x{tck:02X}, found {None if v is None else f'0x{v:02X}'}"
+                        )
+                    else:
+                        driven_union |= tck
+                elif w is not None and w["m"] == "SHF" and w["ops"][1].upper() == "LEFT":
+                    # BYPASS pattern bit shifted into TDI position (`1 << shift_count == tdi`).
+                    shifts = 1
+                    cur = w_idx - 1
+                    while (
+                        cur >= 0
+                        and ins[cur]["m"] == "SHF"
+                        and ins[cur]["ops"][0] == reg
+                        and ins[cur]["ops"][1].upper() == "LEFT"
+                    ):
+                        shifts += 1
+                        cur -= 1
+                    if (1 << shifts) != tdi:
+                        c.err(
+                            f"{rel}:{w['no']}: TDI bit shift moves bit 0 to mask 0x{1 << shifts:02X}, "
+                            f"but table places jtag.TDI at 0x{tdi:02X}"
+                        )
+                    else:
+                        driven_union |= tdi
+                else:
+                    c.err(f"{rel}:{i['no']}: unrecognised OUT UIO_OUT source {i['raw_ops'][1]}")
+        c.sites += 1
+        if driven_union != out_mask:
+            c.err(
+                f"{rel}: OUT UIO_OUT images cover mask 0x{driven_union:02X}, expected "
+                f"all of TMS|TDI|TCK = 0x{out_mask:02X}"
+            )
+
+        for idx, i in enumerate(ins):
+            if i["m"] == "WCTL":
+                reg_name = ctl_reg_name(i["ops"][0])
+                if reg_name == "UIO_DIR":
+                    c.sites += 1
+                    _k, w = self.prev_write(ins, idx, i["ops"][1])
+                    v = self.imm(w["ops"][1]) if (w and w["m"] == "LDI") else None
+                    if v != out_mask:
+                        c.err(
+                            f"{rel}:{i['no']}: WCTL UIO_DIR writes "
+                            f"{None if v is None else f'0x{v:02X}'}, expected 0x{out_mask:02X}"
+                        )
+                elif reg_name == "UIO_OD":
+                    c.sites += 1
+                    c.err(f"{rel}:{i['no']}: writes WCTL UIO_OD; the jtag profile drives push-pull only")
+
+        sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{tdo:02X}, the TDO mask")
+        for idx, i in enumerate(ins):
+            if i["m"] == "IN" and i["ops"][1] == "UIO_IN":
+                c.sites += 1
+                _k, w = self.prev_write(ins, idx, "R0")
+                v = self.imm(w["ops"][1]) if (w and w["m"] == "LDI") else None
+                if v != tdo:
+                    c.err(
+                        f"{rel}:{i['no']}: R0 holds {None if v is None else f'0x{v:02X}'} at IN UIO_IN, "
+                        f"expected TDO mask 0x{tdo:02X}"
+                    )
+
     # ------------------------------------------------------ profile: can
     def prof_can(self, rel, ent, text):
         """The CAN 2.0A node (issue #450): CAN_TXD driven push-pull on the
@@ -1684,6 +1809,15 @@ class Checker:
 
     def prof_bench_ps2(self, rel, ent, text):
         self.check_bench_bits(rel, text, "uio", "ps2", [(("CLK", "DATA"), ("PS2_CLK", "PS2_DATA"))])
+
+    def prof_bench_jtag(self, rel, ent, text):
+        self.check_bench_bits(
+            rel,
+            text,
+            "uio",
+            "jtag",
+            [(("TMS", "TDI", "TDO", "TCK"), ("TMS", "TDI", "TDO", "TCK"))],
+        )
 
     def prof_bench_can(self, rel, ent, text):
         self.check_bench_pin(rel, text, "can", "CAN_TXD")

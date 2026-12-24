@@ -26,6 +26,7 @@ include boot-uart-count-alias
 include firmware-midi
 include firmware-i2c-sr
 include firmware-swd
+include firmware-jtag
 include isa-lockstep
 include boot-rom
 include firmware-usb-ls

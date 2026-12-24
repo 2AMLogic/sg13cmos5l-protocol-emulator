@@ -1074,6 +1074,8 @@ def _(fx):
         pin(t, "uio[2]")["protocol_roles"]["swd"] = "unused"
         pin(t, "uio[0]")["protocol_roles"]["swd"] = "SWCLK"
         t["pin_modes"]["swd"]["uio_dir"] = "0x09"
+        pin(t, "uio[2]")["protocol_roles"]["jtag"] = "unused"
+        pin(t, "ui_in[2]")["protocol_roles"]["jtag"] = "TDO"
         pin(t, "uio[2]")["shared_pin_rationale"] = ""
         pin(t, "ui_in[1]")["protocol_roles"]["spi_transfer"] = "MISO"
     fx.mutate_table(f)
@@ -2372,6 +2374,8 @@ def _(fx):
         pin(t, "uio[2]")["protocol_roles"]["swd"] = "unused"
         pin(t, "uio[0]")["protocol_roles"]["swd"] = "SWCLK"
         t["pin_modes"]["swd"]["uio_dir"] = "0x09"
+        pin(t, "uio[2]")["protocol_roles"]["jtag"] = "unused"
+        pin(t, "ui_in[2]")["protocol_roles"]["jtag"] = "TDO"
         pin(t, "uio[2]")["shared_pin_rationale"] = ""
         pin(t, "ui_in[1]")["protocol_roles"]["spi_transfer"] = "MISO"
     fx.mutate_table(f)
@@ -2492,6 +2496,7 @@ def _(fx):
         "prof_bench_i2c", "prof_bench_i2c_sr", "prof_bench_load", "prof_top",
         "prof_core", "prof_isa_ports", "prof_dali", "prof_bench_dali",
         "prof_usb_ls_tx", "prof_bench_usb_ls",
+        "prof_jtag", "prof_bench_jtag",
     }
 
     classified = metadata | concrete
@@ -2696,6 +2701,41 @@ wctl_index_accept_case(
 wctl_index_accept_case(
     "WCTL index: an I2S PM_ADDR write by index is the table-base write",
     "firmware/asm/i2s_tx.asm", "WCTL  PM_ADDR, R1", "WCTL  {idx}, R1", PM_IDX, 2)
+
+
+# ------------------------------------------------------ JTAG controller (#859)
+concrete_mutation_case(
+    "jtag: pin image driving TDO bit fails",
+    "firmware/asm/jtag_probe.asm",
+    "LDI   R1, 0x09         ; TCK=1, TDI=0, TMS=1",
+    "LDI   R1, 0x0D         ; (mutated) sets TDO bit",
+    "sets bit(s) outside TMS|TDI|TCK mask 0x0B",
+)
+
+concrete_mutation_case(
+    "jtag: wrong TDO sample mask fails",
+    "firmware/asm/jtag_probe.asm",
+    "LDI   R0, 0x04         ; TDO mask (uio[2])",
+    "LDI   R0, 0x10         ; (mutated) wrong TDO mask",
+    "expected TDO mask 0x04",
+)
+
+concrete_mutation_case(
+    "jtag: bench TDO_BIT drift fails",
+    "verification/test_firmware_jtag.py",
+    "TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT = 0, 1, 2, 3",
+    "TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT = 0, 1, 6, 3",
+    "TDO_BIT is uio[6] but the table assigns jtag.TDO to uio[2]",
+)
+
+table_move_case(
+    "jtag: moving TDO in the table fails concrete firmware and bench",
+    "jtag",
+    "uio[2]",
+    "uio[4]",
+    "TDO",
+    "jtag_probe.asm",
+)
 
 
 def main() -> int:
