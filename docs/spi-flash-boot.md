@@ -176,7 +176,16 @@ After reset the program:
 From its first instruction the boot program reaches the image's first
 instruction after **58,793 core cycles** (measured by the bench, and
 predicted by the ISA model); at the unconfirmed 50 MHz row-4 clock that is
-1.18 ms. SCK runs at no more than f_clk/14 (3.6 MHz at 50 MHz).
+1.18 ms. In the 32-bit command and address header (`spi_boot` in
+[`firmware/asm/boot/boot_rom.asm`](../firmware/asm/boot/boot_rom.asm)), the six
+leading zero bits of `0x03` (`spi_cmd0`) and the 24 address bits (`spi_addr`)
+toggle SCK with a 4-cycle period (1 cycle high, 3 cycles low: `f_clk/4`,
+12.5 MHz at 50 MHz), and the two trailing `1` bits of `0x03` use consecutive
+`OUT UIO_OUT` instructions (`rise, fall, rise, fall`) for a 2-cycle period
+(1 cycle high, 1 cycle low: `f_clk/2`, 25 MHz at 50 MHz); across the 512-byte
+data read loop (`spi_bit`), SCK is high for 2 cycles and low for 12, 14 or 15
+cycles (a 14-, 16- or 17-cycle period, at most `f_clk/14`, 3.57 MHz at
+50 MHz).
 
 **A failed boot looks like a design that does nothing**: `uo_out` stays
 `0x00` and every `uio` is an input. To tell a failed boot from a missing

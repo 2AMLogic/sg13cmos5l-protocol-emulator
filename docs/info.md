@@ -180,14 +180,28 @@ program memory) are both `Proposed`, not ratified.
 
 ## How to test
 
-Load a program over the two load-phase pins, then watch `uo_out`. The
-shortest useful one is two instructions: `LDI R0, 0xA5` then
-`OUT uo_out, R0` — encoded `0x10A5` and `0xA200`. Hold `ui_in[7]` high with
-`rst_n` low, release `rst_n`, shift the 32 bits MSB-first on `ui_in[0]` (one
-bit per clock), then drop `ui_in[7]`. `uo_out` reads `0xA5` three clocks
-later (one for run-phase entry, one per instruction) and holds.
+Load a program into Engine 0 over the serial load-phase pins, then watch
+`uo_out`. The shortest self-contained one is three instructions:
+`LDI R0, 0xA5`, `OUT UO_OUT, R0`, `HALT` — encoded `0x10A5`, `0xA200` and
+`0xF000`. With `ena = 1`, `uio_in = 0x00`, `ui_in[7]` (`MODE`) high,
+`ui_in[3:2] = 00` (selecting Engine 0's SRAM bank) and `ui_in[0] = 0`
+(`ui_in = 0x80`), hold `rst_n` low for `10` clocks, then release `rst_n`:
+clock `1` rising edge with `ui_in = 0x80` to latch `MODE` high (the first
+post-reset edge latches `MODE` without shifting a bit), shift the `48` bits
+MSB-first on `ui_in[0]` (`ui_in = 0x80 | bit`, keeping `ui_in[7] = 1` and
+`ui_in[3:2] = 00`, one bit per clock), then drop `ui_in[7]` (`ui_in = 0x00`)
+and clock `1` rising edge to enter run phase (`uo_out` switches from
+load-phase `PM_CRC` back to `0x00`). `uo_out` reads `0xA5` `3` clocks later
+(`1` fetch-ahead priming clock, `1` for `LDI`, `1` for `OUT`); `HALT` retires
+on the next clock, so `uo_out` holds `0xA5` across `64` further clocks and
+indefinitely until the next reset.
 
-Two committed cocotb benches do exactly this, byte-for-byte:
+[`scripts/test_info_quickstart.py`](../scripts/test_info_quickstart.py) parses
+and simulates that exact pin and clock-edge sequence on the 4-state RTL under
+Icarus Verilog (and `test_run_entry_fetch_ahead_costs_exactly_one_cycle` in
+[`verification/test_protocol_emulator.py`](../verification/test_protocol_emulator.py)
+loads the same three words). Two committed cocotb regression benches use the
+same serial load sequence over longer programs:
 
 - `test/test.py` — the Tiny Tapeout template's own harness, run by the
   `test` and `gds` workflows (the latter also re-runs it against the
@@ -382,8 +396,9 @@ Icarus, provisioned by `./scripts/setup-env.sh` (see
    (module level); `_dut.py` has only `reset()`. Images are one 4-hex-digit
    word per line of `firmware/build/<image>.hex`. The load-phase protocol,
    for anyone wiring their own driver:
-   - set `ui_in[7]` (MODE) high, `ui_in[0]` low; pulse `rst_n` low for
-     10 clocks and release it;
+   - set `ui_in[7]` (MODE) high, `ui_in[3:2] = 00` (Engine 0's SRAM bank),
+     `ui_in[0]` low (`ui_in = 0x80`); pulse `rst_n` low for 10 clocks and
+     release it;
    - clock one edge with MODE still high (the edge that latches MODE);
    - for each word in file order, for bit 15 down to 0, put the bit on
      `ui_in[0]` (keeping `ui_in[7]` high) and clock once;

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Drift check: the firmware image tables vs the firmware tree (issues #110, #843).
+"""Drift check: the firmware image tables vs the firmware tree (issues #110, #843, #981).
 
-Fails (exit 1) when either table disagrees with the repository.
+Fails (exit 1) when either table or `firmware/protocol_catalog.json` disagrees
+with the repository.
 
 `docs/info.md`, "Protocols as firmware": the image table between the
 `<!-- firmware-images:begin -->` / `<!-- firmware-images:end -->` markers:
@@ -15,15 +16,25 @@ Fails (exit 1) when either table disagrees with the repository.
   3. every relative link in a row (source, bench, record) must resolve to an
      existing file, and the row's source link must point at its own .asm.
 
-`README.md`, "Verified 15-Protocol Catalog" (a submission-facing copy of the
-Words column, checked the same way so the two cannot drift apart):
+`firmware/protocol_catalog.json` vs `firmware/asm/*.asm` & `firmware/roster.json`:
 
-  4. the catalog table (header `| # | Protocol | Firmware Image(s) | Words
+  4. every committed `firmware/asm/<stem>.asm` has an entry in
+     `protocol_catalog.json`, and its `direction`, `uses_p1_crc`, `uses_p2_line`,
+     `BIT-PERIOD-CYCLES` header (when present), `50 MHz / cycles` rate math, and
+     `roster.json` cycle speeds match the assembled firmware;
+
+`README.md`, "Protocols" catalog table:
+
+  5. the catalog table (header `| # | Protocol | Firmware Image(s) | Words
      ... |`) must exist;
-  5. every `.asm` a row's Firmware Image(s) cell names must have a readable
-     `firmware/build/<stem>.cycles.txt` `WORDS n` header;
-  6. the row's Words cell must equal those reports: a single count when the
-     named images are the same size, otherwise the inclusive `min–max` range.
+  6. every `.asm` a row's Firmware Image(s) cell names must have a readable
+     `firmware/build/<stem>.cycles.txt` `WORDS n` header, and the row's Words
+     cell must equal those reports (single count or `min–max` range);
+  7. when `firmware/protocol_catalog.json` is present, each row's rate, cycle
+     counts, framing, direction title (no TX-only / RX-only title on a
+     bidirectional TX+RX image), DR 0015 P1/P2 hardware-primitive claims, and
+     `Independent Oracle` file references must match the machine-readable
+     protocol catalog.
 
 Only the catalog table is read; other `.asm` mentions in the README are not.
 It never rewrites anything. Stdlib only. Same style as the other scripts/
@@ -33,6 +44,8 @@ checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
 """
 import argparse
 import csv
+import importlib.util
+import json
 import re
 import sys
 from pathlib import Path
@@ -42,9 +55,230 @@ END = "<!-- firmware-images:end -->"
 LINK = re.compile(r"\]\(([^)]+)\)")
 IMAGE = re.compile(r"^\|\s*\[`([^`]+)`\]\(([^)]+)\)")
 WORDS = re.compile(r"^WORDS (\d+)$", re.M)
+BIT_PERIOD_RE = re.compile(r"^;\s*BIT-PERIOD-CYCLES\s+(\d+)\s*$", re.M)
 PLAIN_ASM = re.compile(r"[A-Za-z0-9_]+\.asm")
 CATALOG_HEADER = ("#", "Protocol", "Firmware Image(s)")
 RANGE_DASH = "\u2013"
+RATE_MENTION_RE = re.compile(
+    r"\b\d[\d,.]*(?:\u2013\d[\d,.]*)?\s*(?:M|k)?(?:baud|bit/s|bps|Hz)\b"
+)
+ORACLE_PATH_RE = re.compile(r"reference_models/(?:\{[^}]+\}|[A-Za-z0-9_]+)\.py")
+TX_ONLY_TITLE_RE = re.compile(r"\bTX\b")
+RX_TERMS_RE = re.compile(
+    r"\b(?:RX|Node|Server|Device|Controller|Probe|Bidirectional|Master)\b", re.I
+)
+P1_CLAIM_RE = re.compile(r"\bP1\b|hardware-assisted", re.I)
+P2_CLAIM_RE = re.compile(r"\bP2\b")
+UNIT_SCALE = {"": 1.0, "k": 1e3, "M": 1e6}
+
+
+def _load_asm_module(root: Path):
+    asm_path = root / "firmware" / "tools" / "asm.py"
+    if not asm_path.is_file():
+        asm_path = Path(__file__).resolve().parents[1] / "firmware" / "tools" / "asm.py"
+    if not asm_path.is_file():
+        return None
+    old = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec = importlib.util.spec_from_file_location("_datasheet_asm", asm_path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["_datasheet_asm"] = mod
+        spec.loader.exec_module(mod)
+        return mod
+    finally:
+        sys.dont_write_bytecode = old
+
+
+def _parse_rate_label_hz(label: str):
+    """Parse `<num>[–<num>] [k|M](baud|bit/s|bps|Hz)` into `(lo_hz, hi_hz)`."""
+    m = re.fullmatch(
+        r"(\d[\d,]*\.?\d*)(?:\u2013(\d[\d,]*\.?\d*))?\s*(M|k)?(?:baud|bit/s|bps|Hz)",
+        label.strip(),
+    )
+    if not m:
+        return None
+    lo = float(m.group(1).replace(",", ""))
+    hi = float((m.group(2) or m.group(1)).replace(",", ""))
+    scale = UNIT_SCALE[m.group(3) or ""]
+    return lo * scale, hi * scale
+
+
+def _expand_oracle_paths(cell: str) -> list:
+    paths = []
+    for raw in ORACLE_PATH_RE.findall(_plain_all_ticks(cell)):
+        m = re.fullmatch(r"reference_models/\{([^}]+)\}\.py", raw)
+        if m:
+            for part in m.group(1).split(","):
+                paths.append(f"verification/reference_models/{part.strip()}.py")
+        else:
+            paths.append(f"verification/{raw}")
+    return paths
+
+
+def _plain_all_ticks(text: str) -> str:
+    return text.replace("`", "")
+
+
+def check_protocol_catalog(root: Path) -> list:
+    """Validate firmware/protocol_catalog.json against firmware/asm/*.asm and roster.json."""
+    cat_path = root / "firmware" / "protocol_catalog.json"
+    if not cat_path.is_file():
+        return []
+    errs = []
+    try:
+        cat = json.loads(cat_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"firmware/protocol_catalog.json: invalid JSON: {exc}"]
+
+    clk_hz = cat.get("target_clock_hz")
+    if clk_hz != 50_000_000:
+        errs.append(f"firmware/protocol_catalog.json: target_clock_hz {clk_hz!r} != 50000000")
+        clk_hz = 50_000_000
+
+    img_specs = cat.get("images")
+    if not isinstance(img_specs, dict):
+        return errs + ["firmware/protocol_catalog.json: missing `images` mapping"]
+
+    asm_dir = root / "firmware" / "asm"
+    asm_files = {p.stem: p for p in sorted(asm_dir.glob("*.asm"))} if asm_dir.is_dir() else {}
+    for stem in sorted(set(asm_files) - set(img_specs)):
+        errs.append(f"firmware/protocol_catalog.json: missing image entry for `{stem}.asm`")
+    for stem in sorted(set(img_specs) - set(asm_files)):
+        errs.append(f"firmware/protocol_catalog.json: lists `{stem}` with no `firmware/asm/{stem}.asm`")
+
+    asm_mod = _load_asm_module(root)
+    for stem, spec in sorted(img_specs.items()):
+        if stem not in asm_files:
+            continue
+        src_text = asm_files[stem].read_text(encoding="utf-8")
+        bp = BIT_PERIOD_RE.search(src_text)
+        cyc_pair = spec.get("cycles_per_unit")
+        if spec.get("is_protocol"):
+            if (
+                not isinstance(cyc_pair, list)
+                or len(cyc_pair) != 2
+                or not all(isinstance(x, int) and x > 0 for x in cyc_pair)
+                or cyc_pair[0] > cyc_pair[1]
+            ):
+                errs.append(f"firmware/protocol_catalog.json `{stem}`: invalid cycles_per_unit {cyc_pair!r}")
+            elif bp and [int(bp.group(1)), int(bp.group(1))] != cyc_pair:
+                errs.append(
+                    f"firmware/protocol_catalog.json `{stem}`: cycles_per_unit {cyc_pair} != "
+                    f"BIT-PERIOD-CYCLES {bp.group(1)}"
+                )
+        if asm_mod is not None:
+            prog = asm_mod.assemble_text(src_text, source_name=f"{stem}.asm")
+            wctl_names = set()
+            has_in_pin = False
+            for ins in prog.instructions:
+                w = ins.word
+                op = (w >> 12) & 0xF
+                rs = (w >> 8) & 0x3
+                imm = w & 0xFF
+                if op == 0xA and rs == 0 and imm in asm_mod.CTL_BY_INDEX:
+                    wctl_names.add(asm_mod.CTL_BY_INDEX[imm][0])
+                elif op == 0x9 and rs in (0, 1):
+                    has_in_pin = True
+            actual_p1 = bool(wctl_names & {"CRC_BIT", "CRC_BYTE"})
+            actual_p2 = "LINE_PUT" in wctl_names
+            if spec.get("uses_p1_crc") is not actual_p1:
+                errs.append(
+                    f"firmware/protocol_catalog.json `{stem}`: uses_p1_crc={spec.get('uses_p1_crc')!r} "
+                    f"!= assembled P1 usage {actual_p1}"
+                )
+            if spec.get("uses_p2_line") is not actual_p2:
+                errs.append(
+                    f"firmware/protocol_catalog.json `{stem}`: uses_p2_line={spec.get('uses_p2_line')!r} "
+                    f"!= assembled P2 usage {actual_p2}"
+                )
+            direction = spec.get("direction")
+            if direction == "tx" and has_in_pin:
+                errs.append(
+                    f"firmware/protocol_catalog.json `{stem}`: direction='tx' but program executes IN"
+                )
+            if direction in ("rx", "tx_rx") and not has_in_pin:
+                errs.append(
+                    f"firmware/protocol_catalog.json `{stem}`: direction={direction!r} "
+                    "but program executes no IN pin instruction"
+                )
+
+    # Cross-check cycle speeds against firmware/roster.json when present
+    roster_path = root / "firmware" / "roster.json"
+    if roster_path.is_file():
+        roster = json.loads(roster_path.read_text(encoding="utf-8"))
+        for fam in roster.get("families", []):
+            for end_key in ("board_a", "board_b"):
+                end = fam.get(end_key) or {}
+                alts = end.get("alternate_images") or []
+                if end.get("image") and not alts:
+                    stem = Path(end["image"]).stem
+                    spec = img_specs.get(stem)
+                    spd = end.get("speed_cycles_per_bit")
+                    if spec and isinstance(spd, (int, float)):
+                        lo_c, hi_c = spec["cycles_per_unit"]
+                        if not (lo_c - 20 <= spd <= hi_c + 20):
+                            errs.append(
+                                f"firmware/protocol_catalog.json `{stem}`: cycles_per_unit "
+                                f"{[lo_c, hi_c]} disagrees with roster.json speed {spd}"
+                            )
+                for alt in alts:
+                    if alt.get("image") and isinstance(alt.get("speed_cycles_per_bit"), (int, float)):
+                        stem = Path(alt["image"]).stem
+                        spec = img_specs.get(stem)
+                        spd = alt["speed_cycles_per_bit"]
+                        if spec:
+                            lo_c, hi_c = spec["cycles_per_unit"]
+                            if not (lo_c - 20 <= spd <= hi_c + 20):
+                                errs.append(
+                                    f"firmware/protocol_catalog.json `{stem}`: cycles_per_unit "
+                                    f"{[lo_c, hi_c]} disagrees with roster.json alternate speed {spd}"
+                                )
+
+    # Cross-check every readme_catalog required_rates entry against 50 MHz / cycles
+    for entry in cat.get("readme_catalog", []):
+        rno = entry.get("row")
+        row_imgs = entry.get("images", [])
+        for rspec in entry.get("required_rates", []):
+            label = rspec.get("label", "")
+            cycles = rspec.get("cycles")
+            hz = rspec.get("hz")
+            if not isinstance(cycles, int) or cycles <= 0:
+                errs.append(f"firmware/protocol_catalog.json row {rno}: invalid cycles {cycles!r}")
+                continue
+            expected_hz = clk_hz / cycles
+            if not isinstance(hz, (int, float)) or abs(hz - expected_hz) / expected_hz > 0.005:
+                errs.append(
+                    f"firmware/protocol_catalog.json row {rno} ({label}): hz {hz!r} != "
+                    f"50 MHz / {cycles} ({expected_hz:.1f})"
+                )
+            parsed = _parse_rate_label_hz(label)
+            if parsed is None:
+                errs.append(
+                    f"firmware/protocol_catalog.json row {rno}: unparseable rate label {label!r}"
+                )
+            else:
+                lo_hz, hi_hz = parsed
+                mid_hz = 0.5 * (lo_hz + hi_hz)
+                if abs(mid_hz - expected_hz) / expected_hz > 0.015:
+                    errs.append(
+                        f"firmware/protocol_catalog.json row {rno}: rate label {label!r} "
+                        f"({mid_hz:.1f} Hz) disagrees with 50 MHz / {cycles} ({expected_hz:.1f} Hz)"
+                    )
+            # Verify `cycles` matches one of the row's images' cycles_per_unit (or frame multiple)
+            img_ranges = [
+                img_specs[s]["cycles_per_unit"]
+                for s in row_imgs
+                if s in img_specs and img_specs[s].get("cycles_per_unit")
+            ]
+            if img_ranges and not any(
+                lo <= cycles <= hi or (lo == 16 and cycles == 1024) for lo, hi in img_ranges
+            ):
+                errs.append(
+                    f"firmware/protocol_catalog.json row {rno} ({label}): cycles={cycles} "
+                    f"not covered by row images {row_imgs} ({img_ranges})"
+                )
+    return errs
 
 
 def check_info(root: Path) -> list:
@@ -130,6 +364,109 @@ def _catalog_header(lines: list) -> list:
     return found
 
 
+def _check_readme_row_spec(
+    root: Path,
+    at: str,
+    row: str,
+    listed: str,
+    images: list,
+    cells: list,
+    cat: dict,
+) -> list:
+    """Compare one README protocol row's title, rate, cycles, framing, P1/P2 & oracle against catalog."""
+    errs = []
+    img_specs = cat.get("images", {})
+    by_images = {tuple(e["images"]): e for e in cat.get("readme_catalog", []) if "images" in e}
+    by_row = {str(e.get("row")): e for e in cat.get("readme_catalog", [])}
+    entry = by_images.get(tuple(images)) or by_row.get(row)
+    if entry is None:
+        return [f"{at} catalog row {row} ({listed}): no machine-readable spec in firmware/protocol_catalog.json"]
+
+    if list(entry.get("images", [])) != images:
+        exp_imgs = ", ".join(f"`{s}.asm`" for s in entry.get("images", []))
+        errs.append(
+            f"{at} catalog row {row}: Firmware Image(s) {listed} != "
+            f"protocol_catalog.json {exp_imgs}"
+        )
+        return errs
+
+    proto_plain = _plain_all_ticks(cells[1])
+    rate_plain = _plain_all_ticks(cells[4]) if len(cells) >= 5 else ""
+    oracle_cell = cells[5] if len(cells) >= 6 else ""
+    combined_plain = f"{proto_plain} | {rate_plain} | {_plain_all_ticks(oracle_cell)}"
+
+    # 1. Direction check: bidirectional (tx_rx) images must not be titled as TX-only
+    dirs = {img_specs[s]["direction"] for s in images if s in img_specs}
+    if dirs == {"tx_rx"} and TX_ONLY_TITLE_RE.search(proto_plain) and not RX_TERMS_RE.search(proto_plain):
+        errs.append(
+            f"{at} catalog row {row} ({listed}): Protocol title `{proto_plain}` says TX only, "
+            "but firmware image(s) transmit and receive (`tx_rx`)"
+        )
+
+    # 2. DR 0015 P1 / P2 hardware-primitive claim check against assembled firmware
+    any_p1 = any(img_specs.get(s, {}).get("uses_p1_crc") for s in images)
+    any_p2 = any(img_specs.get(s, {}).get("uses_p2_line") for s in images)
+    if not any_p1 and P1_CLAIM_RE.search(f"{proto_plain} {rate_plain}"):
+        errs.append(
+            f"{at} catalog row {row} ({listed}): claims P1 / hardware-assisted CRC, "
+            "but firmware computes CRC in software without stepping P1"
+        )
+    if not any_p2 and P2_CLAIM_RE.search(f"{proto_plain} {rate_plain}"):
+        errs.append(
+            f"{at} catalog row {row} ({listed}): claims P2 line coding, "
+            "but firmware never writes LINE_PUT"
+        )
+
+    # 3. Required rate labels & rejection of unapproved/drifted rate figures
+    req_rate_labels = [r["label"] for r in entry.get("required_rates", [])]
+    allowed_rates = set(req_rate_labels) | set(entry.get("allowed_extra_rates", []))
+    for req_rate in req_rate_labels:
+        if req_rate not in rate_plain:
+            errs.append(
+                f"{at} catalog row {row} ({listed}): Nominal Rate `{rate_plain}` missing "
+                f"catalog rate `{req_rate}`"
+            )
+    for mentioned in RATE_MENTION_RE.findall(rate_plain):
+        if mentioned not in allowed_rates and not any(mentioned in ar for ar in allowed_rates):
+            errs.append(
+                f"{at} catalog row {row} ({listed}): Nominal Rate mentions `{mentioned}`, "
+                f"not in machine-readable catalog rates {sorted(allowed_rates)}"
+            )
+
+    # 4. Required cycle-budget tokens
+    for cyc_tok in entry.get("required_cycle_tokens", []):
+        if not re.search(rf"(?<![0-9/]){re.escape(cyc_tok)}(?![0-9])", rate_plain):
+            errs.append(
+                f"{at} catalog row {row} ({listed}): Nominal Rate `{rate_plain}` missing "
+                f"cycle budget `{cyc_tok}`"
+            )
+
+    # 5. Required framing tokens & forbidden drifted tokens
+    for ftok in entry.get("required_framing_tokens", []):
+        if ftok.lower() not in combined_plain.lower():
+            errs.append(
+                f"{at} catalog row {row} ({listed}): missing framing/encoding token `{ftok}` "
+                "from firmware/protocol_catalog.json"
+            )
+    for bad_tok in entry.get("forbidden_tokens", []):
+        if re.search(rf"\b{re.escape(bad_tok)}\b", combined_plain, re.I):
+            errs.append(
+                f"{at} catalog row {row} ({listed}): contains drifted token `{bad_tok}` "
+                "contradicting firmware/protocol_catalog.json"
+            )
+
+    # 6. Independent Oracle file paths must exist
+    oracle_paths = _expand_oracle_paths(oracle_cell)
+    if not oracle_paths:
+        errs.append(f"{at} catalog row {row} ({listed}): Independent Oracle cell names no model")
+    for rel_oracle in oracle_paths:
+        if not (root / rel_oracle).is_file():
+            errs.append(
+                f"{at} catalog row {row} ({listed}): Independent Oracle `{rel_oracle}` missing"
+            )
+    return errs
+
+
 def check_readme(root: Path) -> list:
     """Drift errors in README.md's firmware catalog table (empty = in step)."""
     at = "README.md"
@@ -150,6 +487,9 @@ def check_readme(root: Path) -> list:
     if (len(delimiter) != len(_cells(lines[header]))
             or not all(re.fullmatch(r":?-+:?", cell) for cell in delimiter)):
         return errs + [f"{at}: firmware catalog table missing a valid delimiter row after its header"]
+
+    cat_path = root / "firmware" / "protocol_catalog.json"
+    cat = json.loads(cat_path.read_text(encoding="utf-8")) if cat_path.is_file() else None
 
     row_count = 0
     for lineno, line in enumerate(table, start=header + 3):
@@ -201,6 +541,8 @@ def check_readme(root: Path) -> list:
             detail = "" if len(counts) == 1 else " (" + ", ".join(f"{s} {c}" for s, c in counts.items()) + ")"
             errs.append(f"{at} catalog row {row} ({listed}): Words `{_plain(cells[3])}` != committed "
                         f"reports `{expected}`{detail}")
+        if cat is not None and len(cells) >= 6:
+            errs.extend(_check_readme_row_spec(root, at, row, listed, images, cells, cat))
     if not row_count:
         errs.append(f"{at}: firmware catalog table has no data rows")
     return errs
@@ -208,7 +550,7 @@ def check_readme(root: Path) -> list:
 
 def check(root: Path) -> list:
     """Return a list of human-readable drift errors (empty = in step)."""
-    return check_info(root) + check_readme(root)
+    return check_info(root) + check_protocol_catalog(root) + check_readme(root)
 
 
 def main(argv=None) -> int:
