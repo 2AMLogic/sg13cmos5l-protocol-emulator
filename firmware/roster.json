@@ -1375,7 +1375,7 @@
         ],
         "speed_cycles_per_bit": 41667,
         "speed_unit": "cycles_per_bit",
-        "speed_detail": "Manchester biphase receiver + responder across +/-10% rate tolerance (Te = 18,940..23,148 core cycles); backward 9-bit reply starts ~237,000 cycles (~11.38 Te, inside 7..22 Te) after forward EOF with 20,835-cycle half-bits.",
+        "speed_detail": "Manchester biphase receiver + responder across +/-10% rate tolerance (Te = 18,940..23,148 core cycles); backward 9-bit reply starts 312,572..312,576 cycles (~15.0 Te) after forward end-of-data (inside 7..22 Te after 4-Te stop condition) with 20,825..20,836-cycle half-bits.",
         "nominal_rate_at_50mhz": "1,200 bit/s (at unconfirmed 50 MHz clock)",
         "current_behavior": {
           "halts": false,

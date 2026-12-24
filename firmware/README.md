@@ -1961,10 +1961,11 @@ released; `DALI_RX = uio[1]` input; `UIO_DIR = 0x01`, `UIO_OD = 0x00`;
     `ACTUAL LEVEL` (and publishes it on `uo_out`) without sending a backward
     frame; ignores `0xFF` (`MASK`) per IEC 62386-102 §9.5.
   - **`QUERY ACTUAL LEVEL` to short address 0 (`0x01A0`)**: waits inside the
-    IEC 62386-102 `7..22 Te` backward-frame settling window (~`218,500` cycles
-    ≈ `10.49 Te` after forward stop bits) and transmits an 8-bit Manchester
+    IEC 62386-102 `7..22 Te` backward-frame settling window (`312,572..312,576`
+    cycles ≈ `15.0 Te` after forward end-of-data, i.e. after the last forward
+    data bit before the `4 Te` stop condition) and transmits an 8-bit Manchester
     backward frame (start `1`, 8 MSB-first bits of `ACTUAL LEVEL`, 4 Te
-    idle-high stop bits) at `20,832..20,833` cycles per half-bit.
+    idle-high stop bits) at `20,825..20,836` cycles per half-bit.
 
 Bench: `verification/test_firmware_dali_gear.py`
 (`verification/request-firmware-dali-gear.json`), graded first against

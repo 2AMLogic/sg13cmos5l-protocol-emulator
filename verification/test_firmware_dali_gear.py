@@ -77,6 +77,10 @@ MASTER_IMAGE = ROOT / "firmware" / "build" / "dali_master.hex"
 TX_BIT, RX_BIT = 0, 1
 PERIOD_NS = 20
 POWER_ON_LEVEL = 0xFE
+# Measured on the RTL: reply start after the end of the last forward data bit,
+# and the backward half-bit, both in core cycles (the single recorded figures).
+REPLY_DELAY_CYCLES = (312_572, 312_576)
+BACKWARD_HALF_BIT_CYCLES = (20_825, 20_836)
 
 
 def cycle() -> int:
@@ -246,14 +250,27 @@ async def test_model_controller_levels_and_tolerance_edges(dut):
             edges, end_c = await ctrl.capture_backward(eof)
             got = grade_backward_edges(edges, eof, end_c)
             assert got == level, f"expected reply 0x{level:02x}, got 0x{got:02x}"
+            # The reply is timed by counted cycles from the last forward data
+            # bit, so end-of-data (EOF minus the 4 Te stop condition) is the
+            # reference point that does not move with the controller's rate.
+            data_end = eof - 4 * qry_te
+            reply_delay = edges[0][0] - data_end
+            half_bits = [
+                (b[0] - a[0]) / round((b[0] - a[0]) / TE) for a, b in zip(edges, edges[1:])
+            ]
             dut._log.info(
-                "level 0x%02x (cmd Te=%d, query Te=%d): reply delay %d cycles (%.2f Te)",
+                "level 0x%02x (cmd Te=%d, query Te=%d): reply delay %d cycles after end-of-data,"
+                " half-bit %.1f..%.1f cycles",
                 level,
                 cmd_te,
                 qry_te,
-                edges[0][0] - eof,
-                float((edges[0][0] - eof) / TE),
+                reply_delay,
+                min(half_bits),
+                max(half_bits),
             )
+            assert REPLY_DELAY_CYCLES[0] <= reply_delay <= REPLY_DELAY_CYCLES[1], reply_delay
+            lo, hi = BACKWARD_HALF_BIT_CYCLES
+            assert all(lo <= h <= hi for h in half_bits), half_bits
 
         # 4. Direct arc 0xFF (MASK) must leave actual level unchanged (0x81)
         await ctrl.send_forward(encode_direct_arc(0, DIRECT_ARC_MASK), round(TE))
