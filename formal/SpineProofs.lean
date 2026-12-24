@@ -27,6 +27,8 @@ import lean.Layer7OpenDrain
 import lean.Layer8MultiEngine
 import lean.Layer9Eth10btImage
 import lean.Layer9FirmwareTiming
+import lean.Layer9PassiveListen
+import lean.Layer9Eth10btComplement
 
 namespace SpineProofs
 
@@ -40,6 +42,8 @@ open Layer7OpenDrain
 open Layer8MultiEngine
 open Layer9Eth10btImage
 open Layer9FirmwareTiming
+open Layer9PassiveListen
+open Layer9Eth10btComplement
 
 /-- S.1 (Layers 1 + 2 + 3): End-to-End Host Serial-Load to Synchronous-SRAM Execution Spine —
     For ANY uninitialized power-up SRAM state `initMem : Mem256`, ANY read-only 256-word

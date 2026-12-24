@@ -76,13 +76,16 @@ class VerifySpineTests(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))
 
         layers_blob = " | ".join(f.layer for f in verify_spine.FAULT_CATALOG)
-        for layer_idx in range(1, 9):
+        for layer_idx in range(1, 10):
             self.assertIn(f"Layer {layer_idx}", layers_blob)
         self.assertIn("Gate-Level", layers_blob)
 
-        # Every RTL fault anchor must match the unmodified RTL source exactly once.
+        lean_proof_faults = [f for f in verify_spine.FAULT_CATALOG if f.kind == "lean_proof"]
+        self.assertGreaterEqual(len(lean_proof_faults), 4)
+
+        # Every RTL and Lean-proof fault anchor must match the unmodified source file exactly once.
         for fault in verify_spine.FAULT_CATALOG:
-            if fault.kind == "rtl":
+            if fault.kind in ("rtl", "lean_proof"):
                 assert fault.rel_path and fault.old_text
                 txt = (REPO_ROOT / fault.rel_path).read_text(encoding="utf-8")
                 self.assertEqual(
@@ -102,8 +105,11 @@ class VerifySpineTests(unittest.TestCase):
     def test_lean_static_audit_zero_sorry_zero_axioms_and_100_plus_theorems(self) -> None:
         theorems_by_mod = verify_spine.audit_lean_sources_and_extract_theorems()
         total_theorems = sum(len(v) for v in theorems_by_mod.values())
-        self.assertGreaterEqual(total_theorems, 100)
+        self.assertGreaterEqual(total_theorems, 160)
         self.assertIn("lean.Layer8MultiEngine", theorems_by_mod)
+        self.assertIn("lean.Layer9FirmwareTiming", theorems_by_mod)
+        self.assertIn("lean.Layer9PassiveListen", theorems_by_mod)
+        self.assertIn("lean.Layer9Eth10btComplement", theorems_by_mod)
 
         with tempfile.TemporaryDirectory(prefix="test_lean_audit_") as td:
             td_p = Path(td)
@@ -149,6 +155,79 @@ class VerifySpineTests(unittest.TestCase):
                     run_exporter=False,
                 )
                 self.assertEqual(res["theorem_count"], 1)
+
+    def test_verify_lean_spine_run_exporter_false_and_export_guards_without_toolchain(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="test_stub_lean_") as td:
+            td_p = Path(td)
+            mod_path = td_p / "StubMod.lean"
+            mod_path.write_text(
+                "namespace StubMod\n"
+                "theorem stub_ok : 1 = 1 := rfl\n"
+                "end StubMod\n",
+                encoding="utf-8",
+            )
+            stub_lean = td_p / "fake_lean.py"
+            stub_lean.write_text(
+                "#!/usr/bin/env python3\n"
+                "import os, pathlib, sys\n"
+                "args = sys.argv[1:]\n"
+                "if '-o' in args:\n"
+                "    out = pathlib.Path(args[args.index('-o') + 1])\n"
+                "    out.parent.mkdir(parents=True, exist_ok=True)\n"
+                "    out.write_bytes(b'olean')\n"
+                "    sys.exit(0)\n"
+                "if '--run' in args:\n"
+                "    mode = os.environ.get('FAKE_LEAN_EXPORT_MODE', 'ok')\n"
+                "    print('ROM256:' + ','.join(['F000'] * 256))\n"
+                "    for hi in range(256):\n"
+                "        print(f'CYC_ROW:{hi:02X}:' + ','.join(['1'] * 256))\n"
+                "    if mode == 'ok':\n"
+                "        print('ETH10BT_P:' + ','.join(['0000'] * 256))\n"
+                "        print('ETH10BT_N:' + ','.join(['0000'] * 256))\n"
+                "    elif mode == 'missing_n':\n"
+                "        print('ETH10BT_P:' + ','.join(['0000'] * 256))\n"
+                "    elif mode == 'short_p':\n"
+                "        print('ETH10BT_P:' + ','.join(['0000'] * 255))\n"
+                "        print('ETH10BT_N:' + ','.join(['0000'] * 256))\n"
+                "    sys.exit(0)\n"
+                "print(\"'StubMod.stub_ok' does not depend on any axioms\")\n",
+                encoding="utf-8",
+            )
+            stub_lean.chmod(0o755)
+
+            res = verify_spine.verify_lean_spine(
+                stub_lean,
+                modules=[("StubMod", mod_path)],
+                run_exporter=False,
+            )
+            self.assertEqual(res["theorem_count"], 1)
+            self.assertEqual(res["rom256"], [])
+            self.assertEqual(res["lean_cycles"], [])
+            self.assertEqual(res["eth10bt"], {})
+
+            res_full = verify_spine.verify_lean_spine(
+                stub_lean,
+                modules=[("StubMod", mod_path)],
+                run_exporter=True,
+            )
+            self.assertEqual(len(res_full["eth10bt"]["ETH10BT_P"]), 256)
+            self.assertEqual(len(res_full["eth10bt"]["ETH10BT_N"]), 256)
+
+            with mock.patch.dict(os.environ, {"FAKE_LEAN_EXPORT_MODE": "missing_n"}):
+                with self.assertRaisesRegex(
+                    verify_spine.SpineVerificationError, "ETH10BT_P/ETH10BT_N"
+                ):
+                    verify_spine.verify_lean_spine(
+                        stub_lean, modules=[("StubMod", mod_path)], run_exporter=True
+                    )
+
+            with mock.patch.dict(os.environ, {"FAKE_LEAN_EXPORT_MODE": "short_p"}):
+                with self.assertRaisesRegex(
+                    verify_spine.SpineVerificationError, "Expected 256 ETH10BT_P words"
+                ):
+                    verify_spine.verify_lean_spine(
+                        stub_lean, modules=[("StubMod", mod_path)], run_exporter=True
+                    )
 
     def test_boot_rom_3way_consistency_and_drift_rejection(self) -> None:
         rtl_rom = verify_spine.parse_rtl_boot_rom_256(REPO_ROOT / "rtl/protocol_boot_rom.v")
@@ -389,6 +468,11 @@ class VerifySpineTests(unittest.TestCase):
                         "asm_cycle_table_drift",
                         "eth_10bt_p_hex_word_drift",
                         "eth_10bt_n_hex_word_drift",
+                        "eth_10bt_p_halfbit_off_by_one",
+                        "eth_10bt_p_missing_midbit_transition",
+                        "eth_10bt_n_polarity_flip",
+                        "eth_10bt_align_wait_off_by_one",
+                        "passive_program_writes_uio_dir",
                     ],
                 )
                 self.assertGreaterEqual(len(report["skipped"]), 4)
@@ -434,7 +518,15 @@ class VerifySpineTests(unittest.TestCase):
 
         gl_cache = {"marker": "gl"}
         eth = {"ETH10BT_P": [1], "ETH10BT_N": [2]}
-        lean = {"theorem_count": 1, "rom256": [3], "lean_cycles": [4], "eth10bt": eth, "elapsed_sec": 0.0}
+        olean_cache = {"lean.Layer1Isa": b"olean"}
+        lean = {
+            "theorem_count": 1,
+            "rom256": [3],
+            "lean_cycles": [4],
+            "eth10bt": eth,
+            "olean_cache": olean_cache,
+            "elapsed_sec": 0.0,
+        }
         with (
             mock.patch.object(verify_spine, "discover_tools") as m_disc,
             mock.patch.object(verify_spine, "verify_lean_spine", return_value=lean),
@@ -483,6 +575,90 @@ class VerifySpineTests(unittest.TestCase):
             self.assertEqual(call["repo_root"], verify_spine.REPO_ROOT)
             self.assertIs(call["allow_auto_synth"], True)
             self.assertIs(call["lean_eth"], eth)
+            self.assertIs(call["lean_olean_cache"], olean_cache)
+
+    def test_lean_proof_mutant_kills_by_proof_typecheck_not_hex_comparison(self) -> None:
+        fault = next(
+            f for f in verify_spine.FAULT_CATALOG if f.name == "passive_program_writes_uio_dir"
+        )
+        with tempfile.TemporaryDirectory(prefix="test_lean_proof_mut_") as td:
+            td_p = Path(td)
+            stub_lean = td_p / "stub_lean.py"
+            stub_lean.write_text(
+                "#!/usr/bin/env python3\n"
+                "import os, pathlib, sys\n"
+                "args = sys.argv[1:]\n"
+                "src = pathlib.Path(args[-1]).name\n"
+                "mode = os.environ.get('STUB_LEAN_PROOF_MODE', 'kill')\n"
+                "out = pathlib.Path(args[args.index('-o') + 1])\n"
+                "out.parent.mkdir(parents=True, exist_ok=True)\n"
+                "if src == 'Layer9Eth10btImage.lean':\n"
+                "    if mode == 'bad_image_syntax':\n"
+                "        sys.stderr.write('Layer9Eth10btImage.lean:1:0: error: parse error\\n')\n"
+                "        sys.exit(1)\n"
+                "    out.write_bytes(b'mut_image_olean')\n"
+                "    sys.exit(0)\n"
+                "if mode == 'kill':\n"
+                "    sys.stderr.write(f'{src}:42:4: error: Tactic rfl failed\\n')\n"
+                "    sys.exit(1)\n"
+                "out.write_bytes(b'proof_olean')\n"
+                "sys.exit(0)\n",
+                encoding="utf-8",
+            )
+            stub_lean.chmod(0o755)
+            fake_tools = verify_spine.ToolPaths(
+                lean=stub_lean,
+                yosys=Path("/bin/echo"),
+                yosys_abc=Path("/bin/echo"),
+                z3=Path("/bin/echo"),
+                ric3=None,
+                stdcell_v=None,
+            )
+            prewarmed_oleans = {m: b"clean_olean" for m, _ in verify_spine.LEAN_MODULES}
+
+            # Stage 2b `.hex` comparison must NEVER be called for `lean_proof` mutants.
+            with (
+                mock.patch.object(
+                    verify_spine,
+                    "verify_eth10bt_hex_consistency",
+                    side_effect=AssertionError("Stage 2b hex comparison must not run"),
+                ),
+                mock.patch.dict(os.environ, {"STUB_LEAN_PROOF_MODE": "kill"}),
+            ):
+                res_kill = verify_spine.evaluate_single_fault(
+                    fault,
+                    fake_tools,
+                    Path("unused"),
+                    [],
+                    [],
+                    lean_olean_cache=prewarmed_oleans,
+                )
+            self.assertTrue(res_kill["killed"])
+            self.assertIn("Layer9PassiveListen.lean", res_kill["kill_reason"])
+
+            # If the proof module still typechecks on the mutated image, the mutant SURVIVES.
+            with mock.patch.dict(os.environ, {"STUB_LEAN_PROOF_MODE": "survive"}):
+                res_surv = verify_spine.evaluate_single_fault(
+                    fault,
+                    fake_tools,
+                    Path("unused"),
+                    [],
+                    [],
+                    lean_olean_cache=prewarmed_oleans,
+                )
+            self.assertFalse(res_surv["killed"])
+
+            # If the mutated image itself fails to compile, raise RuntimeError (not a valid kill).
+            with mock.patch.dict(os.environ, {"STUB_LEAN_PROOF_MODE": "bad_image_syntax"}):
+                with self.assertRaisesRegex(RuntimeError, "Mutated Layer9Eth10btImage.lean failed"):
+                    verify_spine.evaluate_single_fault(
+                        fault,
+                        fake_tools,
+                        Path("unused"),
+                        [],
+                        [],
+                        lean_olean_cache=prewarmed_oleans,
+                    )
 
     def test_quick_mode_live_rtl_smt_under_60s(self) -> None:
         self._require_formal_tools()
@@ -523,6 +699,10 @@ class VerifySpineTests(unittest.TestCase):
             "crossbar_skip_steal_clear",
             "shim_intercept_during_pm_stall",
             "non_supervisor_eng_ctrl_write",
+            "eth_10bt_p_halfbit_off_by_one",
+            "eth_10bt_n_polarity_flip",
+            "eth_10bt_align_wait_off_by_one",
+            "passive_program_writes_uio_dir",
         ):
             buf = io.StringIO()
             with contextlib.redirect_stderr(buf):

@@ -1,0 +1,420 @@
+-- SPDX-License-Identifier: Apache-2.0
+/-
+  formal/lean/Layer9PassiveListen.lean
+
+  Layer 9 (Epic #880, Phase 1, Item 3): Passive-Listen Harmlessness Theorems.
+  Proves two independent, machine-checked guarantees that a listening /
+  protocol-classifier engine never drives any unknown-bus pin (`uio[7:4]`,
+  or any `uio[7:0]` pin at all), across all cycles and all arbitrary external
+  pin and mailbox inputs:
+    1. Hardware Crossbar Pin-Mask Guarantee (DR 0027 / DR 0030 §4):
+       While Engine 1's `PIN_UIO_MASK` clears the unknown-bus nibble
+       (`p.m1 &&& 0xF0 = 0x00`, satisfied by reset `0x00` and by
+       `supervisor.asm`'s `CLASSIFIER_UIO_MASK = 0x00`), Engine 1's contribution
+       to `uio_oe[7:4]` and `uio_out[7:4]` is identically zero on every cycle
+       for EVERY 256-word program and EVERY pin input — even if an arbitrary or
+       adversarial Engine 1 program writes `0xFF` to `UIO_DIR` and `UIO_OD`.
+    2. Instruction-Level Passive-Program Guarantee (DR 0030 §4):
+       Any 256-word SRAM image whose words contain neither `WCTL UIO_DIR`
+       (`0x00`) nor `WCTL UIO_OD` (`0x01`) (`isPassiveUioWord`) inductively
+       preserves `uio_dir = 0x00 ∧ uio_od = 0x00` (and therefore
+       `padUioOe = 0x00`, holding all 8 `uio` output enables low / high-Z)
+       from reset across ALL `n : Nat` clock cycles and ALL arbitrary `ui_in`,
+       `uio_in`, and DR 0027 mailbox traces on both `syncSramRun` and
+       `engineRunWithPeerTrace`. Instantiated by kernel decision on the
+       committed `eth_10bt_p.hex` image, with `eth_10bt_n.hex` (`0x03: WCTL UIO_DIR`)
+       as a negative witness.
+
+  Zero `sorry`, zero custom axioms, zero external dependencies.
+-/
+
+import lean.Layer1Isa
+import lean.Layer3FetchAhead
+import lean.Layer7OpenDrain
+import lean.Layer8MultiEngine
+import lean.Layer9Eth10btImage
+
+namespace Layer9PassiveListen
+
+open Layer1Isa
+open Layer3FetchAhead
+open Layer7OpenDrain
+open Layer8MultiEngine
+open Layer9Eth10btImage
+
+/-! ## Part A: DR 0027 / DR 0030 Crossbar Pin-Mask Harmlessness -/
+
+/-- Unknown-bus lower-Pmod nibble `uio[7:4]` (`W0..W3`, DR 0030 §2–§4, `supervisor.asm` line 15). -/
+def BUS_UIO_MASK : BitVec 8 := 0xF0#8
+
+/-- Classifier `PIN_UIO_MASK` assigned by `supervisor.asm` (`CLASSIFIER_UIO_MASK = 0x00`). -/
+def CLASSIFIER_UIO_MASK : BitVec 8 := 0x00#8
+
+private theorem crossbarMux_bit_indep_of_m1_false
+    (p : PinMasks4) (v0 v1 v1' v2 v3 : BitVec 8) (i : Nat)
+    (hm1 : p.m1.getLsbD i = false) :
+    (crossbarMux p v0 v1 v2 v3).getLsbD i = (crossbarMux p v0 v1' v2 v3).getLsbD i := by
+  simp [crossbarMux, hm1]
+
+/-- L9.P1: Whenever Engine 1's `PIN_UIO_MASK` has `p.m1 &&& 0xF0 = 0x00` (true at hardware
+    reset and under `CLASSIFIER_UIO_MASK = 0x00`), Engine 1's `(out1, dir1, od1)` outputs have
+    **zero effect** on `uio_oe[7:4]` and `uio_out[7:4]` for EVERY peer state and pin input. -/
+theorem classifier_zero_bus_mask_zero_contribution
+    (p : PinMasks4)
+    (out0 out1 out1' out2 out3 dir0 dir1 dir1' dir2 dir3 od0 od1 od1' od2 od3 : BitVec 8)
+    (hm1 : (p.m1 &&& BUS_UIO_MASK) = 0x00#8) :
+    (multiUioOe p out0 out1 out2 out3 dir0 dir1 dir2 dir3 od0 od1 od2 od3) &&& BUS_UIO_MASK =
+      (multiUioOe p out0 out1' out2 out3 dir0 dir1' dir2 dir3 od0 od1' od2 od3) &&& BUS_UIO_MASK ∧
+    (multiUioOut p out0 out1 out2 out3 od0 od1 od2 od3) &&& BUS_UIO_MASK =
+      (multiUioOut p out0 out1' out2 out3 od0 od1' od2 od3) &&& BUS_UIO_MASK := by
+  constructor <;>
+  (apply BitVec.eq_of_getLsbD_eq; intro i hi)
+  · by_cases hbus : BUS_UIO_MASK.getLsbD i = true
+    · have h0 : (p.m1 &&& BUS_UIO_MASK).getLsbD i = false := by rw [hm1]; simp
+      simp only [BitVec.getLsbD_and, hbus, Bool.and_true] at h0
+      simp only [multiUioOe, padUioOe, BitVec.getLsbD_and, BitVec.getLsbD_or,
+        BitVec.getLsbD_not, hi, decide_true, Bool.true_and, hbus, Bool.and_true]
+      rw [crossbarMux_bit_indep_of_m1_false p od0 od1 od1' od2 od3 i h0,
+          crossbarMux_bit_indep_of_m1_false p out0 out1 out1' out2 out3 i h0,
+          crossbarMux_bit_indep_of_m1_false p dir0 dir1 dir1' dir2 dir3 i h0]
+    · have hbusf : BUS_UIO_MASK.getLsbD i = false := Bool.eq_false_iff.mpr hbus
+      simp [BitVec.getLsbD_and, hbusf]
+  · by_cases hbus : BUS_UIO_MASK.getLsbD i = true
+    · have h0 : (p.m1 &&& BUS_UIO_MASK).getLsbD i = false := by rw [hm1]; simp
+      simp only [BitVec.getLsbD_and, hbus, Bool.and_true] at h0
+      simp only [multiUioOut, padUioOut, BitVec.getLsbD_and, BitVec.getLsbD_not,
+        hi, decide_true, Bool.true_and, hbus, Bool.and_true]
+      rw [crossbarMux_bit_indep_of_m1_false p out0 out1 out1' out2 out3 i h0,
+          crossbarMux_bit_indep_of_m1_false p od0 od1 od1' od2 od3 i h0]
+    · have hbusf : BUS_UIO_MASK.getLsbD i = false := Bool.eq_false_iff.mpr hbus
+      simp [BitVec.getLsbD_and, hbusf]
+
+/-- L9.P2: Under `p.m1 = CLASSIFIER_UIO_MASK` (`0x00`), Engine 1's `(out1, dir1, od1)`
+    registers cannot influence ANY of the 8 `uio[7:0]` pads (`uio_oe` or `uio_out`). -/
+theorem classifier_zero_mask_all_uio_independent
+    (p : PinMasks4)
+    (out0 out1 out2 out3 dir0 dir1 dir2 dir3 od0 od1 od2 od3 : BitVec 8)
+    (hm1 : p.m1 = CLASSIFIER_UIO_MASK) :
+    multiUioOe p out0 out1 out2 out3 dir0 dir1 dir2 dir3 od0 od1 od2 od3 =
+      multiUioOe p out0 0#8 out2 out3 dir0 0#8 dir2 dir3 od0 0#8 od2 od3 ∧
+    multiUioOut p out0 out1 out2 out3 od0 od1 od2 od3 =
+      multiUioOut p out0 0#8 out2 out3 od0 0#8 od2 od3 := by
+  have hmux : ∀ a b c d : BitVec 8, crossbarMux p a b c d = crossbarMux p a 0#8 c d := by
+    intro a b c d
+    simp [crossbarMux, hm1, CLASSIFIER_UIO_MASK]
+  exact ⟨by unfold multiUioOe; rw [hmux out0 out1 out2 out3, hmux dir0 dir1 dir2 dir3, hmux od0 od1 od2 od3],
+         by unfold multiUioOut; rw [hmux out0 out1 out2 out3, hmux od0 od1 od2 od3]⟩
+
+/-- L9.P3: DR 0030 §4 Listening-Phase Bus Non-Drive Theorem —
+    From reset through SPI-flash boot (`UIO_DIR = 0x0B` on `uio[3:0]`, arbitrary `out0`
+    including `0xFF`) and throughout the entire classifier listening phase (`p.m1, p.m2, p.m3`
+    clear on `0xF0`, and Engine 0 `dir0, od0` clear on `0xF0`), **all 4 unknown-bus wires
+    `uio[7:4]` stay strictly high-Z (`uio_oe[7:4] = 0`)** regardless of what program or
+    register state executes on Classifier Engine 1 (or Engines 2–3)! -/
+theorem dr0030_listening_phase_bus_pins_undriven
+    (p : PinMasks4)
+    (out0 out1 out2 out3 dir0 dir1 dir2 dir3 od0 od1 od2 od3 : BitVec 8)
+    (hm1 : (p.m1 &&& BUS_UIO_MASK) = 0x00#8)
+    (hm2 : (p.m2 &&& BUS_UIO_MASK) = 0x00#8)
+    (hm3 : (p.m3 &&& BUS_UIO_MASK) = 0x00#8)
+    (hdir0 : (dir0 &&& BUS_UIO_MASK) = 0x00#8)
+    (hod0  : (od0  &&& BUS_UIO_MASK) = 0x00#8) :
+    (multiUioOe p out0 out1 out2 out3 dir0 dir1 dir2 dir3 od0 od1 od2 od3) &&& BUS_UIO_MASK = 0x00#8 ∧
+    (multiUioOe resetPinMasks out0 out1 out2 out3 0x0B#8 dir1 dir2 dir3 0x00#8 od1 od2 od3) &&& BUS_UIO_MASK = 0x00#8 := by
+  have hbit_zero : ∀ (x : BitVec 8) (i : Nat), (x &&& BUS_UIO_MASK) = 0x00#8 →
+      BUS_UIO_MASK.getLsbD i = true → x.getLsbD i = false := by
+    intro x i hx hb
+    have h0 : (x &&& BUS_UIO_MASK).getLsbD i = false := by rw [hx]; simp
+    simp only [BitVec.getLsbD_and, hb, Bool.and_true] at h0
+    exact h0
+  have hmain : ∀ (q : PinMasks4) (d0 o0 : BitVec 8),
+      (q.m1 &&& BUS_UIO_MASK) = 0x00#8 →
+      (q.m2 &&& BUS_UIO_MASK) = 0x00#8 →
+      (q.m3 &&& BUS_UIO_MASK) = 0x00#8 →
+      (d0 &&& BUS_UIO_MASK) = 0x00#8 →
+      (o0 &&& BUS_UIO_MASK) = 0x00#8 →
+      (multiUioOe q out0 out1 out2 out3 d0 dir1 dir2 dir3 o0 od1 od2 od3) &&& BUS_UIO_MASK = 0x00#8 := by
+    intro q d0 o0 q1 q2 q3 qd0 qo0
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    by_cases hb : BUS_UIO_MASK.getLsbD i = true
+    · have z1 := hbit_zero q.m1 i q1 hb
+      have z2 := hbit_zero q.m2 i q2 hb
+      have z3 := hbit_zero q.m3 i q3 hb
+      have zd0 := hbit_zero d0 i qd0 hb
+      have zo0 := hbit_zero o0 i qo0 hb
+      simp only [multiUioOe, padUioOe, crossbarMux, BitVec.getLsbD_and, BitVec.getLsbD_or,
+        BitVec.getLsbD_not, hi, decide_true, Bool.true_and, BitVec.getLsbD_zero]
+      simp [z1, z2, z3, zd0, zo0]
+    · simp [BitVec.getLsbD_and, Bool.eq_false_iff.mpr hb]
+  exact ⟨hmain p dir0 od0 hm1 hm2 hm3 hdir0 hod0,
+         hmain resetPinMasks 0x0B#8 0x00#8 rfl rfl rfl rfl rfl⟩
+
+/-- L9.P4: Constructive negative witness — if `PIN_UIO_MASK` hands unknown-bus wire `W0`
+    (`uio[4]`, `0x10`) to Engine 1 and Engine 1 writes `UIO_DIR = 0x10`, `uio_oe[4]` asserts! -/
+theorem nonzero_bus_mask_can_drive_bus_counterexample :
+    let p := pinMaskStealWrite resetPinMasks 1#2 0x10#8
+    (multiUioOe p 0#8 0#8 0#8 0#8 0#8 0x10#8 0#8 0#8 0#8 0#8 0#8 0#8).getLsbD 4 = true :=
+  rfl
+
+/-! ## Part B: Instruction-Level Passive-Program Harmlessness (`isPassiveUioWord`) -/
+
+/-- Decidable predicate: 16-bit instruction word `w` is neither `WCTL UIO_DIR` (`0x00`)
+    nor `WCTL UIO_OD` (`0x01`). Any program whose 256 words satisfy `isPassiveUioWord`
+    can never enable push-pull or open-drain output drivers on `uio[7:0]`. -/
+def isPassiveUioWord (w : BitVec 16) : Bool :=
+  let d := decodeWord w
+  !((d.opcode == OP_OUT) && (d.rs == PORT_UI_IN) &&
+    ((d.imm8 == CTL_UIO_DIR) || (d.imm8 == CTL_UIO_OD)))
+
+private theorem shimLdiSubWord_isPassiveUioWord (rd : BitVec 2) (v : BitVec 8) :
+    isPassiveUioWord (shimLdiSubWord rd v) = true := by
+  unfold isPassiveUioWord shimLdiSubWord
+  rw [decode_encode_roundtrip]
+  rfl
+
+private theorem padUioOe_zero_dir_zero_od (out : BitVec 8) :
+    padUioOe out 0#8 0#8 = 0#8 := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp [padUioOe, hi]
+
+/-- L9.P5: Single-step instruction-level invariant — if `s.uio_dir = 0x00` and `s.uio_od = 0x00`
+    and any actively issued instruction word satisfies `isPassiveUioWord`, then `coreStep s inp`
+    preserves `uio_dir = 0x00 ∧ uio_od = 0x00` for ALL external pin inputs `inp`! -/
+theorem passiveUioWord_coreStep_preserves_zero
+    (s : CoreState) (inp : CoreInputs)
+    (hdir : s.uio_dir = 0#8) (hod : s.uio_od = 0#8)
+    (hpass : coreExecuting s inp.run_phase = true → isPassiveUioWord (coreExecWord s inp) = true) :
+    (coreStep s inp).uio_dir = 0#8 ∧ (coreStep s inp).uio_od = 0#8 := by
+  cases hrst : inp.rst_n
+  · simp [coreStep, hrst]
+  · cases hrp : inp.run_phase
+    · simp [coreStep, hrst, hrp, hdir, hod]
+    · by_cases hfv : s.fetch_valid = true
+      · by_cases hha : s.halted = true
+        · simp [coreStep, hrst, hrp, hfv, hha, hdir, hod]
+        · have hhaf : s.halted = false := Bool.eq_false_iff.mpr hha
+          by_cases hcs : s.ctl_stall = true
+          · simp [coreStep, hrst, hrp, hfv, hhaf, hcs, hdir, hod]
+          · have hcsf : s.ctl_stall = false := Bool.eq_false_iff.mpr hcs
+            by_cases hwa : s.waiting = true
+            · unfold coreStep
+              cases (s.wait_cnt == 1#8) <;> simp [hrst, hrp, hfv, hhaf, hcsf, hwa, hdir, hod]
+            · have hwaf : s.waiting = false := Bool.eq_false_iff.mpr hwa
+              have hexec : coreExecuting s inp.run_phase = true := by
+                simp [coreExecuting, hrp, hfv, hhaf, hwaf, hcsf]
+              have hpw := hpass hexec
+              unfold isPassiveUioWord at hpw
+              unfold coreStep
+              simp only [hrst, hrp, hfv, hhaf, hcsf, hwaf, Bool.not_true, Bool.not_false,
+                Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+              generalize decodeWord (coreExecWord s inp) = d at hpw ⊢
+              rcases d with ⟨op, rd, rs, imm⟩
+              dsimp only at hpw ⊢
+              by_cases hop : (op == OP_OUT) = true
+              · by_cases hrs : (rs == PORT_UI_IN) = true
+                · simp only [hop, hrs, Bool.true_and, Bool.not_eq_true'] at hpw
+                  have hop_eq : op = OP_OUT := beq_iff_eq.mp hop
+                  have hrs_eq : rs = PORT_UI_IN := beq_iff_eq.mp hrs
+                  have hno_dir : (imm == CTL_UIO_DIR) = false := by
+                    cases h : (imm == CTL_UIO_DIR) <;> simp [h] at hpw ⊢
+                  have hno_od : (imm == CTL_UIO_OD) = false := by
+                    cases h : (imm == CTL_UIO_OD) <;> simp [h] at hpw ⊢
+                  have hnot_uo : (rs == PORT_UO_OUT) = false := by rw [hrs_eq]; decide
+                  have hnot_uio : (rs == PORT_UIO_OUT) = false := by rw [hrs_eq]; decide
+                  have hn0 : (op == OP_NOP) = false := by rw [hop_eq]; decide
+                  have hn1 : (op == OP_LDI) = false := by rw [hop_eq]; decide
+                  have hn2 : (op == OP_MOV) = false := by rw [hop_eq]; decide
+                  have hn3 : (op == OP_ADD) = false := by rw [hop_eq]; decide
+                  have hn4 : (op == OP_SUB) = false := by rw [hop_eq]; decide
+                  have hn5 : (op == OP_AND) = false := by rw [hop_eq]; decide
+                  have hn6 : (op == OP_OR)  = false := by rw [hop_eq]; decide
+                  have hn7 : (op == OP_XOR) = false := by rw [hop_eq]; decide
+                  have hn8 : (op == OP_SHF) = false := by rw [hop_eq]; decide
+                  have hn9 : (op == OP_IN)  = false := by rw [hop_eq]; decide
+                  simp only [hn0, hn1, hn2, hn3, hn4, hn5, hn6, hn7, hn8, hn9, hop,
+                    hnot_uo, hnot_uio, hrs, hno_dir, hno_od, Bool.false_eq_true, ↓reduceIte]
+                  exact ⟨by simp only [apply_ite CoreState.uio_dir, hdir, ite_self],
+                         by simp only [apply_ite CoreState.uio_od, hod, ite_self]⟩
+                · have hrsf : (rs == PORT_UI_IN) = false := Bool.eq_false_iff.mpr hrs
+                  exact ⟨by simp only [apply_ite CoreState.uio_dir, hrsf, Bool.false_eq_true, ↓reduceIte, hdir, ite_self],
+                         by simp only [apply_ite CoreState.uio_od, hrsf, Bool.false_eq_true, ↓reduceIte, hod, ite_self]⟩
+              · have hopf : (op == OP_OUT) = false := Bool.eq_false_iff.mpr hop
+                exact ⟨by simp only [apply_ite CoreState.uio_dir, hopf, Bool.false_eq_true, ↓reduceIte, hdir, ite_self],
+                       by simp only [apply_ite CoreState.uio_od, hopf, Bool.false_eq_true, ↓reduceIte, hod, ite_self]⟩
+      · have hfvf : s.fetch_valid = false := Bool.eq_false_iff.mpr hfv
+        simp [coreStep, hrst, hrp, hfvf, hdir, hod]
+
+/-- L9.P6: Unbounded Single-Core Synchronous-SRAM Passive-Program Harmlessness —
+    For ANY 256-word SRAM image `mem : Mem256` containing no `WCTL UIO_DIR` or `WCTL UIO_OD`
+    (`∀ a, isPassiveUioWord (mem a) = true`), ANY uninitialized power-up SRAM latch `latch0`,
+    ANY arbitrary `ui_in`/`uio_in`/`pm_crc` trace `pins`, and EVERY clock cycle `n : Nat`,
+    `uio_dir = 0x00`, `uio_od = 0x00`, and `padUioOe = 0x00` (all 8 `uio` output enables low)! -/
+theorem passive_program_syncSramRun_never_drives_uio
+    (mem : Mem256)
+    (hmem : ∀ a : Fin 256, isPassiveUioWord (mem a) = true)
+    (pins : Nat → BitVec 8 × BitVec 8 × BitVec 16)
+    (latch0 : BitVec 16) (n : Nat) :
+    let s := (syncSramRun mem pins 0 n (coreResetState, latch0)).1
+    s.uio_dir = 0#8 ∧
+    s.uio_od = 0#8 ∧
+    padUioOe s.port_uio_out s.uio_dir s.uio_od = 0#8 := by
+  have hgen : ∀ (k t0 : Nat) (s : CoreState) (latch : BitVec 16),
+      s.uio_dir = 0#8 → s.uio_od = 0#8 →
+      (s.fetch_valid = true → isPassiveUioWord latch = true) →
+      (syncSramRun mem pins t0 k (s, latch)).1.uio_dir = 0#8 ∧
+      (syncSramRun mem pins t0 k (s, latch)).1.uio_od = 0#8 := by
+    intro k
+    induction k with
+    | zero => intro t0 s latch hd ho _; exact ⟨hd, ho⟩
+    | succ m ih =>
+      intro t0 s latch hd ho hl
+      simp only [syncSramRun]
+      rcases hp : pins t0 with ⟨ui, uio, crc⟩
+      dsimp only [syncSramCoreStep]
+      have hstep := passiveUioWord_coreStep_preserves_zero s
+        { rst_n := true, run_phase := true, instr_word := latch, rom_word := 0#16,
+          port_ui_in := ui, port_uio_in := uio, pm_crc := crc, serial_loaded := true }
+        hd ho (fun hex => by
+          have hfv : s.fetch_valid = true := by
+            simp only [coreExecuting, Bool.and_eq_true] at hex
+            exact hex.1.1.1.2
+          simpa [coreExecWord, coreFetchRom] using hl hfv)
+      exact ih (t0 + 1) _ _ hstep.1 hstep.2 (fun _ => hmem _)
+  rcases hgen n 0 coreResetState latch0 rfl rfl (fun h => by cases h) with ⟨hd, ho⟩
+  dsimp only
+  exact ⟨hd, ho, by rw [hd, ho]; exact padUioOe_zero_dir_zero_od _⟩
+
+/-- L9.P7: Unbounded DR 0027 Secondary-Engine (`protocol_engine_shim` + SRAM) Passive-Program
+    Harmlessness — For ANY secondary engine SRAM image `prog : Mem256` with
+    `∀ a, isPassiveUioWord (prog a) = true`, ANY `rom`, ANY uninitialized SRAM latch `latch0`,
+    ANY time-varying reset/enable/mailbox/pin trace `env` (`ui_in`, `uio_in`, `MBOX_DATA`,
+    `MBOX_STATUS`), and EVERY clock cycle `n : Nat`, `uio_dir = 0x00`, `uio_od = 0x00`, and
+    `padUioOe = 0x00` (even if `PIN_UIO_MASK` were set to `0xFF`)! -/
+theorem passive_program_secondary_engine_never_drives_uio
+    (prog rom : Mem256)
+    (hprog : ∀ a : Fin 256, isPassiveUioWord (prog a) = true)
+    (env : Nat → Bool × Bool × BitVec 8 × BitVec 8 × BitVec 8 × BitVec 16)
+    (latch0 : BitVec 16) (n : Nat) :
+    let e0 : EngineExecState :=
+      { core := coreResetState, shim := shimResetState, sram := prog, latch := latch0 }
+    let r := engineRunWithPeerTrace rom true env 0 n e0
+    r.core.uio_dir = 0#8 ∧
+    r.core.uio_od = 0#8 ∧
+    padUioOe r.core.port_uio_out r.core.uio_dir r.core.uio_od = 0#8 := by
+  have hgen : ∀ (k t0 : Nat) (e : EngineExecState),
+      e.sram = prog →
+      e.core.uio_dir = 0#8 →
+      e.core.uio_od = 0#8 →
+      (e.core.fetch_valid = true → isPassiveUioWord e.latch = true) →
+      (engineRunWithPeerTrace rom true env t0 k e).core.uio_dir = 0#8 ∧
+      (engineRunWithPeerTrace rom true env t0 k e).core.uio_od = 0#8 := by
+    intro k
+    induction k with
+    | zero => intro t0 e _ hd ho _; exact ⟨hd, ho⟩
+    | succ m ih =>
+      intro t0 e hsram hd ho hl
+      dsimp only [engineRunWithPeerTrace]
+      rcases he : env t0 with ⟨rn, act, ext, ui, uio, crc⟩
+      let e' := engineStepWithPeerEnv e rom rn act true ext ui uio crc
+      have hsram' : e'.sram = prog := hsram
+      cases rn
+      · have hdir' : e'.core.uio_dir = 0#8 := rfl
+        have hod'  : e'.core.uio_od = 0#8 := rfl
+        have hl'   : e'.core.fetch_valid = true → isPassiveUioWord e'.latch = true := by
+          intro hfv; cases hfv
+        exact ih (t0 + 1) e' hsram' hdir' hod' hl'
+      · cases act
+        · have hdir' : e'.core.uio_dir = 0#8 := by
+            show (coreStep e.core _).uio_dir = 0#8
+            simp [coreStep, shimWrappedCoreInputs, hd]
+          have hod' : e'.core.uio_od = 0#8 := by
+            show (coreStep e.core _).uio_od = 0#8
+            simp [coreStep, shimWrappedCoreInputs, ho]
+          have hl' : e'.core.fetch_valid = true → isPassiveUioWord e'.latch = true := by
+            intro hfv
+            have hfv_f : e'.core.fetch_valid = false := by
+              show (coreStep e.core _).fetch_valid = false
+              simp [coreStep, shimWrappedCoreInputs]
+            rw [hfv_f] at hfv; cases hfv
+          exact ih (t0 + 1) e' hsram' hdir' hod' hl'
+        · let raw_rom := rom ⟨e.core.pc.toNat, e.core.pc.isLt⟩
+          let inp := shimWrappedCoreInputs e.shim e.core true true e.latch raw_rom ext ui uio crc true
+          have hstep := passiveUioWord_coreStep_preserves_zero e.core inp hd ho (fun hex => by
+            have hfv : e.core.fetch_valid = true := by
+              simp only [coreExecuting, Bool.and_eq_true] at hex
+              exact hex.1.1.1.2
+            have hlatch_ok : isPassiveUioWord e.latch = true := hl hfv
+            have hfr : coreFetchRom e.core true = false := by simp [coreFetchRom]
+            dsimp only [inp, coreExecWord, shimWrappedCoreInputs, shimCoreWords]
+            rw [hfr]
+            simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.and_true]
+            cases shimExtRctlValid e.shim true false e.latch raw_rom
+            · exact hlatch_ok
+            · exact shimLdiSubWord_isPassiveUioWord _ _)
+          have hl' : e'.core.fetch_valid = true → isPassiveUioWord e'.latch = true := by
+            intro _
+            dsimp only [e', engineStepWithPeerEnv]
+            have hpmf : corePmFetch e.core true = true := by simp [corePmFetch, coreFetchRom]
+            rw [hpmf, hsram]
+            exact hprog _
+          exact ih (t0 + 1) e' hsram' hstep.1 hstep.2 hl'
+  rcases hgen n 0 { core := coreResetState, shim := shimResetState, sram := prog, latch := latch0 }
+    rfl rfl rfl (fun h => by cases h) with ⟨hd, ho⟩
+  dsimp only
+  exact ⟨hd, ho, by rw [hd, ho]; exact padUioOe_zero_dir_zero_od _⟩
+
+/-! ## Part C: Committed `.hex` Instantiation & Negative Witness -/
+
+/-- Depth-16 `16 x 16` exhaustive check over all 256 `BitVec 8` addresses. -/
+private theorem all_bv8_check (p : BitVec 8 → Bool)
+    (hall : (List.range 16).all (fun hi =>
+      (List.range 16).all (fun lo => p (BitVec.ofNat 8 (16 * hi + lo)))) = true) :
+    ∀ addr : BitVec 8, p addr = true := by
+  intro addr
+  have hlt : addr.toNat < 256 := addr.isLt
+  let hi := addr.toNat / 16
+  let lo := addr.toNat % 16
+  have hhi : hi ∈ List.range 16 := List.mem_range.mpr (by omega)
+  have hlo : lo ∈ List.range 16 := List.mem_range.mpr (by omega)
+  have h1 := List.all_eq_true.mp hall hi hhi
+  have h2 := List.all_eq_true.mp h1 lo hlo
+  have hdecomp : 16 * hi + lo = addr.toNat := by omega
+  have heq : BitVec.ofNat 8 (16 * hi + lo) = addr := by
+    apply BitVec.eq_of_toNat_eq
+    rw [hdecomp, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
+  simpa [heq] using h2
+
+/-- `Mem256` wrapper around the committed `eth_10bt_p.hex` image (`eth10btPWord`). -/
+def eth10btPMemPassive (a : Fin 256) : BitVec 16 :=
+  eth10btPWord (BitVec.ofNat 8 a.val)
+
+/-- L9.P8: Kernel-checked exhaustive audit of all 256 words of committed `eth_10bt_p.hex`:
+    not a single word is `WCTL UIO_DIR` (`0x00`) or `WCTL UIO_OD` (`0x01`)!
+    (Mutating any word of `eth10btPWord` to `WCTL UIO_DIR` makes this proof fail in Lean.) -/
+theorem eth10btP_all_words_passive_uio :
+    ∀ a : Fin 256, isPassiveUioWord (eth10btPMemPassive a) = true := by
+  have hall : ∀ addr : BitVec 8, isPassiveUioWord (eth10btPWord addr) = true :=
+    all_bv8_check _ rfl
+  intro a
+  exact hall (BitVec.ofNat 8 a.val)
+
+/-- L9.P9: Instantiating `passive_program_syncSramRun_never_drives_uio` on the committed
+    `eth_10bt_p.hex` image proves that across ALL `n : Nat` clock cycles and ALL arbitrary
+    `ui_in`/`uio_in` pin traces, `eth_10bt_p.hex` never asserts `uio_dir`, `uio_od`, or `padUioOe`. -/
+theorem eth10btP_never_drives_uio_all_cycles
+    (pins : Nat → BitVec 8 × BitVec 8 × BitVec 16)
+    (latch0 : BitVec 16) (n : Nat) :
+    let s := (syncSramRun eth10btPMemPassive pins 0 n (coreResetState, latch0)).1
+    s.uio_dir = 0#8 ∧
+    s.uio_od = 0#8 ∧
+    padUioOe s.port_uio_out s.uio_dir s.uio_od = 0#8 :=
+  passive_program_syncSramRun_never_drives_uio eth10btPMemPassive eth10btP_all_words_passive_uio
+    pins latch0 n
+
+/-- L9.P10: Negative witness on committed `eth_10bt_n.hex` — word `0x03` (`0xA000 = WCTL UIO_DIR, R0`)
+    is rejected by `isPassiveUioWord` (`false`). -/
+theorem eth10btN_word_0x03_not_passive_uio :
+    isPassiveUioWord (eth10btNWord 0x03#8) = false :=
+  rfl
+
+end Layer9PassiveListen

@@ -26,8 +26,8 @@ Orchestrates the full machine-checked 8-layer formal verification spine across:
   6. Independent Second-Engine Unbounded Model Checking (`#529` / PR `#579`):
      - `rIC3` IC3 + `ABC pdr` full-top `no_data_dependent_latency` and 4,097-edge
        (`1 + 256*16`) `serial_load_latency` shift-in proofs.
-  7. Negative-Control Synthetic Mutant-Kill Matrix (`--inject-fault` + 23/23 built-in sweep):
-     - Verifies 100% kill rate across 23 synthetic hardware, firmware, multi-engine, and gate-level faults.
+  7. Negative-Control Synthetic Mutant-Kill Matrix (`--inject-fault` + 28/28 built-in sweep):
+     - Verifies 100% kill rate across 28 synthetic hardware, firmware-table, Lean-proof, multi-engine, and gate-level faults.
 """
 
 from __future__ import annotations
@@ -79,6 +79,8 @@ LEAN_MODULES: Tuple[Tuple[str, Path], ...] = (
     ("lean.Layer8MultiEngine", LEAN_DIR / "Layer8MultiEngine.lean"),
     ("lean.Layer9Eth10btImage", LEAN_DIR / "Layer9Eth10btImage.lean"),
     ("lean.Layer9FirmwareTiming", LEAN_DIR / "Layer9FirmwareTiming.lean"),
+    ("lean.Layer9PassiveListen", LEAN_DIR / "Layer9PassiveListen.lean"),
+    ("lean.Layer9Eth10btComplement", LEAN_DIR / "Layer9Eth10btComplement.lean"),
     ("SpineProofs", FORMAL_DIR / "SpineProofs.lean"),
 )
 
@@ -93,8 +95,8 @@ ETH10BT_HEX_MUTATIONS: Dict[str, Tuple[int, int, int]] = {
     "ETH10BT_N": (0x00, 0x1000, 0x1001),
 }
 
-# Mutant kinds judged against tables exported by Stage 1 (unavailable under `--quick`).
-LEAN_EXPORT_FAULT_KINDS = ("asm_cycle", "firmware_hex")
+# Mutant kinds requiring Stage 1 Lean compilation / table export (unavailable under `--quick`).
+LEAN_EXPORT_FAULT_KINDS = ("asm_cycle", "firmware_hex", "lean_proof")
 
 SMT_SUITES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("core_isa_semantics", ("protocol_core",)),
@@ -223,12 +225,13 @@ class FaultSpec:
     layer: str
     target: str
     description: str
-    kind: str  # "rtl", "asm_cycle", "firmware_hex", "gl_netlist"
+    kind: str  # "rtl", "asm_cycle", "firmware_hex", "lean_proof", "gl_netlist"
     rel_path: Optional[str] = None
     old_text: Optional[str] = None
     new_text: Optional[str] = None
     smt_suite: Optional[str] = None
     smt_top: Optional[str] = None
+    lean_proof_modules: Tuple[str, ...] = ()
 
 
 FAULT_CATALOG: Tuple[FaultSpec, ...] = (
@@ -528,6 +531,61 @@ FAULT_CATALOG: Tuple[FaultSpec, ...] = (
         target="verification/cocotb/multi_engine_eth_10bt/eth_10bt_n.hex",
         description="Changes one code word of eth_10bt_n.hex (0x00: 0x1000 -> 0x1001) without updating the Lean image.",
         kind="firmware_hex",
+    ),
+    FaultSpec(
+        name="eth_10bt_p_halfbit_off_by_one",
+        layer="Layer 9 (Firmware Timing)",
+        target="formal/lean/Layer9Eth10btImage.lean -> Layer9FirmwareTiming.lean",
+        description="Mutates eth_10bt_p bit-4 NOP at 0x45 (0x0000 -> 0xB001 WAIT 1), stretching one half-bit off the 3-cycle grid.",
+        kind="lean_proof",
+        rel_path="formal/lean/Layer9Eth10btImage.lean",
+        old_text="0x0000#16 -- 0x45",
+        new_text="0xB001#16 -- 0x45",
+        lean_proof_modules=("lean.Layer9FirmwareTiming",),
+    ),
+    FaultSpec(
+        name="eth_10bt_p_missing_midbit_transition",
+        layer="Layer 9 (Firmware Timing)",
+        target="formal/lean/Layer9Eth10btImage.lean -> Layer9FirmwareTiming.lean",
+        description="Mutates eth_10bt_p bit-0 mid-bit drive at 0x2C (OUT UO_OUT, R0 0xA200 -> OUT UO_OUT, R1 0xA600), omitting the mid-bit Manchester transition.",
+        kind="lean_proof",
+        rel_path="formal/lean/Layer9Eth10btImage.lean",
+        old_text="0xA200#16 -- 0x2C",
+        new_text="0xA600#16 -- 0x2C",
+        lean_proof_modules=("lean.Layer9FirmwareTiming",),
+    ),
+    FaultSpec(
+        name="eth_10bt_n_polarity_flip",
+        layer="Layer 9 (TD+/TD- Opposition)",
+        target="formal/lean/Layer9Eth10btImage.lean -> Layer9Eth10btComplement.lean",
+        description="Mutates eth_10bt_n octet_loop drive at 0x1C (OUT UIO_OUT, R1 0xA700 -> OUT UIO_OUT, R0 0xA300), breaking TD+/TD- differential opposition.",
+        kind="lean_proof",
+        rel_path="formal/lean/Layer9Eth10btImage.lean",
+        old_text="0xA700#16 -- 0x1C",
+        new_text="0xA300#16 -- 0x1C",
+        lean_proof_modules=("lean.Layer9Eth10btComplement",),
+    ),
+    FaultSpec(
+        name="eth_10bt_align_wait_off_by_one",
+        layer="Layer 9 (TD+/TD- Phase Lock)",
+        target="formal/lean/Layer9Eth10btImage.lean -> Layer9Eth10btComplement.lean",
+        description="Mutates eth_10bt_p post-ENG_CTRL phase-alignment delay at 0x0A (WAIT 4 0xB004 -> WAIT 3 0xB003), desynchronizing TD+ and TD- by 1 cycle.",
+        kind="lean_proof",
+        rel_path="formal/lean/Layer9Eth10btImage.lean",
+        old_text="0xB004#16 -- 0x0A",
+        new_text="0xB003#16 -- 0x0A",
+        lean_proof_modules=("lean.Layer9Eth10btComplement",),
+    ),
+    FaultSpec(
+        name="passive_program_writes_uio_dir",
+        layer="Layer 9 (Passive Listen Safety)",
+        target="formal/lean/Layer9Eth10btImage.lean -> Layer9PassiveListen.lean",
+        description="Mutates eth_10bt_p word 0x87 (NOP 0x0000 -> WCTL UIO_DIR, R0 0xA000), violating passive-program uio_oe = 0 harmlessness.",
+        kind="lean_proof",
+        rel_path="formal/lean/Layer9Eth10btImage.lean",
+        old_text="0x0000#16 -- 0x87",
+        new_text="0xA000#16 -- 0x87",
+        lean_proof_modules=("lean.Layer9PassiveListen",),
     ),
     FaultSpec(
         name="gl_netlist_bit_flip",
@@ -859,6 +917,11 @@ def verify_lean_spine(
                     module_times[m] = round(fut.result(), 3)
             remaining -= set(ready)
 
+        olean_cache: Dict[str, bytes] = {
+            m: (td_p / m.replace(".", "/")).with_suffix(".olean").read_bytes()
+            for m, _ in modules
+        }
+
         # Generate and compile `#print axioms` audit over every public theorem.
         imports = "\n".join(f"import {m}" for m, _ in modules)
         prints = "\n".join(f"#print axioms {thm}" for thm in all_theorems)
@@ -903,6 +966,7 @@ def verify_lean_spine(
 
         rom256: List[int] = []
         lean_cycles: List[int] = []
+        eth_tables: Dict[str, List[int]] = {}
         if run_exporter:
             runner = td_p / "ExportRunner.lean"
             runner.write_text(
@@ -921,7 +985,6 @@ def verify_lean_spine(
                     f"Lean `exportSpineData` execution failed:\n{eres.stdout}\n{eres.stderr}"
                 )
             cyc_rows: Dict[int, List[int]] = {}
-            eth_tables: Dict[str, List[int]] = {}
             for ln in eres.stdout.splitlines():
                 ln = ln.strip()
                 if ln.startswith("ROM256:"):
@@ -958,6 +1021,7 @@ def verify_lean_spine(
         "rom256": rom256,
         "lean_cycles": lean_cycles,
         "eth10bt": eth_tables,
+        "olean_cache": olean_cache,
     }
 
 
@@ -1033,9 +1097,18 @@ def verify_eth10bt_hex_consistency(
     repo_root: Path = REPO_ROOT,
     hex_overrides: Optional[Dict[str, Path]] = None,
 ) -> Dict[str, Any]:
-    """Cross-check the Lean `eth_10bt_{p,n}` image tables against the committed `.hex` files word for word."""
+    """Cross-check the Lean `eth_10bt_{p,n}` image tables against `.hex` files and generator freshness."""
     t0 = time.perf_counter()
     overrides = hex_overrides or {}
+    if not overrides:
+        gen_script = repo_root / "formal/tools/gen_lean_eth10bt.py"
+        img_lean = repo_root / "formal/lean/Layer9Eth10btImage.lean"
+        if gen_script.is_file() and img_lean.is_file() and repo_root.resolve() == REPO_ROOT.resolve():
+            gen_mod = _load_python_module("_spine_gen_lean_eth10bt", gen_script)
+            if img_lean.read_text(encoding="utf-8") != gen_mod.module():
+                raise SpineVerificationError(
+                    "formal/lean/Layer9Eth10btImage.lean is stale relative to formal/tools/gen_lean_eth10bt.py"
+                )
     result: Dict[str, Any] = {}
     for tag, hex_path in ETH10BT_HEX:
         path = overrides.get(tag, hex_path)
@@ -1860,6 +1933,38 @@ def verify_second_engine_and_serial_load(
     }
 
 
+def _build_clean_olean_subset(
+    lean_bin: Path,
+    target_modules: Sequence[str],
+    repo_root: Path = REPO_ROOT,
+) -> Dict[str, bytes]:
+    """Compile only the clean transitive Lean dependency closure of `target_modules`."""
+    all_mods = {
+        m: (repo_root / p.relative_to(REPO_ROOT))
+        for m, p in LEAN_MODULES
+    }
+    import_re = re.compile(r"^\s*import\s+([A-Za-z0-9_.]+)\b", re.M)
+    needed: set[str] = set()
+    stack = list(target_modules)
+    while stack:
+        cur = stack.pop()
+        if cur in needed:
+            continue
+        if cur not in all_mods:
+            raise RuntimeError(f"Unknown Lean module `{cur}` in fault specification")
+        needed.add(cur)
+        cleaned = strip_lean_comments(all_mods[cur].read_text(encoding="utf-8"))
+        for imp in import_re.findall(cleaned):
+            if imp in all_mods and imp not in needed:
+                stack.append(imp)
+    ordered_subset = [(m, all_mods[m]) for m, _ in LEAN_MODULES if m in needed]
+    try:
+        res = verify_lean_spine(lean_bin, modules=ordered_subset, run_exporter=False)
+    except SpineVerificationError as exc:
+        raise RuntimeError(f"Clean Lean baseline failed before mutant injection: {exc}") from exc
+    return res["olean_cache"]
+
+
 def evaluate_single_fault(
     fault: FaultSpec,
     tools: ToolPaths,
@@ -1871,6 +1976,7 @@ def evaluate_single_fault(
     repo_root: Path = REPO_ROOT,
     allow_auto_synth: bool = True,
     lean_eth: Optional[Dict[str, List[int]]] = None,
+    lean_olean_cache: Optional[Dict[str, bytes]] = None,
 ) -> Dict[str, Any]:
     """Inject `fault` into a temporary copy and verify that the formal spine kills it."""
     t0 = time.perf_counter()
@@ -1878,7 +1984,92 @@ def evaluate_single_fault(
     kill_reason = ""
 
     try:
-        if fault.kind == "firmware_hex":
+        if fault.kind == "lean_proof":
+            assert tools.lean is not None
+            assert fault.rel_path and fault.old_text and fault.new_text
+            assert fault.lean_proof_modules
+            orig_path = repo_root / fault.rel_path
+            orig_txt = orig_path.read_text(encoding="utf-8")
+            if fault.old_text not in orig_txt:
+                raise RuntimeError(
+                    f"Internal fault anchor missing in {fault.rel_path} for `{fault.name}`"
+                )
+            mut_txt = orig_txt.replace(fault.old_text, fault.new_text, 1)
+
+            olean_map = lean_olean_cache
+            if not olean_map or not all(m in olean_map for m in fault.lean_proof_modules):
+                olean_map = _build_clean_olean_subset(
+                    tools.lean, fault.lean_proof_modules, repo_root=repo_root
+                )
+
+            all_mods = {
+                m: (repo_root / p.relative_to(REPO_ROOT))
+                for m, p in LEAN_MODULES
+            }
+            mut_mod_name = next(
+                (m for m, p in all_mods.items() if p.resolve() == orig_path.resolve()),
+                "lean.Layer9Eth10btImage",
+            )
+            lean_root = (repo_root / "formal").resolve()
+            with tempfile.TemporaryDirectory(prefix=f"fault_lean_{fault.name}_") as td:
+                td_p = Path(td).resolve()
+                olean_dir = td_p / "oleans"
+                src_root = td_p / "formal"
+                skip_prewarm = {mut_mod_name, *fault.lean_proof_modules}
+                for m_name, olean_bytes in olean_map.items():
+                    if m_name in skip_prewarm:
+                        continue
+                    dest = (olean_dir / m_name.replace(".", "/")).with_suffix(".olean")
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(olean_bytes)
+
+                lean_env = {**os.environ, "LEAN_PATH": str(olean_dir)}
+                mut_src = (src_root / mut_mod_name.replace(".", "/")).with_suffix(".lean")
+                mut_src.parent.mkdir(parents=True, exist_ok=True)
+                mut_src.write_text(mut_txt, encoding="utf-8")
+                mut_olean = (olean_dir / mut_mod_name.replace(".", "/")).with_suffix(".olean")
+                mut_olean.parent.mkdir(parents=True, exist_ok=True)
+
+                # Step 1: The mutated firmware image table MUST compile as valid Lean 4
+                # (a syntax error in Layer9Eth10btImage.lean does not count as a proof kill).
+                img_res = subprocess.run(
+                    [str(tools.lean), "-R", str(src_root), "-o", str(mut_olean), str(mut_src)],
+                    cwd=str(src_root),
+                    env=lean_env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if img_res.returncode != 0:
+                    raise RuntimeError(
+                        f"Mutated {orig_path.name} failed to compile cleanly for `{fault.name}`:\n"
+                        f"{img_res.stdout}\n{img_res.stderr}"
+                    )
+
+                # Step 2: Re-check the dependent Layer 9 timing/opposition/safety proof module(s)
+                # directly in the Lean 4 kernel (WITHOUT running Stage 2b `.hex` comparison).
+                for pmod in fault.lean_proof_modules:
+                    psrc = all_mods[pmod].resolve()
+                    polean = (olean_dir / pmod.replace(".", "/")).with_suffix(".olean")
+                    polean.parent.mkdir(parents=True, exist_ok=True)
+                    pres = subprocess.run(
+                        [str(tools.lean), "-R", str(lean_root), "-o", str(polean), str(psrc)],
+                        cwd=str(lean_root),
+                        env=lean_env,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    if pres.returncode != 0:
+                        detail = (pres.stdout + "\n" + pres.stderr).strip()
+                        first_err = next(
+                            (ln for ln in detail.splitlines() if "error:" in ln),
+                            detail.splitlines()[0] if detail else "Lean kernel typecheck failed",
+                        )
+                        raise SpineVerificationError(
+                            f"Lean kernel rejected {psrc.name}: {first_err}"
+                        )
+        elif fault.kind == "firmware_hex":
             assert fault.target
             tag, hex_path = next((t, p) for t, p in ETH10BT_HEX if str(fault.target).endswith(p.name))
             mut_words = [int(ln.strip(), 16) for ln in hex_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
@@ -2032,7 +2223,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--skip-mutants",
         action="store_true",
-        help="Skip the built-in 23-mutant negative-control sweep.",
+        help="Skip the built-in 28-mutant negative-control sweep.",
     )
     p.add_argument(
         "--skip-second-engine",
@@ -2083,9 +2274,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        need_lean_fault = (not args.quick) and (
-            fault.kind in LEAN_EXPORT_FAULT_KINDS or fault.rel_path == "rtl/protocol_boot_rom.v"
+        need_lean_export = (not args.quick) and (
+            fault.kind in ("asm_cycle", "firmware_hex")
+            or fault.rel_path == "rtl/protocol_boot_rom.v"
         )
+        need_lean_fault = need_lean_export or ((not args.quick) and fault.kind == "lean_proof")
         need_stdcell_fault = fault.kind == "gl_netlist"
         tools = discover_tools(
             pdk_stdcell_override=args.pdk_stdcell,
@@ -2097,7 +2290,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         lean_rom: List[int] = []
         lean_cyc: List[int] = []
         lean_eth: Dict[str, List[int]] = {}
-        if need_lean_fault:
+        if need_lean_export:
             assert tools.lean is not None
             lean_data = verify_lean_spine(tools.lean)
             lean_rom = lean_data["rom256"]
@@ -2313,6 +2506,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         lean_rom_for_muts = lean_res["rom256"] if lean_res is not None else []
         lean_cyc_for_muts = lean_res["lean_cycles"] if lean_res is not None else []
         lean_eth_for_muts = lean_res["eth10bt"] if lean_res is not None else {}
+        lean_oleans_for_muts = lean_res.get("olean_cache") if lean_res is not None else None
         mutant_results: List[Dict[str, Any]] = []
         with ThreadPoolExecutor(max_workers=min(8, max(1, len(active_faults)))) as pool:
             futs = {
@@ -2328,6 +2522,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     REPO_ROOT,
                     not explicit_gl,
                     lean_eth_for_muts,
+                    lean_oleans_for_muts,
                 ): fault.name
                 for fault in active_faults
             }
@@ -2367,7 +2562,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 f"({mutant_summary['elapsed_sec']:.2f}s)"
             )
     else:
-        skipped_items.append("Stage 7 (23-mutant negative-control sweep)")
+        skipped_items.append("Stage 7 (28-mutant negative-control sweep)")
         print("[SKIPPED] Stage 7 - Negative-Control Mutant Sweep (--skip-mutants)")
 
     total_elapsed = round(time.perf_counter() - t_start, 3)
@@ -2399,7 +2594,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "ric3_used": bool(se_res and se_res["ric3_used"]),
         },
         "lean": (
-            {k: v for k, v in lean_res.items() if k not in ("rom256", "lean_cycles", "eth10bt")}
+            {
+                k: v
+                for k, v in lean_res.items()
+                if k not in ("rom256", "lean_cycles", "eth10bt", "olean_cache")
+            }
             if lean_res is not None
             else None
         ),
