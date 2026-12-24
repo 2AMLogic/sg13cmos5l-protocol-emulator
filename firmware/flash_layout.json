@@ -1,0 +1,30 @@
+{
+  "schema": "mkflash.layout/1",
+  "doc": "spec/decision-records/0030-emulator-pin-map-and-flash-layout.md",
+  "slots": [
+    {"name": "boot", "role": "boot", "address": 0,
+     "image": "build/supervisor.hex", "pending": "#866"},
+    {"name": "classifier", "role": "classifier", "address": 1024,
+     "image": "build/classifier.hex", "pending": "#867 or #868"},
+    {"name": "uart_rx", "role": "protocol", "protocol": "uart", "address": 2048,
+     "image": "build/uart_rx.hex"},
+    {"name": "midi_rx", "role": "protocol", "protocol": "uart", "address": 3072,
+     "image": "build/midi_rx.hex"},
+    {"name": "can_2a", "role": "protocol", "protocol": "can", "address": 4096,
+     "image": "build/can_2a.hex"},
+    {"name": "i2c_std_sr_poll", "role": "protocol", "protocol": "i2c", "address": 5120,
+     "image": "build/i2c_std_sr_poll.hex"},
+    {"name": "spi_mode0", "role": "protocol", "protocol": "spi", "address": 6144,
+     "image": "build/spi_mode0.hex"},
+    {"name": "modbus_rtu", "role": "protocol", "protocol": "modbus", "address": 7168,
+     "image": "build/modbus_rtu.hex"},
+    {"name": "ps2_device", "role": "protocol", "protocol": "ps2", "address": 8192,
+     "image": "build/ps2_device.hex"},
+    {"name": "dali_master", "role": "protocol", "protocol": "dali", "address": 9216,
+     "image": "build/dali_master.hex"},
+    {"name": "onewire_master", "role": "protocol", "protocol": "onewire", "address": 10240,
+     "image": "build/onewire_master.hex"},
+    {"name": "swd_probe", "role": "protocol", "protocol": "swd", "address": 11264,
+     "image": "build/swd_probe.hex"}
+  ]
+}
