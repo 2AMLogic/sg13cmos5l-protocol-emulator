@@ -79,7 +79,15 @@ CLK_PERIOD_NS = 20.0
 F_CLK_HZ = 50_000_000.0
 DEFAULT_BAUD = 1_000_000
 CAN_BIT_PERIOD_NS = 400 * CLK_PERIOD_NS  # 400 clks * 20 ns = 8,000 ns (125 kbit/s)
-FLASH_BRAM_CAPACITY = 4096
+FLASH_BRAM_CAPACITY = 4096  # 8 x 512-byte boot images; the emulator layout (DR 0030) does not fit
+EXTERNAL_FLASH_REFUSED = (
+    "--external-flash is refused: this bench's flash-booted slot boots can_2a, and can_2a drives "
+    "uio[0..3] (the flash's /CS, MOSI, MISO and SCK) after boot, because UIO_DIR is its scratch "
+    "register (DR 0030, section 6). With the module wired to Pins 36/11/12/35 that is contention "
+    "on MISO and arbitrary commands to the flash. No flash-safe CAN image exists until #870, and "
+    "the layout's boot slot holds the supervisor (#866), not can_2a. Drop --external-flash to boot from the wrapper "
+    "BRAM, and take the module's four signal wires off the board before any CAN run on it."
+)
 
 SYNC_REQ = 0xA5
 SYNC_RSP = 0x5A
@@ -339,7 +347,9 @@ class HostBridgeCodec:
             raise ValueError(f"flash start_addr {start_addr} out of range 0..{FLASH_BRAM_CAPACITY - 1}")
         if start_addr + n > FLASH_BRAM_CAPACITY:
             raise ValueError(
-                f"flash image ({n} bytes @ 0x{start_addr:03x}) exceeds {FLASH_BRAM_CAPACITY}-byte wrapper BRAM"
+                f"flash image ({n} bytes @ 0x{start_addr:03x}) exceeds {FLASH_BRAM_CAPACITY}-byte wrapper BRAM, "
+                "which holds 512-byte boot images only; the emulator layout (firmware/flash_layout.json, "
+                "DR 0030) needs the external W25Q128JV module"
             )
         hdr = bytes([
             SYNC_REQ,
@@ -1573,6 +1583,17 @@ def run_turnkey_identify(
     external_flash: bool,
     evidence_out: Optional[Path],
 ) -> Dict[str, object]:
+    """Slot 1 is a crossed UART hop, slot 2 a CAN handshake with Board B
+    booted (`strap = 01`) from the wrapper's flash BRAM at address 0.
+
+    The flash holds the 512-byte `can_2a` boot image, not the emulator
+    layout: the layout's boot slot is the supervisor's (#866), and the
+    BRAM's 4,096 bytes hold less than the layout, which goes to the
+    external module. `external_flash` is refused (issue #984): nothing may
+    boot `can_2a` with that module wired, since the image drives the flash
+    pins after boot (DR 0030, section 6)."""
+    if external_flash:
+        raise RuntimeError(EXTERNAL_FLASH_REFUSED)
     uart_tx_hex = REPO_ROOT / "firmware" / "build" / "uart_tx.hex"
     uart_rx_hex = REPO_ROOT / "firmware" / "build" / "uart_rx.hex"
     can_hex = REPO_ROOT / "firmware" / "build" / "can_2a.hex"
@@ -1596,7 +1617,6 @@ def run_turnkey_identify(
         flash_source = "mkflash(firmware/build/can_2a.hex)"
 
     flash_crc = compute_bytes_crc16(flash_bytes)
-    flash_bench_flag = 0 if external_flash else BENCH_FLASH_EMU_EN
     flash_boot_listen_cycles = 95_000  # 58,793 SPI boot cycles + ~28,500 initial TX -> waiting in rx_sof
 
     if sim_loopback:
@@ -1747,8 +1767,8 @@ def run_turnkey_identify(
             capture_cycles=flash_boot_listen_cycles,
             run_ui=0x20,  # strap = 01 (SPI flash boot)
             host_mask=0xFE,
-            bench_flags=BENCH_CAN_WIRED_AND | flash_bench_flag,
-            flash_image_bytes=None if external_flash else flash_bytes,
+            bench_flags=BENCH_CAN_WIRED_AND | BENCH_FLASH_EMU_EN,
+            flash_image_bytes=flash_bytes,
             serial_load=False,
             check_crc=False,
             hold_reset_after=False,
@@ -1794,11 +1814,7 @@ def run_turnkey_identify(
             if flash_image_path is not None
             else "two_protocol_uart_plus_strap01_spi_flash_can_rehearsal"
         ),
-        "flash_hardware": (
-            "external_w25q128jv_on_uio_header"
-            if external_flash
-            else "fpga_wrapper_dp16kd_0x03_spi_flash_bram"
-        ),
+        "flash_hardware": "fpga_wrapper_dp16kd_0x03_spi_flash_bram",
         "flash_image": {
             "source": flash_source,
             "bytes": len(flash_bytes),
@@ -1907,12 +1923,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "--flash-image",
         type=Path,
         default=None,
-        help="optional .flash.bin image to stage into the wrapper's 4096-byte 0x03 SPI flash BRAM",
+        help="optional .flash.bin boot image to stage at 0 of the wrapper's 4096-byte 0x03 SPI flash BRAM "
+             "(the emulator layout does not fit; it needs the external W25Q128JV module)",
     )
     ap.add_argument(
         "--external-flash",
         action="store_true",
-        help="for --bench identify on hardware, boot from physical W25Q128JV on uio[3:0] instead of wrapper BRAM",
+        help="refused for --bench identify (kept so an old command names the reason): can_2a drives "
+             "uio[0..3] after boot, so it must not boot from a wired W25Q128JV module (#984, #870)",
     )
     ap.add_argument(
         "--program",
