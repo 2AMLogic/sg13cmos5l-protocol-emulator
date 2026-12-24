@@ -457,8 +457,8 @@ def grade_frames(res):
     """Every frame the bus carried, decoded by the independent model from
     the bus waveform: [(node, frames, violations)], in transmit order.
 
-    The model resynchronises on any falling edge inside a bit, and the
-    other node's ACK is such an edge, so a frame that was ACKed is decoded
+    The model resynchronises on falling edges inside a bit, and the other
+    node's ACK is such an edge, so a frame that was ACKed is decoded
     through its CRC sequence -- content, stuffing, CRC and bit timing,
     everything the model grades inside a frame -- and its tail (ACK slot,
     delimiter, EOF, IFS) is checked on the bus directly by
@@ -466,12 +466,9 @@ def grade_frames(res):
     included. Each window ends at its own frame, so the next frame's SOF
     is never captured as a stretched bit.
 
-    Each transmitter is decoded on its own bit time. The model's
-    resynchronisation rule follows a transmitter slower than the nominal
-    it is given, not a faster one (an edge that lands before its grid
-    would be read as an edge inside the bit, at the price of a bit), and
-    it is told neither clock; under a clock mismatch the two transmitters
-    no longer share a bit time."""
+    Each transmitter is decoded on its own bit time: the model is told
+    neither clock, and under a clock mismatch the two transmitters no
+    longer share a bit time."""
     a = res.a
     sig = bus_signal(res)
     out = []

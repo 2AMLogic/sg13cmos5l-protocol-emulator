@@ -20,6 +20,7 @@ include random-regression
 include firmware-ps2
 include firmware-modbus
 include firmware-dmx512
+include firmware-bus-devices
 include firmware-can
 include firmware-ws2812
 include firmware-uart-rx
@@ -48,6 +49,7 @@ include firmware-spi
 include uio-pads
 include firmware-roundtrip
 include loadseq-top
+include multi-engine-eth-10bt
 include multi-engine-bridge
 include multi-engine-loopback
 exclude firmware-can-pair-sweep :: evidence-only clock-mismatch sweep of firmware-can-pair (126 two-chip sessions, about 17 min with Icarus); the edges it measured are pinned by firmware-can-pair's test_clock_mismatch_bounds
