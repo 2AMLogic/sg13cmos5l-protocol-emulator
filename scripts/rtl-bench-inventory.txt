@@ -47,5 +47,6 @@ include firmware-spi
 include uio-pads
 include firmware-roundtrip
 include loadseq-top
+include multi-engine-eth-10bt
 include multi-engine-bridge
 include multi-engine-loopback
