@@ -63,7 +63,14 @@ LEAN_MODULES: Tuple[Tuple[str, Path], ...] = (
     ("lean.Layer6CycleTable", LEAN_DIR / "Layer6CycleTable.lean"),
     ("lean.Layer7OpenDrain", LEAN_DIR / "Layer7OpenDrain.lean"),
     ("lean.Layer8MultiEngine", LEAN_DIR / "Layer8MultiEngine.lean"),
+    ("lean.Layer9Eth10btImage", LEAN_DIR / "Layer9Eth10btImage.lean"),
+    ("lean.Layer9FirmwareTiming", LEAN_DIR / "Layer9FirmwareTiming.lean"),
     ("SpineProofs", FORMAL_DIR / "SpineProofs.lean"),
+)
+
+ETH10BT_HEX: Tuple[Tuple[str, Path], ...] = (
+    ("ETH10BT_P", REPO_ROOT / "verification/cocotb/multi_engine_eth_10bt/eth_10bt_p.hex"),
+    ("ETH10BT_N", REPO_ROOT / "verification/cocotb/multi_engine_eth_10bt/eth_10bt_n.hex"),
 )
 
 SMT_SUITES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
@@ -579,6 +586,20 @@ FAULT_CATALOG: Tuple[FaultSpec, ...] = (
         smt_top="tt_um_2amlogic_protocol_emulator",
     ),
     FaultSpec(
+        name="eth_10bt_p_hex_word_drift",
+        layer="Layer 9 (Firmware)",
+        target="verification/cocotb/multi_engine_eth_10bt/eth_10bt_p.hex",
+        description="Changes one payload table word of eth_10bt_p.hex (0x94: 0x1055 -> 0x1005) without updating the Lean image.",
+        kind="firmware_hex",
+    ),
+    FaultSpec(
+        name="eth_10bt_n_hex_word_drift",
+        layer="Layer 9 (Firmware)",
+        target="verification/cocotb/multi_engine_eth_10bt/eth_10bt_n.hex",
+        description="Changes one code word of eth_10bt_n.hex (0x00: 0x1000 -> 0x1001) without updating the Lean image.",
+        kind="firmware_hex",
+    ),
+    FaultSpec(
         name="gl_netlist_bit_flip",
         layer="Gate-Level Silicon",
         target="reference-asrouted.v (post-route netlist)",
@@ -893,10 +914,14 @@ def verify_lean_spine(
                     f"Lean `exportSpineData` execution failed:\n{eres.stdout}\n{eres.stderr}"
                 )
             cyc_rows: Dict[int, List[int]] = {}
+            eth_tables: Dict[str, List[int]] = {}
             for ln in eres.stdout.splitlines():
                 ln = ln.strip()
                 if ln.startswith("ROM256:"):
                     rom256 = [int(x, 16) for x in ln.split(":", 1)[1].split(",")]
+                elif ln.startswith("ETH10BT_"):
+                    tag, vals = ln.split(":", 1)
+                    eth_tables[tag] = [int(x, 16) for x in vals.split(",")]
                 elif ln.startswith("CYC_ROW:"):
                     parts = ln.split(":")
                     hi = int(parts[1], 16)
@@ -912,6 +937,11 @@ def verify_lean_spine(
                 lean_cycles.extend(row)
             if len(lean_cycles) != 65536:
                 raise SpineVerificationError(f"Expected 65,536 cycle entries, got {len(lean_cycles)}")
+            if set(eth_tables) != {tag for tag, _ in ETH10BT_HEX}:
+                raise SpineVerificationError(f"Expected ETH10BT_P/ETH10BT_N exports, got {sorted(eth_tables)}")
+            for tag in eth_tables:
+                if len(eth_tables[tag]) != 256:
+                    raise SpineVerificationError(f"Expected 256 {tag} words from Lean, got {len(eth_tables[tag])}")
 
     return {
         "theorem_count": len(all_theorems),
@@ -920,6 +950,7 @@ def verify_lean_spine(
         "elapsed_sec": round(time.perf_counter() - t0, 3),
         "rom256": rom256,
         "lean_cycles": lean_cycles,
+        "eth10bt": eth_tables,
     }
 
 
@@ -988,6 +1019,34 @@ def verify_boot_rom_consistency(
         "padded_words": 256,
         "elapsed_sec": round(time.perf_counter() - t0, 3),
     }
+
+
+def verify_eth10bt_hex_consistency(
+    lean_eth: Dict[str, Sequence[int]],
+    repo_root: Path = REPO_ROOT,
+    hex_overrides: Optional[Dict[str, Path]] = None,
+) -> Dict[str, Any]:
+    """Cross-check the Lean `eth_10bt_{p,n}` image tables against the committed `.hex` files word for word."""
+    t0 = time.perf_counter()
+    overrides = hex_overrides or {}
+    result: Dict[str, Any] = {}
+    for tag, hex_path in ETH10BT_HEX:
+        path = overrides.get(tag, hex_path)
+        hex_words = [int(ln.strip(), 16) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        if len(hex_words) > 256:
+            raise SpineVerificationError(f"{path.name} has {len(hex_words)} words; the image is 256 words")
+        padded = hex_words + [0x0000] * (256 - len(hex_words))
+        lean_words = lean_eth.get(tag, [])
+        if len(lean_words) != 256:
+            raise SpineVerificationError(f"Expected 256 Lean words for {tag}, got {len(lean_words)}")
+        for addr in range(256):
+            if lean_words[addr] != padded[addr]:
+                raise SpineVerificationError(
+                    f"{tag} mismatch at PC={addr:#04x}: Lean={lean_words[addr]:#06x}, hex={padded[addr]:#06x}"
+                )
+        result[tag] = {"shipped_words": len(hex_words), "padded_words": 256}
+    result["elapsed_sec"] = round(time.perf_counter() - t0, 3)
+    return result
 
 
 def verify_cycle_table_and_reports(
@@ -1800,6 +1859,7 @@ def evaluate_single_fault(
     gl_cache: Optional[Dict[str, Any]] = None,
     repo_root: Path = REPO_ROOT,
     allow_auto_synth: bool = True,
+    lean_eth: Optional[Dict[str, List[int]]] = None,
 ) -> Dict[str, Any]:
     """Inject `fault` into a temporary copy and verify that the formal spine kills it."""
     t0 = time.perf_counter()
@@ -1807,7 +1867,21 @@ def evaluate_single_fault(
     kill_reason = ""
 
     try:
-        if fault.kind == "asm_cycle":
+        if fault.kind == "firmware_hex":
+            assert fault.target
+            tag, hex_path = next((t, p) for t, p in ETH10BT_HEX if str(fault.target).endswith(p.name))
+            mut_words = [int(ln.strip(), 16) for ln in hex_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            idx, mask = (0x94, 0x1055 ^ 0x1005) if tag == "ETH10BT_P" else (0x00, 0x1000 ^ 0x1001)
+            mut_words[idx] ^= mask
+            with tempfile.TemporaryDirectory(prefix="fault_eth_hex_") as td:
+                mut_hex = Path(td) / hex_path.name
+                mut_hex.write_text("".join(f"{w:04X}\n" for w in mut_words), encoding="utf-8")
+                verify_eth10bt_hex_consistency(
+                    lean_eth or {},
+                    repo_root=repo_root,
+                    hex_overrides={tag: mut_hex},
+                )
+        elif fault.kind == "asm_cycle":
             verify_cycle_table_and_reports(
                 lean_cycles, repo_root=repo_root, inject_asm_drift=True
             )
@@ -1963,10 +2037,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 1
         lean_rom: List[int] = []
         lean_cyc: List[int] = []
-        if fault.kind == "asm_cycle" or fault.rel_path == "rtl/protocol_boot_rom.v":
+        lean_eth: Dict[str, List[int]] = {}
+        if (
+            fault.kind in ("asm_cycle", "firmware_hex")
+            or fault.rel_path == "rtl/protocol_boot_rom.v"
+        ):
             lean_data = verify_lean_spine(tools.lean)
             lean_rom = lean_data["rom256"]
             lean_cyc = lean_data["lean_cycles"]
+            lean_eth = lean_data["eth10bt"]
         res = evaluate_single_fault(
             fault,
             tools=tools,
@@ -1974,6 +2053,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             lean_rom256=lean_rom,
             lean_cycles=lean_cyc,
             allow_auto_synth=not explicit_gl,
+            lean_eth=lean_eth,
         )
         if res["killed"]:
             print(
@@ -2022,6 +2102,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         lean_res = fut_lean.result()
         # Run fast Stage 2 & Stage 3 Python cross-checks as soon as Lean exports tables
         rom_res = verify_boot_rom_consistency(lean_res["rom256"], REPO_ROOT)
+        eth_res = verify_eth10bt_hex_consistency(lean_res["eth10bt"], REPO_ROOT)
         cyc_res = verify_cycle_table_and_reports(lean_res["lean_cycles"], REPO_ROOT)
 
         smt_res = fut_smt.result()
@@ -2040,8 +2121,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         f"256-word table exact ({rom_res['elapsed_sec']:.2f}s)"
     )
     print(
+        f"[PASS] Stage 2b - Layer 9 Firmware Images: " + ", ".join(
+            f"{tag} {v['shipped_words']} shipped words / 256-word table exact" for tag, v in eth_res.items() if tag != "elapsed_sec"
+        ) + f" ({eth_res['elapsed_sec']:.2f}s)"
+    )
+    print(
         f"[PASS] Stage 3 - Layer 6 Cycle-Table & Reports: {cyc_res['words_verified']}/65536 words "
-        f"+ {cyc_res['reports_verified']} .cycles.txt reports ({cyc_res['elapsed_sec']:.2f}s)"
+    f"+ {cyc_res['reports_verified']} .cycles.txt reports ({cyc_res['elapsed_sec']:.2f}s)"
     )
     print(
         f"[PASS] Stage 4 - Direct RTL Yosys+Z3 SMT Suites: {smt_res['total_checks']} unbounded checks "
@@ -2078,9 +2164,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     lean_res["rom256"],
                     lean_res["lean_cycles"],
                     clean_smt_models,
-                    gl_cache,
                     REPO_ROOT,
                     not explicit_gl,
+                    lean_res["eth10bt"],
                 ): fault.name
                 for fault in active_faults
             }
@@ -2117,8 +2203,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     summary = {
         "status": "PASS",
         "total_elapsed_sec": total_elapsed,
-        "lean": {k: v for k, v in lean_res.items() if k not in ("rom256", "lean_cycles")},
+        "lean": {k: v for k, v in lean_res.items() if k not in ("rom256", "lean_cycles", "eth10bt")},
         "boot_rom": rom_res,
+        "eth10bt_images": eth_res,
         "cycle_table": cyc_res,
         "rtl_smt": smt_res,
         "gate_level_equiv": gl_res,
