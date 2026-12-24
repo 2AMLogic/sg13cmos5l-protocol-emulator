@@ -65,7 +65,7 @@ runs every protocol on the RTL.
 | Engines | 4, each with 4 registers, 16 opcodes and 256 × 16 bits of SRAM |
 | Size | 8×4 tiles, 1,724 × 711 µm, 16,892 logic cells |
 | Clock | 50 MHz, met at all three corners after routing. Worst setup slack is +6.7 ns and worst hold slack +0.07 ns |
-| Tiny Tapeout checks | `gds`, `precheck`, `gl_test` and `viewer` pass on `main` |
+| Tiny Tapeout checks | `gds`, `precheck`, `gl_test` and `viewer` pass on `main` ([`gds` workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/workflows/gds.yaml)); the committed GDS is from run [48902157729](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/48902157729) |
 
 Timing is from the Tiny Tapeout LibreLane flow
 ([record](verification/records/librelane-corner-timing/records/20261212-021620-420f513.md)).
