@@ -142,7 +142,7 @@ Specification and decision records.
   50 Mbit/s synchronous to a nominal 50 MHz `clk` (target-spec row 4,
   unmet) with per-bank `PM_CRC`
   clear, an on-chip packet CRC-16 check with no host-visible verdict, reload of
-  `Engines 1..3` only, and all 4 engines running protocols concurrently).
+  `Engines 1..3` only, `Engines 0..3` all free for protocols and the other 3 undisturbed during a reload).
 - `verification-plan.md` — what is verified and how, including the formal
   properties, constrained-random suites, and reference models.
 - `gap-to-submission.md` — every spec row and template checklist item

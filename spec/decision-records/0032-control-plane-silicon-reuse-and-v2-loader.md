@@ -350,9 +350,9 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
   those would be further RTL, outside the estimate above, with restart
   semantics still to be designed, so `Engine 0`'s program is replaced only
   through a global reset. **`Engine 0` no longer needs to stay resident as a
-  supervisor**, so all **`4` engines can run concurrent protocols** while a
-  stopped secondary engine is reloaded out-of-band, with no disturbance or cycle
-  jitter on the running engines. This assumes `Engine 0`'s program does not
+  supervisor**, so `Engines 0..3` are all free for protocols. During a reload
+  the target is stopped and the other **`3`** keep running, with no disturbance
+  or cycle jitter. This assumes `Engine 0`'s program does not
   write `ENG_CTRL` while the loader is in use.
 - **Integrity check and its limit:** The loader itself compares the packet's
   trailing CRC-16 with the header and payload it received, and on a mismatch
@@ -381,7 +381,7 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
 |---|---|---|---|---|
 | Dedicated run-phase `uio` pads consumed | **`0`** (`boot_rom.asm` releases `uio[0..3]` to hi-Z on pass/fail; UART uses `ui_in[1]`/`uo_out[0]`) | **`0` hardware pads** (firmware uses chosen host pins, e.g. `ui_in[1]`/`uo_out[0]` or flash `uio[0..3]`) | **`4` of `24` signal pads** (`50%` of `uio[7:0]`, counterfactual `CS_N`/`SCK`/`MOSI`/`MISO` all on `uio`; other placements take fewer `uio` pads) | **`0` extra pads** (reuses `ui_in[7]` + `ui_in[0]`, unused in run phase outside CAN `ui_in[0]`) |
 | Fixed-function protocol RTL on die | **Zero** | **Zero** | **1 SPI slave peripheral** (violates `CLAUDE.md` thesis) | **Zero** (`1 bit/clk` shift framing; no SPI/UART clock domain only with a `clk`-synchronous host, asynchronous host out of scope) |
-| Concurrent protocol engines during live host control | **`4`**, once `Engine 0` firmware enables `Engines 1..3` via `WCTL ENG_CTRL` (the banked load alone runs only `Engine 0`; reloading via `MODE=1` resets all 4) | **`3`** (`Engines 1..3`; `Engine 0` stays resident as supervisor in `255`/`256`-word SRAM) | `4` (only with dual-port RAM or stopped-bank gating + CDC) | **`4`** (`Engines 0..3` all free for protocols; a stopped target among `Engines 1..3` is reloaded out-of-band) |
+| Concurrent protocol engines during live host control | **`4`**, once `Engine 0` firmware enables `Engines 1..3` via `WCTL ENG_CTRL` (the banked load alone runs only `Engine 0`; reloading via `MODE=1` resets all 4) | **`3`** (`Engines 1..3`; `Engine 0` stays resident as supervisor in `255`/`256`-word SRAM) | `4` (only with dual-port RAM or stopped-bank gating + CDC) | **`4`** (`Engines 0..3` all free for protocols; during a reload of a stopped target among `Engines 1..3`, the other `3` run undisturbed) |
 | External host load rate | `1 bit/clk` (`50 Mbit/s` sync to a nominal `50 MHz` `clk` in `MODE=1`; row 4 unmet); `115.2 kbit/s` UART / `~3.6 Mbit/s` SPI in ROM | Software-polled firmware rates (e.g. `434` cyc/bit UART or `10`–`17` cyc/bit SPI) | `25`–`50 MHz` asynchronous `SCK` (**unbuilt reference estimate**; requires CDC) | **`1 bit/clk`** (**`50 Mbit/s`** from a `clk`-synchronous host at a nominal `50 MHz`; row 4 unmet) |
 | Secondary-bank `PM_CRC` clear & hardware commit check | Cleared by `rst_n`; full 16-bit `PM_CRC` on `uo_out` (`MODE=1`) | Stopped `pm_crc_clr == 0`, `pm_re == 0`; cumulative **8-bit** `RCTL SEC_PM_LO` (`pm_crc[7:0]`) + P1 16-bit RX check; expected byte needs a known seed (§ 2(c)) | Design-dependent | Per-bank `pm_crc_clr` without `rst_n`; on-chip packet CRC-16 check gates start, **no host-visible verdict** (**`~650`–`1,000` NAND2-equivalents, unsynthesized estimate**) |
 

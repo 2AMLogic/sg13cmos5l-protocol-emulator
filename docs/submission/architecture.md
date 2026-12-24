@@ -477,8 +477,8 @@ a v2 respin:
    `clk`-synchronous host (required, since neither pin has a synchronizer, DR
    0021; an asynchronous host is out of scope) to hot-swap stopped secondary engines (`1..3`; `Engine 0` has no stop path) out-of-band at
    **`1 bit/clk` (`50 Mbit/s` synchronous to a `50 MHz` `clk`, where `50 MHz` is
-   row 4's unmet target)** while all **`4` engines** run protocols
-   concurrently. The proposed load op is an auto-incrementing stream: a 256-word
+   row 4's unmet target)**. `Engines 0..3` are all free for protocols; during a
+   reload the stopped target does not run and the other `3` are undisturbed. The proposed load op is an auto-incrementing stream: a 256-word
    bank is (arithmetic at that unmet clock) `81.92 us` of payload alone and `4,142` clocks (`82.84 us`) with its
    header and CRC-16, excluding the separate control packets. Loading needs
    the host to drive `ui_in[0]`, so it is unavailable while a CAN transceiver's
