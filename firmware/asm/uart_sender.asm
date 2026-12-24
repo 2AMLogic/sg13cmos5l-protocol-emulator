@@ -49,7 +49,7 @@
 ;            R3 = constant 1 (decrement; transmit data-bit mask)
 ;
 ; Timing as in uart_peer.asm (receive and transmit spans of exactly 50
-; cycles; the first sample 71 cycles after the start edge is detected).
+; cycles; the first sample 73 cycles after the detecting IN).
 
         LDI   R1, 0x40          ; RXD mask, loop-decrement share: see the register note
         LDI   R3, 0x01          ; the constant 1 (no SUBI in the ISA)
@@ -111,8 +111,8 @@ rpoll:
         JMP   fail              ; no reply in 20 bit times
 rstart:
         XOR   R0, R0            ; a fresh accumulator
-        WAIT  68            ; 69 cycles -> the first sample 71 cycles
-                               ; after detection
+        WAIT  68            ; 69 cycles -> the first sample 73 cycles
+                               ; after the detecting IN
 
 ; ---- data bit 0
         IN    R2, UIO_IN        ; SAMPLE (bit centre)
@@ -181,7 +181,7 @@ rstart:
 ; ---- 4. check the reply (bit 7's WAIT 44 above spans to this sample)
         IN    R2, UIO_IN        ; SAMPLE the stop bit
         AND   R2, R1            ; Z iff the stop bit read 0
-        BZ    idle              ; framing error: idle window, then v again
+        BZ    rx_framing_error  ; stop bit 0: the exchange failed
         LDI   R1, 0x5A
         RCTL  R2, PM_ADDR       ; v
         XOR   R2, R1            ; what the peer must have sent: v XOR 0x5A
@@ -204,3 +204,9 @@ fail:
         LDI   R2, 0x00
         OUT   UO_OUT, R2
         JMP   send              ; the same v again
+rx_framing_error:
+        LDI   R2, 0x01
+        OUT   UO_OUT, R2        ; status pulse: a failed exchange
+        LDI   R2, 0x00
+        OUT   UO_OUT, R2
+        JMP   idle              ; idle window, then v again

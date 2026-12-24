@@ -27,7 +27,7 @@
 ;      to end instead of taking a data bit for a start bit. Every low
 ;      sample restarts the window.
 ;   2. RECEIVE. A 3-cycle poll finds the start edge; the first data
-;      bit is sampled 71 cycles after detection (the centre of bit 0
+;      bit is sampled 73 cycles after the detecting IN (the centre of bit 0
 ;      to within about +-1.5 cycles); every later sample is exactly
 ;      50 cycles after the one before, and nothing between samples
 ;      branches on pin data. After a clean frame step 2 runs again at
@@ -41,7 +41,7 @@
 ;      before step 2 runs again.
 ;
 ; An echo cannot be mistaken for this peer: a wiring loop returns the
-; byte unchanged, and the reply has bits 5 and 6 of the byte toggled.
+; byte unchanged, and the reply has bits 1, 3, 4 and 6 of the byte toggled.
 ;
 ; Stopping (DR 0027). Engine 0 stops this engine with ENG_CTRL at any
 ; moment, mid-frame included. The engine's core resets, so UIO_DIR,
@@ -99,8 +99,8 @@ poll:
         AND   R2, R1
         BNZ   poll
         XOR   R0, R0            ; a fresh accumulator
-        WAIT  68            ; 69 cycles -> the first sample IN retires 71
-                               ; cycles after detection, 1.5 bit periods
+        WAIT  68            ; 69 cycles -> the first sample IN retires 73
+                               ; cycles after the detecting IN, ~1.5 bit periods
 
 ; ---- data bit 0
         IN    R2, UIO_IN        ; SAMPLE (bit centre)

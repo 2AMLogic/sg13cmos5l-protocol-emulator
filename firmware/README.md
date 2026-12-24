@@ -38,7 +38,7 @@ firmware/
                          the wrong byte), so a lost reply never stops it
                          and no value is skipped; a two-cycle pulse on
                          uo_out[1] (good) / uo_out[0] (failed) is its own
-                         verdict (115 words). The pair's bench is
+                         verdict (120 words). The pair's bench is
                          verification/test_firmware_uart_peer.py, which also
                          stops the peer mid-reply from Engine 0 (DR 0027)
     midi_rx.asm          MIDI DIN monitor with receive running status

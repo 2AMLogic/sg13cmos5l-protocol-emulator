@@ -20,6 +20,8 @@ The claim, and what grades it
 * The sender's timeout: a reply that does not start within 1000 cycles
   (20 bit times) is a failed exchange, the same value is sent again, and
   the conversation goes on. No value is ever skipped.
+  A reply whose stop bit reads 0 is a failed exchange too, with its own
+  `uo_out[0]` pulse.
 * Stopping (DR 0027): with the peer on Engine 1, Engine 0 -- running
   `cocotb/uart_peer/eng0_uart_peer_supervisor.asm`, a program -- stops it
   three bit times into a reply. From the next cycle every `uio` pin of
@@ -97,7 +99,7 @@ PEER = REPO_ROOT / "firmware" / "build" / "uart_peer.hex"
 SENDER = REPO_ROOT / "firmware" / "build" / "uart_sender.hex"
 SUPERVISOR = (REPO_ROOT / "verification" / "cocotb" / "uart_peer"
               / "eng0_uart_peer_supervisor.hex")
-PEER_WORDS, SENDER_WORDS = 92, 115
+PEER_WORDS, SENDER_WORDS = 92, 120
 
 
 def _int(handle):
@@ -405,6 +407,30 @@ async def test_sender_and_peer_hold_a_conversation(dut):
     dut._log.info(f"UART_TALK exchanges={n} unanswered={unanswered} first=0x{sent[unanswered]:02x} "
                   f"last=0x{sent[-1]:02x} max_drift="
                   f"{max(f.drift_pct for f, _ in fa + fb):.2f}%")
+
+
+@cocotb.test()
+async def test_sender_pulses_fail_on_a_framing_error(dut):
+    """One copy running the sender, fed by the bench: a reply with the right
+    byte (v ^ 0x5A) but a stop bit that reads 0. That is one failed
+    exchange: exactly one `uo_out[0]` pulse, no good pulse, and the same
+    value is sent again after the idle window."""
+    # the first frame starts after the 500-cycle idle window and lasts 500
+    # cycles; the reply lands well inside the 1000-cycle timeout
+    reply = (1300, FIRST_VALUE ^ XOR_MASK, 0)
+    a, t_run = await run_scripted(dut, parse_hex_image(SENDER), [reply], 3200)
+    check_pins(a, "sender")
+    frames, err = grade(a.signal(a.txd()))
+    assert err is None and all(ok for _, ok in frames), (err, frames)
+    assert [f.data for f, _ in frames] == [FIRST_VALUE] * 2, frames
+    i_run = next(i for i, t in enumerate(a.t) if t >= t_run)
+    good, fail = a.pulses(1, i_run), a.pulses(0, i_run)
+    assert good == [] and len(fail) == 1, (good, fail)
+    # the pulse answers this reply's stop bit, and comes before the resend
+    t_stop = t_run + (reply[0] + 9 * BIT_CYCLES) * CLK_PERIOD_NS
+    assert t_stop < a.t[fail[0]] < t_stop + BIT_NS, (a.t[fail[0]], t_stop)
+    assert a.t[fail[0]] < frames[1][0].t_start
+    dut._log.info("UART_SENDER_FRAMING fail_pulses=1 good_pulses=0 resent=0x5a")
 
 
 @cocotb.test()
