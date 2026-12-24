@@ -231,7 +231,7 @@
       "wrong": 9
     }
   },
-  "commit": "74ce656def612762068bad03532e7a14976221f3",
+  "commit": "f0722192b51ef1fffded599904154f8efd94e277",
   "controls": {
     "direct_with_same_rules": {
       "firmware_sha256": "2479703b61ce3428c8978b1c62565b90b1fe498b14616727344f640f5ab5ee30",
@@ -718,7 +718,7 @@
     }
   },
   "format": "classifier-compression-step-log 1",
-  "git_dirty": true,
+  "git_dirty": false,
   "settings": {
     "compression_config": {
       "apply_rules": true,

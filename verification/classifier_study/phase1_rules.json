@@ -1,8 +1,8 @@
 {
-  "commit": "74ce656def612762068bad03532e7a14976221f3",
+  "commit": "f0722192b51ef1fffded599904154f8efd94e277",
   "exact_definition": "enumerated across every possible quantised input token and class score state of the replaced sub-computation with zero disagreements",
   "format": "classifier-compression-rules 1",
-  "git_dirty": true,
+  "git_dirty": false,
   "rules": [
     {
       "enumerated_combinations": 5120,
