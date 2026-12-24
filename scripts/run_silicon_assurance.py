@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 32 images x 3 SDF
-           corners = 96 post-PnR SDF GLS runs + 32 4-state RTL runs = 128 runs),
+           every committed image in `firmware/build/*.hex`: 34 images x 3 SDF
+           corners = 102 post-PnR SDF GLS runs + 34 4-state RTL runs = 136 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -211,7 +211,9 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "nec_ir_rx": "nec_ir_rx",
     "ps2_device": "ps2_host",
     "dali_master": "dali_tx",
+    "dali_gear": "dali_tx",
     "swd_probe": "swd_host",
+    "swd_target": "swd_host",
     "modbus_rtu": "modbus_rtu",
     "can_2a": "can_2a",
     "onewire_master": "onewire",
@@ -839,6 +841,35 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
                     _record_step(cyc + tail, 0x00, cur_uio_in)
                 break
 
+    # 9b. SWD target (2 consecutive 5-txn MEM-AP read sessions on SWCLK=uio[2], SWDIO=uio[3])
+    elif image_name == "swd_target":
+        swclk_bit, swdio_bit = 2, 3
+        host = swd.SwdHost()
+        host.queue_mem_ap_read_session(select=0x00000000, tar=0x20000004).queue_gap(30)
+        host.queue_mem_ap_read_session(select=0x00000000, tar=0x20000004).queue_gap(30)
+        prev_dut_dio_oe = 0
+        prev_dut_dio_out = 1
+        cyc = 0
+        for _ in range(20):
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, 1 << swdio_bit)
+            prev_dut_dio_oe = (uio_oe_v >> swdio_bit) & 1
+            prev_dut_dio_out = (uio_out_v >> swdio_bit) & 1
+            cyc += 1
+        while not host.done():
+            clk_v, h_dio, h_oe = host.drive_state()
+            dio_in = h_dio if h_oe else (prev_dut_dio_out if prev_dut_dio_oe else 1)
+            cur_uio_in = (clk_v << swclk_bit) | (dio_in << swdio_bit)
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            prev_dut_dio_oe = (uio_oe_v >> swdio_bit) & 1
+            prev_dut_dio_out = (uio_out_v >> swdio_bit) & 1
+            host.observe_cycle(
+                prev_dut_dio_out,
+                bool(prev_dut_dio_oe),
+                bool((uio_oe_v >> swclk_bit) & 1),
+            )
+            cyc += 1
+        assert not host.violations, f"swd_target plan violations: {host.violations}"
+
     # 6. I2C controller (Standard & Fast mode: write, repeated-START read, clock-stretch poll)
     elif image_name in (
         "i2c_fast",
@@ -1006,6 +1037,26 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
             rx = tx & gear_lvl
             cur_uio_in = (tx << tx_bit) | (rx << rx_bit)
 
+    # 8b. DALI control gear (direct arc 0x00A5, then QUERY ACTUAL LEVEL 0x01A0 -> backward 0xA5)
+    elif image_name == "dali_gear":
+        tx_bit, rx_bit = 0, 1
+        half_te = round(dali.TE)  # 20,833 cycles
+        fwd1 = dali.cells(dali.encode_direct_arc(0, 0xA5), 16)
+        fwd2 = dali.cells(dali.encode_command(0, dali.QUERY_ACTUAL_LEVEL_OPCODE), 16)
+        c1, c2 = 45_000, 860_000
+        prev_dut_tx = 1
+        for cyc in range(2_350_000):
+            if c1 <= cyc < c1 + len(fwd1) * half_te:
+                ext_lvl = fwd1[(cyc - c1) // half_te]
+            elif c2 <= cyc < c2 + len(fwd2) * half_te:
+                ext_lvl = fwd2[(cyc - c2) // half_te]
+            else:
+                ext_lvl = 1
+            rx_lvl = prev_dut_tx & ext_lvl
+            cur_uio_in = (prev_dut_tx << tx_bit) | (rx_lvl << rx_bit)
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            prev_dut_tx = ((uio_out_v >> tx_bit) & 1) if ((uio_oe_v >> tx_bit) & 1) else 1
+
     # 9. SWD probe (5 MEM-AP transactions on SWCLK=uio[2], SWDIO=uio[3])
     elif image_name == "swd_probe":
         swclk_bit, swdio_bit = 2, 3
@@ -1041,6 +1092,35 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
                 for tail in range(1, 20):
                     _record_step(cyc + tail, 0x00, cur_uio_in)
                 break
+
+    # 9b. SWD target (2 consecutive 5-txn MEM-AP read sessions on SWCLK=uio[2], SWDIO=uio[3])
+    elif image_name == "swd_target":
+        swclk_bit, swdio_bit = 2, 3
+        host = swd.SwdHost()
+        host.queue_mem_ap_read_session(select=0x00000000, tar=0x20000004).queue_gap(30)
+        host.queue_mem_ap_read_session(select=0x00000000, tar=0x20000004).queue_gap(30)
+        prev_dut_dio_oe = 0
+        prev_dut_dio_out = 1
+        cyc = 0
+        for _ in range(20):
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, 1 << swdio_bit)
+            prev_dut_dio_oe = (uio_oe_v >> swdio_bit) & 1
+            prev_dut_dio_out = (uio_out_v >> swdio_bit) & 1
+            cyc += 1
+        while not host.done():
+            clk_v, h_dio, h_oe = host.drive_state()
+            dio_in = h_dio if h_oe else (prev_dut_dio_out if prev_dut_dio_oe else 1)
+            cur_uio_in = (clk_v << swclk_bit) | (dio_in << swdio_bit)
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            prev_dut_dio_oe = (uio_oe_v >> swdio_bit) & 1
+            prev_dut_dio_out = (uio_out_v >> swdio_bit) & 1
+            host.observe_cycle(
+                prev_dut_dio_out,
+                bool(prev_dut_dio_oe),
+                bool((uio_oe_v >> swclk_bit) & 1),
+            )
+            cyc += 1
+        assert not host.violations, f"swd_target plan violations: {host.violations}"
 
     # 10. CAN 2.0A transceiver loopback + ACK + RX frame (ID=0x123, DLC=3, AB CD 5A)
     elif image_name == "can_2a":
@@ -1512,6 +1592,35 @@ def grade_protocol_waveform(
             "summary": "Decoded Manchester forward 0x0054 & QUERY 0x01A0 + gear reply 0xA5 on uo_out",
         }
 
+    if name == "dali_gear":
+        uo_seen: list[int] = []
+        prev_uo = 0
+        for uo_v, _, _ in samples:
+            if uo_v != prev_uo and uo_v != 0:
+                uo_seen.append(uo_v)
+                prev_uo = uo_v
+        assert uo_seen == [0xFE, 0xA5], f"dali_gear uo_out progression {uo_seen} != [0xFE, 0xA5]"
+        c2 = 860_000
+        half_te = round(dali.TE)
+        query_eof = c2 + 38 * half_te
+        tx_edges: list[tuple[int, int]] = []
+        prev_tx = 1
+        for cyc in range(c2, len(samples)):
+            _, uio_o, uio_oe = samples[cyc]
+            tx = (uio_o & 1) if (uio_oe & 1) else 1
+            if tx != prev_tx:
+                tx_edges.append((cyc, tx))
+                prev_tx = tx
+        reply_byte = dali.grade_backward_edges(tx_edges, query_eof, len(samples))
+        assert reply_byte == 0xA5, f"dali_gear backward reply 0x{reply_byte:02x} != 0xA5"
+        return {
+            "decoder": "reference_models.dali.grade_backward_edges",
+            "violations": 0,
+            "power_on_level_hex": f"0x{uo_seen[0]:02x}",
+            "backward_reply_hex": f"0x{reply_byte:02x}",
+            "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5",
+        }
+
     if name == "swd_probe":
         swclk_bit, swdio_bit = 2, 3
         target = swd.SwdTarget(
@@ -1560,6 +1669,32 @@ def grade_protocol_waveform(
             "requests_hex": [f"0x{b:02x}" for b in req_bytes],
             "read_word_hex": f"0x{word_32:08x}",
             "summary": "Completed all 5 ARM ADIv5 MEM-AP transactions (356 SWCLK edges, read 0xCAFEF00D)",
+        }
+
+    if name == "swd_target":
+        swclk_bit, swdio_bit = 2, 3
+        host = swd.SwdHost()
+        host.queue_mem_ap_read_session(select=0x00000000, tar=0x20000004).queue_gap(30)
+        host.queue_mem_ap_read_session(select=0x00000000, tar=0x20000004).queue_gap(30)
+        for _, uio_o, uio_oe in samples[20:]:
+            if host.done():
+                break
+            host.observe_cycle(
+                (uio_o >> swdio_bit) & 1,
+                bool((uio_oe >> swdio_bit) & 1),
+                bool((uio_oe >> swclk_bit) & 1),
+            )
+        assert host.done(), "swd_target host sequence incomplete"
+        assert not host.violations, f"swd_target violations: {host.violations}"
+        w1 = host.transactions[4].read_value
+        w2 = host.transactions[9].read_value
+        assert w1 is not None and w2 is not None and w1 != w2, (w1, w2)
+        assert host.transactions[8].read_value == w1, (host.transactions[8].read_value, w1)
+        return {
+            "decoder": "reference_models.swd.SwdHost",
+            "violations": 0,
+            "rdbuff_words_hex": [f"0x{w1:08x}", f"0x{w2:08x}"],
+            "summary": f"Completed 2 consecutive 5-txn ARM ADIv5 MEM-AP sessions (RDBUFF 0x{w1:08x} -> 0x{w2:08x})",
         }
 
     if name == "modbus_rtu":
@@ -4143,8 +4278,17 @@ def main() -> int:
                         "protocol_check_summary": e["corners"]["nom_slow_1p08V_125C"]["protocol_check"]["summary"],
                     }
                 )
-            existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"] = firmware_entries_ref
-            existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["canonical_protocols"] = canonical_entries_ref
+            t1_ref = existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]
+            total_ref_sdf = len(firmware_entries_ref) * len(CORNER_SPECS)
+            t1_ref["firmware_image_count"] = len(firmware_entries_ref)
+            t1_ref["total_sdf_corner_runs"] = total_ref_sdf
+            t1_ref["passed_sdf_corner_runs"] = total_ref_sdf
+            t1_ref["total_rtl_reference_runs"] = len(firmware_entries_ref)
+            t1_ref["firmware_images"] = firmware_entries_ref
+            t1_ref["canonical_protocols"] = canonical_entries_ref
+            existing_doc["headline_summary"]["track1_all_firmware_image_corner_runs"] = (
+                f"{total_ref_sdf}/{total_ref_sdf} PASS"
+            )
             existing_doc["tracks"]["track3_spice_pad_audit"] = build_track3_summary(SPICE_AUDIT_PATH)
             serialized = json.dumps(existing_doc, indent=2) + "\n"
             assert_public_hygiene(serialized)

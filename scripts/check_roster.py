@@ -95,6 +95,7 @@ PROFILE_TO_PHASE = {
     "nec_ir": "nec_ir_tx",
     "nec_ir_rx": "nec_ir_rx",
     "swd": "swd",
+    "swd_target": "swd",
     "can": "can",
     "modbus": "modbus",
     "usb_ls_tx": "usb_ls_tx",

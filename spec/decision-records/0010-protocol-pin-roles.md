@@ -1498,6 +1498,14 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/dali_gear.asm",
+      "profile": "dali",
+      "patterns": [
+        "asm_ports",
+        "dali_levels"
+      ]
+    },
+    {
       "file": "firmware/asm/ps2_device.asm",
       "profile": "ps2",
       "patterns": [
@@ -1566,6 +1574,13 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "verification/test_firmware_dali_gear.py",
+      "profile": "bench_dali",
+      "patterns": [
+        "bench_dali"
+      ]
+    },
+    {
       "file": "firmware/asm/i2s_tx.asm",
       "profile": "i2s",
       "patterns": [
@@ -1613,7 +1628,22 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/swd_target.asm",
+      "profile": "swd_target",
+      "patterns": [
+        "asm_ports",
+        "swd_target_images"
+      ]
+    },
+    {
       "file": "verification/test_firmware_swd.py",
+      "profile": "bench_swd",
+      "patterns": [
+        "bench_swd"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_swd_target.py",
       "profile": "bench_swd",
       "patterns": [
         "bench_swd"
@@ -1766,6 +1796,7 @@ inventory is a hard failure.
 | `ps2_shifts` | each `IN Rx, UIO_IN` in `ps2_device.asm` is followed by one of three shift recipes, whose counts the checker derives from the table: the bus state (`DATA << 1 | CLK`, which needs `CLK` one bit below `DATA`), the `CLK` bit alone, or the `DATA` bit moved to bit 7 (added by #235) |
 | `swd_images` | in `swd_probe.asm`: the preloaded image registers hold the SWDIO-high pair (R0 = SWDIO, R1 = SWCLK\|SWDIO), every `LDI` immediately feeding `OUT UIO_OUT` is one of the four SWCLK x SWDIO images, every `OUT UIO_OUT` reads R0/R1 (the preloaded pair) or R3 (a per-bit image), every `WCTL UIO_DIR` value is SWCLK alone (SWDIO released) or SWCLK\|SWDIO (both driven), and `WCTL UIO_OD` never appears (added by #452) |
 | `swd_sample` | each `IN Rx, UIO_IN` in `swd_probe.asm` is followed by `AND Rx, R0`, the SWDIO-mask register that isolates the sampled bit (added by #452) |
+| `swd_target_images` | in `swd_target.asm`: only `UIO_OUT` is written and `UIO_IN` is read; the first `LDI R1, imm` is the `SWDIO` mask and the first `LDI R3, imm` is the `SWCLK` mask; every `LDI` immediately feeding `OUT UIO_OUT` is `0` or the `SWDIO` mask (never `SWCLK`); every `IN UIO_IN` right-shift run moves `SWDIO` to bit 0; `OUT UIO_OUT` precedes the first `WCTL UIO_DIR`; every `WCTL UIO_DIR` writes `0` (released) or the `SWDIO` mask (never `SWCLK`), with both present; and `WCTL UIO_OD` never appears (added by #895) |
 | `modbus_images` | in `modbus_rtu.asm`: the first `LDI R1, imm` is the `RX` bit mask, each `IN Rx, UI_IN` sample has its `AND Rx, Ry` mask from the nearest `LDI Ry`, and every `OUT UO_OUT, Rx` is a recognised image -- a constant (`LDI`: the idle `TX`, driver-enable `DE`, or stop `TX\|DE` image) or the isolated-TX-bit OR of a driver image -- whose values use only the TX and DE bits (added by #446) |
 | `bench_modbus` | the Modbus bench's `RX_BIT` and `TX_BIT, DE_BIT` constants name the table's `modbus` pins (added by #446) |
 | `usb_ls_images` | in `usb_ls_tx.asm`: `USB_DP` and `USB_DM` sit on `uo_out[1:0]`, the first `LDI R1, imm` is the Low-Speed idle-`J` image (`USB_DM`, `D- = 1, D+ = 0`), every `OUT UO_OUT` comes from `R1` (written by `RCTL R1, LINE_OUT`, `LDI R1` of `0`/idle-`J`, or `XOR R1, R1` for `SE0`), every `WCTL LINE_CFG` configures NRZI zero-toggles + 6-ones stuffing with the initial line level matching Low-Speed idle `J`, and neither `UIO_DIR` nor `UIO_OD` is written |
@@ -2212,3 +2243,24 @@ NRZI zero-toggles, 6-ones stuffing) aligns `LINE_OUT` directly with
 swapping. Every `uio` pad stays an input (`UIO_DIR = UIO_OD = 0x00`), so
 `usb_ls_tx` needs no `pin_modes` entry. The `usb_ls_images` and `bench_usb_ls`
 patterns hold the firmware and cocotb bench to this assignment.
+
+## Update of 2026-12-24 — DALI control gear and SWD target (#895)
+
+*Post-DR 0028 inventory addition; the ratified `Status:` line above is
+unchanged and no ratified pin assignment moves.*
+
+- **DALI control gear (`firmware/asm/dali_gear.asm`,
+  `verification/test_firmware_dali_gear.py`)**: reuses the ratified `dali`
+  and `dali_result` phases (`TX` push-pull on `uio[0]` with `UIO_DIR = 0x01`,
+  `RX` input on `uio[1]`, and stored arc power level on `uo_out[7:0]`),
+  inventoried under the existing `dali` and `bench_dali` profiles so stopping
+  the gear's engine releases `uio_oe` to `0x00` without pulling the shared
+  DALI bus low.
+- **SWD debug target (`firmware/asm/swd_target.asm`,
+  `verification/test_firmware_swd_target.py`)**: reuses the ratified `swd`
+  phase pads (`SWCLK` on `uio[2]`, `SWDIO` on `uio[3]`). Unlike the probe,
+  the target never drives `SWCLK`: its `swd_target` profile (`swd_target_images`)
+  requires `OUT UIO_OUT` before the first `WCTL UIO_DIR`, forbids `WCTL UIO_OD`,
+  and holds every `WCTL UIO_DIR` write strictly to `0x00` (released) or `0x08`
+  (`SWDIO` driven during ACK and read-data phases), leaving `uio[2]` (`SWCLK`)
+  an input at every cycle and releasing `uio_oe` to `0x00` when stopped.

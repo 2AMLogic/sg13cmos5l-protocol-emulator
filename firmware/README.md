@@ -47,6 +47,10 @@ firmware/
                          DR 0017's ISA freeze)
     dali_master.asm      DALI control device on uio[0] (TX) and uio[1] (RX), direct arc power
                          and QUERY ACTUAL LEVEL for short address zero
+    dali_gear.asm        DALI control gear (responder) on uio[0] (TX) and uio[1] (RX), short
+                         address zero: power-on actual level 0xFE (!= 0x54), accepts Direct
+                         Arc Power Control (0x00LL, 0xFF MASK ignored) and answers QUERY ACTUAL
+                         LEVEL (0x01A0) within 7..22 Te, loops forever (issue #895)
     dmx512_tx.asm        DMX512 (USITT DMX512-A) universe transmitter on
                          uo_out[0] through an external RS-485 transceiver:
                          BREAK, mark-after-break, 0x00 start code, 512
@@ -87,6 +91,13 @@ firmware/
                          reported on uo_out (multi-protocol extra credit,
                          issues #452 and #500; protocol chosen by the dated
                          note in DR 0018 after DR 0017's ISA freeze)
+    swd_target.asm       SWD debug TARGET (device) on uio[2] (SWCLK, input
+                         only) and uio[3] (SWDIO, tri-state push-pull):
+                         cycle-locked to swd_probe.asm's 1/3 line resets,
+                         7/2 switch/request/write bits, and 1 / 4..7 response
+                         slots across +-200 ppm two-clock drift, returning
+                         distinct even-parity 32-bit DP RDBUFF words across
+                         consecutive probe runs, loops forever (issue #895)
     onewire_master.asm   1-Wire bus MASTER on uio[3] (DQ, open-drain): reset
                          + presence, Read ROM and Read Scratchpad with the
                          Dallas CRC-8 checked in software, Convert T polled
@@ -1218,6 +1229,69 @@ Bench: `verification/test_firmware_swd.py`
 klt functional-verification verification/request-firmware-swd.json --format json
 ```
 
+### `swd_target.asm` — cycle-locked SWD debug target (issue #895)
+
+The device-side counterpart to `swd_probe.asm` for the two-board
+protocol-hopping demo (epic #888): firmware on the frozen DR 0017 ISA
+(**256 words**: 235 code + 5 alignment `NOP`s + 16-entry request dispatch
+table at `PM[240..255]`, `0` `HALT` words, report
+[`firmware/build/swd_target.cycles.txt`](build/swd_target.cycles.txt)). Pins
+are DR 0010's `swd` phase (`swd_target_images` direction profile):
+`SWCLK = uio[2]` is sampled as an input and never driven (`UIO_DIR` bit 2 is
+always `0`), and `SWDIO = uio[3]` is tri-state push-pull (`UIO_DIR = 0x00`
+while listening and at every host-to-target / target-to-host turnaround,
+`UIO_DIR = 0x08` during the 3-bit ACK and 33-bit read-data phases,
+`UIO_OD = 0x00` throughout).
+
+**How `swd_target.asm` meets `swd_probe.asm`'s 1-cycle SWCLK pulse and 9-cycle
+bit grid on the frozen ISA:**
+
+1. **Connection handshake (`conn_reset` .. `wait_req1`)**: waits for a
+   `SWCLK` rising edge, verifies `>= 50` line-reset clocks (`SWDIO = 1` across
+   37 x 5-cycle checks over the probe's 200-cycle 1/3 burst, rejecting short
+   40-clock resets), locks onto the first `0` bit of the 16-bit `0xE79E`
+   JTAG-to-SWD switch sequence and shifts the remaining 15 bits at 9
+   cycles/bit into DR 0015 P1 (`CRC_CFG = 0x07`, poly `0x1D`, expected state
+   `0xDC`), verifies the second `>= 50`-clock line reset, and requires `>= 2`
+   idle-low `SWDIO = 0` clocks before accepting a request start bit (`1`).
+2. **Table-dispatched request & 3-sample `stop -> park` edge resynchronization
+   (`txn_body` .. `aligned`)**: shifts `{APnDP, RnW, A2, A3}` at 9 cycles/bit
+   into `0xF0 | idx`, reads `PM[0xF0 + idx]` (`PM_DATA_HI` encodes expected
+   even request parity via `R2`/`R0`; `PM_DATA_LO` holds the handler PC, or `0`
+   for unsupported registers), checks `stop == 0`, and samples the `stop -> park`
+   rising edge of `SWDIO` across three consecutive cycles (`d_is_2`, `d_is_1`,
+   fall-through) so every transaction enters `aligned` with **0-cycle integer
+   phase jitter** and re-centers any inter-board clock drift every ~387..424
+   core cycles (`+-200 ppm` over `swd_probe.asm`'s 2,615-cycle run is only
+   `+-0.52` cycles cumulative, `< +-0.085` cycles per transaction).
+3. **Response & MEM-AP state in `LINE_CFG`**: enables `UIO_DIR = 0x08` after
+   host turnaround release with `UIO_OUT = 0x08` preloaded (`ACK[0] = 1`),
+   drives `ACK[1..2] = 0, 0`, and jumps via `WCTL RUN, R3` into the matched
+   handler:
+   - `DPIDR` (`0xA5`): returns `0xDDDDDDDD` + even parity `0`.
+   - `DP SELECT` write (`0xB1`) / `AP TAR` write (`0x8B`): checks 33-bit even
+     write parity (discarding bad-parity writes) and matches `0x00000000` /
+     `0x20000004` via P1 CRC-8 (`0x00` / `0x3E`), latching select/TAR validity
+     in `LINE_CFG[1:0]`.
+   - `AP DRW` posted read (`0x9F`) and `DP RDBUFF` read (`0xBD`): first `DRW`
+     returns initial posted buffer `0xEEEEEEEE` while advancing the 3-bit word
+     counter in `LINE_CFG[5:3]` and setting `LINE_CFG[2]`; `RDBUFF` returns
+     `0x22222222`, `0x33333333`, ..., `0x99999999` (8 distinct repeated-nibble
+     32-bit words, all even parity `0`), so consecutive `swd_probe.hex` runs
+     observe distinct `RDBUFF` words and genuine posted-`DRW` semantics.
+
+Bench: `verification/test_firmware_swd_target.py`
+(`verification/request-firmware-swd-target.json`), graded first against
+`SwdHost` in `verification/reference_models/swd.py` (`python3
+verification/test_swd_model.py`), then against two consecutive runs of
+unmodified `firmware/build/swd_probe.hex` at `0 ppm`, `+200 ppm`, and
+`-200 ppm`, plus mid-frame start/stop `uio_oe == 0x00` verification and four
+rejected broken mutants.
+
+```bash
+klt functional-verification verification/request-firmware-swd-target.json --format json
+```
+
 ### `modbus_rtu.asm` — Modbus RTU server (issue #446)
 
 The multi-protocol extra credit's industrial entry: firmware on the frozen
@@ -1766,6 +1840,52 @@ sinks it through U1/M1. RX high reports idle and RX low reports an asserted
 bus. The pad bench models these digital levels. Hardware and analogue
 timing have not been measured. [DALI Click manual, sections 5–6](https://download.mikroe.com/documents/add-on-boards/click/dali/dali-click-manual-v100.pdf)
 
+### `dali_gear.asm` — DALI control gear, short address zero (issue #895)
+
+[`firmware/asm/dali_gear.asm`](asm/dali_gear.asm) (**250 words**, `0` `HALT`
+words, report [`firmware/build/dali_gear.cycles.txt`](build/dali_gear.cycles.txt))
+implements the IEC 62386-102 **control-gear** (responder) side on the same
+DR 0010 `dali` pins (`DALI_TX = uio[0]` push-pull output, idle high = bus
+released; `DALI_RX = uio[1]` input; `UIO_DIR = 0x01`, `UIO_OD = 0x00`;
+`uo_out[7:0]` mirrors the stored `ACTUAL LEVEL` for bench observation).
+
+- **Power-on and infinite loop**: initializes `ACTUAL LEVEL = 0xFE` (`254`,
+  distinct from `dali_master.asm`'s `0x54` arc command so a stale power-on
+  reply cannot masquerade as a live round trip), holds `DALI_TX = 1` whenever
+  idle, requires `>= 2` Te of continuous bus-high idle before arming on a
+  start-bit falling edge (safe mid-frame startup), and loops forever without
+  executing `HALT`. When stopped at any moment via DR 0027's `ENG_CTRL`, the
+  engine shim clears `uio_oe` to `0x00`, releasing the bus cleanly.
+- **Forward-frame Manchester decoder & command handling**: measures every half
+  and double-half pulse between `ceil(TE_MIN)` (`18,940` cycles) and
+  `floor(TE_MAX)` (`23,148` cycles), verifies the Manchester start bit (`1`),
+  16 MSB-first address/data bits, and `>= 4 Te` idle-high stop condition, and
+  discards malformed pulses, framing violations, or commands to other short
+  addresses without replying:
+  - **Direct Arc Power Control to short address 0 (`0x00LL`)**: stores `LL` as
+    `ACTUAL LEVEL` (and publishes it on `uo_out`) without sending a backward
+    frame; ignores `0xFF` (`MASK`) per IEC 62386-102 §9.5.
+  - **`QUERY ACTUAL LEVEL` to short address 0 (`0x01A0`)**: waits inside the
+    IEC 62386-102 `7..22 Te` backward-frame settling window (~`218,500` cycles
+    ≈ `10.49 Te` after forward stop bits) and transmits an 8-bit Manchester
+    backward frame (start `1`, 8 MSB-first bits of `ACTUAL LEVEL`, 4 Te
+    idle-high stop bits) at `20,832..20,833` cycles per half-bit.
+
+Bench: `verification/test_firmware_dali_gear.py`
+(`verification/request-firmware-dali-gear.json`), graded first against
+`DaliController` / `grade_backward_edges` in
+`verification/reference_models/dali.py` across four distinct arc levels
+(`0xFE`, `0x21`, `0xA7`, `0x00`), `0xFF` `MASK`, other-address silence, and
+both `ceil(TE_MIN)` / `floor(TE_MAX)` tolerance edges, then in a two-chip
+conversation against unmodified `firmware/build/dali_master.hex`, plus
+mid-frame start/stop `uio_oe == 0x00` verification and three rejected broken
+mutants.
+
+```bash
+python3 verification/test_dali_model.py
+klt functional-verification verification/request-firmware-dali-gear.json --format json
+```
+
 ## `usb_ls_tx.asm` — Low-Speed USB 1.1 transmitter (DR 0015 P1 + P2)
 
 [`firmware/asm/usb_ls_tx.asm`](asm/usb_ls_tx.asm) (**247 words**, report
@@ -1915,8 +2035,8 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 9 | PS/2 | `conversation` | 2 / 2 | `null` (host) | `ps2_device.asm` (loops, device) | #903 (#894) |
 | 10 | SPI modes 0–3 | `conversation` | 3 / 1 | `spi_mode{0..3}.asm` (halts, fixed) | `null` (device) | #893 |
 | 11 | 1-Wire | `conversation` (`changing_read_reply`) | 1 / 1 | `onewire_master.asm` (halts, fixed) | `null` (DS18B20) | #904 (#894) |
-| 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `null` (control gear) | #895 |
-| 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, 256/256 words) | `null` (target) | #895 |
+| 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `dali_gear.asm` (loops, 250/256 words) | #885 |
+| 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, 256/256 words) | `swd_target.asm` (loops, changing RDBUFF, 256/256 words) | #874 |
 | 14 | NEC infrared | `one-way` | 1 / 0 | `nec_ir.asm` (loops, 38 kHz carrier) | `nec_ir_rx.asm` (loops, demodulated) | #887 |
 | 15 | JTAG | `excluded` (conditional) | 3 / 1 | `null` | `null` | #859 |
 | 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | `null` | #858 |

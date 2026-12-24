@@ -714,3 +714,403 @@ class SwdTarget:
             "ap_log": list(self.ap.log) if self.ap is not None else None,
             "violations": [str(v) for v in self.violations],
         }
+
+
+def encode_request_byte(
+    apn_dp: int,
+    rn_w: int,
+    a2: int,
+    a3: int,
+    *,
+    start: int = 1,
+    parity: Optional[int] = None,
+    stop: int = 0,
+    park: int = 1,
+) -> int:
+    """Pack an 8-bit ADIv5 SWD request frame (LSB first on the wire)."""
+    par = request_parity(apn_dp, rn_w, a2, a3) if parity is None else (parity & 1)
+    bits = (
+        start & 1,
+        apn_dp & 1,
+        rn_w & 1,
+        a2 & 1,
+        a3 & 1,
+        par,
+        stop & 1,
+        park & 1,
+    )
+    return sum(b << i for i, b in enumerate(bits))
+
+
+@dataclass
+class HostTransaction:
+    """One host-driven SWD transaction and its graded target response."""
+
+    request_byte: int
+    is_write: bool
+    expect_response: bool = True
+    ack_bits: List[int] = field(default_factory=list)
+    ack_driven: List[bool] = field(default_factory=list)
+    read_value: Optional[int] = None
+    read_parity: Optional[int] = None
+    read_parity_ok: Optional[bool] = None
+    write_value: Optional[int] = None
+    write_parity: Optional[int] = None
+
+    @property
+    def ack_ok(self) -> bool:
+        return self.ack_bits == [1, 0, 0] and all(self.ack_driven)
+
+
+class SwdHost:
+    """Independent ADIv5 SWD host waveform generator and target response grader
+    (issue #895).
+
+    Drives SWCLK and (during host-owned phases) SWDIO at the rated host phase
+    widths (1/3 line reset, 7/2 switch/request/write bits, 2/2 idle, 1/5..8 ACK
+    and 1/7 read response slots), branches dynamically on the target's 3-bit
+    ACK (backing off 33 released data clocks on a non-OK ACK per ADIv5 /
+    CMSIS-DAP), and grades the target's pad behaviour on every cycle:
+      * target never drives SWCLK (`target-drove-swclk`);
+      * target never contends with host SWDIO (`bus-contention`);
+      * target stays silent while dormant (`target-drove-while-dormant`) or
+        after a malformed request (`target-answered-bad-request`);
+      * target actively drives ACK = 1,0,0 (`ack-not-driven`, `bad-ack`),
+        32 data bits + even read parity (`read-bit-not-driven`,
+        `read-bit-unstable`, `read-parity`), and releases SWDIO by the return
+        turnaround rising edge (`return-turnaround-not-released`).
+    """
+
+    def __init__(self) -> None:
+        self._ops: List[Tuple] = []
+        self._micro: List[Tuple[int, int, bool, Optional[str], object]] = []
+        self._cursor: int = 0
+        self.cycle: int = 0
+        self.violations: List[Violation] = []
+        self.transactions: List[HostTransaction] = []
+        self._current_txn: Optional[HostTransaction] = None
+        self._read_bits: List[int] = []
+        self._pending_sample: Optional[Tuple[str, int, int, bool]] = None
+        self._connected_valid: bool = False
+
+    def _v(self, kind: str, detail: str) -> None:
+        self.violations.append(Violation(self.cycle * NS_PER_CYCLE, kind, detail))
+
+    # ------------------------------------------------------- queueing sessions
+    def queue_connect(
+        self,
+        *,
+        reset1_clocks: int = RESET_MIN_CYCLES,
+        switch_code: int = SWITCH_CODE,
+        reset2_clocks: int = RESET_MIN_CYCLES,
+        idle_clocks: int = IDLE_AFTER_SWITCH_MIN,
+    ) -> "SwdHost":
+        valid = (
+            reset1_clocks >= RESET_MIN_CYCLES
+            and switch_code == SWITCH_CODE
+            and reset2_clocks >= RESET_MIN_CYCLES
+            and idle_clocks >= IDLE_AFTER_SWITCH_MIN
+        )
+        self._ops.append(("connect", reset1_clocks, switch_code, reset2_clocks, idle_clocks, valid))
+        return self
+
+    def queue_read(self, request_byte: int, *, expect_response: Optional[bool] = None) -> "SwdHost":
+        self._ops.append(("txn", request_byte & 0xFF, False, 0, None, expect_response))
+        return self
+
+    def queue_write(
+        self,
+        request_byte: int,
+        value: int,
+        *,
+        data_parity: Optional[int] = None,
+        expect_response: Optional[bool] = None,
+    ) -> "SwdHost":
+        self._ops.append(("txn", request_byte & 0xFF, True, value & 0xFFFFFFFF, data_parity, expect_response))
+        return self
+
+    def queue_trailing_idle(self, clocks: int = TRAILING_IDLE_MIN) -> "SwdHost":
+        self._ops.append(("trailing_idle", clocks))
+        return self
+
+    def queue_gap(self, cycles: int = 40) -> "SwdHost":
+        self._ops.append(("gap", cycles))
+        return self
+
+    def queue_mem_ap_read_session(
+        self,
+        *,
+        select: int = 0x00000000,
+        tar: int = 0x20000004,
+    ) -> "SwdHost":
+        """Queue one standard 5-transaction ADIv5 MEM-AP word-read session:
+        connect -> DPIDR read (0xA5) -> SELECT write (0xB1) -> TAR write (0x8B)
+        -> posted AP DRW read (0x9F) -> DP RDBUFF read (0xBD) -> trailing idle."""
+        self.queue_connect()
+        self.queue_read(0xA5)
+        self.queue_write(0xB1, select)
+        self.queue_write(0x8B, tar)
+        self.queue_read(0x9F)
+        self.queue_read(0xBD)
+        self.queue_trailing_idle()
+        return self
+
+    # ---------------------------------------------------- micro-schedule build
+    def _emit(
+        self,
+        clk: int,
+        dio: int,
+        oe: bool,
+        tag: Optional[str] = None,
+        arg: object = None,
+        repeat: int = 1,
+    ) -> None:
+        for _ in range(repeat):
+            self._micro.append((clk, dio, oe, tag, arg))
+
+    @staticmethod
+    def _request_is_well_formed(req_byte: int) -> bool:
+        bits = [(req_byte >> i) & 1 for i in range(8)]
+        start, apn_dp, rn_w, a2, a3, par, stop, park = bits
+        return (
+            start == 1
+            and stop == 0
+            and park == 1
+            and par == request_parity(apn_dp, rn_w, a2, a3)
+        )
+
+    def _expand_next_op(self) -> bool:
+        if not self._ops:
+            return False
+        op = self._ops.pop(0)
+        kind = op[0]
+        if kind == "connect":
+            _, r1, sw, r2, idle, valid = op
+            self._connected_valid = bool(valid)
+            self._emit(0, 1, True, repeat=5)
+            for _ in range(r1):
+                self._emit(1, 1, True)
+                self._emit(0, 1, True, repeat=3)
+            self._emit(0, 1, True, repeat=6)
+            for i in range(16):
+                b = (sw >> i) & 1
+                self._emit(0, b, True, repeat=2)
+                self._emit(1, b, True, repeat=4 if i == 15 else 7)
+            self._emit(0, 1, True, repeat=2)
+            for i in range(r2):
+                self._emit(1, 1, True)
+                self._emit(0, 1, True, repeat=4 if i == r2 - 1 else 3)
+            for _ in range(idle):
+                self._emit(0, 0, True, repeat=2)
+                self._emit(1, 0, True, repeat=2)
+            self._emit(0, 0, True, repeat=1)
+            return True
+
+        if kind == "txn":
+            _, req_byte, is_write, wval, wpar_override, exp_override = op
+            well_formed = self._request_is_well_formed(req_byte)
+            exp = (self._connected_valid and well_formed) if exp_override is None else bool(exp_override)
+            wpar = read_value_parity(wval) if wpar_override is None else (wpar_override & 1)
+            txn = HostTransaction(
+                request_byte=req_byte,
+                is_write=is_write,
+                expect_response=exp,
+                write_value=wval if is_write else None,
+                write_parity=wpar if is_write else None,
+            )
+            self.transactions.append(txn)
+            # Keep previous host SWDIO level during 8-cycle header fetch
+            prev_dio = self._micro[-1][1] if self._micro else 0
+            self._emit(0, prev_dio, True, "txn_start", txn)
+            self._emit(0, prev_dio, True, repeat=7)
+            for i in range(8):
+                b = (req_byte >> i) & 1
+                self._emit(0, b, True, repeat=2)
+                if i < 7:
+                    self._emit(1, b, True, repeat=7)
+                else:
+                    self._emit(1, b, True, repeat=9)
+                    self._emit(0, b, True, repeat=2)
+            # Turnaround 1 (+84..+86)
+            self._emit(0, 1, False)
+            self._emit(1, 1, False)
+            self._emit(0, 1, False)
+            # ACK[0] (+87..+92), ACK[1] (+93..+101), ACK[2] (+102..+110)
+            for slot_idx, tail_lows in ((0, 2), (1, 5), (2, 5)):
+                self._emit(0, 1, False, "ack_sample", slot_idx)
+                self._emit(0, 1, False, repeat=2)
+                self._emit(1, 1, False, "ack_rise", slot_idx)
+                self._emit(0, 1, False, repeat=tail_lows - 1)
+                if slot_idx < 2:
+                    self._emit(0, 1, False)
+                else:
+                    self._emit(0, 1, False, "ack_decide", txn)
+            return True
+
+        if kind == "trailing_idle":
+            _, clocks = op
+            self._emit(0, 0, True, repeat=7)
+            for _ in range(clocks):
+                self._emit(0, 0, True, repeat=2)
+                self._emit(1, 0, True, repeat=2)
+            self._emit(0, 0, True, repeat=2)
+            return True
+
+        if kind == "gap":
+            _, cycles = op
+            self._connected_valid = False
+            self._emit(0, 1, False, repeat=cycles)
+            return True
+
+        raise ValueError(f"Unknown SwdHost op {op!r}")
+
+    def _append_post_ack(self, txn: HostTransaction) -> None:
+        # +111..+115: 5-cycle post-ACK decode
+        self._emit(0, 1, False, repeat=5)
+        if txn.ack_bits != [1, 0, 0]:
+            # Non-OK ACK: keep SWDIO released for 33 data slots + return turnaround
+            for _ in range(WRITE_BITS):
+                self._emit(0, 1, False, repeat=3)
+                self._emit(1, 1, False)
+                self._emit(0, 1, False, repeat=4)
+            self._emit(1, 1, False, "ret_turn_rise", txn)
+            self._emit(0, 1, False, repeat=2)
+            # An error ends the session (clear remaining txn ops until gap/connect/idle)
+            while self._ops and self._ops[0][0] == "txn":
+                self._ops.pop(0)
+            return
+
+        if not txn.is_write:
+            # 33 read slots (+116..+379, 8 cycles each)
+            for bit_idx in range(33):
+                self._emit(0, 1, False, "read_sample", bit_idx)
+                self._emit(0, 1, False, repeat=2)
+                self._emit(1, 1, False, "read_rise", bit_idx)
+                self._emit(0, 1, False, repeat=4)
+            # Return turnaround (+380..+386)
+            self._emit(1, 1, False, "ret_turn_rise", txn)
+            self._emit(0, 1, False, repeat=2)
+            self._emit(0, 1, True, "read_finish", txn)
+            self._emit(0, 1, True, repeat=3)
+        else:
+            # Write return turnaround (+116..+124) + 33 write bits (+125..+423)
+            self._emit(1, 1, False, "ret_turn_rise", txn)
+            self._emit(0, 1, False, repeat=2)
+            self._emit(0, 1, True, repeat=6)
+            assert txn.write_value is not None and txn.write_parity is not None
+            wbits = [(txn.write_value >> i) & 1 for i in range(32)] + [txn.write_parity]
+            for i, b in enumerate(wbits):
+                self._emit(0, b, True, repeat=2)
+                if i < 32:
+                    self._emit(1, b, True, repeat=7)
+                else:
+                    self._emit(1, b, True, repeat=7)
+                    self._emit(0, b, True, repeat=2)
+
+    # --------------------------------------------------------- cycle execution
+    def done(self) -> bool:
+        while self._cursor >= len(self._micro):
+            if not self._expand_next_op():
+                return True
+        return False
+
+    def drive_state(self) -> Tuple[int, int, bool]:
+        """Return `(swclk, host_dio, host_oe)` for the current cycle."""
+        if self.done():
+            return (0, 0, False)
+        clk, dio, oe, _tag, _arg = self._micro[self._cursor]
+        return (clk, dio, oe)
+
+    def observe_cycle(
+        self,
+        target_dio_out: int,
+        target_dio_oe: bool,
+        target_clk_oe: bool = False,
+    ) -> None:
+        """Grade the target's pad state on the current cycle (sampled just
+        before any rising-edge target transition) and advance one cycle."""
+        if self.done():
+            return
+        clk, host_dio, host_oe, tag, arg = self._micro[self._cursor]
+        resolved_dio = (
+            host_dio if host_oe else ((target_dio_out & 1) if target_dio_oe else 1)
+        )
+
+        if target_clk_oe:
+            self._v("target-drove-swclk", "target enabled output driver on SWCLK")
+        if host_oe and target_dio_oe:
+            self._v("bus-contention", "host and target drove SWDIO simultaneously")
+        if not self._connected_valid and target_dio_oe:
+            self._v("target-drove-while-dormant", "target drove SWDIO without a valid connection")
+
+        if tag == "txn_start":
+            assert isinstance(arg, HostTransaction)
+            self._current_txn = arg
+            self._read_bits = []
+            self._pending_sample = None
+
+        txn = self._current_txn
+        if txn is not None and not txn.expect_response and self._connected_valid and target_dio_oe:
+            self._v(
+                "target-answered-bad-request",
+                f"target drove SWDIO after malformed request {txn.request_byte:#04x}",
+            )
+
+        if tag == "ack_sample":
+            assert txn is not None and isinstance(arg, int)
+            txn.ack_bits.append(resolved_dio)
+            txn.ack_driven.append(bool(target_dio_oe))
+            self._pending_sample = ("ack", arg, resolved_dio, bool(target_dio_oe))
+            if txn.expect_response and not target_dio_oe:
+                self._v("ack-not-driven", f"ACK[{arg}] left undriven by target")
+
+        elif tag == "ack_rise":
+            if self._pending_sample is not None and txn is not None and txn.expect_response:
+                _k, slot_idx, pre_val, pre_oe = self._pending_sample
+                if pre_oe and (not target_dio_oe or resolved_dio != pre_val):
+                    self._v("ack-unstable", f"ACK[{slot_idx}] changed before SWCLK rising edge")
+            self._pending_sample = None
+
+        elif tag == "ack_decide":
+            assert txn is not None
+            if txn.expect_response and txn.ack_bits != [1, 0, 0]:
+                self._v("bad-ack", f"expected ACK OK [1, 0, 0], got {txn.ack_bits}")
+            self._append_post_ack(txn)
+
+        elif tag == "read_sample":
+            assert txn is not None and isinstance(arg, int)
+            self._read_bits.append(resolved_dio)
+            self._pending_sample = ("read", arg, resolved_dio, bool(target_dio_oe))
+            if txn.expect_response and not target_dio_oe:
+                self._v("read-bit-not-driven", f"read bit {arg} left undriven by target")
+
+        elif tag == "read_rise":
+            if self._pending_sample is not None and txn is not None and txn.expect_response:
+                _k, bit_idx, pre_val, pre_oe = self._pending_sample
+                if pre_oe and (not target_dio_oe or resolved_dio != pre_val):
+                    self._v("read-bit-unstable", f"read bit {bit_idx} changed before SWCLK rising edge")
+            self._pending_sample = None
+
+        elif tag == "ret_turn_rise":
+            if target_dio_oe:
+                self._v(
+                    "return-turnaround-not-released",
+                    "target still drove SWDIO on the return turnaround rising edge",
+                )
+
+        elif tag == "read_finish":
+            assert txn is not None and len(self._read_bits) == 33
+            val = sum(b << i for i, b in enumerate(self._read_bits[:32]))
+            par = self._read_bits[32]
+            exp_par = read_value_parity(val)
+            txn.read_value = val
+            txn.read_parity = par
+            txn.read_parity_ok = par == exp_par
+            if par != exp_par:
+                self._v(
+                    "read-parity",
+                    f"read data {val:#010x} carried parity {par}, expected {exp_par}",
+                )
+
+        self._cursor += 1
+        self.cycle += 1

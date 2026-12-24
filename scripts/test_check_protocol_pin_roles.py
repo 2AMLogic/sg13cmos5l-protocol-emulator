@@ -2485,7 +2485,7 @@ def _(fx):
         "prof_uart_tx", "prof_uart_rx", "prof_spi", "prof_i2c", "prof_i2c_gen",
         "prof_demo", "prof_ws2812", "prof_ps2", "prof_onewire", "prof_dmx512", "prof_nec_ir",
         "prof_nec_ir_rx",
-        "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
+        "prof_swd", "prof_swd_target", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
         "prof_bench_can", "prof_bench_uart", "prof_bench_dmx512", "prof_bench_ws2812",
         "prof_bench_nec_ir", "prof_bench_nec_ir_rx", "prof_bench_modbus",
         "prof_bench_ps2", "prof_bench_onewire", "prof_bench_swd", "prof_bench_spi",
@@ -2696,6 +2696,46 @@ wctl_index_accept_case(
 wctl_index_accept_case(
     "WCTL index: an I2S PM_ADDR write by index is the table-base write",
     "firmware/asm/i2s_tx.asm", "WCTL  PM_ADDR, R1", "WCTL  {idx}, R1", PM_IDX, 2)
+
+concrete_mutation_case(
+    "SWD target UIO_DIR mutated to drive SWCLK fails",
+    "firmware/asm/swd_target.asm",
+    "        LDI   R1, 0x08\n        WCTL  PM_ADDR, R3",
+    "        LDI   R1, 0x0C\n        WCTL  PM_ADDR, R3",
+    "the target uses only 0x00 (SWDIO released) and 0x08 (SWDIO driven, SWCLK never driven)",
+)
+
+concrete_mutation_case(
+    "SWD target SWCLK mask LDI mutated fails",
+    "firmware/asm/swd_target.asm",
+    "        LDI   R3, 0x04",
+    "        LDI   R3, 0x02",
+    "SWCLK mask LDI R3, 0x02",
+)
+
+concrete_mutation_case(
+    "SWD target gaining WCTL UIO_OD fails",
+    "firmware/asm/swd_target.asm",
+    "        WCTL  UIO_DIR, R0",
+    "        WCTL  UIO_OD, R0",
+    "writes WCTL UIO_OD; the swd_target profile drives push-pull only",
+)
+
+unwired_mutation_case(
+    "SWD target WCTL UIO_DIR before OUT UIO_OUT is unwired",
+    "firmware/asm/swd_target.asm",
+    "        LDI   R1, 0x08\n        OUT   UIO_OUT, R1\n        LDI   R0, 0x00\n        WCTL  UIO_DIR, R0",
+    "        LDI   R0, 0x00\n        WCTL  UIO_DIR, R0\n        LDI   R1, 0x08\n        OUT   UIO_OUT, R1",
+    "WCTL UIO_DIR",
+)
+
+concrete_mutation_case(
+    "DALI gear RX bit isolation mutated fails",
+    "firmware/asm/dali_gear.asm",
+    "        SHF   R3, RIGHT",
+    "        SHF   R3, LEFT",
+    "RX sample must isolate the table's dali.RX bit",
+)
 
 
 def main() -> int:
