@@ -71,7 +71,7 @@ Two checks cover the documents in this directory:
 
 ### D1 and D3 dated update, 2026-12-24 (issue #927)
 
-Reviewed commit: `main` @ `41f365834`. The corrections are in the rows
+Reviewed commit: `main` @ `6a3f70c4f`. The corrections are in the rows
 above; neither changes a state.
 
 - **D3.** The row cited a root `README.md` quickstart heading that the
