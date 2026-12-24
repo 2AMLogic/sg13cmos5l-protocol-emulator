@@ -20,6 +20,9 @@ def copy_tree(dst: Path) -> None:
     (dst / "docs").mkdir()
     shutil.copy(REPO / "docs" / "info.md", dst / "docs" / "info.md")
     shutil.copy(REPO / "README.md", dst / "README.md")
+    shutil.copy(REPO / "docs" / "silicon-assurance-audit.md", dst / "docs")
+    (dst / "docs" / "data").mkdir()
+    shutil.copy(REPO / "docs" / "data" / "silicon_assurance_summary.json", dst / "docs" / "data")
     shutil.copytree(REPO / "firmware" / "asm", dst / "firmware" / "asm")
     shutil.copytree(REPO / "firmware" / "build", dst / "firmware" / "build")
     if (REPO / "firmware" / "protocol_catalog.json").is_file():
@@ -251,6 +254,36 @@ class ReadmeCatalogDrift(TreeTestCase):
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("modbus_rtu" in e and "uses_p1_crc" in e for e in errs), errs)
         self.assertTrue(any("modbus_rtu" in e and "BIT-PERIOD-CYCLES 434" in e for e in errs), errs)
+
+
+class AssuranceCountDrift(TreeTestCase):
+    """Audit-report and README image / run counts vs the summary JSON."""
+
+    def edit(self, rel: str, old: str, new: str) -> None:
+        p = self.root / rel
+        text = p.read_text()
+        self.assertEqual(text.count(old), 1, old)
+        p.write_text(text.replace(old, new))
+
+    def test_stale_audit_run_count_fails(self):
+        self.edit("docs/silicon-assurance-audit.md", "`148/148` PASS", "`144/144` PASS")
+        errs = check_datasheet.check(self.root)
+        self.assertTrue(any("[144, 144]" in e and "[148, 148]" in e for e in errs), errs)
+
+    def test_stale_readme_image_count_fails(self):
+        self.edit("README.md", "suite to `34` images", "suite to `33` images")
+        errs = check_datasheet.check(self.root)
+        self.assertTrue(any("README.md" in e and "[33]" in e for e in errs), errs)
+
+    def test_new_image_not_in_summary_fails(self):
+        (self.root / "firmware/build/new_proto.hex").write_text("F000\n")
+        errs = check_datasheet.check(self.root)
+        self.assertTrue(any("summary.json covers 34 images" in e for e in errs), errs)
+
+    def test_removed_claim_fails(self):
+        self.edit("docs/silicon-assurance-audit.md", "across all `111` SDF runs", "across all SDF runs")
+        errs = check_datasheet.check(self.root)
+        self.assertTrue(any("not found" in e for e in errs), errs)
 
 
 if __name__ == "__main__":

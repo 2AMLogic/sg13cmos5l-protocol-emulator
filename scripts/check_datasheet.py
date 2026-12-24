@@ -37,6 +37,12 @@ with the repository.
      protocol catalog.
 
 Only the catalog table is read; other `.asm` mentions in the README are not.
+`docs/silicon-assurance-audit.md` and `README.md` image / run counts:
+
+  8. `docs/data/silicon_assurance_summary.json` must cover every
+     `firmware/build/*.hex`, and each image / run count quoted in the audit
+     report and the README must equal the value derived from that summary.
+
 It never rewrites anything. Stdlib only. Same style as the other scripts/
 checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
 
@@ -548,9 +554,64 @@ def check_readme(root: Path) -> list:
     return errs
 
 
+def check_assurance_counts(root: Path) -> list:
+    """Drift errors in the image / run counts quoted by the audit report and README."""
+    summary = root / "docs" / "data" / "silicon_assurance_summary.json"
+    if not summary.is_file():
+        return [f"{summary.relative_to(root)}: missing"]
+    tracks = json.loads(summary.read_text(encoding="utf-8"))["tracks"]
+    t1 = tracks["track1_post_pnr_sdf_protocols"]
+    multi = t1["multi_engine_sdf"]
+
+    images = len(list((root / "firmware" / "build").glob("*.hex")))
+    errs = []
+    if t1["firmware_image_count"] != images:
+        errs.append(
+            f"silicon_assurance_summary.json covers {t1['firmware_image_count']} images, "
+            f"firmware/build has {images} `.hex` files"
+        )
+    sdf = t1["total_sdf_corner_runs"]
+    rtl = t1["total_rtl_reference_runs"]
+    all_sdf = sdf + multi["total_sdf_corner_runs"]
+    all_rtl = rtl + multi["total_rtl_reference_runs"]
+
+    # (file, pattern with one group per count, expected values)
+    audit = "docs/silicon-assurance-audit.md"
+    claims = [
+        (audit, r"all `?(\d+)`? firmware images", [images]),
+        (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", [images]),
+        (audit, r"`(\d+)/(\d+)` total `\.hex`", [sdf, sdf]),
+        (audit, r"`\+ (\d+)/(\d+)` 4-state RTL runs", [all_rtl, all_rtl]),
+        (audit, r"4-state RTL runs = \*\*`(\d+)/(\d+)` PASS", [all_sdf + all_rtl] * 2),
+        (audit, r"Single-Engine Full-Inventory Matrix \(`(\d+)` 4-state runs\)", [sdf + rtl]),
+        (audit, r"\(`(\d+)` `\.hex` images", [images]),
+        (audit, r"`(\d{2,}) × 3 = (\d+)` post-PnR SDF runs \+ `(\d+)` RTL runs", [images, sdf, rtl]),
+        (audit, r"across all `(\d+)` SDF runs", [all_sdf]),
+        (audit, r"for all `(\d+)` single-engine images", [images]),
+        (audit, r"\((\d+) single-engine \+", [images]),
+        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [images]),
+        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [images]),
+    ]
+    for rel, pattern, expected in claims:
+        path = root / rel
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        found = [[int(g) for g in m.groups()] for m in re.finditer(pattern, text)]
+        if not found:
+            errs.append(f"{rel}: count claim /{pattern}/ not found")
+        for got in found:
+            if got != expected:
+                errs.append(f"{rel}: count claim /{pattern}/ says {got}, data says {expected}")
+    return errs
+
+
 def check(root: Path) -> list:
     """Return a list of human-readable drift errors (empty = in step)."""
-    return check_info(root) + check_protocol_catalog(root) + check_readme(root)
+    return (
+        check_info(root)
+        + check_protocol_catalog(root)
+        + check_readme(root)
+        + check_assurance_counts(root)
+    )
 
 
 def main(argv=None) -> int:
