@@ -2855,7 +2855,7 @@ def _(fx):
     assert emu["variants"]["can"] == {
         "phases": ["can"], "on_map": [], "needs_variant": ["firmware/asm/can_2a.asm"], "variants": []}, out
     assert sorted(emu["variants"]) == ["can", "dali", "i2c", "modbus", "onewire", "ps2", "spi", "swd", "uart"], out
-    assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 25, out
+    assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 26, out
     assert all(v["variants"] == [] and v["on_map"] == [] for v in emu["variants"].values()), out
     slots = emu["slots"]
     assert [s["name"] for s in slots][:2] == ["boot", "classifier"] and all(s["pending"] for s in slots[:2]), out
