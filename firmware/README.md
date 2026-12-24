@@ -1491,8 +1491,10 @@ cycles per bit against its transmit loop's 400. B slower than that: B's
 last samples slide past the ends of A's bits, B reports `0xC3` and never
 ACKs, A reports `0x61`. B faster than that: B receives and ACKs (`0xC1`)
 but its ACK pulse is over before A samples, A reports `0x61`. Between
-those all-phase edges and the best-phase edges (+0.19 %, -0.8 %) the
-outcome depends on where A's SOF falls in B's SOF poll.
+those all-phase edges the outcome depends on where A's SOF falls in
+B's SOF poll: at +1800 ppm 5 of 11 poll phases still pass and at -7200 ppm
+6 of 11; from +1900 ppm up and from -8000 ppm down every session tested
+fails.
 
 Three things a bench must know (for issues #872 / #873):
 
