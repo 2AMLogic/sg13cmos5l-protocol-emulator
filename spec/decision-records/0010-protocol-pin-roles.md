@@ -1591,6 +1591,15 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/ps2_host.asm",
+      "profile": "ps2",
+      "patterns": [
+        "asm_ports",
+        "ps2_host_images",
+        "ps2_host_shifts"
+      ]
+    },
+    {
       "file": "firmware/tools/gen_i2c_sr.py",
       "profile": "i2c_gen",
       "patterns": [
@@ -1666,6 +1675,13 @@ inventory is a hard failure.
     },
     {
       "file": "verification/test_firmware_ps2.py",
+      "profile": "bench_ps2",
+      "patterns": [
+        "bench_ps2"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_ps2_host.py",
       "profile": "bench_ps2",
       "patterns": [
         "bench_ps2"
@@ -1884,6 +1900,8 @@ inventory is a hard failure.
 | `i2s_images` | in `i2s_tx.asm`: every `OUT UO_OUT` is from `R1` (the pin image); every `LDI` immediately feeding `AND`/`OR`/`XOR` is one of the `i2s` profile's SD, BCLK or WS masks (or the table-base constant that is ORed into `PM_ADDR` and written straight back with `WCTL PM_ADDR`); every `LDI R1, imm` is 0, the WS mask or the SD mask (or the table base written to `PM_ADDR`); all three masks are used and an `AND Rx, R0` SD-isolation site exists (added by #451) |
 | `ps2_images` | in `ps2_device.asm`: every `LDI R3, imm` that feeds `OUT UIO_OUT, R3` is the released image `CLK | DATA`; every `LDI R3, imm` that feeds `OR R3, R1` is the `CLK` mask; no `LDI R1, imm` sets the `CLK` bit, and `LDI R1` at `tx_stop` is the `DATA` mask; every run of `ADD Rx, Rx` is as long as the `DATA` bit number (it moves a bit into place); `WCTL UIO_OD` writes the `ps2` profile's `pin_modes` value (added by #235) |
 | `ps2_shifts` | each `IN Rx, UIO_IN` in `ps2_device.asm` is followed by one of three shift recipes, whose counts the checker derives from the table: the bus state (`DATA << 1 | CLK`, which needs `CLK` one bit below `DATA`), the `CLK` bit alone, or the `DATA` bit moved to bit 7 (added by #235) |
+| `ps2_host_images` | in `ps2_host.asm`: the first `LDI R3, imm` is the released image `CLK | DATA`; every `OUT UIO_OUT` comes from `R3`; every constant `LDI R3, imm` feeding `OUT UIO_OUT, R3` is one of the four open-drain states `{0, CLK, DATA, CLK | DATA}` (and all four appear); every `LDI R2, imm` feeding `OR R3, R2` is `CLK`; every run of `ADD Rx, Rx` equals the `DATA` bit number; `WCTL UIO_OD` writes `pin_modes.ps2` (added by #903, post-DR 0028) |
+| `ps2_host_shifts` | each `IN Rx, UIO_IN` in `ps2_host.asm` is immediately followed by the shift recipe isolating `CLK` alone (`(7 - cb)` left, 7 right) or `DATA` alone (`(7 - db)` left, 7 right), and both appear (added by #903, post-DR 0028) |
 | `swd_images` | in `swd_probe.asm`: the preloaded image registers hold the SWDIO-high pair (R0 = SWDIO, R1 = SWCLK\|SWDIO), every `LDI` immediately feeding `OUT UIO_OUT` is one of the four SWCLK x SWDIO images, every `OUT UIO_OUT` reads R0/R1 (the preloaded pair) or R3 (a per-bit image), every `WCTL UIO_DIR` value is SWCLK alone (SWDIO released) or SWCLK\|SWDIO (both driven), and `WCTL UIO_OD` never appears (added by #452) |
 | `swd_sample` | each `IN Rx, UIO_IN` in `swd_probe.asm` is followed by `AND Rx, R0`, the SWDIO-mask register that isolates the sampled bit (added by #452) |
 | `modbus_images` | in `modbus_rtu.asm`: the first `LDI R1, imm` is the `RX` bit mask, each `IN Rx, UI_IN` sample has its `AND Rx, Ry` mask from the nearest `LDI Ry`, and every `OUT UO_OUT, Rx` is a recognised image -- a constant (`LDI`: the idle `TX`, driver-enable `DE`, or stop `TX\|DE` image) or the isolated-TX-bit OR of a driver image -- whose values use only the TX and DE bits (added by #446) |
@@ -2349,6 +2367,20 @@ on `DQ` and never writes `uo_out`; the `onewire_device` pattern holds
 `onewire_device.asm` to `onewire_images` (`0x00` or `0x08` on `UIO_OUT`),
 `onewire_in_mask` (`0x08` on `UIO_IN`), and zero `UO_OUT` accesses, while
 `verification/test_firmware_onewire_device.py` is checked by `bench_onewire`.
+
+## Update of 2026-12-24 — PS/2 host firmware (#903, post-DR 0028)
+
+*Post-[DR 0028](0028-second-two-key-ratification-act.md) inventory addition
+(this record's `Status:` line above is unchanged).* `ps2_host.asm` implements
+the PS/2 host counterpart to `ps2_device.asm` on the same two open-drain upper
+Pmod pins as the ratified `ps2` phase: `PS2_CLK` on `uio[2]` (`0x04`) and
+`PS2_DATA` on `uio[3]` (`0x08`), releasing both lines (`0x0C`) before writing
+`WCTL UIO_OD, 0x0C` (`pin_modes.ps2`: `UIO_DIR = 0x00`, `UIO_OD = 0x0C`) and
+publishing each verified echoed conversation byte (or `0xFE` retry marker) on
+`uo_out[7:0]`. No pin role, electrical role, or `pin_modes` entry changes. The
+`ps2_host_images`, `ps2_host_shifts`, and `bench_ps2`
+(`verification/test_firmware_ps2_host.py`) inventory entries hold the host
+firmware and its cocotb bench to the ratified `ps2` pin assignments.
 
 ## Update of 2026-12-24 — WS2812 receiver, post-DR 0028 addition (#905)
 
