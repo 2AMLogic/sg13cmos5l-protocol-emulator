@@ -441,6 +441,9 @@ a v2 respin:
      cycles/bit UART or `14`–`17` cycles/bit SPI in `boot_rom.asm`) rather than
      the `25`–`50 MHz` shift clock of an unbuilt hardware SPI slave block (an
      unbuilt reference estimate).
+     The `4`-engine case is always initiated by `Engine 0` firmware: the run
+     mask resets to `4'b0001`, so loading banks `1..3` does not start them;
+     `Engine 0` must write `WCTL ENG_CTRL` and then run its own protocol.
    - *`255`/`256`-word `Engine 0` SRAM budget:* After `WCTL RUN` leaves the boot
      ROM (`rom_exit` is monotonic until `rst_n`), resident supervisor code must
      fit in `Engine 0`'s `256`-word SRAM (`255` instruction words `0..254` when

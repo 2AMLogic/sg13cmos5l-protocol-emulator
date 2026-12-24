@@ -161,10 +161,13 @@ requiring zero CDC paths and introducing zero fetch-port arbitration jitter.
   reconfiguring `Engines 1..3` at runtime without pulsing global `rst_n`
   requires **`Engine 0` to remain resident as a supervisor**. That leaves **`3`
   engines (`Engines 1..3`)** available for concurrent protocol waveforms rather
-  than all **`4`** (all `4` engines run concurrent protocols only when loaded
-  at reset via banked `MODE = 1` serial shift on `ui_in[3:2]`, or if `Engine 0`
-  populates `Engines 1..3` at boot and then transitions into a protocol loop of
-  its own without listening for further live host commands).
+  than all **`4`**. The `4`-engine case is always initiated by `Engine 0`
+  firmware: `eng_run_mask` resets to `4'b0001`, and only `Engine 0`'s
+  `WCTL ENG_CTRL` raises bits `1..3` (DR 0027 `eng_active[j]`). `Engines 1..3`
+  must also be loaded, either at reset via banked `MODE = 1` serial shift on
+  `ui_in[3:2]` (which sets `eng_pm_loaded[j]` but starts none of them) or by
+  `Engine 0` writing `SEC_PM_LO`. `Engine 0` then runs a protocol loop of its
+  own without listening for further live host commands.
 - **Software-polled ingest vs unbuilt hardware SPI rates:** A resident
   `Engine 0` supervisor must poll and shift incoming host or flash bits in
   firmware — for scale, `boot_rom.asm` receives 8N1 UART at `434` cycles/bit
@@ -276,9 +279,7 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
   (`{target_engine, op, addr_or_mask, data16}`) on `ui_in[0]` at **`1 bit/clk`**.
   Driven by a host synchronous to a `50 MHz` `clk`, `1 bit/clk` equals
   **`50 Mbit/s`** on the wire (`50 MHz` is target-spec row 4's clock target,
-  closed in post-route LibreLane STA up to `60 MHz` in
-  DR [`0029`](0029-10base-t-transmit-in-firmware.md), and unconfirmed on
-  fabricated silicon).
+  unconfirmed on fabricated silicon).
 - **Load op: an auto-incrementing stream, not one packet per word:** The load
   command sends one header (`target_engine` 2 bits, `op` 4 bits, start address
   8 bits, word count in `data16`: `30` bits), then the words back to back, then
@@ -312,7 +313,7 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
 |---|---|---|---|---|
 | Dedicated run-phase `uio` pads consumed | **`0`** (`boot_rom.asm` releases `uio[0..3]` to hi-Z on pass/fail; UART uses `ui_in[1]`/`uo_out[0]`) | **`0` hardware pads** (firmware uses chosen host pins, e.g. `ui_in[1]`/`uo_out[0]` or flash `uio[0..3]`) | **`4` of `24` signal pads** (`50%` of `uio[7:0]`, counterfactual `CS_N`/`SCK`/`MOSI`/`MISO` on `uio`) | **`0` extra pads** (reuses `ui_in[7]` + `ui_in[0]`, unused in run phase outside CAN `ui_in[0]`) |
 | Fixed-function protocol RTL on die | **Zero** | **Zero** | **1 SPI slave peripheral** (violates `CLAUDE.md` thesis) | **Zero** (synchronous `1 bit/clk` shift framing, no SPI/UART clock domain) |
-| Concurrent protocol engines during live host control | **`4`** (static after reset; reloading via `MODE=1` resets all 4) | **`3`** (`Engines 1..3`; `Engine 0` stays resident as supervisor in `255`/`256`-word SRAM) | `4` (only with dual-port RAM or stopped-bank gating + CDC) | **`4`** (`Engines 0..3` all free for protocols; stopped target hot-swapped out-of-band) |
+| Concurrent protocol engines during live host control | **`4`**, once `Engine 0` firmware enables `Engines 1..3` via `WCTL ENG_CTRL` (the banked load alone runs only `Engine 0`; reloading via `MODE=1` resets all 4) | **`3`** (`Engines 1..3`; `Engine 0` stays resident as supervisor in `255`/`256`-word SRAM) | `4` (only with dual-port RAM or stopped-bank gating + CDC) | **`4`** (`Engines 0..3` all free for protocols; stopped target hot-swapped out-of-band) |
 | External host load rate | `1 bit/clk` (`50 Mbit/s` sync to `50 MHz` `clk` in `MODE=1`); `115.2 kbit/s` UART / `~3.6 Mbit/s` SPI in ROM | Software-polled firmware rates (e.g. `434` cyc/bit UART or `10`–`17` cyc/bit SPI) | `25`–`50 MHz` asynchronous `SCK` (**unbuilt reference estimate**; requires CDC) | **`1 bit/clk`** (**`50 Mbit/s`** from a `clk`-synchronous host at `50 MHz`, unconfirmed on silicon) |
 | Secondary-bank `PM_CRC` clear & hardware commit check | Cleared by `rst_n`; full 16-bit `PM_CRC` on `uo_out` (`MODE=1`) | Stopped `pm_crc_clr == 0`, `pm_re == 0`; cumulative **8-bit** `RCTL SEC_PM_LO` (`pm_crc[7:0]`) + P1 16-bit RX check | Design-dependent | Per-bank `pm_crc_clr` without `rst_n` + **full 16-bit** `PM_CRC` verification (**`~650`–`1,000` NAND2-equivalents, unsynthesized estimate**) |
 
@@ -328,8 +329,8 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
    with full post-layout 3-corner SDF, LVS, DRC, and formal sign-off evidence
    already minted. Reopening top-level and program-memory RTL weeks before the
    deadline violates `CLAUDE.md` deadline discipline for an optimization that v1
-   already covers functionally (either 4 static engines via reset-time banked
-   load or 3 dynamic engines + resident `Engine 0` supervisor firmware).
+   already covers functionally (either 4 engines started by `Engine 0` firmware
+   after loading, or 3 dynamic engines + resident `Engine 0` supervisor firmware).
 3. **Leave the control-plane trade-off undocumented.** Rejected: hardware
    reviewers naturally evaluate why configuration is firmware-assisted in v1 and
    whether the secondary `PM_CRC` / 3-of-4 live-engine trade-offs were

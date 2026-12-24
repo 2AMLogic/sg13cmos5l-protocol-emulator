@@ -31,7 +31,7 @@ deadline per its `defer` recommendation below.
 |---|---|---|---|---|---|
 | DR 0011 | Proposed baseline 2026-10-09 | Nothing shipped: hand-counted current-ISA USB-LS and 10BASE-T baselines carrying no verdict (ratified DR 0015 carries the stretch-protocol verdicts and Low-Speed USB 1.1 TX evidence). Explicitly deferred past 2027-01-18 in its 2026-12-12 dated note | 2026-12-12 (issue #299 deferral note) | none | defer |
 | DR 0029 | Proposed 2026-12-24 | Nothing in the RTL. 10BASE-T transmit firmware only; replaces DR 0015's deferral of 10BASE-T TX | none | A routed-netlist run | amend first |
-| DR 0032 | Proposed 2026-12-24 | Nothing in `rtl/` or `src/`. Trade-off record for v1 control-plane silicon reuse (`Engine 0` + `boot_rom.asm` + reset-latched 2-wire shift) and deferred post-submission v2 out-of-band 2-wire hot-swap loader (#946, `loom:frozen`) | none | none | ratify |
+| DR 0032 | Proposed 2026-12-24 | Nothing in `rtl/` or `src/`. Trade-off record for v1 control-plane silicon reuse (`Engine 0` + `boot_rom.asm` + reset-latched 2-wire shift) and deferred post-submission v2 out-of-band 2-wire hot-swap loader (#946, `loom:frozen`) | none | Two-key review not yet passed (EE key requested changes on PR #951) | ratify |
 
 DRs 0001–0005, 0007, 0008, 0010, 0012–0018, 0020–0027 are `Ratified` (every
 decision record cited anywhere in `rtl/` or `src/` is `Ratified`). DRs 0006,
