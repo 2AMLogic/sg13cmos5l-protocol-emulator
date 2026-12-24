@@ -370,7 +370,8 @@ def t_committed_layout():
     slots = mkflash.read_layout(layout)
     data, report = mkflash.build_layout(layout)
     assert len(report) == len(slots) == 12
-    assert report[0].startswith("  boot ") and "pending #866" in report[0]
+    assert report[0].startswith("  boot ") and "CRC 0x" in report[0]
+    assert mkflash.check(data[:512]) == [], "slot 0 supervisor image is accepted by SPI boot"
     assert report[1].startswith("  classifier ") and "pending" in report[1]
     assert mkflash.check_layout(layout, data) == []
     protocols = [s["protocol"] for s in slots if s["role"] == "protocol"]

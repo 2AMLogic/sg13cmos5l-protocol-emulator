@@ -25,7 +25,12 @@ independently verifies from raw events.
    ordered causally in file order.
 3. **Versioning:** `"header.format"` is `"2am-protocol-run-log"` and
    `"header.schema_version"` is integer `1`. `check_run_log.py` rejects any
-   version it does not know.
+   version it does not know. Requiring `"board"` (`"a"` \| `"b"`) on
+   `"engine_load"` remains within `schema_version: 1` (no version bump): no
+   published `simulation` or `fpga_hardware` v1 logs existed prior to adding
+   `"board"`, the committed synthetic sample was updated in place, and v1
+   playback consumers already accept `schema_version: 1` with
+   `"engine_load.board"`.
 
 ---
 
@@ -103,7 +108,7 @@ All post-header records carry integer `"t_ns" >= 0`.
 | `wire_edge` | Observed | `observed_by`, `lane` (declared in `header.lanes`), `level` (`0` \| `1`), optional `driver` (`"a"` \| `"b"`) | Logic transition on a wire/pin lane |
 | `status_rejected` | Observed | `observed_by`, optional `rejected_protocol` (`str` \| `null`) | Board B announces its current protocol is wrong and stops its talking engine |
 | `status_accepted` | Observed | `observed_by`, `protocol` (`str`) | Board B announces identification of `protocol` |
-| `engine_load` | Observed *(optional)* | `observed_by`, `engine` (`0..3`), `phase` (`"start"` \| `"end"`), `protocol` (`str`), optional `word_count` (`1..256`), `pm_crc` (`"0x...."`) | Start and end of reprogramming an engine SRAM bank (drives the scene's `loading` state) |
+| `engine_load` | Observed *(optional)* | `observed_by`, `board` (`"a"` \| `"b"`), `engine` (`0..3`), `phase` (`"start"` \| `"end"`), `protocol` (`str`), optional `word_count` (`1..256`), `pm_crc` (`"0x...."`) | Start and end of reprogramming an engine SRAM bank on Board A or Board B (drives the scene's per-board `loading` state) |
 | `classifier_score` | Observed *(optional)* | `observed_by`, `scores` (`{protocol: number, ...}`), optional `candidate`, `engine` | Real classifier evidence scores while listening; omitted when the classifier or bench has none |
 | `byte_transfer` | Observed | `observed_by`, `board` (`"a"` \| `"b"`), `direction` (`"tx"` \| `"rx"`), `protocol` (`str`), `bytes` (`list[0..255]`) | Bytes transmitted or received |
 | `round_trip` | Observed | `observed_by`, `protocol` (`str`), `sent_bytes` (`list[0..255]`), `reply_bytes` (`list[0..255]` or `null` on timeout), `verdict` (`"ok"` \| `"wrong_reply"` \| `"timeout"`), optional `sent_t_ns` | Board A verification of a reply that depends on `sent_bytes` |
@@ -112,6 +117,17 @@ All post-header records carry integer `"t_ns" >= 0`.
 | `dropped_edge_span` | Structural | `end_t_ns` (`>= t_ns`), `dropped_edges` (`>= 1`), `lanes` (`list[str]`), `final_levels` (`{lane: 0\|1}`) | Marks interior `wire_edge` transitions removed by `trim_run_log` and records resting lane levels |
 | `window_summary` | Summary *(optional)* | `slot`, `slot_kind`, `protocol`, `first_edge_t_ns`, `rejection_ns`, `acceptance_ns`, `conversation_ns` (+ optional count fields) | Stored per-window metrics; **rejected by `check_run_log.py` if any field disagrees with raw events** |
 | `run_summary` | Summary *(optional)* | `window_count`, `protocol_window_count`, `silence_window_count`, `noise_window_count`, `missing_*_count`, error and transfer counts | Stored run totals; **rejected by `check_run_log.py` if any field disagrees with raw events** |
+
+### Board Attribution on `engine_load`
+
+Both boards run the same four-engine architecture (`engine` in `0..3`) — for
+example, Board A reloads Engine 2 when switching protocols while Board B loads
+Engine 2 after accepting a protocol — so `engine` alone cannot identify which
+board is loading. Every `engine_load` record therefore carries `"board"` set to
+lowercase `"a"` or `"b"` (the same two-value set used by `byte_transfer.board`,
+`board_disconnect.board`, and `wire_edge.driver`). `RunLogBuilder.add_engine_load`
+requires `board` and `scripts/check_run_log.py` rejects any `engine_load` record
+with a missing or unknown `"board"`.
 
 ---
 
