@@ -903,6 +903,7 @@ def verify_lean_spine(
 
         rom256: List[int] = []
         lean_cycles: List[int] = []
+        eth_tables: Dict[str, List[int]] = {}
         if run_exporter:
             runner = td_p / "ExportRunner.lean"
             runner.write_text(
@@ -921,7 +922,6 @@ def verify_lean_spine(
                     f"Lean `exportSpineData` execution failed:\n{eres.stdout}\n{eres.stderr}"
                 )
             cyc_rows: Dict[int, List[int]] = {}
-            eth_tables: Dict[str, List[int]] = {}
             for ln in eres.stdout.splitlines():
                 ln = ln.strip()
                 if ln.startswith("ROM256:"):
