@@ -1475,6 +1475,50 @@ Bench: `verification/test_firmware_can.py`
 klt functional-verification verification/request-firmware-can.json --format json
 ```
 
+**Two copies of the image on one bus (issue #871, RTL simulation).** No
+second image and no RTL change: `verification/test_firmware_can_pair.py`
+(`verification/request-firmware-can-pair.json`) runs two copies of the
+chip from the bench-only `verification/duts/can_pair_top.v`, each loaded
+over its own load pins and clocked from its own clock, through a
+wired-AND bus behind a transceiver pair (160 ns round trip). Two copies
+released together would send the same frame at once and neither would
+ACK, so the bench is the two-board sequence: copy B first (it transmits,
+nobody answers, it reports `0x61` and listens), then copy A (A `0x41`,
+B `0xC1`). Measured clock-mismatch range, B relative to A, at every
+phase of B's SOF poll: **B's clock from 0.7 % faster to 0.15 % slower.**
+It is not symmetric about zero because the image's receive loop runs 401
+cycles per bit against its transmit loop's 400. B slower than that: B's
+last samples slide past the ends of A's bits, B reports `0xC3` and never
+ACKs, A reports `0x61`. B faster than that: B receives and ACKs (`0xC1`)
+but its ACK pulse is over before A samples, A reports `0x61`. Between
+those all-phase edges and the best-phase edges (+0.19 %, -0.8 %) the
+outcome depends on where A's SOF falls in B's SOF poll.
+
+Three things a bench must know (for issues #872 / #873):
+
+1. **TXD is not released outside the run phase.** `uo_out` carries PM_CRC
+   bytes while a chip is in reset or loading, and the core resets
+   `uo_out` to 0 (dominant) until this image's first `OUT`: a transceiver
+   enabled while its chip is not running holds the bus dominant and stops
+   every other node. The model gives each node a bench-controlled enable,
+   asserted 1 us after reset release (an SN65HVD230's Rs pin taken out of
+   standby would do). The bench needs the same, or must not release
+   either board until both are loaded.
+2. **CAN_RXD is the load pin.** `ui_in[0]` carries program bits during the
+   load; the bus can drive it only once the load phase is over.
+3. The range above is RTL. `IN` samples `ui_in[0]` unsynchronised (DR
+   0021), and the transceiver pair's real delay is not the model's 160 ns.
+
+The bench's bad-CRC listener is generated, not hand-edited:
+`gen_can_2a.generate(crc_poly=0x4598)` is this same program under a wrong
+polynomial and differs from the committed image in exactly one word (the
+polynomial's low byte). Under it the CRC readout's byte-reversal loops
+-- which run once per significant bit of a CRC byte -- take two
+iterations fewer, so the control's own frame is 14 cycles short in one
+bit window. The committed frame never takes that path (its CRC, 0x62D2,
+has both state[14] and state[7] set) and `test_gen_can_2a.py` keeps it
+on the grid.
+
 ### `i2s_tx.asm` — I2S audio transmitter (issue #451)
 
 The multi-protocol extra credit's frame-clocked entry (catalog #443):
