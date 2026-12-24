@@ -128,7 +128,7 @@ Specification and decision records.
   secondary banks' `pm_re = 0`, `pm_crc_clr = 0`, and cumulative 8-bit
   `RCTL SEC_PM_LO` commit check alongside P1 16-bit RX checking); and the
   deferred post-submission v2 out-of-band 2-wire hot-swap loader (#946,
-  `loom:frozen`: ~150-gate unsynthesized estimate, 0 extra pins, `1 bit/clk` =
+  `loom:frozen`: ~650–1,000 NAND2-equivalent unsynthesized estimate, 0 extra pins, `1 bit/clk` =
   50 Mbit/s synchronous to an unconfirmed 50 MHz `clk` with per-bank `PM_CRC`
   clear, 16-bit verification, and all 4 engines running protocols concurrently).
 - `verification-plan.md` — what is verified and how, including the formal

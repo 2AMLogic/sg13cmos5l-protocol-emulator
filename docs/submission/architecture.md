@@ -457,14 +457,19 @@ a v2 respin:
      of what was committed to the secondary SRAM.
 3. **Deferred v2 silicon enhancement (out of scope for frozen v1 RTL; open issue
    #946, `loom:frozen`):** For a post-submission v2 tapeout, an **unsynthesized
-   architectural estimate of `~150` gates** in the top wrapper / program-memory
+   architectural estimate of `~650`–`1,000` NAND2-equivalents** (component
+   breakdown in DR 0032) in the top wrapper / program-memory
    shim (`0` extra package pins, `rtl/protocol_core.v` untouched) would decouple
    the 2-wire `ui_in[7]` + `ui_in[0]` shift port from global `rst_n` and add
    per-bank `PM_CRC` clear plus full 16-bit readback, allowing a
    `clk`-synchronous host to hot-swap stopped engines out-of-band at
    **`1 bit/clk` (`50 Mbit/s` synchronous to a `50 MHz` `clk`, where `50 MHz` is
    unconfirmed on fabricated silicon)** while all **`4` engines** run protocols
-   concurrently.
+   concurrently. The proposed load op is an auto-incrementing stream: a 256-word
+   bank is `81.92 us` of payload alone and `4,142` clocks (`82.84 us`) with its
+   header and CRC-16, excluding the separate control packets. Loading needs
+   `ui_in[0]` idle, so it is unavailable while a CAN profile engine drives it as
+   `CAN_RXD`.
 
 ## What the ISA does not do
 

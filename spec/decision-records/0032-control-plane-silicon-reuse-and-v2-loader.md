@@ -245,13 +245,27 @@ DR [`0017`](0017-submission-isa-freeze.md) ISA/RTL freeze, **this enhancement
 is out of scope for v1 and touches zero v1 RTL files**. It is recorded here and
 tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
 
-- **Estimated hardware footprint (`~150` gates, unsynthesized estimate; `0`
-  extra pins; `0` bytes changed in `rtl/protocol_core.v`):** Adding a small
-  run-phase command/framing state machine around the existing 16-bit serial
-  shift path in `rtl/protocol_program_memory.v` and
-  `src/tt_um_2amlogic_protocol_emulator.v` is an **unsynthesized architectural
-  estimate of `~150` standard-cell gates** (no v2 RTL has been written or
-  synthesized).
+- **Estimated hardware footprint (`~650`–`1,000` NAND2-equivalents,
+  unsynthesized estimate; `0` extra pins; `0` bytes changed in
+  `rtl/protocol_core.v`):** The v2 loader adds a run-phase command/framing state
+  machine around the existing 16-bit serial shift path in
+  `rtl/protocol_program_memory.v` and `src/tt_um_2amlogic_protocol_emulator.v`.
+  No v2 RTL has been written or synthesized; the range is a hand count. One
+  NAND2-equivalent is the area of `sg13cmos5l_nand2_1` (`7.2576 um^2`, PDK
+  LEF), which makes a `sg13cmos5l_dfrbpq_1` flip-flop `6.75`, a `mux2_1` `2.5`
+  and a `mux4_1` `5.25`:
+
+  | Component (assumed) | NAND2-equivalents |
+  |---|---|
+  | `47`–`63` new flip-flops: packet header/data shift register (`14` bits if `data16` reuses a bank's `shift_reg`, else `30`, taking `op` as `4` bits), CRC-16 guard (`16`), bit, word and state counters (`17`) | `320`–`430` |
+  | Hold/load `mux2` in front of those flip-flops | `120`–`160` |
+  | CRC-16 guard XORs and residue/compare check | `25`–`55` |
+  | `4:1` mux for the upper `PM_CRC` byte (`8` bits) | `40` |
+  | Per-bank write-address and counter load/clear | `40`–`80` |
+  | Command decode, FSM next-state, per-bank stop/clear/start gating | `100`–`200` |
+  | **Total** (rounded) | **`~650`–`1,000`** |
+
+  The range excludes clock-tree, timing-repair and drive buffers.
 - **Zero extra package pins by decoupling `ui_in[7]` + `ui_in[0]` from global
   `rst_n`:** Under DR [`0010`](0010-protocol-pin-roles.md), `ui_in[7]`
   (`PROG_MODE`) has no run-phase protocol role and `ui_in[0]` (`PROG_SER`) is
@@ -261,10 +275,22 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
   to shift a framed, CRC-16-guarded supervisor packet
   (`{target_engine, op, addr_or_mask, data16}`) on `ui_in[0]` at **`1 bit/clk`**.
   Driven by a host synchronous to a `50 MHz` `clk`, `1 bit/clk` equals
-  **`50 Mbit/s`** (`4,096` clocks = `81.92 us` for a full 256-word bank load;
-  `50 MHz` is target-spec row 4's clock target, closed in post-route LibreLane
-  STA up to `60 MHz` in DR [`0029`](0029-10base-t-transmit-in-firmware.md), and
-  unconfirmed on fabricated silicon).
+  **`50 Mbit/s`** on the wire (`50 MHz` is target-spec row 4's clock target,
+  closed in post-route LibreLane STA up to `60 MHz` in
+  DR [`0029`](0029-10base-t-transmit-in-firmware.md), and unconfirmed on
+  fabricated silicon).
+- **Load op: an auto-incrementing stream, not one packet per word:** The load
+  command sends one header (`target_engine` 2 bits, `op` 4 bits, start address
+  8 bits, word count in `data16`: `30` bits), then the words back to back, then
+  one CRC-16 over header and payload. A full 256-word bank is `4,096` payload
+  clocks (`81.92 us` at `50 MHz`, **payload only**) and `30 + 4,096 + 16 =
+  4,142` clocks (`82.84 us`) framed, excluding inter-packet gaps and the
+  separate stop, clear, mask and start packets (`46` clocks each). Words reach
+  SRAM before the trailing CRC is checked, which is safe only because the target
+  engine stays stopped until a later start command; a failed check must block
+  that start. (A packet per word, at `46` bits each, would instead take `11,776`
+  clocks = `235.52 us`.) The field widths are assumptions for this estimate,
+  not a ratified format.
 - **Per-bank `PM_CRC` clear, 16-bit readback/commit check, and 4-engine live
   concurrency:** The v2 out-of-band loader can stop one target engine `t in 0..3`
   (`eng_run_mask[t] <= 0`), pulse an explicit per-bank `pm_crc_clr[t]` without
@@ -276,7 +302,9 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
   `PIN_UIO_MASK`, and restart Engine `t`. **`Engine 0` no longer needs to stay
   resident as a supervisor**, so all **`4` engines run concurrent protocols**
   while any individual stopped engine is hot-swapped out-of-band with zero
-  disturbance or cycle jitter on running sibling engines.
+  disturbance or cycle jitter on running sibling engines. The limit: loading
+  needs `ui_in[0]` to be idle, so it is unavailable while a CAN profile engine
+  is driving that pin as `CAN_RXD`.
 
 ### Summary comparison
 
@@ -286,7 +314,7 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
 | Fixed-function protocol RTL on die | **Zero** | **Zero** | **1 SPI slave peripheral** (violates `CLAUDE.md` thesis) | **Zero** (synchronous `1 bit/clk` shift framing, no SPI/UART clock domain) |
 | Concurrent protocol engines during live host control | **`4`** (static after reset; reloading via `MODE=1` resets all 4) | **`3`** (`Engines 1..3`; `Engine 0` stays resident as supervisor in `255`/`256`-word SRAM) | `4` (only with dual-port RAM or stopped-bank gating + CDC) | **`4`** (`Engines 0..3` all free for protocols; stopped target hot-swapped out-of-band) |
 | External host load rate | `1 bit/clk` (`50 Mbit/s` sync to `50 MHz` `clk` in `MODE=1`); `115.2 kbit/s` UART / `~3.6 Mbit/s` SPI in ROM | Software-polled firmware rates (e.g. `434` cyc/bit UART or `10`–`17` cyc/bit SPI) | `25`–`50 MHz` asynchronous `SCK` (**unbuilt reference estimate**; requires CDC) | **`1 bit/clk`** (**`50 Mbit/s`** from a `clk`-synchronous host at `50 MHz`, unconfirmed on silicon) |
-| Secondary-bank `PM_CRC` clear & hardware commit check | Cleared by `rst_n`; full 16-bit `PM_CRC` on `uo_out` (`MODE=1`) | Stopped `pm_crc_clr == 0`, `pm_re == 0`; cumulative **8-bit** `RCTL SEC_PM_LO` (`pm_crc[7:0]`) + P1 16-bit RX check | Design-dependent | Per-bank `pm_crc_clr` without `rst_n` + **full 16-bit** `PM_CRC` verification (**`~150` gates unsynthesized estimate**) |
+| Secondary-bank `PM_CRC` clear & hardware commit check | Cleared by `rst_n`; full 16-bit `PM_CRC` on `uo_out` (`MODE=1`) | Stopped `pm_crc_clr == 0`, `pm_re == 0`; cumulative **8-bit** `RCTL SEC_PM_LO` (`pm_crc[7:0]`) + P1 16-bit RX check | Design-dependent | Per-bank `pm_crc_clr` without `rst_n` + **full 16-bit** `PM_CRC` verification (**`~650`–`1,000` NAND2-equivalents, unsynthesized estimate**) |
 
 ## Alternatives considered
 
