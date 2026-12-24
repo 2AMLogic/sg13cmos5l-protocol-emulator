@@ -21,6 +21,7 @@ python3 verification/test_sdf_td_skew.py
 python3 verification/test_reset_coverage.py
 python3 verification/test_firmware_templates.py
 python3 verification/test_isa_model.py
+python3 verification/test_study_harness.py
 python3 verification/test_uio_pad_resolution.py
 python3 verification/test_uio_pads_slew.py
 python3 scripts/test_spice_pad_audit.py
@@ -42,6 +43,8 @@ python3 verification/test_onewire_model.py
 python3 verification/test_second_task_import.py
 python3 verification/test_classifier_traces.py
 python3 verification/test_classifier_score.py
+python3 verification/test_classifier_learned.py
+python3 verification/classifier/train.py --check
 python3 verification/test_sigrok_import.py
 python3 firmware/tools/test_mkflash.py
 python3 verification/test_firmware_artifacts.py

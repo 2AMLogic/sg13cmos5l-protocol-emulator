@@ -1743,6 +1743,23 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/onewire_device.asm",
+      "profile": "onewire",
+      "patterns": [
+        "asm_ports",
+        "onewire_images",
+        "onewire_in_mask",
+        "onewire_device"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_onewire_device.py",
+      "profile": "bench_onewire",
+      "patterns": [
+        "bench_onewire"
+      ]
+    },
+    {
       "file": "firmware/asm/swd_probe.asm",
       "profile": "swd",
       "patterns": [
@@ -1947,6 +1964,7 @@ inventory is a hard failure.
 | `i2s_rx_masks` | in `i2s_rx.asm`: the first `LDI R1, imm` is the `RX_BCLK` bit mask on `ui_in` (and `R1` is never reloaded), every `LDI` immediately feeding `AND`/`OR`/`XOR` is one of the `i2s_rx` sampled input masks (`RX_WS`, `RX_BCLK`, `RX_SD`), every `IN Rx, UI_IN` sample is masked by an `AND` with one of those three masks, and all three masks are sampled (added by #907) |
 | `i2s_rx_strobes` | in `i2s_rx.asm`: `WCTL UIO_DIR` matches `pin_modes.i2s_rx` (`0xF0`, after preloading `UIO_OUT` with `0x00`, with no `WCTL UIO_OD`), every `OUT UIO_OUT` writes either `0x00` or one of the four one-hot push-pull byte strobes in `(L_HI_STB, L_LO_STB, R_HI_STB, R_LO_STB)` order, and at least four `OUT UO_OUT` sites carry computed stereo sample bytes (added by #907) |
 | `bench_i2s_rx` | the I2S receiver bench's `WS_PIN/WS_BIT`, `BCLK_PIN/BCLK_BIT`, `SD_PIN/SD_BIT` and `L_HI_STB_BIT, L_LO_STB_BIT, R_HI_STB_BIT, R_LO_STB_BIT` constants name the table's `i2s_rx` pins (added by #907) |
+| `onewire_device` | in `onewire_device.asm`: the 1-Wire DS18B20 responder shares the `onewire` profile (`DQ` open-drain on `uio[3]`, `UIO_OD = 0x08`) and touches zero `uo_out` pins (`OUT UO_OUT` is forbidden rather than required) (added by #904) |
 | `bench_*` | the named module-level constants and capture specs of each bench (`TX_PIN/TX_BIT`, `CS_BIT…`, `MISO_PIN/MISO_BIT`, `SCL_PIN/SDA_PIN`, `DIN_PIN/DIN_BIT` (#141), `CLK_BIT/DATA_BIT` (#235), `SWCLK_BIT/SWDIO_BIT` (#452), `BCLK_PIN/BCLK_BIT`, `WS_PIN/WS_BIT`, `SD_PIN/SD_BIT` (#451); since issue #136 also `LINE_PIN`, `CAPTURE_SPECS`, the `i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)` wiring of the pad model, and every `pads.*` call naming a pad as `SCL_BIT`/`SDA_BIT`, in place of the removed `_RELEASED`, `_ACK_PULL`, `(sda_drive << N)` and `per_scl`/`per_sda`; since issue #155 the SPI bench's `CAPTURE_SPECS` port and bit for CS/SCLK/MOSI, `LINE_PIN`, the `spi_board(dut, cs=CS_BIT, sclk=SCLK_BIT, mosi=MOSI_BIT, miso=MISO_BIT)` wiring and its `pads.*` calls by named bit; since issue #488 the NEC IR RX bench's `RX_PIN/RX_BIT`), and `load_program`'s `ui_in` assignments |
 | `top_load_wiring` / `top_uio_oe` / `top_port_passthrough` | `.mode_pin(ui_in[n])`, `.serial_in(ui_in[n])`, `assign uio_oe = …;`, whole-bus `.port_*` connections |
 | `core_uio_out_reset` | the `port_uio_out <= 8'hXX;` reset literal |
@@ -2410,6 +2428,22 @@ push-pull strobes on `uio[4..7]` (`L_HI_STB = uio[4]`, `L_LO_STB = uio[5]`,
 in every profile that leaves `UIO_DIR[7:4] = 0`). The `i2s_rx_masks`,
 `i2s_rx_strobes`, and `bench_i2s_rx` patterns hold `firmware/asm/i2s_rx.asm`
 and `verification/test_firmware_i2s_rx.py` to this assignment.
+
+## Update of 2026-12-24 — 1-Wire DS18B20 device responder (#904, post-DR 0028)
+
+`firmware/asm/onewire_device.asm` (issue #904, split from #894, epic #888;
+appended after DR 0028 ratification with the `Status:` header untouched) is
+the 1-Wire DS18B20 temperature-sensor **device** peer for
+`onewire_master.asm`. It speaks on the same single open-drain `DQ` line
+(`uio[3]`, `onewire` phase, `pin_modes.onewire`: `UIO_DIR = 0x00`,
+`UIO_OD = 0x08`, written after releasing `UIO_OUT = 0x08`) so two chips can
+converse on one pulled-up wire and stopping the engine via DR 0027
+`ENG_CTRL` or `rst_n` immediately clears `uio_od` and releases `DQ`
+(`uio_oe = 0x00`). Unlike `onewire_master.asm`, the responder replies purely
+on `DQ` and never writes `uo_out`; the `onewire_device` pattern holds
+`onewire_device.asm` to `onewire_images` (`0x00` or `0x08` on `UIO_OUT`),
+`onewire_in_mask` (`0x08` on `UIO_IN`), and zero `UO_OUT` accesses, while
+`verification/test_firmware_onewire_device.py` is checked by `bench_onewire`.
 
 ## Update of 2026-12-24 — WS2812 receiver, post-DR 0028 addition (#905)
 
