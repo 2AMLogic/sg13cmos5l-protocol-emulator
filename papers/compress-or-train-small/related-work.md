@@ -290,8 +290,8 @@ status was recorded on 2026-12-24, when they were applied.
 
 ### Where the draft differs from the prose above
 
-Only in form. The prose above was changed on 2026-12-24 so that it and Section
-8 of the draft say the same thing. The changes were:
+Only in form. The prose above was changed on 2026-12-24 so that it and the
+Related work section of the draft say the same thing. The changes were:
 
 - The count of Li et al.'s smallest model now says "counted by weights". Their
   compression plots also list a 3-layer model, which is wider, and so larger.
