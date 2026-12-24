@@ -124,6 +124,8 @@ firmware/
                   COMMITTED, not gitignored: a program's image and cycle
                   report are part of the evidence record, byte for byte
     boot/         the boot ROM image and its cycle report
+  examples/dsl/   worked `.asm` and `.hex` protocol programs compiled by
+                  `tools/proto_dsl.py` across DR 0010 and DR 0030 bus-row pins
   roster.json     machine-readable protocol-hopping roster (issue #890,
                   epic #888): both ends of every shipped family, demo mode,
                   success test, #887 4x4 lane fit, DR 0010 pins, and order
@@ -131,6 +133,11 @@ firmware/
     asm.py        the assembler (Python 3 stdlib only, no dependencies)
     test_asm.py   its unit tests (all 16 opcodes, the DR 0012 control
                   mnemonics + malformed input)
+    proto_dsl.py  cycle-verified structured protocol DSL & cycle-budget
+                  compiler targeting frozen DR 0017 assembly (Python 3 stdlib
+                  only; see docs/protocol-dsl.md)
+    test_proto_dsl.py  its unit tests, negative checks, and independent
+                       isa.py / protocol-model cross-checks
     gen_boot_rom.py       writes rtl/protocol_boot_rom.v from
                           build/boot/boot_rom.hex; `--check` reports drift
     test_gen_boot_rom.py  its unit tests (the 256-word cap, determinism,
@@ -179,6 +186,25 @@ and cycle report), then the boot ROM chain below, keeps going after a
 failure, exits 1 if any check failed, and never rewrites an artifact. A
 newly committed program is covered automatically. A single program:
 `python3 firmware/tools/asm.py <file> --check`. `npm run lint` runs it too.
+
+### Structured protocol DSL (`firmware/tools/proto_dsl.py`)
+
+[`firmware/tools/proto_dsl.py`](tools/proto_dsl.py) layers a typed, stdlib-only
+structured DSL and static cycle-budget compiler on top of the frozen DR 0017
+assembler (`R0..R3` symbolic register allocator, cycle-balanced conditionals,
+exact-period `timed_slot` with multi-`WAIT` decomposition `> 256` cycles,
+constant-trip `repeat` loops, and CFG-verified DR 0012 `OUT UIO_OUT` pad
+preloads before `WCTL UIO_DIR`/`UIO_OD`). Worked examples across DR 0010 and
+DR 0030 bus-row (`W0..W3 = uio[4..7]`) pins live in
+[`firmware/examples/dsl/`](examples/dsl/); full architecture, safety
+invariants, and CLI usage are documented in
+[`docs/protocol-dsl.md`](../docs/protocol-dsl.md):
+
+```bash
+python3 firmware/tools/proto_dsl.py --list-examples
+python3 firmware/tools/proto_dsl.py --verify
+python3 firmware/tools/test_proto_dsl.py
+```
 
 ## The boot ROM (issue #138, DR 0013 layer 2)
 
