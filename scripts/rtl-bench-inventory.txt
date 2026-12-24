@@ -14,6 +14,7 @@ include firmware-dmx512-rx
 include boot-uart
 include firmware-nec-ir
 include firmware-dali
+include firmware-onewire-device
 include firmware-onewire
 include boot-spi
 include firmware-supervisor
