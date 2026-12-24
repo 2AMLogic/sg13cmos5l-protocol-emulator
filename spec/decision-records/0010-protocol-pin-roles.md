@@ -1575,6 +1575,15 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/ps2_host.asm",
+      "profile": "ps2",
+      "patterns": [
+        "asm_ports",
+        "ps2_host_images",
+        "ps2_host_shifts"
+      ]
+    },
+    {
       "file": "firmware/tools/gen_i2c_sr.py",
       "profile": "i2c_gen",
       "patterns": [
@@ -1656,6 +1665,13 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "verification/test_firmware_ps2_host.py",
+      "profile": "bench_ps2",
+      "patterns": [
+        "bench_ps2"
+      ]
+    },
+    {
       "file": "firmware/asm/onewire_master.asm",
       "profile": "onewire",
       "patterns": [
@@ -1666,6 +1682,23 @@ inventory is a hard failure.
     },
     {
       "file": "verification/test_firmware_onewire.py",
+      "profile": "bench_onewire",
+      "patterns": [
+        "bench_onewire"
+      ]
+    },
+    {
+      "file": "firmware/asm/onewire_device.asm",
+      "profile": "onewire",
+      "patterns": [
+        "asm_ports",
+        "onewire_images",
+        "onewire_in_mask",
+        "onewire_device"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_onewire_device.py",
       "profile": "bench_onewire",
       "patterns": [
         "bench_onewire"
@@ -1851,12 +1884,15 @@ inventory is a hard failure.
 | `i2s_images` | in `i2s_tx.asm`: every `OUT UO_OUT` is from `R1` (the pin image); every `LDI` immediately feeding `AND`/`OR`/`XOR` is one of the `i2s` profile's SD, BCLK or WS masks (or the table-base constant that is ORed into `PM_ADDR` and written straight back with `WCTL PM_ADDR`); every `LDI R1, imm` is 0, the WS mask or the SD mask (or the table base written to `PM_ADDR`); all three masks are used and an `AND Rx, R0` SD-isolation site exists (added by #451) |
 | `ps2_images` | in `ps2_device.asm`: every `LDI R3, imm` that feeds `OUT UIO_OUT, R3` is the released image `CLK | DATA`; every `LDI R3, imm` that feeds `OR R3, R1` is the `CLK` mask; no `LDI R1, imm` sets the `CLK` bit, and `LDI R1` at `tx_stop` is the `DATA` mask; every run of `ADD Rx, Rx` is as long as the `DATA` bit number (it moves a bit into place); `WCTL UIO_OD` writes the `ps2` profile's `pin_modes` value (added by #235) |
 | `ps2_shifts` | each `IN Rx, UIO_IN` in `ps2_device.asm` is followed by one of three shift recipes, whose counts the checker derives from the table: the bus state (`DATA << 1 | CLK`, which needs `CLK` one bit below `DATA`), the `CLK` bit alone, or the `DATA` bit moved to bit 7 (added by #235) |
+| `ps2_host_images` | in `ps2_host.asm`: the first `LDI R3, imm` is the released image `CLK | DATA`; every `OUT UIO_OUT` comes from `R3`; every constant `LDI R3, imm` feeding `OUT UIO_OUT, R3` is one of the four open-drain states `{0, CLK, DATA, CLK | DATA}` (and all four appear); every `LDI R2, imm` feeding `OR R3, R2` is `CLK`; every run of `ADD Rx, Rx` equals the `DATA` bit number; `WCTL UIO_OD` writes `pin_modes.ps2` (added by #903, post-DR 0028) |
+| `ps2_host_shifts` | each `IN Rx, UIO_IN` in `ps2_host.asm` is immediately followed by the shift recipe isolating `CLK` alone (`(7 - cb)` left, 7 right) or `DATA` alone (`(7 - db)` left, 7 right), and both appear (added by #903, post-DR 0028) |
 | `swd_images` | in `swd_probe.asm`: the preloaded image registers hold the SWDIO-high pair (R0 = SWDIO, R1 = SWCLK\|SWDIO), every `LDI` immediately feeding `OUT UIO_OUT` is one of the four SWCLK x SWDIO images, every `OUT UIO_OUT` reads R0/R1 (the preloaded pair) or R3 (a per-bit image), every `WCTL UIO_DIR` value is SWCLK alone (SWDIO released) or SWCLK\|SWDIO (both driven), and `WCTL UIO_OD` never appears (added by #452) |
 | `swd_sample` | each `IN Rx, UIO_IN` in `swd_probe.asm` is followed by `AND Rx, R0`, the SWDIO-mask register that isolates the sampled bit (added by #452) |
 | `modbus_images` | in `modbus_rtu.asm`: the first `LDI R1, imm` is the `RX` bit mask, each `IN Rx, UI_IN` sample has its `AND Rx, Ry` mask from the nearest `LDI Ry`, and every `OUT UO_OUT, Rx` is a recognised image -- a constant (`LDI`: the idle `TX`, driver-enable `DE`, or stop `TX\|DE` image) or the isolated-TX-bit OR of a driver image -- whose values use only the TX and DE bits (added by #446) |
 | `bench_modbus` | the Modbus bench's `RX_BIT` and `TX_BIT, DE_BIT` constants name the table's `modbus` pins (added by #446) |
 | `usb_ls_images` | in `usb_ls_tx.asm`: `USB_DP` and `USB_DM` sit on `uo_out[1:0]`, the first `LDI R1, imm` is the Low-Speed idle-`J` image (`USB_DM`, `D- = 1, D+ = 0`), every `OUT UO_OUT` comes from `R1` (written by `RCTL R1, LINE_OUT`, `LDI R1` of `0`/idle-`J`, or `XOR R1, R1` for `SE0`), every `WCTL LINE_CFG` configures NRZI zero-toggles + 6-ones stuffing with the initial line level matching Low-Speed idle `J`, and neither `UIO_DIR` nor `UIO_OD` is written |
 | `bench_usb_ls` | the Low-Speed USB bench's `DP_PIN, DP_BIT` and `DM_PIN, DM_BIT` constants name the table's `usb_ls_tx` pins |
+| `onewire_device` | in `onewire_device.asm`: the 1-Wire DS18B20 responder shares the `onewire` profile (`DQ` open-drain on `uio[3]`, `UIO_OD = 0x08`) and touches zero `uo_out` pins (`OUT UO_OUT` is forbidden rather than required) (added by #904) |
 | `bench_*` | the named module-level constants and capture specs of each bench (`TX_PIN/TX_BIT`, `CS_BIT…`, `MISO_PIN/MISO_BIT`, `SCL_PIN/SDA_PIN`, `DIN_PIN/DIN_BIT` (#141), `CLK_BIT/DATA_BIT` (#235), `SWCLK_BIT/SWDIO_BIT` (#452), `BCLK_PIN/BCLK_BIT`, `WS_PIN/WS_BIT`, `SD_PIN/SD_BIT` (#451); since issue #136 also `LINE_PIN`, `CAPTURE_SPECS`, the `i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)` wiring of the pad model, and every `pads.*` call naming a pad as `SCL_BIT`/`SDA_BIT`, in place of the removed `_RELEASED`, `_ACK_PULL`, `(sda_drive << N)` and `per_scl`/`per_sda`; since issue #155 the SPI bench's `CAPTURE_SPECS` port and bit for CS/SCLK/MOSI, `LINE_PIN`, the `spi_board(dut, cs=CS_BIT, sclk=SCLK_BIT, mosi=MOSI_BIT, miso=MISO_BIT)` wiring and its `pads.*` calls by named bit; since issue #488 the NEC IR RX bench's `RX_PIN/RX_BIT`), and `load_program`'s `ui_in` assignments |
 | `top_load_wiring` / `top_uio_oe` / `top_port_passthrough` | `.mode_pin(ui_in[n])`, `.serial_in(ui_in[n])`, `assign uio_oe = …;`, whole-bus `.port_*` connections |
 | `core_uio_out_reset` | the `port_uio_out <= 8'hXX;` reset literal |
@@ -2299,6 +2335,36 @@ NRZI zero-toggles, 6-ones stuffing) aligns `LINE_OUT` directly with
 swapping. Every `uio` pad stays an input (`UIO_DIR = UIO_OD = 0x00`), so
 `usb_ls_tx` needs no `pin_modes` entry. The `usb_ls_images` and `bench_usb_ls`
 patterns hold the firmware and cocotb bench to this assignment.
+
+## Update of 2026-12-24 — 1-Wire DS18B20 device responder (#904, post-DR 0028)
+
+`firmware/asm/onewire_device.asm` (issue #904, split from #894, epic #888;
+appended after DR 0028 ratification with the `Status:` header untouched) is
+the 1-Wire DS18B20 temperature-sensor **device** peer for
+`onewire_master.asm`. It speaks on the same single open-drain `DQ` line
+(`uio[3]`, `onewire` phase, `pin_modes.onewire`: `UIO_DIR = 0x00`,
+`UIO_OD = 0x08`, written after releasing `UIO_OUT = 0x08`) so two chips can
+converse on one pulled-up wire and stopping the engine via DR 0027
+`ENG_CTRL` or `rst_n` immediately clears `uio_od` and releases `DQ`
+(`uio_oe = 0x00`). Unlike `onewire_master.asm`, the responder replies purely
+on `DQ` and never writes `uo_out`; the `onewire_device` pattern holds
+`onewire_device.asm` to `onewire_images` (`0x00` or `0x08` on `UIO_OUT`),
+`onewire_in_mask` (`0x08` on `UIO_IN`), and zero `UO_OUT` accesses, while
+`verification/test_firmware_onewire_device.py` is checked by `bench_onewire`.
+
+## Update of 2026-12-24 — PS/2 host firmware (#903, post-DR 0028)
+
+*Post-[DR 0028](0028-second-two-key-ratification-act.md) inventory addition
+(this record's `Status:` line above is unchanged).* `ps2_host.asm` implements
+the PS/2 host counterpart to `ps2_device.asm` on the same two open-drain upper
+Pmod pins as the ratified `ps2` phase: `PS2_CLK` on `uio[2]` (`0x04`) and
+`PS2_DATA` on `uio[3]` (`0x08`), releasing both lines (`0x0C`) before writing
+`WCTL UIO_OD, 0x0C` (`pin_modes.ps2`: `UIO_DIR = 0x00`, `UIO_OD = 0x0C`) and
+publishing each verified echoed conversation byte (or `0xFE` retry marker) on
+`uo_out[7:0]`. No pin role, electrical role, or `pin_modes` entry changes. The
+`ps2_host_images`, `ps2_host_shifts`, and `bench_ps2`
+(`verification/test_firmware_ps2_host.py`) inventory entries hold the host
+firmware and its cocotb bench to the ratified `ps2` pin assignments.
 
 ## Update of 2026-12-24 — WS2812 receiver, post-DR 0028 addition (#905)
 
