@@ -28,6 +28,14 @@ The deadline is **2027-01-18** (`spec/target-spec.md` row 9). The submission
 form opens close to the deadline. Small non-functional fixes, such as
 re-hardening for a newer flow, are allowed after it.
 
+**Update, 2026-12-24:** The competition submission form is now open
+(<https://docs.google.com/forms/d/e/1FAIpQLSedL7exSkltl9oOoXaoSXMcSUmv0WwTRk4mNAC9xCSn_HaEyQ/viewform>),
+with deadline **2027-01-18 23:59 AoE**; re-submitting updates the entry and
+only the latest submission is judged. Copy-paste-ready, regex- and path-verified
+answers, flow/SRAM/timing disclosures, license notes, and operator
+submission-time instructions live in [`docs/submission/form-answers.md`](form-answers.md)
+(enforced in `npm run lint` by `scripts/check_submission_form.py`).
+
 ## Readiness states
 
 | State | Meaning |
