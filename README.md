@@ -23,7 +23,7 @@ is part of the entry.
 
 - **Timing you can read off the source.** The assembler prints the cycle count
   of every timing-critical section. No simulation is needed to know when a pin
-  will move, and a formal proof backs the rule.
+  will move, and a [formal proof](docs/formal-proofs.md) backs the rule.
 - **Protocols we did not plan for.** We froze the instruction set, then chose
   WS2812, a PS/2 device and an SWD debug probe. All three run without a
   hardware change.
@@ -47,12 +47,45 @@ python3 firmware/tools/check_firmware.py                        # rebuild every 
 With the tools from `./scripts/setup-env.sh`, `./scripts/run-rtl-benches.sh`
 runs every protocol on the RTL.
 
+## Formal proofs
+
+Operand data never changes how long an instruction takes: for any fixed 16-bit
+instruction word, registers, flags, pin inputs and other SRAM words cannot add
+or remove a clock cycle (conditional branches are the only way a program's path
+can vary). That per-instruction rule is what lets firmware replace dedicated
+UART, SPI or USB hardware and lets the assembler compute exact cycle counts from
+source.
+
+| Check | Result |
+|---|---|
+| Lean 4 theorems (operational model, zero `sorry`, zero custom axioms) | `109` |
+| Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
+| Equivalence against the committed 8×4 routed gate-level netlist (`4` SRAMs) | `47 of 47` port bundles (`380` bits) |
+| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 33` `.cycles.txt` reports) |
+| Planted hardware, table and gate-level bugs caught | `21 of 21` |
+
+With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
+`verify_spine.py` fetches and SHA-256-verifies `sg13cmos5l_stdcell.v` at the
+pinned `IHP-Open-PDK e73adb404573…` commit automatically):
+
+```bash
+python3 formal/verify_spine.py --quick   # <30 s partial check (skips Lean rebuild; runs RTL, routed netlist & 20 mutants)
+python3 formal/verify_spine.py           # full cold check including all 109 Lean 4 theorems (~29 s on M5 Max, ~5 min on 4-core Linux)
+```
+
+Read **[`docs/formal-proofs.md`](docs/formal-proofs.md)** for a quoted theorem
+with a plain-English reading, the Lean → RTL → routed-netlist chain diagram, and
+what is *not* proved (analog timing, I/O pads, SRAM macro internals, and any
+machine-checked link between the Lean model and Verilog RTL beyond the listed
+cross-checks).
+
 ## Read next
 
 | Question | Document |
 |---|---|
 | How does the CPU work, and what are its instructions? | [Architecture and ISA](docs/submission/architecture.md) |
 | How do I write and load a program? | [Firmware guide](firmware/README.md) |
+| What do the formal proofs show, and where do they stop? | [Formal proofs (one page)](docs/formal-proofs.md) |
 | Why should I believe it works? | [Verification](docs/submission/verification.md) |
 | What is not proven? | [What this does not show](docs/submission/verification.md#what-this-does-not-show) |
 | How were AI agents used? | [AI use](docs/submission/ai-use.md) |
@@ -67,10 +100,15 @@ runs every protocol on the RTL.
 | Clock | 50 MHz, met at all three corners after routing. Worst setup slack is +6.7 ns and worst hold slack +0.07 ns |
 | Tiny Tapeout checks | `gds`, `precheck`, `gl_test` and `viewer` pass on `main` |
 
-Timing is from the Tiny Tapeout LibreLane flow
+Timing, the chip's size and the 16,892 logic cells are from the Tiny Tapeout
+LibreLane flow, measured after routing
 ([record](verification/records/librelane-corner-timing/records/20261212-021620-420f513.md)).
-Our own `klt` flow cross-checks it
-([record](verification/records/sta-corner-sweep/records/20261212-021630-420f513.md)).
+Our own `klt` flow cross-checks the timing
+([record](verification/records/sta-corner-sweep/records/20261212-021630-420f513.md))
+and counts 9,974 instances when it synthesizes the same design, before
+placement
+([record](verification/records/synthesis-baseline/records/20261212-021610-420f513.md)).
+The two counts measure different stages, so they are not expected to be equal.
 
 ## Limits
 
@@ -81,7 +119,8 @@ Our own `klt` flow cross-checks it
   decodes correctly, but `i2c_std`, `i2c_std_sr` and `i2c_fast_sr` can miss I²C
   minimum times when the lines rise slowly
   ([#821](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)).
-  Use the `_poll` versions there.
+  On a slow bus use `i2c_std_sr_poll.asm`, `i2c_fast_sr_poll.asm` or
+  `i2c_fast.asm` instead. There is no polling version of plain `i2c_std`.
 - **USB is transmit-only.** It sends packets; it is not a USB device.
 - No independent human engineer has reviewed the design.
 

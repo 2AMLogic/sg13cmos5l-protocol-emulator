@@ -1,39 +1,40 @@
 #!/usr/bin/env python3
-"""Host runner & reference-model waveform grader for the Icepi Zero ECP5 FPGA Twin.
+"""Host runner, turnkey bench harness & reference-model grader for the Icepi Zero ECP5 Twin.
 
 Targets the DR 0027 4-engine concurrent `tt_um_2amlogic_protocol_emulator` top
-synthesized onto the Icepi Zero (`LFE5U-25F-6BG256C`, 50.000 MHz native clock).
+synthesized onto the Icepi Zero (`LFE5U-25F-6BG256C`, 50.000 MHz native clock),
+with `src/` and `rtl/` 100% unmodified.
 
-Supports three execution modes over the identical binary host-bridge UART protocol:
+Supports four execution modes over the identical binary host-bridge UART protocol:
 
-1. Flash / Load Bitstream (`--flash`):
+1. Flash / Load Bitstream (`--flash` / `--verify-bitstream`):
      openFPGALoader -b icepi-zero build/icepi_zero.bit [--write-flash]
 
-2. Live Single-Cable Hardware Bench (`--port /dev/cu.usbserial-* --program ... --grade ...`):
-     Connects to the Icepi Zero's onboard FT231X USB-UART (`1,000,000` baud default),
-     stages single-engine or multi-engine (`--bank1`, `--bank2`, `--bank3`) `.hex`
-     firmware images into the 4x256x16 FPGA staging BRAM, pulses `rst_n` to shift
-     all staged banks into `tt_um_2amlogic_protocol_emulator` via DR 0027's banked
-     `ui_in[3:2]` protocol at 50 MHz, verifies each bank's hardware `PM_CRC` read
-     back off `uo_out`, captures a cycle-exact 24-bit (`uo_out`, `uio_out`, `uio_oe`)
-     RLE waveform trace into ECP5 `DP16KD` BRAM, streams the trace back over
-     USB-UART, and grades the physical hardware waveform using
+2. Live Single-Cable or Two-Board Hardware Bench (`--port /dev/ttyUSB0 ...`):
+     Connects to the Icepi Zero's onboard FT231X USB-UART (`1,000,000` baud default
+     on the USB-C port marked "Flash"), configures `--host-mask` (default `0xFF`;
+     e.g. `0xFE` passes header `ui_in[0]` through, `0xFD` passes header `ui_in[1]`
+     through) and optional FPGA-wrapper bench stand-ins (`--can-wired-and`,
+     `--flash-image`), stages firmware `.hex` images, verifies hardware `PM_CRC`,
+     streams checksummed 24-bit RLE waveform traces, and grades against
      `verification/reference_models/*.py`.
 
-3. Full RTL Digital-Twin Loopback Simulation (`--sim-loopback`):
-     Compiles and runs the exact synthesizable 4-engine `icepi_zero_top.v` +
-     `host_bridge.v` + `sram_256x16_ecp5.v` + unmodified `rtl/protocol_engine_shim.v`
-     + `tt_um_2amlogic_protocol_emulator.v` under `iverilog`/`vvp` over the real 8N1
-     serial `usb_rx`/`usb_tx` wires at 1,000,000 baud @ 50 MHz — zero mocks, zero
-     SRAM backdoors — and grades UART, SPI, I2C, USB-LS, WS2812, a concurrent
-     2-engine (`Engine 0 + Engine 1`) bidirectional controller/target + mailbox
-     loopback, and a negative-control `PM_CRC` mismatch abort end-to-end.
+3. Turnkey One-Command Bench Checks (`--bench {smoke,can-handshake,identify}`):
+     Runs the identical command-line path in either RTL simulation rehearsal
+     (`--sim-loopback`) or on physical Icepi Zero board(s) (`--port` [+ `--port-b`]),
+     prints `PASS` or `FAIL`, and writes structured `.json` + `.md` evidence
+     explicitly labelled `fpga` (or `fpga_rtl_sim_rehearsal`), never silicon.
+
+4. Full 7-Job RTL Digital-Twin Loopback Suite (`--sim-loopback` without `--bench`):
+     Compiles and runs the synthesizable 4-engine `icepi_zero_top.v` under
+     `iverilog`/`vvp` over 8N1 serial `usb_rx`/`usb_tx` wires at 1,000,000 baud.
 """
 
 from __future__ import annotations
 
 import argparse
 import binascii
+import hashlib
 import importlib
 import json
 import shutil
@@ -41,6 +42,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -48,6 +50,9 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
 
 sys.path.insert(0, str(REPO_ROOT / "verification"))
+sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
+import mkflash  # noqa: E402
+from reference_models.can_2a import CanReceiver  # noqa: E402
 from reference_models.i2c import check_transfer as check_i2c_transfer  # noqa: E402
 from reference_models.spi import MODES as SPI_MODES, check_burst as check_spi_burst  # noqa: E402
 from reference_models.uart import MAX_FRAME_DRIFT_PCT, UartDecoder  # noqa: E402
@@ -73,16 +78,25 @@ class CapturedPin:
 CLK_PERIOD_NS = 20.0
 F_CLK_HZ = 50_000_000.0
 DEFAULT_BAUD = 1_000_000
+CAN_BIT_PERIOD_NS = 400 * CLK_PERIOD_NS  # 400 clks * 20 ns = 8,000 ns (125 kbit/s)
+FLASH_BRAM_CAPACITY = 4096
 
 SYNC_REQ = 0xA5
 SYNC_RSP = 0x5A
 CMD_PING = 0x01
 CMD_SET_CFG = 0x02
+CMD_SET_BENCH = 0x03
+CMD_READ_PINS = 0x04
 CMD_STAGE_PROG = 0x10
 CMD_STAGE_BANK = 0x11
+CMD_STAGE_FLASH = 0x12
 CMD_EXEC = 0x20
 CMD_READ_TRACE = 0x30
 CMD_SOFT_RESET = 0x40
+
+BENCH_CAN_WIRED_AND = 0x01
+BENCH_FLASH_EMU_EN = 0x02
+BENCH_GATE_UO0_IDLE = 0x04
 
 FLAG_SERIAL_LOAD = 0x01
 FLAG_CHECK_CRC = 0x02
@@ -102,6 +116,7 @@ DEFAULT_CAPTURE_CYCLES: Dict[str, int] = {
     "ws2812": 62000,
     "dmx512": 18000,
     "usb_ls": 5200,
+    "can_2a": 36000,
     "multi_engine_loopback": 3500,
 }
 
@@ -129,6 +144,11 @@ def parse_hex_words(hex_path: Path) -> List[int]:
     return words
 
 
+def compute_bytes_crc16(payload: bytes) -> int:
+    """CRC-16/XMODEM over a raw byte sequence (`host_bridge.v` `crc16_byte`)."""
+    return binascii.crc_hqx(payload, 0)
+
+
 def compute_pm_crc(words: Sequence[int]) -> int:
     """CRC-16/XMODEM over big-endian 16-bit words (`rtl/protocol_program_memory.v`)."""
     payload = b"".join(w.to_bytes(2, "big") for w in words)
@@ -136,12 +156,7 @@ def compute_pm_crc(words: Sequence[int]) -> int:
 
 
 def compute_multibank_pm_crc(bank_words: Mapping[int, Sequence[int]]) -> int:
-    """Fold per-bank `PM_CRC` values in ascending bank order (`host_bridge.v`).
-
-    For a single non-empty bank, returns that bank's 16-bit `PM_CRC` unchanged.
-    For >= 2 banks, folds each subsequent bank's big-endian 16-bit `PM_CRC`
-    through CRC-16/XMODEM so a single 16-bit digest checks every loaded bank.
-    """
+    """Fold per-bank `PM_CRC` values in ascending bank order (`host_bridge.v`)."""
     acc: Optional[int] = None
     for bank_id in sorted(bank_words):
         words = bank_words[bank_id]
@@ -155,6 +170,14 @@ def compute_multibank_pm_crc(bank_words: Mapping[int, Sequence[int]]) -> int:
     if acc is None:
         raise ValueError("no non-empty bank words provided")
     return acc
+
+
+def repo_rel(path: Path) -> str:
+    """Format a path relative to `REPO_ROOT` whenever possible (never leaking host paths)."""
+    try:
+        return str(path.resolve().relative_to(REPO_ROOT.resolve()))
+    except ValueError:
+        return path.name
 
 
 # ===========================================================================
@@ -235,6 +258,43 @@ class HostBridgeCodec:
         return rsp[2], rsp[3], rsp[4]
 
     @staticmethod
+    def encode_set_bench(bench_flags: int = 0x00) -> bytes:
+        return bytes([SYNC_REQ, CMD_SET_BENCH, bench_flags & 0xFF])
+
+    @staticmethod
+    def decode_set_bench(rsp: bytes) -> int:
+        if len(rsp) != 3 or rsp[0] != SYNC_RSP or rsp[1] != 0x83:
+            raise ValueError(f"invalid SET_BENCH response: {rsp.hex()}")
+        return rsp[2]
+
+    @staticmethod
+    def encode_read_pins() -> bytes:
+        return bytes([SYNC_REQ, CMD_READ_PINS])
+
+    @staticmethod
+    def decode_read_pins(rsp: bytes) -> Dict[str, int]:
+        if len(rsp) != 8 or rsp[0] != SYNC_RSP or rsp[1] != 0x84:
+            raise ValueError(f"invalid READ_PINS response: {rsp.hex()}")
+        return {
+            "uo_out": rsp[2],
+            "uio_out": rsp[3],
+            "uio_oe": rsp[4],
+            "ui_ext_sync": rsp[5],
+            "bench_flags": rsp[6],
+            "status": rsp[7],
+        }
+
+    @staticmethod
+    def encode_soft_reset(hold_rst: bool = True) -> bytes:
+        return bytes([SYNC_REQ, CMD_SOFT_RESET, 0x01 if hold_rst else 0x00])
+
+    @staticmethod
+    def decode_soft_reset(rsp: bytes) -> int:
+        if len(rsp) != 3 or rsp[0] != SYNC_RSP or rsp[1] != 0xC0:
+            raise ValueError(f"invalid SOFT_RESET response: {rsp.hex()}")
+        return rsp[2]
+
+    @staticmethod
     def encode_stage_prog(words: Sequence[int]) -> bytes:
         n = len(words)
         out = bytearray([SYNC_REQ, CMD_STAGE_PROG, (n >> 8) & 0xFF, n & 0xFF])
@@ -271,6 +331,33 @@ class HostBridgeCodec:
         count = (rsp[3] << 8) | rsp[4]
         crc = (rsp[5] << 8) | rsp[6]
         return bank_id, count, crc
+
+    @staticmethod
+    def encode_stage_flash(start_addr: int, payload: bytes) -> bytes:
+        n = len(payload)
+        if not 0 <= start_addr < FLASH_BRAM_CAPACITY:
+            raise ValueError(f"flash start_addr {start_addr} out of range 0..{FLASH_BRAM_CAPACITY - 1}")
+        if start_addr + n > FLASH_BRAM_CAPACITY:
+            raise ValueError(
+                f"flash image ({n} bytes @ 0x{start_addr:03x}) exceeds {FLASH_BRAM_CAPACITY}-byte wrapper BRAM"
+            )
+        hdr = bytes([
+            SYNC_REQ,
+            CMD_STAGE_FLASH,
+            (start_addr >> 8) & 0xFF,
+            start_addr & 0xFF,
+            (n >> 8) & 0xFF,
+            n & 0xFF,
+        ])
+        return hdr + bytes(payload)
+
+    @staticmethod
+    def decode_stage_flash(rsp: bytes) -> Tuple[int, int]:
+        if len(rsp) != 6 or rsp[0] != SYNC_RSP or rsp[1] != 0x92:
+            raise ValueError(f"invalid STAGE_FLASH response: {rsp.hex()}")
+        count = (rsp[2] << 8) | rsp[3]
+        crc = (rsp[4] << 8) | rsp[5]
+        return count, crc
 
     @staticmethod
     def encode_exec(
@@ -400,9 +487,14 @@ def uo_byte_at_cycle(pins: Dict[str, CapturedPin], cycle: int) -> int:
 # ===========================================================================
 
 
-def grade_trace(protocol: str, exec_res: ExecResult) -> Dict[str, object]:
+def grade_trace(
+    protocol: str,
+    exec_res: ExecResult,
+    *,
+    require_pm_crc: bool = True,
+) -> Dict[str, object]:
     """Grade an FPGA-captured RLE waveform trace using `verification/reference_models/*.py`."""
-    if not exec_res.crc_match or exec_res.hw_crc != exec_res.expected_crc:
+    if require_pm_crc and (not exec_res.crc_match or exec_res.hw_crc != exec_res.expected_crc):
         raise AssertionError(
             f"[{protocol}] hardware PM_CRC mismatch: "
             f"hw=0x{exec_res.hw_crc:04x} != expected=0x{exec_res.expected_crc:04x}"
@@ -436,6 +528,35 @@ def grade_trace(protocol: str, exec_res: ExecResult) -> Dict[str, object]:
             "baud": baud,
             "frames": [f"0x{r.data:02x}" for r in reports],
             "max_drift_pct": round(max(r.drift_pct for r in reports), 4),
+        }
+
+    if protocol == "can_2a":
+        tx = pins["uo0"].signal
+        t_end = exec_res.total_captured_cycles * CLK_PERIOD_NS
+        dec = CanReceiver(CAN_BIT_PERIOD_NS).decode(tx, 0.0, t_end)
+        if dec.violations:
+            raise AssertionError(f"[can_2a] ISO 11898-1 violations: {dec.violations[:5]}")
+        if len(dec.frames) < 1:
+            raise AssertionError("[can_2a] no CAN 2.0A frame decoded on uo_out[0]")
+        f0 = dec.frames[0]
+        if (f0.can_id, f0.rtr, f0.dlc, f0.data, f0.crc_ok) != (
+            0x5A5,
+            0,
+            3,
+            [0x11, 0x1F, 0x22],
+            True,
+        ):
+            raise AssertionError(f"[can_2a] unexpected CAN frame: {f0}")
+        final_status = exec_res.rle_records[-1].uo_out
+        return {
+            "protocol": "can_2a",
+            "pass": True,
+            "bitrate_bps": 125_000,
+            "can_id": f"0x{f0.can_id:03x}",
+            "dlc": f0.dlc,
+            "data": [f"0x{b:02x}" for b in f0.data],
+            "crc_ok": bool(f0.crc_ok),
+            "uo_status": f"0x{final_status:02x}",
         }
 
     if protocol in ("spi_mode0", "spi_mode1", "spi_mode2", "spi_mode3"):
@@ -528,8 +649,6 @@ def grade_trace(protocol: str, exec_res: ExecResult) -> Dict[str, object]:
         }
 
     if protocol == "usb_ls":
-        # Expand RLE records into `[(cycle, dp, dm), ...]` (`USB_DP = uo_out[0]`, `USB_DM = uo_out[1]`)
-        # and grade directly with `verification/reference_models/usb_ls.py` (`UsbLsReceiver`).
         samples: List[Tuple[int, int, int]] = []
         cyc = 0
         for rec in exec_res.rle_records:
@@ -560,19 +679,11 @@ def grade_trace(protocol: str, exec_res: ExecResult) -> Dict[str, object]:
         }
 
     if protocol == "multi_engine_loopback":
-        # Concurrent 2-engine DR 0027 controller + target loopback (`Engine 0` + `Engine 1`):
-        #   - Engine 0 (`PIN_UO_MASK = 0x7F`, `PIN_UIO_MASK = 0x03`):
-        #       * `uio[0]` push-pull 1.25 Mbaud 8N1 UART TX (40 cycles/bit)
-        #       * `uio[1]` DR 0020 glitch-free open-drain frame envelope
-        #       * `uo_out[6:0]` mailbox-verified round-trip badge `[0x00, 0x01, 0x02, 0x03, 0x04, 0x44]`
-        #   - Engine 1 (`PIN_UO_MASK = 0x80`, `PIN_UIO_MASK = 0x00`):
-        #       * concurrently samples physical `uio_io[1:0]` pads, toggles `uo_out[7]` 4 times,
-        #         and returns `(decoded_byte ^ 0x5A)` to Engine 0 over 1-cycle `MBOX_DATA`.
         for rec in exec_res.rle_records:
             if (rec.uio_oe & rec.uio_out & 0x02) != 0:
                 raise AssertionError("DR 0020 open-drain uio[1] illegally drove pad high")
 
-        uart_dec = UartDecoder(1_250_000)  # 40 cycles/bit @ 50 MHz = 1,250,000 baud
+        uart_dec = UartDecoder(1_250_000)
         frames = uart_dec.decode(pins["uio0"].signal)
         expected_tx = [0xA5, 0x3C, 0x96, 0x0F]
         got_tx = [f.data for f in frames]
@@ -626,6 +737,29 @@ def grade_trace(protocol: str, exec_res: ExecResult) -> Dict[str, object]:
 # ===========================================================================
 
 
+def compute_bitstream_sha256(bitstream: Path) -> Dict[str, object]:
+    if not bitstream.exists():
+        raise FileNotFoundError(
+            f"bitstream not found at {bitstream}; run ./fpga/icepi_zero/build.sh or fetch CI artifact"
+        )
+    raw = bitstream.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    metrics_path = SCRIPT_DIR / "build_metrics.json"
+    recorded_sha = None
+    if metrics_path.exists():
+        recorded_sha = (
+            json.loads(metrics_path.read_text(encoding="utf-8"))
+            .get("bitstream", {})
+            .get("sha256")
+        )
+    return {
+        "bitstream": repo_rel(bitstream),
+        "size_bytes": len(raw),
+        "sha256": digest,
+        "recorded_metrics_sha256": recorded_sha,
+    }
+
+
 def detect_openfpgaloader_board(loader_bin: str) -> str:
     proc = subprocess.run(
         [loader_bin, "--list-boards"], capture_output=True, text=True, check=False
@@ -635,11 +769,8 @@ def detect_openfpgaloader_board(loader_bin: str) -> str:
     return "icepi_zero"
 
 
-def flash_bitstream(bitstream: Path, write_flash: bool = False) -> None:
-    if not bitstream.exists():
-        raise FileNotFoundError(
-            f"bitstream not found at {bitstream}; run ./fpga/icepi_zero/build.sh first"
-        )
+def flash_bitstream(bitstream: Path, write_flash: bool = False) -> Dict[str, object]:
+    info = compute_bitstream_sha256(bitstream)
     loader = shutil.which("openFPGALoader") or "/opt/homebrew/bin/openFPGALoader"
     if not Path(loader).exists():
         raise FileNotFoundError("openFPGALoader not found on PATH")
@@ -647,8 +778,45 @@ def flash_bitstream(bitstream: Path, write_flash: bool = False) -> None:
     cmd = [loader, "-b", board, str(bitstream)]
     if write_flash:
         cmd.append("--write-flash")
+    print(f"==> Bitstream SHA-256: {info['sha256']} ({info['size_bytes']} bytes)", flush=True)
     print(f"==> Running: {' '.join(cmd)}", flush=True)
     subprocess.run(cmd, check=True)
+    return info
+
+
+def _require_pyserial():
+    try:
+        import serial  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError(
+            "pyserial is required for --port live hardware access (`pip install pyserial`)"
+        ) from exc
+    return serial
+
+
+def read_pins_on_serial_hardware(port: str, baud: int = DEFAULT_BAUD) -> Dict[str, int]:
+    serial = _require_pyserial()
+    with serial.Serial(port=port, baudrate=baud, timeout=3.0) as ser:
+        ser.reset_input_buffer()
+        ser.reset_output_buffer()
+        ser.write(HostBridgeCodec.encode_ping())
+        HostBridgeCodec.decode_ping(ser.read(8))
+        ser.write(HostBridgeCodec.encode_read_pins())
+        return HostBridgeCodec.decode_read_pins(ser.read(8))
+
+
+def soft_reset_serial_hardware(port: str, baud: int, *, hold_rst: bool, bench_flags: Optional[int] = None) -> None:
+    serial = _require_pyserial()
+    with serial.Serial(port=port, baudrate=baud, timeout=3.0) as ser:
+        ser.reset_input_buffer()
+        ser.reset_output_buffer()
+        ser.write(HostBridgeCodec.encode_ping())
+        HostBridgeCodec.decode_ping(ser.read(8))
+        if bench_flags is not None:
+            ser.write(HostBridgeCodec.encode_set_bench(bench_flags))
+            HostBridgeCodec.decode_set_bench(ser.read(3))
+        ser.write(HostBridgeCodec.encode_soft_reset(hold_rst))
+        HostBridgeCodec.decode_soft_reset(ser.read(3))
 
 
 def run_on_serial_hardware(
@@ -658,18 +826,19 @@ def run_on_serial_hardware(
     capture_cycles: int,
     run_ui: int = 0x00,
     host_mask: int = 0xFF,
+    *,
+    bench_flags: int = 0x00,
+    flash_image_bytes: Optional[bytes] = None,
+    serial_load: bool = True,
+    check_crc: bool = True,
+    hold_reset_after: bool = False,
 ) -> ExecResult:
-    try:
-        import serial  # type: ignore
-    except ImportError as exc:
-        raise RuntimeError(
-            "pyserial is required for --port live hardware access (`pip install pyserial`)"
-        ) from exc
+    serial = _require_pyserial()
 
     bank_words = {b: parse_hex_words(p) for b, p in sorted(bank_hex_paths.items())}
-    exp_crc = compute_multibank_pm_crc(bank_words)
+    exp_crc = compute_multibank_pm_crc(bank_words) if bank_words else 0x0000
 
-    with serial.Serial(port=port, baudrate=baud, timeout=3.0) as ser:
+    with serial.Serial(port=port, baudrate=baud, timeout=5.0) as ser:
         ser.reset_input_buffer()
         ser.reset_output_buffer()
 
@@ -677,19 +846,47 @@ def run_on_serial_hardware(
         HostBridgeCodec.decode_ping(ser.read(8))
 
         ser.write(HostBridgeCodec.encode_set_cfg(0x00, run_ui, host_mask))
-        HostBridgeCodec.decode_set_cfg(ser.read(5))
+        cfg_echo = HostBridgeCodec.decode_set_cfg(ser.read(5))
+        if cfg_echo != (0x00, run_ui & 0xFF, host_mask & 0xFF):
+            raise RuntimeError(f"SET_CFG echo mismatch: {cfg_echo}")
 
-        for idx, (bank_id, words) in enumerate(sorted(bank_words.items())):
-            b_crc = compute_pm_crc(words)
-            ser.write(HostBridgeCodec.encode_stage_bank(bank_id, words, clear_others=(idx == 0)))
-            rbank, cnt, staged_crc = HostBridgeCodec.decode_stage_bank(ser.read(7))
-            if rbank != bank_id or cnt != len(words) or staged_crc != b_crc:
+        if bench_flags != 0 or flash_image_bytes is not None:
+            ser.write(HostBridgeCodec.encode_set_bench(bench_flags))
+            eb = HostBridgeCodec.decode_set_bench(ser.read(3))
+            if eb != (bench_flags & 0xFF):
+                raise RuntimeError(f"SET_BENCH echo mismatch: 0x{eb:02x} != 0x{bench_flags & 0xFF:02x}")
+
+        if flash_image_bytes is not None:
+            exp_fcrc = compute_bytes_crc16(flash_image_bytes)
+            ser.write(HostBridgeCodec.encode_stage_flash(0x0000, flash_image_bytes))
+            fcnt, fcrc = HostBridgeCodec.decode_stage_flash(ser.read(6))
+            if fcnt != len(flash_image_bytes) or fcrc != exp_fcrc:
                 raise RuntimeError(
-                    f"staging BRAM bank {bank_id} CRC mismatch over UART: "
-                    f"count={cnt}/{len(words)}, crc=0x{staged_crc:04x}/0x{b_crc:04x}"
+                    f"STAGE_FLASH CRC mismatch over UART: count={fcnt}/{len(flash_image_bytes)}, "
+                    f"crc=0x{fcrc:04x}/0x{exp_fcrc:04x}"
                 )
 
-        ser.write(HostBridgeCodec.encode_exec(exp_crc, capture_cycles))
+        if serial_load:
+            for idx, (bank_id, words) in enumerate(sorted(bank_words.items())):
+                b_crc = compute_pm_crc(words)
+                ser.write(HostBridgeCodec.encode_stage_bank(bank_id, words, clear_others=(idx == 0)))
+                rbank, cnt, staged_crc = HostBridgeCodec.decode_stage_bank(ser.read(7))
+                if rbank != bank_id or cnt != len(words) or staged_crc != b_crc:
+                    raise RuntimeError(
+                        f"staging BRAM bank {bank_id} CRC mismatch over UART: "
+                        f"count={cnt}/{len(words)}, crc=0x{staged_crc:04x}/0x{b_crc:04x}"
+                    )
+
+        ser.write(
+            HostBridgeCodec.encode_exec(
+                exp_crc,
+                capture_cycles,
+                serial_load=serial_load,
+                check_crc=check_crc and serial_load,
+                run_capture=True,
+                hold_reset_after=hold_reset_after,
+            )
+        )
         status, hw_crc, rle_cnt = HostBridgeCodec.decode_exec(ser.read(7))
 
         ser.write(HostBridgeCodec.encode_read_trace(0, rle_cnt))
@@ -700,7 +897,11 @@ def run_on_serial_hardware(
         body = ser.read(5 * eff_cnt + 1)
         records = HostBridgeCodec.decode_read_trace(hdr + body)
 
-    names = "+".join(f"b{b}:{p.name}" for b, p in sorted(bank_hex_paths.items()))
+    names = (
+        "+".join(f"b{b}:{p.name}" for b, p in sorted(bank_hex_paths.items()))
+        if bank_hex_paths
+        else "boot_rom_strap01"
+    )
     return ExecResult(
         program_name=names,
         word_count=sum(len(w) for w in bank_words.values()),
@@ -709,12 +910,12 @@ def run_on_serial_hardware(
         hw_crc=hw_crc,
         status=status,
         rle_records=records,
-        loaded_banks=tuple(sorted(bank_words.keys())),
+        loaded_banks=tuple(sorted(bank_words.keys())) if bank_words else (),
     )
 
 
 # ===========================================================================
-# `iverilog` Digital-Twin Serial UART Loopback Runner (`--sim-loopback`)
+# `iverilog` Digital-Twin Serial UART Loopback Runners
 # ===========================================================================
 
 
@@ -727,6 +928,20 @@ def find_sim_tool(name: str) -> str:
         if candidate.exists():
             return str(candidate)
     raise FileNotFoundError(f"required simulator '{name}' not found on PATH")
+
+
+def _common_verilog_sources() -> List[Path]:
+    return [
+        SCRIPT_DIR / "icepi_zero_top.v",
+        SCRIPT_DIR / "host_bridge.v",
+        SCRIPT_DIR / "spi_flash_bram.v",
+        SCRIPT_DIR / "sram_256x16_ecp5.v",
+        REPO_ROOT / "rtl" / "protocol_boot_rom.v",
+        REPO_ROOT / "rtl" / "protocol_core.v",
+        REPO_ROOT / "rtl" / "protocol_engine_shim.v",
+        REPO_ROOT / "rtl" / "protocol_program_memory.v",
+        REPO_ROOT / "src" / "tt_um_2amlogic_protocol_emulator.v",
+    ]
 
 
 @dataclass
@@ -747,9 +962,8 @@ class SimJob:
 
 
 def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, object]:
-    """Compile the 4-engine `icepi_zero_top` + `sram_256x16_ecp5` + `protocol_engine_shim`
-    + `tt_um_2amlogic_protocol_emulator` under `iverilog` and execute a multi-program
-    (single-engine + multi-engine) UART host-bridge session over `usb_rx`/`usb_tx`."""
+    """Compile the 4-engine `icepi_zero_top` under `iverilog` and execute a
+    single-board UART host-bridge session over `usb_rx`/`usb_tx`."""
     iverilog = find_sim_tool("iverilog")
     vvp = find_sim_tool("vvp")
 
@@ -804,17 +1018,7 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
             ),
         ]
 
-    verilog_sources = [
-        SCRIPT_DIR / "icepi_zero_top.v",
-        SCRIPT_DIR / "host_bridge.v",
-        SCRIPT_DIR / "sram_256x16_ecp5.v",
-        REPO_ROOT / "rtl" / "protocol_boot_rom.v",
-        REPO_ROOT / "rtl" / "protocol_core.v",
-        REPO_ROOT / "rtl" / "protocol_engine_shim.v",
-        REPO_ROOT / "rtl" / "protocol_program_memory.v",
-        REPO_ROOT / "src" / "tt_um_2amlogic_protocol_emulator.v",
-        SCRIPT_DIR / "tb_icepi_zero_loopback.v",
-    ]
+    verilog_sources = _common_verilog_sources() + [SCRIPT_DIR / "tb_icepi_zero_loopback.v"]
 
     with tempfile.TemporaryDirectory(prefix="icepi_zero_sim_") as tmp:
         tmp_dir = Path(tmp)
@@ -985,7 +1189,7 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
     if cursor != len(rx_bytes):
         raise AssertionError(f"unconsumed trailing UART bytes: {len(rx_bytes) - cursor}")
 
-    if "uo=0 " in pad_comment or "uio=0 " in pad_comment or "run=0 " in pad_comment:
+    if len(jobs) > 1 and ("uo=0 " in pad_comment or "uio=0 " in pad_comment or "run=0 " in pad_comment):
         raise AssertionError(f"40-pin GPIO header outputs did not toggle during loopback: {pad_comment}")
 
     return {
@@ -998,9 +1202,652 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
     }
 
 
+class _ByteCursor:
+    def __init__(self, raw: bytes, label: str):
+        self.raw = raw
+        self.label = label
+        self.pos = 0
+
+    def take(self, n: int) -> bytes:
+        if self.pos + n > len(self.raw):
+            raise RuntimeError(
+                f"{self.label} UART response truncated: needed {n} bytes at {self.pos}, total {len(self.raw)}"
+            )
+        out = self.raw[self.pos : self.pos + n]
+        self.pos += n
+        return out
+
+    def take_trace(self) -> List[RleRecord]:
+        hdr = self.take(4)
+        eff_cnt = (hdr[2] << 8) | hdr[3]
+        body = self.take(5 * eff_cnt + 1)
+        return HostBridgeCodec.decode_read_trace(hdr + body)
+
+    def assert_done(self) -> None:
+        if self.pos != len(self.raw):
+            raise AssertionError(
+                f"{self.label} has {len(self.raw) - self.pos} unconsumed UART response bytes"
+            )
+
+
+def _run_twoboard_iverilog_script(script_lines: Sequence[str]) -> Tuple[_ByteCursor, _ByteCursor]:
+    iverilog = find_sim_tool("iverilog")
+    vvp = find_sim_tool("vvp")
+    verilog_sources = _common_verilog_sources() + [SCRIPT_DIR / "tb_icepi_zero_twoboard.v"]
+
+    with tempfile.TemporaryDirectory(prefix="icepi_twoboard_sim_") as tmp:
+        tmp_dir = Path(tmp)
+        vvp_bin = tmp_dir / "icepi_twoboard.vvp"
+        script_file = tmp_dir / "twoboard_script.txt"
+        resp_a = tmp_dir / "resp_a.txt"
+        resp_b = tmp_dir / "resp_b.txt"
+
+        subprocess.run(
+            [iverilog, "-g2012", "-Wall", "-s", "tb_icepi_zero_twoboard", "-o", str(vvp_bin)]
+            + [str(s) for s in verilog_sources],
+            check=True,
+        )
+        script_file.write_text("\n".join(script_lines) + "\n", encoding="utf-8")
+        subprocess.run(
+            [vvp, str(vvp_bin), f"+SCRIPT={script_file}", f"+RESP_A={resp_a}", f"+RESP_B={resp_b}"],
+            check=True,
+        )
+        bytes_a = bytes(int(ln.strip(), 16) for ln in resp_a.read_text(encoding="utf-8").splitlines() if ln.strip())
+        bytes_b = bytes(int(ln.strip(), 16) for ln in resp_b.read_text(encoding="utf-8").splitlines() if ln.strip())
+
+    return _ByteCursor(bytes_a, "Board A"), _ByteCursor(bytes_b, "Board B")
+
+
+# ===========================================================================
+# Turnkey Bench Modes (`--bench smoke | can-handshake | identify`)
+# ===========================================================================
+
+
+def _resolve_evidence_paths(bench_mode: str, evidence_out: Optional[Path]) -> Tuple[Path, Path]:
+    if evidence_out is None:
+        base_dir = SCRIPT_DIR / "build" / "bench_evidence"
+        base_dir.mkdir(parents=True, exist_ok=True)
+        stem = base_dir / bench_mode
+    else:
+        parent = evidence_out.parent
+        parent.mkdir(parents=True, exist_ok=True)
+        if evidence_out.suffix in (".json", ".md"):
+            stem = evidence_out.with_suffix("")
+        else:
+            stem = evidence_out
+    return Path(f"{stem}.json"), Path(f"{stem}.md")
+
+
+def _write_bench_evidence(
+    bench_mode: str,
+    evidence: Dict[str, object],
+    evidence_out: Optional[Path],
+) -> Tuple[Path, Path]:
+    json_path, md_path = _resolve_evidence_paths(bench_mode, evidence_out)
+    json_path.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+
+    verdict = "PASS" if evidence.get("pass") else "FAIL"
+    platform = evidence.get("platform", "unknown")
+    md_lines = [
+        f"# Icepi Zero Bench Evidence: `{bench_mode}` — {verdict}",
+        "",
+        f"- **Platform:** `{platform}` (`is_silicon = false`, unmodified `src/` + `rtl/`)",
+        f"- **Timestamp (UTC):** `{evidence.get('timestamp_utc', '')}`",
+        f"- **Verdict:** **{verdict}**",
+        f"- **Wrapper note:** {evidence.get('wrapper_disclosure', '')}",
+        "",
+        "## Summary Payload",
+        "",
+        "```json",
+        json.dumps(evidence, indent=2),
+        "```",
+        "",
+    ]
+    md_path.write_text("\n".join(md_lines), encoding="utf-8")
+    return json_path, md_path
+
+
+def run_turnkey_smoke(
+    *,
+    sim_loopback: bool,
+    port: Optional[str],
+    baud: int,
+    evidence_out: Optional[Path],
+) -> Dict[str, object]:
+    hex_path = REPO_ROOT / "firmware" / "build" / "uart_tx.hex"
+    cap_cycles = DEFAULT_CAPTURE_CYCLES["uart_tx"]
+
+    if sim_loopback:
+        sim_res = run_iverilog_loopback([
+            SimJob(
+                label="smoke_uart_tx",
+                hex_path=hex_path,
+                protocol="uart_tx",
+                capture_cycles=cap_cycles,
+            )
+        ])
+        item = sim_res["results"][0]
+        grade = item["grade"]
+        pm_crc = item["pm_crc"]
+    else:
+        assert port is not None
+        exec_res = run_on_serial_hardware(
+            port=port,
+            baud=baud,
+            bank_hex_paths={0: hex_path},
+            capture_cycles=cap_cycles,
+            run_ui=0x00,
+            host_mask=0xFF,
+        )
+        grade = grade_trace("uart_tx", exec_res)
+        pm_crc = f"0x{exec_res.hw_crc:04x}"
+
+    evidence: Dict[str, object] = {
+        "schema": "icepi-zero-bench-evidence/v1",
+        "bench": "smoke",
+        "pass": True,
+        "platform": "fpga_rtl_sim_rehearsal" if sim_loopback else "fpga",
+        "is_silicon": False,
+        "is_physical_fpga_run": not sim_loopback,
+        "board": "Icepi Zero v1.3 (Lattice ECP5 LFE5U-25F-6BG256C @ 50.000 MHz)",
+        "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "program": repo_rel(hex_path),
+        "pm_crc": pm_crc,
+        "grade": grade,
+        "wrapper_disclosure": (
+            "Single-cable USB-UART host bridge (`fpga/icepi_zero/host_bridge.v`) over "
+            "the Icepi Zero 'Flash' USB-C port; zero header wires; `src/` and `rtl/` unmodified."
+        ),
+    }
+    json_path, md_path = _write_bench_evidence("smoke", evidence, evidence_out)
+    print(
+        f"PASS [smoke] platform={evidence['platform']} program={evidence['program']} "
+        f"pm_crc={pm_crc} frames={grade['frames']} evidence={repo_rel(json_path)} ({repo_rel(md_path)})"
+    )
+    return evidence
+
+
+def run_turnkey_can_handshake(
+    *,
+    sim_loopback: bool,
+    port_a: Optional[str],
+    port_b: Optional[str],
+    baud: int,
+    evidence_out: Optional[Path],
+) -> Dict[str, object]:
+    can_hex = REPO_ROOT / "firmware" / "build" / "can_2a.hex"
+    can_words = parse_hex_words(can_hex)
+    can_crc = compute_pm_crc(can_words)
+    cap_cycles = DEFAULT_CAPTURE_CYCLES["can_2a"]
+
+    if sim_loopback:
+        lines: List[str] = []
+
+        def tx(target: str, pkt: bytes) -> None:
+            for b in pkt:
+                lines.append(f"{target} {b:02x}")
+
+        # Phase 1: Jumper wire unplugged (`W 00`) -> Board A reads recessive `1` via PULLMODE=UP -> 0x61
+        lines.append("W 00")
+        tx("A", HostBridgeCodec.encode_ping())
+        lines.append("a 8")
+        tx("A", HostBridgeCodec.encode_set_cfg(0x00, 0x00, 0xFE))
+        lines.append("a 5")
+        tx("A", HostBridgeCodec.encode_set_bench(BENCH_CAN_WIRED_AND))
+        lines.append("a 3")
+        tx("A", HostBridgeCodec.encode_stage_prog(can_words))
+        lines.append("a 6")
+        tx("A", HostBridgeCodec.encode_exec(can_crc, cap_cycles, hold_reset_after=False))
+        lines.append("a 7")
+        tx("A", HostBridgeCodec.encode_read_trace(0, 2048))
+        lines.append("X")
+
+        # Phase 2: Plug 3-wire direct CAN jumper (`W 01`: Pin 24 <-> Pin 3 + common GND).
+        # Start Board B first so it finishes its solo TX (`0x61`) and waits in `rx_sof`,
+        # then load & run Board A (verifying Board A's load/reset does not glitch Board B!).
+        lines.append("W 01")
+        tx("B", HostBridgeCodec.encode_ping())
+        lines.append("b 8")
+        tx("B", HostBridgeCodec.encode_set_cfg(0x00, 0x00, 0xFE))
+        lines.append("b 5")
+        tx("B", HostBridgeCodec.encode_set_bench(BENCH_CAN_WIRED_AND))
+        lines.append("b 3")
+        tx("B", HostBridgeCodec.encode_stage_prog(can_words))
+        lines.append("b 6")
+        tx("B", HostBridgeCodec.encode_exec(can_crc, cap_cycles, hold_reset_after=False))
+        lines.append("b 7")
+
+        tx("A", HostBridgeCodec.encode_exec(can_crc, cap_cycles, hold_reset_after=False))
+        lines.append("a 7")
+        tx("A", HostBridgeCodec.encode_read_trace(0, 2048))
+        lines.append("X")
+        tx("B", HostBridgeCodec.encode_read_pins())
+        lines.append("b 8")
+
+        cur_a, cur_b = _run_twoboard_iverilog_script(lines)
+
+        HostBridgeCodec.decode_ping(cur_a.take(8))
+        HostBridgeCodec.decode_set_cfg(cur_a.take(5))
+        HostBridgeCodec.decode_set_bench(cur_a.take(3))
+        cnt_a, scrc_a = HostBridgeCodec.decode_stage_prog(cur_a.take(6))
+        if (cnt_a, scrc_a) != (len(can_words), can_crc):
+            raise AssertionError("Board A CAN staging CRC mismatch")
+
+        st_solo, hwcrc_solo, _ = HostBridgeCodec.decode_exec(cur_a.take(7))
+        recs_solo = cur_a.take_trace()
+        solo_exec = ExecResult("can_2a.hex", len(can_words), can_crc, can_crc, hwcrc_solo, st_solo, recs_solo)
+        solo_grade = grade_trace("can_2a", solo_exec)
+
+        st_conn, hwcrc_conn, _ = HostBridgeCodec.decode_exec(cur_a.take(7))
+        recs_conn = cur_a.take_trace()
+        conn_exec = ExecResult("can_2a.hex", len(can_words), can_crc, can_crc, hwcrc_conn, st_conn, recs_conn)
+        conn_grade = grade_trace("can_2a", conn_exec)
+        cur_a.assert_done()
+
+        HostBridgeCodec.decode_ping(cur_b.take(8))
+        HostBridgeCodec.decode_set_cfg(cur_b.take(5))
+        HostBridgeCodec.decode_set_bench(cur_b.take(3))
+        cnt_b, scrc_b = HostBridgeCodec.decode_stage_prog(cur_b.take(6))
+        if (cnt_b, scrc_b) != (len(can_words), can_crc):
+            raise AssertionError("Board B CAN staging CRC mismatch")
+        st_b, hwcrc_b, _ = HostBridgeCodec.decode_exec(cur_b.take(7))
+        if hwcrc_b != can_crc or not (st_b & 0x02):
+            raise AssertionError(f"Board B failed to enter run_phase: status=0x{st_b:02x}")
+        b_pins = HostBridgeCodec.decode_read_pins(cur_b.take(8))
+        cur_b.assert_done()
+
+        solo_status = solo_grade["uo_status"]
+        conn_a_status = conn_grade["uo_status"]
+        conn_b_status = f"0x{b_pins['uo_out']:02x}"
+    else:
+        assert port_a is not None
+        if port_b is not None:
+            soft_reset_serial_hardware(port_b, baud, hold_rst=True, bench_flags=BENCH_CAN_WIRED_AND)
+
+        solo_exec = run_on_serial_hardware(
+            port=port_a,
+            baud=baud,
+            bank_hex_paths={0: can_hex},
+            capture_cycles=cap_cycles,
+            run_ui=0x00,
+            host_mask=0xFE,
+            bench_flags=BENCH_CAN_WIRED_AND,
+        )
+        solo_grade = grade_trace("can_2a", solo_exec)
+        solo_status = solo_grade["uo_status"]
+
+        if port_b is None:
+            raise RuntimeError(
+                "--bench can-handshake on physical hardware requires --port <boardA> and --port-b <boardB>"
+            )
+
+        run_on_serial_hardware(
+            port=port_b,
+            baud=baud,
+            bank_hex_paths={0: can_hex},
+            capture_cycles=cap_cycles,
+            run_ui=0x00,
+            host_mask=0xFE,
+            bench_flags=BENCH_CAN_WIRED_AND,
+            hold_reset_after=False,
+        )
+        conn_exec = run_on_serial_hardware(
+            port=port_a,
+            baud=baud,
+            bank_hex_paths={0: can_hex},
+            capture_cycles=cap_cycles,
+            run_ui=0x00,
+            host_mask=0xFE,
+            bench_flags=BENCH_CAN_WIRED_AND,
+            hold_reset_after=False,
+        )
+        conn_grade = grade_trace("can_2a", conn_exec)
+        b_pins = read_pins_on_serial_hardware(port_b, baud)
+        conn_a_status = conn_grade["uo_status"]
+        conn_b_status = f"0x{b_pins['uo_out']:02x}"
+
+    if solo_status != "0x61":
+        raise AssertionError(
+            f"FAIL [can-handshake] expected solo/unplugged Board A status 0x61 (STAT_TX_NOACK), got {solo_status}"
+        )
+    if conn_a_status != "0x41" or conn_b_status != "0xc1":
+        raise AssertionError(
+            f"FAIL [can-handshake] expected connected statuses A=0x41 (STAT_TX_ACK) & B=0xc1 (STAT_RX_OK), "
+            f"got A={conn_a_status}, B={conn_b_status}"
+        )
+
+    evidence = {
+        "schema": "icepi-zero-bench-evidence/v1",
+        "bench": "can-handshake",
+        "pass": True,
+        "platform": "fpga_rtl_sim_rehearsal" if sim_loopback else "fpga",
+        "is_silicon": False,
+        "is_physical_fpga_run": not sim_loopback,
+        "board": "2x Icepi Zero v1.3 (Lattice ECP5 LFE5U-25F-6BG256C)",
+        "clock_note": (
+            "Board A = 50.000 MHz, Board B = 50.050 MHz (+1000 ppm offset) in simulation rehearsal"
+            if sim_loopback
+            else "Independent 50.000 MHz crystal oscillators on Board A and Board B"
+        ),
+        "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "program": repo_rel(can_hex),
+        "pm_crc": f"0x{can_crc:04x}",
+        "wiring": {
+            "can_transceivers": "none (direct 3-wire female-to-female jumper harness)",
+            "common_gnd": "Board A Header Pin 25 <-> Board B Header Pin 25",
+            "a_to_b": "Board A Header Pin 24 (uo_out_pad[0] CAN_TXD) -> Board B Header Pin 3 (ui_ext_in[2] PULLMODE=UP)",
+            "b_to_a": "Board B Header Pin 24 (uo_out_pad[0] CAN_TXD) -> Board A Header Pin 3 (ui_ext_in[2] PULLMODE=UP)",
+        },
+        "solo_no_ack": {
+            "board_a_status": solo_status,
+            "grade": solo_grade,
+        },
+        "connected_ack": {
+            "board_a_status": conn_a_status,
+            "board_b_status": conn_b_status,
+            "grade": conn_grade,
+        },
+        "wrapper_disclosure": (
+            "The wired-AND gate (`own_can_txd & ui_ext_in[2]`, with `own_can_txd` forced to `1` "
+            "outside `run_phase`) and 2-FF input synchronizer live strictly in the FPGA bench wrapper "
+            "(`fpga/icepi_zero/icepi_zero_top.v` + `host_bridge.v`), standing in for external CAN "
+            "transceivers and a shared wired-AND bus while `src/` and `rtl/` remain 100% unmodified."
+        ),
+    }
+    json_path, md_path = _write_bench_evidence("can-handshake", evidence, evidence_out)
+    print(
+        f"PASS [can-handshake] platform={evidence['platform']} solo={solo_status} "
+        f"connected_A={conn_a_status} connected_B={conn_b_status} "
+        f"evidence={repo_rel(json_path)} ({repo_rel(md_path)})"
+    )
+    return evidence
+
+
+def run_turnkey_identify(
+    *,
+    sim_loopback: bool,
+    port_a: Optional[str],
+    port_b: Optional[str],
+    baud: int,
+    flash_image_path: Optional[Path],
+    external_flash: bool,
+    evidence_out: Optional[Path],
+) -> Dict[str, object]:
+    uart_tx_hex = REPO_ROOT / "firmware" / "build" / "uart_tx.hex"
+    uart_rx_hex = REPO_ROOT / "firmware" / "build" / "uart_rx.hex"
+    can_hex = REPO_ROOT / "firmware" / "build" / "can_2a.hex"
+
+    uart_tx_words = parse_hex_words(uart_tx_hex)
+    uart_rx_words = parse_hex_words(uart_rx_hex)
+    can_words = parse_hex_words(can_hex)
+
+    uart_tx_crc = compute_pm_crc(uart_tx_words)
+    uart_rx_crc = compute_pm_crc(uart_rx_words)
+    can_crc = compute_pm_crc(can_words)
+
+    if flash_image_path is not None:
+        flash_bytes = flash_image_path.read_bytes()
+        flash_source = repo_rel(flash_image_path)
+    else:
+        flash_bytes = mkflash.build(can_words)
+        problems = mkflash.check(flash_bytes)
+        if problems:
+            raise AssertionError(f"mkflash self-check failed on can_2a.hex: {problems}")
+        flash_source = "mkflash(firmware/build/can_2a.hex)"
+
+    flash_crc = compute_bytes_crc16(flash_bytes)
+    flash_bench_flag = 0 if external_flash else BENCH_FLASH_EMU_EN
+    flash_boot_listen_cycles = 95_000  # 58,793 SPI boot cycles + ~28,500 initial TX -> waiting in rx_sof
+
+    if sim_loopback:
+        lines: List[str] = []
+
+        def tx(target: str, pkt: bytes) -> None:
+            for b in pkt:
+                lines.append(f"{target} {b:02x}")
+
+        # Slot 1: Crossed UART (`W 02`: Pin 24 -> Pin 28, `host_mask = 0xFD` on Board B)
+        lines.append("W 02")
+        tx("B", HostBridgeCodec.encode_ping())
+        lines.append("b 8")
+        tx("B", HostBridgeCodec.encode_set_cfg(0x00, 0x00, 0xFD))
+        lines.append("b 5")
+        tx("B", HostBridgeCodec.encode_set_bench(BENCH_GATE_UO0_IDLE))
+        lines.append("b 3")
+        tx("B", HostBridgeCodec.encode_stage_prog(uart_rx_words))
+        lines.append("b 6")
+        tx("B", HostBridgeCodec.encode_exec(uart_rx_crc, 400, hold_reset_after=False))
+        lines.append("b 7")
+
+        tx("A", HostBridgeCodec.encode_ping())
+        lines.append("a 8")
+        tx("A", HostBridgeCodec.encode_set_cfg(0x00, 0x00, 0xFF))
+        lines.append("a 5")
+        tx("A", HostBridgeCodec.encode_set_bench(BENCH_GATE_UO0_IDLE))
+        lines.append("a 3")
+        tx("A", HostBridgeCodec.encode_stage_prog(uart_tx_words))
+        lines.append("a 6")
+        tx("A", HostBridgeCodec.encode_exec(uart_tx_crc, DEFAULT_CAPTURE_CYCLES["uart_tx"], hold_reset_after=False))
+        lines.append("a 7")
+        tx("A", HostBridgeCodec.encode_read_trace(0, 2048))
+        lines.append("X")
+        tx("B", HostBridgeCodec.encode_read_pins())
+        lines.append("b 8")
+
+        # Slot 2: Switch to CAN 2.0A (`W 01`: Pin 24 <-> Pin 3) with Board B booting from
+        # SPI flash (`strap = 01`, `0x03` READ) out of the wrapper's DP16KD flash responder!
+        lines.append("W 01")
+        tx("B", HostBridgeCodec.encode_set_cfg(0x00, 0x20, 0xFE))  # ui_in[6:5] = 01 (SPI flash boot)
+        lines.append("b 5")
+        tx("B", HostBridgeCodec.encode_set_bench(BENCH_CAN_WIRED_AND | BENCH_FLASH_EMU_EN))
+        lines.append("b 3")
+        tx("B", HostBridgeCodec.encode_stage_flash(0x0000, flash_bytes))
+        lines.append("b 6")
+        tx(
+            "B",
+            HostBridgeCodec.encode_exec(
+                0x0000,
+                flash_boot_listen_cycles,
+                serial_load=False,
+                check_crc=False,
+                run_capture=True,
+                hold_reset_after=False,
+            ),
+        )
+        lines.append("b 7")
+
+        tx("A", HostBridgeCodec.encode_set_cfg(0x00, 0x00, 0xFE))
+        lines.append("a 5")
+        tx("A", HostBridgeCodec.encode_set_bench(BENCH_CAN_WIRED_AND))
+        lines.append("a 3")
+        tx("A", HostBridgeCodec.encode_stage_prog(can_words))
+        lines.append("a 6")
+        tx("A", HostBridgeCodec.encode_exec(can_crc, DEFAULT_CAPTURE_CYCLES["can_2a"], hold_reset_after=False))
+        lines.append("a 7")
+        tx("A", HostBridgeCodec.encode_read_trace(0, 2048))
+        lines.append("X")
+        tx("B", HostBridgeCodec.encode_read_pins())
+        lines.append("b 8")
+
+        cur_a, cur_b = _run_twoboard_iverilog_script(lines)
+
+        # Decode Board A responses
+        HostBridgeCodec.decode_ping(cur_a.take(8))
+        HostBridgeCodec.decode_set_cfg(cur_a.take(5))
+        HostBridgeCodec.decode_set_bench(cur_a.take(3))
+        HostBridgeCodec.decode_stage_prog(cur_a.take(6))
+        st_uart_a, crc_uart_a, _ = HostBridgeCodec.decode_exec(cur_a.take(7))
+        recs_uart_a = cur_a.take_trace()
+        uart_exec_a = ExecResult(
+            "uart_tx.hex", len(uart_tx_words), uart_tx_crc, uart_tx_crc, crc_uart_a, st_uart_a, recs_uart_a
+        )
+        uart_grade = grade_trace("uart_tx", uart_exec_a)
+
+        HostBridgeCodec.decode_set_cfg(cur_a.take(5))
+        HostBridgeCodec.decode_set_bench(cur_a.take(3))
+        HostBridgeCodec.decode_stage_prog(cur_a.take(6))
+        st_can_a, crc_can_a, _ = HostBridgeCodec.decode_exec(cur_a.take(7))
+        recs_can_a = cur_a.take_trace()
+        can_exec_a = ExecResult(
+            "can_2a.hex", len(can_words), can_crc, can_crc, crc_can_a, st_can_a, recs_can_a
+        )
+        can_grade = grade_trace("can_2a", can_exec_a)
+        cur_a.assert_done()
+
+        # Decode Board B responses
+        HostBridgeCodec.decode_ping(cur_b.take(8))
+        HostBridgeCodec.decode_set_cfg(cur_b.take(5))
+        HostBridgeCodec.decode_set_bench(cur_b.take(3))
+        HostBridgeCodec.decode_stage_prog(cur_b.take(6))
+        HostBridgeCodec.decode_exec(cur_b.take(7))
+        b_uart_pins = HostBridgeCodec.decode_read_pins(cur_b.take(8))
+
+        HostBridgeCodec.decode_set_cfg(cur_b.take(5))
+        HostBridgeCodec.decode_set_bench(cur_b.take(3))
+        fcnt_b, fcrc_b = HostBridgeCodec.decode_stage_flash(cur_b.take(6))
+        if (fcnt_b, fcrc_b) != (len(flash_bytes), flash_crc):
+            raise AssertionError(f"Board B STAGE_FLASH mismatch: {(fcnt_b, fcrc_b)} != {(len(flash_bytes), flash_crc)}")
+        st_boot_b, _, _ = HostBridgeCodec.decode_exec(cur_b.take(7))
+        if not (st_boot_b & 0x02):
+            raise AssertionError(f"Board B failed strap=01 SPI flash boot: status=0x{st_boot_b:02x}")
+        b_can_pins = HostBridgeCodec.decode_read_pins(cur_b.take(8))
+        cur_b.assert_done()
+    else:
+        if port_a is None or port_b is None:
+            raise RuntimeError(
+                "--bench identify on physical hardware requires --port <boardA> and --port-b <boardB>"
+            )
+        run_on_serial_hardware(
+            port=port_b,
+            baud=baud,
+            bank_hex_paths={0: uart_rx_hex},
+            capture_cycles=400,
+            run_ui=0x00,
+            host_mask=0xFD,
+            bench_flags=BENCH_GATE_UO0_IDLE,
+            hold_reset_after=False,
+        )
+        uart_exec_a = run_on_serial_hardware(
+            port=port_a,
+            baud=baud,
+            bank_hex_paths={0: uart_tx_hex},
+            capture_cycles=DEFAULT_CAPTURE_CYCLES["uart_tx"],
+            run_ui=0x00,
+            host_mask=0xFF,
+            bench_flags=BENCH_GATE_UO0_IDLE,
+            hold_reset_after=False,
+        )
+        uart_grade = grade_trace("uart_tx", uart_exec_a)
+        b_uart_pins = read_pins_on_serial_hardware(port_b, baud)
+
+        run_on_serial_hardware(
+            port=port_b,
+            baud=baud,
+            bank_hex_paths={},
+            capture_cycles=flash_boot_listen_cycles,
+            run_ui=0x20,  # strap = 01 (SPI flash boot)
+            host_mask=0xFE,
+            bench_flags=BENCH_CAN_WIRED_AND | flash_bench_flag,
+            flash_image_bytes=None if external_flash else flash_bytes,
+            serial_load=False,
+            check_crc=False,
+            hold_reset_after=False,
+        )
+        can_exec_a = run_on_serial_hardware(
+            port=port_a,
+            baud=baud,
+            bank_hex_paths={0: can_hex},
+            capture_cycles=DEFAULT_CAPTURE_CYCLES["can_2a"],
+            run_ui=0x00,
+            host_mask=0xFE,
+            bench_flags=BENCH_CAN_WIRED_AND,
+            hold_reset_after=False,
+        )
+        can_grade = grade_trace("can_2a", can_exec_a)
+        b_can_pins = read_pins_on_serial_hardware(port_b, baud)
+
+    b_rx_byte = f"0x{b_uart_pins['uo_out']:02x}"
+    b_frame_err = bool(b_uart_pins["uio_out"] & 0x04)
+    if b_rx_byte != "0xa5" or b_frame_err:
+        raise AssertionError(
+            f"FAIL [identify] Board B UART RX expected 0xa5 with frame_err=False, "
+            f"got {b_rx_byte} (frame_err={b_frame_err})"
+        )
+
+    can_a_status = can_grade["uo_status"]
+    can_b_status = f"0x{b_can_pins['uo_out']:02x}"
+    if can_a_status != "0x41" or can_b_status != "0xc1":
+        raise AssertionError(
+            f"FAIL [identify] strap=01 SPI-flash-booted CAN handshake expected A=0x41 & B=0xc1, "
+            f"got A={can_a_status}, B={can_b_status}"
+        )
+
+    evidence = {
+        "schema": "icepi-zero-bench-evidence/v1",
+        "bench": "identify",
+        "pass": True,
+        "platform": "fpga_rtl_sim_rehearsal" if sim_loopback else "fpga",
+        "is_silicon": False,
+        "is_physical_fpga_run": not sim_loopback,
+        "sequencing_mode": (
+            "custom_flash_image"
+            if flash_image_path is not None
+            else "two_protocol_uart_plus_strap01_spi_flash_can_rehearsal"
+        ),
+        "flash_hardware": (
+            "external_w25q128jv_on_uio_header"
+            if external_flash
+            else "fpga_wrapper_dp16kd_0x03_spi_flash_bram"
+        ),
+        "flash_image": {
+            "source": flash_source,
+            "bytes": len(flash_bytes),
+            "crc16_xmodem": f"0x{flash_crc:04x}",
+        },
+        "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "uart_slot": {
+            "board_a_program": repo_rel(uart_tx_hex),
+            "board_b_program": repo_rel(uart_rx_hex),
+            "board_b_host_mask": "0xfd",
+            "board_b_rx_byte": b_rx_byte,
+            "board_b_framing_error": b_frame_err,
+            "grade": uart_grade,
+        },
+        "can_flash_boot_slot": {
+            "board_a_program": repo_rel(can_hex),
+            "board_b_boot_strap": "01 (SPI Mode 0 0x03 READ from address 0x000000)",
+            "board_a_status": can_a_status,
+            "board_b_status": can_b_status,
+            "grade": can_grade,
+        },
+        "wrapper_disclosure": (
+            "CAN wired-AND (`own_can_txd & ui_ext_in[2]`) and optional `0x03` SPI flash BRAM "
+            "live strictly in `fpga/icepi_zero/` outside `tt_um_2amlogic_protocol_emulator`; "
+            "`src/` and `rtl/` are 100% unmodified."
+        ),
+    }
+    json_path, md_path = _write_bench_evidence("identify", evidence, evidence_out)
+    print(
+        f"PASS [identify] platform={evidence['platform']} uart_rx={b_rx_byte} "
+        f"flash_can_A={can_a_status} flash_can_B={can_b_status} "
+        f"evidence={repo_rel(json_path)} ({repo_rel(md_path)})"
+    )
+    return evidence
+
+
 # ===========================================================================
 # CLI Entrypoint
 # ===========================================================================
+
+
+def parse_u8_int(raw: str) -> int:
+    try:
+        val = int(raw, 0)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid integer {raw!r}") from exc
+    if not 0 <= val <= 0xFF:
+        raise argparse.ArgumentTypeError(f"byte value {raw!r} out of range 0x00..0xFF")
+    return val
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -1013,7 +1860,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument(
         "--write-flash",
         action="store_true",
-        help="with --flash, write persistently to the onboard SPI flash",
+        help="with --flash, write persistently to the onboard SPI configuration flash",
+    )
+    ap.add_argument(
+        "--verify-bitstream",
+        action="store_true",
+        help="compute and print SHA-256 of --bitstream against fpga/icepi_zero/build_metrics.json",
     )
     ap.add_argument(
         "--bitstream",
@@ -1023,13 +1875,44 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     ap.add_argument(
         "--port",
-        help="serial device for single-cable USB-UART execution (e.g. /dev/cu.usbserial-*)",
+        help="serial device for Board A USB-UART ('Flash' USB-C port, e.g. /dev/ttyUSB0 or /dev/cu.usbserial-*)",
+    )
+    ap.add_argument(
+        "--port-b",
+        help="serial device for Board B USB-UART in two-board --bench can-handshake / identify runs",
+    )
+    ap.add_argument(
+        "--read-pins",
+        action="store_true",
+        help="query live DUT + 40-pin header input levels over --port without resetting the DUT",
     )
     ap.add_argument(
         "--baud",
         type=int,
         default=DEFAULT_BAUD,
         help=f"USB-UART baud rate (default: {DEFAULT_BAUD})",
+    )
+    ap.add_argument(
+        "--host-mask",
+        type=parse_u8_int,
+        default=0xFF,
+        help="8-bit ui_in host override mask (1=host run_ui, 0=40-pin header ui_ext_in; default: 0xFF)",
+    )
+    ap.add_argument(
+        "--can-wired-and",
+        action="store_true",
+        help="enable FPGA-wrapper CAN wired-AND (own run_phase CAN_TXD & Header Pin 3 ui_ext_in[2])",
+    )
+    ap.add_argument(
+        "--flash-image",
+        type=Path,
+        default=None,
+        help="optional .flash.bin image to stage into the wrapper's 4096-byte 0x03 SPI flash BRAM",
+    )
+    ap.add_argument(
+        "--external-flash",
+        action="store_true",
+        help="for --bench identify on hardware, boot from physical W25Q128JV on uio[3:0] instead of wrapper BRAM",
     )
     ap.add_argument(
         "--program",
@@ -1058,17 +1941,87 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="ui_in[6:5] boot strap value driven during run_phase (0..3)",
     )
     ap.add_argument(
+        "--boot-rom",
+        action="store_true",
+        help="release DUT into on-chip Boot ROM (MODE=0) instead of shifting --program over serial load",
+    )
+    ap.add_argument(
+        "--bench",
+        choices=("smoke", "can-handshake", "identify"),
+        default=None,
+        help="run one-command turnkey bench verification (prints PASS/FAIL and saves .json + .md evidence)",
+    )
+    ap.add_argument(
+        "--evidence-out",
+        type=Path,
+        default=None,
+        help="output path stem for --bench structured evidence (.json and .md)",
+    )
+    ap.add_argument(
         "--sim-loopback",
         action="store_true",
         help="run full end-to-end iverilog UART loopback + reference-model grading",
     )
     args = ap.parse_args(argv)
 
-    if not (args.flash or args.port or args.sim_loopback):
-        ap.error("specify at least one action: --sim-loopback, --flash, or --port <dev>")
+    if not (
+        args.flash
+        or args.verify_bitstream
+        or args.port
+        or args.sim_loopback
+        or args.bench
+    ):
+        ap.error(
+            "specify at least one action: --bench <mode>, --sim-loopback, --flash, --verify-bitstream, or --port <dev>"
+        )
+
+    if args.verify_bitstream:
+        print(json.dumps(compute_bitstream_sha256(args.bitstream), indent=2))
 
     if args.flash:
         flash_bitstream(args.bitstream, write_flash=args.write_flash)
+
+    if args.read_pins:
+        if not args.port:
+            ap.error("--read-pins requires --port <dev>")
+        pins = read_pins_on_serial_hardware(args.port, args.baud)
+        print(json.dumps({k: f"0x{v:02x}" for k, v in pins.items()}, indent=2))
+        if not (args.program or args.boot_rom or args.bench):
+            return 0
+
+    if args.bench:
+        if not (args.sim_loopback or args.port):
+            ap.error(f"--bench {args.bench} requires either --sim-loopback (rehearsal) or --port <dev> (hardware)")
+        try:
+            if args.bench == "smoke":
+                run_turnkey_smoke(
+                    sim_loopback=args.sim_loopback,
+                    port=args.port,
+                    baud=args.baud,
+                    evidence_out=args.evidence_out,
+                )
+            elif args.bench == "can-handshake":
+                run_turnkey_can_handshake(
+                    sim_loopback=args.sim_loopback,
+                    port_a=args.port,
+                    port_b=args.port_b,
+                    baud=args.baud,
+                    evidence_out=args.evidence_out,
+                )
+            elif args.bench == "identify":
+                run_turnkey_identify(
+                    sim_loopback=args.sim_loopback,
+                    port_a=args.port,
+                    port_b=args.port_b,
+                    baud=args.baud,
+                    flash_image_path=args.flash_image,
+                    external_flash=args.external_flash,
+                    evidence_out=args.evidence_out,
+                )
+        except Exception as exc:
+            print(f"FAIL [{args.bench}] {exc}")
+            return 1
+        return 0
 
     bank_map: Dict[int, Path] = {}
     if args.program:
@@ -1097,18 +2050,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(json.dumps(summary, indent=2))
 
     if args.port:
-        if not bank_map:
-            ap.error("--port requires --program <firmware.hex> (and optional --bank1..3)")
+        if not bank_map and not args.boot_rom:
+            ap.error("--port requires --program <firmware.hex> (or --boot-rom)")
         cap = args.cycles or (
             DEFAULT_CAPTURE_CYCLES[args.grade] if args.grade else 4096
         )
         run_ui = (args.strap & 0x03) << 5
+        bench_flags = (
+            (BENCH_CAN_WIRED_AND if args.can_wired_and else 0)
+            | (BENCH_FLASH_EMU_EN if args.flash_image is not None else 0)
+        )
+        flash_bytes = args.flash_image.read_bytes() if args.flash_image is not None else None
         exec_res = run_on_serial_hardware(
             port=args.port,
             baud=args.baud,
             bank_hex_paths=bank_map,
             capture_cycles=cap,
             run_ui=run_ui,
+            host_mask=args.host_mask,
+            bench_flags=bench_flags,
+            flash_image_bytes=flash_bytes,
+            serial_load=not args.boot_rom,
+            check_crc=not args.boot_rom,
         )
         out: Dict[str, object] = {
             "mode": "hardware-serial",
@@ -1116,13 +2079,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "program": exec_res.program_name,
             "banks": list(exec_res.loaded_banks),
             "words": exec_res.word_count,
+            "host_mask": f"0x{args.host_mask:02x}",
+            "bench_flags": f"0x{bench_flags:02x}",
             "expected_crc": f"0x{exec_res.expected_crc:04x}",
             "hw_pm_crc": f"0x{exec_res.hw_crc:04x}",
             "rle_records": len(exec_res.rle_records),
             "captured_cycles": exec_res.total_captured_cycles,
         }
         if args.grade:
-            out["grade"] = grade_trace(args.grade, exec_res)
+            out["grade"] = grade_trace(
+                args.grade, exec_res, require_pm_crc=not args.boot_rom
+            )
         print(json.dumps(out, indent=2))
 
     return 0
