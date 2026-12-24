@@ -14,7 +14,7 @@ Ratified** via two-key (`RATIFY-KEY`) review across PR #242
 PR #483 ([DR 0026](../../spec/decision-records/0026-adopt-8x4-allocation.md)),
 PR #826 ([DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md)),
 and Release `S.3` ([DR 0028](../../spec/decision-records/0028-second-two-key-ratification-act.md));
-the post-`S.3` records cited below for firmware and control-plane trade-offs
+the post-`S.3` records cited below
 ([DR 0029](../../spec/decision-records/0029-10base-t-transmit-in-firmware.md),
 [DR 0030](../../spec/decision-records/0030-emulator-pin-map-and-flash-layout.md),
 [DR 0032](../../spec/decision-records/0032-control-plane-silicon-reuse-and-v2-loader.md))
@@ -465,17 +465,18 @@ a v2 respin:
    breakdown in DR 0032) in the top wrapper / program-memory
    shim (`0` extra package pins, `rtl/protocol_core.v` untouched) would decouple
    the 2-wire `ui_in[7]` + `ui_in[0]` shift port from global `rst_n` and add
-   per-bank `PM_CRC` clear plus full 16-bit readback, allowing a
+   per-bank `PM_CRC` clear, allowing a
    `clk`-synchronous host (required, since neither pin has a synchronizer, DR
-   0021; an asynchronous host is out of scope) to hot-swap stopped engines
-   out-of-band at
+   0021; an asynchronous host is out of scope) to hot-swap stopped secondary engines (`1..3`; `Engine 0` has no stop path) out-of-band at
    **`1 bit/clk` (`50 Mbit/s` synchronous to a `50 MHz` `clk`, where `50 MHz` is
    unconfirmed on fabricated silicon)** while all **`4` engines** run protocols
    concurrently. The proposed load op is an auto-incrementing stream: a 256-word
    bank is `81.92 us` of payload alone and `4,142` clocks (`82.84 us`) with its
    header and CRC-16, excluding the separate control packets. Loading needs
    the host to drive `ui_in[0]`, so it is unavailable while a CAN transceiver's
-   `R` output is connected to that input pad (`CAN_RXD`, DR 0010).
+   `R` output is connected to that input pad (`CAN_RXD`, DR 0010). The loader
+   checks the packet CRC-16 on chip and refuses to start a failed load, but no
+   pin returns that verdict to the host.
 
 ## What the ISA does not do
 
@@ -594,8 +595,7 @@ record.
   DR 0028; `DRs 0006, 0009, 0028` are `Recorded`). Four decision records
   remain `Proposed`, none modifying `rtl/` or `src/`: pure-firmware baseline
   worksheet [DR 0011](../../spec/decision-records/0011-stretch-protocols-feasibility.md)
-  (explicitly deferred past `2027-01-18`), 60 MHz two-engine 10BASE-T TX
-  firmware [DR 0029](../../spec/decision-records/0029-10base-t-transmit-in-firmware.md),
+  (explicitly deferred past `2027-01-18`), two-engine 10BASE-T TX firmware [DR 0029](../../spec/decision-records/0029-10base-t-transmit-in-firmware.md),
   emulator pin map and flash layout
   [DR 0030](../../spec/decision-records/0030-emulator-pin-map-and-flash-layout.md),
   and control-plane silicon-reuse / deferred-v2-loader analysis

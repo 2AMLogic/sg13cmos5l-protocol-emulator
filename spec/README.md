@@ -139,7 +139,8 @@ Specification and decision records.
   deferred post-submission v2 out-of-band 2-wire hot-swap loader (#946,
   `loom:frozen`: ~650–1,000 NAND2-equivalent unsynthesized estimate, 0 extra pins, `1 bit/clk` =
   50 Mbit/s synchronous to an unconfirmed 50 MHz `clk` with per-bank `PM_CRC`
-  clear, 16-bit verification, and all 4 engines running protocols concurrently).
+  clear, an on-chip packet CRC-16 check with no host-visible verdict, reload of
+  `Engines 1..3` only, and all 4 engines running protocols concurrently).
 - `verification-plan.md` — what is verified and how, including the formal
   properties, constrained-random suites, and reference models.
 - `gap-to-submission.md` — every spec row and template checklist item
