@@ -3,7 +3,7 @@
   "doc": "spec/decision-records/0030-emulator-pin-map-and-flash-layout.md",
   "slots": [
     {"name": "boot", "role": "boot", "address": 0,
-     "image": "build/supervisor.hex", "pending": "#866"},
+     "image": "build/supervisor.hex"},
     {"name": "classifier", "role": "classifier", "address": 1024,
      "image": "build/classifier.hex", "pending": "#867 or #868"},
     {"name": "uart_rx", "role": "protocol", "protocol": "uart", "address": 2048,

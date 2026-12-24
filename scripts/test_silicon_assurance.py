@@ -183,10 +183,10 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         ), (pid, dlys)
 
     disk_hex_files = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
-    assert t1["firmware_image_count"] == len(disk_hex_files) == 35
-    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 105
-    assert t1["passed_sdf_corner_runs"] == 105
-    assert t1["total_rtl_reference_runs"] == 35
+    assert t1["firmware_image_count"] == len(disk_hex_files) == 36
+    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 108
+    assert t1["passed_sdf_corner_runs"] == 108
+    assert t1["total_rtl_reference_runs"] == 36
 
     fw_by_name = {e["image"]: e for e in t1["firmware_images"]}
     assert set(fw_by_name) == {p.stem for p in disk_hex_files}
