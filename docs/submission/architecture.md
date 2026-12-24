@@ -440,9 +440,9 @@ measurement:
   run ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md),
   `scripts/run_silicon_assurance.py`,
   [`silicon_assurance_summary.json`](../../docs/data/silicon_assurance_summary.json))
-  runs every committed firmware image, all 32 with PS/2 and WS2812 among
+  runs every committed firmware image, all 33 with PS/2, WS2812 and JTAG among
   them, in 4-state SDF gate-level simulation on the same netlist, SDFs and
-  SDC at the same three corners (`96/96` corner runs), and the 3
+  SDC at the same three corners (`99/99` corner runs), and the 3
   multi-engine workloads (`9/9`), the 4 boot paths (`4/4` at each corner)
   and 10 reset-release offsets (`30/30`). The boot programs, PS/2 and WS2812
   have SDF evidence from that run only, and the constrained-random
@@ -527,9 +527,12 @@ record.
 - **3-corner 4-state SDF & transistor-level SPICE pad coverage:** Beyond the
   `klt` routed-SDF core and 4-protocol records cited above, the 6-track silicon
   assurance suite ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md))
-  runs 3-corner 4-state (`0/1/X/Z`) SDF GLS across all 15 single-engine
-  protocols, all 3 multi-engine concurrent workloads, all 4 boot straps, and 10
-  full-period (`0.0..19.8 ns`) reset-release offsets (`140/140` PASS), plus `ngspice-47` PSP103
+  runs 3-corner 4-state (`0/1/X/Z`) SDF GLS across all 16 single-engine
+  protocols and all 3 multi-engine concurrent workloads (Track 1, `144/144`
+  PASS: `108` post-route SDF corner runs and `36` 4-state RTL runs), and the
+  same SDF GLS across all 4 boot straps and 10 full-period (`0.0..19.8 ns`)
+  reset-release offsets (Track 2, `27/27` boot-case and `30/30` offset runs
+  PASS), plus `ngspice-47` PSP103
   transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits.
 - **2026-10-13 (issue #303): `IN` samples asynchronous pins directly.** There is
   no hardware two-flop input synchronizer, preserving deterministic 1-cycle `IN`

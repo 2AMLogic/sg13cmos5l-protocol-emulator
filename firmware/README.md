@@ -1958,10 +1958,14 @@ conversation:
 - **`excluded` (3 entries)**: `USB low-speed` (`usb_ls_tx.asm` is TX-only at
   33 cycles/bit; RX/turnaround waits on #858's feasibility go/no-go), `JTAG`
   (not yet on `main`; waits on #859 plus a TAP target responder), and
-  `10BASE-T` (excluded on FPGA hardware because 10BASE-T needs a 60 MHz clock
-  while the Icepi Zero FPGA build closes at `52.98 MHz`,
-  [`fpga/icepi_zero/README.md`](../fpga/icepi_zero/README.md), and RX is
-  deferred on the frozen ISA by DR 0015).
+  `10BASE-T` (two-engine TX firmware is on `main` at
+  `verification/cocotb/multi_engine_eth_10bt/eth_10bt_{p,n}.asm` after PR #861
+  merged, with Proposed DR 0029 proposing to admit 10BASE-T TX on the frozen
+  ISA without P3 and promotion to `firmware/asm/` waiting on #877's
+  routed-netlist runs; excluded on FPGA hardware because 10BASE-T TX needs a
+  60 MHz clock while the Icepi Zero FPGA build closes at `52.98 MHz`,
+  [`fpga/icepi_zero/README.md`](../fpga/icepi_zero/README.md), and RX stays
+  deferred on the frozen ISA by ratified DR 0015).
 
 ### 4×4 lane fit (#887) and wrapper notes
 
