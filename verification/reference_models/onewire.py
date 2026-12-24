@@ -83,9 +83,19 @@ READ_LOW_MIN_NS = 1 * US             # master's read-slot low
 READ_LOW_MAX_NS = 15 * US
 SLOT_MIN_NS = 60 * US                # fall -> fall
 RECOVERY_MIN_NS = 1 * US             # release -> next fall
-DATA_VALID_MAX_NS = 15 * US          # slave: falling edge -> data valid
+DATA_VALID_MAX_NS = 15 * US          # slave: falling edge -> data valid (t_RDV)
+READ_RELEASE_MAX_NS = 60 * US        # slave: t_RDV (15 us) + t_RELEASE max (45 us)
 
+DS18B20_FAMILY_CODE = 0x28           # DS18B20 64-bit lasered ROM byte 0
 READ_ROM, SKIP_ROM, CONVERT_T, READ_SCRATCHPAD = 0x33, 0xCC, 0x44, 0xBE
+
+
+def temperature_c(scratch_lsb: int, scratch_msb: int) -> float:
+    """Decode DS18B20 scratchpad bytes 0..1 (12-bit two's complement, 1/16 C)."""
+    raw = ((scratch_msb & 0xFF) << 8) | (scratch_lsb & 0xFF)
+    if raw & 0x8000:
+        raw -= 0x10000
+    return raw / 16.0
 
 
 def crc8(data, crc: int = 0) -> int:
@@ -447,3 +457,482 @@ class Ds18b20:
     def check(self) -> Result:
         return Result(events=list(self.events), violations=list(self.violations),
                       margins=dict(self._margins), measured=dict(self._values))
+
+
+# ===========================================================================
+# Controller driver & DS18B20 device timing checker (issue #904)
+# ===========================================================================
+
+
+@dataclass(frozen=True)
+class DeviceSnap:
+    """Bus snapshot at time `t` (ns) for grading a DS18B20 device under test:
+    resolved `dq` level, controller open-drain pull `m_oe` (1 = pulling low),
+    and device open-drain pull `d_oe` (1 = pulling low)."""
+
+    t: float
+    dq: int
+    m_oe: int
+    d_oe: int
+
+
+@dataclass
+class DeviceResult:
+    events: List[Tuple] = field(default_factory=list)
+    violations: List[Violation] = field(default_factory=list)
+    margins: dict = field(default_factory=dict)
+    measured: dict = field(default_factory=dict)
+    roms: List[Tuple[int, ...]] = field(default_factory=list)
+    scratchpads: List[Tuple[int, ...]] = field(default_factory=list)
+    temperatures_c: List[float] = field(default_factory=list)
+
+    def kinds(self) -> List[str]:
+        return sorted({v.kind for v in self.violations})
+
+    def commands(self) -> List[int]:
+        return [e[1] for e in self.events if e[0] == "cmd"]
+
+
+class OneWireController:
+    """Datasheet-parameterized 1-Wire single-drop controller schedule builder.
+
+    Emits `(action, value)` step tuples (`("drive", 0|1)`, `("wait", ns)`,
+    `("sample", 0)`) so both pure-Python self-tests and cocotb pad drivers
+    execute the exact same datasheet timing without sharing any firmware code.
+    """
+
+    def __init__(
+        self,
+        *,
+        reset_low_ns: float = 485 * US,
+        presence_sample_ns: float = 70 * US,
+        reset_high_ns: float = 485 * US,
+        write1_low_ns: float = 4 * US,
+        write0_low_ns: float = 62 * US,
+        read_low_ns: float = 2 * US,
+        read_sample_ns: float = 12 * US,
+        slot_ns: float = 65 * US,
+    ):
+        assert reset_low_ns >= RESET_LOW_MIN_NS
+        assert reset_high_ns >= RESET_HIGH_MIN_NS
+        assert 0.0 < presence_sample_ns < reset_high_ns
+        assert WRITE1_LOW_MIN_NS <= write1_low_ns <= WRITE1_LOW_MAX_NS
+        assert WRITE0_LOW_MIN_NS <= write0_low_ns <= WRITE0_LOW_MAX_NS
+        assert READ_LOW_MIN_NS <= read_low_ns <= READ_LOW_MAX_NS
+        assert read_low_ns < read_sample_ns <= DATA_VALID_MAX_NS
+        assert slot_ns >= SLOT_MIN_NS
+        assert slot_ns - write0_low_ns >= RECOVERY_MIN_NS
+        self.reset_low_ns = reset_low_ns
+        self.presence_sample_ns = presence_sample_ns
+        self.reset_high_ns = reset_high_ns
+        self.write1_low_ns = write1_low_ns
+        self.write0_low_ns = write0_low_ns
+        self.read_low_ns = read_low_ns
+        self.read_sample_ns = read_sample_ns
+        self.slot_ns = slot_ns
+
+    def reset_steps(self) -> List[Tuple[str, float]]:
+        return [
+            ("drive", 1),
+            ("wait", self.reset_low_ns),
+            ("drive", 0),
+            ("wait", self.presence_sample_ns),
+            ("sample", 0),
+            ("wait", self.reset_high_ns - self.presence_sample_ns),
+        ]
+
+    def write_bit_steps(self, bit: int) -> List[Tuple[str, float]]:
+        low = self.write1_low_ns if (bit & 1) else self.write0_low_ns
+        return [
+            ("drive", 1),
+            ("wait", low),
+            ("drive", 0),
+            ("wait", self.slot_ns - low),
+        ]
+
+    def write_byte_steps(self, byte: int) -> List[Tuple[str, float]]:
+        steps: List[Tuple[str, float]] = []
+        for i in range(8):  # LSB first
+            steps.extend(self.write_bit_steps((byte >> i) & 1))
+        return steps
+
+    def read_bit_steps(self) -> List[Tuple[str, float]]:
+        return [
+            ("drive", 1),
+            ("wait", self.read_low_ns),
+            ("drive", 0),
+            ("wait", self.read_sample_ns - self.read_low_ns),
+            ("sample", 0),
+            ("wait", self.slot_ns - self.read_sample_ns),
+        ]
+
+    def read_bytes_steps(self, count: int) -> List[Tuple[str, float]]:
+        steps: List[Tuple[str, float]] = []
+        for _ in range(count * 8):
+            steps.extend(self.read_bit_steps())
+        return steps
+
+    @staticmethod
+    def pack_bytes(bits: List[int]) -> Tuple[int, ...]:
+        assert len(bits) % 8 == 0
+        out: List[int] = []
+        for b in range(0, len(bits), 8):
+            out.append(sum((bits[b + i] & 1) << i for i in range(8)))
+        return tuple(out)
+
+    def exec_reset(self, runner) -> bool:
+        """Run reset + presence sample; returns True when presence (low) is seen."""
+        samples = runner(self.reset_steps())
+        return len(samples) == 1 and samples[0] == 0
+
+    def exec_read_rom(self, runner) -> Tuple[int, ...]:
+        runner(self.write_byte_steps(READ_ROM))
+        bits = runner(self.read_bytes_steps(8))
+        return self.pack_bytes(bits)
+
+    def exec_convert_t(self, runner, *, max_polls: int = 32) -> int:
+        """Send Skip ROM (0xCC) + Convert T (0x44) and poll read slots until 1."""
+        runner(self.write_byte_steps(SKIP_ROM) + self.write_byte_steps(CONVERT_T))
+        for n in range(1, max_polls + 1):
+            bit = runner(self.read_bit_steps())[0]
+            if bit == 1:
+                return n
+        raise AssertionError(f"DS18B20 conversion did not complete in {max_polls} read slots")
+
+    def exec_read_scratchpad(self, runner) -> Tuple[int, ...]:
+        runner(self.write_byte_steps(SKIP_ROM) + self.write_byte_steps(READ_SCRATCHPAD))
+        bits = runner(self.read_bytes_steps(9))
+        return self.pack_bytes(bits)
+
+
+class Ds18b20DeviceChecker:
+    """Passive timing and protocol grader for a DS18B20 device under test.
+
+    Grades every device open-drain pulse against the Maxim DS18B20 datasheet
+    (19-7487) standard-speed limits and Maxim AN27 CRC-8:
+      - No device pull before observing a >= 480 us reset low;
+      - Presence delay 15..60 us after reset release, presence low 60..240 us;
+      - Zero device pulls during controller write slots;
+      - Read-0 onset <= 15 us after slot fall, hold >= 15 us from slot fall,
+        and release <= 60 us (15 us t_RDV + 45 us t_RELEASE) from slot fall;
+      - Read ROM (0x33): 8 bytes, family 0x28, CRC-8 residual 0;
+      - Skip ROM (0xCC) + Convert T (0x44): busy 0 / ready 1 read slots;
+      - Skip ROM (0xCC) + Read Scratchpad (0xBE): 9 bytes, CRC-8 residual 0.
+    """
+
+    def __init__(self):
+        self.events: List[Tuple] = []
+        self.violations: List[Violation] = []
+        self._margins: dict = {}
+        self._values: dict = {}
+        self.roms: List[Tuple[int, ...]] = []
+        self.scratchpads: List[Tuple[int, ...]] = []
+        self.temperatures_c: List[float] = []
+
+        self._last_t: Optional[float] = None
+        self._was_moe: Optional[int] = None
+        self._was_doe: Optional[int] = None
+        self._master_low_since: Optional[float] = None
+        self._device_low_since: Optional[float] = None
+
+        self._saw_valid_reset = False
+        self._in_presence_window = False
+        self._expect_presence = False
+        self._saw_presence = False
+        self._presence_measured = False
+        self._presence_ref_t: float = 0.0
+
+        self._mode = "idle"  # "idle" | "cmd" | "fn" | "read_rom" | "poll" | "read_scr"
+        self._active_write_fall: Optional[float] = None
+        self._pending_read: Optional[dict] = None
+        self._rx_bits: List[int] = []
+        self._tx_bits: List[int] = []
+
+    def _v(self, t: float, kind: str, detail: str) -> None:
+        self.violations.append(Violation(t, kind, detail))
+
+    def _m(self, key: str, value: float, lo: Optional[float] = None,
+           hi: Optional[float] = None) -> None:
+        pair = self._values.setdefault(key, [value, value])
+        pair[0], pair[1] = min(pair[0], value), max(pair[1], value)
+        if lo is None and hi is None:
+            return
+        edges = [d for d in ((value - lo) if lo is not None else None,
+                             (hi - value) if hi is not None else None)
+                 if d is not None]
+        m = min(edges)
+        if key not in self._margins or m < self._margins[key]:
+            self._margins[key] = m
+
+    def observe(self, s: DeviceSnap) -> None:
+        if self._last_t is not None and s.t < self._last_t:
+            return
+        self._last_t = s.t
+        if self._was_moe is None:
+            self._was_moe = s.m_oe
+            self._was_doe = s.d_oe
+            if s.m_oe:
+                self._master_low_since = s.t
+            if s.d_oe:
+                self._device_low_since = s.t
+                self._v(s.t, "stray-device-pull", "device pulling DQ low at startup")
+            return
+
+        if s.m_oe != self._was_moe:
+            if s.m_oe:
+                self._on_master_fall(s.t)
+            else:
+                self._on_master_release(s.t)
+            self._was_moe = s.m_oe
+
+        if s.d_oe != self._was_doe:
+            if s.d_oe:
+                self._on_device_fall(s.t)
+            else:
+                self._on_device_release(s.t)
+            self._was_doe = s.d_oe
+
+        if (
+            self._pending_read is not None
+            and self._pending_read["confirmed_slot"]
+            and s.m_oe == 0
+            and s.d_oe == 0
+            and (s.t - self._pending_read["fall"]) >= SLOT_MIN_NS
+        ):
+            self._finalize_pending_read(s.t)
+
+    def _close_presence_window(self, t: float) -> None:
+        if not self._in_presence_window:
+            return
+        if self._expect_presence and not self._saw_presence:
+            self._v(t, "missing-presence", "device did not answer presence after reset")
+        elif self._saw_presence and not self._presence_measured and self._device_low_since is not None:
+            width = t - self._device_low_since
+            self._presence_measured = True
+            self._m("presence-low", width, lo=PRESENCE_LOW_MIN_NS, hi=PRESENCE_LOW_MAX_NS)
+            if not PRESENCE_LOW_MIN_NS <= width <= PRESENCE_LOW_MAX_NS:
+                self._v(t, "presence-low-width",
+                        f"presence held {width:.0f} ns outside "
+                        f"{PRESENCE_LOW_MIN_NS:.0f}..{PRESENCE_LOW_MAX_NS:.0f}")
+        self._in_presence_window = False
+        self._expect_presence = False
+
+    def _finalize_pending_read(self, now_t: float) -> None:
+        pr = self._pending_read
+        if pr is None:
+            return
+        self._pending_read = None
+        if not pr["confirmed_slot"]:
+            return
+        fall = pr["fall"]
+        if pr["pull_t"] is not None:
+            rel_t = pr["rel_t"]
+            end_t = rel_t if rel_t is not None else now_t
+            hold = end_t - fall
+            self._m("read-zero-hold", hold, lo=DATA_VALID_MAX_NS, hi=READ_RELEASE_MAX_NS)
+            if hold < DATA_VALID_MAX_NS:
+                self._v(end_t, "read-zero-early-release",
+                        f"read-0 released {hold:.0f} ns after fall "
+                        f"(< {DATA_VALID_MAX_NS:.0f} ns t_RDV)")
+            if rel_t is None or hold > READ_RELEASE_MAX_NS:
+                self._v(end_t, "read-zero-late-release",
+                        f"read-0 held {hold:.0f} ns after fall "
+                        f"(> {READ_RELEASE_MAX_NS:.0f} ns slot release ceiling)")
+            bit = 0 if (pr["pull_t"] - fall) <= DATA_VALID_MAX_NS else 1
+        else:
+            bit = 1
+        self._record_read_bit(bit, pr["rel_t"] or now_t)
+
+    def _record_read_bit(self, bit: int, t: float) -> None:
+        if self._mode == "poll":
+            if bit == 0:
+                self.events.append(("poll-busy", t))
+            else:
+                self.events.append(("conversion-done", t))
+            return
+        if self._mode not in ("read_rom", "read_scr"):
+            return
+        self._tx_bits.append(bit)
+        need_bytes = 8 if self._mode == "read_rom" else 9
+        if len(self._tx_bits) % 8 == 0:
+            b_idx = len(self._tx_bits) - 8
+            byte_val = sum(self._tx_bits[b_idx + i] << i for i in range(8))
+            tag = "rom-byte" if self._mode == "read_rom" else "scratchpad-byte"
+            self.events.append((tag, byte_val, t))
+        if len(self._tx_bits) < need_bytes * 8:
+            return
+        packed = OneWireController.pack_bytes(self._tx_bits)
+        self._tx_bits = []
+        if self._mode == "read_rom":
+            self.roms.append(packed)
+            self.events.append(("rom", packed, t))
+            if packed[0] != DS18B20_FAMILY_CODE:
+                self._v(t, "rom-family",
+                        f"ROM family 0x{packed[0]:02X} != 0x{DS18B20_FAMILY_CODE:02X}")
+            if crc8(packed) != 0:
+                self._v(t, "rom-crc",
+                        f"ROM CRC-8 residual 0x{crc8(packed):02X} != 0x00 ({packed})")
+        else:
+            self.scratchpads.append(packed)
+            temp_c = temperature_c(packed[0], packed[1])
+            self.temperatures_c.append(temp_c)
+            self.events.append(("scratchpad", packed, temp_c, t))
+            if crc8(packed) != 0:
+                self._v(t, "scratchpad-crc",
+                        f"scratchpad CRC-8 residual 0x{crc8(packed):02X} != 0x00 ({packed})")
+        self._mode = "idle"
+
+    def _on_master_fall(self, t: float) -> None:
+        if self._master_low_since is not None:
+            return
+        self._close_presence_window(t)
+        self._finalize_pending_read(t)
+        self._master_low_since = t
+        self._active_write_fall = None
+        if not self._saw_valid_reset:
+            return
+        if self._mode in ("read_rom", "poll", "read_scr"):
+            self._pending_read = {
+                "fall": t,
+                "confirmed_slot": False,
+                "pulls": 0,
+                "pull_t": None,
+                "rel_t": None,
+            }
+        elif self._mode in ("cmd", "fn"):
+            self._active_write_fall = t
+
+    def _on_master_release(self, t: float) -> None:
+        start = self._master_low_since
+        self._master_low_since = None
+        low = t - start if start is not None else 0.0
+        if low >= RESET_LOW_MIN_NS:
+            # A >= 480 us reset cancels any in-progress command or read reply.
+            self._pending_read = None
+            self._active_write_fall = None
+            self._saw_valid_reset = True
+            self._in_presence_window = True
+            self._expect_presence = True
+            self._saw_presence = False
+            self._presence_measured = False
+            self._presence_ref_t = t
+            self._rx_bits = []
+            self._tx_bits = []
+            self._mode = "cmd"
+            self.events.append(("reset", t))
+            return
+        if low >= RESET_LOW_GUESS_NS:
+            self._pending_read = None
+            self._active_write_fall = None
+            self._in_presence_window = False
+            self._expect_presence = False
+            self._mode = "idle"
+            return
+        if not self._saw_valid_reset:
+            return
+        if self._pending_read is not None:
+            self._pending_read["confirmed_slot"] = True
+        elif self._mode in ("cmd", "fn") and self._active_write_fall is not None:
+            if low <= WRITE1_LOW_MAX_NS:
+                self._take_cmd_bit(1, t)
+            elif low >= WRITE0_LOW_MIN_NS:
+                self._take_cmd_bit(0, t)
+
+    def _take_cmd_bit(self, bit: int, t: float) -> None:
+        self._rx_bits.append(bit)
+        if len(self._rx_bits) < 8:
+            return
+        val = sum(b << i for i, b in enumerate(self._rx_bits))
+        self._rx_bits = []
+        self.events.append(("cmd", val, t))
+        if self._mode == "cmd":
+            if val == READ_ROM:
+                self._tx_bits = []
+                self._mode = "read_rom"
+            elif val == SKIP_ROM:
+                self._mode = "fn"
+            else:
+                self._mode = "idle"
+        elif self._mode == "fn":
+            if val == CONVERT_T:
+                self._mode = "poll"
+            elif val == READ_SCRATCHPAD:
+                self._tx_bits = []
+                self._mode = "read_scr"
+            else:
+                self._mode = "idle"
+
+    def _on_device_fall(self, t: float) -> None:
+        self._device_low_since = t
+        if not self._saw_valid_reset:
+            self._v(t, "stray-device-pull",
+                    "device pulled DQ low before observing a >= 480 us reset")
+            return
+        if self._in_presence_window:
+            if self._saw_presence:
+                self._v(t, "extra-presence-pulse",
+                        "device emitted more than one presence pulse in one reset window")
+                return
+            self._saw_presence = True
+            delay = t - self._presence_ref_t
+            self.events.append(("presence-start", delay, t))
+            self._m("presence-delay", delay,
+                    lo=PRESENCE_DELAY_MIN_NS, hi=PRESENCE_DELAY_MAX_NS)
+            if not PRESENCE_DELAY_MIN_NS <= delay <= PRESENCE_DELAY_MAX_NS:
+                self._v(t, "presence-delay",
+                        f"presence started {delay:.0f} ns after release, outside "
+                        f"{PRESENCE_DELAY_MIN_NS:.0f}..{PRESENCE_DELAY_MAX_NS:.0f}")
+            return
+        if self._pending_read is not None:
+            self._pending_read["pulls"] += 1
+            if self._pending_read["pulls"] > 1:
+                self._v(t, "read-multiple-pulls",
+                        "device pulled DQ low multiple times in one read slot")
+                return
+            self._pending_read["pull_t"] = t
+            onset = t - self._pending_read["fall"]
+            self._m("read-zero-onset", onset, hi=DATA_VALID_MAX_NS)
+            if onset > DATA_VALID_MAX_NS:
+                self._v(t, "read-zero-late-onset",
+                        f"read-0 pulled {onset:.0f} ns after fall "
+                        f"(> {DATA_VALID_MAX_NS:.0f} ns t_RDV)")
+            return
+        if self._active_write_fall is not None:
+            self._v(t, "device-pull-in-write-slot",
+                    "device pulled DQ low during a controller write slot")
+            return
+        self._v(t, "stray-device-pull",
+                f"unprompted device pull on DQ in mode {self._mode!r}")
+
+    def _on_device_release(self, t: float) -> None:
+        d_start = self._device_low_since
+        self._device_low_since = None
+        if self._in_presence_window and self._saw_presence and not self._presence_measured:
+            self._presence_measured = True
+            width = t - (d_start if d_start is not None else t)
+            self.events.append(("presence", width, t))
+            self._m("presence-low", width,
+                    lo=PRESENCE_LOW_MIN_NS, hi=PRESENCE_LOW_MAX_NS)
+            if not PRESENCE_LOW_MIN_NS <= width <= PRESENCE_LOW_MAX_NS:
+                self._v(t, "presence-low-width",
+                        f"presence held {width:.0f} ns, outside "
+                        f"{PRESENCE_LOW_MIN_NS:.0f}..{PRESENCE_LOW_MAX_NS:.0f}")
+            return
+        if (self._pending_read is not None
+                and self._pending_read["pull_t"] is not None
+                and self._pending_read["rel_t"] is None):
+            self._pending_read["rel_t"] = t
+
+    def check(self) -> DeviceResult:
+        now_t = self._last_t if self._last_t is not None else 0.0
+        self._close_presence_window(now_t)
+        self._finalize_pending_read(now_t)
+        return DeviceResult(
+            events=list(self.events),
+            violations=list(self.violations),
+            margins=dict(self._margins),
+            measured=dict(self._values),
+            roms=list(self.roms),
+            scratchpads=list(self.scratchpads),
+            temperatures_c=list(self.temperatures_c),
+        )

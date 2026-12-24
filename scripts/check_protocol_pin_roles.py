@@ -266,8 +266,9 @@ PATTERNS = {
     "eth_10bt_p_images",    # eth_10bt_p.asm: every OUT UO_OUT from R0/R1; PIN_UO_MASK / PIN_UIO_MASK are the TD+ / TD- masks; no pin-mode register
     "eth_10bt_n_images",    # eth_10bt_n.asm: every OUT UIO_OUT from R0/R1; no UIO_OD (UIO_DIR = 0x01 by runtime_pin_mode)
     "bench_eth_10bt",       # P_PIN/P_BIT + N_PIN/N_BIT = "port", n
-    "onewire_images",       # onewire_master.asm: every LDI -> OUT UIO_OUT pin image is 0 or the DQ mask
-    "onewire_in_mask",      # onewire_master.asm: each IN UIO_IN sample is masked with the DQ bit
+    "onewire_images",       # onewire_{master,device}.asm: every LDI -> OUT UIO_OUT pin image is 0 or the DQ mask
+    "onewire_in_mask",      # onewire_{master,device}.asm: each IN UIO_IN sample is masked with the DQ bit
+    "onewire_device",       # onewire_device.asm: bus responder drives DQ alone (forbids UO_OUT result port)
     "bench_onewire",        # DQ_BIT = n; pads calls name DQ_BIT; no uio_in writes
     "bench_spi_consts",     # CS/SCLK/MOSI/MISO constants and capture ports
     "bench_i2c_consts",     # SCL/SDA constants, LINE_PIN, CAPTURE_SPECS, i2c_board(scl=, sda=), pad calls
@@ -1708,16 +1709,19 @@ class Checker:
 
     # --------------------------------------------------------- profile: onewire
     def prof_onewire(self, rel, ent, text):
-        """The 1-Wire master (issue #447): DQ on the table's pin, open-drain
-        (`UIO_OD`, checked with the other profiles in runtime_pin_mode),
-        every pin image either 0 (assert) or the DQ mask (released), every
-        DQ sample masked with the DQ bit, and the received bytes on the
-        `onewire_result` port."""
+        """The 1-Wire master (issue #447) and DS18B20 device (issue #904): DQ
+        on the table's pin, open-drain (`UIO_OD`, checked with the other
+        profiles in runtime_pin_mode), every pin image either 0 (assert) or
+        the DQ mask (released), and every DQ sample masked with the DQ bit.
+        Master images publish received bytes on the `onewire_result` port;
+        `onewire_device` responder images drive DQ alone and touch no
+        `uo_out` pin."""
         c = self.concrete
         ins = self.asm_instrs(text)
         outs = self.phase_ports("onewire", ["DQ"], "out")
         ins_p = self.phase_ports("onewire", ["DQ"], "in")
-        res = self.phase_ports("onewire_result", PHASE_VOCAB["onewire_result"], "out")
+        is_device = "onewire_device" in ent.get("patterns", ())
+        res = set() if is_device else self.phase_ports("onewire_result", PHASE_VOCAB["onewire_result"], "out")
         self.check_ports(rel, ins, outs | res, ins_p)
         mask = self.mask_of("onewire", "DQ")
         if not mask:
@@ -1733,11 +1737,11 @@ class Checker:
             v = self.imm(a["ops"][1])
             if v not in (0, mask):
                 c.err(f"{rel}:{a['no']}: pin image {a['raw_ops'][1]} for OUT UIO_OUT; a 1-Wire "
-                      f"master writes only 0 (assert) or the released DQ mask 0x{mask:02X}")
+                      f"{'device' if is_device else 'master'} writes only 0 (assert) or the released DQ mask 0x{mask:02X}")
         # each IN on the DQ pin's port: the next AND (on the IN's destination) masks the DQ bit
         self.check_in_and_role(rel, ins, "onewire", "DQ", "onewire DQ mask", "DQ")
-        # and the byte results reach the result port
-        if not any(i["m"] == "OUT" and i["ops"][0] in res for i in ins):
+        # and for master images, the byte results reach the result port
+        if not is_device and not any(i["m"] == "OUT" and i["ops"][0] in res for i in ins):
             c.err(f"{rel}: no OUT to the onewire_result port; the received bytes "
                   "belong there")
 

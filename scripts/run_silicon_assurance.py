@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 32 images x 3 SDF
-           corners = 96 post-PnR SDF GLS runs + 32 4-state RTL runs = 128 runs),
+           every committed image in `firmware/build/*.hex`: 35 images x 3 SDF
+           corners = 105 post-PnR SDF GLS runs + 35 4-state RTL runs = 140 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -217,6 +217,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "modbus_rtu": "modbus_rtu",
     "can_2a": "can_2a",
     "onewire_master": "onewire",
+    "onewire_device": "onewire",
     "usb_ls_tx": "usb_ls_tx",
     "midi_tx": "midi_tx",
     "midi_rx": "midi_rx",
@@ -1141,6 +1142,70 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
         assert not slave.violations, f"onewire Ds18b20 violations: {slave.violations}"
         ext_od_timelines[dq_bit] = dq_tl
 
+    # 11b. 1-Wire DS18B20 device responder (DQ = uio[3] open-drain, issue #904)
+    elif image_name == "onewire_device":
+        dq_bit = 3
+        ctrl = onewire.OneWireController()
+        script = (
+            [("drive", 0), ("wait", 4_000.0)]
+            + ctrl.reset_steps()
+            + ctrl.write_byte_steps(onewire.READ_ROM)
+            + ctrl.read_bytes_steps(8)
+            + ctrl.reset_steps()
+            + ctrl.write_byte_steps(onewire.SKIP_ROM)
+            + ctrl.write_byte_steps(onewire.CONVERT_T)
+            + ctrl.read_bit_steps() * 4
+            + ctrl.reset_steps()
+            + ctrl.write_byte_steps(onewire.SKIP_ROM)
+            + ctrl.write_byte_steps(onewire.READ_SCRATCHPAD)
+            + ctrl.read_bytes_steps(9)
+            + ctrl.reset_steps()
+            + ctrl.write_byte_steps(onewire.SKIP_ROM)
+            + ctrl.write_byte_steps(onewire.READ_SCRATCHPAD)
+            + ctrl.read_bytes_steps(9)
+            + [("drive", 0), ("wait", 4_000.0)]
+        )
+        moe_changes: dict[int, int] = {0: 0}
+        cur_c = 0
+        cur_moe = 0
+        for act, val in script:
+            if act == "drive":
+                new_moe = 1 if int(val) else 0
+                if new_moe != cur_moe:
+                    moe_changes[cur_c] = new_moe
+                    cur_moe = new_moe
+            elif act == "wait":
+                cur_c += int(round(float(val) / CLK_PERIOD_NS))
+        total_cycles = cur_c + 50
+        checker = onewire.Ds18b20DeviceChecker()
+        dq_tl = [(0, 1)]
+        ext_moe = moe_changes.get(0, 0)
+        cur_uio_in = (0 if ext_moe else 1) << dq_bit
+        for cyc in range(total_cycles):
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            dev_oe = (uio_oe_v >> dq_bit) & 1
+            dev_low = bool(dev_oe) and (((uio_out_v >> dq_bit) & 1) == 0)
+            if (cyc + 1) in moe_changes:
+                ext_moe = moe_changes[cyc + 1]
+            ext_dq = 0 if ext_moe else 1
+            if ext_dq != dq_tl[-1][1]:
+                dq_tl.append(((cyc + 1) * CLK_PERIOD_PS + 4000, ext_dq))
+            dq_lvl = 0 if (dev_low or ext_moe) else 1
+            checker.observe(
+                onewire.DeviceSnap(
+                    t=float((cyc + 1) * 20),
+                    dq=dq_lvl,
+                    m_oe=ext_moe,
+                    d_oe=1 if dev_low else 0,
+                )
+            )
+            cur_uio_in = dq_lvl << dq_bit
+        chk_res = checker.check()
+        assert not chk_res.violations, f"onewire_device ISS checker violations: {chk_res.violations}"
+        assert len(chk_res.roms) == 1 and len(chk_res.scratchpads) == 2, chk_res
+        assert len(set(chk_res.temperatures_c)) == 2, chk_res.temperatures_c
+        ext_od_timelines[dq_bit] = dq_tl
+
     # 12. WS2812B single-wire receiver on ui_in[1] (mask 0x02, idle low)
     elif image_name == "ws2812_rx":
         rx_bit = 1
@@ -1761,6 +1826,49 @@ def grade_protocol_waveform(
             "violations": 0,
             "final_status_hex": "0x01",
             "summary": "DS18B20 Read ROM (0x33) + Convert T (0x44) + Read Scratchpad (0xBE) + CRC-8 STATUS_OK",
+        }
+
+    if name == "onewire_device":
+        for tps, _, uio_b, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS:
+                assert not (oe_b[7 - 3] == "1" and uio_b[7 - 3] == "1"), (
+                    f"onewire_device: DR 0020 open-drain DQ uio[3] drove high at t={tps} ps!"
+                )
+        for uo, uio_o, uio_oe in samples:
+            assert uo == 0, f"onewire_device must not drive uo_out, got 0x{uo:02x}"
+            assert (uio_o & uio_oe & 0x08) == 0, "1-Wire device open-drain drove high!"
+            assert (uio_oe & ~0x08) == 0, f"1-Wire device drove non-DQ uio: 0x{uio_oe:02x}"
+        dq_tl = sorted(plan.ext_od_timelines.get(3) or [(0, 1)])
+        dq_ts = [t for t, _ in dq_tl]
+        checker = onewire.Ds18b20DeviceChecker()
+        prev_state: tuple[int, int, int] | None = None
+        last_obs_cyc = -100
+        for cyc, (_, uio_o, uio_oe) in enumerate(samples):
+            tps = (cyc + 1) * CLK_PERIOD_PS + SAMPLE_OFFSET_PS
+            d_low = 1 if (((uio_oe >> 3) & 1) and (((uio_o >> 3) & 1) == 0)) else 0
+            ext_dq = dq_tl[bisect_right(dq_ts, tps) - 1][1]
+            m_low = 0 if ext_dq else 1
+            dq_v = 0 if (d_low or m_low) else 1
+            st = (dq_v, m_low, d_low)
+            if st != prev_state or (cyc - last_obs_cyc) >= 50:
+                checker.observe(
+                    onewire.DeviceSnap(t=tps / 1000.0, dq=dq_v, m_oe=m_low, d_oe=d_low)
+                )
+                prev_state = st
+                last_obs_cyc = cyc
+        res = checker.check()
+        assert not res.violations, f"onewire_device violations: {res.violations}"
+        assert len(res.roms) == 1 and res.roms[0] == (0x28, 0x8E, 0x2F, 0x43, 0x01, 0x0C, 0x00, 0xFE), res.roms
+        assert len(res.scratchpads) == 2 and len(set(res.temperatures_c)) == 2, res.temperatures_c
+        return {
+            "decoder": "reference_models.onewire.Ds18b20DeviceChecker",
+            "violations": 0,
+            "rom_hex": bytes(res.roms[0]).hex(),
+            "temperatures_c": res.temperatures_c,
+            "summary": (
+                f"DS18B20 device Read ROM ({bytes(res.roms[0]).hex()}) + Convert T + "
+                f"2 Read Scratchpads ({res.temperatures_c[0]:.4f} -> {res.temperatures_c[1]:.4f} C, live P1 CRC-8 OK)"
+            ),
         }
 
     if name == "usb_ls_tx":
@@ -3435,9 +3543,14 @@ def _resolve_pdk_root(pdk_root: Path) -> Path:
     """Resolve either `$PDK_ROOT` (`.../pdk-root`) or its parent prefix (`~/pdks`)."""
     if (pdk_root / "ihp-sg13cmos5l" / "libs.ref").is_dir():
         return pdk_root
-    nested = pdk_root / "pdk-root"
-    if (nested / "ihp-sg13cmos5l" / "libs.ref").is_dir():
-        return nested
+    for nested in (
+        pdk_root / "pdk-root",
+        pdk_root / "ihp-sg13cmos5l" / "IHP-Open-PDK",
+        pdk_root / "IHP-Open-PDK",
+        Path.home() / "share" / "pdk",
+    ):
+        if (nested / "ihp-sg13cmos5l" / "libs.ref").is_dir():
+            return nested
     return pdk_root
 
 

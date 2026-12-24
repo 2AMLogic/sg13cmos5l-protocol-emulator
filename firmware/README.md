@@ -101,6 +101,13 @@ firmware/
                          to done, temperature + status published on uo_out
                          (multi-protocol extra credit, issue #447; the
                          catalog is #443; no ISA change -- DR 0017 froze it)
+    onewire_device.asm   1-Wire DS18B20 temperature-sensor DEVICE on uio[3]
+                         (DQ, open-drain): endless loop (0 HALT), silent
+                         until a >= 480 us reset low, presence pulse, Read
+                         ROM (0x33), Skip ROM + Convert T (0x44), and Skip
+                         ROM + Read Scratchpad (0xBE) with advancing
+                         temperature and live DR 0015 P1 CRC-8/MAXIM (issue
+                         #904, split from #894, epic #888)
     usb_ls_tx.asm        Low-Speed USB 1.1 TRANSMITTER on uo_out[0] (USB_DP)
                          and uo_out[1] (USB_DM), 33 cycles/bit: SETUP token
                          (live P1 CRC-5/USB) + DATA0 8-byte GET_DESCRIPTOR
@@ -835,6 +842,60 @@ klt functional-verification verification/request-firmware-onewire.json --format 
 
 Its result is committed as an append-only evidence record under
 `verification/records/firmware-onewire/`.
+
+### `onewire_device.asm` -- 1-Wire DS18B20 temperature-sensor device (issue #904)
+
+The device half of the 1-Wire family for the two-chip protocol-hopping
+conversation (issue #904, split from #894, epic #888): **239 words** of the
+256-word store, **zero `HALT` instructions** (loops forever), firmware only on
+the frozen DR 0017 ISA, sharing the same single open-drain `DQ` line on
+`uio[3]` (`UIO_DIR = 0x00`, `UIO_OD = 0x08` after releasing `UIO_OUT = 0x08`;
+DR 0010 `onewire` profile, `onewire_device` pattern — zero `uo_out` writes).
+
+- **Safe mid-traffic startup and immediate stop release.** At boot and on
+  every re-entry to `hunt_reset`, `DQ` stays released (`uio_oe = 0x00`) until
+  the program observes a continuous `>= 23,976`-cycle (`~479.52 us` at the
+  unconfirmed 50 MHz target clock) low reset pulse sampled every `21` cycles
+  (`0.42 us < 1.0 us` minimum inter-slot recovery, so back-to-back `60..120 us`
+  write-0 slots never alias as a reset). Stopping the engine mid-reply via
+  DR 0027 `ENG_CTRL` or `rst_n` clears `uio_od` to `0x00` and releases `DQ`
+  immediately; an unexpected `>= 480 us` reset issued mid-command or mid-reply
+  also aborts the active byte and answers with a fresh presence pulse.
+- **Commands and live P1 CRC-8/MAXIM.** After reset release, answers with a
+  presence pulse (`~1,503` cycles = `~30.06 us` delay, `6,003` cycles =
+  `120.06 us` low), then decodes `Read ROM (0x33)` (`28 8E 2F 43 01 0C 00 FE`,
+  family `0x28`, CRC-8 `0xFE`), `Skip ROM (0xCC)` + `Convert T (0x44)` (two
+  busy `0` read slots followed by ready `1` slots), and `Skip ROM (0xCC)` +
+  `Read Scratchpad (0xBE)` (`[T_LSB, 0x01, 0x4B, 0x46, 0x7F, 0xFF, 0xFF, 0xFF,
+  CRC8]`). `PM_ADDR` holds persistent `T_LSB` across resets (`0x91` =
+  `+25.0625 C` initially, advancing by `+5` = `+0.3125 C` on each scratchpad
+  read across 256 distinct readings), `LINE_CFG` (`[6:0]`) serves as per-core
+  private scratch across Engines `0..3`, and DR 0015's P1 CRC engine
+  (`CRC_CFG = 0x27` 8-bit reflected, `CRC_POLY = 0x8C`, `WCTL CRC_BYTE` +
+  `RCTL CRC_NEXT`) computes the 9th scratchpad CRC-8 byte live.
+
+| Interval | Measured (cycles) | at 20 ns (unconfirmed 50 MHz) | DS18B20 limit |
+|---|---|---|---|
+| reset low accept threshold | 23,976 (21-cycle poll) | ~479.52..479.94 us | >= 480 us master reset |
+| presence delay (after release) | ~1,503 | ~30.06 us | 15..60 us |
+| presence low pulse | 6,003 | 120.06 us | 60..240 us (covers master's 70.04 us sample) |
+| write-slot sample (after fall) | ~1,505 | ~30.10 us | 15..60 us |
+| read-0 low hold (from fall) | ~1,259 (pull ~9 cyc after fall) | ~25.18 us | >= 15 us t_RDV, < 60 us slot |
+
+Bench: `verification/test_firmware_onewire_device.py`
+(`verification/request-firmware-onewire-device.json`, two-chip fixture
+`verification/duts/onewire_two_chip_top.v`), graded first by the independent
+controller driver and device timing checker in
+`verification/reference_models/onewire.py` (`python3
+verification/test_onewire_model.py`) across changing scratchpad reads,
+mid-slot startup, mid-reply stop (`ENG_CTRL` and `rst_n`), and broken device
+mutants, and then in a live two-chip conversation on one pulled-up `DQ` wire
+against committed `firmware/build/onewire_master.hex` across three controller
+resets.
+
+```bash
+klt functional-verification verification/request-firmware-onewire-device.json --format json
+```
 
 ### `i2c_{fast,std}_sr[_poll].asm` — write, repeated START, read, clock stretch (issue #92)
 
@@ -2022,7 +2083,7 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 8 | Modbus RTU | `conversation` | 1 / 1 | `null` (client) | `modbus_rtu.asm` (loops, server) | #893 |
 | 9 | PS/2 | `conversation` | 2 / 2 | `null` (host) | `ps2_device.asm` (loops, device) | #903 (#894) |
 | 10 | SPI modes 0–3 | `conversation` | 3 / 1 | `spi_mode{0..3}.asm` (halts, fixed) | `null` (device) | #893 |
-| 11 | 1-Wire | `conversation` (`changing_read_reply`) | 1 / 1 | `onewire_master.asm` (halts, fixed) | `null` (DS18B20) | #904 (#894) |
+| 11 | 1-Wire | `conversation` (`changing_read_reply`) | 1 / 1 | `onewire_master.asm` (halts, fixed) | `onewire_device.asm` (loops, DS18B20) | #904 (#894) |
 | 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `null` (control gear) | #895 |
 | 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, 256/256 words) | `null` (target) | #895 |
 | 14 | NEC infrared | `one-way` | 1 / 0 | `nec_ir.asm` (loops, 38 kHz carrier) | `nec_ir_rx.asm` (loops, demodulated) | #887 |
