@@ -1,0 +1,480 @@
+{
+  "schema": 1,
+  "issue": 981,
+  "target_clock_hz": 50000000,
+  "note": "Machine-readable rate, cycle-budget, framing, direction, and DR 0015 hardware-primitive specification for every committed firmware image under firmware/asm/ and every row of README.md's Protocols table. Validated against firmware/asm/*.asm, firmware/build/*.cycles.txt, and firmware/roster.json by scripts/check_datasheet.py.",
+  "images": {
+    "uart_tx": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [50, 50],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "uart_tx_115200": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [434, 434],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "uart_tx_9600": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [5208, 5208],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "uart_rx": {
+      "is_protocol": true,
+      "direction": "rx",
+      "cycles_per_unit": [50, 50],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "uart_rx_115200": {
+      "is_protocol": true,
+      "direction": "rx",
+      "cycles_per_unit": [434, 434],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "uart_rx_9600": {
+      "is_protocol": true,
+      "direction": "rx",
+      "cycles_per_unit": [5208, 5208],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "spi_mode0": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [4, 10],
+      "unit": "sclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "spi_mode1": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [4, 10],
+      "unit": "sclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "spi_mode2": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [4, 10],
+      "unit": "sclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "spi_mode3": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [4, 10],
+      "unit": "sclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "spi_mode0_burst3": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [4, 4],
+      "unit": "sclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "i2c_std": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [500, 500],
+      "unit": "scl",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "i2c_fast": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [125, 125],
+      "unit": "scl",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "i2c_std_sr": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [500, 500],
+      "unit": "scl",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "i2c_std_sr_poll": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [500, 502],
+      "unit": "scl",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "i2c_fast_sr": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [125, 125],
+      "unit": "scl",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "i2c_fast_sr_poll": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [125, 127],
+      "unit": "scl",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "ws2812": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [63, 63],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "ws2812_rx": {
+      "is_protocol": true,
+      "direction": "rx",
+      "cycles_per_unit": [63, 63],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "ps2_device": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [4041, 4090],
+      "unit": "clk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "ps2_host": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [4041, 4090],
+      "unit": "clk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "swd_probe": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [4, 9],
+      "unit": "swclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "usb_ls_tx": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [33, 33],
+      "unit": "bit",
+      "uses_p1_crc": true,
+      "uses_p2_line": true
+    },
+    "can_2a": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [400, 400],
+      "unit": "bit",
+      "uses_p1_crc": true,
+      "uses_p2_line": true
+    },
+    "onewire_master": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [3019, 3332],
+      "unit": "slot",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "onewire_device": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [3019, 3332],
+      "unit": "slot",
+      "uses_p1_crc": true,
+      "uses_p2_line": false
+    },
+    "modbus_rtu": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [434, 434],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "dmx512_tx": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [200, 200],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "dali_master": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [41646, 41674],
+      "unit": "bit_2te",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "midi_tx": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [1600, 1600],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "midi_rx": {
+      "is_protocol": true,
+      "direction": "rx",
+      "cycles_per_unit": [1600, 1600],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "nec_ir": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [1316, 1316],
+      "unit": "carrier_period",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "nec_ir_rx": {
+      "is_protocol": true,
+      "direction": "rx",
+      "cycles_per_unit": [56200, 112450],
+      "unit": "bit_envelope",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "i2s_tx": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [16, 16],
+      "unit": "bclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "demo_roundtrip": {
+      "is_protocol": false,
+      "direction": "tx_rx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "supervisor": {
+      "is_protocol": false,
+      "direction": "tx_rx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": true,
+      "uses_p2_line": false
+    },
+    "i2c_target": {
+      "is_protocol": false,
+      "direction": "tx_rx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    }
+  },
+  "readme_catalog": [
+    {
+      "row": 1,
+      "images": ["uart_tx", "uart_tx_115200", "uart_tx_9600"],
+      "required_rates": [
+        {"label": "1 Mbaud", "cycles": 50, "hz": 1000000.0},
+        {"label": "115.2 kbaud", "cycles": 434, "hz": 115207.4},
+        {"label": "9600 baud", "cycles": 5208, "hz": 9600.6}
+      ],
+      "allowed_extra_rates": [],
+      "required_cycle_tokens": ["50", "434", "5,208"],
+      "required_framing_tokens": ["8N1"],
+      "forbidden_tokens": ["8N2"]
+    },
+    {
+      "row": 2,
+      "images": ["uart_rx", "uart_rx_115200", "uart_rx_9600"],
+      "required_rates": [
+        {"label": "1 Mbaud", "cycles": 50, "hz": 1000000.0},
+        {"label": "115.2 kbaud", "cycles": 434, "hz": 115207.4},
+        {"label": "9600 baud", "cycles": 5208, "hz": 9600.6}
+      ],
+      "allowed_extra_rates": [],
+      "required_cycle_tokens": ["50", "434", "5,208"],
+      "required_framing_tokens": ["8N1"],
+      "forbidden_tokens": ["8N2"]
+    },
+    {
+      "row": 3,
+      "images": ["spi_mode0", "spi_mode1", "spi_mode2", "spi_mode3", "spi_mode0_burst3"],
+      "required_rates": [
+        {"label": "12.5 MHz", "cycles": 4, "hz": 12500000.0},
+        {"label": "5.0 MHz", "cycles": 10, "hz": 5000000.0}
+      ],
+      "allowed_extra_rates": [],
+      "required_cycle_tokens": ["4", "10"],
+      "required_framing_tokens": ["Modes 0–3", "full-duplex"],
+      "forbidden_tokens": []
+    },
+    {
+      "row": 4,
+      "images": ["i2c_std", "i2c_fast", "i2c_std_sr", "i2c_std_sr_poll", "i2c_fast_sr", "i2c_fast_sr_poll"],
+      "required_rates": [
+        {"label": "100 kHz", "cycles": 500, "hz": 100000.0},
+        {"label": "400 kHz", "cycles": 125, "hz": 400000.0}
+      ],
+      "allowed_extra_rates": [],
+      "required_cycle_tokens": ["500", "258/242", "125", "70/55"],
+      "required_framing_tokens": ["7-bit", "ACK", "clock stretch"],
+      "forbidden_tokens": ["Table 11"]
+    },
+    {
+      "row": 5,
+      "images": ["ws2812"],
+      "required_rates": [
+        {"label": "793.7 kbit/s", "cycles": 63, "hz": 793650.8}
+      ],
+      "allowed_extra_rates": ["800 kbit/s"],
+      "required_cycle_tokens": ["63", "T0H 20", "T1H 40"],
+      "required_framing_tokens": ["24-bit GRB"],
+      "forbidden_tokens": []
+    },
+    {
+      "row": 6,
+      "images": ["ps2_device"],
+      "required_rates": [
+        {"label": "12.2–12.4 kHz", "cycles": 4065, "hz": 12300.1}
+      ],
+      "allowed_extra_rates": ["12.4 kHz"],
+      "required_cycle_tokens": ["4,041–4,090"],
+      "required_framing_tokens": ["11-bit", "odd-parity"],
+      "forbidden_tokens": ["12.5 kHz"]
+    },
+    {
+      "row": 7,
+      "images": ["swd_probe"],
+      "required_rates": [
+        {"label": "5.56 MHz", "cycles": 9, "hz": 5555555.6},
+        {"label": "12.5 MHz", "cycles": 4, "hz": 12500000.0}
+      ],
+      "allowed_extra_rates": ["10 MHz"],
+      "required_cycle_tokens": ["9", "4"],
+      "required_framing_tokens": ["DP/MEM-AP", "turnaround", "parity"],
+      "forbidden_tokens": []
+    },
+    {
+      "row": 8,
+      "images": ["usb_ls_tx"],
+      "required_rates": [
+        {"label": "1.515 Mbit/s", "cycles": 33, "hz": 1515151.5}
+      ],
+      "allowed_extra_rates": ["50 MHz"],
+      "required_cycle_tokens": ["33"],
+      "required_framing_tokens": ["CRC-5", "CRC-16", "NRZI", "bit-stuffing"],
+      "forbidden_tokens": []
+    },
+    {
+      "row": 9,
+      "images": ["can_2a"],
+      "required_rates": [
+        {"label": "125 kbit/s", "cycles": 400, "hz": 125000.0}
+      ],
+      "allowed_extra_rates": [],
+      "required_cycle_tokens": ["400"],
+      "required_framing_tokens": ["11-bit", "CRC-15", "0x4599", "stuffing", "ACK"],
+      "forbidden_tokens": ["1 Mbit/s", "50 cyc/bit"]
+    },
+    {
+      "row": 10,
+      "images": ["onewire_master"],
+      "required_rates": [
+        {"label": "15.0–16.6 kbit/s", "cycles": 3175, "hz": 15748.0}
+      ],
+      "allowed_extra_rates": ["16.6 kbit/s"],
+      "required_cycle_tokens": ["3,019–3,332", "24,002"],
+      "required_framing_tokens": ["Reset/presence", "software", "CRC-8/MAXIM"],
+      "forbidden_tokens": ["P1"]
+    },
+    {
+      "row": 11,
+      "images": ["modbus_rtu"],
+      "required_rates": [
+        {"label": "115.2 kbaud", "cycles": 434, "hz": 115207.4}
+      ],
+      "allowed_extra_rates": [],
+      "required_cycle_tokens": ["434", "16,709"],
+      "required_framing_tokens": ["8N2", "software", "CRC-16/MODBUS", "3.5T"],
+      "forbidden_tokens": ["1 Mbaud", "8N1", "hardware-assisted", "P1"]
+    },
+    {
+      "row": 12,
+      "images": ["dmx512_tx"],
+      "required_rates": [
+        {"label": "250 kbaud", "cycles": 200, "hz": 250000.0}
+      ],
+      "allowed_extra_rates": [],
+      "required_cycle_tokens": ["200", "4,609", "605"],
+      "required_framing_tokens": ["8N2", "BREAK", "MAB"],
+      "forbidden_tokens": ["8N1"]
+    },
+    {
+      "row": 13,
+      "images": ["dali_master"],
+      "required_rates": [
+        {"label": "1,200 bit/s", "cycles": 41660, "hz": 1200.2}
+      ],
+      "allowed_extra_rates": [],
+      "required_cycle_tokens": ["20,823–20,837"],
+      "required_framing_tokens": ["IEEE Manchester", "2-stop-bit"],
+      "forbidden_tokens": []
+    },
+    {
+      "row": 14,
+      "images": ["midi_tx"],
+      "required_rates": [
+        {"label": "31.25 kbaud", "cycles": 1600, "hz": 31250.0}
+      ],
+      "allowed_extra_rates": ["50 MHz"],
+      "required_cycle_tokens": ["1,600"],
+      "required_framing_tokens": ["8N1"],
+      "forbidden_tokens": ["8N2"]
+    },
+    {
+      "row": 15,
+      "images": ["nec_ir", "nec_ir_rx", "i2s_tx"],
+      "required_rates": [
+        {"label": "37.99 kHz", "cycles": 1316, "hz": 37993.9},
+        {"label": "3.125 MHz", "cycles": 16, "hz": 3125000.0},
+        {"label": "48.83 kHz", "cycles": 1024, "hz": 48828.1}
+      ],
+      "allowed_extra_rates": ["38 kHz"],
+      "required_cycle_tokens": ["1,316", "16"],
+      "required_framing_tokens": ["32-bit", "pulse-distance", "stereo 16-bit"],
+      "forbidden_tokens": ["1.5625 MHz"]
+    }
+  ]
+}

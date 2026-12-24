@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 427/427 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 439/439 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 427,
-    "passed_count": 427,
+    "check_count": 439,
+    "passed_count": 439,
     "checks": [
       {
         "check": "present",
@@ -269,7 +269,7 @@
         "role": "testbench",
         "path": "verification/bus_devices/__init__.py",
         "passed": true,
-        "content_hash": "sha256:a5fcba76df887b0a2847ebdcc1701e2f6f3b0e860c0e8e4776295e3c30714000"
+        "content_hash": "sha256:7875b1eb461a64f71294abef4630dfc0656b40c800616b5801092c33f37a0148"
       },
       {
         "check": "present",
@@ -283,28 +283,42 @@
         "role": "testbench",
         "path": "verification/bus_devices/cocotb_harness.py",
         "passed": true,
-        "content_hash": "sha256:45c9f6997a5dad8deccf9bb1bddedae6c6a636f230015fb50693e6db8c80ab8c"
+        "content_hash": "sha256:2132626c26e60d174cd43aef2c0d88d05d2ea0032e388aafa401a30a54ad1bde"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/i2c_devices.py",
+        "passed": true,
+        "content_hash": "sha256:2183d1869640d62e715d62cadfc8d2378b7bcdb47783caf89d08e3ca70529281"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/pins.py",
         "passed": true,
-        "content_hash": "sha256:277cc68c7acb471271213466541af063b2258ec1340add8ea5beed789e9ad1da"
+        "content_hash": "sha256:d24bbeef5098607612b27bb95cafd7f90e6fb6acddf48c6248b594310adfdaf5"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/recorder.py",
         "passed": true,
-        "content_hash": "sha256:4a5c8001ecf9501c4c60ce8a2141f993e19abb55d3901114a7aeaf284eda84a6"
+        "content_hash": "sha256:ed3f303f5ac9551c2a4e4a2e6606e7578d7fc307a34399b8b77c393279e2053c"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/sim.py",
         "passed": true,
-        "content_hash": "sha256:347d43f867316fea3ce6fbc21010ce9ceea5d4f583397a9b30e7650d5957d6cd"
+        "content_hash": "sha256:c2c328df9485b02109e2664f5c565b0f4ed3127a3aa0987c691b4573102ad536"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/spi_devices.py",
+        "passed": true,
+        "content_hash": "sha256:60f74438daece4e3b5bf4184fac0b6e35fca07970626082bf73e08c696e31f13"
       },
       {
         "check": "present",
@@ -326,6 +340,13 @@
         "path": "verification/bus_devices/uart_terminal.py",
         "passed": true,
         "content_hash": "sha256:3f8240cc96cf7913bf2a937a172697784e82adacad285a4cf8e921b896137a05"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/ws2812_strip.py",
+        "passed": true,
+        "content_hash": "sha256:c873e18d009eec4fec50d2d135cdf2a23d837193afc18da3a5347dcc9f7e6ddb"
       },
       {
         "check": "present",
@@ -669,6 +690,13 @@
         "path": "verification/request-control-space.json",
         "passed": true,
         "content_hash": "sha256:253db21de0a5145eb0a69a9d957d66e668cd4112899920509fad04fc3625807f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-bus-devices-i2c-spi-ws2812.json",
+        "passed": true,
+        "content_hash": "sha256:58cd4804e73e2918e6a811c9a0dd0a891ef153020031078f35fbdd3282d08070"
       },
       {
         "check": "present",
@@ -1037,6 +1065,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_bus_devices_i2c_spi_ws2812.py",
+        "passed": true,
+        "content_hash": "sha256:47e17656949fafe30b8610e76e1400b4f4702594c51980979ad2e9fc21907d87"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_can_2a_model.py",
         "passed": true,
         "content_hash": "sha256:317656298d04c7f81b6df4cb424897da4ad46996abe3e725239a1b49ffe531b5"
@@ -1075,6 +1110,13 @@
         "path": "verification/test_firmware_bus_devices.py",
         "passed": true,
         "content_hash": "sha256:4ef2b046e46dd24ed34bee4faf195253f0bd16b476bfc48ea701d36e8a4d44fc"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_bus_devices_i2c_spi_ws2812.py",
+        "passed": true,
+        "content_hash": "sha256:245532c436f00bd14f274c137b1d15cade4c94eb0db0e4702022b923f4018237"
       },
       {
         "check": "present",
@@ -1783,6 +1825,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/bus_devices/i2c_devices.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/bus_devices/pins.py",
         "declared": 0,
         "passed": true
@@ -1804,6 +1853,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/bus_devices/spi_devices.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/bus_devices/swap_demo.py",
         "declared": 0,
         "passed": true
@@ -1819,6 +1875,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/bus_devices/uart_terminal.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/bus_devices/ws2812_strip.py",
         "declared": 0,
         "passed": true
       },
@@ -2162,6 +2225,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-control-space.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-bus-devices-i2c-spi-ws2812.json",
         "declared": 0,
         "passed": true
       },
@@ -2532,6 +2602,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_bus_devices_i2c_spi_ws2812.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_can_2a_model.py",
         "declared": 0,
         "passed": true
@@ -2568,6 +2645,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_bus_devices.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_bus_devices_i2c_spi_ws2812.py",
         "declared": 0,
         "passed": true
       },
@@ -3026,7 +3110,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:3b986d45126583b527ce8924ad59e0c6fa0cceadb4981268f6a18afb5ad22c2c"
+      "content_hash": "sha256:ba070c948e1ed5c0c4b053bb0910ae26d01ef654349e640421dcc70384ecaafe"
     }
   }
 }

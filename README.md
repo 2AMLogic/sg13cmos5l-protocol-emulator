@@ -61,7 +61,7 @@ source.
 | Lean 4 theorems (operational model, zero `sorry`, zero custom axioms) | `116` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
 | Equivalence against the committed 8×4 routed gate-level netlist (`4` SRAMs) | `47 of 47` port bundles (`380` bits) |
-| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 33` `.cycles.txt` reports) |
+| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 37` `.cycles.txt` reports) |
 | Planted hardware, table and gate-level bugs caught | `23 of 23` |
 
 With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
@@ -131,21 +131,28 @@ extracted delays at three corners.
 
 | # | Protocol | Firmware Image(s) | Words (`/256`) | Nominal Rate / Window (`@ 50 MHz`) | Independent Oracle | Verification Coverage |
 |---:|---|---|---:|---|---|---|
-| 1 | **UART 8N1 TX** | `uart_tx.asm`, `uart_tx_115200.asm`, `uart_tx_9600.asm` | `34–177` | `1 Mbaud`, `115.2 kbaud`, `9600 baud` (`0.003%` worst SDF drift vs `2%` bound) | `reference_models/uart.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, SPICE |
-| 2 | **UART 8N1 RX** | `uart_rx.asm`, `uart_rx_115200.asm`, `uart_rx_9600.asm` | `132–168` | `1 Mbaud`, `115.2 kbaud`, `9600 baud` (`±2%` sender skew, `0 ps` cumulative drift) | `reference_models/uart.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, HIL |
-| 3 | **SPI Controller (Modes 0–3 + Burst)** | `spi_mode0.asm`, `spi_mode1.asm`, `spi_mode2.asm`, `spi_mode3.asm`, `spi_mode0_burst3.asm` | `113–142` | `12.5 MHz` (`f_clk/4`) TX ceiling; `5.0 MHz` (`f_clk/10`) full-duplex RX-retaining | `reference_models/spi.py` + `spi_mosi_timing.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, SPICE, HIL |
-| 4 | **I²C Controller (Std + Fast + Sr/Stretch)** | `i2c_std.asm`, `i2c_fast.asm`, `i2c_std_sr.asm`, `i2c_std_sr_poll.asm`, `i2c_fast_sr.asm`, `i2c_fast_sr_poll.asm` | `152–245` | `100 kHz` (`500` cyc) & `400 kHz` (`70/55` cyc `t_LOW`/`t_HIGH`), clock stretch | `reference_models/i2c.py` (UM10204 Rev. 7 Table 11) | RTL, Bounded Formal ACK, Random, GL, **3-Corner SDF**, SPICE, HIL |
-| 5 | **WS2812B RGB LED TX** *(Row 13 primary)* | `ws2812.asm` | `60` | `800 kbit/s` (`T0H 400 ns`, `T1H 800 ns`, `±150 ns` window) | `reference_models/ws2812.py` | RTL, GL, **3-Corner 4-State SDF**, SPICE, HIL |
-| 6 | **PS/2 Device (Bidirectional Open-Drain)** *(Row 13 stretch)* | `ps2_device.asm` | `213` | `12.5 kHz` device-generated open-drain CLK, host inhibit & request-to-send | `reference_models/ps2.py` | RTL, GL, **3-Corner 4-State SDF**, SPICE |
-| 7 | **ARM SWD Debug Probe** *(Row 13 post-freeze)* | `swd_probe.asm` | `256` | Table-driven 5-transaction DP/MEM-AP `0xCAFEF00D` read w/ turnaround & parity | `reference_models/swd.py` (`MemAp`) | RTL, **3-Corner 4-State SDF**, SPICE |
-| 8 | **Low-Speed USB 1.1 Packet TX** *(DR 0015 P1+P2)* | `usb_ls_tx.asm` | `247` | `1.515 Mbit/s` (`33` cyc/bit, `+1.01%`), `CRC-5`/`CRC-16` + `NRZI` + bit-stuffing | `reference_models/usb_ls.py` | RTL, **3-Corner 4-State SDF**, SPICE differential crossover |
-| 9 | **CAN 2.0A Frame TX** *(P1 CRC-15 + P2 stuff)* | `can_2a.asm` | `253` | `1 Mbit/s` (`50` cyc/bit), `CRC-15` (`0x4599`) + 5-equal-bit dynamic stuffing | `reference_models/can_2a.py` | RTL, **3-Corner 4-State SDF**, SPICE |
-| 10 | **1-Wire Controller (Open-Drain)** *(P1 CRC-8)* | `onewire_master.asm` | `252` | Reset/presence + ROM command + `CRC-8/MAXIM` (`0x31` reflected) | `reference_models/onewire.py` | RTL, **3-Corner 4-State SDF**, SPICE |
-| 11 | **Modbus RTU Frame TX** *(P1 CRC-16)* | `modbus_rtu.asm` | `236` | `1 Mbaud` 8N1 + hardware-assisted `CRC-16/MODBUS` (`0x8005` reflected) + `3.5T` gap | `reference_models/modbus_rtu.py` | RTL, **3-Corner 4-State SDF**, SPICE |
-| 12 | **DMX512 Lighting Controller TX** | `dmx512_tx.asm` | `90` | `250 kbaud` 8N2 (`200` cyc/bit) with `≥ 88 µs` BREAK and `≥ 8 µs` MAB | `reference_models/dmx512.py` | RTL, **3-Corner 4-State SDF**, SPICE |
-| 13 | **DALI Forward Frame TX (Manchester)** | `dali_master.asm` | `230` | `1200 bit/s` IEEE Manchester (`416.67 µs` half-bit) + 2-stop-bit idle | `reference_models/dali.py` | RTL, **3-Corner 4-State SDF**, SPICE |
-| 14 | **MIDI 1.0 Serial TX** | `midi_tx.asm` | `108` | `31.25 kbaud` (`1,600` cyc/bit = `0.000%` quantization error at 50 MHz) | `reference_models/midi.py` | RTL, **3-Corner 4-State SDF**, SPICE |
-| 15 | **NEC Infrared TX & Demodulated RX** + **I²S Audio TX** | `nec_ir.asm`, `nec_ir_rx.asm`, `i2s_tx.asm` | `139–256` | `38 kHz` carrier burst TX + envelope RX decoder; `1.5625 MHz` stereo 16-bit I²S | `reference_models/{nec_ir,i2s}.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+| 1 | **UART 8N1 TX** | `uart_tx.asm`, `uart_tx_115200.asm`, `uart_tx_9600.asm` | `34–177` | `1 Mbaud` (`50` cyc/bit), `115.2 kbaud` (`434` cyc/bit), `9600 baud` (`5,208` cyc/bit), 8N1 (`0.003%` worst SDF drift vs `2%` bound) | `reference_models/uart.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, SPICE |
+| 2 | **UART 8N1 RX** | `uart_rx.asm`, `uart_rx_115200.asm`, `uart_rx_9600.asm` | `132–168` | `1 Mbaud` (`50` cyc/bit), `115.2 kbaud` (`434` cyc/bit), `9600 baud` (`5,208` cyc/bit), 8N1 (`±2%` sender skew, `0 ps` cumulative drift) | `reference_models/uart.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, HIL |
+| 3 | **SPI Controller (Modes 0–3 + Burst)** | `spi_mode0.asm`, `spi_mode1.asm`, `spi_mode2.asm`, `spi_mode3.asm`, `spi_mode0_burst3.asm` | `113–142` | `12.5 MHz` (`4` cyc/bit, `f_clk/4`) ceiling burst; `5.0 MHz` (`10` cyc/bit, `f_clk/10`) full-duplex RX-retaining | `reference_models/spi.py` + `spi_mosi_timing.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, SPICE, HIL |
+| 4 | **I²C Controller (Std + Fast + Sr/Stretch)** | `i2c_std.asm`, `i2c_fast.asm`, `i2c_std_sr.asm`, `i2c_std_sr_poll.asm`, `i2c_fast_sr.asm`, `i2c_fast_sr_poll.asm` | `152–245` | `100 kHz` (`500` cyc, `258/242` `t_LOW`/`t_HIGH`) & `400 kHz` (`125` cyc, `70/55` `t_LOW`/`t_HIGH`), 7-bit addr + ACK/NACK, clock stretch | `reference_models/i2c.py` (UM10204 Rev. 6 Table 10) | RTL, Bounded Formal ACK, Random, GL, **3-Corner SDF**, SPICE, HIL |
+| 5 | **WS2812B RGB LED TX** *(Row 13 primary)* | `ws2812.asm` | `60` | `793.7 kbit/s` (`63` cyc/bit: `T0H 20`/`400 ns`, `T1H 40`/`800 ns` inside `800 kbit/s` `±150 ns` window), 24-bit GRB | `reference_models/ws2812.py` | RTL, GL, **3-Corner 4-State SDF**, SPICE, HIL |
+| 6 | **PS/2 Device (Bidirectional Open-Drain)** *(Row 13 stretch)* | `ps2_device.asm` | `213` | `12.2–12.4 kHz` (`4,041–4,090` cyc/CLK) device-generated open-drain CLK, 11-bit odd-parity TX/RX, host inhibit & request-to-send | `reference_models/ps2.py` | RTL, GL, **3-Corner 4-State SDF**, SPICE |
+| 7 | **ARM SWD Debug Probe** *(Row 13 post-freeze)* | `swd_probe.asm` | `256` | `5.56 MHz` (`9` cyc/SWCLK) request/write, `12.5 MHz` (`4` cyc) line reset; 5-transaction DP/MEM-AP `0xCAFEF00D` read w/ turnaround & parity | `reference_models/swd.py` (`MemAp`) | RTL, **3-Corner 4-State SDF**, SPICE |
+| 8 | **Low-Speed USB 1.1 Packet TX** *(DR 0015 P1+P2)* | `usb_ls_tx.asm` | `247` | `1.515 Mbit/s` (`33` cyc/bit, `+1.01%`), P1 `CRC-5`/`CRC-16` + P2 `NRZI` + 6-ones bit-stuffing | `reference_models/usb_ls.py` | RTL, **3-Corner 4-State SDF**, SPICE differential crossover |
+| 9 | **CAN 2.0A Node (TX + RX)** *(DR 0015 P1+P2)* | `can_2a.asm` | `253` | `125 kbit/s` (`400` cyc/bit, `75%` sample), 11-bit ID TX+RX, P1 `CRC-15` (`0x4599`) + P2 5-equal-bit stuffing/de-stuffing + ACK | `reference_models/can_2a.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+| 10 | **1-Wire Controller (Open-Drain)** | `onewire_master.asm` | `252` | `15.0–16.6 kbit/s` (`3,019–3,332` cyc/slot, `24,002`-cyc `480 µs` reset) + Reset/presence + ROM/Scratchpad + software `CRC-8/MAXIM` (`0x8C` reflected) | `reference_models/onewire.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+| 11 | **Modbus RTU Server (RX + TX)** | `modbus_rtu.asm` | `236` | `115.2 kbaud` (`434` cyc/bit) 8N2 + software `CRC-16/MODBUS` (`0xA001` reflected) + `≥ 3.5T` (`16,709`-cyc) silent gap + RS-485 `DE` | `reference_models/modbus_rtu.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+| 12 | **DMX512 Lighting Controller TX** | `dmx512_tx.asm` | `90` | `250 kbaud` (`200` cyc/bit) 8N2 with `92.18 µs` (`4,609`-cyc, `≥ 88 µs`) BREAK and `12.10 µs` (`605`-cyc, `≥ 8 µs`) MAB | `reference_models/dmx512.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+| 13 | **DALI Control Device (Forward TX + Backward RX)** | `dali_master.asm` | `230` | `1,200 bit/s` (`20,823–20,837` cyc / `~416.7 µs` half-bit) IEEE Manchester, 16-bit forward TX + 8-bit backward RX + 2-stop-bit idle | `reference_models/dali.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+| 14 | **MIDI 1.0 Serial TX** | `midi_tx.asm` | `108` | `31.25 kbaud` (`1,600` cyc/bit = `0.000%` quantization error at 50 MHz), 8N1 channel messages | `reference_models/midi.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+| 15 | **NEC Infrared TX & Demodulated RX** + **I²S Audio TX** | `nec_ir.asm`, `nec_ir_rx.asm`, `i2s_tx.asm` | `139–256` | `37.99 kHz` (`1,316` cyc/period, `38 kHz`-class) 32-bit pulse-distance IR TX + envelope RX; `3.125 MHz` BCLK (`16` cyc/BCLK, `48.83 kHz` `f_s`, stereo 16-bit) I²S | `reference_models/{nec_ir,i2s}.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+
+Companion receivers `ws2812_rx.asm` (`164` words) and `midi_rx.asm` (`218`
+words), the multi-engine SPI-flash loader `supervisor.asm` (`188` words), the I2C
+target `i2c_target.asm` (`183` words) and the 16-opcode coverage image
+`demo_roundtrip.asm` (`27` words) bring the committed suite to `37` images (full per-image table in
+[`docs/info.md`](docs/info.md); machine-readable rate and framing specs in
+[`firmware/protocol_catalog.json`](firmware/protocol_catalog.json)).
 
 Two multi-engine demos run on the same hardware: the
 [UART to SPI and WS2812 bridge](verification/cocotb/multi_engine_bridge/test_multi_engine_bridge.py)
