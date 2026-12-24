@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""DR 0029 feasibility recount (issue #858, Step 1). Not a bench, not evidence.
+"""DR 0031 feasibility recount (issue #858, Step 1). Not a bench, not evidence.
 
-Two checks on the four `.asm` sketches beside this file. Neither is a
+Three checks on the four `.asm` sketches beside this file. Neither is a
 substitute for Step 2's cocotb bench against the RTL: the model here is
 `verification/reference_models/isa.py`, not a netlist, and nothing is recorded
 under `verification/records/`.
@@ -32,7 +32,12 @@ under `verification/records/`.
    Three controls sit outside that budget and are expected to fail; if none
    fails, this check cannot tell a working schedule from a broken one.
 
-Usage: python3 spec/decision-records/sketches/0029_recount.py
+Usage: python3 spec/decision-records/sketches/0031_recount.py
+3. Engine 1 feeding Engine 2. The two sketches run together on the same
+   in-budget waveforms (single packets). Engine 2's bytes and CRC register are
+   compared with the packet's bits before stuffing, and no Engine 1 write may
+   land between Engine 2's pop of a byte and its last re-read of it.
+
 Standard library only. Exit 0 when every stated total matches, every in-budget
 run decodes exactly and at least one control fails; 1 otherwise.
 """
@@ -53,10 +58,10 @@ import asm  # noqa: E402
 import isa  # noqa: E402
 import usb_ls  # noqa: E402
 
-E0 = HERE / "0029-e0-usb-ls-supervisor.asm"
-E1 = HERE / "0029-e1-usb-ls-line-engine.asm"
-E2 = HERE / "0029-e2-usb-ls-protocol-engine.asm"
-E3 = HERE / "0029-e3-usb-ls-response-start.asm"
+E0 = HERE / "0031-e0-usb-ls-supervisor.asm"
+E1 = HERE / "0031-e1-usb-ls-line-engine.asm"
+E2 = HERE / "0031-e2-usb-ls-protocol-engine.asm"
+E3 = HERE / "0031-e3-usb-ls-response-start.asm"
 
 NOMINAL_BIT = 100.0 / 3.0  # 1.5 Mbit/s at 50 MHz, in core cycles
 PIN = {"J": 0x02, "K": 0x01, "SE0": 0x00}  # uio[1] = D-, uio[0] = D+
@@ -70,8 +75,17 @@ def at(program, text, nth=0):
     return hits[nth].addr
 
 
+def stuffed_path(e2):
+    """Cycles from the popping RCTL through the taken `BNZ stuffed`, plus the
+    stuffed section."""
+    pop = at(e2, "RCTL R0, MBOX_DATA")
+    crc = at(e2, "WCTL CRC_BIT, R1")  # the instruction after `BNZ stuffed`
+    s2 = {s.name: s.cycles for s in e2.sections}
+    return sum(i.cycles for i in e2.instructions[pop:crc]) + s2["e2_stuffed"]
+
+
 def recount(progs):
-    """Part 1's table: (what, stated in DR 0029, re-added from the listing)."""
+    """Part 1's table: (what, stated in DR 0031, re-added from the listing)."""
     e0, e1, e2, e3 = (progs[p] for p in (E0, E1, E2, E3))
     s1 = {s.name: s.cycles for s in e1.sections}
     s2 = {s.name: s.cycles for s in e2.sections}
@@ -92,10 +106,11 @@ def recount(progs):
         ("E1 change seen: found entry -> next cell IN (e1_found)", 20, s1["e1_found"]),
         ("E1 one poll (IN, AND, XOR, BNZ)", 4, poll_cost),
         ("E1 work in a bit-1 cell after the window (e1_cell_a_one)", 5, s1["e1_cell_a_one"]),
-        ("E2 words", 30, len(e2.instructions)),
+        ("E2 words", 32, len(e2.instructions)),
         ("E2 inbox poll, one iteration (e2_poll)", 3, s2["e2_poll"]),
         ("E2 ordinary bit (e2_bit)", 15, s2["e2_bit"]),
         ("E2 byte boundary (e2_bit - JMP + e2_byte_end)", 17, s2["e2_bit"] - 1 + s2["e2_byte_end"]),
+        ("E2 stuffed bit (pop .. BNZ stuffed + e2_stuffed)", 15, stuffed_path(e2)),
         ("E3 words", 30, len(e3.instructions)),
         ("E3 inbox poll, one iteration (e3_poll)", 3, s3["e3_poll"]),
         ("E3 request read -> first slot (e3_setup)", 25, s3["e3_setup"]),
@@ -195,6 +210,57 @@ def run_line_engine(e0_words, e1, line, expected, max_edges):
     return got, hits, se0_at, writes
 
 
+# ---------------------------------------------------------------------------
+# Part 3: Engine 1 feeding Engine 2 (de-stuffing, CRC feed, mailbox drain)
+# ---------------------------------------------------------------------------
+def run_two_engines(e0_words, e1, e2, line, max_edges=20000):
+    """Run E1 and E2 together until E2 halts on the first event byte. Returns
+    (bytes E2 handed on, E2's CRC register, smallest number of cycles between
+    E2's last read of a mailbox byte and E1's next write; negative means E1
+    overwrote a byte Engine 2 was still using)."""
+    emu = isa.MultiEngineEmulator({0: e0_words, 1: e1.words, 2: e2.words, 3: POPPER})
+    reads = {i.addr for i in e2.instructions if i.text == "RCTL R0, MBOX_DATA"}
+    core = emu.engines[2]
+    got, last_read, slack, valid, nxt, seeded = [], None, None, 0, None, False
+    for _ in range(max_edges):
+        e = emu.edge + 1
+        pre = emu.mbox_data[2]
+        emu.step(0, line(e - SETUP))
+        cur, nxt = nxt, emu.row.pcs[2]
+        if not seeded and emu.eng_run_mask >> 2 & 1 and core.primed:
+            # The sketch leaves P1 unconfigured: seed CRC-16/USB from outside.
+            core.crc_poly, core.crc_wm1, core.crc_refl, core.crc_state = 0xA001, 15, 1, 0xFFFF
+            seeded = True
+        # A write into inbox 2 on this edge (the data register changes, or
+        # the valid flag rises; an equal byte over an unread one is caught by
+        # the byte comparison in the caller).
+        v = emu.mbox_valid >> 2 & 1
+        wrote = (v and not valid) or emu.mbox_data[2] != pre
+        valid = v
+        if wrote and last_read is not None:
+            gap = e - last_read
+            slack = gap if slack is None else min(slack, gap)
+            last_read = None
+        if cur in reads:
+            last_read = e
+        if emu.mbox_valid >> 3 & 1:
+            got.append(emu.mbox_data[3])
+            emu.mbox_valid &= ~(1 << 3)
+        if core.halted:
+            break
+    return got, core.crc_state, slack
+
+
+def expected_e2(bits):
+    """Bytes (first received bit in bit 7, as the sketch's SHF LEFT leaves
+    them) and the CRC-16 register after every de-stuffed bit, SYNC included."""
+    out = [int("".join(str(b) for b in bits[k:k + 8]), 2) for k in range(0, len(bits) - 7, 8)]
+    crc = 0xFFFF
+    for b in bits:
+        crc = (crc >> 1) ^ (0xA001 if (crc ^ b) & 1 else 0)
+    return out, crc
+
+
 def main():
     print("part 1: totals re-added from the assembler listing")
     progs = {p: asm.assemble_file(p) for p in (E0, E1, E2, E3)}
@@ -283,13 +349,31 @@ def main():
         print(f"  control: {label:<56} {good}/{total}")
     good, total = sweep((-0.05, 0.05), ("none",), (0.0,))
     print(f"  for information: clock offset +-5 % (beyond +-1.5 %, still decodes): {good}/{total}")
+    print("\npart 3: Engines 1 and 2 together in the ISA reference model (not the RTL)")
+    good = total = 0
+    slack = None
+    for eps in (-0.015, 0.0, 0.015):
+        for pattern in ("none", "alt", 1, 2, 3):
+            for amp in (0.0, 0.9, 1.775):
+                for name, pkts in cases[:-1]:  # E2 halts at the first EOP
+                    line = waveform(pkts, NOMINAL_BIT * (1.0 + eps), offsets(pattern, amp))[0]
+                    got, crc, s = run_two_engines(e0_words, e1, progs[E2], line)
+                    total += 1
+                    good += (got, crc) == expected_e2(pkts[0])
+                    if s is not None:
+                        slack = s if slack is None else min(slack, s)
+    print(f"  de-stuffed bytes and CRC register exact: {good}/{total}")
+    print(f"  smallest E2 last read -> E1 next write (cycles): {slack}")
+    drain_bad = good != total or slack is None or slack <= 0
+    if drain_bad:
+        print("part 3: Engine 2 lost, altered or mis-stuffed a bit")
     if bad:
         print("part 1: a stated total disagrees with the listing")
     if ok_n != n:
         print("part 2: an in-budget packet did not decode exactly")
     if ctl_ok == ctl:
         print("part 2: no control failed; this check cannot tell a working schedule from a broken one")
-    return 1 if (bad or ok_n != n or ctl_ok == ctl) else 0
+    return 1 if (bad or drain_bad or ok_n != n or ctl_ok == ctl) else 0
 
 
 if __name__ == "__main__":

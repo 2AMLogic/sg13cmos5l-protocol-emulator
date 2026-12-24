@@ -1,7 +1,7 @@
-; 0029-e0-usb-ls-supervisor.asm -- DR 0029 feasibility SKETCH, not firmware.
+; 0031-e0-usb-ls-supervisor.asm -- DR 0031 feasibility SKETCH, not firmware.
 ;
 ; Engine 0 of the four-engine low-speed USB receive plan in
-; spec/decision-records/0029-low-speed-usb-receive-feasibility.md: the DR 0027
+; spec/decision-records/0031-low-speed-usb-receive-feasibility.md: the DR 0027
 ; supervisor. Assembled only for the record's word count (firmware/tools/asm.py).
 ; NOT a shipped program. It hands uio[1:0] to Engine 3, starts Engines 1..3
 ; (their program memories were filled by the banked serial load, DR 0027

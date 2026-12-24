@@ -1,7 +1,7 @@
-; 0029-e3-usb-ls-response-start.asm -- DR 0029 feasibility SKETCH, not firmware.
+; 0031-e3-usb-ls-response-start.asm -- DR 0031 feasibility SKETCH, not firmware.
 ;
 ; Engine 3 of the four-engine low-speed USB receive plan in
-; spec/decision-records/0029-low-speed-usb-receive-feasibility.md: the
+; spec/decision-records/0031-low-speed-usb-receive-feasibility.md: the
 ; transmitter. Assembled only so the record's turnaround budget comes from
 ; firmware/tools/asm.py. NOT a shipped program: only the start of a reply is
 ; written out (idle poll, bus drive on, primitives configured, first SYNC

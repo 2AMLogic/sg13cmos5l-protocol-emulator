@@ -521,7 +521,7 @@ record.
   Yosys/SMT, and 3-corner SDF GLS.
 - **#211 / PR #248**, the boot ROM's UART frame (`~(N-1)` count-complement byte
   before any word commit, DR 0013 finding F8): resolved and formally proved in
-  `formal/lean/ProtocolCore/BootCrcSafety.lean`; a coordinated multi-bit
+  `formal/lean/Layer5BootRom.lean`; a coordinated multi-bit
   corruption that flips count and complement consistently while also colliding
   CRC-16/XMODEM (`2^-16`) remains the mathematical CRC residual.
 - **3-corner 4-state SDF & transistor-level SPICE pad coverage:** Beyond the

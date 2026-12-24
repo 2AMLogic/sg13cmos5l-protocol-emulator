@@ -1,10 +1,10 @@
-; 0029-e1-usb-ls-line-engine.asm -- DR 0029 feasibility SKETCH, not firmware.
+; 0031-e1-usb-ls-line-engine.asm -- DR 0031 feasibility SKETCH, not firmware.
 ;
 ; Engine 1 of the four-engine low-speed USB receive plan in
-; spec/decision-records/0029-low-speed-usb-receive-feasibility.md. It exists so
+; spec/decision-records/0031-low-speed-usb-receive-feasibility.md. It exists so
 ; the record's cycle counts are read from an assembler listing (DR 0003's
 ; firmware/tools/asm.py) and exercised in the ISA reference model by
-; 0029_recount.py, not from a hand count. It is NOT a shipped program: it lives
+; 0031_recount.py, not from a hand count. It is NOT a shipped program: it lives
 ; outside firmware/asm/, has no pin-role entry in DR 0010 and no bench, and
 ; Step 2 of issue #858 may restructure it.
 ;
@@ -12,7 +12,7 @@
 ; per cell by looking for a level change in a polling window (NRZI: a change
 ; in the cell is a 0, none is a 1), re-timing the window from every change it
 ; sees. Each decoded bit is handed to Engine 2 as one mailbox byte. No byte
-; assembly, no de-stuffing and no CRC: those are Engine 2's (DR 0029 s.5.2).
+; assembly, no de-stuffing and no CRC: those are Engine 2's (DR 0031 s.5.2).
 ;
 ; Pins: uio[0] = D+, uio[1] = D- (read only; Engine 3 owns the drive).
 ;   Low-speed J = D- high, D+ low -> masked level 0x02
@@ -156,6 +156,8 @@ b_one:
 ; A change was seen. The sample that saw it was taken at the edge itself and
 ; (DR 0021) nothing synchronises it, so the level is read again four cycles
 ; later before anything is latched from it.
+; The re-read is not compared with the old level: a spurious entry here emits a
+; false 0 bit, left to the CRC check (DR 0031 s.5.1).
 ; ---------------------------------------------------------------------------
 .cyclesec e1_found
 found:

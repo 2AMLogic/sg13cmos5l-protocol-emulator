@@ -1,7 +1,7 @@
-; 0029-e2-usb-ls-protocol-engine.asm -- DR 0029 feasibility SKETCH, not firmware.
+; 0031-e2-usb-ls-protocol-engine.asm -- DR 0031 feasibility SKETCH, not firmware.
 ;
 ; Engine 2 of the four-engine low-speed USB receive plan in
-; spec/decision-records/0029-low-speed-usb-receive-feasibility.md. Assembled
+; spec/decision-records/0031-low-speed-usb-receive-feasibility.md. Assembled
 ; only so the record's per-bit cycle counts come from firmware/tools/asm.py.
 ; NOT a shipped program: it lives outside firmware/asm/ and Step 2 of
 ; issue #858 may restructure it. Only the steady-state bit path and its two
@@ -16,16 +16,30 @@
 ;     TX presents data bits and P2 inserts the 0; RX presents wire bits and P2
 ;     flags the 0. Same counter, same state (rtl/protocol_core.v CTL_LINE_PUT).
 ;   - steps its own P1 one bit per de-stuffed bit (CRC_BIT, 1 cycle),
-;   - assembles bytes LSB first (SHF left, OR at bit 0), 8 bits per byte.
+;   - assembles 8-bit bytes (SHF left, OR at bit 0; see the bit order below).
 ;
 ; Registers: R0 byte from the mailbox / temp, R1 byte under assembly,
 ;           R2 = 0x80 (bit 7: set on event bytes), R3 = bits still to come.
 ;
-; Timing: the mailbox poll is 3 cycles; from the poll that sees a byte to the
-; return to polling is 15 cycles for an ordinary bit and 18 on the byte
-; boundary (the .cyclesec totals below). Engine 1 cannot write twice within
-; 22 cycles (DR 0029 s.5.3), 26 cycles for any host inside the USB 2.0 jitter
-; budget, so Engine 2 never loses a byte on that budget.
+; The bit is read from MBOX_DATA more than once: AND writes its destination
+; register, so the event test destroys R0, and RCTL LINE_STUF overwrites it.
+; The data register holds the byte until Engine 1 writes the next one.
+; CRC_BIT comes after the stuff test and takes R1[0], the bit just shifted in,
+; so a stuffed bit never reaches P1. A stuffed bit's shift is undone with SHF
+; RIGHT: at most seven bits of the byte are held then, so nothing is lost.
+;
+; SHF LEFT with OR at bit 0 leaves the first received bit in bit 7: the bytes
+; are bit-reversed against USB's LSB-first order. Step 2 compares against
+; reversed constants or reverses them.
+;
+; NOT in this sketch: the gate that starts P1 after the PID and stops it at the
+; field's end (DR 0031 s.5.5). The counts below exclude it.
+;
+; Timing: the mailbox poll is 3 cycles; an ordinary bit is 15 cycles from the
+; popping RCTL back to the poll and the byte boundary 17 (the .cyclesec totals
+; below), 15 for a stuffed bit. Engine 1's closest two writes are 14 cycles
+; apart (DR 0031 s.5.3, s.5.4): 0031_recount.py part 3 runs this program
+; behind Engine 1 and checks that no byte is overwritten while still needed.
 
 .cyclesec e2_init
 init:
@@ -48,16 +62,16 @@ poll:
 .endcyclesec
 .cyclesec e2_bit
         RCTL   R0, MBOX_DATA    ; 1  the byte (pops it)
-        AND    R0, R2           ; 1  Z iff a data bit
+        AND    R0, R2           ; 1  Z iff a data bit (R0 is destroyed)
         BNZ    event            ; 1
-        WCTL   CRC_BIT, R0      ; 1  covered fields only
+        RCTL   R0, MBOX_DATA    ; 1  the same byte again
         WCTL   LINE_PUT, R0     ; 1  P2 counts the run
+        SHF    R1, LEFT         ; 1
+        OR     R1, R0           ; 1  bit 0 = the new bit
         RCTL   R0, LINE_STUF    ; 1  overwrites R0 with the stuff flag
         AND    R0, R0           ; 1  Z iff the bit was not stuffed
         BNZ    stuffed          ; 1
-        RCTL   R0, MBOX_DATA    ; 1  the same byte again: Engine 1 cannot have overwritten it
-        SHF    R1, LEFT         ; 1
-        OR     R1, R0           ; 1  bit 0 = the new bit
+        WCTL   CRC_BIT, R1      ; 1  d = R1[0]
         LDI    R0, 1            ; 1
         SUB    R3, R0           ; 1  Z on the eighth bit
         BZ     byte_end         ; 1  -> 14 cycles from the popping RCTL
@@ -68,14 +82,16 @@ poll:
 byte_end:
         WCTL   MBOX_DATA, R1    ; 1  the completed byte leaves here (where to: Step 2)
         LDI    R3, 8            ; 1
-        JMP    poll             ; 1  -> 18 cycles from the popping RCTL
+        JMP    poll             ; 1  -> 17 cycles from the popping RCTL
 .endcyclesec
 
 .cyclesec e2_stuffed
 stuffed:
-        AND    R0, R0           ; the stuffed bit must be a 0; a 1 there is a stuff error
-        BNZ    stuff_error      ; (not written: Step 2 discards the packet)
-        JMP    poll
+        LDI    R0, 1            ; 1
+        AND    R0, R1           ; 1  the stuffed bit must be a 0; a 1 is a stuff error
+        BNZ    stuff_error      ; 1  (not written: Step 2 discards the packet)
+        SHF    R1, RIGHT        ; 1  take the stuffed bit out of the byte again
+        JMP    poll             ; 1  -> 15 cycles from the popping RCTL
 .endcyclesec
 
 event:
