@@ -415,6 +415,12 @@ class VerifySpineTests(unittest.TestCase):
             with self.assertRaises(verify_spine.SpineVerificationError):
                 verify_spine.verify_eth10bt_hex_consistency(drifted)
 
+    def test_eth10bt_hex_mutant_is_not_killed_without_a_clean_baseline(self) -> None:
+        fault = next(f for f in verify_spine.FAULT_CATALOG if f.name == "eth_10bt_p_hex_word_drift")
+        args = (fault, None, Path("unused"), [], [])
+        with self.assertRaises(RuntimeError):
+            verify_spine.evaluate_single_fault(*args, lean_eth={})
+
     def test_full_mode_binds_mutant_sweep_arguments_by_position(self) -> None:
         """The sweep submits `evaluate_single_fault` positionally; a shifted slot must fail."""
         signature = inspect.signature(verify_spine.evaluate_single_fault)

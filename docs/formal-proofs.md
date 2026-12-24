@@ -23,7 +23,16 @@ state, pin inputs and other SRAM words cannot add or remove a clock cycle.
 | **Routed gate-level equivalence** | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`sha256:49f333b3…`, all 4 SRAMs) via `yosys-abc dsec` | **47 of 47** port bundles / **380** physical output bits (`23.62 s`) |
 | **Second-engine SVA / PDR checks** | Core & 4,097-edge serial-load monitors (`verification/formal/*.sv`) via `yosys-abc pdr` + Yosys `sim` | **27 of 27** assertions proved (`12.61 s`; optional `rIC3` not installed on run host, skipped) |
 | **Instruction timing & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `33` `.cycles.txt` reports, `boot_rom.hex` and RTL | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words (`0.05 s`) |
-| **Planted bugs (negative controls)** | Synthetic faults across all 8 layers and the routed gate-level netlist | **23 of 23** caught (`20 of 20` active in `--quick`) |
+| **Planted bugs (negative controls)** | Synthetic faults across all 8 layers, the Layer 9 image tables, and the routed gate-level netlist | **23 of 23** caught (`20 of 20` active in `--quick`) |
+
+**Which run these figures come from.** The counts (116 theorems, 23 of 23
+mutants) were observed in one full `python3 formal/verify_spine.py` run on the
+Layer 9 branch (PR #955) on 2026-12-24: shared 8-vCPU Linux worker,
+`Lean 4.36.0`, `Z3 5.5.0`, `Yosys 0.67+post`, `rIC3` not installed (skipped),
+`RESULT: PASS` in `279.93 s`. The per-stage timings in the table above, and the
+"Measured run" below, are from an earlier macOS run that predates Layer 9 (109
+theorems, 21 mutants). "8 layers" means the silicon-to-host chain; the partial
+Layer 9 firmware theorems sit outside it.
 
 Full layer-by-layer theorem names and fault catalog: [`docs/formal-verification.md`](formal-verification.md).
 
@@ -161,7 +170,7 @@ python3 formal/verify_spine.py
 python3 formal/verify_spine.py --quick
 ```
 
-**Measured run (`2026-12-24`, clean environment with `PDK_ROOT` unset):**
+**Measured run (`2026-12-24`, before Layer 9, clean environment with `PDK_ROOT` unset):**
 18-core Apple M5 Max (48 GB RAM, macOS), `Python 3.15.3`, `Lean 4.37.1`,
 `Yosys 0.72+post`, `ABC 1.01`, `Z3 5.5.0` (`rIC3` not installed, skipped).
 Full cold run: **`28.97 s`** (`PASS`, Stage 5 directly against

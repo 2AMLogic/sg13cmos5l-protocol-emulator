@@ -87,6 +87,12 @@ ETH10BT_HEX: Tuple[Tuple[str, Path], ...] = (
     ("ETH10BT_N", REPO_ROOT / "verification/cocotb/multi_engine_eth_10bt/eth_10bt_n.hex"),
 )
 
+# `firmware_hex` mutants: image tag -> (word address, committed word, mutated word).
+ETH10BT_HEX_MUTATIONS: Dict[str, Tuple[int, int, int]] = {
+    "ETH10BT_P": (0x94, 0x1055, 0x1005),
+    "ETH10BT_N": (0x00, 0x1000, 0x1001),
+}
+
 # Mutant kinds judged against tables exported by Stage 1 (unavailable under `--quick`).
 LEAN_EXPORT_FAULT_KINDS = ("asm_cycle", "firmware_hex")
 
@@ -1876,8 +1882,15 @@ def evaluate_single_fault(
             assert fault.target
             tag, hex_path = next((t, p) for t, p in ETH10BT_HEX if str(fault.target).endswith(p.name))
             mut_words = [int(ln.strip(), 16) for ln in hex_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-            idx, mask = (0x94, 0x1055 ^ 0x1005) if tag == "ETH10BT_P" else (0x00, 0x1000 ^ 0x1001)
-            mut_words[idx] ^= mask
+            idx, old_word, new_word = ETH10BT_HEX_MUTATIONS[tag]
+            if idx >= len(mut_words) or mut_words[idx] != old_word:
+                raise RuntimeError(f"Internal fault anchor missing in {hex_path.name} for `{fault.name}`")
+            # A kill only counts if the unmutated image matches the Lean export.
+            try:
+                verify_eth10bt_hex_consistency(lean_eth or {}, repo_root=repo_root)
+            except SpineVerificationError as exc:
+                raise RuntimeError(f"Clean eth_10bt cross-check failed before `{fault.name}`: {exc}") from exc
+            mut_words[idx] = new_word
             with tempfile.TemporaryDirectory(prefix="fault_eth_hex_") as td:
                 mut_hex = Path(td) / hex_path.name
                 mut_hex.write_text("".join(f"{w:04X}\n" for w in mut_words), encoding="utf-8")
