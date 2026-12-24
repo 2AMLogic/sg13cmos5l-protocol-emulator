@@ -435,8 +435,9 @@ a v2 respin:
    committed; it takes commands from the inter-engine mailbox. The live
    host-command supervisor (open issue #944) is not. Rates here and below are
    arithmetic at a nominal `50 MHz` `clk`, not measurements: target-spec row 4
-   is **unmet** (the LibreLane flow closes it post-route at its 3 corners; the
-   klt flow has no result at any corner, klayout-tools#2635).
+   is **unmet** (the LibreLane and klt flows both close it post-route at DR
+   0007's 3 corners, but from a single nominal-RC SPEF; min/max-RC corners and
+   a silicon clock are unmeasured).
    - *`3` vs `4` concurrent protocol engines and ingest speed:* Because `MODE`
      cannot re-enter serial load without a global `rst_n` and supervisor `WCTL`
      writes (`0x1A..0x1C`, `0x1F`) decode on `Engine 0` only, live non-reset

@@ -62,11 +62,17 @@ freeze, DR [`0017`](0017-submission-isa-freeze.md)).
 **Clock basis for every rate and time in this record.** All `Mbit/s`,
 `kbit/s` and `us` figures are arithmetic on cycle counts (or `1 bit/clk`) at a
 nominal `50 MHz` `clk`. No flow and no silicon measured them. `50 MHz` is
-target-spec row 4, which is **unmet; not carried as met**: the **LibreLane
-flow** closes `50 MHz` post-route at its 3 corners
-([`librelane-corner-timing`](../../verification/records/librelane-corner-timing/)),
-while the **klt flow** has no result at any corner
-(klayout-tools#2635; [`sta-corner-sweep`](../../verification/records/sta-corner-sweep/)).
+target-spec row 4, which is **unmet; not carried as met**. Both flows close
+`20 ns` setup and hold post-route at the 3 corners DR
+[`0007`](0007-row4-corner-set-under-the-macro.md) binds: the **LibreLane flow**
+(record
+[`20261212-021620-420f513`](../../verification/records/librelane-corner-timing/records/20261212-021620-420f513.md))
+and the **klt flow** (`klt sta` `def` mode, record
+[`20261212-021630-420f513`](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md),
+which does not apply the SDC's timing derates, clock transition or max fanout).
+The row stays unmet because that is pre-silicon static timing from a single
+nominal-RC SPEF: min/max-RC interconnect corners and a taped-out silicon clock
+are unmeasured ([`gap-to-submission.md`](../gap-to-submission.md) row 4).
 
 
 ### 1. Why v1 reuses silicon instead of adding a dedicated hardware SPI control slave
@@ -111,7 +117,10 @@ pads (`uio[7:0]`).
     `uio[0..3]`), `boot_rom.asm` drives `CS0` (`uio[0]`), `MOSI` (`uio[1]`), and
     `SCK` (`uio[3]`) via `UIO_DIR = 8'h0B` (`uio[2]` `MISO` input) for the
     `0x03` read (the whole strap-`01` boot, boot program's first instruction to
-    the image's first, is a fixed 58,793 cycles), and then **releases every `uio` pad back to
+    the image's first, is a fixed 58,793 cycles: `boot-spi` record
+    [`20261122-005918-d262032`](../../verification/records/boot-spi/records/20261122-005918-d262032.md),
+    with the bench re-run in
+    [`20261224-091005-7a106c4`](../../verification/records/boot-spi/records/20261224-091005-7a106c4.md)), and then **releases every `uio` pad back to
     high-Z input (`UIO_DIR = 8'h00`, `UIO_OUT = 8'h00`, so `uio_oe[7:0] == 8'h00`)
     on both pass (before `WCTL RUN`) and fail (before `HALT`)**. Under straps
     `00`/`11` (UART boot on `ui_in[1]` / `uo_out[0]`), `boot_rom.asm` holds
