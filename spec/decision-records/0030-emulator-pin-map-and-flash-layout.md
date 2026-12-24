@@ -1,0 +1,346 @@
+# 0030: Emulator Pin Map and Flash Layout — the Flash, the Unknown Bus and the Status Output at Once
+
+Status: **Proposed 2026-12-24.** Not bound by the two-key (`RATIFY-KEY`)
+mechanism (DR [`0006`](0006-two-key-ratification-never-ran.md)). It changes
+no RTL, no ISA file and no byte of DR [`0010`](0010-protocol-pin-roles.md)'s
+ratified table; it decides where the emulator of epic #862 puts its pins and
+its images, and it is checked by `scripts/check_protocol_pin_roles.py`.
+Date: 2026-12-24
+Issues: #865 (phase 1 of epic #862); serves #866, #867, #868, #870, #872
+and #876.
+
+**Numbering note.** 0029 is reserved by open PR #861
+(`0029-10base-t-transmit-in-firmware.md`), so this record is 0030.
+
+## Context
+
+Epic #862: plug the chip into a bus it knows nothing about; it listens,
+names the protocol, loads the matching program into another engine and
+starts answering, with no computer attached. DR 0027 gives the engines, the
+pin masks and the loading path. What it does not give is a pin map in which
+that is possible.
+
+Today's pins do not allow it. DR 0013's flash boot reads the flash on
+`uio[0..3]` (CS, MOSI, MISO, SCK), and DR 0010's SPI and I2C profiles use the
+same four pins, so a chip that is reading its flash cannot also be that SPI
+or I2C bus member. UART's receive pin (`ui_in[1]`) and CAN's (`ui_in[0]`)
+differ, so one unknown wire cannot reach whichever of the two is loaded.
+`CAN_TXD` is on `uo_out[0]`, which is always an output and reads 0 -- the
+dominant level -- for the whole boot.
+
+## Decision
+
+### 1. The flash hardware this map assumes
+
+A **plain four-wire SPI flash module**: one flash chip on a breakout with
+CS, MOSI (SI), MISO (SO) and SCK brought out, on the standard SPI Pmod
+pinout of the **upper** `uio` row (`uio[0]` = CS, `uio[1]` = MOSI, `uio[2]` =
+MISO, `uio[3]` = SCK, DR 0013's pins, unchanged). Its `/WP` and `/HOLD`
+inputs (the quad-mode pins SD2 and SD3) are pulled up on the module, or its
+Quad Enable bit is set, as `docs/spi-flash-boot.md` already requires for a
+read to work. #872's bench kit lists such a module.
+
+**The QSPI flash/PSRAM Pmod ([mole99/qspi-pmod](https://github.com/mole99/qspi-pmod))
+does not fit this map.** It takes all eight `uio` pins: SD2 and SD3 are on
+`uio[4]` and `uio[5]`, and the two PSRAM chip selects on `uio[6]` and
+`uio[7]` (DR 0013 finding F4). Those four pins are this map's bus. With that
+Pmod fitted, a peer pulling `uio[6]` or `uio[7]` low could select a PSRAM,
+which would then share the flash's MISO (`uio[2]`) during the boot, and
+`uio[4]`/`uio[5]` are the flash's own quad-mode pins (inferred from the
+Pmod's pinout, as `docs/spi-flash-boot.md` notes; not measured). So the emulator runs
+with a four-wire module, and DR 0010's note of 2026-10-09 (issue #196, "one
+device on the `uio` header at a time") keeps describing that Pmod. The boot
+program is unchanged: it issues the same `0x03` READ to either part.
+
+### 2. The pin map
+
+| Pins | Role in the emulator | Why |
+|---|---|---|
+| `uio[0]`, `uio[1]`, `uio[2]`, `uio[3]` | **Flash**: CS, MOSI, MISO, SCK | DR 0013's boot pins (the boot program drives `uio[0]`, `uio[1]`, `uio[3]` with `UIO_DIR = 0x0B`). DR 0010's SPI roles, which the boot-free single-engine images keep. |
+| `uio[4]`, `uio[5]`, `uio[6]`, `uio[7]` | **The unknown bus**: wires W0, W1, W2, W3 | The lower `uio` Pmod row. Inputs from reset; no engine drives one until Engine 0 gives it to the identified protocol's engine. DR 0010 gives these four pins no role. |
+| `uo_out[0]` | **Status output** | DR 0010's UART TX to the demo board's USB bridge (option B): the supervisor can name the protocol it heard with no extra wiring. Engine 0's at reset. |
+| `uo_out[7:1]` | Engine 0's; unassigned | Always outputs (0 during a flash boot). The supervisor may hand bits to an engine it starts; this map does not. |
+| `ui_in[7]` | MODE | Read at reset release. Never a bus pin. |
+| `ui_in[6:5]` | Boot strap (`01` = flash boot) | Read by the boot program's first instruction. Never a bus pin. |
+| `ui_in[4:2]` | Spare inputs | No role in DR 0010 or here (`ui_in[3:2]` select the bank of a `MODE = 1` serial load only). |
+| `ui_in[1]`, `ui_in[0]` | DR 0010's UART RX and CAN_RXD | Kept for the single-engine images. `CRC_BYTE_SEL` and `PROG_SER` in a load phase. Not on the bus. |
+
+The map is usable all at once: the flash is on `uio[3:0]`, the bus on
+`uio[7:4]`, the status line on `uo_out[0]`, and the straps on DIP switches.
+No pin has two of those roles.
+
+### 3. The bus row, per protocol
+
+The wires follow Tiny Tapeout's recommended **lower-row** Pmod pinouts, the
+table DR 0010 quotes (SPI: CS, MOSI, MISO, SCK; UART: CTS, TXD, RXD, RTS;
+I2C: INT, RESET, SCL, SDA), so an off-the-shelf Pmod of each kind plugs into
+the lower row. CAN, DALI, Modbus, PS/2, 1-Wire and SWD are placed here for
+the first time, in the same order.
+
+| Wire | Pin | SPI | UART, MIDI | I2C | CAN | Modbus | DALI | PS/2 | 1-Wire | SWD |
+|---|---|---|---|---|---|---|---|---|---|---|
+| W0 | `uio[4]` | CS | (CTS) | (INT) | | DE | | | | |
+| W1 | `uio[5]` | MOSI | TXD | (RESET) | TXD | TX | TX | | | |
+| W2 | `uio[6]` | MISO | RXD | SCL | RXD | RX | RX | CLK | DQ | SWDIO |
+| W3 | `uio[7]` | SCK | (RTS) | SDA | | | | DATA | | SWCLK |
+
+Properties the checker holds:
+
+- **W2 is the listen wire.** Every protocol on the row has a role on W2, and
+  in each it is the wire the chip samples first (RXD, MISO, SCL, RXD, RX,
+  RX, CLK, DQ, SWDIO). A classifier that watches one wire watches W2; the
+  classifiers of #867 and #868 may read all four, since every engine sees
+  `uio_in`.
+- **One wire, one electrical mode per protocol image.** `UIO_DIR` and
+  `UIO_OD` per phase, derived from the roles: UART TX `0x20`/`0x00`, CAN
+  `0x20`/`0x00`, DALI `0x20`/`0x00`, Modbus `0x30`/`0x00`, SPI
+  `0xB0`/`0x00`, SWD `0xC0`/`0x00`, I2C `0x00`/`0xC0`, PS/2 `0x00`/`0xC0`,
+  1-Wire `0x00`/`0x40`. I2C's, PS/2's and 1-Wire's pins are open-drain, which
+  only `uio` provides (the curator's note on #876).
+- **No protocol output is on `uo_out`.** `uo_out` has no output enable and
+  cannot be undriven; every line the chip may transmit on is a `uio` pin,
+  which is an input until the image that owns it says otherwise.
+
+### 4. The bus pins stay undriven until a protocol has been identified
+
+This is a property of the map and of DR 0027's reset state, not of a
+program, and the checker reads both:
+
+1. Every bus wire is a `uio` pin (section 2), and DR 0010 gives it no
+   protocol role, so no committed single-engine image drives it.
+2. `uio_mask[1..3]` reset to `8'h00` and the crossbar ANDs each secondary
+   engine's `UIO_DIR` and `UIO_OD` with its own mask, so Engines 1-3 cannot
+   drive any pin -- the bus included -- until Engine 0 writes `PIN_UIO_MASK`.
+3. Engine 0 owns every `uio` pin at reset, but `UIO_DIR` and `UIO_OD` reset
+   to `8'h00` (DR 0012; `runtime_pin_mode` checks it), and the boot program
+   releases its three pins again (`UIO_DIR = 0`) before it runs the image.
+   `verification/test_boot_spi.py` already holds the boot to driving only
+   `uio[0]`, `uio[1]` and `uio[3]`.
+
+So from reset through the boot and through the whole listening phase,
+`uio_oe[7:4]` is 0. What each wire shows then is the other side's business,
+and the bench kit must provide it:
+
+| Wire | Idle level while undriven | Kept by |
+|---|---|---|
+| W2 (RXD, MISO, SCL, RXD ...) | high for UART, 1-Wire, I2C; the peer's level otherwise | the peer, or a pull-up on the bench (#872) |
+| W1 (TXD to a CAN transceiver's D input) | recessive (high) | the transceiver's TXD pull-up, internal or on the bench |
+| W0 (SPI CS) | high (not selected) | a pull-up, since the pin floats until the image drives it |
+| W2 and W3 for I2C and PS/2 | high | the bus's own pull-ups (DR 0010, "Pull-up requirement") |
+
+The supervisor (#866) is bound by the map, not by a test here: it writes no
+`PIN_UIO_MASK` / `PIN_UO_MASK` that names a bus wire, and starts no engine
+that owns one, before the classifier's answer is in. The classifier image
+itself must write neither `UIO_DIR` nor `UIO_OD` with a bus bit; when it is
+inventoried in this record, the checker's pin-mode check holds it to
+`0x00`/`0x00`.
+
+### 5. The flash layout
+
+`firmware/flash_layout.json` (`mkflash.layout/1`) places the images;
+`firmware/tools/mkflash.py --layout` builds the flash and `--check` verifies
+one. The geometry is this record's, and the checker holds the tool's
+constants to it.
+
+| Slot | Address | Size | Content |
+|---|---|---|---|
+| 0, boot | 0 | 512 bytes | The supervisor (at most 255 words), in DR 0013's boot format: words 0..254, then word 255 = the CRC-16/XMODEM of words 0..254. The boot program reads exactly this. |
+| 1, classifier | 1024 | 1024 bytes | An image slot (below). |
+| 2.., one per protocol | 2048, 3072, ... | 1024 bytes | An image slot per protocol of section 3, in the order of the manifest. |
+
+**An image slot** holds words 0..255, the image padded with `0x0000` (a NOP)
+to the full 256 words of an engine's program memory, then **word 256 = the
+CRC-16/XMODEM of words 0..255** (poly 0x1021, init 0, no reflection, no
+final XOR, high byte of each word first), then `0xFFFF` to the end of the
+slot. Bytes no slot covers are `0xFF`.
+
+Why the CRC follows the image instead of sitting in word 255: an image of
+256 words has no spare word, and two committed programs are 256 words
+(`i2s_tx`, `swd_probe`), the classifier may need all of them (#862's risk
+note), and a slot is larger than 512 bytes anyway.
+
+The CRC is the one the hardware accumulates. `PM_CRC` is that same
+CRC-16/XMODEM over every word committed to a program memory (DR 0012), so
+for a slot the supervisor of #866 can check the same value twice:
+
+- **as it reads**: DR 0015's CRC unit (`WCTL CRC_BYTE`, configured width 16,
+  poly `0x1021`, not reflected) over the bytes from MISO, compared with
+  word 256 -- a full 16-bit check of what the flash sent;
+- **after it writes**: the target's `RCTL SEC_PM_LO` returns the low byte of
+  the target's `PM_CRC` (DR 0027), which equals word 256's low byte when the
+  target's accumulator started at 0. The high byte is not readable, which is
+  why the first check is the one that decides.
+
+`mkflash.py` refuses an image over 256 words and an image whose CRC is
+`0x0000`: a flash that answers nothing reads as 256 zero words, which are
+their own valid CRC, and the supervisor must be able to refuse that read.
+`test_mkflash.py` covers the offsets, every CRC, a damaged image, CRC word
+or boot image, the erased pending slot, and that the boot image at address 0
+is still one `mkflash.py --check` (and so the boot program) accepts.
+
+The first two slots are **pending**: the supervisor is #866's and the
+classifier is #867's or #868's. A pending slot is built erased and names its
+issue; the tool refuses a pending marker whose image is on the tree and an
+image that is not. The ten protocol slots carry today's committed images,
+all of which are on DR 0010's pins (section 6); the checker reports each
+slot as "needs a bus-row variant" until the variant lands and the manifest
+names it.
+
+### 6. Which existing programs need a variant, and whether the generators can produce them
+
+The checker derives which images are on the row from the two tables
+(`emulator-map` notes, and `--format json` under `emulator_map.variants`),
+so that column cannot drift from the sources. As of this record: **every
+committed protocol image that could join the bus needs a variant, and none
+is committed.**
+
+**What puts a protocol on the row is fit, not identifiability by
+listening**: each of its lines has a wire of section 3 in the lower-row Pmod
+order, so hardware of that kind can plug into the row. That does not say the
+classifier can reach it. In the roles §3 gives the chip for `spi`, `i2c`,
+`dali`, `onewire` and `swd`, the chip starts the traffic (SPI and I2C master,
+DALI control device, 1-Wire master, SWD host); a peer that waits to be
+addressed sends nothing on W2 while §4 keeps the bus undriven, so listening to
+it alone identifies nothing. Those five have a place and a layout slot; how
+one of them gets selected is not decided here.
+Nor does this record establish that the other protocols on the row can be
+identified by listening: no classifier has been run against any of them.
+
+The "Can it produce the row variant?" column was tried on the host for the
+first three rows and for SWD: the generator's or program's pin literals (and,
+for SWD, its table words) were changed in a scratch copy, the result was
+assembled with `firmware/tools/asm.py`, and
+the checker's DR 0010 recipe for that profile was run on it against this
+map's wires (what an `on` inventory row makes it do). That is the assembler
+and a static recipe, not a simulation: nothing ran on the RTL or against a
+protocol model, and nothing of it is committed.
+
+| Protocol | Committed images (DR 0010 profile) | Today's pins | On the row | Produced by | Can it produce the row variant? |
+|---|---|---|---|---|---|
+| UART TX | `uart_tx`, `uart_tx_9600`, `uart_tx_115200`, `midi_tx` | `uo_out[0]` | W1 | hand-written; `gen_uart_nested.py` (three) | **Yes, with a change.** TX is a bit mask (`LDI R1, 1`) and an `OUT UO_OUT`; on the row the mask is `0x20`, the port is `UIO_OUT`, and the image is written before `WCTL UIO_DIR, 0x20`. Tried for `uart_tx`: it assembles (36 words, two more) and passes the `uart_tx` recipe on W1. No generator takes a pin option today. |
+| UART RX, MIDI RX | `uart_rx`, `uart_rx_9600`, `uart_rx_115200`, `midi_rx` | `ui_in[1]` | W2 | hand-written; `gen_uart_nested.py` (three) | **Yes, with a change.** `LDI R1, 2` becomes `0x40`, `IN R2, UI_IN` becomes `UIO_IN`, and the six shifts that move bit 1 to bit 7 become one (five NOPs keep the 7-cycle slot). Tried for `uart_rx`: same 132 words, and it passes the `uart_rx` recipe on W2. The bench-debug marks ride the same register, so the row's `bench_debug` bits are 6 and 7. |
+| SPI | `spi_mode0`..`spi_mode3`, `spi_mode0_burst3` | `uio[0..3]` = the flash | W0..W3 | `gen_spi_modes.py` (four); hand-written (burst) | **Yes, with a small change.** The generator's `CS, MOSI, SCLK` constants are `LDI` immediates, and its MISO mask is a separate literal (two sites). With `0x10, 0x20, 0x80` and `0x40` the four programs regenerate with the same word counts and pass the `spi` recipe on the row. It writes into `firmware/asm/` and takes only `--check`: it needs a row mode and an output directory to produce them for real. |
+| I2C | `i2c_std`, `i2c_fast`, `i2c_std_sr`, `i2c_fast_sr`, `i2c_std_sr_poll`, `i2c_fast_sr_poll` | `uio[2]`, `uio[3]` = the flash | W2, W3 | hand-written (two); `gen_i2c_sr.py` (four) | **Yes, with a change to its literals.** SDA moves from bit 3 to bit 7, where the byte's MSB already is, so the generator's four alignment shifts go (`SDA_ALIGN = []`) and SCL, SDA and the released image become `0x40`, `0x80`, `0xC0`. Tried: the four `_sr*` programs regenerate with the same total cycle counts (the generator re-sizes each phase's WAIT), 24 words shorter, and pass the `i2c_gen` recipe on the row. The two hand-written images need the same edits by hand. |
+| CAN | `can_2a` | `uo_out[0]`, `ui_in[0]` | W1, W2 | `gen_can_2a.py` | **No.** TXD is `RCTL LINE_OUT`'s bit 0, written straight to `UO_OUT`; on W1 it needs four shifts per bit window, and the image is 253 words. `UIO_DIR` is its scratch register (seven writes), which reaches every `uio` pin the engine owns. A row image needs a different shape and another scratch register. Left to #870. |
+| Modbus RTU | `modbus_rtu` | `ui_in[1]`, `uo_out[0]`, `uo_out[1]` | W2, W1, W0 | hand-written | Hand-written change of the same kind as UART's, with DE moved to W0. |
+| DALI | `dali_master` | `uio[0]`, `uio[1]` = the flash | W1, W2 | hand-written | Hand-written: the TX pin images, the RX shift and its mask. |
+| PS/2 | `ps2_device` | `uio[2]`, `uio[3]` = the flash | W2, W3 | hand-written | Hand-written: CLK and DATA masks, the same adjacent pair one row down. |
+| 1-Wire | `onewire_master` | `uio[3]` = the flash | W2 | hand-written | Hand-written: the DQ mask `0x40` and `UIO_OD = 0x40`. |
+| SWD | `swd_probe` | `uio[2]`, `uio[3]` = the flash | W3, W2 | hand-written | **Yes, with a change to its code and its table; no spare words** (256 of 256). CLK and DIO swap rows, not order (`0xC0` stays, SWDIO moves to bit 6). The image pair and masks become `0x40`, `0x80`, `0xC0`, and each table word for a 1 changes from `LDI R2, x` to `JMP x`, because its high byte must have the SWDIO bit (bit 6) set; the table is never executed. Tried: it assembles to 256 words and passes the `swd_probe` recipe on the row. |
+
+Not on the row, and not in the layout, because they have no wire in section
+3's table: the output-only programs (`ws2812`, `i2s_tx`, `nec_ir`,
+`dmx512_tx`, `usb_ls_tx`), `nec_ir_rx` (its receiver module is on
+`ui_in[4]`), and `demo_roundtrip`.
+
+A variant is a new committed file. In this record's `inventory` it carries
+`on: "<protocol>"`, and the checker runs its DR 0010 profile recipe on the
+map's wires: a `uart_rx` variant must sample W2 with the W2 mask, an `spi`
+variant's idle image must be `CS | SCK` on W0 and W3, and so on. It is also
+held to its phase's `pin_modes` above. Until the first variant lands the
+inventory is empty.
+
+### 7. DR 0010 is not changed
+
+DR 0010 describes the single-engine images and stays ratified as written.
+This record adds a second table for the emulator's images, in its own fence
+(`json emulator-map`, below), and the checker reads both. What the checker
+requires of the pair: the flash pins are DR 0010's SPI pins (so the boot
+program and the SPI images agree on them), and the bus wires have no load
+role, no protocol role and electrical role `input` in DR 0010.
+
+## What is verified, and what is not
+
+- `python3 scripts/check_protocol_pin_roles.py` reports a fifth result,
+  `emulator-map`: the map's shape, its agreement with DR 0010, the boot
+  program's flash pins, the top level's reset masks and crossbar, the layout
+  manifest and the tool's constants. `scripts/test_check_protocol_pin_roles.py`
+  has a mutation case for each.
+- `python3 firmware/tools/test_mkflash.py` covers the layout.
+- **The emulator was not simulated.** That the bus wires stay at
+  `uio_oe = 0` through a flash boot follows from the RTL the checker reads
+  and from `test_boot_spi.py`'s existing rule; no bench yet drives a
+  four-wire bus and loads an engine from the flash. That bench is #866's,
+  and its pins are this record's. (That bench hashes `mkflash.py`, so its
+  record was re-minted for this change: PASS, 6/6, as before.)
+- The host tries of section 6 ran generators and the assembler in a
+  scratch directory and the checker's recipe on the result. No variant is
+  committed, and none ran on the RTL or against a protocol model: a row
+  variant is a protocol claim only once it has a bench and a record.
+
+## Not decided here
+
+- How a protocol in which the chip starts the traffic (`spi`, `i2c`, `dali`,
+  `onewire`, `swd`; section 6) is selected, since listening to a silent peer
+  cannot identify it: #866 and the epic.
+- Which engine runs the classifier (the epic says Engine 1) and which the
+  protocol image (Engine 2): #866 and the epic.
+- Whether the supervisor hands `uo_out` bits to a started engine.
+- A UART image that both listens on W2 and answers on W1; the committed
+  images do one each. #870 for CAN, the epic for UART.
+- A 256-word image's slot is 1024 bytes, half of it unused; a header is not
+  defined and not needed, since the supervisor always reads 256 words.
+
+## Machine-readable table
+
+The checker parses exactly the fenced block below (info string
+`json emulator-map`). `protocols` maps each protocol to its phases of DR
+0010's vocabulary and each phase's roles to a wire of `bus.wires`;
+`pin_modes` declares the `UIO_DIR` / `UIO_OD` each phase's roles imply, which
+the checker derives again. `layout` names the manifest and the tool and
+states the geometry the tool's constants must match. `bench_debug` is DR
+0010's block for the row: the `uio` bits a profile's bench-debug writes may
+touch, each a bus wire's bit (only `uart_rx` has any). `inventory` lists the
+emulator's own files: an entry with `on` is held to the map's wires for that
+protocol by its DR 0010 profile's recipe, and to this block for its debug
+writes.
+
+```json emulator-map
+{
+  "schema": 1,
+  "flash": {
+    "pins": {"CS": "uio[0]", "MOSI": "uio[1]", "MISO": "uio[2]", "SCLK": "uio[3]"},
+    "boot_rom": "firmware/asm/boot/boot_rom.asm"
+  },
+  "bus": {
+    "wires": {"W0": "uio[4]", "W1": "uio[5]", "W2": "uio[6]", "W3": "uio[7]"},
+    "listen_wire": "W2"
+  },
+  "status": {"pins": ["uo_out[0]"], "owner_engine": 0},
+  "top": "src/tt_um_2amlogic_protocol_emulator.v",
+  "protocols": {
+    "uart": {"uart_tx": {"TX": "W1"}, "uart_rx": {"RX": "W2"}},
+    "spi": {"spi_transfer": {"CS": "W0", "MOSI": "W1", "MISO": "W2", "SCLK": "W3"}},
+    "i2c": {"i2c_transfer": {"SCL": "W2", "SDA": "W3"}},
+    "ps2": {"ps2": {"PS2_CLK": "W2", "PS2_DATA": "W3"}},
+    "dali": {"dali": {"TX": "W1", "RX": "W2"}},
+    "onewire": {"onewire": {"DQ": "W2"}},
+    "swd": {"swd": {"SWCLK": "W3", "SWDIO": "W2"}},
+    "can": {"can": {"CAN_TXD": "W1", "CAN_RXD": "W2"}},
+    "modbus": {"modbus": {"RX": "W2", "TX": "W1", "DE": "W0"}}
+  },
+  "pin_modes": {
+    "uart_tx": {"uio_dir": "0x20", "uio_od": "0x00"},
+    "uart_rx": {"uio_dir": "0x00", "uio_od": "0x00"},
+    "spi_transfer": {"uio_dir": "0xB0", "uio_od": "0x00"},
+    "i2c_transfer": {"uio_dir": "0x00", "uio_od": "0xC0"},
+    "ps2": {"uio_dir": "0x00", "uio_od": "0xC0"},
+    "dali": {"uio_dir": "0x20", "uio_od": "0x00"},
+    "onewire": {"uio_dir": "0x00", "uio_od": "0x40"},
+    "swd": {"uio_dir": "0xC0", "uio_od": "0x00"},
+    "can": {"uio_dir": "0x20", "uio_od": "0x00"},
+    "modbus": {"uio_dir": "0x30", "uio_od": "0x00"}
+  },
+  "layout": {
+    "file": "firmware/flash_layout.json",
+    "tool": "firmware/tools/mkflash.py",
+    "schema": "mkflash.layout/1",
+    "slot_bytes": 1024,
+    "boot_bytes": 512,
+    "image_words": 256,
+    "crc_word": 256
+  },
+  "bench_debug": {"uart_rx": {"port": "uio", "bits": {"SAMPLE_MARK": 6, "FRAME_ERROR": 7}}},
+  "inventory": []
+}
+```

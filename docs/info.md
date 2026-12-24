@@ -546,6 +546,32 @@ grade those lines (records above). That model is logical and zero-delay;
 it is not a pad cell, and says nothing about rise time or drive strength.
 No pin claim here is backed by silicon or by the LibreLane flow.
 
+### The emulator's pin map (DR 0030, Proposed; issue #865)
+
+The identify-then-join emulator of epic #862 needs the flash, the unknown
+bus and a status output at the same time, which the single-engine plan
+above does not allow (its SPI and I2C images use the flash's pins). DR 0030
+([Proposed, not ratified](../spec/decision-records/0030-emulator-pin-map-and-flash-layout.md))
+places them apart:
+
+| Pins | Role in the emulator |
+|---|---|
+| `uio[0]`..`uio[3]` | The flash: CS, MOSI, MISO, SCK, on a plain four-wire SPI flash module |
+| `uio[4]`..`uio[7]` | The unknown bus, the lower Pmod row: W0, W1, W2 (the listen wire), W3 |
+| `uo_out[0]` | Status output: the supervisor's UART TX to the demo board's USB bridge |
+| `ui_in[7]`, `ui_in[6:5]` | MODE and the boot strap, on DIP switches: never bus pins |
+
+The bus wires follow Tiny Tapeout's lower-row pinouts (SPI CS, MOSI, MISO,
+SCK; UART CTS, TXD, RXD, RTS; I2C INT, RESET, SCL, SDA), so Pmods of each
+kind plug into the lower row. Every line the chip may transmit on is a
+`uio` pin, and every bus wire is an input from reset: `uio_oe[7:4]` stays 0
+until Engine 0 gives a wire to the identified protocol's engine and that
+image sets its pin mode, so the bus is not driven while the chip listens.
+**No committed image uses the row yet**: every protocol image that could
+join the bus is on the pins above and needs a bus-row variant (DR 0030,
+section 6). Nothing of this has been simulated; what exists is the map, the
+checker's `emulator-map` result and the flash layout's tool.
+
 ## Evidence not yet in hand
 
 - **Tiny Tapeout LibreLane flow.** The routed-netlist SDF regression of the
@@ -643,7 +669,9 @@ flash/PSRAM Pmod in the bidirectional header, with an image written to its
 flash ([spi-flash-boot.md](spi-flash-boot.md)). The boot drives only
 `uio[0]`, `uio[1]` and `uio[3]`; the Pmod's pull-ups hold the two PSRAM chip
 selects (`uio[6]`, `uio[7]`) deselected. Without it, strap `01` reads zeros or
-ones, rejects them and halts.
+ones, rejects them and halts. A plain four-wire SPI flash module on the same
+four pins works as well, and is what the emulator's pin map (DR 0030)
+requires, since it puts the unknown bus on `uio[4..7]` (Pins above).
 
 **Not required:** UART and SPI at 3.3 V with 3.3 V peers need no extra parts
 beyond that wiring.
@@ -693,3 +721,9 @@ I2C on `uio[2..3]`; the flash's MISO and SCK lines are still on those pins,
 so the bus is loaded by the Pmod and is not verified as usable. The SPI and I2C Pmods also come in a bottom-row variant
 on `uio[4..7]`; moving a profile there is a possible future option and is
 not done here. See [spi-flash-boot.md](spi-flash-boot.md).
+
+*2026-12-24, issue #865:* the rule stands for that Pmod. The emulator's pin
+map (DR 0030, Proposed; Pins above) keeps the flash on `uio[0..3]` and puts
+the unknown bus on `uio[4..7]`, so it needs a plain four-wire flash module
+instead of the QSPI Pmod, whose quad-mode pins and PSRAM selects are those
+four pins. No single-engine profile moves.
