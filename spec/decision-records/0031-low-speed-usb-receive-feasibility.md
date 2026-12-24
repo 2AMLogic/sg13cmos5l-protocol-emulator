@@ -472,32 +472,32 @@ rather than from the start of an SE0 whose length the host chooses.
 | SE0→J: E1's `se0wait` poll (3) sees the line leave SE0; `LDI 0xFE`, `WCTL` writes `0xFE` | ≤ 6 | [counted] (3 + 1 + 1, plus the poll's sampling instant) |
 | E2: poll sees it (≤ 3), pop (1), the request is written | ≤ 17 | [estimated]: ≤ 7 more for the branch on `0xFE` and the request byte |
 | E3: poll sees it (≤ 3), `RCTL MBOX_DATA` reads the request (*T*) | ≤ 21 | 3 [counted] + 1 |
-| E3: `e3_setup`, 25 cycles in the sketch, 3 of them a pad (`WAIT 2`) | ≤ 46 | [counted] (21 + 25) |
-| E3: `WCTL LINE_PUT`, `RCTL LINE_OUT`, `OUT UIO_OUT` | ≤ 49 | [counted] (3; `e3_first_bit` is 4 with the read that follows) |
-| **First K on the pads**, one cycle after the `OUT` (DR 0001 "Drive on edge") | **≤ 50** | with the sketch's 3-cycle pad, which is inside the 25 |
+| E3: `e3_setup`, 25 cycles in the sketch, 3 of them a pad (`WAIT 2`) | ≤ 45 | [counted] (21 + 25 − 1: the section's first instruction is the `RCTL` already counted at *T*) |
+| E3: `WCTL LINE_PUT`, `RCTL LINE_OUT`, `OUT UIO_OUT` | ≤ 48 | [counted] (3; `e3_first_bit` is 4 with the read that follows) |
+| **First K on the pads**, one cycle after the `OUT` (DR 0001 "Drive on edge") | **≤ 49** | with the sketch's 3-cycle pad, which is inside the 25 |
 
 **When our drivers turn on.** The host drives J for one bit time after its
 SE0→J (§7.1.7.4.1), so until about *t*ref + 33.3. E3 writes `UIO_DIR` last,
-after the pad and just ahead of the first symbol: *t*ref + 46 at the latest
-with the sketch's pad and *t*ref + 74 with a 31-cycle pad, 4 cycles before
+after the pad and just ahead of the first symbol: *t*ref + 45 at the latest
+with the sketch's pad and *t*ref + 73 with a 31-cycle pad, 4 cycles before
 our first K. Step 2 must keep the write after the host's release in the
 *earliest* case too, which the sized pad has to cover. [counted from the
 sketch; the earliest case is estimated]
 
 **No counted path clears the 2.0 bit-time floor.** The only counted chain, with
-the sketch's 3-cycle pad, puts the first K at ≤ 50 cycles, **1.5 bit times**,
+the sketch's 3-cycle pad, puts the first K at ≤ 49 cycles, **1.5 bit times**,
 inside the minimum: that sketch as written replies too early. Everything below
 about clearing the floor is a design target that rests on a pad no listing
 holds and on E2's estimated path.
 
 Step 2 sizes that pad. A pad of 31 cycles (28 more than the sketch's) puts
-the first K at *t*ref + 78, **2.34 bit times**: 11 cycles clear of the
+the first K at *t*ref + 77, **2.31 bit times**: 10 cycles clear of the
 minimum, of which the ±3 of E1's SE0 poll and the ±3 of each of E2's and
-E3's polls can take 9, **leaving about 2 cycles**. The minimum is the binding
-side, and the 2 cycles rest on a pad Step 2 has not sized and on E2's 7
+E3's polls can take 9, **leaving about 1 cycle**. The minimum is the binding
+side, and that 1 cycle rests on a pad Step 2 has not sized and on E2's 7
 estimated cycles (fewer makes the reply earlier): counting that pad from the
 assembled listings, and sizing it against a stated margin rather than to just clear the
-minimum, is for Step 2 (#914). Against the limits of §7.1.18.1: **11 cycles (0.34 bit time)
+minimum, is for Step 2 (#914). Against the limits of §7.1.18.1: **10 cycles (0.31 bit time)
 above the minimum of 2.0 bit times, 139 cycles (4.2 bit times) below the
 maximum of 6.5.** E2's 7 estimated cycles could grow by 139 before the reply
 is late.
@@ -522,7 +522,9 @@ committed transmitter already runs them [counted in `usb_ls_tx.asm`].
    answered there: receive needs the level, the mask, the byte and a count,
    four live registers plus a scratch, in a core of four; and the committed
    transmitter alone is 247 words. Rejected.
-3. **Six polls.** Also written, assembled and modelled: 89 words, window 24
+3. **Six polls.** A variant sketch that is **not committed**, so every figure
+   for it here, and every comparison with it, is **[estimated]**: it cannot be
+   reproduced from this tree. 89 words, window 24
    cycles, 6 cycles of slack on a bit-1 cell. It decodes every in-budget
    packet too, but its window sits early and is unbalanced: a late change is
    missed at δ > 9.92 cycles against a budget of 8.05, a margin of 1.9
@@ -575,7 +577,7 @@ pin or word limit found here blocks it. That registers suffice is
 verdict has to live in the program counter,
 with duplicated loop bodies (§5.2), which costs words (the E2 sketch takes 42
 of 256); it is not written. The turnaround clears the
-maximum by 139 cycles and the minimum by 11 before poll uncertainty, about 2
+maximum by 139 cycles and the minimum by 10 before poll uncertainty, about 1
 after it, but only with a 31-cycle reply pad that no listing holds: **no counted
 path clears the minimum**, and the sketch's own path replies at 1.5 bit times,
 too early (§6); reset detection is an idle loop with a wide legal window
