@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Unit and integration self-tests for `formal/verify_spine.py`.
 
-Static/pure-Python tests (Lean source/comment/axiom audit, 109-theorem inventory,
+Static/pure-Python tests (Lean source/comment/axiom audit, 116-theorem inventory,
 fault-anchor integrity across all RTL files, Boot-ROM 3-way check, and 65,536-word
 `asm.py` <-> `isa.py` + `.cycles.txt` cycle-table check) always run on stdlib-only
 runners (`npm run lint`). Live solver/kernel tests (`lean`, `yosys`, `yosys-abc`,
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import inspect
 import io
 import json
 import os
@@ -322,8 +323,8 @@ class VerifySpineTests(unittest.TestCase):
         }
 
         def fake_eval_fault(fault: verify_spine.FaultSpec, *args: object, **kwargs: object) -> dict[str, object]:
-            if fault.kind == "asm_cycle":
-                raise AssertionError("asm_cycle_table_drift should be skipped in --quick mode")
+            if fault.kind in verify_spine.LEAN_EXPORT_FAULT_KINDS:
+                raise AssertionError(f"{fault.name} should be skipped in --quick mode")
             return {
                 "name": fault.name,
                 "layer": fault.layer,
@@ -367,6 +368,7 @@ class VerifySpineTests(unittest.TestCase):
                 self.assertIn("PARTIAL (Lean rebuild skipped)", stdout)
                 self.assertIn("[SKIPPED in --quick] Stage 1", stdout)
                 self.assertIn("[SKIPPED in --quick] Stage 2", stdout)
+                self.assertIn("[SKIPPED in --quick] Stage 2b", stdout)
                 self.assertIn("[SKIPPED in --quick] Stage 3", stdout)
                 self.assertIn("rIC3 not installed", stdout)
                 self.assertNotIn("8-Layer Silicon-to-Host Formal Spine verified", stdout)
@@ -377,10 +379,18 @@ class VerifySpineTests(unittest.TestCase):
                 self.assertTrue(report["quick_mode"])
                 self.assertIsNone(report["lean"])
                 self.assertIsNone(report["boot_rom"])
+                self.assertIsNone(report["eth10bt_images"])
                 self.assertIsNone(report["cycle_table"])
                 self.assertEqual(report["mutants"]["killed"], 20)
                 self.assertEqual(report["mutants"]["total"], 20)
-                self.assertEqual(report["mutants"]["skipped"], ["asm_cycle_table_drift"])
+                self.assertEqual(
+                    report["mutants"]["skipped"],
+                    [
+                        "asm_cycle_table_drift",
+                        "eth_10bt_p_hex_word_drift",
+                        "eth_10bt_n_hex_word_drift",
+                    ],
+                )
                 self.assertGreaterEqual(len(report["skipped"]), 4)
 
             err_buf = io.StringIO()
@@ -391,6 +401,88 @@ class VerifySpineTests(unittest.TestCase):
                 rc_fault = verify_spine.main(["--quick", "--inject-fault", "asm_cycle_table_drift"])
             self.assertEqual(rc_fault, 1)
             self.assertIn("--quick", err_buf.getvalue())
+
+    def test_eth10bt_hex_drift_is_rejected(self) -> None:
+        tables: dict[str, list[int]] = {}
+        for tag, path in verify_spine.ETH10BT_HEX:
+            words = [int(ln, 16) for ln in path.read_text(encoding="utf-8").split()]
+            tables[tag] = words + [0] * (256 - len(words))
+        ok = verify_spine.verify_eth10bt_hex_consistency(tables)
+        self.assertEqual(ok["ETH10BT_P"]["padded_words"], 256)
+        for tag, _ in verify_spine.ETH10BT_HEX:
+            drifted = {k: list(v) for k, v in tables.items()}
+            drifted[tag][0] ^= 1
+            with self.assertRaises(verify_spine.SpineVerificationError):
+                verify_spine.verify_eth10bt_hex_consistency(drifted)
+
+    def test_eth10bt_hex_mutant_is_not_killed_without_a_clean_baseline(self) -> None:
+        fault = next(f for f in verify_spine.FAULT_CATALOG if f.name == "eth_10bt_p_hex_word_drift")
+        args = (fault, None, Path("unused"), [], [])
+        with self.assertRaises(RuntimeError):
+            verify_spine.evaluate_single_fault(*args, lean_eth={})
+
+    def test_full_mode_binds_mutant_sweep_arguments_by_position(self) -> None:
+        """The sweep submits `evaluate_single_fault` positionally; a shifted slot must fail."""
+        signature = inspect.signature(verify_spine.evaluate_single_fault)
+        bound: list[dict[str, object]] = []
+
+        def fake_eval_fault(*args: object) -> dict[str, object]:
+            call = signature.bind(*args).arguments
+            bound.append(call)
+            fault = call["fault"]
+            return {"name": fault.name, "killed": True}
+
+        gl_cache = {"marker": "gl"}
+        eth = {"ETH10BT_P": [1], "ETH10BT_N": [2]}
+        lean = {"theorem_count": 1, "rom256": [3], "lean_cycles": [4], "eth10bt": eth, "elapsed_sec": 0.0}
+        with (
+            mock.patch.object(verify_spine, "discover_tools") as m_disc,
+            mock.patch.object(verify_spine, "verify_lean_spine", return_value=lean),
+            mock.patch.object(
+                verify_spine,
+                "verify_boot_rom_consistency",
+                return_value={"shipped_words": 1, "elapsed_sec": 0.0},
+            ),
+            mock.patch.object(
+                verify_spine,
+                "verify_eth10bt_hex_consistency",
+                return_value={"ETH10BT_P": {"shipped_words": 1}, "elapsed_sec": 0.0},
+            ),
+            mock.patch.object(
+                verify_spine,
+                "verify_cycle_table_and_reports",
+                return_value={"words_verified": 1, "reports_verified": 1, "elapsed_sec": 0.0},
+            ),
+            mock.patch.object(
+                verify_spine,
+                "verify_all_rtl_smt_suites",
+                return_value={"total_checks": 1, "suites_verified": 1, "models_cache": {}, "elapsed_sec": 0.0},
+            ),
+            mock.patch.object(
+                verify_spine,
+                "verify_gate_level_equiv",
+                return_value={
+                    "assertions_proved": 1,
+                    "assertions_total": 1,
+                    "gl_netlist": "x",
+                    "elapsed_sec": 0.0,
+                    "_cache": gl_cache,
+                },
+            ),
+            mock.patch.object(verify_spine, "evaluate_single_fault", side_effect=fake_eval_fault),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            m_disc.return_value.stdcell_v = None
+            m_disc.return_value.stdcell_source = "local"
+            rc = verify_spine.main(["--skip-second-engine"])
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(bound), len(verify_spine.FAULT_CATALOG))
+        for call in bound:
+            self.assertIs(call["gl_cache"], gl_cache)
+            self.assertEqual(call["repo_root"], verify_spine.REPO_ROOT)
+            self.assertIs(call["allow_auto_synth"], True)
+            self.assertIs(call["lean_eth"], eth)
 
     def test_quick_mode_live_rtl_smt_under_60s(self) -> None:
         self._require_formal_tools()

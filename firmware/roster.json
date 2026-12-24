@@ -939,7 +939,7 @@
         "initiator_limitation": null
       },
       "implementation_order_rank": 9,
-      "order_rationale": "Board B's device responder (ps2_device.asm, 213 words) already loops forever on main and echoes every valid host byte, and the clock rate (~2,000 cycles per half-period) has ample cycle slack for #903's host.",
+      "order_rationale": "Board B's device responder (ps2_device.asm, 213 words) already loops forever on main and echoes every valid host byte, and the clock rate (~2,000 cycles per half-period) has ample cycle slack for the #903 host.",
       "lanes_a_to_b": 2,
       "lanes_b_to_a": 2,
       "fits_4x4_lanes": true,
@@ -948,14 +948,14 @@
       "carrier_bridge_note": null,
       "board_a": {
         "role": "host",
-        "image": null,
+        "image": "firmware/asm/ps2_host.asm",
         "alternate_images": [],
-        "words": null,
-        "tracking_issue": 903,
-        "parent_tracking_issue": 894,
-        "engine": "engine_1_or_2 (owns PS2_CLK/PS2_DATA bits in PIN_UIO_MASK)",
+        "words": 235,
+        "tracking_issue": null,
+        "parent_tracking_issue": null,
+        "engine": "engine_0 default (any engine 0..3 that owns PS2_CLK/PS2_DATA in PIN_UIO_MASK)",
         "engine_constraints": [
-          "Uses open-drain UIO_OD on uio[2..3] (or #865's remapped uio pins away from SPI flash).",
+          "Uses open-drain UIO_OD = 0x0C on uio[2..3] (collides with flash Pmod uio[0..3] until #865 remaps), PM_ADDR as 1-byte scratch, and uo_out[7:0] for the verified echo (DR 0027 PIN_UIO_MASK = 0x0C, PIN_UO_MASK = 0xFF).",
           "DR 0027: stopping resets uio_od=0 and uio_dir=0, releasing both open-drain lines immediately."
         ],
         "pins": [
@@ -972,17 +972,22 @@
             "electrical": "open_drain"
           }
         ],
-        "result_pins": null,
+        "result_pins": "uo_out[7:0] (verified echoed byte; 0xFE on retry/error)",
         "lanes": [
           "A_PS2_CLK",
           "A_PS2_DATA"
         ],
         "speed_cycles_per_bit": 4050,
         "speed_unit": "cycles_per_clk",
-        "speed_detail": "Follows device-generated PS2_CLK (~2,006-2,007 cycles low + ~2,035-2,083 cycles high = ~4,041-4,090 cycles/bit); inhibits CLK low >= 5,000 cycles (100 us at 50 MHz) to resynchronise.",
+        "speed_detail": "Follows device-generated PS2_CLK (~4,041..4,090 cycles/bit paired with ps2_device.asm); inhibits CLK low 7,000 cycles (140 us at 50 MHz) plus 1,000 cycles of Request-to-Send, with a 64,000-cycle per-edge timeout.",
         "nominal_rate_at_50mhz": "~12.2-12.4 kHz PS2_CLK (at unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #903 (split from #894): endless PS/2 host inhibiting CLK >= 100 us for safe mid-traffic start, sending fresh bytes != 0xFE with odd parity, ignoring optional initial 0xAA BAT, and checking echoed replies with timeout."
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "varying",
+          "summary": "Loops forever: inhibits the bus, sends a fresh non-0xFE byte (+0x37 mod 256), verifies the device echoes it, and publishes it on uo_out; publishes 0xFE and retries the same byte on timeout, fault or resend."
+        },
+        "changes_needed_for_demo": "Ready functionally as committed; remap uio bits only if #865 moves PS/2 off uio[2..3]."
       },
       "board_b": {
         "role": "device",
@@ -1248,14 +1253,15 @@
       },
       "board_b": {
         "role": "ds18b20_device",
-        "image": null,
+        "image": "firmware/asm/onewire_device.asm",
         "alternate_images": [],
-        "words": null,
+        "words": 239,
         "tracking_issue": 904,
         "parent_tracking_issue": 894,
         "engine": "engine_2 (loaded by engine_0 supervisor #866, owning DQ bit in PIN_UIO_MASK)",
         "engine_constraints": [
-          "Must drive nothing until observing a >= 480 us (24,000-cycle) reset low so mid-slot starts are safe, and use UIO_OD so stopping mid-reply releases DQ (#904)."
+          "Must drive nothing until observing a >= 480 us (23,976-cycle) continuous reset low so mid-slot starts are safe, and use UIO_OD = 0x08 so stopping mid-reply releases DQ (#904).",
+          "Uses PM_ADDR for persistent temperature LSB (+5 per scratchpad read), LINE_CFG as 7-bit per-core scratch, and DR 0015 P1 CRC-8/MAXIM (CRC_CFG = 0x27, CRC_POLY = 0x8C); touches no uo_out pin."
         ],
         "pins": [
           {
@@ -1271,10 +1277,15 @@
         ],
         "speed_cycles_per_bit": 3218,
         "speed_unit": "cycles_per_slot",
-        "speed_detail": "Must emit presence low covering master's +3,502-cycle sample, distinguish ~102-cycle write-1 from ~3,077-cycle write-0 lows, and hold read-0 low past master's ~449-cycle sample.",
+        "speed_detail": "Reset low threshold 23,976 cycles (~479.52 us, sampled every 21 cycles), presence delay ~1,503 cycles (~30.06 us) and hold 6,003 cycles (~120.06 us), write-slot sample ~1,505 cycles (~30.10 us) after fall, read-0 hold 1,253 cycles (~25.06 us).",
         "nominal_rate_at_50mhz": "~15.0-16.6 kbit/s standard-speed slots (at unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #904 (split from #894): looping DS18B20 device firmware answering reset, 0x33, 0xCC/0x44, and 0xCC/0xBE with live Dallas CRC-8 (plus 0x4E Write Scratchpad if paired with a varying initiator)."
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "varying",
+          "summary": "Loops forever (0 HALT) on open-drain uio[3] (DQ, UIO_OD = 0x08): stays silent until a >= 480 us reset low, answers with a ~30 us delayed / 120 us low presence pulse, and serves Read ROM (0x33), Skip ROM + Convert T (0xCC 0x44, two busy 0 slots then ready 1s), and Skip ROM + Read Scratchpad (0xCC 0xBE) with temperature advancing by +0.3125 C (+5 LSB) per read and live P1 Dallas CRC-8."
+        },
+        "changes_needed_for_demo": "Ready functionally as committed for #904's changing-temperature DS18B20 conversation; add 0x4E Write Scratchpad storage only if Board A is upgraded to loop varying writes under #874's value-dependent reply rule, and remap DQ if #865 moves 1-Wire off uio[3]."
       }
     },
     {
