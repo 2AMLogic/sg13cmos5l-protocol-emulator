@@ -1,0 +1,30 @@
+# Held-back sigrok-dumps source folders for the classifier final exam (issue #878).
+# Frozen before any classifier (#867, #868) trains on real captures.
+# Multi-directory captures of the same physical device share a device_group and
+# are kept on the same side of the train / final_exam split.
+
+can/microchip_mcp2515dm-bm
+dmx512/dmx4all_mini_usb_dmx
+dmx512/nicolaudie
+i2c/a2_dummy_write
+i2c/edid
+i2c/eeprom_24xx/atmel_at24c128
+i2c/eeprom_24xx/xicor_x24c02
+i2c/melexis_mlx90614
+i2c/rtc_epson_8564je
+i2c/ti_tca6408a
+ir/nec/extended
+ir/other/bose
+led/ws2812b_neopixel24
+onewire/ds18b20
+onewire/owfs
+onewire/sockit_owm
+spi/adf4351
+spi/spiflash/fidelix_fm25q32/cmd
+spi/ssi32
+uart/amulet_lcd
+uart/errors
+uart/modbus_rtu/flowmeter
+uart/modbus_rtu/wizmodbus
+usb/dfu/stm32_dfu_install
+usb/hid/serial

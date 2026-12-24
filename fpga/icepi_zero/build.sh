@@ -35,6 +35,7 @@ mkdir -p build
 
 VERILOG_SRCS=(
   "sram_256x16_ecp5.v"
+  "spi_flash_bram.v"
   "host_bridge.v"
   "icepi_zero_top.v"
   "../../rtl/protocol_boot_rom.v"
