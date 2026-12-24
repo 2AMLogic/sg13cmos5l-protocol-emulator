@@ -213,6 +213,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "i2c_fast_sr_poll": "i2c_controller",
     "i2c_std_sr_poll": "i2c_controller",
     "ws2812": "ws2812",
+    "ws2812_rx": "ws2812",
     "dmx512_tx": "dmx512",
     "dmx512_rx": "dmx512",
     "i2s_tx": "i2s_tx",
@@ -1155,6 +1156,34 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
                 cur_ui = changes[cyc]
             _record_step(cyc, cur_ui, 0x00)
 
+    # 12. WS2812B single-wire receiver on ui_in[1] (mask 0x02, idle low)
+    elif image_name == "ws2812_rx":
+        rx_bit = 1
+        changes: dict[int, int] = {0: 0x00}
+        cur = 2600  # 52.0 us initial reset low (> 50 us datasheet RES)
+
+        def _append_ws2812_frame(pixels: list[tuple[int, int, int]], reset_cycles: int) -> None:
+            nonlocal cur
+            for g, r, b in pixels:
+                word24 = (g << 16) | (r << 8) | b
+                for bit_pos in range(23, -1, -1):
+                    one = (word24 >> bit_pos) & 1
+                    hi_cyc = 40 if one else 20
+                    changes[cur] = 1 << rx_bit
+                    changes[cur + hi_cyc] = 0x00
+                    cur += 63
+            cur += reset_cycles
+
+        # Frame 1: 2-pixel frame (pixel 0 = 5A/C3/A5 published, pixel 1 = 11/22/33 absorbed)
+        _append_ws2812_frame([(0x5A, 0xC3, 0xA5), (0x11, 0x22, 0x33)], 2600)
+        # Frame 2: 1-pixel frame (pixel 0 = 96/69/0F published)
+        _append_ws2812_frame([(0x96, 0x69, 0x0F)], 350)
+        cur_ui = 0x00
+        for cyc in range(cur):
+            if cyc in changes:
+                cur_ui = changes[cyc]
+            _record_step(cyc, cur_ui, 0x00)
+
     else:
         raise ValueError(f"Unhandled firmware image {image_name!r}")
 
@@ -1402,6 +1431,46 @@ def grade_protocol_waveform(
             "frames_decoded": len(dec.frames),
             "pixels_per_frame": px_count,
             "summary": f"Decoded {px_count}-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations",
+        }
+
+    if name == "ws2812_rx":
+        # 1 ps continuous-time check: active strobe bits uio_out[7:5] & uio_oe[7:5]
+        # must always be zero or one-hot (never multi-bit glitching across SDF corners)
+        for tps, _, uio_b, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS and "x" not in uio_b.lower() and "x" not in oe_b.lower():
+                stb3 = sum(
+                    (1 << k)
+                    for k in range(3)
+                    if oe_b[7 - (5 + k)] == "1" and uio_b[7 - (5 + k)] == "1"
+                )
+                assert stb3 in (0, 1, 2, 4), (
+                    f"ws2812_rx: non-one-hot strobe mask 0b{stb3:03b} at t={tps} ps"
+                )
+        raw_strobes: list[tuple[int, int]] = []
+        prev_stb = 0
+        prev_uo = 0
+        for uo, uio_o, uio_oe in samples:
+            assert (uio_oe & ~0xE0) == 0, f"ws2812_rx drove unexpected uio_oe=0x{uio_oe:02x}"
+            stb = uio_o & uio_oe & 0xE0
+            assert stb in (0, 0x20, 0x40, 0x80), f"ws2812_rx non-one-hot stb=0x{stb:02x}"
+            if stb != 0 and prev_stb == 0:
+                assert uo == prev_uo, f"ws2812_rx strobe 0x{stb:02x} lacked 1-cycle uo_out setup"
+                raw_strobes.append((stb, uo))
+            prev_stb = stb
+            prev_uo = uo
+        assert len(raw_strobes) == 6, f"ws2812_rx expected 6 byte strobes, got {raw_strobes}"
+        pixels_out = []
+        for idx in range(0, 6, 3):
+            (m0, g), (m1, r), (m2, b) = raw_strobes[idx : idx + 3]
+            assert (m0, m1, m2) == (0x20, 0x40, 0x80), (m0, m1, m2)
+            pixels_out.append((g, r, b))
+        expected_px = [(0x5A, 0xC3, 0xA5), (0x96, 0x69, 0x0F)]
+        assert pixels_out == expected_px, f"ws2812_rx got {pixels_out}, expected {expected_px}"
+        return {
+            "decoder": "ws2812_rx_strobed_grb_publication",
+            "violations": 0,
+            "pixels_published_hex": [f"{g:02x}{r:02x}{b:02x}" for g, r, b in pixels_out],
+            "summary": "Decoded 2 WS2812B frames on ui_in[1] -> published G/R/B 5ac3a5, 96690f with 1-ps clean uio[7:5] strobes",
         }
 
     if name == "dmx512_tx":

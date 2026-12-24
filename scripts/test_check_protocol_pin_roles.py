@@ -302,8 +302,8 @@ def _(fx):
 
 @case("synthesis-time uio_oe = 0: consistency passes, implementation incomplete")
 def _(fx):
-    # Issue #155 / #906: SPI, I2C, PS/2, DALI, SWD, 1-Wire sit on uio[0..3]
-    # and DMX512 RX channel strobes sit on uio[5..7], whose electrical role is set
+    # Issue #155 / #905 / #906: SPI, I2C, PS/2, DALI, SWD, 1-Wire sit on uio[0..3]
+    # and the WS2812 RX and DMX512 RX strobes sit on uio[5..7], whose electrical role is set
     # per firmware image (`runtime`). No synthesis-time uio_oe can serve them.
     fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = 8'h00;")
     code, out = fx.run()
@@ -589,7 +589,7 @@ def _(fx):
 @case("DR 0008's synthesis-time mask cannot serve the runtime pins")
 def _(fx):
     # Issue #155 retired the cases that wired DR 0008's 0x81 mask: the table
-    # has no fixed open-drain pin left, so SPI, I2C, and DMX512 RX need DR 0012.
+    # has no fixed open-drain pin left, so SPI, I2C, WS2812 RX and DMX512 RX need DR 0012.
     fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = 8'h00 | (8'h81 & ~uio_out);")
     code, out = fx.run("--require-implemented")
     assert code == 1 and "[implementation] INCOMPLETE: 7" in out, out
@@ -665,6 +665,49 @@ concrete_mutation_case(
 
 table_move_case("WS2812 DIN moved in the table alone", "ws2812",
                 "uo_out[7]", "uo_out[6]", "DIN", "firmware/asm/ws2812.asm")
+
+concrete_mutation_case(
+    "WS2812 RX mask LDI mutated",
+    "firmware/asm/ws2812_rx.asm",
+    "LDI   R1, 0x02 ",
+    "LDI   R1, 0x04 ",
+    "firmware/asm/ws2812_rx.asm",
+)
+
+concrete_mutation_case(
+    "WS2812 RX G_STB mask LDI mutated",
+    "firmware/asm/ws2812_rx.asm",
+    "LDI   R2, 0x20 ",
+    "LDI   R2, 0x10 ",
+    "pattern ws2812_rx_strobes",
+)
+
+unwired_mutation_case(
+    "WS2812 RX UIO_DIR mask mutated",
+    "firmware/asm/ws2812_rx.asm",
+    "LDI   R2, 0xE0 ",
+    "LDI   R2, 0xC0 ",
+    "UIO_DIR",
+)
+
+concrete_mutation_case(
+    "WS2812 RX bench RX bit moved",
+    "verification/test_firmware_ws2812_rx.py",
+    'RX_PIN, RX_BIT = "ui_in", 1',
+    'RX_PIN, RX_BIT = "ui_in", 2',
+    "RX_PIN/RX_BIT is ui_in[2]",
+)
+
+concrete_mutation_case(
+    "WS2812 RX bench strobe bits moved",
+    "verification/test_firmware_ws2812_rx.py",
+    "G_STB_BIT, R_STB_BIT, B_STB_BIT = 5, 6, 7",
+    "G_STB_BIT, R_STB_BIT, B_STB_BIT = 4, 6, 7",
+    "G_STB_BIT is uio[4]",
+)
+
+table_move_case("WS2812 RX moved in the table alone", "ws2812_rx",
+                "ui_in[1]", "ui_in[2]", "RX", "firmware/asm/ws2812_rx.asm")
 
 
 concrete_mutation_case(
@@ -2567,13 +2610,12 @@ def _(fx):
     metadata = {"prof_info"}
     concrete = {
         "prof_uart_tx", "prof_uart_rx", "prof_spi", "prof_i2c", "prof_i2c_gen",
-        "prof_demo", "prof_ws2812", "prof_ps2", "prof_onewire",
-        "prof_dmx512", "prof_dmx512_rx", "prof_nec_ir",
-        "prof_nec_ir_rx",
+        "prof_demo", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
+        "prof_dmx512", "prof_dmx512_rx", "prof_nec_ir", "prof_nec_ir_rx",
         "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
         "prof_bench_can", "prof_bench_uart", "prof_bench_dmx512", "prof_bench_dmx512_rx",
-        "prof_bench_ws2812",
-        "prof_bench_nec_ir", "prof_bench_nec_ir_rx", "prof_bench_modbus",
+        "prof_bench_ws2812", "prof_bench_ws2812_rx", "prof_bench_nec_ir",
+        "prof_bench_nec_ir_rx", "prof_bench_modbus",
         "prof_bench_ps2", "prof_bench_onewire", "prof_bench_swd", "prof_bench_spi",
         "prof_bench_i2c", "prof_bench_i2c_sr", "prof_bench_load", "prof_top",
         "prof_core", "prof_isa_ports", "prof_dali", "prof_bench_dali",
