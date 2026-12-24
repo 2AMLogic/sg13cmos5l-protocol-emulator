@@ -2855,7 +2855,12 @@ def _(fx):
         "phases": ["can"], "on_map": [], "needs_variant": ["firmware/asm/can_2a.asm"], "variants": []}, out
     assert sorted(emu["variants"]) == ["can", "dali", "i2c", "modbus", "onewire", "ps2", "spi", "swd", "uart"], out
     assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 25, out
-    assert all(v["variants"] == [] and v["on_map"] == [] for v in emu["variants"].values()), out
+    # the Modbus client is the one stand-alone image written for the row
+    assert emu["variants"]["modbus"] == {
+        "phases": ["modbus"], "on_map": [], "needs_variant": ["firmware/asm/modbus_rtu.asm"],
+        "variants": ["firmware/asm/modbus_client.asm"]}, out
+    assert all(v["variants"] == [] and v["on_map"] == [] for k, v in emu["variants"].items()
+               if k != "modbus"), out
     slots = emu["slots"]
     assert [s["name"] for s in slots][:2] == ["boot", "classifier"] and all(s["pending"] for s in slots[:2]), out
     assert slots[2] == {"name": "uart_rx", "role": "protocol", "protocol": "uart",
