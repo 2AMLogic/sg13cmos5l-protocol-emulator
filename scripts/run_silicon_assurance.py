@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 35 images x 3 SDF
-           corners = 105 post-PnR SDF GLS runs + 35 4-state RTL runs = 140 runs),
+           every committed image in `firmware/build/*.hex`: 36 images x 3 SDF
+           corners = 108 post-PnR SDF GLS runs + 36 4-state RTL runs = 144 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -62,6 +62,7 @@ sys.path.insert(0, str(REPO_ROOT / "verification"))
 sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 
 import asm  # noqa: E402
+import mkflash  # noqa: E402
 from firmware_artifacts import parse_hex_image  # noqa: E402
 from reference_models import (  # noqa: E402
     can_2a,
@@ -221,6 +222,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "usb_ls_tx": "usb_ls_tx",
     "midi_tx": "midi_tx",
     "midi_rx": "midi_rx",
+    "supervisor": "supervisor_loader",
     "demo_roundtrip": "isa_roundtrip",
 }
 
@@ -1200,6 +1202,36 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
                 cur_ui = changes[cyc]
             _record_step(cyc, cur_ui, 0x00)
 
+    # 13. Engine 0 multi-engine SPI-flash runtime loader (DR 0027 / DR 0030, issue #866):
+    #     bootstraps a valid signed Slot-1 HALT image (`0x000400`, 514 bytes) into
+    #     Engine 1 (`PIN_UIO_MASK = 0x00`) over SPI mode 0 on uio[0..3] and enters
+    #     poll_mbox with all unknown-bus wires uio[7:4] undriven.
+    elif image_name == "supervisor":
+        cs_bit, mosi_bit, miso_bit, sclk_bit = 0, 1, 2, 3
+        slot1_bytes = mkflash.build_image([0xF000])  # HALT + 255 zeros + non-zero CRC-16
+        flash_image = bytes([mkflash.ERASED]) * mkflash.SLOT_BYTES + slot1_bytes
+        flash_dev = spi_flash.SpiFlashModel(flash_image)
+        cur_uio_in = 1 << cs_bit  # CS0 pull-up high
+        for cyc in range(54_000):
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x20, cur_uio_in)
+            cs = ((uio_out_v >> cs_bit) & 1) if ((uio_oe_v >> cs_bit) & 1) else 1
+            mosi = ((uio_out_v >> mosi_bit) & 1) if ((uio_oe_v >> mosi_bit) & 1) else 0
+            sclk = ((uio_out_v >> sclk_bit) & 1) if ((uio_oe_v >> sclk_bit) & 1) else 0
+            t_ns = float((cyc + 1) * CLK_PERIOD_NS)
+            flash_dev.step(t_ns, cs, sclk, mosi)
+            miso_v = flash_dev.miso(t_ns + CLK_PERIOD_NS)
+            miso_bit_v = 0 if miso_v is None else miso_v
+            cur_uio_in = (
+                (cs << cs_bit)
+                | (mosi << mosi_bit)
+                | (miso_bit_v << miso_bit)
+                | (sclk << sclk_bit)
+            )
+        assert not flash_dev.violations, f"supervisor ISS flash violations: {flash_dev.violations}"
+        assert m.eng_run_mask == 0b0011 and m.sec_pm[1][0] == 0xF000, (
+            f"supervisor ISS failed to start Slot 1: eng_run_mask={m.eng_run_mask:#x}"
+        )
+
     else:
         raise ValueError(f"Unhandled firmware image {image_name!r}")
 
@@ -1238,6 +1270,39 @@ def grade_protocol_waveform(
             "violations": 0,
             "observed_markers_hex": [f"0x{x:02x}" for x in uo_changes[:8]],
             "summary": "All 16 ISA opcodes exercised; banner 0xA5/0x5A and shift sequence verified",
+        }
+
+    if name == "supervisor":
+        # 1 ps continuous-time check: neither MISO (uio[2]) nor any unknown-bus
+        # wire W0..W3 (uio[7:4]) may ever assert uio_oe == 1 across SDF corners!
+        for tps, _, _, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS and "x" not in oe_b.lower():
+                oe_mask = int(oe_b, 2)
+                assert (oe_mask & 0xF4) == 0, (
+                    f"supervisor drove non-flash pin uio_oe=0x{oe_mask:02x} at t={tps} ps"
+                )
+        slot1_bytes = mkflash.build_image([0xF000])
+        flash_image = bytes([mkflash.ERASED]) * mkflash.SLOT_BYTES + slot1_bytes
+        flash_chk = spi_flash.SpiFlashModel(flash_image)
+        for cyc, (uo_v, uio_o, uio_oe) in enumerate(samples):
+            assert uo_v == 0, f"supervisor unexpected uo_out=0x{uo_v:02x} at cycle {cyc}"
+            assert (uio_oe & 0xF4) == 0, f"supervisor unexpected uio_oe=0x{uio_oe:02x}"
+            cs = (uio_o & 1) if (uio_oe & 1) else 1
+            mosi = ((uio_o >> 1) & 1) if ((uio_oe >> 1) & 1) else 0
+            sclk = ((uio_o >> 3) & 1) if ((uio_oe >> 3) & 1) else 0
+            flash_chk.step(float((cyc + 1) * CLK_PERIOD_NS), cs, sclk, mosi)
+        assert not flash_chk.violations, f"supervisor SpiFlashModel violations: {flash_chk.violations}"
+        assert len(flash_chk.transactions) == 1, flash_chk.transactions
+        tx0 = flash_chk.transactions[0]
+        assert (tx0["opcode"], tx0["address"], tx0["bytes_read"]) == (0x03, 0x000400, 514), tx0
+        assert samples[-1][2] == 0x00, f"supervisor left flash pins driven: uio_oe=0x{samples[-1][2]:02x}"
+        return {
+            "decoder": "reference_models.spi_flash.SpiFlashModel",
+            "violations": 0,
+            "cmd_hex": f"0x{tx0['opcode']:02x}",
+            "address_hex": f"0x{tx0['address']:06x}",
+            "bytes_read": tx0["bytes_read"],
+            "summary": "Verified SPI mode-0 0x03 READ of Slot 1 (0x000400, 514 bytes), CRC-16 check, Engine 1 start, and 1-ps clean uio_oe[7:4]==0",
         }
 
     if name in ("uart_tx", "uart_tx_115200", "uart_tx_9600"):
