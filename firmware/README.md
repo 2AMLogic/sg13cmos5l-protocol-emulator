@@ -38,6 +38,14 @@ firmware/
                          cycles per bit, refreshed with a >280 us reset
                          (target-spec row 13, issue #141; protocol chosen
                          by DR 0018 after DR 0017's ISA freeze)
+    ws2812_rx.asm        WS2812 / WS2812B single-wire RECEIVER on ui_in[1]
+                         (164 words, scratch 176..199): waits for a >50 us
+                         reset low, samples pixel 0's 24 GRB bits at +28
+                         cycles after each 3-cycle rising-edge poll, and
+                         publishes (G, R, B) on uo_out[7:0] with one-hot
+                         push-pull strobes on uio[5..7] (G_STB, R_STB, B_STB,
+                         UIO_DIR = 0xE0), forever (issue #905, post-DR 0028
+                         addition on the frozen DR 0017 ISA)
     ps2_device.asm       PS/2 keyboard/mouse DEVICE on uio[2] (CLK) and
                          uio[3] (DATA), both open-drain: generates the clock
                          the host may inhibit, receives host bytes with an

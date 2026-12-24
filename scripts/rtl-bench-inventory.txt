@@ -21,6 +21,7 @@ include firmware-modbus
 include firmware-dmx512
 include firmware-can
 include firmware-ws2812
+include firmware-ws2812-rx
 include firmware-uart-rx
 include boot-uart-count-alias
 include firmware-midi

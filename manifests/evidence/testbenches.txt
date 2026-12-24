@@ -2,6 +2,14 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-24 for issue #905 (post-DR 0028 WS2812 receiver firmware
+# `firmware/asm/ws2812_rx.asm`): a `firmware-ws2812-rx` experiment line is
+# added (Icarus cocotb run against `reference_models/ws2812.py`, loopback from
+# `ws2812.asm`, DR 0027 stop-anytime & unplugged-lane checks, and mutated
+# sample-offset negative controls; 3-corner 4-state post-PnR SDF coverage is
+# also recorded in `docs/data/silicon_assurance_summary.json`). The PDK
+# revision is unchanged.
+#
 # Refreshed 2026-12-12 for the S.3 submission release (Batch-2 two-key
 # ratification DR 0028 of rows 13-14 and DRs 0005, 0007, 0008, 0010, 0012-0018,
 # 0020-0025; and #290 PDK revision re-stamp to IHP-Open-PDK
@@ -278,6 +286,7 @@ experiment  firmware-spi  verification/test_firmware_spi.py + the shared MOSI se
 experiment  uart-tx-delay-precision  Use the frozen netlist and the three raw SDFs under post-layout-sdf-regression/artifacts/20261011-114800-e5a0bae. Follow the three IOPATH arcs and polarity calculation in the record to reproduce the rise-minus-fall delay at the TX pin.
 experiment  firmware-uart  verification/test_firmware_uart.py; `klt functional-verification verification/request-firmware-uart.json --format json`
 experiment  firmware-ws2812  verification/test_firmware_ws2812.py + reference_models/ws2812.py; `klt functional-verification verification/request-firmware-ws2812.json --format json`; model self-test `python3 verification/test_ws2812_model.py` (in `npm run lint`); mutant programs are tests in the bench
+experiment  firmware-ws2812-rx  verification/test_firmware_ws2812_rx.py + reference_models/ws2812.py; `klt functional-verification verification/request-firmware-ws2812-rx.json --format json`; reference-model window edges, mid-stream startup, `ws2812.asm` TX->RX loopback, DR 0027 stop-anytime + unplugged-lane safety, and early/late mutated sample-offset negative controls are tests in the bench (issue #905, post-DR 0028)
 experiment  firmware-ws2812-gate-level  `PDK_ROOT=<pdk> ./flow/run-ws2812-gate-level.sh` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261212-022000-420f513/
 experiment  firmware-dali  verification/test_firmware_dali.py + reference_models/dali.py; `klt functional-verification verification/request-firmware-dali.json --format json`; model self-test `python3 verification/test_dali_model.py`; shortened Manchester half-bit mutant in the RTL bench
 experiment  firmware-ps2  verification/test_firmware_ps2.py + reference_models/ps2.py; `klt functional-verification verification/request-firmware-ps2.json --format json`; model self-test `python3 verification/test_ps2_model.py` (in `npm run lint`); mutant programs are tests in the bench
