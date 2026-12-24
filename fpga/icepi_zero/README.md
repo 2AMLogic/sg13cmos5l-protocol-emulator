@@ -11,6 +11,24 @@ hardware-in-the-loop verification.
 - **Zero ASIC RTL changes:** `src/tt_um_2amlogic_protocol_emulator.v` and
   `rtl/protocol_{core,engine_shim,program_memory,boot_rom}.v` are synthesized
   **100% unmodified**.
+- **Optional Two-Board Bench Stand-Ins Outside the Chip (`icepi_zero_top.v`,
+  `spi_flash_bram.v`, [`BENCH.md`](BENCH.md)):** Disabled at reset (`bench_cfg =
+  0x00`) so standard single-board `host_mask = 0xFF` behavior is 100% preserved.
+  When enabled over `host_bridge` (`--can-wired-and`, `--flash-image`), the FPGA
+  wrapper provides:
+  1. **Direct 3-wire CAN jumper wired-AND (`bench_cfg[0]`):** Combines this
+     board's run-phase `CAN_TXD` (`uo_out[0]`, forced to recessive `1` outside
+     `run_phase` while `uo_out` carries `PM_CRC` bytes or reset `0`) with the
+     other board's `CAN_TXD` arriving on Header Pin 3 (`ui_ext_in[2]`,
+     `PULLMODE=UP` so an unplugged wire reads idle `1`), standing in for
+     external CAN transceivers and the shared wired-AND bus without ever tying
+     two push-pull `CAN_TXD` outputs together.
+  2. **BRAM-backed `0x03`-READ SPI flash responder (`bench_cfg[1]`):** Holds up
+     to `4,096` bytes (`8 x 512`-byte images in `2` ECP5 `DP16KD` EBRs) behind a
+     synthesizable SPI Mode 0 `0x03` responder on internal `dut_uio_in[2]`
+     (`MISO`) alongside full support for a physical 3.3 V `W25Q128JV` flash
+     module on Header Pins `36 / 11 / 12 / 35`. See [`BENCH.md`](BENCH.md) for
+     full unstacking, wiring, flashing, and turnkey bench instructions.
 - **1:1 50 MHz ASIC Clock:** The Icepi Zero's onboard `50.000 MHz` oscillator
   (`clk_50mhz`, CABGA256 ball `M1`) drives `tt_um_2amlogic_protocol_emulator.clk`
   directly (`20.0 ns` period, zero PLL jitter or time-base scaling).
@@ -83,9 +101,10 @@ Verified against the Icepi Zero v1.3 / v1.4 schematic and IPC-D-356 netlist:
 | `btn_n[0]` | `C4` | `/SW0` | Onboard `SW0` | `UP` | Active-low hardware system reset |
 | `btn_n[1]` | `C5` | `/SW1` | Onboard `SW1` | `UP` | Spare user button |
 | `led[4:0]` | `D13,C13,E12,D14,E13` | `/LED4..LED0` | Onboard LEDs | `DOWN`, 4 mA | `[0]` heartbeat, `[1]` `rst_n`, `[2]` busy, `[3]` trace ready, `[4]` pin activity |
-| `ui_ext_in[0]` | `G3` | `GPIO0` | Pin 27 | `DOWN` | `ui_in[0]` (`PROG_SER` / general input) |
-| `ui_ext_in[1]` | `K3` | `GPIO1` | Pin 28 | `DOWN` | `ui_in[1]` (UART RX) |
-| `ui_ext_in[2..3]` | `T2,R2` | `GPIO2..3` | Pins 3,5 | `DOWN` | `ui_in[3:2]` (DR 0027 SRAM bank select `0..3` in `MODE=1`) |
+| `ui_ext_in[0]` | `G3` | `GPIO0` | Pin 27 | `DOWN` | `ui_in[0]` (`PROG_SER` / `CAN_RXD` when `--host-mask 0xFE`) |
+| `ui_ext_in[1]` | `K3` | `GPIO1` | Pin 28 | `UP` | `ui_in[1]` (`UART_RX`, idles high when unplugged) |
+| `ui_ext_in[2]` | `T2` | `GPIO2` | Pin 3 | `UP` | `ui_in[2]` (`PEER_CAN_RX` in `--can-wired-and`, idles `1` when unplugged; bank bit 0 in `MODE=1`) |
+| `ui_ext_in[3]` | `R2` | `GPIO3` | Pin 5 | `DOWN` | `ui_in[3]` (DR 0027 SRAM bank bit 1 in `MODE=1`) |
 | `ui_ext_in[4]` | `R1` | `GPIO4` | Pin 7 | `DOWN` | `ui_in[4]` |
 | `ui_ext_in[5]` | `E1` | `GPIO5` | Pin 29 | `DOWN` | `ui_in[5]` (Boot-ROM `STRAP[0]`) |
 | `ui_ext_in[6]` | `F3` | `GPIO6` | Pin 31 | `DOWN` | `ui_in[6]` (Boot-ROM `STRAP[1]`) |
@@ -166,4 +185,9 @@ python3 fpga/icepi_zero/run_icepi_zero.py \
   --program verification/cocotb/multi_engine_loopback/eng0_bidir_controller.hex \
   --bank1 verification/cocotb/multi_engine_loopback/eng1_bidir_target.hex \
   --grade multi_engine_loopback
+
+# Turnkey two-board bench checks (rehearsed in --sim-loopback; see BENCH.md):
+python3 fpga/icepi_zero/run_icepi_zero.py --bench smoke --sim-loopback
+python3 fpga/icepi_zero/run_icepi_zero.py --bench can-handshake --sim-loopback
+python3 fpga/icepi_zero/run_icepi_zero.py --bench identify --sim-loopback
 ```
