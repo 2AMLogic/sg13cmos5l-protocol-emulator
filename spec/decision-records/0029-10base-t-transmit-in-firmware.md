@@ -60,8 +60,10 @@ slots of an octet. The programs take 216 and 209 of 256 words.
 - That record bounds the TD+/TD− skew at 4.5 ns inside the tile (slow corner).
 - **Both images run in lockstep on the routed netlist with back-annotated
   delays.** Record
-  `verification/records/post-layout-sdf-regression/records/20261224-111630-397595c.md`
-  (`flow/run-post-layout-sdf-eth-10bt.sh`, on the same netlist and SDFs). At
+  `verification/records/post-layout-sdf-regression/records/20261224-163843-f32faa8.md`
+  (`flow/run-post-layout-sdf-eth-10bt.sh`, on the same netlist and SDFs; a
+  re-run from `firmware/asm/` after issue #949 moved the images, superseding
+  `20261224-111630-397595c` with the same figures). At
   `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C` and `nom_fast_1p32V_m40C`, at a
   16.666 ns clock, the independent receiver decodes the frame (FCS and UDP
   payload) at every corner, and all five mutants are rejected on the routed
