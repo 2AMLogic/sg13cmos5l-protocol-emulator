@@ -81,6 +81,11 @@ def required_errors(cmds: list[str]) -> list[str]:
     return [f"manifest does not run required command {r}" for r in REQUIRED if r not in invoked]
 
 
+# Anvil is vendored: its self-tests run in its own repository, and a resync
+# overwrites this copy.
+VENDORED_PREFIX = ".anvil/"
+
+
 def tracked_selftests(root: Path) -> list[str]:
     out = subprocess.run(
         ["git", "ls-files", "*test_*.py"], cwd=root, check=True,
@@ -88,7 +93,7 @@ def tracked_selftests(root: Path) -> list[str]:
     ).stdout.split()
     res = []
     for p in sorted(out):
-        if not Path(p).name.startswith("test_"):
+        if not Path(p).name.startswith("test_") or p.startswith(VENDORED_PREFIX):
             continue
         if COCOTB_RE.search((root / p).read_text(encoding="utf-8", errors="replace")):
             continue
