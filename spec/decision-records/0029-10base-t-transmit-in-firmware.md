@@ -20,13 +20,13 @@ cycles.
 ## Decision (proposed)
 
 1. Ship 10BASE-T **transmit** as firmware on the frozen ISA:
-   `eth_10bt_p.asm` and `eth_10bt_n.asm`, in
-   `verification/cocotb/multi_engine_eth_10bt/` with the other multi-engine
-   programs. They move to `firmware/asm/` once they have routed-netlist runs,
-   which every image there must have. Those runs are in hand (below); the
-   move waits on a DR 0010 pin-role profile for the two images, which every
-   file under `firmware/asm/` needs (issue #949). P3 is not built and
-   stays not admitted.
+   `eth_10bt_p.asm` and `eth_10bt_n.asm`, in `firmware/asm/` with the other
+   committed programs (their built images and cycle reports in
+   `firmware/build/`, the generator `gen_eth_10bt.py` in `firmware/tools/`).
+   They started in `verification/cocotb/multi_engine_eth_10bt/` and moved
+   once they had routed-netlist runs, which every image there must have
+   (issue #949, with the DR 0010 `eth_10bt` pin-role profile every file
+   under `firmware/asm/` needs). P3 is not built and stays not admitted.
 2. The claim is a frame transmitter: preamble, SFD, addresses, payload, live
    CRC-32 FCS and TP_IDL at 10 Mbit/s, as a differential pair from two engines
    in lockstep.
