@@ -266,6 +266,7 @@ The table is mechanically checked against `firmware/asm/`,
 | [`i2c_std_sr`](../firmware/asm/i2c_std_sr.asm) | I2C controller, Standard-mode budget, write + repeated START + read, no pin-dependent branch | 500 per SCL clock (low 258 + high 242) | 152 | 5885 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261212-024843-420f513](../verification/records/firmware-i2c/records/20261212-024843-420f513.md) |
 | [`i2c_std_sr_poll`](../firmware/asm/i2c_std_sr_poll.asm) | as `i2c_std_sr`, polls SCL (tolerates clock stretching) | 502 per SCL clock unstretched (low 258 + high 244) | 192 | 5905 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261212-024843-420f513](../verification/records/firmware-i2c/records/20261212-024843-420f513.md) |
 | [`ws2812`](../firmware/asm/ws2812.asm) | WS2812 / WS2812B LED data on `uo_out[7]`, GRB pixels from a table in program memory (target-spec row 13) | 63 per bit (T0H 20, T1H 40); reset 15,499 or more | 60 | 377 | [`test_firmware_ws2812.py`](../verification/test_firmware_ws2812.py) | [firmware-ws2812 20261212-033928-420f513](../verification/records/firmware-ws2812/records/20261212-033928-420f513.md) |
+| [`ws2812_rx`](../firmware/asm/ws2812_rx.asm) | WS2812 / WS2812B single-wire **receiver** on `ui_in[1]` (idle low): `> 50 us` reset sync, pixel-0 24-bit GRB decode, `(G, R, B)` published on `uo_out[7:0]` with one-hot `G_STB`/`R_STB`/`B_STB` strobes on `uio[5..7]` (`UIO_DIR = 0xE0`), forever (post-DR 0028, issue #905) | bit sample +28 after 3-cycle rising-edge poll (560..620 ns inside 550..650 ns); reset poll 10 x 248 (~49.7 us) | 164 | 196 | [`test_firmware_ws2812_rx.py`](../verification/test_firmware_ws2812_rx.py) | [firmware-ws2812-rx 20261224-092800-41f3658](../verification/records/firmware-ws2812-rx/records/20261224-092800-41f3658.md) |
 | [`dali_master`](../firmware/asm/dali_master.asm) | DALI control device, short address zero, direct arc and query with byte result | 20,823–20,837 per observed isolated half-bit | 230 | 3870 | [`test_firmware_dali.py`](../verification/test_firmware_dali.py) | [firmware-dali 20261212-023025-420f513](../verification/records/firmware-dali/records/20261212-023025-420f513.md) |
 | [`ps2_device`](../firmware/asm/ps2_device.asm) | PS/2 keyboard/mouse device on `uio[2]` (CLK) and `uio[3]` (DATA), open-drain: sends 0xAA, ACKs and echoes host bytes, abandons a frame the host inhibits (target-spec row 13, stretch column) | clock low about 2,006 and high about 2,035..2,083 cycles; 50 us hold-off about 4,016 | 213 | 951 | [`test_firmware_ps2.py`](../verification/test_firmware_ps2.py) | [firmware-ps2 20261212-033723-420f513](../verification/records/firmware-ps2/records/20261212-033723-420f513.md) |
 | [`dmx512_tx`](../firmware/asm/dmx512_tx.asm) | DMX512 (USITT DMX512-A) universe transmitter on `uo_out[0]` through an external RS-485 transceiver: BREAK, mark-after-break, 0x00 start code, then 512 channel slots, forever (multi-protocol extra credit, issue #445) | 200 per bit 8N2 (slot 2,200); BREAK 4,609; mark-after-break 605 | 90 | 7873 | [`test_firmware_dmx512.py`](../verification/test_firmware_dmx512.py) | [firmware-dmx512 20261212-024745-420f513](../verification/records/firmware-dmx512/records/20261212-024745-420f513.md) |
@@ -273,7 +274,7 @@ The table is mechanically checked against `firmware/asm/`,
 | [`nec_ir_rx`](../firmware/asm/nec_ir_rx.asm) | NEC infrared remote **receiver** on `ui_in[4]` (the demodulating receiver module's envelope, idle high): leader/repeat classifier, 32 mid-space samples, on-frame complement checks; each valid frame publishes its address byte then command byte on `uo_out` (the `nec_ir_rx_result` phase), repeats / bad complements / truncated, leader-only or overlong frames write nothing (multi-protocol extra credit, issue #488) | leader-width probe 100,000 (hunt) / 100,152 (fe); frame/repeat split 125,000; bit sample 40,783 (fe) / 40,781 (wh) after observed mark end (decision interval 30,938..50,625); 1-space silence check 97,267 (fe) / 97,265 (wh) | 139 | 3301 | [`test_firmware_nec_ir_rx.py`](../verification/test_firmware_nec_ir_rx.py) | [firmware-nec-ir-rx 20261212-025457-420f513](../verification/records/firmware-nec-ir-rx/records/20261212-025457-420f513.md) |
 | [`swd_probe`](../firmware/asm/swd_probe.asm) | SWD debug **probe** (host) on `uio[2]` (SWCLK) and `uio[3]` (SWDIO), push-pull with SWDIO released at each turnaround: line reset, 0xE79E switch, then IDCODE read, SELECT and TAR writes, the posted AP DRW read and the DP RDBUFF read of one AP memory word (table-driven; reported sample-by-sample on `uo_out`; multi-protocol extra credit, issues #452 and #500) | SWCLK high/low 1/3 (resets), 7/2 (switch, requests, write data), response high 1; 356 rising edges | 256 | 261 | [`test_firmware_swd.py`](../verification/test_firmware_swd.py) | [firmware-swd 20261212-033852-420f513](../verification/records/firmware-swd/records/20261212-033852-420f513.md) |
 | [`modbus_rtu`](../firmware/asm/modbus_rtu.asm) | Modbus RTU server (slave 0x11, functions 0x03 and 0x06, two holding registers), 8N2, RX `ui_in[1]`, TX `uo_out[0]`, driver enable `uo_out[1]` through an external RS-485 transceiver (multi-protocol extra credit, issue #446) | 434 per bit (115,207-class baud at the unconfirmed 50 MHz) | 236 | 4540 | [`test_firmware_modbus.py`](../verification/test_firmware_modbus.py) | [firmware-modbus 20261212-024902-420f513](../verification/records/firmware-modbus/records/20261212-024902-420f513.md) |
-| [`can_2a`](../firmware/asm/can_2a.asm) | CAN 2.0A node on `uo_out[0]` (CAN_TXD) and `ui_in[0]` (CAN_RXD) through an external CAN transceiver: transmits a standard data frame (ID 0x5A5, DLC 3) with bitwise arbitration and retransmission, receives a DLC-3 frame with de-stuffing, the remainder-zero CRC-15 check and a conditional dominant ACK (multi-protocol extra credit, issue #450) | 400 per bit, sample point 300 (75%); SOF poll 11; idle detect 20 recessive bits | 253 | 8851 | [`test_firmware_can.py`](../verification/test_firmware_can.py) | [firmware-can 20261224-085948-0c2f9fa](../verification/records/firmware-can/records/20261224-085948-0c2f9fa.md) |
+| [`can_2a`](../firmware/asm/can_2a.asm) | CAN 2.0A node on `uo_out[0]` (CAN_TXD) and `ui_in[0]` (CAN_RXD) through an external CAN transceiver: transmits a standard data frame (ID 0x5A5, DLC 3) with bitwise arbitration and retransmission, receives a DLC-3 frame with de-stuffing, the remainder-zero CRC-15 check and a conditional dominant ACK (multi-protocol extra credit, issue #450) | 400 per bit, sample point 300 (75%); SOF poll 11; idle detect 20 recessive bits | 253 | 8851 | [`test_firmware_can.py`](../verification/test_firmware_can.py) | [firmware-can 20261224-114917-7a90501](../verification/records/firmware-can/records/20261224-114917-7a90501.md); two copies on one bus, issue #871: [20261224-114918-7a90501](../verification/records/firmware-can/records/20261224-114918-7a90501.md) |
 | [`i2s_tx`](../firmware/asm/i2s_tx.asm) | I2S (Philips) stereo audio transmitter on `uo_out[6]` (BCLK), `uo_out[5]` (WS) and `uo_out[7]` (SD) to an external 3-wire I2S DAC (TI PCM5102A): 16-bit samples in 32-BCLK slots (64 BCLK/frame), one-BCLK WS-to-MSB delay, streaming a 16-frame table in program memory forever (multi-protocol extra credit, issue #451) | 16 per BCLK (8 low + 8 high); 512 per slot; 1,024 per frame | 256 | 306 | [`test_firmware_i2s.py`](../verification/test_firmware_i2s.py) | [firmware-i2s 20261212-024836-420f513](../verification/records/firmware-i2s/records/20261212-024836-420f513.md) |
 | [`onewire_master`](../firmware/asm/onewire_master.asm) | 1-Wire bus master on `uio[3]` (DQ, open-drain), one DS18B20: reset + presence, Read ROM and Read Scratchpad with the Dallas CRC-8 checked, Convert T polled, temperature + status published on `uo_out` (multi-protocol extra credit, issue #447) | reset low 24,002; write-1 low about 102, write-0 low about 3,077; read low about 99, sample about 449 after the fall; slot 3,019..3,332 fall to fall | 252 | 9356 | [`test_firmware_onewire.py`](../verification/test_firmware_onewire.py) | [firmware-onewire 20261212-033342-420f513](../verification/records/firmware-onewire/records/20261212-033342-420f513.md) |
 | [`usb_ls_tx`](../firmware/asm/usb_ls_tx.asm) | Low-Speed USB 1.1 transmitter on `uo_out[0]` (`USB_DP`, D+) and `uo_out[1]` (`USB_DM`, D-): `SETUP` token (ADDR `0x3F`, ENDP `0`, live P1 CRC-5 `0x0E`) + `DATA0` 8-byte `GET_DESCRIPTOR` payload (`80 06 FF 01 00 00 12 00`, live P1 CRC-16 `0xFBF4`) with P2 NRZI zero-toggles, live 6-ones bit stuffing, and 2-bit `SE0` EOPs (DR 0015 P1 + P2) | 33 per bit (+1.0101% vs 1.50 Mbit/s at the unconfirmed 50 MHz); EOP `SE0` 66; idle `J` 165 | 247 | 1352 | [`test_firmware_usb_ls.py`](../verification/test_firmware_usb_ls.py) | [firmware-usb-ls 20261212-033924-420f513](../verification/records/firmware-usb-ls/records/20261212-033924-420f513.md) |
@@ -546,6 +547,32 @@ grade those lines (records above). That model is logical and zero-delay;
 it is not a pad cell, and says nothing about rise time or drive strength.
 No pin claim here is backed by silicon or by the LibreLane flow.
 
+### The emulator's pin map (DR 0030, Proposed; issue #865)
+
+The identify-then-join emulator of epic #862 needs the flash, the unknown
+bus and a status output at the same time, which the single-engine plan
+above does not allow (its SPI and I2C images use the flash's pins). DR 0030
+([Proposed, not ratified](../spec/decision-records/0030-emulator-pin-map-and-flash-layout.md))
+places them apart:
+
+| Pins | Role in the emulator |
+|---|---|
+| `uio[0]`..`uio[3]` | The flash: CS, MOSI, MISO, SCK, on a plain four-wire SPI flash module |
+| `uio[4]`..`uio[7]` | The unknown bus, the lower Pmod row: W0, W1, W2 (the listen wire), W3 |
+| `uo_out[0]` | Status output: the supervisor's UART TX to the demo board's USB bridge |
+| `ui_in[7]`, `ui_in[6:5]` | MODE and the boot strap, on DIP switches: never bus pins |
+
+The bus wires follow Tiny Tapeout's lower-row pinouts (SPI CS, MOSI, MISO,
+SCK; UART CTS, TXD, RXD, RTS; I2C INT, RESET, SCL, SDA), so Pmods of each
+kind plug into the lower row. Every line the chip may transmit on is a
+`uio` pin, and every bus wire is an input from reset: `uio_oe[7:4]` stays 0
+until Engine 0 gives a wire to the identified protocol's engine and that
+image sets its pin mode, so the bus is not driven while the chip listens.
+**No committed image uses the row yet**: every protocol image that could
+join the bus is on the pins above and needs a bus-row variant (DR 0030,
+section 6). Nothing of this has been simulated; what exists is the map, the
+checker's `emulator-map` result and the flash layout's tool.
+
 ## Evidence not yet in hand
 
 - **Tiny Tapeout LibreLane flow.** The routed-netlist SDF regression of the
@@ -578,7 +605,9 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   of the 8×4 core (`1,208,169 µm²`) together with the four 28,127 µm² SRAM macros and the passive `tt_2am_owl_emblem` artwork macro (`188,713 µm²` total macro area). On the klt/Yosys flow top-level synthesis reports 144,591 µm² (9,974 instances).
   Firmware, the control-space, boot-ROM, SPI-flash-boot, UART-load, primitive and load-integrity benches on that 8×4 netlist at zero delay:
   [`firmware-gate-level`](../verification/records/firmware-gate-level/records/20261213-222450-046eb56.md).
-  Firmware with back-annotated delays: UART TX, UART RX, SPI and I2C repeated START, as above; nothing else.
+  Firmware with back-annotated delays: UART TX, UART RX, SPI and I2C repeated START, as above; and the two
+  10BASE-T transmit images, run at a 16,666 ps (60 MHz) bench clock rather than the 20 ns SDC clock, at all three corners
+  ([record](../verification/records/post-layout-sdf-regression/records/20261224-111630-397595c.md)); nothing else.
 - **klt synthesis and timing.** `klt sta` now runs on the macro-backed 8×4 design
   post-route: def mode (OpenSTA) over the flow-of-record 8×4 routed DEF with the
   run's single nominal-RC extracted SPEF and timing-endpoint-complete 42-port final-SDC
@@ -641,7 +670,9 @@ flash/PSRAM Pmod in the bidirectional header, with an image written to its
 flash ([spi-flash-boot.md](spi-flash-boot.md)). The boot drives only
 `uio[0]`, `uio[1]` and `uio[3]`; the Pmod's pull-ups hold the two PSRAM chip
 selects (`uio[6]`, `uio[7]`) deselected. Without it, strap `01` reads zeros or
-ones, rejects them and halts.
+ones, rejects them and halts. A plain four-wire SPI flash module on the same
+four pins works as well, and is what the emulator's pin map (DR 0030)
+requires, since it puts the unknown bus on `uio[4..7]` (Pins above).
 
 **Not required:** UART and SPI at 3.3 V with 3.3 V peers need no extra parts
 beyond that wiring.
@@ -691,3 +722,9 @@ I2C on `uio[2..3]`; the flash's MISO and SCK lines are still on those pins,
 so the bus is loaded by the Pmod and is not verified as usable. The SPI and I2C Pmods also come in a bottom-row variant
 on `uio[4..7]`; moving a profile there is a possible future option and is
 not done here. See [spi-flash-boot.md](spi-flash-boot.md).
+
+*2026-12-24, issue #865:* the rule stands for that Pmod. The emulator's pin
+map (DR 0030, Proposed; Pins above) keeps the flash on `uio[0..3]` and puts
+the unknown bus on `uio[4..7]`, so it needs a plain four-wire flash module
+instead of the QSPI Pmod, whose quad-mode pins and PSRAM selects are those
+four pins. No single-engine profile moves.

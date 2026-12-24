@@ -12,10 +12,12 @@ python3 verification/check_docs_records.py
 python3 verification/check_docs_records.py --docs docs
 python3 verification/test_remint_records.py
 python3 flow/test_post_layout_protocols.py
+python3 flow/test_post_layout_eth_10bt.py
 python3 flow/test_die_area_summary.py
 python3 flow/test_sdc_constraints.py
 python3 verification/test_sdf_tx_edges.py
 python3 verification/test_sdf_rx_samples.py
+python3 verification/test_sdf_td_skew.py
 python3 verification/test_reset_coverage.py
 python3 verification/test_firmware_templates.py
 python3 verification/test_isa_model.py
@@ -37,8 +39,10 @@ python3 verification/test_can_2a_model.py
 python3 verification/test_bus_devices.py
 python3 verification/test_usb_ls_model.py
 python3 verification/test_onewire_model.py
+python3 verification/test_second_task_import.py
 python3 verification/test_classifier_traces.py
 python3 verification/test_classifier_score.py
+python3 verification/test_sigrok_import.py
 python3 firmware/tools/test_mkflash.py
 python3 firmware/tools/test_host_link.py
 python3 verification/test_firmware_artifacts.py
@@ -95,4 +99,6 @@ python3 scripts/test_cmos5l_artwork.py
 python3 scripts/test_multi_engine_dr0027.py
 python3 scripts/test_digital_twin_hil.py --allow-no-simulator
 python3 scripts/test_icepi_zero_fpga.py --allow-no-iverilog
+python3 scripts/test_check_run_log.py
+python3 scripts/check_run_log.py docs/data/run_log_sample.jsonl --max-bytes 65536
 python3 scripts/check_ratification_gate.py --base-ref origin/main

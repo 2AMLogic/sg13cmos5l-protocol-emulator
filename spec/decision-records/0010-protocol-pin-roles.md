@@ -371,6 +371,10 @@ inventory is a hard failure.
     "swd": {
       "uio_dir": "0x0C",
       "uio_od": "0x00"
+    },
+    "ws2812_rx": {
+      "uio_dir": "0xE0",
+      "uio_od": "0x00"
     }
   },
   "bench_debug": {
@@ -507,6 +511,22 @@ inventory is a hard failure.
     "host_supervisor": [
       "RX",
       "TX"
+    ],
+    "ws2812_rx": [
+      "RX",
+      "G_STB",
+      "R_STB",
+      "B_STB"
+    ],
+    "ws2812_rx_result": [
+      "RESULT[0]",
+      "RESULT[1]",
+      "RESULT[2]",
+      "RESULT[3]",
+      "RESULT[4]",
+      "RESULT[5]",
+      "RESULT[6]",
+      "RESULT[7]"
     ]
   },
   "pins": [
@@ -540,7 +560,9 @@ inventory is a hard failure.
         "can": "CAN_RXD",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": "PROG_SER during the load phase; CAN_RXD (run phase) is the CAN transceiver's R output read by the issue #450 image -- the load phase ends before any protocol image runs, so the two roles never coincide"
     },
@@ -574,7 +596,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "RX",
         "usb_ls_tx": "unused",
-        "host_supervisor": "RX"
+        "host_supervisor": "RX",
+        "ws2812_rx": "RX",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -608,7 +632,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -642,7 +668,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -676,7 +704,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -710,7 +740,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -744,7 +776,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -778,7 +812,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -812,7 +848,9 @@ inventory is a hard failure.
         "can": "CAN_TXD",
         "modbus": "TX",
         "usb_ls_tx": "USB_DP",
-        "host_supervisor": "TX"
+        "host_supervisor": "TX",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "RESULT[0]"
       },
       "shared_pin_rationale": "One image runs on Engine 0 at a time: the UART/DMX512 transmitters, the Engine 0 live UART host-command supervisor (host_supervisor TX, issue #944), the Low-Speed USB 1.1 transmitter (USB_DP) and the CAN node (issue #450) each drive this pad from their own image; the result[0] role belongs to the echo images"
     },
@@ -846,7 +884,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "DE",
         "usb_ls_tx": "USB_DM",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "RESULT[1]"
       },
       "shared_pin_rationale": "One image runs at a time: Modbus DE (issue #446) and Low-Speed USB 1.1 D- (USB_DM) each drive this pad from their own image; the result[1] role belongs to the echo images"
     },
@@ -880,7 +920,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "RESULT[2]"
       },
       "shared_pin_rationale": ""
     },
@@ -914,7 +956,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "RESULT[3]"
       },
       "shared_pin_rationale": ""
     },
@@ -948,7 +992,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "RESULT[4]"
       },
       "shared_pin_rationale": ""
     },
@@ -982,7 +1028,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "RESULT[5]"
       },
       "shared_pin_rationale": ""
     },
@@ -1016,7 +1064,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "RESULT[6]"
       },
       "shared_pin_rationale": ""
     },
@@ -1050,7 +1100,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "RESULT[7]"
       },
       "shared_pin_rationale": ""
     },
@@ -1084,7 +1136,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1118,7 +1172,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": "The SPI image drives MOSI. The DALI image samples the isolated receiver here with UIO_DIR bit 1 clear."
     },
@@ -1152,7 +1208,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": "Standard SPI and I2C Pmod rows overlap here by Tiny Tapeout's design: one row carries one protocol and one firmware image is loaded per run. The SPI images leave the pin an input (UIO_DIR bit 2 = 0, UIO_OD bit 2 = 0) and sample MISO on uio_in[2]; the I2C images make it open-drain SCL (UIO_OD bit 2); the SWD images drive it push-pull as SWCLK (UIO_DIR bit 2). DR 0012 sets the mode per image, so no image sees the other's role."
     },
@@ -1186,7 +1244,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": "Push-pull SCLK (SCK) in the SPI images (UIO_DIR bit 3), open-drain SDA in the I2C images (UIO_OD bit 3), and SWDIO in the SWD images -- push-pull while the probe drives it (UIO_DIR bit 3), released for the target's response phases (added by #452): several electrical roles on one pad, legal only because DR 0012 sets the pin mode at run time per image and one image is loaded per run. No role exists while another profile runs."
     },
@@ -1220,7 +1280,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "unused",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1228,7 +1290,7 @@ inventory is a hard failure.
       "pin": "uio[5]",
       "port": "uio",
       "bit": 5,
-      "electrical_role": "input",
+      "electrical_role": "runtime",
       "load_role": "none",
       "metadata_class": "generic_isa_capability",
       "protocol_roles": {
@@ -1254,7 +1316,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "G_STB",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1262,7 +1326,7 @@ inventory is a hard failure.
       "pin": "uio[6]",
       "port": "uio",
       "bit": 6,
-      "electrical_role": "input",
+      "electrical_role": "runtime",
       "load_role": "none",
       "metadata_class": "generic_isa_capability",
       "protocol_roles": {
@@ -1288,7 +1352,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "R_STB",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1296,7 +1362,7 @@ inventory is a hard failure.
       "pin": "uio[7]",
       "port": "uio",
       "bit": 7,
-      "electrical_role": "input",
+      "electrical_role": "runtime",
       "load_role": "none",
       "metadata_class": "generic_isa_capability",
       "protocol_roles": {
@@ -1322,7 +1388,9 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
-        "host_supervisor": "unused"
+        "host_supervisor": "unused",
+        "ws2812_rx": "B_STB",
+        "ws2812_rx_result": "unused"
       },
       "shared_pin_rationale": ""
     }
@@ -1782,6 +1850,22 @@ inventory is a hard failure.
       "patterns": [
         "bench_host_supervisor"
       ]
+    },
+    {
+      "file": "firmware/asm/ws2812_rx.asm",
+      "profile": "ws2812_rx",
+      "patterns": [
+        "asm_ports",
+        "ws2812_rx_mask",
+        "ws2812_rx_strobes"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_ws2812_rx.py",
+      "profile": "bench_ws2812_rx",
+      "patterns": [
+        "bench_ws2812_rx"
+      ]
     }
   ]
 }
@@ -1804,6 +1888,9 @@ inventory is a hard failure.
 | `i2c_poll_mask` | the `LDI R3, imm` before each `pollN: IN` equals the SCL mask |
 | `gen_strings` | the instruction string literals of `firmware/tools/gen_i2c_sr.py`, parsed with `ast` and the same line grammar as assembly |
 | `ws2812_din` | first `LDI R2, imm` in `ws2812.asm` (the DIN pin image, which is also the bit-7 mask) equals the `ws2812` DIN pin's mask; an `AND Rx, R2` bit-isolation site exists; `R2` is never reloaded; every `OUT UO_OUT` is from `R1` or `R2` (added by #141) |
+| `ws2812_rx_mask` | first `LDI R1, imm` in `ws2812_rx.asm` equals the `ws2812_rx.RX` bit mask (`0x02` on `ui_in[1]`), and every `IN Rx, UI_IN` sample is isolated by `AND Rx, Ry` whose nearest `LDI Ry` is that mask (post-DR 0028 addition, #905) |
+| `ws2812_rx_strobes` | in `ws2812_rx.asm`: every `OUT UIO_OUT` writes `0x00` or one of the one-hot `G_STB` / `R_STB` / `B_STB` masks on `uio[5..7]` in `(G, R, B)` order (`UIO_DIR = 0xE0` checked by `runtime_pin_mode`), and three computed `(G, R, B)` `OUT UO_OUT` writes reach `ws2812_rx_result` (#905) |
+| `bench_ws2812_rx` | the WS2812 RX bench's `RX_PIN, RX_BIT` and `G_STB_BIT, R_STB_BIT, B_STB_BIT` constants name the table's `ws2812_rx` pins (#905) |
 | `i2s_images` | in `i2s_tx.asm`: every `OUT UO_OUT` is from `R1` (the pin image); every `LDI` immediately feeding `AND`/`OR`/`XOR` is one of the `i2s` profile's SD, BCLK or WS masks (or the table-base constant that is ORed into `PM_ADDR` and written straight back with `WCTL PM_ADDR`); every `LDI R1, imm` is 0, the WS mask or the SD mask (or the table base written to `PM_ADDR`); all three masks are used and an `AND Rx, R0` SD-isolation site exists (added by #451) |
 | `ps2_images` | in `ps2_device.asm`: every `LDI R3, imm` that feeds `OUT UIO_OUT, R3` is the released image `CLK | DATA`; every `LDI R3, imm` that feeds `OR R3, R1` is the `CLK` mask; no `LDI R1, imm` sets the `CLK` bit, and `LDI R1` at `tx_stop` is the `DATA` mask; every run of `ADD Rx, Rx` is as long as the `DATA` bit number (it moves a bit into place); `WCTL UIO_OD` writes the `ps2` profile's `pin_modes` value (added by #235) |
 | `ps2_shifts` | each `IN Rx, UIO_IN` in `ps2_device.asm` is followed by one of three shift recipes, whose counts the checker derives from the table: the bus state (`DATA << 1 | CLK`, which needs `CLK` one bit below `DATA`), the `CLK` bit alone, or the `DATA` bit moved to bit 7 (added by #235) |
@@ -2257,6 +2344,33 @@ NRZI zero-toggles, 6-ones stuffing) aligns `LINE_OUT` directly with
 swapping. Every `uio` pad stays an input (`UIO_DIR = UIO_OD = 0x00`), so
 `usb_ls_tx` needs no `pin_modes` entry. The `usb_ls_images` and `bench_usb_ls`
 patterns hold the firmware and cocotb bench to this assignment.
+
+## Update of 2026-12-24 — WS2812 receiver, post-DR 0028 addition (#905)
+
+*Post-ratification note (2026-12-24, issue #905): this `ws2812_rx` firmware
+profile is a post-[DR 0028](0028-second-two-key-ratification-act.md) addition
+on the frozen DR 0017 ISA and was **not** part of DR 0028's 2026-12-12
+ratification act. This record's `Status:` line above is unchanged.*
+
+`ws2812_rx.asm` receives single-wire WS2812 / WS2812B LED data (idle low) on
+`RX` = `ui_in[1]` — the same dedicated input pad used by `uart_rx`, `midi_rx`
+and `modbus_rtu`, leaving `uio[0..3]` free for a 4-wire SPI flash module,
+avoiding `ui_in[7]` (`PROG_MODE`), `ui_in[6:5]` (boot straps), `ui_in[3:2]`
+(`MODE=1` `BANK_ID`) and `ui_in[0]` (`PROG_SER`), and guaranteeing the chip
+can never drive the WS2812 wire during reset, boot, run or stop. After waiting
+for a WS2812 reset/latch low (`> 50 us` nominal at 50 MHz), it samples the
+first pixel's 24 bits (`G7..G0 R7..R0 B7..B0`, MSB-first) at a fixed `+28`-cycle
+offset after the 3-cycle rising-edge-detecting `IN` (`560..620 ns`, strictly
+separating `T0H <= 550 ns` from `T1H >= 650 ns`) and publishes `(G, R, B)` in
+wire order on `uo_out[7:0]` (`ws2812_rx_result`), qualified by one-hot
+push-pull strobes `G_STB` = `uio[5]`, `R_STB` = `uio[6]`, `B_STB` = `uio[7]`
+(`pin_modes.ws2812_rx`: `UIO_DIR = 0xE0`, `UIO_OD = 0x00`; `uio[4]` remains a
+pure input). Stopping the engine at any instant (DR 0027 `ENG_CTRL` /
+`PIN_UIO_MASK` or chip `rst_n = 0`) clears `uio_oe` to `0x00`, and an unplugged
+lane reading continuously low (`0`) or continuously high (`1`) publishes
+nothing. The `ws2812_rx_mask`, `ws2812_rx_strobes` and `bench_ws2812_rx`
+patterns hold `firmware/asm/ws2812_rx.asm` and
+`verification/test_firmware_ws2812_rx.py` to this assignment.
 
 ## Post-DR 0028 Amendment Note (2026-12-24, issue #944) — Engine 0 live UART host-command supervisor
 

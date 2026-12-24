@@ -95,7 +95,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "99/99",
+    "track1_all_firmware_image_corner_runs": "102/102 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -123,10 +123,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 33,
-      "total_sdf_corner_runs": 99,
-      "passed_sdf_corner_runs": 99,
-      "total_rtl_reference_runs": 33,
+      "firmware_image_count": 34,
+      "total_sdf_corner_runs": 102,
+      "passed_sdf_corner_runs": 102,
+      "total_rtl_reference_runs": 34,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -216,7 +216,8 @@
           "protocol_id": "ws2812",
           "primary_image": "ws2812",
           "verified_images": [
-            "ws2812"
+            "ws2812",
+            "ws2812_rx"
           ],
           "word_count": 60,
           "run_cycles": 33546,
@@ -4075,6 +4076,108 @@
                 "frames_decoded": 1,
                 "pixels_per_frame": 8,
                 "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "ws2812_rx",
+          "hex_file": "firmware/build/ws2812_rx.hex",
+          "hex_sha256": "f8573f0f3fc9af473225e457fad3201dcedd7c8d39fb617cb1fa31a4e5f0b4b2",
+          "protocol_suite": "ws2812",
+          "word_count": 164,
+          "run_cycles": 10086,
+          "expected_pm_crc_hex": "0xadf9",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0xadf9",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 20,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.16,
+            "samples_digest_sha256": "1246230f5a2ed52b6882b8eb178a750091fb72e902c8cbf63e585659e76cf6bf",
+            "protocol_check": {
+              "decoder": "ws2812_rx_strobed_grb_publication",
+              "violations": 0,
+              "pixels_published_hex": [
+                "5ac3a5",
+                "96690f"
+              ],
+              "summary": "Decoded 2 WS2812B frames on ui_in[1] -> published G/R/B 5ac3a5, 96690f with 1-ps clean uio[7:5] strobes"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xadf9",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 49,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 36.74,
+              "samples_digest_sha256": "1246230f5a2ed52b6882b8eb178a750091fb72e902c8cbf63e585659e76cf6bf",
+              "protocol_check": {
+                "decoder": "ws2812_rx_strobed_grb_publication",
+                "violations": 0,
+                "pixels_published_hex": [
+                  "5ac3a5",
+                  "96690f"
+                ],
+                "summary": "Decoded 2 WS2812B frames on ui_in[1] -> published G/R/B 5ac3a5, 96690f with 1-ps clean uio[7:5] strobes"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xadf9",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 49,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 36.95,
+              "samples_digest_sha256": "1246230f5a2ed52b6882b8eb178a750091fb72e902c8cbf63e585659e76cf6bf",
+              "protocol_check": {
+                "decoder": "ws2812_rx_strobed_grb_publication",
+                "violations": 0,
+                "pixels_published_hex": [
+                  "5ac3a5",
+                  "96690f"
+                ],
+                "summary": "Decoded 2 WS2812B frames on ui_in[1] -> published G/R/B 5ac3a5, 96690f with 1-ps clean uio[7:5] strobes"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xadf9",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 48,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 34.07,
+              "samples_digest_sha256": "1246230f5a2ed52b6882b8eb178a750091fb72e902c8cbf63e585659e76cf6bf",
+              "protocol_check": {
+                "decoder": "ws2812_rx_strobed_grb_publication",
+                "violations": 0,
+                "pixels_published_hex": [
+                  "5ac3a5",
+                  "96690f"
+                ],
+                "summary": "Decoded 2 WS2812B frames on ui_in[1] -> published G/R/B 5ac3a5, 96690f with 1-ps clean uio[7:5] strobes"
               },
               "rtl_lockstep_mismatches": 0
             }

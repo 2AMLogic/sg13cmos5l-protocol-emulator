@@ -1,0 +1,11 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_images" classname="test_firmware_can_pair" file="&lt;repo&gt;/verification/test_firmware_can_pair.py" lineno="540" time="0.0026292800903320312" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_chip_a_alone_reports_no_ack" classname="test_firmware_can_pair" file="&lt;repo&gt;/verification/test_firmware_can_pair.py" lineno="553" time="2.7120745182037354" sim_time_ns="671054.0" ratio_time="247431.99181874003" />
+    <testcase name="test_two_copies_complete_the_handshake" classname="test_firmware_can_pair" file="&lt;repo&gt;/verification/test_firmware_can_pair.py" lineno="566" time="10.528815269470215" sim_time_ns="1375340.0" ratio_time="130626.2827108376" />
+    <testcase name="test_bad_crc_listener_never_acks" classname="test_firmware_can_pair" file="&lt;repo&gt;/verification/test_firmware_can_pair.py" lineno="588" time="11.312117576599121" sim_time_ns="1375040.0" ratio_time="121554.60643765626" />
+    <testcase name="test_b_disconnected_mid_frame" classname="test_firmware_can_pair" file="&lt;repo&gt;/verification/test_firmware_can_pair.py" lineno="617" time="19.242791891098022" sim_time_ns="2749359.9999999995" ratio_time="142877.39614706798" />
+    <testcase name="test_clock_mismatch_bounds" classname="test_firmware_can_pair" file="&lt;repo&gt;/verification/test_firmware_can_pair.py" lineno="663" time="128.67756748199463" sim_time_ns="16481932.553" ratio_time="128087.06968529114" />
+  </testsuite>
+</testsuites>
