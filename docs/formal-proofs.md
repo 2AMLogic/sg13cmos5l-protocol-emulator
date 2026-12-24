@@ -18,12 +18,21 @@ state, pin inputs and other SRAM words cannot add or remove a clock cycle.
 
 | Check | Artifact checked | Result |
 |---|---|---|
-| **Lean 4 theorems** | Operational model (`formal/lean/Layer1..8.lean`, `formal/SpineProofs.lean`) | **109 theorems**, `0 sorry`, `0` custom axioms, no Mathlib (`12.25 s` cold compile + `#print axioms`) |
+| **Lean 4 theorems** | Operational model (`formal/lean/Layer1..9*.lean`, `formal/SpineProofs.lean`) | **116 theorems**, `0 sorry`, `0` custom axioms, no Mathlib (cold compile + `#print axioms`) |
 | **Direct RTL unbounded checks** | Verilog RTL (`rtl/*.v`, `src/tt_um_2amlogic_protocol_emulator.v`) via Yosys + Z3 | **50 of 50** checks across `7` SMT suites (`4.64 s`) |
 | **Routed gate-level equivalence** | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`sha256:49f333b3…`, all 4 SRAMs) via `yosys-abc dsec` | **47 of 47** port bundles / **380** physical output bits (`23.62 s`) |
 | **Second-engine SVA / PDR checks** | Core & 4,097-edge serial-load monitors (`verification/formal/*.sv`) via `yosys-abc pdr` + Yosys `sim` | **27 of 27** assertions proved (`12.61 s`; optional `rIC3` not installed on run host, skipped) |
 | **Instruction timing & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `33` `.cycles.txt` reports, `boot_rom.hex` and RTL | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words (`0.05 s`) |
-| **Planted bugs (negative controls)** | Synthetic faults across all 8 layers and the routed gate-level netlist | **21 of 21** caught (`5.23 s`; `20 of 20` active in `--quick`) |
+| **Planted bugs (negative controls)** | Synthetic faults across all 8 layers, the Layer 9 image tables, and the routed gate-level netlist | **23 of 23** caught (`20 of 20` active in `--quick`) |
+
+**Which run these figures come from.** The counts (116 theorems, 23 of 23
+mutants) were observed in one full `python3 formal/verify_spine.py` run on the
+Layer 9 branch (PR #955) on 2026-12-24: shared 8-vCPU Linux worker,
+`Lean 4.36.0`, `Z3 5.5.0`, `Yosys 0.67+post`, `rIC3` not installed (skipped),
+`RESULT: PASS` in `279.93 s`. The per-stage timings in the table above, and the
+"Measured run" below, are from an earlier macOS run that predates Layer 9 (109
+theorems, 21 mutants). "8 layers" means the silicon-to-host chain; the partial
+Layer 9 firmware theorems sit outside it.
 
 Full layer-by-layer theorem names and fault catalog: [`docs/formal-verification.md`](formal-verification.md).
 
@@ -74,8 +83,8 @@ theorem no_data_dependent_latency_relational (s1 s2 : CoreState) (inp1 inp2 : Co
 
 ```mermaid
 flowchart LR
-  Lean["Lean 4 Operational Model<br/>formal/lean/Layer1..8.lean + SpineProofs.lean<br/>109 theorems (0 sorry, 0 custom axioms)"]
-  XCheck["Listed Cross-Checks Only<br/>(no machine-checked Verilog-to-Lean proof)<br/>• all 65,536 word latencies exported & matched<br/>• all 256 Boot-ROM words exported & matched<br/>• 20 RTL & table mutant kills"]
+  Lean["Lean 4 Operational Model<br/>formal/lean/Layer1..9*.lean + SpineProofs.lean<br/>116 theorems (0 sorry, 0 custom axioms)"]
+  XCheck["Listed Cross-Checks Only<br/>(no machine-checked Verilog-to-Lean proof)<br/>• all 65,536 word latencies exported & matched<br/>• all 256 Boot-ROM words exported & matched<br/>• 22 RTL & table mutant kills"]
   RTL["4-Engine Verilog RTL<br/>src/tt_um_2amlogic_protocol_emulator.v + rtl/*.v<br/>50 unbounded Yosys+Z3 SMT checks (7 suites)<br/>+ 27 ABC PDR SVA checks & 4,097-edge load sim"]
   LEC["Unbounded Sequential Equivalence<br/>Yosys (zinit -all) + yosys-abc (dsec)<br/>gl_dsec_wrap: 47/47 port bundles (380 bits)<br/>+ CTS clock collapse + GL bit-flip mutant"]
   GL["Routed 8x4 Gate-Level Netlist<br/>reference-asrouted.v (sha256 49f333b3…)<br/>16,892 sg13cmos5l_stdcell cells<br/>+ 4 SRAM macros cut at macro pins"]
@@ -153,7 +162,7 @@ library `sg13cmos5l_stdcell.v` from pinned
 verifies its SHA-256 (`485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735`).
 
 ```bash
-# Full cold verification: all 109 Lean 4 theorems + RTL Z3 + routed 8x4 gate-level LEC + 21/21 mutants
+# Full cold verification: all 116 Lean 4 theorems + RTL Z3 + routed 8x4 gate-level LEC + 23/23 mutants
 python3 formal/verify_spine.py
 
 # Quick partial mode (<60 s): skips the Lean 4 rebuild and reports PARTIAL, running RTL Z3,
@@ -161,7 +170,7 @@ python3 formal/verify_spine.py
 python3 formal/verify_spine.py --quick
 ```
 
-**Measured run (`2026-12-24`, clean environment with `PDK_ROOT` unset):**
+**Measured run (`2026-12-24`, before Layer 9, clean environment with `PDK_ROOT` unset):**
 18-core Apple M5 Max (48 GB RAM, macOS), `Python 3.15.3`, `Lean 4.37.1`,
 `Yosys 0.72+post`, `ABC 1.01`, `Z3 5.5.0` (`rIC3` not installed, skipped).
 Full cold run: **`28.97 s`** (`PASS`, Stage 5 directly against

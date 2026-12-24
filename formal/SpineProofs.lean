@@ -25,6 +25,8 @@ import lean.Layer5BootRom
 import lean.Layer6CycleTable
 import lean.Layer7OpenDrain
 import lean.Layer8MultiEngine
+import lean.Layer9Eth10btImage
+import lean.Layer9FirmwareTiming
 
 namespace SpineProofs
 
@@ -36,6 +38,8 @@ open Layer5BootRom
 open Layer6CycleTable
 open Layer7OpenDrain
 open Layer8MultiEngine
+open Layer9Eth10btImage
+open Layer9FirmwareTiming
 
 /-- S.1 (Layers 1 + 2 + 3): End-to-End Host Serial-Load to Synchronous-SRAM Execution Spine —
     For ANY uninitialized power-up SRAM state `initMem : Mem256`, ANY read-only 256-word
@@ -235,6 +239,10 @@ def exportSpineData : IO Unit := do
     let w := bootRomWord (BitVec.ofNat 8 a)
     romParts := romParts.push (hex16 w.toNat)
   IO.println ("ROM256:" ++ String.intercalate "," romParts.toList)
+  let ethP := ((List.range 256).map (fun n => (eth10btPWord (BitVec.ofNat 8 n)).toNat)).map hex16
+  let ethN := ((List.range 256).map (fun n => (eth10btNWord (BitVec.ofNat 8 n)).toNat)).map hex16
+  IO.println ("ETH10BT_P:" ++ String.intercalate "," ethP)
+  IO.println ("ETH10BT_N:" ++ String.intercalate "," ethN)
   -- 2. Emit all 65,536 instruction cycle counts as 256 lines `CYC_ROW:<hi_byte_hex>:<256_dec_csv>`
   for hi in [0:256] do
     let mut row : Array String := Array.mkEmpty 256
