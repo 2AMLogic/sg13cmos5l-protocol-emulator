@@ -178,3 +178,45 @@ compared in this order and the first difference decides:
 
 If no candidate passes, that is recorded as a finding and the criteria are
 reconsidered in a new issue, not by editing this file.
+
+## Amendment note, 2026-12-24
+
+Written after the choice was committed (`4f8520df5`), when the chosen
+archive was downloaded to pin its checksum. The text above is unchanged.
+
+### Licence
+
+The archive's own `README.txt` carries terms that differ from the repository
+page: "Use of this dataset in publications must be acknowledged by
+referencing the following publication" (Anguita, Ghio, Oneto, Parra and
+Reyes-Ortiz, *A Public Domain Dataset for Human Activity Recognition Using
+Smartphones*, ESANN 2013) and "Any commercial use is prohibited." The page
+states CC BY 4.0, which allows any purpose. The archive had not been
+downloaded when the candidates were scored, so no score was read from it.
+
+Re-read against this, candidate 1's C2 is **passes for this study, but not
+as literally written**. The study is non-commercial and public, and it
+cites, so under the stricter of the two statements anyone may still download
+the data, repeat the study and share the splits with the same citation.
+"For any purpose" does not hold under the stricter statement. The choice
+stands with these conditions:
+
+- The importer's record carries both statements and says that the stricter
+  applies.
+- Anything that redistributes the data or the splits (#923) is
+  non-commercial and cites both the paper and the repository DOI.
+- If C2 is to mean "any purpose" without exception, no candidate passes:
+  the other three fail C2 or fail elsewhere. The criteria are then
+  reconsidered in a new issue, not here.
+
+### Channel order
+
+C4 takes "the first group of channels that the source's own description
+names as one sensor, in the source's order". The source has two orders.
+Its README lists total acceleration, then body acceleration, then angular
+velocity. The archive's files sort alphabetically and put body acceleration
+first. The importer reads the source's order as the order of its
+description, because C4 names the description as what defines the groups.
+The channels are therefore the three total-acceleration axes. This reading
+is fixed here, before any model has run on the data, and is not changed
+afterwards.

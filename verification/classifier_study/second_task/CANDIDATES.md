@@ -147,3 +147,12 @@ measures the real splits against the same minima, and against the limits of
 C4, and refuses to write splits that break any of them. If it refuses, that
 is recorded under the amendment rule in `CRITERIA.md`, and this file is not
 edited.
+
+## Note added 2026-12-24
+
+After the choice was committed, the chosen archive was downloaded and its
+own `README.txt` was found to carry terms stricter than the repository page:
+no commercial use, and a paper to cite. The licence record above is what the
+page says and is left as written. See the amendment note at the end of
+[`CRITERIA.md`](CRITERIA.md), under which the choice stands for
+non-commercial use with both citations.
