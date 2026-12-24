@@ -39,7 +39,8 @@ under `verification/records/`.
 Usage: python3 spec/decision-records/sketches/0031_recount.py
 3. Engine 1 feeding Engine 2. The two sketches run together on the same
    in-budget waveforms (single packets). Engine 2's bytes and CRC register are
-   compared with the packet's bits before stuffing, and no Engine 1 write may
+   compared with the packet's bits before stuffing (and, with one dribble bit, the
+   bytes must be unchanged), and no Engine 1 write may
    land between Engine 2's pop of a byte and its last re-read of it.
 
 Standard library only. Exit 0 when every stated total matches, every in-budget
@@ -131,7 +132,7 @@ def recount(progs):
 # ---------------------------------------------------------------------------
 # Waveform
 # ---------------------------------------------------------------------------
-def waveform(packets, bit, offset, phase=0.0):
+def waveform(packets, bit, offset, phase=0.0, dribble=0):
     """`line(t)` -> pin byte, the transitions a cell window has to catch (every
     J/K change after the start of packet, plus each SE0 onset), the mailbox
     bytes a correct line engine must produce for these packets, and the true
@@ -158,7 +159,8 @@ def waveform(packets, bit, offset, phase=0.0):
             else:
                 expected.append(0x01)
             prev = st
-        t_se0 = t + len(states) * bit + offset(len(states), len(states))
+        expected += [0x01] * dribble  # dribble: the last level held on into EOP
+        t_se0 = t + (len(states) + dribble) * bit + offset(len(states), len(states))
         segs.append((t_se0, PIN["SE0"]))
         edges.append(t_se0)
         se0_true.append(t_se0)
@@ -388,6 +390,19 @@ def main():
     print(f"  de-stuffed bytes and CRC register exact: {good}/{total}")
     print(f"  smallest E2 last read -> E1 next write (cycles): {slack}")
     drain_bad = good != total or slack is None or slack <= 0
+
+    # Dribble (s.7.1.9.1): the last level is held one bit time past the last
+    # data bit. E2 must hand on the same bytes (no stuff error, no extra byte);
+    # the sketch has no CRC gate, so its final CRC register must have moved.
+    same = moved = total_d = 0
+    for name, pkts in cases[:-1]:
+        line = waveform(pkts, NOMINAL_BIT, offsets("none", 0.0), dribble=1)[0]
+        got, crc, _ = run_two_engines(e0_words, e1, progs[E2], line)
+        total_d += 1
+        same += got == expected_e2(pkts[0])[0]
+        moved += crc != expected_e2(pkts[0])[1]
+    print(f"  one dribble bit: bytes exact {same}/{total_d}, ungated CRC register moved {moved}/{total_d}")
+    drain_bad = drain_bad or same != total_d or moved != total_d
     if drain_bad:
         print("part 3: Engine 2 lost, altered or mis-stuffed a bit")
     if bad:

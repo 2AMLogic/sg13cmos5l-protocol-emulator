@@ -94,6 +94,14 @@ Every figure in this record carries one of three labels.
   anything.
 - **[estimated]** is a judgement with its basis stated.
 
+**The multi-engine model is not itself checked against the RTL.** The lockstep
+test (`verification/test_isa_lockstep.py`) is single-engine, and the
+multi-engine cocotb benches do not use `MultiEngineEmulator`. Its cycle
+alignment between engines, including §5.4's 6-cycle drain margin on a mailbox
+with no backpressure, is untested against RTL. Every [modelled] figure that
+involves two engines carries that limit; Step 2's bench (#913) is what tests
+it.
+
 The sketches are **not firmware**. They live outside `firmware/asm/`, so
 `check_firmware.py` does not build them and `check_protocol_pin_roles.py` does
 not grade their pins. They are the parts of each engine whose cycle count this
@@ -232,16 +240,38 @@ bit in bit 7).
 | Sketch | 32 words |
 
 So E2 is busy for at most 17 cycles per wire bit out of the 33 it has, **in
-the sketch**. The sketch feeds `CRC_BIT` every de-stuffed bit: it has no gate
-to start P1 after the PID or to stop it at the field's end (§5.5), and 15/17
-**exclude that gate**. A per-bit test and branch would add 2 cycles (17 and
-19), which still fits; but all four registers are in use, so where the gate's
-state lives is not designed and its real cost is [estimated], not counted.
+the sketch**. The sketch feeds `CRC_BIT` every de-stuffed bit, and 15/17
+**exclude the CRC field gate**.
+
+**The field gate. [estimated]** P1 starts after the PID, which is linear code
+on the first two bytes. The end is harder: a DATA packet's length is known
+only at EOP, after any dribble bit has already gone into P1, so no per-bit
+test can leave it out. Instead E2 takes the CRC verdict at **every byte
+boundary** and keeps the last one. A packet's data ends on a byte boundary
+and dribble is fewer than eight bits, so it never completes another byte; the
+verdict at the last completed byte is the packet's. At a boundary `R0` and
+`R1` are free (the byte has been sent): read `CRC_NEXT`, `LDI`, `XOR`, `BNZ`
+for the low residual byte, the same four again for the high byte only if the
+low one matched, then rewind the read pointer (`LDI`, `WCTL CRC_CFG`) and
+`JMP`. The verdict's home is the program counter (two copies of the bit loop,
+one for "last byte checked good", about 20 more words). By hand, the boundary
+grows from 17 to about **23** cycles when the low byte differs and **27** when
+both match. This is not assembled or modelled; #913 must count it.
 
 `0031_recount.py` part 3 runs E1 and E2 together in the reference model on the
 in-budget waveforms of §5.3 (single packets, clock −1.5 %, nominal, +1.5 %):
 E2's de-stuffed bytes and the CRC register over them are exact in **1350 / 1350**
-runs (the same six start delays), with P1 seeded from outside the sketch. **[modelled]**
+runs (the same six start delays), with P1 seeded from outside the sketch. With
+one dribble bit appended (five single packets, nominal clock, no jitter) the
+bytes are unchanged in 5 / 5 and the ungated CRC register has moved in 5 / 5, which is
+why the gate above is needed. **[modelled]**
+
+**Dribble and P2.** P2 is not gated and does not need to be. §7.1.9.1 (§2.1)
+allows at most six bit times with no transition before EOP, so a legal packet
+shows at most six `1`s there, and P2 flags only the bit *after* six `1`s. Data
+that ends in six `1`s is followed by its stuffed `0` (§7.1.9), and dribble
+then stretches that `0`. A seventh `1` is the stuffing error the receiver is
+required to reject.
 
 The rest of E2's work happens between packets, when it has at least an EOP (2
 bit times), the host's driven J (1 bit time) and the minimum inter-packet
@@ -345,8 +375,15 @@ only when a change arrives at the very start of its window, which in budget
 takes the previous estimate 2 cycles late and the change early at once; the
 model's closest gap in budget was those 14 cycles. Part 3 of `0031_recount.py`
 (§5.2) measures the drain with E2 running: at least 6 cycles between E2's last
-read of a byte and E1's next write. A CRC gate (§5.2) would add 2 cycles to
-the busy path and nothing before the last read. **[counted + modelled]**
+read of a byte and E1's next write. **[counted + modelled]**
+
+The CRC field gate (§5.2) eats into this. With a 23-cycle boundary the next
+pop is 6 + 26 = 32 cycles after the boundary byte's write and its re-read 35,
+inside the arithmetic's 38. With 27 cycles they are 36 and 39: the re-read is
+**1 cycle past** that bound, though inside the model's 47. A full match comes
+at the end of a good packet, where what follows is an event byte that is not
+re-read, or by chance in mid-packet. The gated path is therefore **not shown**
+to be safe in the arithmetic worst case. [estimated]
 
 ### 5.5 What else each engine has to do between packets [estimated]
 
@@ -354,8 +391,8 @@ the busy path and nothing before the last read. **[counted + modelled]**
   the first byte is discarded); check the PID's complement (DR 0011: a 4-bit
   type plus its complement); run CRC-5 over the 11 token bits or
   CRC-16 over the payload with `CRC_BIT` per bit and `CRC_NEXT` at the end;
-  stop feeding the CRC at the field's end so a dribble bit cannot corrupt it
-  (§7.1.9.1); keep the address and the toggle bits in program-memory data
+  take the CRC verdict at each byte boundary and keep the last, so a dribble
+  bit cannot corrupt it (§5.2); keep the address and the toggle bits in program-memory data
   words (DR 0012's `PM_DATA_*`), as `ws2812.asm` keeps its pixel table.
 - **E2, reset:** time the gap between `0xFF` and `0xFE` with a counted
   idle loop (two registers make a 16-bit iteration count; about 20 words) and
@@ -406,9 +443,17 @@ rather than from the start of an SE0 whose length the host chooses.
 | E3: poll sees it (≤ 3), `RCTL MBOX_DATA` reads the request (*T*) | ≤ 21 | 3 [counted] + 1 |
 | E3: `e3_setup`, 25 cycles in the sketch, 3 of them a pad (`WAIT 2`) | ≤ 46 | [counted] (21 + 25) |
 | E3: `WCTL LINE_PUT`, `RCTL LINE_OUT`, `OUT UIO_OUT` | ≤ 49 | [counted] (3; `e3_first_bit` is 4 with the read that follows) |
-| **First K on the pads**, one cycle after the `OUT` (DR 0001 "Drive on edge") | **≤ 52** | with the sketch's 3-cycle pad |
+| **First K on the pads**, one cycle after the `OUT` (DR 0001 "Drive on edge") | **≤ 50** | with the sketch's 3-cycle pad, which is inside the 25 |
 
-Step 2 sizes that pad. A pad of 29 cycles (26 more than the sketch's) puts
+**When our drivers turn on.** The host drives J for one bit time after its
+SE0→J (§7.1.7.4.1), so until about *t*ref + 33.3. E3 writes `UIO_DIR` last,
+after the pad and just ahead of the first symbol: *t*ref + 46 at the latest
+with the sketch's pad and *t*ref + 74 with a 31-cycle pad, 4 cycles before
+our first K. Step 2 must keep the write after the host's release in the
+*earliest* case too, which the sized pad has to cover. [counted from the
+sketch; the earliest case is estimated]
+
+Step 2 sizes that pad. A pad of 31 cycles (28 more than the sketch's) puts
 the first K at *t*ref + 78, **2.34 bit times**: 11 cycles clear of the
 minimum, of which the ±3 of E1's SE0 poll and the ±3 of each of E2's and
 E3's polls can take 9, **leaving about 2 cycles**. The minimum is the binding
@@ -452,7 +497,8 @@ committed transmitter already runs them [counted in `usb_ls_tx.asm`].
 4. **De-stuff in E1.** Fits: `LINE_PUT`, `RCTL LINE_STUF`, `AND`, `BNZ` on
    the bit-1 path leaves a 2- or 3-cycle pad and nothing else. Rejected
    because it leaves E1's tightest path with no room for the stuff-error
-   check, and E2 has 16 cycles to spare per bit (14 with the CRC gate of §5.2).
+   check, and E2 has 16 cycles to spare per bit (fewer at a byte boundary with
+   the CRC gate of §5.2).
 5. **Sampling bit centres without timing the edges**, the reading DR 0011's
    "3-cycle poll" sketch suggests. With no edge time there is nothing to
    re-lock on: at 1.5 % the sample point drifts half a cycle per bit and
@@ -474,7 +520,10 @@ every change, on a worst-case path that is counted (33 and 34 cycles for a
 `1`, 4·*j* + 20 after a change) and modelled (1620 of 1620 in-budget packets
 exact, and still 54 of 54 with the edge jitter at 2.8 times its budget). CRC
 check and de-stuffing fit on a second engine with 16 cycles per bit to spare
-before the CRC field gate and about 14 with it (§5.2). The claim Step 2 would
+before the CRC field gate and, by hand estimate, about 6 at a byte boundary with it (§5.2). The gate is
+not assembled, and on its longest path §5.4's arithmetic bound is missed by 1
+cycle; closing that is the first thing #913 must do, and receive-only is not
+evidenced until it has. The claim Step 2 would
 evidence: *decodes and CRC-checks 1.5 Mbit/s low-speed packets arriving on a
 modelled line, graded by an independent host model with clock offset, jitter
 and broken packets.* That is not a claim that the chip is a USB device on a
@@ -486,9 +535,9 @@ Low speed is the ceiling: full speed, 12 Mbit/s, is 4.17 cycles per bit at
 **(b) Enumeration: go on the hardware, conditional on the date.** No cycle,
 pin or word limit found here blocks it. That registers suffice is
 [estimated], not shown: E2's four are all in use and the CRC field gate's
-state has no home (§5.2). The candidate is to hold it in the program counter,
-with duplicated loop bodies, which costs words (the E2 sketch takes 32 of
-256); it is not written. The turnaround clears the
+verdict has to live in the program counter,
+with duplicated loop bodies (§5.2), which costs words (the E2 sketch takes 32
+of 256); it is not written. The turnaround clears the
 maximum by 139 cycles and the minimum by 11 before poll uncertainty, about 2
 after it (§6); reset detection is an idle loop with a wide legal window
 (§5.5, estimated); the device state fits in program-memory data words; the four

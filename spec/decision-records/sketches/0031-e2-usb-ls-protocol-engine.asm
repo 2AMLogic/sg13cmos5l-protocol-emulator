@@ -32,8 +32,10 @@
 ; are bit-reversed against USB's LSB-first order. Step 2 compares against
 ; reversed constants or reverses them.
 ;
-; NOT in this sketch: the gate that starts P1 after the PID and stops it at the
-; field's end (DR 0031 s.5.5). The counts below exclude it.
+; NOT in this sketch: starting P1 after the PID, and the CRC verdict at the
+; field's end. The end is known only at EOP, so the verdict has to be taken at
+; every byte boundary and the last one kept (DR 0031 s.5.2). The counts below
+; exclude it.
 ;
 ; Timing: the mailbox poll is 3 cycles; an ordinary bit is 15 cycles from the
 ; popping RCTL back to the poll and the byte boundary 17 (the .cyclesec totals

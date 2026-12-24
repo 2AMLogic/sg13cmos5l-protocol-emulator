@@ -15,12 +15,15 @@
 ;   `UIO_OUT` holds idle J (0x02) from Engine 3's own init and is never
 ;   anything else while `UIO_DIR` = 0 (released, the reset default), so
 ;   turning the drivers on puts J on a bus that is already J: no edge.
+;   The drivers are turned on last, after the pad: the host still drives J for
+;   one bit time after its EOP (DR 0031 s.6).
 ;
 ; Registers in this sketch: R0 request / data, R1 constants, R2 = 0x80,
 ; R3 CRC_CFG value.
 ;
 ; From the cycle the request is read (T) to the first K on the pads:
-; 25 cycles of set-up (e3_setup), then the pad to the chosen start time,
+; 25 cycles of set-up (e3_setup), then the pad to the chosen start time
+; (inside e3_setup, ahead of the UIO_DIR write; a longer pad goes there too),
 ; then 4 (e3_first_bit): the OUT is at S+2 and the pad follows it one cycle
 ; later (DR 0001 "Drive on edge").
 
@@ -33,27 +36,27 @@ txpoll:
 
 .cyclesec e3_setup
         RCTL   R0, MBOX_DATA    ; T+0  the request code (which packet to send)
-        LDI    R1, 0x03
-        WCTL   UIO_DIR, R1      ; T+2  drive D+/D-: J on a J bus
         LDI    R1, 0x65
-        WCTL   LINE_CFG, R1     ; T+4  P2: NRZI toggle-on-0, stuff after 6 ones, level 0 = J
+        WCTL   LINE_CFG, R1     ; T+2  P2: NRZI toggle-on-0, stuff after 6 ones, level 0 = J
         LDI    R3, 0x6F
-        WCTL   CRC_CFG, R3      ; T+6  P1: CRC-16/USB (width-1 15, reflected, inverted read-out)
+        WCTL   CRC_CFG, R3      ; T+4  P1: CRC-16/USB (width-1 15, reflected, inverted read-out)
         LDI    R0, 0x01
-        WCTL   CRC_POLY, R0     ; T+8
+        WCTL   CRC_POLY, R0     ; T+6
         LDI    R0, 0xA0
-        WCTL   CRC_POLY, R0     ; T+10 reflected 0x8005 = 0xA001
-        WCTL   CRC_CFG, R3      ; T+11 rewind the byte pointer
+        WCTL   CRC_POLY, R0     ; T+8 reflected 0x8005 = 0xA001
+        WCTL   CRC_CFG, R3      ; T+9 rewind the byte pointer
         LDI    R0, 0xFF
         WCTL   CRC_STATE, R0
-        WCTL   CRC_STATE, R0    ; T+14 seed 0xFFFF
-        WCTL   CRC_CFG, R3      ; T+15 rewind
+        WCTL   CRC_STATE, R0    ; T+12 seed 0xFFFF
+        WCTL   CRC_CFG, R3      ; T+13 rewind
         LDI    R0, 0xE5
-        WCTL   PM_ADDR, R0      ; T+17 packet table (as usb_ls_tx.asm's)
-        RCTL   R1, PM_DATA_HI   ; T+18..T+19
-        RCTL   R0, PM_DATA_LO   ; T+20 R0 = 0x80: SYNC
-        LDI    R2, 8            ; T+21 bits in SYNC
-        WAIT   2                ; T+22..T+24 (3 cycles): the pad to the chosen start time
+        WCTL   PM_ADDR, R0      ; T+15 packet table (as usb_ls_tx.asm's)
+        RCTL   R1, PM_DATA_HI   ; T+16..T+17
+        RCTL   R0, PM_DATA_LO   ; T+18 R0 = 0x80: SYNC
+        LDI    R2, 8            ; T+19 bits in SYNC
+        WAIT   2                ; T+20..T+22 (3 cycles): the pad to the chosen start time
+        LDI    R1, 0x03        ; T+23
+        WCTL   UIO_DIR, R1      ; T+24 drive D+/D-: J, after the host has released (DR 0031 s.6)
 .endcyclesec
 
 .cyclesec e3_first_bit
