@@ -265,26 +265,37 @@ class AssuranceCountDrift(TreeTestCase):
         self.assertEqual(text.count(old), 1, old)
         p.write_text(text.replace(old, new))
 
+    def image_count(self) -> int:
+        doc = json.loads((self.root / "docs/data/silicon_assurance_summary.json").read_text())
+        return doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_image_count"]
+
+    def total_runs(self) -> int:
+        # (single-engine images + 3 multi-engine workloads) x (3 SDF corners + 1 RTL)
+        return (self.image_count() + 3) * 4
+
     def test_stale_audit_run_count_fails(self):
-        self.edit("docs/silicon-assurance-audit.md", "`148/148` PASS", "`144/144` PASS")
+        total, stale = self.total_runs(), self.total_runs() - 4
+        self.edit("docs/silicon-assurance-audit.md", f"`{total}/{total}` PASS", f"`{stale}/{stale}` PASS")
         errs = check_datasheet.check(self.root)
-        self.assertTrue(any("[144, 144]" in e and "[148, 148]" in e for e in errs), errs)
+        self.assertTrue(any(f"[{stale}, {stale}]" in e and f"[{total}, {total}]" in e for e in errs), errs)
 
     def test_stale_readme_image_count_fails(self):
-        self.edit("README.md", "suite to `34` images", "suite to `33` images")
+        n = self.image_count()
+        self.edit("README.md", f"suite to `{n}` images", f"suite to `{n - 1}` images")
         errs = check_datasheet.check(self.root)
-        self.assertTrue(any("README.md" in e and "[33]" in e for e in errs), errs)
+        self.assertTrue(any("README.md" in e and f"[{n - 1}]" in e for e in errs), errs)
 
     def test_new_image_not_in_summary_fails(self):
+        n = self.image_count()
         (self.root / "firmware/build/new_proto.hex").write_text("F000\n")
         errs = check_datasheet.check(self.root)
-        self.assertTrue(any("summary.json covers 34 images" in e for e in errs), errs)
+        self.assertTrue(any(f"summary.json covers {n} images" in e for e in errs), errs)
 
     def test_removed_claim_fails(self):
-        self.edit("docs/silicon-assurance-audit.md", "across all `111` SDF runs", "across all SDF runs")
+        sdf = (self.image_count() + 3) * 3
+        self.edit("docs/silicon-assurance-audit.md", f"across all `{sdf}` SDF runs", "across all SDF runs")
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("not found" in e for e in errs), errs)
-
 
 if __name__ == "__main__":
     unittest.main()

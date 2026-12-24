@@ -164,6 +164,14 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
+    "ps2_host": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [4041, 4090],
+      "unit": "clk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
     "swd_probe": {
       "is_protocol": true,
       "direction": "tx_rx",
@@ -194,6 +202,14 @@
       "cycles_per_unit": [3019, 3332],
       "unit": "slot",
       "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "onewire_device": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [3019, 3332],
+      "unit": "slot",
+      "uses_p1_crc": true,
       "uses_p2_line": false
     },
     "modbus_rtu": {

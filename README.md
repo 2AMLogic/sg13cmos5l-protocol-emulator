@@ -61,7 +61,7 @@ source.
 | Lean 4 theorems (operational model, zero `sorry`, zero custom axioms) | `116` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
 | Equivalence against the committed 8×4 routed gate-level netlist (`4` SRAMs) | `47 of 47` port bundles (`380` bits) |
-| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 34` `.cycles.txt` reports) |
+| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 36` `.cycles.txt` reports) |
 | Planted hardware, table and gate-level bugs caught | `23 of 23` |
 
 With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
@@ -98,7 +98,7 @@ cross-checks).
 | Engines | 4, each with 4 registers, 16 opcodes and 256 × 16 bits of SRAM |
 | Size | 8×4 tiles, 1,724 × 711 µm, 16,892 logic cells |
 | Clock | 50 MHz, met at all three corners after routing. Worst setup slack is +6.7 ns and worst hold slack +0.07 ns |
-| Tiny Tapeout checks | `gds`, `precheck`, `gl_test` and `viewer` pass on `main` |
+| Tiny Tapeout checks | `gds`, `precheck`, `gl_test` and `viewer` pass on `main` ([`gds` workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/workflows/gds.yaml)); the committed GDS is from run [48902157729](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/48902157729) |
 
 Timing, the chip's size and the 16,892 logic cells are from the Tiny Tapeout
 LibreLane flow, measured after routing
@@ -150,7 +150,7 @@ extracted delays at three corners.
 Companion receivers `ws2812_rx.asm` (`164` words) and `midi_rx.asm` (`218`
 words), the multi-engine SPI-flash loader `supervisor.asm` (`188` words) and the
 16-opcode coverage image `demo_roundtrip.asm` (`27` words) bring the committed
-suite to `34` images (full per-image table in
+suite to `36` images (full per-image table in
 [`docs/info.md`](docs/info.md); machine-readable rate and framing specs in
 [`firmware/protocol_catalog.json`](firmware/protocol_catalog.json)).
 
