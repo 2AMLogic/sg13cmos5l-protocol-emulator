@@ -57,7 +57,9 @@ merged into one green/red bit:
                             `0030-emulator-pin-map-and-flash-layout.md` by
                             default) is held to DR 0010's table (the flash
                             pins are DR 0010's SPI pins; the bus wires have no
-                            role there), to the boot ROM's own flash pin use,
+                            role there, except the phases the map lists as
+                            `bus.standalone_phases`, whose images no layout
+                            slot may carry), to the boot ROM's own flash pin use,
                             to the top level's reset pin masks (no engine can
                             drive a bus wire from reset), to the flash layout
                             manifest and to `mkflash.py`. An inventory entry
@@ -2673,9 +2675,13 @@ class Checker:
         """The bus wires: distinct `uio` pins, none a flash pin, and each one
         DR 0010 leaves free -- no load role and no protocol role, and an
         input -- so no committed single-engine image or boot strap touches
-        the unknown bus."""
+        the unknown bus. The exception is `bus.standalone_phases` (issue
+        #970): the roles of a listed phase may sit on the row, as `runtime`
+        pins (undriven from reset), because `emu_layout` refuses its images
+        in every slot, so the emulator never loads one."""
         e = self.emu
         bus = self.emu_table["bus"]
+        standalone = self.emu_standalone_phases()
         raw = bus.get("wires")
         if not isinstance(raw, dict) or not raw or len(self.emu_wires) != len(raw):
             e.err("emulator-map.bus.wires: must be a non-empty object of wire name -> pin label")
@@ -2699,15 +2705,46 @@ class Checker:
             if pin not in self.pins:
                 continue
             dr = self.pins[pin]
-            roles = sorted(ph for ph, r in dr["protocol_roles"].items() if r != UNUSED)
+            used = {ph for ph, r in dr["protocol_roles"].items() if r != UNUSED}
+            roles = sorted(used - standalone)
+            allowed = ("input", RUNTIME) if used & standalone else ("input",)
             if dr["load_role"] != "none":
                 e.err(f"emulator-map.bus.wires.{name}: DR 0010 gives {label} the load role "
                       f"{dr['load_role']}; a live bus must not sit on a boot or load strap")
-            if dr["electrical_role"] != "input" or roles:
+            if dr["electrical_role"] not in allowed or roles:
                 e.err(f"emulator-map.bus.wires.{name}: DR 0010 gives {label} electrical role "
                       f"{dr['electrical_role']} and protocol roles {roles}; the bus row must "
                       "have no role there, or a committed single-engine image drives the bus")
+        for phase in sorted(standalone):
+            if not any(self.pins[pin]["protocol_roles"].get(phase, UNUSED) != UNUSED
+                       for pin in self.emu_wires.values() if pin in self.pins):
+                e.err(f"emulator-map.bus.standalone_phases.{phase}: DR 0010 gives the phase no role "
+                      "on a bus wire; drop the entry")
         return dict(self.emu_wires)
+
+    def emu_standalone_phases(self) -> set[str]:
+        """The phases of `bus.standalone_phases` (optional: phase -> why).
+        Each is a DR 0010 phase the map does not place: a protocol of the row
+        has its roles on the row's wires, never on an exception."""
+        e = self.emu
+        raw = self.emu_table["bus"].get("standalone_phases", {})
+        if not isinstance(raw, dict):
+            e.err("emulator-map.bus.standalone_phases: must be an object of phase -> reason")
+            return set()
+        placed = {ph for phases in self.emu_protocols.values() for ph in phases}
+        out: set[str] = set()
+        for phase, why in sorted(raw.items()):
+            where = f"emulator-map.bus.standalone_phases.{phase}"
+            e.sites += 1
+            if phase not in PHASE_VOCAB:
+                e.err(f"{where}: not a phase of DR 0010's table")
+            elif phase in placed:
+                e.err(f"{where}: the map places this phase on the row; it cannot also be an exception")
+            elif not isinstance(why, str) or not why.strip():
+                e.err(f"{where}: needs the reason")
+            else:
+                out.add(phase)
+        return out
 
     def emu_status_pins(self) -> None:
         """The status output: `uo_out` pins, which are always outputs, owned
@@ -3024,12 +3061,18 @@ class Checker:
             if not present:
                 e.err(f"{where}: {image} is not on the tree; commit the image or mark the slot pending")
                 continue
-            if role != "protocol":
-                continue
             m = re.fullmatch(r"((?:[A-Za-z0-9_.-]+/)*)build/([A-Za-z0-9_-]+)\.hex", image)
             src = posixpath.normpath(posixpath.join(posixpath.dirname(rel), m.group(1), "asm", f"{m.group(2)}.asm")) \
                 if m else None
             ent = self.inv.get(src) if src else None
+            barred = sorted(self.emu_standalone_phases().intersection(
+                PIN_MODE_PROFILES.get(ent["profile"], ()))) if ent else []
+            if barred:
+                e.err(f"{where}: {src} is a {barred[0]} image, which `bus.standalone_phases` lets drive "
+                      "the bus row; the emulator must never load one")
+                continue
+            if role != "protocol":
+                continue
             if ent is None or proto not in protos:
                 if ent is None:
                     e.err(f"{where}: {image} is not an assembled, inventoried program "
