@@ -36,11 +36,11 @@
     },
     "8": {
       "file": "manifests/evidence/characterization.json",
-      "content_hash": "sha256:927947ac3d96aab63e783e4957f952d3b7c3bed0fea90a49d3d9315a324238c2"
+      "content_hash": "sha256:50a36007ece8e56449624520eac9b0804b0a736a3f886ed4c82068840467ca9f"
     },
     "9": {
       "file": "manifests/evidence/testbenches.json",
-      "content_hash": "sha256:6f0747af54fa4b7b6b6775ed4f13bf7afc4a3ec9de514d70ddec7d02e345ca21"
+      "content_hash": "sha256:b2b405c16efaf15870ac94946ca8a84f55c8f7c08981d03851fb8f6134556ac9"
     },
     "10": {
       "file": "manifests/evidence/hygiene.json",
