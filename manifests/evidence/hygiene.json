@@ -52,7 +52,7 @@
         "role": "hygiene",
         "path": "README.md",
         "passed": true,
-        "content_hash": "sha256:6649849f3a508e0cec7139e133179a8586f8e0668a5ed3a9c29bfb90cf0ab69a"
+        "content_hash": "sha256:50e7cddb4bc2c45f2a53c906fa5f973e8041f96ba8ffc6748a667244c71c53da"
       },
       {
         "check": "present",
@@ -80,7 +80,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/testbenches.txt",
         "passed": true,
-        "content_hash": "sha256:88d51e9a561f7879dac63e0ac52dc8e8f37fdae21f06bb2910352cf94b20302b"
+        "content_hash": "sha256:11799bbe90d8d63288766fbfe37567cf9a5942f5b3d40c17b40dc36f53de0382"
       },
       {
         "check": "present",
@@ -151,9 +151,9 @@
     "description": "T1 item 10 (Repo hygiene). hygiene: README, LICENSE, the target spec, the environment doc and the CI workflows. checks: the audit commands CI runs, each of which exits non-zero on failure. evidence-inventories is the restricted run (--inventory) of scripts/check_evidence_inventories.py: the unrestricted run also compares the envelopes with the manifest, which an attestation is what refreshes. lint is `npm run lint` (check_records.py and the unrestricted inventory run included); it is local_only because the CI records job runs it on every push. It cannot be re-run while the manifest pins are being refreshed (it fails until the signoff-baseline record is re-minted, and that record cites this item's envelope), so re-mint this item FIRST on a tree whose baseline still holds (manifests/README.md)."
   },
   "provenance": {
-    "klt_version": "0.10.0",
-    "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
-    "klt_reinstall_spec": "klayout-tools==0.10.0",
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
