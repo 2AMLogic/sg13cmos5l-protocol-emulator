@@ -24,7 +24,23 @@ firmware/
                          the nested-WAIT transmitter, and
                          uart_tx_115200.asm (434, issue #281) the same
                          transmitter at the 115,200-class period
-    midi_tx.asm          MIDI DIN note-on, control-change and note-off demo
+    uart_peer.asm        8N1 UART peer that holds a conversation (issue
+                         #885, part): answers every byte with that byte XOR
+                         0x5A, forever, on the DR 0030 bus row -- RXD on
+                         uio[6] (W2), TXD on uio[5] (W1), 50 cycles/bit, 92
+                         words. Needs 500 cycles (one frame time) with no
+                         low level before it arms, so it starts safely in
+                         the middle of traffic; drops a frame whose stop
+                         bit reads 0 and waits out a frame time again
+    uart_sender.asm      its other end: sends 0x5A, then v + 1 after every
+                         right reply, and sends v again after a failed one
+                         (no reply within 1000 cycles, a framing error, or
+                         the wrong byte), so a lost reply never stops it
+                         and no value is skipped; a two-cycle pulse on
+                         uo_out[1] (good) / uo_out[0] (failed) is its own
+                         verdict (115 words). The pair's bench is
+                         verification/test_firmware_uart_peer.py, which also
+                         stops the peer mid-reply from Engine 0 (DR 0027)
     midi_rx.asm          MIDI DIN monitor with receive running status
     i2c_fast.asm         bit-banged I2C controller, Fast-mode 400 kHz
                          phase budget (issue #73, the I2C third of #23)
