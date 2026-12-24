@@ -2,6 +2,13 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-24 for issue #904 (1-Wire DS18B20 device firmware and
+# two-chip conversation bench): the `firmware-onewire` experiment line names
+# `verification/test_firmware_onewire_device.py` (`verification/duts/onewire_two_chip_top.v`
+# and `verification/request-firmware-onewire-device.json`), graded both against
+# the independent DS18B20 device timing checker and in a live two-chip
+# conversation with `onewire_master.hex`. The PDK revision is unchanged.
+#
 # Refreshed 2026-12-24 for issue #866 (epic #862 phase 1, DR 0027 / DR 0030
 # Engine 0 SPI-flash runtime loader firmware `firmware/asm/supervisor.asm`): a
 # `firmware-supervisor` experiment line is added (cold power-up Icarus cocotb
@@ -317,7 +324,7 @@ experiment  firmware-ws2812-rx  verification/test_firmware_ws2812_rx.py + refere
 experiment  firmware-ws2812-gate-level  `PDK_ROOT=<pdk> ./flow/run-ws2812-gate-level.sh` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261212-022000-420f513/
 experiment  firmware-dali  verification/test_firmware_dali.py + reference_models/dali.py; `klt functional-verification verification/request-firmware-dali.json --format json`; model self-test `python3 verification/test_dali_model.py`; shortened Manchester half-bit mutant in the RTL bench
 experiment  firmware-ps2  verification/test_firmware_ps2.py + reference_models/ps2.py; `klt functional-verification verification/request-firmware-ps2.json --format json`; model self-test `python3 verification/test_ps2_model.py` (in `npm run lint`); mutant programs are tests in the bench
-experiment  firmware-onewire  verification/test_firmware_onewire.py + reference_models/onewire.py; `klt functional-verification verification/request-firmware-onewire.json --format json`; model self-test `python3 verification/test_onewire_model.py` (in `npm run lint`); mutant programs are tests in the bench
+experiment  firmware-onewire  verification/test_firmware_onewire.py, test_firmware_onewire_device.py (two-chip fixture verification/duts/onewire_two_chip_top.v) + reference_models/onewire.py; `klt functional-verification verification/request-firmware-onewire.json --format json` and `... verification/request-firmware-onewire-device.json ...`; model self-test `python3 verification/test_onewire_model.py` (in `npm run lint`); mutant programs are tests in both benches
 experiment  firmware-ps2-gate-level  `PDK_ROOT=<pdk> ./flow/run-ps2-gate-level.sh` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261212-022000-420f513/
 experiment  firmware-dmx512  verification/test_firmware_dmx512.py + reference_models/dmx512.py; `klt functional-verification verification/request-firmware-dmx512.json --format json`; model self-test `python3 verification/test_dmx512_model.py` (in `npm run lint`); negative controls are tests in the bench
 experiment  firmware-nec-ir  verification/test_firmware_nec_ir.py + reference_models/nec_ir.py; `klt functional-verification verification/request-firmware-nec-ir.json --format json`; model self-test `python3 verification/test_nec_ir_model.py` (in `npm run lint`); the mutation and stretched-capture controls are tests in the bench
