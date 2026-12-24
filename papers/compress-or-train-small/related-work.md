@@ -1,7 +1,11 @@
-# Related work: text for Section 8 of the draft
+# Related work: text of the draft's Related work section
 
 Written on 2026-12-24 for #916. This is the related-work section as standalone
-text, to replace the `\open{...}` paragraph in `main.tex` once #925 has merged.
+text. It replaced the `\open{...}` paragraph in `main.tex` on 2026-12-24, after
+#925 merged, and the Related work section of the draft is now its LaTeX form.
+Keep the two in step: a change to one is a change to the other. How the text
+was applied, and where the draft differs from it, is recorded under
+"Corrections this text makes to the draft, and their status" below.
 
 Rule from `BRIEF.md`: the paper cites only what has been read. So the prose
 below cites only works read in full. Works known only by title or abstract are
@@ -9,12 +13,21 @@ listed at the end, each with the sentence it would support. They are not to be
 cited until they have been read.
 
 A sentence that says "we found none" is a statement about the search recorded
-in [`search-log.md`](search-log.md), with the limits listed there.
+in [`search-log.md`](search-log.md), with the limits listed there. The prose
+opens by saying how far that search went, and it keeps open, by name, the
+topics whose works have not been read in full.
 
 ## Prose
 
-The citations are written as author and year. The keys of the works already in
+The citations are written as author and year. The keys of the works in
 `refs.bib` are given in the next section.
+
+### Opening of the section
+
+The works in this section were read in full. Where we say that nothing was
+found, the statement covers a search of arXiv, OpenAlex, Crossref and GitHub
+made on 24 December 2026. DBLP, Semantic Scholar, IEEE Xplore, Google Scholar,
+the ACM Digital Library and Web of Science could not be searched.
 
 ### Train large and compress, or train small
 
@@ -24,12 +37,12 @@ training, by quantising its weights to four to eight bits and by removing the
 smallest weights in steps, with further training after each step. A large
 model loses less accuracy than a small one at the same memory, so a model
 trained large and compressed hard is more accurate than one trained small and
-compressed lightly. The smallest model in their compression plots has twelve
-layers and a hidden width of 256, about twenty million weights by our count.
-Their result weakens when data is scarce: with one percent of the pretraining
-data, the largest models lose their advantage.
+compressed lightly. The smallest model in their compression plots, counted by
+weights, has twelve layers and a hidden width of 256, about twenty million
+weights by our count. Their result weakens when data is scarce: with one
+percent of the pretraining data, the largest models lose their advantage.
 
-Liu et al. (2019) find the opposite for convolutional networks. When whole
+Liu et al. (2018) find the opposite for convolutional networks. When whole
 channels are pruned, fine-tuning the pruned network does no better than
 training the same architecture from random weights, given as many epochs, or
 as much computation, as the large model's training. They also show where the
@@ -46,11 +59,14 @@ the small model trained directly won. Bonsai (Kumar et al., 2017) trains one
 shallow tree under a limit on the number of non-zero weights. It compares that
 tree with methods which train a large ensemble or network first and prune it
 afterwards, and is more accurate than all of them at every model size the
-authors tried. Its largest gains are below two kilobytes, and it runs on an
-8-bit microcontroller with models of 300 to 500 bytes. ProtoNN (Gupta et al.,
-2017) trains a nearest-neighbour model under the same kind of limit, reaches
-the same result from two to sixteen kilobytes, and argues for imposing the
-size limit during training rather than by pruning afterwards.
+authors tried. Its largest gains are below two kilobytes on its binary
+datasets, and it runs on an 8-bit microcontroller with models of 300 to 500
+bytes. One result inside its own training points the other way: initialising
+the tree with 300 steps of unconstrained training and then thresholding gains
+up to 1.5 percent in accuracy. ProtoNN (Gupta et al., 2017) trains a
+nearest-neighbour model under the same kind of limit, reaches the same result
+from two to sixteen kilobytes, and argues for imposing the size limit during
+training rather than by pruning afterwards.
 
 Three things keep our question open. In both papers the budget counts
 parameters only. The program that evaluates them is not counted, and we pay
@@ -95,39 +111,47 @@ their own.
 ### Naming a protocol
 
 We found no paper or open tool that names a serial-wire protocol from its
-edges. In sigrok, the open logic-analyser software, a decoder is written for
-each protocol and the user chooses which to run. Its UART decoder takes the
-baud rate as a setting.
+edges. In sigrok, the open logic-analyser software (sigrok project, 2022), a
+decoder is written for each protocol and the user chooses which to run. Its
+UART decoder takes the baud rate as a setting.
 
-### What this paper adds
+### Position of this paper
 
-- A budget in instruction words, with code and tables paid for from the same
-  512 bytes.
-- Exact cycle counts, and a decision taken while samples keep arriving.
-- A direct arm given the same choice of inputs as the pruned one, with every
-  arm paired by seed and tuned equally.
-- A control that separates the value of compression from the value of the rules
-  it introduces.
-- A check that the program on the chip equals its model on every quantised
-  input and state.
+None of the work above reports a size for the program, gives a decision time
+in cycles, pairs the two arms by seed, separates compression from hand-written
+rules, or checks the deployed program against its model on every input. Those
+are the gaps that the contributions in the Introduction aim at.
+
+### Kept open by name
+
+The draft keeps an `\open{...}` after the paragraphs above. It reads: not yet
+covered, because the works found were read only by title or abstract: early
+classification of time series and sequential tests; trees and programs read out
+of trained networks; formal checking of quantised models. The candidates are
+in the last section of this file, each with the sentence it would support.
 
 ## Citation keys
 
 | In the prose | Key in `refs.bib` | Note |
 |---|---|---|
 | Li et al. (2020) | `li2020trainlarge` | Read as arXiv v2. |
-| Liu et al. (2019) | `liu2018rethinking` | `refs.bib` gives 2018, the arXiv date. The PDF read is the ICLR 2019 version. Either year works if the venue matches it. |
+| Liu et al. (2018) | `liu2018rethinking` | The entry gives 2018, the arXiv date, as the key and the `BRIEF.md` do. The PDF read is v2 of 5 March 2019, the ICLR 2019 version. |
 | Kumar et al. (2017) | `kumar2017bonsai` | |
 | Gupta et al. (2017) | `gupta2017protonn` | |
 | Frosst and Hinton (2017) | `frosst2017distilling` | |
 | doubleAI (2026) | `doubleai2026compression` | |
-| Kızılateş (2026) | new | Entry below. |
+| Kızılateş (2026) | `kizilates2026fastgrnn` | Entry below. Added to `refs.bib` on 2026-12-24. |
+| sigrok project (2022) | `libsigrokdecode` | Added to `refs.bib` on 2026-12-24. The year is that of commit `e556e11`, the last change to the UART decoder file. |
 
 ```bibtex
 @article{kizilates2026fastgrnn,
   title={From Compression to Deployment: Real-Time and Energy-Efficient {FastGRNN} on Ultra-Constrained Microcontrollers},
   author={K{\i}z{\i}late{\c{s}}, Emre Can},
   journal={arXiv preprint arXiv:2606.17249}, year={2026}}
+@misc{libsigrokdecode,
+  title={sigrok decode library ({libsigrokdecode})}, author={{sigrok project}},
+  howpublished={\url{https://github.com/sigrokproject/libsigrokdecode}}, year={2022},
+  note={Commit \texttt{e556e11}, 23 April 2022. {UART} decoder \texttt{decoders/uart/pd.py}, read 24 December 2026}}
 ```
 
 The count of about twenty million weights is ours. It assumes twelve layers
@@ -225,21 +249,63 @@ support. A sentence here is a draft. It may change on reading.
 - For all of them: "None checks that a program compiled for one processor
   equals its model on every quantised input and state."
 
-## Corrections this text makes to the draft
+## Corrections this text makes to the draft, and their status
+
+The corrections were written on 2026-12-24, before #925 merged. Each one's
+status was recorded on 2026-12-24, when they were applied.
 
 1. The draft's related-work paragraph says that Bonsai and ProtoNN "design
    classifiers for devices with about 2 KB of memory". They also ran the
    comparison the paper calls new. The paragraph above says so.
+   *Status: applied.* The Related work section of the draft opens its
+   paragraph on kilobyte sizes with that comparison. The Introduction says that
+   the comparison has been made at that scale, and that the model trained small
+   won.
 2. The draft does not cite the nearest deployment, arXiv:2606.17249.
+   *Status: applied.* The sections on the deployed program and on related work
+   cite Kızılateş (2026), and `refs.bib` has the entry.
 3. The draft does not say that doubleAI asks its question and answers it
    thinly.
+   *Status: applied.* It is the second paragraph on changing the form of the
+   model, in the Related work section.
 4. The draft's claim 8 should be reworded as proposed in Section 2 of
    `search-log.md`.
-5. The draft's Section 7 opens "Reported accuracy usually belongs to a
-   floating-point model, while a different, quantised program is what runs."
+   *Status: applied.* Claim 8 in `CLAIMS.md` now has the two sentences proposed
+   there, and names its evidence. Its status is "supported, as far as the
+   search went".
+5. The draft's section on the deployed program opens "Reported accuracy
+   usually belongs to a floating-point model, while a different, quantised
+   program is what runs."
    The closest works do measure their fixed-point programs. Bonsai, ProtoNN
    and arXiv:2606.17249 each report the accuracy of the program that runs.
    What none of them does is prove that the program equals the model. A
    wording that survives the sources: "Reported accuracy usually belongs to a
    quantised program that was measured on test data, not checked against its
    model."
+   *Status: applied, with the sources cited.* The wording proposed here is the
+   first sentence of that section. A second sentence cites Bonsai, ProtoNN and
+   Kızılateş as the work closest to ours. The paragraph then says "Here the
+   program can be checked" where it said "Here the gap can be closed", because
+   the gap it named is no longer the one described.
+
+### Where the draft differs from the prose above
+
+Only in form. The prose above was changed on 2026-12-24 so that it and Section
+8 of the draft say the same thing. The changes were:
+
+- The count of Li et al.'s smallest model now says "counted by weights". Their
+  compression plots also list a 3-layer model, which is wider, and so larger.
+- The Bonsai paragraph carries the result that goes the other way, a gain of up
+  to 1.5 percent from unconstrained training before thresholding. The review of
+  #937 asked for it. The paragraph also says that the largest gains were on
+  binary datasets, as the source does.
+- "What this paper adds" is now "Position of this paper". One of its five
+  items, "a direct arm given the same choice of inputs as the pruned one", was
+  dropped. The study plan does not give the direct arm that choice. It is a
+  suggestion for #911, recorded in `search-log.md`, and not a property of this
+  paper. The other four are reworded as what the work above leaves undone.
+- The section opens with the limits of the search, and ends with the topics
+  kept open by name. Replacing the whole `\open{...}` with the earlier text
+  would have dropped three topics without saying so.
+- In the draft, Liu et al. are dated 2018, as `refs.bib` has them. The prose
+  above was changed to match.
