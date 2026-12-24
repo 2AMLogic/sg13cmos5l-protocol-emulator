@@ -96,8 +96,9 @@ Lean 4 operational model (cross-checked word for word against the committed
 `eth_10bt_p.hex` and `eth_10bt_n.hex` binaries by Stage 2b and
 `gen_lean_eth10bt.py --check`) to prove protocol-level properties universally
 across **all $2^{8k}$ payload byte sequences** for every valid payload-table
-length $0 \le k \le 107$ (`148 + k < 256`) and across **all infinite external
-pin/mailbox traces**:
+length $0 \le k \le 107$ (`148 + k < 256`). The passive-listen theorems also hold
+across **all infinite external pin/mailbox traces**; the two-engine `TD+`/`TD-`
+proof holds the external pin and mailbox inputs at `0`:
 
 - **End-to-end `eth_10bt_p` Manchester frame timing (`Layer9FirmwareTiming.lean`, `26` theorems).**
   Chains the 39-cycle prologue (`prologue39`), inductive `payload_loop` over any
