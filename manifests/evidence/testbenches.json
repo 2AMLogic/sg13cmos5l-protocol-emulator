@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_logic_optimization_study.py",
         "passed": true,
-        "content_hash": "sha256:2f2bd4f590a15913968f041c2917cee46ce33bdb94036a8a4065b16293877544"
+        "content_hash": "sha256:0e6139191cdc1d4230c0a24001c62ffb9591f84a9034814aefca848172846d84"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_logic_optimization_study.py",
         "passed": true,
-        "content_hash": "sha256:75dd07b282048910c8be28afd15ae5333fbac661f4cf1980ba71b9752eefaee3"
+        "content_hash": "sha256:f68bd2633a234ae63dd8e10f0110e3bca160e4ac612cd6ba7a49882d7f4045e2"
       },
       {
         "check": "present",
