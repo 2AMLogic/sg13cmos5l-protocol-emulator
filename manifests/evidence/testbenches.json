@@ -1067,7 +1067,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_dali_gear.py",
         "passed": true,
-        "content_hash": "sha256:1c6223d296f510fac304e704559961e5e9fa7bc49937573970a1869988237cbd"
+        "content_hash": "sha256:2519432d65b5642ab5743da7cc5451b083b8ca2eb25377d9ca1733d4ef5e9c55"
       },
       {
         "check": "present",
