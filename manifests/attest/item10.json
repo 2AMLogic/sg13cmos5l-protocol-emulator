@@ -16,7 +16,8 @@
     "manifests/evidence/hygiene.txt",
     "manifests/evidence/design-sources.txt",
     "verification/check_records.py",
-    "scripts/check_evidence_inventories.py"
+    "scripts/check_evidence_inventories.py",
+    "scripts/install-oss-cad-suite.sh"
   ],
   "checks": [
     {
