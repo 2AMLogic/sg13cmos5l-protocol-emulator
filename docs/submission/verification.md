@@ -411,14 +411,17 @@ added four complementary verification layers:
    and multi-engine workloads across resets.
 4. **Lattice ECP5 Hardware Twin ([`fpga/icepi_zero/README.md`](../../fpga/icepi_zero/README.md), `.github/workflows/fpga.yaml`)**:
    50 MHz `Yosys + nextpnr-ecp5 + ecppack` bitstream (`LFE5U-25F-6BG256C`) of
-   the unmodified top RTL + USB-UART runner (`scripts/run_icepi_zero.py`).
+   the unmodified top RTL + USB-UART runner (`fpga/icepi_zero/run_icepi_zero.py`).
 
 ## Remaining post-submission / post-tape-out items
 
 - **Fabricated silicon characterization (March 2027 `ttihp27a` shuttle):**
   Measure real wall-clock oscillator frequency, load/readback, and pad edge
   rates on physical silicon (`measurements/`, tracked in #530).
-- **Optional fixed-count I²C rise-time margin padding:** The SCL-polling images
-  (`i2c_{std,fast}_sr_poll.asm`) and 70/55 `i2c_fast.asm` pass across finite
-  pull-up `t_r`; optional cycle padding on the remaining non-polling fixed-count
-  images under worst-case external bus capacitance is tracked in #821.
+- **I²C timing margin on slow buses (#821):** `i2c_std.asm`, `i2c_std_sr.asm`
+  and `i2c_fast_sr.asm` miss UM10204 minimum times once the pull-up rise time
+  reaches 120 ns, and by up to 1,000 ns at the 1,000 ns Standard-mode limit
+  (`t_SU;STA`, `t_SU;STO`, `t_HIGH`). Every transfer still decoded correctly in
+  that RTL sweep. The SCL-polling images (`i2c_{std,fast}_sr_poll.asm`) and
+  `i2c_fast.asm` meet the minimums at every rise time tested; use those on slow
+  buses.
