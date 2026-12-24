@@ -18,6 +18,7 @@ import {
 } from "../js/timeline.js";
 
 const SAMPLE = readFileSync(new URL("../sample/handmade-log.json", import.meta.url), "utf8");
+const UNIFIED_SAMPLE = readFileSync(new URL("../../docs/data/run_log_sample.jsonl", import.meta.url), "utf8");
 const HEADER = { format: "protocol-emulator-run-log", version: 1, source: "simulation", time_unit: "ns", seed: 7, commit: "abc", date: "2026-12-24" };
 
 function timelineOf(events, extra = {}) {
@@ -311,4 +312,34 @@ test("loading text never states a figure the log does not give", () => {
   assert.equal(loadText(viewAt(sample, 420000 + 40960).aLoad), "loads can into E2 (50 %)");
   assert.equal(loadText(null, "can"), "is about to load can into E2");
   assert.equal(loadText(viewAt(sample, 900000).bLoad, "uart"), "is about to load uart into E2");
+});
+
+test("the unified 2am-protocol-run-log sample matches check_run_log.py window summaries", () => {
+  const unified = buildTimeline(parseRunLog(UNIFIED_SAMPLE));
+  const summaries = UNIFIED_SAMPLE.trim().split("\n")
+    .map((line) => JSON.parse(line))
+    .filter((rec) => rec.type === "window_summary");
+  assert.equal(summaries.length, 4);
+  const windows = unified.episodes.slice(1);
+  assert.equal(windows.length, summaries.length);
+  summaries.forEach((expected, index) => {
+    const episode = windows[index];
+    assert.equal(episode.tFirstEdge, expected.first_edge_t_ns, `slot ${expected.slot} first_edge_t_ns`);
+    assert.equal(episode.times.rejection, expected.rejection_ns, `slot ${expected.slot} rejection_ns`);
+    assert.equal(episode.times.acceptance, expected.acceptance_ns, `slot ${expected.slot} acceptance_ns`);
+    assert.equal(episode.times.conversation, expected.conversation_ns, `slot ${expected.slot} conversation_ns`);
+  });
+  // Cold start (slot 0) and one-way protocol (slot 3) report non-applicable times as none, never missed or zero.
+  assert.deepEqual(measureAt(windows[0], "rejection", 20000), { status: "none", value: null });
+  assert.deepEqual(measureAt(windows[3], "conversation", 400000), { status: "none", value: null });
+  // WS2812 lane (a_to_b_1) honours idle_level 0 before its first edge and across dropped_edge_span records.
+  assert.equal(levelAt(unified.lanes.a_to_b[1], 0), 0);
+  assert.equal(levelAt(unified.lanes.a_to_b[0], 137000), 0);
+  assert.deepEqual(unified.pairs, [["uart", "can_2a"], ["can_2a", "ws2812"]]);
+  assert.equal(stateAt(unified, 6000), "listening");
+  assert.equal(stateAt(unified, 11000), "loading");
+  assert.equal(stateAt(unified, 320000), "talking");
+  assert.equal(stateAt(unified, 344000), "rejecting");
+  assert.equal(stateAt(unified, 355000), "listening");
+  assert.equal(stateAt(unified, 370000), "talking");
 });

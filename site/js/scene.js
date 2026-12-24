@@ -202,18 +202,18 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
   anchor("lane-ground", 0, LAYOUT.laneY - 0.1, 0);
 
   const tokenPool = [];
-  const tokenCache = new Map();
-  const tokenFor = (dir, value) => {
+  const textureCache = new Map();
+  const tokenTexture = (dir, value) => {
     const key = `${dir}:${value}`;
-    if (!tokenCache.has(key)) {
+    if (!textureCache.has(key)) {
       const color = dir === "a_to_b" ? "#285999" : "#b45309";
-      const material = new THREE.SpriteMaterial({ map: textTexture(`0x${value.toString(16).padStart(2, "0").toUpperCase()}`, color, "#ffffff"), depthTest: false });
-      tokenCache.set(key, material);
+      textureCache.set(key, textTexture(`0x${value.toString(16).padStart(2, "0").toUpperCase()}`, color, "#ffffff"));
     }
-    return tokenCache.get(key);
+    return textureCache.get(key);
   };
   for (let i = 0; i < 12; i++) {
-    const sprite = new THREE.Sprite(tokenFor("a_to_b", 0));
+    const material = new THREE.SpriteMaterial({ map: tokenTexture("a_to_b", 0), transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(material);
     sprite.scale.set(0.9, 0.68, 1);
     sprite.visible = false;
     scene.add(sprite);
@@ -399,7 +399,7 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
       const progress = (t - event.t) / WIRE_WINDOW_NS;
       const senderX = event.dir === "a_to_b" ? -LAYOUT.wireHalf : LAYOUT.wireHalf;
       sprite.position.set(senderX + (event.dir === "a_to_b" ? 1 : -1) * 2 * LAYOUT.wireHalf * progress, LAYOUT.laneY + LAYOUT.waveH + 0.45, laneZ(event.dir, 0));
-      sprite.material = tokenFor(event.dir, event.value);
+      sprite.material.map = tokenTexture(event.dir, event.value);
       sprite.material.opacity = Math.min(1, 6 * progress, 6 * (1 - progress));
     });
     for (const [board, load] of [["A", aLoad], ["B", bLoad]]) {

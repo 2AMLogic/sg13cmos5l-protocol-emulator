@@ -21,8 +21,11 @@ const MEASURE_STATUS = {
 const PROVENANCE = {
   wire: "on the wire",
   b_status: "B's status pins",
+  board_b_pins: "B's status pins",
   a_log: "A's log",
+  board_a_log: "A's log",
   sim: "inside the simulation",
+  sim_internal: "inside the simulation",
   board: "board",
 };
 const EVENT_TEXT = {
@@ -33,6 +36,8 @@ const EVENT_TEXT = {
   load_end: (event) => `board ${event.board} has loaded ${event.program} into E${event.engine}`,
   byte: (event) => `${event.dir === "a_to_b" ? "A sends" : "A receives"} 0x${event.value.toString(16).padStart(2, "0")}`,
   round_trip: (event) => (event.ok ? `A gets a correct reply${typeof event.reply === "number" ? ` (0x${event.reply.toString(16)})` : ""}` : "A gets no correct reply"),
+  one_way_decode: (event) => `one-way ${event.protocol} decode (${event.verdict})`,
+  board_disconnect: (event) => `board ${event.board} disconnected${event.reason ? ` (${event.reason})` : ""}`,
   score: (event) => `classifier score ${event.protocol} ${event.score.toFixed(2)}`,
 };
 const $ = (selector) => document.querySelector(selector);
@@ -56,12 +61,12 @@ async function boot() {
   badge.dataset.source = log.source;
   badge.textContent = [
     SOURCE_LABELS[log.source],
-    header.label,
+    header.label !== SOURCE_LABELS[log.source] ? header.label : null,
     `seed ${header.seed ?? "—"}`,
     `commit ${header.commit ?? "—"}`,
     header.date ?? "no date",
     logUrl,
-  ].join(" · ");
+  ].filter(Boolean).join(" · ");
 
   const pair = $("#pair");
   fillSelect(pair, [["", "All switches"], ...timeline.pairs.map(([a, b], index) => [String(index), `${a.toUpperCase()} → ${b.toUpperCase()}`])]);
@@ -108,7 +113,9 @@ async function boot() {
     elements.bLine.textContent = {
       talking: `answers as ${view.bProgram}`,
       rejecting: `still runs ${view.bProgram}, which no longer fits`,
-      listening: `dropped ${view.episode.to ? view.episode.from : view.bProgram} · identifying again`,
+      listening: view.episode.priorProtocol === null
+        ? "cold start · identifying protocol"
+        : `dropped ${view.episode.to ? view.episode.from : view.bProgram} · identifying again`,
       loading: loadText(view.bLoad, view.bProgram),
     }[view.bState];
     for (const measure of MEASURES) {
@@ -140,7 +147,7 @@ async function boot() {
           const bar = document.createElement("div");
           bar.className = "score-bar";
           const fill = document.createElement("i");
-          fill.style.width = `${Math.round(score * 100)}%`;
+          fill.style.width = `${Math.round(Math.max(0, Math.min(1, score)) * 100)}%`;
           bar.append(fill);
           const number = document.createElement("span");
           number.textContent = score.toFixed(2);

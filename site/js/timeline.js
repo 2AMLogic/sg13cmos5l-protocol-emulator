@@ -18,7 +18,7 @@ export function lowerBound(values, t) {
 
 export function levelAt(lane, t) {
   const index = lowerBound(lane.times, t + 1) - 1;
-  return index < 0 ? 1 : lane.levels[index];
+  return index < 0 ? (lane.idle ?? 1) : lane.levels[index];
 }
 
 export function edgesBetween(lane, t0, t1) {
@@ -27,11 +27,30 @@ export function edgesBetween(lane, t0, t1) {
   return lane.times.slice(first, last).map((time, i) => ({ t: time, level: lane.levels[first + i] }));
 }
 
-function makeEpisode(index, from, to, marker, start, end, events) {
+function isStimulusEdge(event) {
+  return event.kind === "edge" && (event.stimulus ?? event.dir === "a_to_b");
+}
+
+function makeEpisode(index, from, to, markerEvent, start, end, events) {
+  const marker = markerEvent ? markerEvent.t : null;
+  const slotKind = markerEvent?.slotKind ?? "protocol";
+  const truth = markerEvent ? (markerEvent.truthProtocol !== undefined ? markerEvent.truthProtocol : to) : null;
+  const interaction = markerEvent?.interaction ?? (slotKind === "protocol" ? "round_trip" : "none");
+  const priorProtocol = markerEvent ? (markerEvent.priorProtocol !== undefined ? markerEvent.priorProtocol : from) : null;
+  const applicable = {
+    rejection: slotKind !== "silence" && priorProtocol !== null && !(slotKind === "protocol" && priorProtocol === truth),
+    acceptance: slotKind === "protocol" && priorProtocol !== truth,
+    conversation: slotKind === "protocol" && interaction === "round_trip",
+  };
   const episode = {
     index,
     from,
     to,
+    truthProtocol: truth,
+    priorProtocol,
+    slotKind,
+    interaction,
+    applicable,
     marker,
     tStart: start,
     tEnd: end,
@@ -49,31 +68,44 @@ function makeEpisode(index, from, to, marker, start, end, events) {
     events,
   };
   if (marker === null) return episode;
+  let currentB = priorProtocol;
   for (const event of events) {
     if (episode.tFirstEdge === null) {
-      if (event.kind === "edge" && event.dir === "a_to_b") episode.tFirstEdge = event.t;
+      if (isStimulusEdge(event)) episode.tFirstEdge = event.t;
+      else if (event.kind === "rejected") currentB = null;
+      else if (event.kind === "accepted") {
+        currentB = event.protocol;
+        if (slotKind !== "protocol" || event.protocol !== truth) episode.wrongNames.push(event.protocol);
+      }
       continue;
     }
-    if (event.kind === "rejected" && episode.tRejected === null) episode.tRejected = event.t;
+    if (event.kind === "rejected") {
+      if (applicable.rejection && currentB !== null && currentB !== truth && episode.tRejected === null) {
+        episode.tRejected = event.t;
+      }
+      currentB = null;
+    }
     if (event.kind === "accepted") {
+      currentB = event.protocol;
       if (episode.acceptedName === null) episode.acceptedName = event.protocol;
-      if (event.protocol === to && episode.tAccepted === null) episode.tAccepted = event.t;
-      else if (event.protocol !== to) episode.wrongNames.push(event.protocol);
+      if (applicable.acceptance && event.protocol === truth && episode.tAccepted === null) episode.tAccepted = event.t;
+      else if (event.protocol !== truth) episode.wrongNames.push(event.protocol);
     }
     if (event.kind === "load_start" && event.board === "B" && episode.tLoadStart === null) episode.tLoadStart = event.t;
     if (event.kind === "load_end" && event.board === "B" && episode.tLoadStart !== null && episode.tLoadEnd === null) {
       episode.tLoadEnd = event.t;
     }
     if (event.kind === "round_trip") {
-      episode.roundTrips[event.ok ? "ok" : "failed"] += 1;
-      if (event.ok && episode.tReply === null) episode.tReply = event.t;
+      const ok = event.ok && (!event.protocol || event.protocol === truth);
+      episode.roundTrips[ok ? "ok" : "failed"] += 1;
+      if (applicable.conversation && ok && episode.tReply === null) episode.tReply = event.t;
     }
     if (event.kind === "score") episode.scores.push(event);
   }
   const first = episode.tFirstEdge;
   for (const measure of MEASURES) {
     const end = episode[END_OF[measure]];
-    episode.times[measure] = first !== null && end !== null ? end - first : null;
+    episode.times[measure] = applicable[measure] && first !== null && end !== null ? end - first : null;
   }
   return episode;
 }
@@ -81,7 +113,10 @@ function makeEpisode(index, from, to, marker, start, end, events) {
 export function buildStates(episodes, events) {
   const transitions = episodes
     .filter((episode) => episode.tFirstEdge !== null)
-    .map((episode) => ({ t: episode.tFirstEdge, kind: "first_edge" }));
+    .map((episode) => ({
+      t: episode.tFirstEdge,
+      kind: episode.applicable && !episode.applicable.rejection && episode.applicable.acceptance ? "cold_edge" : "first_edge",
+    }));
   const isLoadKind = (kind) => kind === "load_start" || kind === "load_end";
   for (const event of events) {
     const isStatus = event.kind === "rejected" || event.kind === "accepted";
@@ -98,9 +133,10 @@ export function buildStates(episodes, events) {
     }
   };
   // An acceptance needs a load only if a B load event follows it before the next switch or verdict.
-  const loadFollows = (index) => isLoadKind(transitions.slice(index + 1).find((next) => next.kind !== "first_edge")?.kind);
+  const loadFollows = (index) => isLoadKind(transitions.slice(index + 1).find((next) => next.kind !== "first_edge" && next.kind !== "cold_edge")?.kind);
   transitions.forEach(({ t, kind }, index) => {
     if (kind === "first_edge") set(t, "rejecting");
+    if (kind === "cold_edge") set(t, "listening");
     if (kind === "rejected") set(t, "listening");
     if (kind === "accepted") set(t, loadFollows(index) ? "loading" : "talking");
     if (kind === "load_start") set(t, "loading");
@@ -179,7 +215,7 @@ export function buildTimeline(log) {
     const episodeEnd = bounds[i + 1]?.t ?? end;
     const sliceEnd = bounds[i + 1]?.t ?? Infinity;
     const slice = events.filter((event) => event.t >= episodeStart && event.t < sliceEnd);
-    episodes.push(makeEpisode(i, from, to, marker ? marker.t : null, episodeStart, episodeEnd, slice));
+    episodes.push(makeEpisode(i, from, to, marker, episodeStart, episodeEnd, slice));
   }
   const states = buildStates(episodes, events);
   const lanes = {};
@@ -188,13 +224,24 @@ export function buildTimeline(log) {
     lanes[dir] = [];
     for (let lane = 0; lane < log.lanes[dir]; lane++) {
       const edges = own.filter((event) => event.lane === lane);
-      lanes[dir].push({ times: edges.map((event) => event.t), levels: edges.map((event) => event.level) });
+      const idle = log.idleLevels?.[dir]?.[lane] ?? 1;
+      lanes[dir].push({ times: edges.map((event) => event.t), levels: edges.map((event) => event.level), idle });
     }
   }
-  const protocols = [...new Set(events.flatMap((event) => [event.protocol, event.program, event.from, event.to]).filter(Boolean))];
+  const protocols = [...new Set(events.flatMap((event) => [
+    event.protocol,
+    event.program,
+    event.slot !== undefined ? event.truthProtocol : event.from,
+    event.slot !== undefined ? event.truthProtocol : event.to,
+  ]).filter(Boolean))];
   const pairs = [];
   for (const episode of episodes) {
-    if (episode.marker !== null && !pairs.some(([a, b]) => a === episode.from && b === episode.to)) {
+    if (
+      episode.marker !== null
+      && episode.slotKind === "protocol"
+      && episode.priorProtocol !== null
+      && !pairs.some(([a, b]) => a === episode.from && b === episode.to)
+    ) {
       pairs.push([episode.from, episode.to]);
     }
   }
@@ -215,7 +262,7 @@ export function buildTimeline(log) {
 
 export function measureAt(episode, measure, t) {
   const first = episode.tFirstEdge;
-  if (first === null) return { status: "none", value: null };
+  if (first === null || (episode.applicable && !episode.applicable[measure])) return { status: "none", value: null };
   const final = episode.times[measure];
   if (t < first) return { status: "waiting", value: null };
   if (final !== null) {
@@ -237,10 +284,14 @@ export function scoresAt(timeline, t) {
 export function seenUpTo(episode, t) {
   const seen = { ok: 0, failed: 0, wrongNames: [] };
   if (episode.tFirstEdge === null) return seen;
+  const truth = episode.truthProtocol !== undefined ? episode.truthProtocol : episode.to;
   for (const event of episode.events) {
     if (event.t > t) break;
-    if (event.kind === "round_trip") seen[event.ok ? "ok" : "failed"] += 1;
-    if (event.kind === "accepted" && event.protocol !== episode.to) seen.wrongNames.push(event.protocol);
+    if (event.kind === "round_trip") {
+      const ok = event.ok && (!event.protocol || event.protocol === truth);
+      seen[ok ? "ok" : "failed"] += 1;
+    }
+    if (event.kind === "accepted" && event.protocol !== truth) seen.wrongNames.push(event.protocol);
   }
   return seen;
 }

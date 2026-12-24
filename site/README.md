@@ -38,28 +38,16 @@ licence, and every other path is relative (`site/tests/assets.test.mjs` checks t
 | `tests/check_network_local.py` | records the page's network requests in headless Chrome |
 | `tests/screenshots/` | greyscale captures of the four states, from the run in the PR |
 
-## Run log (provisional: #896 owns the format)
+## Run log (`2am-protocol-run-log` v1 and local fixture)
 
-A log is one JSON document, or JSON Lines whose first record is the header. The header carries
-`format` (`protocol-emulator-run-log`), `version` (`1`; any other value is refused), `source`
-(`simulation`, `fpga` or `synthetic`), an optional `label` and `note`, `seed`, `commit`, `date`,
-`time_unit` (always `ns`, one integer time base from origin 0) and `lanes`. Events are objects in
-time order; an event out of order is refused. Each event has `t` and `kind`, and `by` says what
-observed it: `wire`, `b_status`, `a_log` or `sim`.
-
-| `kind` | Fields | Meaning |
-|---|---|---|
-| `edge` | `dir` (`a_to_b`/`b_to_a`), `lane`, `level` (0/1) | a wire edge, idle is 1 |
-| `switch` | `from`, `to` | board A's truth: it changed protocol at `t` |
-| `rejected` | `protocol` | B signals that `protocol` is wrong |
-| `accepted` | `protocol` | B signals the name `protocol` |
-| `load_start`, `load_end` | `board`, `engine`, `program` | an engine load, with both ends |
-| `byte` | `dir`, `value` | a byte A sent (`a_to_b`) or received (`b_to_a`) |
-| `round_trip` | `sent`, `reply` (or null), `ok` | A's verdict on a reply |
-| `score` | `protocol`, `score` (0..1) | optional classifier score |
-
-Unknown kinds are ignored with a warning. Field names follow #896's list and will move when that
-format lands; only `js/runlog.js` needs to change.
+`js/runlog.js` reads the unified JSON Lines run-log format defined in
+[`docs/run-log-format.md`](../docs/run-log-format.md) (`format: "2am-protocol-run-log"`,
+`schema_version: 1`, such as [`docs/data/run_log_sample.jsonl`](../docs/data/run_log_sample.jsonl)),
+as well as the local hand-made fixture `sample/handmade-log.json` (`format: "protocol-emulator-run-log"`,
+`version: 1`). Unknown future record kinds are ignored with a warning, out-of-order timestamps and
+blank JSONL lines fail closed, `dropped_edge_span` records preserve resting wire levels across
+trimmed spans without starting any window clock, and `window_summary`/`run_summary` records are not
+trusted — every frozen time is derived from the raw events and matches `scripts/check_run_log.py`.
 
 The hand-made sample is `source: "synthetic"`, labelled *Hand-made sample, not a run*: no simulator and
 no board produced it. Its bit times are real (UART 115200 bit/s, CAN 500 kbit/s, I²C 400 kHz) and the
@@ -94,7 +82,7 @@ the camera snaps instead of easing. Without WebGL the page says so and keeps the
 ## Tests
 
 ```sh
-node --test site/tests/runlog.test.mjs site/tests/timeline.test.mjs site/tests/playback.test.mjs site/tests/assets.test.mjs
+node --test site/tests/runlog.test.mjs site/tests/timeline.test.mjs site/tests/playback.test.mjs site/tests/assets.test.mjs site/tests/scene.test.mjs
 python3 site/tests/check_network_local.py --chrome /path/to/chrome   # local: needs Chrome
 ```
 
