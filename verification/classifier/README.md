@@ -214,6 +214,9 @@ committed weights.
 | `baselines.py` | the two trivial classifiers |
 | `score.py` | the scorer and its command line |
 | `test_set.json` | seeds and SHA-256 of the frozen sets |
+| `sigrok_import.py` | real-capture `.sr` importer, licence/hash/decode audit (#878) |
+| `sigrok_manifest.json` | per-capture SHA-256, licence basis, wire map, decode evidence, split/drop (#878) |
+| `final_exam_folders.txt` | held-back device-grouped source folders for the final exam (#878) |
 | `../test_classifier_traces.py` | format, hash, split, channel, reference decoders |
 | `../test_classifier_score.py` | hand-computed scorer cases |
 | `features.py` | the polling sampler, events in polls, width buckets, the running unit (#868) |
@@ -224,6 +227,44 @@ committed weights.
 | `learned.json` | the committed weights, margins and the training set's digest |
 | `validation.md` | `compare.py --split train --jitter` on the committed weights |
 | `../test_classifier_learned.py` | sampler, buckets, split, reproducibility, step, negative controls |
+| `../test_sigrok_import.py` | offline `.sr` importer, split, licence, hash & count-only checks (#878) |
+
+## Real-world captures and the final exam (`sigrok_import.py`, issue #878)
+
+Real logic-analyser captures come from
+[`sigrokproject/sigrok-dumps`](https://github.com/sigrokproject/sigrok-dumps)
+at pinned commit `0ad13477abc959d37fc9a5acbd23901c371c9c76`, credited to
+the **sigrok project** and the `sigrok-dumps` contributors who released
+their captures into the public domain.
+
+* **No captures committed (DR 0022):** clone or fetch into `$TMPDIR` and
+  verify every `.sr` archive against `sigrok_manifest.json` (`--check-hashes`
+  or `--out`); any SHA-256 mismatch aborts with `HashMismatchError`.
+* **Licence check:** each folder's documentation and companion scripts are
+  checked; folders that are not clearly public domain (for example GPL
+  firmware binaries flashed over JTAG, GPL test-file generators, or
+  third-party broadcast audio) are left out and recorded with their
+  `drop_reason`.
+* **Label & sampling check:** channels are mapped to up to four logical
+  wires (ignoring unrelated probes on mixed-bus harnesses) and every kept
+  capture is decoded before its label is accepted (DMX512 counts as `uart`).
+  Any capture with fewer than `3.0` effective samples in the protocol's
+  shortest pulse (`MIN_SAMPLES_PER_PULSE = 3.0`) is dropped as `too_slow`;
+  kept edge times stay exact integer multiples of `time_resolution_ns`.
+* **Source-folder & device-group split:** `Trace.source` is the capture's
+  directory in `sigrok-dumps`. Multi-directory captures of the same physical
+  board or test rig share a `device_group` (`DEVICE_GROUPS`) so no folder or
+  device appears in both training and `final_exam_folders.txt`.
+* **Separate from `test_set.json`:** the final exam is scored separately and
+  does not alter #864's frozen `test_set.json` hash used by #869. CAN and
+  WS2812 have few independent source folders and are reported strictly as
+  integer counts, never percentages.
+
+```
+python3 verification/classifier/sigrok_import.py --summary
+python3 verification/classifier/sigrok_import.py --fetch-dir "$TMPDIR/sigrok-dumps" --split train --out "$TMPDIR/sigrok_train.jsonl"
+python3 verification/classifier/sigrok_import.py --dumps-dir "$TMPDIR/sigrok-dumps" --split final_exam --out "$TMPDIR/sigrok_final_exam.jsonl"
+```
 
 ## What a later issue should know
 

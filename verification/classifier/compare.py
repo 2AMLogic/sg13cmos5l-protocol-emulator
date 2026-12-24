@@ -52,7 +52,7 @@ def summary(report: score.Report) -> dict:
 def table_size(model) -> str:
     if isinstance(model, models.ScoreTable):
         weights = models.N_CLASSES * (model.n_columns + 1)
-        return f"{weights} x 4 bit = {weights // 2} B"
+        return f"{weights} x 4 bit = {model.table_bytes()} B"
     if isinstance(model, models.DecisionTree):
         def count(node):
             return 1 if node[0] < 0 else 1 + count(node[2]) + count(node[3])

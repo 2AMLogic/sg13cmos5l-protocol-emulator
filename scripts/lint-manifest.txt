@@ -39,10 +39,12 @@ python3 verification/test_can_2a_model.py
 python3 verification/test_bus_devices.py
 python3 verification/test_usb_ls_model.py
 python3 verification/test_onewire_model.py
+python3 verification/test_second_task_import.py
 python3 verification/test_classifier_traces.py
 python3 verification/test_classifier_score.py
 python3 verification/test_classifier_learned.py
 python3 verification/classifier/train.py --check
+python3 verification/test_sigrok_import.py
 python3 firmware/tools/test_mkflash.py
 python3 verification/test_firmware_artifacts.py
 python3 firmware/tools/test_gen_boot_rom.py

@@ -338,8 +338,25 @@ gates. The host-side loader is issue #118.
   and switch sets; the traces themselves are not committed (DR 0022), and
   `test_classifier_traces.py` regenerates them and fails on any difference.
   `test_classifier_score.py` are the scorer's hand-computed cases.
+  `sigrok_import.py` (issue #878) imports real-world logic-analyser
+  captures from `sigrokproject/sigrok-dumps` at pinned commit
+  `0ad13477abc959d37fc9a5acbd23901c371c9c76` (`https://github.com/sigrokproject/sigrok-dumps`)
+  into the same `Trace` format (credit: the **sigrok project** and the
+  `sigrok-dumps` capture contributors, who dedicated the public-domain
+  dumps used here). Neither raw `.sr` archives nor converted real-capture
+  trace sets are committed (DR 0022); instead, `sigrok_manifest.json`
+  records every inspected capture's SHA-256, source folder, device group,
+  public-domain licence basis, channel-to-wire map, verified label (with
+  DMX512 counted as `uart`), decode evidence, and split or drop reason
+  (including the `>= 3.0` samples-per-shortest-pulse drop rule and
+  per-folder licence exclusions), and `final_exam_folders.txt` holds back
+  disjoint device-grouped source folders per protocol before any
+  classifier trains (with CAN and WS2812 reported strictly as integer
+  counts, never percentages). `test_sigrok_import.py` is its offline
+  synthetic-fixture and manifest self-test.
   Simulator-free: `python3 verification/test_classifier_traces.py`,
-  `python3 verification/test_classifier_score.py` (both in `npm run lint`).
+  `python3 verification/test_classifier_score.py`,
+  `python3 verification/test_sigrok_import.py` (all three in `npm run lint`).
 - `reference_models/` — the §4 independent reference models (pure Python,
   sharing no code with `src/`/`rtl/`): `waveform.py` (piecewise-constant
   signal abstraction), `uart.py` (8N1 + per-frame drift measurement
@@ -625,6 +642,25 @@ gates. The host-side loader is issue #118.
   (`npm run lint`). Driven by `klt functional-verification`
   (`request-firmware-modbus.json`); evidence in
   `records/firmware-modbus/` (RTL only; no gate-level run is claimed).
+- `classifier_study/second_task/` — the **second task** of the
+  compress-or-train-small study (issue #920, epic #909), a time-series
+  classification unrelated to protocols. `CRITERIA.md` was committed first
+  and alone; `CANDIDATES.md` scores four public datasets against it from
+  their published descriptions only, with no model run and no published
+  accuracy used, and chooses UCI 240 (Human Activity Recognition Using
+  Smartphones); a dated note records that the archive's own licence terms
+  are stricter than the repository page's. `importer.py` (standard library
+  only) fetches the archive, checks it against the SHA-256 in
+  `source.json`, drops overlapping windows, splits by subject with the
+  source's held-out subjects as test, quantises to 16 levels with a map
+  fitted on the training split, and writes the train, validation and test
+  files `FORMAT.md` describes (the loader `read_split` is for #917). The
+  splits live under `cache/`, are rebuilt from the committed URL, hash and
+  seed, and are not committed (DR 0022). `test_second_task_import.py` is
+  its simulator-free self-test on a made-up copy of the dataset's layout
+  (`npm run lint`): same seed, same bytes; no group or sequence in two
+  splits; overlapping windows dropped; the limits of `CRITERIA.md` refuse
+  what breaks them; a wrong hash refused.
 - `bus_devices/`, `test_bus_devices.py`, `test_firmware_bus_devices.py` —
   the **reactive simulated bus devices** (issue #879, epic #862 Phase 1):
   `bus_devices/can_node.py` (`CanBusNode`) and `bus_devices/uart_terminal.py`

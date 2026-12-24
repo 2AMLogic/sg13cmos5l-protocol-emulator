@@ -213,7 +213,9 @@ class DecisionTree:
     fit traces that reached the node by class.  Prediction stops at depth
     ``depth`` (a pruned view of the same tree) and commits the node's
     majority class only when its purity is at least ``purity``; a trace
-    with fewer changes than the horizon is judged at its end.
+    with fewer changes than the horizon is judged at its end.  A trace
+    with exactly ``horizon`` changes is also timed at the end of the capture,
+    not at its last change, so its time to recognition is an upper bound.
     """
 
     name = "decision-tree"
