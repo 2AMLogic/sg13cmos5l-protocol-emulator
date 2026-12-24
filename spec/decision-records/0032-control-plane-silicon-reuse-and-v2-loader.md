@@ -139,7 +139,10 @@ In v1, `MODE` (`ui_in[7]`) is latched only at `rst_n` release and runtime
 secondary-SRAM writes (`sec_pm_we_1..3` on `WCTL SEC_PM_LO`, `0x1F`) are gated
 by `!eng_run_mask[t]` in `src/tt_um_2amlogic_protocol_emulator.v`. Load and
 instruction fetch are mutually exclusive on every SRAM port by construction,
-requiring zero CDC paths and introducing zero fetch-port arbitration jitter.
+introducing zero fetch-port arbitration jitter. The load path needs no CDC
+logic because the v1 load host drives `clk` itself (DR
+[`0013`](0013-program-loading.md)); the pins themselves are unsynchronized
+(DR [`0021`](0021-async-input-sampling.md)).
 
 ---
 
@@ -268,6 +271,7 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
   | `4:1` mux for the upper `PM_CRC` byte (`8` bits) | `40` |
   | Per-bank write-address and counter load/clear | `40`–`80` |
   | Command decode, FSM next-state, per-bank stop/clear/start gating | `100`–`200` |
+  | Input synchronizers on `ui_in[7]` / `ui_in[0]` (`clk`-synchronous host only; see below) | `0` |
   | **Total** (rounded) | **`~650`–`1,000`** |
 
   The range excludes clock-tree, timing-repair and drive buffers.
@@ -299,8 +303,14 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
   (`eng_run_mask[t] <= 0`), pulse an explicit per-bank `pm_crc_clr[t]` without
   asserting global `rst_n`, stream up to `256` words into `u_eng<t>_pm` while
   `t` is stopped (keeping single-port SRAM load and fetch mutually exclusive per
-  bank, with zero CDC logic because `ui_in[7]` and `ui_in[0]` remain synchronous
-  to `clk`), check the full 16-bit `pm_crc[t][15:0]` (and expose `pm_crc[t][15:8]`
+  bank). The loader adds no CDC logic **only if the host sources `clk`, or is
+  clocked from it, and meets setup and hold on `ui_in[7]` and `ui_in[0]`**: the
+  chip has no synchronizer on either pin (DR
+  [`0021`](0021-async-input-sampling.md)), and unlike the v1 reset-time latch of
+  `MODE`, a run-phase loader samples both on every clock. An asynchronous host
+  is out of scope for this design and for the gate estimate above; supporting
+  one would need input synchronizers and a re-derived bit-framing scheme and
+  load rate. Then check the full 16-bit `pm_crc[t][15:0]` (and expose `pm_crc[t][15:8]`
   alongside `[7:0]` in control space), update disjoint `PIN_UO_MASK` /
   `PIN_UIO_MASK`, and restart Engine `t`. **`Engine 0` no longer needs to stay
   resident as a supervisor**, so all **`4` engines run concurrent protocols**
@@ -314,7 +324,7 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
 | Dimension | v1 reset-time load (shipped, DR 0013 + DR 0027) | v1 live resident `Engine 0` supervisor (frozen HW; firmware #866 / #944 open) | Hypothetical dedicated 4-wire HW SPI slave (rejected counterfactual) | Deferred v2 out-of-band 2-wire loader (#946, `loom:frozen`, unbuilt) |
 |---|---|---|---|---|
 | Dedicated run-phase `uio` pads consumed | **`0`** (`boot_rom.asm` releases `uio[0..3]` to hi-Z on pass/fail; UART uses `ui_in[1]`/`uo_out[0]`) | **`0` hardware pads** (firmware uses chosen host pins, e.g. `ui_in[1]`/`uo_out[0]` or flash `uio[0..3]`) | **`4` of `24` signal pads** (`50%` of `uio[7:0]`, counterfactual `CS_N`/`SCK`/`MOSI`/`MISO` on `uio`) | **`0` extra pads** (reuses `ui_in[7]` + `ui_in[0]`, unused in run phase outside CAN `ui_in[0]`) |
-| Fixed-function protocol RTL on die | **Zero** | **Zero** | **1 SPI slave peripheral** (violates `CLAUDE.md` thesis) | **Zero** (synchronous `1 bit/clk` shift framing, no SPI/UART clock domain) |
+| Fixed-function protocol RTL on die | **Zero** | **Zero** | **1 SPI slave peripheral** (violates `CLAUDE.md` thesis) | **Zero** (`1 bit/clk` shift framing; no SPI/UART clock domain only with a `clk`-synchronous host, asynchronous host out of scope) |
 | Concurrent protocol engines during live host control | **`4`**, once `Engine 0` firmware enables `Engines 1..3` via `WCTL ENG_CTRL` (the banked load alone runs only `Engine 0`; reloading via `MODE=1` resets all 4) | **`3`** (`Engines 1..3`; `Engine 0` stays resident as supervisor in `255`/`256`-word SRAM) | `4` (only with dual-port RAM or stopped-bank gating + CDC) | **`4`** (`Engines 0..3` all free for protocols; stopped target hot-swapped out-of-band) |
 | External host load rate | `1 bit/clk` (`50 Mbit/s` sync to `50 MHz` `clk` in `MODE=1`); `115.2 kbit/s` UART / `~3.6 Mbit/s` SPI in ROM | Software-polled firmware rates (e.g. `434` cyc/bit UART or `10`–`17` cyc/bit SPI) | `25`–`50 MHz` asynchronous `SCK` (**unbuilt reference estimate**; requires CDC) | **`1 bit/clk`** (**`50 Mbit/s`** from a `clk`-synchronous host at `50 MHz`, unconfirmed on silicon) |
 | Secondary-bank `PM_CRC` clear & hardware commit check | Cleared by `rst_n`; full 16-bit `PM_CRC` on `uo_out` (`MODE=1`) | Stopped `pm_crc_clr == 0`, `pm_re == 0`; cumulative **8-bit** `RCTL SEC_PM_LO` (`pm_crc[7:0]`) + P1 16-bit RX check | Design-dependent | Per-bank `pm_crc_clr` without `rst_n` + **full 16-bit** `PM_CRC` verification (**`~650`–`1,000` NAND2-equivalents, unsynthesized estimate**) |

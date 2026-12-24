@@ -466,7 +466,9 @@ a v2 respin:
    shim (`0` extra package pins, `rtl/protocol_core.v` untouched) would decouple
    the 2-wire `ui_in[7]` + `ui_in[0]` shift port from global `rst_n` and add
    per-bank `PM_CRC` clear plus full 16-bit readback, allowing a
-   `clk`-synchronous host to hot-swap stopped engines out-of-band at
+   `clk`-synchronous host (required, since neither pin has a synchronizer, DR
+   0021; an asynchronous host is out of scope) to hot-swap stopped engines
+   out-of-band at
    **`1 bit/clk` (`50 Mbit/s` synchronous to a `50 MHz` `clk`, where `50 MHz` is
    unconfirmed on fabricated silicon)** while all **`4` engines** run protocols
    concurrently. The proposed load op is an auto-incrementing stream: a 256-word
