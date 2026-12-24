@@ -38,6 +38,14 @@ firmware/
                          cycles per bit, refreshed with a >280 us reset
                          (target-spec row 13, issue #141; protocol chosen
                          by DR 0018 after DR 0017's ISA freeze)
+    ws2812_rx.asm        WS2812 / WS2812B single-wire RECEIVER on ui_in[1]
+                         (164 words, scratch 176..199): waits for a >50 us
+                         reset low, samples pixel 0's 24 GRB bits at +28
+                         cycles after each 3-cycle rising-edge poll, and
+                         publishes (G, R, B) on uo_out[7:0] with one-hot
+                         push-pull strobes on uio[5..7] (G_STB, R_STB, B_STB,
+                         UIO_DIR = 0xE0), forever (issue #905, post-DR 0028
+                         addition on the frozen DR 0017 ISA)
     ps2_device.asm       PS/2 keyboard/mouse DEVICE on uio[2] (CLK) and
                          uio[3] (DATA), both open-drain: generates the clock
                          the host may inhibit, receives host bytes with an
@@ -124,8 +132,14 @@ firmware/
                           frame (issue #139)
     test_loadseq.py       its unit tests
     mkflash.py            turns a .hex into the 512-byte signed flash image
-                          the SPI-flash boot loads (issue #140);
-                          test_mkflash.py tests it
+                          the SPI-flash boot loads (issue #140), or, with
+                          --layout, builds and checks the emulator's
+                          multi-image flash from flash_layout.json (DR 0030,
+                          issue #865); test_mkflash.py tests both
+  flash_layout.json  the emulator's flash layout (DR 0030, Proposed): the
+                      boot image at address 0, the classifier, and one
+                      slot per protocol, each with its CRC; the boot and
+                      classifier slots are pending (#866, #867)
 ```
 
 ## Cold-start invocation (a third party can run this from a fresh clone)
@@ -1873,10 +1887,14 @@ conversation:
 - **`excluded` (3 entries)**: `USB low-speed` (`usb_ls_tx.asm` is TX-only at
   33 cycles/bit; RX/turnaround waits on #858's feasibility go/no-go), `JTAG`
   (not yet on `main`; waits on #859 plus a TAP target responder), and
-  `10BASE-T` (excluded on FPGA hardware because 10BASE-T needs a 60 MHz clock
-  while the Icepi Zero FPGA build closes at `52.98 MHz`,
-  [`fpga/icepi_zero/README.md`](../fpga/icepi_zero/README.md), and RX is
-  deferred on the frozen ISA by DR 0015).
+  `10BASE-T` (two-engine TX firmware is on `main` at
+  `verification/cocotb/multi_engine_eth_10bt/eth_10bt_{p,n}.asm` after PR #861
+  merged, with Proposed DR 0029 proposing to admit 10BASE-T TX on the frozen
+  ISA without P3 and promotion to `firmware/asm/` waiting on #877's
+  routed-netlist runs; excluded on FPGA hardware because 10BASE-T TX needs a
+  60 MHz clock while the Icepi Zero FPGA build closes at `52.98 MHz`,
+  [`fpga/icepi_zero/README.md`](../fpga/icepi_zero/README.md), and RX stays
+  deferred on the frozen ISA by ratified DR 0015).
 
 ### 4×4 lane fit (#887) and wrapper notes
 
@@ -1909,7 +1927,7 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 3 | I²C | `conversation` | 2 / 2 | `i2c_*_sr_poll.asm` (halts, fixed) | `null` | #876 |
 | 4 | MIDI | `one-way` | 1 / 0 | `midi_tx.asm` (halts, fixed) | `midi_rx.asm` (loops) | #887 |
 | 5 | DMX512 | `one-way` | 1 / 0 | `dmx512_tx.asm` (loops, varying) | `null` | #906 (#892) |
-| 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `null` | #905 (#892) |
+| 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `ws2812_rx.asm` (loops) | #905 (#892) |
 | 7 | I²S | `one-way` | 3 / 0 | `i2s_tx.asm` (loops, sine table) | `null` | #907 (#892) |
 | 8 | Modbus RTU | `conversation` | 1 / 1 | `null` (client) | `modbus_rtu.asm` (loops, server) | #893 |
 | 9 | PS/2 | `conversation` | 2 / 2 | `null` (host) | `ps2_device.asm` (loops, device) | #903 (#894) |
