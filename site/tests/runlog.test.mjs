@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { LogError, SOURCE_LABELS, parseRunLog } from "../js/runlog.js";
+import { LogError, SOURCE_LABELS, localLogUrl, parseRunLog } from "../js/runlog.js";
 
 const SAMPLE = readFileSync(new URL("../sample/handmade-log.json", import.meta.url), "utf8");
 const HEADER = {
@@ -80,4 +80,20 @@ test("a JSON Lines log with a header record parses like the document form", () =
   const log = parseRunLog(lines);
   assert.equal(log.header.version, 1);
   assert.deepEqual(log.events, events);
+});
+
+test("a log is only fetched from the page's own origin", () => {
+  const base = "https://pages.example/site/index.html";
+  assert.equal(localLogUrl("sample/handmade-log.json", base), "https://pages.example/site/sample/handmade-log.json");
+  assert.equal(localLogUrl("/runs/a.json", base), "https://pages.example/runs/a.json");
+  for (const url of ["https://example.net/run.json", "//example.net/run.json", "\\\\example.net/run.json", " //example.net/run.json", "/\t/example.net/run.json", "data:application/json,{}", "http://pages.example/run.json"]) {
+    assert.throws(() => localLogUrl(url, base), LogError, JSON.stringify(url));
+  }
+});
+
+test("names inherited from Object.prototype are not event kinds or sources", () => {
+  const log = parseRunLog(logWith([{ t: 0, kind: "constructor" }, { t: 1, kind: "toString" }]));
+  assert.equal(log.events.length, 0);
+  assert.equal(log.warnings.length, 2);
+  assert.throws(() => parseRunLog(logWith([], { source: "constructor" })), LogError);
 });

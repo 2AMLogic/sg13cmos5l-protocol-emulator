@@ -1,5 +1,5 @@
-import { SOURCE_LABELS, loadRunLog } from "./runlog.js";
-import { MEASURES, buildTimeline, formatDuration, nextSwitch, viewAt } from "./timeline.js";
+import { SOURCE_LABELS, loadRunLog, localLogUrl } from "./runlog.js";
+import { MEASURES, buildTimeline, formatDuration, loadText, nextSwitch, viewAt } from "./timeline.js";
 import { SPEEDS, createPlayback } from "./playback.js";
 import { createScene } from "./scene.js";
 
@@ -32,7 +32,7 @@ const EVENT_TEXT = {
   load_start: (event) => `board ${event.board} starts loading ${event.program} into E${event.engine}`,
   load_end: (event) => `board ${event.board} has loaded ${event.program} into E${event.engine}`,
   byte: (event) => `${event.dir === "a_to_b" ? "A sends" : "A receives"} 0x${event.value.toString(16).padStart(2, "0")}`,
-  round_trip: (event) => (event.ok ? `A gets a correct reply (0x${event.reply.toString(16)})` : "A gets no correct reply"),
+  round_trip: (event) => (event.ok ? `A gets a correct reply${typeof event.reply === "number" ? ` (0x${event.reply.toString(16)})` : ""}` : "A gets no correct reply"),
   score: (event) => `classifier score ${event.protocol} ${event.score.toFixed(2)}`,
 };
 const $ = (selector) => document.querySelector(selector);
@@ -49,7 +49,7 @@ function fillSelect(select, entries) {
 async function boot() {
   const params = new URLSearchParams(location.search);
   const logUrl = params.get("log") ?? DEFAULT_LOG;
-  const log = await loadRunLog(logUrl);
+  const log = await loadRunLog(localLogUrl(logUrl, location.href));
   const timeline = buildTimeline(log);
   const header = log.header;
   const badge = $("#source-badge");
@@ -103,13 +103,13 @@ async function boot() {
     document.body.dataset.state = view.bState;
     elements.stateName.textContent = STATE_TEXT[view.bState];
     elements.aLine.textContent = view.aLoad && view.aLoad.loading
-      ? `loads ${view.aLoad.program} into E2 (${Math.round(view.aLoad.progress * 100)} %)`
+      ? loadText(view.aLoad)
       : `speaks ${view.aProtocol}`;
     elements.bLine.textContent = {
       talking: `answers as ${view.bProgram}`,
       rejecting: `still runs ${view.bProgram}, which no longer fits`,
       listening: `dropped ${view.episode.to ? view.episode.from : view.bProgram} · identifying again`,
-      loading: `loads ${view.bLoad ? view.bLoad.program : view.bProgram} into E2 (${view.bLoad ? Math.round(view.bLoad.progress * 100) : 0} %)`,
+      loading: loadText(view.bLoad, view.bProgram),
     }[view.bState];
     for (const measure of MEASURES) {
       const { status, value } = view.times[measure];
@@ -169,6 +169,7 @@ async function boot() {
   };
 
   const playback = createPlayback({ duration: timeline.duration, onChange: render });
+  speed.value = String(playback.speed);
   const loopStart = performance.now();
   const clock = () => (performance.now() - loopStart) / 1000;
   let previous = performance.now();

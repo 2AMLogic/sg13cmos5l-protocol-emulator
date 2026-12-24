@@ -40,45 +40,45 @@ const CAMERA_BY_STATE = {
   listening: { position: [5.9, 5.6, 6.6], target: [5.9, 0.9, 0] },
   loading: { position: [5.9, 4.4, 5.0], target: [5.9, 0.6, -0.1] },
 };
-const MAX_POINTS = 600;
+const INITIAL_POINTS = 600;
 const SCENE_WIDTH = 19;
 
 function laneZ(dir, index) {
   return (dir === "a_to_b" ? -1 : 1) * LAYOUT.laneGap * (index + 1);
 }
 
-class WaveStrip {
+export class WaveStrip {
   constructor(color) {
-    const positions = new Float32Array(MAX_POINTS * 6);
-    const indices = new Uint16Array((MAX_POINTS - 1) * 6);
-    for (let i = 0; i < MAX_POINTS - 1; i++) {
-      indices.set([2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2], i * 6);
-    }
-    this.geometry = new THREE.BufferGeometry();
-    this.geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
-    this.geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-    this.positions = positions;
-    this.geometry.setDrawRange(0, 0);
-    this.mesh = new THREE.Mesh(this.geometry, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
     this.mesh.frustumCulled = false;
+    this.capacity = 0;
+    this.grow(INITIAL_POINTS);
   }
 
+  grow(capacity) {
+    const positions = new Float32Array(capacity * 6);
+    const indices = new Uint32Array((capacity - 1) * 6);
+    for (let i = 0; i < capacity - 1; i++) {
+      indices.set([2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2], i * 6);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = geometry;
+    this.geometry = geometry;
+    this.positions = positions;
+    this.capacity = capacity;
+  }
+
+  // Every point is drawn: skipping points of a square wave would show levels the log does not have.
   set(points, halfWidth) {
-    const count = Math.min(points.length, MAX_POINTS);
-    const stride = Math.ceil(points.length / count);
-    let written = 0;
-    for (let i = 0; i < count; i++) {
-      const { x, y, z } = points[i * stride];
-      this.positions.set([x, y + halfWidth, z, x, y - halfWidth, z], written * 6);
-      written += 1;
-    }
-    if (written > 0 && (count - 1) * stride < points.length - 1) {
-      const { x, y, z } = points[points.length - 1];
-      this.positions.set([x, y + halfWidth, z, x, y - halfWidth, z], written * 6);
-      written += 1;
-    }
+    if (points.length > this.capacity) this.grow(Math.max(points.length, 2 * this.capacity));
+    points.forEach(({ x, y, z }, i) => {
+      this.positions.set([x, y + halfWidth, z, x, y - halfWidth, z], i * 6);
+    });
     this.geometry.attributes.position.needsUpdate = true;
-    this.geometry.setDrawRange(0, Math.max(0, (written - 1) * 6));
+    this.geometry.setDrawRange(0, Math.max(0, (points.length - 1) * 6));
   }
 }
 
@@ -403,7 +403,7 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
       sprite.material.opacity = Math.min(1, 6 * progress, 6 * (1 - progress));
     });
     for (const [board, load] of [["A", aLoad], ["B", bLoad]]) {
-      const cells = load ? (load.loading ? Math.floor(load.progress * 256) : 256) : 256;
+      const cells = load ? (load.loading ? Math.floor((load.progress ?? 0) * 256) : 256) : 256;
       if (states[`board${board}`] === cells) continue;
       states[`board${board}`] = cells;
       paintMemory(board, cells / 256);
@@ -428,7 +428,7 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
     if (bState === "rejecting") cross.rotation.z = reducedMotion ? 0 : Math.sin(clock * 18) * 0.18;
     if (bState === "listening") sweep.rotation.z = reducedMotion ? 0.6 : -clock * 1.6;
     if (bState === "loading") {
-      const progress = bLoad ? bLoad.progress : 0;
+      const progress = bLoad?.loading ? (bLoad.progress ?? 0) : 0;
       fill.scale.y = Math.max(0.001, progress);
       fill.position.y = -0.85 + 0.85 * progress;
       fill.visible = progress > 0;

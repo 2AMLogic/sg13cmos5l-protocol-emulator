@@ -10,6 +10,7 @@ import {
   edgesBetween,
   formatDuration,
   levelAt,
+  loadText,
   measureAt,
   nextSwitch,
   stateAt,
@@ -276,4 +277,38 @@ test("durations are formatted from nanoseconds", () => {
   assert.equal(formatDuration(590000), "590.0 µs");
   assert.equal(formatDuration(1500000), "1.50 ms");
   assert.equal(formatDuration(null), "—");
+});
+
+const edge = (t) => ({ t, kind: "edge", dir: "a_to_b", lane: 0, level: 0, by: "wire" });
+const load = (t, kind, program) => ({ t, kind, board: "B", engine: 2, program, by: "sim" });
+const verdict = (t, kind, protocol) => ({ t, kind, protocol, by: "b_status" });
+const change = (t, from, to) => ({ t, kind: "switch", from, to, by: "a_log" });
+
+test("an acceptance with no load of its own goes straight to talking, even if another switch loads", () => {
+  const withLoad = (at) => [verdict(at, "accepted", "can"), load(at + 10, "load_start", "can"), load(at + 20, "load_end", "can")];
+  const resident = (at) => [verdict(at, "accepted", "uart")];
+  const steps = (first, second) => timelineOf([
+    change(0, "uart", "can"), edge(10), verdict(20, "rejected", "uart"), ...first(30),
+    change(100, "can", "uart"), edge(110), verdict(120, "rejected", "can"), ...second(130),
+  ]).states.map((step) => `${step.t}:${step.state}`);
+  assert.deepEqual(steps(withLoad, resident), ["0:talking", "10:rejecting", "20:listening", "30:loading", "50:talking", "110:rejecting", "120:listening", "130:talking"]);
+  assert.deepEqual(steps(resident, withLoad), ["0:talking", "10:rejecting", "20:listening", "30:talking", "110:rejecting", "120:listening", "130:loading", "150:talking"]);
+});
+
+test("a new switch leaves any state, and an unfinished load shows no percentage", () => {
+  const timeline = timelineOf([
+    change(0, "uart", "can"), edge(10), verdict(20, "accepted", "can"), load(30, "load_start", "can"),
+    change(100, "can", "uart"), edge(110), load(120, "load_end", "can"),
+  ]);
+  assert.equal(stateAt(timeline, 90), "loading");
+  assert.equal(stateAt(timeline, 110), "rejecting");
+  assert.equal(stateAt(timeline, 120), "rejecting");
+  const open = timelineOf([change(0, "uart", "can"), edge(10), load(30, "load_start", "can"), verdict(90, "rejected", "can")]);
+  assert.equal(loadText(viewAt(open, 60).bLoad, "can"), "loads can into E2");
+});
+
+test("loading text never states a figure the log does not give", () => {
+  assert.equal(loadText(viewAt(sample, 420000 + 40960).aLoad), "loads can into E2 (50 %)");
+  assert.equal(loadText(null, "can"), "is about to load can into E2");
+  assert.equal(loadText(viewAt(sample, 900000).bLoad, "uart"), "is about to load uart into E2");
 });

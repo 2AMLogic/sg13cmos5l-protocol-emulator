@@ -52,7 +52,7 @@ function checkEvent(event, index, warnings) {
   if (typeof event.kind !== "string") {
     throw new LogError(`event ${index}: needs a kind`);
   }
-  const fields = KINDS[event.kind];
+  const fields = Object.hasOwn(KINDS, event.kind) ? KINDS[event.kind] : null;
   if (!fields) {
     warnings.push(`event ${index}: unknown kind "${event.kind}" ignored`);
     return;
@@ -86,7 +86,7 @@ function validate(doc) {
   if (!SUPPORTED_VERSIONS.includes(doc.version)) {
     throw new LogError(`unsupported run log version ${JSON.stringify(doc.version)}`);
   }
-  if (!(doc.source in SOURCE_LABELS)) {
+  if (!Object.hasOwn(SOURCE_LABELS, doc.source)) {
     throw new LogError(`run log needs a source label: ${Object.keys(SOURCE_LABELS).join(", ")}`);
   }
   if (doc.time_unit !== "ns") throw new LogError("run log time_unit must be ns");
@@ -99,7 +99,7 @@ function validate(doc) {
     if (isInt(t) && t < previous) throw new LogError(`event ${i}: time ${t} is before the previous event`);
     previous = isInt(t) ? t : previous;
   }
-  const events = doc.events.filter((event) => KINDS[event.kind]).map((event) => ({ ...event }));
+  const events = doc.events.filter((event) => Object.hasOwn(KINDS, event.kind)).map((event) => ({ ...event }));
   const lanes = doc.lanes ?? { a_to_b: 4, b_to_a: 4 };
   return {
     header: {
@@ -130,8 +130,15 @@ export function parseRunLog(text) {
   return validate(doc);
 }
 
+// The page publishes what it loads as evidence, so a log may only come from the page's own origin.
+export function localLogUrl(value, base) {
+  const url = new URL(value, base);
+  if (url.origin !== new URL(base).origin) throw new LogError(`the run log must be on this site, not ${value}`);
+  return url.href;
+}
+
 export function loadRunLog(url) {
-  return fetch(url).then((response) => {
+  return fetch(url, { mode: "same-origin" }).then((response) => {
     if (!response.ok) throw new LogError(`could not load ${url}: ${response.status}`);
     return response.text();
   }).then(parseRunLog);
@@ -139,5 +146,5 @@ export function loadRunLog(url) {
 
 export function boardOf(event) {
   if (event.kind === "edge") return event.dir === "a_to_b" ? "A" : "B";
-  return BOARD_EVENTS[event.kind] ?? event.board ?? null;
+  return (Object.hasOwn(BOARD_EVENTS, event.kind) ? BOARD_EVENTS[event.kind] : event.board) ?? null;
 }

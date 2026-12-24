@@ -79,14 +79,14 @@ function makeEpisode(index, from, to, marker, start, end, events) {
 }
 
 export function buildStates(episodes, events) {
-  const hasLoads = events.some((event) => (event.kind === "load_start" || event.kind === "load_end") && event.board === "B");
   const transitions = episodes
     .filter((episode) => episode.tFirstEdge !== null)
     .map((episode) => ({ t: episode.tFirstEdge, kind: "first_edge" }));
+  const isLoadKind = (kind) => kind === "load_start" || kind === "load_end";
   for (const event of events) {
     const isStatus = event.kind === "rejected" || event.kind === "accepted";
-    const isLoad = (event.kind === "load_start" || event.kind === "load_end") && event.board === "B";
-    if (isStatus || isLoad) transitions.push({ t: event.t, kind: event.kind });
+    const isLoad = isLoadKind(event.kind) && event.board === "B";
+    if (isStatus || isLoad || event.kind === "switch") transitions.push({ t: event.t, kind: event.kind });
   }
   transitions.sort((a, b) => a.t - b.t);
   const steps = [{ t: events.length ? events[0].t : 0, state: "talking" }];
@@ -97,13 +97,15 @@ export function buildStates(episodes, events) {
       steps.push({ t, state });
     }
   };
-  for (const { t, kind } of transitions) {
-    if (kind === "first_edge" && state === "talking") set(t, "rejecting");
+  // An acceptance needs a load only if a B load event follows it before the next switch or verdict.
+  const loadFollows = (index) => isLoadKind(transitions.slice(index + 1).find((next) => next.kind !== "first_edge")?.kind);
+  transitions.forEach(({ t, kind }, index) => {
+    if (kind === "first_edge") set(t, "rejecting");
     if (kind === "rejected") set(t, "listening");
-    if (kind === "accepted") set(t, hasLoads ? "loading" : "talking");
+    if (kind === "accepted") set(t, loadFollows(index) ? "loading" : "talking");
     if (kind === "load_start") set(t, "loading");
-    if (kind === "load_end") set(t, "talking");
-  }
+    if (kind === "load_end" && state === "loading") set(t, "talking");
+  });
   return steps;
 }
 
@@ -136,15 +138,21 @@ export function loadAt(timeline, board, t) {
   if (start === null) return null;
   const end = timeline.events.find((event) => event.kind === "load_end" && event.board === board && event.engine === start.engine && event.t >= start.t);
   const done = end !== undefined && end.t <= t;
-  const span = end !== undefined ? end.t - start.t : Math.max(1, t - start.t);
   return {
     program: start.program,
     engine: start.engine,
-    progress: done ? 1 : Math.min(1, (t - start.t) / span),
+    progress: done ? 1 : end === undefined ? null : (t - start.t) / (end.t - start.t),
     loading: !done,
     tStart: start.t,
     tEnd: done ? end.t : null,
   };
+}
+
+// The wording for a load in progress. A percentage appears only when the log gives both ends.
+export function loadText(load, program) {
+  if (!load?.loading) return `is about to load ${program} into E${LOAD_ENGINE}`;
+  const percent = load.progress === null ? "" : ` (${Math.round(load.progress * 100)} %)`;
+  return `loads ${load.program} into E${load.engine}${percent}`;
 }
 
 export function bProgramAt(timeline, t) {

@@ -17,6 +17,8 @@ python3 -m http.server 8080 --directory site
 # open http://127.0.0.1:8080/?log=sample/other-log.json
 ```
 
+`?log=` must name a file on the page's own origin; any other address is refused.
+
 Nothing is fetched from another host: three.js r185 is vendored under `vendor/three/` with its
 licence, and every other path is relative (`site/tests/assets.test.mjs` checks this, and
 `site/tests/check_network_local.py` records the browser's own net log against a local server).
@@ -68,7 +70,9 @@ story is scripted. It has no classifier scores, because there are none to show.
 - **Board B's state** is a step function over the events. `talking` until the first edge of the new
   protocol on an A→B lane after A's switch; `rejecting` from that first edge until B's `rejected`;
   `listening` until B's `accepted`; `loading` from `accepted` (or `load_start`) until B's `load_end`;
-  then `talking` again. A log without engine loads goes from `accepted` straight to `talking`. A
+  then `talking` again. An acceptance with no B load event before the next switch or verdict goes
+  straight to `talking`, and the first edge of a new switch leaves any state for `rejecting`. A load
+  with no `load_end` in the log shows no percentage. A
   rejection with no switch in front of it (a false rejection) moves B to `listening` the same way.
 - **The three times** start at the first edge of the new protocol, never at A's marker. Rejection ends
   at `rejected`, acceptance at the first `accepted` with the *correct* name, conversation at A's first
