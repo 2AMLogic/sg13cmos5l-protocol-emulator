@@ -150,7 +150,7 @@
         "role": "testbench",
         "path": "formal/verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:8d154e66aae4827d1b12558f7a0439f9e1aefc2a2ef9b138f45b2d466a0a9568"
+        "content_hash": "sha256:ac3b82a1dca0b2f67850ea8dce7a3d70b735b357d04d5b62ba26570f0a99c1e2"
       },
       {
         "check": "present",
@@ -241,7 +241,7 @@
         "role": "testbench",
         "path": "scripts/test_verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:0cad7cb3f6b52a17b97b1a4f910385c69386da35f053533823380ee7f8e091ee"
+        "content_hash": "sha256:043c61b67d8b5c88065c96835cbb7151e4443d061fc7cf3a31339b2995a289f5"
       },
       {
         "check": "present",
