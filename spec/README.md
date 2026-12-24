@@ -112,6 +112,15 @@ Specification and decision records.
   for `src/tt_um_2amlogic_protocol_emulator.v`. (0019 is not used on `main`:
   two open PRs each carried a record with that number when this one was
   numbered.)
+- `decision-records/0030-emulator-pin-map-and-flash-layout.md` — **Proposed
+  2026-12-24** (not ratified), issue #865 (phase 1 of epic #862). The pin
+  map of the identify-then-join emulator: the flash on `uio[3:0]`, the
+  unknown bus on the lower `uio` Pmod row, the status output on `uo_out[0]`,
+  the bus row's wiring per protocol, and the multi-image flash layout. It
+  edits no byte of ratified DR 0010; its own `json emulator-map` table is
+  checked by `scripts/check_protocol_pin_roles.py` (`emulator-map`, in
+  `npm run lint`) against DR 0010's table, the boot ROM, the top level, the
+  layout manifest and `mkflash.py`.
 - `decision-records/0032-control-plane-silicon-reuse-and-v2-loader.md` —
   **Proposed 2026-12-24** (not ratified), issue #945. Quantitative control-plane
   trade-off record over the frozen DR 0013 / DR 0027 design (`0` RTL/ISA bytes

@@ -23,7 +23,9 @@ cycles.
    `eth_10bt_p.asm` and `eth_10bt_n.asm`, in
    `verification/cocotb/multi_engine_eth_10bt/` with the other multi-engine
    programs. They move to `firmware/asm/` once they have routed-netlist runs,
-   which every image there must have. P3 is not built and
+   which every image there must have. Those runs are in hand (below); the
+   move waits on a DR 0010 pin-role profile for the two images, which every
+   file under `firmware/asm/` needs (issue #949). P3 is not built and
    stays not admitted.
 2. The claim is a frame transmitter: preamble, SFD, addresses, payload, live
    CRC-32 FCS and TP_IDL at 10 Mbit/s, as a differential pair from two engines
@@ -56,8 +58,26 @@ slots of an octet. The programs take 216 and 209 of 256 words.
   or removal violations at any corner. Record
   `verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md`.
 - That record bounds the TD+/TD− skew at 4.5 ns inside the tile (slow corner).
-- Not shown: gate-level or SDF behaviour, skew through the Tiny Tapeout mux and
-  pads, edge rate, jitter at the pad, and any real link partner.
+- **Both images run in lockstep on the routed netlist with back-annotated
+  delays.** Record
+  `verification/records/post-layout-sdf-regression/records/20261224-111630-397595c.md`
+  (`flow/run-post-layout-sdf-eth-10bt.sh`, on the same netlist and SDFs). At
+  `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C` and `nom_fast_1p32V_m40C`, at a
+  16.666 ns clock, the independent receiver decodes the frame (FCS and UDP
+  payload) at every corner, and all five mutants are rejected on the routed
+  netlist. "TD− one cycle late" fails as an intermediate pair state with no
+  differential voltage.
+- **Measured skew.** The TD+ and TD− transitions one clock edge launches reach
+  the pins at most 280 / 170 / 80 ps apart (slow / typ / fast), against the
+  STA bounds 4.54 / 4.31 / 4.16 ns. Each line's edges are within 2342 ps (TD+)
+  and 2444 ps (TD−) of the 50 ns grid at the typical corner, a figure that
+  includes the bench clock's 2 ps per half-bit; against the bench clock's own
+  grid they are within 140 ps.
+- The SRAM macro is simulated functionally there, not timing-annotated, and
+  there is no Tiny Tapeout mux, pad, board or link partner in the simulation.
+- Not shown: skew through the Tiny Tapeout mux and pads, edge rate, jitter at
+  the pad, and any real link partner. The bench has not been run at zero delay
+  on the gate-level netlist.
 - The board clock must be within 100 ppm. The organizers measured one demo
   board at +92 ppm and suggest a dedicated oscillator.
 - Link pulses are not sent. Frames repeat about every 14 ms instead.

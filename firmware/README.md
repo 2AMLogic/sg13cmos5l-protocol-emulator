@@ -124,8 +124,14 @@ firmware/
                           frame (issue #139)
     test_loadseq.py       its unit tests
     mkflash.py            turns a .hex into the 512-byte signed flash image
-                          the SPI-flash boot loads (issue #140);
-                          test_mkflash.py tests it
+                          the SPI-flash boot loads (issue #140), or, with
+                          --layout, builds and checks the emulator's
+                          multi-image flash from flash_layout.json (DR 0030,
+                          issue #865); test_mkflash.py tests both
+  flash_layout.json  the emulator's flash layout (DR 0030, Proposed): the
+                      boot image at address 0, the classifier, and one
+                      slot per protocol, each with its CRC; the boot and
+                      classifier slots are pending (#866, #867)
 ```
 
 ## Cold-start invocation (a third party can run this from a fresh clone)

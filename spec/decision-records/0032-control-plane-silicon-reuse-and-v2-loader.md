@@ -9,7 +9,8 @@ Issues: #945; deferred post-submission v2 silicon tracked in #946
 
 **Numbering note.** At authoring time (`2026-12-24`), `origin/main` carries DRs
 `0001`–`0018` and `0020`–`0029` (`0019` is an intentional gap; see
-[`../README.md`](../README.md)), open PR #930 reserves `0030`
+[`../README.md`](../README.md)), PR #930 (open at authoring time, since merged)
+reserved `0030`
 (`0030-emulator-pin-map-and-flash-layout.md`), and open PR #929 reserves `0031`
 (`0031-low-speed-usb-receive-feasibility.md`). This record is therefore **0032**.
 
@@ -94,7 +95,8 @@ pads (`uio[7:0]`).
     `ui_in[6:5] == 2'b01` (SPI-flash boot from the Tiny Tapeout QSPI Pmod on
     `uio[0..3]`), `boot_rom.asm` drives `CS0` (`uio[0]`), `MOSI` (`uio[1]`), and
     `SCK` (`uio[3]`) via `UIO_DIR = 8'h0B` (`uio[2]` `MISO` input) for the
-    fixed 58,793-cycle `0x03` read, and then **releases every `uio` pad back to
+    `0x03` read (the whole strap-`01` boot, boot program's first instruction to
+    the image's first, is a fixed 58,793 cycles), and then **releases every `uio` pad back to
     high-Z input (`UIO_DIR = 8'h00`, `UIO_OUT = 8'h00`, so `uio_oe[7:0] == 8'h00`)
     on both pass (before `WCTL RUN`) and fail (before `HALT`)**. Under straps
     `00`/`11` (UART boot on `ui_in[1]` / `uo_out[0]`), `boot_rom.asm` holds
@@ -192,7 +194,7 @@ supervisor on `Engine 0` must fit inside one `256 × 16` SRAM macro
   (`0xFF`) is reserved for the `CRC-16/XMODEM` signature (`mkflash.py`, DR 0013
   open item 1 and Finding F1 refusal of `0x0000`); or
 - **`256` instruction words (`0x00..0xFF`)** when loaded unsigned via Layer 1
-  (`MODE = 1`) serial shift or Layer 2 (`strap 00`) UART boot.
+  (`MODE = 1`) serial shift or Layer 2 (straps `00`/`11`) UART boot.
 
 Within those `255` or `256` words (and four 8-bit registers `R0`–`R3`), a
 resident supervisor must fit its host/flash bit-bang transport, command
