@@ -116,6 +116,15 @@ firmware/
     eth_10bt_n.asm       the same schedule with the data and complement
                          registers exchanged, driving TD- on uio[0] from
                          Engine 1 (UIO_DIR = 0x01, push-pull)
+    supervisor.asm       Engine 0 multi-engine SPI-flash runtime loader (188
+                         words, issue #866, epic #862 phase 1; DR 0027 / DR
+                         0030): bootstraps Slot 1 into Engine 1 (PIN_UIO_MASK =
+                         0x00), polls MBOX_STATUS bit 7 / MBOX_DATA for
+                         (target, slot) commands, streams 256 words + word 256
+                         CRC-16/XMODEM over SPI 0x03 READ on uio[0..3] into
+                         stopped target SRAM (SEC_PM_LO), refuses bad or 0x0000
+                         CRCs with uio_oe[7:4] == 0, assigns PIN_UIO_MASK =
+                         0xF0 (W0..W3), and starts target (52,495 core cycles)
     boot/boot_rom.asm    the on-chip boot ROM's program (issues #138 and
                          #139, DR 0013 layer 2: warm start and UART load).
                          Not loaded into program memory: the ROM in
@@ -125,6 +134,8 @@ firmware/
                   COMMITTED, not gitignored: a program's image and cycle
                   report are part of the evidence record, byte for byte
     boot/         the boot ROM image and its cycle report
+  examples/dsl/   worked `.asm` and `.hex` protocol programs compiled by
+                  `tools/proto_dsl.py` across DR 0010 and DR 0030 bus-row pins
   roster.json     machine-readable protocol-hopping roster (issue #890,
                   epic #888): both ends of every shipped family, demo mode,
                   success test, #887 4x4 lane fit, DR 0010 pins, and order
@@ -132,6 +143,11 @@ firmware/
     asm.py        the assembler (Python 3 stdlib only, no dependencies)
     test_asm.py   its unit tests (all 16 opcodes, the DR 0012 control
                   mnemonics + malformed input)
+    proto_dsl.py  cycle-verified structured protocol DSL & cycle-budget
+                  compiler targeting frozen DR 0017 assembly (Python 3 stdlib
+                  only; see docs/protocol-dsl.md)
+    test_proto_dsl.py  its unit tests, negative checks, and independent
+                       isa.py / protocol-model cross-checks
     gen_boot_rom.py       writes rtl/protocol_boot_rom.v from
                           build/boot/boot_rom.hex; `--check` reports drift
     test_gen_boot_rom.py  its unit tests (the 256-word cap, determinism,
@@ -147,9 +163,9 @@ firmware/
                           multi-image flash from flash_layout.json (DR 0030,
                           issue #865); test_mkflash.py tests both
   flash_layout.json  the emulator's flash layout (DR 0030, Proposed): the
-                      boot image at address 0, the classifier, and one
-                      slot per protocol, each with its CRC; the boot and
-                      classifier slots are pending (#866, #867)
+                      boot image at address 0 (supervisor.hex, #866), the
+                      classifier (pending #867), and one slot per protocol,
+                      each with its CRC
 ```
 
 ## Cold-start invocation (a third party can run this from a fresh clone)
@@ -180,6 +196,25 @@ and cycle report), then the boot ROM chain below, keeps going after a
 failure, exits 1 if any check failed, and never rewrites an artifact. A
 newly committed program is covered automatically. A single program:
 `python3 firmware/tools/asm.py <file> --check`. `npm run lint` runs it too.
+
+### Structured protocol DSL (`firmware/tools/proto_dsl.py`)
+
+[`firmware/tools/proto_dsl.py`](tools/proto_dsl.py) layers a typed, stdlib-only
+structured DSL and static cycle-budget compiler on top of the frozen DR 0017
+assembler (`R0..R3` symbolic register allocator, cycle-balanced conditionals,
+exact-period `timed_slot` with multi-`WAIT` decomposition `> 256` cycles,
+constant-trip `repeat` loops, and CFG-verified DR 0012 `OUT UIO_OUT` pad
+preloads before `WCTL UIO_DIR`/`UIO_OD`). Worked examples across DR 0010 and
+DR 0030 bus-row (`W0..W3 = uio[4..7]`) pins live in
+[`firmware/examples/dsl/`](examples/dsl/); full architecture, safety
+invariants, and CLI usage are documented in
+[`docs/protocol-dsl.md`](../docs/protocol-dsl.md):
+
+```bash
+python3 firmware/tools/proto_dsl.py --list-examples
+python3 firmware/tools/proto_dsl.py --verify
+python3 firmware/tools/test_proto_dsl.py
+```
 
 ## The boot ROM (issue #138, DR 0013 layer 2)
 
@@ -1994,3 +2029,33 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 15 | JTAG | `excluded` (conditional) | 3 / 1 | `null` | `null` | #859 |
 | 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | `null` | #858 |
 | — | 10BASE-T | `excluded` (`52.98 MHz < 60 MHz`) | 2 / 0 | `null` | `null` | #877 |
+
+### `supervisor.asm` — Engine 0 SPI-flash runtime loader (issue #866, epic #862 phase 1)
+
+Engine 0 firmware (**188 words** of the 255-word SPI-boot Slot-0 ceiling; 67
+spare words, `supervisor.cycles.txt`: `TOTAL-CYCLES 204`, `.cyclesec
+spi_read_bit` = `11` cycles/bit) implementing DR 0027's runtime secondary-engine
+loader on DR 0030's pin map and multi-slot flash layout (`firmware/flash_layout.json`,
+Slot 0 `address = 0x000000`, CRC-16/XMODEM `0xbb92`).
+
+- **Cold power-up bootstrap (zero testbench memory writes)**: After `boot_rom.asm`
+  (`MODE = 0`, strap `ui_in[6:5] = 01`, `58,793` cycles) hands Engine 0 to
+  `supervisor.asm`, Engine 0 configures its DR 0015 hardware CRC-16/XMODEM unit
+  (`CRC_CFG = 0x0F`, `CRC_POLY = 0x1021` loaded low-byte `0x21` then high-byte
+  `0x10`) and runs internal bootstrap command `0x41` (`target = Engine 1`,
+  `slot = 1` at `0x000400`). When Slot 1 holds a valid non-zero CRC-16 image,
+  Engine 1 starts from `PC = 0` with `PIN_UIO_MASK = 0x00` and
+  `PIN_UO_MASK = 0x00` (`uio_oe[7:4] == 0`, DR 0030 §4); when Slot 1 is erased
+  (`0xFFFF`) or corrupt, Engine 1 stays stopped and Engine 0 enters `poll_mbox`.
+- **Mailbox command byte (`MBOX_STATUS` bit 7 valid -> `MBOX_DATA`)**:
+  `cmd[7:6]` selects the target engine (`00` or `10` -> Engine 2, `01` ->
+  Engine 1, `11` -> Engine 3) and `cmd[5:0]` selects flash slot `k` (`0..63`,
+  flash byte address `1024 * k`). Polling bit 7 (`valid`) makes `cmd = 0x00`
+  unambiguous (`k == 0` stops the chosen target engine while preserving sibling
+  running engines and clears its `PIN_UIO_MASK` / `PIN_UO_MASK` to `0x00`).
+- **Measured runtime load time**: **52,495 core cycles** (`1.049900 ms` at the
+  unconfirmed nominal 20 ns / 50 MHz clock), measured in `klt functional-verification`
+  Icarus Verilog 13.0 RTL cocotb simulation (`verification/test_firmware_supervisor.py`,
+  record `verification/records/firmware-supervisor/`) from Engine 1's
+  `WCTL MBOX_DATA` edge (`111,288`) to Engine 2's first executed instruction
+  (`163,783`), matching `MultiEngineEmulator` (`52,496` cycles).

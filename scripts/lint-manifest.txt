@@ -21,6 +21,7 @@ python3 verification/test_sdf_td_skew.py
 python3 verification/test_reset_coverage.py
 python3 verification/test_firmware_templates.py
 python3 verification/test_isa_model.py
+python3 verification/test_study_harness.py
 python3 verification/test_uio_pad_resolution.py
 python3 verification/test_uio_pads_slew.py
 python3 scripts/test_spice_pad_audit.py
@@ -42,11 +43,14 @@ python3 verification/test_onewire_model.py
 python3 verification/test_second_task_import.py
 python3 verification/test_classifier_traces.py
 python3 verification/test_classifier_score.py
+python3 verification/test_classifier_learned.py
+python3 verification/classifier/train.py --check
 python3 verification/test_sigrok_import.py
 python3 firmware/tools/test_mkflash.py
 python3 verification/test_firmware_artifacts.py
 python3 firmware/tools/test_gen_boot_rom.py
 python3 firmware/tools/test_asm.py
+python3 firmware/tools/test_proto_dsl.py
 python3 firmware/tools/test_gen_can_2a.py
 python3 firmware/tools/test_loadseq.py
 python3 firmware/tools/check_firmware.py
@@ -67,6 +71,7 @@ python3 scripts/test_check_statistical_claims_na.py
 python3 scripts/check_statistical_claims_na.py
 python3 scripts/test_check_rtl_bench_inventory.py
 python3 scripts/check_rtl_bench_inventory.py
+node --test site/tests/runlog.test.mjs site/tests/timeline.test.mjs site/tests/playback.test.mjs site/tests/assets.test.mjs site/tests/scene.test.mjs
 python3 scripts/test_check_home_paths.py
 python3 scripts/check_home_paths.py
 python3 scripts/test_check_evidence_hostnames.py
