@@ -939,7 +939,7 @@
         "initiator_limitation": null
       },
       "implementation_order_rank": 9,
-      "order_rationale": "Board B's device responder (ps2_device.asm, 213 words) already loops forever on main and echoes every valid host byte, and the clock rate (~2,000 cycles per half-period) has ample cycle slack for #903's host.",
+      "order_rationale": "Board B's device responder (ps2_device.asm, 213 words) already loops forever on main and echoes every valid host byte, and the clock rate (~2,000 cycles per half-period) has ample cycle slack for the #903 host.",
       "lanes_a_to_b": 2,
       "lanes_b_to_a": 2,
       "fits_4x4_lanes": true,
@@ -948,14 +948,14 @@
       "carrier_bridge_note": null,
       "board_a": {
         "role": "host",
-        "image": null,
+        "image": "firmware/asm/ps2_host.asm",
         "alternate_images": [],
-        "words": null,
-        "tracking_issue": 903,
-        "parent_tracking_issue": 894,
-        "engine": "engine_1_or_2 (owns PS2_CLK/PS2_DATA bits in PIN_UIO_MASK)",
+        "words": 235,
+        "tracking_issue": null,
+        "parent_tracking_issue": null,
+        "engine": "engine_0 default (any engine 0..3 that owns PS2_CLK/PS2_DATA in PIN_UIO_MASK)",
         "engine_constraints": [
-          "Uses open-drain UIO_OD on uio[2..3] (or #865's remapped uio pins away from SPI flash).",
+          "Uses open-drain UIO_OD = 0x0C on uio[2..3] (collides with flash Pmod uio[0..3] until #865 remaps), PM_ADDR as 1-byte scratch, and uo_out[7:0] for the verified echo (DR 0027 PIN_UIO_MASK = 0x0C, PIN_UO_MASK = 0xFF).",
           "DR 0027: stopping resets uio_od=0 and uio_dir=0, releasing both open-drain lines immediately."
         ],
         "pins": [
@@ -972,17 +972,22 @@
             "electrical": "open_drain"
           }
         ],
-        "result_pins": null,
+        "result_pins": "uo_out[7:0] (verified echoed byte; 0xFE on retry/error)",
         "lanes": [
           "A_PS2_CLK",
           "A_PS2_DATA"
         ],
         "speed_cycles_per_bit": 4050,
         "speed_unit": "cycles_per_clk",
-        "speed_detail": "Follows device-generated PS2_CLK (~2,006-2,007 cycles low + ~2,035-2,083 cycles high = ~4,041-4,090 cycles/bit); inhibits CLK low >= 5,000 cycles (100 us at 50 MHz) to resynchronise.",
+        "speed_detail": "Follows device-generated PS2_CLK (~4,041..4,090 cycles/bit paired with ps2_device.asm); inhibits CLK low 7,000 cycles (140 us at 50 MHz) plus 1,000 cycles of Request-to-Send, with a 64,000-cycle per-edge timeout.",
         "nominal_rate_at_50mhz": "~12.2-12.4 kHz PS2_CLK (at unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #903 (split from #894): endless PS/2 host inhibiting CLK >= 100 us for safe mid-traffic start, sending fresh bytes != 0xFE with odd parity, ignoring optional initial 0xAA BAT, and checking echoed replies with timeout."
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "varying",
+          "summary": "Loops forever: inhibits the bus, sends a fresh non-0xFE byte (+0x37 mod 256), verifies the device echoes it, and publishes it on uo_out; publishes 0xFE and retries the same byte on timeout, fault or resend."
+        },
+        "changes_needed_for_demo": "Ready functionally as committed; remap uio bits only if #865 moves PS/2 off uio[2..3]."
       },
       "board_b": {
         "role": "device",
