@@ -183,6 +183,20 @@ recorded rather than silently resolved.
   unannotated cell exits non-zero. `--suite core` (the default) is
   unchanged. Self-test without a routed run:
   `python3 flow/test_post_layout_protocols.py` (in `npm run lint`).
+- `run-post-layout-sdf-eth-10bt.sh` — the 10BASE-T transmit bench
+  (`verification/test_multi_engine_eth_10bt.py` through
+  `verification/sdf_protocol_eth_10bt.py`) on the same post-route netlist and
+  SDFs, per corner, at 60 MHz (issue #877). It goes through
+  `run-post-layout-sdf.sh` unchanged, as `run-post-layout-sdf-reset-offsets.sh`
+  does, because that runner is a provenance input of live evidence records,
+  and then runs the bench once more per corner at this protocol's own period
+  (16,666 ps; the SDC says 20 ns, the layout closes at 16.667 ns in STA record
+  `20261224-075836-a6c2ee3`) with the SDC's input and output delays unchanged.
+  Graded by `post_layout_eth_10bt.py`, which registers `eth_10bt` in the
+  pinned grader's registries for its own process only: the frame decoded,
+  the mutants rejected, and the TD+/TD- skew of every clk-edge-launched pair
+  of pin transitions held to the corner's STA bound (`PE_SDF_CORNER`). Writes
+  `flow/post-layout-sdf-eth-10bt-results.json` (gitignored).
 - `run-reset-power-up-gate-level.sh` — target-spec row 14 /
   `spec/verification-plan.md` section 8 (issue #131): reset, power-up and
   reselect on the **LibreLane gate-level netlist** (default: the frozen
