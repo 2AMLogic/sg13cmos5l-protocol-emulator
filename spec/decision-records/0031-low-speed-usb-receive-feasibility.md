@@ -237,7 +237,8 @@ bit in bit 7).
 | Ordinary bit: pop, event test, re-read, `LINE_PUT`, `SHF`, `OR`, stuff test, `CRC_BIT`, count, back to the poll (`e2_bit`) | 15 |
 | Byte boundary (`e2_bit` − `JMP` + `e2_byte_end`: byte out, count reloaded) | 17 |
 | Stuffed bit (pop → `stuffed`: check it is `0`, undo the shift → back to the poll) | 15 |
-| Sketch | 32 words |
+| A held `1` after a seventh `1` (`e2_tail_bit`, see **Dribble and P2** below) | 6 |
+| Sketch | 42 words |
 
 So E2 is busy for at most 17 cycles per wire bit out of the 33 it has, **in
 the sketch**. The sketch feeds `CRC_BIT` every de-stuffed bit, and 15/17
@@ -254,24 +255,43 @@ verdict at the last completed byte is the packet's. At a boundary `R0` and
 for the low residual byte, the same four again for the high byte only if the
 low one matched, then rewind the read pointer (`LDI`, `WCTL CRC_CFG`) and
 `JMP`. The verdict's home is the program counter (two copies of the bit loop,
-one for "last byte checked good", about 20 more words). By hand, the boundary
+one for "last byte checked good", each with its own tail loop, about 30 more words). By hand, the boundary
 grows from 17 to about **23** cycles when the low byte differs and **27** when
 both match. This is not assembled or modelled; #913 must count it.
 
 `0031_recount.py` part 3 runs E1 and E2 together in the reference model on the
 in-budget waveforms of §5.3 (single packets, clock −1.5 %, nominal, +1.5 %):
 E2's de-stuffed bytes and the CRC register over them are exact in **1350 / 1350**
-runs (the same six start delays), with P1 seeded from outside the sketch. With
-one dribble bit appended (five single packets, nominal clock, no jitter) the
-bytes are unchanged in 5 / 5 and the ungated CRC register has moved in 5 / 5, which is
-why the gate above is needed. **[modelled]**
+runs (the same six start delays), with P1 seeded from outside the sketch.
+**[modelled]**
 
-**Dribble and P2.** P2 is not gated and does not need to be. §7.1.9.1 (§2.1)
-allows at most six bit times with no transition before EOP, so a legal packet
-shows at most six `1`s there, and P2 flags only the bit *after* six `1`s. Data
-that ends in six `1`s is followed by its stuffed `0` (§7.1.9), and dribble
-then stretches that `0`. A seventh `1` is the stuffing error the receiver is
-required to reject.
+**Dribble and P2.** Dribble (§7.1.9.1) holds the last level into EOP, so it
+decodes as extra `1`s *added to* whatever run of `1`s the packet already ends
+in. The stuffer bounds that run at five on the wire (a sixth `1` is followed by
+a stuffed `0`), and dribble adds up to six, so a legal packet can show P2 up to
+eleven `1`s and raise `LINE_STUF` on a `1`. One dribble bit is always safe;
+two or more are not. E2 therefore does not reject on that flag. It stops
+assembling and waits in a tail loop: if an event byte arrives first, the packet
+has ended and the verdict of the last byte boundary stands; if a `0` arrives
+first, the line moved again, which dribble cannot do, and the packet is
+rejected. All data bytes precede any dribble, so none is lost. The loop is
+reached only after the flag, so it adds no cycles to the 15, 17, 23 or 27
+above, and its 9 cycles per byte (3 poll + 6) are inside the 14-cycle closest
+write gap (§5.4).
+
+This is a dribble policy, and it is looser than §7.1.9's "ignore a packet with
+seven `1`s" in one case: a real stuff error followed by nothing but `1`s up to
+EOP is taken as dribble, leaving the CRC verdict at the last byte boundary to
+decide. The sketch does not count the tail's `1`s against the eleven-bit
+limit. A spurious `0` from E1 during the tail (§5.1) would reject a good packet.
+
+Part 3 runs dribble of 0 to 6 bit times over the clock and jitter settings of
+§5.3 (start delay 0), on the five single packets and two whose wire bits end
+in five `1`s: E2 takes its `event` exit with the bytes unchanged in
+**2205 / 2205** runs, and the ungated CRC register has moved in all 1890 with
+dribble, which is why the gate above is needed. A stuffed `0` sent as `1`
+mid-packet takes the `reject` exit. The smallest drain margin over these runs
+is 5 cycles (§5.4). **[modelled]**
 
 The rest of E2's work happens between packets, when it has at least an EOP (2
 bit times), the host's driven J (1 bit time) and the minimum inter-packet
@@ -536,12 +556,12 @@ Low speed is the ceiling: full speed, 12 Mbit/s, is 4.17 cycles per bit at
 pin or word limit found here blocks it. That registers suffice is
 [estimated], not shown: E2's four are all in use and the CRC field gate's
 verdict has to live in the program counter,
-with duplicated loop bodies (§5.2), which costs words (the E2 sketch takes 32
+with duplicated loop bodies (§5.2), which costs words (the E2 sketch takes 42
 of 256); it is not written. The turnaround clears the
 maximum by 139 cycles and the minimum by 11 before poll uncertainty, about 2
 after it (§6); reset detection is an idle loop with a wide legal window
 (§5.5, estimated); the device state fits in program-memory data words; the four
-sketches take 7 + 97 + 32 + 30 words and the full programs are estimated at
+sketches take 7 + 97 + 42 + 30 words and the full programs are estimated at
 7, 97, 150–220 and 150–200 words of 256 each [estimated]. What is **not**
 known is whether the firmware, the host model and the bench legs can be
 finished and verified by **2027-01-10**, the original request's stop date,
@@ -589,7 +609,8 @@ RTL, on gates or with SDF, and no firmware is shipped by this record.
   limits (no RTL or ISA change; the freeze stands; stop at receive-only if
   enumeration is not working by 2027-01-10) and this record's budgets. Filed
   from this record with this PR: **#913** (receive-only, which also carries
-  the decision record) and **#914** (enumeration, which depends on #913).
+  the decision record) and **#914** (enumeration, which depends on #913 and is
+  held at `loom:blocked` until then).
 - **No ratified text moves.** DR 0015's deferral is lifted, if at all, by
   the decision record of the receive-only issue (#913), the first work that
   would ship a receive path, through the keys. Until that record is
@@ -627,7 +648,8 @@ python3 firmware/tools/asm.py spec/decision-records/sketches/0031-e1-usb-ls-line
 0031-e0: WORDS 7   e0_setup 7
 0031-e1: WORDS 97  e1_init 3  e1_sop 17  e1_cell_a_window 28  e1_cell_a_one 5
                    e1_cell_b_window 28  e1_cell_b_one 6  e1_found 20
-0031-e2: WORDS 32  e2_init 5  e2_poll 3  e2_bit 15  e2_byte_end 3  e2_stuffed 5
+0031-e2: WORDS 42  e2_init 5  e2_poll 3  e2_bit 15  e2_byte_end 3  e2_stuffed 5
+                   e2_tail_poll 3  e2_tail_bit 6
 0031-e3: WORDS 30  e3_poll 3  e3_setup 25  e3_first_bit 4
 ```
 

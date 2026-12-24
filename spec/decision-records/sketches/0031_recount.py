@@ -39,8 +39,9 @@ under `verification/records/`.
 Usage: python3 spec/decision-records/sketches/0031_recount.py
 3. Engine 1 feeding Engine 2. The two sketches run together on the same
    in-budget waveforms (single packets). Engine 2's bytes and CRC register are
-   compared with the packet's bits before stuffing (and, with one dribble bit, the
-   bytes must be unchanged), and no Engine 1 write may
+   compared with the packet's bits before stuffing (and, with 0..6 dribble bit
+   times, the bytes must be unchanged and E2 must take its `event` exit; a real
+   stuff error must take `reject`), and no Engine 1 write may
    land between Engine 2's pop of a byte and its last re-read of it.
 
 Standard library only. Exit 0 when every stated total matches, every in-budget
@@ -114,11 +115,13 @@ def recount(progs):
         ("E1 change seen: found entry -> next cell IN (e1_found)", 20, s1["e1_found"]),
         ("E1 one poll (IN, AND, XOR, BNZ)", 4, poll_cost),
         ("E1 work in a bit-1 cell after the window (e1_cell_a_one)", 5, s1["e1_cell_a_one"]),
-        ("E2 words", 32, len(e2.instructions)),
+        ("E2 words", 42, len(e2.instructions)),
         ("E2 inbox poll, one iteration (e2_poll)", 3, s2["e2_poll"]),
         ("E2 ordinary bit (e2_bit)", 15, s2["e2_bit"]),
         ("E2 byte boundary (e2_bit - JMP + e2_byte_end)", 17, s2["e2_bit"] - 1 + s2["e2_byte_end"]),
         ("E2 stuffed bit (pop .. BNZ stuffed + e2_stuffed)", 15, stuffed_path(e2)),
+        ("E2 tail poll, one iteration (e2_tail_poll)", 3, s2["e2_tail_poll"]),
+        ("E2 tail, a held 1 (e2_tail_bit)", 6, s2["e2_tail_bit"]),
         ("E3 words", 30, len(e3.instructions)),
         ("E3 inbox poll, one iteration (e3_poll)", 3, s3["e3_poll"]),
         ("E3 request read -> first slot (e3_setup)", 25, s3["e3_setup"]),
@@ -132,7 +135,7 @@ def recount(progs):
 # ---------------------------------------------------------------------------
 # Waveform
 # ---------------------------------------------------------------------------
-def waveform(packets, bit, offset, phase=0.0, dribble=0):
+def waveform(packets, bit, offset, phase=0.0, dribble=0, stuff=None):
     """`line(t)` -> pin byte, the transitions a cell window has to catch (every
     J/K change after the start of packet, plus each SE0 onset), the mailbox
     bytes a correct line engine must produce for these packets, and the true
@@ -144,7 +147,7 @@ def waveform(packets, bit, offset, phase=0.0, dribble=0):
     sop_true = []
     t = 240.0 + phase
     for bits in packets:
-        wire, _ = usb_ls.usb_stuff_bits(bits)
+        wire, _ = (stuff or usb_ls.usb_stuff_bits)(bits)
         states = usb_ls.nrzi_encode_ls(wire, "J")
         prev = "J"
         for i, st in enumerate(states):
@@ -231,13 +234,15 @@ def run_line_engine(e0_words, e1, line, expected, max_edges):
 # Part 3: Engine 1 feeding Engine 2 (de-stuffing, CRC feed, mailbox drain)
 # ---------------------------------------------------------------------------
 def run_two_engines(e0_words, e1, e2, line, max_edges=20000):
-    """Run E1 and E2 together until E2 halts on the first event byte. Returns
-    (bytes E2 handed on, E2's CRC register, smallest number of cycles between
+    """Run E1 and E2 together until E2 halts. Returns (which HALT E2 reached:
+    "event", "reject" or None; bytes E2 handed on, E2's CRC register, smallest number of cycles between
     E2's last read of a mailbox byte and E1's next write; negative means E1
     overwrote a byte Engine 2 was still using)."""
     emu = isa.MultiEngineEmulator({0: e0_words, 1: e1.words, 2: e2.words, 3: POPPER})
     reads = {i.addr for i in e2.instructions if i.text == "RCTL R0, MBOX_DATA"}
     core = emu.engines[2]
+    halts = {at(e2, "HALT", 0): "reject", at(e2, "HALT", 1): "event"}
+    exit_taken = None
     got, last_read, slack, valid, nxt, seeded = [], None, None, 0, None, False
     for _ in range(max_edges):
         e = emu.edge + 1
@@ -263,9 +268,11 @@ def run_two_engines(e0_words, e1, e2, line, max_edges=20000):
         if emu.mbox_valid >> 3 & 1:
             got.append(emu.mbox_data[3])
             emu.mbox_valid &= ~(1 << 3)
+        if cur in halts:
+            exit_taken = halts[cur]
         if core.halted:
             break
-    return got, core.crc_state, slack
+    return exit_taken, got, core.crc_state, slack
 
 
 def expected_e2(bits):
@@ -382,27 +389,64 @@ def main():
                 # E2 halts at the first EOP, so single packets only.
                 for (name, pkts), phase in itertools.product(cases[:-1], SOP_PHASES):
                     line = waveform(pkts, NOMINAL_BIT * (1.0 + eps), offsets(pattern, amp), phase)[0]
-                    got, crc, s = run_two_engines(e0_words, e1, progs[E2], line)
+                    how, got, crc, s = run_two_engines(e0_words, e1, progs[E2], line)
                     total += 1
-                    good += (got, crc) == expected_e2(pkts[0])
+                    good += how == "event" and (got, crc) == expected_e2(pkts[0])
                     if s is not None:
                         slack = s if slack is None else min(slack, s)
     print(f"  de-stuffed bytes and CRC register exact: {good}/{total}")
     print(f"  smallest E2 last read -> E1 next write (cycles): {slack}")
     drain_bad = good != total or slack is None or slack <= 0
 
-    # Dribble (s.7.1.9.1): the last level is held one bit time past the last
-    # data bit. E2 must hand on the same bytes (no stuff error, no extra byte);
-    # the sketch has no CRC gate, so its final CRC register must have moved.
+    # Dribble (s.7.1.9.1): the last level is held 1..6 bit times past the last
+    # data bit. E2 must leave by the `event` exit with the same bytes. The
+    # sketch has no CRC gate, so its final CRC register must have moved. Two
+    # payloads are added whose stuffed wire ends in five 1s, the longest a
+    # stuffer allows, so that dribble of 2 or more raises LINE_STUF.
+    def trailing_ones(bits):
+        wire = usb_ls.usb_stuff_bits(bits)[0]
+        return len(wire) - len("".join(map(str, wire)).rstrip("1"))
+
+    drib_rng = random.Random(858)
+    long_tail = []
+    while len(long_tail) < 2:
+        bits = usb_ls.encode_data_bits(0xC3, bytes(drib_rng.getrandbits(8) for _ in range(8)))
+        if trailing_ones(bits) == 5:
+            long_tail.append((f"DATA0 ending in five 1s, #{len(long_tail) + 1}", [bits]))
+    drib_cases = cases[:-1] + long_tail
     same = moved = total_d = 0
-    for name, pkts in cases[:-1]:
-        line = waveform(pkts, NOMINAL_BIT, offsets("none", 0.0), dribble=1)[0]
-        got, crc, _ = run_two_engines(e0_words, e1, progs[E2], line)
-        total_d += 1
-        same += got == expected_e2(pkts[0])[0]
-        moved += crc != expected_e2(pkts[0])[1]
-    print(f"  one dribble bit: bytes exact {same}/{total_d}, ungated CRC register moved {moved}/{total_d}")
-    drain_bad = drain_bad or same != total_d or moved != total_d
+    for eps in (-0.015, 0.0, 0.015):
+        for pattern in ("none", "alt", 1, 2, 3):
+            for amp in (0.0, 0.9, 1.775):
+                for (name, pkts), d in itertools.product(drib_cases, range(7)):
+                    line = waveform(pkts, NOMINAL_BIT * (1.0 + eps), offsets(pattern, amp),
+                                    dribble=d)[0]
+                    how, got, crc, s = run_two_engines(e0_words, e1, progs[E2], line)
+                    want_bytes, want_crc = expected_e2(pkts[0])
+                    total_d += 1
+                    same += how == "event" and got == want_bytes
+                    moved += d > 0 and crc != want_crc
+                    if s is not None:
+                        slack = min(slack, s) if slack is not None else s
+    with_d = total_d * 6 // 7
+    print(f"  dribble 0..6 bit times: event exit and bytes exact {same}/{total_d}, "
+          f"ungated CRC register moved {moved}/{with_d}")
+    print(f"  smallest drain margin including the dribble runs (cycles): {slack}")
+    drain_bad = drain_bad or same != total_d or moved != with_d or slack is None or slack <= 0
+
+    # Control: a real stuff error (the first stuffed 0 sent as a 1, mid-packet)
+    # must leave by the `reject` exit.
+    def broken_stuffer(bits):
+        wire, positions = usb_ls.usb_stuff_bits(bits)
+        wire = list(wire)
+        k = next(k for k in range(6, len(wire)) if wire[k - 6:k] == [1] * 6)
+        wire[k] = 1
+        return wire, positions
+
+    line = waveform([ones], NOMINAL_BIT, offsets("none", 0.0), stuff=broken_stuffer)[0]
+    how = run_two_engines(e0_words, e1, progs[E2], line)[0]
+    print(f"  control: stuffed 0 sent as 1 mid-packet -> E2 exit: {how}")
+    drain_bad = drain_bad or how != "reject"
     if drain_bad:
         print("part 3: Engine 2 lost, altered or mis-stuffed a bit")
     if bad:
