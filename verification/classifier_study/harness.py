@@ -312,7 +312,7 @@ def load_protocol_split_file(path: Path, *, split_name: str, seed: int) -> TaskS
 
 def read_second_task_split(path: Path) -> TaskSplit:
     """Load one `#920` `second-task-split 1` file through `importer.read_split`."""
-    from classifier_study.second_task.importer import read_split  # type: ignore
+    from classifier_study.second_task.importer import read_split
 
     path = Path(path)
     header, sequences = read_split(path)
