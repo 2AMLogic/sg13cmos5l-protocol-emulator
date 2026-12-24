@@ -115,6 +115,16 @@ firmware/
                          stopped target SRAM (SEC_PM_LO), refuses bad or 0x0000
                          CRCs with uio_oe[7:4] == 0, assigns PIN_UIO_MASK =
                          0xF0 (W0..W3), and starts target (52,495 core cycles)
+    classify_rules.asm   Engine 1 passive multi-protocol rules-based bus
+                         classifier (236 words, scratch 0xEC..0xFE, word 0xFF
+                         free for CRC-16/XMODEM, issue #867, epic #862 phase 2;
+                         DR 0027 / DR 0030): samples unknown traffic on
+                         uio[7:4] (W0..W3) every 11 cycles with +4-cycle (80 ns)
+                         glitch rejection and zero UIO_DIR/UIO_OD/UIO_OUT
+                         writes, classifies uart (0x02), can (0x04), i2c (0x05),
+                         spi (0x06), ws2812 (0x80), or unknown (0xC0), posts the
+                         verdict to Engine 0 via WCTL MBOX_DATA (mirrored on
+                         UO_OUT), and executes HALT
     boot/boot_rom.asm    the on-chip boot ROM's program (issues #138 and
                          #139, DR 0013 layer 2: warm start and UART load).
                          Not loaded into program memory: the ROM in
@@ -2050,3 +2060,29 @@ Slot 0 `address = 0x000000`, CRC-16/XMODEM `0xbb92`).
   record `verification/records/firmware-supervisor/`) from Engine 1's
   `WCTL MBOX_DATA` edge (`111,288`) to Engine 2's first executed instruction
   (`163,783`), matching `MultiEngineEmulator` (`52,496` cycles).
+
+### `classify_rules.asm` — Engine 1 passive rules-based bus classifier (issue #867, epic #862 phase 2)
+
+Engine 1 passive multi-protocol bus classifier (**236 words** of the 255-word
+single-image `mkflash.py` ceiling, leaving `0xEC..0xFE` as 19 runtime scratch
+words and word `0xFF` untouched for CRC-16/XMODEM; `classify_rules.cycles.txt`:
+`TOTAL-CYCLES 243`, `.cyclesec poll_loop` = `11` core cycles; flow chart and
+cycle/bit characterization in [`docs/classifier-flowchart.md`](../docs/classifier-flowchart.md)).
+
+- **Passive-bus invariant**: Samples only `UIO_IN & 0xF0` (`uio[7:4]` = `W0..W3`,
+  DR 0030 §§2–4) and executes zero `WCTL UIO_DIR`, `WCTL UIO_OD`, or `OUT UIO_OUT`
+  instructions (`uio_oe[7:4] == 0` continuously). Executable words `0x00..0xEB`
+  are never modified at runtime, so warm restarts via `ENG_CTRL` (`eng_run_mask[1]`)
+  behave bit- and cycle-identically to cold loads.
+- **Mailbox verdict contract (`verification/classifier/answers.py`)**: Sets
+  `MBOX_STATUS` destination to Engine 0 and posts `0x02` (`uart`, Slot 2),
+  `0x04` (`can`, Slot 4), `0x05` (`i2c`, Slot 5), `0x06` (`spi`, Slot 6),
+  `0x80` (`ws2812`, Engine 2 slot 0 no-load), or `0xC0` (`unknown`, Engine 3
+  slot 0 no-load) via `WCTL MBOX_DATA`, mirrors the byte on `UO_OUT`, and
+  executes `HALT`.
+- **100 % Host-Model <-> RTL Equivalence**: Verified cycle-for-cycle against
+  `verification/classifier/rules.py` (`classify(waveform) -> (answer, commit_ns)`)
+  across all `1,400` held-out `--split test` traces in a single compiled Icarus
+  cocotb run (`verification/test_firmware_classify_rules.py`, record
+  `verification/records/firmware-classify-rules/`), plus cold SPI-flash boot
+  integration with `supervisor.hex` and passive-bus negative controls.

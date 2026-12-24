@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 409/409 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 421/421 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 409,
-    "passed_count": 409,
+    "check_count": 421,
+    "passed_count": 421,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:f6a94047753ec077e7d864f9f99218b26f7fa587d993107d4183f0f75aa75265"
+        "content_hash": "sha256:cff33207fc2870c97563277d4331573418ecbc80b0e0f7fa747a4c168a85818d"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:a36d7a3eb5ebce03c75581145c8e5412377bb5356324ce917f60635a7965f436"
+        "content_hash": "sha256:66e27d13ac39f2f382c7738126d3f452b7098b403112638abfe4e5eccdc14186"
       },
       {
         "check": "present",
@@ -330,9 +330,30 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/classifier/answers.py",
+        "passed": true,
+        "content_hash": "sha256:270b8ba074177e4097e1faa20edae72c97a9a09133a093c5945ce85ea6905c39"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/classifier/rules.py",
+        "passed": true,
+        "content_hash": "sha256:f4306961af02d2b282d658ea69526c25ea84568be362aee2a3886fbeffff7755"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/control_space_mutants.py",
         "passed": true,
         "content_hash": "sha256:c5de78892474c3be543de022b9b504924efce296372ff361252767655430275c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/duts/classify_rules_top.v",
+        "passed": true,
+        "content_hash": "sha256:6f3213ec0a0eb0d3aa7628e7ae0b65c2e9751d973f24493d00140ace8318bc7b"
       },
       {
         "check": "present",
@@ -673,6 +694,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-classify-rules.json",
+        "passed": true,
+        "content_hash": "sha256:c34b366c3d28381c1ba2fab07f9d4b68f789c00c13a9b701cfc7cc4f8e72c802"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-dali.json",
         "passed": true,
         "content_hash": "sha256:75704177b867d1e8342dfc548dca67b2a38944ca610177361471530c4b73bbc6"
@@ -1002,6 +1030,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_classifier_rules.py",
+        "passed": true,
+        "content_hash": "sha256:d5ccaf7b72ea123fdc48ec0a1e5c73becf9b861fa43329c205fd2a2106454dbf"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_control_space.py",
         "passed": true,
         "content_hash": "sha256:f046bcfa44961203ceef9eedaa2f630bdfa1437613062fa45958ccd2566824db"
@@ -1040,6 +1075,13 @@
         "path": "verification/test_firmware_can.py",
         "passed": true,
         "content_hash": "sha256:2b495ec7e5aa688eaa34be12a4244b300dee49dbf14b946f1b113a9295811b29"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_classify_rules.py",
+        "passed": true,
+        "content_hash": "sha256:5c13114882f6ab97732a6c4c3564fcd933a06eefb935eee2139e2337e112924f"
       },
       {
         "check": "present",
@@ -1762,7 +1804,28 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/classifier/answers.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/classifier/rules.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/control_space_mutants.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/duts/classify_rules_top.v",
         "declared": 0,
         "passed": true
       },
@@ -2105,6 +2168,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-classify-rules.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-dali.json",
         "declared": 0,
         "passed": true
@@ -2434,6 +2504,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_classifier_rules.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_control_space.py",
         "declared": 0,
         "passed": true
@@ -2470,6 +2547,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_can.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_classify_rules.py",
         "declared": 0,
         "passed": true
       },
@@ -2900,7 +2984,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:78135cddf31e0e3eacbedf50f2b847c4b9165e309c9226430aa9169cf8b78045"
+      "content_hash": "sha256:af5c09c888a34d8184e346b58a26942826021a9e317bfbe92759b4f89ebb3aac"
     }
   }
 }

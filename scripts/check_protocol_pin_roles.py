@@ -268,6 +268,7 @@ PATTERNS = {
     "isa_port_table",       # firmware/tools/asm.py PORTS codes
     "info_pinout",          # info.yaml pinout block
     "supervisor_flash_pins", # supervisor.asm: flash CS/MOSI/SCLK UIO_DIR 0x0B -> 0x00, MISO mask, PIN_UIO_MASK 0x00/bus row
+    "classifier_passive_bus", # classify_rules.asm: passive IN UIO_IN & bus_mask (0xF0), zero UIO_DIR/UIO_OD/UIO_OUT writes, WCTL MBOX_DATA + OUT UO_OUT
 }
 
 # Bench-debug writes a profile may make that are NOT pin roles. The table's
@@ -1479,6 +1480,58 @@ class Checker:
                     f"{rel}: `WCTL PIN_UIO_MASK` values {sorted(f'0x{x:02X}' for x in seen_masks)} "
                     f"must cover both 0x00 (release) and 0x{bus_mask:02X} (bus row)"
                 )
+
+    def prof_classifier(self, rel, ent, text):
+        """DR 0030 Engine 1 passive multi-protocol bus classifier
+        (`firmware/asm/classify_rules.asm`, issue #867): reads only `UIO_IN`
+        masked to the emulator map's unknown-bus wires (`W0..W3 = 0xF0`),
+        never writes `UIO_DIR`, `UIO_OD`, or `UIO_OUT` (`uio_oe[7:4] == 0`
+        throughout), posts its verdict byte to Engine 0 via `WCTL MBOX_DATA`
+        (after setting `WCTL MBOX_STATUS` to `0`), and mirrors the verdict on
+        `OUT UO_OUT`."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, {"UO_OUT"}, {"UIO_IN"})
+        for i in ins:
+            if i["m"] == "WCTL" and (reg := ctl_reg_name(i["ops"][0])) in ("UIO_DIR", "UIO_OD"):
+                c.sites += 1
+                c.err(
+                    f"{rel}:{i['no']}: writes {reg}; a passive bus classifier must never "
+                    "enable any uio driver or open-drain pin (pattern classifier_passive_bus)"
+                )
+        bus_mask = sum(1 << p[1] for p in self.emu_wires.values()) or 0xF0
+        in_sites = [(k, i) for k, i in enumerate(ins) if i["m"] == "IN" and i["ops"][1] == "UIO_IN"]
+        c.sites += 1
+        if not in_sites:
+            c.err(f"{rel}: no `IN Rx, UIO_IN` bus-sampling site found (pattern classifier_passive_bus)")
+        for k, site in in_sites:
+            c.sites += 1
+            dst = site["ops"][0]
+            # Must be masked by `AND dst, Rmask` (either immediately or after `LDI Rmask, bus_mask`)
+            window = ins[k + 1 : k + 3]
+            and_ins = next((x for x in window if x["m"] == "AND" and x["ops"][0] == dst), None)
+            if and_ins is None:
+                c.err(
+                    f"{rel}:{site['no']}: `IN {dst}, UIO_IN` is not followed by `AND {dst}, <mask_reg>` "
+                    f"isolating bus row 0x{bus_mask:02X} (pattern classifier_passive_bus)"
+                )
+                continue
+            and_idx = ins.index(and_ins, k + 1)
+            _j, w = self.prev_write(ins, and_idx, and_ins["ops"][1])
+            val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+            if val != bus_mask:
+                c.err(
+                    f"{rel}:{site['no']}: `IN {dst}, UIO_IN` is masked with "
+                    f"{'unresolved' if val is None else f'0x{val:02X}'}, expected unknown-bus row "
+                    f"mask 0x{bus_mask:02X} (pattern classifier_passive_bus)"
+                )
+        c.sites += 1
+        has_mbox = any(
+            i["m"] == "WCTL" and (i["ops"][0].upper() == "MBOX_DATA" or self.imm(i["ops"][0]) == 0x1D)
+            for i in ins
+        )
+        if not has_mbox:
+            c.err(f"{rel}: missing `WCTL MBOX_DATA, Rx` verdict delivery (pattern classifier_passive_bus)")
 
     # ------------------------------------------------------ profile: ws2812
     def prof_ws2812(self, rel, ent, text):

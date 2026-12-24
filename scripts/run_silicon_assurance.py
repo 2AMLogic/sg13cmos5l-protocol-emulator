@@ -221,6 +221,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "midi_tx": "midi_tx",
     "midi_rx": "midi_rx",
     "supervisor": "supervisor_loader",
+    "classify_rules": "bus_classifier",
     "demo_roundtrip": "isa_roundtrip",
 }
 
@@ -1181,6 +1182,32 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
             f"supervisor ISS failed to start Slot 1: eng_run_mask={m.eng_run_mask:#x}"
         )
 
+    # 14. Passive multi-protocol bus classifier (DR 0027 / DR 0030, issue #867):
+    #     observes two 115.2 kbaud (434 cyc/bit) 8N1 UART bytes (0x55, 0x00) on
+    #     unknown-bus wire W2 (uio[6]) with W0, W1, W3 pulled high (0xF0 idle,
+    #     0xB0 low), never asserts any uio_oe bit, publishes verdict 0x02 (uart)
+    #     to mailbox + uo_out, and executes HALT.
+    elif image_name == "classify_rules":
+        bit_cyc = 434
+        rx_bit = 6  # W2 = uio[6]
+        bus_idle = 0xF0
+        raw_changes = _build_uart_rx_bits([0x55, 0x00], bit_cyc, start_cycle=80, gap_bits=2, rx_bit=rx_bit)
+        changes = {c: (bus_idle & ~(1 << rx_bit)) | v for c, v in raw_changes.items()}
+        cur_uio = bus_idle
+        for cyc in range(18_000):
+            if cyc in changes:
+                cur_uio = changes[cyc]
+            _record_step(cyc, 0x00, cur_uio)
+            if m.halted:
+                for tail in range(1, 20):
+                    _record_step(cyc + tail, 0x00, bus_idle)
+                break
+        assert m.halted, "classify_rules ISS did not reach HALT on 2-byte 115.2 kbaud UART stimulus"
+        assert iss_expected[-1][0] == 0x02, (
+            f"classify_rules ISS expected UART verdict 0x02 on uo_out, got 0x{iss_expected[-1][0]:02x}"
+        )
+        assert all(oe == 0 for _, _, oe in iss_expected), "classify_rules ISS drove uio_oe != 0"
+
     else:
         raise ValueError(f"Unhandled firmware image {image_name!r}")
 
@@ -1252,6 +1279,29 @@ def grade_protocol_waveform(
             "address_hex": f"0x{tx0['address']:06x}",
             "bytes_read": tx0["bytes_read"],
             "summary": "Verified SPI mode-0 0x03 READ of Slot 1 (0x000400, 514 bytes), CRC-16 check, Engine 1 start, and 1-ps clean uio_oe[7:4]==0",
+        }
+
+    if name == "classify_rules":
+        # 1 ps continuous-time passive-bus check across all SDF corners:
+        # classify_rules must NEVER assert any uio_oe bit at any instant!
+        for tps, _, _, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS and "x" not in oe_b.lower():
+                oe_mask = int(oe_b, 2)
+                assert oe_mask == 0, (
+                    f"classify_rules violated passive-bus invariant uio_oe=0x{oe_mask:02x} at t={tps} ps"
+                )
+        for cyc, (_, _, uio_oe) in enumerate(samples):
+            assert uio_oe == 0, f"classify_rules unexpected uio_oe=0x{uio_oe:02x} at cycle {cyc}"
+        final_uo = samples[-1][0]
+        assert final_uo == 0x02, (
+            f"classify_rules expected UART verdict 0x02 on uo_out, got 0x{final_uo:02x}"
+        )
+        return {
+            "decoder": "classifier.rules + passive_bus_1ps_audit",
+            "violations": 0,
+            "verdict_byte_hex": f"0x{final_uo:02x}",
+            "verdict_protocol": "uart",
+            "summary": "Classified 115.2 kbaud 8N1 UART burst on W2 (uio[6]) -> 0x02 (uart) with 1-ps clean uio_oe==0x00",
         }
 
     if name in ("uart_tx", "uart_tx_115200", "uart_tx_9600"):

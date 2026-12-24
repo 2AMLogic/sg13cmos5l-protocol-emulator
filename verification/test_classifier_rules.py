@@ -214,8 +214,7 @@ class RulesModelBehaviorTests(unittest.TestCase):
 class FirmwareEquivalenceAndTrainScoreTests(unittest.TestCase):
     def test_firmware_word_budget_passive_bus_and_iss_lockstep(self) -> None:
         asm_path = REPO_ROOT / "firmware" / "asm" / "classify_rules.asm"
-        if not asm_path.is_file():
-            self.skipTest("classify_rules.asm lands in the firmware commit after frozen rules.py")
+        self.assertTrue(asm_path.is_file(), f"missing {asm_path}")
         prog = asm_tool.assemble_text(asm_path.read_text(encoding="utf-8"), source_name=asm_path.name)
         words = prog.words
         # Must fit in <= 255 words (leaving word 255 free for single-image CRC-16 and <= 256 hard limit).
