@@ -97,7 +97,7 @@ Every figure in this record carries one of three labels.
 **The multi-engine model is not itself checked against the RTL.** The lockstep
 test (`verification/test_isa_lockstep.py`) is single-engine, and the
 multi-engine cocotb benches do not use `MultiEngineEmulator`. Its cycle
-alignment between engines, including §5.4's 6-cycle drain margin on a mailbox
+alignment between engines, including §5.4's 5-cycle drain margin on a mailbox
 with no backpressure, is untested against RTL. Every [modelled] figure that
 involves two engines carries that limit; Step 2's bench (#913) is what tests
 it.
@@ -394,8 +394,9 @@ next pop, so E2's backlog is never more than one byte. The 14-cycle gap occurs
 only when a change arrives at the very start of its window, which in budget
 takes the previous estimate 2 cycles late and the change early at once; the
 model's closest gap in budget was those 14 cycles. Part 3 of `0031_recount.py`
-(§5.2) measures the drain with E2 running: at least 6 cycles between E2's last
-read of a byte and E1's next write. **[counted + modelled]**
+(§5.2) measures the drain with E2 running: at least 5 cycles between E2's last
+read of a byte and E1's next write, dribble runs included (6 without them).
+**[counted + modelled]**
 
 The CRC field gate (§5.2) eats into this. With a 23-cycle boundary the next
 pop is 6 + 26 = 32 cycles after the boundary byte's write and its re-read 35,
@@ -404,6 +405,16 @@ inside the arithmetic's 38. With 27 cycles they are 36 and 39: the re-read is
 at the end of a good packet, where what follows is an event byte that is not
 re-read, or by chance in mid-packet. The gated path is therefore **not shown**
 to be safe in the arithmetic worst case. [estimated]
+
+What an overrun would do is silent loss, not only a stale read. E2's re-read is
+itself a pop: `RCTL MBOX_DATA` asserts `mbox_clr_2`
+(`src/tt_um_2amlogic_protocol_emulator.v`). If byte *n*+1 has landed before the
+re-read, E2 gets *n*+1 in place of *n* and `mbox_valid` is cleared, so *n*+1 is
+never polled again: the packet is one wire bit short and the RTL has no overrun
+flag. (A write in the same cycle as the clear wins over it, and that case loses
+nothing.) The CRC check is expected to reject such a packet, which is not a
+proof that it does. #913 has to close the bound, not rely on that. [counted
+from the RTL; not run]
 
 ### 5.5 What else each engine has to do between packets [estimated]
 
@@ -472,6 +483,12 @@ with the sketch's pad and *t*ref + 74 with a 31-cycle pad, 4 cycles before
 our first K. Step 2 must keep the write after the host's release in the
 *earliest* case too, which the sized pad has to cover. [counted from the
 sketch; the earliest case is estimated]
+
+**No counted path clears the 2.0 bit-time floor.** The only counted chain, with
+the sketch's 3-cycle pad, puts the first K at ≤ 50 cycles, **1.5 bit times**,
+inside the minimum: that sketch as written replies too early. Everything below
+about clearing the floor is a design target that rests on a pad no listing
+holds and on E2's estimated path.
 
 Step 2 sizes that pad. A pad of 31 cycles (28 more than the sketch's) puts
 the first K at *t*ref + 78, **2.34 bit times**: 11 cycles clear of the
@@ -559,7 +576,9 @@ verdict has to live in the program counter,
 with duplicated loop bodies (§5.2), which costs words (the E2 sketch takes 42
 of 256); it is not written. The turnaround clears the
 maximum by 139 cycles and the minimum by 11 before poll uncertainty, about 2
-after it (§6); reset detection is an idle loop with a wide legal window
+after it, but only with a 31-cycle reply pad that no listing holds: **no counted
+path clears the minimum**, and the sketch's own path replies at 1.5 bit times,
+too early (§6); reset detection is an idle loop with a wide legal window
 (§5.5, estimated); the device state fits in program-memory data words; the four
 sketches take 7 + 97 + 42 + 30 words and the full programs are estimated at
 7, 97, 150–220 and 150–200 words of 256 each [estimated]. What is **not**
@@ -579,7 +598,11 @@ RTL, on gates or with SDF, and no firmware is shipped by this record.
 - **Metastability.** DR 0021 stands: `IN` has no synchronizer. E1's
   re-read keeps a resolving sample out of `R1`, but a spurious `found` entry
   still emits a `0` (§5.1); it is a mitigation, not a bound, and the MTBF
-  question is untouched.
+  question is untouched. That covers a sample that resolves wrongly. A sample
+  still unresolved when it reaches the Z flag or the PC is not contained by the
+  re-read or the CRC, and E1 samples the asynchronous line every 4 cycles while
+  it waits. No MTBF bound exists here; #913's record has to bound or cost it,
+  not only restate DR 0021.
 - **The electrical side.** A CMOS pad does not meet §7.1.2.1: the committed
   transmitter's crossover audit ran with 33 Ω series resistors, and a
   low-speed edge must take 75–300 ns. The 1.5 kΩ pull-up on D− that
@@ -611,6 +634,12 @@ RTL, on gates or with SDF, and no firmware is shipped by this record.
   from this record with this PR: **#913** (receive-only, which also carries
   the decision record) and **#914** (enumeration, which depends on #913 and is
   held at `loom:blocked` until then).
+- **Step-2 acceptance adds three items.** #914: the turnaround is checked on
+  both sides (§7.1.18.1), with a negative control in which a reply before 2 bit
+  times is rejected. #913: a negative control in which a seventh `1` followed by
+  a `0` ends in an error, stating the departure of §5.2's dribble policy (a
+  seventh `1` followed only by `1`s to EOP is not flagged); and its decision
+  record bounds or costs an unresolved `IN` sample (§8).
 - **No ratified text moves.** DR 0015's deferral is lifted, if at all, by
   the decision record of the receive-only issue (#913), the first work that
   would ship a receive path, through the keys. Until that record is
