@@ -953,6 +953,28 @@ def test_track6_foundry_drc_and_klt_record_negative_controls() -> None:
             raise AssertionError("enforce_track6_pass must fail on non-SRAM klt DRC violation")
 
 
+def test_whole_ns_timings_are_disclosed_as_pending_refresh() -> None:
+    """An image still carrying integer-ns timings is named in the audit, and the
+    blanket `1 ps` claim is qualified; a sub-ns value in any corner clears it."""
+    doc = json.loads(SUMMARY_JSON.read_text(encoding="utf-8"))
+    images = doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"]
+    keys = ("min_clk_to_out_ns", "max_clk_to_out_ns", "setup_margin_to_16ns_sample_ns")
+    for entry in images:
+        for corner in entry["corners"].values():
+            corner.update(dict(zip(keys, (1.25, 2.25, 13.75))))
+    clean = rsa.render_silicon_assurance_markdown(doc)
+    assert rsa.whole_ns_timed_images(doc) == []
+    assert "refresh pending" not in clean
+    assert "All figures in this audit come from `1 ps`-logged" in clean
+
+    for corner in images[0]["corners"].values():
+        corner.update(dict(zip(keys, (1.0, 3.0, 13.0))))
+    assert rsa.whole_ns_timed_images(doc) == [images[0]["image"]]
+    stale = rsa.render_silicon_assurance_markdown(doc)
+    assert f"**Exception, refresh pending:** `{images[0]['image']}`" in stale
+    assert "All figures in this audit come from" not in stale
+
+
 def test_sub_ns_event_loggers_keep_edges_under_1ns_distinct() -> None:
     """Verify all three testbench writers (protocol, boot, multi-engine) log 1 ps
     timestamps so two edges < 1 ns apart (+2.280 ns and +2.450 ns) stay distinct."""
@@ -1164,7 +1186,8 @@ def main() -> int:
     test_runner_pure_helpers_and_negative_controls()
     test_track6_foundry_drc_and_klt_record_negative_controls()
     test_sub_ns_event_loggers_keep_edges_under_1ns_distinct()
-    total = len(summary_tests) + 3
+    test_whole_ns_timings_are_disclosed_as_pending_refresh()
+    total = len(summary_tests) + 4
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 

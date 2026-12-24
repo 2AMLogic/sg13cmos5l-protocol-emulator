@@ -4383,6 +4383,21 @@ def enforce_track6_pass(track6_summary: dict[str, Any]) -> None:
         raise AssertionError(f"Track 6 physical/DRC signoff failed: {reasons}")
 
 
+def whole_ns_timed_images(doc: dict[str, Any]) -> list[str]:
+    """Images whose SDF corner timings are all whole nanoseconds.
+
+    That is the signature of the earlier integer-ns `$time` logger; a `1 ps`
+    log of SDF delays does not land on whole ns for every corner and metric.
+    Derived from the measurements, so no marker is stored in the summary.
+    """
+    keys = ("min_clk_to_out_ns", "max_clk_to_out_ns", "setup_margin_to_16ns_sample_ns")
+    return [
+        e["image"]
+        for e in doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"]
+        if all(float(c[k]).is_integer() for c in e["corners"].values() for k in keys)
+    ]
+
+
 def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     """Render `docs/silicon-assurance-audit.md` deterministically from `silicon_assurance_summary.json`."""
     prov = doc["signoff_provenance"]
@@ -4573,13 +4588,14 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         entry = c5[f"{kind}_endpoint_classes"].get(key)
         return entry["worst_slack_ns"] if entry else None
 
-    stale_images = [
-        e["image"]
-        for e in doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"]
-        if e.get("event_time_resolution") == "1ns"
-    ]
+    stale_images = whole_ns_timed_images(doc)
     stale_note = ""
+    evidence_scope = "All figures in this audit come from"
     if stale_images:
+        evidence_scope = (
+            f"Except for the {len(stale_images)} image(s) flagged in §2 as pending a "
+            "`1 ps` refresh, all figures in this audit come from"
+        )
         names = ", ".join(f"`{n}`" for n in stale_images)
         stale_note = (
             f"\n\n**Exception, refresh pending:** {names} was simulated with the earlier 1 ns "
@@ -4591,7 +4607,7 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
 
 This report records the pre-tapeout **S.2 Six-Track Silicon Assurance Audit** executed on the `8x4`-tile (`{die_w:,.2f} µm × {die_h:,.2f} µm`) quad-engine ([`spec/decision-records/0027-multi-engine-8x4-architecture.md`](../spec/decision-records/0027-multi-engine-8x4-architecture.md)) post-placement-and-route LibreLane sign-off artifacts for `tt_um_2amlogic_protocol_emulator` targeting Tiny Tapeout IHP SG13CMOS5L (`ttihp27a`). Every machine-readable measurement, SHA-256 provenance digest, and per-corner verdict is archived in [`docs/data/silicon_assurance_summary.json`](data/silicon_assurance_summary.json) and rendered into this document by [`scripts/run_silicon_assurance.py`](../scripts/run_silicon_assurance.py) (regression-tested in CI by [`scripts/test_silicon_assurance.py`](../scripts/test_silicon_assurance.py)).
 
-- **No silicon yet.** All figures in this audit come from `1 ps`-logged 4-state (`0/1/X/Z`) IEEE-1497 SDF-annotated post-PnR gate-level simulations (both single-engine across all `{fw_count}` firmware images and concurrent multi-engine across all `{me_demo_cnt}` DR 0027 multi-engine workloads), 3-corner transistor-level `ngspice-47` PSP103/R3/junCAP2 simulations, multi-corner OpenSTA parasitic timing analysis, OpenROAD PSM IR-drop analysis, Netgen LVS, and KLayout IHP SG13CMOS5L foundry DRC (`{fdrc_rep['artifact']}`) on the final `8x4` sign-off database.
+- **No silicon yet.** {evidence_scope} `1 ps`-logged 4-state (`0/1/X/Z`) IEEE-1497 SDF-annotated post-PnR gate-level simulations (both single-engine across all `{fw_count}` firmware images and concurrent multi-engine across all `{me_demo_cnt}` DR 0027 multi-engine workloads), 3-corner transistor-level `ngspice-47` PSP103/R3/junCAP2 simulations, multi-corner OpenSTA parasitic timing analysis, OpenROAD PSM IR-drop analysis, Netgen LVS, and KLayout IHP SG13CMOS5L foundry DRC (`{fdrc_rep['artifact']}`) on the final `8x4` sign-off database.
 
 ---
 

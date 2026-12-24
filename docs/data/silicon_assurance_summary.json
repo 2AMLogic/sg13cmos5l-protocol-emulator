@@ -2299,7 +2299,6 @@
         },
         {
           "image": "onewire_device",
-          "event_time_resolution": "1ns",
           "hex_file": "firmware/build/onewire_device.hex",
           "hex_sha256": "b5b12e3ceb8986f0da1b73464521b3f14c56cfeb2e552b95138f04179457b6c9",
           "protocol_suite": "onewire",
