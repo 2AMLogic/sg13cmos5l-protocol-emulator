@@ -333,6 +333,8 @@ def _validate_records(
                 errors.append(f"line {line_no} (status_accepted): protocol must be a non-empty string")
 
         elif rtype == "engine_load":
+            if rec.get("board") not in run_log.BOARDS:
+                errors.append(f"line {line_no} (engine_load): board must be 'a' or 'b', got {rec.get('board')!r}")
             eng = rec.get("engine")
             if not run_log.is_strict_int(eng) or not (0 <= int(eng) <= 3):
                 errors.append(f"line {line_no} (engine_load): engine must be 0..3, got {eng!r}")
