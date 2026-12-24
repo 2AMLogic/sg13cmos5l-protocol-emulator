@@ -1,0 +1,167 @@
+%% First draft, written before any data. \open{} marks what is missing.
+%% ../CLAIMS.md decides what this text may assert.
+\documentclass{anvil-paper}
+\newcommand{\open}[1]{{\color{red}[#1]}}
+\title{Compress or Train Small?\\Fitting a Classifier into 256 Instructions}
+\author{Robb Walters \\ 2AM Logic}
+\date{Draft 1, December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+When a model must fit a hard size limit, one can train a large model and
+compress it, or train a small model directly. Published advice conflicts, and
+comes from models with many thousands to billions of parameters. We ask the
+question at the far end of the scale: a classifier that must fit, code and
+tables together, in 256 sixteen-bit instructions on a processor with no
+multiplier. The classifier names the serial protocol on a wire and must decide
+quickly as well as correctly. We compare direct training, distillation,
+stepwise compression, and hand-written rules at five budgets from 64 to 1{,}024
+instructions, giving every method the same tuning effort. \open{Main result,
+with uncertainty.} For the models that run on the chip, we check that the
+firmware equals the trained model on every possible quantised input and state,
+so the reported accuracy is that of the deployed program and not of an
+approximation to it.
+\end{abstract}
+
+\section{Introduction}
+Small models can be made in two ways. One is to train a small model. The other
+is to train a large one and remove what is not needed. Which is better matters
+most when the size limit is hard: a program that needs one instruction too many
+does not run slowly, it does not run.
+
+The evidence points both ways. \citet{li2020trainlarge} find that large
+Transformers tolerate pruning and quantisation better than small ones, and
+recommend training large and then compressing. \citet{liu2018rethinking} find
+that, for the structured pruning methods they examined, the pruned network does
+no better than the same architecture trained from random weights. A third line
+of work changes the form of the model as well as its size:
+\citet{frosst2017distilling} train a decision tree on a neural network's outputs
+and report that it generalises better than a tree trained on the data, and a
+recent report \citep{doubleai2026compression} replaces parts of a trained
+network, one at a time, with exact or cheaper equivalents.
+
+We study the question where the limit is a few hundred instructions. There are
+two reasons to expect a different answer there. A model this small has few
+parameters, so the difficulty that makes large models easier to train may not
+arise. And when a single rule costs a noticeable share of the budget, choosing
+what to keep may matter more than how the weights were found.
+
+\paragraph{Contributions.} \open{Revise after the results.}
+\begin{enumerate}
+\item A comparison of direct training, distillation, stepwise compression and
+  hand-written rules at equal size and equal tuning effort, from 64 to 1{,}024
+  instructions.
+\item A control that separates the value of compression from the value of the
+  rules that compression introduces.
+\item Deployed classifiers checked against their models on every quantised
+  input and state, with exact cycle counts.
+\end{enumerate}
+
+\section{Setting}
+\paragraph{Processor.} One engine of an open protocol-emulator chip: 256 words
+of 16-bit program memory, which also holds any tables; four 8-bit registers; no
+multiplier; and an instruction set in which no instruction's duration depends
+on data. A table entry of 8 bits costs half a word. The chip has not been
+fabricated. We run on its register-transfer-level design in simulation and
+\open{on an FPGA}.
+
+\paragraph{Task.} The input is the sequence of edges on up to four wires. After
+each edge the classifier may name a protocol, answer ``unknown'', or wait. Waiting
+costs time, and a wrong name is worse than a late one, because the chip then
+loads the wrong program.
+
+\paragraph{Data.} Generated traffic with varied rates, payloads, clock offsets,
+jitter and glitches, and real logic-analyser captures from the public
+\texttt{sigrok-dumps} collection. Captures are split by source device, never by
+file, since captures from one device resemble each other. \open{Counts after
+filtering.}
+
+\paragraph{Second task.} \open{A public time-series task unrelated to protocols,
+chosen before the full study runs.}
+
+\section{Methods compared}
+Every method is given the same training data and must meet the same budget in
+instruction words, counted after assembly.
+\begin{description}
+\item[Direct.] A small model trained on the data: a table of integer scores added
+  at each edge, or a decision tree.
+\item[Direct with rules.] The same, plus the hand-written rules used below. This
+  is the control for contribution~2.
+\item[Distilled.] The same small model trained on the large model's outputs.
+\item[Compressed.] The large model reduced in steps: remove inputs and units that
+  do not matter, replace parts with exact rules where one exists, quantise, and
+  repair by further training.
+\item[Rules.] A decision flow written by hand.
+\end{description}
+The large model is also reported by itself, as a ceiling. It does not fit the
+chip.
+
+\paragraph{Equal effort.} Each method receives the same number of tuning trials
+and the same compute. The cost of training the large model is counted for the
+methods that use it. A weak baseline would make the comparison worthless.
+
+\section{Analysis plan}
+\emph{To be frozen by commit before the full study. Results from the pilot are
+reported separately and never pooled.}
+\begin{itemize}
+\item \textbf{Main measure.} \open{One number that combines time to decision with
+  the cost of a wrong or missing name; weights fixed after the pilot.}
+\item \textbf{Main comparison.} Compressed against direct with rules, at 256 words,
+  paired by random seed.
+\item \textbf{Secondary.} The same comparison at 64, 128, 512 and 1{,}024 words;
+  distilled against direct; both tasks. Budgets above 256 do not fit one engine
+  and are modelled only.
+\item \textbf{Seeds.} At least 20 per method and budget. \open{Final number from the
+  pilot's variance.}
+\item \textbf{Reporting.} Confidence intervals for every difference. ``No
+  difference'' is reported as such, with the smallest effect the study could have
+  detected.
+\end{itemize}
+
+\section{Results}
+\subsection{Pilot}
+\open{Issue \#910.}
+\subsection{Main comparison at 256 instructions}
+\open{Figure: errors against time to decision, one curve per method, with spread
+over seeds.}
+\subsection{Effect of the budget}
+\open{Figure: the main measure against budget, one curve per method.}
+\subsection{Where the gain comes from}
+\open{Table: the ablation that separates rules from compression.}
+\subsection{Second task}
+\open{Table.}
+
+\section{Is the deployed program the model we measured?}
+Reported accuracy usually belongs to a floating-point model, while a different,
+quantised program is what runs. Here the gap can be closed. Once pulse widths
+are sorted into a few ranges, the classifier's inputs and its state are finite
+and small in number, so each update step can be compared with the model for
+every combination. \open{Number of combinations, time taken, result.}
+\open{Whether the equality was also proved in Lean.}
+
+\section{Related work}
+Bonsai \citep{kumar2017bonsai} and ProtoNN \citep{gupta2017protonn} design
+classifiers for devices with about 2\,KB of memory. Our budget of 256 words is
+512 bytes for program and tables together. \open{Early classification of time
+series; sequential testing; protocol detection; tree extraction from networks;
+formal checking of quantised models. Literature search pending.}
+
+\section{Limitations}
+The main task is narrow and much of its data is generated by us. Real captures
+come from few devices for some protocols. One processor and one instruction set
+are studied, and part of what we measure may be how well each method suits that
+instruction set. Hand-written rules reflect the skill of whoever wrote them.
+\open{Limits found during the study.}
+
+\section{Conclusion}
+\open{After the results.}
+
+\paragraph{Reproducibility.} \open{Archive DOI for data, code, seeds, trained models
+and firmware.}
+\paragraph{Use of AI.} AI agents wrote the code and drafted the text under the
+author's direction. The author is responsible for every claim.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}
