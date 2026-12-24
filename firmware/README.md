@@ -38,6 +38,14 @@ firmware/
                          cycles per bit, refreshed with a >280 us reset
                          (target-spec row 13, issue #141; protocol chosen
                          by DR 0018 after DR 0017's ISA freeze)
+    ws2812_rx.asm        WS2812 / WS2812B single-wire RECEIVER on ui_in[1]
+                         (164 words, scratch 176..199): waits for a >50 us
+                         reset low, samples pixel 0's 24 GRB bits at +28
+                         cycles after each 3-cycle rising-edge poll, and
+                         publishes (G, R, B) on uo_out[7:0] with one-hot
+                         push-pull strobes on uio[5..7] (G_STB, R_STB, B_STB,
+                         UIO_DIR = 0xE0), forever (issue #905, post-DR 0028
+                         addition on the frozen DR 0017 ISA)
     ps2_device.asm       PS/2 keyboard/mouse DEVICE on uio[2] (CLK) and
                          uio[3] (DATA), both open-drain: generates the clock
                          the host may inhibit, receives host bytes with an
@@ -98,6 +106,15 @@ firmware/
                          (live P1 CRC-5/USB) + DATA0 8-byte GET_DESCRIPTOR
                          payload (live P1 CRC-16/USB) with P2 NRZI zero-toggles
                          and live 6-ones bit stuffing on the frozen DR 0017 ISA
+    supervisor.asm       Engine 0 multi-engine SPI-flash runtime loader (188
+                         words, issue #866, epic #862 phase 1; DR 0027 / DR
+                         0030): bootstraps Slot 1 into Engine 1 (PIN_UIO_MASK =
+                         0x00), polls MBOX_STATUS bit 7 / MBOX_DATA for
+                         (target, slot) commands, streams 256 words + word 256
+                         CRC-16/XMODEM over SPI 0x03 READ on uio[0..3] into
+                         stopped target SRAM (SEC_PM_LO), refuses bad or 0x0000
+                         CRCs with uio_oe[7:4] == 0, assigns PIN_UIO_MASK =
+                         0xF0 (W0..W3), and starts target (52,495 core cycles)
     boot/boot_rom.asm    the on-chip boot ROM's program (issues #138 and
                          #139, DR 0013 layer 2: warm start and UART load).
                          Not loaded into program memory: the ROM in
@@ -107,6 +124,8 @@ firmware/
                   COMMITTED, not gitignored: a program's image and cycle
                   report are part of the evidence record, byte for byte
     boot/         the boot ROM image and its cycle report
+  examples/dsl/   worked `.asm` and `.hex` protocol programs compiled by
+                  `tools/proto_dsl.py` across DR 0010 and DR 0030 bus-row pins
   roster.json     machine-readable protocol-hopping roster (issue #890,
                   epic #888): both ends of every shipped family, demo mode,
                   success test, #887 4x4 lane fit, DR 0010 pins, and order
@@ -114,6 +133,11 @@ firmware/
     asm.py        the assembler (Python 3 stdlib only, no dependencies)
     test_asm.py   its unit tests (all 16 opcodes, the DR 0012 control
                   mnemonics + malformed input)
+    proto_dsl.py  cycle-verified structured protocol DSL & cycle-budget
+                  compiler targeting frozen DR 0017 assembly (Python 3 stdlib
+                  only; see docs/protocol-dsl.md)
+    test_proto_dsl.py  its unit tests, negative checks, and independent
+                       isa.py / protocol-model cross-checks
     gen_boot_rom.py       writes rtl/protocol_boot_rom.v from
                           build/boot/boot_rom.hex; `--check` reports drift
     test_gen_boot_rom.py  its unit tests (the 256-word cap, determinism,
@@ -129,9 +153,9 @@ firmware/
                           multi-image flash from flash_layout.json (DR 0030,
                           issue #865); test_mkflash.py tests both
   flash_layout.json  the emulator's flash layout (DR 0030, Proposed): the
-                      boot image at address 0, the classifier, and one
-                      slot per protocol, each with its CRC; the boot and
-                      classifier slots are pending (#866, #867)
+                      boot image at address 0 (supervisor.hex, #866), the
+                      classifier (pending #867), and one slot per protocol,
+                      each with its CRC
 ```
 
 ## Cold-start invocation (a third party can run this from a fresh clone)
@@ -162,6 +186,25 @@ and cycle report), then the boot ROM chain below, keeps going after a
 failure, exits 1 if any check failed, and never rewrites an artifact. A
 newly committed program is covered automatically. A single program:
 `python3 firmware/tools/asm.py <file> --check`. `npm run lint` runs it too.
+
+### Structured protocol DSL (`firmware/tools/proto_dsl.py`)
+
+[`firmware/tools/proto_dsl.py`](tools/proto_dsl.py) layers a typed, stdlib-only
+structured DSL and static cycle-budget compiler on top of the frozen DR 0017
+assembler (`R0..R3` symbolic register allocator, cycle-balanced conditionals,
+exact-period `timed_slot` with multi-`WAIT` decomposition `> 256` cycles,
+constant-trip `repeat` loops, and CFG-verified DR 0012 `OUT UIO_OUT` pad
+preloads before `WCTL UIO_DIR`/`UIO_OD`). Worked examples across DR 0010 and
+DR 0030 bus-row (`W0..W3 = uio[4..7]`) pins live in
+[`firmware/examples/dsl/`](examples/dsl/); full architecture, safety
+invariants, and CLI usage are documented in
+[`docs/protocol-dsl.md`](../docs/protocol-dsl.md):
+
+```bash
+python3 firmware/tools/proto_dsl.py --list-examples
+python3 firmware/tools/proto_dsl.py --verify
+python3 firmware/tools/test_proto_dsl.py
+```
 
 ## The boot ROM (issue #138, DR 0013 layer 2)
 
@@ -1484,6 +1527,52 @@ Bench: `verification/test_firmware_can.py`
 klt functional-verification verification/request-firmware-can.json --format json
 ```
 
+**Two copies of the image on one bus (issue #871, RTL simulation).** No
+second image and no RTL change: `verification/test_firmware_can_pair.py`
+(`verification/request-firmware-can-pair.json`) runs two copies of the
+chip from the bench-only `verification/duts/can_pair_top.v`, each loaded
+over its own load pins and clocked from its own clock, through a
+wired-AND bus behind a transceiver pair (160 ns round trip). Two copies
+released together would send the same frame at once and neither would
+ACK, so the bench is the two-board sequence: copy B first (it transmits,
+nobody answers, it reports `0x61` and listens), then copy A (A `0x41`,
+B `0xC1`). Measured clock-mismatch range, B relative to A, at every
+phase of B's SOF poll: **B's clock from 0.7 % faster to 0.15 % slower.**
+It is not symmetric about zero because the image's receive loop runs 401
+cycles per bit against its transmit loop's 400. B slower than that: B's
+last samples slide past the ends of A's bits, B reports `0xC3` and never
+ACKs, A reports `0x61`. B faster than that: B receives and ACKs (`0xC1`)
+but its ACK pulse is over before A samples, A reports `0x61`. Between
+those all-phase edges the outcome depends on where A's SOF falls in
+B's SOF poll: at +1800 ppm 5 of 11 poll phases still pass and at -7200 ppm
+6 of 11; from +1900 ppm up and from -8000 ppm down every session tested
+fails.
+
+Three things a bench must know (for issues #872 / #873):
+
+1. **TXD is not released outside the run phase.** `uo_out` carries PM_CRC
+   bytes while a chip is in reset or loading, and the core resets
+   `uo_out` to 0 (dominant) until this image's first `OUT`: a transceiver
+   enabled while its chip is not running holds the bus dominant and stops
+   every other node. The model gives each node a bench-controlled enable,
+   asserted 1 us after reset release (an SN65HVD230's Rs pin taken out of
+   standby would do). The bench needs the same, or must not release
+   either board until both are loaded.
+2. **CAN_RXD is the load pin.** `ui_in[0]` carries program bits during the
+   load; the bus can drive it only once the load phase is over.
+3. The range above is RTL. `IN` samples `ui_in[0]` unsynchronised (DR
+   0021), and the transceiver pair's real delay is not the model's 160 ns.
+
+The bench's bad-CRC listener is generated, not hand-edited:
+`gen_can_2a.generate(crc_poly=0x4598)` is this same program under a wrong
+polynomial and differs from the committed image in exactly one word (the
+polynomial's low byte). Under it the CRC readout's byte-reversal loops
+-- which run once per significant bit of a CRC byte -- take two
+iterations fewer, so the control's own frame is 14 cycles short in one
+bit window. The committed frame never takes that path (its CRC, 0x62D2,
+has both state[14] and state[7] set) and `test_gen_can_2a.py` keeps it
+on the grid.
+
 ### `i2s_tx.asm` — I2S audio transmitter (issue #451)
 
 The multi-protocol extra credit's frame-clocked entry (catalog #443):
@@ -1919,7 +2008,7 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 3 | I²C | `conversation` | 2 / 2 | `i2c_*_sr_poll.asm` (halts, fixed) | `null` | #876 |
 | 4 | MIDI | `one-way` | 1 / 0 | `midi_tx.asm` (halts, fixed) | `midi_rx.asm` (loops) | #887 |
 | 5 | DMX512 | `one-way` | 1 / 0 | `dmx512_tx.asm` (loops, varying) | `null` | #906 (#892) |
-| 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `null` | #905 (#892) |
+| 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `ws2812_rx.asm` (loops) | #905 (#892) |
 | 7 | I²S | `one-way` | 3 / 0 | `i2s_tx.asm` (loops, sine table) | `null` | #907 (#892) |
 | 8 | Modbus RTU | `conversation` | 1 / 1 | `null` (client) | `modbus_rtu.asm` (loops, server) | #893 |
 | 9 | PS/2 | `conversation` | 2 / 2 | `null` (host) | `ps2_device.asm` (loops, device) | #903 (#894) |
@@ -1931,3 +2020,33 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 15 | JTAG | `excluded` (conditional) | 3 / 1 | `null` | `null` | #859 |
 | 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | `null` | #858 |
 | — | 10BASE-T | `excluded` (`52.98 MHz < 60 MHz`) | 2 / 0 | `null` | `null` | #877 |
+
+### `supervisor.asm` — Engine 0 SPI-flash runtime loader (issue #866, epic #862 phase 1)
+
+Engine 0 firmware (**188 words** of the 255-word SPI-boot Slot-0 ceiling; 67
+spare words, `supervisor.cycles.txt`: `TOTAL-CYCLES 204`, `.cyclesec
+spi_read_bit` = `11` cycles/bit) implementing DR 0027's runtime secondary-engine
+loader on DR 0030's pin map and multi-slot flash layout (`firmware/flash_layout.json`,
+Slot 0 `address = 0x000000`, CRC-16/XMODEM `0xbb92`).
+
+- **Cold power-up bootstrap (zero testbench memory writes)**: After `boot_rom.asm`
+  (`MODE = 0`, strap `ui_in[6:5] = 01`, `58,793` cycles) hands Engine 0 to
+  `supervisor.asm`, Engine 0 configures its DR 0015 hardware CRC-16/XMODEM unit
+  (`CRC_CFG = 0x0F`, `CRC_POLY = 0x1021` loaded low-byte `0x21` then high-byte
+  `0x10`) and runs internal bootstrap command `0x41` (`target = Engine 1`,
+  `slot = 1` at `0x000400`). When Slot 1 holds a valid non-zero CRC-16 image,
+  Engine 1 starts from `PC = 0` with `PIN_UIO_MASK = 0x00` and
+  `PIN_UO_MASK = 0x00` (`uio_oe[7:4] == 0`, DR 0030 §4); when Slot 1 is erased
+  (`0xFFFF`) or corrupt, Engine 1 stays stopped and Engine 0 enters `poll_mbox`.
+- **Mailbox command byte (`MBOX_STATUS` bit 7 valid -> `MBOX_DATA`)**:
+  `cmd[7:6]` selects the target engine (`00` or `10` -> Engine 2, `01` ->
+  Engine 1, `11` -> Engine 3) and `cmd[5:0]` selects flash slot `k` (`0..63`,
+  flash byte address `1024 * k`). Polling bit 7 (`valid`) makes `cmd = 0x00`
+  unambiguous (`k == 0` stops the chosen target engine while preserving sibling
+  running engines and clears its `PIN_UIO_MASK` / `PIN_UO_MASK` to `0x00`).
+- **Measured runtime load time**: **52,495 core cycles** (`1.049900 ms` at the
+  unconfirmed nominal 20 ns / 50 MHz clock), measured in `klt functional-verification`
+  Icarus Verilog 13.0 RTL cocotb simulation (`verification/test_firmware_supervisor.py`,
+  record `verification/records/firmware-supervisor/`) from Engine 1's
+  `WCTL MBOX_DATA` edge (`111,288`) to Engine 2's first executed instruction
+  (`163,783`), matching `MultiEngineEmulator` (`52,496` cycles).

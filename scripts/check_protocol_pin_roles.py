@@ -57,7 +57,9 @@ merged into one green/red bit:
                             `0030-emulator-pin-map-and-flash-layout.md` by
                             default) is held to DR 0010's table (the flash
                             pins are DR 0010's SPI pins; the bus wires have no
-                            role there), to the boot ROM's own flash pin use,
+                            role there, except the phases the map lists as
+                            `bus.standalone_phases`, whose images no layout
+                            slot may carry), to the boot ROM's own flash pin use,
                             to the top level's reset pin masks (no engine can
                             drive a bus wire from reset), to the flash layout
                             manifest and to `mkflash.py`. An inventory entry
@@ -128,6 +130,7 @@ PIN_MODE_PROFILES = {
     "dali": ("dali",),
     "swd": ("swd",),
     "onewire": ("onewire",),
+    "ws2812_rx": ("ws2812_rx",),
 }
 PIN_MODE_REGS = ("uio_dir", "uio_od")
 # DR 0012 control registers the WCTL checks name, by index: the slice of
@@ -144,7 +147,8 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 
 # Role classes (what the role does electrically).
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
-            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM"} | {f"RESULT[{i}]" for i in range(8)}
+            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM",
+            "G_STB", "R_STB", "B_STB"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
@@ -163,6 +167,10 @@ PHASE_VOCAB = {
     "i2c_result": {f"RESULT[{i}]" for i in range(8)},
     # Row 13 (DR 0018, issue #141): the WS2812 data line, an output only.
     "ws2812": {"DIN"},
+    # Post-DR 0028 WS2812 receiver (#905): single-wire input plus one-hot
+    # push-pull G/R/B byte strobes on uio and byte stream on uo_out.
+    "ws2812_rx": {"RX", "G_STB", "R_STB", "B_STB"},
+    "ws2812_rx_result": {f"RESULT[{i}]" for i in range(8)},
     # Row 13 stretch (DR 0018 note, issue #235): the PS/2 device's two lines.
     "ps2": {"PS2_CLK", "PS2_DATA"},
     "dali": {"TX", "RX"},
@@ -221,11 +229,14 @@ PATTERNS = {
     "i2c_poll_mask",        # `LDI R3, imm` before `pollN: IN`
     "gen_strings",          # instruction string literals of gen_i2c_sr.py
     "ws2812_din",           # first `LDI R2, imm` == DIN pin image; every OUT UO_OUT from R1/R2
+    "ws2812_rx_mask",       # first `LDI R1, imm` == RX bit mask; IN/AND sample sites
+    "ws2812_rx_strobes",    # G_STB / R_STB / B_STB one-hot strobes on UIO_OUT + computed G/R/B OUT UO_OUT
     "i2s_images",           # i2s_tx.asm: OUT UO_OUT only from R1; ALU-mask LDIs are the table's SD/BCLK/WS masks (or the PM_ADDR wrap constant); R1 images are 0 / WS / SD
     "bench_i2s",            # BCLK_PIN, BCLK_BIT / WS_PIN, WS_BIT / SD_PIN, SD_BIT = "port", n
     "bench_uart_tx",        # TX_PIN, TX_BIT = "port", n
     "bench_nec_ir_rx",      # RX_PIN, RX_BIT = "port", n
     "bench_ws2812",         # DIN_PIN, DIN_BIT = "port", n
+    "bench_ws2812_rx",      # RX_PIN, RX_BIT = "port", n; G_STB_BIT, R_STB_BIT, B_STB_BIT = n, m, k
     "ps2_images",           # ps2_device.asm: release images, CLK mask, DATA images, bit moves, UIO_OD value
     "ps2_shifts",           # ps2_device.asm: the shift recipe after each IN UIO_IN
     "dali_levels",          # TX pin images, RX shift and mask
@@ -256,6 +267,7 @@ PATTERNS = {
     "core_uio_out_reset",   # port_uio_out reset literal
     "isa_port_table",       # firmware/tools/asm.py PORTS codes
     "info_pinout",          # info.yaml pinout block
+    "supervisor_flash_pins", # supervisor.asm: flash CS/MOSI/SCLK UIO_DIR 0x0B -> 0x00, MISO mask, PIN_UIO_MASK 0x00/bus row
 }
 
 # Bench-debug writes a profile may make that are NOT pin roles. The table's
@@ -1378,6 +1390,96 @@ class Checker:
         # generic ISA demo: whole-port use, no protocol pin roles asserted
         self.check_ports(rel, ins, {"UO_OUT"}, {"UI_IN"})
 
+    def prof_supervisor(self, rel, ent, text):
+        """DR 0030 Engine 0 runtime loader (`firmware/asm/supervisor.asm`,
+        issue #866): talks to the SPI flash on DR 0010's `spi_transfer` pins
+        (`CS`, `MOSI`, `SCLK` push-pull on `UIO_DIR` after a CS-high `UIO_OUT`
+        write, released back to `0x00` before judging the CRC, `MISO` sampled
+        on `UIO_IN`, zero `UIO_OD` writes) and hands secondary engines either
+        `0x00` (undriven) or the emulator map's unknown-bus wires (`W0..W3`)
+        through `PIN_UIO_MASK` -- never a flash pin."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, {"UIO_OUT"}, {"UIO_IN"})
+        cs = self.mask_of("spi_transfer", "CS")
+        mosi = self.mask_of("spi_transfer", "MOSI")
+        sclk = self.mask_of("spi_transfer", "SCLK")
+        drive = cs | mosi | sclk
+        dir_sites = [
+            (k, i) for k, i in enumerate(ins)
+            if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_DIR"
+        ]
+        c.sites += 1
+        if not dir_sites:
+            c.err(f"{rel}: no `WCTL UIO_DIR` flash-driver site found (pattern supervisor_flash_pins)")
+        else:
+            for k, site in dir_sites:
+                c.sites += 1
+                _j, w = self.prev_write(ins, k, site["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val not in (0, drive):
+                    c.err(
+                        f"{rel}:{site['no']}: `WCTL UIO_DIR` writes "
+                        f"{'unresolved' if val is None else f'0x{val:02X}'}; supervisor may only "
+                        f"drive flash CS|MOSI|SCLK (0x{drive:02X}) or release (0x00)"
+                    )
+            for which, (k, site), want in (
+                ("first", dir_sites[0], drive),
+                ("last", dir_sites[-1], 0),
+            ):
+                c.sites += 1
+                _j, w = self.prev_write(ins, k, site["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val != want:
+                    c.err(
+                        f"{rel}:{site['no']}: supervisor's {which} `WCTL UIO_DIR` writes "
+                        f"{'unresolved' if val is None else f'0x{val:02X}'}, expected 0x{want:02X}"
+                    )
+            c.sites += 1
+            first_k = dir_sites[0][0]
+            idle = any(
+                a["m"] == "LDI" and self.imm(a["ops"][1]) == cs and not b["gap"]
+                and b["m"] == "OUT" and b["ops"][0] == "UIO_OUT" and b["ops"][1] == a["ops"][0]
+                for a, b in adjacent_pairs(ins[:first_k])
+            )
+            if not idle:
+                c.err(
+                    f"{rel}: supervisor does not write the CS-high image 0x{cs:02X} to UIO_OUT "
+                    "before enabling `WCTL UIO_DIR` (pattern supervisor_flash_pins)"
+                )
+        for i in ins:
+            if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_OD":
+                c.sites += 1
+                c.err(f"{rel}:{i['no']}: writes UIO_OD; supervisor uses push-pull SPI flash pins only")
+        self.check_in_and_role(
+            rel, ins, "spi_transfer", "MISO", "flash MISO mask", "flash MISO",
+            pattern="supervisor_flash_pins",
+        )
+        bus_mask = sum(1 << p[1] for p in self.emu_wires.values())
+        if bus_mask:
+            seen_masks: set[int] = set()
+            for k, i in enumerate(ins):
+                if i["m"] == "WCTL" and (
+                    i["ops"][0].upper() == "PIN_UIO_MASK" or self.imm(i["ops"][0]) == 0x1C
+                ):
+                    c.sites += 1
+                    _j, w = self.prev_write(ins, k, i["ops"][1])
+                    val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                    if val not in (0, bus_mask):
+                        c.err(
+                            f"{rel}:{i['no']}: `WCTL PIN_UIO_MASK` writes "
+                            f"{'unresolved' if val is None else f'0x{val:02X}'}; supervisor may only "
+                            f"assign 0x00 (undriven) or bus row 0x{bus_mask:02X} (pattern supervisor_flash_pins)"
+                        )
+                    else:
+                        seen_masks.add(val)
+            c.sites += 1
+            if seen_masks != {0, bus_mask}:
+                c.err(
+                    f"{rel}: `WCTL PIN_UIO_MASK` values {sorted(f'0x{x:02X}' for x in seen_masks)} "
+                    f"must cover both 0x00 (release) and 0x{bus_mask:02X} (bus row)"
+                )
+
     # ------------------------------------------------------ profile: ws2812
     def prof_ws2812(self, rel, ent, text):
         """Row 13's WS2812 program (DR 0018, issue #141): DIN on the table's
@@ -1402,6 +1504,65 @@ class Checker:
         # R1 also carries loop counts and the table address. Which value an
         # OUT from R1 drives is a dataflow question this text check does not
         # answer; the bench grades every DIN level the program produces.
+
+    # -------------------------------------------------- profile: ws2812_rx
+    def prof_ws2812_rx(self, rel, ent, text):
+        """Post-DR 0028 WS2812 receiver (issue #905): RX sampled on
+        ws2812_rx.RX (`ui_in[1]`), decoded pixel-0 `(G, R, B)` bytes emitted to
+        ws2812_rx_result (`uo_out[7:0]`), and one-hot push-pull byte strobes
+        `G_STB`, `R_STB`, `B_STB` emitted in order on `uio` (`UIO_DIR` checked
+        by `runtime_pin_mode`)."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        rx_in = self.phase_ports("ws2812_rx", ["RX"], "in")
+        stb_out = self.phase_ports("ws2812_rx", ["G_STB", "R_STB", "B_STB"], "out")
+        res_out = self.phase_ports("ws2812_rx_result", PHASE_VOCAB["ws2812_rx_result"], "out")
+        self.check_ports(rel, ins, stb_out | res_out, rx_in)
+        self.check_first_ldi_mask(
+            rel, ins, "R1", "ws2812_rx", "RX", "RX bit-mask", "RX bit mask", "ws2812_rx_mask"
+        )
+        self.check_in_and_role(
+            rel, ins, "ws2812_rx", "RX", "ws2812_rx RX mask", "RX", pattern="ws2812_rx_mask"
+        )
+        g_stb = self.mask_of("ws2812_rx", "G_STB")
+        r_stb = self.mask_of("ws2812_rx", "R_STB")
+        b_stb = self.mask_of("ws2812_rx", "B_STB")
+        allowed_stb = {0, g_stb, r_stb, b_stb}
+        nonzero_strobes: list[int] = []
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"):
+                continue
+            c.sites += 1
+            _j, w = self.prev_write(ins, idx, i["ops"][1])
+            val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+            if val not in allowed_stb:
+                c.err(
+                    f"{rel}:{i['no']}: {format_instr(i)} writes "
+                    f"{'unresolved' if val is None else f'0x{val:02X}'}; ws2812_rx allows only "
+                    f"0x00 and one-hot G_STB/R_STB/B_STB masks "
+                    f"(0x{g_stb:02X}, 0x{r_stb:02X}, 0x{b_stb:02X}; pattern ws2812_rx_strobes)"
+                )
+            elif val != 0:
+                nonzero_strobes.append(val)
+        c.sites += 1
+        if nonzero_strobes != [g_stb, r_stb, b_stb]:
+            c.err(
+                f"{rel}: non-zero UIO_OUT strobes {[f'0x{x:02X}' for x in nonzero_strobes]} "
+                f"!= expected [0x{g_stb:02X}, 0x{r_stb:02X}, 0x{b_stb:02X}] (G_STB, R_STB, B_STB)"
+            )
+        for port in sorted(res_out):
+            c.sites += 1
+            computed_count = 0
+            for idx, i in enumerate(ins):
+                if i["m"] == "OUT" and i["ops"][0].upper() == port:
+                    _j, w = self.prev_write(ins, idx, i["ops"][1])
+                    if w is not None and w["m"] != "LDI":
+                        computed_count += 1
+            if computed_count < 3:
+                c.err(
+                    f"{rel}: expected 3 computed (G, R, B) `OUT {port}, Rx` sites, found "
+                    f"{computed_count} (pattern ws2812_rx_strobes)"
+                )
 
     # -------------------------------------------------------- profile: dali
     def prof_dali(self, rel, ent, text):
@@ -1855,6 +2016,13 @@ class Checker:
 
     def prof_bench_ws2812(self, rel, ent, text):
         self.check_bench_pin(rel, text, "ws2812", "DIN", "DIN")
+
+    def prof_bench_ws2812_rx(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "ws2812_rx", "RX", "RX")
+        self.check_bench_bits(
+            rel, text, "uio", "ws2812_rx",
+            [(("G_STB", "R_STB", "B_STB"), ("G_STB", "R_STB", "B_STB"))],
+        )
 
     def prof_bench_dali(self, rel, ent, text):
         self.check_bench_bits(rel, text, "uio", "dali", [(("TX", "RX"), ("TX", "RX"))])
@@ -2579,9 +2747,13 @@ class Checker:
         """The bus wires: distinct `uio` pins, none a flash pin, and each one
         DR 0010 leaves free -- no load role and no protocol role, and an
         input -- so no committed single-engine image or boot strap touches
-        the unknown bus."""
+        the unknown bus. The exception is `bus.standalone_phases` (issue
+        #970): the roles of a listed phase may sit on the row, as `runtime`
+        pins (undriven from reset), because `emu_layout` refuses its images
+        in every slot, so the emulator never loads one."""
         e = self.emu
         bus = self.emu_table["bus"]
+        standalone = self.emu_standalone_phases()
         raw = bus.get("wires")
         if not isinstance(raw, dict) or not raw or len(self.emu_wires) != len(raw):
             e.err("emulator-map.bus.wires: must be a non-empty object of wire name -> pin label")
@@ -2605,15 +2777,46 @@ class Checker:
             if pin not in self.pins:
                 continue
             dr = self.pins[pin]
-            roles = sorted(ph for ph, r in dr["protocol_roles"].items() if r != UNUSED)
+            used = {ph for ph, r in dr["protocol_roles"].items() if r != UNUSED}
+            roles = sorted(used - standalone)
+            allowed = ("input", RUNTIME) if used & standalone else ("input",)
             if dr["load_role"] != "none":
                 e.err(f"emulator-map.bus.wires.{name}: DR 0010 gives {label} the load role "
                       f"{dr['load_role']}; a live bus must not sit on a boot or load strap")
-            if dr["electrical_role"] != "input" or roles:
+            if dr["electrical_role"] not in allowed or roles:
                 e.err(f"emulator-map.bus.wires.{name}: DR 0010 gives {label} electrical role "
                       f"{dr['electrical_role']} and protocol roles {roles}; the bus row must "
                       "have no role there, or a committed single-engine image drives the bus")
+        for phase in sorted(standalone):
+            if not any(self.pins[pin]["protocol_roles"].get(phase, UNUSED) != UNUSED
+                       for pin in self.emu_wires.values() if pin in self.pins):
+                e.err(f"emulator-map.bus.standalone_phases.{phase}: DR 0010 gives the phase no role "
+                      "on a bus wire; drop the entry")
         return dict(self.emu_wires)
+
+    def emu_standalone_phases(self) -> set[str]:
+        """The phases of `bus.standalone_phases` (optional: phase -> why).
+        Each is a DR 0010 phase the map does not place: a protocol of the row
+        has its roles on the row's wires, never on an exception."""
+        e = self.emu
+        raw = self.emu_table["bus"].get("standalone_phases", {})
+        if not isinstance(raw, dict):
+            e.err("emulator-map.bus.standalone_phases: must be an object of phase -> reason")
+            return set()
+        placed = {ph for phases in self.emu_protocols.values() for ph in phases}
+        out: set[str] = set()
+        for phase, why in sorted(raw.items()):
+            where = f"emulator-map.bus.standalone_phases.{phase}"
+            e.sites += 1
+            if phase not in PHASE_VOCAB:
+                e.err(f"{where}: not a phase of DR 0010's table")
+            elif phase in placed:
+                e.err(f"{where}: the map places this phase on the row; it cannot also be an exception")
+            elif not isinstance(why, str) or not why.strip():
+                e.err(f"{where}: needs the reason")
+            else:
+                out.add(phase)
+        return out
 
     def emu_status_pins(self) -> None:
         """The status output: `uo_out` pins, which are always outputs, owned
@@ -2930,12 +3133,18 @@ class Checker:
             if not present:
                 e.err(f"{where}: {image} is not on the tree; commit the image or mark the slot pending")
                 continue
-            if role != "protocol":
-                continue
             m = re.fullmatch(r"((?:[A-Za-z0-9_.-]+/)*)build/([A-Za-z0-9_-]+)\.hex", image)
             src = posixpath.normpath(posixpath.join(posixpath.dirname(rel), m.group(1), "asm", f"{m.group(2)}.asm")) \
                 if m else None
             ent = self.inv.get(src) if src else None
+            barred = sorted(self.emu_standalone_phases().intersection(
+                PIN_MODE_PROFILES.get(ent["profile"], ()))) if ent else []
+            if barred:
+                e.err(f"{where}: {src} is a {barred[0]} image, which `bus.standalone_phases` lets drive "
+                      "the bus row; the emulator must never load one")
+                continue
+            if role != "protocol":
+                continue
             if ent is None or proto not in protos:
                 if ent is None:
                     e.err(f"{where}: {image} is not an assembled, inventoried program "
