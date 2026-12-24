@@ -30,6 +30,7 @@ deadline per its `defer` recommendation below.
 | Item | Status today | Shipped design depends on it | Last dated note | Open blockers | Recommendation |
 |---|---|---|---|---|---|
 | DR 0011 | Proposed baseline 2026-10-09 | Nothing shipped: hand-counted current-ISA USB-LS and 10BASE-T baselines carrying no verdict (ratified DR 0015 carries the stretch-protocol verdicts and Low-Speed USB 1.1 TX evidence). Explicitly deferred past 2027-01-18 in its 2026-12-12 dated note | 2026-12-12 (issue #299 deferral note) | none | defer |
+| DR 0030 | Proposed 2026-12-24 | Nothing shipped: the emulator pin map and flash layout of epic #862 (issue #865) -- firmware, a layout manifest and the checker's fifth result. No RTL, ISA or ratified text changes; it binds #866, #867, #868 and #870, none of which exists yet | 2026-12-24 (issue #865) | the supervisor (#866) and the classifiers (#867, #868) that will run on this map | defer |
 
 DRs 0001–0005, 0007, 0008, 0010, 0012–0018, 0020–0027 are `Ratified` (every
 decision record cited anywhere in `rtl/` or `src/` is `Ratified`). DRs 0006,
