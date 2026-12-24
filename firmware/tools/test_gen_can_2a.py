@@ -36,8 +36,9 @@ sys.path.insert(0, str(HERE.parents[1] / "verification"))
 
 import asm  # noqa: E402  (the committed assembler)
 import gen_can_2a as gen  # noqa: E402
-from reference_models.can_2a import encode_frame  # noqa: E402
+from reference_models.can_2a import CanReceiver, encode_frame  # noqa: E402
 from reference_models.isa import Machine  # noqa: E402
+from reference_models.waveform import Signal  # noqa: E402
 
 BIT = gen.BIT
 SP = gen.SP
@@ -49,8 +50,8 @@ FAILURES: list[str] = []
 
 
 @cache
-def generated_program():
-    text = gen.generate()
+def generated_program(crc_poly: int = gen.CRC_POLY):
+    text = gen.generate(crc_poly)
     return text, asm.assemble_text(text).words
 
 
@@ -145,13 +146,15 @@ class Bench:
         return lvl
 
 
-def run_scenario(other_on_sof=None, ack=True, rx_after_tx=None):
+def run_scenario(other_on_sof=None, ack=True, rx_after_tx=None,
+                 crc_poly: int = gen.CRC_POLY):
     """Run to TX status, or through HALT when an RX frame is scheduled.
 
     other_on_sof: winner's bits scheduled on the DUT's SOF.
     rx_after_tx: (start_delay_after_status, bits) a bench->DUT frame.
+    crc_poly: the image's CRC polynomial (the bad-CRC control, issue #871).
     """
-    _, words = generated_program()
+    _, words = generated_program(crc_poly)
     bench = Bench()
     idle = 20 * BIT
 
@@ -288,6 +291,61 @@ def test_rx_stuff_error():
         f"final status 0x{core.uo_out:02X}, expected 0x{gen.STAT_RX_STUFF:02X}"
 
 
+BAD_CRC_POLY = 0x4598      # the two-chip bench's bad-CRC listener (issue #871)
+CLK_NS = 20                # ns per core cycle, the bench's nominal clock
+
+
+def test_bad_crc_variant():
+    """The negative control the two-chip bench builds from this generator:
+    the same program with a wrong CRC polynomial. It must differ from the
+    real image only in the words that load the polynomial, and it must
+    reject a good frame for the right reason -- CRC error, no ACK -- so the
+    bench's 0x61 / 0xC3 expectation is a control that can fail."""
+    good_text, good = generated_program()
+    bad_text, bad = generated_program(BAD_CRC_POLY)
+    assert len(bad) == len(good) == 253
+    moved = [i for i, (g, b) in enumerate(zip(good, bad)) if g != b]
+    assert moved, "the bad-CRC variant is identical to the real image"
+    for i in moved:
+        assert (good[i] >> 8) == (bad[i] >> 8) == 0x14, \
+            f"word {i} is not a polynomial LDI: 0x{good[i]:04X} -> 0x{bad[i]:04X}"
+    assert [good[i] & 0xFF for i in moved] == [0x99]
+    assert [bad[i] & 0xFF for i in moved] == [0x98]
+    header = [ln for ln in bad_text.splitlines() if "CRC-15 poly" in ln]
+    assert header == ["; SOF..data, 2 stuff bits on the wire, "
+                      f"CRC-15 poly 0x{BAD_CRC_POLY:04X} seed 0"], header
+
+    # a good frame is rejected: CRC error, and no ACK is driven
+    rx_wire, rx_tail = encode_frame(0x123, bytes([0xAB, 0xCD, 0x5A]))
+    rx_bits = rx_wire + rx_tail
+    core, bench = run_scenario(ack=False, rx_after_tx=(2 * BIT, rx_bits),
+                               crc_poly=BAD_CRC_POLY)
+    assert core.halted_at is not None, "the bad-CRC node never HALTed"
+    assert core.uo_out == gen.STAT_RX_CRC, (
+        f"a good frame under the wrong polynomial: 0x{core.uo_out:02X}, "
+        f"expected 0x{gen.STAT_RX_CRC:02X}")
+    assert 0 not in rx_ack_slot(core, bench, rx_wire), "the bad-CRC node ACKed"
+
+    # ...and its own frame fails the model's CRC check. (That frame is
+    # also off the 400-cycle grid from one CRC-readout window on: the byte
+    # reversal loops run once per significant bit of the CRC byte, and the
+    # committed frame's CRC, 0x62D2, has both state[14] and state[7] set,
+    # so only a different polynomial ever shortens a window. The committed
+    # image is unaffected; assert_tx_frame above keeps it on the grid.)
+    core, _ = run_scenario(ack=False, crc_poly=BAD_CRC_POLY)
+    sof = next(i for i, t in enumerate(core.txd) if t == 0 and i > 8)
+    sig = Signal(1, name="txd")
+    for k, t in enumerate(core.txd[sof:sof + (len(TX_WIRE) + 12) * BIT]):
+        sig.add(k * CLK_NS, t)
+    res = CanReceiver(BIT * CLK_NS).decode(sig, 0.0, 1e12)
+    assert "crc" in [v.kind for v in res.violations], res.violations
+    # exactly one window is short, by two loop iterations (7 cycles each)
+    edges = [i for i in range(sof + 1, len(core.txd)) if core.txd[i] != core.txd[i - 1]]
+    spans = {b - a for a, b in zip(edges, edges[1:])}
+    assert spans <= {386, 400, 800, 1200, 2000}, sorted(spans)
+    assert 386 in spans, "the bad-CRC control's own frame stayed on the grid"
+
+
 def main() -> int:
     check("generator output assembles", test_assembles)
     check("tx waveform and bit windows", test_tx_waveform_and_windows)
@@ -296,6 +354,7 @@ def main() -> int:
     check("rx ok and ack", test_rx_ok_and_ack)
     check("rx crc error", test_rx_crc_error)
     check("rx stuff error", test_rx_stuff_error)
+    check("bad-CRC variant rejects a good frame", test_bad_crc_variant)
     if FAILURES:
         print(f"{len(FAILURES)} failure(s)")
         return 1
