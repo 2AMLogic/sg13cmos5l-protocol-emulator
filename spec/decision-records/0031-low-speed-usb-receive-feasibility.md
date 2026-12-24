@@ -514,7 +514,7 @@ committed transmitter already runs them [counted in `usb_ls_tx.asm`].
 
 ## 8. Verdict
 
-**(a) Receive-only: go.** One line engine decodes every wire bit of a
+**(a) Receive-only: go to build, with one open count; not yet evidenced.** One line engine decodes every wire bit of a
 low-speed packet at 50 MHz within 33.33 cycles per bit, re-timing itself on
 every change, on a worst-case path that is counted (33 and 34 cycles for a
 `1`, 4·*j* + 20 after a change) and modelled (1620 of 1620 in-budget packets
@@ -572,6 +572,10 @@ RTL, on gates or with SDF, and no firmware is shipped by this record.
   spent in §5.3 is the specification's allowance, not a measurement), and a
   loader that steps `ui_in[3:2]` through four banks, are assumed. Step 2
   must state the board oscillator accuracy it requires (±1.5 % or better).
+- **The earliest-case `UIO_DIR` write.** §6 bounds the latest case only.
+  That the drivers also turn on after the host stops driving in the earliest
+  case is [estimated] and uncounted; it decides whether two drivers overlap on
+  the bus. The pad Step 2 sizes (#914) has to cover it.
 - **SE1 and other error inputs.** Both lines high is decoded as a level; the
   CRC rejects the packet. A wrong sample that starts a packet is caught the
   same way.
