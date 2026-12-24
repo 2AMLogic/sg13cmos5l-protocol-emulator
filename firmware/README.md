@@ -1870,6 +1870,9 @@ Engine 0 never loses its `uo_out[0]` TX reply pin. Because DR 0027's
 `HostSupervisorClient` in `firmware/tools/host_link.py` tracks secondary
 engines' `(uo_mask, uio_mask, running)` state on the host to prevent stealing
 pins from an active sibling engine.
+Only `uo_out[0]` is defended on-chip: a non-conforming host that bypasses the
+client's tracking can still disturb a running sibling's other pins (`uio`
+included).
 
 ```bash
 python3 firmware/tools/test_host_link.py

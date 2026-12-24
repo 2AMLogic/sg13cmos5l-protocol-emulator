@@ -84,128 +84,9 @@ SUPERVISOR_ASM = REPO_ROOT / "firmware" / "asm" / "host_supervisor.asm"
 SUPERVISOR_HEX = REPO_ROOT / "firmware" / "build" / "host_supervisor.hex"
 WS2812_HEX = REPO_ROOT / "firmware" / "build" / "ws2812.hex"
 
-# Initial Engine 2 firmware: continuous 50-cycle/bit 8N1 UART TX of 0x55 then 0xAA on uo_out[4]
-ENG2_UART_BEACON_ASM = """
-        LDI   R2, 0x10              ; uo_out[4] idle high / stop bit
-        OUT   UO_OUT, R2
-        WAIT  99
-loop_beacon:
-        LDI   R0, 0x55
-        LDI   R3, 0x00              ; phase 0 -> send 0x55, phase 1 -> send 0xAA
-send_char:
-        LDI   R1, 0x00
-        OUT   UO_OUT, R1            ; START bit low on uo_out[4]
-        LDI   R1, 8
-        WAIT  46
-b_loop:
-        MOV   R2, R0
-        SHF   R2, LEFT
-        SHF   R2, LEFT
-        SHF   R2, LEFT
-        SHF   R2, LEFT
-        LDI   R0, 0x10              ; wait: preserve shift register in R0!
-"""
-
-# Clean 4-register 50-cycle/bit UART TX beacon on uo_out[4] (0x55, 0xAA, repeat)
-ENG2_UART_TX_U4_ASM = """
-        LDI   R2, 0x10              ; uo_out[4] mask & stop level
-        OUT   UO_OUT, R2            ; idle high
-        WAIT  60
-beacon_pair:
-        LDI   R0, 0x55
-        LDI   R3, 0                 ; 0 = first byte (0x55), 1 = second byte (0xAA)
-tx_u4:
-        LDI   R1, 0x00
-        OUT   UO_OUT, R1            ; START (0)
-        LDI   R1, 0x80              ; 8-bit one-hot counter
-        WAIT  44
-tx_u4_bit:
-        LDI   R2, 0x01
-        AND   R2, R0                ; bit 0 -> 0 or 1
-        BZ    tx_u4_zero
-        LDI   R2, 0x10
-        JMP   tx_u4_drive
-tx_u4_zero:
-        LDI   R2, 0x00
-        NOP
-tx_u4_drive:
-        OUT   UO_OUT, R2            ; DATA bit on uo_out[4] (exact 50 cyc/bit both branches!)
-        SHF   R0, RIGHT
-        SHF   R1, RIGHT
-        OR    R1, R1
-        WAIT  37
-        BNZ   tx_u4_bit             ; 1+1+1+2 + 1+1+1+1+38+1 = 48? Let's pad 2 cycles:
-"""
-
-# Exact cycle-balanced 50-cyc/bit UART TX on uo_out[4] + SPI Mode 0 mailbox responder for hot-swap:
-ENG2_INITIAL_UART_ASM = """
-        LDI   R2, 0x10              ; uo_out[4] idle high
-        OUT   UO_OUT, R2
-        WAIT  80
-pair_loop:
-        LDI   R0, 0x55
-        LDI   R3, 0
-frame_start:
-        LDI   R1, 0x00
-        OUT   UO_OUT, R1            ; START bit low (t=0)
-        LDI   R1, 0x80              ; (1)
-        WAIT  42                    ; (43) -> 1 + 43 + 5 + 1(OUT) = 50 cycles to bit 0!
-bit_loop:
-        LDI   R2, 0x01              ; (1)
-        AND   R2, R0                ; (1)
-        BZ    bit_zero              ; (1)
-        LDI   R2, 0x10              ; (1)
-        JMP   bit_out               ; (1)
-bit_zero:
-        LDI   R2, 0x00              ; (1)
-        NOP                         ; (1)
-bit_out:
-        OUT   UO_OUT, R2            ; (1) DATA bit!
-        SHF   R0, RIGHT             ; (1)
-        SHF   R1, RIGHT             ; (1)
-        OR    R1, R1                ; (1)
-        WAIT  38                    ; (39)
-        BNZ   bit_loop              ; (1) -> 5 + 1 + 3 + 39 + 1 = 49? WAIT 39 -> 40 => 50!
-"""
-
-
 def _build_eng2_initial_uart_words() -> list[int]:
     """Assemble cycle-exact 50-cycle/bit 8N1 UART TX of 0x55, 0xAA on uo_out[4]."""
     src = """
-        LDI   R2, 0x10
-        OUT   UO_OUT, R2            ; idle high on uo_out[4]
-        WAIT  80
-pair_loop:
-        LDI   R0, 0x55
-        LDI   R3, 0
-frame_start:
-        LDI   R1, 0x00
-        OUT   UO_OUT, R1            ; START bit (0)
-        LDI   R1, 0x80              ; (1)
-        WAIT  42                    ; (43) + 5 + 1 = 50 cycles to first data OUT
-.cyclesec u4_bit
-bit_loop:
-        LDI   R2, 0x01              ; (1)
-        AND   R2, R0                ; (1)
-        BZ    bit_zero              ; (1)
-        LDI   R2, 0x10              ; (1)
-        JMP   bit_out               ; (1)
-bit_zero:
-        LDI   R2, 0x00              ; (1)
-        NOP                         ; (1)
-bit_out:
-        OUT   UO_OUT, R2            ; (1) DATA bit
-        SHF   R0, RIGHT             ; (1)
-        SHF   R1, RIGHT             ; (1)
-        OR    R1, R1                ; (1)
-        WAIT  39                    ; (40)
-        BNZ   bit_loop              ; (1) 5 + 1 + 3 + 40 + 1 = 50 cycles/bit!
-.endcyclesec
-        WAIT  4                     ; (5) match the 5 pre-OUT instructions
-        LDI   R2, 0x10              ;wait: 1+5=6 -> WAIT 3 (4) + LDI (1) = 5 -> + OUT (1) = 50!
-    """
-    # Let's write the exact 50-cycle stop bit cleanly:
-    clean_src = """
         LDI   R2, 0x10
         OUT   UO_OUT, R2            ; idle high on uo_out[4]
         WAIT  80
@@ -243,7 +124,7 @@ bit_out:
         LDI   R3, 1
         JMP   frame_start
     """
-    return asm.assemble_text(clean_src, "<eng2_uart_u4>").words
+    return asm.assemble_text(src, "<eng2_uart_u4>").words
 
 
 def _build_eng2_hotswap_spi_mbox_words() -> list[int]:
@@ -579,14 +460,10 @@ async def test_live_hotswap_zero_jitter_and_rejection_controls(dut):
     good_load_frame = client.load_words(2, eng2_spi_mbox_words)
     rep_load = await _host_transact(dut, good_load_frame)
     assert rep_load.ok, f"valid load_words(2) failed: {rep_load}"
-    exp_low_crc = loadseq.crc16_xmodem(
-        b"".join(bytes(((w >> 8) & 0xFF, w & 0xFF)) for w in eng2_spi_mbox_words)
-    ) & 0xFF
-    # Note: target SRAM PM_CRC accumulates across the bad load + HALT scrub + good load,
-    # while Engine 0 verified the exact image CRC via P1 CRC_BYTE! Confirm Engine 2 is
-    # still stopped before pin assignment & start:
+    # The reply's PM_CRC readback is not graded here: the target's PM_CRC has
+    # accumulated across the bad load, the scrub and this load. The 256-word test
+    # grades it on a virgin engine. Engine 2 is still stopped before start:
     assert rep_load.eng_run_mask == 0b0011
-    assert isinstance(exp_low_crc, int)
 
     # 8. Assign disjoint SPI Mode 0 pins `uio[0,1,3]` (`0x0B`) to Engine 2 and start Engine 2!
     rep_m2 = await _host_transact(dut, client.set_masks(2, uo_mask=0x00, uio_mask=0x0B))
@@ -716,6 +593,13 @@ hold_255:
         dut, host_link.build_load_words_frame(target=3, words=tail_prog)
     )
     assert rep_l3.ok, f"256-word hot-load to Engine 3 failed: {rep_l3}"
+    # Engine 3's PM_CRC is virgin, so the reply must carry this image's CRC low byte.
+    exp_low_crc = loadseq.crc16_xmodem(
+        b"".join(w.to_bytes(2, "big") for w in tail_prog)
+    ) & 0xFF
+    assert rep_l3.data_byte == exp_low_crc, (
+        f"SEC_PM_LO CRC readback {rep_l3.data_byte:#04x} != {exp_low_crc:#04x}"
+    )
 
     rep_s3 = await _host_transact(dut, host_link.build_start_frame(target=3))
     assert rep_s3.ok and rep_s3.eng_run_mask == 0b1001

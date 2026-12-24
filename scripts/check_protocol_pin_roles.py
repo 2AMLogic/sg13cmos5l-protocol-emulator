@@ -1794,15 +1794,22 @@ class Checker:
                     c.err(f"{rel}:{i['no']}: writes {reg_name}; host_supervisor leaves Engine 0's uio_dir/uio_od at 0x00")
                 elif i["ops"][0].upper() == "PIN_UO_MASK" or self.imm(i["ops"][0]) == 0x1B:
                     c.sites += 1
-                    # Verify an earlier `LDI Rg, tx_mask` -> `AND Rg, ...` guards uo_out[0]
-                    for g_idx in range(max(0, idx - 12), idx):
+                    # Every site needs its own earlier `LDI Rg, tx_mask` -> `AND Rg, Rsrc`
+                    # guard on the register it writes; the search stops at the previous
+                    # `PIN_UO_MASK` write so one guard cannot vouch for two sites.
+                    guarded = False
+                    for g_idx in range(idx - 2, max(0, idx - 12) - 1, -1):
                         g0, g1 = ins[g_idx], ins[g_idx + 1]
-                        if (g0["m"] == "LDI" and not g1["gap"] and g1["m"] == "AND"
-                                and g1["ops"][0] == g0["ops"][0]
-                                and self.imm(g0["ops"][1]) == tx_mask):
-                            saw_tx_guard = True
+                        if g1["m"] == "WCTL" and (g1["ops"][0].upper() == "PIN_UO_MASK"
+                                                  or self.imm(g1["ops"][0]) == 0x1B):
                             break
-                    if not saw_tx_guard:
+                        if (g0["m"] == "LDI" and not g1["gap"] and g1["m"] == "AND"
+                                and g1["ops"] == [g0["ops"][0], i["ops"][1]]
+                                and self.imm(g0["ops"][1]) == tx_mask):
+                            guarded = True
+                            break
+                    saw_tx_guard |= guarded
+                    if not guarded:
                         c.err(f"{rel}:{i['no']}: `WCTL PIN_UO_MASK` is not preceded by an "
                               f"`LDI <reg>, 0x{tx_mask:02X}` + `AND` guard protecting TX (pattern host_supervisor_link)")
             elif i["m"] == "IN" and i["ops"][1] == "UI_IN":

@@ -60,7 +60,6 @@ HOST_TX_PORT = "uo_out"
 HOST_TX_BIT = 0
 HOST_TX_UO_MASK = 1 << HOST_TX_BIT  # 0x01 (reserved by Engine 0!)
 
-SPI_FLASH_UIO_MASK = 0x0F  # uio[3:0] QSPI Pmod flash pins
 
 HOST_BIT_CYCLES = 50  # 1,000,000 baud at target 50 MHz core clock
 TARGET_CLK_HZ = 50_000_000

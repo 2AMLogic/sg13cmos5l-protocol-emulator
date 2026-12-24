@@ -2066,6 +2066,14 @@ concrete_mutation_case(
 )
 
 concrete_mutation_case(
+    "host_supervisor second PIN_UO_MASK write unguarded",
+    "firmware/asm/host_supervisor.asm",
+    "        WCTL  PIN_UIO_MASK, R1\n",
+    "        WCTL  PIN_UIO_MASK, R1\n        WCTL  PIN_UO_MASK, R0\n",
+    "WCTL PIN_UO_MASK",
+)
+
+concrete_mutation_case(
     "host_supervisor bench RX pin mutated",
     "verification/test_firmware_host_supervisor.py",
     'RX_PIN, RX_BIT = "ui_in", 1',
