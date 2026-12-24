@@ -16,6 +16,7 @@ include firmware-dali
 include firmware-onewire
 include boot-spi
 include random-regression
+include firmware-ps2-host
 include firmware-ps2
 include firmware-modbus
 include firmware-dmx512

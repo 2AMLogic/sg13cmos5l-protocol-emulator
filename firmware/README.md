@@ -45,6 +45,12 @@ firmware/
                          (target-spec row 13 stretch column, issue #235;
                          protocol chosen by the dated note in DR 0018 after
                          DR 0017's ISA freeze)
+    ps2_host.asm         PS/2 keyboard/mouse HOST on uio[2] (CLK) and
+                         uio[3] (DATA), both open-drain: >= 100 us CLK-low
+                         inhibit + request-to-send, transmits a fresh non-0xFE
+                         byte each round, receives and verifies the device's
+                         echoed reply on uo_out, and retries on 0xFE/timeout
+                         (issue #903, epic #888; firmware on the frozen DR 0017 ISA)
     dali_master.asm      DALI control device on uio[0] (TX) and uio[1] (RX), direct arc power
                          and QUERY ACTUAL LEVEL for short address zero
     dmx512_tx.asm        DMX512 (USITT DMX512-A) universe transmitter on
@@ -1822,4 +1828,47 @@ because `uo_out` carries `PM_CRC` during serial loading.
 ```bash
 python3 verification/test_usb_ls_model.py
 klt functional-verification verification/request-firmware-usb-ls.json --format json
+```
+
+## `ps2_host.asm` — PS/2 keyboard/mouse host (issue #903, epic #888)
+
+[`firmware/asm/ps2_host.asm`](asm/ps2_host.asm) (**235 words**, report
+[`firmware/build/ps2_host.cycles.txt`](build/ps2_host.cycles.txt)) implements the
+PS/2 host counterpart to [`firmware/asm/ps2_device.asm`](asm/ps2_device.asm) on
+the frozen DR 0017 16-opcode ISA with zero hardware changes.
+
+**Pin map (DR 0010 `ps2` phase).** Uses the same two open-drain upper Pmod lines
+as `ps2_device.asm`: `PS2_CLK` on `uio[2]` (`0x04`) and `PS2_DATA` on `uio[3]`
+(`0x08`), releasing both (`0x0C`) before writing `WCTL UIO_OD, 0x0C` (`UIO_DIR`
+stays `0x00`, DR 0020 pad data tied low). Each verified echoed byte is published
+on `uo_out[7:0]`; any timeout, missing ACK, framing/parity fault, `0xFE` resend
+reply, or unsolicited non-matching startup `0xAA` BAT byte publishes `0xFE` on
+`uo_out`, immediately releases both open-drain lines, and retries the same byte
+after a fresh `>= 100 us` CLK-low inhibit. Resetting the core at any active-pull
+instant clears `UIO_OD` to `0x00` and releases both pads (`uio_oe == 0x00`).
+
+**Timing and byte schedule (at the unconfirmed 50 MHz target clock, 20 ns/cycle).**
+1. **Bus inhibit and mid-traffic resynchronization**: pulls `CLK` low with
+   `DATA` released (`0x08`) for **7,000 cycles** (`140.0 us >= 100 us`), cleanly
+   aborting any in-progress device frame when the host boots mid-traffic.
+2. **Request-to-Send (RTS)**: pulls `DATA` low while holding `CLK` low (`0x00`)
+   for **1,000 cycles** (`20.0 us`; **8,000 cycles / `160.0 us`** total CLK
+   inhibit), then releases `CLK` while holding `DATA` low (`0x04`).
+3. **Host-to-device & device-to-host 11-clock frames**: clocks 8 LSB-first data
+   bits, odd parity, and stop bit (`1`) on falling `CLK` edges, checks the
+   device's active-low ACK on the 11th falling edge, then samples the device's
+   11-clock reply frame on falling `CLK` edges with a bounded **64,000-cycle**
+   (`1.28 ms`) per-edge timeout.
+4. **Fresh conversation bytes**: starts at `0x01` (stored in `PM_ADDR`) and
+   steps by `+0x37 mod 256` after each verified echo (`gcd(55, 256) = 1`),
+   skipping `0xFE` so echoed data never aliases a `0xFE` resend reply (visiting
+   all 255 non-`0xFE` bytes in a full cycle).
+
+Verified against an independent spec-derived Chapweske device model, in a live
+two-chip (`tb_ps2_two_chip.v`) conversation against unmodified `ps2_device.hex`
+graded by `reference_models.ps2.check_host`, and across 3 negative controls:
+
+```bash
+python3 verification/test_ps2_model.py
+klt functional-verification verification/request-firmware-ps2-host.json --format json
 ```

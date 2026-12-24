@@ -227,8 +227,8 @@ header of `flow/run-post-layout-sdf.sh`:
   `scripts/run_silicon_assurance.py`, summary
   [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)).
 
-  - **Track 1** covers the 32 loadable images in `firmware/build/*.hex`
-    across 15 protocols (`96/96` corner runs) and all 3 multi-engine workloads
+  - **Track 1** covers the 33 loadable images in `firmware/build/*.hex`
+    across 15 protocols (`99/99` corner runs) and all 3 multi-engine workloads
     (`9/9`). At the 16 ns strobe in each cycle, every sampled driven output
     was known and matched the 4-state RTL reference. Each workload passed its
     reference-model checks. The single-engine images also matched the ISS.
@@ -324,9 +324,9 @@ header of `flow/run-post-layout-sdf.sh`:
   is no board and no video. Stretch column, a PS/2
   device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
   passes an independent host model at RTL
-  ([firmware-ps2 20261212-033723](../../verification/records/firmware-ps2/records/20261212-033723-420f513.md): 18/18)
+  ([firmware-ps2 20261224-095006](../../verification/records/firmware-ps2/records/20261224-095006-7a106c4.md): 18/18)
   and on the LibreLane 8x4 netlist, zero-delay
-  ([firmware-ps2-gate-level 20261222-101104](../../verification/records/firmware-ps2-gate-level/records/20261222-101104-e1840b6.md));
+  ([firmware-ps2-gate-level 20261224-101659](../../verification/records/firmware-ps2-gate-level/records/20261224-101659-7a106c4.md));
   the pad model has zero delay; its only SDF-annotated run is the
   silicon-assurance run (section 5), and there is no board.
 - For target-spec row 2, Track 1 (section 5) tests low-speed USB transmit.
@@ -400,8 +400,8 @@ added four complementary verification layers:
 2. **6-Track Silicon Assurance ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md), `python3 scripts/run_silicon_assurance.py`)**:
    4-state (`0/1/X/Z`) 3-corner post-route SDF GLS across all 15 protocol
    families, all 3 multi-engine concurrent workloads, all 4 boot modes, and 10
-   asynchronous `rst_n` release offsets (`140/140` Track 1 runs PASS: `105`
-   SDF corner runs and `35` 4-state RTL reference runs; Track 2 `27/27`
+   asynchronous `rst_n` release offsets (`144/144` Track 1 runs PASS: `108`
+   SDF corner runs and `36` 4-state RTL reference runs; Track 2 `27/27`
    boot-case and `30/30` offset corner runs PASS), plus `ngspice-47`
    PSP103 transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits
    (`docs/data/spice_pad_audit.json`).

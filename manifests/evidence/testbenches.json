@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 377/377 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 383/383 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 377,
-    "passed_count": 377,
+    "check_count": 383,
+    "passed_count": 383,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:cec210dfd8de8bcf9754cf18fa66c21828d67b70f2448e302df76a6a760ea27f"
+        "content_hash": "sha256:19bf28c5d16a0e9b4c36386a6b429eeeb167af54f21718979987971de789222d"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:7491c540f071235784fadd944aeb24f9f2aa61479f495d5b74125c205af76b29"
+        "content_hash": "sha256:f62092349baf09206ce06c6ded441ec48d5d357e252e7fa3081c091a5e103796"
       },
       {
         "check": "present",
@@ -493,7 +493,7 @@
         "role": "testbench",
         "path": "verification/reference_models/ps2.py",
         "passed": true,
-        "content_hash": "sha256:3d4a93209d9a05979d3a60915e406b255fb0337141db35ebff599e54d84b7ede"
+        "content_hash": "sha256:abaacd39158a6d137d6a76c3eb29c9a14a21b685b9c7bd865ce1e2b35b80c77e"
       },
       {
         "check": "present",
@@ -676,6 +676,13 @@
         "path": "verification/request-firmware-onewire.json",
         "passed": true,
         "content_hash": "sha256:38fb1506e1617ac215f79b44727c74f7374135092cca703dbb424c58286539e7"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-ps2-host.json",
+        "passed": true,
+        "content_hash": "sha256:b3c68f154172e2b8267ce21db3eeb14b74396d99c2c5b98bd5d083eadfa3fcb6"
       },
       {
         "check": "present",
@@ -876,6 +883,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/tb_ps2_two_chip.v",
+        "passed": true,
+        "content_hash": "sha256:3d4e157dc6385be5c9e8f5120319ab0f6ca9b7740030cf3aace6e422e71b298a"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_boot_rom.py",
         "passed": true,
         "content_hash": "sha256:1d0a61524224871f94a813524c8a685b07cc48ca9810ed76b7c9a965dce45a56"
@@ -1026,6 +1040,13 @@
         "path": "verification/test_firmware_ps2.py",
         "passed": true,
         "content_hash": "sha256:0ba89dd9bbdd960d0e1e3722341c671e19b0b738ad5077b7f90ef38ec4fa1d23"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_ps2_host.py",
+        "passed": true,
+        "content_hash": "sha256:a87a554bf0f6a54eab7425268df4e55eefefbd537d2db13c52205566918ff665"
       },
       {
         "check": "present",
@@ -1200,7 +1221,7 @@
         "role": "testbench",
         "path": "verification/test_ps2_model.py",
         "passed": true,
-        "content_hash": "sha256:e13c952cac00b4eaaaa619313dac96fca0b20bf9bb8f7670ad12dc3d4672f7d9"
+        "content_hash": "sha256:21fe2ab772062c3edca8658a319309a9373097b0ea4cc856ca09a7aecad0719e"
       },
       {
         "check": "present",
@@ -2000,6 +2021,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-ps2-host.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-ps2.json",
         "declared": 0,
         "passed": true
@@ -2196,6 +2224,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/tb_ps2_two_chip.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_boot_rom.py",
         "declared": 0,
         "passed": true
@@ -2344,6 +2379,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_ps2.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_ps2_host.py",
         "declared": 0,
         "passed": true
       },
@@ -2676,7 +2718,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:a6908165331359d11125f29ec79d298c0095298808574acfe7242b21877b32e5"
+      "content_hash": "sha256:b0f22727d9a5b3847cb33bc6c772dcdd14e2dcad279b6c4bb99b92f7c14ada73"
     }
   }
 }

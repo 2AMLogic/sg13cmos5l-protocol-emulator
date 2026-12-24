@@ -801,6 +801,38 @@ concrete_mutation_case(
 )
 
 concrete_mutation_case(
+    "PS/2 host released-bus image mutated",
+    "firmware/asm/ps2_host.asm",
+    "        LDI   R3, 0x0C\n        OUT   UIO_OUT, R3      ; release CLK and DATA before enabling drivers",
+    "        LDI   R3, 0x0D\n        OUT   UIO_OUT, R3      ; release CLK and DATA before enabling drivers",
+    "open-drain pin image 0x0D",
+)
+
+concrete_mutation_case(
+    "PS/2 host CLK-release mask mutated",
+    "firmware/asm/ps2_host.asm",
+    "        LDI   R2, 0x04\n        OR    R3, R2           ; keep PS2_CLK released",
+    "        LDI   R2, 0x02\n        OR    R3, R2           ; keep PS2_CLK released",
+    "CLK-release mask 0x02",
+)
+
+concrete_mutation_case(
+    "PS/2 host data bit moved by the wrong number of doublings",
+    "firmware/asm/ps2_host.asm",
+    "        ADD   R3, R3\n        ADD   R3, R3\n        ADD   R3, R3           ; bit 0 -> bit 3 (PS2_DATA)\n",
+    "        ADD   R3, R3\n        ADD   R3, R3           ; bit 0 -> bit 3 (PS2_DATA)\n",
+    "a bit is moved by 2 doubling(s)",
+)
+
+concrete_mutation_case(
+    "PS/2 host bench CLK_BIT mutated",
+    "verification/test_firmware_ps2_host.py",
+    "CLK_BIT, DATA_BIT = 2, 3",
+    "CLK_BIT, DATA_BIT = 1, 3",
+    "CLK_BIT is uio[1]",
+)
+
+concrete_mutation_case(
     "PS/2 bit-isolation shifts do not match the table's pin",
     "firmware/asm/ps2_device.asm",
     "        SHF   R3, LEFT         ; CLK (bit 2) -> bit 7\n",
