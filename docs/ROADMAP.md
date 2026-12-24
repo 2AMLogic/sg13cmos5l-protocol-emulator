@@ -20,11 +20,11 @@ Status as of **2026-12-12** (**Release `S.3` submission candidate**).
   LVS, `0` Antenna, `0` `max_slew`/`max_cap`/`max_fanout`, `+6.706 ns` slow
   setup, `+0.0691 ns` fast hold, `6.95 mV` worst `Metal4` IR drop).
 - **Firmware & Hardware Twins.** 15 single-engine protocol families (`20`
-  protocol `.asm` programs + `boot_rom.asm` + `demo_roundtrip.asm`) and 3
-  four-engine concurrent workloads (`UART RX -> SPI + WS2812` bridge, single-die
-  `SPI + I2C` Controller ↔ Target loopback, quad-engine torture) pass
-  independent reference models across RTL, zero-delay GL, 3-corner 4-state SDF
-  GLS (`140/140`), `ngspice-47` PSP103 pad audits, the board-level Digital Twin
+  protocol `.asm` programs + `boot_rom.asm` + `demo_roundtrip.asm`) pass
+  independent reference models at RTL and 3-corner 4-state SDF GLS, and some
+  also at zero-delay GL. Three multi-engine workloads (`UART RX -> SPI + WS2812`
+  bridge, UART controller ↔ target loopback, runtime reload of Engine 3) pass at
+  RTL and SDF (`140/140` SDF runs in all). There are also `ngspice-47` PSP103 pad audits, the board-level Digital Twin
   HIL (`scripts/run_digital_twin_hil.py`), and the 50 MHz Lattice ECP5
   (`LFE5U-25F-6BG256C`) Icepi Zero FPGA twin (`fpga/icepi_zero/`).
 - **Specification & Governance.** All **14 target-spec rows** and all **23
