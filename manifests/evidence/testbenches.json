@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:67932fc08c1f0f269a3f6175e1f492b78474906a297d27c03dfa3c98d64a76b2"
+        "content_hash": "sha256:a36d7a3eb5ebce03c75581145c8e5412377bb5356324ce917f60635a7965f436"
       },
       {
         "check": "present",
