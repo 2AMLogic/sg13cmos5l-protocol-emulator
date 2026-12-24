@@ -138,17 +138,18 @@ inventoried in this record, the checker's pin-mode check holds it to
 
 ### 4a. Stand-alone images may use the row (2026-12-24, issue #970)
 
-Two single-engine receivers put their byte strobes on this row:
-`ws2812_rx` on `uio[5..7]` (#905, merged) and `i2s_rx` on `uio[4..7]`
-(#907, PR #947). They chose it so that `uio[0..3]` stays free for the flash.
-As first written, this record gave the row no DR 0010 role at all, and the
-two rules met on `main`.
+Three single-engine receivers put their byte strobes on this row:
+`ws2812_rx` on `uio[5..7]` (#905, merged), `dmx512_rx` on `uio[5..7]`
+(#906, PR #956) and `i2s_rx` on `uio[4..7]` (#907, PR #947). They chose it
+so that `uio[0..3]` stays free for the flash. As first written, this record
+gave the row no DR 0010 role at all, and the two rules met on `main`.
 
 **Decision: such an image keeps its pins, and is barred from the emulator.**
 The map's `bus.standalone_phases` names each DR 0010 phase that may have a
-role on the row, with the reason. `ws2812_rx` is listed now. `i2s_rx` is
-accepted on the same terms, and its entry lands with its firmware (PR #947),
-because the checker refuses a phase DR 0010 does not have.
+role on the row, with the reason. `ws2812_rx` and `dmx512_rx` are listed
+now. `i2s_rx` is accepted on the same terms, and its entry lands with its
+firmware (PR #947), because the checker refuses a phase DR 0010 does not
+have.
 
 Section 4 still holds, because it is about what the emulator runs:
 
@@ -266,7 +267,8 @@ protocol model, and nothing of it is committed.
 Not on the row, and not in the layout, because they have no wire in section
 3's table: the output-only programs (`ws2812`, `i2s_tx`, `nec_ir`,
 `dmx512_tx`, `usb_ls_tx`), `nec_ir_rx` (its receiver module is on
-`ui_in[4]`), and `demo_roundtrip`.
+`ui_in[4]`), the stand-alone receivers of section 4a (`ws2812_rx`,
+`dmx512_rx`), and `demo_roundtrip`.
 
 A variant is a new committed file. In this record's `inventory` it carries
 `on: "<protocol>"`, and the checker runs its DR 0010 profile recipe on the
@@ -342,6 +344,7 @@ writes.
     "wires": {"W0": "uio[4]", "W1": "uio[5]", "W2": "uio[6]", "W3": "uio[7]"},
     "listen_wire": "W2",
     "standalone_phases": {
+      "dmx512_rx": "CH1_STB, CH2_STB, CH3_STB on uio[5..7]; a stand-alone receiver, never in the flash layout (section 4a)",
       "ws2812_rx": "G_STB, R_STB, B_STB on uio[5..7]; a stand-alone receiver, never in the flash layout (section 4a)"
     }
   },
