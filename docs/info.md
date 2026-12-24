@@ -577,7 +577,9 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   of the 8×4 core (`1,208,169 µm²`) together with the four 28,127 µm² SRAM macros and the passive `tt_2am_owl_emblem` artwork macro (`188,713 µm²` total macro area). On the klt/Yosys flow top-level synthesis reports 144,591 µm² (9,974 instances).
   Firmware, the control-space, boot-ROM, SPI-flash-boot, UART-load, primitive and load-integrity benches on that 8×4 netlist at zero delay:
   [`firmware-gate-level`](../verification/records/firmware-gate-level/records/20261213-222450-046eb56.md).
-  Firmware with back-annotated delays: UART TX, UART RX, SPI and I2C repeated START, as above; nothing else.
+  Firmware with back-annotated delays: UART TX, UART RX, SPI and I2C repeated START, as above; and the two
+  10BASE-T transmit images, run at a 16,666 ps (60 MHz) bench clock rather than the 20 ns SDC clock, at all three corners
+  ([record](../verification/records/post-layout-sdf-regression/records/20261224-111630-397595c.md)); nothing else.
 - **klt synthesis and timing.** `klt sta` now runs on the macro-backed 8×4 design
   post-route: def mode (OpenSTA) over the flow-of-record 8×4 routed DEF with the
   run's single nominal-RC extracted SPEF and timing-endpoint-complete 42-port final-SDC
