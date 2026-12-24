@@ -9,7 +9,9 @@ of the eighteen decision records originally listed here (`DRs 0005, 0007, 0008,
 0010, 0012–0018, 0020–0025`) and both unratified target-spec rows (`row 13` and
 `row 14`, plus row 6's `DR 0013` clause) are now **Ratified**. Only `DR 0011`
 remains `Proposed`, explicitly deferred past the **2027-01-18** submission
-deadline per its `defer` recommendation below.
+deadline per its `defer` recommendation below. — **2026-12-24 (issue #858):**
+`DR 0029` is a second `Proposed` record, listed below: a feasibility study and
+go/no-go whose Step 2 is filed (#913, #914) and not started.
 
 ## How to read it
 
@@ -30,6 +32,7 @@ deadline per its `defer` recommendation below.
 | Item | Status today | Shipped design depends on it | Last dated note | Open blockers | Recommendation |
 |---|---|---|---|---|---|
 | DR 0011 | Proposed baseline 2026-10-09 | Nothing shipped: hand-counted current-ISA USB-LS and 10BASE-T baselines carrying no verdict (ratified DR 0015 carries the stretch-protocol verdicts and Low-Speed USB 1.1 TX evidence). Explicitly deferred past 2027-01-18 in its 2026-12-12 dated note | 2026-12-12 (issue #299 deferral note) | none | defer |
+| DR 0029 | Proposed 2026-12-24 | Nothing shipped: cycle budgets counted from assembled sketches and a go/no-go for low-speed USB receive on the four-engine ISA. Step 2 (#913 receive-only, #914 enumeration) is filed and not started; DR 0015's deferral stands until #913's own record | 2026-12-24 (issue #858) | none | ratify |
 
 DRs 0001–0005, 0007, 0008, 0010, 0012–0018, 0020–0027 are `Ratified` (every
 decision record cited anywhere in `rtl/` or `src/` is `Ratified`). DRs 0006,

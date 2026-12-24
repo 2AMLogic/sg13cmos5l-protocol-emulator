@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""DR 0029 feasibility recount (issue #858, Step 1). Not a bench, not evidence.
+
+Two checks on the four `.asm` sketches beside this file. Neither is a
+substitute for Step 2's cocotb bench against the RTL: the model here is
+`verification/reference_models/isa.py`, not a netlist, and nothing is recorded
+under `verification/records/`.
+
+1. Re-add. Each total the record states is re-added from the assembler's own
+   per-instruction cycle counts and section sums (`firmware/tools/asm.py`,
+   DR 0003), and the word counts are read off the same listing. Any
+   disagreement fails.
+
+2. Line-engine timing. The Engine 1 sketch runs in the ISA reference model's
+   `MultiEngineEmulator` while a low-speed USB waveform with a host/device
+   clock offset and edge jitter arrives on `uio_in`. The waveform is built with
+   the committed independent model (`verification/reference_models/usb_ls.py`:
+   `usb_stuff_bits`, `nrzi_encode_ls`, `encode_token_bits`,
+   `encode_data_bits`). What Engine 1 writes into the mailbox is compared with
+   the packet's wire bits (NRZI-decoded, still stuffed) followed by its two
+   event bytes.
+
+   Jitter model: every NRZI transition is displaced from its nominal time by
+   `offset(i)`, either alternating +/- the amplitude or uniform random in
+   [-amplitude, +amplitude] (seeded). Two consecutive transitions then differ
+   by up to twice the amplitude, so an amplitude of 1.775 cycles (35.5 ns) is
+   the whole 71 ns "Jitter Specification" row of USB 2.0 Table 7-5 for a host
+   directly connected to a low-speed device; 3.55 cycles is twice that. The
+   clock offset scales the host's bit time by 1 + offset: +-1.5 % is the whole
+   low-speed device rate tolerance of s.7.1.11 spent on our own clock.
+
+   Three controls sit outside that budget and are expected to fail; if none
+   fails, this check cannot tell a working schedule from a broken one.
+
+Usage: python3 spec/decision-records/sketches/0029_recount.py
+Standard library only. Exit 0 when every stated total matches, every in-budget
+run decodes exactly and at least one control fails; 1 otherwise.
+"""
+
+from __future__ import annotations
+
+import bisect
+import random
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "firmware" / "tools"))
+sys.path.insert(0, str(ROOT / "verification" / "reference_models"))
+
+import asm  # noqa: E402
+import isa  # noqa: E402
+import usb_ls  # noqa: E402
+
+E0 = HERE / "0029-e0-usb-ls-supervisor.asm"
+E1 = HERE / "0029-e1-usb-ls-line-engine.asm"
+E2 = HERE / "0029-e2-usb-ls-protocol-engine.asm"
+E3 = HERE / "0029-e3-usb-ls-response-start.asm"
+
+NOMINAL_BIT = 100.0 / 3.0  # 1.5 Mbit/s at 50 MHz, in core cycles
+PIN = {"J": 0x02, "K": 0x01, "SE0": 0x00}  # uio[1] = D-, uio[0] = D+
+SETUP = 0.25  # cycles: a sample is taken this long before the clock edge
+IDLE_BITS = 3  # idle J between packets: 1 bit more than USB 2.0's minimum
+
+
+def at(program, text, nth=0):
+    """Address of the nth instruction whose canonical listing text is `text`."""
+    hits = [i for i in program.instructions if i.text == text]
+    return hits[nth].addr
+
+
+def recount(progs):
+    """Part 1's table: (what, stated in DR 0029, re-added from the listing)."""
+    e0, e1, e2, e3 = (progs[p] for p in (E0, E1, E2, E3))
+    s1 = {s.name: s.cycles for s in e1.sections}
+    s2 = {s.name: s.cycles for s in e2.sections}
+    s3 = {s.name: s.cycles for s in e3.sections}
+    polls = [i for i in e1.instructions if i.text == "BNZ found"]
+    poll_cost = sum(e1.instructions[polls[0].addr - k].cycles for k in (0, 1, 2, 3))
+    idle_end = at(e1, "BZ idle")
+    idle = sum(i.cycles for i in e1.instructions[idle_end - 5 : idle_end + 1])
+    rows = [
+        ("E0 words", 7, len(e0.instructions)),
+        ("E1 words", 97, len(e1.instructions)),
+        ("E1 idle poll, one iteration", 6, idle),
+        ("E1 start of packet -> first cell IN (e1_sop)", 17, s1["e1_sop"]),
+        ("E1 cell A window (e1_cell_a_window)", 28, s1["e1_cell_a_window"]),
+        ("E1 cell A, bit 1: window + e1_cell_a_one", 33, s1["e1_cell_a_window"] + s1["e1_cell_a_one"]),
+        ("E1 cell B window (e1_cell_b_window)", 28, s1["e1_cell_b_window"]),
+        ("E1 cell B, bit 1: window + e1_cell_b_one", 34, s1["e1_cell_b_window"] + s1["e1_cell_b_one"]),
+        ("E1 change seen: found entry -> next cell IN (e1_found)", 20, s1["e1_found"]),
+        ("E1 one poll (IN, AND, XOR, BNZ)", 4, poll_cost),
+        ("E1 work in a bit-1 cell after the window (e1_cell_a_one)", 5, s1["e1_cell_a_one"]),
+        ("E2 words", 30, len(e2.instructions)),
+        ("E2 inbox poll, one iteration (e2_poll)", 3, s2["e2_poll"]),
+        ("E2 ordinary bit (e2_bit)", 15, s2["e2_bit"]),
+        ("E2 byte boundary (e2_bit - JMP + e2_byte_end)", 17, s2["e2_bit"] - 1 + s2["e2_byte_end"]),
+        ("E3 words", 30, len(e3.instructions)),
+        ("E3 inbox poll, one iteration (e3_poll)", 3, s3["e3_poll"]),
+        ("E3 request read -> first slot (e3_setup)", 25, s3["e3_setup"]),
+        ("E3 first slot up to the OUT (e3_first_bit)", 4, s3["e3_first_bit"]),
+    ]
+    for j in range(1, 8):
+        rows.append((f"E1 change seen by poll {j}: cell IN -> next cell IN", 4 * j + 20, 4 * j + s1["e1_found"]))
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# Waveform
+# ---------------------------------------------------------------------------
+def waveform(packets, bit, offset):
+    """`line(t)` -> pin byte, the transitions a cell window has to catch (every
+    J/K change after the start of packet, plus each SE0 onset), and the mailbox
+    bytes a correct line engine must produce for these packets."""
+    segs = [(0.0, PIN["J"])]
+    edges = []
+    se0_true = []
+    expected = []
+    t = 240.0
+    for bits in packets:
+        wire, _ = usb_ls.usb_stuff_bits(bits)
+        states = usb_ls.nrzi_encode_ls(wire, "J")
+        prev = "J"
+        for i, st in enumerate(states):
+            ts = t + i * bit + offset(i, len(states))
+            if st != prev:
+                if i:  # i == 0 is the start of packet, caught by the idle poll
+                    edges.append(ts)
+                segs.append((ts, PIN[st]))
+                expected.append(0x00)
+            else:
+                expected.append(0x01)
+            prev = st
+        t_se0 = t + len(states) * bit + offset(len(states), len(states))
+        segs.append((t_se0, PIN["SE0"]))
+        edges.append(t_se0)
+        se0_true.append(t_se0)
+        t_j = t_se0 + 2.0 * bit
+        segs.append((t_j, PIN["J"]))
+        expected += [0xFF, 0xFE]
+        t = t_j + IDLE_BITS * bit
+    starts = [s[0] for s in segs]
+
+    def line(at_t):
+        return segs[bisect.bisect_right(starts, at_t) - 1][1]
+
+    return line, edges, se0_true, expected
+
+
+def offsets(pattern, amp):
+    """Edge i is displaced by `offset(i, n)` cycles from its nominal time."""
+    if pattern == "none":
+        return lambda i, n: 0.0
+    if pattern == "alt":
+        return lambda i, n: 0.0 if i == 0 else (amp if i % 2 else -amp)
+    cache = {}
+
+    def off(i, n):
+        if i not in cache:
+            cache[i] = random.Random(f"{pattern}:{i}:{n}").uniform(-amp, amp)
+        return cache[i]
+
+    return off
+
+
+# ---------------------------------------------------------------------------
+# Part 2
+# ---------------------------------------------------------------------------
+POPPER = [isa.rctl(0, 0x1D), isa.encode("JMP", imm=0)]
+
+
+def run_line_engine(e0_words, e1, line, expected, max_edges):
+    """Returns (mailbox bytes seen, [(edge of the detecting IN, poll index)],
+    [edges at which the SE0 byte was written])."""
+    emu = isa.MultiEngineEmulator({0: e0_words, 1: e1.words, 2: POPPER})
+    bnz = [i.addr for i in e1.instructions if i.text == "BNZ found"]
+    found = e1.instructions[bnz[0]].word & 0xFF
+    se0_wctl = at(e1, "LDI R0, 0xff") + 1  # the WCTL MBOX_DATA after it
+    got, hits, se0_at, writes = [], [], [], []
+    nxt, valid = None, 0  # after an edge `row.pcs` holds the address that executes NEXT
+    while emu.edge < max_edges and len(got) < len(expected):
+        e = emu.edge + 1
+        emu.step(0, line(e - SETUP))
+        cur, nxt = nxt, emu.row.pcs[1]
+        v = emu.mbox_valid >> 2 & 1
+        if v and not valid:
+            got.append(emu.mbox_data[2])
+            writes.append(e)
+            if cur == se0_wctl:
+                se0_at.append(e)
+        valid = v
+        if cur in bnz and nxt == found:
+            hits.append((e + 1 - 4, bnz.index(cur) % 7 + 1))
+    return got, hits, se0_at, writes
+
+
+def main():
+    print("part 1: totals re-added from the assembler listing")
+    progs = {p: asm.assemble_file(p) for p in (E0, E1, E2, E3)}
+    bad = 0
+    for name, stated, again in recount(progs):
+        flag = "" if stated == again else "   MISMATCH"
+        bad += stated != again
+        print(f"  {name:<62} {stated:>4} {again:>4}{flag}")
+
+    print("\npart 2: Engine 1 sketch in the ISA reference model (not the RTL)")
+    e0_words, e1 = progs[E0].words, progs[E1]
+    token = usb_ls.encode_token_bits(0x2D, 0x00, 0x0)
+    setup_data = usb_ls.encode_data_bits(0xC3, bytes([0x80, 0x06, 0xFF, 0x01, 0x00, 0x00, 0x12, 0x00]))
+    ones = usb_ls.encode_data_bits(0xC3, bytes([0xFF] * 8))
+    zeros = usb_ls.encode_data_bits(0xC3, bytes(8))
+    rng = random.Random(20261224)
+    long_pkt = usb_ls.encode_data_bits(0x4B, bytes(rng.getrandbits(8) for _ in range(64)))
+    cases = [
+        ("SETUP token", [token]),
+        ("DATA0, the 8-byte SETUP payload", [setup_data]),
+        ("DATA0, 8 x 0xFF (a stuff bit every seventh bit)", [ones]),
+        ("DATA0, 8 x 0x00 (a change every bit)", [zeros]),
+        ("DATA1, 64 random bytes (about 560 wire bits)", [long_pkt]),
+        ("SETUP token, then its DATA0 back to back", [token, setup_data]),
+    ]
+
+    def sweep(eps_list, patterns, amps, on_exact=None, report=False):
+        good = total = 0
+        for eps in eps_list:
+            bit = NOMINAL_BIT * (1.0 + eps)
+            for pattern in patterns:
+                for amp in amps:
+                    for name, pkts in cases:
+                        line, edges, se0_true, expected = waveform(pkts, bit, offsets(pattern, amp))
+                        got, hits, se0_at, writes = run_line_engine(e0_words, e1, line, expected, 20000)
+                        total += 1
+                        if got != expected:
+                            if report:
+                                print(f"  MISMATCH: {name}, clock offset {eps:+.3%}, "
+                                      f"jitter pattern {pattern}, amplitude {amp} cycles")
+                            continue
+                        good += 1
+                        if on_exact:
+                            on_exact(hits, edges, se0_at, se0_true, writes)
+        return good, total
+
+    worst = {}
+
+    def keep(key, value, low=False):
+        cur = worst.get(key)
+        worst[key] = value if cur is None else (min(cur, value) if low else max(cur, value))
+
+    def observe(hits, edges, se0_at, se0_true, writes):
+        gaps = [b - a for a, b in zip(writes, writes[1:])]
+        keep("gap between two mailbox writes (cycles)", min(gaps), low=True)
+        keep("sum of two consecutive gaps (cycles)", min(a + b for a, b in zip(gaps, gaps[1:])), low=True)
+        for k, (e, j) in enumerate(hits):
+            after = e - SETUP - edges[k]
+            keep("detecting IN after the true edge (cycles)", after)
+            keep("edge-time estimate error (cycles)", abs(after - 2.0))
+            keep("latest poll index used", j)
+            keep("earliest poll index used", j, low=True)
+        for e, t in zip(se0_at, se0_true):
+            keep("SE0 report latency (cycles)", e - t)
+
+    ok_n, n = sweep((-0.015, 0.0, 0.015), ("none", "alt", 1, 2, 3), (0.0, 0.9, 1.775),
+                    on_exact=observe, report=True)
+    print(f"  in budget (clock offset -1.5 % .. +1.5 %, edge jitter 0 / 18 / 35 ns): "
+          f"{ok_n}/{n} packets exact")
+    for k, v in worst.items():
+        print(f"  worst {k}: {v:.2f}")
+
+    print("  past the budget: edge-jitter amplitude -> packets decoded exactly")
+    for amp in (2.5, 3.55, 5.0, 6.0, 7.0, 8.0):
+        good, total = sweep((-0.015, 0.0, 0.015), ("alt", 1, 2), (amp,))
+        print(f"    {amp:>4.2f} cycles ({amp * 20.0:>3.0f} ns per edge): {good}/{total}")
+
+    ctl_ok = ctl = 0
+    for label, eps_list, pattern, amps in (
+        ("clock offset +-8 % (beyond +-1.5 %)", (0.08, -0.08), "none", (0.0,)),
+        ("edge jitter 160 ns per edge, alternating", (0.0,), "alt", (8.0,)),
+    ):
+        good, total = sweep(eps_list, (pattern,), amps)
+        ctl += total
+        ctl_ok += good
+        print(f"  control: {label:<56} {good}/{total}")
+    good, total = sweep((-0.05, 0.05), ("none",), (0.0,))
+    print(f"  for information: clock offset +-5 % (beyond +-1.5 %, still decodes): {good}/{total}")
+    if bad:
+        print("part 1: a stated total disagrees with the listing")
+    if ok_n != n:
+        print("part 2: an in-budget packet did not decode exactly")
+    if ctl_ok == ctl:
+        print("part 2: no control failed; this check cannot tell a working schedule from a broken one")
+    return 1 if (bad or ok_n != n or ctl_ok == ctl) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
