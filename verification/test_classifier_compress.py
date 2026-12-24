@@ -1,0 +1,675 @@
+#!/usr/bin/env python3
+"""Self-test for Phase 1 large model, modular compression, rules, and distillation (#918).
+
+Standard library only so it runs inside `npm run lint`.  Covers:
+- unconstrained large model ceiling trained through the `#917` study harness
+  using only unlabelled `waveform` inputs, recording tuning trials and compute,
+  and logging parameter count + parameter bits before firmware export,
+- five independently toggleable compression steps (`prune_inputs`,
+  `prune_units`, `apply_rules`, `quantise`, `repair`) with validation-only step
+  logs that never mix parameter counts/bits with measured `asm.py` words and
+  never touch `#869`'s contest held-out sets or the study `test` split,
+- exhaustive enumeration classifying rules into `"exact"` (0 disagreements
+  across every quantised input and state of the replaced sub-computation) vs
+  `"approximate"` (recording validation disagreement rate, including protocol
+  heuristics broken by jitter/glitches),
+- shared rule interface giving `DirectWithRulesMethod` the exact same rules
+  with assembled rule instructions counted in its `word_budget` and checked on
+  `verification/reference_models/isa.py::Machine`,
+- `DistilledScoreTableMethod` trained on the large model's soft outputs on
+  `splits.train` only,
+- task-agnostic execution on `#920` `second-task-split 1` data with
+  task-supplied rules,
+- CLI reproducibility across two runs with one seed and consistency of the
+  committed plain-data `phase1_step_log.json` and `phase1_rules.json` (no bulk
+  weights or traces per DR 0022).
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+VERIFICATION_DIR = Path(__file__).resolve().parent
+REPO_ROOT = VERIFICATION_DIR.parent
+if str(VERIFICATION_DIR) not in sys.path:
+    sys.path.insert(0, str(VERIFICATION_DIR))
+
+from classifier import generate as contest_generate  # noqa: E402
+from classifier_study import compress, equivalence, export, harness  # noqa: E402
+
+
+def _write_second_task_fixture(root: Path) -> Path:
+    """Write tiny `second-task-split 1` files matching #920's FORMAT.md."""
+    root.mkdir(parents=True, exist_ok=True)
+    classes = ("WALKING", "SITTING", "LAYING")
+    channels = ("acc_x", "acc_y", "acc_z")
+    patterns = {
+        0: (14, 2, 10),
+        1: (7, 8, 7),
+        2: (1, 14, 2),
+    }
+    split_groups = {
+        "train": ("g1", "g2", "g3"),
+        "validation": ("g4", "g5"),
+        "test": ("g6", "g7"),
+    }
+    for split_name, groups in split_groups.items():
+        lines = [
+            "# format second-task-split 1",
+            "# task synthetic-har",
+            f"# split {split_name}",
+            "# seed 20261224",
+            f"# channels {len(channels)} {' '.join(channels)}",
+            "# levels 16",
+            f"# classes {len(classes)} {' '.join(classes)}",
+            "# columns seq_id group class n samples",
+        ]
+        rows = []
+        idx = 0
+        for group in groups:
+            for cls_id, base in patterns.items():
+                for rep in range(3):
+                    seq_id = f"{split_name}-{idx:05d}"
+                    idx += 1
+                    n_steps = 12
+                    vals = []
+                    for step in range(n_steps):
+                        spike = 6 * ((step + rep) % 2) if cls_id == 0 else ((step + rep) % 2)
+                        vals.extend(
+                            min(15, max(0, b + (spike if ch_i == 0 else (step % 2)) - (cls_id == 2)))
+                            for ch_i, b in enumerate(base)
+                        )
+                    sample_text = " ".join(str(v) for v in vals)
+                    rows.append((seq_id, f"{seq_id} {group} {cls_id} {n_steps} {sample_text}"))
+        for _, row in sorted(rows, key=lambda item: item[0]):
+            lines.append(row)
+        (root / f"{split_name}.txt").write_text("\n".join(lines) + "\n", encoding="ascii")
+    return root
+
+
+class LargeModelAndDistillationTests(unittest.TestCase):
+    def setUp(self):
+        self.ds = harness.build_protocol_study_dataset(
+            seed=918_101,
+            per_kind={"train": 2, "validation": 1, "test": 1},
+        )
+
+    def test_large_model_ceiling_uses_only_waveform_and_records_tuning_budget(self):
+        for forbidden_seed in contest_generate.SEEDS.values():
+            tracker = harness.TuningTracker(harness.TuningBudget(max_trials=2, max_cpu_seconds=30.0))
+            with self.assertRaises(harness.ContestFenceError):
+                compress.LargeModelMethod().train_large(
+                    self.ds.train_splits(), seed=forbidden_seed, budget=tracker
+                )
+
+        tracker = harness.TuningTracker(harness.TuningBudget(max_trials=3, max_cpu_seconds=30.0))
+        large = compress.LargeModelMethod().train_large(
+            self.ds.train_splits(), seed=918_101, budget=tracker
+        )
+        self.assertEqual(tracker.trials_used, 3)
+        self.assertGreaterEqual(tracker.cpu_seconds, 0.0)
+        self.assertEqual(large.train_split_sha256, self.ds.train.sha256)
+        self.assertGreater(large.param_count, 300)
+        self.assertEqual(large.param_bits, large.param_count * 64)
+        self.assertFalse(large.is_exportable_firmware())
+
+        val_score = harness.score_model_on_split(large, self.ds.validation)
+        self.assertEqual(val_score["total"], len(self.ds.validation.items))
+
+        # Soft targets form a valid normalized probability distribution over classes.
+        probs = large.predict_soft_targets(self.ds.train.items[0].waveform())
+        self.assertEqual(set(probs.keys()), set(self.ds.train.classes))
+        self.assertAlmostEqual(sum(probs.values()), 1.0, places=6)
+        self.assertTrue(all(0.0 <= p <= 1.0 for p in probs.values()))
+
+    def test_distilled_model_trains_on_large_model_outputs_on_train_only(self):
+        teacher_tracker = harness.TuningTracker(
+            harness.TuningBudget(max_trials=2, max_cpu_seconds=30.0)
+        )
+        teacher = compress.LargeModelMethod().train_large(
+            self.ds.train_splits(), seed=918_102, budget=teacher_tracker
+        )
+
+        train_wfs = {id(it.waveform()) for it in self.ds.train.items}
+        # Note: protocol `tr.waveform()` builds a fresh `Waveform` per call, so
+        # track canonical wire signatures rather than object `id`.
+        def wf_sig(wf):
+            wires = getattr(wf, "wires", None)
+            if wires is not None:
+                return tuple((w.initial, tuple(w.edges)) for w in wires)
+            return wf.steps
+
+        allowed_sigs = {wf_sig(it.waveform()) for it in self.ds.train.items}
+        val_sigs = {wf_sig(it.waveform()) for it in self.ds.validation.items} - allowed_sigs
+        test_sigs = {wf_sig(it.waveform()) for it in self.ds.test.items} - allowed_sigs
+        del train_wfs
+
+        queried_sigs = []
+        orig_predict = teacher.predict_soft_targets
+
+        class SpyTeacher:
+            train_split_sha256 = teacher.train_split_sha256
+            classes = teacher.classes
+            task = teacher.task
+
+            def predict_soft_targets(self, waveform, temperature: float = 1.0):
+                sig = wf_sig(waveform)
+                queried_sigs.append(sig)
+                return orig_predict(waveform, temperature=temperature)
+
+        student_tracker = harness.TuningTracker(
+            harness.TuningBudget(max_trials=3, max_cpu_seconds=30.0)
+        )
+        distill_method = compress.DistilledScoreTableMethod(teacher=SpyTeacher(), num_tokens=8)
+        student = distill_method.train(
+            self.ds.train_splits(),
+            seed=918_102,
+            budget=student_tracker,
+            word_budget=256,
+        ).export_integer_model()
+
+        self.assertGreater(len(queried_sigs), 0)
+        self.assertTrue(set(queried_sigs).issubset(allowed_sigs))
+        self.assertTrue(set(queried_sigs).isdisjoint(val_sigs))
+        self.assertTrue(set(queried_sigs).isdisjoint(test_sigs))
+
+        fw = student.build_firmware(word_budget=256)
+        self.assertTrue(fw.word_count.deployable)
+        self.assertEqual(fw.word_count.count_kind, "measured")
+        self.assertLessEqual(fw.word_count.total_words, 256)
+        eq = equivalence.check_equivalence(fw)
+        self.assertTrue(eq.passed)
+
+        # Changing the teacher's soft outputs on train data changes the distilled weights.
+        class InvertedTeacher:
+            train_split_sha256 = teacher.train_split_sha256
+            classes = teacher.classes
+            task = teacher.task
+
+            def predict_soft_targets(self, waveform, temperature: float = 1.0):
+                raw = orig_predict(waveform, temperature=temperature)
+                inv = {k: 1.0 - v + 1e-3 for k, v in raw.items()}
+                z = sum(inv.values())
+                return {k: v / z for k, v in inv.items()}
+
+        inv_tracker = harness.TuningTracker(
+            harness.TuningBudget(max_trials=3, max_cpu_seconds=30.0)
+        )
+        inv_student = compress.DistilledScoreTableMethod(
+            teacher=InvertedTeacher(), num_tokens=8
+        ).train(
+            self.ds.train_splits(), seed=918_102, budget=inv_tracker, word_budget=256
+        )
+        self.assertNotEqual(student.to_dict()["weights"], inv_student.to_dict()["weights"])
+
+        # Refuse a teacher trained on a different training split.
+        class WrongSplitTeacher:
+            train_split_sha256 = "0" * 64
+            classes = teacher.classes
+            task = teacher.task
+
+            def predict_soft_targets(self, waveform, temperature: float = 1.0):
+                return orig_predict(waveform, temperature=temperature)
+
+        bad_tracker = harness.TuningTracker(
+            harness.TuningBudget(max_trials=2, max_cpu_seconds=30.0)
+        )
+        with self.assertRaises(ValueError):
+            compress.DistilledScoreTableMethod(teacher=WrongSplitTeacher(), num_tokens=8).train(
+                self.ds.train_splits(), seed=918_102, budget=bad_tracker, word_budget=256
+            )
+
+
+class ModularStepsAndRuleExactnessTests(unittest.TestCase):
+    def setUp(self):
+        self.ds = harness.build_protocol_study_dataset(
+            seed=918_201,
+            per_kind={"train": 2, "validation": 1, "test": 1},
+        )
+
+    def test_each_compression_step_can_be_switched_off_independently(self):
+        full_res = compress.run_compression_pipeline(
+            self.ds.train_splits(),
+            seed=918_201,
+            word_budget=256,
+            tuning_budget=harness.TuningBudget(max_trials=4, max_cpu_seconds=30.0),
+            config=compress.CompressionConfig(),
+        )
+        self.assertEqual(
+            tuple(s.step_name for s in full_res.step_entries),
+            ("large_ceiling", "prune_inputs", "prune_units", "apply_rules", "quantise", "repair"),
+        )
+
+        # Verify column separation & validation-only scoring across all entries.
+        for entry in full_res.step_entries:
+            self.assertEqual(entry.validation_score["split"], "validation")
+            self.assertIsInstance(entry.param_count, int)
+            self.assertIsInstance(entry.param_bits, int)
+            d = entry.to_dict()
+            self.assertIn("model_parameters", d)
+            self.assertIn("firmware_words", d)
+            if not entry.exportable:
+                self.assertIsNone(entry.measured_firmware_words)
+                self.assertIsNone(d["firmware_words"]["measured_total_words"])
+            else:
+                self.assertIsNotNone(entry.measured_firmware_words)
+                self.assertLessEqual(entry.measured_firmware_words, 256)
+                self.assertEqual(d["firmware_words"]["count_kind"], "measured")
+
+        # Pre-quantise steps are not firmware-exportable; quantise & repair are.
+        by_name = {s.step_name: s for s in full_res.step_entries}
+        self.assertFalse(by_name["large_ceiling"].exportable)
+        self.assertFalse(by_name["prune_inputs"].exportable)
+        self.assertFalse(by_name["prune_units"].exportable)
+        self.assertFalse(by_name["apply_rules"].exportable)
+        self.assertTrue(by_name["quantise"].exportable)
+        self.assertTrue(by_name["repair"].exportable)
+        self.assertLess(by_name["prune_inputs"].param_count, by_name["large_ceiling"].param_count)
+        self.assertLess(by_name["prune_units"].param_count, by_name["prune_inputs"].param_count)
+        self.assertLess(by_name["quantise"].param_bits, by_name["apply_rules"].param_bits)
+
+        # Toggle each of the 5 steps OFF one at a time.
+        for disabled in ("prune_inputs", "prune_units", "apply_rules", "quantise", "repair"):
+            cfg = compress.CompressionConfig.with_step_disabled(disabled)
+            res = compress.run_compression_pipeline(
+                self.ds.train_splits(),
+                seed=918_201,
+                word_budget=256,
+                tuning_budget=harness.TuningBudget(max_trials=4, max_cpu_seconds=30.0),
+                config=cfg,
+            )
+            ran_names = tuple(s.step_name for s in res.step_entries if s.enabled)
+            self.assertNotIn(disabled, ran_names)
+            skipped = [s for s in res.step_entries if s.step_name == disabled]
+            self.assertEqual(len(skipped), 1)
+            self.assertFalse(skipped[0].enabled)
+
+            if disabled == "prune_inputs":
+                # All 4 input features (32 tokens) stay active, using more firmware words.
+                self.assertEqual(res.final_num_active_inputs, 4)
+                self.assertGreater(
+                    res.step_entries[-1].measured_firmware_words,
+                    full_res.step_entries[-1].measured_firmware_words,
+                )
+            elif disabled == "prune_units":
+                # Temporal hidden units stay active, so model is not single-table firmware.
+                self.assertFalse(res.step_entries[-1].exportable)
+                self.assertIsNone(res.step_entries[-1].measured_firmware_words)
+            elif disabled == "apply_rules":
+                self.assertEqual(len(res.rule_verifications), 0)
+                self.assertTrue(res.step_entries[-1].exportable)
+                self.assertEqual(res.exported_firmware.word_count.deployable, True)
+            elif disabled == "quantise":
+                self.assertFalse(res.step_entries[-1].exportable)
+                self.assertEqual(
+                    res.step_entries[-1].param_bits,
+                    res.step_entries[-1].param_count * 64,
+                )
+            elif disabled == "repair":
+                self.assertTrue(res.step_entries[-1].exportable)
+                self.assertIsNotNone(res.exported_model)
+
+    def test_exact_rule_matches_replaced_part_on_every_input_and_state_and_approximate_logs_disagreement(self):
+        res = compress.run_compression_pipeline(
+            self.ds.train_splits(),
+            seed=918_201,
+            word_budget=256,
+            tuning_budget=harness.TuningBudget(max_trials=4, max_cpu_seconds=30.0),
+            config=compress.CompressionConfig(),
+        )
+        self.assertGreaterEqual(len(res.rule_verifications), 2)
+
+        exact_rules = [rv for rv in res.rule_verifications if rv.exactness == "exact"]
+        approx_rules = [rv for rv in res.rule_verifications if rv.exactness == "approximate"]
+        self.assertGreaterEqual(len(exact_rules), 1, "expected at least one exact rule")
+        self.assertGreaterEqual(len(approx_rules), 1, "expected at least one approximate domain rule")
+
+        # Independently brute-force check every rule marked "exact" across all
+        # quantised inputs (0..M-1) and states (class 0..K-1, score 0..63).
+        for rv in exact_rules:
+            self.assertEqual(rv.enumerated_disagreements, 0)
+            self.assertGreater(rv.enumerated_combinations, 0)
+            self.assertEqual(rv.validation_disagreement_rate, 0.0)
+            self.assertTrue(rv.rule.replaced_part)
+            before_table = rv.before_quantised_weights
+            num_classes = len(before_table)
+            num_tokens = len(before_table[0])
+            for tok in range(num_tokens):
+                skipped, eff_tok = compress.apply_token_rules(
+                    tok, (rv.resolved_rule,)
+                )
+                for c in range(num_classes):
+                    for score in range(64):
+                        expected = max(0, min(63, score + before_table[c][tok]))
+                        if skipped:
+                            actual = score
+                        else:
+                            delta = compress.apply_delta_override_rules(
+                                eff_tok, c, before_table[c][eff_tok], (rv.resolved_rule,)
+                            )
+                            actual = max(0, min(63, score + delta))
+                        self.assertEqual(
+                            actual,
+                            expected,
+                            msg=f"rule {rv.rule.name} claimed exact but differed at tok={tok}, c={c}, score={score}",
+                        )
+
+        # Approximate rules must report >0 enumerated disagreements and a numeric validation rate.
+        for rv in approx_rules:
+            self.assertGreater(rv.enumerated_disagreements, 0)
+            self.assertIsNotNone(rv.validation_disagreement_rate)
+            self.assertGreaterEqual(rv.validation_disagreement_rate, 0.0)
+            self.assertLessEqual(rv.validation_disagreement_rate, 1.0)
+            self.assertTrue(rv.rule.replaced_part)
+
+        # Verify deployed compressed firmware passes exhaustive isa.py equivalence
+        # and full-stream execution on isa.py::Machine.
+        self.assertIsNotNone(res.exported_model)
+        self.assertIsNotNone(res.exported_firmware)
+        eq = equivalence.check_equivalence(res.exported_firmware)
+        self.assertTrue(eq.passed)
+        for item in self.ds.validation.items[:6]:
+            wf = item.waveform()
+            self.assertEqual(
+                res.exported_model.run_firmware_on_isa(res.exported_firmware, wf),
+                res.exported_model.classify(wf),
+            )
+
+        # Negative control: mutating an exact rule by +1 delta must flip it to "approximate".
+        sample_exact = exact_rules[0]
+        base_weights = [list(row) for row in sample_exact.before_quantised_weights]
+        perturbed_rule = compress.CompressionRule(
+            name="deliberately_off_by_one",
+            kind="override_delta",
+            description="Perturbed delta to verify enumerator rejects non-exact rule",
+            replaced_part="score_delta_subtable[class=0, tok==0]",
+            source="test",
+            mask=len(base_weights[0]) - 1,
+            match=0,
+            class_name=self.ds.train.classes[0],
+            delta_value=max(-31, min(30, base_weights[0][0] + 1)),
+        )
+        check_perturbed = compress.verify_rule_by_enumeration(
+            rule=perturbed_rule,
+            schema=res.schema,
+            active_indices=res.active_indices,
+            classes=self.ds.train.classes,
+            before_quantised_weights=tuple(tuple(r) for r in base_weights),
+            validation_split=self.ds.validation,
+        )
+        self.assertEqual(check_perturbed.exactness, "approximate")
+        self.assertGreater(check_perturbed.enumerated_disagreements, 0)
+
+    def test_all_three_rule_kinds_execute_on_isa_and_fail_mutant_controls(self):
+        schema = compress.PROTOCOL_SCHEMA
+        active_indices = (0, 1)  # 4 * 2 = 8 tokens
+        classes = self.ds.train.classes
+        # Construct an 8-token table where tok 0 is all zeros (exact skip_step),
+        # tok 7 equals tok 6 across all classes (exact remap_token), and
+        # class 'uart' has delta -5 on tok 2..3 (exact override_delta).
+        base_table = [
+            [0, 3, -5, -5, 4, 2, 6, 6],
+            [0, -2, 4, 1, -3, 5, -1, -1],
+            [0, 5, -2, 3, 1, -4, 2, 2],
+            [0, -4, 6, -1, 2, 3, -3, -3],
+            [0, 1, -3, 4, -5, 2, 4, 4],
+        ]
+        table_tup = tuple(tuple(r) for r in base_table)
+        rules = (
+            compress.CompressionRule(
+                name="skip_tok0",
+                kind="skip_step",
+                description="Skip zero-delta token 0",
+                replaced_part="score_update_column[tok==0]",
+                source="extracted",
+                mask=7,
+                match=0,
+            ),
+            compress.CompressionRule(
+                name="remap_tok7_to_6",
+                kind="remap_token",
+                description="Remap token 7 to identical token 6",
+                replaced_part="score_update_column[tok==7 -> tok==6]",
+                source="extracted",
+                mask=7,
+                match=7,
+                target_token=6,
+            ),
+            compress.CompressionRule(
+                name="const_uart_band1",
+                kind="override_delta",
+                description="Constant -5 delta for uart at pulse_band==1",
+                replaced_part="score_delta_subtable[class=uart, pulse_band==1]",
+                source="extracted",
+                feature_equals=(("pulse_band", 1),),
+                class_name="uart",
+                delta_value=-5,
+            ),
+        )
+        resolved = tuple(
+            r for r in (rule.resolve(schema, active_indices, classes) for rule in rules) if r is not None
+        )
+        for rule in rules:
+            rv = compress.verify_rule_by_enumeration(
+                rule=rule,
+                schema=schema,
+                active_indices=active_indices,
+                classes=classes,
+                before_quantised_weights=table_tup,
+                validation_split=self.ds.validation,
+            )
+            self.assertEqual(rv.exactness, "exact", msg=rule.name)
+            self.assertEqual(rv.enumerated_disagreements, 0)
+
+        model = compress.RuledIntegerScoreTableModel(
+            method_name="test-all-rule-kinds",
+            task="protocols",
+            classes=classes,
+            schema=schema,
+            active_indices=active_indices,
+            init_score=16,
+            max_score=63,
+            thresholds=(28, 28, 28, 28, 28),
+            weights=table_tup,
+            rules=rules,
+            resolved_rules=resolved,
+        )
+        fw = model.build_firmware(word_budget=256)
+        self.assertTrue(fw.word_count.deployable)
+        eq = equivalence.check_equivalence(fw)
+        self.assertTrue(eq.passed)
+
+        for item in self.ds.validation.items[:4]:
+            wf = item.waveform()
+            self.assertEqual(model.run_firmware_on_isa(fw, wf), model.classify(wf))
+
+        # Negative controls: corrupt each of the 3 rule kinds in `.asm` and confirm
+        # exhaustive `isa.py::Machine` equivalence catches each defect.
+        mut_skip = fw.asm_source.replace("LDI   R3, 1\n        JMP   rules_done", "LDI   R3, 0\n        JMP   rules_done", 1)
+        self.assertNotEqual(mut_skip, fw.asm_source)
+        with self.assertRaises(equivalence.EquivalenceFailure):
+            equivalence.check_equivalence(
+                export.build_firmware(mut_skip, fw.table_bytes, word_budget=256, substeps=fw.substeps)
+            )
+
+        mut_remap = fw.asm_source.replace("LDI   R0, 6", "LDI   R0, 5", 1)
+        self.assertNotEqual(mut_remap, fw.asm_source)
+        with self.assertRaises(equivalence.EquivalenceFailure):
+            equivalence.check_equivalence(
+                export.build_firmware(mut_remap, fw.table_bytes, word_budget=256, substeps=fw.substeps)
+            )
+
+        mut_ov = fw.asm_source.replace(f"LDI   R1, {(-5) & 0xFF}", f"LDI   R1, {(-4) & 0xFF}", 1)
+        self.assertNotEqual(mut_ov, fw.asm_source)
+        with self.assertRaises(equivalence.EquivalenceFailure):
+            equivalence.check_equivalence(
+                export.build_firmware(mut_ov, fw.table_bytes, word_budget=256, substeps=fw.substeps)
+            )
+
+
+class SharedRulesDirectControlAndSecondTaskTests(unittest.TestCase):
+    def test_direct_model_accepts_same_rules_with_rule_code_counted_in_word_budget(self):
+        ds = harness.build_protocol_study_dataset(
+            seed=918_301,
+            per_kind={"train": 2, "validation": 1, "test": 1},
+        )
+        comp = compress.run_compression_pipeline(
+            ds.train_splits(),
+            seed=918_301,
+            word_budget=256,
+            tuning_budget=harness.TuningBudget(max_trials=3, max_cpu_seconds=30.0),
+        )
+        shared_rules = comp.applied_rules
+        self.assertGreater(len(shared_rules), 0)
+
+        # Compare firmware code words at fixed active_indices with and without the shared rules.
+        t_plain = harness.TuningTracker(harness.TuningBudget(max_trials=3, max_cpu_seconds=30.0))
+        plain_model = compress.DirectWithRulesMethod(
+            rules=(),
+            active_indices=comp.active_indices,
+        ).train(ds.train_splits(), seed=918_301, budget=t_plain, word_budget=256)
+        fw_plain = plain_model.build_firmware(word_budget=256)
+
+        t_ruled = harness.TuningTracker(harness.TuningBudget(max_trials=3, max_cpu_seconds=30.0))
+        ruled_model = compress.DirectWithRulesMethod(
+            rules=shared_rules,
+            active_indices=comp.active_indices,
+        ).train(ds.train_splits(), seed=918_301, budget=t_ruled, word_budget=256)
+        fw_ruled = ruled_model.build_firmware(word_budget=256)
+
+        self.assertGreater(ruled_model.rule_code_words, 0)
+        self.assertEqual(
+            fw_ruled.word_count.code_words,
+            fw_plain.word_count.code_words + ruled_model.rule_code_words,
+        )
+        self.assertTrue(equivalence.check_equivalence(fw_ruled).passed)
+
+        # Tight word budget where plain 16-token table fits (182 <= 185), but
+        # adding rule_code_words forces DirectWithRulesMethod to shrink its
+        # table so code_words + table_words <= tight_budget!
+        tight_budget = fw_plain.word_count.total_words + 2
+        self.assertLess(tight_budget, fw_ruled.word_count.total_words)
+
+        t_auto = harness.TuningTracker(harness.TuningBudget(max_trials=3, max_cpu_seconds=30.0))
+        auto_ruled = compress.DirectWithRulesMethod(rules=shared_rules).train(
+            ds.train_splits(), seed=918_301, budget=t_auto, word_budget=tight_budget
+        )
+        fw_auto = auto_ruled.build_firmware(word_budget=tight_budget)
+        self.assertLessEqual(fw_auto.word_count.total_words, tight_budget)
+        self.assertLess(auto_ruled.num_tokens, plain_model.num_tokens)
+        self.assertGreater(auto_ruled.rule_code_words, 0)
+        self.assertTrue(equivalence.check_equivalence(fw_auto).passed)
+
+        # Budget too small even for minimum table + rule code must fail WordBudgetExceededError.
+        impossible_budget = fw_plain.word_count.code_words + ruled_model.rule_code_words - 1
+        t_imp = harness.TuningTracker(harness.TuningBudget(max_trials=2, max_cpu_seconds=30.0))
+        with self.assertRaises(export.WordBudgetExceededError):
+            compress.DirectWithRulesMethod(rules=shared_rules).train(
+                ds.train_splits(), seed=918_301, budget=t_imp, word_budget=impossible_budget
+            )
+
+    def test_second_task_pipeline_runs_with_task_supplied_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            split_dir = _write_second_task_fixture(Path(tmp) / "har_splits")
+            ds = harness.load_second_task_dataset(split_dir)
+
+            comp = compress.run_compression_pipeline(
+                ds.train_splits(),
+                seed=918_302,
+                word_budget=256,
+                tuning_budget=harness.TuningBudget(max_trials=3, max_cpu_seconds=30.0),
+            )
+            self.assertEqual(comp.task, "synthetic-har")
+            self.assertGreater(len(comp.rule_verifications), 0)
+            self.assertTrue(comp.step_entries[-1].exportable)
+            self.assertLessEqual(comp.step_entries[-1].measured_firmware_words, 256)
+            self.assertTrue(equivalence.check_equivalence(comp.exported_firmware).passed)
+
+            # Both CompressedModelMethod, DirectWithRulesMethod, and DistilledScoreTableMethod
+            # work end-to-end through #917's harness.run_study on the second task.
+            for method in (
+                compress.CompressedModelMethod(),
+                compress.DirectWithRulesMethod(rules=comp.applied_rules),
+                compress.DistilledScoreTableMethod(),
+            ):
+                outcome = harness.run_study(
+                    dataset=ds,
+                    method=method,
+                    seed=918_302,
+                    word_budget=256,
+                    tuning_budget=harness.TuningBudget(max_trials=4, max_cpu_seconds=30.0),
+                )
+                self.assertTrue(outcome.word_count.deployable, msg=method.name)
+                self.assertTrue(outcome.equivalence.passed, msg=method.name)
+
+
+class ReproducibilityAndCommittedArtifactsTests(unittest.TestCase):
+    def test_cli_reproduces_step_log_and_rules_byte_identically_twice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out1 = Path(tmp) / "run1"
+            out2 = Path(tmp) / "run2"
+
+            rc1 = compress.main(["--config", "tiny", "--seed", "918001", "--out", str(out1)])
+            self.assertEqual(rc1, 0)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(VERIFICATION_DIR / "classifier_study" / "compress.py"),
+                    "--config",
+                    "tiny",
+                    "--seed",
+                    "918001",
+                    "--out",
+                    str(out2),
+                ],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+
+            deterministic_files = (
+                "step_log.json",
+                "rules.json",
+                "compressed_model.json",
+                "distilled_model.json",
+                "direct_with_rules_model.json",
+                "compressed_program.asm",
+            )
+            for fname in deterministic_files:
+                b1 = (out1 / fname).read_bytes()
+                b2 = (out2 / fname).read_bytes()
+                self.assertEqual(b1, b2, msg=f"{fname} differed across runs")
+
+            step_log = json.loads((out1 / "step_log.json").read_text(encoding="utf-8"))
+            rules_doc = json.loads((out1 / "rules.json").read_text(encoding="utf-8"))
+            self.assertTrue(step_log["commit"])
+            self.assertEqual(step_log["settings"]["seed"], 918001)
+            self.assertNotIn("weights", step_log)
+            self.assertNotIn('"cpu_seconds"', json.dumps(step_log))
+            self.assertTrue(rules_doc["commit"])
+            self.assertEqual(rules_doc["settings"]["seed"], 918001)
+            self.assertGreater(len(rules_doc["rules"]), 0)
+
+            # Committed plain-data step log and rule manifest exist, carry no bulk
+            # weights/traces (DR 0022), and match `--check-committed`.
+            committed_log = VERIFICATION_DIR / "classifier_study" / "phase1_step_log.json"
+            committed_rules = VERIFICATION_DIR / "classifier_study" / "phase1_rules.json"
+            self.assertTrue(committed_log.is_file())
+            self.assertTrue(committed_rules.is_file())
+            self.assertLess(committed_log.stat().st_size, 65_536)
+            self.assertLess(committed_rules.stat().st_size, 65_536)
+
+            rc_check = compress.main(["--check-committed"])
+            self.assertEqual(rc_check, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
