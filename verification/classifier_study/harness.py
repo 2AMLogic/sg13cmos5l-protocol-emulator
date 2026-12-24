@@ -51,7 +51,6 @@ from reference_models import isa  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 PROTOCOLS_TASK = "protocols"
-SECOND_TASK_FORMAT = "second-task-split 1"
 
 # Disjoint study-only seed offsets; contest seeds (864001..864003) are refused.
 DEFAULT_TINY_SEED = 917_001
@@ -311,58 +310,12 @@ def load_protocol_split_file(path: Path, *, split_name: str, seed: int) -> TaskS
     return TaskSplit.from_protocol_traces(split_name, seed=seed, trace_list=trace_list)
 
 
-def _fallback_read_second_task_split(path: Path):
-    """Fallback reader matching `#920`'s `second_task.importer.read_split` contract."""
-    header: dict = {}
-    sequences = []
-    channels = levels = None
-    with open(path, encoding="ascii") as handle:
-        for number, line in enumerate(handle, 1):
-            if line.startswith("#"):
-                key, _, value = line[1:].strip().partition(" ")
-                header[key] = value
-                if key == "channels":
-                    channels = int(value.split()[0])
-                elif key == "levels":
-                    levels = int(value)
-                continue
-            tokens = line.split()
-            if len(tokens) < 4 or channels is None or levels is None:
-                raise ValueError(
-                    f"{path}:{number}: a sequence needs the header and id, group, class and n"
-                )
-            label, length = int(tokens[2]), int(tokens[3])
-            values = [int(tok) for tok in tokens[4:]]
-            if len(values) != length * channels:
-                raise ValueError(
-                    f"{path}:{number}: {tokens[0]} declares {length} samples and has {len(values)} values"
-                )
-            if values and not all(0 <= v < levels for v in values):
-                raise ValueError(
-                    f"{path}:{number}: {tokens[0]} has a value outside 0..{levels - 1}"
-                )
-            sequences.append((tokens[0], tokens[1], label, values))
-    for key in ("format", "task", "split", "seed", "channels", "levels", "classes"):
-        if key not in header:
-            raise ValueError(f"{path}: the header has no {key!r}")
-    if header["format"] != SECOND_TASK_FORMAT:
-        raise ValueError(f"{path}: format is {header['format']!r}, not {SECOND_TASK_FORMAT!r}")
-    header["seed"] = int(header["seed"])
-    header["levels"] = int(header["levels"])
-    header["channels"] = header["channels"].split()[1:]
-    header["classes"] = header["classes"].split()[1:]
-    return header, sequences
-
-
 def read_second_task_split(path: Path) -> TaskSplit:
-    """Load one `#920` `second-task-split 1` file (using `importer.read_split` if landed)."""
-    path = Path(path)
-    try:
-        from classifier_study.second_task.importer import read_split as _read_split  # type: ignore
-    except ModuleNotFoundError:
-        _read_split = _fallback_read_second_task_split
+    """Load one `#920` `second-task-split 1` file through `importer.read_split`."""
+    from classifier_study.second_task.importer import read_split  # type: ignore
 
-    header, sequences = _read_split(path)
+    path = Path(path)
+    header, sequences = read_split(path)
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     channels = tuple(header["channels"])
     classes = tuple(header["classes"])

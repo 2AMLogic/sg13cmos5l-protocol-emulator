@@ -68,9 +68,8 @@ class StudyMethod:
 - Protocol splits import `#864`'s generator (`verification/classifier/generate.py`)
   and scorer (`verification/classifier/score.py`) directly rather than copying
   them.  Second-task splits (`load_second_task_dataset(dir)` /
-  `read_second_task_split(path)`) import
-  `classifier_study.second_task.importer.read_split` when `#920` is present
-  (with a matching standard-library reader before `#920` lands).
+  `read_second_task_split(path)`) likewise import
+  `classifier_study.second_task.importer.read_split`.
 
 ## Contest test-set fence (`#869`)
 
