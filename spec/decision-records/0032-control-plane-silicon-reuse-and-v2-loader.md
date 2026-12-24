@@ -83,7 +83,9 @@ pads (`uio[7:0]`).
     `rtl/protocol_program_memory.v`). While `ui_in[7]` remains high, only the
     bank selected by `load_en = (ui_in[3:2] == BANK_ID)` shifts `ui_in[0]`
     MSB-first at `1 bit/clk` and updates its `PM_CRC`; `uo_out[7:0]` outputs the
-    most recently committed bank's `PM_CRC` byte selected by `ui_in[1]`. Once
+    `PM_CRC` byte, selected by `ui_in[1]`, of the bank that most recently
+    committed a word (selecting a bank without completing a 16-bit word does
+    not move the readout). Once
     `ui_in[7]` drops low to start `run_phase`, `uo_out[7:0]` reverts to the
     disjoint `PIN_UO_MASK` crossbar. Under DR [`0010`](0010-protocol-pin-roles.md),
     `ui_in[7]` (`PROG_MODE`) has **no protocol role in the run phase**, and
@@ -102,10 +104,15 @@ pads (`uio[7:0]`).
     `00`/`11` (UART boot on `ui_in[1]` / `uo_out[0]`), `boot_rom.asm` holds
     `UIO_OUT = 8'hFF` and `UIO_OD = 8'hFF` (`uio_oe == 8'h00`) during receive
     and clears `UIO_DIR`, `UIO_OD`, and `UIO_OUT` to `8'h00` before handover.
-    No silicon control block holds any of `uio[7:0]` in the run phase (on a
-    physical demo board, reusing `uio[0..3]` for non-flash protocols after
-    strap `01` requires only that the external QSPI Pmod not contend on the
-    header; DR 0010 / DR 0013 Finding F4).
+    No silicon control block holds any of `uio[7:0]` in the run phase. On a
+    physical demo board, released pads do not make the header free: DR 0013
+    Finding F4 decides one device on the `uio` header at a time. After a strap
+    `01` hand-over a user SPI program talks to the flash, no I2C peripheral can
+    share the header, and UART is unaffected. To use another SPI device, remove
+    the QSPI Pmod after boot (or boot with strap `00`/`10`). Holding CS0 high
+    does not isolate it, because the SPI profile's CS is `uio[0]`, the flash's
+    own CS0; that only isolates the flash from a program that leaves `uio[0]`
+    alone, such as I2C.
 
 #### (b) Preserving the "zero fixed-function protocol blocks" thesis from cycle 1
 
@@ -280,7 +287,7 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
   (`PROG_MODE`) has no run-phase protocol role and `ui_in[0]` (`PROG_SER`) is
   unused in the run phase by every committed profile except CAN (`CAN_RXD`).
   Decoupling the 2-wire shift loader from global `rst_n` lets an external host
-  assert `ui_in[7]` during `run_phase` (when no active engine uses `ui_in[0]`)
+  assert `ui_in[7]` during `run_phase` (when nothing else drives `ui_in[0]`)
   to shift a framed, CRC-16-guarded supervisor packet
   (`{target_engine, op, addr_or_mask, data16}`) on `ui_in[0]` at **`1 bit/clk`**.
   Driven by a host synchronous to a `50 MHz` `clk`, `1 bit/clk` equals
@@ -315,9 +322,11 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
   `PIN_UIO_MASK`, and restart Engine `t`. **`Engine 0` no longer needs to stay
   resident as a supervisor**, so all **`4` engines run concurrent protocols**
   while any individual stopped engine is hot-swapped out-of-band with zero
-  disturbance or cycle jitter on running sibling engines. The limit: loading
-  needs `ui_in[0]` to be idle, so it is unavailable while a CAN profile engine
-  is driving that pin as `CAN_RXD`.
+  disturbance or cycle jitter on running sibling engines. The limit:
+  `ui_in[0]` is a dedicated input pad that the CAN profile wires to the
+  transceiver's `R` output (`CAN_RXD`, sampled by the engine; DR 0010). The
+  host and the transceiver cannot both drive it, so run-phase loading is
+  unavailable while a CAN transceiver is connected to that pin.
 
 ### Summary comparison
 

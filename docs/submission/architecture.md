@@ -474,8 +474,8 @@ a v2 respin:
    concurrently. The proposed load op is an auto-incrementing stream: a 256-word
    bank is `81.92 us` of payload alone and `4,142` clocks (`82.84 us`) with its
    header and CRC-16, excluding the separate control packets. Loading needs
-   `ui_in[0]` idle, so it is unavailable while a CAN profile engine drives it as
-   `CAN_RXD`.
+   the host to drive `ui_in[0]`, so it is unavailable while a CAN transceiver's
+   `R` output is connected to that input pad (`CAN_RXD`, DR 0010).
 
 ## What the ISA does not do
 
