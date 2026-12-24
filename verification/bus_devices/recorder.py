@@ -1,30 +1,63 @@
-"""Session waveform recorder exporting `#864`-aligned `waveform.Signal` traces (issue #879).
+"""Session waveform recorder exporting `#864` (`classifier.traces`) traces (issues #879, #884).
 
 Trace contract (aligned with epic #862 / issue #864):
 - Up to four logical wires (`0..3`), never chip pin numbers.
 - Each logical wire is backed by `verification.reference_models.waveform.Signal`
-  (`initial` in `{0, 1}` plus chronologically ordered `(time_ns, level)` transitions).
-- Optional `time_resolution_ns` and `source` fields travel with the wire payload
-  (supporting both simulated sessions and sampled logic-analyser captures).
-- Classifier inputs (`RecordedTrace.to_classifier_input()`) expose **only** the
-  wires, `time_resolution_ns`, and `source` — protocol label, bit rate, seed, and
-  device parameters are kept strictly separate in `protocol_label` / `metadata` so
-  a classifier never sees ground-truth answers or generator settings.
-
-Adapter boundary: `TraceFormatAdapter` centralizes JSON/dict serialization so if
-`#864` introduces any additional top-level key in `verification/classifier/`,
-adapting is a single-class hook.
+  (`initial` in `{0, 1}` plus chronologically ordered `(time_ns, level)` transitions)
+  for exact picosecond/float-ns reference-model grading, and converts cleanly to
+  `verification.classifier.traces.Trace` / `Wire` / `Waveform` (whole-nanosecond
+  edges, canonical `set_bytes` / `trace_bytes` JSONL format, and label-free
+  `trace.waveform()` classifier views).
+- Classifier inputs (`RecordedTrace.to_classifier_input()` and
+  `RecordedTrace.to_classifier_waveform()`) expose **only** the logical wires,
+  watch duration, and sample resolution — protocol label, bit rate, seed, and
+  device parameters stay strictly separate on the label side.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 import json
+import math
 from typing import Any, Sequence
 
+from classifier import traces as clf_traces
 from reference_models.waveform import Signal
 
 from .pins import DEFAULT_PINS
+
+
+def _is_valid_trace_param(value: Any) -> bool:
+    if isinstance(value, (list, tuple)):
+        return all(_is_valid_trace_param(v) for v in value)
+    if value is None or isinstance(value, (bool, int, str)):
+        return True
+    if isinstance(value, float):
+        return math.isfinite(value)
+    return False
+
+
+def _signal_to_whole_ns_wire(sig: Signal) -> tuple[int, list[tuple[int, int]]]:
+    """Quantize a float-nanosecond `Signal` onto `#864`'s whole-nanosecond grid.
+
+    Transitions landing on the same integer nanosecond coalesce to the final level
+    at that nanosecond, and any net no-op against the preceding level is dropped so
+    `classifier.traces.Wire` invariants (strictly increasing integer `t >= 0` and
+    alternating `0/1` levels) always hold.
+    """
+    initial = 1 if sig.initial else 0
+    by_ns: dict[int, int] = {}
+    for t_ns, lvl in sig.transitions:
+        ti = max(0, round(float(t_ns)))
+        by_ns[ti] = 1 if lvl else 0
+    edges: list[tuple[int, int]] = []
+    prev_lvl = initial
+    for ti in sorted(by_ns):
+        lvl = by_ns[ti]
+        if lvl != prev_lvl:
+            edges.append((ti, lvl))
+            prev_lvl = lvl
+    return initial, edges
 
 
 @dataclass
@@ -50,8 +83,62 @@ class RecordedTrace:
         return self.wires[wire_index]
 
     def to_classifier_input(self) -> dict[str, Any]:
-        """Return the wire-only representation a protocol classifier is allowed to see."""
+        """Return the wire-only dict representation a classifier is allowed to see."""
         return TraceFormatAdapter.to_classifier_input(self)
+
+    def to_classifier_trace(
+        self,
+        *,
+        duration_ns: int | None = None,
+        bit_time_ns: float | None = None,
+        time_resolution_ns: int | None = 1,
+        switches: Sequence[tuple[int, str]] = (),
+    ) -> clf_traces.Trace:
+        """Convert to `#864`'s canonical `verification.classifier.traces.Trace`."""
+        return TraceFormatAdapter.to_classifier_trace(
+            self,
+            duration_ns=duration_ns,
+            bit_time_ns=bit_time_ns,
+            time_resolution_ns=time_resolution_ns,
+            switches=switches,
+        )
+
+    def to_classifier_waveform(
+        self,
+        *,
+        duration_ns: int | None = None,
+        bit_time_ns: float | None = None,
+        time_resolution_ns: int | None = 1,
+    ) -> clf_traces.Waveform:
+        """Return `#864`'s label-free `Waveform` view for protocol classifiers."""
+        return self.to_classifier_trace(
+            duration_ns=duration_ns,
+            bit_time_ns=bit_time_ns,
+            time_resolution_ns=time_resolution_ns,
+        ).waveform()
+
+    def to_classifier_bytes(
+        self,
+        *,
+        duration_ns: int | None = None,
+        bit_time_ns: float | None = None,
+        time_resolution_ns: int | None = 1,
+        switches: Sequence[tuple[int, str]] = (),
+    ) -> bytes:
+        """Serialize as one canonical `#864` JSON trace line (`traces.trace_bytes`)."""
+        return clf_traces.trace_bytes(
+            self.to_classifier_trace(
+                duration_ns=duration_ns,
+                bit_time_ns=bit_time_ns,
+                time_resolution_ns=time_resolution_ns,
+                switches=switches,
+            )
+        )
+
+    @classmethod
+    def from_classifier_trace(cls, trace: clf_traces.Trace) -> "RecordedTrace":
+        """Reconstruct a `RecordedTrace` from `#864`'s `classifier.traces.Trace`."""
+        return TraceFormatAdapter.from_classifier_trace(trace)
 
     def to_trace_dict(self) -> dict[str, Any]:
         """Return the full labelled trace dictionary for training or scoring."""
@@ -71,7 +158,7 @@ class RecordedTrace:
 
 
 class TraceFormatAdapter:
-    """Single serialization boundary between `RecordedTrace` and `#864` JSON/dicts."""
+    """Single serialization boundary between `RecordedTrace` and `#864` traces."""
 
     SCHEMA_VERSION = 1
 
@@ -90,6 +177,85 @@ class TraceFormatAdapter:
             "time_resolution_ns": trace.time_resolution_ns,
             "source": trace.source,
         }
+
+    @classmethod
+    def to_classifier_trace(
+        cls,
+        trace: RecordedTrace,
+        *,
+        duration_ns: int | None = None,
+        bit_time_ns: float | None = None,
+        time_resolution_ns: int | None = 1,
+        switches: Sequence[tuple[int, str]] = (),
+    ) -> clf_traces.Trace:
+        label = trace.protocol_label if trace.protocol_label is not None else clf_traces.UNKNOWN
+        wire_specs = [_signal_to_whole_ns_wire(sig) for sig in trace.wires]
+        last_edge = max((edges[-1][0] for _init, edges in wire_specs if edges), default=0)
+
+        resolved_bit_ns: float | None
+        if label == clf_traces.UNKNOWN:
+            resolved_bit_ns = None
+        else:
+            raw_bit = (
+                bit_time_ns
+                if bit_time_ns is not None
+                else trace.metadata.get("bit_time_ns", trace.metadata.get("nominal_bit_period_ns"))
+            )
+            if raw_bit is None:
+                raise ValueError(
+                    f"protocol label {label!r} requires bit_time_ns (pass bit_time_ns=... "
+                    "or set metadata['nominal_bit_period_ns'])"
+                )
+            resolved_bit_ns = float(raw_bit)
+
+        if duration_ns is None:
+            if label == "ws2812":
+                pad_ns = 65_000
+            else:
+                pad_ns = max(1000, round(resolved_bit_ns)) if resolved_bit_ns else 1000
+            resolved_duration_ns = int(last_edge + pad_ns)
+        else:
+            resolved_duration_ns = max(int(duration_ns), last_edge + 1, 1)
+
+        clean_params = {
+            str(k): v
+            for k, v in trace.metadata.items()
+            if isinstance(k, str) and k and _is_valid_trace_param(v)
+        }
+        if resolved_bit_ns is not None and label != clf_traces.UNKNOWN:
+            clean_params.setdefault("nominal_bit_period_ns", resolved_bit_ns)
+
+        return clf_traces.make_trace(
+            trace_id=trace.trace_id or "session-0",
+            label=label,
+            wires=wire_specs,
+            duration_ns=resolved_duration_ns,
+            bit_time_ns=resolved_bit_ns,
+            source=trace.source,
+            time_resolution_ns=time_resolution_ns,
+            switches=tuple((int(t), str(lbl)) for t, lbl in switches),
+            params=clean_params,
+        )
+
+    @classmethod
+    def from_classifier_trace(cls, trace: clf_traces.Trace) -> RecordedTrace:
+        signals = [w.signal() for w in trace.wires]
+        for idx, sig in enumerate(signals):
+            sig.name = f"wire{idx}"
+        meta = dict(trace.params)
+        if trace.bit_time_ns is not None:
+            meta.setdefault("bit_time_ns", trace.bit_time_ns)
+        meta["duration_ns"] = trace.duration_ns
+        return RecordedTrace(
+            wires=signals,
+            trace_id=trace.trace_id,
+            source=trace.source or "bus_devices",
+            time_resolution_ns=(
+                None if trace.time_resolution_ns is None else float(trace.time_resolution_ns)
+            ),
+            protocol_label=trace.label,
+            metadata=meta,
+        )
 
     @classmethod
     def to_dict(cls, trace: RecordedTrace) -> dict[str, Any]:
@@ -188,4 +354,20 @@ class SessionRecorder:
             time_resolution_ns=self.time_resolution_ns,
             protocol_label=self.protocol_label,
             metadata=dict(self.metadata),
+        )
+
+    def export_classifier_trace(
+        self,
+        *,
+        duration_ns: int | None = None,
+        bit_time_ns: float | None = None,
+        time_resolution_ns: int | None = 1,
+        switches: Sequence[tuple[int, str]] = (),
+    ) -> clf_traces.Trace:
+        """Export directly into `#864`'s `verification.classifier.traces.Trace`."""
+        return self.export_trace().to_classifier_trace(
+            duration_ns=duration_ns,
+            bit_time_ns=bit_time_ns,
+            time_resolution_ns=time_resolution_ns,
+            switches=switches,
         )

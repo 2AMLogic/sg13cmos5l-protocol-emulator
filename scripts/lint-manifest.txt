@@ -38,6 +38,7 @@ python3 verification/test_swd_model.py
 python3 verification/test_modbus_rtu_model.py
 python3 verification/test_can_2a_model.py
 python3 verification/test_bus_devices.py
+python3 verification/test_bus_devices_i2c_spi_ws2812.py
 python3 verification/test_usb_ls_model.py
 python3 verification/test_onewire_model.py
 python3 verification/test_second_task_import.py
@@ -61,6 +62,7 @@ python3 scripts/test_check_test_results.py
 python3 scripts/test_check_ratification_gate.py
 python3 scripts/test_check_datasheet.py
 python3 scripts/check_datasheet.py
+python3 scripts/test_info_quickstart.py --allow-no-iverilog
 python3 scripts/test_check_protocol_pin_roles.py
 python3 scripts/check_protocol_pin_roles.py --require-implemented
 python3 scripts/test_check_roster.py
