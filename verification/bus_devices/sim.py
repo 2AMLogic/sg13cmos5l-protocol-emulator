@@ -1,8 +1,9 @@
-"""Deterministic simulator-free discrete-event bus scheduler (issue #879).
+"""Deterministic simulator-free discrete-event bus scheduler (issues #879, #884).
 
-Executes the exact same `async def` device coroutines (`CanBusNode.run` and
-`UartTerminal.run`) in virtual picoseconds as `cocotb_harness.py` executes
-against the live Verilog RTL top under cocotb.
+Executes the exact same `async def` device coroutines (`CanBusNode.run`,
+`UartTerminal.run`, `I2cController.run`, `I2cTarget.run`, `SpiController.run`,
+`SpiDevice.run`, and `Ws2812Strip.run`) in virtual picoseconds as
+`cocotb_harness.py` executes against the live Verilog RTL top under cocotb.
 """
 
 from __future__ import annotations
@@ -384,3 +385,350 @@ class VirtualUartLink:
             max_time_ps=round(max_time_ns * 1000.0),
             stop_when=all_idle,
         )
+
+
+class VirtualI2cEndpoint:
+    """Open-drain SCL/SDA endpoint on a `VirtualI2cBus`."""
+
+    def __init__(self, bus: "VirtualI2cBus", node_id: int) -> None:
+        self._bus = bus
+        self._node_id = node_id
+
+    def now_ps(self) -> int:
+        return self._bus.sim.now_ps
+
+    def is_ready(self) -> bool:
+        return self._bus.bus_ready
+
+    def is_stopped(self) -> bool:
+        return False
+
+    def read_scl(self) -> int:
+        return self._bus.scl_level
+
+    def read_sda(self) -> int:
+        return self._bus.sda_level
+
+    def set_scl(self, level: int) -> None:
+        self._bus.set_scl_driver(self._node_id, 1 if level else 0)
+
+    def set_sda(self, level: int) -> None:
+        self._bus.set_sda_driver(self._node_id, 1 if level else 0)
+
+    def event_cursor(self) -> int:
+        return len(self._bus.events)
+
+    def bus_events_since(self, cursor: int) -> tuple[int, list[tuple[int, int, int]]]:
+        evs = self._bus.events[cursor:]
+        return len(self._bus.events), list(evs)
+
+    def wake(self) -> None:
+        self._bus.sim.notify_signal_change()
+
+    async def sleep_ps(self, delta_ps: int) -> None:
+        await _SleepPs(delta_ps)
+
+    async def wait_until(
+        self,
+        predicate: Callable[[], bool],
+        *,
+        timeout_ps: int | None = None,
+    ) -> bool:
+        return await _WaitUntil(predicate, timeout_ps)
+
+
+class VirtualI2cBus:
+    """Open-drain wired-AND I2C bus (wire 0 = SCL, wire 1 = SDA)."""
+
+    def __init__(
+        self,
+        *,
+        sim: DiscreteEventSim | None = None,
+        recorder: SessionRecorder | None = None,
+        scl_wire: int = 0,
+        sda_wire: int = 1,
+    ) -> None:
+        self.sim = sim or DiscreteEventSim()
+        self.recorder = recorder
+        self.scl_wire = scl_wire
+        self.sda_wire = sda_wire
+        self.bus_ready: bool = True
+        self._scl_drivers: dict[int, int] = {}
+        self._sda_drivers: dict[int, int] = {}
+        self.scl_level: int = 1
+        self.sda_level: int = 1
+        self.events: list[tuple[int, int, int]] = []
+        self._nodes: list[tuple[Any, _TaskHandle, int]] = []
+        self._next_id = 0
+
+    @property
+    def now_ns(self) -> float:
+        return self.sim.now_ns
+
+    def attach(self, device: Any) -> _TaskHandle:
+        self._next_id += 1
+        nid = self._next_id
+        self._scl_drivers[nid] = 1
+        self._sda_drivers[nid] = 1
+        ep = VirtualI2cEndpoint(self, nid)
+        handle = self.sim.spawn(device.run(ep), name=getattr(device, "name", f"i2c_{nid}"))
+        self._nodes.append((device, handle, nid))
+        return handle
+
+    def set_scl_driver(self, node_id: int, level: int) -> None:
+        if node_id not in self._scl_drivers:
+            return
+        self._scl_drivers[node_id] = 1 if level else 0
+        self._recompute()
+
+    def set_sda_driver(self, node_id: int, level: int) -> None:
+        if node_id not in self._sda_drivers:
+            return
+        self._sda_drivers[node_id] = 1 if level else 0
+        self._recompute()
+
+    def _recompute(self) -> None:
+        scl = 1
+        for v in self._scl_drivers.values():
+            scl &= v
+        sda = 1
+        for v in self._sda_drivers.values():
+            sda &= v
+        changed = (scl != self.scl_level) or (sda != self.sda_level)
+        if not changed:
+            return
+        t_ps = self.sim.now_ps
+        if scl != self.scl_level:
+            self.scl_level = scl
+            if self.recorder is not None and self.scl_wire < self.recorder.num_wires:
+                self.recorder.record_ps(self.scl_wire, t_ps, scl)
+        if sda != self.sda_level:
+            self.sda_level = sda
+            if self.recorder is not None and self.sda_wire < self.recorder.num_wires:
+                self.recorder.record_ps(self.sda_wire, t_ps, sda)
+        self.events.append((t_ps, self.scl_level, self.sda_level))
+        self.sim.notify_signal_change()
+
+    def run_until_idle(self, *, max_time_ns: float = 2_000_000.0) -> None:
+        self.sim.notify_signal_change()
+
+        def all_idle() -> bool:
+            return (
+                self.scl_level == 1
+                and self.sda_level == 1
+                and all(d.is_idle for d, _h, _id in self._nodes)
+            )
+
+        self.sim.run_until(
+            max_time_ps=round(max_time_ns * 1000.0),
+            stop_when=all_idle,
+        )
+
+
+class VirtualSpiEndpoint:
+    """4-wire SPI endpoint (controller or peripheral) on a `VirtualSpiBus`."""
+
+    def __init__(self, bus: "VirtualSpiBus") -> None:
+        self._bus = bus
+
+    def now_ps(self) -> int:
+        return self._bus.sim.now_ps
+
+    def is_ready(self) -> bool:
+        return self._bus.bus_ready
+
+    def is_stopped(self) -> bool:
+        return False
+
+    def read_sclk(self) -> int:
+        return self._bus.sclk
+
+    def read_mosi(self) -> int:
+        return self._bus.mosi
+
+    def read_miso(self) -> int:
+        return self._bus.miso
+
+    def read_cs(self) -> int:
+        return self._bus.cs
+
+    def set_sclk(self, level: int) -> None:
+        self._bus.set_line("sclk", level)
+
+    def set_mosi(self, level: int) -> None:
+        self._bus.set_line("mosi", level)
+
+    def set_miso(self, level: int) -> None:
+        self._bus.set_line("miso", level)
+
+    def set_cs(self, level: int) -> None:
+        self._bus.set_line("cs", level)
+
+    def event_cursor(self) -> int:
+        return len(self._bus.events)
+
+    def bus_events_since(self, cursor: int) -> tuple[int, list[tuple[int, int, int, int, int]]]:
+        evs = self._bus.events[cursor:]
+        return len(self._bus.events), list(evs)
+
+    def wake(self) -> None:
+        self._bus.sim.notify_signal_change()
+
+    async def sleep_ps(self, delta_ps: int) -> None:
+        await _SleepPs(delta_ps)
+
+    async def wait_until(
+        self,
+        predicate: Callable[[], bool],
+        *,
+        timeout_ps: int | None = None,
+    ) -> bool:
+        return await _WaitUntil(predicate, timeout_ps)
+
+
+class VirtualSpiBus:
+    """4-wire SPI link (logical wires: 0=SCLK, 1=MOSI, 2=MISO, 3=CS)."""
+
+    def __init__(
+        self,
+        *,
+        sim: DiscreteEventSim | None = None,
+        recorder: SessionRecorder | None = None,
+        sclk_idle: int = 0,
+    ) -> None:
+        self.sim = sim or DiscreteEventSim()
+        self.recorder = recorder
+        self.bus_ready: bool = True
+        self.sclk: int = 1 if sclk_idle else 0
+        self.mosi: int = 0
+        self.miso: int = 0
+        self.cs: int = 1
+        self.events: list[tuple[int, int, int, int, int]] = []
+        self._peers: list[tuple[Any, _TaskHandle]] = []
+
+    @property
+    def now_ns(self) -> float:
+        return self.sim.now_ns
+
+    def connect(self, *, controller: Any | None = None, device: Any | None = None) -> None:
+        if device is not None:
+            h_d = self.sim.spawn(
+                device.run(VirtualSpiEndpoint(self)),
+                name=getattr(device, "name", "spi_dev"),
+            )
+            self._peers.append((device, h_d))
+        if controller is not None:
+            h_c = self.sim.spawn(
+                controller.run(VirtualSpiEndpoint(self)),
+                name=getattr(controller, "name", "spi_ctrl"),
+            )
+            self._peers.append((controller, h_c))
+
+    def set_line(self, name: str, level: int) -> None:
+        val = 1 if level else 0
+        wire_map = {"sclk": 0, "mosi": 1, "miso": 2, "cs": 3}
+        cur = getattr(self, name)
+        if cur != val:
+            setattr(self, name, val)
+            t_ps = self.sim.now_ps
+            w_idx = wire_map[name]
+            if self.recorder is not None and w_idx < self.recorder.num_wires:
+                self.recorder.record_ps(w_idx, t_ps, val)
+            self.events.append((t_ps, self.sclk, self.mosi, self.miso, self.cs))
+            self.sim.notify_signal_change()
+
+    def run_until_idle(self, *, max_time_ns: float = 500_000.0) -> None:
+        self.sim.notify_signal_change()
+
+        def all_idle() -> bool:
+            return self.cs == 1 and all(p.is_idle for p, _h in self._peers)
+
+        self.sim.run_until(
+            max_time_ps=round(max_time_ns * 1000.0),
+            stop_when=all_idle,
+        )
+
+
+class VirtualWs2812Endpoint:
+    """Single-wire DIN endpoint on a `VirtualWs2812Wire`."""
+
+    def __init__(self, wire: "VirtualWs2812Wire") -> None:
+        self._wire = wire
+
+    def now_ps(self) -> int:
+        return self._wire.sim.now_ps
+
+    def is_ready(self) -> bool:
+        return self._wire.bus_ready
+
+    def is_stopped(self) -> bool:
+        return False
+
+    def read_din(self) -> int:
+        return self._wire.din
+
+    def event_cursor(self) -> int:
+        return len(self._wire.events)
+
+    def bus_events_since(self, cursor: int) -> tuple[int, list[tuple[int, int]]]:
+        evs = self._wire.events[cursor:]
+        return len(self._wire.events), list(evs)
+
+    async def sleep_ps(self, delta_ps: int) -> None:
+        await _SleepPs(delta_ps)
+
+    async def wait_until(
+        self,
+        predicate: Callable[[], bool],
+        *,
+        timeout_ps: int | None = None,
+    ) -> bool:
+        return await _WaitUntil(predicate, timeout_ps)
+
+
+class VirtualWs2812Wire:
+    """Single-wire WS2812 DIN link (logical wire 0 = DIN)."""
+
+    def __init__(
+        self,
+        *,
+        sim: DiscreteEventSim | None = None,
+        recorder: SessionRecorder | None = None,
+        wire_index: int = 0,
+    ) -> None:
+        self.sim = sim or DiscreteEventSim()
+        self.recorder = recorder
+        self.wire_index = wire_index
+        self.bus_ready: bool = True
+        self.din: int = 0
+        self.events: list[tuple[int, int]] = []
+        self._strips: list[tuple[Any, _TaskHandle]] = []
+
+    @property
+    def now_ns(self) -> float:
+        return self.sim.now_ns
+
+    def attach(self, strip: Any) -> _TaskHandle:
+        ep = VirtualWs2812Endpoint(self)
+        handle = self.sim.spawn(strip.run(ep), name=getattr(strip, "name", "ws2812_strip"))
+        self._strips.append((strip, handle))
+        return handle
+
+    def set_din(self, level: int) -> None:
+        val = 1 if level else 0
+        if val != self.din:
+            self.din = val
+            t_ps = self.sim.now_ps
+            if self.recorder is not None and self.wire_index < self.recorder.num_wires:
+                self.recorder.record_ps(self.wire_index, t_ps, val)
+            self.events.append((t_ps, val))
+            self.sim.notify_signal_change()
+
+    def schedule_level_ps(self, target_ps: int, level: int) -> None:
+        val = 1 if level else 0
+        self.sim.schedule_at_ps(target_ps, lambda v=val: self.set_din(v))
+
+    def run_until_ps(self, target_ps: int) -> None:
+        tgt = max(self.sim.now_ps, int(target_ps))
+        self.sim.schedule_at_ps(tgt, lambda: None)
+        self.sim.run_until(max_time_ps=tgt - self.sim.now_ps)

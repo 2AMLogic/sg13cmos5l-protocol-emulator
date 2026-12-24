@@ -1,27 +1,30 @@
-"""cocotb RTL bus harness attaching `CanBusNode` / `UartTerminal` to the DUT top (issue #879).
+"""cocotb RTL bus harness attaching reactive bus devices to the DUT top (issues #879, #884).
 
 Provides:
-- Pin-only reset & serial-load gating: never drives `ui_in` while `rst_n == 0`
-  or `MODE` (`ui_in[7]`) is `1`, activating only after observing a run-phase
-  rising `clk` edge (`rst_n == 1` and `ui_in[7] == 0`).
-- Post-reset output settle guard: ignores the 3-cycle power-on flop-reset `0` on
-  `uo_out[0]` prior to firmware setup (`OUT UO_OUT, 1`) so neither the live
-  device nor `SessionRecorder` mistakes reset state for a start bit or SOF.
-- Wired-AND CAN transceiver bridge (`CAN_TXD = uo_out[0]`, `CAN_RXD = ui_in[0]`)
-  with configurable transceiver loop delay (default `160_000 ps` = 160 ns) and
-  `chip_present` toggle (for testing node retry when the chip is absent).
-- Full-duplex UART bridge (`UART_TX = uo_out[0]`, `UART_RX = ui_in[1]`), with
-  `monitor_chip_tx=False` option for RX-only chip images (`uart_rx*.hex`) that
-  use `uo_out[7:0]` as a parallel byte readout rather than a serial TX line.
-- Live `SessionRecorder` capture of logical wires in real simulation time (`ps`).
-- Mid-run hot-swap (`attach_can` / `attach_uart` / `detach_device`) so a single
-  simulation run can change the external bus device mid-run and report both halves.
+- Pin-only reset & serial-load gating: never drives `ui_in` or `uio` external lines
+  while `rst_n == 0` or `MODE` (`ui_in[7]`) is `1`, activating only after observing
+  a run-phase rising `clk` edge (`rst_n == 1` and `ui_in[7] == 0`).
+- Post-reset output settle guard: ignores reset/load-CRC transitions on `uo_out`
+  prior to `bus_ready` so neither live devices nor `SessionRecorder` mistake
+  `MODE=1` CRC readout or flop reset state for bus traffic.
+- Wired-AND CAN transceiver bridge (`CAN_TXD = uo_out[0]`, `CAN_RXD = ui_in[0]`).
+- Full-duplex UART bridge (`UART_TX = uo_out[0]`, `UART_RX = ui_in[1]`).
+- Silicon-true `uio_pads.i2c_board` open-drain I2C bridge (`SCL = uio[2]`,
+  `SDA = uio[3]`) for `I2cTarget` / `I2cController`.
+- Silicon-true `uio_pads.spi_board` 4-wire SPI bridge (`CS = uio[0]`,
+  `MOSI = uio[1]`, `MISO = uio[2]`, `SCLK = uio[3]`) for `SpiDevice` / `SpiController`.
+- Single-wire WS2812 DIN bridge (`DIN = uo_out[7]`) for `Ws2812Strip`.
+- Live `SessionRecorder` capture of logical wires in real simulation time (`ps`),
+  directly exportable to `#864`'s `verification.classifier.traces.Trace`.
+- Mid-run hot-swap (`attach_*` / `detach_device`).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
+
+from uio_pads import UioPads, i2c_board, spi_board
 
 from .pins import DEFAULT_PINS, PinMap
 from .recorder import SessionRecorder
@@ -91,6 +94,72 @@ class CocotbUartEndpoint(_CocotbEndpointBase):
         self._h.set_uart_device_tx(1 if level else 0)
 
 
+class CocotbI2cEndpoint(_CocotbEndpointBase):
+    def read_scl(self) -> int:
+        return self._h.i2c_scl_level
+
+    def read_sda(self) -> int:
+        return self._h.i2c_sda_level
+
+    def set_scl(self, level: int) -> None:
+        self._h.set_i2c_device_scl(1 if level else 0)
+
+    def set_sda(self, level: int) -> None:
+        self._h.set_i2c_device_sda(1 if level else 0)
+
+    def event_cursor(self) -> int:
+        return len(self._h.i2c_events)
+
+    def bus_events_since(self, cursor: int) -> tuple[int, list[tuple[int, int, int]]]:
+        evs = self._h.i2c_events[cursor:]
+        return len(self._h.i2c_events), list(evs)
+
+
+class CocotbSpiEndpoint(_CocotbEndpointBase):
+    def read_sclk(self) -> int:
+        return self._h.spi_sclk_level
+
+    def read_mosi(self) -> int:
+        return self._h.spi_mosi_level
+
+    def read_miso(self) -> int:
+        return self._h.spi_miso_level
+
+    def read_cs(self) -> int:
+        return self._h.spi_cs_level
+
+    def set_miso(self, level: int) -> None:
+        self._h.set_spi_device_miso(1 if level else 0)
+
+    def set_sclk(self, level: int) -> None:
+        self._h.set_spi_external_pin(self._h.pins.spi_sclk_bit, 1 if level else 0)
+
+    def set_mosi(self, level: int) -> None:
+        self._h.set_spi_external_pin(self._h.pins.spi_mosi_bit, 1 if level else 0)
+
+    def set_cs(self, level: int) -> None:
+        self._h.set_spi_external_pin(self._h.pins.spi_cs_bit, 1 if level else 0)
+
+    def event_cursor(self) -> int:
+        return len(self._h.spi_events)
+
+    def bus_events_since(self, cursor: int) -> tuple[int, list[tuple[int, int, int, int, int]]]:
+        evs = self._h.spi_events[cursor:]
+        return len(self._h.spi_events), list(evs)
+
+
+class CocotbWs2812Endpoint(_CocotbEndpointBase):
+    def read_din(self) -> int:
+        return self._h.ws2812_din_level
+
+    def event_cursor(self) -> int:
+        return len(self._h.ws2812_events)
+
+    def bus_events_since(self, cursor: int) -> tuple[int, list[tuple[int, int]]]:
+        evs = self._h.ws2812_events[cursor:]
+        return len(self._h.ws2812_events), list(evs)
+
+
 class CocotbBusHarness:
     """Attach, record, and hot-swap reactive bus devices against a cocotb `dut`."""
 
@@ -117,7 +186,7 @@ class CocotbBusHarness:
         self.can_transceiver_delay_ps = max(1_000, int(can_transceiver_delay_ps))
 
         self.bus_ready: bool = False
-        self.mode: str | None = None  # "can" | "uart" | None
+        self.mode: str | None = None  # "can" | "uart" | "i2c" | "spi" | "ws2812" | None
         self.monitor_chip_tx: bool = True
         self._chip_tx_armed_idle: bool = False
         self._last_observed_chip_tx: int = 1
@@ -130,6 +199,21 @@ class CocotbBusHarness:
         self.uart_chip_tx_level: int = 1
         self._device_uart_tx: int = 1
         self.uart_chip_tx_history: list[tuple[int, int]] = []
+
+        self.uio_pads: UioPads | None = None
+        self.i2c_scl_level: int = 1
+        self.i2c_sda_level: int = 1
+        self.i2c_events: list[tuple[int, int, int]] = []
+
+        self.spi_sclk_level: int = 0
+        self.spi_mosi_level: int = 0
+        self.spi_miso_level: int = 0
+        self.spi_cs_level: int = 1
+        self.spi_events: list[tuple[int, int, int, int, int]] = []
+
+        self.ws2812_din_level: int = 0
+        self.ws2812_events: list[tuple[int, int]] = []
+        self.run_start_ps: int = 0
 
         self._change_event = triggers.Event()
         self._stop_event = triggers.Event()
@@ -154,6 +238,7 @@ class CocotbBusHarness:
         self._monitor_tasks = [
             self._cocotb.start_soon(self._watch_ready_and_clock()),
             self._cocotb.start_soon(self._watch_chip_outputs()),
+            self._cocotb.start_soon(self._watch_uio_lines()),
         ]
 
     def stop(self) -> None:
@@ -202,10 +287,101 @@ class CocotbBusHarness:
         )
         self._notify()
 
+    def attach_i2c(
+        self,
+        device: Any,
+        *,
+        recorder: SessionRecorder | None = None,
+        rise_time_ns: float = 0.0,
+        fall_time_ns: float = 0.0,
+    ) -> UioPads:
+        """Attach an `I2cTarget` (or `I2cController`) on `uio_pads.i2c_board`."""
+        self.detach_device()
+        if recorder is not None:
+            self.recorder = recorder
+        self.mode = "i2c"
+        self.monitor_chip_tx = False
+        self.active_device = device
+        self.i2c_scl_level = 1
+        self.i2c_sda_level = 1
+        self.i2c_events.clear()
+        self.uio_pads = i2c_board(
+            self.dut,
+            scl=self.pins.i2c_scl_bit,
+            sda=self.pins.i2c_sda_bit,
+            rise_time_ns=rise_time_ns,
+            fall_time_ns=fall_time_ns,
+        ).start()
+        self.start()
+        self._device_gen += 1
+        self._device_task = self._cocotb.start_soon(
+            device.run(CocotbI2cEndpoint(self, self._device_gen))
+        )
+        self._notify()
+        return self.uio_pads
+
+    def attach_spi(
+        self,
+        device: Any,
+        *,
+        recorder: SessionRecorder | None = None,
+    ) -> UioPads:
+        """Attach an `SpiDevice` (or `SpiController`) on `uio_pads.spi_board`."""
+        self.detach_device()
+        if recorder is not None:
+            self.recorder = recorder
+        self.mode = "spi"
+        self.monitor_chip_tx = False
+        self.active_device = device
+        self.spi_sclk_level = 0
+        self.spi_mosi_level = 0
+        self.spi_miso_level = 0
+        self.spi_cs_level = 1
+        self.spi_events.clear()
+        self.uio_pads = spi_board(
+            self.dut,
+            cs=self.pins.spi_cs_bit,
+            sclk=self.pins.spi_sclk_bit,
+            mosi=self.pins.spi_mosi_bit,
+            miso=self.pins.spi_miso_bit,
+        ).start()
+        self.start()
+        self._device_gen += 1
+        self._device_task = self._cocotb.start_soon(
+            device.run(CocotbSpiEndpoint(self, self._device_gen))
+        )
+        self._notify()
+        return self.uio_pads
+
+    def attach_ws2812(
+        self,
+        strip: Any,
+        *,
+        recorder: SessionRecorder | None = None,
+    ) -> None:
+        """Attach a `Ws2812Strip` monitoring `uo_out[7]` after `MODE` drops."""
+        self.detach_device()
+        if recorder is not None:
+            self.recorder = recorder
+        self.mode = "ws2812"
+        self.monitor_chip_tx = True
+        self.active_device = strip
+        self.ws2812_din_level = 0
+        self.ws2812_events.clear()
+        self.start()
+        self._device_gen += 1
+        self._device_task = self._cocotb.start_soon(
+            strip.run(CocotbWs2812Endpoint(self, self._device_gen))
+        )
+        self._notify()
+
     def detach_device(self) -> None:
         self._device_gen += 1
         self._device_task = None
         self.active_device = None
+        if self.uio_pads is not None:
+            self.uio_pads.stop()
+            self.uio_pads = None
         self.mode = None
         self._device_can_tx = 1
         self._device_uart_tx = 1
@@ -228,12 +404,20 @@ class CocotbBusHarness:
     def _current_chip_tx_pin(self) -> int:
         if not self.chip_present or not self.bus_ready or not self.monitor_chip_tx:
             return 1
+        if self.mode == "ws2812":
+            return self._raw_bit(self.pins.ws2812_din_port, self.pins.ws2812_din_bit, default=0)
         if self.mode == "uart":
             return self._raw_bit(self.pins.uart_tx_port, self.pins.uart_tx_bit, default=0)
         return self._raw_bit(self.pins.can_tx_port, self.pins.can_tx_bit, default=0)
 
     def _sync_chip_tx_arm_state(self) -> None:
-        """Arm chip TX observation once the chip's TX pin has reached idle-high (1)."""
+        """Arm chip TX observation once the chip's TX pin has reached idle."""
+        if self.mode == "ws2812":
+            pin_lvl = self._raw_bit(self.pins.ws2812_din_port, self.pins.ws2812_din_bit, default=0)
+            self.ws2812_din_level = pin_lvl
+            self._chip_tx_armed_idle = True
+            self._last_observed_chip_tx = pin_lvl
+            return
         if not self.chip_present or not self.monitor_chip_tx:
             self._chip_tx_armed_idle = True
             self._last_observed_chip_tx = 1
@@ -288,6 +472,80 @@ class CocotbBusHarness:
         if self.mode == "uart":
             self._drive_ui_bit(self.pins.uart_rx_bit, val)
             self._notify()
+
+    def set_i2c_device_scl(self, level: int) -> None:
+        if not self.bus_ready or self.mode != "i2c" or self.uio_pads is None:
+            return
+        self.uio_pads.set_open_drain(self.pins.i2c_scl_bit, 1 if level else 0)
+        self._sample_uio_bus_at(self.now_ps())
+
+    def set_i2c_device_sda(self, level: int) -> None:
+        if not self.bus_ready or self.mode != "i2c" or self.uio_pads is None:
+            return
+        self.uio_pads.set_open_drain(self.pins.i2c_sda_bit, 1 if level else 0)
+        self._sample_uio_bus_at(self.now_ps())
+
+    def set_spi_device_miso(self, level: int) -> None:
+        if not self.bus_ready or self.mode != "spi" or self.uio_pads is None:
+            return
+        self.uio_pads.drive(self.pins.spi_miso_bit, 1 if level else 0)
+        self._sample_uio_bus_at(self.now_ps())
+
+    def set_spi_external_pin(self, bit: int, level: int) -> None:
+        if not self.bus_ready or self.mode != "spi" or self.uio_pads is None:
+            return
+        self.uio_pads.drive(bit, 1 if level else 0)
+        self._sample_uio_bus_at(self.now_ps())
+
+    def _sample_uio_bus_at(self, t_ps: int) -> None:
+        if not self.bus_ready or self.uio_pads is None:
+            return
+        if self.mode == "i2c":
+            s_raw = self.uio_pads.line(self.pins.i2c_scl_bit)
+            d_raw = self.uio_pads.line(self.pins.i2c_sda_bit)
+            if s_raw not in ("0", "1") or d_raw not in ("0", "1"):
+                return
+            scl, sda = int(s_raw), int(d_raw)
+            if scl != self.i2c_scl_level or sda != self.i2c_sda_level:
+                if scl != self.i2c_scl_level:
+                    self.i2c_scl_level = scl
+                    if self.recorder is not None and self.pins.i2c_scl_logical_wire < self.recorder.num_wires:
+                        self.recorder.record_ps(self.pins.i2c_scl_logical_wire, t_ps, scl)
+                if sda != self.i2c_sda_level:
+                    self.i2c_sda_level = sda
+                    if self.recorder is not None and self.pins.i2c_sda_logical_wire < self.recorder.num_wires:
+                        self.recorder.record_ps(self.pins.i2c_sda_logical_wire, t_ps, sda)
+                self.i2c_events.append((t_ps, scl, sda))
+                self._notify()
+        elif self.mode == "spi":
+            lines = (
+                self.uio_pads.line(self.pins.spi_sclk_bit),
+                self.uio_pads.line(self.pins.spi_mosi_bit),
+                self.uio_pads.line(self.pins.spi_miso_bit),
+                self.uio_pads.line(self.pins.spi_cs_bit),
+            )
+            if any(x not in ("0", "1") for x in lines):
+                return
+            sclk, mosi, miso, cs = (int(x) for x in lines)
+            if (sclk, mosi, miso, cs) != (
+                self.spi_sclk_level,
+                self.spi_mosi_level,
+                self.spi_miso_level,
+                self.spi_cs_level,
+            ):
+                pairs = (
+                    (sclk, "spi_sclk_level", self.pins.spi_sclk_logical_wire),
+                    (mosi, "spi_mosi_level", self.pins.spi_mosi_logical_wire),
+                    (miso, "spi_miso_level", self.pins.spi_miso_logical_wire),
+                    (cs, "spi_cs_level", self.pins.spi_cs_logical_wire),
+                )
+                for val, attr, wire_idx in pairs:
+                    if val != getattr(self, attr):
+                        setattr(self, attr, val)
+                        if self.recorder is not None and wire_idx < self.recorder.num_wires:
+                            self.recorder.record_ps(wire_idx, t_ps, val)
+                self.spi_events.append((t_ps, sclk, mosi, miso, cs))
+                self._notify()
 
     def _recompute_can_bus(self, *, drive_pin: bool) -> None:
         chip_contrib = self._chip_can_tx_delayed if self.chip_present else 1
@@ -351,11 +609,14 @@ class CocotbBusHarness:
                     and self._raw_bit(self.pins.mode_port, self.pins.mode_bit, default=1) == 0
                 ):
                     self.bus_ready = True
+                    self.run_start_ps = self.now_ps()
                     self._sync_chip_tx_arm_state()
                     if self.mode == "can":
                         self._recompute_can_bus(drive_pin=True)
                     elif self.mode == "uart":
                         self._drive_ui_bit(self.pins.uart_rx_bit, self._device_uart_tx)
+                    elif self.mode in ("i2c", "spi"):
+                        self._sample_uio_bus_at(self.now_ps())
                     self._notify()
 
     async def _watch_chip_outputs(self) -> None:
@@ -371,6 +632,22 @@ class CocotbBusHarness:
             await T.Timer(1, unit="ps")
             if not self._running or not self.bus_ready:
                 continue
+
+            if self.mode == "ws2812":
+                din_lvl = self._raw_bit(
+                    self.pins.ws2812_din_port, self.pins.ws2812_din_bit, default=0
+                )
+                if din_lvl != self.ws2812_din_level:
+                    self.ws2812_din_level = din_lvl
+                    self.ws2812_events.append((t_ps, din_lvl))
+                    if (
+                        self.recorder is not None
+                        and self.pins.ws2812_din_logical_wire < self.recorder.num_wires
+                    ):
+                        self.recorder.record_ps(self.pins.ws2812_din_logical_wire, t_ps, din_lvl)
+                    self._notify()
+                continue
+
             tx_lvl = self._current_chip_tx_pin()
 
             if not self._chip_tx_armed_idle:
@@ -391,6 +668,25 @@ class CocotbBusHarness:
                 if self.recorder is not None:
                     self.recorder.record_ps(self.pins.uart_chip_tx_logical_wire, t_ps, tx_lvl)
                 self._notify()
+
+    async def _watch_uio_lines(self) -> None:
+        T = self._triggers
+        while self._running:
+            await T.First(
+                self._stop_event.wait(),
+                T.ValueChange(self.dut.uio_in),
+                T.ValueChange(self.dut.uio_out),
+                T.ValueChange(self.dut.uio_oe),
+            )
+            if not self._running:
+                return
+            if not self.bus_ready or self.mode not in ("i2c", "spi"):
+                continue
+            t_ps = self.now_ps()
+            await T.Timer(1, unit="ps")
+            if not self._running or not self.bus_ready:
+                continue
+            self._sample_uio_bus_at(t_ps)
 
     async def sleep_ps(
         self,
