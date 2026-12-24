@@ -1319,6 +1319,14 @@ def prove_sequential_equivalence_z3(
     all_pis = sorted(set(gold.pi_map.keys()) | set(gate.pi_map.keys()))
     all_pos = sorted(gold.po_map.keys())
 
+    # Induction proves nothing without a base case, and the base case is taken
+    # under `rst_n == 0`. Refuse a reset-free target rather than skip it.
+    if "rst_n" not in all_pis:
+        raise ValueError(
+            "no `rst_n` primary input: the base-case obligation cannot be discharged, "
+            "so sequential equivalence cannot be proved for this target"
+        )
+
     Ng = len(gold.flops)
     Nt = len(gate.flops)
     total_vars = 1 + Ng + Nt
@@ -1696,45 +1704,44 @@ def prove_sequential_equivalence_z3(
     next_vars_str = " ".join(var_smt_next(vid) for vid in range(1, total_vars))
 
     # Obligation 1: Base Case from completely unconstrained power-up state under rst_n == 0
-    if "rst_n" in all_pis:
-        while True:
-            eqs_next = [
-                f"(= {lit_next(grp[0][0], grp[0][1])} {lit_next(v, p)})"
-                for grp in part_list
-                for v, p in grp[1:]
-            ]
-            if not eqs_next:
-                break
-            z3_cmd("(push 1)")
-            z3_cmd("(assert (not |pi_nxt_rst_n|))")
-            z3_cmd(f"(assert (not (and {' '.join(eqs_next)})))")
-            z3_cmd("(check-sat)")
-            verdict = z3_sync()
-            if verdict == "unsat":
-                z3_cmd("(pop 1)")
-                break
-            if not verdict.startswith("sat"):
-                proc.kill()
-                raise RuntimeError(f"Unexpected Z3 base-case verdict: {verdict}")
-            z3_cmd(f"(get-value ({next_vars_str}))")
-            raw_vals = z3_sync()
+    while True:
+        eqs_next = [
+            f"(= {lit_next(grp[0][0], grp[0][1])} {lit_next(v, p)})"
+            for grp in part_list
+            for v, p in grp[1:]
+        ]
+        if not eqs_next:
+            break
+        z3_cmd("(push 1)")
+        z3_cmd("(assert (not |pi_nxt_rst_n|))")
+        z3_cmd(f"(assert (not (and {' '.join(eqs_next)})))")
+        z3_cmd("(check-sat)")
+        verdict = z3_sync()
+        if verdict == "unsat":
             z3_cmd("(pop 1)")
-            val_map = {
-                m.group(1): (1 if m.group(2) == "true" else 0)
-                for m in re.finditer(r"\(\s*([A-Za-z0-9_]+)\s+(true|false)\s*\)", raw_vals)
-            }
-            new_parts: list[list[tuple[int, int]]] = []
-            for grp in part_list:
-                b0, b1 = [], []
-                for vid, pol in grp:
-                    bval = (0 if vid == 0 else val_map[var_smt_next(vid)]) ^ pol
-                    (b1 if bval else b0).append((vid, pol))
-                if len(b0) >= 2:
-                    new_parts.append(b0)
-                if len(b1) >= 2:
-                    new_parts.append(b1)
-            part_list = new_parts
-            refinements += 1
+            break
+        if not verdict.startswith("sat"):
+            proc.kill()
+            raise RuntimeError(f"Unexpected Z3 base-case verdict: {verdict}")
+        z3_cmd(f"(get-value ({next_vars_str}))")
+        raw_vals = z3_sync()
+        z3_cmd("(pop 1)")
+        val_map = {
+            m.group(1): (1 if m.group(2) == "true" else 0)
+            for m in re.finditer(r"\(\s*([A-Za-z0-9_]+)\s+(true|false)\s*\)", raw_vals)
+        }
+        new_parts: list[list[tuple[int, int]]] = []
+        for grp in part_list:
+            b0, b1 = [], []
+            for vid, pol in grp:
+                bval = (0 if vid == 0 else val_map[var_smt_next(vid)]) ^ pol
+                (b1 if bval else b0).append((vid, pol))
+            if len(b0) >= 2:
+                new_parts.append(b0)
+            if len(b1) >= 2:
+                new_parts.append(b1)
+        part_list = new_parts
+        refinements += 1
 
     # Obligation 2: Unbounded Inductive Step (\Phi(S) => \Phi(S') for ALL inputs and ALL resets)
     while True:

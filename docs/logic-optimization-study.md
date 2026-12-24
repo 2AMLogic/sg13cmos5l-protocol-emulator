@@ -162,7 +162,7 @@ To verify that the equivalence checker cannot return a vacuous pass, three singl
 | **`top_single_inv_to_buf_mutation`** | `tt_um_2amlogic_protocol_emulator` (`9,619`-cell optimized netlist) | Instance `_08291_`: `sg13cmos5l_inv_1` -> `sg13cmos5l_buf_1` (1-bit internal polarity flip) | `counterexample` | **`counterexample`** (REJECTED) | Cycle `544`, port `uio_out[0]`: `gold_bit = 1`, `gate_bit = 0` | `7.564 s` |
 | **`core_single_nand2_to_nor2_mutation`** | `protocol_core` (`1,553`-cell optimized netlist) | Instance `_1337_`: `sg13cmos5l_nand2_1` -> `sg13cmos5l_nor2_1` (Boolean dual defect) | `counterexample` | **`counterexample`** (REJECTED) | Cycle `36`, port `fetch_addr[0]`: `gold_bit = 1`, `gate_bit = 0` | `0.106 s` |
 | **`boot_rom_single_inv_to_buf_mutation`** | `protocol_boot_rom` (`549`-cell optimized netlist) | Instance `_0518_`: `sg13cmos5l_inv_1` -> `sg13cmos5l_buf_1` (1-bit ROM cone defect) | `counterexample` | **`counterexample`** (REJECTED) | Cycle `1`, port `data[0]`: `gold_bit = 1`, `gate_bit = 0` | `0.003 s` |
-| **`mini_seq_z3_direct_mutation`** *(CI self-test)* | `mini_seq` (`skip_sim_witness=True`) | `u_inv_qp`: `sg13cmos5l_inv_1` -> `sg13cmos5l_buf_1` on inverted preset DFF output | `counterexample` | **`counterexample`** (REJECTED via `z3_smt_model`) | Z3 SMT model refuting Obligation 3 on port `y1` | `< 0.020 s` |
+| **`mini_seq_z3_direct_mutation`** *(unit self-test)* | `mini_seq` (`skip_sim_witness=True`) | `u_inv_qp`: `sg13cmos5l_inv_1` -> `sg13cmos5l_buf_1` on inverted preset DFF output | `counterexample` | **`counterexample`** (REJECTED via `z3_smt_model`) | Z3 SMT model refuting Obligation 3 on port `y1` | `< 0.020 s` |
 
 ---
 
@@ -171,8 +171,10 @@ To verify that the equivalence checker cannot return a vacuous pass, three singl
 From the repository root (with `klt` `0.10.x`, `yosys`, `z3`, Docker-wrapped or native `openroad`, and `PDK_ROOT` pointing at an install containing `ihp-sg13cmos5l`; see [`docs/environment.md`](environment.md)):
 
 ```bash
-# Run the fast stdlib + Z3 unit & artifact-hygiene self-test (< 0.1 s):
-python3 scripts/test_logic_optimization_study.py
+# Run the fast stdlib + Z3 unit & artifact-hygiene self-test. Without z3 the
+# prover case is skipped; REQUIRE_FORMAL_TOOLS=1 turns that skip into a failure.
+# Automatic CI has no z3, so only the manually dispatched `formal` job runs it.
+REQUIRE_FORMAL_TOOLS=1 python3 scripts/test_logic_optimization_study.py
 
 # Re-run the full synthesis, pre-layout OpenSTA, Z3 equivalence, and negative-control study (~9 min):
 KLT_BIN=<path-to-klt> PDK_ROOT=<path-to-pdk-root> \

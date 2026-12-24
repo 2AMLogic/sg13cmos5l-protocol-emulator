@@ -254,6 +254,20 @@ endmodule
         self.assertEqual(refutation_z3_direct["method"], "z3_smt_model")
         self.assertIn("y1", refutation_z3_direct["mismatch_ports"])
 
+    def test_prover_refuses_target_without_reset_input(self) -> None:
+        # Two flops that hold their power-up state forever are not equivalent,
+        # yet the invariant is inductive; only a base case can tell them apart.
+        nets = []
+        for name in ("gold_hold", "gate_hold"):
+            net = rlos.BitNetlist(name)
+            idx, state = net.add_ff_placeholder("ff")
+            net.flops[idx].d_node = state
+            net.po_map["y"] = state
+            nets.append(net)
+        # Raises before any solver is launched, so this runs without z3.
+        with self.assertRaisesRegex(ValueError, "rst_n"):
+            rlos.prove_sequential_equivalence_z3(*nets)
+
     def test_committed_study_artifacts_and_writeup(self) -> None:
         exp_dir = REPO_ROOT / "verification" / "records" / "logic-optimization-study"
         rec_dir = exp_dir / "records"
