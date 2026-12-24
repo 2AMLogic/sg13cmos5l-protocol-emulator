@@ -209,14 +209,102 @@ def t_layout_check_catches_damage():
             problems = mkflash.check_layout(layout, bytes(bad))
             assert problems and all(f"slot {name}" in p for p in problems), f"damage at byte {index}: {problems}"
         assert mkflash.check_layout(layout, data[:-1]), "a truncated flash passed"
-        # words 257..511 of a slot are covered by no CRC: only the image and
-        # its CRC word are
+        # the tail of a slot is erased on a flash the layout builds: a stray
+        # byte there is not what the layout names either
         tail = bytearray(data)
         tail[3071] ^= 0x10
-        assert mkflash.check_layout(layout, bytes(tail)) == []
+        problems = mkflash.check_layout(layout, bytes(tail))
+        assert problems and all("slot can" in p for p in problems), problems
         bad = bytearray(data)
         bad[509:511] = b"\x00\x00"
         assert mkflash.check_layout(layout, bytes(bad)), "a zeroed CRC word passed"
+
+
+def t_layout_check_names_swapped_slots():
+    """A slot whose CRC is sound is not enough (issue #984): the check
+    compares each slot with the image the layout names."""
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = write_layout(Path(tmp), three_slots(Path(tmp)))
+        data, _report = mkflash.build_layout(layout)
+        swapped = bytearray(data)
+        swapped[1024:2048], swapped[2048:3072] = data[2048:3072], data[1024:2048]
+        for p in mkflash.check_layout(layout, bytes(swapped)):
+            assert "CRC" not in p, p  # each chunk is sound on its own
+        problems = mkflash.check_layout(layout, bytes(swapped))
+        assert [p.split(":")[0] for p in problems] == ["slot classifier at 0x000400 (uart_rx.hex)",
+                                                       "slot can at 0x000800 (can_2a.hex)"], problems
+        assert "holds the image of slot can (0x000800)" in problems[0], problems[0]
+        assert "holds the image of slot classifier (0x000400)" in problems[1], problems[1]
+        # the boot slot holding another sound boot image
+        other_boot = mkflash.build(mkflash.read_hex(Path(tmp) / "uart_rx.hex"))
+        assert mkflash.check(other_boot) == []
+        wrong_boot = bytearray(data)
+        wrong_boot[:512] = other_boot
+        problems = mkflash.check_layout(layout, bytes(wrong_boot))
+        assert len(problems) == 1 and problems[0].startswith("slot boot at 0x000000 (uart_tx.hex)"), problems
+        # a sound image with a different filler is not the layout's either
+        padded = bytearray(data)
+        padded[2048:3072] = mkflash.build_image(mkflash.read_hex(Path(tmp) / "can_2a.hex"), filler=0xBEEF)
+        assert mkflash.check_image(bytes(padded[2048:3072])) == []
+        problems = mkflash.check_layout(layout, bytes(padded))
+        assert len(problems) == 1 and "slot can" in problems[0], problems
+        beefed, _report = mkflash.build_layout(layout, filler=0xBEEF)
+        assert beefed != data
+        assert mkflash.check_layout(layout, beefed, 0xBEEF) == [], "the filler the flash was built with"
+        assert len(mkflash.check_layout(layout, beefed)) == len(mkflash.check_layout(layout, data, 0xBEEF)) == 3
+    committed = REPO / "firmware" / "flash_layout.json"
+    data, _report = mkflash.build_layout(committed)
+    slots = {s["name"]: s for s in mkflash.read_layout(committed)}
+    for a, b in (("uart_rx", "can_2a"), ("midi_rx", "uart_rx"), ("swd_probe", "spi_mode0")):
+        sa, sb = slots[a], slots[b]
+        swapped = bytearray(data)
+        swapped[sa["address"]:sa["address"] + sa["size"]], swapped[sb["address"]:sb["address"] + sb["size"]] = \
+            data[sb["address"]:sb["address"] + sb["size"]], data[sa["address"]:sa["address"] + sa["size"]]
+        problems = mkflash.check_layout(committed, bytes(swapped))
+        named = [p.split(":")[0].split(" (")[0] for p in problems]
+        first = min((sa, sb), key=lambda s: s["address"])
+        assert named == [f"slot {first['name']} at 0x{first['address']:06x}"] + [
+            f"slot {s['name']} at 0x{s['address']:06x}" for s in (sa, sb) if s is not first], (a, b, problems)
+    assert mkflash.check_layout(committed, data) == []
+
+
+def t_layout_check_pending_and_erased():
+    with tempfile.TemporaryDirectory() as tmp:
+        slots = three_slots(Path(tmp))
+        slots[0] = {"name": "boot", "role": "boot", "address": 0,
+                    "image": "supervisor.hex", "pending": "#866"}
+        slots[1] = {"name": "classifier", "role": "classifier", "address": 1024,
+                    "image": "classifier.hex", "pending": "#867"}
+        layout = write_layout(Path(tmp), slots)
+        data, _report = mkflash.build_layout(layout)
+        assert mkflash.check_layout(layout, data) == []
+        filled = bytearray(data)
+        filled[0:512] = bytes([0x12]) * 512
+        problems = mkflash.check_layout(layout, bytes(filled))
+        assert problems == ["slot boot at 0x000000 (pending #866): not erased, byte 0 (0x000000) is 0x12"], problems
+        # a pending slot holding a sound image is still not erased
+        filled = bytearray(data)
+        image = mkflash.build_image(mkflash.read_hex(Path(tmp) / "uart_rx.hex"))
+        filled[1024:2048] = image
+        assert mkflash.check_image(image) == []
+        problems = mkflash.check_layout(layout, bytes(filled))
+        assert len(problems) == 1 and problems[0].startswith("slot classifier at 0x000400 (pending #867): not erased"), problems
+        assert "holds the image of slot classifier" not in problems[0]
+        filled[1024] = mkflash.ERASED
+        problems = mkflash.check_layout(layout, bytes(filled))
+        assert "byte 1 (0x000401)" in problems[0], problems
+        # what no slot covers, and what follows the last slot, is erased too
+        stray = bytearray(data)
+        stray[700] = 0x00
+        assert mkflash.check_layout(layout, bytes(stray)) == [
+            "bytes 0x000200..0x0003ff, which no slot covers: byte 188 (0x0002bc) is 0x00, expected 0xff"]
+        assert mkflash.check_layout(layout, data + bytes([mkflash.ERASED]) * (16 * 1024 * 1024 - len(data))) == [], \
+            "a whole-chip readback passes"
+        assert mkflash.check_layout(layout, data + bytes([mkflash.ERASED]) * 100 + b"\x00") == [
+            "bytes after the last slot (from 0x000c00): byte 100 (0x000c64) is 0x00, expected 0xff"]
+        problems = mkflash.check_layout(layout, data[:2048])
+        assert problems[0] == "2048 bytes; the layout ends at 0x000c00 (3072 bytes)", problems
+        assert problems[1:] == ["slot can at 0x000800 (can_2a.hex): 0 bytes, expected 1024"], problems
 
 
 def t_layout_pending():
@@ -297,7 +385,7 @@ def t_cli_layout():
         with contextlib.redirect_stdout(io.StringIO()) as captured:
             assert mkflash.main(["--layout", str(layout), "-o", str(out)]) == 0
             assert mkflash.main(["--layout", str(layout), "--check", str(out)]) == 0
-        assert "ok (every slot on the tree matches" in captured.getvalue()
+        assert "ok (every slot holds the image" in captured.getvalue()
         assert out.read_bytes() == mkflash.build_layout(layout)[0]
         default_out = Path(tmp) / "layout.flash.bin"
         with contextlib.redirect_stdout(io.StringIO()):
@@ -306,8 +394,15 @@ def t_cli_layout():
         damaged = bytearray(out.read_bytes())
         damaged[2500] ^= 0x01
         out.write_bytes(bytes(damaged))
-        with contextlib.redirect_stderr(io.StringIO()):
+        with contextlib.redirect_stderr(io.StringIO()) as captured:
             assert mkflash.main(["--layout", str(layout), "--check", str(out)]) == 1
+        assert captured.getvalue().startswith(f"{out}: slot can at 0x000800 (can_2a.hex): byte 452"), captured.getvalue()
+        swapped = bytearray(mkflash.build_layout(layout)[0])
+        swapped[1024:2048], swapped[2048:3072] = swapped[2048:3072], swapped[1024:2048]
+        out.write_bytes(bytes(swapped))
+        with contextlib.redirect_stderr(io.StringIO()) as captured:
+            assert mkflash.main(["--layout", str(layout), "--check", str(out)]) == 1
+        assert "slot classifier at 0x000400" in captured.getvalue() and "slot can at 0x000800" in captured.getvalue()
         for argv in ([], ["--layout", str(layout), "extra.hex"], ["--layout", str(layout), "--check"]):
             try:
                 with contextlib.redirect_stderr(io.StringIO()):
