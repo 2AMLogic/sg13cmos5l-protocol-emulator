@@ -5,7 +5,8 @@ reviews (`docs/ratification-gate.md`). It changes no RTL, no ISA file and no
 target-spec value, relaxes no ratified text, and makes no target-spec row met.
 Date: 2026-12-24
 Issues: #945; deferred post-submission v2 silicon tracked in #946
-(`loom:frozen`); related open supervisor firmware issues #866 and #944.
+(`loom:frozen`); supervisor firmware issues #866 (closed;
+`firmware/asm/supervisor.asm`) and #944 (open).
 
 **Numbering note.** At authoring time (`2026-12-24`), `origin/main` carries DRs
 `0001`–`0018` and `0020`–`0029` (`0019` is an intentional gap; see
@@ -58,6 +59,16 @@ freeze, DR [`0017`](0017-submission-isa-freeze.md)).
 
 ## Analysis
 
+**Clock basis for every rate and time in this record.** All `Mbit/s`,
+`kbit/s` and `us` figures are arithmetic on cycle counts (or `1 bit/clk`) at a
+nominal `50 MHz` `clk`. No flow and no silicon measured them. `50 MHz` is
+target-spec row 4, which is **unmet; not carried as met**: the **LibreLane
+flow** closes `50 MHz` post-route at its 3 corners
+([`librelane-corner-timing`](../../verification/records/librelane-corner-timing/)),
+while the **klt flow** has no result at any corner
+(klayout-tools#2635; [`sta-corner-sweep`](../../verification/records/sta-corner-sweep/)).
+
+
 ### 1. Why v1 reuses silicon instead of adding a dedicated hardware SPI control slave
 
 #### (a) Counterfactual pad saving on Tiny Tapeout's 24-pin user interface
@@ -75,7 +86,9 @@ pads (`uio[7:0]`).
   in-band MISO status without also claiming a `uo_out` or `uio` pad; by
   contrast, the shipped UART boot loader uses dedicated pins `ui_in[1]` RX and
   `uo_out[0]` TX — Tiny Tapeout USB-UART bridge option B — and consumes zero
-  `uio` pads.)
+  `uio` pads.) The `50%` of `uio` figure depends on that placement: a 4-wire
+  slave on three `ui_in` pads plus one `uo_out` pad (`MISO`) would still take
+  4 of the 24 signal pads, but **no** `uio` pad.
 - **How v1 avoids permanent control-pad ownership:**
   * **Layer 1 banked serial shift (`MODE = ui_in[7]` high at `rst_n` release):**
     All four `protocol_program_memory` banks latch `ui_in[7]` on the first
@@ -155,13 +168,14 @@ logic because the v1 load host drives `clk` itself (DR
 
 ### 2. Quantified v1 runtime trade-offs on the frozen DR 0027 hardware
 
-> **Implementation status note (`2026-12-24`):** Neither the live runtime
-> host-command supervisor (issue #944, open) nor the multi-slot SPI-flash
-> supervisor (issue #866, open) is committed on `main` yet. The figures below
-> describe the architectural cost that resident supervisor firmware on
-> `Engine 0` entails on the frozen DR 0027 hardware
-> (`src/tt_um_2amlogic_protocol_emulator.v`), not measured behaviour of shipped
-> supervisor firmware.
+> **Implementation status note (`2026-12-24`):** The SPI-flash slot loader
+> (issue #866) is committed as `firmware/asm/supervisor.asm` (`188` words). It
+> takes command bytes from the inter-engine mailbox, not from an external host,
+> and never reads `SEC_PM_LO`: it checks the `CRC-16/XMODEM` of the bytes it
+> received from flash. The live host-command supervisor (issue #944, open) is
+> not committed. The figures below describe the architectural cost that a
+> resident supervisor on `Engine 0` entails on the frozen DR 0027 hardware
+> (`src/tt_um_2amlogic_protocol_emulator.v`).
 
 #### (a) Concurrent protocol capacity (`3` vs `4` engines) and ingest rate
 
@@ -188,8 +202,8 @@ logic because the v1 load host drives `clk` itself (DR
   `spi_mode0.asm` receives at `10` cycles/bit (`5 Mbit/s` at `50 MHz`) — rather
   than the **`25`–`50 MHz` shift clock typical of an unbuilt dedicated hardware
   SPI slave block** (an architectural reference estimate for a block that was
-  not built; `50 MHz` is target-spec row 4's clock target, not yet measured on
-  fabricated silicon).
+  not built; `50 MHz` is target-spec row 4's clock target, unmet as stated under
+  *Clock basis* above).
 
 #### (b) `255`/`256`-word `Engine 0` SRAM instruction budget
 
@@ -238,17 +252,32 @@ follow on v1 hardware:
    on global `rst_n`** (unless Engine `j` itself executes
    `WCTL PM_CRC_LO`/`PM_CRC_HI` while running). Across successive runtime
    reloads of bank `j`, `eng<j>_pm_crc` accumulates the running `CRC-16/XMODEM`
-   over every word committed to bank `j` since reset.
+   over every word committed to bank `j` since reset. That includes words
+   Engine `j` writes itself while running (`WCTL PM_DATA_LO`, the DR 0012
+   data-memory idiom): the bank's CRC advances on
+   `mem_wen = load_wen || run_wen`, where `run_wen = run_phase_r && pm_we`
+   (`rtl/protocol_program_memory.v`). `Engine 0` never sees those words.
 3. **Scope and limit of `Engine 0` P1 `CRC-16/XMODEM` verification:** `Engine 0`
    can configure its P1 primitive (`CRC_CFG`..`CRC_NEXT`, `0x10..0x15`,
    width 16, polynomial `0x1021`, `WCTL CRC_BYTE` = 9 fixed cycles/byte) both to
    check incoming host frames at full 16-bit `CRC-16/XMODEM` strength and to
    maintain bank `j`'s cumulative 16-bit CRC seed across reloads so the
-   expected post-load `pm_crc[j][7:0]` byte is known. However, **P1 checks only
+   expected post-load `pm_crc[j][7:0]` byte is known. **That tracking holds
+   only for a bank whose program, during its run phase, neither writes PM nor
+   clears `PM_CRC`.** For any other bank (`modbus_rtu.asm` and
+   `nec_ir_rx.asm` write PM, for example) the tracked seed is wrong once the
+   program has done either, and the 8-bit readback cannot be compared with
+   anything until `Engine 0` recovers the seed. The hardware permits that:
+   reading `SEC_PM_LO` before and after each of two known probe writes to the
+   stopped bank determines all 16 bits (one probe leaves two candidates;
+   checked over all 65,536 seeds against the `crc16_word` polynomial step). It
+   costs further `Engine 0` instructions, and no committed firmware does it.
+   Also, **P1 checks only
    the words `Engine 0` received in registers — it cannot observe the secondary
    SRAM macro itself**. The **cumulative 8-bit `RCTL SEC_PM_LO` (`pm_crc[7:0]`)
    readback is the sole hardware check of what was committed to `u_eng<j>_pm`**,
-   giving an 8-bit (`2^-8`) hardware commit check across reloads (versus full
+   giving at best an 8-bit (`2^-8`) hardware commit check, and only when the
+   seed is known, (versus full
    16-bit `PM_CRC_HI:PM_CRC_LO` on `Engine 0` or Layer 1 `uo_out`).
 
 ---
@@ -292,7 +321,7 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
   (`{target_engine, op, addr_or_mask, data16}`) on `ui_in[0]` at **`1 bit/clk`**.
   Driven by a host synchronous to a `50 MHz` `clk`, `1 bit/clk` equals
   **`50 Mbit/s`** on the wire (`50 MHz` is target-spec row 4's clock target,
-  unconfirmed on fabricated silicon).
+  unmet; see *Clock basis* above).
 - **Load op: an auto-incrementing stream, not one packet per word:** The load
   command sends one header (`target_engine` 2 bits, `op` 4 bits, start address
   8 bits, word count in `data16`: `30` bits), then the words back to back, then
@@ -343,13 +372,13 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
 
 ### Summary comparison
 
-| Dimension | v1 reset-time load (shipped, DR 0013 + DR 0027) | v1 live resident `Engine 0` supervisor (frozen HW; firmware #866 / #944 open) | Hypothetical dedicated 4-wire HW SPI slave (rejected counterfactual) | Deferred v2 out-of-band 2-wire loader (#946, `loom:frozen`, unbuilt) |
+| Dimension | v1 reset-time load (shipped, DR 0013 + DR 0027) | v1 live resident `Engine 0` supervisor (frozen HW; #866 slot loader committed, #944 open) | Hypothetical dedicated 4-wire HW SPI slave (rejected counterfactual) | Deferred v2 out-of-band 2-wire loader (#946, `loom:frozen`, unbuilt) |
 |---|---|---|---|---|
-| Dedicated run-phase `uio` pads consumed | **`0`** (`boot_rom.asm` releases `uio[0..3]` to hi-Z on pass/fail; UART uses `ui_in[1]`/`uo_out[0]`) | **`0` hardware pads** (firmware uses chosen host pins, e.g. `ui_in[1]`/`uo_out[0]` or flash `uio[0..3]`) | **`4` of `24` signal pads** (`50%` of `uio[7:0]`, counterfactual `CS_N`/`SCK`/`MOSI`/`MISO` on `uio`) | **`0` extra pads** (reuses `ui_in[7]` + `ui_in[0]`, unused in run phase outside CAN `ui_in[0]`) |
+| Dedicated run-phase `uio` pads consumed | **`0`** (`boot_rom.asm` releases `uio[0..3]` to hi-Z on pass/fail; UART uses `ui_in[1]`/`uo_out[0]`) | **`0` hardware pads** (firmware uses chosen host pins, e.g. `ui_in[1]`/`uo_out[0]` or flash `uio[0..3]`) | **`4` of `24` signal pads** (`50%` of `uio[7:0]`, counterfactual `CS_N`/`SCK`/`MOSI`/`MISO` all on `uio`; other placements take fewer `uio` pads) | **`0` extra pads** (reuses `ui_in[7]` + `ui_in[0]`, unused in run phase outside CAN `ui_in[0]`) |
 | Fixed-function protocol RTL on die | **Zero** | **Zero** | **1 SPI slave peripheral** (violates `CLAUDE.md` thesis) | **Zero** (`1 bit/clk` shift framing; no SPI/UART clock domain only with a `clk`-synchronous host, asynchronous host out of scope) |
 | Concurrent protocol engines during live host control | **`4`**, once `Engine 0` firmware enables `Engines 1..3` via `WCTL ENG_CTRL` (the banked load alone runs only `Engine 0`; reloading via `MODE=1` resets all 4) | **`3`** (`Engines 1..3`; `Engine 0` stays resident as supervisor in `255`/`256`-word SRAM) | `4` (only with dual-port RAM or stopped-bank gating + CDC) | **`4`** (`Engines 0..3` all free for protocols; a stopped target among `Engines 1..3` is reloaded out-of-band) |
-| External host load rate | `1 bit/clk` (`50 Mbit/s` sync to `50 MHz` `clk` in `MODE=1`); `115.2 kbit/s` UART / `~3.6 Mbit/s` SPI in ROM | Software-polled firmware rates (e.g. `434` cyc/bit UART or `10`–`17` cyc/bit SPI) | `25`–`50 MHz` asynchronous `SCK` (**unbuilt reference estimate**; requires CDC) | **`1 bit/clk`** (**`50 Mbit/s`** from a `clk`-synchronous host at `50 MHz`, unconfirmed on silicon) |
-| Secondary-bank `PM_CRC` clear & hardware commit check | Cleared by `rst_n`; full 16-bit `PM_CRC` on `uo_out` (`MODE=1`) | Stopped `pm_crc_clr == 0`, `pm_re == 0`; cumulative **8-bit** `RCTL SEC_PM_LO` (`pm_crc[7:0]`) + P1 16-bit RX check | Design-dependent | Per-bank `pm_crc_clr` without `rst_n`; on-chip packet CRC-16 check gates start, **no host-visible verdict** (**`~650`–`1,000` NAND2-equivalents, unsynthesized estimate**) |
+| External host load rate | `1 bit/clk` (`50 Mbit/s` sync to a nominal `50 MHz` `clk` in `MODE=1`; row 4 unmet); `115.2 kbit/s` UART / `~3.6 Mbit/s` SPI in ROM | Software-polled firmware rates (e.g. `434` cyc/bit UART or `10`–`17` cyc/bit SPI) | `25`–`50 MHz` asynchronous `SCK` (**unbuilt reference estimate**; requires CDC) | **`1 bit/clk`** (**`50 Mbit/s`** from a `clk`-synchronous host at a nominal `50 MHz`; row 4 unmet) |
+| Secondary-bank `PM_CRC` clear & hardware commit check | Cleared by `rst_n`; full 16-bit `PM_CRC` on `uo_out` (`MODE=1`) | Stopped `pm_crc_clr == 0`, `pm_re == 0`; cumulative **8-bit** `RCTL SEC_PM_LO` (`pm_crc[7:0]`) + P1 16-bit RX check; expected byte needs a known seed (§ 2(c)) | Design-dependent | Per-bank `pm_crc_clr` without `rst_n`; on-chip packet CRC-16 check gates start, **no host-visible verdict** (**`~650`–`1,000` NAND2-equivalents, unsynthesized estimate**) |
 
 ## Alternatives considered
 
@@ -360,8 +389,15 @@ tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
    SRAM port arbitration.
 2. **Slip the decoupled 2-wire run-phase shift loader into `rtl/` before
    `2027-01-18`.** Rejected: `rtl/` and `src/` are frozen under DR 0017 / DR 0028
-   with full post-layout 3-corner SDF, LVS, DRC, and formal sign-off evidence
-   already minted. Reopening top-level and program-memory RTL weeks before the
+   with evidence recorded against that RTL that a change would have to
+   regenerate: LibreLane-flow post-route timing and SDF simulation at 3
+   corners (the SDF benches run through `klt functional-verification`); the
+   LibreLane `gds`/`precheck` workflow; klt LVS, which matches the LibreLane
+   post-route netlist but not the klt/Yosys reference; and the formal proofs.
+   This is not a clean sign-off: klt DRC reports `violations` (all inside the
+   SRAM macro,
+   [DR 0023](0023-sram-macro-nwell-drc-findings.md)), and target-spec row 4 is
+   unmet. Reopening top-level and program-memory RTL weeks before the
    deadline violates `CLAUDE.md` deadline discipline for an optimization that v1
    already covers functionally (either 4 engines started by `Engine 0` firmware
    after loading, or 3 dynamic engines + resident `Engine 0` supervisor firmware).

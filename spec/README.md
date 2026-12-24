@@ -127,18 +127,20 @@ Specification and decision records.
   changed): why v1 reuses `Engine 0`, the 232-word `boot_rom.asm`, and the
   reset-latched 2-wire `ui_in[7]` + `ui_in[0]` shift path rather than adding a
   dedicated hardware SPI control slave (counterfactual saving of 4 of 24 Tiny
-  Tapeout signal pads / 50% of `uio[7:0]` by releasing `uio[0..3]` to hi-Z
+  Tapeout signal pads, 50% of `uio[7:0]` if all four of the slave's wires sat
+  on `uio`, by releasing `uio[0..3]` to hi-Z
   after SPI-flash boot while UART boot uses `ui_in[1]`/`uo_out[0]`, zero
   fixed-function protocol RTL from cycle 1, and zero CDC or single-port SRAM
   arbitration jitter); what resident `Engine 0` runtime supervision entails on
-  v1 hardware (open issues #866 and #944, not yet committed on `main`: 3 vs 4
+  v1 hardware (#866 flash-slot loader committed, #944 open: 3 vs 4
   concurrent protocol engines, software-polled rates vs an unbuilt 25–50 MHz
   hardware SPI estimate, 255/256-word `Engine 0` SRAM budget, and stopped
   secondary banks' `pm_re = 0`, `pm_crc_clr = 0`, and cumulative 8-bit
   `RCTL SEC_PM_LO` commit check alongside P1 16-bit RX checking); and the
   deferred post-submission v2 out-of-band 2-wire hot-swap loader (#946,
   `loom:frozen`: ~650–1,000 NAND2-equivalent unsynthesized estimate, 0 extra pins, `1 bit/clk` =
-  50 Mbit/s synchronous to an unconfirmed 50 MHz `clk` with per-bank `PM_CRC`
+  50 Mbit/s synchronous to a nominal 50 MHz `clk` (target-spec row 4,
+  unmet) with per-bank `PM_CRC`
   clear, an on-chip packet CRC-16 check with no host-visible verdict, reload of
   `Engines 1..3` only, and all 4 engines running protocols concurrently).
 - `verification-plan.md` — what is verified and how, including the formal

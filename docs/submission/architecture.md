@@ -415,7 +415,9 @@ a v2 respin:
    - *Pad budget (counterfactual):* A hypothetical dedicated 4-wire hardware SPI
      control slave (`CS_N`, `SCK`, `MOSI`, `MISO`) permanently wired to
      bidirectional `uio` pads would consume **4 of 24 Tiny Tapeout signal pads
-     (50% of `uio[7:0]`)**. Instead, `boot_rom.asm`'s SPI-flash strap (`01`)
+     (50% of `uio[7:0]`)**. The `uio` share depends on that
+     placement (three `ui_in` pads plus one `uo_out` for `MISO` would use no
+     `uio` pad). Instead, `boot_rom.asm`'s SPI-flash strap (`01`)
      drives `uio[0..3]` (`UIO_DIR = 0x0B`) only during boot and releases all
      `uio` pads to high-Z (`UIO_DIR = 0x00`) on both pass and fail, while the
      UART boot strap (`00`/`11`) uses dedicated `ui_in[1]` (RX) and `uo_out[0]`
@@ -429,10 +431,12 @@ a v2 respin:
      `SCK`-to-`clk` CDC logic and cycle-stealing bus-arbitration jitter on the
      four single-port `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAMs.
 2. **Quantified v1 runtime trade-offs (frozen DR 0027 hardware):** As of
-   `2026-12-24`, neither the live runtime host-command supervisor (open issue
-   #944) nor the flash-slot supervisor (open issue #866) is committed on `main`;
-   the costs below describe what resident `Engine 0` supervisor firmware entails
-   on the frozen hardware, not shipped firmware measurements:
+   `2026-12-24`, the flash-slot loader (#866, `firmware/asm/supervisor.asm`) is
+   committed; it takes commands from the inter-engine mailbox. The live
+   host-command supervisor (open issue #944) is not. Rates here and below are
+   arithmetic at a nominal `50 MHz` `clk`, not measurements: target-spec row 4
+   is **unmet** (the LibreLane flow closes it post-route at its 3 corners; the
+   klt flow has no result at any corner, klayout-tools#2635).
    - *`3` vs `4` concurrent protocol engines and ingest speed:* Because `MODE`
      cannot re-enter serial load without a global `rst_n` and supervisor `WCTL`
      writes (`0x1A..0x1C`, `0x1F`) decode on `Engine 0` only, live non-reset
@@ -457,7 +461,10 @@ a v2 respin:
      `RCTL SEC_PM_LO` (`0x1F`) returns only `pm_crc[7:0]` (cumulative across
      reloads). `Engine 0` can verify received words at full 16-bit strength with
      P1 (`CRC-16/XMODEM`) and track the expected cumulative residue across
-     reloads, but the 8-bit `RCTL SEC_PM_LO` readback is the sole hardware check
+     reloads, but only for a bank whose program never writes PM or clears
+     `PM_CRC` while running: its own `PM_DATA` writes also advance the CRC,
+     unseen by `Engine 0`, which must then recover the seed (DR 0032 § 2(c))
+     before the byte means anything. The 8-bit `RCTL SEC_PM_LO` readback is the sole hardware check
      of what was committed to the secondary SRAM.
 3. **Deferred v2 silicon enhancement (out of scope for frozen v1 RTL; open issue
    #946, `loom:frozen`):** For a post-submission v2 tapeout, an **unsynthesized
@@ -469,7 +476,7 @@ a v2 respin:
    `clk`-synchronous host (required, since neither pin has a synchronizer, DR
    0021; an asynchronous host is out of scope) to hot-swap stopped secondary engines (`1..3`; `Engine 0` has no stop path) out-of-band at
    **`1 bit/clk` (`50 Mbit/s` synchronous to a `50 MHz` `clk`, where `50 MHz` is
-   unconfirmed on fabricated silicon)** while all **`4` engines** run protocols
+   row 4's unmet target)** while all **`4` engines** run protocols
    concurrently. The proposed load op is an auto-incrementing stream: a 256-word
    bank is `81.92 us` of payload alone and `4,142` clocks (`82.84 us`) with its
    header and CRC-16, excluding the separate control packets. Loading needs
