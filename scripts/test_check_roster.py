@@ -93,8 +93,8 @@ class CheckRosterTests(unittest.TestCase):
         families = self.base_roster["families"]
         shipped = [f for f in families if f["shipped_on_main"]]
         non_shipped = [f for f in families if not f["shipped_on_main"]]
-        self.assertEqual(len(shipped), 15)
-        self.assertEqual({f["id"] for f in non_shipped}, {"jtag", "10base_t"})
+        self.assertEqual(len(shipped), 16)
+        self.assertEqual({f["id"] for f in non_shipped}, {"10base_t"})
 
         # Verify subtle code-reality cases explicitly called out in #890:
         # 1. ws2812.asm and nec_ir.asm contain unreachable data-table HALT words

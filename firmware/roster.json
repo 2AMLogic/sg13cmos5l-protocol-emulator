@@ -639,31 +639,55 @@
       },
       "board_b": {
         "role": "receiver",
-        "image": null,
+        "image": "firmware/asm/ws2812_rx.asm",
         "alternate_images": [],
-        "words": null,
+        "words": 164,
         "tracking_issue": 905,
         "parent_tracking_issue": 892,
         "engine": "engine_2 (loaded by engine_0 supervisor #866)",
         "engine_constraints": [
-          "Must drive zero bus pins and synchronise on >= 2,500 cycles (50 us at 50 MHz) of continuous low before decoding pixel 0's 24 bits (#905)."
+          "Drives uio[5..7] byte strobes (UIO_DIR = 0xE0); never drives the WS2812 wire.",
+          "Synchronises on >= 2,500 cycles (50 us at 50 MHz) of continuous low before decoding pixel 0's 24 bits (#905)."
         ],
         "pins": [
           {
-            "signal": "DIN",
+            "signal": "RX",
             "pin": "ui_in[1]",
             "direction": "in",
             "electrical": "input"
+          },
+          {
+            "signal": "G_STB",
+            "pin": "uio[5]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "R_STB",
+            "pin": "uio[6]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "B_STB",
+            "pin": "uio[7]",
+            "direction": "out",
+            "electrical": "push_pull"
           }
         ],
-        "result_pins": "uo_out[7:0] (first pixel G, R, B bytes in documented order per #905)",
+        "result_pins": "uo_out[7:0] (first pixel G, R, B bytes); uio[5]=G_STB, uio[6]=R_STB, uio[7]=B_STB (push-pull, one-hot)",
         "lanes": [],
         "speed_cycles_per_bit": 63,
         "speed_unit": "cycles_per_bit",
-        "speed_detail": "63 core cycles per bit; single sample ~28-29 cycles after rising-edge detect separates T0H (<= 27.5 cycles) from T1H (>= 32.5 cycles).",
+        "speed_detail": "63 core cycles per bit; single sample 28 cycles after the rising-edge-detecting IN separates T0H (<= 27.5 cycles) from T1H (>= 32.5 cycles).",
         "nominal_rate_at_50mhz": "793.65 kbit/s (at unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #905 (split from #892): endless WS2812 receiver synchronising on reset low, decoding first pixel G/R/B, and registering its DR 0010 profile."
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "receiver_only",
+          "summary": "Waits for reset low, decodes pixel 0's G, R, B, publishes each on uo_out with a one-hot strobe, ignores pixels 1..N-1, and repeats forever."
+        },
+        "changes_needed_for_demo": "Usable as committed (#905)."
       }
     },
     {
@@ -1557,20 +1581,20 @@
       "id": "jtag",
       "family": "JTAG",
       "classifier_group": "clocked",
-      "shipped_on_main": false,
+      "shipped_on_main": true,
       "protocol_has_wire_reply": true,
       "demo_mode": "excluded",
       "counts_as_conversation": false,
-      "exclusion_reason": "Conditional on #859: no JTAG firmware image is committed on main yet (#859 builds jtag_probe.asm controller only; joining the two-board demo as a conversation also requires a TAP target responder image).",
+      "exclusion_reason": "Controller-only today (firmware/asm/jtag_probe.asm, 128 words); no IEEE 1149.1 TAP target responder firmware image exists on main yet, so two-board JTAG hopping cannot run without a follow-up TAP target responder.",
       "conditional_on_issue": 859,
       "success_criterion": {
         "kind": "none",
         "meets_value_dependent_reply": false,
-        "summary": "Excluded until #859 lands; if both #859 controller and a TAP target responder are built with varying DR shifts read back on TDO, it would join as a value-dependent conversation.",
-        "initiator_limitation": "Neither JTAG controller (#859) nor JTAG TAP target firmware exists on main yet."
+        "summary": "Excluded until an IEEE 1149.1 TAP target responder image lands and jtag_probe.asm gains a looping varying-DR shift mode read back on TDO, at which point it would join as a value-dependent conversation.",
+        "initiator_limitation": "jtag_probe.asm executes one fixed Test-Logic-Reset + 32-bit IDCODE read + 16-bit BYPASS IR load + 9-bit 0x4B BYPASS DR scan (77 TCK rises) and halts; no TAP target responder firmware exists on main yet."
       },
       "implementation_order_rank": 15,
-      "order_rationale": "Waits on #859 (IEEE 1149.1 controller firmware + DR 0010 pin roles + 3-corner netlist evidence) plus a follow-up TAP target responder before it can join two-board hopping.",
+      "order_rationale": "Controller firmware (jtag_probe.asm, #859) is verified at RTL and 3-corner 4-state SDF, but joining two-board hopping requires a follow-up IEEE 1149.1 TAP target responder image and a looping varying-DR controller mode.",
       "lanes_a_to_b": 3,
       "lanes_b_to_a": 1,
       "fits_4x4_lanes": true,
@@ -1579,14 +1603,14 @@
       "carrier_bridge_note": null,
       "board_a": {
         "role": "tap_controller_probe",
-        "image": null,
+        "image": "firmware/asm/jtag_probe.asm",
         "alternate_images": [],
-        "words": null,
+        "words": 128,
         "tracking_issue": 859,
         "parent_tracking_issue": null,
         "engine": "engine_1_or_2 (owning JTAG uio bits in PIN_UIO_MASK)",
         "engine_constraints": [
-          "Proposed #859 pinout uses uio[0..3] (UIO_DIR = 0x0B, same directions as SPI), so #865's flash Pmod separation applies here too."
+          "Uses uio[0..3] (UIO_DIR = 0x0B, UIO_OD = 0x00, same directions as SPI), so #865's flash Pmod separation applies here too."
         ],
         "pins": [
           {
@@ -1614,27 +1638,32 @@
             "electrical": "push_pull"
           }
         ],
-        "result_pins": "uo_out[7:0] (planned IDCODE / DR readout in #859)",
+        "result_pins": "uo_out[7:0] (streamed masked TDO bit observations: 0x04 or 0x00 across IDCODE, Shift-IR, and BYPASS DR scans)",
         "lanes": [
           "A_JTAG_TMS",
           "A_JTAG_TDI",
           "A_JTAG_TCK"
         ],
-        "speed_cycles_per_bit": 10,
+        "speed_cycles_per_bit": 9,
         "speed_unit": "cycles_per_tck",
-        "speed_detail": "IEEE 1149.1 TCK is controller-paced with no minimum frequency; exact cycles/TCK set by #859 (and slowed to match any software TAP target).",
-        "nominal_rate_at_50mhz": "<= 5 MHz probe-chosen TCK (pending #859; unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Land #859 (jtag_probe.asm) and add a looping varying-DR shift mode for hopping."
+        "speed_detail": "9 core cycles/TCK (1 high + 8 low, TDO sampled 4 cycles after TCK fall) in IDCODE and Shift-IR loops; 17 core cycles/TCK (1 high + 16 low, TDO sampled 4..5 cycles after TCK fall) in BYPASS DR loop; 4 core cycles/TCK in Test-Logic-Reset.",
+        "nominal_rate_at_50mhz": "~5.56 MHz TCK in IDCODE/Shift-IR (9 cycles/TCK) and ~2.94 MHz in BYPASS DR (17 cycles/TCK) at unconfirmed 50 MHz clock",
+        "current_behavior": {
+          "halts": true,
+          "loops": false,
+          "payload": "fixed",
+          "summary": "Clocks 5x TMS=1 Test-Logic-Reset, reads 32-bit IDCODE, shifts 16-bit all-ones BYPASS IR (MAX_IR_LEN=16), shifts 9-bit 0x4B BYPASS DR pattern streaming masked TDO (0x04/0x00) onto uo_out, parks in Run-Test/Idle, and executes HALT."
+        },
+        "changes_needed_for_demo": "Add a looping varying-DR shift mode slowed to match a software-polled TAP target once a TAP target responder image exists."
       },
       "board_b": {
         "role": "tap_target",
         "image": null,
         "alternate_images": [],
         "words": null,
-        "tracking_issue": 859,
+        "tracking_issue": null,
         "parent_tracking_issue": null,
-        "engine": "engine_2 (if TAP target follow-up is filed after #859)",
+        "engine": "engine_2 (requires a follow-up TAP target responder image)",
         "engine_constraints": [
           "Must track the 16-state IEEE 1149.1 TAP state machine on TCK/TMS and drive TDO only in Shift-IR / Shift-DR."
         ],
@@ -1671,9 +1700,9 @@
         "speed_cycles_per_bit": 40,
         "speed_unit": "cycles_per_tck",
         "speed_detail": "Software-polled TAP target would require a slower TCK period than a TX-only probe.",
-        "nominal_rate_at_50mhz": "TBD after #859 (unconfirmed 50 MHz clock)",
+        "nominal_rate_at_50mhz": "<= 1.25 MHz software-polled TAP target estimate (40 cycles/TCK at unconfirmed 50 MHz clock)",
         "current_behavior": null,
-        "changes_needed_for_demo": "Requires a follow-up IEEE 1149.1 TAP target firmware image once #859's controller lands."
+        "changes_needed_for_demo": "Requires a follow-up IEEE 1149.1 TAP target responder firmware image to pair with jtag_probe.asm."
       }
     },
     {

@@ -87,6 +87,7 @@ PROFILE_TO_PHASE = {
     "spi": "spi_transfer",
     "i2c": "i2c_transfer",
     "ws2812": "ws2812",
+    "ws2812_rx": "ws2812_rx",
     "ps2": "ps2",
     "dali": "dali",
     "onewire": "onewire",
@@ -98,6 +99,7 @@ PROFILE_TO_PHASE = {
     "can": "can",
     "modbus": "modbus",
     "usb_ls_tx": "usb_ls_tx",
+    "jtag": "jtag",
 }
 
 TOP_KEYS = (

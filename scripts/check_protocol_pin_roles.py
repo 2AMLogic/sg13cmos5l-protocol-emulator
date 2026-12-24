@@ -128,6 +128,7 @@ PIN_MODE_PROFILES = {
     "dali": ("dali",),
     "swd": ("swd",),
     "onewire": ("onewire",),
+    "ws2812_rx": ("ws2812_rx",),
     "jtag": ("jtag",),
 }
 PIN_MODE_REGS = ("uio_dir", "uio_od")
@@ -146,7 +147,7 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 # Role classes (what the role does electrically).
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
             "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM",
-            "TMS", "TDI", "TCK"} | {f"RESULT[{i}]" for i in range(8)}
+            "G_STB", "R_STB", "B_STB", "TMS", "TDI", "TCK"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
@@ -165,6 +166,10 @@ PHASE_VOCAB = {
     "i2c_result": {f"RESULT[{i}]" for i in range(8)},
     # Row 13 (DR 0018, issue #141): the WS2812 data line, an output only.
     "ws2812": {"DIN"},
+    # Post-DR 0028 WS2812 receiver (#905): single-wire input plus one-hot
+    # push-pull G/R/B byte strobes on uio and byte stream on uo_out.
+    "ws2812_rx": {"RX", "G_STB", "R_STB", "B_STB"},
+    "ws2812_rx_result": {f"RESULT[{i}]" for i in range(8)},
     # Row 13 stretch (DR 0018 note, issue #235): the PS/2 device's two lines.
     "ps2": {"PS2_CLK", "PS2_DATA"},
     "dali": {"TX", "RX"},
@@ -226,11 +231,14 @@ PATTERNS = {
     "i2c_poll_mask",        # `LDI R3, imm` before `pollN: IN`
     "gen_strings",          # instruction string literals of gen_i2c_sr.py
     "ws2812_din",           # first `LDI R2, imm` == DIN pin image; every OUT UO_OUT from R1/R2
+    "ws2812_rx_mask",       # first `LDI R1, imm` == RX bit mask; IN/AND sample sites
+    "ws2812_rx_strobes",    # G_STB / R_STB / B_STB one-hot strobes on UIO_OUT + computed G/R/B OUT UO_OUT
     "i2s_images",           # i2s_tx.asm: OUT UO_OUT only from R1; ALU-mask LDIs are the table's SD/BCLK/WS masks (or the PM_ADDR wrap constant); R1 images are 0 / WS / SD
     "bench_i2s",            # BCLK_PIN, BCLK_BIT / WS_PIN, WS_BIT / SD_PIN, SD_BIT = "port", n
     "bench_uart_tx",        # TX_PIN, TX_BIT = "port", n
     "bench_nec_ir_rx",      # RX_PIN, RX_BIT = "port", n
     "bench_ws2812",         # DIN_PIN, DIN_BIT = "port", n
+    "bench_ws2812_rx",      # RX_PIN, RX_BIT = "port", n; G_STB_BIT, R_STB_BIT, B_STB_BIT = n, m, k
     "ps2_images",           # ps2_device.asm: release images, CLK mask, DATA images, bit moves, UIO_OD value
     "ps2_shifts",           # ps2_device.asm: the shift recipe after each IN UIO_IN
     "dali_levels",          # TX pin images, RX shift and mask
@@ -1411,6 +1419,65 @@ class Checker:
         # OUT from R1 drives is a dataflow question this text check does not
         # answer; the bench grades every DIN level the program produces.
 
+    # -------------------------------------------------- profile: ws2812_rx
+    def prof_ws2812_rx(self, rel, ent, text):
+        """Post-DR 0028 WS2812 receiver (issue #905): RX sampled on
+        ws2812_rx.RX (`ui_in[1]`), decoded pixel-0 `(G, R, B)` bytes emitted to
+        ws2812_rx_result (`uo_out[7:0]`), and one-hot push-pull byte strobes
+        `G_STB`, `R_STB`, `B_STB` emitted in order on `uio` (`UIO_DIR` checked
+        by `runtime_pin_mode`)."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        rx_in = self.phase_ports("ws2812_rx", ["RX"], "in")
+        stb_out = self.phase_ports("ws2812_rx", ["G_STB", "R_STB", "B_STB"], "out")
+        res_out = self.phase_ports("ws2812_rx_result", PHASE_VOCAB["ws2812_rx_result"], "out")
+        self.check_ports(rel, ins, stb_out | res_out, rx_in)
+        self.check_first_ldi_mask(
+            rel, ins, "R1", "ws2812_rx", "RX", "RX bit-mask", "RX bit mask", "ws2812_rx_mask"
+        )
+        self.check_in_and_role(
+            rel, ins, "ws2812_rx", "RX", "ws2812_rx RX mask", "RX", pattern="ws2812_rx_mask"
+        )
+        g_stb = self.mask_of("ws2812_rx", "G_STB")
+        r_stb = self.mask_of("ws2812_rx", "R_STB")
+        b_stb = self.mask_of("ws2812_rx", "B_STB")
+        allowed_stb = {0, g_stb, r_stb, b_stb}
+        nonzero_strobes: list[int] = []
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"):
+                continue
+            c.sites += 1
+            _j, w = self.prev_write(ins, idx, i["ops"][1])
+            val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+            if val not in allowed_stb:
+                c.err(
+                    f"{rel}:{i['no']}: {format_instr(i)} writes "
+                    f"{'unresolved' if val is None else f'0x{val:02X}'}; ws2812_rx allows only "
+                    f"0x00 and one-hot G_STB/R_STB/B_STB masks "
+                    f"(0x{g_stb:02X}, 0x{r_stb:02X}, 0x{b_stb:02X}; pattern ws2812_rx_strobes)"
+                )
+            elif val != 0:
+                nonzero_strobes.append(val)
+        c.sites += 1
+        if nonzero_strobes != [g_stb, r_stb, b_stb]:
+            c.err(
+                f"{rel}: non-zero UIO_OUT strobes {[f'0x{x:02X}' for x in nonzero_strobes]} "
+                f"!= expected [0x{g_stb:02X}, 0x{r_stb:02X}, 0x{b_stb:02X}] (G_STB, R_STB, B_STB)"
+            )
+        for port in sorted(res_out):
+            c.sites += 1
+            computed_count = 0
+            for idx, i in enumerate(ins):
+                if i["m"] == "OUT" and i["ops"][0].upper() == port:
+                    _j, w = self.prev_write(ins, idx, i["ops"][1])
+                    if w is not None and w["m"] != "LDI":
+                        computed_count += 1
+            if computed_count < 3:
+                c.err(
+                    f"{rel}: expected 3 computed (G, R, B) `OUT {port}, Rx` sites, found "
+                    f"{computed_count} (pattern ws2812_rx_strobes)"
+                )
+
     # -------------------------------------------------------- profile: dali
     def prof_dali(self, rel, ent, text):
         ins = self.asm_instrs(text)
@@ -1980,6 +2047,13 @@ class Checker:
 
     def prof_bench_ws2812(self, rel, ent, text):
         self.check_bench_pin(rel, text, "ws2812", "DIN", "DIN")
+
+    def prof_bench_ws2812_rx(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "ws2812_rx", "RX", "RX")
+        self.check_bench_bits(
+            rel, text, "uio", "ws2812_rx",
+            [(("G_STB", "R_STB", "B_STB"), ("G_STB", "R_STB", "B_STB"))],
+        )
 
     def prof_bench_dali(self, rel, ent, text):
         self.check_bench_bits(rel, text, "uio", "dali", [(("TX", "RX"), ("TX", "RX"))])

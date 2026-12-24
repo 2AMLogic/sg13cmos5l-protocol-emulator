@@ -38,6 +38,14 @@ firmware/
                          cycles per bit, refreshed with a >280 us reset
                          (target-spec row 13, issue #141; protocol chosen
                          by DR 0018 after DR 0017's ISA freeze)
+    ws2812_rx.asm        WS2812 / WS2812B single-wire RECEIVER on ui_in[1]
+                         (164 words, scratch 176..199): waits for a >50 us
+                         reset low, samples pixel 0's 24 GRB bits at +28
+                         cycles after each 3-cycle rising-edge poll, and
+                         publishes (G, R, B) on uo_out[7:0] with one-hot
+                         push-pull strobes on uio[5..7] (G_STB, R_STB, B_STB,
+                         UIO_DIR = 0xE0), forever (issue #905, post-DR 0028
+                         addition on the frozen DR 0017 ISA)
     ps2_device.asm       PS/2 keyboard/mouse DEVICE on uio[2] (CLK) and
                          uio[3] (DATA), both open-drain: generates the clock
                          the host may inhibit, receives host bytes with an
@@ -1963,7 +1971,8 @@ conversation:
   matching what Board A sent, reported separately from conversation times.
 - **`excluded` (3 entries)**: `USB low-speed` (`usb_ls_tx.asm` is TX-only at
   33 cycles/bit; RX/turnaround waits on #858's feasibility go/no-go), `JTAG`
-  (not yet on `main`; waits on #859 plus a TAP target responder), and
+  (`jtag_probe.asm` is controller-only at 9 / 17 cycles/TCK; joining hopping
+  waits on a follow-up TAP target responder image), and
   `10BASE-T` (two-engine TX firmware is on `main` at
   `verification/cocotb/multi_engine_eth_10bt/eth_10bt_{p,n}.asm` after PR #861
   merged, with Proposed DR 0029 proposing to admit 10BASE-T TX on the frozen
@@ -1975,7 +1984,7 @@ conversation:
 
 ### 4×4 lane fit (#887) and wrapper notes
 
-All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
+All 16 shipped families fit #887's budget of at most
 **4 one-way lanes A→B and 4 one-way lanes B→A**:
 
 - **Shared open-drain / tri-state wires**: `I²C` (`2/2`), `PS/2` (`2/2`), and
@@ -2004,7 +2013,7 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 3 | I²C | `conversation` | 2 / 2 | `i2c_*_sr_poll.asm` (halts, fixed) | `null` | #876 |
 | 4 | MIDI | `one-way` | 1 / 0 | `midi_tx.asm` (halts, fixed) | `midi_rx.asm` (loops) | #887 |
 | 5 | DMX512 | `one-way` | 1 / 0 | `dmx512_tx.asm` (loops, varying) | `null` | #906 (#892) |
-| 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `null` | #905 (#892) |
+| 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `ws2812_rx.asm` (loops) | #905 (#892) |
 | 7 | I²S | `one-way` | 3 / 0 | `i2s_tx.asm` (loops, sine table) | `null` | #907 (#892) |
 | 8 | Modbus RTU | `conversation` | 1 / 1 | `null` (client) | `modbus_rtu.asm` (loops, server) | #893 |
 | 9 | PS/2 | `conversation` | 2 / 2 | `null` (host) | `ps2_device.asm` (loops, device) | #903 (#894) |
@@ -2013,6 +2022,6 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `null` (control gear) | #895 |
 | 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, 256/256 words) | `null` (target) | #895 |
 | 14 | NEC infrared | `one-way` | 1 / 0 | `nec_ir.asm` (loops, 38 kHz carrier) | `nec_ir_rx.asm` (loops, demodulated) | #887 |
-| 15 | JTAG | `excluded` (conditional) | 3 / 1 | `null` | `null` | #859 |
+| 15 | JTAG | `excluded` (conditional) | 3 / 1 | `jtag_probe.asm` (halts, fixed) | `null` | #859 |
 | 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | `null` | #858 |
 | — | 10BASE-T | `excluded` (`52.98 MHz < 60 MHz`) | 2 / 0 | `null` | `null` | #877 |
