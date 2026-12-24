@@ -77,6 +77,16 @@ coverage.
   (every conformant DUT burst compressed to 0.9x the f_clk/4 ceiling must
   fail), and write a per-run report (`PE_SDF_PROTOCOL_REPORT`). With
   `PE_ALIGN_*` unset they patch nothing.
+- `sdf_protocol_eth_10bt.py` with `sdf_td_skew.py` — the post-layout entry
+  point for the 10BASE-T transmit bench (issue #877), used only by
+  `flow/run-post-layout-sdf-eth-10bt.sh`. The bench file is unchanged; the
+  wrapper moves its load to the SDC input delay and its capture to the SDC
+  sample point (the bench has no reactive peripheral), and a retained
+  `PinDelayMonitor` timestamps every output change with its launching clk
+  edge. `sdf_td_skew.py` pairs the `uo_out[0]` / `uio_out[0]` transitions one
+  clk edge launched, measures their skew and each line's error from the 50 ns
+  grid, and checks no transition inside a burst moves one line alone; the
+  raw times are never fed to `decode()`.
 - `test_control_space.py` — cocotb bench for DR 0012's control space
   (issue #135) on the top: reset values, readback, the `uio_oe` pin-mode
   rule, reserved-index behaviour, the fixed 2-cycle stall and its
@@ -309,6 +319,44 @@ gates. The host-side loader is issue #118.
   one day check the core's firmware through these same models are issues
   #18/#22/#23's follow-on scope. Driven by `klt functional-verification`
   (see `request-protocol-models.json`).
+- `classifier/` — labelled bus recordings and the scorer for the
+  classifier contest (issue #864, epic #862; `classifier/README.md`). A
+  trace is up to four logical wires (`traces.py`: initial level plus
+  whole-nanosecond edges, a label, the transmitter's bit time, a source
+  name, an optional sample period and optional protocol switches) split
+  into what a classifier sees (`trace.waveform()`: the wires and the length
+  of the watch, nothing else) and the label side. `generate.py` builds the
+  training and test sets from the `reference_models` encoders;
+  `independent_source.py` is a second, independently written source that
+  feeds 40 % of the test set and never the training set;
+  `channel.py` records either through a start inside the first frame,
+  swapped or unused wires, jitter and glitches; `baselines.py` holds the
+  two trivial classifiers; `score.py` judges one `Result` per trace
+  (trace id, answer, commit time) into a confusion matrix, Wilson-bounded
+  rates and the median and 95th-percentile time to recognition, and scores
+  protocol switches. `test_set.json` pins the seeds and SHA-256 of the test
+  and switch sets; the traces themselves are not committed (DR 0022), and
+  `test_classifier_traces.py` regenerates them and fails on any difference.
+  `test_classifier_score.py` are the scorer's hand-computed cases.
+  `sigrok_import.py` (issue #878) imports real-world logic-analyser
+  captures from `sigrokproject/sigrok-dumps` at pinned commit
+  `0ad13477abc959d37fc9a5acbd23901c371c9c76` (`https://github.com/sigrokproject/sigrok-dumps`)
+  into the same `Trace` format (credit: the **sigrok project** and the
+  `sigrok-dumps` capture contributors, who dedicated the public-domain
+  dumps used here). Neither raw `.sr` archives nor converted real-capture
+  trace sets are committed (DR 0022); instead, `sigrok_manifest.json`
+  records every inspected capture's SHA-256, source folder, device group,
+  public-domain licence basis, channel-to-wire map, verified label (with
+  DMX512 counted as `uart`), decode evidence, and split or drop reason
+  (including the `>= 3.0` samples-per-shortest-pulse drop rule and
+  per-folder licence exclusions), and `final_exam_folders.txt` holds back
+  disjoint device-grouped source folders per protocol before any
+  classifier trains (with CAN and WS2812 reported strictly as integer
+  counts, never percentages). `test_sigrok_import.py` is its offline
+  synthetic-fixture and manifest self-test.
+  Simulator-free: `python3 verification/test_classifier_traces.py`,
+  `python3 verification/test_classifier_score.py`,
+  `python3 verification/test_sigrok_import.py` (all three in `npm run lint`).
 - `reference_models/` — the §4 independent reference models (pure Python,
   sharing no code with `src/`/`rtl/`): `waveform.py` (piecewise-constant
   signal abstraction), `uart.py` (8N1 + per-frame drift measurement
@@ -594,6 +642,28 @@ gates. The host-side loader is issue #118.
   (`npm run lint`). Driven by `klt functional-verification`
   (`request-firmware-modbus.json`); evidence in
   `records/firmware-modbus/` (RTL only; no gate-level run is claimed).
+- `bus_devices/`, `test_bus_devices.py`, `test_firmware_bus_devices.py` —
+  the **reactive simulated bus devices** (issue #879, epic #862 Phase 1):
+  `bus_devices/can_node.py` (`CanBusNode`) and `bus_devices/uart_terminal.py`
+  (`UartTerminal`) hold live conversations on their own seeded picosecond
+  time-bases (`bus_devices/timebase.py`: configurable `clock_offset_ppm` and
+  uniform per-edge `jitter_ns`, independent of the core clock). To prevent
+  circular validation, neither device imports an encoder, stuffer, or CRC
+  routine from `reference_models/can_2a.py` or `reference_models/uart.py`;
+  instead, `CanReceiver` and `UartDecoder` grade every transmitted waveform
+  and reject deliberately broken variants (`bad_crc`, `no_stuff`,
+  `dominant_delimiter`, `timing_stretch`, `missing_stop_bit`,
+  `rate_error_slow`). Both devices remain passive while `rst_n == 0` or
+  `MODE` (`ui_in[7]`) is `1`, check chip replies without helping a broken
+  frame, and optionally record up to four logical wires into
+  `waveform.Signal`-backed traces (`bus_devices/recorder.py`, keeping
+  classifier input free of labels, bit rate, and seed metadata).
+  `bus_devices/swap_demo.py` swaps the active bus device mid-run from CAN to
+  UART and reports both halves. `test_bus_devices.py` is the simulator-free
+  self-test (`npm run lint`); `test_firmware_bus_devices.py` runs both
+  devices and the mid-run swap against `tt_um_2amlogic_protocol_emulator` via
+  `klt functional-verification` (`request-firmware-bus-devices.json`), with
+  evidence in `records/firmware-bus-devices/`.
 - `formal/` — the §2 formal-properties leg (issue #24, distinct from the
   cocotb legs above: no `klt`, no PDK, no simulator — a Yosys+SMTBMC model
   checking harness). `formal/no_data_dependent_latency.sv` is

@@ -2,7 +2,7 @@
 
 `sg13cmos5l-protocol-emulator` (`tt_um_2amlogic_protocol_emulator`) ships a machine-checked **8-Layer Silicon-to-Host Formal Verification Spine** bridging high-level protocol algebra, firmware cycle tables, Boot-ROM verification, single-core and 4-engine concurrent RTL execution semantics (`DR 0027`), and IHP SG13CMOS5L gate-level silicon netlists.
 
-Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`21/21` faults killed)**.
+Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`21/21` faults killed)**. For a concise one-page judge summary (quoted theorem, proof-chain diagram, and scope boundaries), see [`docs/formal-proofs.md`](formal-proofs.md).
 
 ---
 
@@ -28,7 +28,7 @@ flowchart TD
 | **Boot-ROM Table Equivalence** | Lean 4 + Python + `asm.py` | Lean `bootRomWord` vs `boot_rom.hex` vs `rtl/protocol_boot_rom.v` vs `boot_rom.asm` | **256 / 256 words** (`232` shipped + `24` `HALT` fill) |
 | **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` (including `0x1A..0x1F`) + all `33` `.cycles.txt` reports | **65,536 / 65,536 words** + **33 firmware reports** |
 | **Direct RTL Unbounded Proofs** | Yosys `write_smt2 -wires` + Z3 | `formal/smt/*.smt2` across `protocol_core`, `protocol_engine_shim`, `protocol_program_memory`, `protocol_boot_rom`, 4-engine top | **50 unbounded SMT checks** (`7` suites) |
-| **4-SRAM Gate-Level Sequential LEC** | Yosys (`zinit -all`) + `yosys-abc` (`dsec`) | 4-engine RTL vs `--gl-netlist` (or `-D__librelane__` IHP `sg13cmos5l_stdcell` synthesis pre-PnR) | **47 unbounded sequential port-bundle assertions / 380 output bits** (`24` pad bits + `4 x 89` SRAM pins + CTS clock collapse) |
+| **4-SRAM Gate-Level Sequential LEC** | Yosys (`zinit -all`) + `yosys-abc` (`dsec`) | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`49f333b3…`, all 4 SRAMs; `--gl-netlist` overrides) | **47 unbounded sequential port-bundle assertions / 380 output bits** (`24` pad bits + `4 x 89` SRAM pins + CTS clock collapse) |
 | **Second-Engine Model Checking** | `rIC3` (IC3) + `ABC pdr` + Yosys `sim` | `verification/formal/no_data_dependent_latency.sv` & `serial_load_latency.sv` | **27 unbounded IC3/PDR assertions + 4,097-edge SRAM shift-in** |
 | **Negative-Control Fault Injection** | `formal/verify_spine.py --inject-fault` | Synthetic bugs across all 8 layers + gate-level silicon netlist | **21 / 21 mutants killed (100%)** |
 
@@ -36,11 +36,19 @@ flowchart TD
 
 ## 2. Reproduction Commands
 
+Required tools on `$PATH`: `python3` (`>= 3.9`), `lean` (Lean 4), `yosys`, `yosys-abc`, and `z3`. `ric3` is optional (Stage 6 prints explicitly whether `rIC3` ran alongside `ABC pdr`). No local IHP PDK checkout is required: when `PDK_ROOT` is unset and no local `sg13cmos5l_stdcell.v` is present, `formal/verify_spine.py` automatically fetches the single Apache-2.0 cell library file `sg13cmos5l_stdcell.v` at pinned `IHP-Open-PDK e73adb4045731ddec21634146d536380057f6a26` into `$TMPDIR` and verifies its SHA-256 (`485945f1b167…`).
+
 From the repository root:
 
 ```bash
 # Run the complete 8-Layer Silicon-to-Host Formal Spine (all stages + 21/21 mutant sweep)
 python3 formal/verify_spine.py
+
+# Fast (<60 s) partial check: skip the ~5 min Lean 4 kernel rebuild, run all RTL/gate-level/PDR/mutant checks
+python3 formal/verify_spine.py --quick
+
+# Force clean-machine pinned stdcell fetch (ignores any ambient local PDK install)
+python3 formal/verify_spine.py --fetch-stdcell
 
 # Write a machine-readable JSON verification report
 python3 formal/verify_spine.py --json-out /tmp/spine_report.json
@@ -150,7 +158,7 @@ Proves safety, lockstep equivalence, privilege isolation, and timing non-interfe
   - `dr0027_mailbox_simultaneous_pop_and_incoming_write_preserves_new_byte`
   - `dr0027_inter_engine_timing_non_interference_2copy_miter` (2-copy relational self-composition miter over the full 4-engine RTL top!)
 - **4-SRAM Gate-Level Sequential Equivalence (`Stage 5`)**:
-  - Proves **`47 / 47` unbounded sequential equivalence port-bundle assertions (`380` physical output bits)** (`3` top-level `uo_out`/`uio_out`/`uio_oe` pad buses + `4 x 11 = 44` SRAM macro boundary port bundles across `u_prog_mem.u_sram` and `u_eng{1..3}_pm.u_sram`, plus CTS clock-tree collapse verification) via `yosys` (`zinit -all`) + `yosys-abc` (`dsec -F 1 -r -m`) using `sg13cmos5l_stdcell.v`. When `--gl-netlist <4-engine-routed.v>` is supplied (or once a 4-SRAM `reference-asrouted.v` is committed), Stage 5 verifies directly against that post-route silicon netlist; prior to PnR artifact commit (when the baseline `20261212-021600-420f513` netlist has `1` SRAM vs `4` in RTL), Stage 5 automatically synthesizes a fresh technology-mapped IHP `sg13cmos5l_stdcell` gate-level netlist (`-D__librelane__`) in `$TMPDIR` and proves all `47 / 47` bundles (`380` output bits).
+  - Proves **`47 / 47` unbounded sequential equivalence port-bundle assertions (`380` physical output bits)** (`3` top-level `uo_out`/`uio_out`/`uio_oe` pad buses + `4 x 11 = 44` SRAM macro boundary port bundles across `u_prog_mem.u_sram` and `u_eng{1..3}_pm.u_sram`, plus CTS clock-tree collapse verification) via `yosys` (`zinit -all`) + `yosys-abc` (`dsec -F 1 -r -m`) using `sg13cmos5l_stdcell.v`. By default, Stage 5 checks directly against the committed 8×4 post-route netlist `verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v` (`sha256:49f333b3…`), which contains all `4` `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAM macros (`--gl-netlist` overrides the target netlist; the `-D__librelane__` Yosys synthesis path remains only as a fallback if pointed at an older netlist with fewer SRAM macros than the RTL).
 
 ---
 
