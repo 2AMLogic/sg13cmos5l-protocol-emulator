@@ -401,6 +401,7 @@ class RunLogBuilder:
         self,
         t_ns: int | float,
         *,
+        board: str,
         engine: int,
         phase: str,
         protocol: str,
@@ -408,14 +409,19 @@ class RunLogBuilder:
         pm_crc: int | str | None = None,
         observed_by: str = "sim_internal",
     ) -> dict[str, Any]:
+        if board not in BOARDS:
+            raise RunLogFormatError(f"engine_load board must be 'a' or 'b', got {board!r}")
         if not is_strict_int(engine) or not (0 <= engine <= 3):
             raise RunLogFormatError(f"engine must be 0..3, got {engine!r}")
         if phase not in ENGINE_LOAD_PHASES:
             raise RunLogFormatError(f"engine_load phase must be 'start' or 'end', got {phase!r}")
+        if not isinstance(protocol, str) or not protocol:
+            raise RunLogFormatError("engine_load requires a non-empty protocol")
         rec: dict[str, Any] = {
             "type": "engine_load",
             "t_ns": _to_ns(t_ns),
             "observed_by": observed_by,
+            "board": board,
             "engine": int(engine),
             "phase": phase,
             "protocol": protocol,
@@ -1057,8 +1063,8 @@ def build_development_sample_records(
     builder.add_classifier_score(6_000, scores={"uart": 0.65, "can_2a": 0.20, "ws2812": 0.05}, candidate="uart", engine=1)
     builder.add_classifier_score(10_200, scores={"uart": 0.97, "can_2a": 0.03, "ws2812": 0.00}, candidate="uart", engine=1)
     builder.add_status_accepted(10_600, protocol="uart")
-    builder.add_engine_load(10_640, engine=2, phase="start", protocol="uart", word_count=96, pm_crc=0x4E21)
-    builder.add_engine_load(12_800, engine=2, phase="end", protocol="uart", word_count=96, pm_crc=0x4E21)
+    builder.add_engine_load(10_640, board="b", engine=2, phase="start", protocol="uart", word_count=96, pm_crc=0x4E21)
+    builder.add_engine_load(12_800, board="b", engine=2, phase="end", protocol="uart", word_count=96, pm_crc=0x4E21)
     builder.add_byte_transfer(int(round(t_req2_end)), board="a", direction="tx", protocol="uart", data=[0xA5])
 
     uart_ba = Signal(1, name="b_to_a_0")
@@ -1079,6 +1085,8 @@ def build_development_sample_records(
     builder.add_marker_pulse(50_000, slot=1, lane="sw_marker")
     builder.add_wire_edge(50_000, lane="sw_marker", level=1)
     builder.add_wire_edge(50_040, lane="sw_marker", level=0)
+    builder.add_engine_load(50_080, board="a", engine=2, phase="start", protocol="can_2a", word_count=188, pm_crc=0x9C04)
+    builder.add_engine_load(50_520, board="a", engine=2, phase="end", protocol="can_2a", word_count=188, pm_crc=0x9C04)
 
     can_ab = Signal(1, name="a_to_b_0")
     stuffed_bits, tail_bits = can_2a.encode_frame(0x123, bytes([0xCA, 0xFE]))
@@ -1093,8 +1101,8 @@ def build_development_sample_records(
     builder.add_classifier_score(80_000, scores={"can_2a": 0.78, "uart": 0.12, "ws2812": 0.00}, candidate="can_2a", engine=1)
     builder.add_classifier_score(140_000, scores={"can_2a": 0.99, "uart": 0.01, "ws2812": 0.00}, candidate="can_2a", engine=1)
     builder.add_status_accepted(142_000, protocol="can_2a")
-    builder.add_engine_load(142_040, engine=2, phase="start", protocol="can_2a", word_count=188, pm_crc=0x9C04)
-    builder.add_engine_load(145_600, engine=2, phase="end", protocol="can_2a", word_count=188, pm_crc=0x9C04)
+    builder.add_engine_load(142_040, board="b", engine=2, phase="start", protocol="can_2a", word_count=188, pm_crc=0x9C04)
+    builder.add_engine_load(145_600, board="b", engine=2, phase="end", protocol="can_2a", word_count=188, pm_crc=0x9C04)
 
     can_ba = Signal(1, name="b_to_a_0")
     rep_stuffed, rep_tail = can_2a.encode_frame(0x124, bytes([0x35, 0x01]))
