@@ -49,10 +49,10 @@ IOBUF  PORT "led[4]" IO_TYPE=LVCMOS33 PULLMODE=DOWN DRIVE=4;
 # -----------------------------------------------------------------------------
 LOCATE COMP "ui_ext_in[0]" SITE "G3"; # BCM GPIO0  (Header Pin 27) - PROG_SER / UI_IN[0]
 IOBUF  PORT "ui_ext_in[0]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
-LOCATE COMP "ui_ext_in[1]" SITE "K3"; # BCM GPIO1  (Header Pin 28) - UART_RX  / UI_IN[1]
-IOBUF  PORT "ui_ext_in[1]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
-LOCATE COMP "ui_ext_in[2]" SITE "T2"; # BCM GPIO2  (Header Pin  3) - UI_IN[2]
-IOBUF  PORT "ui_ext_in[2]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
+LOCATE COMP "ui_ext_in[1]" SITE "K3"; # BCM GPIO1  (Header Pin 28) - UART_RX  / UI_IN[1] (pull-up: unplugged wire idles 1)
+IOBUF  PORT "ui_ext_in[1]" IO_TYPE=LVCMOS33 PULLMODE=UP;
+LOCATE COMP "ui_ext_in[2]" SITE "T2"; # BCM GPIO2  (Header Pin  3) - PEER_CAN_RX / UI_IN[2] (pull-up: unplugged wire idles 1)
+IOBUF  PORT "ui_ext_in[2]" IO_TYPE=LVCMOS33 PULLMODE=UP;
 LOCATE COMP "ui_ext_in[3]" SITE "R2"; # BCM GPIO3  (Header Pin  5) - UI_IN[3]
 IOBUF  PORT "ui_ext_in[3]" IO_TYPE=LVCMOS33 PULLMODE=DOWN;
 LOCATE COMP "ui_ext_in[4]" SITE "R1"; # BCM GPIO4  (Header Pin  7) - UI_IN[4]

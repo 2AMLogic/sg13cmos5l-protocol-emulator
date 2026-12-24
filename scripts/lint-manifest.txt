@@ -36,8 +36,11 @@ python3 verification/test_dali_model.py
 python3 verification/test_swd_model.py
 python3 verification/test_modbus_rtu_model.py
 python3 verification/test_can_2a_model.py
+python3 verification/test_bus_devices.py
 python3 verification/test_usb_ls_model.py
 python3 verification/test_onewire_model.py
+python3 verification/test_classifier_traces.py
+python3 verification/test_classifier_score.py
 python3 firmware/tools/test_mkflash.py
 python3 verification/test_firmware_artifacts.py
 python3 firmware/tools/test_gen_boot_rom.py
@@ -54,6 +57,8 @@ python3 scripts/test_check_datasheet.py
 python3 scripts/check_datasheet.py
 python3 scripts/test_check_protocol_pin_roles.py
 python3 scripts/check_protocol_pin_roles.py --require-implemented
+python3 scripts/test_check_roster.py
+python3 scripts/check_roster.py
 python3 scripts/test_normalize_envelope_input_path.py
 python3 scripts/test_signoff_report.py
 python3 scripts/test_check_evidence_inventories.py
