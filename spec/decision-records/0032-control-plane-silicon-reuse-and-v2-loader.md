@@ -1,0 +1,321 @@
+# 0032: Control-Plane Silicon Reuse Trade-Offs and Deferred v2 Out-of-Band Loader
+
+Status: **Proposed 2026-12-24.** Not ratified; that takes the two `RATIFY-KEY`
+reviews (`docs/ratification-gate.md`). It changes no RTL, no ISA file and no
+target-spec value, relaxes no ratified text, and makes no target-spec row met.
+Date: 2026-12-24
+Issues: #945; deferred post-submission v2 silicon tracked in #946
+(`loom:frozen`); related open supervisor firmware issues #866 and #944.
+
+**Numbering note.** At authoring time (`2026-12-24`), `origin/main` carries DRs
+`0001`–`0018` and `0020`–`0029` (`0019` is an intentional gap; see
+[`../README.md`](../README.md)), open PR #930 reserves `0030`
+(`0030-emulator-pin-map-and-flash-layout.md`), and open PR #929 reserves `0031`
+(`0031-low-speed-usb-receive-feasibility.md`). This record is therefore **0032**.
+
+## Context
+
+A protocol-emulator ASIC built around the thesis that **the 16-opcode ISA is the
+product and every target protocol is firmware** (`CLAUDE.md`,
+DR [`0001`](0001-isa.md)) invites a natural hardware-review question on its
+control and configuration plane:
+
+1. How do host commands and fresh protocol images enter the chip, and why does
+   v1 reuse `Engine 0`, `boot_rom.asm`, and the reset-latched 2-wire shift path
+   instead of adding a dedicated hardware SPI control slave?
+2. What are the exact quantitative runtime costs of reusing `Engine 0` and the
+   DR [`0027`](0027-multi-engine-8x4-architecture.md) control registers
+   (`0x1A`–`0x1F`) when reconfiguring secondary engines without asserting global
+   `rst_n`?
+3. If a post-submission v2 silicon respin were taped out, what minimal RTL
+   change would remove those runtime bottlenecks without adding package pins or
+   altering `rtl/protocol_core.v`?
+
+Today those mechanics sit across DR [`0010`](0010-protocol-pin-roles.md),
+DR [`0012`](0012-control-space-and-runtime-pin-direction.md),
+DR [`0013`](0013-program-loading.md), and
+DR [`0027`](0027-multi-engine-8x4-architecture.md). This record consolidates the
+v1 control-plane trade-off analysis against the committed RTL
+(`src/tt_um_2amlogic_protocol_emulator.v`, `rtl/protocol_program_memory.v`,
+`rtl/protocol_core.v`) and boot firmware (`firmware/asm/boot/boot_rom.asm`), and
+records the deferred v2 out-of-band 2-wire hot-swap loader (#946,
+`loom:frozen`) under `CLAUDE.md` deadline discipline (`2027-01-18` submission
+freeze, DR [`0017`](0017-submission-isa-freeze.md)).
+
+## Decision (proposed)
+
+1. **Retain the frozen v1 silicon-reuse control plane unchanged for the
+   `2027-01-18` submission** (`0` bytes changed in `rtl/` or `src/`, preserving
+   every SHA-256 pin in `spec/isa-freeze.json` and all post-layout GDS/SDF/STA
+   sign-off evidence).
+2. **Document the exact v1 runtime supervisor trade-offs** so judge-facing
+   architecture docs state both what silicon reuse saves at boot and what
+   resident `Engine 0` supervision costs during live non-reset operation.
+3. **Defer the out-of-band 2-wire run-phase shift loader to post-submission v2
+   silicon** (tracked in issue #946, `loom:frozen`), rather than reopening the
+   ratified v1 RTL before `2027-01-18`.
+
+## Analysis
+
+### 1. Why v1 reuses silicon instead of adding a dedicated hardware SPI control slave
+
+#### (a) Counterfactual pad saving on Tiny Tapeout's 24-pin user interface
+
+The Tiny Tapeout user module exposes exactly **24 signal pads**: 8 dedicated
+inputs (`ui_in[7:0]`), 8 dedicated outputs (`uo_out[7:0]`), and 8 bidirectional
+pads (`uio[7:0]`).
+
+- **Counterfactual assumption stated explicitly:** Saying that silicon reuse
+  saves **4 of 24 Tiny Tapeout signal pads (50% of bidirectional `uio[7:0]`)**
+  assumes a hypothetical dedicated 4-wire hardware SPI control slave (`CS_N`,
+  `SCK`, `MOSI`, `MISO`) permanently wired onto four `uio` pads so it could
+  both receive commands/images and return readback/CRC status. (An input-only
+  3-wire write-only slave on `ui_in` would avoid `uio` but could return no
+  in-band MISO status without also claiming a `uo_out` or `uio` pad; by
+  contrast, the shipped UART boot loader uses dedicated pins `ui_in[1]` RX and
+  `uo_out[0]` TX — Tiny Tapeout USB-UART bridge option B — and consumes zero
+  `uio` pads.)
+- **How v1 avoids permanent control-pad ownership:**
+  * **Layer 1 banked serial shift (`MODE = ui_in[7]` high at `rst_n` release):**
+    All four `protocol_program_memory` banks latch `ui_in[7]` on the first
+    rising `clk` edge after `rst_n` release (`!started` in
+    `rtl/protocol_program_memory.v`). While `ui_in[7]` remains high, only the
+    bank selected by `load_en = (ui_in[3:2] == BANK_ID)` shifts `ui_in[0]`
+    MSB-first at `1 bit/clk` and updates its `PM_CRC`; `uo_out[7:0]` outputs the
+    most recently committed bank's `PM_CRC` byte selected by `ui_in[1]`. Once
+    `ui_in[7]` drops low to start `run_phase`, `uo_out[7:0]` reverts to the
+    disjoint `PIN_UO_MASK` crossbar. Under DR [`0010`](0010-protocol-pin-roles.md),
+    `ui_in[7]` (`PROG_MODE`) has **no protocol role in the run phase**, and
+    `ui_in[0]` (`PROG_SER`) has **no protocol role in the run phase** except in
+    the CAN profile (`CAN_RXD`, after loading has ended).
+  * **Layer 2 firmware boot ROM (`MODE = ui_in[7]` low at `rst_n` release):**
+    `Engine 0` fetches from the 232-word synthesized `boot_rom.asm`
+    (`rtl/protocol_boot_rom.v`, addresses `0x00..0xE7`). Under strap
+    `ui_in[6:5] == 2'b01` (SPI-flash boot from the Tiny Tapeout QSPI Pmod on
+    `uio[0..3]`), `boot_rom.asm` drives `CS0` (`uio[0]`), `MOSI` (`uio[1]`), and
+    `SCK` (`uio[3]`) via `UIO_DIR = 8'h0B` (`uio[2]` `MISO` input) for the
+    fixed 58,793-cycle `0x03` read, and then **releases every `uio` pad back to
+    high-Z input (`UIO_DIR = 8'h00`, `UIO_OUT = 8'h00`, so `uio_oe[7:0] == 8'h00`)
+    on both pass (before `WCTL RUN`) and fail (before `HALT`)**. Under straps
+    `00`/`11` (UART boot on `ui_in[1]` / `uo_out[0]`), `boot_rom.asm` holds
+    `UIO_OUT = 8'hFF` and `UIO_OD = 8'hFF` (`uio_oe == 8'h00`) during receive
+    and clears `UIO_DIR`, `UIO_OD`, and `UIO_OUT` to `8'h00` before handover.
+    No silicon control block holds any of `uio[7:0]` in the run phase (on a
+    physical demo board, reusing `uio[0..3]` for non-flash protocols after
+    strap `01` requires only that the external QSPI Pmod not contend on the
+    header; DR 0010 / DR 0013 Finding F4).
+
+#### (b) Preserving the "zero fixed-function protocol blocks" thesis from cycle 1
+
+`CLAUDE.md` forbids fixed-function protocol peripherals in RTL unless a decision
+record proves the ISA cannot meet the requirement. Building a synthesized SPI
+slave or hardware UART framing block solely to load or command the chip would
+put a fixed-function serial peripheral on the die while claiming serial
+protocols are firmware. Executing `boot_rom.asm` on `Engine 0` demonstrates the
+thesis from the first clock edge after reset: the chip boots itself over 8N1
+UART (`434` cycles/bit) or SPI Mode 0 flash (`14`–`17` cycles/bit,
+`<= f_clk/14`) using ordinary ISA instructions, while Layer 1 (`MODE = 1` shift
++ `PM_CRC`) provides an unbrickable recovery path that parses no protocol frame
+at all (DR [`0013`](0013-program-loading.md) § Integrity).
+
+#### (c) Zero asynchronous CDC or single-port SRAM arbitration jitter
+
+Each engine executes out of a single-port `RM_IHPSG13_1P_256x16_c2_bm_bist`
+`256 × 16` foundry SRAM macro clocked by `clk` with 1-cycle synchronous
+fetch-ahead (DR [`0005`](0005-program-memory-implementation.md)). A dedicated
+hardware SPI slave clocked by an external asynchronous `SCK` would require:
+
+- clock-domain crossing (CDC) synchronization from `SCK` into `clk` (with its
+  own metastability and verification surface; compare
+  DR [`0021`](0021-async-input-sampling.md)); and
+- port arbitration on the single-port SRAM (`A_ADDR`, `A_WEN`, `A_REN`). Any
+  host write allowed to steal a cycle from a running engine's SRAM would stall
+  instruction fetch on host-arrival edges, violating DR 0001's core timing
+  invariant (`no_data_dependent_latency.sv`, target-spec row 3).
+
+In v1, `MODE` (`ui_in[7]`) is latched only at `rst_n` release and runtime
+secondary-SRAM writes (`sec_pm_we_1..3` on `WCTL SEC_PM_LO`, `0x1F`) are gated
+by `!eng_run_mask[t]` in `src/tt_um_2amlogic_protocol_emulator.v`. Load and
+instruction fetch are mutually exclusive on every SRAM port by construction,
+requiring zero CDC paths and introducing zero fetch-port arbitration jitter.
+
+---
+
+### 2. Quantified v1 runtime trade-offs on the frozen DR 0027 hardware
+
+> **Implementation status note (`2026-12-24`):** Neither the live runtime
+> host-command supervisor (issue #944, open) nor the multi-slot SPI-flash
+> supervisor (issue #866, open) is committed on `main` yet. The figures below
+> describe the architectural cost that resident supervisor firmware on
+> `Engine 0` entails on the frozen DR 0027 hardware
+> (`src/tt_um_2amlogic_protocol_emulator.v`), not measured behaviour of shipped
+> supervisor firmware.
+
+#### (a) Concurrent protocol capacity (`3` vs `4` engines) and ingest rate
+
+- **`3` remaining protocol engines instead of `4`:** Because `ui_in[7]`
+  (`PROG_MODE`) is ignored once `run_phase` rises (`rtl/protocol_program_memory.v`)
+  and supervisor `WCTL` writes to `ENG_CTRL` (`0x1A`), `PIN_UO_MASK` (`0x1B`),
+  `PIN_UIO_MASK` (`0x1C`), and `SEC_PM_LO` (`0x1F`) are decoded exclusively from
+  `Engine 0` (`eng0_ext_wctl` in `src/tt_um_2amlogic_protocol_emulator.v`),
+  reconfiguring `Engines 1..3` at runtime without pulsing global `rst_n`
+  requires **`Engine 0` to remain resident as a supervisor**. That leaves **`3`
+  engines (`Engines 1..3`)** available for concurrent protocol waveforms rather
+  than all **`4`** (all `4` engines run concurrent protocols only when loaded
+  at reset via banked `MODE = 1` serial shift on `ui_in[3:2]`, or if `Engine 0`
+  populates `Engines 1..3` at boot and then transitions into a protocol loop of
+  its own without listening for further live host commands).
+- **Software-polled ingest vs unbuilt hardware SPI rates:** A resident
+  `Engine 0` supervisor must poll and shift incoming host or flash bits in
+  firmware — for scale, `boot_rom.asm` receives 8N1 UART at `434` cycles/bit
+  (`115.2 kbit/s` arithmetic at a `50 MHz` `clk`) and reads SPI flash at
+  `14`–`17` cycles/bit (`~2.9`–`3.6 Mbit/s` at `50 MHz`), and straight-line
+  `spi_mode0.asm` receives at `10` cycles/bit (`5 Mbit/s` at `50 MHz`) — rather
+  than the **`25`–`50 MHz` shift clock typical of an unbuilt dedicated hardware
+  SPI slave block** (an architectural reference estimate for a block that was
+  not built; `50 MHz` is target-spec row 4's clock target, not yet measured on
+  fabricated silicon).
+
+#### (b) `255`/`256`-word `Engine 0` SRAM instruction budget
+
+Once `boot_rom.asm` executes `WCTL RUN`, `rom_exit` in `rtl/protocol_core.v`
+latches high until global `rst_n`: `Engine 0` cannot call back into boot-ROM
+routines and has no stack or subroutine call instruction. Any resident
+supervisor on `Engine 0` must fit inside one `256 × 16` SRAM macro
+(`u_prog_mem.u_sram`, 8-bit `PC`):
+
+- **`255` usable instruction words (`0x00..0xFE`)** when booted from signed SPI
+  flash (`strap 01`) or verified by warm start (`strap 10`), where word `255`
+  (`0xFF`) is reserved for the `CRC-16/XMODEM` signature (`mkflash.py`, DR 0013
+  open item 1 and Finding F1 refusal of `0x0000`); or
+- **`256` instruction words (`0x00..0xFF`)** when loaded unsigned via Layer 1
+  (`MODE = 1`) serial shift or Layer 2 (`strap 00`) UART boot.
+
+Within those `255` or `256` words (and four 8-bit registers `R0`–`R3`), a
+resident supervisor must fit its host/flash bit-bang transport, command
+decode, `PM_ADDR` / `PM_DATA_HI` / `SEC_PM_LO` write loop, P1 CRC state
+management, disjoint pin-mask updates, and `ENG_CTRL` start/stop sequencing.
+
+#### (c) Secondary-bank `PM_CRC` accumulation, no SRAM readback, and 8-bit `RCTL SEC_PM_LO`
+
+In `src/tt_um_2amlogic_protocol_emulator.v`, each secondary program-memory
+instance `u_eng<j>_pm` (`j in 1..3`) is wired as:
+
+```verilog
+.pm_we      (eng_run_mask[j] ? eng<j>_pm_we      : sec_pm_we_<j>),
+.pm_re      (eng_run_mask[j] ? eng<j>_pm_re      : 1'b0),
+.pm_addr    (eng_run_mask[j] ? eng<j>_pm_addr    : pm_addr),
+.pm_wdata   (eng_run_mask[j] ? eng<j>_pm_wdata   : pm_wdata),
+.pm_crc_clr (eng_run_mask[j] ? eng<j>_pm_crc_clr : 1'b0),
+```
+
+and `RCTL Rd, SEC_PM_LO` (`0x1F`) returns `target_pm_crc_lo`, which muxes only
+the low byte `eng<t>_pm_crc[7:0]` (`t = cfg_target_eng`). Three exact limits
+follow on v1 hardware:
+
+1. **No stopped secondary-SRAM readback (`pm_re == 1'b0`):** While Engine `j`
+   is stopped (`eng_run_mask[j] == 0`), `pm_re` on `u_eng<j>_pm` is tied to
+   `1'b0`. `Engine 0` can write words via `WCTL SEC_PM_LO`, but **cannot read a
+   secondary engine's SRAM words back** to verify what was stored.
+2. **Non-clearing secondary `PM_CRC` (`pm_crc_clr == 1'b0` while stopped):**
+   While `eng_run_mask[j] == 0`, `pm_crc_clr` on `u_eng<j>_pm` is tied to
+   `1'b0`. A stopped secondary bank's 16-bit `PM_CRC` therefore **clears only
+   on global `rst_n`** (unless Engine `j` itself executes
+   `WCTL PM_CRC_LO`/`PM_CRC_HI` while running). Across successive runtime
+   reloads of bank `j`, `eng<j>_pm_crc` accumulates the running `CRC-16/XMODEM`
+   over every word committed to bank `j` since reset.
+3. **Scope and limit of `Engine 0` P1 `CRC-16/XMODEM` verification:** `Engine 0`
+   can configure its P1 primitive (`CRC_CFG`..`CRC_NEXT`, `0x10..0x15`,
+   width 16, polynomial `0x1021`, `WCTL CRC_BYTE` = 9 fixed cycles/byte) both to
+   check incoming host frames at full 16-bit `CRC-16/XMODEM` strength and to
+   maintain bank `j`'s cumulative 16-bit CRC seed across reloads so the
+   expected post-load `pm_crc[j][7:0]` byte is known. However, **P1 checks only
+   the words `Engine 0` received in registers — it cannot observe the secondary
+   SRAM macro itself**. The **cumulative 8-bit `RCTL SEC_PM_LO` (`pm_crc[7:0]`)
+   readback is the sole hardware check of what was committed to `u_eng<j>_pm`**,
+   giving an 8-bit (`2^-8`) hardware commit check across reloads (versus full
+   16-bit `PM_CRC_HI:PM_CRC_LO` on `Engine 0` or Layer 1 `uo_out`).
+
+---
+
+### 3. Deferred v2 silicon design: out-of-band 2-wire hot-swap loader (#946)
+
+Per `CLAUDE.md` deadline discipline (`2027-01-18` submission deadline) and the
+DR [`0017`](0017-submission-isa-freeze.md) ISA/RTL freeze, **this enhancement
+is out of scope for v1 and touches zero v1 RTL files**. It is recorded here and
+tracked in issue #946 (`loom:frozen`) for a post-submission v2 tapeout.
+
+- **Estimated hardware footprint (`~150` gates, unsynthesized estimate; `0`
+  extra pins; `0` bytes changed in `rtl/protocol_core.v`):** Adding a small
+  run-phase command/framing state machine around the existing 16-bit serial
+  shift path in `rtl/protocol_program_memory.v` and
+  `src/tt_um_2amlogic_protocol_emulator.v` is an **unsynthesized architectural
+  estimate of `~150` standard-cell gates** (no v2 RTL has been written or
+  synthesized).
+- **Zero extra package pins by decoupling `ui_in[7]` + `ui_in[0]` from global
+  `rst_n`:** Under DR [`0010`](0010-protocol-pin-roles.md), `ui_in[7]`
+  (`PROG_MODE`) has no run-phase protocol role and `ui_in[0]` (`PROG_SER`) is
+  unused in the run phase by every committed profile except CAN (`CAN_RXD`).
+  Decoupling the 2-wire shift loader from global `rst_n` lets an external host
+  assert `ui_in[7]` during `run_phase` (when no active engine uses `ui_in[0]`)
+  to shift a framed, CRC-16-guarded supervisor packet
+  (`{target_engine, op, addr_or_mask, data16}`) on `ui_in[0]` at **`1 bit/clk`**.
+  Driven by a host synchronous to a `50 MHz` `clk`, `1 bit/clk` equals
+  **`50 Mbit/s`** (`4,096` clocks = `81.92 us` for a full 256-word bank load;
+  `50 MHz` is target-spec row 4's clock target, closed in post-route LibreLane
+  STA up to `60 MHz` in DR [`0029`](0029-10base-t-transmit-in-firmware.md), and
+  unconfirmed on fabricated silicon).
+- **Per-bank `PM_CRC` clear, 16-bit readback/commit check, and 4-engine live
+  concurrency:** The v2 out-of-band loader can stop one target engine `t in 0..3`
+  (`eng_run_mask[t] <= 0`), pulse an explicit per-bank `pm_crc_clr[t]` without
+  asserting global `rst_n`, stream up to `256` words into `u_eng<t>_pm` while
+  `t` is stopped (keeping single-port SRAM load and fetch mutually exclusive per
+  bank, with zero CDC logic because `ui_in[7]` and `ui_in[0]` remain synchronous
+  to `clk`), check the full 16-bit `pm_crc[t][15:0]` (and expose `pm_crc[t][15:8]`
+  alongside `[7:0]` in control space), update disjoint `PIN_UO_MASK` /
+  `PIN_UIO_MASK`, and restart Engine `t`. **`Engine 0` no longer needs to stay
+  resident as a supervisor**, so all **`4` engines run concurrent protocols**
+  while any individual stopped engine is hot-swapped out-of-band with zero
+  disturbance or cycle jitter on running sibling engines.
+
+### Summary comparison
+
+| Dimension | v1 reset-time load (shipped, DR 0013 + DR 0027) | v1 live resident `Engine 0` supervisor (frozen HW; firmware #866 / #944 open) | Hypothetical dedicated 4-wire HW SPI slave (rejected counterfactual) | Deferred v2 out-of-band 2-wire loader (#946, `loom:frozen`, unbuilt) |
+|---|---|---|---|---|
+| Dedicated run-phase `uio` pads consumed | **`0`** (`boot_rom.asm` releases `uio[0..3]` to hi-Z on pass/fail; UART uses `ui_in[1]`/`uo_out[0]`) | **`0` hardware pads** (firmware uses chosen host pins, e.g. `ui_in[1]`/`uo_out[0]` or flash `uio[0..3]`) | **`4` of `24` signal pads** (`50%` of `uio[7:0]`, counterfactual `CS_N`/`SCK`/`MOSI`/`MISO` on `uio`) | **`0` extra pads** (reuses `ui_in[7]` + `ui_in[0]`, unused in run phase outside CAN `ui_in[0]`) |
+| Fixed-function protocol RTL on die | **Zero** | **Zero** | **1 SPI slave peripheral** (violates `CLAUDE.md` thesis) | **Zero** (synchronous `1 bit/clk` shift framing, no SPI/UART clock domain) |
+| Concurrent protocol engines during live host control | **`4`** (static after reset; reloading via `MODE=1` resets all 4) | **`3`** (`Engines 1..3`; `Engine 0` stays resident as supervisor in `255`/`256`-word SRAM) | `4` (only with dual-port RAM or stopped-bank gating + CDC) | **`4`** (`Engines 0..3` all free for protocols; stopped target hot-swapped out-of-band) |
+| External host load rate | `1 bit/clk` (`50 Mbit/s` sync to `50 MHz` `clk` in `MODE=1`); `115.2 kbit/s` UART / `~3.6 Mbit/s` SPI in ROM | Software-polled firmware rates (e.g. `434` cyc/bit UART or `10`–`17` cyc/bit SPI) | `25`–`50 MHz` asynchronous `SCK` (**unbuilt reference estimate**; requires CDC) | **`1 bit/clk`** (**`50 Mbit/s`** from a `clk`-synchronous host at `50 MHz`, unconfirmed on silicon) |
+| Secondary-bank `PM_CRC` clear & hardware commit check | Cleared by `rst_n`; full 16-bit `PM_CRC` on `uo_out` (`MODE=1`) | Stopped `pm_crc_clr == 0`, `pm_re == 0`; cumulative **8-bit** `RCTL SEC_PM_LO` (`pm_crc[7:0]`) + P1 16-bit RX check | Design-dependent | Per-bank `pm_crc_clr` without `rst_n` + **full 16-bit** `PM_CRC` verification (**`~150` gates unsynthesized estimate**) |
+
+## Alternatives considered
+
+1. **Add a dedicated 4-wire hardware SPI control slave on `uio` in v1.**
+   Rejected: consumes 4 of 24 user signal pads (50% of `uio[7:0]`) under the
+   4-wire `uio` counterfactual, introduces a fixed-function protocol peripheral
+   in RTL against `CLAUDE.md`, and requires asynchronous `SCK`-to-`clk` CDC plus
+   SRAM port arbitration.
+2. **Slip the decoupled 2-wire run-phase shift loader into `rtl/` before
+   `2027-01-18`.** Rejected: `rtl/` and `src/` are frozen under DR 0017 / DR 0028
+   with full post-layout 3-corner SDF, LVS, DRC, and formal sign-off evidence
+   already minted. Reopening top-level and program-memory RTL weeks before the
+   deadline violates `CLAUDE.md` deadline discipline for an optimization that v1
+   already covers functionally (either 4 static engines via reset-time banked
+   load or 3 dynamic engines + resident `Engine 0` supervisor firmware).
+3. **Leave the control-plane trade-off undocumented.** Rejected: hardware
+   reviewers naturally evaluate why configuration is firmware-assisted in v1 and
+   whether the secondary `PM_CRC` / 3-of-4 live-engine trade-offs were
+   deliberate.
+
+## Consequences
+
+- **Zero RTL, firmware, or freeze-pin changes.** `rtl/`, `src/`,
+  `spec/isa-freeze.json`, and every ratified decision record's `Status:` line
+  remain untouched.
+- **Submission architecture clarity.** [`docs/submission/architecture.md`](../../docs/submission/architecture.md)
+  gains a concise control-plane trade-off subsection next to `## Boot and load path`
+  citing this record, and updates its `Proposed`-records summary in
+  `## Limitations and open items`.
+- **Clean post-submission v2 handoff.** Issue #946 (`loom:frozen`) holds the
+  deferred v2 RTL work and formal non-interference proof requirements until
+  post-submission v2 development opens.
