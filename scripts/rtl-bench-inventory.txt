@@ -10,6 +10,7 @@
 # longest-first (LPT) so parallel runs avoid late straggler tails.
 
 include firmware-nec-ir-rx
+include firmware-dmx512-rx
 include boot-uart
 include firmware-nec-ir
 include firmware-dali

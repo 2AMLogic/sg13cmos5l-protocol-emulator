@@ -95,7 +95,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "96/96 PASS",
+    "track1_all_firmware_image_corner_runs": "99/99 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -123,10 +123,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 32,
-      "total_sdf_corner_runs": 96,
-      "passed_sdf_corner_runs": 96,
-      "total_rtl_reference_runs": 32,
+      "firmware_image_count": 33,
+      "total_sdf_corner_runs": 99,
+      "passed_sdf_corner_runs": 99,
+      "total_rtl_reference_runs": 33,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -233,6 +233,7 @@
           "protocol_id": "dmx512",
           "primary_image": "dmx512_tx",
           "verified_images": [
+            "dmx512_rx",
             "dmx512_tx"
           ],
           "word_count": 90,
@@ -743,6 +744,108 @@
                   "0x00"
                 ],
                 "summary": "All 16 ISA opcodes exercised; banner 0xA5/0x5A and shift sequence verified"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "dmx512_rx",
+          "hex_file": "firmware/build/dmx512_rx.hex",
+          "hex_sha256": "c44b9c4550f1d41628d4e73289340205e272b8383fa8e71b4c059ed3c3d86bfc",
+          "protocol_suite": "dmx512",
+          "word_count": 163,
+          "run_cycles": 43600,
+          "expected_pm_crc_hex": "0x063e",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x063e",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 19,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.4,
+            "samples_digest_sha256": "99b8b1144300f08e7a59dff38d4a62285c6702dc22371259ef051fb59a0aa9f2",
+            "protocol_check": {
+              "decoder": "dmx512_rx_strobed_channel_publication",
+              "violations": 0,
+              "packets_published_hex": [
+                "00050a",
+                "a53cf0"
+              ],
+              "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with 1-ps clean uio[7:5] strobes"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x063e",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 40,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 73.88,
+              "samples_digest_sha256": "99b8b1144300f08e7a59dff38d4a62285c6702dc22371259ef051fb59a0aa9f2",
+              "protocol_check": {
+                "decoder": "dmx512_rx_strobed_channel_publication",
+                "violations": 0,
+                "packets_published_hex": [
+                  "00050a",
+                  "a53cf0"
+                ],
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with 1-ps clean uio[7:5] strobes"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x063e",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 40,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 71.55,
+              "samples_digest_sha256": "99b8b1144300f08e7a59dff38d4a62285c6702dc22371259ef051fb59a0aa9f2",
+              "protocol_check": {
+                "decoder": "dmx512_rx_strobed_channel_publication",
+                "violations": 0,
+                "packets_published_hex": [
+                  "00050a",
+                  "a53cf0"
+                ],
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with 1-ps clean uio[7:5] strobes"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x063e",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 40,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 69.37,
+              "samples_digest_sha256": "99b8b1144300f08e7a59dff38d4a62285c6702dc22371259ef051fb59a0aa9f2",
+              "protocol_check": {
+                "decoder": "dmx512_rx_strobed_channel_publication",
+                "violations": 0,
+                "packets_published_hex": [
+                  "00050a",
+                  "a53cf0"
+                ],
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with 1-ps clean uio[7:5] strobes"
               },
               "rtl_lockstep_mismatches": 0
             }

@@ -87,6 +87,7 @@ PIN_MODE_PROFILES = {
     "dali": ("dali",),
     "swd": ("swd",),
     "onewire": ("onewire",),
+    "dmx512_rx": ("dmx512_rx",),
 }
 PIN_MODE_REGS = ("uio_dir", "uio_od")
 # DR 0012 control registers the WCTL checks name, by index: the slice of
@@ -103,7 +104,8 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 
 # Role classes (what the role does electrically).
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
-            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM"} | {f"RESULT[{i}]" for i in range(8)}
+            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM",
+            "CH1_STB", "CH2_STB", "CH3_STB"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
@@ -133,6 +135,11 @@ PHASE_VOCAB = {
     # Multi-protocol extra credit (issue #445): the DMX512 transmitter's
     # line, driven push-pull through an external RS-485 transceiver.
     "dmx512": {"TX"},
+    # Post-DR 0028 DMX512 receiver (issue #906): RS-485 R input on ui_in[1],
+    # one-hot push-pull channel 1..3 strobes on uio[5..7], and channel bytes
+    # on uo_out[7:0].
+    "dmx512_rx": {"RX", "CH1_STB", "CH2_STB", "CH3_STB"},
+    "dmx512_rx_result": {f"RESULT[{i}]" for i in range(8)},
     # Multi-protocol extra credit (issue #451): the I2S transmitter's three
     # lines, all driven push-pull on uo_out (no pin is read).
     "i2s": {"BCLK", "WS", "SD"},
@@ -183,6 +190,9 @@ PATTERNS = {
     "i2s_images",           # i2s_tx.asm: OUT UO_OUT only from R1; ALU-mask LDIs are the table's SD/BCLK/WS masks (or the PM_ADDR wrap constant); R1 images are 0 / WS / SD
     "bench_i2s",            # BCLK_PIN, BCLK_BIT / WS_PIN, WS_BIT / SD_PIN, SD_BIT = "port", n
     "bench_uart_tx",        # TX_PIN, TX_BIT = "port", n
+    "bench_dmx512_rx",      # RX_PIN, RX_BIT = "port", n; CH1_STB_BIT, CH2_STB_BIT, CH3_STB_BIT = n, m, k
+    "dmx512_rx_mask",       # first `LDI R1, imm` == RX bit mask; IN/AND sample sites
+    "dmx512_rx_strobes",    # CH1_STB / CH2_STB / CH3_STB one-hot strobes on UIO_OUT + computed CH1..3 OUT UO_OUT
     "bench_nec_ir_rx",      # RX_PIN, RX_BIT = "port", n
     "bench_ws2812",         # DIN_PIN, DIN_BIT = "port", n
     "ps2_images",           # ps2_device.asm: release images, CLK mask, DATA images, bit moves, UIO_OD value
@@ -1396,6 +1406,65 @@ class Checker:
         `prof_uart_tx`, against the table's own dmx512.TX pin."""
         self.check_tx_firmware(rel, text, "dmx512", "DMX512 TX")
 
+    def prof_dmx512_rx(self, rel, ent, text):
+        """Post-DR 0028 DMX512 receiver (issue #906): RX sampled on
+        dmx512_rx.RX (`ui_in[1]`), decoded channel 1..3 bytes emitted to
+        dmx512_rx_result (`uo_out[7:0]`), and one-hot push-pull channel strobes
+        `CH1_STB`, `CH2_STB`, `CH3_STB` emitted in slot order on `uio[5..7]`
+        (`UIO_DIR` checked by `runtime_pin_mode`)."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        rx_in = self.phase_ports("dmx512_rx", ["RX"], "in")
+        stb_out = self.phase_ports("dmx512_rx", ["CH1_STB", "CH2_STB", "CH3_STB"], "out")
+        res_out = self.phase_ports("dmx512_rx_result", PHASE_VOCAB["dmx512_rx_result"], "out")
+        self.check_ports(rel, ins, stb_out | res_out, rx_in)
+        self.check_first_ldi_mask(
+            rel, ins, "R1", "dmx512_rx", "RX", "RX bit-mask", "RX bit mask", "dmx512_rx_mask"
+        )
+        self.check_in_and_role(
+            rel, ins, "dmx512_rx", "RX", "dmx512_rx RX mask", "RX", pattern="dmx512_rx_mask"
+        )
+        ch1_stb = self.mask_of("dmx512_rx", "CH1_STB")
+        ch2_stb = self.mask_of("dmx512_rx", "CH2_STB")
+        ch3_stb = self.mask_of("dmx512_rx", "CH3_STB")
+        allowed_stb = {0, ch1_stb, ch2_stb, ch3_stb}
+        nonzero_strobes: list[int] = []
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"):
+                continue
+            c.sites += 1
+            _j, w = self.prev_write(ins, idx, i["ops"][1])
+            val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+            if val not in allowed_stb:
+                c.err(
+                    f"{rel}:{i['no']}: {format_instr(i)} writes "
+                    f"{'unresolved' if val is None else f'0x{val:02X}'}; dmx512_rx allows only "
+                    f"0x00 and one-hot CH1_STB/CH2_STB/CH3_STB masks "
+                    f"(0x{ch1_stb:02X}, 0x{ch2_stb:02X}, 0x{ch3_stb:02X}; pattern dmx512_rx_strobes)"
+                )
+            elif val != 0:
+                nonzero_strobes.append(val)
+        c.sites += 1
+        if nonzero_strobes != [ch1_stb, ch2_stb, ch3_stb]:
+            c.err(
+                f"{rel}: non-zero UIO_OUT strobes {[f'0x{x:02X}' for x in nonzero_strobes]} "
+                f"!= expected [0x{ch1_stb:02X}, 0x{ch2_stb:02X}, 0x{ch3_stb:02X}] "
+                "(CH1_STB, CH2_STB, CH3_STB)"
+            )
+        for port in sorted(res_out):
+            c.sites += 1
+            computed_count = 0
+            for idx, i in enumerate(ins):
+                if i["m"] == "OUT" and i["ops"][0].upper() == port:
+                    _j, w = self.prev_write(ins, idx, i["ops"][1])
+                    if w is not None and w["m"] != "LDI":
+                        computed_count += 1
+            if computed_count < 3:
+                c.err(
+                    f"{rel}: expected 3 computed (CH1..CH3) `OUT {port}, Rx` sites, found "
+                    f"{computed_count} (pattern dmx512_rx_strobes)"
+                )
+
     # ------------------------------------------------------ profile: nec_ir
     def prof_nec_ir(self, rel, ent, text):
         """The NEC infrared transmitter (issue #448): IR_TX driven on the
@@ -1665,6 +1734,13 @@ class Checker:
 
     def prof_bench_dmx512(self, rel, ent, text):
         self.check_bench_pin(rel, text, "dmx512")
+
+    def prof_bench_dmx512_rx(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "dmx512_rx", "RX", "RX")
+        self.check_bench_bits(
+            rel, text, "uio", "dmx512_rx",
+            [(("CH1_STB", "CH2_STB", "CH3_STB"), ("CH1_STB", "CH2_STB", "CH3_STB"))],
+        )
 
     def prof_bench_i2s(self, rel, ent, text):
         for name in ("BCLK", "WS", "SD"):
