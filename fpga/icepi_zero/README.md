@@ -24,10 +24,12 @@ hardware-in-the-loop verification.
      external CAN transceivers and the shared wired-AND bus without ever tying
      two push-pull `CAN_TXD` outputs together.
   2. **BRAM-backed `0x03`-READ SPI flash responder (`bench_cfg[1]`):** Holds up
-     to `4,096` bytes (`8 x 512`-byte images in `2` ECP5 `DP16KD` EBRs) behind a
+     to `4,096` bytes (`8 x 512`-byte boot images in `2` ECP5 `DP16KD` EBRs) behind a
      synthesizable SPI Mode 0 `0x03` responder on internal `dut_uio_in[2]`
-     (`MISO`) alongside full support for a physical 3.3 V `W25Q128JV` flash
-     module on Header Pins `36 / 11 / 12 / 35`. See [`BENCH.md`](BENCH.md) for
+     (`MISO`). That is a strap-01 boot rehearsal's worth, not the emulator
+     layout of `DR 0030` (`firmware/flash_layout.json`, `12,288` bytes in
+     twelve slots), which needs the physical 3.3 V `W25Q128JV` flash module on
+     Header Pins `36 / 11 / 12 / 35`. See [`BENCH.md`](BENCH.md) for
      full unstacking, wiring, flashing, and turnkey bench instructions.
 - **1:1 50 MHz ASIC Clock:** The Icepi Zero's onboard `50.000 MHz` oscillator
   (`clk_50mhz`, CABGA256 ball `M1`) drives `tt_um_2amlogic_protocol_emulator.clk`
