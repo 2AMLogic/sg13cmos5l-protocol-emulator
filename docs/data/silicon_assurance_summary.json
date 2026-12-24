@@ -95,7 +95,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "96/96 PASS",
+    "track1_all_firmware_image_corner_runs": "99/99 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -123,10 +123,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 32,
-      "total_sdf_corner_runs": 96,
-      "passed_sdf_corner_runs": 96,
-      "total_rtl_reference_runs": 32,
+      "firmware_image_count": 33,
+      "total_sdf_corner_runs": 99,
+      "passed_sdf_corner_runs": 99,
+      "total_rtl_reference_runs": 33,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -250,6 +250,7 @@
           "protocol_id": "i2s_tx",
           "primary_image": "i2s_tx",
           "verified_images": [
+            "i2s_rx",
             "i2s_tx"
           ],
           "word_count": 256,
@@ -1709,6 +1710,152 @@
                   "t_HIGH(min)": 4860.0
                 },
                 "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "i2s_rx",
+          "hex_file": "firmware/build/i2s_rx.hex",
+          "hex_sha256": "db6243688726b7371a3ada15537c5aeab35e4e62a2764af956966fb19816361b",
+          "protocol_suite": "i2s_tx",
+          "word_count": 250,
+          "run_cycles": 4256,
+          "expected_pm_crc_hex": "0xbc53",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0xbc53",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 36,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.22,
+            "samples_digest_sha256": "db3d07cd14e54382a032f250ab306e64929fcce97c4d244974924b0b176815bd",
+            "protocol_check": {
+              "decoder": "reference_models.i2s.encode_ideal + 1ps_one_hot_strobe_audit",
+              "violations": 0,
+              "frames_recovered": 3,
+              "recovered_bytes_hex": [
+                "0x7f",
+                "0xff",
+                "0x80",
+                "0x00",
+                "0xa5",
+                "0xa6",
+                "0x12",
+                "0x34",
+                "0x00",
+                "0x00",
+                "0xff",
+                "0xff"
+              ],
+              "summary": "Recovered 3 stereo 16-bit I2S frames (12 bytes incl. 0x7FFF/0x8000/0x0000/0xFFFF, 0 1-ps strobe glitches)"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xbc53",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 72,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 63.11,
+              "samples_digest_sha256": "db3d07cd14e54382a032f250ab306e64929fcce97c4d244974924b0b176815bd",
+              "protocol_check": {
+                "decoder": "reference_models.i2s.encode_ideal + 1ps_one_hot_strobe_audit",
+                "violations": 0,
+                "frames_recovered": 3,
+                "recovered_bytes_hex": [
+                  "0x7f",
+                  "0xff",
+                  "0x80",
+                  "0x00",
+                  "0xa5",
+                  "0xa6",
+                  "0x12",
+                  "0x34",
+                  "0x00",
+                  "0x00",
+                  "0xff",
+                  "0xff"
+                ],
+                "summary": "Recovered 3 stereo 16-bit I2S frames (12 bytes incl. 0x7FFF/0x8000/0x0000/0xFFFF, 0 1-ps strobe glitches)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xbc53",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 72,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 63.5,
+              "samples_digest_sha256": "db3d07cd14e54382a032f250ab306e64929fcce97c4d244974924b0b176815bd",
+              "protocol_check": {
+                "decoder": "reference_models.i2s.encode_ideal + 1ps_one_hot_strobe_audit",
+                "violations": 0,
+                "frames_recovered": 3,
+                "recovered_bytes_hex": [
+                  "0x7f",
+                  "0xff",
+                  "0x80",
+                  "0x00",
+                  "0xa5",
+                  "0xa6",
+                  "0x12",
+                  "0x34",
+                  "0x00",
+                  "0x00",
+                  "0xff",
+                  "0xff"
+                ],
+                "summary": "Recovered 3 stereo 16-bit I2S frames (12 bytes incl. 0x7FFF/0x8000/0x0000/0xFFFF, 0 1-ps strobe glitches)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xbc53",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 72,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 53.6,
+              "samples_digest_sha256": "db3d07cd14e54382a032f250ab306e64929fcce97c4d244974924b0b176815bd",
+              "protocol_check": {
+                "decoder": "reference_models.i2s.encode_ideal + 1ps_one_hot_strobe_audit",
+                "violations": 0,
+                "frames_recovered": 3,
+                "recovered_bytes_hex": [
+                  "0x7f",
+                  "0xff",
+                  "0x80",
+                  "0x00",
+                  "0xa5",
+                  "0xa6",
+                  "0x12",
+                  "0x34",
+                  "0x00",
+                  "0x00",
+                  "0xff",
+                  "0xff"
+                ],
+                "summary": "Recovered 3 stereo 16-bit I2S frames (12 bytes incl. 0x7FFF/0x8000/0x0000/0xFFFF, 0 1-ps strobe glitches)"
               },
               "rtl_lockstep_mismatches": 0
             }

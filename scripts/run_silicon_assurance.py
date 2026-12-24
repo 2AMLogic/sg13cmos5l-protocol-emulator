@@ -207,6 +207,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "ws2812": "ws2812",
     "dmx512_tx": "dmx512",
     "i2s_tx": "i2s_tx",
+    "i2s_rx": "i2s_tx",
     "nec_ir": "nec_ir",
     "nec_ir_rx": "nec_ir_rx",
     "ps2_device": "ps2_host",
@@ -692,6 +693,38 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
         # Full 16 stereo frames (32 words * 32 BCLK * 16 cyc = 16,384 cycles) + margin
         for cyc in range(18000):
             _record_step(cyc, 0x00, 0x00)
+
+    elif image_name == "i2s_rx":
+        # Philips I2S stereo stimulus on dedicated UI_IN:
+        # WS = ui_in[2] (0x04), BCLK = ui_in[3] (0x08), SD = ui_in[4] (0x10),
+        # 16 core cycles/BCLK (8 low + 8 high), 32 BCLK/slot, 1-BCLK WS-to-MSB delay.
+        # Frame 0 (0, 0) arms mid-stream synchronization; Frames 1..3 test signed
+        # extremes (0x7FFF, -32768), arbitrary stereo (-23130=0xA5A6, 0x1234),
+        # and identical consecutive bytes (0x0000, -1=0xFFFF).
+        rx_frames = [(0, 0), (0x7FFF, -32768), (-23130, 0x1234), (0x0000, -1)]
+        start_c = 32
+        bclk_s, ws_s, sd_s = Signal(0), Signal(0), Signal(0)
+        t_end_ns = i2s.encode_ideal(
+            bclk_s,
+            ws_s,
+            sd_s,
+            float(start_c * CLK_PERIOD_NS),
+            16.0 * CLK_PERIOD_NS,
+            rx_frames,
+            data_bits=16,
+            slot_bits=32,
+        )
+        oracle = i2s.I2sReceiver().decode(bclk_s, ws_s, sd_s, 0.0, t_end_ns)
+        assert not oracle.violations, f"i2s_rx stimulus violations: {oracle.violations}"
+        total_c = start_c + len(rx_frames) * 64 * 16 + 128
+        for cyc in range(total_c):
+            t_sample_ns = cyc * CLK_PERIOD_NS + DRIVE_OFFSET_NS
+            ui_v = (
+                (ws_s.value_at(t_sample_ns) << 2)
+                | (bclk_s.value_at(t_sample_ns) << 3)
+                | (sd_s.value_at(t_sample_ns) << 4)
+            )
+            _record_step(cyc, ui_v, 0x00)
 
     elif image_name == "nec_ir":
         # Full 32-bit NEC IR frame (3,400,670 cycles) + 250,000-cycle latch trailer
@@ -1397,6 +1430,67 @@ def grade_protocol_waveform(
             "violations": 0,
             "words_decoded": len(res.words),
             "summary": f"Decoded {len(res.words)} 16-bit PCM stereo I2S words at 16 cyc/BCLK with 0 violations",
+        }
+
+    if name == "i2s_rx":
+        # 1-ps continuous-time post-PnR SDF audit:
+        # uio[3:0] must never drive (free for 4-wire SPI flash), and driven
+        # byte strobes on uio[7:4] must remain strictly 0 or one-hot at 1 ps.
+        one_hot_ok = (0x00, 0x10, 0x20, 0x40, 0x80)
+        for tps, _, uio_b, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS:
+                assert oe_b[4:8] == "0000", (
+                    f"i2s_rx drove lower SPI-flash uio[3:0] (oe={oe_b}) at t={tps} ps!"
+                )
+                active_stb = sum(
+                    (1 << b)
+                    for b in (4, 5, 6, 7)
+                    if oe_b[7 - b] == "1" and uio_b[7 - b] == "1"
+                )
+                assert active_stb in one_hot_ok, (
+                    f"i2s_rx multi-bit strobe glitch 0x{active_stb:02x} at t={tps} ps!"
+                )
+
+        # Recover strobed stereo bytes at SDC +16.0 ns sample points and check
+        # 1-cycle uo_out pre-setup + 2-cycle active-high strobe hold.
+        strobed: list[tuple[int, int]] = []
+        prev_stb = 0
+        saw_dir = False
+        for cyc, (uo_v, uio_o, uio_oe) in enumerate(samples):
+            assert uio_oe in (0x00, 0xF0), f"i2s_rx unexpected uio_oe=0x{uio_oe:02x}"
+            if uio_oe == 0xF0:
+                saw_dir = True
+            elif saw_dir:
+                raise AssertionError(f"i2s_rx dropped uio_oe to 0x{uio_oe:02x} at cyc={cyc}")
+            stb = (uio_o & uio_oe) & 0xF0
+            assert stb in one_hot_ok, f"i2s_rx non-one-hot strobe 0x{stb:02x} at cyc={cyc}"
+            if prev_stb == 0 and stb != 0:
+                assert cyc >= 1 and samples[cyc - 1][0] == uo_v, (
+                    f"i2s_rx uo_out setup violation before strobe 0x{stb:02x} at cyc={cyc}"
+                )
+                assert (
+                    cyc + 1 < len(samples)
+                    and ((samples[cyc + 1][1] & samples[cyc + 1][2]) & 0xF0) == stb
+                    and samples[cyc + 1][0] == uo_v
+                ), f"i2s_rx 2-cycle strobe hold violation for 0x{stb:02x} at cyc={cyc}"
+                strobed.append((stb, uo_v))
+            prev_stb = stb
+
+        expected_pairs = [
+            (0x10, 0x7F), (0x20, 0xFF), (0x40, 0x80), (0x80, 0x00),
+            (0x10, 0xA5), (0x20, 0xA6), (0x40, 0x12), (0x80, 0x34),
+            (0x10, 0x00), (0x20, 0x00), (0x40, 0xFF), (0x80, 0xFF),
+        ]
+        assert strobed == expected_pairs, (
+            f"i2s_rx strobed bytes {[(hex(s), hex(b)) for s, b in strobed]} != "
+            f"{[(hex(s), hex(b)) for s, b in expected_pairs]}"
+        )
+        return {
+            "decoder": "reference_models.i2s.encode_ideal + 1ps_one_hot_strobe_audit",
+            "violations": 0,
+            "frames_recovered": 3,
+            "recovered_bytes_hex": [f"0x{b:02x}" for _, b in strobed],
+            "summary": "Recovered 3 stereo 16-bit I2S frames (12 bytes incl. 0x7FFF/0x8000/0x0000/0xFFFF, 0 1-ps strobe glitches)",
         }
 
     if name == "nec_ir":
@@ -3280,12 +3374,15 @@ def _default_signoff_sdc() -> str:
 
 
 def _resolve_pdk_root(pdk_root: Path) -> Path:
-    """Resolve either `$PDK_ROOT` (`.../pdk-root`) or its parent prefix (`~/pdks`)."""
-    if (pdk_root / "ihp-sg13cmos5l" / "libs.ref").is_dir():
-        return pdk_root
-    nested = pdk_root / "pdk-root"
-    if (nested / "ihp-sg13cmos5l" / "libs.ref").is_dir():
-        return nested
+    """Resolve `$PDK_ROOT` (`.../pdk-root`), `~/pdks`, or `klt pdk list`'s `~/share/pdk`."""
+    for cand in (
+        pdk_root,
+        pdk_root / "pdk-root",
+        pdk_root / "ihp-sg13cmos5l" / "IHP-Open-PDK",
+        Path.home() / "share" / "pdk",
+    ):
+        if (cand / "ihp-sg13cmos5l" / "libs.ref").is_dir():
+            return cand
     return pdk_root
 
 
@@ -3515,8 +3612,12 @@ def _load_metrics_csv(metrics_csv_path: Path) -> dict[str, Any]:
     return out
 
 
-def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
-    """Locate `.v`, `.nom.spef`, `metrics.csv`, and optional `GDS_logs` files."""
+def _resolve_signoff_files(
+    signoff_dir: Path,
+    *,
+    require_sta_inputs: bool = True,
+) -> dict[str, Any]:
+    """Locate `.v`, `.nom.spef`, `metrics.csv`, SDFs, and optional `GDS_logs` files."""
     netlists = sorted(
         p
         for p in signoff_dir.rglob(f"{HDL_TOPLEVEL}.v")
@@ -3525,10 +3626,10 @@ def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
     if not netlists:
         raise FileNotFoundError(f"Could not find {HDL_TOPLEVEL}.v under {signoff_dir}")
     spefs = sorted(signoff_dir.rglob(f"{HDL_TOPLEVEL}.nom.spef"))
-    if not spefs:
+    if require_sta_inputs and not spefs:
         raise FileNotFoundError(f"Could not find {HDL_TOPLEVEL}.nom.spef under {signoff_dir}")
     metrics_csvs = sorted(signoff_dir.rglob("metrics.csv"))
-    if not metrics_csvs:
+    if require_sta_inputs and not metrics_csvs:
         raise FileNotFoundError(f"Could not find metrics.csv under {signoff_dir}")
 
     # Also inspect sibling/ancestor `GDS_logs` if `--signoff-dir` points at `tt_submission/tt_submission`
@@ -3548,16 +3649,23 @@ def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
 
     gds_files = sorted(signoff_dir.rglob(f"{HDL_TOPLEVEL}.gds"))
     sdcs = _find_in_roots(lambda p: p.name == f"{HDL_TOPLEVEL}.sdc" and "final" in p.parts)
+    if not sdcs:
+        sdcs = sorted(signoff_dir.rglob(f"{HDL_TOPLEVEL}.sdc"))
     defs = _find_in_roots(lambda p: p.name == f"{HDL_TOPLEVEL}.def" and "final" in p.parts)
     commit_jsons = sorted(signoff_dir.rglob("commit_id.json"))
     pdk_jsons = sorted(signoff_dir.rglob("pdk.json"))
     stapostpnr_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "57-openroad-stapostpnr")
     final_sdf_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "sdf" and "final" in p.parts)
+    flat_sdfs: dict[str, Path] = {}
+    for cspec in CORNER_SPECS:
+        cand_flat = signoff_dir / f"{cspec.name}.sdf"
+        if cand_flat.is_file():
+            flat_sdfs[cspec.name] = cand_flat
 
     return {
         "netlist": netlists[0],
-        "spef": spefs[0],
-        "metrics_csv": metrics_csvs[0],
+        "spef": spefs[0] if spefs else None,
+        "metrics_csv": metrics_csvs[0] if metrics_csvs else None,
         "gds": gds_files[0] if gds_files else None,
         "sdc": sdcs[0] if sdcs else None,
         "def": defs[0] if defs else None,
@@ -3565,6 +3673,7 @@ def _resolve_signoff_files(signoff_dir: Path) -> dict[str, Path | None]:
         "pdk_json": pdk_jsons[0] if pdk_jsons else None,
         "stapostpnr": stapostpnr_dirs[0] if stapostpnr_dirs else None,
         "final_sdf_dir": final_sdf_dirs[0] if final_sdf_dirs else None,
+        "flat_sdfs": flat_sdfs,
     }
 
 
@@ -3840,6 +3949,17 @@ def main() -> int:
         print(f"PASS: all {len(plans)} firmware images verified on ISS + reference decoders", file=sys.stderr)
         return 0
 
+    if refresh_set is not None and args.signoff_dir is None:
+        frozen_sdf_dir = (
+            REPO_ROOT
+            / "verification"
+            / "records"
+            / "post-layout-sdf-regression"
+            / "artifacts"
+            / "20261212-022000-420f513"
+        )
+        if frozen_sdf_dir.is_dir():
+            args.signoff_dir = frozen_sdf_dir
     if args.signoff_dir is None or not args.signoff_dir.is_dir():
         raise SystemExit("FATAL: --signoff-dir (or PE_SIGNOFF_DIR) pointing to 8x4 sign-off artifacts is required")
     if args.pdk_root is None:
@@ -3847,12 +3967,17 @@ def main() -> int:
     resolved_pdk_root = _resolve_pdk_root(args.pdk_root)
     if not (resolved_pdk_root / "ihp-sg13cmos5l" / "libs.ref").is_dir():
         raise SystemExit(f"FATAL: could not find ihp-sg13cmos5l/libs.ref under {args.pdk_root}")
-    if args.openroad_bin is None:
+    if refresh_set is None and args.openroad_bin is None:
         raise SystemExit("FATAL: --openroad-bin (or openroad on PATH) is required")
 
-    sfiles = _resolve_signoff_files(args.signoff_dir)
-    assert sfiles["netlist"] is not None and sfiles["spef"] is not None and sfiles["metrics_csv"] is not None
-    metrics = _load_metrics_csv(sfiles["metrics_csv"])
+    sfiles = _resolve_signoff_files(
+        args.signoff_dir, require_sta_inputs=(refresh_set is None)
+    )
+    assert sfiles["netlist"] is not None
+    metrics: dict[str, Any] = {}
+    if refresh_set is None:
+        assert sfiles["spef"] is not None and sfiles["metrics_csv"] is not None
+        metrics = _load_metrics_csv(sfiles["metrics_csv"])
 
     commit_meta = (
         json.loads(sfiles["commit_json"].read_text(encoding="utf-8"))
@@ -3923,6 +4048,8 @@ def main() -> int:
             existing_doc = json.loads(args.output.read_text(encoding="utf-8"))
             ex_shas = existing_doc["signoff_provenance"]["artifacts_sha256"]
             for key, sfile_key in (("netlist_v", "netlist"), ("spef_nom", "spef"), ("metrics_csv", "metrics_csv")):
+                if sfiles[sfile_key] is None:
+                    continue
                 cur_sha = sha256_file(sfiles[sfile_key])
                 if ex_shas[key] != cur_sha:
                     raise SystemExit(
@@ -3930,6 +4057,11 @@ def main() -> int:
                     )
 
         sta_by_corner: dict[str, dict[str, Any]] = {}
+        has_final_sdfs = bool(
+            sfiles["final_sdf_dir"]
+            and all(list((sfiles["final_sdf_dir"] / c.name).glob("*.sdf")) for c in CORNER_SPECS)
+        )
+        has_flat_sdfs = set(sfiles["flat_sdfs"]) == {c.name for c in CORNER_SPECS}
         if refresh_set is None:
             print("== Step 2 / Tracks 4-5: Running 3-corner OpenSTA SDF extraction & SRAM/STA queries ==", file=sys.stderr)
             with ThreadPoolExecutor(max_workers=3) as sta_pool:
@@ -3955,12 +4087,12 @@ def main() -> int:
                         f"hold_ws={sta_by_corner[cspec.name]['hold_ws_ns']:+.4f} ns",
                         file=sys.stderr,
                     )
-        elif not (sfiles["final_sdf_dir"] and all(
-            list((sfiles["final_sdf_dir"] / c.name).glob("*.sdf")) for c in CORNER_SPECS
-        )):
-            raise SystemExit("FATAL: --refresh-images requires signoff final/sdf/<corner>/*.sdf files")
+        elif not (has_final_sdfs or has_flat_sdfs):
+            raise SystemExit(
+                "FATAL: --refresh-images requires signoff final/sdf/<corner>/*.sdf or flat <corner>.sdf files"
+            )
 
-        # Normalize all 3 SDFs (preferring sign-off final/sdf/*.sdf bytes if present, while
+        # Normalize all 3 SDFs (preferring sign-off final/sdf/*.sdf or flat <corner>.sdf bytes if present, while
         # verifying OpenSTA's freshly extracted SDFs match!)
         norm_sdfs: dict[str, Path] = {}
         raw_sdf_shas: dict[str, str] = {}
@@ -3975,7 +4107,11 @@ def main() -> int:
             chosen_raw_sdf = (
                 signoff_sdf_candidates[0]
                 if signoff_sdf_candidates
-                else sta_by_corner[cspec.name]["sdf_path"]
+                else (
+                    sfiles["flat_sdfs"][cspec.name]
+                    if cspec.name in sfiles["flat_sdfs"]
+                    else sta_by_corner[cspec.name]["sdf_path"]
+                )
             )
             raw_sdf_shas[cspec.name] = sha256_file(chosen_raw_sdf)
             norm_text, nstats = normalize_sdf_text(
@@ -3986,6 +4122,13 @@ def main() -> int:
             norm_sdfs[cspec.name] = norm_path
             norm_sdf_shas[cspec.name] = sha256_file(norm_path)
             sdf_norm_stats[cspec.name] = nstats
+
+        if existing_doc is not None:
+            ex_shas = existing_doc["signoff_provenance"]["artifacts_sha256"]
+            if raw_sdf_shas != ex_shas["sdf_raw"] or norm_sdf_shas != ex_shas["sdf_normalized"]:
+                raise SystemExit(
+                    "FATAL: --refresh-images SDF sha256 mismatch against existing summary; run full rebuild"
+                )
 
         # 3. Compile ONE reusable parameterized protocol runner `vvp` binary for RTL + each SDF corner
         print("== Track 1: Compiling 4-state RTL + 3-corner post-PnR SDF Icarus Verilog binaries ==", file=sys.stderr)
@@ -4143,8 +4286,17 @@ def main() -> int:
                         "protocol_check_summary": e["corners"]["nom_slow_1p08V_125C"]["protocol_check"]["summary"],
                     }
                 )
-            existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"] = firmware_entries_ref
-            existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["canonical_protocols"] = canonical_entries_ref
+            t1_ref = existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]
+            tot_sdf_ref = len(firmware_entries_ref) * len(CORNER_SPECS)
+            t1_ref["firmware_image_count"] = len(firmware_entries_ref)
+            t1_ref["total_sdf_corner_runs"] = tot_sdf_ref
+            t1_ref["passed_sdf_corner_runs"] = tot_sdf_ref
+            t1_ref["total_rtl_reference_runs"] = len(firmware_entries_ref)
+            t1_ref["firmware_images"] = firmware_entries_ref
+            t1_ref["canonical_protocols"] = canonical_entries_ref
+            existing_doc["headline_summary"]["track1_all_firmware_image_corner_runs"] = (
+                f"{tot_sdf_ref}/{tot_sdf_ref} PASS"
+            )
             existing_doc["tracks"]["track3_spice_pad_audit"] = build_track3_summary(SPICE_AUDIT_PATH)
             serialized = json.dumps(existing_doc, indent=2) + "\n"
             assert_public_hygiene(serialized)

@@ -87,6 +87,7 @@ PIN_MODE_PROFILES = {
     "dali": ("dali",),
     "swd": ("swd",),
     "onewire": ("onewire",),
+    "i2s_rx": ("i2s_rx",),
 }
 PIN_MODE_REGS = ("uio_dir", "uio_od")
 # DR 0012 control registers the WCTL checks name, by index: the slice of
@@ -103,13 +104,14 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 
 # Role classes (what the role does electrically).
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
-            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM"} | {f"RESULT[{i}]" for i in range(8)}
+            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM",
+            "L_HI_STB", "L_LO_STB", "R_HI_STB", "R_LO_STB"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
 CAN_UIO_DIR_SETUP = 0x05
 
-SAMPLE = {"MISO", "RX", "IR_RX", "SWDIO", "CAN_RXD"}
+SAMPLE = {"MISO", "RX", "IR_RX", "SWDIO", "CAN_RXD", "RX_WS", "RX_BCLK", "RX_SD"}
 
 # Phase role vocabulary (the record's `phases` object must match exactly).
 PHASE_VOCAB = {
@@ -162,6 +164,14 @@ PHASE_VOCAB = {
     # DR 0015 P1 + P2 end-to-end: Low-Speed USB 1.1 differential transmitter
     # on dedicated push-pull outputs (USB_DP = D+, USB_DM = D-).
     "usb_ls_tx": {"USB_DP", "USB_DM"},
+    # Post-DR 0028 Philips I2S stereo receiver (issue #907): WS, BCLK, and SD
+    # sampled on dedicated inputs, recovered stereo bytes on uo_out[7:0], and
+    # one-hot push-pull byte strobes on uio[4..7].
+    "i2s_rx": {
+        "RX_WS", "RX_BCLK", "RX_SD",
+        "L_HI_STB", "L_LO_STB", "R_HI_STB", "R_LO_STB",
+    },
+    "i2s_rx_result": {f"RESULT[{i}]" for i in range(8)},
 }
 
 # Extraction patterns this script implements. An inventory entry naming any
@@ -182,6 +192,9 @@ PATTERNS = {
     "ws2812_din",           # first `LDI R2, imm` == DIN pin image; every OUT UO_OUT from R1/R2
     "i2s_images",           # i2s_tx.asm: OUT UO_OUT only from R1; ALU-mask LDIs are the table's SD/BCLK/WS masks (or the PM_ADDR wrap constant); R1 images are 0 / WS / SD
     "bench_i2s",            # BCLK_PIN, BCLK_BIT / WS_PIN, WS_BIT / SD_PIN, SD_BIT = "port", n
+    "i2s_rx_masks",         # i2s_rx.asm: first LDI R1 == RX_BCLK mask (preserved); ALU-mask LDIs and IN UI_IN -> AND masks in {RX_WS, RX_BCLK, RX_SD}, all three sampled
+    "i2s_rx_strobes",       # i2s_rx.asm: OUT UIO_OUT writes 0 or one-hot (L_HI_STB, L_LO_STB, R_HI_STB, R_LO_STB) in order; >= 4 computed OUT UO_OUT byte writes
+    "bench_i2s_rx",         # WS_PIN/BIT, BCLK_PIN/BIT, SD_PIN/BIT + L_HI_STB_BIT..R_LO_STB_BIT on uio
     "bench_uart_tx",        # TX_PIN, TX_BIT = "port", n
     "bench_nec_ir_rx",      # RX_PIN, RX_BIT = "port", n
     "bench_ws2812",         # DIN_PIN, DIN_BIT = "port", n
@@ -1496,6 +1509,152 @@ class Checker:
         if not any(i["m"] == "AND" and i["ops"][1] == "R0" for i in ins):
             c.err(f"{rel}: no `AND Rx, R0` SD-isolation site found")
 
+    # ----------------------------------------------------- profile: i2s_rx
+    def prof_i2s_rx(self, rel, ent, text):
+        """Philips I2S stereo receiver (issue #907): RX_WS, RX_BCLK, and RX_SD
+        sampled on dedicated inputs (UI_IN), recovered stereo bytes published
+        on i2s_rx_result (UO_OUT), and one-hot push-pull byte strobes driven on
+        UIO_OUT (with WCTL UIO_DIR / UIO_OD checked against pin_modes.i2s_rx by
+        runtime_pin_mode)."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        stb_roles = ("L_HI_STB", "L_LO_STB", "R_HI_STB", "R_LO_STB")
+        in_roles = ("RX_WS", "RX_BCLK", "RX_SD")
+        outs = self.phase_ports("i2s_rx", stb_roles, "out")
+        res = self.phase_ports("i2s_rx_result", PHASE_VOCAB["i2s_rx_result"], "out")
+        in_ports = self.phase_ports("i2s_rx", in_roles, "in")
+        self.check_ports(rel, ins, outs | res, in_ports)
+        if len(in_ports) != 1:
+            c.err(f"{rel}: i2s_rx inputs span ports {sorted(in_ports)}; "
+                  "single-IN simultaneous capture requires one input port")
+            return
+        in_port = next(iter(in_ports))
+        first_r1 = self.check_first_ldi_mask(
+            rel, ins, "R1", "i2s_rx", "RX_BCLK",
+            "RX_BCLK bit-mask", "RX_BCLK mask", "i2s_rx_masks",
+        )
+        for i in ins:
+            if i["m"] in self.WRITES and i["ops"][0] == "R1" and i is not first_r1:
+                c.sites += 1
+                c.err(f"{rel}:{i['no']}: R1 is overwritten by `{format_instr(i)}`; "
+                      "R1 must preserve the RX_BCLK mask throughout")
+        in_masks = {r: self.mask_of("i2s_rx", r) for r in in_roles}
+        mask_set = set(in_masks.values())
+        self.check_mask_sites(rel, ins, mask_set, "I2S RX")
+        seen_in_masks: set[int] = set()
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "IN" and i["ops"][1] == in_port):
+                continue
+            rx = i["ops"][0]
+            found = None
+            for j in range(idx + 1, len(ins)):
+                k = ins[j]
+                if k["m"] == "IN":
+                    break
+                if k["m"] == "AND" and k["ops"][0] == rx:
+                    found = (j, k)
+                    break
+            c.sites += 1
+            if not found:
+                c.err(f"{rel}:{i['no']}: IN {in_port} into {rx} has no isolating "
+                      f"`AND {rx}, Ry` before the next IN (pattern i2s_rx_masks)")
+                continue
+            j, k = found
+            _jw, w = self.prev_write(ins, j, k["ops"][1])
+            v = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+            if v not in mask_set:
+                c.err(f"{rel}:{k['no']}: IN {in_port} at line {i['no']} is masked by "
+                      f"`{format_instr(k)}` ({'unresolved' if v is None else f'0x{v:02X}'}), "
+                      f"expected one of {sorted(f'0x{m:02X}' for m in mask_set)}")
+            else:
+                seen_in_masks.add(v)
+        for role, mask_val in in_masks.items():
+            if mask_val not in seen_in_masks:
+                c.err(f"{rel}: no `IN Rx, {in_port}` sample isolates the table's "
+                      f"i2s_rx {role} mask 0x{mask_val:02X} (pattern i2s_rx_masks)")
+
+        stb_masks = [self.mask_of("i2s_rx", r) for r in stb_roles]
+        allowed_uio = {0, *stb_masks}
+        seen_strobes: list[int] = []
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"):
+                continue
+            c.sites += 1
+            _jw, w = self.prev_write(ins, idx, i["ops"][1])
+            v = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+            if v not in allowed_uio:
+                c.err(f"{rel}:{i['no']}: `{format_instr(i)}` writes "
+                      f"{'non-constant' if v is None else f'0x{v:02X}'} to UIO_OUT; "
+                      f"i2s_rx allows only 0x00 and one-hot strobes "
+                      f"{[f'0x{m:02X}' for m in stb_masks]} (pattern i2s_rx_strobes)")
+            elif v != 0:
+                seen_strobes.append(v)
+        if seen_strobes != stb_masks:
+            c.err(f"{rel}: non-zero OUT UIO_OUT strobe sequence is "
+                  f"{[f'0x{m:02X}' for m in seen_strobes]}, expected one-hot "
+                  f"(L_HI_STB, L_LO_STB, R_HI_STB, R_LO_STB) = "
+                  f"{[f'0x{m:02X}' for m in stb_masks]} (pattern i2s_rx_strobes)")
+
+        # Map any instruction index preceded by an unconditional `JMP`/`HALT`
+        # and a `<lbl>:` target to its `BZ <lbl>` / `BNZ <lbl>` branch site so
+        # `prev_write` resolves across the conditional branch rather than
+        # scanning through dead fall-through before the `JMP`.
+        branch_site_for_ins: dict[int, int] = {}
+        raw_lines = text.splitlines()
+        lbl_only_re = re.compile(r"^\s*(\w+):\s*$")
+        for idx, i in enumerate(ins):
+            prev_line_no = ins[idx - 1]["no"] if idx > 0 else 0
+            saw_uncond = False
+            entry_lbl: str | None = None
+            for ln in raw_lines[prev_line_no: i["no"] - 1]:
+                code = ln.split(";", 1)[0].strip()
+                if not code:
+                    continue
+                m_lbl = lbl_only_re.match(code)
+                if m_lbl:
+                    if saw_uncond:
+                        entry_lbl = m_lbl.group(1)
+                    continue
+                toks = code.split()
+                if toks and toks[0].upper() in ("JMP", "HALT"):
+                    saw_uncond = True
+            if saw_uncond and i["label"]:
+                entry_lbl = i["label"]
+            if entry_lbl:
+                for lno, raw_ln in enumerate(raw_lines, 1):
+                    toks = raw_ln.split(";", 1)[0].strip().split()
+                    if len(toks) == 2 and toks[0].upper() in ("BZ", "BNZ") and toks[1] == entry_lbl:
+                        b_idx = max((k for k, ins_k in enumerate(ins) if ins_k["no"] <= lno), default=-1)
+                        if b_idx >= 0:
+                            branch_site_for_ins[idx] = b_idx + 1
+                        break
+
+        def prev_write_cfg(idx: int, reg: str):
+            reg_u = reg.upper()
+            cur = idx
+            visited: set[int] = set()
+            while cur > 0 and cur not in visited:
+                visited.add(cur)
+                if cur in branch_site_for_ins:
+                    cur = branch_site_for_ins[cur]
+                    continue
+                j = cur - 1
+                if ins[j]["m"] in self.WRITES and ins[j]["ops"][0] == reg_u:
+                    return j, ins[j]
+                cur = j
+            return None, None
+
+        computed_uo = 0
+        for idx, i in enumerate(ins):
+            if i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
+                c.sites += 1
+                _jw, w = prev_write_cfg(idx, i["ops"][1])
+                if w is not None and w["m"] != "LDI":
+                    computed_uo += 1
+        if computed_uo < 4:
+            c.err(f"{rel}: expected >= 4 computed stereo byte `OUT UO_OUT` writes, "
+                  f"found {computed_uo} (pattern i2s_rx_strobes)")
+
     # -------------------------------------------------------- profile: swd
     def prof_swd(self, rel, ent, text):
         """The SWD probe (issue #452, DR 0018 note of 2026-11-19): SWCLK and
@@ -1669,6 +1828,12 @@ class Checker:
     def prof_bench_i2s(self, rel, ent, text):
         for name in ("BCLK", "WS", "SD"):
             self.check_bench_pin(rel, text, "i2s", name, name)
+
+    def prof_bench_i2s_rx(self, rel, ent, text):
+        for name, role in (("WS", "RX_WS"), ("BCLK", "RX_BCLK"), ("SD", "RX_SD")):
+            self.check_bench_pin(rel, text, "i2s_rx", role, name)
+        stb = ("L_HI_STB", "L_LO_STB", "R_HI_STB", "R_LO_STB")
+        self.check_bench_bits(rel, text, "uio", "i2s_rx", [(stb, stb)])
 
     def prof_bench_nec_ir(self, rel, ent, text):
         self.check_bench_pin(rel, text, "nec_ir_tx", "IR_TX")
