@@ -21,6 +21,33 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ## Entries
 
+### 2026-12-24
+
+- **PR #952**: docs: update 10BASE-T exclusion and STA clock note in roster.json
+- **PR #915**: feat: add unified run-log format, exporters, trimmer, and checker
+- **PR #937**: docs(papers): literature search, source notes and related work for compress-or-train-small
+- **PR #933**: feat(fpga): add two-board Icepi Zero bench kit and turnkey runner
+- **PR #925**: Start the compress-or-train-small paper, and install Anvil's paper skill
+- **PR #935**: feat: add clean-machine quick formal verifier and proofs guide
+- **PR #936**: [Epic #862] Phase 1: labelled bus recordings and a scorer for the classifier contest
+- **PR #919**: feat: add reactive CAN and UART bus simulator devices and benches
+- **PR #908**: chore(loom): resync installed Loom to v0.20.176
+- **PR #926**: feat: add protocol-hopping roster and DR 0010 pin/source checker
+- **PR #861**: 10BASE-T transmit in firmware on the frozen ISA
+- **PR #860**: Rewrite the README for first-time readers and remove unsupported claims
+- **PR #835**: chore(ci): share pinned OSS CAD Suite installer in formal and FPGA
+- **Issue #950** (closed): roster.json: 10BASE-T exclusion_reason cites PR #861 as unmerged and DR 0015 as deferring TX
+- **Issue #881** (closed): [Epic #880] Phase 1: Put the formal proofs in front of the judges
+- **Issue #864** (closed): [Epic #862] Phase 1: Labelled bus recordings and a scorer for the classifier contest
+- **Issue #879** (closed): [Epic #862] Phase 1: Bus simulator: devices that hold a real conversation with the chip
+- **Issue #890** (closed): [Epic #888] Phase 1: Roster: which end of each protocol we can play, and what the hopping demo needs
+- **Issue #940** (closed): test flake: `RTL cocotb benches (no PDK)` job dies mid-`run-rtl-benches.sh` with no log blob (runner lost)
+- **Issue #834** (closed): Share the pinned OSS CAD Suite installer between formal and FPGA CI
+
+### 2026-12-23
+
+- **PR #852**: Bump Repo Skills 0.29.20 -> 0.29.29
+
 ### 2026-12-22
 
 - **PR #854**: chore(loom): resync installed Loom to v0.20.165
@@ -557,9 +584,4 @@ Chronological record of merged pull requests and closed issues, newest first.
 ### 2026-10-25
 
 - **Issue #100** (closed): Auditor Capability Request: Python interpreter unavailable for tool-light validation
-
-### 2026-10-23
-
-- **PR #345**: feat: store bulk evidence in the artifact store, commit manifests
-- **Issue #344** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
 
