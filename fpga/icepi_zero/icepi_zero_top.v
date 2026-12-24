@@ -16,6 +16,19 @@
  *     FT231X USB-UART (`usb_rx` ball K16, `usb_tx` ball K15) for single-cable
  *     program loading, hardware `PM_CRC` readback verification, and 24-bit
  *     cycle-exact RLE waveform capture into ECP5 `DP16KD` EBR BRAM.
+ *   - Provides two runtime-selectable bench stand-ins strictly OUTSIDE the ASIC
+ *     design (`bench_cfg == 8'h00` at reset preserves 100% default behavior):
+ *       1. Direct 3-wire CAN jumper wired-AND (`bench_cfg[0]`): combines this
+ *          board's run-phase `CAN_TXD` (`dut_uo_out[0]`, forced to recessive `1`
+ *          while in reset, serial load, or pre-release prologue) with the peer
+ *          board's `CAN_TXD` arriving on Header Pin 3 (`ui_ext_in[2]`,
+ *          `PULLMODE=UP` so an unplugged wire reads idle `1`), standing in for
+ *          external CAN transceivers and the shared wired-AND bus without tying
+ *          two push-pull `CAN_TXD` pads together.
+ *       2. Optional `4,096`-byte `DP16KD` BRAM SPI Mode 0 `0x03`-READ flash
+ *          responder (`bench_cfg[1]`, `spi_flash_bram.v`) for standalone Boot-ROM
+ *          (`strap = 01`) testing when an external 3.3 V `W25Q128JV` module is
+ *          not fitted to Header Pins `36 / 11 / 12 / 35`.
  *   - Simultaneously exposes all Tiny Tapeout signals (`ui_ext_in[7:0]`,
  *     `uo_out_pad[7:0]`, and true bidirectional open-drain/push-pull
  *     `uio_io[7:0]` via ECP5 `BBPU` I/O buffers) plus 4 oscilloscope trigger
@@ -89,36 +102,111 @@ module icepi_zero_top #(
   // -------------------------------------------------------------------------
   // Host Control & 24-Channel RLE Logic-Analyzer Bridge
   // -------------------------------------------------------------------------
-  wire       dut_rst_n;
-  wire [7:0] dut_ui_in;
-  wire [7:0] dut_uo_out;
-  wire [7:0] dut_uio_in;
-  wire [7:0] dut_uio_out;
-  wire [7:0] dut_uio_oe;
+  wire        dut_rst_n;
+  wire [7:0]  bridge_dut_ui_in;
+  wire        bridge_load_active;
+  wire [7:0]  ui_ext_sync;
+  wire [7:0]  dut_uo_out;
+  wire [7:0]  pad_uio_in;
+  wire [7:0]  dut_uio_in;
+  wire [7:0]  dut_uio_out;
+  wire [7:0]  dut_uio_oe;
 
-  wire       bridge_busy;
-  wire       capture_active;
-  wire       capture_done;
-  wire       dut_in_run;
+  wire [7:0]  bench_cfg;
+  wire        flash_wr_en;
+  wire [11:0] flash_wr_addr;
+  wire [7:0]  flash_wr_data;
+
+  wire        bridge_busy;
+  wire        capture_active;
+  wire        capture_done;
+  wire        dut_in_run;
 
   host_bridge #(
-      .CLKS_PER_BIT(CLKS_PER_BIT)
+      .CLKS_PER_BIT(CLKS_PER_BIT),
+      .FLASH_ADDR_W(12)
   ) u_host_bridge (
-      .clk           (clk_50mhz),
-      .sys_rst_n     (sys_rst_n),
-      .uart_rx       (usb_rx),
-      .uart_tx       (usb_tx),
-      .ui_ext_in     (ui_ext_in),
-      .dut_rst_n     (dut_rst_n),
-      .dut_ui_in     (dut_ui_in),
-      .dut_uo_out    (dut_uo_out),
-      .dut_uio_out   (dut_uio_out),
-      .dut_uio_oe    (dut_uio_oe),
-      .bridge_busy   (bridge_busy),
-      .capture_active(capture_active),
-      .capture_done  (capture_done),
-      .dut_in_run    (dut_in_run)
+      .clk            (clk_50mhz),
+      .sys_rst_n      (sys_rst_n),
+      .uart_rx        (usb_rx),
+      .uart_tx        (usb_tx),
+      .ui_ext_in      (ui_ext_in),
+      .ui_ext_sync_out(ui_ext_sync),
+      .dut_rst_n      (dut_rst_n),
+      .dut_ui_in      (bridge_dut_ui_in),
+      .load_active_out(bridge_load_active),
+      .dut_uo_out     (dut_uo_out),
+      .dut_uio_out    (dut_uio_out),
+      .dut_uio_oe     (dut_uio_oe),
+      .bench_cfg      (bench_cfg),
+      .flash_wr_en    (flash_wr_en),
+      .flash_wr_addr  (flash_wr_addr),
+      .flash_wr_data  (flash_wr_data),
+      .bridge_busy    (bridge_busy),
+      .capture_active (capture_active),
+      .capture_done   (capture_done),
+      .dut_in_run     (dut_in_run)
   );
+
+  // -------------------------------------------------------------------------
+  // Bench Wrapper Option 1: Direct 3-Wire CAN Wired-AND & Load-Phase Idle Gate
+  // (Outside `src/` & `rtl/`; stands in for CAN transceivers + wired-AND bus)
+  // -------------------------------------------------------------------------
+  wire bench_can_wired_and = bench_cfg[0];
+  wire bench_flash_emu_en  = bench_cfg[1];
+  wire bench_gate_uo0_idle = bench_cfg[0] | bench_cfg[2];
+
+  // While the chip is in reset, shifting firmware (`dut_uo_out` shows `PM_CRC`),
+  // booting from SPI flash, or executing its initial setup instruction before
+  // releasing `uo_out[0]` high, hold this board's outgoing bus contribution at
+  // recessive/idle `1` so loading one board never glitches the peer board.
+  reg tx0_armed = 1'b0;
+  always @(posedge clk_50mhz) begin
+    if (!sys_rst_n || !dut_rst_n || !dut_in_run) begin
+      tx0_armed <= 1'b0;
+    end else if (dut_uo_out[0]) begin
+      tx0_armed <= 1'b1;
+    end
+  end
+
+  wire own_can_txd      = (dut_in_run && (tx0_armed || dut_uo_out[0])) ? dut_uo_out[0] : 1'b1;
+  wire peer_can_rx_sync = ui_ext_sync[2];  // Header Pin 3 (`GPIO2`, `PULLMODE=UP`)
+  wire can_wired_and_rx = own_can_txd & peer_can_rx_sync;
+
+  wire [7:0] dut_ui_in = (bench_can_wired_and && !bridge_load_active)
+                         ? {bridge_dut_ui_in[7:1], can_wired_and_rx}
+                         : bridge_dut_ui_in;
+
+  // -------------------------------------------------------------------------
+  // Bench Wrapper Option 2: Optional BRAM-Backed `0x03` SPI Flash Responder
+  // (Outside `src/` & `rtl/`; muxes internal `dut_uio_in[2]` only when enabled)
+  // -------------------------------------------------------------------------
+  wire flash_spi_cs_n = !(dut_uio_oe[0] && !dut_uio_out[0]);
+  wire flash_spi_mosi = dut_uio_oe[1] ? dut_uio_out[1] : 1'b1;
+  wire flash_spi_sck  = dut_uio_oe[3] ? dut_uio_out[3] : 1'b0;
+  wire flash_miso_bit;
+  wire flash_miso_oe;
+
+  spi_flash_bram #(
+      .FLASH_BYTES(4096),
+      .ADDR_BITS  (12)
+  ) u_spi_flash_bram (
+      .clk        (clk_50mhz),
+      .rst_n      (sys_rst_n),
+      .enable     (bench_flash_emu_en),
+      .wr_en      (flash_wr_en),
+      .wr_addr    (flash_wr_addr),
+      .wr_data    (flash_wr_data),
+      .spi_cs_n   (flash_spi_cs_n),
+      .spi_mosi   (flash_spi_mosi),
+      .spi_sck    (flash_spi_sck),
+      .spi_miso   (flash_miso_bit),
+      .spi_miso_oe(flash_miso_oe)
+  );
+
+  assign dut_uio_in = (bench_flash_emu_en && flash_miso_oe)
+                      ? {pad_uio_in[7:3], flash_miso_bit, pad_uio_in[1:0]}
+                      : pad_uio_in;
 
   // -------------------------------------------------------------------------
   // Exact Unmodified Tiny Tapeout ASIC Top (`src/tt_um_2amlogic_protocol_emulator.v`)
@@ -143,12 +231,12 @@ module icepi_zero_top #(
     for (i = 0; i < 8; i = i + 1) begin : g_uio_pad
 `ifdef __ICARUS__
       assign uio_io[i]     = dut_uio_oe[i] ? dut_uio_out[i] : 1'bz;
-      assign dut_uio_in[i] = uio_io[i];
+      assign pad_uio_in[i] = uio_io[i];
 `else
       BBPU u_bbpu (
           .I(dut_uio_out[i]),
           .T(~dut_uio_oe[i]),
-          .O(dut_uio_in[i]),
+          .O(pad_uio_in[i]),
           .B(uio_io[i])
       );
 `endif
@@ -158,7 +246,7 @@ module icepi_zero_top #(
   // -------------------------------------------------------------------------
   // External 40-Pin Header Outputs, Trigger Probes, and Onboard User LEDs
   // -------------------------------------------------------------------------
-  assign uo_out_pad       = dut_uo_out;
+  assign uo_out_pad       = bench_gate_uo0_idle ? {dut_uo_out[7:1], own_can_txd} : dut_uo_out;
   assign probe_run_phase  = dut_in_run;
   assign probe_rst_n      = dut_rst_n;
   assign probe_cap_active = capture_active;
