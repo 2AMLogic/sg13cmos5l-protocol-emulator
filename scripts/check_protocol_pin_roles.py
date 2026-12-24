@@ -267,6 +267,7 @@ PATTERNS = {
     "core_uio_out_reset",   # port_uio_out reset literal
     "isa_port_table",       # firmware/tools/asm.py PORTS codes
     "info_pinout",          # info.yaml pinout block
+    "supervisor_flash_pins", # supervisor.asm: flash CS/MOSI/SCLK UIO_DIR 0x0B -> 0x00, MISO mask, PIN_UIO_MASK 0x00/bus row
 }
 
 # Bench-debug writes a profile may make that are NOT pin roles. The table's
@@ -1396,6 +1397,96 @@ class Checker:
         ins = self.asm_instrs(text)
         # generic ISA demo: whole-port use, no protocol pin roles asserted
         self.check_ports(rel, ins, {"UO_OUT"}, {"UI_IN"})
+
+    def prof_supervisor(self, rel, ent, text):
+        """DR 0030 Engine 0 runtime loader (`firmware/asm/supervisor.asm`,
+        issue #866): talks to the SPI flash on DR 0010's `spi_transfer` pins
+        (`CS`, `MOSI`, `SCLK` push-pull on `UIO_DIR` after a CS-high `UIO_OUT`
+        write, released back to `0x00` before judging the CRC, `MISO` sampled
+        on `UIO_IN`, zero `UIO_OD` writes) and hands secondary engines either
+        `0x00` (undriven) or the emulator map's unknown-bus wires (`W0..W3`)
+        through `PIN_UIO_MASK` -- never a flash pin."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, {"UIO_OUT"}, {"UIO_IN"})
+        cs = self.mask_of("spi_transfer", "CS")
+        mosi = self.mask_of("spi_transfer", "MOSI")
+        sclk = self.mask_of("spi_transfer", "SCLK")
+        drive = cs | mosi | sclk
+        dir_sites = [
+            (k, i) for k, i in enumerate(ins)
+            if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_DIR"
+        ]
+        c.sites += 1
+        if not dir_sites:
+            c.err(f"{rel}: no `WCTL UIO_DIR` flash-driver site found (pattern supervisor_flash_pins)")
+        else:
+            for k, site in dir_sites:
+                c.sites += 1
+                _j, w = self.prev_write(ins, k, site["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val not in (0, drive):
+                    c.err(
+                        f"{rel}:{site['no']}: `WCTL UIO_DIR` writes "
+                        f"{'unresolved' if val is None else f'0x{val:02X}'}; supervisor may only "
+                        f"drive flash CS|MOSI|SCLK (0x{drive:02X}) or release (0x00)"
+                    )
+            for which, (k, site), want in (
+                ("first", dir_sites[0], drive),
+                ("last", dir_sites[-1], 0),
+            ):
+                c.sites += 1
+                _j, w = self.prev_write(ins, k, site["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val != want:
+                    c.err(
+                        f"{rel}:{site['no']}: supervisor's {which} `WCTL UIO_DIR` writes "
+                        f"{'unresolved' if val is None else f'0x{val:02X}'}, expected 0x{want:02X}"
+                    )
+            c.sites += 1
+            first_k = dir_sites[0][0]
+            idle = any(
+                a["m"] == "LDI" and self.imm(a["ops"][1]) == cs and not b["gap"]
+                and b["m"] == "OUT" and b["ops"][0] == "UIO_OUT" and b["ops"][1] == a["ops"][0]
+                for a, b in adjacent_pairs(ins[:first_k])
+            )
+            if not idle:
+                c.err(
+                    f"{rel}: supervisor does not write the CS-high image 0x{cs:02X} to UIO_OUT "
+                    "before enabling `WCTL UIO_DIR` (pattern supervisor_flash_pins)"
+                )
+        for i in ins:
+            if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_OD":
+                c.sites += 1
+                c.err(f"{rel}:{i['no']}: writes UIO_OD; supervisor uses push-pull SPI flash pins only")
+        self.check_in_and_role(
+            rel, ins, "spi_transfer", "MISO", "flash MISO mask", "flash MISO",
+            pattern="supervisor_flash_pins",
+        )
+        bus_mask = sum(1 << p[1] for p in self.emu_wires.values())
+        if bus_mask:
+            seen_masks: set[int] = set()
+            for k, i in enumerate(ins):
+                if i["m"] == "WCTL" and (
+                    i["ops"][0].upper() == "PIN_UIO_MASK" or self.imm(i["ops"][0]) == 0x1C
+                ):
+                    c.sites += 1
+                    _j, w = self.prev_write(ins, k, i["ops"][1])
+                    val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                    if val not in (0, bus_mask):
+                        c.err(
+                            f"{rel}:{i['no']}: `WCTL PIN_UIO_MASK` writes "
+                            f"{'unresolved' if val is None else f'0x{val:02X}'}; supervisor may only "
+                            f"assign 0x00 (undriven) or bus row 0x{bus_mask:02X} (pattern supervisor_flash_pins)"
+                        )
+                    else:
+                        seen_masks.add(val)
+            c.sites += 1
+            if seen_masks != {0, bus_mask}:
+                c.err(
+                    f"{rel}: `WCTL PIN_UIO_MASK` values {sorted(f'0x{x:02X}' for x in seen_masks)} "
+                    f"must cover both 0x00 (release) and 0x{bus_mask:02X} (bus row)"
+                )
 
     # ------------------------------------------------------ profile: ws2812
     def prof_ws2812(self, rel, ent, text):

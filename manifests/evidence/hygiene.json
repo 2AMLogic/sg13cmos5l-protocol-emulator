@@ -80,7 +80,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/testbenches.txt",
         "passed": true,
-        "content_hash": "sha256:21866cfd9421510569997a056f4dd074c31c7432d842df0abbbe5feaef868c26"
+        "content_hash": "sha256:2eebf62fc9d8872ceadeb5f6901b8947d871062ac200c80989ebcb2bc2f34eb0"
       },
       {
         "check": "present",
