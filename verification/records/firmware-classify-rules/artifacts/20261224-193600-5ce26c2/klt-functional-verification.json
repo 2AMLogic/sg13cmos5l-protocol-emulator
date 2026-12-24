@@ -32,7 +32,7 @@
     "results_xml": {
       "path": "verification/records/firmware-classify-rules/artifacts/20261224-193600-5ce26c2/results_icarus.xml",
       "scope": "repo",
-      "sha256": "sha256:9562b13b9ca8ee886148a27d759e43323f4fc6e8ac24a0a07cf289aa4ca7d2bc"
+      "sha256": "sha256:746ad9adb95d91b8290b16e0721a1e17a37747564d74d31d8e090b71037c4698"
     },
     "test_log": {
       "path": "verification/.klt/functional-verification/test_icarus.log",
