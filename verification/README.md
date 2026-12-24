@@ -77,6 +77,16 @@ coverage.
   (every conformant DUT burst compressed to 0.9x the f_clk/4 ceiling must
   fail), and write a per-run report (`PE_SDF_PROTOCOL_REPORT`). With
   `PE_ALIGN_*` unset they patch nothing.
+- `sdf_protocol_eth_10bt.py` with `sdf_td_skew.py` — the post-layout entry
+  point for the 10BASE-T transmit bench (issue #877), used only by
+  `flow/run-post-layout-sdf-eth-10bt.sh`. The bench file is unchanged; the
+  wrapper moves its load to the SDC input delay and its capture to the SDC
+  sample point (the bench has no reactive peripheral), and a retained
+  `PinDelayMonitor` timestamps every output change with its launching clk
+  edge. `sdf_td_skew.py` pairs the `uo_out[0]` / `uio_out[0]` transitions one
+  clk edge launched, measures their skew and each line's error from the 50 ns
+  grid, and checks no transition inside a burst moves one line alone; the
+  raw times are never fed to `decode()`.
 - `test_control_space.py` — cocotb bench for DR 0012's control space
   (issue #135) on the top: reset values, readback, the `uio_oe` pin-mode
   rule, reserved-index behaviour, the fixed 2-cycle stall and its
