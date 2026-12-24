@@ -57,7 +57,7 @@ program is unchanged: it issues the same `0x03` READ to either part.
 | Pins | Role in the emulator | Why |
 |---|---|---|
 | `uio[0]`, `uio[1]`, `uio[2]`, `uio[3]` | **Flash**: CS, MOSI, MISO, SCK | DR 0013's boot pins (the boot program drives `uio[0]`, `uio[1]`, `uio[3]` with `UIO_DIR = 0x0B`). DR 0010's SPI roles, which the boot-free single-engine images keep. |
-| `uio[4]`, `uio[5]`, `uio[6]`, `uio[7]` | **The unknown bus**: wires W0, W1, W2, W3 | The lower `uio` Pmod row. Inputs from reset; no engine drives one until Engine 0 gives it to the identified protocol's engine. DR 0010 gives these four pins no role. |
+| `uio[4]`, `uio[5]`, `uio[6]`, `uio[7]` | **The unknown bus**: wires W0, W1, W2, W3 | The lower `uio` Pmod row. Inputs from reset; no engine drives one until Engine 0 gives it to the identified protocol's engine. DR 0010 gives these four pins no role, except in the stand-alone images of section 4a. |
 | `uo_out[0]` | **Status output** | DR 0010's UART TX to the demo board's USB bridge (option B): the supervisor can name the protocol it heard with no extra wiring. Engine 0's at reset. |
 | `uo_out[7:1]` | Engine 0's; unassigned | Always outputs (0 during a flash boot). The supervisor may hand bits to an engine it starts; this map does not. |
 | `ui_in[7]` | MODE | Read at reset release. Never a bus pin. |
@@ -107,7 +107,8 @@ This is a property of the map and of DR 0027's reset state, not of a
 program, and the checker reads both:
 
 1. Every bus wire is a `uio` pin (section 2), and DR 0010 gives it no
-   protocol role, so no committed single-engine image drives it.
+   protocol role outside the stand-alone phases of section 4a, whose images
+   the emulator never loads. So no image the emulator runs drives it.
 2. `uio_mask[1..3]` reset to `8'h00` and the crossbar ANDs each secondary
    engine's `UIO_DIR` and `UIO_OD` with its own mask, so Engines 1-3 cannot
    drive any pin -- the bus included -- until Engine 0 writes `PIN_UIO_MASK`.
@@ -142,6 +143,40 @@ with `on: "i2c"` and its own profile, `i2c_target`: the controller recipe
 looks for a START the target never raises, so the target's profile holds it
 to the map's wires by its idle image, its open-drain mask and every pin
 sample instead. The inventory above was empty until this entry.
+
+### 4a. Stand-alone images may use the row (2026-12-24, issue #970)
+
+Two single-engine receivers put their byte strobes on this row:
+`ws2812_rx` on `uio[5..7]` (#905, merged) and `i2s_rx` on `uio[4..7]`
+(#907, PR #947). They chose it so that `uio[0..3]` stays free for the flash.
+As first written, this record gave the row no DR 0010 role at all, and the
+two rules met on `main`.
+
+**Decision: such an image keeps its pins, and is barred from the emulator.**
+The map's `bus.standalone_phases` names each DR 0010 phase that may have a
+role on the row, with the reason. `ws2812_rx` is listed now. `i2s_rx` is
+accepted on the same terms, and its entry lands with its firmware (PR #947),
+because the checker refuses a phase DR 0010 does not have.
+
+Section 4 still holds, because it is about what the emulator runs:
+
+- The emulator loads only the images in the flash layout. The checker
+  refuses a listed phase's image in **every** slot, the boot and classifier
+  slots included, and a listed phase cannot also be a protocol of section 3.
+- A listed role must be a DR 0012 `runtime` pin, so the pin is still an input
+  from reset until a program writes `UIO_DIR`. The reset masks of point 2
+  are unchanged.
+- An unlisted phase with a role on the row fails, as before, and so does a
+  listed phase that has no role there.
+
+What this gives up: "no committed image drives the row" is now "no image the
+emulator loads drives the row". **Do not run a listed image with an unknown
+bus wired to the lower row**: its strobes are push-pull and would fight the
+bus. That is a bench rule; the checker cannot see the wiring.
+
+The alternative was to move the strobes to `uio[0..3]`. It was not taken: it
+would change verified firmware and re-run its RTL and post-layout evidence,
+and it would put push-pull outputs on the flash's own pins.
 
 ### 5. The flash layout
 
@@ -255,7 +290,8 @@ This record adds a second table for the emulator's images, in its own fence
 (`json emulator-map`, below), and the checker reads both. What the checker
 requires of the pair: the flash pins are DR 0010's SPI pins (so the boot
 program and the SPI images agree on them), and the bus wires have no load
-role, no protocol role and electrical role `input` in DR 0010.
+role, no protocol role and electrical role `input` in DR 0010, apart from the
+stand-alone phases of section 4a.
 
 ## What is verified, and what is not
 
@@ -312,7 +348,10 @@ writes.
   },
   "bus": {
     "wires": {"W0": "uio[4]", "W1": "uio[5]", "W2": "uio[6]", "W3": "uio[7]"},
-    "listen_wire": "W2"
+    "listen_wire": "W2",
+    "standalone_phases": {
+      "ws2812_rx": "G_STB, R_STB, B_STB on uio[5..7]; a stand-alone receiver, never in the flash layout (section 4a)"
+    }
   },
   "status": {"pins": ["uo_out[0]"], "owner_engine": 0},
   "top": "src/tt_um_2amlogic_protocol_emulator.v",
