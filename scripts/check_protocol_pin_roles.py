@@ -239,6 +239,8 @@ PATTERNS = {
     "bench_ws2812_rx",      # RX_PIN, RX_BIT = "port", n; G_STB_BIT, R_STB_BIT, B_STB_BIT = n, m, k
     "ps2_images",           # ps2_device.asm: release images, CLK mask, DATA images, bit moves, UIO_OD value
     "ps2_shifts",           # ps2_device.asm: the shift recipe after each IN UIO_IN
+    "ps2_host_images",      # ps2_host.asm: 4 open-drain images in R3, CLK mask in R2, bit moves, UIO_OD value
+    "ps2_host_shifts",      # ps2_host.asm: CLK-alone and DATA-alone shift recipes after each IN UIO_IN
     "dali_levels",          # TX pin images, RX shift and mask
     "bench_dali",           # TX_BIT, RX_BIT = n, m
     "bench_ps2",            # CLK_BIT, DATA_BIT = n, m
@@ -253,8 +255,9 @@ PATTERNS = {
     "bench_can",            # TX_PIN/TX_BIT + RX_BIT = port, n, n
     "usb_ls_images",        # usb_ls_tx.asm: Low-Speed idle-J, LINE_OUT pair, SE0, LINE_CFG polarity
     "bench_usb_ls",         # DP_PIN/DP_BIT + DM_PIN/DM_BIT = "port", n
-    "onewire_images",       # onewire_master.asm: every LDI -> OUT UIO_OUT pin image is 0 or the DQ mask
-    "onewire_in_mask",      # onewire_master.asm: each IN UIO_IN sample is masked with the DQ bit
+    "onewire_images",       # onewire_{master,device}.asm: every LDI -> OUT UIO_OUT pin image is 0 or the DQ mask
+    "onewire_in_mask",      # onewire_{master,device}.asm: each IN UIO_IN sample is masked with the DQ bit
+    "onewire_device",       # onewire_device.asm: bus responder drives DQ alone (forbids UO_OUT result port)
     "bench_onewire",        # DQ_BIT = n; pads calls name DQ_BIT; no uio_in writes
     "bench_spi_consts",     # CS/SCLK/MOSI/MISO constants and capture ports
     "bench_i2c_consts",     # SCL/SDA constants, LINE_PIN, CAPTURE_SPECS, i2c_board(scl=, sda=), pad calls
@@ -267,6 +270,7 @@ PATTERNS = {
     "core_uio_out_reset",   # port_uio_out reset literal
     "isa_port_table",       # firmware/tools/asm.py PORTS codes
     "info_pinout",          # info.yaml pinout block
+    "supervisor_flash_pins", # supervisor.asm: flash CS/MOSI/SCLK UIO_DIR 0x0B -> 0x00, MISO mask, PIN_UIO_MASK 0x00/bus row
 }
 
 # Bench-debug writes a profile may make that are NOT pin roles. The table's
@@ -1389,6 +1393,96 @@ class Checker:
         # generic ISA demo: whole-port use, no protocol pin roles asserted
         self.check_ports(rel, ins, {"UO_OUT"}, {"UI_IN"})
 
+    def prof_supervisor(self, rel, ent, text):
+        """DR 0030 Engine 0 runtime loader (`firmware/asm/supervisor.asm`,
+        issue #866): talks to the SPI flash on DR 0010's `spi_transfer` pins
+        (`CS`, `MOSI`, `SCLK` push-pull on `UIO_DIR` after a CS-high `UIO_OUT`
+        write, released back to `0x00` before judging the CRC, `MISO` sampled
+        on `UIO_IN`, zero `UIO_OD` writes) and hands secondary engines either
+        `0x00` (undriven) or the emulator map's unknown-bus wires (`W0..W3`)
+        through `PIN_UIO_MASK` -- never a flash pin."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, {"UIO_OUT"}, {"UIO_IN"})
+        cs = self.mask_of("spi_transfer", "CS")
+        mosi = self.mask_of("spi_transfer", "MOSI")
+        sclk = self.mask_of("spi_transfer", "SCLK")
+        drive = cs | mosi | sclk
+        dir_sites = [
+            (k, i) for k, i in enumerate(ins)
+            if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_DIR"
+        ]
+        c.sites += 1
+        if not dir_sites:
+            c.err(f"{rel}: no `WCTL UIO_DIR` flash-driver site found (pattern supervisor_flash_pins)")
+        else:
+            for k, site in dir_sites:
+                c.sites += 1
+                _j, w = self.prev_write(ins, k, site["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val not in (0, drive):
+                    c.err(
+                        f"{rel}:{site['no']}: `WCTL UIO_DIR` writes "
+                        f"{'unresolved' if val is None else f'0x{val:02X}'}; supervisor may only "
+                        f"drive flash CS|MOSI|SCLK (0x{drive:02X}) or release (0x00)"
+                    )
+            for which, (k, site), want in (
+                ("first", dir_sites[0], drive),
+                ("last", dir_sites[-1], 0),
+            ):
+                c.sites += 1
+                _j, w = self.prev_write(ins, k, site["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val != want:
+                    c.err(
+                        f"{rel}:{site['no']}: supervisor's {which} `WCTL UIO_DIR` writes "
+                        f"{'unresolved' if val is None else f'0x{val:02X}'}, expected 0x{want:02X}"
+                    )
+            c.sites += 1
+            first_k = dir_sites[0][0]
+            idle = any(
+                a["m"] == "LDI" and self.imm(a["ops"][1]) == cs and not b["gap"]
+                and b["m"] == "OUT" and b["ops"][0] == "UIO_OUT" and b["ops"][1] == a["ops"][0]
+                for a, b in adjacent_pairs(ins[:first_k])
+            )
+            if not idle:
+                c.err(
+                    f"{rel}: supervisor does not write the CS-high image 0x{cs:02X} to UIO_OUT "
+                    "before enabling `WCTL UIO_DIR` (pattern supervisor_flash_pins)"
+                )
+        for i in ins:
+            if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_OD":
+                c.sites += 1
+                c.err(f"{rel}:{i['no']}: writes UIO_OD; supervisor uses push-pull SPI flash pins only")
+        self.check_in_and_role(
+            rel, ins, "spi_transfer", "MISO", "flash MISO mask", "flash MISO",
+            pattern="supervisor_flash_pins",
+        )
+        bus_mask = sum(1 << p[1] for p in self.emu_wires.values())
+        if bus_mask:
+            seen_masks: set[int] = set()
+            for k, i in enumerate(ins):
+                if i["m"] == "WCTL" and (
+                    i["ops"][0].upper() == "PIN_UIO_MASK" or self.imm(i["ops"][0]) == 0x1C
+                ):
+                    c.sites += 1
+                    _j, w = self.prev_write(ins, k, i["ops"][1])
+                    val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                    if val not in (0, bus_mask):
+                        c.err(
+                            f"{rel}:{i['no']}: `WCTL PIN_UIO_MASK` writes "
+                            f"{'unresolved' if val is None else f'0x{val:02X}'}; supervisor may only "
+                            f"assign 0x00 (undriven) or bus row 0x{bus_mask:02X} (pattern supervisor_flash_pins)"
+                        )
+                    else:
+                        seen_masks.add(val)
+            c.sites += 1
+            if seen_masks != {0, bus_mask}:
+                c.err(
+                    f"{rel}: `WCTL PIN_UIO_MASK` values {sorted(f'0x{x:02X}' for x in seen_masks)} "
+                    f"must cover both 0x00 (release) and 0x{bus_mask:02X} (bus row)"
+                )
+
     # ------------------------------------------------------ profile: ws2812
     def prof_ws2812(self, rel, ent, text):
         """Row 13's WS2812 program (DR 0018, issue #141): DIN on the table's
@@ -1505,8 +1599,9 @@ class Checker:
 
     # --------------------------------------------------------- profile: ps2
     def prof_ps2(self, rel, ent, text):
-        """Row 13's stretch program (DR 0018 note of 2026-10-11, issue #235):
-        a PS/2 device on two open-drain lines. Checks the pin images the
+        """Row 13's stretch program (`ps2_device.asm`, DR 0018 note of
+        2026-10-11, issue #235) and its host counterpart (`ps2_host.asm`,
+        issue #903): PS/2 on two open-drain lines. Checks the pin images the
         program loads, the bit moves and the shift recipes against the
         table's `ps2` phase."""
         c = self.concrete
@@ -1518,6 +1613,9 @@ class Checker:
         cb, db = clk.bit_length() - 1, data.bit_length() - 1
         outs = self.phase_ports("ps2", ["PS2_CLK", "PS2_DATA"], "out")
         ins_p = self.phase_ports("ps2", ["PS2_CLK", "PS2_DATA"], "in")
+        if "ps2_host_images" in ent["patterns"]:
+            self._prof_ps2_host(rel, ins, clk, data, cb, db, outs, ins_p)
+            return
         self.check_ports(rel, ins, outs, ins_p)
         # every `LDI R3, imm` that feeds `OUT UIO_OUT, R3` is the released image;
         # every one that feeds `OR R3, R1` is the CLK mask
@@ -1602,18 +1700,112 @@ class Checker:
                       f"the recipes the table's PS2_CLK uio[{cb}] / PS2_DATA uio[{db}] allow: "
                       f"{[list(k) for k in expected]}")
 
+    def _prof_ps2_host(self, rel, ins, clk, data, cb, db, outs, ins_p):
+        """`ps2_host.asm` (issue #903): open-drain PS/2 host on PS2_CLK and
+        PS2_DATA, publishing verified echoes / 0xFE retry markers on UO_OUT."""
+        c = self.concrete
+        self.check_ports(rel, ins, outs, ins_p, extra_out={"UO_OUT"})
+        allowed_images = {0, clk, data, clk | data}
+        seen_const_images = set()
+
+        for i in ins:
+            if i["m"] == "OUT" and i["ops"][0] == "UIO_OUT":
+                c.sites += 1
+                if i["ops"][1] != "R3":
+                    c.err(f"{rel}:{i['no']}: OUT UIO_OUT from {i['raw_ops'][1]}; only R3 "
+                          "(the open-drain pin-image register) may drive UIO_OUT")
+
+        saw_clk_or = False
+        for a, b in adjacent_pairs(ins):
+            if (a["m"] == "LDI" and b["m"] == "OUT"
+                    and b["ops"][0] == "UIO_OUT" and b["ops"][1] == a["ops"][0]):
+                c.sites += 1
+                v = self.imm(a["ops"][1])
+                if v not in allowed_images:
+                    c.err(f"{rel}:{a['no']}: open-drain pin image {a['raw_ops'][1]} is not one of "
+                          f"0x00 / 0x{clk:02X} / 0x{data:02X} / 0x{clk | data:02X}")
+                else:
+                    seen_const_images.add(v)
+            elif a["m"] == "LDI" and a["ops"][0] == "R2" and b["m"] == "OR" and b["ops"] == ["R3", "R2"]:
+                c.sites += 1
+                saw_clk_or = True
+                if self.imm(a["ops"][1]) != clk:
+                    c.err(f"{rel}:{a['no']}: CLK-release mask {a['raw_ops'][1]} feeding OR R3, R2 "
+                          f"is not the table's PS2_CLK 0x{clk:02X}")
+
+        if seen_const_images != allowed_images:
+            c.err(f"{rel}: constant OUT UIO_OUT images are {sorted(seen_const_images)}; "
+                  f"expected all four PS/2 host states {sorted(allowed_images)}")
+        if not saw_clk_or:
+            c.err(f"{rel}: missing `LDI R2, 0x{clk:02X}; OR R3, R2` CLK-release bit-drive site")
+
+        run = 0
+        saw_doubling = False
+        for i in ins + [{"m": "", "ops": ["", ""], "no": 0}]:
+            if i["m"] == "ADD" and i["ops"][0] == i["ops"][1]:
+                run += 1
+                continue
+            if run:
+                c.sites += 1
+                saw_doubling = True
+                if run != db:
+                    c.err(f"{rel}:{i['no']}: a bit is moved by {run} doubling(s), but PS2_DATA is "
+                          f"uio bit {db}")
+            run = 0
+        if not saw_doubling:
+            c.err(f"{rel}: no `ADD Rx, Rx` bit-positioning run found for PS2_DATA uio[{db}]")
+
+        first = next((i for i in ins if i["m"] == "LDI" and i["ops"][0] == "R3"), None)
+        c.sites += 1
+        if first is None or self.imm(first["ops"][1]) != (clk | data):
+            c.err(f"{rel}: the first `LDI R3` is not the released-bus image 0x{clk | data:02X}")
+
+        expected = {
+            (("LEFT", 7 - cb), ("RIGHT", 7)): "CLK",
+            (("LEFT", 7 - db), ("RIGHT", 7)): "DATA",
+        }
+        seen_shifts = set()
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "IN" and i["ops"][1] == "UIO_IN"):
+                continue
+            rx, groups = i["ops"][0], []
+            for k in ins[idx + 1:]:
+                if k["gap"]:
+                    break
+                if k["m"] == "SHF" and k["ops"][0] == rx:
+                    d = k["ops"][1]
+                    if groups and groups[-1][0] == d:
+                        groups[-1][1] += 1
+                    else:
+                        groups.append([d, 1])
+                else:
+                    break
+            sig = tuple((d, n) for d, n in groups)
+            c.sites += 1
+            if sig not in expected:
+                c.err(f"{rel}:{i['no']}: IN UIO_IN is followed by shifts {list(sig)}, which is none of "
+                      f"the host recipes PS2_CLK uio[{cb}] / PS2_DATA uio[{db}] allow: "
+                      f"{[list(k) for k in expected]}")
+            else:
+                seen_shifts.add(expected[sig])
+        if seen_shifts != {"CLK", "DATA"}:
+            c.err(f"{rel}: IN UIO_IN sites isolate {sorted(seen_shifts)}; expected both CLK and DATA")
+
     # --------------------------------------------------------- profile: onewire
     def prof_onewire(self, rel, ent, text):
-        """The 1-Wire master (issue #447): DQ on the table's pin, open-drain
-        (`UIO_OD`, checked with the other profiles in runtime_pin_mode),
-        every pin image either 0 (assert) or the DQ mask (released), every
-        DQ sample masked with the DQ bit, and the received bytes on the
-        `onewire_result` port."""
+        """The 1-Wire master (issue #447) and DS18B20 device (issue #904): DQ
+        on the table's pin, open-drain (`UIO_OD`, checked with the other
+        profiles in runtime_pin_mode), every pin image either 0 (assert) or
+        the DQ mask (released), and every DQ sample masked with the DQ bit.
+        Master images publish received bytes on the `onewire_result` port;
+        `onewire_device` responder images drive DQ alone and touch no
+        `uo_out` pin."""
         c = self.concrete
         ins = self.asm_instrs(text)
         outs = self.phase_ports("onewire", ["DQ"], "out")
         ins_p = self.phase_ports("onewire", ["DQ"], "in")
-        res = self.phase_ports("onewire_result", PHASE_VOCAB["onewire_result"], "out")
+        is_device = "onewire_device" in ent.get("patterns", ())
+        res = set() if is_device else self.phase_ports("onewire_result", PHASE_VOCAB["onewire_result"], "out")
         self.check_ports(rel, ins, outs | res, ins_p)
         mask = self.mask_of("onewire", "DQ")
         if not mask:
@@ -1629,11 +1821,11 @@ class Checker:
             v = self.imm(a["ops"][1])
             if v not in (0, mask):
                 c.err(f"{rel}:{a['no']}: pin image {a['raw_ops'][1]} for OUT UIO_OUT; a 1-Wire "
-                      f"master writes only 0 (assert) or the released DQ mask 0x{mask:02X}")
+                      f"{'device' if is_device else 'master'} writes only 0 (assert) or the released DQ mask 0x{mask:02X}")
         # each IN on the DQ pin's port: the next AND (on the IN's destination) masks the DQ bit
         self.check_in_and_role(rel, ins, "onewire", "DQ", "onewire DQ mask", "DQ")
-        # and the byte results reach the result port
-        if not any(i["m"] == "OUT" and i["ops"][0] in res for i in ins):
+        # and for master images, the byte results reach the result port
+        if not is_device and not any(i["m"] == "OUT" and i["ops"][0] in res for i in ins):
             c.err(f"{rel}: no OUT to the onewire_result port; the received bytes "
                   "belong there")
 

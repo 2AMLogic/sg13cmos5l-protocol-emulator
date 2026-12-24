@@ -53,6 +53,12 @@ firmware/
                          (target-spec row 13 stretch column, issue #235;
                          protocol chosen by the dated note in DR 0018 after
                          DR 0017's ISA freeze)
+    ps2_host.asm         PS/2 keyboard/mouse HOST on uio[2] (CLK) and
+                         uio[3] (DATA), both open-drain: >= 100 us CLK-low
+                         inhibit + request-to-send, transmits a fresh non-0xFE
+                         byte each round, receives and verifies the device's
+                         echoed reply on uo_out, and retries on 0xFE/timeout
+                         (issue #903, epic #888; firmware on the frozen DR 0017 ISA)
     dali_master.asm      DALI control device on uio[0] (TX) and uio[1] (RX), direct arc power
                          and QUERY ACTUAL LEVEL for short address zero
     dmx512_tx.asm        DMX512 (USITT DMX512-A) universe transmitter on
@@ -101,11 +107,27 @@ firmware/
                          to done, temperature + status published on uo_out
                          (multi-protocol extra credit, issue #447; the
                          catalog is #443; no ISA change -- DR 0017 froze it)
+    onewire_device.asm   1-Wire DS18B20 temperature-sensor DEVICE on uio[3]
+                         (DQ, open-drain): endless loop (0 HALT), silent
+                         until a >= 480 us reset low, presence pulse, Read
+                         ROM (0x33), Skip ROM + Convert T (0x44), and Skip
+                         ROM + Read Scratchpad (0xBE) with advancing
+                         temperature and live DR 0015 P1 CRC-8/MAXIM (issue
+                         #904, split from #894, epic #888)
     usb_ls_tx.asm        Low-Speed USB 1.1 TRANSMITTER on uo_out[0] (USB_DP)
                          and uo_out[1] (USB_DM), 33 cycles/bit: SETUP token
                          (live P1 CRC-5/USB) + DATA0 8-byte GET_DESCRIPTOR
                          payload (live P1 CRC-16/USB) with P2 NRZI zero-toggles
                          and live 6-ones bit stuffing on the frozen DR 0017 ISA
+    supervisor.asm       Engine 0 multi-engine SPI-flash runtime loader (188
+                         words, issue #866, epic #862 phase 1; DR 0027 / DR
+                         0030): bootstraps Slot 1 into Engine 1 (PIN_UIO_MASK =
+                         0x00), polls MBOX_STATUS bit 7 / MBOX_DATA for
+                         (target, slot) commands, streams 256 words + word 256
+                         CRC-16/XMODEM over SPI 0x03 READ on uio[0..3] into
+                         stopped target SRAM (SEC_PM_LO), refuses bad or 0x0000
+                         CRCs with uio_oe[7:4] == 0, assigns PIN_UIO_MASK =
+                         0xF0 (W0..W3), and starts target (52,495 core cycles)
     boot/boot_rom.asm    the on-chip boot ROM's program (issues #138 and
                          #139, DR 0013 layer 2: warm start and UART load).
                          Not loaded into program memory: the ROM in
@@ -115,6 +137,8 @@ firmware/
                   COMMITTED, not gitignored: a program's image and cycle
                   report are part of the evidence record, byte for byte
     boot/         the boot ROM image and its cycle report
+  examples/dsl/   worked `.asm` and `.hex` protocol programs compiled by
+                  `tools/proto_dsl.py` across DR 0010 and DR 0030 bus-row pins
   roster.json     machine-readable protocol-hopping roster (issue #890,
                   epic #888): both ends of every shipped family, demo mode,
                   success test, #887 4x4 lane fit, DR 0010 pins, and order
@@ -122,6 +146,11 @@ firmware/
     asm.py        the assembler (Python 3 stdlib only, no dependencies)
     test_asm.py   its unit tests (all 16 opcodes, the DR 0012 control
                   mnemonics + malformed input)
+    proto_dsl.py  cycle-verified structured protocol DSL & cycle-budget
+                  compiler targeting frozen DR 0017 assembly (Python 3 stdlib
+                  only; see docs/protocol-dsl.md)
+    test_proto_dsl.py  its unit tests, negative checks, and independent
+                       isa.py / protocol-model cross-checks
     gen_boot_rom.py       writes rtl/protocol_boot_rom.v from
                           build/boot/boot_rom.hex; `--check` reports drift
     test_gen_boot_rom.py  its unit tests (the 256-word cap, determinism,
@@ -137,9 +166,9 @@ firmware/
                           multi-image flash from flash_layout.json (DR 0030,
                           issue #865); test_mkflash.py tests both
   flash_layout.json  the emulator's flash layout (DR 0030, Proposed): the
-                      boot image at address 0, the classifier, and one
-                      slot per protocol, each with its CRC; the boot and
-                      classifier slots are pending (#866, #867)
+                      boot image at address 0 (supervisor.hex, #866), the
+                      classifier (pending #867), and one slot per protocol,
+                      each with its CRC
 ```
 
 ## Cold-start invocation (a third party can run this from a fresh clone)
@@ -170,6 +199,25 @@ and cycle report), then the boot ROM chain below, keeps going after a
 failure, exits 1 if any check failed, and never rewrites an artifact. A
 newly committed program is covered automatically. A single program:
 `python3 firmware/tools/asm.py <file> --check`. `npm run lint` runs it too.
+
+### Structured protocol DSL (`firmware/tools/proto_dsl.py`)
+
+[`firmware/tools/proto_dsl.py`](tools/proto_dsl.py) layers a typed, stdlib-only
+structured DSL and static cycle-budget compiler on top of the frozen DR 0017
+assembler (`R0..R3` symbolic register allocator, cycle-balanced conditionals,
+exact-period `timed_slot` with multi-`WAIT` decomposition `> 256` cycles,
+constant-trip `repeat` loops, and CFG-verified DR 0012 `OUT UIO_OUT` pad
+preloads before `WCTL UIO_DIR`/`UIO_OD`). Worked examples across DR 0010 and
+DR 0030 bus-row (`W0..W3 = uio[4..7]`) pins live in
+[`firmware/examples/dsl/`](examples/dsl/); full architecture, safety
+invariants, and CLI usage are documented in
+[`docs/protocol-dsl.md`](../docs/protocol-dsl.md):
+
+```bash
+python3 firmware/tools/proto_dsl.py --list-examples
+python3 firmware/tools/proto_dsl.py --verify
+python3 firmware/tools/test_proto_dsl.py
+```
 
 ## The boot ROM (issue #138, DR 0013 layer 2)
 
@@ -790,6 +838,60 @@ klt functional-verification verification/request-firmware-onewire.json --format 
 
 Its result is committed as an append-only evidence record under
 `verification/records/firmware-onewire/`.
+
+### `onewire_device.asm` -- 1-Wire DS18B20 temperature-sensor device (issue #904)
+
+The device half of the 1-Wire family for the two-chip protocol-hopping
+conversation (issue #904, split from #894, epic #888): **239 words** of the
+256-word store, **zero `HALT` instructions** (loops forever), firmware only on
+the frozen DR 0017 ISA, sharing the same single open-drain `DQ` line on
+`uio[3]` (`UIO_DIR = 0x00`, `UIO_OD = 0x08` after releasing `UIO_OUT = 0x08`;
+DR 0010 `onewire` profile, `onewire_device` pattern — zero `uo_out` writes).
+
+- **Safe mid-traffic startup and immediate stop release.** At boot and on
+  every re-entry to `hunt_reset`, `DQ` stays released (`uio_oe = 0x00`) until
+  the program observes a continuous `>= 23,976`-cycle (`~479.52 us` at the
+  unconfirmed 50 MHz target clock) low reset pulse sampled every `21` cycles
+  (`0.42 us < 1.0 us` minimum inter-slot recovery, so back-to-back `60..120 us`
+  write-0 slots never alias as a reset). Stopping the engine mid-reply via
+  DR 0027 `ENG_CTRL` or `rst_n` clears `uio_od` to `0x00` and releases `DQ`
+  immediately; an unexpected `>= 480 us` reset issued mid-command or mid-reply
+  also aborts the active byte and answers with a fresh presence pulse.
+- **Commands and live P1 CRC-8/MAXIM.** After reset release, answers with a
+  presence pulse (`~1,503` cycles = `~30.06 us` delay, `6,003` cycles =
+  `120.06 us` low), then decodes `Read ROM (0x33)` (`28 8E 2F 43 01 0C 00 FE`,
+  family `0x28`, CRC-8 `0xFE`), `Skip ROM (0xCC)` + `Convert T (0x44)` (two
+  busy `0` read slots followed by ready `1` slots), and `Skip ROM (0xCC)` +
+  `Read Scratchpad (0xBE)` (`[T_LSB, 0x01, 0x4B, 0x46, 0x7F, 0xFF, 0xFF, 0xFF,
+  CRC8]`). `PM_ADDR` holds persistent `T_LSB` across resets (`0x91` =
+  `+25.0625 C` initially, advancing by `+5` = `+0.3125 C` on each scratchpad
+  read across 256 distinct readings), `LINE_CFG` (`[6:0]`) serves as per-core
+  private scratch across Engines `0..3`, and DR 0015's P1 CRC engine
+  (`CRC_CFG = 0x27` 8-bit reflected, `CRC_POLY = 0x8C`, `WCTL CRC_BYTE` +
+  `RCTL CRC_NEXT`) computes the 9th scratchpad CRC-8 byte live.
+
+| Interval | Measured (cycles) | at 20 ns (unconfirmed 50 MHz) | DS18B20 limit |
+|---|---|---|---|
+| reset low accept threshold | 23,976 (21-cycle poll) | ~479.52..479.94 us | >= 480 us master reset |
+| presence delay (after release) | ~1,503 | ~30.06 us | 15..60 us |
+| presence low pulse | 6,003 | 120.06 us | 60..240 us (covers master's 70.04 us sample) |
+| write-slot sample (after fall) | ~1,505 | ~30.10 us | 15..60 us |
+| read-0 low hold (from fall) | ~1,259 (pull ~9 cyc after fall) | ~25.18 us | >= 15 us t_RDV, < 60 us slot |
+
+Bench: `verification/test_firmware_onewire_device.py`
+(`verification/request-firmware-onewire-device.json`, two-chip fixture
+`verification/duts/onewire_two_chip_top.v`), graded first by the independent
+controller driver and device timing checker in
+`verification/reference_models/onewire.py` (`python3
+verification/test_onewire_model.py`) across changing scratchpad reads,
+mid-slot startup, mid-reply stop (`ENG_CTRL` and `rst_n`), and broken device
+mutants, and then in a live two-chip conversation on one pulled-up `DQ` wire
+against committed `firmware/build/onewire_master.hex` across three controller
+resets.
+
+```bash
+klt functional-verification verification/request-firmware-onewire-device.json --format json
+```
 
 ### `i2c_{fast,std}_sr[_poll].asm` — write, repeated START, read, clock stretch (issue #92)
 
@@ -1976,12 +2078,85 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `ws2812_rx.asm` (loops) | #905 (#892) |
 | 7 | I²S | `one-way` | 3 / 0 | `i2s_tx.asm` (loops, sine table) | `null` | #907 (#892) |
 | 8 | Modbus RTU | `conversation` | 1 / 1 | `null` (client) | `modbus_rtu.asm` (loops, server) | #893 |
-| 9 | PS/2 | `conversation` | 2 / 2 | `null` (host) | `ps2_device.asm` (loops, device) | #903 (#894) |
+| 9 | PS/2 | `conversation` | 2 / 2 | `ps2_host.asm` (loops, varying) | `ps2_device.asm` (loops, device) | #903 (#894) |
 | 10 | SPI modes 0–3 | `conversation` | 3 / 1 | `spi_mode{0..3}.asm` (halts, fixed) | `null` (device) | #893 |
-| 11 | 1-Wire | `conversation` (`changing_read_reply`) | 1 / 1 | `onewire_master.asm` (halts, fixed) | `null` (DS18B20) | #904 (#894) |
+| 11 | 1-Wire | `conversation` (`changing_read_reply`) | 1 / 1 | `onewire_master.asm` (halts, fixed) | `onewire_device.asm` (loops, DS18B20) | #904 (#894) |
 | 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `null` (control gear) | #895 |
 | 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, 256/256 words) | `null` (target) | #895 |
 | 14 | NEC infrared | `one-way` | 1 / 0 | `nec_ir.asm` (loops, 38 kHz carrier) | `nec_ir_rx.asm` (loops, demodulated) | #887 |
 | 15 | JTAG | `excluded` (conditional) | 3 / 1 | `null` | `null` | #859 |
 | 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | `null` | #858 |
 | — | 10BASE-T | `excluded` (`52.98 MHz < 60 MHz`) | 2 / 0 | `null` | `null` | #877 |
+
+## `ps2_host.asm` — PS/2 keyboard/mouse host (issue #903, epic #888)
+
+[`firmware/asm/ps2_host.asm`](asm/ps2_host.asm) (**235 words**, report
+[`firmware/build/ps2_host.cycles.txt`](build/ps2_host.cycles.txt)) implements the
+PS/2 host counterpart to [`firmware/asm/ps2_device.asm`](asm/ps2_device.asm) on
+the frozen DR 0017 16-opcode ISA with zero hardware changes.
+
+**Pin map (DR 0010 `ps2` phase).** Uses the same two open-drain upper Pmod lines
+as `ps2_device.asm`: `PS2_CLK` on `uio[2]` (`0x04`) and `PS2_DATA` on `uio[3]`
+(`0x08`), releasing both (`0x0C`) before writing `WCTL UIO_OD, 0x0C` (`UIO_DIR`
+stays `0x00`, DR 0020 pad data tied low). Each verified echoed byte is published
+on `uo_out[7:0]`; any timeout, missing ACK, framing/parity fault, `0xFE` resend
+reply, or unsolicited non-matching startup `0xAA` BAT byte publishes `0xFE` on
+`uo_out`, immediately releases both open-drain lines, and retries the same byte
+after a fresh `>= 100 us` CLK-low inhibit. Resetting the core at any active-pull
+instant clears `UIO_OD` to `0x00` and releases both pads (`uio_oe == 0x00`).
+
+**Timing and byte schedule (at the unconfirmed 50 MHz target clock, 20 ns/cycle).**
+1. **Bus inhibit and mid-traffic resynchronization**: pulls `CLK` low with
+   `DATA` released (`0x08`) for **7,000 cycles** (`140.0 us >= 100 us`), cleanly
+   aborting any in-progress device frame when the host boots mid-traffic.
+2. **Request-to-Send (RTS)**: pulls `DATA` low while holding `CLK` low (`0x00`)
+   for **1,000 cycles** (`20.0 us`; **8,000 cycles / `160.0 us`** total CLK
+   inhibit), then releases `CLK` while holding `DATA` low (`0x04`).
+3. **Host-to-device & device-to-host 11-clock frames**: clocks 8 LSB-first data
+   bits, odd parity, and stop bit (`1`) on falling `CLK` edges, checks the
+   device's active-low ACK on the 11th falling edge, then samples the device's
+   11-clock reply frame on falling `CLK` edges with a bounded **64,000-cycle**
+   (`1.28 ms`) per-edge timeout.
+4. **Fresh conversation bytes**: starts at `0x01` (stored in `PM_ADDR`) and
+   steps by `+0x37 mod 256` after each verified echo (`gcd(55, 256) = 1`),
+   skipping `0xFE` so echoed data never aliases a `0xFE` resend reply (visiting
+   all 255 non-`0xFE` bytes in a full cycle).
+
+Verified against an independent spec-derived Chapweske device model, in a live
+two-chip (`tb_ps2_two_chip.v`) conversation against unmodified `ps2_device.hex`
+graded by `reference_models.ps2.check_host`, and across 3 negative controls:
+
+```bash
+python3 verification/test_ps2_model.py
+klt functional-verification verification/request-firmware-ps2-host.json --format json
+```
+
+### `supervisor.asm` — Engine 0 SPI-flash runtime loader (issue #866, epic #862 phase 1)
+
+Engine 0 firmware (**188 words** of the 255-word SPI-boot Slot-0 ceiling; 67
+spare words, `supervisor.cycles.txt`: `TOTAL-CYCLES 204`, `.cyclesec
+spi_read_bit` = `11` cycles/bit) implementing DR 0027's runtime secondary-engine
+loader on DR 0030's pin map and multi-slot flash layout (`firmware/flash_layout.json`,
+Slot 0 `address = 0x000000`, CRC-16/XMODEM `0xbb92`).
+
+- **Cold power-up bootstrap (zero testbench memory writes)**: After `boot_rom.asm`
+  (`MODE = 0`, strap `ui_in[6:5] = 01`, `58,793` cycles) hands Engine 0 to
+  `supervisor.asm`, Engine 0 configures its DR 0015 hardware CRC-16/XMODEM unit
+  (`CRC_CFG = 0x0F`, `CRC_POLY = 0x1021` loaded low-byte `0x21` then high-byte
+  `0x10`) and runs internal bootstrap command `0x41` (`target = Engine 1`,
+  `slot = 1` at `0x000400`). When Slot 1 holds a valid non-zero CRC-16 image,
+  Engine 1 starts from `PC = 0` with `PIN_UIO_MASK = 0x00` and
+  `PIN_UO_MASK = 0x00` (`uio_oe[7:4] == 0`, DR 0030 §4); when Slot 1 is erased
+  (`0xFFFF`) or corrupt, Engine 1 stays stopped and Engine 0 enters `poll_mbox`.
+- **Mailbox command byte (`MBOX_STATUS` bit 7 valid -> `MBOX_DATA`)**:
+  `cmd[7:6]` selects the target engine (`00` or `10` -> Engine 2, `01` ->
+  Engine 1, `11` -> Engine 3) and `cmd[5:0]` selects flash slot `k` (`0..63`,
+  flash byte address `1024 * k`). Polling bit 7 (`valid`) makes `cmd = 0x00`
+  unambiguous (`k == 0` stops the chosen target engine while preserving sibling
+  running engines and clears its `PIN_UIO_MASK` / `PIN_UO_MASK` to `0x00`).
+- **Measured runtime load time**: **52,495 core cycles** (`1.049900 ms` at the
+  unconfirmed nominal 20 ns / 50 MHz clock), measured in `klt functional-verification`
+  Icarus Verilog 13.0 RTL cocotb simulation (`verification/test_firmware_supervisor.py`,
+  record `verification/records/firmware-supervisor/`) from Engine 1's
+  `WCTL MBOX_DATA` edge (`111,288`) to Engine 2's first executed instruction
+  (`163,783`), matching `MultiEngineEmulator` (`52,496` cycles).

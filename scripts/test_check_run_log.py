@@ -114,8 +114,8 @@ def _build_known_answer_fixture(*, include_summaries: bool = True) -> list[dict[
     b.add_classifier_score(3000, scores={"uart": 0.72, "can_2a": 0.15}, candidate="uart", engine=1)
     b.add_classifier_score(4200, scores={"uart": 0.98, "can_2a": 0.04}, candidate="uart", engine=1)
     b.add_status_accepted(4500, protocol="uart")  # acceptance_ns = 4500 - 1500 = 3000
-    b.add_engine_load(4520, engine=2, phase="start", protocol="uart", word_count=128, pm_crc=0x1A2B)
-    b.add_engine_load(5200, engine=2, phase="end", protocol="uart", word_count=128, pm_crc="0x1a2b")
+    b.add_engine_load(4520, board="b", engine=2, phase="start", protocol="uart", word_count=128, pm_crc=0x1A2B)
+    b.add_engine_load(5200, board="b", engine=2, phase="end", protocol="uart", word_count=128, pm_crc="0x1a2b")
     b.add_byte_transfer(5500, board="a", direction="tx", protocol="uart", data=[0x5A])
     # First reply is wrong -> must NOT freeze conversation_ns!
     b.add_round_trip(
@@ -146,12 +146,14 @@ def _build_known_answer_fixture(*, include_summaries: bool = True) -> list[dict[
     # Window 2: Switch from retained "uart" -> "can_2a" (round_trip).
     b.add_protocol_switch(20_000, slot=2, slot_kind="protocol", protocol="can_2a", interaction="round_trip")
     b.add_marker_pulse(20_000, slot=2, lane="sw_marker")
+    b.add_engine_load(20_040, board="a", engine=2, phase="start", protocol="can_2a", word_count=200)
+    b.add_engine_load(20_360, board="a", engine=2, phase="end", protocol="can_2a", word_count=200)
     b.add_wire_edge(20_400, lane="a_to_b_0", level=0)  # first_edge_t_ns = 20_400
     b.add_wire_edge(20_600, lane="a_to_b_0", level=1)
     b.add_status_rejected(21_000, rejected_protocol="uart")  # rejection_ns = 21_000 - 20_400 = 600
     b.add_status_accepted(24_400, protocol="can_2a")  # acceptance_ns = 24_400 - 20_400 = 4000
-    b.add_engine_load(24_420, engine=2, phase="start", protocol="can_2a", word_count=200)
-    b.add_engine_load(25_500, engine=2, phase="end", protocol="can_2a", word_count=200)
+    b.add_engine_load(24_420, board="b", engine=2, phase="start", protocol="can_2a", word_count=200)
+    b.add_engine_load(25_500, board="b", engine=2, phase="end", protocol="can_2a", word_count=200)
     b.add_wire_edge(27_000, lane="b_to_a_0", level=0)
     b.add_wire_edge(28_000, lane="b_to_a_0", level=1)
     b.add_round_trip(
@@ -529,6 +531,112 @@ class CheckRunLogTests(unittest.TestCase):
         self.assertFalse(pub_res.ok)
         self.assertTrue(any("synthetic" in e for e in pub_res.errors), msg=pub_res.errors)
 
+        # 8. Missing or unknown board on engine_load is rejected by checker
+        load_idx = next(i for i, r in enumerate(base) if r["type"] == "engine_load")
+        missing_board = copy.deepcopy(base)
+        missing_board[load_idx].pop("board", None)
+        res = check_run_log.check_log(missing_board)
+        self.assertFalse(res.ok, msg="expected failure when engine_load omits board")
+        self.assertTrue(any("engine_load" in e and "board" in e for e in res.errors), msg=res.errors)
+
+        for bad_board in (None, "", "c", "A", "B", "board_a", 0, True):
+            mutated = copy.deepcopy(base)
+            mutated[load_idx]["board"] = bad_board
+            res = check_run_log.check_log(mutated)
+            self.assertFalse(res.ok, msg=f"expected failure for engine_load.board={bad_board!r}")
+            self.assertTrue(any("engine_load" in e and "board" in e for e in res.errors), msg=res.errors)
+
+    def test_board_a_and_board_b_same_engine_load_attribution(self) -> None:
+        b = run_log.RunLogBuilder(
+            source_kind="simulation",
+            seed=896002,
+            git_commit="7a106c475",
+            date_utc="2026-12-24T15:30:00Z",
+            lanes=_standard_lanes(),
+        )
+        # Missing or invalid board rejected by RunLogBuilder.add_engine_load
+        with self.assertRaises(TypeError):
+            b.add_engine_load(100, engine=2, phase="start", protocol="uart")  # type: ignore[call-arg]
+        for bad_board in ("", "c", "A", "B", None, 2, True):
+            with self.assertRaises(run_log.RunLogFormatError):
+                b.add_engine_load(
+                    100,
+                    board=bad_board,  # type: ignore[arg-type]
+                    engine=2,
+                    phase="start",
+                    protocol="uart",
+                )
+
+        # Window 0: Board A and Board B both load Engine 2 for UART (sequentially).
+        b.add_protocol_switch(0, slot=0, slot_kind="protocol", protocol="uart", interaction="round_trip")
+        b.add_engine_load(40, board="a", engine=2, phase="start", protocol="uart", word_count=96, pm_crc=0x4E21)
+        b.add_engine_load(280, board="a", engine=2, phase="end", protocol="uart", word_count=96, pm_crc=0x4E21)
+        b.add_wire_edge(400, lane="a_to_b_0", level=0)
+        b.add_wire_edge(1400, lane="a_to_b_0", level=1)
+        b.add_wire_edge(2400, lane="a_to_b_0", level=0)
+        b.add_status_accepted(3400, protocol="uart")
+        b.add_engine_load(3440, board="b", engine=2, phase="start", protocol="uart", word_count=96, pm_crc=0x4E21)
+        b.add_engine_load(4200, board="b", engine=2, phase="end", protocol="uart", word_count=96, pm_crc=0x4E21)
+        b.add_round_trip(5400, protocol="uart", sent_bytes=[0x55], reply_bytes=[0xAA], verdict="ok", sent_t_ns=2400)
+
+        # Window 1: Switch UART -> CAN 2.0A where Board A and Board B both reload Engine 2
+        # (including overlapping timestamps across the two boards on Engine 2).
+        b.add_protocol_switch(10_000, slot=1, slot_kind="protocol", protocol="can_2a", interaction="round_trip")
+        b.add_engine_load(10_020, board="a", engine=2, phase="start", protocol="can_2a", word_count=188, pm_crc=0x9C04)
+        b.add_wire_edge(10_500, lane="a_to_b_0", level=0)
+        b.add_wire_edge(11_500, lane="a_to_b_0", level=1)
+        b.add_status_rejected(11_600, rejected_protocol="uart")
+        b.add_status_accepted(13_500, protocol="can_2a")
+        b.add_engine_load(13_520, board="b", engine=2, phase="start", protocol="can_2a", word_count=188, pm_crc=0x9C04)
+        b.add_engine_load(13_800, board="a", engine=2, phase="end", protocol="can_2a", word_count=188, pm_crc=0x9C04)
+        b.add_engine_load(14_600, board="b", engine=2, phase="end", protocol="can_2a", word_count=188, pm_crc=0x9C04)
+        b.add_round_trip(16_500, protocol="can_2a", sent_bytes=[0xCA], reply_bytes=[0x35], verdict="ok", sent_t_ns=14_800)
+
+        serialized = run_log.format_jsonl(b.build_records(include_summaries=True))
+        parsed = run_log.parse_jsonl(serialized)
+        trimmed = run_log.trim_run_log(parsed, max_edges_per_window=1, tail_edges_per_window=0)
+        res = check_run_log.check_log(trimmed, publish=True)
+        self.assertTrue(res.ok, msg=f"unexpected checker errors: {res.errors}")
+
+        loads = [
+            (r["board"], r["engine"], r["phase"], r["protocol"], r["t_ns"])
+            for r in trimmed
+            if r["type"] == "engine_load"
+        ]
+        self.assertEqual(
+            loads,
+            [
+                ("a", 2, "start", "uart", 40),
+                ("a", 2, "end", "uart", 280),
+                ("b", 2, "start", "uart", 3440),
+                ("b", 2, "end", "uart", 4200),
+                ("a", 2, "start", "can_2a", 10_020),
+                ("b", 2, "start", "can_2a", 13_520),
+                ("a", 2, "end", "can_2a", 13_800),
+                ("b", 2, "end", "can_2a", 14_600),
+            ],
+        )
+        loads_a = [(eng, phase, proto, t) for brd, eng, phase, proto, t in loads if brd == "a"]
+        loads_b = [(eng, phase, proto, t) for brd, eng, phase, proto, t in loads if brd == "b"]
+        self.assertEqual(
+            loads_a,
+            [
+                (2, "start", "uart", 40),
+                (2, "end", "uart", 280),
+                (2, "start", "can_2a", 10_020),
+                (2, "end", "can_2a", 13_800),
+            ],
+        )
+        self.assertEqual(
+            loads_b,
+            [
+                (2, "start", "uart", 3440),
+                (2, "end", "uart", 4200),
+                (2, "start", "can_2a", 13_520),
+                (2, "end", "can_2a", 14_600),
+            ],
+        )
+
     def test_independent_handwritten_raw_jsonl_without_builder(self) -> None:
         raw_lines = [
             '{"type":"header","format":"2am-protocol-run-log","schema_version":1,'
@@ -546,9 +654,17 @@ class CheckRunLogTests(unittest.TestCase):
             '"sent_bytes":[85],"reply_bytes":[170],"verdict":"ok"}',
             '{"type":"protocol_switch","t_ns":10000,"observed_by":"board_a_log","slot":1,'
             '"slot_kind":"protocol","protocol":"can_2a","interaction":"round_trip"}',
+            '{"type":"engine_load","t_ns":10040,"observed_by":"sim_internal","board":"a",'
+            '"engine":2,"phase":"start","protocol":"can_2a"}',
+            '{"type":"engine_load","t_ns":10200,"observed_by":"sim_internal","board":"a",'
+            '"engine":2,"phase":"end","protocol":"can_2a"}',
             '{"type":"wire_edge","t_ns":10250,"observed_by":"wire","lane":"ab0","level":0}',
             '{"type":"status_rejected","t_ns":10750,"observed_by":"board_b_pins"}',
             '{"type":"status_accepted","t_ns":13250,"observed_by":"board_b_pins","protocol":"can_2a"}',
+            '{"type":"engine_load","t_ns":13300,"observed_by":"sim_internal","board":"b",'
+            '"engine":2,"phase":"start","protocol":"can_2a"}',
+            '{"type":"engine_load","t_ns":14100,"observed_by":"sim_internal","board":"b",'
+            '"engine":2,"phase":"end","protocol":"can_2a"}',
             '{"type":"round_trip","t_ns":16250,"observed_by":"board_a_log","protocol":"can_2a",'
             '"sent_bytes":[1,2],"reply_bytes":[254,253],"verdict":"ok"}',
             '{"type":"window_summary","t_ns":16250,"slot":1,"slot_kind":"protocol","protocol":"can_2a",'
@@ -608,6 +724,27 @@ class CheckRunLogTests(unittest.TestCase):
         res = check_run_log.check_log(text, publish=False, max_bytes=run_log.SAMPLE_MAX_BYTES)
         self.assertTrue(res.ok, msg=f"sample log failed check_run_log: {res.errors}")
         self.assertGreaterEqual(res.summary.window_count, 3)
+
+        sample_records = run_log.parse_jsonl(text)
+        sample_loads = [r for r in sample_records if r["type"] == "engine_load"]
+        self.assertGreaterEqual(len(sample_loads), 4)
+        for rec in sample_loads:
+            self.assertIn(rec.get("board"), run_log.BOARDS)
+        self.assertEqual({r["board"] for r in sample_loads if r["engine"] == 2}, {"a", "b"})
+
+        # Exact three demo times across all four sample windows must remain unchanged.
+        self.assertEqual(
+            [
+                (w.slot, w.first_edge_t_ns, w.rejection_ns, w.acceptance_ns, w.conversation_ns)
+                for w in res.windows
+            ],
+            [
+                (0, 400, None, 10_200, 35_200),
+                (1, 50_600, 6_000, 91_400, 252_000),
+                (2, None, None, None, None),
+                (3, 343_100, 2_900, 18_000, None),
+            ],
+        )
 
         # If synthetic, publishing mode must refuse it; if simulation/fpga_hardware, publishing mode must pass.
         assert res.header is not None

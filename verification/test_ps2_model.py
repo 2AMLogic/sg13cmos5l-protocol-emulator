@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reference_models.ps2 import (  # noqa: E402
     Snap,
     check,
+    check_host,
     retransmission_violations,
 )
 
@@ -346,8 +347,79 @@ class HostToDevice(unittest.TestCase):
         host_rts(w, 10 * US, 0xED, parity=1 - odd_parity_bit(0xED))
         r = run(w)
         self.assertEqual(r.violations, [])
+        self.assertEqual(r.host_violations, [])
         f = r.complete("host->dev")[0]
         self.assertFalse(f.parity_ok)
+
+    def test_check_host_accepts_nominal_conversation(self):
+        for byte in (0x01, 0x38, 0xED, 0x00, 0xFF):
+            w = Wave()
+            t_end = host_rts(w, 10 * US, byte)
+            dev_frame(w, t_end + 60 * US, byte)
+            r = check_host(w.snaps())
+            self.assertEqual(r.violations, [], byte)
+            self.assertEqual(r.host_violations, [], byte)
+            self.assertEqual(
+                [(f.direction, f.byte) for f in r.complete()],
+                [("host->dev", byte), ("dev->host", byte)],
+            )
+
+    def test_check_host_rejects_wrong_host_parity(self):
+        w = Wave()
+        host_rts(w, 10 * US, 0xED, parity=1 - odd_parity_bit(0xED))
+        r = check_host(w.snaps())
+        self.assertEqual(r.violations, [])
+        self.assertEqual([v.kind for v in r.host_violations], ["host-parity"])
+        self.assertFalse(r.complete("host->dev")[0].parity_ok)
+
+    def test_check_host_rejects_zero_host_stop_bit(self):
+        w = Wave()
+        host_rts(w, 10 * US, 0x3C, stop=0)
+        # Default check() leaves host_violations empty so device resend tests
+        # can inject malformed host frames without tripping assert_clean.
+        self.assertEqual(run(w).host_violations, [])
+        r = check_host(w.snaps())
+        self.assertEqual([v.kind for v in r.host_violations], ["host-stop-bit"])
+        self.assertFalse(r.complete("host->dev")[0].stop_ok)
+
+    def test_check_host_rejects_host_pulling_data_during_ack(self):
+        w = Wave()
+        # Nominal 10-bit frame (stop=1, so hdata released at pulse 10), then
+        # host pulls DATA low right after the 10th rising edge (during CLK low
+        # is illegal anyway; pull while CLK is low at the 11th fall or before
+        # rise? Let's pull right as the 11th fall happens so hdata=1 at k=11).
+        t_last = host_rts(w, 10 * US, 0x55)
+        # 11th pulse was [t_last - 40us, t_last]; pull hdata at 11th fall + 1us
+        # No: _dev_clk_fall checks c.hdata AT the 11th falling edge!
+        w2 = Wave()
+        p = odd_parity_bit(0x55)
+        bits = [(0x55 >> i) & 1 for i in range(8)] + [p, 1]
+        w2.set(10 * US, "hclk", 1)
+        w2.set(120 * US, "hdata", 1)
+        w2.set(130 * US, "hclk", 0)
+        t_fall = 230 * US
+        for k in range(10):
+            w2.set(t_fall, "dclk", 1)
+            w2.set(t_fall + 15 * US, "hdata", 1 if bits[k] == 0 else 0)
+            t_rise = t_fall + 40 * US
+            w2.set(t_rise, "dclk", 0)
+            t_fall = t_rise + 40 * US
+        # At the 11th fall, host simultaneously pulls DATA low alongside device ACK
+        w2.set(t_fall - 20 * US, "ddata", 1)
+        w2.set(t_fall, "hdata", 1)
+        w2.set(t_fall, "dclk", 1)
+        w2.set(t_fall + 10 * US, "hdata", 0)
+        w2.set(t_fall + 40 * US, "dclk", 0)
+        w2.set(t_fall + 40 * US, "ddata", 0)
+        r = check_host(w2.snaps())
+        self.assertIn("host-ack-conflict", [v.kind for v in r.host_violations])
+        _ = t_last
+
+    def test_check_host_rejects_short_rts_inhibit(self):
+        w = Wave()
+        host_rts(w, 10 * US, 0x55, inhibit=60 * US)
+        r = check_host(w.snaps())
+        self.assertIn("host-rts", [v.kind for v in r.host_violations])
 
     def test_missing_ack(self):
         w = Wave()

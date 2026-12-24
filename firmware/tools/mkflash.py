@@ -48,6 +48,14 @@ The layout file lists the slots (`firmware/flash_layout.json`; schema
 `pending` marker naming the issue that will bring it; it is built as erased
 (0xFF) and reported. Bytes no slot covers are 0xFF as well.
 
+`--layout --check` compares the flash with what `--layout` builds from the
+same file (and the same `--filler`): every slot must hold the image the
+layout names, a pending slot must be erased, and so must every byte no slot
+covers and everything after the last slot. A slot whose CRC is sound is not
+enough: two slots holding each other's image are refused, and so is a filled
+pending slot. Every slot that differs is named, the first on the flash
+first.
+
 Needs only the Python 3 standard library. The CRC comes from
 `binascii.crc_hqx`, not from this repository's own code.
 """
@@ -268,17 +276,62 @@ def build_layout(layout_path: Path, filler=0x0000):
     return bytes(data), report
 
 
-def check_layout(layout_path: Path, data: bytes) -> list:
-    """Problems with an emulator flash image against a layout, [] if every
-    slot on the tree is sound."""
+def _first_diff(got: bytes, expect: bytes) -> int:
+    """Where `got` stops matching `expect`: the index of the first byte that
+    differs or is missing, len(expect) if it matches whole."""
+    return next((i for i in range(len(expect)) if i >= len(got) or got[i] != expect[i]), len(expect))
+
+
+def check_layout(layout_path: Path, data: bytes, filler=0x0000) -> list:
+    """Problems with an emulator flash image against a layout, [] if the
+    flash is what `build_layout` makes of it: every slot holds the image
+    the layout names (a pending slot: erased bytes), and so is every byte
+    no slot covers. Anything after the last slot must be erased as well.
+    Names every slot that differs, the first on the flash first."""
+    slots = read_layout(layout_path)
+    want, _report = build_layout(layout_path, filler)
+    end = len(want)
+    data = bytes(data)
     problems = []
-    for slot in read_layout(layout_path):
+    if len(data) < end:
+        problems.append(f"{len(data)} bytes; the layout ends at 0x{end:06x} ({end} bytes)")
+    regions = []
+    cursor = 0
+    for slot in slots:
         at = slot["address"]
-        chunk = data[at:at + slot["size"]]
-        if slot["pending"]:
+        if cursor < at:
+            regions.append((f"bytes 0x{cursor:06x}..0x{at - 1:06x}, which no slot covers",
+                            cursor, want[cursor:at], None))
+        regions.append((f"slot {slot['name']} at 0x{at:06x}", at, want[at:at + slot["size"]], slot))
+        cursor = at + slot["size"]
+    rest = data[end:].lstrip(bytes([ERASED]))
+    if rest:
+        off = len(data) - end - len(rest)
+        problems.append(f"bytes after the last slot (from 0x{end:06x}): byte {off} (0x{end + off:06x}) "
+                        f"is 0x{rest[0]:02x}, expected 0x{ERASED:02x}")
+    for label, at, expect, slot in regions:
+        got = data[at:at + len(expect)]
+        off = _first_diff(got, expect)
+        if off == len(expect):
             continue
-        for p in check(chunk) if slot["role"] == "boot" else check_image(chunk):
-            problems.append(f"slot {slot['name']} at 0x{at:06x} ({slot['image']}): {p}")
+        if slot is None:
+            if len(got) < len(expect):
+                continue
+            problems.append(f"{label}: byte {off} (0x{at + off:06x}) is 0x{got[off]:02x}, expected 0x{expect[off]:02x}")
+            continue
+        if len(got) < len(expect):
+            problems.append(f"{label} ({slot['image']}): {len(got)} bytes, expected {len(expect)}")
+            continue
+        if slot["pending"]:
+            text = f"{label} (pending {slot['pending']}): not erased, byte {off} (0x{at + off:06x}) is 0x{got[off]:02x}"
+        else:
+            text = (f"{label} ({slot['image']}): byte {off} (0x{at + off:06x}) is 0x{got[off]:02x}, "
+                    f"expected 0x{expect[off]:02x}")
+        other = next((s for s in slots if s is not slot and s["size"] == len(got)
+                      and want[s["address"]:s["address"] + s["size"]] == got), None)
+        if other:
+            text += f"; it holds the image of slot {other['name']} (0x{other['address']:06x})"
+        problems.append(text)
     return problems
 
 
@@ -289,7 +342,8 @@ def main(argv=None) -> int:
                          "with --layout, the .bin to --check")
     ap.add_argument("-o", "--output", help="flash image to write (default: <input stem>.flash.bin)")
     ap.add_argument("--filler", type=lambda s: int(s, 0), default=0x0000,
-                    help="word that pads the program to the end of its image (default 0x0000, a NOP)")
+                    help="word that pads the program to the end of its image (default 0x0000, a NOP); "
+                         "--layout --check expects the flash to be padded with it")
     ap.add_argument("--check", action="store_true", help="verify a flash image instead of building one")
     ap.add_argument("--layout", type=Path,
                     help=f"build or check the emulator flash of this layout file ({LAYOUT_SCHEMA})")
@@ -302,11 +356,12 @@ def main(argv=None) -> int:
         if args.check:
             if args.input is None:
                 ap.error("--layout --check needs the flash .bin to check")
-            problems = check_layout(args.layout, Path(args.input).read_bytes())
+            problems = check_layout(args.layout, Path(args.input).read_bytes(), args.filler)
             for p in problems:
                 print(f"{args.input}: {p}", file=sys.stderr)
             if not problems:
-                print(f"{args.input}: ok (every slot on the tree matches {args.layout})")
+                print(f"{args.input}: ok (every slot holds the image {args.layout} names, "
+                      "and the pending slots are erased)")
             return 1 if problems else 0
         data, report = build_layout(args.layout, args.filler)
         out = Path(args.output) if args.output else args.layout.with_suffix(".flash.bin")
