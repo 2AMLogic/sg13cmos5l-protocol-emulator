@@ -152,7 +152,8 @@ class Result:
 
 
 class Ps2Monitor:
-    def __init__(self):
+    def __init__(self, *, check_host_framing: bool = False):
+        self.check_host_framing = bool(check_host_framing)
         self.frames: List[Frame] = []
         self.violations: List[Violation] = []
         self.host_violations: List[Violation] = []
@@ -232,6 +233,15 @@ class Ps2Monitor:
         # ---- host side
         if c.hdata != p.hdata and self.mode == "rx" and c.clk == 1 and not c.hclk:
             self._hv(t, "host-data-while-clk-high", "host changed DATA while CLK was high")
+        elif (
+            self.check_host_framing
+            and self.mode == "rx_wait"
+            and p.hdata
+            and not c.hdata
+            and c.clk == 1
+            and not c.hclk
+        ):
+            self._hv(t, "host-data-while-clk-high", "host released RTS start bit while CLK was high")
         if c.hclk and not p.hclk:
             self._host_clk_down(t, c)
         if p.hclk and not c.hclk:
@@ -324,8 +334,10 @@ class Ps2Monitor:
             if k == FRAME_CLOCKS:
                 if c.hdata:
                     # the host is still pulling DATA (a 0 stop bit held through
-                    # the pulse): the ACK cannot be told from the host's low
-                    pass
+                    # the pulse, or a host pulling DATA during the ACK pulse):
+                    # the ACK cannot be told from the host's low
+                    if self.check_host_framing and self.frame.stop_ok:
+                        self._hv(t, "host-ack-conflict", "host pulled DATA low during the device ACK clock")
                 elif c.data != 0:
                     self._v(t, "no-ack", "DATA is not pulled low by the device at the 11th clock")
                 if c.data == 0 and not c.hdata and self.ack_t is not None:
@@ -361,8 +373,14 @@ class Ps2Monitor:
                 self._v(t, "parity", f"frame {fr.bits} is not odd parity")
             if not fr.stop_ok:
                 self._v(t, "stop-bit", "stop bit is not 1")
-        elif c.data == 0 and not c.hdata:
-            self.release_deadline = t + RELEASE_AFTER_FRAME_MAX_NS
+        else:
+            if self.check_host_framing:
+                if not fr.parity_ok:
+                    self._hv(t, "host-parity", f"host frame {fr.bits} is not odd parity")
+                if not fr.stop_ok:
+                    self._hv(t, "host-stop-bit", "host stop bit is not 1")
+            if c.data == 0 and not c.hdata:
+                self.release_deadline = t + RELEASE_AFTER_FRAME_MAX_NS
         self._end_frame()
 
     def _dev_data_edge(self, t, p, c):
@@ -414,9 +432,21 @@ class Ps2Monitor:
             self.frame = None
 
 
-def check(snaps: List[Snap], t_end: Optional[float] = None) -> Result:
+def check(
+    snaps: List[Snap],
+    t_end: Optional[float] = None,
+    *,
+    check_host_framing: bool = False,
+) -> Result:
     """Grade one bus log."""
-    return Ps2Monitor().run(snaps, t_end)
+    return Ps2Monitor(check_host_framing=check_host_framing).run(snaps, t_end)
+
+
+def check_host(snaps: List[Snap], t_end: Optional[float] = None) -> Result:
+    """Grade one bus log with host-to-device framing rules (odd parity,
+    stop bit == 1, no host DATA pull on the 11th ACK clock) enforced in
+    `host_violations`."""
+    return Ps2Monitor(check_host_framing=True).run(snaps, t_end)
 
 
 def retransmission_violations(result: Result) -> List[Violation]:
