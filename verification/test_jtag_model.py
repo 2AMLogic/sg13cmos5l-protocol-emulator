@@ -21,9 +21,12 @@ Std 1149.1 TAP state diagram and register rules, with zero imports from
 Run by `npm run lint`. Stdlib only.
 """
 
+from __future__ import annotations
+
 import sys
 import unittest
 from pathlib import Path
+from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
