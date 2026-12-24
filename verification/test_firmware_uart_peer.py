@@ -314,7 +314,7 @@ async def test_peer_answers_scripted_frames(dut):
     check_pins(b, "scripted peer")
     decoded, err = grade(b.signal(b.txd()))
     assert err is None, f"a reply failed the model's framing: {err}"
-    frames = [f for f, ok in decoded if True]
+    frames = [f for f, _ in decoded]
     assert all(ok for _, ok in decoded), [f for f, ok in decoded if not ok]
     got = [f.data for f in frames]
     want = [v ^ XOR_MASK for v in (f1[1], f2[1], f3[1])]

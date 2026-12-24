@@ -1401,6 +1401,22 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/uart_peer.asm",
+      "profile": "uart_row",
+      "patterns": [
+        "asm_ports",
+        "uart_row_masks"
+      ]
+    },
+    {
+      "file": "firmware/asm/uart_sender.asm",
+      "profile": "uart_row",
+      "patterns": [
+        "asm_ports",
+        "uart_row_masks"
+      ]
+    },
+    {
       "file": "firmware/asm/midi_rx.asm",
       "profile": "uart_rx",
       "patterns": [

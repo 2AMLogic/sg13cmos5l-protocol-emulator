@@ -2540,6 +2540,33 @@ def _(fx):
     )
 
 
+@case("schema: a table that does not load leaves no later layer reading PASS")
+def _(fx):
+    fx.path("firmware/asm/uart_rx_57600.asm").write_text("HALT\n", encoding="utf-8")
+    code, out = fx.run()
+    assert code == 1, out
+    for layer in ("metadata-capability", "concrete-firmware-bench", EMU):
+        assert f"[{layer}] FAIL (0 site(s) checked)" in out, out
+
+
+def uart_row_case(name: str, old: str, new: str, diag: str):
+    @case(f"uart_row: {name}")
+    def _(fx):
+        path = fx.path("firmware/asm/uart_peer.asm")
+        text = path.read_text(encoding="utf-8")
+        assert old in text, old
+        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+        expect_fail(fx, diag, "concrete-firmware-bench")
+
+
+uart_row_case("an RXD mask off W2 fails", "LDI   R1, 0x40", "LDI   R1, 0x20",
+              "the table's RXD mask is 0x40")
+uart_row_case("a data bit moved off W1 fails", "        SHF   R2, LEFT          ; TXD is bit 5\n",
+              "", "OUT UIO_OUT may only write 0, 0x20, or one data bit")
+uart_row_case("an extra driven wire fails", "LDI   R2, 0x20", "LDI   R2, 0x60",
+              "`WCTL UIO_DIR` must write 0x20")
+
+
 @case("structure: every prof_* handler is classified by METADATA_PROFILES")
 def _(fx):
     """`run_inventory` picks the layer a missing inventory file is reported on
@@ -2570,7 +2597,7 @@ def _(fx):
         "prof_demo", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
         "prof_dmx512", "prof_nec_ir",
         "prof_nec_ir_rx",
-        "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
+        "prof_uart_row", "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
         "prof_bench_can", "prof_bench_uart", "prof_bench_dmx512", "prof_bench_ws2812",
         "prof_bench_ws2812_rx", "prof_bench_nec_ir", "prof_bench_nec_ir_rx",
         "prof_bench_modbus",

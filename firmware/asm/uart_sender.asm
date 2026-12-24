@@ -11,7 +11,7 @@
 ;   RXD (W2)   uio[6], read through UIO_IN; idle HIGH
 ;   TXD (W1)   uio[5], written through UIO_OUT; push-pull,
 ;               UIO_DIR = 0x20, UIO_OD left at its reset 0
-;   status     UO_OUT: a one-cycle pulse on bit 1 after an exchange
+;   status     UO_OUT: a two-cycle pulse on bit 1 after an exchange
 ;               whose reply was right, on bit 0 after one that failed
 ;               (no reply in time, a framing error, or the wrong byte)
 ;

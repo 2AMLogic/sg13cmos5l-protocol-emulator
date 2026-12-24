@@ -265,6 +265,7 @@ PATTERNS = {
     "core_uio_out_reset",   # port_uio_out reset literal
     "isa_port_table",       # firmware/tools/asm.py PORTS codes
     "info_pinout",          # info.yaml pinout block
+    "uart_row_masks",       # uart_peer/uart_sender.asm: IN/AND RXD masks, TXD images, WCTL UIO_DIR, on DR 0030's wires
 }
 
 # Bench-debug writes a profile may make that are NOT pin roles. The table's
@@ -1386,6 +1387,59 @@ class Checker:
         ins = self.asm_instrs(text)
         # generic ISA demo: whole-port use, no protocol pin roles asserted
         self.check_ports(rel, ins, {"UO_OUT"}, {"UI_IN"})
+
+    # --------------------------------------------------- profile: uart_row
+    def prof_uart_row(self, rel, ent, text):
+        """A UART image that both receives and answers on DR 0030's bus row
+        (issue #885). DR 0010 has no phase for it, so the wires come from the
+        emulator map's `uart` protocol: `IN UIO_IN` samples are masked with
+        uart_rx.RX, `OUT UIO_OUT` writes only 0 or the uart_tx.TX bit, and the
+        one pin-mode write is `WCTL UIO_DIR` with that bit. `OUT UO_OUT` is
+        the sender's status pulse and carries no protocol role."""
+        c = self.concrete
+        roles = self.emu_protocols.get("uart", {}) if self.emu_table else {}
+        rx = self.emu_wires.get(roles.get("uart_rx", {}).get("RX")) if roles else None
+        tx = self.emu_wires.get(roles.get("uart_tx", {}).get("TX")) if roles else None
+        if not rx or not tx or rx[0] != "uio" or tx[0] != "uio":
+            c.err(f"{rel}: the emulator map places no `uart` RX and TX on uio wires")
+            return
+        rx_mask, tx_mask = 1 << rx[1], 1 << tx[1]
+        ins = self.asm_instrs(text)
+        outs = {i["ops"][0] for i in ins if i["m"] == "OUT"}
+        self.check_ports(rel, ins, {"UIO_OUT"}, {"UIO_IN"}, extra_out=outs & {"UO_OUT"})
+        self.in_and_sites(rel, ins, lambda _i: (rx_mask, "RXD mask"))
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"):
+                continue
+            c.sites += 1
+            j, w = self.prev_write(ins, idx, i["ops"][1])
+            if w and w["m"] == "LDI" and self.imm(w["ops"][1]) in (0, tx_mask):
+                continue
+            # a data bit: `AND r, m` (m loaded with 1) then `SHF r, LEFT` up to TXD
+            shifts = 0
+            while w and w["m"] == "SHF" and w["ops"][1] == "LEFT":
+                shifts += 1
+                j, w = self.prev_write(ins, j, i["ops"][1])
+            if w and w["m"] == "AND" and shifts == tx[1]:
+                _, m = self.prev_write(ins, j, w["ops"][1])
+                loads = {self.imm(x["ops"][1]) for x in ins
+                         if x["m"] == "LDI" and x["ops"][0] == w["ops"][1]}
+                if m and loads == {1}:
+                    continue
+            c.err(f"{rel}:{i['no']}: OUT UIO_OUT may only write 0, 0x{tx_mask:02X}, or one data "
+                  f"bit moved to uio[{tx[1]}]")
+        modes = [(k, i) for k, i in enumerate(ins) if i["m"] == "WCTL"
+                 and ctl_reg_name(i["ops"][0]) in ("UIO_DIR", "UIO_OD")]
+        c.sites += 1
+        if [ctl_reg_name(i["ops"][0]) for _, i in modes] != ["UIO_DIR"]:
+            c.err(f"{rel}: needs exactly one `WCTL UIO_DIR` and no `WCTL UIO_OD`")
+            return
+        k, site = modes[0]
+        _, w = self.prev_write(ins, k, site["ops"][1])
+        if not (w and w["m"] == "LDI" and self.imm(w["ops"][1]) == tx_mask):
+            c.err(f"{rel}:{site['no']}: `WCTL UIO_DIR` must write 0x{tx_mask:02X} (TXD only)")
+        if not any(x["m"] == "OUT" and x["ops"][0] == "UIO_OUT" for x in ins[:k]):
+            c.err(f"{rel}:{site['no']}: `WCTL UIO_DIR` precedes the first `OUT UIO_OUT`")
 
     # ------------------------------------------------------ profile: ws2812
     def prof_ws2812(self, rel, ent, text):
@@ -3079,6 +3133,12 @@ class Checker:
     def run(self) -> None:
         self.load_emulator()
         if not self.load_table():
+            # nothing was inspected: an empty layer must not read as PASS
+            checked = [self.meta, self.concrete]
+            if self.emulator_record_path is not None:
+                checked.append(self.emu)
+            for layer in checked:
+                layer.err("not checked: the DR 0010 table did not load (see [schema])")
             return
         self.run_inventory()
         self.check_emulator()
