@@ -594,6 +594,28 @@ gates. The host-side loader is issue #118.
   (`npm run lint`). Driven by `klt functional-verification`
   (`request-firmware-modbus.json`); evidence in
   `records/firmware-modbus/` (RTL only; no gate-level run is claimed).
+- `bus_devices/`, `test_bus_devices.py`, `test_firmware_bus_devices.py` —
+  the **reactive simulated bus devices** (issue #879, epic #862 Phase 1):
+  `bus_devices/can_node.py` (`CanBusNode`) and `bus_devices/uart_terminal.py`
+  (`UartTerminal`) hold live conversations on their own seeded picosecond
+  time-bases (`bus_devices/timebase.py`: configurable `clock_offset_ppm` and
+  uniform per-edge `jitter_ns`, independent of the core clock). To prevent
+  circular validation, neither device imports an encoder, stuffer, or CRC
+  routine from `reference_models/can_2a.py` or `reference_models/uart.py`;
+  instead, `CanReceiver` and `UartDecoder` grade every transmitted waveform
+  and reject deliberately broken variants (`bad_crc`, `no_stuff`,
+  `dominant_delimiter`, `timing_stretch`, `missing_stop_bit`,
+  `rate_error_slow`). Both devices remain passive while `rst_n == 0` or
+  `MODE` (`ui_in[7]`) is `1`, check chip replies without helping a broken
+  frame, and optionally record up to four logical wires into
+  `waveform.Signal`-backed traces (`bus_devices/recorder.py`, keeping
+  classifier input free of labels, bit rate, and seed metadata).
+  `bus_devices/swap_demo.py` swaps the active bus device mid-run from CAN to
+  UART and reports both halves. `test_bus_devices.py` is the simulator-free
+  self-test (`npm run lint`); `test_firmware_bus_devices.py` runs both
+  devices and the mid-run swap against `tt_um_2amlogic_protocol_emulator` via
+  `klt functional-verification` (`request-firmware-bus-devices.json`), with
+  evidence in `records/firmware-bus-devices/`.
 - `formal/` — the §2 formal-properties leg (issue #24, distinct from the
   cocotb legs above: no `klt`, no PDK, no simulator — a Yosys+SMTBMC model
   checking harness). `formal/no_data_dependent_latency.sv` is
