@@ -25,12 +25,16 @@ Checks:
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import shutil
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FPGA_DIR = REPO_ROOT / "fpga" / "icepi_zero"
@@ -294,6 +298,224 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                 self.assertTrue(item["aborted_before_run"])
             else:
                 self.assertTrue(item["grade"]["pass"])
+
+    def test_lpf_peer_can_and_uart_rx_pullups(self) -> None:
+        lpf_text = (FPGA_DIR / "icepi_zero.lpf").read_text(encoding="utf-8")
+        iobuf_re = re.compile(r'^\s*IOBUF\s+PORT\s+"([^"]+)"\s+([^;]+);', re.M)
+        iobufs = dict(iobuf_re.findall(lpf_text))
+        # Header Pin 3 (`ui_ext_in[2]`, peer CAN_TXD jumper input) and Pin 28
+        # (`ui_ext_in[1]`, UART_RX jumper input) must pull up so an unplugged
+        # jumper wire reads as recessive/idle `1` with zero floating inputs.
+        self.assertIn("PULLMODE=UP", iobufs["ui_ext_in[2]"])
+        self.assertIn("PULLMODE=UP", iobufs["ui_ext_in[1]"])
+        # Boot straps (`ui_ext_in[6:5]`) and `PROG_MODE` (`ui_ext_in[7]`) must
+        # remain pulled down so undriven pins default to MODE=0, strap=00.
+        for bit in (5, 6, 7):
+            self.assertIn("PULLMODE=DOWN", iobufs[f"ui_ext_in[{bit}]"])
+
+    def test_cli_host_mask_default_and_override_without_board(self) -> None:
+        """Verify `--host-mask` defaults to 0xFF and passes overrides to `--port` runs
+        without requiring physical hardware or `pyserial`."""
+        tx_log: list[bytes] = []
+
+        class FakeSerial:
+            def __init__(self, port: str, baudrate: int, timeout: float) -> None:
+                self.port = port
+                self.baudrate = baudrate
+                self.timeout = timeout
+                self._rx = bytearray()
+
+            def __enter__(self) -> "FakeSerial":
+                return self
+
+            def __exit__(self, *exc: object) -> None:
+                return None
+
+            def reset_input_buffer(self) -> None:
+                self._rx.clear()
+
+            def reset_output_buffer(self) -> None:
+                pass
+
+            def write(self, data: bytes) -> int:
+                tx_log.append(bytes(data))
+                cmd = data[1]
+                if cmd == runner.CMD_PING:
+                    self._rx.extend(b"\x5a\x81ICP2\x02\x00")
+                elif cmd == runner.CMD_SET_CFG:
+                    self._rx.extend(bytes([0x5A, 0x82, data[2], data[3], data[4]]))
+                elif cmd == getattr(runner, "CMD_SET_BENCH", 0x03):
+                    self._rx.extend(bytes([0x5A, 0x83, data[2]]))
+                elif cmd == runner.CMD_STAGE_BANK:
+                    bank_id = data[2] & 0x03
+                    cnt = (data[3] << 8) | data[4]
+                    payload = data[5:]
+                    words = [
+                        (payload[i] << 8) | payload[i + 1]
+                        for i in range(0, len(payload), 2)
+                    ]
+                    crc = runner.compute_pm_crc(words)
+                    self._rx.extend(
+                        bytes([
+                            0x5A,
+                            0x91,
+                            bank_id,
+                            (cnt >> 8) & 0xFF,
+                            cnt & 0xFF,
+                            (crc >> 8) & 0xFF,
+                            crc & 0xFF,
+                        ])
+                    )
+                elif cmd == runner.CMD_EXEC:
+                    exp_crc = (data[3] << 8) | data[4]
+                    self._rx.extend(
+                        bytes([0x5A, 0xA0, 0x13, (exp_crc >> 8) & 0xFF, exp_crc & 0xFF, 0x00, 0x01])
+                    )
+                elif cmd == runner.CMD_READ_TRACE:
+                    pkt = bytearray([0x5A, 0xB0, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00, 0x01])
+                    ck = 0
+                    for b in pkt[2:]:
+                        ck ^= b
+                    pkt.append(ck)
+                    self._rx.extend(pkt)
+                return len(data)
+
+            def read(self, n: int) -> bytes:
+                out = bytes(self._rx[:n])
+                del self._rx[:n]
+                return out
+
+        fake_serial_mod = type("FakeSerialModule", (), {"Serial": FakeSerial})
+        hex_path = REPO_ROOT / "firmware" / "build" / "demo_roundtrip.hex"
+
+        with mock.patch.dict(sys.modules, {"serial": fake_serial_mod}):
+            # 1. Default `--host-mask` must stay 0xFF
+            tx_log.clear()
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = runner.main(["--port", "/dev/fake0", "--program", str(hex_path), "--cycles", "16"])
+            self.assertEqual(rc, 0)
+            set_cfg_pkts = [p for p in tx_log if p[:2] == bytes([0xA5, runner.CMD_SET_CFG])]
+            self.assertEqual(len(set_cfg_pkts), 1)
+            self.assertEqual(set_cfg_pkts[0][4], 0xFF)
+
+            # 2. Explicit `--host-mask 0xFE` clears bit 0 so `ui_in[0]` comes from header
+            tx_log.clear()
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = runner.main([
+                    "--port",
+                    "/dev/fake0",
+                    "--program",
+                    str(hex_path),
+                    "--host-mask",
+                    "0xFE",
+                    "--cycles",
+                    "16",
+                ])
+            self.assertEqual(rc, 0)
+            set_cfg_pkts = [p for p in tx_log if p[:2] == bytes([0xA5, runner.CMD_SET_CFG])]
+            self.assertEqual(len(set_cfg_pkts), 1)
+            self.assertEqual(set_cfg_pkts[0][4], 0xFE)
+            payload_json = json.loads(buf.getvalue())
+            self.assertEqual(payload_json["host_mask"], "0xfe")
+
+        with self.assertRaises(SystemExit):
+            runner.main(["--port", "/dev/fake0", "--program", str(hex_path), "--host-mask", "0x100"])
+
+    def test_host_bridge_bench_and_flash_staging_codec(self) -> None:
+        codec = runner.HostBridgeCodec
+        pkt_bench = codec.encode_set_bench(runner.BENCH_CAN_WIRED_AND | runner.BENCH_FLASH_EMU_EN)
+        self.assertEqual(pkt_bench, bytes([0xA5, 0x03, 0x03]))
+        self.assertEqual(codec.decode_set_bench(bytes([0x5A, 0x83, 0x03])), 0x03)
+
+        self.assertEqual(codec.encode_read_pins(), bytes([0xA5, 0x04]))
+        pins_state = codec.decode_read_pins(bytes([0x5A, 0x84, 0xC1, 0x00, 0x00, 0x06, 0x01, 0x13]))
+        self.assertEqual(pins_state["uo_out"], 0xC1)
+        self.assertEqual(pins_state["ui_ext_sync"], 0x06)
+        self.assertEqual(pins_state["bench_flags"], 0x01)
+
+        flash_bytes = b"\x12\x34\x56\x78\x9a\xbc"
+        stage_pkt = codec.encode_stage_flash(0x0000, flash_bytes)
+        self.assertEqual(stage_pkt[:6], bytes([0xA5, 0x12, 0x00, 0x00, 0x00, 0x06]))
+        exp_fcrc = runner.compute_bytes_crc16(flash_bytes)
+        cnt, got_fcrc = codec.decode_stage_flash(
+            bytes([0x5A, 0x92, 0x00, 0x06, (exp_fcrc >> 8) & 0xFF, exp_fcrc & 0xFF])
+        )
+        self.assertEqual((cnt, got_fcrc), (6, exp_fcrc))
+
+    def test_bench_doc_and_unmodified_asic_rtl_invariants(self) -> None:
+        bench_md = FPGA_DIR / "BENCH.md"
+        self.assertTrue(bench_md.exists(), f"missing {bench_md}")
+        text = bench_md.read_text(encoding="utf-8")
+        required_markers = (
+            "Raspberry Pi Zero 2 W",
+            "Unstack",
+            "Flash",
+            "Pin 8",
+            "GPIO14",
+            "Pin 24",
+            "Pin 3",
+            "Pin 25",
+            "W25Q128JV",
+            "linux_spi",
+            "DR 0010",
+            "#865",
+            "src/",
+            "rtl/",
+            "Photo Checklist",
+            "Fault List",
+            "--bench smoke",
+            "--bench can-handshake",
+            "--bench identify",
+        )
+        for marker in required_markers:
+            self.assertIn(marker, text, f"BENCH.md missing required guidance {marker!r}")
+
+    def test_turnkey_bench_commands_rehearsed_in_iverilog(self) -> None:
+        has_iverilog = bool(
+            shutil.which("iverilog") or Path("/opt/homebrew/bin/iverilog").exists()
+        )
+        if not has_iverilog and ALLOW_NO_IVERILOG:
+            self.skipTest("iverilog not installed in this tool-light environment")
+
+        with tempfile.TemporaryDirectory(prefix="icepi_bench_rehearsal_") as tmp:
+            tmp_dir = Path(tmp)
+            for mode in ("smoke", "can-handshake", "identify"):
+                ev_base = tmp_dir / mode
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = runner.main([
+                        "--bench",
+                        mode,
+                        "--sim-loopback",
+                        "--evidence-out",
+                        str(ev_base),
+                    ])
+                out_text = buf.getvalue()
+                self.assertEqual(rc, 0, f"--bench {mode} failed:\n{out_text}")
+                self.assertIn("PASS", out_text, f"--bench {mode} did not print PASS:\n{out_text}")
+
+                json_path = tmp_dir / f"{mode}.json"
+                md_path = tmp_dir / f"{mode}.md"
+                self.assertTrue(json_path.exists(), f"missing {json_path}")
+                self.assertTrue(md_path.exists(), f"missing {md_path}")
+
+                ev = json.loads(json_path.read_text(encoding="utf-8"))
+                self.assertTrue(ev["pass"])
+                self.assertEqual(ev["bench"], mode)
+                self.assertEqual(ev["platform"], "fpga_rtl_sim_rehearsal")
+                self.assertFalse(ev["is_silicon"])
+                self.assertFalse(ev["is_physical_fpga_run"])
+
+                if mode == "can-handshake":
+                    self.assertEqual(ev["solo_no_ack"]["board_a_status"], "0x61")
+                    self.assertEqual(ev["connected_ack"]["board_a_status"], "0x41")
+                    self.assertEqual(ev["connected_ack"]["board_b_status"], "0xc1")
+                elif mode == "identify":
+                    self.assertEqual(ev["uart_slot"]["board_b_rx_byte"], "0xa5")
+                    self.assertEqual(ev["can_flash_boot_slot"]["board_a_status"], "0x41")
+                    self.assertEqual(ev["can_flash_boot_slot"]["board_b_status"], "0xc1")
 
 
 def main(argv: list[str] | None = None) -> int:
