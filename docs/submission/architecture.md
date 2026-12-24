@@ -479,7 +479,7 @@ a v2 respin:
    **`1 bit/clk` (`50 Mbit/s` synchronous to a `50 MHz` `clk`, where `50 MHz` is
    row 4's unmet target)** while all **`4` engines** run protocols
    concurrently. The proposed load op is an auto-incrementing stream: a 256-word
-   bank is `81.92 us` of payload alone and `4,142` clocks (`82.84 us`) with its
+   bank is (arithmetic at that unmet clock) `81.92 us` of payload alone and `4,142` clocks (`82.84 us`) with its
    header and CRC-16, excluding the separate control packets. Loading needs
    the host to drive `ui_in[0]`, so it is unavailable while a CAN transceiver's
    `R` output is connected to that input pad (`CAN_RXD`, DR 0010). The loader

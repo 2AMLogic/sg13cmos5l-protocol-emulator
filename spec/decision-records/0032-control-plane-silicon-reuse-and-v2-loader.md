@@ -116,11 +116,7 @@ pads (`uio[7:0]`).
     `ui_in[6:5] == 2'b01` (SPI-flash boot from the Tiny Tapeout QSPI Pmod on
     `uio[0..3]`), `boot_rom.asm` drives `CS0` (`uio[0]`), `MOSI` (`uio[1]`), and
     `SCK` (`uio[3]`) via `UIO_DIR = 8'h0B` (`uio[2]` `MISO` input) for the
-    `0x03` read (the whole strap-`01` boot, boot program's first instruction to
-    the image's first, is a fixed 58,793 cycles: `boot-spi` record
-    [`20261122-005918-d262032`](../../verification/records/boot-spi/records/20261122-005918-d262032.md),
-    with the bench re-run in
-    [`20261224-091005-7a106c4`](../../verification/records/boot-spi/records/20261224-091005-7a106c4.md)), and then **releases every `uio` pad back to
+    `0x03` read, and then **releases every `uio` pad back to
     high-Z input (`UIO_DIR = 8'h00`, `UIO_OUT = 8'h00`, so `uio_oe[7:0] == 8'h00`)
     on both pass (before `WCTL RUN`) and fail (before `HALT`)**. Under straps
     `00`/`11` (UART boot on `ui_in[1]` / `uo_out[0]`), `boot_rom.asm` holds
