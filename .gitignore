@@ -160,6 +160,11 @@ flow/reset-power-up/
 # artifact store, only manifests/artifacts/*.manifest.json is committed
 verification/.artifact-scratch/
 
+# second-task data cache (issue #920): the fetched archive and the split
+# files are reproduced by verification/classifier_study/second_task/importer.py
+# from a committed URL, SHA-256 and seed; none of it is committed (DR 0022)
+verification/classifier_study/second_task/cache/
+
 # Repo Skills machine-local install metadata (absolute source path + timestamp)
 .claude/skills/repo/.install-local.json
 
