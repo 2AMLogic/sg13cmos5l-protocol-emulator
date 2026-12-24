@@ -211,14 +211,18 @@ class CanReceiver:
         out = []
         t = t0
         while t < t_end:
-            out.append((t + self.period * self.sample_pct / 100.0,
-                        sig.value_at(t + self.period * self.sample_pct / 100.0),
-                        t))
-            # resync: the phase resets at a falling edge inside the bit
+            sample_t = t + self.period * self.sample_pct / 100.0
+            out.append((sample_t, sig.value_at(sample_t), t))
+            # resync: a falling edge before the sample point is a late arrival
+            # of this bit (Phase_Seg1 lengthens); one after the sample point is
+            # an early arrival of the next bit (Phase_Seg2 shortens).
             nxt = t + self.period
             for (et, ev) in sig.transitions:
-                if t < et < nxt and ev == 0:
+                if t < et <= sample_t and ev == 0:
                     nxt = et + self.period
+                elif sample_t < et < nxt and ev == 0:
+                    nxt = et
+                    break
             t = nxt
         return out
 
