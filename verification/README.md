@@ -1259,7 +1259,9 @@ modified: it is a hashed input of live records in four experiments
 (including two artifact-store experiments), so the reactive controller is a
 sibling module rather than an extension of the scripted encoder.
 
-Open after this record: the committed controller images against this target
-on a two-chip bus (the `request-firmware-can-pair.json` pattern). A first
-attempt showed the target's address ACK reaching the controller copy, but
-its data phase did not decode and was not root-caused; it is not committed.
+**Not covered, tracked in #986:** the committed controller images against
+this target on a two-chip bus (the `request-firmware-can-pair.json` pattern).
+The clock-stretching claim therefore rests on the independent controller model
+only. A first attempt showed the target's address ACK reaching the controller
+copy, but its data phase did not decode and was not root-caused. The ISA-model
+co-simulation used while debugging was scratch and is not committed either.
