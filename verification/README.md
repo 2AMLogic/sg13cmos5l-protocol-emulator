@@ -309,6 +309,27 @@ gates. The host-side loader is issue #118.
   one day check the core's firmware through these same models are issues
   #18/#22/#23's follow-on scope. Driven by `klt functional-verification`
   (see `request-protocol-models.json`).
+- `classifier/` — labelled bus recordings and the scorer for the
+  classifier contest (issue #864, epic #862; `classifier/README.md`). A
+  trace is up to four logical wires (`traces.py`: initial level plus
+  whole-nanosecond edges, a label, the transmitter's bit time, a source
+  name, an optional sample period and optional protocol switches) split
+  into what a classifier sees (`trace.waveform()`: the wires and the length
+  of the watch, nothing else) and the label side. `generate.py` builds the
+  training and test sets from the `reference_models` encoders;
+  `independent_source.py` is a second, independently written source that
+  feeds 40 % of the test set and never the training set;
+  `channel.py` records either through a start inside the first frame,
+  swapped or unused wires, jitter and glitches; `baselines.py` holds the
+  two trivial classifiers; `score.py` judges one `Result` per trace
+  (trace id, answer, commit time) into a confusion matrix, Wilson-bounded
+  rates and the median and 95th-percentile time to recognition, and scores
+  protocol switches. `test_set.json` pins the seeds and SHA-256 of the test
+  and switch sets; the traces themselves are not committed (DR 0022), and
+  `test_classifier_traces.py` regenerates them and fails on any difference.
+  `test_classifier_score.py` are the scorer's hand-computed cases.
+  Simulator-free: `python3 verification/test_classifier_traces.py`,
+  `python3 verification/test_classifier_score.py` (both in `npm run lint`).
 - `reference_models/` — the §4 independent reference models (pure Python,
   sharing no code with `src/`/`rtl/`): `waveform.py` (piecewise-constant
   signal abstraction), `uart.py` (8N1 + per-frame drift measurement
