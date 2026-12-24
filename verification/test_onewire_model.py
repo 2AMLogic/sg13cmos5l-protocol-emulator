@@ -27,8 +27,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from reference_models.onewire import (  # noqa: E402
     Ds18b20, Snap, crc8,
+    DeviceSnap, Ds18b20DeviceChecker, OneWireController, temperature_c,
     RESET_LOW_MIN_NS, SLOT_MIN_NS, RECOVERY_MIN_NS, WRITE1_LOW_MAX_NS,
     WRITE0_LOW_MIN_NS, READ_LOW_MAX_NS, READ_LOW_MIN_NS, WRITE1_LOW_MIN_NS,
+    PRESENCE_DELAY_MIN_NS, PRESENCE_DELAY_MAX_NS,
+    PRESENCE_LOW_MIN_NS, PRESENCE_LOW_MAX_NS,
+    DATA_VALID_MAX_NS, READ_RELEASE_MAX_NS, DS18B20_FAMILY_CODE,
 )
 
 US = 1000.0
@@ -338,6 +342,379 @@ def _():
     run_transaction(slave)
     served = [e[1] for e in slave.check().events if e[0] == "rom-byte"]
     assert served[7] == ROM[7] ^ 0x01 and crc8(served) != 0
+
+
+# ------------------------------------ controller driver & device grader
+
+
+class SyntheticDeviceBus:
+    """One resolved DQ wire driven by `OneWireController` and a synthetic
+    DS18B20 device under test, observed at every edge by
+    `Ds18b20DeviceChecker`."""
+
+    def __init__(
+        self,
+        ctrl: OneWireController,
+        checker: Ds18b20DeviceChecker,
+        *,
+        rom: tuple[int, ...] = ROM,
+        scratchpads: tuple[tuple[int, ...], ...] = (
+            SCRATCHPAD,
+            (0x96, 0x01, 0x4B, 0x46, 0x7F, 0xFF, 0xFF, 0xFF,
+             crc8((0x96, 0x01, 0x4B, 0x46, 0x7F, 0xFF, 0xFF, 0xFF))),
+        ),
+        busy_slots: int = 2,
+        present: bool = True,
+        presence_delay_ns: float = 30 * US,
+        presence_low_ns: float = 120 * US,
+        read_zero_onset_ns: float = 0.2 * US,
+        read_zero_hold_ns: float = 25 * US,
+        pull_in_write: bool = False,
+        stray_pull_before_reset: bool = False,
+    ):
+        self.t = 0.0
+        self.ctrl = ctrl
+        self.checker = checker
+        self.rom = rom
+        self.scratchpads = scratchpads
+        self.scr_idx = 0
+        self.busy_slots = busy_slots
+        self.present = present
+        self.presence_delay_ns = presence_delay_ns
+        self.presence_low_ns = presence_low_ns
+        self.read_zero_onset_ns = read_zero_onset_ns
+        self.read_zero_hold_ns = read_zero_hold_ns
+        self.pull_in_write = pull_in_write
+        self.stray_pull_before_reset = stray_pull_before_reset
+
+        self.m_oe = 0
+        self.d_oe = 0
+        self._d_pull_at: float | None = None
+        self._d_rel_at: float | None = None
+        self._saw_valid_reset = False
+        self._m_low_since: float | None = None
+        self._mode = "idle"
+        self._rx_bits: list[int] = []
+        self._tx_bits: list[int] = []
+        self._busy_left = 0
+        self._sample_write_at: float | None = None
+
+        self.checker.observe(self._snap())
+
+    def level(self) -> int:
+        return 0 if (self.m_oe or self.d_oe) else 1
+
+    def _snap(self) -> DeviceSnap:
+        return DeviceSnap(t=self.t, dq=self.level(), m_oe=self.m_oe, d_oe=self.d_oe)
+
+    def _schedule_device_pull(self, start_t: float, end_t: float) -> None:
+        if start_t <= self.t:
+            self.d_oe = 1
+            self._d_pull_at = None
+        else:
+            self._d_pull_at = start_t
+        self._d_rel_at = end_t
+
+    def _on_master_fall(self) -> None:
+        self._m_low_since = self.t
+        if not self._saw_valid_reset:
+            if self.stray_pull_before_reset:
+                self._schedule_device_pull(self.t + 1 * US, self.t + 10 * US)
+            return
+        if self._mode in ("cmd", "fn"):
+            self._sample_write_at = self.t + 30 * US
+            if self.pull_in_write:
+                self._schedule_device_pull(self.t + 5 * US, self.t + 12 * US)
+        elif self._mode == "poll":
+            bit = 0 if self._busy_left > 0 else 1
+            if self._busy_left > 0:
+                self._busy_left -= 1
+            if bit == 0:
+                self._schedule_device_pull(
+                    self.t + self.read_zero_onset_ns,
+                    self.t + self.read_zero_hold_ns,
+                )
+        elif self._mode == "tx":
+            if self._tx_bits:
+                bit = self._tx_bits.pop(0)
+                if bit == 0:
+                    self._schedule_device_pull(
+                        self.t + self.read_zero_onset_ns,
+                        self.t + self.read_zero_hold_ns,
+                    )
+                if not self._tx_bits:
+                    self._mode = "idle"
+
+    def _on_master_release(self) -> None:
+        low = self.t - (self._m_low_since if self._m_low_since is not None else self.t)
+        self._m_low_since = None
+        if low >= RESET_LOW_MIN_NS:
+            self._saw_valid_reset = True
+            self._sample_write_at = None
+            self._rx_bits = []
+            self._tx_bits = []
+            self._mode = "cmd"
+            if self.present:
+                self._schedule_device_pull(
+                    self.t + self.presence_delay_ns,
+                    self.t + self.presence_delay_ns + self.presence_low_ns,
+                )
+
+    def _on_write_sample(self) -> None:
+        if self._m_low_since is not None and (self.t - self._m_low_since) >= 25 * US:
+            bit = 0
+        else:
+            bit = 1
+        self._rx_bits.append(bit)
+        if len(self._rx_bits) < 8:
+            return
+        val = sum(b << i for i, b in enumerate(self._rx_bits))
+        self._rx_bits = []
+        if self._mode == "cmd":
+            if val == 0x33:
+                self._tx_bits = [(b >> i) & 1 for b in self.rom for i in range(8)]
+                self._mode = "tx"
+            elif val == 0xCC:
+                self._mode = "fn"
+            else:
+                self._mode = "idle"
+        elif self._mode == "fn":
+            if val == 0x44:
+                self._busy_left = self.busy_slots
+                self._mode = "poll"
+            elif val == 0xBE:
+                scr = self.scratchpads[self.scr_idx % len(self.scratchpads)]
+                self.scr_idx += 1
+                self._tx_bits = [(b >> i) & 1 for b in scr for i in range(8)]
+                self._mode = "tx"
+            else:
+                self._mode = "idle"
+
+    def set_master_oe(self, oe: int) -> None:
+        if oe == self.m_oe:
+            return
+        self.m_oe = oe
+        if oe:
+            self._on_master_fall()
+        else:
+            self._on_master_release()
+        self.checker.observe(self._snap())
+
+    def advance(self, dt: float) -> None:
+        end = self.t + dt
+        while self.t < end:
+            candidates = [end]
+            for ev_t in (self._d_pull_at, self._d_rel_at, self._sample_write_at):
+                if ev_t is not None and self.t < ev_t <= end:
+                    candidates.append(ev_t)
+            nxt = min(candidates)
+            self.t = nxt
+            changed = False
+            if self._sample_write_at is not None and self.t >= self._sample_write_at:
+                self._sample_write_at = None
+                self._on_write_sample()
+            if self._d_pull_at is not None and self.t >= self._d_pull_at:
+                self._d_pull_at = None
+                if self.d_oe != 1:
+                    self.d_oe = 1
+                    changed = True
+            if self._d_rel_at is not None and self.t >= self._d_rel_at:
+                self._d_rel_at = None
+                if self.d_oe != 0:
+                    self.d_oe = 0
+                    changed = True
+            if changed or self.t == end:
+                self.checker.observe(self._snap())
+
+
+def run_controller_op(bus: SyntheticDeviceBus, steps) -> list[int]:
+    """Execute a `OneWireController` generator/step schedule against `bus`."""
+    samples: list[int] = []
+    for action, value in steps:
+        if action == "drive":
+            bus.set_master_oe(int(value))
+        elif action == "wait":
+            bus.advance(float(value))
+        elif action == "sample":
+            samples.append(bus.level())
+        else:
+            raise AssertionError(f"unknown controller action {action!r}")
+    return samples
+
+
+@case("temperature_c: datasheet Table 1 signed two's-complement points")
+def _():
+    for lsb, msb, want in (
+        (0xD0, 0x07, 125.0),
+        (0x50, 0x05, 85.0),
+        (0x91, 0x01, 25.0625),
+        (0x08, 0x00, 0.5),
+        (0x00, 0x00, 0.0),
+        (0xF8, 0xFF, -0.5),
+        (0x5E, 0xFF, -10.125),
+        (0x6F, 0xFE, -25.0625),
+        (0x90, 0xFC, -55.0),
+    ):
+        assert temperature_c(lsb, msb) == want
+
+
+@case("device grader happy path: ROM, Convert T, two changing scratchpad reads")
+def _():
+    ctrl = OneWireController()
+    checker = Ds18b20DeviceChecker()
+    scr2 = (0x96, 0x01, 0x4B, 0x46, 0x7F, 0xFF, 0xFF, 0xFF,
+            crc8((0x96, 0x01, 0x4B, 0x46, 0x7F, 0xFF, 0xFF, 0xFF)))
+    bus = SyntheticDeviceBus(ctrl, checker, scratchpads=(SCRATCHPAD, scr2), busy_slots=2)
+
+    assert ctrl.exec_reset(lambda steps: run_controller_op(bus, steps)) is True
+    rom = ctrl.exec_read_rom(lambda steps: run_controller_op(bus, steps))
+    assert rom == ROM and rom[0] == DS18B20_FAMILY_CODE and crc8(rom) == 0
+
+    assert ctrl.exec_reset(lambda steps: run_controller_op(bus, steps)) is True
+    polls = ctrl.exec_convert_t(lambda steps: run_controller_op(bus, steps))
+    assert polls == 3  # 2 busy zeros, then 1 ready one
+
+    assert ctrl.exec_reset(lambda steps: run_controller_op(bus, steps)) is True
+    s1 = ctrl.exec_read_scratchpad(lambda steps: run_controller_op(bus, steps))
+    assert ctrl.exec_reset(lambda steps: run_controller_op(bus, steps)) is True
+    s2 = ctrl.exec_read_scratchpad(lambda steps: run_controller_op(bus, steps))
+
+    assert s1 == SCRATCHPAD and s2 == scr2
+    assert crc8(s1) == 0 and crc8(s2) == 0
+    assert temperature_c(s1[0], s1[1]) != temperature_c(s2[0], s2[1])
+
+    res = checker.check()
+    assert res.violations == [], [str(v) for v in res.violations]
+    assert res.roms == [ROM]
+    assert res.scratchpads == [SCRATCHPAD, scr2]
+    assert res.temperatures_c == [25.0625, 25.375]
+    assert min(res.margins.values()) >= 0.0
+
+
+@case("device grader mid-traffic start: ignores pre-reset traffic, flags stray pull")
+def _():
+    ctrl = OneWireController()
+    checker = Ds18b20DeviceChecker()
+    bus = SyntheticDeviceBus(ctrl, checker)
+    # Mid-traffic write slots + a 470 us short low pulse before any valid >= 480 us reset
+    run_controller_op(bus, ctrl.write_byte_steps(0x33))
+    run_controller_op(bus, [("drive", 1), ("wait", 470 * US), ("drive", 0), ("wait", 200 * US)])
+    assert checker.check().violations == []
+    # Then a real >= 480 us reset succeeds cleanly
+    assert ctrl.exec_reset(lambda steps: run_controller_op(bus, steps)) is True
+    assert checker.check().violations == []
+
+    # Broken device that pulls DQ before observing a >= 480 us reset is rejected
+    checker_bad = Ds18b20DeviceChecker()
+    bus_bad = SyntheticDeviceBus(ctrl, checker_bad, stray_pull_before_reset=True)
+    run_controller_op(bus_bad, ctrl.write_byte_steps(0xCC))
+    assert "stray-device-pull" in checker_bad.check().kinds()
+
+
+@case("device grader presence boundaries: missing, delay 15..60 us, width 60..240 us")
+def _():
+    ctrl = OneWireController()
+
+    # Missing presence
+    chk = Ds18b20DeviceChecker()
+    bus = SyntheticDeviceBus(ctrl, chk, present=False)
+    assert ctrl.exec_reset(lambda steps: run_controller_op(bus, steps)) is False
+    assert "missing-presence" in chk.check().kinds()
+
+    # Presence delay bounds: 15 us and 60 us pass; 14.5 us and 60.5 us fail
+    for d_ns, ok in (
+        (PRESENCE_DELAY_MIN_NS, True),
+        (PRESENCE_DELAY_MAX_NS, True),
+        (PRESENCE_DELAY_MIN_NS - 500.0, False),
+        (PRESENCE_DELAY_MAX_NS + 500.0, False),
+    ):
+        chk = Ds18b20DeviceChecker()
+        bus = SyntheticDeviceBus(ctrl, chk, presence_delay_ns=d_ns, presence_low_ns=60 * US)
+        ctrl.exec_reset(lambda steps: run_controller_op(bus, steps))
+        assert ("presence-delay" not in chk.check().kinds()) == ok, (d_ns, chk.check().kinds())
+
+    # Presence width bounds: 60 us and 240 us pass; 59.5 us and 240.5 us fail
+    for w_ns, ok in (
+        (PRESENCE_LOW_MIN_NS, True),
+        (PRESENCE_LOW_MAX_NS, True),
+        (PRESENCE_LOW_MIN_NS - 500.0, False),
+        (PRESENCE_LOW_MAX_NS + 500.0, False),
+    ):
+        chk = Ds18b20DeviceChecker()
+        bus = SyntheticDeviceBus(ctrl, chk, presence_delay_ns=30 * US, presence_low_ns=w_ns)
+        ctrl.exec_reset(lambda steps: run_controller_op(bus, steps))
+        assert ("presence-low-width" not in chk.check().kinds()) == ok, (w_ns, chk.check().kinds())
+
+
+@case("device grader slot & CRC boundaries: write pull, read-0 timing, bad family/CRCs")
+def _():
+    ctrl = OneWireController()
+
+    # Device pulls low during a controller write slot
+    chk = Ds18b20DeviceChecker()
+    bus = SyntheticDeviceBus(ctrl, chk, pull_in_write=True)
+    ctrl.exec_reset(lambda steps: run_controller_op(bus, steps))
+    run_controller_op(bus, ctrl.write_byte_steps(0x33))
+    assert "device-pull-in-write-slot" in chk.check().kinds()
+
+    # Read-0 late onset (> 15 us)
+    chk = Ds18b20DeviceChecker()
+    bus = SyntheticDeviceBus(
+        ctrl, chk,
+        read_zero_onset_ns=DATA_VALID_MAX_NS + 500.0,
+        read_zero_hold_ns=30 * US,
+    )
+    ctrl.exec_reset(lambda steps: run_controller_op(bus, steps))
+    ctrl.exec_read_rom(lambda steps: run_controller_op(bus, steps))
+    assert "read-zero-late-onset" in chk.check().kinds()
+
+    # Read-0 early release (< 15 us from fall)
+    chk = Ds18b20DeviceChecker()
+    bus = SyntheticDeviceBus(
+        ctrl, chk,
+        read_zero_onset_ns=1 * US,
+        read_zero_hold_ns=DATA_VALID_MAX_NS - 500.0,
+    )
+    ctrl.exec_reset(lambda steps: run_controller_op(bus, steps))
+    ctrl.exec_read_rom(lambda steps: run_controller_op(bus, steps))
+    assert "read-zero-early-release" in chk.check().kinds()
+
+    # Read-0 late release (> 60 us from fall)
+    chk = Ds18b20DeviceChecker()
+    ctrl_wide = OneWireController(slot_ns=70 * US)
+    bus = SyntheticDeviceBus(
+        ctrl_wide, chk,
+        read_zero_onset_ns=1 * US,
+        read_zero_hold_ns=READ_RELEASE_MAX_NS + 500.0,
+    )
+    ctrl_wide.exec_reset(lambda steps: run_controller_op(bus, steps))
+    ctrl_wide.exec_read_rom(lambda steps: run_controller_op(bus, steps))
+    assert "read-zero-late-release" in chk.check().kinds()
+
+    # Wrong ROM family code (valid CRC, family != 0x28)
+    bad_fam = (0x10, 0x8E, 0x2F, 0x43, 0x01, 0x0C, 0x00)
+    bad_fam = bad_fam + (crc8(bad_fam),)
+    chk = Ds18b20DeviceChecker()
+    bus = SyntheticDeviceBus(ctrl, chk, rom=bad_fam)
+    ctrl.exec_reset(lambda steps: run_controller_op(bus, steps))
+    ctrl.exec_read_rom(lambda steps: run_controller_op(bus, steps))
+    assert "rom-family" in chk.check().kinds()
+
+    # Bad ROM CRC
+    bad_rom = ROM[:7] + (ROM[7] ^ 0x01,)
+    chk = Ds18b20DeviceChecker()
+    bus = SyntheticDeviceBus(ctrl, chk, rom=bad_rom)
+    ctrl.exec_reset(lambda steps: run_controller_op(bus, steps))
+    ctrl.exec_read_rom(lambda steps: run_controller_op(bus, steps))
+    assert "rom-crc" in chk.check().kinds()
+
+    # Bad Scratchpad CRC
+    bad_scr = SCRATCHPAD[:8] + (SCRATCHPAD[8] ^ 0x01,)
+    chk = Ds18b20DeviceChecker()
+    bus = SyntheticDeviceBus(ctrl, chk, scratchpads=(bad_scr,))
+    ctrl.exec_reset(lambda steps: run_controller_op(bus, steps))
+    ctrl.exec_read_scratchpad(lambda steps: run_controller_op(bus, steps))
+    assert "scratchpad-crc" in chk.check().kinds()
 
 
 def main() -> int:
