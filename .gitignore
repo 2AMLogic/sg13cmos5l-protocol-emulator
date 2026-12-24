@@ -165,3 +165,5 @@ verification/.artifact-scratch/
 
 # Repo Skills Codex-side machine-local install metadata (never committed)
 .agents/skills/repo/.install-local.json
+**/*.vision/pages/
+**/*.vision/slides/

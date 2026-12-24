@@ -521,15 +521,18 @@ record.
   Yosys/SMT, and 3-corner SDF GLS.
 - **#211 / PR #248**, the boot ROM's UART frame (`~(N-1)` count-complement byte
   before any word commit, DR 0013 finding F8): resolved and formally proved in
-  `formal/lean/ProtocolCore/BootCrcSafety.lean`; a coordinated multi-bit
+  `formal/lean/Layer5BootRom.lean`; a coordinated multi-bit
   corruption that flips count and complement consistently while also colliding
   CRC-16/XMODEM (`2^-16`) remains the mathematical CRC residual.
 - **3-corner 4-state SDF & transistor-level SPICE pad coverage:** Beyond the
   `klt` routed-SDF core and 4-protocol records cited above, the 6-track silicon
   assurance suite ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md))
   runs 3-corner 4-state (`0/1/X/Z`) SDF GLS across all 15 single-engine
-  protocols, all 3 multi-engine concurrent workloads, all 4 boot straps, and 10
-  full-period (`0.0..19.8 ns`) reset-release offsets (`140/140` PASS), plus `ngspice-47` PSP103
+  protocols and all 3 multi-engine concurrent workloads (Track 1, `140/140`
+  PASS: `105` post-route SDF corner runs and `35` 4-state RTL runs), and the
+  same SDF GLS across all 4 boot straps and 10 full-period (`0.0..19.8 ns`)
+  reset-release offsets (Track 2, `27/27` boot-case and `30/30` offset runs
+  PASS), plus `ngspice-47` PSP103
   transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits.
 - **2026-10-13 (issue #303): `IN` samples asynchronous pins directly.** There is
   no hardware two-flop input synchronizer, preserving deterministic 1-cycle `IN`

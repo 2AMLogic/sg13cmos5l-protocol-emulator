@@ -1,0 +1,10 @@
+{
+  "anvil_version": "0.11.108",
+  "commit": "f1a9a2f1",
+  "layout_version": 2,
+  "installed_skills": ["paper", "help"],
+  "skipped_overrides": [],
+  "skill_hashes": {"paper": "9426443c9d16427c0bacb156082db2d840f8372d72446201aae64d2423f9cdf2", "help": "48a7c96ae7bcf1ed72cf14cf0e5565c33c65289a1773f68ad8c914b87bf112fd"},
+  "skill_versions": {"paper": "0.11.108", "help": "0.11.108"},
+  "lib_hash": "eafa2ac9d479a819b3eaf2da89c3212246373d1fb58df184b6bd418a0ca10242"
+}

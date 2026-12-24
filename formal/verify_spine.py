@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
+import hashlib
 import importlib.util
 import json
 import os
@@ -46,11 +47,24 @@ import sys
 import tempfile
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+import urllib.error
+import urllib.request
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FORMAL_DIR = REPO_ROOT / "formal"
 LEAN_DIR = FORMAL_DIR / "lean"
 SMT_DIR = FORMAL_DIR / "smt"
+
+PINNED_IHP_PDK_REV = "e73adb4045731ddec21634146d536380057f6a26"
+PINNED_STDCELL_REL = (
+    "ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+)
+PINNED_STDCELL_URL = (
+    f"https://raw.githubusercontent.com/IHP-GmbH/IHP-Open-PDK/{PINNED_IHP_PDK_REV}/{PINNED_STDCELL_REL}"
+)
+PINNED_STDCELL_SHA256 = (
+    "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+)
 
 ALLOWED_KERNEL_AXIOMS = frozenset({"propext", "Quot.sound", "Classical.choice"})
 
@@ -172,112 +186,19 @@ endmodule
 """
 
 
-def build_gl_seq_miter_verilog(num_srams: int) -> str:
-    """Generate the unbounded sequential equivalence miter for `num_srams` SRAM macros (1 or 4)."""
-    in_dout_ports = ",\n".join(
-        f"    input wire [15:0] in_sram{k}_A_DOUT" for k in range(num_srams)
-    )
-    decls: List[str] = []
-    gold_conns: List[str] = []
-    gate_conns: List[str] = []
-    asserts: List[str] = [
-        "    assert (gold_uo_out  == gate_uo_out);",
-        "    assert (gold_uio_out == gate_uio_out);",
-        "    assert (gold_uio_oe  == gate_uio_oe);",
-    ]
-    for k in range(num_srams):
-        p = f"sram{k}"
-        decls.append(
-            f"  wire [7:0]  gold_{p}_A_ADDR, gate_{p}_A_ADDR, gold_{p}_B_ADDR, gate_{p}_B_ADDR;\n"
-            f"  wire [15:0] gold_{p}_A_DIN, gate_{p}_A_DIN, gold_{p}_A_BM, gate_{p}_A_BM, "
-            f"gold_{p}_B_DIN, gate_{p}_B_DIN, gold_{p}_B_BM, gate_{p}_B_BM;\n"
-            f"  wire        gold_{p}_A_MEN, gate_{p}_A_MEN, gold_{p}_A_WEN, gate_{p}_A_WEN, "
-            f"gold_{p}_A_REN, gate_{p}_A_REN, gold_{p}_A_DLY, gate_{p}_A_DLY;\n"
-            f"  wire        gold_{p}_B_CLK, gate_{p}_B_CLK, gold_{p}_B_EN, gate_{p}_B_EN, "
-            f"gold_{p}_B_MEN, gate_{p}_B_MEN, gold_{p}_B_WEN, gate_{p}_B_WEN, gold_{p}_B_REN, gate_{p}_B_REN;"
-        )
-        for side in ("gold", "gate"):
-            conns = (
-                f"    .{p}_A_DOUT(in_{p}_A_DOUT),\n"
-                f"    .{p}_A_ADDR({side}_{p}_A_ADDR), .{p}_A_DIN({side}_{p}_A_DIN), .{p}_A_BM({side}_{p}_A_BM),\n"
-                f"    .{p}_A_MEN({side}_{p}_A_MEN), .{p}_A_WEN({side}_{p}_A_WEN), .{p}_A_REN({side}_{p}_A_REN), .{p}_A_DLY({side}_{p}_A_DLY),\n"
-                f"    .{p}_A_BIST_CLK({side}_{p}_B_CLK), .{p}_A_BIST_EN({side}_{p}_B_EN), .{p}_A_BIST_MEN({side}_{p}_B_MEN),\n"
-                f"    .{p}_A_BIST_WEN({side}_{p}_B_WEN), .{p}_A_BIST_REN({side}_{p}_B_REN),\n"
-                f"    .{p}_A_BIST_ADDR({side}_{p}_B_ADDR), .{p}_A_BIST_DIN({side}_{p}_B_DIN), .{p}_A_BIST_BM({side}_{p}_B_BM)"
-            )
-            if side == "gold":
-                gold_conns.append(conns)
-            else:
-                gate_conns.append(conns)
-        asserts.extend(
-            [
-                f"    assert (gold_{p}_A_ADDR == gate_{p}_A_ADDR);",
-                f"    assert (gold_{p}_A_DIN  == gate_{p}_A_DIN);",
-                f"    assert (gold_{p}_A_BM   == gate_{p}_A_BM);",
-                f"    assert (gold_{p}_A_MEN  == gate_{p}_A_MEN);",
-                f"    assert (gold_{p}_A_WEN  == gate_{p}_A_WEN);",
-                f"    assert (gold_{p}_A_REN  == gate_{p}_A_REN);",
-                f"    assert (gold_{p}_A_DLY  == gate_{p}_A_DLY);",
-                f"    assert ({{gold_{p}_B_CLK, gold_{p}_B_EN, gold_{p}_B_MEN, gold_{p}_B_WEN, gold_{p}_B_REN}} ==",
-                f"            {{gate_{p}_B_CLK, gate_{p}_B_EN, gate_{p}_B_MEN, gate_{p}_B_WEN, gate_{p}_B_REN}});",
-                f"    assert (gold_{p}_B_ADDR == gate_{p}_B_ADDR);",
-                f"    assert (gold_{p}_B_DIN  == gate_{p}_B_DIN);",
-                f"    assert (gold_{p}_B_BM   == gate_{p}_B_BM);",
-            ]
-        )
-
-    decls_str = "\n".join(decls)
-    gold_str = ",\n".join(gold_conns)
-    gate_str = ",\n".join(gate_conns)
-    asserts_str = "\n".join(asserts)
-    return f"""
-module gl_seq_miter (
-    input wire clk,
-    input wire in_rst_n,
-    input wire in_ena,
-    input wire [7:0] in_ui_in,
-    input wire [7:0] in_uio_in,
-{in_dout_ports}
-);
-  reg rst_done = 1'b0;
-  always @(posedge clk) rst_done <= 1'b1;
-  wire rst_n = rst_done && in_rst_n;
-
-  wire [7:0] gold_uo_out, gate_uo_out;
-  wire [7:0] gold_uio_out, gate_uio_out;
-  wire [7:0] gold_uio_oe, gate_uio_oe;
-{decls_str}
-
-  gold u_gold (
-    .clk(clk), .rst_n(rst_n), .ena(in_ena), .ui_in(in_ui_in), .uio_in(in_uio_in),
-    .uo_out(gold_uo_out), .uio_out(gold_uio_out), .uio_oe(gold_uio_oe),
-{gold_str}
-  );
-  gate u_gate (
-    .clk(clk), .rst_n(rst_n), .ena(in_ena), .ui_in(in_ui_in), .uio_in(in_uio_in),
-    .uo_out(gate_uo_out), .uio_out(gate_uio_out), .uio_oe(gate_uio_oe),
-{gate_str}
-  );
-
-  always @(posedge clk) begin
-{asserts_str}
-  end
-endmodule
-"""
-
-
 class SpineVerificationError(RuntimeError):
     """Raised when any formal spine proof, cross-check, or axiom audit fails."""
 
 
 @dataclass(frozen=True)
 class ToolPaths:
-    lean: Path
+    lean: Optional[Path]
     yosys: Path
     yosys_abc: Path
     z3: Path
     ric3: Optional[Path]
-    stdcell_v: Path
+    stdcell_v: Optional[Path]
+    stdcell_source: str = "local"
 
 
 @dataclass(frozen=True)
@@ -601,13 +522,66 @@ def _find_binary(name: str, extra_candidates: Sequence[Path]) -> Optional[Path]:
     return Path(found) if found else None
 
 
-def discover_tools(pdk_stdcell_override: Optional[Path] = None) -> ToolPaths:
+def fetch_pinned_stdcell(
+    cache_dir: Optional[Path] = None,
+    url: str = PINNED_STDCELL_URL,
+    expected_sha256: Optional[str] = None,
+) -> Path:
+    """Fetch and SHA-256-verify Apache-2.0 `sg13cmos5l_stdcell.v` at pinned IHP-Open-PDK commit."""
+    want_sha = expected_sha256 if expected_sha256 is not None else PINNED_STDCELL_SHA256
+    cdir = (
+        cache_dir
+        if cache_dir is not None
+        else Path(tempfile.gettempdir()) / f"ihp-sg13cmos5l-{PINNED_IHP_PDK_REV[:12]}"
+    )
+    target = cdir / "sg13cmos5l_stdcell.v"
+    if target.is_file():
+        if hashlib.sha256(target.read_bytes()).hexdigest() == want_sha:
+            return target
+        target.unlink(missing_ok=True)
+
+    cdir.mkdir(parents=True, exist_ok=True)
+    try:
+        with urllib.request.urlopen(url, timeout=30) as resp:
+            data = resp.read()
+    except (OSError, urllib.error.URLError) as exc:
+        raise SpineVerificationError(
+            f"Failed to fetch pinned `sg13cmos5l_stdcell.v` from {url}: {exc}"
+        ) from exc
+
+    got_sha = hashlib.sha256(data).hexdigest()
+    if got_sha != want_sha:
+        raise SpineVerificationError(
+            f"SHA-256 mismatch for fetched `sg13cmos5l_stdcell.v`: "
+            f"expected {want_sha}, got {got_sha}"
+        )
+
+    fd, tmp_name = tempfile.mkstemp(prefix="sg13cmos5l_stdcell_", suffix=".v", dir=str(cdir))
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp_name, target)
+    except Exception:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
+    return target
+
+
+def discover_tools(
+    pdk_stdcell_override: Optional[Path] = None,
+    *,
+    require_lean: bool = True,
+    require_stdcell: bool = True,
+    allow_fetch_stdcell: bool = False,
+    force_fetch_stdcell: bool = False,
+    stdcell_cache_dir: Optional[Path] = None,
+) -> ToolPaths:
     home = Path.home()
     oss_bin = home / "pdks/tools/oss-cad-suite/bin"
     hb_bin = Path("/opt/homebrew/bin")
 
     lean = _find_binary("lean", [hb_bin / "lean", home / ".elan/bin/lean"])
-    if lean is None:
+    if lean is None and require_lean:
         raise SpineVerificationError("Could not find `lean` binary (Lean 4).")
 
     # Prefer OSS CAD Suite Yosys because yosys-abc is paired with it for AIGER PDR.
@@ -625,41 +599,64 @@ def discover_tools(pdk_stdcell_override: Optional[Path] = None) -> ToolPaths:
 
     ric3 = _find_binary("ric3", [home / ".cargo/bin/ric3", hb_bin / "ric3"])
 
-    stdcell_candidates: List[Path] = []
+    stdcell_v: Optional[Path] = None
+    stdcell_source = "local"
     if pdk_stdcell_override is not None:
-        stdcell_candidates.append(pdk_stdcell_override)
-    for env_var in ("PDK_ROOT", "IHP_PDK_ROOT"):
-        val = os.environ.get(env_var)
-        if val:
-            p = Path(val)
-            stdcell_candidates.append(
-                p / "ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+        if not pdk_stdcell_override.is_file():
+            raise SpineVerificationError(
+                f"`--pdk-stdcell` file does not exist: {pdk_stdcell_override}"
             )
-            stdcell_candidates.append(
-                p / "libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
-            )
-    stdcell_candidates.append(
-        home / "pdks/pdk-root/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
-    )
-    klt = shutil.which("klt")
-    if klt:
-        res = subprocess.run(
-            [klt, "pdk", "find", "ihp-sg13cmos5l"],
-            capture_output=True,
-            text=True,
-            check=False,
+        stdcell_v = pdk_stdcell_override
+        stdcell_source = "override"
+    elif force_fetch_stdcell and require_stdcell:
+        stdcell_v = fetch_pinned_stdcell(cache_dir=stdcell_cache_dir)
+        stdcell_source = f"fetched:IHP-Open-PDK@{PINNED_IHP_PDK_REV[:12]}"
+    else:
+        stdcell_candidates: List[Path] = []
+        for env_var in ("PDK_ROOT", "IHP_PDK_ROOT"):
+            val = os.environ.get(env_var)
+            if val:
+                p = Path(val)
+                stdcell_candidates.append(
+                    p / "ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+                )
+                stdcell_candidates.append(
+                    p / "libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+                )
+        stdcell_candidates.append(
+            home / "pdks/pdk-root/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
         )
-        if res.returncode == 0 and res.stdout.strip():
-            kp = Path(res.stdout.strip().splitlines()[0])
-            stdcell_candidates.append(
-                kp / "libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+        stdcell_candidates.append(
+            home / "pdks/ihp-sg13cmos5l/IHP-Open-PDK/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+        )
+        stdcell_candidates.append(
+            home / "pdks/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+        )
+        klt = shutil.which("klt")
+        if klt:
+            res = subprocess.run(
+                [klt, "pdk", "find", "ihp-sg13cmos5l"],
+                capture_output=True,
+                text=True,
+                check=False,
             )
+            if res.returncode == 0 and res.stdout.strip():
+                kp = Path(res.stdout.strip().splitlines()[0])
+                stdcell_candidates.append(
+                    kp / "libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+                )
 
-    stdcell_v = next((p for p in stdcell_candidates if p.is_file()), None)
-    if stdcell_v is None:
-        raise SpineVerificationError(
-            "Could not locate IHP `sg13cmos5l_stdcell.v` (pass --pdk-stdcell or set PDK_ROOT)."
-        )
+        stdcell_v = next((p for p in stdcell_candidates if p.is_file()), None)
+        if stdcell_v is None and require_stdcell and allow_fetch_stdcell:
+            stdcell_v = fetch_pinned_stdcell(cache_dir=stdcell_cache_dir)
+            stdcell_source = f"fetched:IHP-Open-PDK@{PINNED_IHP_PDK_REV[:12]}"
+        elif stdcell_v is None and require_stdcell:
+            raise SpineVerificationError(
+                "Could not locate IHP `sg13cmos5l_stdcell.v` "
+                "(pass --pdk-stdcell, set PDK_ROOT, or allow --fetch-stdcell)."
+            )
+        elif stdcell_v is None:
+            stdcell_source = "not_needed"
 
     return ToolPaths(
         lean=lean,
@@ -668,6 +665,7 @@ def discover_tools(pdk_stdcell_override: Optional[Path] = None) -> ToolPaths:
         z3=z3,
         ric3=ric3,
         stdcell_v=stdcell_v,
+        stdcell_source=stdcell_source,
     )
 
 
@@ -1471,6 +1469,10 @@ def verify_gate_level_equiv(
         if cached_artifacts and "stdcell_synth" in cached_artifacts:
             stdcell_synth = cached_artifacts["stdcell_synth"]
         else:
+            if tools.stdcell_v is None:
+                raise SpineVerificationError(
+                    "Gate-level equivalence requires `sg13cmos5l_stdcell.v`."
+                )
             stdcell_synth = preprocess_ihp_stdcell_verilog(tools.stdcell_v)
         lib_v.write_text(stdcell_synth, encoding="utf-8")
 
@@ -1899,7 +1901,32 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--pdk-stdcell",
         type=Path,
         default=None,
-        help="Path to IHP sg13cmos5l_stdcell.v (default: auto-discovered via PDK_ROOT / ~/pdks / klt).",
+        help="Path to IHP sg13cmos5l_stdcell.v (default: local PDK or pinned auto-fetch into $TMPDIR).",
+    )
+    fetch_grp = p.add_mutually_exclusive_group()
+    fetch_grp.add_argument(
+        "--fetch-stdcell",
+        action="store_true",
+        help=(
+            f"Fetch (or reuse from $TMPDIR cache) Apache-2.0 sg13cmos5l_stdcell.v at pinned "
+            f"IHP-Open-PDK {PINNED_IHP_PDK_REV[:12]} with SHA-256 verification, ignoring local PDK paths."
+        ),
+    )
+    fetch_grp.add_argument(
+        "--no-fetch-stdcell",
+        action="store_true",
+        help="Disable automatic network fetch of pinned sg13cmos5l_stdcell.v when no local PDK is present.",
+    )
+    p.add_argument(
+        "--quick",
+        "--skip-lean",
+        dest="quick",
+        action="store_true",
+        help=(
+            "Fast (<60s) partial mode: skip the cold Lean 4 kernel rebuild (Stages 1-3 and "
+            "Lean-table mutant asm_cycle_table_drift), run all RTL/gate-level/PDR/hardware-mutant "
+            "checks, and report PARTIAL."
+        ),
     )
     p.add_argument(
         "--inject-fault",
@@ -1945,7 +1972,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
 
     t_start = time.perf_counter()
-    tools = discover_tools(pdk_stdcell_override=args.pdk_stdcell)
     explicit_gl = args.gl_netlist is not None
     gl_netlist = (
         args.gl_netlist.resolve()
@@ -1961,9 +1987,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 file=sys.stderr,
             )
             return 1
+        if args.quick and fault.kind == "asm_cycle":
+            print(
+                f"ERROR: Fault `{fault.name}` requires Stage 1 Lean cycle-table export and cannot run under `--quick`.",
+                file=sys.stderr,
+            )
+            return 1
+        need_lean_fault = (not args.quick) and (
+            fault.kind == "asm_cycle" or fault.rel_path == "rtl/protocol_boot_rom.v"
+        )
+        need_stdcell_fault = fault.kind == "gl_netlist"
+        tools = discover_tools(
+            pdk_stdcell_override=args.pdk_stdcell,
+            require_lean=need_lean_fault,
+            require_stdcell=need_stdcell_fault,
+            allow_fetch_stdcell=not args.no_fetch_stdcell,
+            force_fetch_stdcell=args.fetch_stdcell,
+        )
         lean_rom: List[int] = []
         lean_cyc: List[int] = []
-        if fault.kind == "asm_cycle" or fault.rel_path == "rtl/protocol_boot_rom.v":
+        if need_lean_fault:
+            assert tools.lean is not None
             lean_data = verify_lean_spine(tools.lean)
             lean_rom = lean_data["rom256"]
             lean_cyc = lean_data["lean_cycles"]
@@ -1988,17 +2032,47 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         return 3
 
+    need_lean = not args.quick
+    need_stdcell = not args.skip_gate_level
+    tools = discover_tools(
+        pdk_stdcell_override=args.pdk_stdcell,
+        require_lean=need_lean,
+        require_stdcell=need_stdcell,
+        allow_fetch_stdcell=not args.no_fetch_stdcell,
+        force_fetch_stdcell=args.fetch_stdcell,
+    )
+
+    is_partial = bool(
+        args.quick or args.skip_gate_level or args.skip_second_engine or args.skip_mutants
+    )
     print("========================================================================")
-    print("  8-Layer Silicon-to-Host Formal Spine Verification (S.1 + S.2 DR 0027)")
+    if args.quick:
+        print("  Formal Spine Verification — QUICK / PARTIAL MODE (Lean rebuild skipped)")
+    elif is_partial:
+        print("  Formal Spine Verification — PARTIAL MODE (selected stages skipped)")
+    else:
+        print("  8-Layer Silicon-to-Host Formal Spine Verification (S.1 + S.2 DR 0027)")
     print("========================================================================")
+    if tools.stdcell_v is not None and tools.stdcell_source.startswith("fetched:"):
+        print(
+            f"[INFO] Standard-cell Verilog: pinned {tools.stdcell_source} "
+            f"(sha256:{PINNED_STDCELL_SHA256[:12]}... verified in $TMPDIR)"
+        )
+
+    skipped_items: List[str] = []
+    static_lean_audit: Optional[Dict[str, Any]] = None
 
     # Run independent tool-heavy stages concurrently:
-    # - Stage 1: Lean 4 cold compile + `#print axioms` + `exportSpineData`
-    # - Stage 4: Yosys `write_smt2` + Z3 across all 6 RTL SMT suites (40 checks)
-    # - Stage 5: Post-route Gate-Level sequential LEC (`reference-asrouted.v`, 14 assertions)
+    # - Stage 1: Lean 4 cold compile + `#print axioms` + `exportSpineData` (unless `--quick`)
+    # - Stage 4: Yosys `write_smt2` + Z3 across all 7 RTL SMT suites (50 checks)
+    # - Stage 5: Post-route Gate-Level sequential LEC (`reference-asrouted.v`, 47 assertions)
     # - Stage 6: Second-engine rIC3/ABC PDR + 4,097-edge serial-load shift-in
     with ThreadPoolExecutor(max_workers=4) as pool:
-        fut_lean = pool.submit(verify_lean_spine, tools.lean)
+        if args.quick:
+            fut_lean = None
+        else:
+            assert tools.lean is not None
+            fut_lean = pool.submit(verify_lean_spine, tools.lean)
         fut_smt = pool.submit(verify_all_rtl_smt_suites, tools, REPO_ROOT)
         fut_gl = (
             None
@@ -2019,10 +2093,33 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             else pool.submit(verify_second_engine_and_serial_load, tools, REPO_ROOT)
         )
 
-        lean_res = fut_lean.result()
-        # Run fast Stage 2 & Stage 3 Python cross-checks as soon as Lean exports tables
-        rom_res = verify_boot_rom_consistency(lean_res["rom256"], REPO_ROOT)
-        cyc_res = verify_cycle_table_and_reports(lean_res["lean_cycles"], REPO_ROOT)
+        if fut_lean is not None:
+            lean_res: Optional[Dict[str, Any]] = fut_lean.result()
+            assert lean_res is not None
+            # Run fast Stage 2 & Stage 3 Python cross-checks as soon as Lean exports tables
+            rom_res: Optional[Dict[str, Any]] = verify_boot_rom_consistency(
+                lean_res["rom256"], REPO_ROOT
+            )
+            cyc_res: Optional[Dict[str, Any]] = verify_cycle_table_and_reports(
+                lean_res["lean_cycles"], REPO_ROOT
+            )
+        else:
+            lean_res = None
+            rom_res = None
+            cyc_res = None
+            theorems_by_mod = audit_lean_sources_and_extract_theorems()
+            static_lean_audit = {
+                "theorem_count": sum(len(v) for v in theorems_by_mod.values()),
+                "theorems_by_module": {k: len(v) for k, v in theorems_by_mod.items()},
+                "zero_sorry_source_scan": True,
+            }
+            skipped_items.extend(
+                [
+                    "Stage 1 (Lean 4 kernel rebuild & #print axioms)",
+                    "Stage 2 (Lean Boot-ROM export cross-check)",
+                    "Stage 3 (Lean 65,536-word cycle-table export cross-check)",
+                ]
+            )
 
         smt_res = fut_smt.result()
         gl_res = fut_gl.result() if fut_gl is not None else None
@@ -2031,18 +2128,34 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     clean_smt_models = smt_res.pop("models_cache")
     gl_cache = gl_res.pop("_cache") if gl_res is not None else None
 
-    print(
-        f"[PASS] Stage 1 - Lean 4 Formal Spine: {lean_res['theorem_count']} theorems, "
-        f"0 sorry, 0 custom axioms ({lean_res['elapsed_sec']:.2f}s)"
-    )
-    print(
-        f"[PASS] Stage 2 - Layer 5 Boot-ROM 3-Way Match: {rom_res['shipped_words']} shipped words / "
-        f"256-word table exact ({rom_res['elapsed_sec']:.2f}s)"
-    )
-    print(
-        f"[PASS] Stage 3 - Layer 6 Cycle-Table & Reports: {cyc_res['words_verified']}/65536 words "
-        f"+ {cyc_res['reports_verified']} .cycles.txt reports ({cyc_res['elapsed_sec']:.2f}s)"
-    )
+    if lean_res is not None and rom_res is not None and cyc_res is not None:
+        print(
+            f"[PASS] Stage 1 - Lean 4 Formal Spine: {lean_res['theorem_count']} theorems, "
+            f"0 sorry, 0 custom axioms ({lean_res['elapsed_sec']:.2f}s)"
+        )
+        print(
+            f"[PASS] Stage 2 - Layer 5 Boot-ROM 3-Way Match: {rom_res['shipped_words']} shipped words / "
+            f"256-word table exact ({rom_res['elapsed_sec']:.2f}s)"
+        )
+        print(
+            f"[PASS] Stage 3 - Layer 6 Cycle-Table & Reports: {cyc_res['words_verified']}/65536 words "
+            f"+ {cyc_res['reports_verified']} .cycles.txt reports ({cyc_res['elapsed_sec']:.2f}s)"
+        )
+    else:
+        assert static_lean_audit is not None
+        print(
+            f"[SKIPPED in --quick] Stage 1 - Lean 4 Formal Spine: cold kernel rebuild & #print axioms "
+            f"skipped (static source scan: {static_lean_audit['theorem_count']} theorems, 0 sorry tokens)"
+        )
+        print(
+            "[SKIPPED in --quick] Stage 2 - Layer 5 Boot-ROM 3-Way Match: "
+            "requires Stage 1 Lean exportSpineData"
+        )
+        print(
+            "[SKIPPED in --quick] Stage 3 - Layer 6 Cycle-Table & Reports: "
+            "requires Stage 1 Lean exportSpineData"
+        )
+
     print(
         f"[PASS] Stage 4 - Direct RTL Yosys+Z3 SMT Suites: {smt_res['total_checks']} unbounded checks "
         f"across {smt_res['suites_verified']} suites ({smt_res['elapsed_sec']:.2f}s)"
@@ -2053,20 +2166,41 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             f"{gl_res['assertions_total']} unbounded sequential assertions vs {gl_res['gl_netlist']} "
             f"({gl_res['elapsed_sec']:.2f}s)"
         )
+    else:
+        skipped_items.append("Stage 5 (post-route gate-level sequential equivalence)")
+        print("[SKIPPED] Stage 5 - Post-Route Gate-Level Equivalence (--skip-gate-level)")
+
     if se_res is not None:
-        print(
-            f"[PASS] Stage 6 - Second-Engine (rIC3 + ABC PDR) & 4,097-Edge Serial Load: "
-            f"PASS ({se_res['elapsed_sec']:.2f}s)"
+        ric3_label = (
+            "ABC PDR + rIC3 IC3"
+            if se_res["ric3_used"]
+            else "ABC PDR; optional rIC3 not installed, skipped"
         )
+        print(
+            f"[PASS] Stage 6 - Second-Engine ({ric3_label}) & 4,097-Edge Serial Load: "
+            f"{se_res['assertions_proved']} assertions proved ({se_res['elapsed_sec']:.2f}s)"
+        )
+    else:
+        skipped_items.append("Stage 6 (second-engine PDR/IC3 & 4,097-edge serial load)")
+        print("[SKIPPED] Stage 6 - Second-Engine & 4,097-Edge Serial Load (--skip-second-engine)")
 
     mutant_summary: Optional[Dict[str, Any]] = None
     if not args.skip_mutants:
         t_mut = time.perf_counter()
-        active_faults = [
-            f
-            for f in FAULT_CATALOG
-            if not (args.skip_gate_level and f.kind == "gl_netlist")
-        ]
+        active_faults: List[FaultSpec] = []
+        skipped_fault_names: List[str] = []
+        for f in FAULT_CATALOG:
+            if args.skip_gate_level and f.kind == "gl_netlist":
+                skipped_fault_names.append(f.name)
+                skipped_items.append(f"Stage 7 mutant: {f.name} (--skip-gate-level)")
+            elif args.quick and f.kind == "asm_cycle":
+                skipped_fault_names.append(f.name)
+                skipped_items.append(f"Stage 7 mutant: {f.name} (requires Stage 1 Lean cycle export)")
+            else:
+                active_faults.append(f)
+
+        lean_rom_for_muts = lean_res["rom256"] if lean_res is not None else []
+        lean_cyc_for_muts = lean_res["lean_cycles"] if lean_res is not None else []
         mutant_results: List[Dict[str, Any]] = []
         with ThreadPoolExecutor(max_workers=min(8, max(1, len(active_faults)))) as pool:
             futs = {
@@ -2075,8 +2209,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     fault,
                     tools,
                     gl_netlist,
-                    lean_res["rom256"],
-                    lean_res["lean_cycles"],
+                    lean_rom_for_muts,
+                    lean_cyc_for_muts,
                     clean_smt_models,
                     gl_cache,
                     REPO_ROOT,
@@ -2098,26 +2232,65 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         mutant_summary = {
             "killed": len(mutant_results),
             "total": len(mutant_results),
+            "skipped": skipped_fault_names,
             "elapsed_sec": round(time.perf_counter() - t_mut, 3),
             "mutants": mutant_results,
         }
-        print(
-            f"[PASS] Stage 7 - Negative-Control Mutant Sweep: {mutant_summary['killed']}/"
-            f"{mutant_summary['total']} (100%) synthetic mutants killed "
-            f"({mutant_summary['elapsed_sec']:.2f}s)"
-        )
+        if skipped_fault_names:
+            skip_note = (
+                f"; {len(skipped_fault_names)} skipped"
+                + (" in --quick" if args.quick else "")
+                + f" ({', '.join(skipped_fault_names)})"
+            )
+            print(
+                f"[PASS] Stage 7 - Negative-Control Mutant Sweep: {mutant_summary['killed']}/"
+                f"{mutant_summary['total']} active mutants killed{skip_note} "
+                f"({mutant_summary['elapsed_sec']:.2f}s)"
+            )
+        else:
+            print(
+                f"[PASS] Stage 7 - Negative-Control Mutant Sweep: {mutant_summary['killed']}/"
+                f"{mutant_summary['total']} (100%) synthetic mutants killed "
+                f"({mutant_summary['elapsed_sec']:.2f}s)"
+            )
+    else:
+        skipped_items.append("Stage 7 (21-mutant negative-control sweep)")
+        print("[SKIPPED] Stage 7 - Negative-Control Mutant Sweep (--skip-mutants)")
 
     total_elapsed = round(time.perf_counter() - t_start, 3)
     print("------------------------------------------------------------------------")
-    print(
-        f"RESULT: PASS — 8-Layer Silicon-to-Host Formal Spine verified in {total_elapsed:.2f}s"
-    )
+    if skipped_items:
+        status_str = "PARTIAL"
+        if args.quick:
+            print(
+                f"RESULT: PARTIAL (Lean rebuild skipped) — active hardware & gate-level stages passed in {total_elapsed:.2f}s"
+            )
+        else:
+            print(f"RESULT: PARTIAL — active stages passed in {total_elapsed:.2f}s")
+        print(f"  Skipped: {'; '.join(skipped_items)}")
+    else:
+        status_str = "PASS"
+        print(
+            f"RESULT: PASS — 8-Layer Silicon-to-Host Formal Spine verified in {total_elapsed:.2f}s"
+        )
     print("========================================================================")
 
     summary = {
-        "status": "PASS",
+        "status": status_str,
+        "partial": bool(skipped_items),
+        "quick_mode": bool(args.quick),
+        "skipped": skipped_items,
         "total_elapsed_sec": total_elapsed,
-        "lean": {k: v for k, v in lean_res.items() if k not in ("rom256", "lean_cycles")},
+        "tools": {
+            "stdcell_source": tools.stdcell_source,
+            "ric3_used": bool(se_res and se_res["ric3_used"]),
+        },
+        "lean": (
+            {k: v for k, v in lean_res.items() if k not in ("rom256", "lean_cycles")}
+            if lean_res is not None
+            else None
+        ),
+        "static_lean_audit": static_lean_audit,
         "boot_rom": rom_res,
         "cycle_table": cyc_res,
         "rtl_smt": smt_res,
