@@ -1,9 +1,15 @@
 # Source notes for the compress-or-train-small paper
 
 Notes taken on 2026-12-24 for #916. Each cited source has a note saying what
-was read, what it supports, and where the draft says more or less than the
-source does. The draft is on the branch of #925 and is not edited here; the
-changes are proposals for when that branch merges.
+was read, what it supports, and where the draft said more or less than the
+source does.
+
+The notes were first written while the draft was on the branch of #925, and
+the changes were proposals. #925 has since merged, and the proposals were
+applied to the draft on 2026-12-24. Each note now ends with **Change made**,
+which says what was applied, where, and what was not. The numbers the draft
+repeats were looked up in the sources again before that; the record is in the
+last section.
 
 How the sources were read: the PDF text was extracted and read in full, except
 where a note says otherwise. Figures were not readable as text, so every number
@@ -50,6 +56,10 @@ pruning in steps of 15 percent with further training after each step.
 **Change proposed.** None to the sentence cited. Add the dependence on data
 size where the Introduction says why the answer may differ here.
 
+**Change made.** Applied. The Introduction's third paragraph now says that the
+advantage of size depends on the data, and gives the one-percent result.
+The Related work section repeats it. The sentence cited above is unchanged.
+
 ## Liu et al. 2019, "Rethinking the Value of Network Pruning"
 
 **What was read.** arXiv:1810.05270v2, 5 March 2019, the ICLR 2019 version.
@@ -79,6 +89,13 @@ longer schedule is twice the epochs, which is less computation.
 the pruned architecture would make the "direct with rules" control easier to
 justify.
 
+**Change made.** Applied. The Introduction's third paragraph gives the VGG
+result, with the ResNet and DenseNet exception, as an instance of choosing what
+to keep mattering more than how the weights were found. The Related work
+section says the same. Not applied: giving the direct arm a comparable choice
+of inputs. That is a change to the study design and not to the text, so it is
+left with #911, where `search-log.md` records it.
+
 ## Frosst and Hinton 2017, "Distilling a Neural Network Into a Soft Decision Tree"
 
 **What was read.** arXiv:1711.09784v1, 27 November 2017. The whole PDF.
@@ -103,6 +120,11 @@ against 94.45 percent when trained on the labels. The network itself reaches
 
 **Change proposed.** Add that the tree is trained rather than extracted, and
 that it stays below its teacher.
+
+**Change made.** Applied. The Introduction now says that the tree is of a
+chosen depth, is trained on the network's softened outputs, and does less well
+than the network. The Related work section adds that it is not small, and that
+it is trained to a size fixed in advance rather than read out of the network.
 
 ## Kumar et al. 2017, Bonsai, "Resource-efficient Machine Learning in 2 KB RAM for the Internet of Things"
 
@@ -145,6 +167,13 @@ comparison this paper calls new, at its own size.
 **Change proposed.** Replace the first two sentences of the related-work
 paragraph. The text is in `related-work.md`.
 
+**Change made.** Applied. The Related work section of the draft opens the
+paragraph on kilobyte sizes with this comparison. The Introduction says that
+the comparison has been made at that scale and that the model trained small
+won, citing Bonsai and ProtoNN. The Related work section also carries the 1.5
+percent result above, which the proposed text left out, so that the reader
+sees the result inside Bonsai that goes the other way.
+
 ## Gupta et al. 2017, ProtoNN, "Compressed and Accurate kNN for Resource-scarce Devices"
 
 **What was read.** The PMLR version, PMLR 70, pages 1331 to 1340. The whole
@@ -171,6 +200,11 @@ only a little accuracy". It is an approximation of the model, measured rather
 than checked.
 
 **Change proposed.** See `related-work.md`.
+
+**Change made.** Applied, in the same paragraph of the Related work section as
+Bonsai. The Introduction cites ProtoNN next to Bonsai. The section on the
+deployed program cites both, with Kızılateş, as work that measures its
+deployed program on test data without checking it against the model.
 
 ## doubleAI 2026, "Compression and Mechanistic Intervention"
 
@@ -210,6 +244,13 @@ train a small model?", which is this paper's question. Its evidence is thin.
 approximate equivalents, plus hand-written procedures". In the related work,
 describe the "why not train small" section and its limits.
 
+**Change made.** Applied. The row for this source in `CLAIMS.md` now reads
+"stepwise replacement of parts by exact or approximate equivalents, plus
+hand-written procedures". The Related work section of the draft describes the
+"Why not just train a small model?" section and its three limits. The
+Introduction's "exact or cheaper equivalents" is unchanged, since it was found
+fair.
+
 ## Two works found by the search
 
 ### Kızılateş 2026, arXiv:2606.17249v1
@@ -240,6 +281,10 @@ samples.
 - It measures how long the network's answer takes to settle: a median of 74
   samples. There is no rule for deciding early.
 
+**Change made.** Applied. The draft cites it in the section on the deployed
+program and in the Related work section, in a paragraph of its own.
+`refs.bib` has the entry `kizilates2026fastgrnn`, and `CLAIMS.md` has the row.
+
 ### Bai et al. 2019, arXiv:1903.05965v2, "Rectified Decision Trees"
 
 **What was read.** The abstract, the introduction, the related work and the
@@ -249,3 +294,52 @@ start of Section 3. The results tables were not read.
 true label with a teacher's output. The abstract reports fewer nodes than a
 tree grown on the labels alone, at similar accuracy. It bears on our
 "distilled" arm. It is not cited until it has been read in full.
+
+**Change made.** None. It is not cited, because it has not been read in full.
+`CLAIMS.md` lists it first among the works to read before the pilot is
+analysed.
+
+## Check of the numbers against the sources, 2026-12-24
+
+Before the changes above were applied to the draft, every number that the
+draft now repeats was looked up in its source again. The PDFs were taken from
+arXiv, in the versions named above, and from PMLR; the doubleAI page was read
+as text. The arXiv stamps give the same versions and dates as the notes, and
+the page counts agree with the Summary table. Figures were still not readable,
+so every number comes from a table or a sentence. The sigrok decoder file was
+read again: the baud rate is a setting with a default of 115200, and the file
+was last changed in April 2022.
+
+| Number, as the draft uses it | Where it is in the source | Result |
+|---|---|---|
+| Li et al.: weights quantised to 4, 6 or 8 bits | Section 4.2 | Found |
+| Li et al.: pruning in steps of 15 percent, with training after each step | Section 4.3 | Found |
+| Li et al.: no distillation, footnote 3 | Footnote 3 | Found |
+| Li et al.: with one percent of the data the largest models lose their advantage | Section 5.1, and Figure 14 | Found: "the largest models are worse in terms of perplexity due to overfitting" |
+| Li et al.: the smallest model in the compression plots has 12 layers and width 256 | Legend of the RoBERTa quantisation and pruning plots | Found, with one addition. The legend also lists a 3-layer model of width 768. Counted by weights it is the larger of the two, so the draft says "counted by weights" |
+| Liu et al.: the same epochs, or the same computation; on ImageNet twice the epochs | Section 4, paragraph "Training Budget" | Found |
+| Liu et al.: on VGG, an accuracy with five times fewer parameters; not on ResNet and DenseNet | Section 5, and Figure 5 | Found |
+| Liu et al.: at 95 percent of single weights, and on ImageNet, fine-tuning can win | Section 4.3, Table 6 | Found |
+| Frosst and Hinton: 94.45, 99.21 and 96.76 percent at depth 8 | Results section | Found |
+| Frosst and Hinton: the tree is worse than the network that taught it | Section 7, Conclusion | Found |
+| Bonsai: more accurate "for all model sizes"; largest gains from 0 to 2 KB, on binary datasets | Section 5 | Found |
+| Bonsai: 0.30 to 0.50 KB on the Arduino Uno | Table 5, BonsaiOpt rows | Found |
+| Bonsai: 300 steps without a budget, then thresholding; gains of up to 1.5 percent | Section 4, paragraph on initialisation and re-training | Found |
+| ProtoNN: the comparison at 2 to 16 kB, with pruned baselines | Section 5 | Found. The baseline list also has SNC |
+| ProtoNN: the limit during training, not pruning afterwards | Section 1 | Found |
+| ProtoNN: 1-byte residuals and a stored table of exponentials; "loses only a little accuracy" | Section 7 | Found |
+| Kızılateş: 566 bytes of weights; 512 bytes of RAM; no multiplier | Abstract; Sections I-B and IV-C | Found |
+| Kızılateş: 3,399 test windows; 99.91 to 100 percent over five seeds | Abstract; Section IV-D | Found |
+| Kızılateş: 9.21 ms and 13 ms against a budget of 20 ms; a median of 74 samples | Abstract; Sections V-G and VI-A | Found |
+| Kızılateş: no paired significance tests, named as a limitation | Section VI-D | Found |
+| Kızılateş: the size of the program is not reported | Sections III-F and IV-C | Confirmed. The paper gives the bytes of weights and of its look-up tables, and the length of its C engine as about 200 lines, but never the bytes of code. Bonsai and ProtoNN give parameters only |
+| doubleAI: 19 million down to 305,203 parameters; 83.88 down to 74.38 percent; eleven steps | Abstract, the list of steps, and the last step | Found |
+| doubleAI: rank-14; a table of 84 numbers; 288 puzzles; about 94 percent of weights | Steps 4, 6 and 8 | Found |
+| doubleAI: 41.5 percent for the best published small model; one distillation run at 3.62 percent | Section "Why not just train a small model?" | Found |
+
+Two things in the notes did not go into the draft. The count of about twenty
+million weights for Li et al.'s smallest model is ours, and it rests on an
+assumption about the vocabulary that is recorded in `related-work.md`. And
+"about 200,000 weights" for the tree of Frosst and Hinton is our count from
+the paper's own figures: 255 internal nodes, each with one weight per input
+dimension.
