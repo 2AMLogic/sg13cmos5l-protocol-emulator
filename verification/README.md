@@ -357,6 +357,30 @@ gates. The host-side loader is issue #118.
   Simulator-free: `python3 verification/test_classifier_traces.py`,
   `python3 verification/test_classifier_score.py`,
   `python3 verification/test_sigrok_import.py` (all three in `npm run lint`).
+- `classifier_study/` — the shared study harness for epic #909
+  (*"Compress or Train Small? Fitting a Classifier into 256 Instructions"*,
+  issue #917; `classifier_study/README.md`). `harness.py` defines the
+  uniform `StudyMethod` / `ExportedIntegerModel` interface (`train` on
+  `TrainSplits` without `test`, then `export_integer_model()`), builds
+  study-only protocol trace splits from `classifier/generate.py` with seeds
+  disjoint from the contest's, accepts `#920`'s `second-task-split 1`
+  sequence splits (`load_second_task_dataset`), refuses `#869`'s frozen
+  contest seeds and held-out sets (`ContestFenceError`), enforces trial and
+  CPU-time tuning budgets (`TuningBudgetExceededError`, never silently
+  shortening runs), scores protocol splits through `classifier/score.py`,
+  and writes deterministic plain-data files (`result.json`, `model.json`,
+  `answers.jsonl`, `program.asm`) with timing kept apart in `timing.json`.
+  `export.py` generates DR 0001 / DR 0012 ISA firmware, packs 8-bit table
+  entries two per 16-bit word (rounded up), measures deployable `<= 256`-word
+  models directly with `firmware/tools/asm.py`, and marks `> 256`-word
+  ablation candidates `modelled` (refusing any candidate over `word_budget`).
+  `equivalence.py` exhaustively checks every declared update sub-step across
+  all quantised inputs and states on `reference_models/isa.py::Machine`
+  (against the ISA model, not the RTL; failing rather than sampling if a
+  domain exceeds `max_combinations`). Includes `DirectScoreTableMethod` and
+  a `tiny` configuration finishing in a few seconds. Simulator-free
+  standard-library self-test: `python3 verification/test_study_harness.py`
+  (`npm run lint`).
 - `reference_models/` — the §4 independent reference models (pure Python,
   sharing no code with `src/`/`rtl/`): `waveform.py` (piecewise-constant
   signal abstraction), `uart.py` (8N1 + per-frame drift measurement

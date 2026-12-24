@@ -221,10 +221,10 @@ their own valid CRC, and the supervisor must be able to refuse that read.
 or boot image, the erased pending slot, and that the boot image at address 0
 is still one `mkflash.py --check` (and so the boot program) accepts.
 
-The first two slots are **pending**: the supervisor is #866's and the
-classifier is #867's or #868's. A pending slot is built erased and names its
-issue; the tool refuses a pending marker whose image is on the tree and an
-image that is not. The ten protocol slots carry today's committed images,
+Slot 0 carries the committed Engine 0 supervisor (`firmware/build/supervisor.hex`,
+#866); Slot 1 (the classifier) remains **pending** (#867 or #868). A pending
+slot is built erased and names its issue; the tool refuses a pending marker
+whose image is on the tree and an image that is not. The ten protocol slots carry today's committed images,
 all of which are on DR 0010's pins (section 6); the checker reports each
 slot as "needs a bus-row variant" until the variant lands and the manifest
 names it.
@@ -389,6 +389,7 @@ writes.
   },
   "bench_debug": {"uart_rx": {"port": "uio", "bits": {"SAMPLE_MARK": 6, "FRAME_ERROR": 7}}},
   "inventory": [
+    {"file": "firmware/asm/supervisor.asm", "profile": "supervisor", "patterns": ["asm_ports", "supervisor_flash_pins"]},
     {"file": "firmware/asm/i2c_target.asm", "profile": "i2c_target", "on": "i2c",
      "patterns": ["asm_ports", "i2c_target_images", "i2c_target_masks"]}
   ]
