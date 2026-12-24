@@ -241,7 +241,7 @@
         "role": "testbench",
         "path": "scripts/test_verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:03c51cfe68862b0edcf7422b105614425d9c09767614cc674f89912b7da836a6"
+        "content_hash": "sha256:d3d7e69b30e40143f8f9e3b21beb0637a49a51b4e94866fedaaf19281ebc01f1"
       },
       {
         "check": "present",

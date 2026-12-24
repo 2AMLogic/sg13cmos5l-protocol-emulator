@@ -48,6 +48,65 @@ def _python_reference_isa_cycles() -> list[int]:
     return out
 
 
+_STUB_LEAN = r"""#!/usr/bin/env python3
+import pathlib
+import re
+import sys
+
+here = pathlib.Path(__file__).resolve().parent
+args = sys.argv[1:]
+with open(here / "calls.log", "a", encoding="utf-8") as log:
+    log.write(" ".join(args) + "\n")
+if args[:1] == ["--run"]:
+    sys.stdout.write((here / "export.txt").read_text(encoding="utf-8"))
+elif "-o" in args:
+    out = pathlib.Path(args[args.index("-o") + 1])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(b"olean")
+    sys.exit(0)
+else:
+    with open(args[0], encoding="utf-8") as src:
+        for line in src:
+            m = re.match(r"#print axioms (\S+)", line)
+            if m:
+                print(f"'{m.group(1)}' does not depend on any axioms")
+"""
+
+
+def _write_stub_lean(td_p: Path) -> Path:
+    """Write `_STUB_LEAN` and an empty `export.txt` under `td_p/bin/`; return the stub's path."""
+    stub_dir = td_p / "bin"
+    stub_dir.mkdir()
+    stub = stub_dir / "lean"
+    stub.write_text(_STUB_LEAN, encoding="utf-8")
+    stub.chmod(0o755)
+    (stub_dir / "export.txt").write_text("", encoding="utf-8")
+    return stub
+
+
+def _write_stub_lean_module(td_p: Path) -> Path:
+    """A one-theorem Lean module for the stub-`lean` tests."""
+    src = td_p / "CleanComments.lean"
+    src.write_text(
+        "namespace CleanComments\n"
+        "theorem add_ok (n : Nat) : n + 0 = n := Nat.add_zero n\n"
+        "end CleanComments\n",
+        encoding="utf-8",
+    )
+    return src
+
+
+def _stub_export_stdout() -> list[str]:
+    """A complete `exportSpineData` transcript: 256 ROM words, both ETH10BT
+    tables and 256 `CYC_ROW` lines of 256 entries."""
+    lines = ["ROM256:" + ",".join(f"{w:04X}" for w in range(256))]
+    for tag, _ in verify_spine.ETH10BT_HEX:
+        lines.append(f"{tag}:" + ",".join(f"{(w * 7) & 0xFFFF:04X}" for w in range(256)))
+    row = ",".join(str(1 + (c % 3)) for c in range(256))
+    lines.extend(f"CYC_ROW:{hi:02X}:{row}" for hi in range(256))
+    return lines
+
+
 class VerifySpineTests(unittest.TestCase):
     tools_cache = None
     tools_error: str | None = None
@@ -156,78 +215,50 @@ class VerifySpineTests(unittest.TestCase):
                 )
                 self.assertEqual(res["theorem_count"], 1)
 
-    def test_verify_lean_spine_run_exporter_false_and_export_guards_without_toolchain(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="test_stub_lean_") as td:
+    def test_verify_lean_spine_without_exporter_returns_under_stub_lean(self) -> None:
+        """`run_exporter=False` returns without running the exporter (#997); no real Lean needed."""
+        with tempfile.TemporaryDirectory(prefix="test_lean_no_exporter_") as td:
             td_p = Path(td)
-            mod_path = td_p / "StubMod.lean"
-            mod_path.write_text(
-                "namespace StubMod\n"
-                "theorem stub_ok : 1 = 1 := rfl\n"
-                "end StubMod\n",
-                encoding="utf-8",
-            )
-            stub_lean = td_p / "fake_lean.py"
-            stub_lean.write_text(
-                "#!/usr/bin/env python3\n"
-                "import os, pathlib, sys\n"
-                "args = sys.argv[1:]\n"
-                "if '-o' in args:\n"
-                "    out = pathlib.Path(args[args.index('-o') + 1])\n"
-                "    out.parent.mkdir(parents=True, exist_ok=True)\n"
-                "    out.write_bytes(b'olean')\n"
-                "    sys.exit(0)\n"
-                "if '--run' in args:\n"
-                "    mode = os.environ.get('FAKE_LEAN_EXPORT_MODE', 'ok')\n"
-                "    print('ROM256:' + ','.join(['F000'] * 256))\n"
-                "    for hi in range(256):\n"
-                "        print(f'CYC_ROW:{hi:02X}:' + ','.join(['1'] * 256))\n"
-                "    if mode == 'ok':\n"
-                "        print('ETH10BT_P:' + ','.join(['0000'] * 256))\n"
-                "        print('ETH10BT_N:' + ','.join(['0000'] * 256))\n"
-                "    elif mode == 'missing_n':\n"
-                "        print('ETH10BT_P:' + ','.join(['0000'] * 256))\n"
-                "    elif mode == 'short_p':\n"
-                "        print('ETH10BT_P:' + ','.join(['0000'] * 255))\n"
-                "        print('ETH10BT_N:' + ','.join(['0000'] * 256))\n"
-                "    sys.exit(0)\n"
-                "print(\"'StubMod.stub_ok' does not depend on any axioms\")\n",
-                encoding="utf-8",
-            )
-            stub_lean.chmod(0o755)
-
+            src = _write_stub_lean_module(td_p)
+            stub = _write_stub_lean(td_p)
             res = verify_spine.verify_lean_spine(
-                stub_lean,
-                modules=[("StubMod", mod_path)],
-                run_exporter=False,
+                stub, modules=[("CleanComments", src)], run_exporter=False
             )
             self.assertEqual(res["theorem_count"], 1)
+            self.assertEqual(res["theorems_by_module"], {"CleanComments": 1})
             self.assertEqual(res["rom256"], [])
             self.assertEqual(res["lean_cycles"], [])
             self.assertEqual(res["eth10bt"], {})
+            calls = (stub.parent / "calls.log").read_text(encoding="utf-8").splitlines()
+            self.assertFalse([c for c in calls if c.startswith("--run")], msg=calls)
 
-            res_full = verify_spine.verify_lean_spine(
-                stub_lean,
-                modules=[("StubMod", mod_path)],
-                run_exporter=True,
-            )
-            self.assertEqual(len(res_full["eth10bt"]["ETH10BT_P"]), 256)
-            self.assertEqual(len(res_full["eth10bt"]["ETH10BT_N"]), 256)
-
-            with mock.patch.dict(os.environ, {"FAKE_LEAN_EXPORT_MODE": "missing_n"}):
-                with self.assertRaisesRegex(
-                    verify_spine.SpineVerificationError, "ETH10BT_P/ETH10BT_N"
-                ):
-                    verify_spine.verify_lean_spine(
-                        stub_lean, modules=[("StubMod", mod_path)], run_exporter=True
-                    )
-
-            with mock.patch.dict(os.environ, {"FAKE_LEAN_EXPORT_MODE": "short_p"}):
-                with self.assertRaisesRegex(
-                    verify_spine.SpineVerificationError, "Expected 256 ETH10BT_P words"
-                ):
-                    verify_spine.verify_lean_spine(
-                        stub_lean, modules=[("StubMod", mod_path)], run_exporter=True
-                    )
+    def test_verify_lean_spine_exporter_guards_raise_under_stub_lean(self) -> None:
+        """The default `run_exporter=True` checks still reject a malformed export (#997)."""
+        good = _stub_export_stdout()
+        p = next(i for i, ln in enumerate(good) if ln.startswith("ETH10BT_P:"))
+        n = next(i for i, ln in enumerate(good) if ln.startswith("ETH10BT_N:"))
+        cases = {
+            "missing ETH10BT_N": (good[:n] + good[n + 1 :], "ETH10BT_P/ETH10BT_N"),
+            "short ETH10BT_P": (good[:p] + [good[p].rsplit(",", 1)[0]] + good[p + 1 :], "256 ETH10BT_P"),
+            "short ROM256": ([good[0].rsplit(",", 1)[0]] + good[1:], "256 ROM words"),
+        }
+        with tempfile.TemporaryDirectory(prefix="test_lean_stub_exporter_") as td:
+            td_p = Path(td)
+            src = _write_stub_lean_module(td_p)
+            stub = _write_stub_lean(td_p)
+            export = stub.parent / "export.txt"
+            export.write_text("\n".join(good) + "\n", encoding="utf-8")
+            res = verify_spine.verify_lean_spine(stub, modules=[("CleanComments", src)])
+            self.assertEqual(res["theorem_count"], 1)
+            self.assertEqual(res["rom256"], list(range(256)))
+            self.assertEqual(len(res["lean_cycles"]), 65536)
+            self.assertEqual(sorted(res["eth10bt"]), ["ETH10BT_N", "ETH10BT_P"])
+            self.assertEqual([len(res["eth10bt"][t]) for t in ("ETH10BT_P", "ETH10BT_N")], [256, 256])
+            for label, (lines, message) in cases.items():
+                with self.subTest(case=label):
+                    export.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                    with self.assertRaisesRegex(verify_spine.SpineVerificationError, message):
+                        verify_spine.verify_lean_spine(stub, modules=[("CleanComments", src)])
 
     def test_boot_rom_3way_consistency_and_drift_rejection(self) -> None:
         rtl_rom = verify_spine.parse_rtl_boot_rom_256(REPO_ROOT / "rtl/protocol_boot_rom.v")
