@@ -1,14 +1,14 @@
 # Silicon-to-Host Formal Verification Spine (S.1 7-Layer Core + S.2 DR 0027 4-Engine Concurrency)
 
-Machine-checked formal verification directory for `sg13cmos5l-protocol-emulator` (`tt_um_2amlogic_protocol_emulator`), spanning the **Lean 4 operational specification and proof spine** (`formal/SpineProofs.lean`, `formal/lean/Layer1..8.lean` — `109` public theorems), **direct RTL unbounded SMT-LIB2 proofs** (`formal/smt/*.smt2` via Yosys + Z3 — `50` checks across `7` suites), **4-SRAM gate-level sequential equivalence** (`yosys` + `yosys-abc dsec` — `47` port bundles / `380` output bits), **independent second-engine IC3/PDR verification** (`rIC3` + `ABC pdr` under `verification/formal/`), and a **21-mutant negative-control kill matrix** (`formal/verify_spine.py`).
+Machine-checked formal verification directory for `sg13cmos5l-protocol-emulator` (`tt_um_2amlogic_protocol_emulator`), spanning the **Lean 4 operational specification and proof spine** (`formal/SpineProofs.lean`, `formal/lean/Layer1..9*.lean` — `116` public theorems), **direct RTL unbounded SMT-LIB2 proofs** (`formal/smt/*.smt2` via Yosys + Z3 — `50` checks across `7` suites), **4-SRAM gate-level sequential equivalence** (`yosys` + `yosys-abc dsec` — `47` port bundles / `380` output bits), **independent second-engine IC3/PDR verification** (`rIC3` + `ABC pdr` under `verification/formal/`), and a **23-mutant negative-control kill matrix** (`formal/verify_spine.py`).
 
-For the complete technical architecture, theorem inventory, SMT proof obligations, and reproduction instructions, see [`docs/formal-verification.md`](../docs/formal-verification.md).
+For a one-page judge-facing overview (plain-English theorem reading, proof-chain diagram, and explicit scope limits), see [`docs/formal-proofs.md`](../docs/formal-proofs.md). For the complete layer-by-layer technical inventory and SMT proof obligations, see [`docs/formal-verification.md`](../docs/formal-verification.md).
 
 ## Directory Layout
 
 | Path | Role |
 |---|---|
-| `formal/SpineProofs.lean` | Top-level Lean 4 entry point composing all 8 layers (`6` cross-layer theorems `S.1..S.6`) plus `exportSpineData` runtime table exporter (`256` Boot-ROM words + `65,536` `isaWordCycles` entries). |
+| `formal/SpineProofs.lean` | Top-level Lean 4 entry point composing all 8 layers (`6` cross-layer theorems `S.1..S.6`) plus `exportSpineData` runtime table exporter (`256` Boot-ROM words + `65,536` `isaWordCycles` entries + the two 256-word `eth_10bt` images). |
 | `formal/lean/Layer1Isa.lean` | **Layer 1**: Exact 16-opcode ISA semantics (`NOP..HALT`), `4x8` register file, `{Z, C}` flags (`SUB` borrow polarity, `AND/OR/XOR` preserve `C`, `SHF` preserves `Z`), `IN`/`OUT`, `WCTL`/`RCTL` (`0x00..0x19` + unassigned 1-cycle no-op/`0x00`), `HALT` absorbing state (`16` public theorems). |
 | `formal/lean/Layer2LatencyLoad.lean` | **Layer 2**: Unbounded relational `no_data_dependent_latency` over full `Mem256 := Fin 256 -> BitVec 16` and arbitrary pin/register traces, plus `4,097`-edge (`1 + 256*16`) serial-load shift-in determinism, mid-word discard, 256-word saturation, and `run_phase` monotonicity (`17` public theorems). |
 | `formal/lean/Layer3FetchAhead.lean` | **Layer 3**: DR 0005 `+1` cycle `run_phase` priming (`fetch_valid: false -> true`, `pc = 0`), zero branch bubble on `JMP`/`BZ`/`BNZ`, unbounded bisimulation with ideal 0-wait DR 0001 async-read machine shifted by 1 cycle, and `fetch_rom` monotonicity (`12` public theorems). |
@@ -24,15 +24,19 @@ For the complete technical architecture, theorem inventory, SMT proof obligation
 | `formal/smt/boot_rom_safety.smt2` | Direct RTL proofs on `rtl/protocol_boot_rom.v` + `rtl/protocol_core.v` proving unique `WCTL RUN` at `0xA7`, `fetch_rom -> pm_fetch == (ctl_stall && stall_run)`, and F8/F1/CRC guard encodings (`5` unbounded Z3 checks). |
 | `formal/smt/top_uio_open_drain.smt2` | Direct RTL proofs on `src/tt_um_2amlogic_protocol_emulator.v` proving unconditional open-drain low-only drive, arbitrary 2-state skew glitch freedom, reset high-Z safety, and `uo_out` load-CRC mux isolation (`5` unbounded Z3 checks). |
 | `formal/smt/multi_engine_dr0027.smt2` | Direct RTL proofs on the 4-engine `tt_um_2amlogic_protocol_emulator` + `protocol_engine_shim`: 4-shim inductive lockstep, `0x921D` `PM_DATA_HI` read safety, `OP_LDI` `0x1A..0x1F` equivalence, disjoint pin-mask induction, single-core reset equivalence, 4-engine crossbar skew safety, non-supervisor isolation, simultaneous mailbox pop+write atomicity, and 2-copy 4-engine relational timing non-interference miter (`9` unbounded Z3 checks). |
-| `formal/verify_spine.py` | Single-command cold verifier auditing Lean proofs (`#print axioms`, zero `sorry`, zero custom axioms, zero Mathlib), 3-way Boot-ROM match, 4-way 65,536-word cycle-table + 33 `.cycles.txt` match, 50 RTL Z3 checks, 47 4-SRAM gate-level sequential equivalence assertions (`--gl-netlist` or `-D__librelane__` IHP synthesis), `#529` second-engine IC3/PDR + 4,097-edge serial-load checks, and 21/21 synthetic mutant kills. |
+| `formal/verify_spine.py` | Single-command cold verifier auditing Lean proofs (`#print axioms`, zero `sorry`, zero custom axioms, zero Mathlib), 3-way Boot-ROM match, 4-way 65,536-word cycle-table + 33 `.cycles.txt` match, 50 RTL Z3 checks, 47 4-SRAM gate-level sequential equivalence assertions against the committed 8×4 post-route `reference-asrouted.v` (auto-fetching SHA-256-verified `sg13cmos5l_stdcell.v` at pinned `IHP-Open-PDK e73adb404573…` when no local PDK is installed), `#529` second-engine `ABC pdr` (+ optional `rIC3`) & 4,097-edge serial-load checks, 23/23 synthetic mutant kills, and `--quick` (`<60 s` partial mode skipping the Lean rebuild). |
 
 ## Quick Reproduction
 
 ```bash
-# Full 8-Layer Formal Spine + 4-SRAM Gate-Level LEC + Second-Engine IC3 + 21/21 Mutant Sweep
+# Full 8-Layer Formal Spine + 4-SRAM Routed Gate-Level LEC + PDR + 23/23 Mutant Sweep
+# (fetches & SHA-256-verifies pinned sg13cmos5l_stdcell.v into $TMPDIR if no local PDK is installed)
 python3 formal/verify_spine.py
 
-# Point gate-level sequential equivalence directly at a post-route 4-engine netlist
+# Fast (<60 s) PARTIAL check: skip the ~5 min Lean 4 kernel rebuild, run all RTL/GL/PDR/mutant checks
+python3 formal/verify_spine.py --quick
+
+# Point gate-level sequential equivalence directly at a specific post-route 4-engine netlist
 python3 formal/verify_spine.py --gl-netlist path/to/reference-asrouted.v
 
 # List all 21 negative-control synthetic faults
