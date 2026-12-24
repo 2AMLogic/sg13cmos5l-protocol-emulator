@@ -25,6 +25,7 @@ approximation to it.
 \end{abstract}
 
 \section{Introduction}
+\label{sec:intro}
 Small models can be made in two ways. One is to train a small model. The other
 is to train a large one and remove what is not needed. Which is better matters
 most when the size limit is hard: a program that needs one instruction too many
@@ -36,16 +37,25 @@ recommend training large and then compressing. \citet{liu2018rethinking} find
 that, for the structured pruning methods they examined, the pruned network does
 no better than the same architecture trained from random weights. A third line
 of work changes the form of the model as well as its size:
-\citet{frosst2017distilling} train a decision tree on a neural network's outputs
-and report that it generalises better than a tree trained on the data, and a
-recent report \citep{doubleai2026compression} replaces parts of a trained
-network, one at a time, with exact or cheaper equivalents.
+\citet{frosst2017distilling} train a decision tree of chosen depth on a neural
+network's softened outputs and report that it generalises better than a tree
+trained on the data, though less well than the network itself, and a recent
+report \citep{doubleai2026compression} replaces parts of a trained network, one
+at a time, with exact or cheaper equivalents.
 
-We study the question where the limit is a few hundred instructions. There are
-two reasons to expect a different answer there. A model this small has few
+We study the question where the limit is a few hundred instructions. The
+comparison has been made before at the scale of kilobytes of parameters, and
+there training the small model directly won \citep{kumar2017bonsai,
+gupta2017protonn}; Section~\ref{sec:related} says what is still open. There
+are two reasons to expect a different answer there. A model this small has few
 parameters, so the difficulty that makes large models easier to train may not
-arise. And when a single rule costs a noticeable share of the budget, choosing
-what to keep may matter more than how the weights were found.
+arise. The advantage of size also depends on the data: \citet{li2020trainlarge}
+find that with one percent of the pretraining data the largest models lose it.
+And when a single rule costs a noticeable share of the budget, choosing what to
+keep may matter more than how the weights were found. \citet{liu2018rethinking}
+give an instance of this: on VGG, though not on ResNet or DenseNet, the
+architecture that pruning discovers reaches an accuracy with five times fewer
+parameters than pruning every layer alike.
 
 \paragraph{Contributions.} \open{Revise after the results.}
 \begin{enumerate}
@@ -133,19 +143,114 @@ over seeds.}
 \open{Table.}
 
 \section{Is the deployed program the model we measured?}
-Reported accuracy usually belongs to a floating-point model, while a different,
-quantised program is what runs. Here the gap can be closed. Once pulse widths
+Reported accuracy usually belongs to a quantised program that was measured on
+test data, not checked against its model. The work closest to ours is no
+exception \citep{kumar2017bonsai,gupta2017protonn,kizilates2026fastgrnn}. Here
+the program can be checked. Once pulse widths
 are sorted into a few ranges, the classifier's inputs and its state are finite
 and small in number, so each update step can be compared with the model for
 every combination. \open{Number of combinations, time taken, result.}
 \open{Whether the equality was also proved in Lean.}
 
 \section{Related work}
-Bonsai \citep{kumar2017bonsai} and ProtoNN \citep{gupta2017protonn} design
-classifiers for devices with about 2\,KB of memory. Our budget of 256 words is
-512 bytes for program and tables together. \open{Early classification of time
-series; sequential testing; protocol detection; tree extraction from networks;
-formal checking of quantised models. Literature search pending.}
+\label{sec:related}
+The works in this section were read in full. Where we say that nothing was
+found, the statement covers a search of arXiv, OpenAlex, Crossref and GitHub
+made on 24 December 2026. DBLP, Semantic Scholar, IEEE Xplore, Google Scholar,
+the ACM Digital Library and Web of Science could not be searched.
+
+\paragraph{Train large and compress, or train small.}
+Two published results disagree, at sizes far above ours.
+\citet{li2020trainlarge} train Transformers of three to twenty-four layers and
+compress each one after training, by quantising its weights to four to eight
+bits and by removing the smallest weights in steps, with further training after
+each step. A large model loses less accuracy than a small one at the same
+memory, so a model trained large and compressed hard is more accurate than one
+trained small and compressed lightly. The smallest model in their compression
+plots, counted by weights, has twelve layers and a hidden width of 256, about
+twenty million weights by our count. Their result weakens when data is scarce:
+with one percent of the pretraining data, the largest models lose their
+advantage.
+
+\citet{liu2018rethinking} find the opposite for convolutional networks. When
+whole channels are pruned, fine-tuning the pruned network does no better than
+training the same architecture from random weights, given as many epochs, or
+as much computation, as the large model's training. They also show where the
+large model still earns its keep. The architecture that pruning finds can be
+better than one pruned evenly: on VGG it reaches an accuracy with five times
+fewer parameters. On ResNet and DenseNet it is not. And when single weights
+are pruned to 95 percent sparsity, or on ImageNet, fine-tuning the pruned
+network can win.
+
+\paragraph{The comparison at kilobyte sizes.}
+The comparison has been made at a size near ours, in bytes of parameters, and
+the small model trained directly won. Bonsai \citep{kumar2017bonsai} trains one
+shallow tree under a limit on the number of non-zero weights. It compares that
+tree with methods which train a large ensemble or network first and prune it
+afterwards, and is more accurate than all of them at every model size the
+authors tried. Its largest gains are below two kilobytes on its binary
+datasets, and it runs on an 8-bit microcontroller with models of 300 to 500
+bytes. One result inside its own training points the other way: initialising
+the tree with 300 steps of unconstrained training and then thresholding gains
+up to 1.5 percent in accuracy. ProtoNN
+\citep{gupta2017protonn} trains a nearest-neighbour model under the same kind
+of limit, reaches the same result from two to sixteen kilobytes, and argues for
+imposing the size limit during training rather than by pruning afterwards.
+
+Three things keep our question open. In both papers the budget counts
+parameters only. The program that evaluates them is not counted, and we pay
+for ours from the same 512 bytes. The pruned tree baselines in both papers
+split on one input at a time, where Bonsai's nodes combine inputs, so part of
+their loss may come from the kind of split and not from pruning. And their
+results are single numbers at each size, with time in milliseconds on one
+board.
+
+\citet{kizilates2026fastgrnn} comes closest to our setting without asking our
+question. A small recurrent network is compressed in steps to 566 bytes of
+weights and run on a 16-bit microcontroller with 512 bytes of RAM and no
+multiplier. There is no arm that trains the small network directly. The
+deployed program is compared with its model by predicted class on the 3,399
+test windows, and all agree for the model put on the chip. Its activations
+come from look-up tables, so the program is close to the model and not equal
+to it. The paper also measures how long the answer takes to settle, a median
+of 74 samples, but has no rule for deciding early.
+
+\paragraph{Changing the form of the model.}
+A third line of work changes what the small model is, not only how big it is.
+\citet{frosst2017distilling} train a decision tree of chosen depth on a
+network's softened outputs. The tree classifies better than one of the same
+depth trained on the labels, 96.76 against 94.45 percent on MNIST, and worse
+than the network that taught it. It is not small. Each internal node holds one
+weight per input, which is about 200,000 weights for that tree, by our count.
+And the tree is trained to a size fixed in advance. It is not read out of the
+network.
+
+\citet{doubleai2026compression} does read things out of a network. It brings a
+19-million-parameter network down in eleven steps to 305,000 parameters, by
+pruning, by approximating parts, and in three places by replacing a part
+without changing the output. One of the three uses a solver to find the
+shortest rules for a table of 84 numbers, and checks the result on 288
+development puzzles, not on every input. One step adds hand-written procedures.
+The post asks our question in a section called ``Why not just train a small
+model?'', and its answer is thin. The small model it compares against was
+trained by other people. Its own distillation is one run, which scored 3.62
+percent. And the hand-written procedures are never given to a small model on
+their own.
+
+\paragraph{Naming a protocol.}
+We found no paper or open tool that names a serial-wire protocol from its
+edges. In sigrok, the open logic-analyser software \citep{libsigrokdecode}, a
+decoder is written for each protocol and the user chooses which to run. Its
+UART decoder takes the baud rate as a setting.
+
+None of the work above reports a size for the program, gives a decision time
+in cycles, pairs the two arms by seed, separates compression from hand-written
+rules, or checks the deployed program against its model on every input. Those
+are the gaps that the contributions in Section~\ref{sec:intro} aim at.
+
+\open{Not yet covered, because the works found were read only by title or
+abstract: early classification of time series and sequential tests; trees and
+programs read out of trained networks; formal checking of quantised models.}
 
 \section{Limitations}
 The main task is narrow and much of its data is generated by us. Real captures
