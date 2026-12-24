@@ -548,6 +548,27 @@ gates. The host-side loader is issue #118.
   `\u_core.wait_cnt[0]` stuck-at fault. Driven by `klt
   functional-verification` (`request-firmware-ws2812.json`); evidence in
   `records/firmware-ws2812/` and `records/firmware-ws2812-gate-level/`.
+- `test_firmware_can.py` and `test_firmware_can_pair.py` — the **CAN 2.0A**
+  benches (issue #450 and issue #871). The first runs the committed
+  `firmware/asm/can_2a.asm` on one chip against a scripted other end, graded
+  by `reference_models/can_2a.py`; the second runs **two copies of the chip
+  on one simulated bus, each on its own clock** (`duts/can_pair_top.v`, a
+  bench-only wrapper), through a wired-AND transceiver-pair model (160 ns
+  round trip, a bench-controlled transceiver enable per node) with no
+  scripted other end: copy B is released first, transmits unACKed (`0x61`)
+  and listens; copy A is released later and gets B's ACK (A `0x41`,
+  B `0xC1`). The bus waveform is decoded by the model (each transmitter on
+  its own bit time; an ACKed frame through its CRC sequence, its ACK
+  checked on the bus directly). Negative controls: a listener generated
+  from `gen_can_2a.py` with the wrong CRC polynomial (`0x61`/`0xC3`, no
+  ACK) and B disconnected in a named wire bit (before the ACK slot: B
+  `0xC5`, A `0x61`; after it: A `0x41`). `test_clock_mismatch_bounds`
+  pins the measured clock-mismatch range;
+  `request-firmware-can-pair-sweep.json` runs the 126-point sweep that
+  measured it (evidence only, not in the per-PR gate). Driven by `klt
+  functional-verification` (`request-firmware-can.json`,
+  `request-firmware-can-pair.json`); evidence in `records/firmware-can/`.
+  RTL simulation only.
 - `test_firmware_ps2.py` — the **row-13 stretch** bench (issue #235; the
   protocol choice is the dated note of 2026-10-11 in DR 0018, made after DR
   0017's ISA freeze): the committed `firmware/asm/ps2_device.asm` plays a PS/2
