@@ -96,4 +96,6 @@ python3 scripts/test_cmos5l_artwork.py
 python3 scripts/test_multi_engine_dr0027.py
 python3 scripts/test_digital_twin_hil.py --allow-no-simulator
 python3 scripts/test_icepi_zero_fpga.py --allow-no-iverilog
+python3 scripts/test_check_run_log.py
+python3 scripts/check_run_log.py docs/data/run_log_sample.jsonl --max-bytes 65536
 python3 scripts/check_ratification_gate.py --base-ref origin/main
