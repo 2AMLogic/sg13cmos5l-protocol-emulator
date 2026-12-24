@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 35 images x 3 SDF
-           corners = 105 post-PnR SDF GLS runs + 35 4-state RTL runs = 140 runs),
+           every committed image in `firmware/build/*.hex`: 37 images x 3 SDF
+           corners = 111 post-PnR SDF GLS runs + 37 4-state RTL runs = 148 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -214,6 +214,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "nec_ir": "nec_ir",
     "nec_ir_rx": "nec_ir_rx",
     "ps2_device": "ps2_host",
+    "ps2_host": "ps2_host",
     "dali_master": "dali_tx",
     "swd_probe": "swd_host",
     "modbus_rtu": "modbus_rtu",
@@ -986,6 +987,32 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
 
             bus_data = dut_data & ext_data
             prev_bus_clk = bus_clk
+            cur_uio_in = (bus_clk << clk_bit) | (bus_data << data_bit)
+        ext_od_timelines[clk_bit] = clk_tl
+        ext_od_timelines[data_bit] = data_tl
+
+    # 7b. PS/2 host (2-round live conversation with unmodified ps2_device.hex: 0x01, 0x38)
+    elif image_name == "ps2_host":
+        clk_bit, data_bit = 2, 3
+        dm = isa.Machine(parse_hex_image(REPO_ROOT / "firmware" / "build" / "ps2_device.hex"))
+        clk_tl: list[tuple[int, int]] = [(0, 1)]
+        data_tl: list[tuple[int, int]] = [(0, 1)]
+        cur_uio_in = (1 << clk_bit) | (1 << data_bit)
+        for cyc in range(205_000):
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            h_clk = 0 if (((uio_oe_v >> clk_bit) & 1) and (((uio_out_v >> clk_bit) & 1) == 0)) else 1
+            h_dat = 0 if (((uio_oe_v >> data_bit) & 1) and (((uio_out_v >> data_bit) & 1) == 0)) else 1
+            d_row = dm.step(0x00, cur_uio_in)
+            d_oe = d_row.uio_oe
+            d_out = d_row.uio_out & (~dm.uio_od & 0xFF)
+            ext_clk = 0 if (((d_oe >> clk_bit) & 1) and (((d_out >> clk_bit) & 1) == 0)) else 1
+            ext_data = 0 if (((d_oe >> data_bit) & 1) and (((d_out >> data_bit) & 1) == 0)) else 1
+            if ext_clk != clk_tl[-1][1]:
+                clk_tl.append(((cyc + 1) * CLK_PERIOD_PS + 4000, ext_clk))
+            if ext_data != data_tl[-1][1]:
+                data_tl.append(((cyc + 1) * CLK_PERIOD_PS + 4000, ext_data))
+            bus_clk = h_clk & ext_clk
+            bus_data = h_dat & ext_data
             cur_uio_in = (bus_clk << clk_bit) | (bus_data << data_bit)
         ext_od_timelines[clk_bit] = clk_tl
         ext_od_timelines[data_bit] = data_tl
@@ -1815,6 +1842,61 @@ def grade_protocol_waveform(
             "violations": 0,
             "frames": [f"{d}:0x{b:02x}" for d, b in frame_bytes_list],
             "summary": "Verified PS/2 BAT 0xAA + host-to-device 0x55 + ACK & device echo 0x55 (0 violations)",
+        }
+
+    if name == "ps2_host":
+        clk_tl = plan.ext_od_timelines[2]
+        data_tl = plan.ext_od_timelines[3]
+        ct = [t for t, _ in clk_tl]
+        dt = [t for t, _ in data_tl]
+        snaps: list[ps2.Snap] = []
+        for tps, _, uio_b, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS:
+                assert not (oe_b[7 - 2] == "1" and uio_b[7 - 2] == "1"), "PS/2 host CLK drove high!"
+                assert not (oe_b[7 - 3] == "1" and uio_b[7 - 3] == "1"), "PS/2 host DATA drove high!"
+        prev_tuple = None
+        uo_published: list[int] = []
+        prev_uo = 0
+        for cyc, (uo_v, uio_o, uio_oe) in enumerate(samples):
+            if uo_v != prev_uo and uo_v != 0:
+                uo_published.append(uo_v)
+            prev_uo = uo_v
+            tps = (cyc + 1) * CLK_PERIOD_PS + SAMPLE_OFFSET_PS
+            h_clk_low = bool((uio_oe >> 2) & 1) and (((uio_o >> 2) & 1) == 0)
+            h_dat_low = bool((uio_oe >> 3) & 1) and (((uio_o >> 3) & 1) == 0)
+            d_clk_low = clk_tl[bisect_right(ct, tps) - 1][1] == 0
+            d_dat_low = data_tl[bisect_right(dt, tps) - 1][1] == 0
+            clk_v = 0 if (h_clk_low or d_clk_low) else 1
+            dat_v = 0 if (h_dat_low or d_dat_low) else 1
+            tup = (clk_v, dat_v, h_clk_low, h_dat_low)
+            if tup != prev_tuple:
+                snaps.append(
+                    ps2.Snap(
+                        t=tps / 1000.0,
+                        clk=clk_v,
+                        data=dat_v,
+                        hclk=h_clk_low,
+                        hdata=h_dat_low,
+                    )
+                )
+                prev_tuple = tup
+        res = ps2.check_host(snaps, t_end=(plan.num_cycles + 1) * CLK_PERIOD_NS)
+        assert not res.violations, f"ps2_host device violations: {res.violations}"
+        assert not res.host_violations, f"ps2_host host violations: {res.host_violations}"
+        frame_bytes_list = [(f.direction, f.byte) for f in res.complete()]
+        assert frame_bytes_list == [
+            ("host->dev", 0x01),
+            ("dev->host", 0x01),
+            ("host->dev", 0x38),
+            ("dev->host", 0x38),
+        ], frame_bytes_list
+        assert uo_published == [0x01, 0x38], f"ps2_host uo_out: {uo_published}"
+        return {
+            "decoder": "reference_models.ps2.check_host",
+            "violations": 0,
+            "frames": [f"{d}:0x{b:02x}" for d, b in frame_bytes_list],
+            "verified_echoes_hex": [f"0x{b:02x}" for b in uo_published],
+            "summary": "Verified 2-round PS/2 host<->device conversation (0x01, 0x38 echoed & checked on uo_out, 0 violations)",
         }
 
     if name == "dali_master":
