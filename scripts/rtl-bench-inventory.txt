@@ -19,6 +19,7 @@ include random-regression
 include firmware-ps2
 include firmware-modbus
 include firmware-dmx512
+include firmware-bus-devices
 include firmware-can
 include firmware-ws2812
 include firmware-ws2812-rx

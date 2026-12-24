@@ -115,6 +115,9 @@ firmware/
                   COMMITTED, not gitignored: a program's image and cycle
                   report are part of the evidence record, byte for byte
     boot/         the boot ROM image and its cycle report
+  roster.json     machine-readable protocol-hopping roster (issue #890,
+                  epic #888): both ends of every shipped family, demo mode,
+                  success test, #887 4x4 lane fit, DR 0010 pins, and order
   tools/          the assembler itself
     asm.py        the assembler (Python 3 stdlib only, no dependencies)
     test_asm.py   its unit tests (all 16 opcodes, the DR 0012 control
@@ -1831,3 +1834,98 @@ because `uo_out` carries `PM_CRC` during serial loading.
 python3 verification/test_usb_ls_model.py
 klt functional-verification verification/request-firmware-usb-ls.json --format json
 ```
+
+## Protocol-hopping roster (`firmware/roster.json`, issue #890)
+
+[`firmware/roster.json`](roster.json) is the machine-readable inventory read by
+the two-board protocol-hopping demo (issue #874, epic #888) and the two-step
+classifier (issue #891). For each protocol family it records both ends —
+`board_a` (initiator / sender) and `board_b` (peer / responder / receiver) —
+with the committed `firmware/asm/*.asm` path (`null` plus `tracking_issue`
+when an end is not yet on `main`), DR 0027 engine role and pin-mask
+constraints, DR 0010 bus pins (noting that issue #865 may remap pins away from
+the SPI-flash Pmod on `uio[0..3]` and low-when-stopped `uo_out` pads), exact
+speed in core cycles per bit (with any Hz / baud figure marked conditional on
+target-spec row 4's unconfirmed 50 MHz clock), current behavior (`halts` vs.
+`loops`, verified by CFG reachability from `PC = 0` so data-table `HALT` end
+markers in `ws2812.asm` and `nec_ir.asm` are not misread as halting code), and
+the changes still needed for continuous hopping.
+
+Validate the roster and run its negative-control self-tests with:
+
+```bash
+python3 scripts/check_roster.py
+python3 scripts/test_check_roster.py
+```
+
+### Conversation vs. one-way vs. excluded
+
+The roster separates three modes and never counts a one-way decode as a
+conversation:
+
+- **`conversation` (9 shipped families)**: wire traffic flows in both
+  directions (`lanes_a_to_b >= 1` and `lanes_b_to_a >= 1`). Under #874's rule,
+  a round trip counts as a full value-dependent conversation
+  (`meets_value_dependent_reply: true`) only when Board A varies what it sends
+  and verifies a reply derived from that value (`UART`, `CAN 2.0A`, `I²C`,
+  `SPI modes 0–3`, `Modbus RTU`, `PS/2`, and `DALI` once Board A loops varying
+  direct-arc levels). **`1-Wire` and `SWD` are explicitly marked
+  `meets_value_dependent_reply: false` (`changing_read_reply`)**:
+  `onewire_master.asm` (252/256 words) and `swd_probe.asm` (256/256 words)
+  send fixed sequences, and #904 / #895 specify replies that change across
+  reads rather than depending on a varying value written by Board A.
+- **`one-way` (5 shipped families — `MIDI`, `DMX512`, `WS2812`, `I²S`,
+  `NEC infrared`)**: `counts_as_conversation` is `false` and `lanes_b_to_a` is
+  `0`. Success is `decoded_value_match`: Board B decodes and publishes bytes
+  matching what Board A sent, reported separately from conversation times.
+- **`excluded` (3 entries)**: `USB low-speed` (`usb_ls_tx.asm` is TX-only at
+  33 cycles/bit; RX/turnaround waits on #858's feasibility go/no-go), `JTAG`
+  (not yet on `main`; waits on #859 plus a TAP target responder), and
+  `10BASE-T` (excluded on FPGA hardware because 10BASE-T needs a 60 MHz clock
+  while the Icepi Zero FPGA build closes at `52.98 MHz`,
+  [`fpga/icepi_zero/README.md`](../fpga/icepi_zero/README.md), and RX is
+  deferred on the frozen ISA by DR 0015).
+
+### 4×4 lane fit (#887) and wrapper notes
+
+All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
+**4 one-way lanes A→B and 4 one-way lanes B→A**:
+
+- **Shared open-drain / tri-state wires**: `I²C` (`2/2`), `PS/2` (`2/2`), and
+  `1-Wire` (`1/1`) use `UIO_OD`, while `SWD` (`2/1`) tri-states `SWDIO` via
+  `UIO_DIR` at turnaround. In all four, #887's FPGA wrapper must inspect
+  `uio_oe` and `uio_out` to distinguish `"released"` from `"driven"` before
+  combining the two directions.
+- **Shared TX / direction-gated buses**: `CAN 2.0A` (`1/1`) and `DALI` (`1/1`)
+  combine both boards' TX lanes (`0` wins) into both RX inputs; `Modbus RTU`
+  (`1/1`) keeps `DE` (`uo_out[1]`) local to gate each board's outgoing lane to
+  idle high when `DE = 0`; `can_2a.asm` uses `UIO_DIR` as scratch, so its
+  engine must own `PIN_UIO_MASK = 0x00`.
+- **Idle-low and carrier caveats**: `WS2812` (`1/0`) idles low (`> 50 µs`
+  reset) and `SPI` modes 0/1 idle `SCLK` low (`CPOL = 0`), unlike idle-high
+  UART/CAN/I²C lanes. `NEC infrared` (`1/0`) needs either a 38 kHz burst
+  demodulator in #887's wrapper (or an optical LED + receiver module) or an
+  unmodulated active-low TX variant to bridge `nec_ir.asm` (`uo_out[7]`) into
+  `nec_ir_rx.asm` (`ui_in[4]`).
+
+### Ordered bring-up list (easiest / highest leverage first)
+
+| Rank | Family | Mode | Lanes (A→B / B→A) | Board A image | Board B image | Tracking |
+|---:|---|---|---|---|---|---|
+| 1 | UART | `conversation` | 1 / 1 | `uart_tx*.asm` (halts, fixed) | `uart_rx*.asm` (loops, RX-only) | #885 |
+| 2 | CAN 2.0A | `conversation` | 1 / 1 | `can_2a.asm` (halts, fixed) | `null` | #885 |
+| 3 | I²C | `conversation` | 2 / 2 | `i2c_*_sr_poll.asm` (halts, fixed) | `null` | #876 |
+| 4 | MIDI | `one-way` | 1 / 0 | `midi_tx.asm` (halts, fixed) | `midi_rx.asm` (loops) | #887 |
+| 5 | DMX512 | `one-way` | 1 / 0 | `dmx512_tx.asm` (loops, varying) | `null` | #906 (#892) |
+| 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `ws2812_rx.asm` (loops) | #905 (#892) |
+| 7 | I²S | `one-way` | 3 / 0 | `i2s_tx.asm` (loops, sine table) | `null` | #907 (#892) |
+| 8 | Modbus RTU | `conversation` | 1 / 1 | `null` (client) | `modbus_rtu.asm` (loops, server) | #893 |
+| 9 | PS/2 | `conversation` | 2 / 2 | `null` (host) | `ps2_device.asm` (loops, device) | #903 (#894) |
+| 10 | SPI modes 0–3 | `conversation` | 3 / 1 | `spi_mode{0..3}.asm` (halts, fixed) | `null` (device) | #893 |
+| 11 | 1-Wire | `conversation` (`changing_read_reply`) | 1 / 1 | `onewire_master.asm` (halts, fixed) | `null` (DS18B20) | #904 (#894) |
+| 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `null` (control gear) | #895 |
+| 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, 256/256 words) | `null` (target) | #895 |
+| 14 | NEC infrared | `one-way` | 1 / 0 | `nec_ir.asm` (loops, 38 kHz carrier) | `nec_ir_rx.asm` (loops, demodulated) | #887 |
+| 15 | JTAG | `excluded` (conditional) | 3 / 1 | `null` | `null` | #859 |
+| 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | `null` | #858 |
+| — | 10BASE-T | `excluded` (`52.98 MHz < 60 MHz`) | 2 / 0 | `null` | `null` | #877 |

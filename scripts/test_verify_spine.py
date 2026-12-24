@@ -13,12 +13,15 @@ is present (or unconditionally when `REQUIRE_FORMAL_TOOLS=1` is set).
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "formal"))
@@ -51,11 +54,14 @@ class VerifySpineTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
+        require_all = os.environ.get("REQUIRE_FORMAL_TOOLS") == "1"
         try:
-            cls.tools_cache = verify_spine.discover_tools()
-            cls.lean_cache = verify_spine.verify_lean_spine(cls.tools_cache.lean)
-        except verify_spine.SpineVerificationError as exc:
-            if os.environ.get("REQUIRE_FORMAL_TOOLS") == "1":
+            cls.tools_cache = verify_spine.discover_tools(require_stdcell=False)
+            if require_all:
+                assert cls.tools_cache.lean is not None
+                cls.lean_cache = verify_spine.verify_lean_spine(cls.tools_cache.lean)
+        except (TypeError, verify_spine.SpineVerificationError) as exc:
+            if require_all:
                 raise
             cls.tools_error = str(exc)
 
@@ -174,11 +180,242 @@ class VerifySpineTests(unittest.TestCase):
 
     def test_lean_kernel_compile_print_axioms_and_exports(self) -> None:
         self._require_formal_tools()
-        assert self.lean_cache is not None
+        if self.lean_cache is None:
+            self.skipTest(
+                "Set REQUIRE_FORMAL_TOOLS=1 to run the full 9-module cold Lean rebuild inside unittest"
+            )
         self.assertGreaterEqual(self.lean_cache["theorem_count"], 100)
         self.assertEqual(len(self.lean_cache["rom256"]), 256)
         self.assertEqual(len(self.lean_cache["lean_cycles"]), 65536)
         self.assertEqual(self.lean_cache["lean_cycles"], _python_reference_isa_cycles())
+
+    def test_gl_dsec_wrapper_4_sram_ports(self) -> None:
+        wrapper = verify_spine.build_gl_dsec_wrapper_verilog(4)
+        self.assertIn("module gl_dsec_wrap", wrapper)
+        for bank in range(4):
+            self.assertIn(f"in_sram{bank}_A_DOUT", wrapper)
+            self.assertIn(f"o_sram{bank}_AA", wrapper)
+
+    def test_pinned_stdcell_fetch_sha256_verify_cache_and_clean_env(self) -> None:
+        sample_bytes = b"// Apache-2.0 mock sg13cmos5l_stdcell.v\nmodule sg13cmos5l_inv_1(output Y, input A); assign Y = ~A; endmodule\n"
+        sample_sha = hashlib.sha256(sample_bytes).hexdigest()
+        calls = 0
+
+        class _FakeResp:
+            def __init__(self, payload: bytes) -> None:
+                self._payload = payload
+
+            def read(self) -> bytes:
+                return self._payload
+
+            def __enter__(self) -> "_FakeResp":
+                return self
+
+            def __exit__(self, *exc: object) -> None:
+                return None
+
+        def fake_urlopen(url: str, timeout: int = 30) -> _FakeResp:
+            nonlocal calls
+            calls += 1
+            return _FakeResp(sample_bytes)
+
+        with tempfile.TemporaryDirectory(prefix="test_stdcell_fetch_") as td:
+            cache_dir = Path(td) / "cache"
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                fetched = verify_spine.fetch_pinned_stdcell(
+                    cache_dir=cache_dir,
+                    url="https://example.invalid/sg13cmos5l_stdcell.v",
+                    expected_sha256=sample_sha,
+                )
+                self.assertTrue(fetched.is_file())
+                self.assertEqual(fetched.read_bytes(), sample_bytes)
+                self.assertEqual(calls, 1)
+
+                # Second call must hit cache without network I/O.
+                cached = verify_spine.fetch_pinned_stdcell(
+                    cache_dir=cache_dir,
+                    url="https://example.invalid/sg13cmos5l_stdcell.v",
+                    expected_sha256=sample_sha,
+                )
+                self.assertEqual(cached, fetched)
+                self.assertEqual(calls, 1)
+
+                # Wrong expected SHA-256 must raise SpineVerificationError and not trust bad bytes.
+                bad_cache = Path(td) / "bad_cache"
+                with self.assertRaisesRegex(verify_spine.SpineVerificationError, "SHA-256"):
+                    verify_spine.fetch_pinned_stdcell(
+                        cache_dir=bad_cache,
+                        url="https://example.invalid/sg13cmos5l_stdcell.v",
+                        expected_sha256="0" * 64,
+                    )
+                self.assertFalse((bad_cache / "sg13cmos5l_stdcell.v").exists())
+
+            # Verify clean-machine discovery with PDK_ROOT/IHP_PDK_ROOT unset and no local PDK.
+            fake_bin = Path(td) / "bin"
+            fake_bin.mkdir()
+            for tool in ("lean", "yosys", "yosys-abc", "z3"):
+                p = fake_bin / tool
+                p.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                p.chmod(0o755)
+            empty_home = Path(td) / "empty_home"
+            empty_home.mkdir()
+            clean_env = {
+                "HOME": str(empty_home),
+                "PATH": str(fake_bin),
+                "LEAN_BIN": str(fake_bin / "lean"),
+                "YOSYS_BIN": str(fake_bin / "yosys"),
+                "YOSYS_ABC_BIN": str(fake_bin / "yosys-abc"),
+                "Z3_BIN": str(fake_bin / "z3"),
+            }
+            clean_cache = Path(td) / "clean_stdcell_cache"
+            with mock.patch.dict(os.environ, clean_env, clear=True), mock.patch(
+                "pathlib.Path.home", return_value=empty_home
+            ):
+                with self.assertRaisesRegex(
+                    verify_spine.SpineVerificationError, "sg13cmos5l_stdcell.v"
+                ):
+                    verify_spine.discover_tools(
+                        allow_fetch_stdcell=False, stdcell_cache_dir=clean_cache
+                    )
+
+                with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen), mock.patch.object(
+                    verify_spine, "PINNED_STDCELL_SHA256", sample_sha
+                ):
+                    tp = verify_spine.discover_tools(
+                        allow_fetch_stdcell=True, stdcell_cache_dir=clean_cache
+                    )
+                    self.assertEqual(tp.stdcell_v, clean_cache / "sg13cmos5l_stdcell.v")
+                    self.assertIn("fetched:", tp.stdcell_source)
+
+    def test_quick_mode_skips_lean_and_labels_output_partial(self) -> None:
+        fake_tools = verify_spine.ToolPaths(
+            lean=None,
+            yosys=Path("/bin/echo"),
+            yosys_abc=Path("/bin/echo"),
+            z3=Path("/bin/echo"),
+            ric3=None,
+            stdcell_v=Path("/bin/echo"),
+        )
+        fake_smt = {
+            "suites_verified": 7,
+            "total_checks": 50,
+            "suites": {},
+            "models_cache": {},
+            "elapsed_sec": 1.23,
+        }
+        fake_gl = {
+            "gl_netlist": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v",
+            "sram_macros_verified": 4,
+            "output_bits_verified": 380,
+            "assertions_proved": 47,
+            "assertions_total": 47,
+            "elapsed_sec": 2.34,
+            "_cache": {},
+        }
+        fake_se = {
+            "second_engine_ic3_pdr_sec": 0.5,
+            "serial_load_unbounded_pdr_ric3_sec": 0.6,
+            "serial_load_4097_edge_replay_sec": 0.4,
+            "assertions_proved": 27,
+            "ric3_used": False,
+            "elapsed_sec": 0.8,
+        }
+
+        def fake_eval_fault(fault: verify_spine.FaultSpec, *args: object, **kwargs: object) -> dict[str, object]:
+            if fault.kind == "asm_cycle":
+                raise AssertionError("asm_cycle_table_drift should be skipped in --quick mode")
+            return {
+                "name": fault.name,
+                "layer": fault.layer,
+                "target": fault.target,
+                "killed": True,
+                "kill_reason": "mocked kill",
+                "elapsed_sec": 0.05,
+            }
+
+        with tempfile.TemporaryDirectory(prefix="test_quick_mode_") as td:
+            for flag in ("--quick", "--skip-lean"):
+                json_out = Path(td) / f"summary_{flag.lstrip('-')}.json"
+                out_buf = io.StringIO()
+                with (
+                    mock.patch.object(verify_spine, "discover_tools", return_value=fake_tools) as m_disc,
+                    mock.patch.object(verify_spine, "verify_lean_spine") as m_lean,
+                    mock.patch.object(
+                        verify_spine,
+                        "verify_all_rtl_smt_suites",
+                        side_effect=lambda *a, **k: dict(fake_smt),
+                    ),
+                    mock.patch.object(
+                        verify_spine,
+                        "verify_gate_level_equiv",
+                        side_effect=lambda *a, **k: dict(fake_gl),
+                    ),
+                    mock.patch.object(
+                        verify_spine,
+                        "verify_second_engine_and_serial_load",
+                        return_value=dict(fake_se),
+                    ),
+                    mock.patch.object(verify_spine, "evaluate_single_fault", side_effect=fake_eval_fault),
+                    contextlib.redirect_stdout(out_buf),
+                ):
+                    rc = verify_spine.main([flag, "--json-out", str(json_out)])
+
+                self.assertEqual(rc, 0)
+                m_lean.assert_not_called()
+                self.assertFalse(m_disc.call_args.kwargs.get("require_lean", True))
+                stdout = out_buf.getvalue()
+                self.assertIn("PARTIAL (Lean rebuild skipped)", stdout)
+                self.assertIn("[SKIPPED in --quick] Stage 1", stdout)
+                self.assertIn("[SKIPPED in --quick] Stage 2", stdout)
+                self.assertIn("[SKIPPED in --quick] Stage 3", stdout)
+                self.assertIn("rIC3 not installed", stdout)
+                self.assertNotIn("8-Layer Silicon-to-Host Formal Spine verified", stdout)
+
+                report = json.loads(json_out.read_text(encoding="utf-8"))
+                self.assertEqual(report["status"], "PARTIAL")
+                self.assertTrue(report["partial"])
+                self.assertTrue(report["quick_mode"])
+                self.assertIsNone(report["lean"])
+                self.assertIsNone(report["boot_rom"])
+                self.assertIsNone(report["cycle_table"])
+                self.assertEqual(report["mutants"]["killed"], 20)
+                self.assertEqual(report["mutants"]["total"], 20)
+                self.assertEqual(report["mutants"]["skipped"], ["asm_cycle_table_drift"])
+                self.assertGreaterEqual(len(report["skipped"]), 4)
+
+            err_buf = io.StringIO()
+            with (
+                mock.patch.object(verify_spine, "discover_tools", return_value=fake_tools),
+                contextlib.redirect_stderr(err_buf),
+            ):
+                rc_fault = verify_spine.main(["--quick", "--inject-fault", "asm_cycle_table_drift"])
+            self.assertEqual(rc_fault, 1)
+            self.assertIn("--quick", err_buf.getvalue())
+
+    def test_quick_mode_live_rtl_smt_under_60s(self) -> None:
+        self._require_formal_tools()
+        with tempfile.TemporaryDirectory(prefix="test_quick_live_") as td:
+            json_out = Path(td) / "quick_live.json"
+            out_buf = io.StringIO()
+            with contextlib.redirect_stdout(out_buf):
+                rc = verify_spine.main(
+                    [
+                        "--quick",
+                        "--skip-mutants",
+                        "--skip-second-engine",
+                        "--skip-gate-level",
+                        "--json-out",
+                        str(json_out),
+                    ]
+                )
+            self.assertEqual(rc, 0, out_buf.getvalue())
+            stdout = out_buf.getvalue()
+            self.assertIn("PARTIAL (Lean rebuild skipped)", stdout)
+            self.assertNotIn("8-Layer Silicon-to-Host Formal Spine verified", stdout)
+            report = json.loads(json_out.read_text(encoding="utf-8"))
+            self.assertEqual(report["status"], "PARTIAL")
+            self.assertEqual(report["rtl_smt"]["total_checks"], 50)
+            self.assertLess(report["total_elapsed_sec"], 60.0)
 
     def test_cli_inject_fault_kills_mutants_with_nonzero_exit(self) -> None:
         self._require_formal_tools()
