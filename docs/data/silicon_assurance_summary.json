@@ -95,7 +95,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "96/96 PASS",
+    "track1_all_firmware_image_corner_runs": "99/99",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -123,10 +123,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 32,
-      "total_sdf_corner_runs": 96,
-      "passed_sdf_corner_runs": 96,
-      "total_rtl_reference_runs": 32,
+      "firmware_image_count": 33,
+      "total_sdf_corner_runs": 99,
+      "passed_sdf_corner_runs": 99,
+      "total_rtl_reference_runs": 33,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -841,6 +841,120 @@
                 "break_ns": 92180.0,
                 "mab_ns": 12100.0,
                 "summary": "Decoded complete 513-slot DMX512-A universe (BREAK 92.18 us, 0 violations)"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "host_supervisor",
+          "hex_file": "firmware/build/host_supervisor.hex",
+          "hex_sha256": "707d8518b869848542a856bde8cd58a8bf5d1b71ed8632b19f5550feb201cec2",
+          "protocol_suite": "host_supervisor",
+          "word_count": 248,
+          "run_cycles": 26000,
+          "expected_pm_crc_hex": "0x0133",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x0133",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 56,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.28,
+            "samples_digest_sha256": "671a4ab6b358d316667662e3f0b4abe1f684420d4f6c193c5c4b288f18102ed6",
+            "protocol_check": {
+              "decoder": "reference_models.uart.UartDecoder + host_link.parse_reply",
+              "violations": 0,
+              "replies_hex": [
+                "060110",
+                "0681ef",
+                "0681d7",
+                "1501e3"
+              ],
+              "max_bit_drift_pct": 0.0,
+              "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x0133",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 59,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 56.45,
+              "samples_digest_sha256": "671a4ab6b358d316667662e3f0b4abe1f684420d4f6c193c5c4b288f18102ed6",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder + host_link.parse_reply",
+                "violations": 0,
+                "replies_hex": [
+                  "060110",
+                  "0681ef",
+                  "0681d7",
+                  "1501e3"
+                ],
+                "max_bit_drift_pct": 0.0,
+                "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x0133",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 59,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 56.43,
+              "samples_digest_sha256": "671a4ab6b358d316667662e3f0b4abe1f684420d4f6c193c5c4b288f18102ed6",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder + host_link.parse_reply",
+                "violations": 0,
+                "replies_hex": [
+                  "060110",
+                  "0681ef",
+                  "0681d7",
+                  "1501e3"
+                ],
+                "max_bit_drift_pct": 0.1,
+                "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x0133",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 59,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 50.65,
+              "samples_digest_sha256": "671a4ab6b358d316667662e3f0b4abe1f684420d4f6c193c5c4b288f18102ed6",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder + host_link.parse_reply",
+                "violations": 0,
+                "replies_hex": [
+                  "060110",
+                  "0681ef",
+                  "0681d7",
+                  "1501e3"
+                ],
+                "max_bit_drift_pct": 0.0,
+                "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit"
               },
               "rtl_lockstep_mismatches": 0
             }

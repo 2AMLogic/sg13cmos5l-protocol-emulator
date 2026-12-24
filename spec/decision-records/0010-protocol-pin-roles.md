@@ -503,6 +503,10 @@ inventory is a hard failure.
     "usb_ls_tx": [
       "USB_DP",
       "USB_DM"
+    ],
+    "host_supervisor": [
+      "RX",
+      "TX"
     ]
   },
   "pins": [
@@ -535,7 +539,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "CAN_RXD",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": "PROG_SER during the load phase; CAN_RXD (run phase) is the CAN transceiver's R output read by the issue #450 image -- the load phase ends before any protocol image runs, so the two roles never coincide"
     },
@@ -568,7 +573,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "RX",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "RX"
       },
       "shared_pin_rationale": ""
     },
@@ -601,7 +607,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -634,7 +641,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -667,7 +675,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -700,7 +709,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -733,7 +743,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -766,7 +777,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -799,9 +811,10 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "CAN_TXD",
         "modbus": "TX",
-        "usb_ls_tx": "USB_DP"
+        "usb_ls_tx": "USB_DP",
+        "host_supervisor": "TX"
       },
-      "shared_pin_rationale": "One image runs at a time: the UART/DMX512 transmitters, the Low-Speed USB 1.1 transmitter (USB_DP) and the CAN node (issue #450) each drive this pad from their own image; the result[0] role belongs to the echo images"
+      "shared_pin_rationale": "One image runs on Engine 0 at a time: the UART/DMX512 transmitters, the Engine 0 live UART host-command supervisor (host_supervisor TX, issue #944), the Low-Speed USB 1.1 transmitter (USB_DP) and the CAN node (issue #450) each drive this pad from their own image; the result[0] role belongs to the echo images"
     },
     {
       "pin": "uo_out[1]",
@@ -832,7 +845,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "DE",
-        "usb_ls_tx": "USB_DM"
+        "usb_ls_tx": "USB_DM",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": "One image runs at a time: Modbus DE (issue #446) and Low-Speed USB 1.1 D- (USB_DM) each drive this pad from their own image; the result[1] role belongs to the echo images"
     },
@@ -865,7 +879,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -898,7 +913,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -931,7 +947,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -964,7 +981,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -997,7 +1015,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1030,7 +1049,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1063,7 +1083,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1096,7 +1117,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": "The SPI image drives MOSI. The DALI image samples the isolated receiver here with UIO_DIR bit 1 clear."
     },
@@ -1129,7 +1151,8 @@ inventory is a hard failure.
         "swd": "SWCLK",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": "Standard SPI and I2C Pmod rows overlap here by Tiny Tapeout's design: one row carries one protocol and one firmware image is loaded per run. The SPI images leave the pin an input (UIO_DIR bit 2 = 0, UIO_OD bit 2 = 0) and sample MISO on uio_in[2]; the I2C images make it open-drain SCL (UIO_OD bit 2); the SWD images drive it push-pull as SWCLK (UIO_DIR bit 2). DR 0012 sets the mode per image, so no image sees the other's role."
     },
@@ -1162,7 +1185,8 @@ inventory is a hard failure.
         "swd": "SWDIO",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": "Push-pull SCLK (SCK) in the SPI images (UIO_DIR bit 3), open-drain SDA in the I2C images (UIO_OD bit 3), and SWDIO in the SWD images -- push-pull while the probe drives it (UIO_DIR bit 3), released for the target's response phases (added by #452): several electrical roles on one pad, legal only because DR 0012 sets the pin mode at run time per image and one image is loaded per run. No role exists while another profile runs."
     },
@@ -1195,7 +1219,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1228,7 +1253,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1261,7 +1287,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1294,7 +1321,8 @@ inventory is a hard failure.
         "swd": "unused",
         "can": "unused",
         "modbus": "unused",
-        "usb_ls_tx": "unused"
+        "usb_ls_tx": "unused",
+        "host_supervisor": "unused"
       },
       "shared_pin_rationale": ""
     }
@@ -1739,6 +1767,21 @@ inventory is a hard failure.
       "patterns": [
         "bench_usb_ls"
       ]
+    },
+    {
+      "file": "firmware/asm/host_supervisor.asm",
+      "profile": "host_supervisor",
+      "patterns": [
+        "asm_ports",
+        "host_supervisor_link"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_host_supervisor.py",
+      "profile": "bench_host_supervisor",
+      "patterns": [
+        "bench_host_supervisor"
+      ]
     }
   ]
 }
@@ -1770,6 +1813,8 @@ inventory is a hard failure.
 | `bench_modbus` | the Modbus bench's `RX_BIT` and `TX_BIT, DE_BIT` constants name the table's `modbus` pins (added by #446) |
 | `usb_ls_images` | in `usb_ls_tx.asm`: `USB_DP` and `USB_DM` sit on `uo_out[1:0]`, the first `LDI R1, imm` is the Low-Speed idle-`J` image (`USB_DM`, `D- = 1, D+ = 0`), every `OUT UO_OUT` comes from `R1` (written by `RCTL R1, LINE_OUT`, `LDI R1` of `0`/idle-`J`, or `XOR R1, R1` for `SE0`), every `WCTL LINE_CFG` configures NRZI zero-toggles + 6-ones stuffing with the initial line level matching Low-Speed idle `J`, and neither `UIO_DIR` nor `UIO_OD` is written |
 | `bench_usb_ls` | the Low-Speed USB bench's `DP_PIN, DP_BIT` and `DM_PIN, DM_BIT` constants name the table's `usb_ls_tx` pins |
+| `host_supervisor_link` | in `host_supervisor.asm`: TX idle/start/data/stop on `host_supervisor.TX` (`uo_out[0]`), RX start-edge polls and data-bit shift isolation on `host_supervisor.RX` (`ui_in[1]`), on-chip `PIN_UO_MASK` bit-0 guard preserving Engine 0's `uo_out[0]` TX pin, and neither `UIO_DIR` nor `UIO_OD` written (added by #944) |
+| `bench_host_supervisor` | the supervisor bench's `RX_PIN, RX_BIT` and `TX_PIN, TX_BIT` constants name the table's `host_supervisor` pins (added by #944) |
 | `bench_*` | the named module-level constants and capture specs of each bench (`TX_PIN/TX_BIT`, `CS_BIT…`, `MISO_PIN/MISO_BIT`, `SCL_PIN/SDA_PIN`, `DIN_PIN/DIN_BIT` (#141), `CLK_BIT/DATA_BIT` (#235), `SWCLK_BIT/SWDIO_BIT` (#452), `BCLK_PIN/BCLK_BIT`, `WS_PIN/WS_BIT`, `SD_PIN/SD_BIT` (#451); since issue #136 also `LINE_PIN`, `CAPTURE_SPECS`, the `i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)` wiring of the pad model, and every `pads.*` call naming a pad as `SCL_BIT`/`SDA_BIT`, in place of the removed `_RELEASED`, `_ACK_PULL`, `(sda_drive << N)` and `per_scl`/`per_sda`; since issue #155 the SPI bench's `CAPTURE_SPECS` port and bit for CS/SCLK/MOSI, `LINE_PIN`, the `spi_board(dut, cs=CS_BIT, sclk=SCLK_BIT, mosi=MOSI_BIT, miso=MISO_BIT)` wiring and its `pads.*` calls by named bit; since issue #488 the NEC IR RX bench's `RX_PIN/RX_BIT`), and `load_program`'s `ui_in` assignments |
 | `top_load_wiring` / `top_uio_oe` / `top_port_passthrough` | `.mode_pin(ui_in[n])`, `.serial_in(ui_in[n])`, `assign uio_oe = …;`, whole-bus `.port_*` connections |
 | `core_uio_out_reset` | the `port_uio_out <= 8'hXX;` reset literal |
@@ -2212,3 +2257,7 @@ NRZI zero-toggles, 6-ones stuffing) aligns `LINE_OUT` directly with
 swapping. Every `uio` pad stays an input (`UIO_DIR = UIO_OD = 0x00`), so
 `usb_ls_tx` needs no `pin_modes` entry. The `usb_ls_images` and `bench_usb_ls`
 patterns hold the firmware and cocotb bench to this assignment.
+
+## Post-DR 0028 Amendment Note (2026-12-24, issue #944) — Engine 0 live UART host-command supervisor
+
+*Amendment note, 2026-12-24 (the record's Status line above is unchanged).* `host_supervisor.asm` runs continuously on Engine 0 (`0` `HALT` instructions, 248 words) under [DR 0027](0027-multi-engine-8x4-architecture.md) to stop, hot-load (`SEC_PM_LO`), re-mask (`PIN_UO_MASK` / `PIN_UIO_MASK`), message (`MBOX_DATA` / `MBOX_STATUS`), and restart secondary Engines `1..3` during run phase without pulsing `rst_n`. Its two-wire stop-and-wait host link uses Tiny Tapeout USB-UART Option B ([DR 0013](0013-program-loading.md), [DR 0030](0030-pin-architecture.md)): `RX` on `ui_in[1]` (8N1 LSB-first at 50 core cycles/bit) and `TX` on `uo_out[0]` (push-pull, idle high). Engine 0 writes neither `UIO_DIR` nor `UIO_OD` (`0x00`), so `host_supervisor` has no `pin_modes` entry, and on-chip `OP_SET_MASKS` rejects any request with `PIN_UO_MASK[0] == 1` (`NAK`) so Engine 0 never loses its `uo_out[0]` TX reply pin while `firmware/tools/host_link.py` tracks running siblings' masks on the host. The `host_supervisor_link` and `bench_host_supervisor` patterns hold the firmware and multi-engine cocotb bench to this assignment.

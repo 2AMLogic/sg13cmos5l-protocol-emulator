@@ -2050,6 +2050,38 @@ concrete_mutation_case(
 )
 
 concrete_mutation_case(
+    "host_supervisor RX bit shift mutated",
+    "firmware/asm/host_supervisor.asm",
+    "        SHF   R2, RIGHT             ; ui_in[1] -> bit 0 ...\n",
+    "        SHF   R2, RIGHT\n        SHF   R2, RIGHT\n",
+    "requires 1 RIGHT + 7 LEFT shifts",
+)
+
+concrete_mutation_case(
+    "host_supervisor TX pin guard mutated",
+    "firmware/asm/host_supervisor.asm",
+    "        LDI   R3, 0x01              ; HOST_TX_MASK (uo_out[0])\n        AND   R3, R0",
+    "        LDI   R3, 0x02              ; wrong mask\n        AND   R3, R0",
+    "WCTL PIN_UO_MASK",
+)
+
+concrete_mutation_case(
+    "host_supervisor bench RX pin mutated",
+    "verification/test_firmware_host_supervisor.py",
+    'RX_PIN, RX_BIT = "ui_in", 1',
+    'RX_PIN, RX_BIT = "ui_in", 4',
+    "RX_PIN/RX_BIT",
+)
+
+concrete_mutation_case(
+    "host_supervisor bench TX pin mutated",
+    "verification/test_firmware_host_supervisor.py",
+    'TX_PIN, TX_BIT = "uo_out", 0',
+    'TX_PIN, TX_BIT = "uo_out", 2',
+    "TX_PIN/TX_BIT",
+)
+
+concrete_mutation_case(
     "I2C bench SCL/SDA constants mutated",
     "verification/test_firmware_i2c.py",
     'SDA_PIN, SDA_BIT = "uio_out", 3',
@@ -2492,6 +2524,7 @@ def _(fx):
         "prof_bench_i2c", "prof_bench_i2c_sr", "prof_bench_load", "prof_top",
         "prof_core", "prof_isa_ports", "prof_dali", "prof_bench_dali",
         "prof_usb_ls_tx", "prof_bench_usb_ls",
+        "prof_host_supervisor", "prof_bench_host_supervisor",
     }
 
     classified = metadata | concrete

@@ -63,6 +63,7 @@ sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 
 import asm  # noqa: E402
 from firmware_artifacts import parse_hex_image  # noqa: E402
+import host_link  # noqa: E402
 from reference_models import (  # noqa: E402
     can_2a,
     dali,
@@ -219,6 +220,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "midi_tx": "midi_tx",
     "midi_rx": "midi_rx",
     "demo_roundtrip": "isa_roundtrip",
+    "host_supervisor": "host_supervisor",
 }
 
 
@@ -698,7 +700,35 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
         for cyc in range(3_652_000):
             _record_step(cyc, 0x00, 0x00)
 
-    # 2. UART RX & MIDI RX
+    # 2. UART RX & MIDI RX & Engine 0 Host Supervisor UART link
+    elif image_name == "host_supervisor":
+        bit_cyc = host_link.HOST_BIT_CYCLES  # 50 cyc/bit
+        bad_ping = bytearray(host_link.build_ping_frame(target=0))
+        bad_ping[-1] ^= 0x01
+        cmd_frames = [
+            host_link.build_ping_frame(target=0),
+            host_link.build_set_masks_frame(target=2, uo_mask=0x10, uio_mask=0x0B),
+            host_link.build_load_words_frame(target=2, words=[0x10A5, 0xA200]),
+            bytes(bad_ping),
+        ]
+        changes: dict[int, int] = {0: 0x02}
+        cur = 200
+        prev_lvl = 1
+        for frm in cmd_frames:
+            for byte_v in frm:
+                for b in [0] + [(byte_v >> k) & 1 for k in range(8)] + [1]:
+                    if b != prev_lvl:
+                        changes[cur] = b << 1
+                        prev_lvl = b
+                    cur += bit_cyc
+            cur += 2400  # wait for 3-byte 1,500-cycle ACK/NAK reply + turnaround
+        total_c = cur + 200
+        cur_ui = 0x02
+        for cyc in range(total_c):
+            if cyc in changes:
+                cur_ui = changes[cyc]
+            _record_step(cyc, cur_ui, 0x00)
+
     elif image_name in ("uart_rx", "uart_rx_115200", "uart_rx_9600"):
         bit_cyc = {"uart_rx": 50, "uart_rx_115200": 434, "uart_rx_9600": 5208}[image_name]
         start_c = bit_cyc * 2
@@ -1627,6 +1657,29 @@ def grade_protocol_waveform(
             "violations": 0,
             "packets": ["SETUP(addr=0x3f,endp=0,crc5=0x0e)", f"DATA0({p1.data.hex()},crc16=0xfbf4)"],
             "summary": "Decoded Low-Speed USB 1.1 SETUP + 8-byte DATA0 packets (NRZI + 6-ones stuffing + CRC-5/16 OK)",
+        }
+
+    if name == "host_supervisor":
+        baud = 50_000_000.0 / host_link.HOST_BIT_CYCLES
+        sig = signal_from_pin_events(events, "uo_out", 0)
+        frames = uart.UartDecoder(baud).decode(sig)
+        assert len(frames) == 12, f"host_supervisor: expected 12 reply bytes (4x3), got {len(frames)}"
+        assert all(f.stop_ok for f in frames), f"host_supervisor: stop bit error in {frames}"
+        max_drift = max(abs(f.drift_pct or 0.0) for f in frames)
+        assert max_drift < 2.0, f"host_supervisor: UART drift {max_drift}% >= 2%"
+        raw = bytes(f.data for f in frames)
+        reps = [host_link.parse_reply(raw[3 * k : 3 * k + 3]) for k in range(4)]
+        assert reps[0].ok and reps[0].eng_run_mask == 0x01, reps[0]
+        assert reps[1].ok and reps[1].cfg_target_eng == 2 and reps[1].data_byte == 0xEF, reps[1]
+        exp_crc_lo = crc16_words_xmodem([0x10A5, 0xA200]) & 0xFF
+        assert reps[2].ok and reps[2].cfg_target_eng == 2 and reps[2].data_byte == exp_crc_lo, reps[2]
+        assert (not reps[3].ok) and reps[3].verdict == host_link.NAK_BYTE and reps[3].data_byte == host_link.ERR_BAD_CRC, reps[3]
+        return {
+            "decoder": "reference_models.uart.UartDecoder + host_link.parse_reply",
+            "violations": 0,
+            "replies_hex": [raw[3 * k : 3 * k + 3].hex() for k in range(4)],
+            "max_bit_drift_pct": round(max_drift, 5),
+            "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit",
         }
 
     raise ValueError(f"No protocol grader for {name!r}")
@@ -4143,8 +4196,21 @@ def main() -> int:
                         "protocol_check_summary": e["corners"]["nom_slow_1p08V_125C"]["protocol_check"]["summary"],
                     }
                 )
-            existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"] = firmware_entries_ref
-            existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["canonical_protocols"] = canonical_entries_ref
+            t1_doc = existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]
+            t1_doc["firmware_images"] = firmware_entries_ref
+            t1_doc["canonical_protocols"] = canonical_entries_ref
+            t1_doc["firmware_image_count"] = len(firmware_entries_ref)
+            t1_doc["total_sdf_corner_runs"] = len(firmware_entries_ref) * len(CORNER_SPECS)
+            t1_doc["passed_sdf_corner_runs"] = sum(
+                1
+                for e in firmware_entries_ref
+                for c in CORNER_SPECS
+                if e["corners"][c.name]["pass"]
+            )
+            t1_doc["total_rtl_reference_runs"] = len(firmware_entries_ref)
+            existing_doc["headline_summary"]["track1_all_firmware_image_corner_runs"] = (
+                f"{t1_doc['passed_sdf_corner_runs']}/{t1_doc['total_sdf_corner_runs']}"
+            )
             existing_doc["tracks"]["track3_spice_pad_audit"] = build_track3_summary(SPICE_AUDIT_PATH)
             serialized = json.dumps(existing_doc, indent=2) + "\n"
             assert_public_hygiene(serialized)

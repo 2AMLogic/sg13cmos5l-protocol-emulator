@@ -2,6 +2,12 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-24 for issue #944 (Engine 0 live UART host-command
+# supervisor firmware): a `firmware-host-supervisor` experiment line is added
+# (multi-engine Icarus cocotb run + `firmware/tools/test_host_link.py` unit
+# suite; 3-corner 4-state post-PnR SDF silicon assurance refreshed in
+# `docs/data/silicon_assurance_summary.json`). The PDK revision is unchanged.
+#
 # Refreshed 2026-12-12 for the S.3 submission release (Batch-2 two-key
 # ratification DR 0028 of rows 13-14 and DRs 0005, 0007, 0008, 0010, 0012-0018,
 # 0020-0025; and #290 PDK revision re-stamp to IHP-Open-PDK
@@ -290,6 +296,7 @@ experiment  firmware-swd  verification/test_firmware_swd.py + reference_models/s
 experiment  firmware-modbus  verification/test_firmware_modbus.py + reference_models/modbus_rtu.py; `klt functional-verification verification/request-firmware-modbus.json --format json`; model self-test `python3 verification/test_modbus_rtu_model.py` (in `npm run lint`); the retimed-capture negative control (test_capture_path_negative_control) is a test in the bench; no gate-level leg
 experiment  firmware-can  verification/test_firmware_can.py + reference_models/can_2a.py; `klt functional-verification verification/request-firmware-can.json --format json`; model self-test `python3 verification/test_can_2a_model.py`; generator gate `python3 firmware/tools/test_gen_can_2a.py` (CAN 2.0A node, issue #450)
 experiment  firmware-usb-ls  verification/test_firmware_usb_ls.py + reference_models/usb_ls.py; `klt functional-verification verification/request-firmware-usb-ls.json --format json`; model self-test `python3 verification/test_usb_ls_model.py` (in `npm run lint`); seven mutated firmware negative controls and the host-replaceable table check (trailing stuff bit + ZLP) are tests in the bench; no gate-level leg
+experiment  firmware-host-supervisor  verification/test_firmware_host_supervisor.py + firmware/tools/host_link.py + reference_models/{uart,spi,ws2812}.py; `klt functional-verification verification/request-firmware-host-supervisor.json --format json`; host-link self-test `python3 firmware/tools/test_host_link.py` (in `npm run lint`); corrupted-frame, bad-CRC hot-load, TX-pin-steal, running-target load refusal, and mutated-firmware P1 CRC-bypass negative controls are tests in the bench; 3-corner 4-state post-PnR SDF gate-level assurance in `scripts/run_silicon_assurance.py` (issue #944)
 experiment  firmware-i2s  verification/test_firmware_i2s.py + reference_models/i2s.py; `klt functional-verification verification/request-firmware-i2s.json --format json`; model self-test `python3 verification/test_i2s_model.py` (in `npm run lint`); mutant programs and the delayed-SD capture control are tests in the bench; no gate-level leg (issue #451)
 experiment  firmware-uart-rx  verification/test_firmware_uart_rx.py; `klt functional-verification verification/request-firmware-uart-rx.json --format json`
 experiment  i2c-ack-window  `./verification/formal/run-i2c-ack-window.sh <dir>` (formal toolchain: yosys, yosys-abc, iverilog/vvp, python3, git history; no PDK, no z3); bounded ABC bmc3 on the actual core running the committed i2c_fast/i2c_std images, covers, and 13 firmware mutants per grade each replayed in Icarus (issue #259)
