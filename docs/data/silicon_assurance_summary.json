@@ -95,7 +95,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "102/102 PASS",
+    "track1_all_firmware_image_corner_runs": "105/105 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -123,10 +123,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 34,
-      "total_sdf_corner_runs": 102,
-      "passed_sdf_corner_runs": 102,
-      "total_rtl_reference_runs": 34,
+      "firmware_image_count": 35,
+      "total_sdf_corner_runs": 105,
+      "passed_sdf_corner_runs": 105,
+      "total_rtl_reference_runs": 35,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -3173,6 +3173,104 @@
           }
         },
         {
+          "image": "supervisor",
+          "hex_file": "firmware/build/supervisor.hex",
+          "hex_sha256": "0f4799f40b970a83af2d7b01298a0a0dbfe23ec6352d845fff12457de4e9244c",
+          "protocol_suite": "supervisor_loader",
+          "word_count": 188,
+          "run_cycles": 54000,
+          "expected_pm_crc_hex": "0x6dd2",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x6dd2",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 8299,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.95,
+            "samples_digest_sha256": "2ad60a02c59205677fd3775b1bac84e4f94d1fb226d1a966e62bad3dc6f78124",
+            "protocol_check": {
+              "decoder": "reference_models.spi_flash.SpiFlashModel",
+              "violations": 0,
+              "cmd_hex": "0x03",
+              "address_hex": "0x000400",
+              "bytes_read": 514,
+              "summary": "Verified SPI mode-0 0x03 READ of Slot 1 (0x000400, 514 bytes), CRC-16 check, Engine 1 start, and 1-ps clean uio_oe[7:4]==0"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x6dd2",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 16576,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 184.24,
+              "samples_digest_sha256": "2ad60a02c59205677fd3775b1bac84e4f94d1fb226d1a966e62bad3dc6f78124",
+              "protocol_check": {
+                "decoder": "reference_models.spi_flash.SpiFlashModel",
+                "violations": 0,
+                "cmd_hex": "0x03",
+                "address_hex": "0x000400",
+                "bytes_read": 514,
+                "summary": "Verified SPI mode-0 0x03 READ of Slot 1 (0x000400, 514 bytes), CRC-16 check, Engine 1 start, and 1-ps clean uio_oe[7:4]==0"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x6dd2",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 16576,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 181.81,
+              "samples_digest_sha256": "2ad60a02c59205677fd3775b1bac84e4f94d1fb226d1a966e62bad3dc6f78124",
+              "protocol_check": {
+                "decoder": "reference_models.spi_flash.SpiFlashModel",
+                "violations": 0,
+                "cmd_hex": "0x03",
+                "address_hex": "0x000400",
+                "bytes_read": 514,
+                "summary": "Verified SPI mode-0 0x03 READ of Slot 1 (0x000400, 514 bytes), CRC-16 check, Engine 1 start, and 1-ps clean uio_oe[7:4]==0"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x6dd2",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 16576,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 178.39,
+              "samples_digest_sha256": "2ad60a02c59205677fd3775b1bac84e4f94d1fb226d1a966e62bad3dc6f78124",
+              "protocol_check": {
+                "decoder": "reference_models.spi_flash.SpiFlashModel",
+                "violations": 0,
+                "cmd_hex": "0x03",
+                "address_hex": "0x000400",
+                "bytes_read": 514,
+                "summary": "Verified SPI mode-0 0x03 READ of Slot 1 (0x000400, 514 bytes), CRC-16 check, Engine 1 start, and 1-ps clean uio_oe[7:4]==0"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
           "image": "swd_probe",
           "hex_file": "firmware/build/swd_probe.hex",
           "hex_sha256": "ac286c141850218e15571b727c2eb4cbedcee07c04ce2fe50ce169f37ee99de3",
@@ -3618,7 +3716,7 @@
             "min_clk_to_out_ns": 0.0,
             "max_clk_to_out_ns": 0.0,
             "setup_margin_to_16ns_sample_ns": 16.0,
-            "elapsed_s": 0.05,
+            "elapsed_s": 0.18,
             "samples_digest_sha256": "ca986d1984207e3a8ec8eef37b5f66ada61cc289ad4c9edf67aebb9ab57cc148",
             "protocol_check": {
               "decoder": "reference_models.uart.UartDecoder",
@@ -3642,7 +3740,7 @@
               "min_clk_to_out_ns": 2.0,
               "max_clk_to_out_ns": 5.0,
               "setup_margin_to_16ns_sample_ns": 11.0,
-              "elapsed_s": 26.02,
+              "elapsed_s": 153.8,
               "samples_digest_sha256": "ca986d1984207e3a8ec8eef37b5f66ada61cc289ad4c9edf67aebb9ab57cc148",
               "protocol_check": {
                 "decoder": "reference_models.uart.UartDecoder",
@@ -3666,7 +3764,7 @@
               "min_clk_to_out_ns": 2.0,
               "max_clk_to_out_ns": 3.0,
               "setup_margin_to_16ns_sample_ns": 13.0,
-              "elapsed_s": 25.87,
+              "elapsed_s": 155.42,
               "samples_digest_sha256": "ca986d1984207e3a8ec8eef37b5f66ada61cc289ad4c9edf67aebb9ab57cc148",
               "protocol_check": {
                 "decoder": "reference_models.uart.UartDecoder",
@@ -3690,7 +3788,7 @@
               "min_clk_to_out_ns": 1.0,
               "max_clk_to_out_ns": 2.0,
               "setup_margin_to_16ns_sample_ns": 14.0,
-              "elapsed_s": 25.96,
+              "elapsed_s": 155.84,
               "samples_digest_sha256": "ca986d1984207e3a8ec8eef37b5f66ada61cc289ad4c9edf67aebb9ab57cc148",
               "protocol_check": {
                 "decoder": "reference_models.uart.UartDecoder",
