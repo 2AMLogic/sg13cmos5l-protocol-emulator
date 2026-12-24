@@ -16,6 +16,7 @@ PR #826 ([DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architectur
 and Release `S.3` ([DR 0028](../../spec/decision-records/0028-second-two-key-ratification-act.md));
 the post-`S.3` records cited below for firmware and control-plane trade-offs
 ([DR 0029](../../spec/decision-records/0029-10base-t-transmit-in-firmware.md),
+[DR 0030](../../spec/decision-records/0030-emulator-pin-map-and-flash-layout.md),
 [DR 0032](../../spec/decision-records/0032-control-plane-silicon-reuse-and-v2-loader.md))
 are `Proposed` and change zero RTL or ISA bytes.
 This document ratifies nothing of its own and makes no target-spec row met by
@@ -588,11 +589,13 @@ record.
   evidence-binding decision records (`DRs 0001–0005, 0007–0008, 0010,
   0012–0018, 0020–0027`) are Ratified via two-key (`RATIFY-KEY`) review
   (PR #242 / DR 0009, PR #483 / DR 0026, PR #826 / DR 0027, and Release `S.3` /
-  DR 0028; `DRs 0006, 0009, 0028` are `Recorded`). Three decision records
+  DR 0028; `DRs 0006, 0009, 0028` are `Recorded`). Four decision records
   remain `Proposed`, none modifying `rtl/` or `src/`: pure-firmware baseline
   worksheet [DR 0011](../../spec/decision-records/0011-stretch-protocols-feasibility.md)
   (explicitly deferred past `2027-01-18`), 60 MHz two-engine 10BASE-T TX
   firmware [DR 0029](../../spec/decision-records/0029-10base-t-transmit-in-firmware.md),
+  emulator pin map and flash layout
+  [DR 0030](../../spec/decision-records/0030-emulator-pin-map-and-flash-layout.md),
   and control-plane silicon-reuse / deferred-v2-loader analysis
   [DR 0032](../../spec/decision-records/0032-control-plane-silicon-reuse-and-v2-loader.md).
 - **Frozen, with audited amendments.** DR 0017 pins the ISA-defining files by
