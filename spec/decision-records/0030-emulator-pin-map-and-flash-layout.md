@@ -135,6 +135,14 @@ itself must write neither `UIO_DIR` nor `UIO_OD` with a bus bit; when it is
 inventoried in this record, the checker's pin-mode check holds it to
 `0x00`/`0x00`.
 
+**Note 2026-12-24 (issue #876).** The first bus-row variant is committed:
+`firmware/asm/i2c_target.asm`, the I2C target, on SCL `uio[6]` and SDA
+`uio[7]` with `UIO_DIR = 0x00` / `UIO_OD = 0xC0`. It is inventoried above
+with `on: "i2c"` and its own profile, `i2c_target`: the controller recipe
+looks for a START the target never raises, so the target's profile holds it
+to the map's wires by its idle image, its open-drain mask and every pin
+sample instead. The inventory above was empty until this entry.
+
 ### 5. The flash layout
 
 `firmware/flash_layout.json` (`mkflash.layout/1`) places the images;
@@ -341,6 +349,9 @@ writes.
     "crc_word": 256
   },
   "bench_debug": {"uart_rx": {"port": "uio", "bits": {"SAMPLE_MARK": 6, "FRAME_ERROR": 7}}},
-  "inventory": []
+  "inventory": [
+    {"file": "firmware/asm/i2c_target.asm", "profile": "i2c_target", "on": "i2c",
+     "patterns": ["asm_ports", "i2c_target_images", "i2c_target_masks"]}
+  ]
 }
 ```
