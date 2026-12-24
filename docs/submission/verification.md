@@ -400,8 +400,8 @@ added four complementary verification layers:
 2. **6-Track Silicon Assurance ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md), `python3 scripts/run_silicon_assurance.py`)**:
    4-state (`0/1/X/Z`) 3-corner post-route SDF GLS across all 15 protocol
    families, all 3 multi-engine concurrent workloads, all 4 boot modes, and 10
-   asynchronous `rst_n` release offsets (`156/156` Track 1 runs PASS: `117`
-   SDF corner runs and `39` 4-state RTL reference runs; Track 2 `27/27`
+   asynchronous `rst_n` release offsets (`160/160` Track 1 runs PASS: `120`
+   SDF corner runs and `40` 4-state RTL reference runs; Track 2 `27/27`
    boot-case and `30/30` offset corner runs PASS), plus `ngspice-47`
    PSP103 transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits
    (`docs/data/spice_pad_audit.json`).
