@@ -8,8 +8,8 @@ Verifies:
      and zero leaked home/temp paths or hostnames.
   2. Track 1: 4-state (`0/1/X/Z`) 3-corner (`slow`, `typ`, `fast`) post-PnR SDF
      gate-level simulation coverage across all 16 canonical protocol suites
-     (`48/48` PASS) and all 32 committed `firmware/build/*.hex` images
-     (`105/105` SDF GLS PASS + `35/35` 4-state RTL PASS), plus DR 0027 4-engine
+     (`48/48` PASS) and all 36 committed `firmware/build/*.hex` images
+     (`108/108` SDF GLS PASS + `36/36` 4-state RTL PASS), plus DR 0027 4-engine
      concurrent `multi_engine_sdf` (`multi_engine_bridge`, `multi_engine_loopback`,
      and `multi_engine_sec_pm_reload_eng3`) on 4-engine `S.2` summaries, zero
      X/Z output errors, zero RTL/ISS lockstep mismatches, monotonic
@@ -183,10 +183,10 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         ), (pid, dlys)
 
     disk_hex_files = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
-    assert t1["firmware_image_count"] == len(disk_hex_files) == 35
-    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 105
-    assert t1["passed_sdf_corner_runs"] == 105
-    assert t1["total_rtl_reference_runs"] == 35
+    assert t1["firmware_image_count"] == len(disk_hex_files) == 36
+    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 108
+    assert t1["passed_sdf_corner_runs"] == 108
+    assert t1["total_rtl_reference_runs"] == 36
 
     fw_by_name = {e["image"]: e for e in t1["firmware_images"]}
     assert set(fw_by_name) == {p.stem for p in disk_hex_files}

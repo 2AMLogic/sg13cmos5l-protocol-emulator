@@ -1700,6 +1700,23 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/onewire_device.asm",
+      "profile": "onewire",
+      "patterns": [
+        "asm_ports",
+        "onewire_images",
+        "onewire_in_mask",
+        "onewire_device"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_onewire_device.py",
+      "profile": "bench_onewire",
+      "patterns": [
+        "bench_onewire"
+      ]
+    },
+    {
       "file": "firmware/asm/swd_probe.asm",
       "profile": "swd",
       "patterns": [
@@ -1902,6 +1919,7 @@ inventory is a hard failure.
 | `bench_usb_ls` | the Low-Speed USB bench's `DP_PIN, DP_BIT` and `DM_PIN, DM_BIT` constants name the table's `usb_ls_tx` pins |
 | `host_supervisor_link` | in `host_supervisor.asm`: TX idle/start/data/stop on `host_supervisor.TX` (`uo_out[0]`), RX start-edge polls and data-bit shift isolation on `host_supervisor.RX` (`ui_in[1]`), on-chip `PIN_UO_MASK` bit-0 guard preserving Engine 0's `uo_out[0]` TX pin, and neither `UIO_DIR` nor `UIO_OD` written (added by #944) |
 | `bench_host_supervisor` | the supervisor bench's `RX_PIN, RX_BIT` and `TX_PIN, TX_BIT` constants name the table's `host_supervisor` pins (added by #944) |
+| `onewire_device` | in `onewire_device.asm`: the 1-Wire DS18B20 responder shares the `onewire` profile (`DQ` open-drain on `uio[3]`, `UIO_OD = 0x08`) and touches zero `uo_out` pins (`OUT UO_OUT` is forbidden rather than required) (added by #904) |
 | `bench_*` | the named module-level constants and capture specs of each bench (`TX_PIN/TX_BIT`, `CS_BIT…`, `MISO_PIN/MISO_BIT`, `SCL_PIN/SDA_PIN`, `DIN_PIN/DIN_BIT` (#141), `CLK_BIT/DATA_BIT` (#235), `SWCLK_BIT/SWDIO_BIT` (#452), `BCLK_PIN/BCLK_BIT`, `WS_PIN/WS_BIT`, `SD_PIN/SD_BIT` (#451); since issue #136 also `LINE_PIN`, `CAPTURE_SPECS`, the `i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)` wiring of the pad model, and every `pads.*` call naming a pad as `SCL_BIT`/`SDA_BIT`, in place of the removed `_RELEASED`, `_ACK_PULL`, `(sda_drive << N)` and `per_scl`/`per_sda`; since issue #155 the SPI bench's `CAPTURE_SPECS` port and bit for CS/SCLK/MOSI, `LINE_PIN`, the `spi_board(dut, cs=CS_BIT, sclk=SCLK_BIT, mosi=MOSI_BIT, miso=MISO_BIT)` wiring and its `pads.*` calls by named bit; since issue #488 the NEC IR RX bench's `RX_PIN/RX_BIT`), and `load_program`'s `ui_in` assignments |
 | `top_load_wiring` / `top_uio_oe` / `top_port_passthrough` | `.mode_pin(ui_in[n])`, `.serial_in(ui_in[n])`, `assign uio_oe = …;`, whole-bus `.port_*` connections |
 | `core_uio_out_reset` | the `port_uio_out <= 8'hXX;` reset literal |
@@ -2344,6 +2362,22 @@ NRZI zero-toggles, 6-ones stuffing) aligns `LINE_OUT` directly with
 swapping. Every `uio` pad stays an input (`UIO_DIR = UIO_OD = 0x00`), so
 `usb_ls_tx` needs no `pin_modes` entry. The `usb_ls_images` and `bench_usb_ls`
 patterns hold the firmware and cocotb bench to this assignment.
+
+## Update of 2026-12-24 — 1-Wire DS18B20 device responder (#904, post-DR 0028)
+
+`firmware/asm/onewire_device.asm` (issue #904, split from #894, epic #888;
+appended after DR 0028 ratification with the `Status:` header untouched) is
+the 1-Wire DS18B20 temperature-sensor **device** peer for
+`onewire_master.asm`. It speaks on the same single open-drain `DQ` line
+(`uio[3]`, `onewire` phase, `pin_modes.onewire`: `UIO_DIR = 0x00`,
+`UIO_OD = 0x08`, written after releasing `UIO_OUT = 0x08`) so two chips can
+converse on one pulled-up wire and stopping the engine via DR 0027
+`ENG_CTRL` or `rst_n` immediately clears `uio_od` and releases `DQ`
+(`uio_oe = 0x00`). Unlike `onewire_master.asm`, the responder replies purely
+on `DQ` and never writes `uo_out`; the `onewire_device` pattern holds
+`onewire_device.asm` to `onewire_images` (`0x00` or `0x08` on `UIO_OUT`),
+`onewire_in_mask` (`0x08` on `UIO_IN`), and zero `UO_OUT` accesses, while
+`verification/test_firmware_onewire_device.py` is checked by `bench_onewire`.
 
 ## Update of 2026-12-24 — WS2812 receiver, post-DR 0028 addition (#905)
 
