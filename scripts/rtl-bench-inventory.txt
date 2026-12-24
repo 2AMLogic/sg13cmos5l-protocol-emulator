@@ -20,6 +20,7 @@ include firmware-classify-learned
 include firmware-supervisor
 include firmware-can-pair
 include random-regression
+include firmware-ps2-host
 include firmware-ps2
 include firmware-modbus
 include firmware-dmx512
