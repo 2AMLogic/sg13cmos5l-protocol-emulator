@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Tests for scripts/check_datasheet.py (issue #110, README catalog #843). Stdlib only.
+"""Tests for scripts/check_datasheet.py (issue #110, README catalog #843, rate/framing #981).
 
     python3 scripts/test_check_datasheet.py
 """
+import json
 import shutil
 import sys
 import tempfile
@@ -19,8 +20,19 @@ def copy_tree(dst: Path) -> None:
     (dst / "docs").mkdir()
     shutil.copy(REPO / "docs" / "info.md", dst / "docs" / "info.md")
     shutil.copy(REPO / "README.md", dst / "README.md")
+    shutil.copy(REPO / "docs" / "silicon-assurance-audit.md", dst / "docs")
+    (dst / "docs" / "data").mkdir()
+    shutil.copy(REPO / "docs" / "data" / "silicon_assurance_summary.json", dst / "docs" / "data")
     shutil.copytree(REPO / "firmware" / "asm", dst / "firmware" / "asm")
     shutil.copytree(REPO / "firmware" / "build", dst / "firmware" / "build")
+    if (REPO / "firmware" / "protocol_catalog.json").is_file():
+        shutil.copy(
+            REPO / "firmware" / "protocol_catalog.json",
+            dst / "firmware" / "protocol_catalog.json",
+        )
+    if (REPO / "firmware" / "roster.json").is_file():
+        shutil.copy(REPO / "firmware" / "roster.json", dst / "firmware" / "roster.json")
+    (dst / "firmware" / "tools").symlink_to(REPO / "firmware" / "tools")
     # only link targets are needed; share the checkout's tree, read-only
     (dst / "verification").symlink_to(REPO / "verification")
 
@@ -71,8 +83,8 @@ class DatasheetDrift(TreeTestCase):
 
 
 class ReadmeCatalogDrift(TreeTestCase):
-    """README.md's firmware catalog repeats docs/info.md's Words column
-    (issue #843); these pin the checker to that table."""
+    """README.md's firmware catalog checks Words, nominal rate, cycle counts,
+    framing, direction titles, and DR 0015 P1/P2 claims (#843, #981)."""
 
     def edit_readme(self, old: str, new: str) -> None:
         p = self.root / "README.md"
@@ -207,6 +219,83 @@ class ReadmeCatalogDrift(TreeTestCase):
         self.assertEqual(errs, ["README.md catalog row 5: no `.asm` image named in the "
                                 "Firmware Image(s) cell"], errs)
 
+    def test_rate_drift_fails(self):
+        self.edit_readme("`125 kbit/s` (`400` cyc/bit", "`1 Mbit/s` (`50` cyc/bit")
+        errs = self.readme_errors()
+        self.assertTrue(any("row 9" in e and "125 kbit/s" in e for e in errs), errs)
+        self.assertTrue(any("row 9" in e and "1 Mbit/s" in e for e in errs), errs)
+
+    def test_framing_or_hardware_crc_drift_fails(self):
+        self.edit_readme("8N2 + software `CRC-16/MODBUS`", "8N1 + hardware-assisted `CRC-16/MODBUS`")
+        errs = self.readme_errors()
+        self.assertTrue(any("row 11" in e and "8N2" in e for e in errs), errs)
+        self.assertTrue(any("row 11" in e and "P1 / hardware-assisted" in e for e in errs), errs)
+
+    def test_tx_only_title_on_bidirectional_image_fails(self):
+        self.edit_readme("**CAN 2.0A Node (TX + RX)**", "**CAN 2.0A Frame TX**")
+        errs = self.readme_errors()
+        self.assertTrue(any("row 9" in e and "says TX only" in e for e in errs), errs)
+
+    def test_i2s_or_ws2812_or_ps2_rate_drift_fails(self):
+        self.edit_readme("`3.125 MHz` BCLK", "`1.5625 MHz` BCLK")
+        self.edit_readme("`793.7 kbit/s`", "`800 kbit/s`")
+        self.edit_readme("`12.2–12.4 kHz`", "`12.5 kHz`")
+        errs = self.readme_errors()
+        self.assertTrue(any("row 15" in e and "3.125 MHz" in e for e in errs), errs)
+        self.assertTrue(any("row 5" in e and "793.7 kbit/s" in e for e in errs), errs)
+        self.assertTrue(any("row 6" in e and "12.2–12.4 kHz" in e for e in errs), errs)
+
+    def test_protocol_catalog_json_checked_against_firmware(self):
+        cat_path = self.root / "firmware" / "protocol_catalog.json"
+        doc = json.loads(cat_path.read_text(encoding="utf-8"))
+        doc["images"]["modbus_rtu"]["uses_p1_crc"] = True
+        doc["images"]["modbus_rtu"]["cycles_per_unit"] = [50, 50]
+        cat_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        errs = check_datasheet.check(self.root)
+        self.assertTrue(any("modbus_rtu" in e and "uses_p1_crc" in e for e in errs), errs)
+        self.assertTrue(any("modbus_rtu" in e and "BIT-PERIOD-CYCLES 434" in e for e in errs), errs)
+
+
+class AssuranceCountDrift(TreeTestCase):
+    """Audit-report and README image / run counts vs the summary JSON."""
+
+    def edit(self, rel: str, old: str, new: str) -> None:
+        p = self.root / rel
+        text = p.read_text()
+        self.assertEqual(text.count(old), 1, old)
+        p.write_text(text.replace(old, new))
+
+    def image_count(self) -> int:
+        doc = json.loads((self.root / "docs/data/silicon_assurance_summary.json").read_text())
+        return doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_image_count"]
+
+    def total_runs(self) -> int:
+        # (single-engine images + 3 multi-engine workloads) x (3 SDF corners + 1 RTL)
+        return (self.image_count() + 3) * 4
+
+    def test_stale_audit_run_count_fails(self):
+        total, stale = self.total_runs(), self.total_runs() - 4
+        self.edit("docs/silicon-assurance-audit.md", f"`{total}/{total}` PASS", f"`{stale}/{stale}` PASS")
+        errs = check_datasheet.check(self.root)
+        self.assertTrue(any(f"[{stale}, {stale}]" in e and f"[{total}, {total}]" in e for e in errs), errs)
+
+    def test_stale_readme_image_count_fails(self):
+        n = self.image_count()
+        self.edit("README.md", f"suite to `{n}` images", f"suite to `{n - 1}` images")
+        errs = check_datasheet.check(self.root)
+        self.assertTrue(any("README.md" in e and f"[{n - 1}]" in e for e in errs), errs)
+
+    def test_new_image_not_in_summary_fails(self):
+        n = self.image_count()
+        (self.root / "firmware/build/new_proto.hex").write_text("F000\n")
+        errs = check_datasheet.check(self.root)
+        self.assertTrue(any(f"summary.json covers {n} images" in e for e in errs), errs)
+
+    def test_removed_claim_fails(self):
+        sdf = (self.image_count() + 3) * 3
+        self.edit("docs/silicon-assurance-audit.md", f"across all `{sdf}` SDF runs", "across all SDF runs")
+        errs = check_datasheet.check(self.root)
+        self.assertTrue(any("not found" in e for e in errs), errs)
 
 if __name__ == "__main__":
     unittest.main()
