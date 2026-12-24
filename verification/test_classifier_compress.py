@@ -405,6 +405,42 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
         self.assertEqual(check_perturbed.exactness, "approximate")
         self.assertGreater(check_perturbed.enumerated_disagreements, 0)
 
+    def test_rule_citing_a_pruned_feature_is_dropped_not_given_a_substitute_condition(self):
+        schema = compress.PROTOCOL_SCHEMA
+        classes = self.ds.train.classes
+        rules = compress.default_rules_for_task(harness.PROTOCOLS_TASK, classes)
+        i2c = next(r for r in rules if r.name == "i2c_sub350ns_pulse_penalty")
+
+        kept = i2c.resolve(schema, (0, 1, 2, 3), classes)
+        self.assertEqual((kept.mask, kept.match), (24, 0))  # exactly pulse_band==0
+        for active in ((1, 2), (1,)):  # pulse_band (feature 0) pruned away
+            self.assertIsNone(i2c.resolve(schema, active, classes))
+            self.assertIn("pulse_band", i2c.drop_reason(schema, active, classes))
+
+        # A raw token condition must not be truncated into a different token.
+        raw = compress.CompressionRule(
+            name="raw_tok_17",
+            kind="skip_step",
+            description="skip token 17",
+            replaced_part="score_update_column[tok==17]",
+            mask=31,
+            match=17,
+        )
+        self.assertIsNone(raw.resolve(schema, (0, 1, 2), classes))
+
+        # The direct arm with pruned inputs lists only the rules that actually run.
+        tracker = harness.TuningTracker(harness.TuningBudget(max_trials=2, max_cpu_seconds=30.0))
+        model = compress.DirectWithRulesMethod(rules=(i2c,), active_indices=(1, 2)).train(
+            self.ds.train_splits(), seed=918_302, budget=tracker, word_budget=256
+        )
+        self.assertEqual((model.rules, model.resolved_rules), ((), ()))
+
+        # Rules are bound to a token layout, so pruning inputs after them is refused.
+        with self.assertRaises(ValueError):
+            compress.CompressionConfig(
+                step_order=("apply_rules", "prune_inputs", "prune_units", "quantise", "repair")
+            )
+
     def test_all_three_rule_kinds_execute_on_isa_and_fail_mutant_controls(self):
         schema = compress.PROTOCOL_SCHEMA
         active_indices = (0, 1)  # 4 * 2 = 8 tokens
@@ -549,11 +585,10 @@ class SharedRulesDirectControlAndSecondTaskTests(unittest.TestCase):
         )
         self.assertTrue(equivalence.check_equivalence(fw_ruled).passed)
 
-        # Tight word budget where plain 16-token table fits (182 <= 185), but
-        # adding rule_code_words forces DirectWithRulesMethod to shrink its
-        # table so code_words + table_words <= tight_budget!
-        tight_budget = fw_plain.word_count.total_words + 2
-        self.assertLess(tight_budget, fw_ruled.word_count.total_words)
+        # One word short of the 16-token ruled firmware, DirectWithRulesMethod
+        # must shrink its table so code_words + table_words <= tight_budget,
+        # while still running every shared rule.
+        tight_budget = fw_ruled.word_count.total_words - 1
 
         t_auto = harness.TuningTracker(harness.TuningBudget(max_trials=3, max_cpu_seconds=30.0))
         auto_ruled = compress.DirectWithRulesMethod(rules=shared_rules).train(
@@ -563,7 +598,19 @@ class SharedRulesDirectControlAndSecondTaskTests(unittest.TestCase):
         self.assertLessEqual(fw_auto.word_count.total_words, tight_budget)
         self.assertLess(auto_ruled.num_tokens, plain_model.num_tokens)
         self.assertGreater(auto_ruled.rule_code_words, 0)
+        self.assertEqual(auto_ruled.rules, shared_rules)
         self.assertTrue(equivalence.check_equivalence(fw_auto).passed)
+
+        # A budget below every layout that can express all shared rules fails
+        # rather than shrinking further by dropping or rewriting a rule.
+        t_small = harness.TuningTracker(harness.TuningBudget(max_trials=2, max_cpu_seconds=30.0))
+        with self.assertRaises(export.WordBudgetExceededError):
+            compress.DirectWithRulesMethod(rules=shared_rules).train(
+                ds.train_splits(),
+                seed=918_301,
+                budget=t_small,
+                word_budget=fw_plain.word_count.total_words + 2,
+            )
 
         # Budget too small even for minimum table + rule code must fail WordBudgetExceededError.
         impossible_budget = fw_plain.word_count.code_words + ruled_model.rule_code_words - 1

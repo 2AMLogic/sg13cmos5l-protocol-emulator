@@ -291,35 +291,54 @@ class CompressionRule:
         if self.kind == "override_delta" and not -32 <= self.delta_value <= 31:
             raise ValueError(f"override_delta value {self.delta_value} outside -32..31")
 
+    def _token_condition(
+        self,
+        schema: FeatureSchema,
+        active_indices: Sequence[int],
+    ) -> Tuple[Optional[Tuple[int, int]], Optional[str]]:
+        """Return `((mask, match), None)`, or `(None, reason)` if not expressible."""
+        cap = max(0, schema.num_tokens(active_indices) - 1)
+        if self.feature_equals:
+            proj = schema.project_feature_conditions(self.feature_equals, active_indices)
+            if proj is None:
+                active = {schema.features[i].name for i in active_indices}
+                pruned = [n for n, _v in self.feature_equals if n not in active]
+                return None, f"cites feature(s) pruned from the active inputs: {', '.join(pruned)}"
+            return proj, None
+        if self.mask is None or self.match is None:
+            raise ValueError(f"rule {self.name!r} requires feature_equals or (mask, match)")
+        mask_val = int(self.mask) & cap
+        match_val = int(self.match) & int(self.mask)
+        if match_val & ~cap or (self.kind == "remap_token" and self.target_token > cap):
+            return None, f"token condition or target lies outside the {cap + 1}-token layout"
+        return (mask_val, match_val), None
+
+    def drop_reason(
+        self,
+        schema: FeatureSchema,
+        active_indices: Sequence[int],
+        classes: Sequence[str],
+    ) -> Optional[str]:
+        """Why this rule cannot run on this layout, or `None` if it can."""
+        _cond, reason = self._token_condition(schema, active_indices)
+        if reason is None and self.kind == "override_delta" and self.class_name not in classes:
+            return f"class {self.class_name!r} is not one of the task classes"
+        return reason
+
     def resolve(
         self,
         schema: FeatureSchema,
         active_indices: Sequence[int],
         classes: Sequence[str],
     ) -> Optional["ResolvedRule"]:
+        """Bind to a token layout; `None` (never a substitute condition) if impossible."""
+        if self.drop_reason(schema, active_indices, classes) is not None:
+            return None
         num_tokens = schema.num_tokens(active_indices)
-        tok_mask_cap = max(0, num_tokens - 1)
-        if self.feature_equals:
-            proj = schema.project_feature_conditions(self.feature_equals, active_indices)
-            if proj is None:
-                # Feature was pruned out: project conservatively to low bits if explicit
-                # fallback exists, else drop only if unprojectable; for direct-control
-                # word-budget parity keep a deterministic projected condition in 0..M-1.
-                h = hashlib.sha256(self.name.encode("utf-8")).digest()
-                mask_val = tok_mask_cap
-                match_val = h[0] & tok_mask_cap
-            else:
-                mask_val, match_val = proj
-        else:
-            if self.mask is None or self.match is None:
-                raise ValueError(f"rule {self.name!r} requires feature_equals or (mask, match)")
-            mask_val = int(self.mask) & tok_mask_cap
-            match_val = int(self.match) & mask_val
+        (mask_val, match_val), _reason = self._token_condition(schema, active_indices)
 
         cls_idx = 0
         if self.kind == "override_delta":
-            if self.class_name is None or self.class_name not in classes:
-                return None
             cls_idx = list(classes).index(self.class_name)
 
         tgt = int(self.target_token) % max(1, num_tokens)
@@ -1696,7 +1715,8 @@ def verify_rule_by_enumeration(
     harness.assert_not_contest_split(validation_split)
     resolved = rule.resolve(schema, active_indices, classes)
     if resolved is None:
-        raise ValueError(f"rule {rule.name!r} could not resolve onto task classes {classes!r}")
+        reason = rule.drop_reason(schema, active_indices, classes)
+        raise ValueError(f"rule {rule.name!r} could not resolve: {reason}")
 
     num_classes = len(classes)
     num_tokens = schema.num_tokens(active_indices)
@@ -1946,6 +1966,16 @@ class CompressionConfig:
         for s in self.step_order:
             if s not in ALL_STEPS:
                 raise ValueError(f"unknown compression step {s!r}; expected one of {ALL_STEPS}")
+        order = self.step_order
+        if (
+            self.prune_inputs
+            and self.apply_rules
+            and "prune_inputs" in order
+            and "apply_rules" in order
+            and order.index("apply_rules") < order.index("prune_inputs")
+        ):
+            # Rule masks and their proofs are bound to the token layout.
+            raise ValueError("apply_rules must run after prune_inputs")
 
     def is_enabled(self, step_name: str) -> bool:
         return bool(getattr(self, step_name))
@@ -2081,6 +2111,7 @@ class CompressionPipelineResult:
     active_indices: Tuple[int, ...]
     applied_rules: Tuple[CompressionRule, ...]
     rule_verifications: Tuple[RuleVerification, ...]
+    rejected_rules: Tuple[dict, ...]
     step_entries: Tuple[StepLogEntry, ...]
     trials_used: int
     max_trials: int
@@ -2178,7 +2209,7 @@ def _snapshot_step_entry(
 
 def _choose_fitting_input_count(
     schema: FeatureSchema,
-     ranked_indices: Sequence[int],
+    ranked_indices: Sequence[int],
     num_classes: int,
     word_budget: int,
     estimated_rule_words: int,
@@ -2342,7 +2373,7 @@ def _step_apply_rules(
     splits: harness.TrainSplits,
     config: CompressionConfig,
     word_budget: int,
-) -> Tuple[LargeClassifierModel, Tuple[RuleVerification, ...]]:
+) -> Tuple[LargeClassifierModel, Tuple[RuleVerification, ...], Tuple[dict, ...]]:
     before_q_table = state.project_quantised_table()
     extracted = extract_exact_rules_from_table(
         schema=state.schema,
@@ -2361,6 +2392,7 @@ def _step_apply_rules(
     kept_rules: List[CompressionRule] = []
     kept_resolved: List[ResolvedRule] = []
     verifications: List[RuleVerification] = []
+    rejected: List[dict] = []
     total_replaced = 0
 
     num_classes = len(state.classes)
@@ -2370,6 +2402,8 @@ def _step_apply_rules(
     for rule in candidates:
         resolved = rule.resolve(state.schema, state.active_indices, state.classes)
         if resolved is None:
+            reason = rule.drop_reason(state.schema, state.active_indices, state.classes)
+            rejected.append(_dropped_rule(rule, reason))
             continue
         rv = verify_rule_by_enumeration(
             rule=rule,
@@ -2383,10 +2417,17 @@ def _step_apply_rules(
             max_observations=state.max_observations,
         )
         if config.exact_rules_only and rv.exactness != "exact":
+            rejected.append(_dropped_rule(rule, "approximate rule with exact_rules_only set"))
             continue
         trial_resolved = tuple(kept_resolved + [resolved])
         code_w = ruled_score_table_code_words(num_classes, num_tokens, trial_resolved)
         if word_budget <= export.DEPLOYABLE_MAX_WORDS and code_w + table_words > word_budget:
+            rejected.append(
+                _dropped_rule(
+                    rule,
+                    f"needs {code_w + table_words} words, over word_budget={word_budget}",
+                )
+            )
             continue
         kept_rules.append(rule)
         kept_resolved.append(resolved)
@@ -2416,7 +2457,16 @@ def _step_apply_rules(
         quantised_table=next_q_table,
         max_observations=state.max_observations,
     )
-    return new_state, tuple(verifications)
+    return new_state, tuple(verifications), tuple(rejected)
+
+
+def _dropped_rule(rule: CompressionRule, reason: str) -> dict:
+    return {
+        "name": rule.name,
+        "source": rule.source,
+        "replaced_part": rule.replaced_part,
+        "reason": reason,
+    }
 
 
 def _bake_rules_into_table(
@@ -2761,6 +2811,7 @@ def run_compression_pipeline(
 
     state = ceiling_model
     verifications: Tuple[RuleVerification, ...] = ()
+    rejected_rules: Tuple[dict, ...] = ()
 
     for idx, step_name in enumerate(cfg.step_order, start=1):
         enabled = cfg.is_enabled(step_name)
@@ -2770,7 +2821,7 @@ def run_compression_pipeline(
             elif step_name == "prune_units":
                 state = _step_prune_units(state, splits, cfg)
             elif step_name == "apply_rules":
-                state, verifications = _step_apply_rules(
+                state, verifications, rejected_rules = _step_apply_rules(
                     state, splits, cfg, word_budget=word_budget
                 )
             elif step_name == "quantise":
@@ -2801,6 +2852,7 @@ def run_compression_pipeline(
         active_indices=state.active_indices,
         applied_rules=state.rules,
         rule_verifications=verifications,
+        rejected_rules=rejected_rules,
         step_entries=tuple(entries),
         trials_used=tracker.trials_used,
         max_trials=tracker.max_trials,
@@ -2902,16 +2954,13 @@ class DirectWithRulesMethod(harness.StudyMethod):
         classes: Sequence[str],
         word_budget: int,
     ) -> Tuple[Tuple[int, ...], Tuple[ResolvedRule, ...]]:
+        def resolve_all(idx: Tuple[int, ...]) -> Tuple[ResolvedRule, ...]:
+            bound = (rule.resolve(schema, idx, classes) for rule in self.rules)
+            return tuple(r for r in bound if r is not None)
+
         if self.requested_active_indices is not None:
             idx_tup = self.requested_active_indices
-            resolved = tuple(
-                r
-                for r in (
-                    rule.resolve(schema, idx_tup, classes) for rule in self.rules
-                )
-                if r is not None
-            )
-            return idx_tup, resolved
+            return idx_tup, resolve_all(idx_tup)
 
         num_classes = len(classes)
         # Try decreasing prefixes of schema features so `code_words (incl. rules) + table_words <= word_budget`.
@@ -2921,30 +2970,31 @@ class DirectWithRulesMethod(harness.StudyMethod):
         # Also include single-bit feature `(1,)` (`M = 2`) for very tight budgets where feature 0 has radix 4.
         if schema.num_features >= 2 and schema.features[1].radix < schema.features[0].radix:
             candidates.append((1,))
+        # The smallest layout that keeps every feature-citing rule.
+        cited = tuple(
+            sorted({schema.feature_index(n) for rule in self.rules for n, _v in rule.feature_equals})
+        )
+        if cited and cited not in candidates:
+            candidates.append(cited)
+        # The control must run the shared rules: never shrink the table by dropping one.
+        candidates = [
+            idx
+            for idx in candidates
+            if all(rule._token_condition(schema, idx)[1] is None for rule in self.rules)
+        ]
+        if not candidates:
+            raise export.WordBudgetExceededError("no input layout can express every shared rule")
 
         for cand_idx in candidates:
-            resolved = tuple(
-                r
-                for r in (
-                    rule.resolve(schema, cand_idx, classes) for rule in self.rules
-                )
-                if r is not None
-            )
+            resolved = resolve_all(cand_idx)
             m = schema.num_tokens(cand_idx)
             code_w = ruled_score_table_code_words(num_classes, m, resolved)
             table_w = (num_classes * (m + 1) + 1) // 2
             if code_w + table_w <= word_budget:
                 return cand_idx, resolved
 
-        fallback_idx = candidates[-1]
-        fallback_res = tuple(
-            r
-            for r in (
-                rule.resolve(schema, fallback_idx, classes) for rule in self.rules
-            )
-            if r is not None
-        )
-        return fallback_idx, fallback_res
+        smallest = min(candidates, key=schema.num_tokens)
+        return smallest, resolve_all(smallest)
 
     def train(
         self,
@@ -2965,6 +3015,9 @@ class DirectWithRulesMethod(harness.StudyMethod):
             schema, classes, word_budget
         )
         num_tokens = schema.num_tokens(active_indices)
+        # The model manifest must list only rules that actually run.
+        run_names = {r.name for r in resolved_rules}
+        run_rules = tuple(r for r in self.rules if r.name in run_names)
         locked = _locked_cell_mask(num_classes, num_tokens, resolved_rules)
         tok_rules = tuple(
             r for r in resolved_rules if r.kind in ("skip_step", "remap_token")
@@ -3049,7 +3102,7 @@ class DirectWithRulesMethod(harness.StudyMethod):
                     max_score=63,
                     thresholds=tuple([max(1, min(63, thresh_val))] * num_classes),
                     weights=baked,
-                    rules=self.rules,
+                    rules=run_rules,
                     resolved_rules=resolved_rules,
                     max_observations=self.max_observations,
                 )
@@ -3414,7 +3467,7 @@ def build_phase1_artifacts(
             "direct_with_same_rules": {
                 "method": direct_ruled_model.method_name,
                 "tuning_trials_used": direct_tracker.trials_used,
-                "rules_shared": [r.name for r in comp_res.applied_rules],
+                "rules_shared": [r.name for r in direct_ruled_model.rules],
                 "rule_code_words": direct_ruled_model.rule_code_words,
                 "word_count": direct_fw.word_count.to_dict(),
                 "isa_equivalence_passed": direct_eq.passed if direct_eq is not None else None,
@@ -3460,6 +3513,7 @@ def build_phase1_artifacts(
             "of the replaced sub-computation with zero disagreements"
         ),
         "rules": [rv.to_dict() for rv in comp_res.rule_verifications],
+        "rejected_rules": list(comp_res.rejected_rules),
     }
 
     timing_doc = {
@@ -3596,17 +3650,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         exact_rules_only=args.exact_rules_only,
     )
 
-    step_log_doc, rules_doc, timing_doc, comp_res, distilled_model, direct_ruled_model = (
-        build_phase1_artifacts(
-            dataset=dataset,
-            seed=args.seed,
-            word_budget=args.word_budget,
-            max_trials=args.max_trials,
-            max_cpu_seconds=args.max_cpu_seconds,
-            config_name=args.config,
-            compression_config=cfg,
+    try:
+        step_log_doc, rules_doc, timing_doc, comp_res, distilled_model, direct_ruled_model = (
+            build_phase1_artifacts(
+                dataset=dataset,
+                seed=args.seed,
+                word_budget=args.word_budget,
+                max_trials=args.max_trials,
+                max_cpu_seconds=args.max_cpu_seconds,
+                config_name=args.config,
+                compression_config=cfg,
+            )
         )
-    )
+    except export.WordBudgetExceededError as exc:
+        print(f"error: --word-budget {args.word_budget} is too small: {exc}", file=sys.stderr)
+        return 2
 
     if args.write_committed:
         import subprocess as _sp

@@ -198,6 +198,9 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
      example, a domain heuristic penalising sub-350 ns pulses in I²C is broken
      by channel glitches and is therefore classified `"approximate"`, never
      assumed `"exact"` from protocol datasheet folklore).
+   - A rule that cites a pruned input is dropped, never given a substitute
+     condition. Every dropped candidate is listed with its reason under
+     `rejected_rules` in `rules.json`.
 6. **Shared rules for the direct control (`DirectWithRulesMethod`):**
    `DirectWithRulesMethod(rules=...)` accepts the exact same `CompressionRule`
    list as the compressed arm, compiles those rules into real DR 0001 / DR 0012
