@@ -31,8 +31,9 @@ import re
 import shutil
 import sys
 import tempfile
+import textwrap
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -472,6 +473,107 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         for marker in required_markers:
             self.assertIn(marker, text, f"BENCH.md missing required guidance {marker!r}")
 
+    def test_bench_doc_flash_layout_and_flash_pin_statements(self) -> None:
+        """#984: the guide says the full layout needs the external module (the wrapper BRAM holds
+        4,096 bytes), corrects the flash-versus-CAN pin statement, and offers no command that
+        runs CAN with the module wired."""
+        text = (FPGA_DIR / "BENCH.md").read_text(encoding="utf-8")
+        self.assertIn("The full layout needs this module", text)
+        self.assertIn("The `can_2a` image does not keep to that map", text)
+        self.assertIn("`UIO_DIR`", text)
+        self.assertIn("`DR 0030` section 6", text)
+        for stale in ("can stay wired at the same time", "so it may remain wired alongside",
+                      "in progress for `#874`", "boot512", "boot4k", "readback512"):
+            self.assertNotIn(stale, text, f"BENCH.md still says {stale!r}")
+        for block in re.findall(r"```bash\n(.*?)```", text, re.S):
+            for line in block.splitlines():
+                if "--external-flash" in line:
+                    self.assertTrue(line.lstrip().startswith("#"), f"a live command passes --external-flash: {line}")
+        for command in ("--bench identify", "--bench can-handshake"):
+            self.assertIn(command, text)
+
+    def test_bench_doc_writes_and_compares_the_whole_layout(self) -> None:
+        """Rehearses Section 4.3 without a programmer: its `python3 -c` snippet runs, its flashrom
+        region is exactly the layout, and its `mkflash.py --layout --check` accepts a whole-chip
+        readback of the layout and names a swapped slot (#984)."""
+        text = (FPGA_DIR / "BENCH.md").read_text(encoding="utf-8")
+        layout_path = REPO_ROOT / "firmware" / "flash_layout.json"
+        block = next(b for b in re.findall(r"```bash\n(.*?)```", text, re.S) if "layout.layout" in b)
+        snippet = re.search(r"python3 -c '\n(.*?)\n\s*'\n", block, re.S)
+        self.assertIsNotNone(snippet, "Section 4.3 has no `python3 -c` step")
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "emulator.bin"
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(runner.mkflash.main(["--layout", str(layout_path), "-o", str(image)]), 0)
+                self.assertEqual(runner.mkflash.main(["--layout", str(layout_path), "--check", str(image)]), 0)
+            data = image.read_bytes()
+            self.assertEqual(len(data), 0x3000)
+            self.assertEqual(len(data) % 4096, 0, "the layout is whole 4 KiB sectors")
+            self.assertGreater(len(data), runner.FLASH_BRAM_CAPACITY, "the wrapper BRAM cannot hold the layout")
+            scope: dict = {}
+            exec(compile(textwrap.dedent(snippet.group(1)).replace("/tmp/", tmp + "/"), "BENCH.md-4.3", "exec"), scope)
+            self.assertEqual((Path(tmp) / "layout.layout").read_text(encoding="utf-8"),
+                             f"00000000:{len(data) - 1:08x} layout\n")
+            self.assertEqual((Path(tmp) / "full16m.bin").read_bytes(), data + b"\xff" * (16 * 1024 * 1024 - len(data)))
+            cmp_n = int(re.search(r"cmp -n (\d+) ", block).group(1))
+            self.assertEqual(cmp_n, len(data), "the byte-for-byte compare covers the whole layout")
+            readback = Path(tmp) / "readback.bin"
+            readback.write_bytes(data + b"\xff" * (16 * 1024 * 1024 - len(data)))
+            with redirect_stdout(io.StringIO()) as captured:
+                self.assertEqual(runner.mkflash.main(["--layout", str(layout_path), "--check", str(readback)]), 0)
+            self.assertIn("ok (every slot holds the image", captured.getvalue())
+            self.assertEqual(readback.read_bytes()[:cmp_n], data)
+            slots = {s["name"]: s for s in runner.mkflash.read_layout(layout_path)}
+            swapped = bytearray(data)
+            a, b = slots["uart_rx"], slots["swd_probe"]
+            swapped[a["address"]:a["address"] + a["size"]], swapped[b["address"]:b["address"] + b["size"]] = \
+                data[b["address"]:b["address"] + b["size"]], data[a["address"]:a["address"] + a["size"]]
+            readback.write_bytes(bytes(swapped) + b"\xff" * (16 * 1024 * 1024 - len(data)))
+            with redirect_stderr(io.StringIO()) as captured:
+                self.assertEqual(runner.mkflash.main(["--layout", str(layout_path), "--check", str(readback)]), 1)
+            err = captured.getvalue()
+            self.assertIn("slot uart_rx at 0x000800", err)
+            self.assertIn("holds the image of slot swd_probe (0x002c00)", err)
+            self.assertNotIn("ok (", err)
+
+    def test_identify_refuses_external_flash(self) -> None:
+        """`--external-flash` boots can_2a with the W25Q128JV module wired, and can_2a drives
+        uio[0..3] after boot, so `--bench identify` refuses it before touching a port (#984)."""
+        with tempfile.TemporaryDirectory(prefix="icepi_extflash_") as tmp:
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = runner.main([
+                    "--bench", "identify", "--sim-loopback", "--external-flash",
+                    "--evidence-out", str(Path(tmp) / "identify"),
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn(f"FAIL [identify] {runner.EXTERNAL_FLASH_REFUSED}", buf.getvalue())
+            self.assertFalse(list(Path(tmp).iterdir()), "a refused run wrote evidence")
+        with self.assertRaises(RuntimeError) as ctx:
+            runner.run_turnkey_identify(
+                sim_loopback=False,
+                port_a="/dev/not-a-port",
+                port_b="/dev/not-a-port-either",
+                baud=runner.DEFAULT_BAUD,
+                flash_image_path=None,
+                external_flash=True,
+                evidence_out=None,
+            )
+        for needle in ("uio[0..3]", "UIO_DIR", "DR 0030", "#870", "#866", "Pins 36/11/12/35"):
+            self.assertIn(needle, str(ctx.exception))
+
+    def test_stage_flash_refuses_the_layout_and_names_the_module(self) -> None:
+        codec = runner.HostBridgeCodec
+        layout, _report = runner.mkflash.build_layout(REPO_ROOT / "firmware" / "flash_layout.json")
+        self.assertEqual(len(layout), 12288)
+        self.assertGreater(len(layout), runner.FLASH_BRAM_CAPACITY)
+        with self.assertRaises(ValueError) as ctx:
+            codec.encode_stage_flash(0x0000, layout)
+        self.assertIn("needs the external W25Q128JV module", str(ctx.exception))
+        boot = runner.mkflash.build(runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "can_2a.hex"))
+        self.assertEqual(codec.encode_stage_flash(0x0000, boot)[:6], bytes([0xA5, 0x12, 0x00, 0x00, 0x02, 0x00]))
+
     def test_turnkey_bench_commands_rehearsed_in_iverilog(self) -> None:
         has_iverilog = bool(
             shutil.which("iverilog") or Path("/opt/homebrew/bin/iverilog").exists()
@@ -516,6 +618,10 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                     self.assertEqual(ev["uart_slot"]["board_b_rx_byte"], "0xa5")
                     self.assertEqual(ev["can_flash_boot_slot"]["board_a_status"], "0x41")
                     self.assertEqual(ev["can_flash_boot_slot"]["board_b_status"], "0xc1")
+                    # the wrapper BRAM boots the 512-byte can_2a image, never the emulator layout (#984)
+                    self.assertEqual(ev["flash_hardware"], "fpga_wrapper_dp16kd_0x03_spi_flash_bram")
+                    self.assertEqual(ev["flash_image"]["bytes"], 512)
+                    self.assertEqual(ev["flash_image"]["source"], "mkflash(firmware/build/can_2a.hex)")
 
 
 def main(argv: list[str] | None = None) -> int:

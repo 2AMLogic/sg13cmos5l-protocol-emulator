@@ -109,7 +109,12 @@ them (DR 0027 exposes only that byte). As with the boot image, a CRC of
 `0x0000` is refused: 256 zero words are their own valid CRC.
 
 A slot whose image does not exist yet (`pending` in the manifest, naming its
-issue) is built erased (`0xFF`). The boot and classifier slots are pending
+issue) is built erased (`0xFF`). `--layout --check` compares a flash with
+what `--layout` builds from the same file: every slot with the image it
+names, a pending slot with erased bytes, and what no slot covers, and
+everything after the last slot, with `0xFF`. It names each slot that
+differs, so two slots holding each other's image are refused although each
+CRC is sound (#984). The boot and classifier slots are pending
 on #866 and #867; the protocol slots carry today's images, which are on
 DR 0010's pins and need bus-row variants before they can be joined to the
 unknown bus (DR 0030, section 6). `python3 scripts/check_protocol_pin_roles.py`

@@ -213,7 +213,7 @@
         "role": "testbench",
         "path": "scripts/test_icepi_zero_fpga.py",
         "passed": true,
-        "content_hash": "sha256:72fc8ca91582198d55503f088c24f7bbe928b2db954cfdb8830843b7973dd8e7"
+        "content_hash": "sha256:efa2fff8b37f63cc98efdf9afb43edde30b6a404416937b5b0f8f01dd0711898"
       },
       {
         "check": "present",
