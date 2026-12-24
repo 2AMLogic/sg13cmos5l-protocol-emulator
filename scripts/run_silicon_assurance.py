@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 34 images x 3 SDF
-           corners = 102 post-PnR SDF GLS runs + 34 4-state RTL runs = 136 runs),
+           every committed image in `firmware/build/*.hex`: 35 images x 3 SDF
+           corners = 105 post-PnR SDF GLS runs + 35 4-state RTL runs = 140 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
