@@ -535,7 +535,7 @@
         "role": "testbench",
         "path": "verification/reference_models/modbus_rtu.py",
         "passed": true,
-        "content_hash": "sha256:f5801374610bdcb828f9cca577c831d7056a84005ea4247d6cb3e1e76878c109"
+        "content_hash": "sha256:eb79b1321550ecda49f06d593e0298f0c72ab94fe51a7166f219b8fbcc1d418d"
       },
       {
         "check": "present",

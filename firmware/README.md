@@ -1355,6 +1355,18 @@ freshness: `python3 firmware/tools/check_firmware.py`).
 klt functional-verification verification/request-firmware-modbus.json --format json
 ```
 
+### `modbus_client.asm` — Modbus RTU client on the bus row (issue #893)
+
+The other end of `modbus_rtu.asm`: writes register 0 (`0x06`) with a fresh
+value, reads the two-register map back (`0x03`), checks the CRC of both
+replies and the value, and re-sends the same request on any failure. It is
+**215 words**; code must stay below word `0xE7`, where its buffers begin.
+Pins are DR 0030's bus row (DE `uio[4]`, TX `uio[5]`, RX `uio[6]`), listed in
+that record's inventory. Bench: `verification/test_firmware_modbus_client.py`
+(`verification/request-firmware-modbus-client.json`), graded by
+`verification/reference_models/modbus_rtu.py`, then run against the committed
+server on a second copy of the chip. RTL simulation only.
+
 ### `can_2a.asm` — CAN 2.0A node (issue #450)
 
 The multi-protocol extra credit's automotive-bus entry (catalog #443):

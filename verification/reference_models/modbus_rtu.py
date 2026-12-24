@@ -191,7 +191,7 @@ def concat(frames: List[List[Tuple[float, int]]]) -> List[Tuple[float, int]]:
 # --- the client this model grades against ----------------------------------
 
 #: The client's first write and the step of every later one (its stated
-#: contract: each 0x06 writes a value 0x0101 larger than the last).
+#: contract: each 0x06 writes a value 0x1111 larger than the last).
 CLIENT_FIRST_VALUE: Tuple[int, int] = (0x12, 0x34)
 CLIENT_VALUE_STEP = 0x11
 #: The register the client writes and reads back.

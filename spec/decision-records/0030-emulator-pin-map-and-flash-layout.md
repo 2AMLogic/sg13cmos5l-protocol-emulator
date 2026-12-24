@@ -341,6 +341,9 @@ writes.
     "crc_word": 256
   },
   "bench_debug": {"uart_rx": {"port": "uio", "bits": {"SAMPLE_MARK": 6, "FRAME_ERROR": 7}}},
-  "inventory": []
+  "inventory": [
+    {"file": "firmware/asm/modbus_client.asm", "profile": "modbus", "on": "modbus",
+     "patterns": ["asm_ports", "modbus_images"]}
+  ]
 }
 ```

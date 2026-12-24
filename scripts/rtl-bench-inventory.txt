@@ -19,6 +19,7 @@ include firmware-can-pair
 include random-regression
 include firmware-ps2
 include firmware-modbus
+include firmware-modbus-client
 include firmware-dmx512
 include firmware-bus-devices
 include firmware-can

@@ -567,7 +567,8 @@ def _(fx):
     masks, is checked whatever its profile is called."""
     rel = "firmware/asm/spi_mode2.asm"
     fx.mutate(rel, "        WCTL  UIO_DIR, R3       ; DR 0012: push-pull on uio[0], uio[1], uio[3]\n", "")
-    ck = load_checker().Checker(fx.root, RECORD)
+    ck = load_checker().Checker(fx.root, RECORD, EMU_RECORD)
+    ck.load_emulator()  # its inventory rows join DR 0010's in load_table
     assert ck.load_table(), ck.schema.errors
     ck.run_inventory()
     ck.inv[rel]["profile"] = "added_profile"
@@ -814,6 +815,24 @@ concrete_mutation_case(
 
 table_move_case("Modbus DE moved in the table alone", "modbus",
                 "uo_out[1]", "uo_out[2]", "DE", "firmware/asm/modbus_rtu.asm")
+
+# The bus-row client (issue #893) is held to the same `modbus` profile on the
+# emulator map's wires; its data bit is shifted up to the TX pin.
+concrete_mutation_case(
+    "Modbus client data bit shifted past the TX pin",
+    "firmware/asm/modbus_client.asm",
+    "        SHF   R2, LEFT          ;  bit 5\n",
+    "        SHF   R2, LEFT          ;  bit 5\n        SHF   R2, LEFT\n",
+    "can write 0x50",
+)
+
+concrete_mutation_case(
+    "Modbus client stop image writes a pin outside TX/DE",
+    "firmware/asm/modbus_client.asm",
+    "        LDI   R2, 0x30          ;  = 434",
+    "        LDI   R2, 0x70          ;  = 434",
+    "can write 0x70",
+)
 
 
 concrete_mutation_case(
@@ -1811,7 +1830,8 @@ def _(fx):
 @case("i2c_checks: a third OUT UIO_OUT in one multi-line generator string is not an idle/START site")
 def _(fx):
     mod = load_checker()
-    ck = mod.Checker(REPO_ROOT, RECORD)
+    ck = mod.Checker(REPO_ROOT, RECORD, EMU_RECORD)
+    ck.load_emulator()  # its inventory rows join DR 0010's in load_table
     assert ck.load_table(), ck.schema.errors
     scl, sda = ck.mask_of("i2c_transfer", "SCL"), ck.mask_of("i2c_transfer", "SDA")
     src = ('b.raw("""\n'
@@ -2942,6 +2962,7 @@ def _(fx):
     expect_fail(fx, "emulator-map.protocols.uart.uart_rx: the uart_rx phase is already can's", EMU)
     fx.reset()
     fx.mutate_emulator_table(lambda t: t["protocols"].pop("modbus"))
+    fx.mutate_emulator_table(lambda t: t["inventory"].clear())  # its `on: modbus` row
     # a map that is not sound is reported without reading the manifest
     out = expect_fail(fx, "emulator-map.protocols: no protocol places the modbus phase, so a modbus image "
                           "cannot be held to the row", EMU)
@@ -3136,7 +3157,7 @@ def _(fx):
 @case("emulator-map: an `on` that is not a protocol of the map fails")
 def _(fx):
     add_row_receiver(fx, on="usb")
-    expect_fail(fx, "emulator-map.inventory[0] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
+    expect_fail(fx, "emulator-map.inventory[1] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
                     "the emulator map", EMU)
 
 

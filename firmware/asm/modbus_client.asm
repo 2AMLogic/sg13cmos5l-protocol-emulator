@@ -33,7 +33,7 @@
 ;   - an endless loop of two requests to slave 0x11: function 0x06
 ;     writes a 16-bit value to holding register 0, then function 0x03
 ;     reads the two-register map (start 0x0000, count 0x0002). Each
-;     0x06 writes a value 0x0101 larger than the last one (the first
+;     0x06 writes a value 0x1111 larger than the last one (the first
 ;     is 0x1234), so every write carries a fresh value.
 ;   - every reply is CRC-checked (the residual over the whole frame
 ;     must be 0x0000); the 0x03 reply is also checked for the value the
@@ -66,10 +66,10 @@
 ;   0xE7-0xEF   the reply buffer: every received byte in the HIGH half
 ;               of its own word, in the order it arrived (nine bytes at
 ;               most: the 0x03 reply).
-;   0xF0-0xF3   the request buffer, two bytes per word, high byte first:
-;               {0x11, function}, {0x00, 0x00}, {data, data},
-;               {CRC low, CRC high}. For 0x06 the data are the value;
-;               for 0x03 they are {0x00, 0x02}.
+;   0xF0-0xF7   the request buffer, one byte per word in the HIGH half:
+;               0x11, function, 0x00, 0x00, two data bytes, CRC low,
+;               CRC high. For 0x06 the data are the value; for 0x03 they
+;               are 0x00, 0x02.
 ;   0xF8        the shadow value {high, low}: what the last 0x06 wrote,
 ;               which the next 0x03 reply must carry back.
 ;
@@ -97,23 +97,33 @@
         WCTL  CRC_POLY, R2
         LDI   R2, 0xA0
         WCTL  CRC_POLY, R2
-        LDI   R2, 0xF0
-        WCTL  PM_ADDR, R2      ; the request buffer
-        LDI   R0, 0x11
-        LDI   R3, 0x06         ; the first request: 0x06, register 0
-        WCTL  PM_DATA_HI, R0
-        WCTL  PM_DATA_LO, R3   ; 0xF0 = {0x11, 0x06}
-        XOR   R2, R2           ; zero
-        WCTL  PM_DATA_HI, R2
-        WCTL  PM_DATA_LO, R2   ; 0xF1 = {0x00, 0x00}
         LDI   R0, 0x12         ; the first value: 0x1234
         LDI   R3, 0x34
-        WCTL  PM_DATA_HI, R0
-        WCTL  PM_DATA_LO, R3   ; 0xF2 = {0x12, 0x34}
         LDI   R2, 0xF8
         WCTL  PM_ADDR, R2
         WCTL  PM_DATA_HI, R0
         WCTL  PM_DATA_LO, R3   ; 0xF8 = the shadow value
+        LDI   R2, 0x06         ; the first request: 0x06, register 0
+
+; ---- build a request: R2 = function, {R0, R3} = its last two bytes -----
+; One byte per word, in the high half (the transmit loop sends one byte
+; per word); the low half is never read. Words 0xF0..0xF5.
+build:  LDI   R1, 0xF0
+        WCTL  PM_ADDR, R1
+        LDI   R1, 0x11         ; the slave address
+        WCTL  PM_DATA_HI, R1
+        WCTL  PM_DATA_LO, R1
+        WCTL  PM_DATA_HI, R2   ; the function
+        WCTL  PM_DATA_LO, R2
+        XOR   R1, R1           ; start address 0x0000 / register 0
+        WCTL  PM_DATA_HI, R1
+        WCTL  PM_DATA_LO, R1
+        WCTL  PM_DATA_HI, R1
+        WCTL  PM_DATA_LO, R1
+        WCTL  PM_DATA_HI, R0
+        WCTL  PM_DATA_LO, R0
+        WCTL  PM_DATA_HI, R3
+        WCTL  PM_DATA_LO, R3   ; main appends the CRC at 0xF6..0xF7
 
 ; ---- main: CRC the request, wait for silence, send it, take the reply --
 main:   LDI   R2, 0x2F
@@ -123,20 +133,21 @@ main:   LDI   R2, 0x2F
         WCTL  CRC_STATE, R2    ; state = 0xFFFF (bytes 0 and 1)
         LDI   R2, 0xF0
         WCTL  PM_ADDR, R2
-        LDI   R3, 3            ; three words = six payload bytes
+        LDI   R3, 6            ; six payload bytes, one per word
         LDI   R1, 1
 crc_w:  RCTL  R0, PM_DATA_HI
         WCTL  CRC_BYTE, R0     ; 9 cycles: eight P1 steps
-        RCTL  R0, PM_DATA_LO   ; advances PM_ADDR
-        WCTL  CRC_BYTE, R0
+        RCTL  R0, PM_DATA_LO   ; dummy read; advances PM_ADDR
         SUB   R3, R1
-        BNZ   crc_w            ; PM_ADDR = 0xF3 here
+        BNZ   crc_w            ; PM_ADDR = 0xF6 here
         LDI   R2, 0x2F
         WCTL  CRC_CFG, R2      ; rewind for the read-out
         RCTL  R0, CRC_NEXT     ; CRC low
         WCTL  PM_DATA_HI, R0
+        WCTL  PM_DATA_LO, R0   ; 0xF6 = CRC low
         RCTL  R0, CRC_NEXT     ; CRC high
-        WCTL  PM_DATA_LO, R0   ; 0xF3 = {CRC low, CRC high}
+        WCTL  PM_DATA_HI, R0
+        WCTL  PM_DATA_LO, R0   ; 0xF7 = CRC high
         LDI   R2, 0x2F
         WCTL  CRC_CFG, R2      ; rewind again
         LDI   R2, 0xFF
@@ -146,14 +157,16 @@ crc_w:  RCTL  R0, PM_DATA_HI
         LDI   R0, 1            ; the poll counters' step
 
 ; ---- the silent interval: 3.5 characters (16,709 cycles) with RX high --
-; One pass is IN+AND+BZ+WAIT+SUB+BNZ = 66 cycles; 255 passes = 16,830.
-; A low sample restarts the window, so a frame in progress at start is
-; waited out to its end.
+; One pass is IN+AND+BZ+WAIT+SUB+BNZ = 86 cycles; 255 passes = 21,930.
+; The count restarts at the last LOW sample, so it also covers the stop
+; bits and trailing one bits of the frame before (up to 10 bit periods,
+; 4,340 cycles) on top of the 16,709 owed after them. A frame in progress
+; at start is waited out to its end.
 idle:   LDI   R3, 0xFF
 idle_w: IN    R2, UIO_IN
         AND   R2, R1
         BZ    idle             ; the bus is busy
-        WAIT  60
+        WAIT  80
         SUB   R3, R0
         BNZ   idle_w
 
@@ -169,6 +182,7 @@ tx_b:   LDI   R2, 8
         WCTL  LINE_CFG, R2      ; the bit counter
         RCTL  R0, PM_DATA_HI    ; the byte (2 cycles)
         RCTL  R2, PM_DATA_LO    ; advances PM_ADDR
+        LDI   R3, 0x10          ; DE, TX low (the loop exit test uses R3)
         OUT   UIO_OUT, R3       ; START bit
 .cyclesec modbus_client_tx_start
         WAIT  255               ; 256 + 168 + MOV..OUT(10) = 434
@@ -193,21 +207,22 @@ tx_bl:  MOV   R2, R0
         WAIT  162
         BNZ   tx_bl
 .endcyclesec
-        LDI   R2, 0x30          ; STOP bit 1: 5 + LDI + 256 + 171 + OUT
-        OUT   UIO_OUT, R2       ;  = 434
+        WAIT  7                 ; data bit 7: 4 + 419 + BNZ + 8 + LDI + OUT
+        LDI   R2, 0x30          ;  = 434
+        OUT   UIO_OUT, R2       ; STOP bit 1
 .cyclesec modbus_client_tx_stop1
         WAIT  255
-        WAIT  170
+        WAIT  176               ; 256 + 177 + OUT = 434
 .endcyclesec
         OUT   UIO_OUT, R2       ; STOP bit 2
 .cyclesec modbus_client_tx_stop2
-        WAIT  255               ; 1 + 256 + 177 = 434
-        WAIT  176
+        WAIT  255               ; 256 + 167 + the 11 cycles of loop tail,
+        WAIT  166               ;  reload and OUT = 434 to the next START
 .endcyclesec
         LDI   R3, 0xF8          ; the pointer passes 0xF8 when the
         RCTL  R2, PM_ADDR       ;  eighth byte has been sent
-        SUB   R2, R3            ; 4 + fetch(3)+LDI+WCTL+RCTL(2)+RCTL
-        BNZ   tx_b              ;  +OUT(1) = 434 to the next START
+        SUB   R2, R3
+        BNZ   tx_b
         WAIT  150               ; driver-disable hold (~half a bit)
         LDI   R2, 0x20          ; idle image: TX high, DE low
         OUT   UIO_OUT, R2       ; the driver is released
@@ -239,10 +254,9 @@ rx_poll:IN    R2, UIO_IN
         BNZ   main              ; bad CRC, truncated, or no reply: retry
 
 ; ---- a good reply: which request was it? --------------------------------
-        LDI   R2, 0xF0
+        LDI   R2, 0xF1
         WCTL  PM_ADDR, R2
-        RCTL  R2, PM_DATA_HI    ; the address byte
-        RCTL  R3, PM_DATA_LO    ; the function byte
+        RCTL  R3, PM_DATA_HI    ; the function byte of the request sent
         LDI   R2, 0x03
         SUB   R3, R2            ; function - 3
         BNZ   was_write
@@ -251,7 +265,8 @@ rx_poll:IN    R2, UIO_IN
         LDI   R2, 0xEA
         WCTL  PM_ADDR, R2
         RCTL  R0, PM_DATA_HI
-        RCTL  R2, PM_DATA_LO    ; the value read
+        RCTL  R2, PM_DATA_LO    ; dummy read; advances PM_ADDR
+        RCTL  R2, PM_DATA_HI    ; {R0, R2} = the value read
         LDI   R3, 0xF8
         WCTL  PM_ADDR, R3
         RCTL  R3, PM_DATA_HI
@@ -260,7 +275,7 @@ rx_poll:IN    R2, UIO_IN
         RCTL  R3, PM_DATA_LO
         SUB   R2, R3            ; low byte
         BNZ   main
-        ; a fresh value: += 0x0101
+        ; a fresh value: += 0x1111
         LDI   R3, 0xF8
         WCTL  PM_ADDR, R3
         RCTL  R0, PM_DATA_HI
@@ -272,33 +287,15 @@ rx_poll:IN    R2, UIO_IN
         WCTL  PM_ADDR, R3
         WCTL  PM_DATA_HI, R0
         WCTL  PM_DATA_LO, R2    ; the new shadow value
-        LDI   R3, 0xF0          ; the next request: 0x06 of that value
-        WCTL  PM_ADDR, R3
-        LDI   R3, 0x11
-        WCTL  PM_DATA_HI, R3
-        LDI   R3, 0x06
-        WCTL  PM_DATA_LO, R3    ; 0xF0 = {0x11, 0x06}
-        XOR   R3, R3            ; zero
-        WCTL  PM_DATA_HI, R3
-        WCTL  PM_DATA_LO, R3    ; 0xF1 = {0x00, 0x00}
-        WCTL  PM_DATA_HI, R0    ; 0xF2 = {VH, VL}; 0xF3 (the CRC)
-        WCTL  PM_DATA_LO, R2    ;  is main's to rewrite
-        JMP   main
+        MOV   R3, R2
+        LDI   R2, 0x06          ; the next request: 0x06 of that value
+        JMP   build
 was_write:
         ; the next request: 0x03, start 0 count 2
-        LDI   R2, 0xF0
-        WCTL  PM_ADDR, R2
-        LDI   R3, 0x11
-        LDI   R2, 0x03
-        WCTL  PM_DATA_HI, R3
-        WCTL  PM_DATA_LO, R2    ; 0xF0 = {0x11, 0x03}
-        XOR   R2, R2
-        WCTL  PM_DATA_HI, R2
-        WCTL  PM_DATA_LO, R2    ; 0xF1 = {0x00, 0x00}
-        WCTL  PM_DATA_HI, R2    ; 0xF2 = {0x00, 0x02}
+        LDI   R0, 0x00
         LDI   R3, 0x02
-        WCTL  PM_DATA_LO, R3
-        JMP   main
+        LDI   R2, 0x03
+        JMP   build
 
 ; ---- one character: poll jitter up to 66 cycles, so the first sample is
 ; placed 618 + (0..66] cycles after the edge: 184 cycles inside bit 0
