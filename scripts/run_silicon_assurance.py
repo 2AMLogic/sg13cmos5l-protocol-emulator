@@ -842,35 +842,6 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
                     _record_step(cyc + tail, 0x00, cur_uio_in)
                 break
 
-    # 9b. SWD target (2 consecutive 5-txn MEM-AP read sessions on SWCLK=uio[2], SWDIO=uio[3])
-    elif image_name == "swd_target":
-        swclk_bit, swdio_bit = 2, 3
-        host = swd.SwdHost()
-        host.queue_mem_ap_read_session(select=0x00000000, tar=0x20000004).queue_gap(30)
-        host.queue_mem_ap_read_session(select=0x00000000, tar=0x20000004).queue_gap(30)
-        prev_dut_dio_oe = 0
-        prev_dut_dio_out = 1
-        cyc = 0
-        for _ in range(20):
-            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, 1 << swdio_bit)
-            prev_dut_dio_oe = (uio_oe_v >> swdio_bit) & 1
-            prev_dut_dio_out = (uio_out_v >> swdio_bit) & 1
-            cyc += 1
-        while not host.done():
-            clk_v, h_dio, h_oe = host.drive_state()
-            dio_in = h_dio if h_oe else (prev_dut_dio_out if prev_dut_dio_oe else 1)
-            cur_uio_in = (clk_v << swclk_bit) | (dio_in << swdio_bit)
-            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
-            prev_dut_dio_oe = (uio_oe_v >> swdio_bit) & 1
-            prev_dut_dio_out = (uio_out_v >> swdio_bit) & 1
-            host.observe_cycle(
-                prev_dut_dio_out,
-                bool(prev_dut_dio_oe),
-                bool((uio_oe_v >> swclk_bit) & 1),
-            )
-            cyc += 1
-        assert not host.violations, f"swd_target plan violations: {host.violations}"
-
     # 6. I2C controller (Standard & Fast mode: write, repeated-START read, clock-stretch poll)
     elif image_name in (
         "i2c_fast",

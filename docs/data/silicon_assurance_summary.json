@@ -3261,7 +3261,7 @@
             "min_clk_to_out_ns": 0.0,
             "max_clk_to_out_ns": 0.0,
             "setup_margin_to_16ns_sample_ns": 16.0,
-            "elapsed_s": 0.14,
+            "elapsed_s": 0.18,
             "samples_digest_sha256": "68104097530cf51842c4a22cbfd6910244a3a5a339cb19f08f32187fb00be108",
             "protocol_check": {
               "decoder": "reference_models.swd.SwdHost",
@@ -3284,7 +3284,7 @@
               "min_clk_to_out_ns": 2.0,
               "max_clk_to_out_ns": 5.0,
               "setup_margin_to_16ns_sample_ns": 11.0,
-              "elapsed_s": 29.96,
+              "elapsed_s": 33.96,
               "samples_digest_sha256": "68104097530cf51842c4a22cbfd6910244a3a5a339cb19f08f32187fb00be108",
               "protocol_check": {
                 "decoder": "reference_models.swd.SwdHost",
@@ -3307,7 +3307,7 @@
               "min_clk_to_out_ns": 1.0,
               "max_clk_to_out_ns": 3.0,
               "setup_margin_to_16ns_sample_ns": 13.0,
-              "elapsed_s": 30.22,
+              "elapsed_s": 33.44,
               "samples_digest_sha256": "68104097530cf51842c4a22cbfd6910244a3a5a339cb19f08f32187fb00be108",
               "protocol_check": {
                 "decoder": "reference_models.swd.SwdHost",
@@ -3330,7 +3330,7 @@
               "min_clk_to_out_ns": 1.0,
               "max_clk_to_out_ns": 2.0,
               "setup_margin_to_16ns_sample_ns": 14.0,
-              "elapsed_s": 30.31,
+              "elapsed_s": 29.28,
               "samples_digest_sha256": "68104097530cf51842c4a22cbfd6910244a3a5a339cb19f08f32187fb00be108",
               "protocol_check": {
                 "decoder": "reference_models.swd.SwdHost",
