@@ -29,6 +29,10 @@ under `verification/records/`.
    clock offset scales the host's bit time by 1 + offset: +-1.5 % is the whole
    low-speed device rate tolerance of s.7.1.11 spent on our own clock.
 
+   The in-budget runs are repeated with the first packet delayed by each of
+   0..5 cycles, so the start-of-packet edge meets E1's 6-cycle idle poll at
+   every cycle of it. The past-budget, control and +-5 % runs use delay 0.
+
    Three controls sit outside that budget and are expected to fail; if none
    fails, this check cannot tell a working schedule from a broken one.
 
@@ -45,6 +49,7 @@ run decodes exactly and at least one control fails; 1 otherwise.
 from __future__ import annotations
 
 import bisect
+import itertools
 import random
 import sys
 from pathlib import Path
@@ -67,6 +72,8 @@ NOMINAL_BIT = 100.0 / 3.0  # 1.5 Mbit/s at 50 MHz, in core cycles
 PIN = {"J": 0x02, "K": 0x01, "SE0": 0x00}  # uio[1] = D-, uio[0] = D+
 SETUP = 0.25  # cycles: a sample is taken this long before the clock edge
 IDLE_BITS = 3  # idle J between packets: 1 bit more than USB 2.0's minimum
+# Start of the first packet against E1's 6-cycle idle poll: one offset per cycle.
+SOP_PHASES = tuple(float(p) for p in range(6))
 
 
 def at(program, text, nth=0):
@@ -124,21 +131,25 @@ def recount(progs):
 # ---------------------------------------------------------------------------
 # Waveform
 # ---------------------------------------------------------------------------
-def waveform(packets, bit, offset):
+def waveform(packets, bit, offset, phase=0.0):
     """`line(t)` -> pin byte, the transitions a cell window has to catch (every
-    J/K change after the start of packet, plus each SE0 onset), and the mailbox
-    bytes a correct line engine must produce for these packets."""
+    J/K change after the start of packet, plus each SE0 onset), the mailbox
+    bytes a correct line engine must produce for these packets, and the true
+    start-of-packet times. `phase` delays the whole waveform, in cycles."""
     segs = [(0.0, PIN["J"])]
     edges = []
     se0_true = []
     expected = []
-    t = 240.0
+    sop_true = []
+    t = 240.0 + phase
     for bits in packets:
         wire, _ = usb_ls.usb_stuff_bits(bits)
         states = usb_ls.nrzi_encode_ls(wire, "J")
         prev = "J"
         for i, st in enumerate(states):
             ts = t + i * bit + offset(i, len(states))
+            if not i:
+                sop_true.append(ts)
             if st != prev:
                 if i:  # i == 0 is the start of packet, caught by the idle poll
                     edges.append(ts)
@@ -160,7 +171,7 @@ def waveform(packets, bit, offset):
     def line(at_t):
         return segs[bisect.bisect_right(starts, at_t) - 1][1]
 
-    return line, edges, se0_true, expected
+    return line, edges, se0_true, expected, sop_true
 
 
 def offsets(pattern, amp):
@@ -187,12 +198,14 @@ POPPER = [isa.rctl(0, 0x1D), isa.encode("JMP", imm=0)]
 
 def run_line_engine(e0_words, e1, line, expected, max_edges):
     """Returns (mailbox bytes seen, [(edge of the detecting IN, poll index)],
-    [edges at which the SE0 byte was written])."""
+    [edges at which the SE0 byte was written], [edges of each first cell IN
+    after a start of packet])."""
     emu = isa.MultiEngineEmulator({0: e0_words, 1: e1.words, 2: POPPER})
     bnz = [i.addr for i in e1.instructions if i.text == "BNZ found"]
     found = e1.instructions[bnz[0]].word & 0xFF
     se0_wctl = at(e1, "LDI R0, 0xff") + 1  # the WCTL MBOX_DATA after it
-    got, hits, se0_at, writes = [], [], [], []
+    sop_jmp = at(e1, "WAIT 12") + 1  # e1_sop's JMP to the first cell IN
+    got, hits, se0_at, writes, first_in = [], [], [], [], []
     nxt, valid = None, 0  # after an edge `row.pcs` holds the address that executes NEXT
     while emu.edge < max_edges and len(got) < len(expected):
         e = emu.edge + 1
@@ -205,9 +218,11 @@ def run_line_engine(e0_words, e1, line, expected, max_edges):
             if cur == se0_wctl:
                 se0_at.append(e)
         valid = v
+        if cur == sop_jmp:
+            first_in.append(e + 1)
         if cur in bnz and nxt == found:
             hits.append((e + 1 - 4, bnz.index(cur) % 7 + 1))
-    return got, hits, se0_at, writes
+    return got, hits, se0_at, writes, first_in
 
 
 # ---------------------------------------------------------------------------
@@ -287,24 +302,26 @@ def main():
         ("SETUP token, then its DATA0 back to back", [token, setup_data]),
     ]
 
-    def sweep(eps_list, patterns, amps, on_exact=None, report=False):
+    def sweep(eps_list, patterns, amps, on_exact=None, report=False, phases=(0.0,)):
         good = total = 0
         for eps in eps_list:
             bit = NOMINAL_BIT * (1.0 + eps)
             for pattern in patterns:
                 for amp in amps:
-                    for name, pkts in cases:
-                        line, edges, se0_true, expected = waveform(pkts, bit, offsets(pattern, amp))
-                        got, hits, se0_at, writes = run_line_engine(e0_words, e1, line, expected, 20000)
+                    for (name, pkts), phase in itertools.product(cases, phases):
+                        line, edges, se0_true, expected, sop_true = waveform(
+                            pkts, bit, offsets(pattern, amp), phase)
+                        got, hits, se0_at, writes, first_in = run_line_engine(
+                            e0_words, e1, line, expected, 20000)
                         total += 1
                         if got != expected:
                             if report:
                                 print(f"  MISMATCH: {name}, clock offset {eps:+.3%}, "
-                                      f"jitter pattern {pattern}, amplitude {amp} cycles")
+                                      f"jitter pattern {pattern}, amplitude {amp} cycles, SOP phase {phase}")
                             continue
                         good += 1
                         if on_exact:
-                            on_exact(hits, edges, se0_at, se0_true, writes)
+                            on_exact(hits, edges, se0_at, se0_true, writes, first_in, sop_true)
         return good, total
 
     worst = {}
@@ -313,7 +330,12 @@ def main():
         cur = worst.get(key)
         worst[key] = value if cur is None else (min(cur, value) if low else max(cur, value))
 
-    def observe(hits, edges, se0_at, se0_true, writes):
+    def observe(hits, edges, se0_at, se0_true, writes, first_in, sop_true):
+        for e, t in zip(first_in, sop_true):
+            # E1's next IN is at (edge estimate) + 26: q = estimate - true edge.
+            q = e - SETUP - 26 - t
+            keep("start-of-packet q, low end (cycles)", q, low=True)
+            keep("start-of-packet q, high end (cycles)", q)
         gaps = [b - a for a, b in zip(writes, writes[1:])]
         keep("gap between two mailbox writes (cycles)", min(gaps), low=True)
         keep("sum of two consecutive gaps (cycles)", min(a + b for a, b in zip(gaps, gaps[1:])), low=True)
@@ -327,7 +349,7 @@ def main():
             keep("SE0 report latency (cycles)", e - t)
 
     ok_n, n = sweep((-0.015, 0.0, 0.015), ("none", "alt", 1, 2, 3), (0.0, 0.9, 1.775),
-                    on_exact=observe, report=True)
+                    on_exact=observe, report=True, phases=SOP_PHASES)
     print(f"  in budget (clock offset -1.5 % .. +1.5 %, edge jitter 0 / 18 / 35 ns): "
           f"{ok_n}/{n} packets exact")
     for k, v in worst.items():
@@ -355,8 +377,9 @@ def main():
     for eps in (-0.015, 0.0, 0.015):
         for pattern in ("none", "alt", 1, 2, 3):
             for amp in (0.0, 0.9, 1.775):
-                for name, pkts in cases[:-1]:  # E2 halts at the first EOP
-                    line = waveform(pkts, NOMINAL_BIT * (1.0 + eps), offsets(pattern, amp))[0]
+                # E2 halts at the first EOP, so single packets only.
+                for (name, pkts), phase in itertools.product(cases[:-1], SOP_PHASES):
+                    line = waveform(pkts, NOMINAL_BIT * (1.0 + eps), offsets(pattern, amp), phase)[0]
                     got, crc, s = run_two_engines(e0_words, e1, progs[E2], line)
                     total += 1
                     good += (got, crc) == expected_e2(pkts[0])

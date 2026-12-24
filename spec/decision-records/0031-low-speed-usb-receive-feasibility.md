@@ -240,8 +240,8 @@ state lives is not designed and its real cost is [estimated], not counted.
 
 `0031_recount.py` part 3 runs E1 and E2 together in the reference model on the
 in-budget waveforms of §5.3 (single packets, clock −1.5 %, nominal, +1.5 %):
-E2's de-stuffed bytes and the CRC register over them are exact in **225 / 225**
-runs, with P1 seeded from outside the sketch. **[modelled]**
+E2's de-stuffed bytes and the CRC register over them are exact in **1350 / 1350**
+runs (the same six start delays), with P1 seeded from outside the sketch. **[modelled]**
 
 The rest of E2's work happens between packets, when it has at least an EOP (2
 bit times), the host's driven J (1 bit time) and the minimum inter-packet
@@ -252,8 +252,10 @@ delay (2 bit times) — 100 cycles and usually far more — for each of: CRC che
 ### 5.3 Does E1's window catch every transition? [counted + modelled]
 
 Let *e* be a change and ê the time E1 assigns it: the `IN` of the poll that
-saw it, less 2. The true change fell in the four cycles before that `IN`, so
-ê = *e* + *q* with *q* in ±2. The next window's `IN`s are at ê + 26, 30, …, 50.
+saw it, less 2. For a change found by polls 2–7 of a cell window, the true
+change fell in the four cycles before that `IN`, so ê = *e* + *q* with *q* in
+±2 (a change older than its window, found by poll 1, is covered below). The
+next window's `IN`s are at ê + 26, 30, …, 50.
 The next change is at *e* + 33.333 + δ. δ is its displacement: the host's
 jitter, up to ±71 ns = ±3.55 cycles (Table 7-5), plus our clock error over
 the bits since the last change, ±1.5 % × 33.333 = ±0.5 cycle per bit
@@ -271,6 +273,16 @@ carries 1 extra cycle for it (δ ≤ +8.05), which is conservative.
   ≤ 217.25, i.e. δ ≤ −14.08. The budget needs δ ≥ −7.05. **Margin 7.0 cycles.**
   A change that arrives before its window opens at all is still caught by the
   window's first poll and decoded in the right bit; only its timing is late.
+- **The start of packet is different.** The J→K edge that opens a packet is
+  found by the 6-cycle idle poll, not a cell poll. With that `IN` at I0, the
+  first cell `IN` is at I0 + 21 (`sop` entry at I0 + 4, then `e1_sop` = 17),
+  so ê = I0 − 5 while the edge lies anywhere in the six cycles up to I0:
+  *q* is in [−5, +1], **not ±2**, and the margins above do not apply to the
+  first window. SYNC is KJKJKJKK, so its second symbol is always a change,
+  one bit after the edge, with |δ| ≤ 3.55 + 0.5 = 4.05. It is due between
+  ê + 33.33 − 1 − 4.05 ≈ ê + 28.3 and ê + 33.33 + 5 + 4.05 ≈ ê + 42.4, inside
+  the window's ê + 26 … 50, and the cell poll that finds it re-times E1 to
+  *q* in ±2 from then on.
 - A change never falls between two windows unobserved: the line stays at its
   new level until the next change, a bit time away, and the first poll of the
   next window sees it.
@@ -281,16 +293,22 @@ bit; 8 × `0x00`, a change every bit; 64 random bytes, about 560 wire bits;
 the token followed by its data packet back to back), each with our clock at
 −1.5 %, nominal and +1.5 %, edge jitter none, alternating, or seeded random,
 at 0, 18 and 35 ns per edge (two consecutive edges then differ by up to 71
-ns, the whole "Jitter Specification" row). **[modelled]**
+ns, the whole "Jitter Specification" row), and each of those with the first
+packet delayed by 0 to 5 cycles, so the start-of-packet edge meets every cycle
+of the 6-cycle idle poll. The paired-transition column of Table 7-5 is not
+budgeted separately: E1 times each window from the last change alone and
+never measures across two transitions. The rows below the SE0 row were run at
+delay 0 only. **[modelled]**
 
 | Result | Value |
 |---|---|
-| Packets whose mailbox stream is exactly the wire bits, then `0xFF`, `0xFE` | **270 / 270** |
+| Packets whose mailbox stream is exactly the wire bits, then `0xFF`, `0xFE` | **1620 / 1620** |
 | Latest poll index any change needed | 5 of 7 |
 | Detecting `IN` after the true change | ≤ 4.00 cycles |
-| Edge-time estimate error (ê − *e*) | ≤ 2.00 cycles |
+| Edge-time estimate error (ê − *e*), changes found by a cell poll | ≤ 2.00 cycles |
+| *q* at the start of packet | −5.00 … +0.92 cycles |
 | Closest two mailbox writes | 14 cycles |
-| Smallest span of two consecutive inter-write gaps | 48 cycles |
+| Smallest span of two consecutive inter-write gaps | 47 cycles |
 | SE0 byte written, after the SE0 began | ≤ 14.23 cycles |
 | Same sweep with the jitter pushed past the budget (±50, 71, 100, 120, 140, 160 ns per edge) | 54/54, 54/54, 54/54, 52/54, 49/54, 36/54 |
 | Controls, which must fail: clock offset ±8 %; 160 ns per edge alternating | 2/12; 3/6 |
@@ -320,7 +338,7 @@ E1's writes, from the table in §5.1:
 | start of packet, then the first change | ≥ 25 |
 
 The smallest gap, 14, exceeds the 9 an idle E2 needs to pop and re-read. No
-two consecutive gaps sum to less than 14 + 24 = 38 in the arithmetic (48 in
+two consecutive gaps sum to less than 14 + 24 = 38 in the arithmetic (47 in
 the model), against the 26 (6 + 20) from a byte-boundary byte's write to the
 next pop, so E2's backlog is never more than one byte. The 14-cycle gap occurs
 only when a change arrives at the very start of its window, which in budget
@@ -355,9 +373,17 @@ the busy path and nothing before the last read. **[counted + modelled]**
 ### 5.6 At 60 MHz
 
 A bit is 40 cycles. Nothing in the plan needs them: the 50 MHz schedule is
-the one counted and modelled. At 60 MHz the same cells carry 7 more cycles of
-pad each (or two more polls), E2 and E3 gain 7 cycles per bit, and every
-margin in §5.3 grows by a fifth. **60 MHz has no timing evidence** (row 4;
+the one counted and modelled. At 60 MHz a cell carries 7 more cycles and E2
+and E3 gain 7 cycles per bit, but **the §5.3 margins do not all grow**: the
+jitter and clock budget is fixed in nanoseconds (|δ| ≤ 141 ns, 8.46 cycles),
+while the seven-poll window is fixed in cycles (span 24) and so shrinks from
+480 ns to 400 ns. With the 7 cycles added as pad after the window and in the
+`found` path, the latest-change bound becomes δ > 15.25 against δ ≤ 9.46 (the
+same 1-cycle allowance): the late margin falls from about 157 ns to about
+97 ns. The early bound becomes δ ≤ −20.75, so that margin rises from about
+141 ns to about 205 ns. Spending the cycles on two more polls instead would
+widen the window (span 32 cycles, 533 ns); that variant is not written or
+modelled. [estimated, re-added by hand] **60 MHz has no timing evidence** (row 4;
 `info.yaml` declares 50 MHz, `src/config.json` closes at 20 ns), so no claim
 in this record rests on it.
 
@@ -388,7 +414,8 @@ minimum, of which the ±3 of E1's SE0 poll and the ±3 of each of E2's and
 E3's polls can take 9, **leaving about 2 cycles**. The minimum is the binding
 side, and the 2 cycles rest on a pad Step 2 has not sized and on E2's 7
 estimated cycles (fewer makes the reply earlier): counting that pad from the
-assembled listings is an acceptance item for Step 2 (#914). Against the limits of §7.1.18.1: **11 cycles (0.34 bit time)
+assembled listings, and sizing it against a stated margin rather than to just clear the
+minimum, is for Step 2 (#914). Against the limits of §7.1.18.1: **11 cycles (0.34 bit time)
 above the minimum of 2.0 bit times, 139 cycles (4.2 bit times) below the
 maximum of 6.5.** E2's 7 estimated cycles could grow by 139 before the reply
 is late.
@@ -444,7 +471,7 @@ committed transmitter already runs them [counted in `usb_ls_tx.asm`].
 **(a) Receive-only: go.** One line engine decodes every wire bit of a
 low-speed packet at 50 MHz within 33.33 cycles per bit, re-timing itself on
 every change, on a worst-case path that is counted (33 and 34 cycles for a
-`1`, 4·*j* + 20 after a change) and modelled (270 of 270 in-budget packets
+`1`, 4·*j* + 20 after a change) and modelled (1620 of 1620 in-budget packets
 exact, and still 54 of 54 with the edge jitter at 2.8 times its budget). CRC
 check and de-stuffing fit on a second engine with 16 cycles per bit to spare
 before the CRC field gate and about 14 with it (§5.2). The claim Step 2 would
@@ -457,7 +484,11 @@ Low speed is the ceiling: full speed, 12 Mbit/s, is 4.17 cycles per bit at
 50 MHz and is out of reach of this architecture.
 
 **(b) Enumeration: go on the hardware, conditional on the date.** No cycle,
-register, pin or word limit blocks it. The turnaround clears the
+pin or word limit found here blocks it. That registers suffice is
+[estimated], not shown: E2's four are all in use and the CRC field gate's
+state has no home (§5.2). The candidate is to hold it in the program counter,
+with duplicated loop bodies, which costs words (the E2 sketch takes 32 of
+256); it is not written. The turnaround clears the
 maximum by 139 cycles and the minimum by 11 before poll uncertainty, about 2
 after it (§6); reset detection is an idle loop with a wide legal window
 (§5.5, estimated); the device state fits in program-memory data words; the four
