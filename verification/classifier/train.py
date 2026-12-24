@@ -63,7 +63,7 @@ MAX_EVENTS = 96
 ITERATIONS = 48
 LEARNING_RATE = 0.05
 L2 = 1e-4
-WEIGHT_LIMIT = 15
+WEIGHT_LIMIT = 7
 SCALES = (3, 4, 6, 8, 12, 16)
 MARGINS = (8, 16, 24, 32, 48, 64, 80, 96, 112)
 HORIZONS = (8, 16, 32, 64)
@@ -103,13 +103,6 @@ class Prepared:
 
     def report(self, model, delta: int = 0):
         return score.score(self.traces, self.results(model, delta))
-
-    def robust(self, model) -> tuple:
-        """``criterion`` over the width a poll phase can choose: the worst
-        wrong-name count and the summed unknown count over ``JITTERS``, with
-        the unMoved median time to recognition."""
-        keys = [criterion(self.report(model, d)) for d in JITTERS]
-        return (max(k[0] for k in keys), sum(k[1] for k in keys), keys[1][2])
 
 
 def criterion(report) -> tuple:
@@ -205,9 +198,9 @@ def fit_table(data, shape, iterations=ITERATIONS, lr=LEARNING_RATE, l2=L2):
 
 
 def quantise(weights, bias, scale, limit=WEIGHT_LIMIT):
-    """Small integers: ``clamp(round(w * scale))``, so a 4-bit signed cell
-    holds one and no sum of ``MAX_EVENTS`` changes can be off the scale
-    before the clamp at ``limit``."""
+    """Small integers: ``clamp(round(w * scale))`` to ``-limit .. limit``,
+    so that with the default ``WEIGHT_LIMIT`` a 4-bit signed cell holds
+    every weight and bias."""
     q = lambda x: models.clamp(int(round(x * scale)), limit)
     return [[q(x) for x in row] for row in weights], [q(x) for x in bias]
 
@@ -250,7 +243,8 @@ def class_counts(y, rows):
 def leaf_of(counts):
     """``[-1, class, purity, counts]``: a leaf voting its majority class."""
     top = max(counts)
-    return [-1, counts.index(top), top / len(counts) if counts else 0.0, counts]
+    total = sum(counts)
+    return [-1, counts.index(top), top / total if total else 0.0, counts]
 
 
 def cart(X, y, rows, max_depth, min_leaf, use=None):

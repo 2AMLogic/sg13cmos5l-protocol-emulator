@@ -178,6 +178,22 @@ class WeightsFileTest(unittest.TestCase):
         self.assertEqual([models.multiple_class(m) for m in (0, 1, 2, 6, 7, 8, 9, 11, 12, 15)],
                          [0, 1, 2, 6, 7, 7, 8, 8, 9, 9])
 
+    def test_every_leaf_stores_its_majority_share_as_purity(self):
+        stack, leaves = [self.doc["decision_tree"]["nodes"]], 0
+        while stack:
+            node = stack.pop()
+            if node[0] >= 0:
+                stack.extend((node[2], node[3]))
+                continue
+            _, answer, purity, counts = node
+            leaves += 1
+            self.assertEqual(purity, max(counts) / sum(counts))
+            self.assertEqual(counts[answer], max(counts))
+            self.assertTrue(0.0 <= purity <= 1.0)
+        self.assertGreater(leaves, 1)
+        # more traces than classes, the case a per-class length gets wrong
+        self.assertEqual(train.leaf_of([30, 10, 0, 0, 0, 0])[2], 0.75)
+
     def test_every_candidate_is_there_with_its_validation_reading(self):
         for key in ("score_table", "score_table_bigram", "decision_tree", "statistic_tree", "forest"):
             spec = self.doc[key]
@@ -208,6 +224,19 @@ class WeightsFileTest(unittest.TestCase):
         self.assertNotEqual(train.fit_forest(prepared), other)
 
 
+class SaturationTest(unittest.TestCase):
+    def test_the_step_saturates_at_every_add_and_not_once_per_change(self):
+        ev = features.Events([100], [0], [40], [1], [1], [1], [0], 200)
+        wb = features.buckets(ev)
+        cols = models.columns(ev, 0, wb)
+        weights = [[0] * models.UNIGRAM_COLUMNS for _ in range(models.N_CLASSES)]
+        weights[0][cols[0]], weights[0][cols[1]] = 7, -7
+        bias = [0] * models.N_CLASSES
+        table = models.ScoreTable(weights, bias, 0, limit=10)
+        # 8 + 7 saturates at 10, then - 7 gives 3; one clamp would give 8
+        self.assertEqual(table.step([8] + bias[1:], ev, 0, wb)[0], 3)
+
+
 class ScoreTableTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -223,8 +252,9 @@ class ScoreTableTest(unittest.TestCase):
             answer, when = traces.UNKNOWN, ev.duration_ns
             for i in range(min(len(ev), table.max_events)):
                 cols = models.columns(ev, i, wb)
-                scores = [max(-127, min(127, scores[c] + sum(table.weights[c][k] for k in cols)))
-                          for c in range(models.N_CLASSES)]
+                for c in range(models.N_CLASSES):
+                    for k in cols:
+                        scores[c] = max(-127, min(127, scores[c] + table.weights[c][k]))
                 ranked = sorted(scores, reverse=True)
                 if i + 1 >= table.min_events and scores.index(ranked[0]) != models.UNKNOWN_INDEX \
                         and ranked[0] - ranked[1] >= table.margin:

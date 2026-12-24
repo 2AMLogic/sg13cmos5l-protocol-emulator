@@ -175,11 +175,16 @@ those and not on the exact edge times.
   answered unknown, median time to recognition).  `compare.py` refuses the
   test split: that reading belongs to #869.
 * **The models** (`models.py`): `ScoreTable` (one small integer per feature
-  and class, added at each change, saturating at ±127, stopping when a
+  and class, added at each change, saturating at ±127 after every
+  add, stopping when a
   class leads by `margin`; `step` is the whole update of one change and is
   what a firmware is checked against), `DecisionTree` over the first
   `horizon` changes, and `Forest`, the ceiling, over whole-trace statistics
   the engine could not accumulate.
+* **The small tree names the fast protocols only**: at zero wrong names on
+  validation it names 172 of 600 known traces (109 WS2812, 63 SPI), median
+  4.1 µs, and answers the rest unknown.  It gives one wrong name on the fit
+  split and one with widths moved a poll down.
 * **What the port must know**: with every width moved one poll either way,
   the committed unigram table gives 3 or 15 wrong names on validation
   (`validation_moved` in `learned.json`, `compare.py --jitter`).  The

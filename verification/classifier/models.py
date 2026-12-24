@@ -127,9 +127,10 @@ class ScoreTable:
     """The additive score table, in the integers the firmware would add.
 
     ``weights[class]`` is one row of ``shape`` columns and ``bias`` one
-    start value per class.  Each change adds its columns to every class
-    and clamps the sums to ``-limit .. limit`` (an 8-bit signed register with
-    saturation, so no sum wraps).  After ``min_events`` changes, a protocol
+    start value per class.  Each change adds its columns to every class one
+    at a time, in the order :func:`columns` gives them, and saturates to
+    ``-limit .. limit`` after every add (an 8-bit signed register, so no sum
+    wraps).  After ``min_events`` changes, a protocol
     that leads the next class by ``margin`` is committed at that change.
     "unknown" is never committed early: a trace no protocol wins by its end
     is answered "unknown" then.
@@ -167,8 +168,8 @@ class ScoreTable:
             row = self.weights[c]
             s = scores[c]
             for col in cols:
-                s += row[col]
-            out.append(clamp(s, self.limit))
+                s = clamp(s + row[col], self.limit)
+            out.append(s)
         return out
 
     def run(self, ev: features.Events):
