@@ -58,11 +58,11 @@ source.
 
 | Check | Result |
 |---|---|
-| Lean 4 theorems (operational model, zero `sorry`, zero custom axioms) | `109` |
+| Lean 4 theorems (operational model, zero `sorry`, zero custom axioms) | `116` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
 | Equivalence against the committed 8×4 routed gate-level netlist (`4` SRAMs) | `47 of 47` port bundles (`380` bits) |
 | Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 33` `.cycles.txt` reports) |
-| Planted hardware, table and gate-level bugs caught | `21 of 21` |
+| Planted hardware, table and gate-level bugs caught | `23 of 23` |
 
 With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
 `verify_spine.py` fetches and SHA-256-verifies `sg13cmos5l_stdcell.v` at the
@@ -70,7 +70,7 @@ pinned `IHP-Open-PDK e73adb404573…` commit automatically):
 
 ```bash
 python3 formal/verify_spine.py --quick   # <30 s partial check (skips Lean rebuild; runs RTL, routed netlist & 20 mutants)
-python3 formal/verify_spine.py           # full cold check including all 109 Lean 4 theorems (~29 s on M5 Max, ~5 min on 4-core Linux)
+python3 formal/verify_spine.py           # full cold check including all 116 Lean 4 theorems (~29 s on M5 Max, ~5 min on 4-core Linux)
 ```
 
 Read **[`docs/formal-proofs.md`](docs/formal-proofs.md)** for a quoted theorem
