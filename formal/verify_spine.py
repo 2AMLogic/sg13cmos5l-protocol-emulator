@@ -27,7 +27,7 @@ Orchestrates the full machine-checked 8-layer formal verification spine across:
      - `rIC3` IC3 + `ABC pdr` full-top `no_data_dependent_latency` and 4,097-edge
        (`1 + 256*16`) `serial_load_latency` shift-in proofs.
   7. Negative-Control Synthetic Mutant-Kill Matrix (`--inject-fault` + 23/23 built-in sweep):
-     - Verifies 100% kill rate across 21 synthetic hardware, firmware, multi-engine, and gate-level faults.
+     - Verifies 100% kill rate across 23 synthetic hardware, firmware, multi-engine, and gate-level faults.
 """
 
 from __future__ import annotations
