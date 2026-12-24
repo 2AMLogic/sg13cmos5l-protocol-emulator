@@ -53,6 +53,12 @@ firmware/
                          (target-spec row 13 stretch column, issue #235;
                          protocol chosen by the dated note in DR 0018 after
                          DR 0017's ISA freeze)
+    ps2_host.asm         PS/2 keyboard/mouse HOST on uio[2] (CLK) and
+                         uio[3] (DATA), both open-drain: >= 100 us CLK-low
+                         inhibit + request-to-send, transmits a fresh non-0xFE
+                         byte each round, receives and verifies the device's
+                         echoed reply on uo_out, and retries on 0xFE/timeout
+                         (issue #903, epic #888; firmware on the frozen DR 0017 ISA)
     dali_master.asm      DALI control device on uio[0] (TX) and uio[1] (RX), direct arc power
                          and QUERY ACTUAL LEVEL for short address zero
     dmx512_tx.asm        DMX512 (USITT DMX512-A) universe transmitter on
@@ -2082,7 +2088,7 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `ws2812_rx.asm` (loops) | #905 (#892) |
 | 7 | I²S | `one-way` | 3 / 0 | `i2s_tx.asm` (loops, sine table) | `null` | #907 (#892) |
 | 8 | Modbus RTU | `conversation` | 1 / 1 | `null` (client) | `modbus_rtu.asm` (loops, server) | #893 |
-| 9 | PS/2 | `conversation` | 2 / 2 | `null` (host) | `ps2_device.asm` (loops, device) | #903 (#894) |
+| 9 | PS/2 | `conversation` | 2 / 2 | `ps2_host.asm` (loops, varying) | `ps2_device.asm` (loops, device) | #903 (#894) |
 | 10 | SPI modes 0–3 | `conversation` | 3 / 1 | `spi_mode{0..3}.asm` (halts, fixed) | `null` (device) | #893 |
 | 11 | 1-Wire | `conversation` (`changing_read_reply`) | 1 / 1 | `onewire_master.asm` (halts, fixed) | `onewire_device.asm` (loops, DS18B20) | #904 (#894) |
 | 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `null` (control gear) | #895 |
@@ -2091,6 +2097,49 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 15 | JTAG | `excluded` (conditional) | 3 / 1 | `null` | `null` | #859 |
 | 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | `null` | #858 |
 | — | 10BASE-T | `excluded` (`52.98 MHz < 60 MHz`) | 2 / 0 | `null` | `null` | #877 |
+
+## `ps2_host.asm` — PS/2 keyboard/mouse host (issue #903, epic #888)
+
+[`firmware/asm/ps2_host.asm`](asm/ps2_host.asm) (**235 words**, report
+[`firmware/build/ps2_host.cycles.txt`](build/ps2_host.cycles.txt)) implements the
+PS/2 host counterpart to [`firmware/asm/ps2_device.asm`](asm/ps2_device.asm) on
+the frozen DR 0017 16-opcode ISA with zero hardware changes.
+
+**Pin map (DR 0010 `ps2` phase).** Uses the same two open-drain upper Pmod lines
+as `ps2_device.asm`: `PS2_CLK` on `uio[2]` (`0x04`) and `PS2_DATA` on `uio[3]`
+(`0x08`), releasing both (`0x0C`) before writing `WCTL UIO_OD, 0x0C` (`UIO_DIR`
+stays `0x00`, DR 0020 pad data tied low). Each verified echoed byte is published
+on `uo_out[7:0]`; any timeout, missing ACK, framing/parity fault, `0xFE` resend
+reply, or unsolicited non-matching startup `0xAA` BAT byte publishes `0xFE` on
+`uo_out`, immediately releases both open-drain lines, and retries the same byte
+after a fresh `>= 100 us` CLK-low inhibit. Resetting the core at any active-pull
+instant clears `UIO_OD` to `0x00` and releases both pads (`uio_oe == 0x00`).
+
+**Timing and byte schedule (at the unconfirmed 50 MHz target clock, 20 ns/cycle).**
+1. **Bus inhibit and mid-traffic resynchronization**: pulls `CLK` low with
+   `DATA` released (`0x08`) for **7,000 cycles** (`140.0 us >= 100 us`), cleanly
+   aborting any in-progress device frame when the host boots mid-traffic.
+2. **Request-to-Send (RTS)**: pulls `DATA` low while holding `CLK` low (`0x00`)
+   for **1,000 cycles** (`20.0 us`; **8,000 cycles / `160.0 us`** total CLK
+   inhibit), then releases `CLK` while holding `DATA` low (`0x04`).
+3. **Host-to-device & device-to-host 11-clock frames**: clocks 8 LSB-first data
+   bits, odd parity, and stop bit (`1`) on falling `CLK` edges, checks the
+   device's active-low ACK on the 11th falling edge, then samples the device's
+   11-clock reply frame on falling `CLK` edges with a bounded **64,000-cycle**
+   (`1.28 ms`) per-edge timeout.
+4. **Fresh conversation bytes**: starts at `0x01` (stored in `PM_ADDR`) and
+   steps by `+0x37 mod 256` after each verified echo (`gcd(55, 256) = 1`),
+   skipping `0xFE` so echoed data never aliases a `0xFE` resend reply (visiting
+   all 255 non-`0xFE` bytes in a full cycle).
+
+Verified against an independent spec-derived Chapweske device model, in a live
+two-chip (`tb_ps2_two_chip.v`) conversation against unmodified `ps2_device.hex`
+graded by `reference_models.ps2.check_host`, and across 3 negative controls:
+
+```bash
+python3 verification/test_ps2_model.py
+klt functional-verification verification/request-firmware-ps2-host.json --format json
+```
 
 ### `supervisor.asm` — Engine 0 SPI-flash runtime loader (issue #866, epic #862 phase 1)
 
