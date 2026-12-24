@@ -132,7 +132,7 @@ firmware/
                          issue #868, epic #862 phase 2; DR 0030): generated
                          deterministically from verification/classifier/learned.json
                          by tools/gen_classify_learned.py (`--check` in
-                         check_firmware.py); passively captures up to 13
+                         scripts/lint-manifest.txt); passively captures up to 13
                          unknown-bus edge intervals on uio[7:4] (W0..W3,
                          uio_oe == 0x00, 14 cycles/bit NRZ capture, 7 cycles
                          per quiet poll) into PM[243..255], scores a 21-column
@@ -2184,7 +2184,8 @@ generated deterministically from `verification/classifier/learned.json`
 (`score_table_firmware`, trained stdlib-only via `verification/classifier/train.py --write`
 on `train` seed `864001` with `1/5` validation carve) by
 `firmware/tools/gen_classify_learned.py` (`--check` enforced by
-`check_firmware.py`). Slot 1 of `firmware/flash_layout.json` intentionally stays
+`scripts/lint-manifest.txt`, while `check_firmware.py` auto-discovers
+`classify_learned.asm`). Slot 1 of `firmware/flash_layout.json` intentionally stays
 pending until issue #869 runs the held-out contest between `#867` and `#868`.
 
 - **Passive DR 0030 bus listener (`uio_oe[7:4] == 0`) & shared mailbox bytes**:
