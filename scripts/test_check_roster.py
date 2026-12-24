@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Self-test for scripts/check_roster.py and firmware/roster.json (issue #890).
+
+Covers the committed protocol roster against DR 0010 and every committed
+assembly image under firmware/asm/, plus negative controls that must fail:
+  - a missing firmware image path,
+  - 5 lanes in one direction (> #887's 4x4 lane limit),
+  - a one-way protocol family marked or counted as a conversation,
+  - a pin or signal-role mismatch against DR 0010,
+  - a misreported `halts` flag against `.asm` CFG reachability (including
+    unreachable data-table `HALT` markers in ws2812.asm / nec_ir.asm),
+  - claiming `meets_value_dependent_reply` on 1-Wire / SWD while their
+    committed initiators send fixed values, and
+  - a missing required field on an end descriptor.
+
+Standard library only.
+
+Run:
+    python3 scripts/test_check_roster.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import copy
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
+sys.path.insert(0, str(SCRIPT_DIR))
+
+import check_roster  # noqa: E402
+
+
+class CheckRosterTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        roster_path = REPO_ROOT / check_roster.DEFAULT_ROSTER
+        cls.base_roster = json.loads(roster_path.read_text(encoding="utf-8"))
+
+    def run_checker_on_data(
+        self,
+        roster_data: dict,
+        *,
+        asm_overrides: dict[str, str] | None = None,
+    ) -> tuple[int, str]:
+        """Validate `roster_data` against REPO_ROOT (with optional .asm overrides)."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            roster_file = tmp / "roster.json"
+            roster_file.write_text(json.dumps(roster_data, indent=2) + "\n", encoding="utf-8")
+
+            root = REPO_ROOT
+            if asm_overrides:
+                root = tmp / "repo"
+                (root / "firmware" / "asm").mkdir(parents=True)
+                (root / "spec" / "decision-records").mkdir(parents=True)
+                for src_asm in (REPO_ROOT / "firmware" / "asm").glob("*.asm"):
+                    rel = f"firmware/asm/{src_asm.name}"
+                    target = root / rel
+                    if rel in asm_overrides:
+                        target.write_text(asm_overrides[rel], encoding="utf-8")
+                    else:
+                        target.symlink_to(src_asm)
+                dr0010 = "spec/decision-records/0010-protocol-pin-roles.md"
+                (root / dr0010).symlink_to(REPO_ROOT / dr0010)
+
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = check_roster.main(
+                    ["--repo-root", str(root), "--roster", str(roster_file)]
+                )
+            return rc, out.getvalue() + err.getvalue()
+
+    def family_by_id(self, roster: dict, fam_id: str) -> dict:
+        for fam in roster["families"]:
+            if fam["id"] == fam_id:
+                return fam
+        self.fail(f"missing family id {fam_id!r}")
+
+    def test_committed_roster_passes(self) -> None:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = check_roster.main(["--repo-root", str(REPO_ROOT)])
+        combined = out.getvalue() + err.getvalue()
+        self.assertEqual(rc, 0, combined)
+
+        families = self.base_roster["families"]
+        shipped = [f for f in families if f["shipped_on_main"]]
+        non_shipped = [f for f in families if not f["shipped_on_main"]]
+        self.assertEqual(len(shipped), 15)
+        self.assertEqual({f["id"] for f in non_shipped}, {"jtag", "10base_t"})
+
+        # Verify subtle code-reality cases explicitly called out in #890:
+        # 1. ws2812.asm and nec_ir.asm contain unreachable data-table HALT words
+        #    (0xF000 frame markers), so executable CFG halts must be False.
+        ws2812 = self.family_by_id(self.base_roster, "ws2812")
+        self.assertFalse(ws2812["board_a"]["current_behavior"]["halts"])
+        self.assertTrue(ws2812["board_a"]["current_behavior"]["loops"])
+
+        nec_ir = self.family_by_id(self.base_roster, "nec_ir")
+        self.assertFalse(nec_ir["board_a"]["current_behavior"]["halts"])
+        self.assertFalse(nec_ir["board_b"]["current_behavior"]["halts"])
+        self.assertTrue(bool(nec_ir["carrier_bridge_note"]))
+
+        # 2. midi_rx.asm exists on main and loops forever; midi_tx.asm halts.
+        midi = self.family_by_id(self.base_roster, "midi")
+        self.assertEqual(midi["board_a"]["image"], "firmware/asm/midi_tx.asm")
+        self.assertTrue(midi["board_a"]["current_behavior"]["halts"])
+        self.assertEqual(midi["board_b"]["image"], "firmware/asm/midi_rx.asm")
+        self.assertFalse(midi["board_b"]["current_behavior"]["halts"])
+
+        # 3. 1-Wire and SWD must NOT claim value-dependent reply while their
+        #    initiators send fixed sequences.
+        for fam_id in ("onewire", "swd"):
+            fam = self.family_by_id(self.base_roster, fam_id)
+            self.assertFalse(fam["success_criterion"]["meets_value_dependent_reply"])
+            self.assertEqual(fam["success_criterion"]["kind"], "changing_read_reply")
+            self.assertTrue(bool(fam["success_criterion"]["initiator_limitation"]))
+
+        # 4. One-way families are never counted as conversations.
+        one_way = [f for f in families if f["demo_mode"] == "one-way"]
+        self.assertEqual(len(one_way), 5)
+        for fam in one_way:
+            self.assertFalse(fam["counts_as_conversation"])
+            self.assertFalse(fam["success_criterion"]["meets_value_dependent_reply"])
+            self.assertEqual(fam["success_criterion"]["kind"], "decoded_value_match")
+
+    def test_missing_image_path_fails(self) -> None:
+        mutated = copy.deepcopy(self.base_roster)
+        uart = self.family_by_id(mutated, "uart")
+        uart["board_a"]["image"] = "firmware/asm/nonexistent_uart_peer.asm"
+        rc, output = self.run_checker_on_data(mutated)
+        self.assertEqual(rc, 1, output)
+        self.assertIn("nonexistent_uart_peer.asm", output)
+
+    def test_five_lanes_in_one_direction_fails(self) -> None:
+        # Case A: 5 lanes A->B with fits_4x4_lanes still True.
+        mutated_a = copy.deepcopy(self.base_roster)
+        spi_a = self.family_by_id(mutated_a, "spi")
+        spi_a["lanes_a_to_b"] = 5
+        spi_a["board_a"]["lanes"] = ["CS", "MOSI", "SCLK", "EXTRA0", "EXTRA1"]
+        rc_a, out_a = self.run_checker_on_data(mutated_a)
+        self.assertEqual(rc_a, 1, out_a)
+        self.assertIn("lanes_a_to_b", out_a)
+
+        # Case B: 5 lanes A->B with fits_4x4_lanes flipped to False on an active family.
+        mutated_b = copy.deepcopy(mutated_a)
+        self.family_by_id(mutated_b, "spi")["fits_4x4_lanes"] = False
+        rc_b, out_b = self.run_checker_on_data(mutated_b)
+        self.assertEqual(rc_b, 1, out_b)
+        self.assertIn("4", out_b)
+
+        # Case C: 5 lanes B->A.
+        mutated_c = copy.deepcopy(self.base_roster)
+        i2c = self.family_by_id(mutated_c, "i2c")
+        i2c["lanes_b_to_a"] = 5
+        i2c["board_b"]["lanes"] = ["SCL", "SDA", "EXTRA0", "EXTRA1", "EXTRA2"]
+        rc_c, out_c = self.run_checker_on_data(mutated_c)
+        self.assertEqual(rc_c, 1, out_c)
+        self.assertIn("lanes_b_to_a", out_c)
+
+    def test_one_way_marked_as_conversation_fails(self) -> None:
+        # Even if both demo_mode and counts_as_conversation are flipped on a
+        # one-way protocol (e.g. ws2812 or midi), check_roster must reject it.
+        mutated = copy.deepcopy(self.base_roster)
+        ws = self.family_by_id(mutated, "ws2812")
+        ws["demo_mode"] = "conversation"
+        ws["counts_as_conversation"] = True
+        rc, output = self.run_checker_on_data(mutated)
+        self.assertEqual(rc, 1, output)
+        self.assertIn("ws2812", output)
+
+        # Counting a one-way row as a conversation while leaving demo_mode="one-way"
+        # must also fail.
+        mutated2 = copy.deepcopy(self.base_roster)
+        midi = self.family_by_id(mutated2, "midi")
+        midi["counts_as_conversation"] = True
+        rc2, output2 = self.run_checker_on_data(mutated2)
+        self.assertEqual(rc2, 1, output2)
+        self.assertIn("counts_as_conversation", output2)
+
+    def test_pin_mismatch_vs_dr0010_fails(self) -> None:
+        # Wrong pin index vs DR 0010.
+        mutated = copy.deepcopy(self.base_roster)
+        uart = self.family_by_id(mutated, "uart")
+        uart["board_a"]["pins"][0]["pin"] = "uo_out[1]"
+        rc, output = self.run_checker_on_data(mutated)
+        self.assertEqual(rc, 1, output)
+        self.assertIn("DR 0010", output)
+
+        # Wrong signal role name vs DR 0010.
+        mutated2 = copy.deepcopy(self.base_roster)
+        i2c = self.family_by_id(mutated2, "i2c")
+        i2c["board_a"]["pins"][0]["signal"] = "MOSI"
+        rc2, output2 = self.run_checker_on_data(mutated2)
+        self.assertEqual(rc2, 1, output2)
+        self.assertIn("DR 0010", output2)
+
+    def test_misreported_halts_flag_fails(self) -> None:
+        # Case A: halting image (uart_tx.asm) misreported as halts=False.
+        mutated_a = copy.deepcopy(self.base_roster)
+        uart = self.family_by_id(mutated_a, "uart")
+        uart["board_a"]["current_behavior"]["halts"] = False
+        uart["board_a"]["current_behavior"]["loops"] = True
+        rc_a, out_a = self.run_checker_on_data(mutated_a)
+        self.assertEqual(rc_a, 1, out_a)
+        self.assertIn("halts", out_a)
+
+        # Case B: looping image with unreachable data-table HALT (ws2812.asm)
+        # misreported as halts=True.
+        mutated_b = copy.deepcopy(self.base_roster)
+        ws = self.family_by_id(mutated_b, "ws2812")
+        ws["board_a"]["current_behavior"]["halts"] = True
+        ws["board_a"]["current_behavior"]["loops"] = False
+        rc_b, out_b = self.run_checker_on_data(mutated_b)
+        self.assertEqual(rc_b, 1, out_b)
+        self.assertIn("halts", out_b)
+
+        # Case C: .asm source edited to execute HALT while roster still claims halts=False.
+        ws_src = (REPO_ROOT / "firmware/asm/ws2812.asm").read_text(encoding="utf-8")
+        ws_halting = ws_src.replace("JMP   bit", "HALT", 1)
+        rc_c, out_c = self.run_checker_on_data(
+            copy.deepcopy(self.base_roster),
+            asm_overrides={"firmware/asm/ws2812.asm": ws_halting},
+        )
+        self.assertEqual(rc_c, 1, out_c)
+        self.assertIn("halts", out_c)
+
+    def test_fixed_initiator_value_dependent_claim_fails(self) -> None:
+        for fam_id in ("onewire", "swd"):
+            mutated = copy.deepcopy(self.base_roster)
+            fam = self.family_by_id(mutated, fam_id)
+            fam["success_criterion"]["kind"] = "value_dependent_reply"
+            fam["success_criterion"]["meets_value_dependent_reply"] = True
+            rc, output = self.run_checker_on_data(mutated)
+            self.assertEqual(rc, 1, output)
+            self.assertIn(fam_id, output)
+
+    def test_missing_required_end_field_fails(self) -> None:
+        mutated = copy.deepcopy(self.base_roster)
+        can = self.family_by_id(mutated, "can_2a")
+        del can["board_a"]["engine_constraints"]
+        rc, output = self.run_checker_on_data(mutated)
+        self.assertEqual(rc, 1, output)
+        self.assertIn("engine_constraints", output)
+
+
+if __name__ == "__main__":
+    unittest.main()
