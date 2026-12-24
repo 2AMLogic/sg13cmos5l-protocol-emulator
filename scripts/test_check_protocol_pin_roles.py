@@ -2838,7 +2838,7 @@ emu_table_mutation_case(
 emu_table_mutation_case(
     "emulator-map: a bus wire on a pin DR 0010 gives a protocol role fails",
     "bus.wires.W3", "uio[3]",
-    "DR 0010 gives uio[3] electrical role runtime and protocol roles ['i2c_transfer', 'onewire', "
+    "DR 0010 gives uio[3] electrical role runtime and protocol roles ['i2c_transfer', 'jtag', 'onewire', "
     "'ps2', 'spi_transfer', 'swd']")
 emu_table_mutation_case(
     "emulator-map: two wires on one pin fail",
