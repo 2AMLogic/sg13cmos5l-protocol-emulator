@@ -8,7 +8,7 @@ electrical role, a load-phase role and a role per protocol phase. This script
 compares that table against the places the repository actually encodes pin
 assignments, so the record and the sources cannot drift apart silently.
 
-Four separate results are reported -- they are different claims and are never
+Five separate results are reported -- they are different claims and are never
 merged into one green/red bit:
 
 1. `schema`                 the table is well formed (24 pins, no duplicates,
@@ -48,6 +48,27 @@ merged into one green/red bit:
                             means results 1-3 agree with the Proposed record;
                             `--require-implemented` additionally fails while
                             this list is non-empty.
+5. `emulator-map`           DR 0030's pin map of the identify-then-join
+                            emulator (epic #862): the flash, the unknown bus
+                            (the lower `uio` Pmod row) and the status output
+                            are usable at once. The map's own table (fence
+                            `json emulator-map` in the record
+                            `--emulator-record` names, the repository's
+                            `0030-emulator-pin-map-and-flash-layout.md` by
+                            default) is held to DR 0010's table (the flash
+                            pins are DR 0010's SPI pins; the bus wires have no
+                            role there), to the boot ROM's own flash pin use,
+                            to the top level's reset pin masks (no engine can
+                            drive a bus wire from reset), to the flash layout
+                            manifest and to `mkflash.py`. An inventory entry
+                            of that record with an `on` key is an emulator
+                            image or bench: it is held to the same profile
+                            recipe as any other, on the map's wires for that
+                            protocol instead of DR 0010's pins, and reported
+                            on `concrete-firmware-bench`. The layer also
+                            derives, from the two tables, which committed
+                            programs already sit on the map and which need a
+                            bus-row variant.
 
 Zero dependencies beyond the Python 3 standard library.
 
@@ -55,6 +76,7 @@ Usage:
     python3 scripts/check_protocol_pin_roles.py
     python3 scripts/check_protocol_pin_roles.py --require-implemented
     python3 scripts/check_protocol_pin_roles.py --repo-root DIR --format json
+    python3 scripts/check_protocol_pin_roles.py --record DR0010.md --emulator-record DR0030.md
 
 Exit codes: 0 pass, 1 a checked layer failed (or, with
 `--require-implemented`, an electrical role is unwired), 2 usage error.
@@ -65,12 +87,31 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import posixpath
 import re
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 DEFAULT_RECORD = "spec/decision-records/0010-protocol-pin-roles.md"
 TABLE_FENCE_RE = re.compile(r"^```json pin-roles[ \t]*\n(.*?)^```[ \t]*$", re.M | re.S)
+# DR 0030 (issue #865): the emulator's pin map, in its own record and fence.
+DEFAULT_EMULATOR_RECORD = "spec/decision-records/0030-emulator-pin-map-and-flash-layout.md"
+EMULATOR_FENCE_RE = re.compile(r"^```json emulator-map[ \t]*\n(.*?)^```[ \t]*$", re.M | re.S)
+PIN_LABEL_RE = re.compile(r"^(ui_in|uo_out|uio)\[([0-7])\]$")
+FLASH_SIGNALS = ("CS", "MOSI", "MISO", "SCLK")
+EMU_SLOT_ROLES = ("boot", "classifier", "protocol")
+LAYOUT_SCHEMA = "mkflash.layout/1"
+# The emulator's bus row (DR 0030). A protocol's image on the row has one of
+# these DR 0010 inventory profiles (its recipe) and is placed by one phase:
+# the profile -> phase map is what lets the checker hold a bus-row variant
+# to the same recipe as the committed image, on the map's wires.
+EMU_PROFILE_PHASE = {
+    "uart_tx": "uart_tx", "uart_rx": "uart_rx", "spi": "spi_transfer",
+    "i2c": "i2c_transfer", "ps2": "ps2", "dali": "dali", "onewire": "onewire",
+    "swd": "swd", "can": "can", "modbus": "modbus",
+}
+EMU_PHASE_PROFILE = {ph: prof for prof, ph in EMU_PROFILE_PHASE.items()}
 
 PORTS = ("ui_in", "uo_out", "uio")
 ELECTRICAL = ("input", "push_pull", "open_drain", "runtime")
@@ -87,6 +128,7 @@ PIN_MODE_PROFILES = {
     "dali": ("dali",),
     "swd": ("swd",),
     "onewire": ("onewire",),
+    "ws2812_rx": ("ws2812_rx",),
 }
 PIN_MODE_REGS = ("uio_dir", "uio_od")
 # DR 0012 control registers the WCTL checks name, by index: the slice of
@@ -103,7 +145,8 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 
 # Role classes (what the role does electrically).
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
-            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM"} | {f"RESULT[{i}]" for i in range(8)}
+            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM",
+            "G_STB", "R_STB", "B_STB"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
@@ -122,6 +165,10 @@ PHASE_VOCAB = {
     "i2c_result": {f"RESULT[{i}]" for i in range(8)},
     # Row 13 (DR 0018, issue #141): the WS2812 data line, an output only.
     "ws2812": {"DIN"},
+    # Post-DR 0028 WS2812 receiver (#905): single-wire input plus one-hot
+    # push-pull G/R/B byte strobes on uio and byte stream on uo_out.
+    "ws2812_rx": {"RX", "G_STB", "R_STB", "B_STB"},
+    "ws2812_rx_result": {f"RESULT[{i}]" for i in range(8)},
     # Row 13 stretch (DR 0018 note, issue #235): the PS/2 device's two lines.
     "ps2": {"PS2_CLK", "PS2_DATA"},
     "dali": {"TX", "RX"},
@@ -180,11 +227,14 @@ PATTERNS = {
     "i2c_poll_mask",        # `LDI R3, imm` before `pollN: IN`
     "gen_strings",          # instruction string literals of gen_i2c_sr.py
     "ws2812_din",           # first `LDI R2, imm` == DIN pin image; every OUT UO_OUT from R1/R2
+    "ws2812_rx_mask",       # first `LDI R1, imm` == RX bit mask; IN/AND sample sites
+    "ws2812_rx_strobes",    # G_STB / R_STB / B_STB one-hot strobes on UIO_OUT + computed G/R/B OUT UO_OUT
     "i2s_images",           # i2s_tx.asm: OUT UO_OUT only from R1; ALU-mask LDIs are the table's SD/BCLK/WS masks (or the PM_ADDR wrap constant); R1 images are 0 / WS / SD
     "bench_i2s",            # BCLK_PIN, BCLK_BIT / WS_PIN, WS_BIT / SD_PIN, SD_BIT = "port", n
     "bench_uart_tx",        # TX_PIN, TX_BIT = "port", n
     "bench_nec_ir_rx",      # RX_PIN, RX_BIT = "port", n
     "bench_ws2812",         # DIN_PIN, DIN_BIT = "port", n
+    "bench_ws2812_rx",      # RX_PIN, RX_BIT = "port", n; G_STB_BIT, R_STB_BIT, B_STB_BIT = n, m, k
     "ps2_images",           # ps2_device.asm: release images, CLK mask, DATA images, bit moves, UIO_OD value
     "ps2_shifts",           # ps2_device.asm: the shift recipe after each IN UIO_IN
     "dali_levels",          # TX pin images, RX shift and mask
@@ -311,12 +361,14 @@ def sample_masks(c: Layer, rel: str, ins: list[dict], port: str, mask_reg: str, 
 
 
 class Checker:
-    def __init__(self, root: Path, record: str):
+    def __init__(self, root: Path, record: str, emulator_record: str | None = None):
         self.root = root
         self.record = record
+        self.emulator_record_path = emulator_record
         self.schema = Layer("schema")
         self.meta = Layer("metadata-capability")
         self.concrete = Layer("concrete-firmware-bench")
+        self.emu = Layer("emulator-map")
         self.unwired: list[str] = []
         self.uart_rx_debug: dict[str, set[int]] = {}  # file -> values written to UIO_OUT
         self.table: dict | None = None
@@ -330,6 +382,17 @@ class Checker:
         self.pin_modes: dict[str, dict[str, int]] = {}
         self.inv: dict[str, dict] = {}
         self.debug_bits: dict[str, dict[str, int]] = {}
+        # DR 0030's emulator map, and what the layer derives from it: the bus
+        # wires, each protocol's phase -> role -> wire, the pin-mode values
+        # those imply per phase, the variant matrix of the committed programs
+        # and the flash layout's slots.
+        self.emu_table: dict | None = None
+        self.emu_wires: dict[str, tuple[str, int]] = {}
+        self.emu_protocols: dict[str, dict[str, dict[str, str]]] = {}
+        self.emu_modes: dict[str, dict[str, int]] = {}
+        self.emu_debug: dict[str, dict[str, int]] = {}
+        self.emu_matrix: dict[str, dict] = {}
+        self.emu_slots: list[dict] = []
         # Filled by the concrete layer (run_inventory -> prof_top / prof_core),
         # read by the implementation layer.
         self.core_text: str | None = None
@@ -624,19 +687,11 @@ class Checker:
 
     def validate_inventory(self) -> None:
         s = self.schema
-        inv = self.table["inventory"]
         self.inv = {}
-        for i, ent in enumerate(inv):
-            where = f"table.inventory[{i}]"
-            if "file" not in ent or "patterns" not in ent or "profile" not in ent:
-                s.err(f"{where}: needs file, profile, patterns")
-                continue
-            if ent["file"] in self.inv:
-                s.err(f"{where}: duplicate inventory file {ent['file']}")
-            for pat in ent["patterns"]:
-                if pat not in PATTERNS:
-                    s.err(f"{where} ({ent['file']}): unsupported extraction pattern {pat!r}")
-            self.inv[ent["file"]] = ent
+        for i, ent in enumerate(self.table["inventory"]):
+            if self.inventory_entry(ent, f"table.inventory[{i}]", s):
+                self.inv[ent["file"]] = ent
+        self.merge_emulator_inventory()
         asm_dir = self.root / "firmware" / "asm"
         if asm_dir.is_dir():
             for f in sorted(asm_dir.glob("*.asm")):
@@ -650,6 +705,133 @@ class Checker:
         for rel in self.inv:
             if not (self.root / rel).is_file():
                 s.err(f"{rel}: inventory lists a file that is not on this tree")
+
+    def inventory_entry(self, ent, where: str, layer: Layer) -> bool:
+        """One inventory row of either table: well formed, its extraction
+        patterns implemented, not listed twice. `run_inventory` reads the
+        row, so `patterns` must be a list and `profile` a string."""
+        if not isinstance(ent, dict) or "file" not in ent or "patterns" not in ent or "profile" not in ent:
+            layer.err(f"{where}: needs file, profile, patterns")
+            return False
+        if not isinstance(ent["patterns"], list) or not isinstance(ent["profile"], str):
+            layer.err(f"{where}: patterns must be a list and profile a string")
+            return False
+        if ent["file"] in self.inv:
+            layer.err(f"{where}: duplicate inventory file {ent['file']}")
+            return False
+        for pat in ent["patterns"]:
+            if pat not in PATTERNS:
+                layer.err(f"{where} ({ent['file']}): unsupported extraction pattern {pat!r}")
+        return True
+
+    # -------------------------------------------------------- emulator (0030)
+    def load_emulator(self) -> None:
+        """Read DR 0030's `json emulator-map` table, when one is checked."""
+        e = self.emu
+        self.emu_table = None
+        if self.emulator_record_path is None:
+            e.notes.append("not checked: no emulator record was given (--emulator-record)")
+            return
+        text = self.read(self.emulator_record_path, e)
+        if text is None:
+            return
+        found = EMULATOR_FENCE_RE.findall(text)
+        if len(found) != 1:
+            e.err(f"{self.emulator_record_path}: expected exactly one ```json emulator-map "
+                  f"fenced table, found {len(found)}")
+            return
+        try:
+            self.emu_table = json.loads(found[0])
+        except json.JSONDecodeError as exc:
+            e.err(f"{self.emulator_record_path}: emulator-map table is not valid JSON: {exc}")
+            return
+        if not isinstance(self.emu_table, dict):
+            e.err(f"{self.emulator_record_path}: emulator-map table must be a JSON object")
+            self.emu_table = None
+            return
+        self.derive_emulator()
+
+    @staticmethod
+    def pin_label(label) -> tuple[str, int] | None:
+        m = PIN_LABEL_RE.match(label) if isinstance(label, str) else None
+        return (m.group(1), int(m.group(2))) if m else None
+
+    def derive_emulator(self) -> None:
+        """The map's wires, each protocol's phase -> role -> wire, and the
+        UIO_DIR / UIO_OD values those roles imply per phase (a push-pull role
+        sets the wire's UIO_DIR bit, an open-drain role its UIO_OD bit)."""
+        t = self.emu_table
+        self.emu_wires, self.emu_protocols, self.emu_modes = {}, {}, {}
+        self.emu_debug = {}
+        bus, protos = t.get("bus"), t.get("protocols")
+        if isinstance(bus, dict) and isinstance(bus.get("wires"), dict):
+            wires = {w: self.pin_label(p) for w, p in bus["wires"].items()}
+            self.emu_wires = {w: p for w, p in wires.items() if p}
+        debug = t.get("bench_debug")
+        if isinstance(debug, dict):
+            # the shape `emu_bench_debug` validates; only whole rows are read here
+            self.emu_debug = {prof: {n: b for n, b in ent["bits"].items() if isinstance(b, int)}
+                              for prof, ent in debug.items()
+                              if isinstance(ent, dict) and ent.get("port") == "uio" and isinstance(ent.get("bits"), dict)}
+        if not isinstance(protos, dict):
+            return
+        for name, phases in protos.items():
+            if not isinstance(phases, dict):
+                continue
+            self.emu_protocols[name] = {}
+            for phase, roles in phases.items():
+                if phase in PHASE_VOCAB and isinstance(roles, dict):
+                    self.emu_protocols[name][phase] = dict(roles)
+                    d = o = 0
+                    for role, wire in roles.items():
+                        pin = self.emu_wires.get(wire)
+                        if pin is None:
+                            continue
+                        if role in DRIVE_PP:
+                            d |= 1 << pin[1]
+                        elif role in DRIVE_OD:
+                            o |= 1 << pin[1]
+                    self.emu_modes[phase] = {"uio_dir": d, "uio_od": o}
+
+    def merge_emulator_inventory(self) -> None:
+        """The emulator record's `inventory` rows join DR 0010's: a committed
+        `firmware/asm/*.asm` file listed in either is inventoried. A row with
+        an `on` key is an emulator image or bench, held to the map's wires for
+        that protocol by `run_inventory`."""
+        e, t = self.emu, self.emu_table
+        rows = (t or {}).get("inventory", [])
+        if t is not None and not isinstance(rows, list):
+            e.err("emulator-map: `inventory` must be a list")
+            rows = []
+        for i, ent in enumerate(rows):
+            where = f"emulator-map.inventory[{i}]"
+            if not self.inventory_entry(ent, where, e):
+                continue
+            if "on" in ent and ent["on"] not in self.emu_protocols:
+                e.err(f"{where} ({ent['file']}): on {ent['on']!r} is not a protocol of the "
+                      "emulator map")
+                continue
+            self.inv[ent["file"]] = ent
+
+    @contextmanager
+    def on_map(self, protocol: str):
+        """While held, DR 0010's pin lookups answer with `protocol`'s roles on
+        the emulator map's wires, so a profile handler checks a bus-row image
+        or bench with the recipe it applies to the committed one."""
+        saved, saved_debug = self.pins, self.debug_bits
+        pins = {k: {**p, "protocol_roles": dict(p["protocol_roles"])} for k, p in self.pins.items()}
+        for phase, roles in self.emu_protocols[protocol].items():
+            for role, wire in roles.items():
+                for p in pins.values():
+                    if p["protocol_roles"].get(phase) == role:
+                        p["protocol_roles"][phase] = UNUSED
+                pins[self.emu_wires[wire]]["protocol_roles"][phase] = role
+        self.pins = pins
+        self.debug_bits = {ph: b for ph, b in self.emu_debug.items() if ph in self.emu_protocols[protocol]}
+        try:
+            yield
+        finally:
+            self.pins, self.debug_bits = saved, saved_debug
 
     # -------------------------------------------------------------- pin lookup
     def role_pin(self, phase: str, role: str) -> tuple[str, int] | None:
@@ -888,8 +1070,12 @@ class Checker:
             # profiles on concrete-firmware-bench; a missing file skips the
             # handler, not the `patterns` check below.
             text = self.read(rel, self.meta if prof in METADATA_PROFILES else self.concrete)
-            if text is not None:
-                fn(rel, ent, text)
+            if text is not None and ("on" not in ent or ent["on"] in self.emu_protocols):
+                if "on" in ent:
+                    with self.on_map(ent["on"]):
+                        fn(rel, ent, text)
+                else:
+                    fn(rel, ent, text)
             if prof != "demo" and not ent["patterns"]:
                 self.schema.err(f"{rel}: no extraction patterns listed")
 
@@ -1226,6 +1412,65 @@ class Checker:
         # R1 also carries loop counts and the table address. Which value an
         # OUT from R1 drives is a dataflow question this text check does not
         # answer; the bench grades every DIN level the program produces.
+
+    # -------------------------------------------------- profile: ws2812_rx
+    def prof_ws2812_rx(self, rel, ent, text):
+        """Post-DR 0028 WS2812 receiver (issue #905): RX sampled on
+        ws2812_rx.RX (`ui_in[1]`), decoded pixel-0 `(G, R, B)` bytes emitted to
+        ws2812_rx_result (`uo_out[7:0]`), and one-hot push-pull byte strobes
+        `G_STB`, `R_STB`, `B_STB` emitted in order on `uio` (`UIO_DIR` checked
+        by `runtime_pin_mode`)."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        rx_in = self.phase_ports("ws2812_rx", ["RX"], "in")
+        stb_out = self.phase_ports("ws2812_rx", ["G_STB", "R_STB", "B_STB"], "out")
+        res_out = self.phase_ports("ws2812_rx_result", PHASE_VOCAB["ws2812_rx_result"], "out")
+        self.check_ports(rel, ins, stb_out | res_out, rx_in)
+        self.check_first_ldi_mask(
+            rel, ins, "R1", "ws2812_rx", "RX", "RX bit-mask", "RX bit mask", "ws2812_rx_mask"
+        )
+        self.check_in_and_role(
+            rel, ins, "ws2812_rx", "RX", "ws2812_rx RX mask", "RX", pattern="ws2812_rx_mask"
+        )
+        g_stb = self.mask_of("ws2812_rx", "G_STB")
+        r_stb = self.mask_of("ws2812_rx", "R_STB")
+        b_stb = self.mask_of("ws2812_rx", "B_STB")
+        allowed_stb = {0, g_stb, r_stb, b_stb}
+        nonzero_strobes: list[int] = []
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"):
+                continue
+            c.sites += 1
+            _j, w = self.prev_write(ins, idx, i["ops"][1])
+            val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+            if val not in allowed_stb:
+                c.err(
+                    f"{rel}:{i['no']}: {format_instr(i)} writes "
+                    f"{'unresolved' if val is None else f'0x{val:02X}'}; ws2812_rx allows only "
+                    f"0x00 and one-hot G_STB/R_STB/B_STB masks "
+                    f"(0x{g_stb:02X}, 0x{r_stb:02X}, 0x{b_stb:02X}; pattern ws2812_rx_strobes)"
+                )
+            elif val != 0:
+                nonzero_strobes.append(val)
+        c.sites += 1
+        if nonzero_strobes != [g_stb, r_stb, b_stb]:
+            c.err(
+                f"{rel}: non-zero UIO_OUT strobes {[f'0x{x:02X}' for x in nonzero_strobes]} "
+                f"!= expected [0x{g_stb:02X}, 0x{r_stb:02X}, 0x{b_stb:02X}] (G_STB, R_STB, B_STB)"
+            )
+        for port in sorted(res_out):
+            c.sites += 1
+            computed_count = 0
+            for idx, i in enumerate(ins):
+                if i["m"] == "OUT" and i["ops"][0].upper() == port:
+                    _j, w = self.prev_write(ins, idx, i["ops"][1])
+                    if w is not None and w["m"] != "LDI":
+                        computed_count += 1
+            if computed_count < 3:
+                c.err(
+                    f"{rel}: expected 3 computed (G, R, B) `OUT {port}, Rx` sites, found "
+                    f"{computed_count} (pattern ws2812_rx_strobes)"
+                )
 
     # -------------------------------------------------------- profile: dali
     def prof_dali(self, rel, ent, text):
@@ -1682,6 +1927,13 @@ class Checker:
 
     def prof_bench_ws2812(self, rel, ent, text):
         self.check_bench_pin(rel, text, "ws2812", "DIN", "DIN")
+
+    def prof_bench_ws2812_rx(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "ws2812_rx", "RX", "RX")
+        self.check_bench_bits(
+            rel, text, "uio", "ws2812_rx",
+            [(("G_STB", "R_STB", "B_STB"), ("G_STB", "R_STB", "B_STB"))],
+        )
 
     def prof_bench_dali(self, rel, ent, text):
         self.check_bench_bits(rel, text, "uio", "dali", [(("TX", "RX"), ("TX", "RX"))])
@@ -2300,10 +2552,11 @@ class Checker:
         # resets to 0, so enabling a driver or an open-drain pin first would
         # assert the line), and write no pin-mode register the profile leaves
         # at 0. A file that does not is reported as unwired, not as an error.
-        modes = self.pin_modes
         what = {"uio_dir": ("UIO_DIR", "push-pull"), "uio_od": ("UIO_OD", "open-drain")}
         for rel, ent in sorted(self.inv.items()):
             prof = ent["profile"]
+            # an emulator image is held to its phase's values on the map
+            modes = self.emu_modes if "on" in ent else self.pin_modes
             if prof not in modes:
                 continue
             text = self.read(rel, self.concrete)
@@ -2340,11 +2593,499 @@ class Checker:
                         f"{rel}: `WCTL {name}` precedes the first `OUT UIO_OUT` (uio_out resets to 0: "
                         f"the {kind} pins would be asserted low until the image is written)")
 
+    def check_emulator(self) -> None:
+        """DR 0030's emulator map against DR 0010's table and the sources
+        that encode it: the map's own shape first, then (only once it is
+        sound) the boot ROM's flash pins, the top level's reset pin masks,
+        the flash layout manifest and the committed programs' place on the
+        row."""
+        e, t = self.emu, self.emu_table
+        if self.emulator_record_path is None or t is None or not self.pins:
+            return
+        for key, kind in (("schema", int), ("flash", dict), ("bus", dict), ("status", dict),
+                          ("protocols", dict), ("pin_modes", dict), ("layout", dict)):
+            if not isinstance(t.get(key), kind) or (kind is int and isinstance(t.get(key), bool)):
+                e.err(f"emulator-map: {key!r} must be {'a number' if kind is int else 'an object'}")
+        if e.errors:
+            return
+        flash = self.emu_flash_pins()
+        bus = self.emu_bus_pins(flash)
+        self.emu_status_pins()
+        self.emu_protocol_wiring(bus)
+        self.emu_pin_modes()
+        if not e.errors:
+            self.emu_bench_debug()
+        if e.errors:
+            return
+        self.emu_boot_rom(flash)
+        self.emu_top_reset()
+        self.emu_layout()
+        self.emu_variants()
+
+    @staticmethod
+    def pin_name(pin: tuple[str, int] | None) -> str:
+        return "no pin" if pin is None else f"{pin[0]}[{pin[1]}]"
+
+    def emu_flash_pins(self) -> dict[str, tuple[str, int]]:
+        """The flash's pins as the map declares them: the four signals, each
+        on the pin DR 0010 gives the same SPI role -- the boot ROM reads the
+        flash on those, and they are the pins the bus must stay off."""
+        e = self.emu
+        flash = self.emu_table["flash"]
+        pins = flash.get("pins")
+        out: dict[str, tuple[str, int]] = {}
+        if (not isinstance(pins, dict) or set(pins) != set(FLASH_SIGNALS)
+                or not isinstance(flash.get("boot_rom"), str) or not flash["boot_rom"]):
+            e.err(f"emulator-map.flash: needs `boot_rom` and `pins` for exactly {', '.join(FLASH_SIGNALS)}")
+            return out
+        for sig in FLASH_SIGNALS:
+            pin = self.pin_label(pins[sig])
+            e.sites += 1
+            if pin is None or pin[0] != "uio":
+                e.err(f"emulator-map.flash.pins.{sig}: {pins[sig]!r} is not a uio pin label")
+                continue
+            out[sig] = pin
+            want = self.role_pin("spi_transfer", sig)
+            if want != pin:
+                e.err(f"emulator-map.flash.pins.{sig}: {pins[sig]} but DR 0010 places the SPI "
+                      f"{sig} on {self.pin_name(want)}; the boot ROM reads the flash on "
+                      "DR 0010's SPI pins")
+        if len(set(out.values())) != len(out):
+            e.err(f"emulator-map.flash.pins: the signals share a pin: {pins}")
+        return out
+
+    def emu_bus_pins(self, flash: dict[str, tuple[str, int]]) -> dict[str, tuple[str, int]]:
+        """The bus wires: distinct `uio` pins, none a flash pin, and each one
+        DR 0010 leaves free -- no load role and no protocol role, and an
+        input -- so no committed single-engine image or boot strap touches
+        the unknown bus."""
+        e = self.emu
+        bus = self.emu_table["bus"]
+        raw = bus.get("wires")
+        if not isinstance(raw, dict) or not raw or len(self.emu_wires) != len(raw):
+            e.err("emulator-map.bus.wires: must be a non-empty object of wire name -> pin label")
+        listen = bus.get("listen_wire")
+        if listen not in self.emu_wires:
+            e.err(f"emulator-map.bus.listen_wire: {listen!r} is not one of the bus wires")
+        taken: dict[tuple[str, int], str] = {}
+        flash_pins = set(flash.values())
+        for name, pin in sorted(self.emu_wires.items()):
+            e.sites += 1
+            label = self.pin_name(pin)
+            if pin[0] != "uio":
+                e.err(f"emulator-map.bus.wires.{name}: {label} is not a uio pin: a bus wire "
+                      "must be able to stay undriven (uo_out is always an output, and ui_in "
+                      "cannot transmit)")
+            if pin in flash_pins:
+                e.err(f"emulator-map.bus.wires.{name}: {label} is a flash pin")
+            if pin in taken:
+                e.err(f"emulator-map.bus.wires.{name}: {label} is already wire {taken[pin]}")
+            taken[pin] = name
+            if pin not in self.pins:
+                continue
+            dr = self.pins[pin]
+            roles = sorted(ph for ph, r in dr["protocol_roles"].items() if r != UNUSED)
+            if dr["load_role"] != "none":
+                e.err(f"emulator-map.bus.wires.{name}: DR 0010 gives {label} the load role "
+                      f"{dr['load_role']}; a live bus must not sit on a boot or load strap")
+            if dr["electrical_role"] != "input" or roles:
+                e.err(f"emulator-map.bus.wires.{name}: DR 0010 gives {label} electrical role "
+                      f"{dr['electrical_role']} and protocol roles {roles}; the bus row must "
+                      "have no role there, or a committed single-engine image drives the bus")
+        return dict(self.emu_wires)
+
+    def emu_status_pins(self) -> None:
+        """The status output: `uo_out` pins, which are always outputs, owned
+        by Engine 0 -- it owns `uo_out` at reset (DR 0027)."""
+        e = self.emu
+        st = self.emu_table["status"]
+        pins = st.get("pins")
+        if not isinstance(pins, list) or not pins:
+            e.err("emulator-map.status.pins: must be a non-empty list of uo_out pin labels")
+            pins = []
+        if st.get("owner_engine") != 0:
+            e.err(f"emulator-map.status.owner_engine: {st.get('owner_engine')!r}; Engine 0 owns "
+                  "uo_out at reset (DR 0027), so the status output is Engine 0's")
+        seen: set[tuple[str, int]] = set()
+        for label in pins:
+            pin = self.pin_label(label)
+            e.sites += 1
+            if pin is None or pin[0] != "uo_out":
+                e.err(f"emulator-map.status.pins: {label!r} is not a uo_out pin label: the status "
+                      "output cannot share a pin with the bus or the flash")
+            elif pin in seen:
+                e.err(f"emulator-map.status.pins: {label} listed twice")
+            seen.add(pin)
+
+    def emu_protocol_wiring(self, bus: dict[str, tuple[str, int]]) -> None:
+        """Every protocol places each role of each of its phases on exactly
+        one wire, the phases are DR 0010's and belong to one protocol each,
+        every phase a profile recipe can check is placed, and every protocol
+        has a role on the listen wire (what a single-wire front end watches)."""
+        e = self.emu
+        protos = self.emu_protocols
+        if not protos:
+            e.err("emulator-map.protocols: must be a non-empty object of protocol -> phase -> "
+                  "role -> wire")
+            return
+        listen = self.emu_table["bus"].get("listen_wire")
+        owner: dict[str, str] = {}
+        for name, phases in sorted(protos.items()):
+            listens = False
+            if not phases:
+                e.err(f"emulator-map.protocols.{name}: no phase")
+            for phase, roles in sorted(phases.items()):
+                where = f"emulator-map.protocols.{name}.{phase}"
+                if phase not in PHASE_VOCAB:
+                    e.err(f"{where}: not a phase of DR 0010's table")
+                    continue
+                if phase in owner:
+                    e.err(f"{where}: the {phase} phase is already {owner[phase]}'s")
+                owner[phase] = name
+                if phase not in EMU_PHASE_PROFILE:
+                    e.err(f"{where}: no profile recipe can check an image of this phase on the row")
+                e.sites += 1
+                if set(roles) != PHASE_VOCAB[phase]:
+                    e.err(f"{where}: roles {sorted(roles)} != the phase's {sorted(PHASE_VOCAB[phase])}; "
+                          "each role goes on exactly one wire")
+                for role, wire in sorted(roles.items()):
+                    if wire not in bus:
+                        e.err(f"{where}.{role}: unknown wire {wire!r}")
+                    elif wire == listen:
+                        listens = True
+            if phases and not listens:
+                e.err(f"emulator-map.protocols.{name}: no role on the listen wire {listen!r}; a "
+                      "single-wire front end could not watch it")
+        for prof, phase in sorted(EMU_PROFILE_PHASE.items()):
+            if phase not in owner:
+                e.err(f"emulator-map.protocols: no protocol places the {phase} phase, so a "
+                      f"{prof} image cannot be held to the row")
+
+    def emu_pin_modes(self) -> None:
+        """`pin_modes` declares, per placed phase, the UIO_DIR / UIO_OD values
+        its roles' wires imply; the checker derives them again."""
+        e = self.emu
+        pm = self.emu_table["pin_modes"]
+        if set(pm) != set(self.emu_modes):
+            e.err(f"emulator-map.pin_modes: keys {sorted(pm)} must be exactly the placed phases "
+                  f"{sorted(self.emu_modes)}")
+            return
+        for phase, ent in sorted(pm.items()):
+            if not isinstance(ent, dict) or set(ent) != set(PIN_MODE_REGS):
+                e.err(f"emulator-map.pin_modes.{phase}: must be {{\"uio_dir\": ..., \"uio_od\": ...}}")
+                continue
+            for reg in PIN_MODE_REGS:
+                e.sites += 1
+                try:
+                    declared = int(ent[reg], 0)
+                except (TypeError, ValueError):
+                    e.err(f"emulator-map.pin_modes.{phase}.{reg}: {ent[reg]!r} is not an integer literal")
+                    continue
+                derived = self.emu_modes[phase][reg]
+                if declared != derived:
+                    e.err(f"emulator-map.pin_modes.{phase}.{reg} 0x{declared:02X} != 0x{derived:02X} "
+                          f"derived from the {phase} roles' wires")
+
+    def emu_bench_debug(self) -> None:
+        """The map's `bench_debug` names, per placed phase, the uio bits a
+        profile's bench-debug writes may touch on the row (the vocabulary is
+        DR 0010's: only `uart_rx` has any). Each must be a bus wire's bit, so
+        the writes stay on pins the image may be given and off the flash."""
+        e = self.emu
+        self.emu_debug = {}
+        bd = self.emu_table.get("bench_debug", {})
+        e.sites += 1
+        if not isinstance(bd, dict) or set(bd) - set(BENCH_DEBUG_VOCAB):
+            e.err(f"emulator-map.bench_debug: keys must be a subset of {sorted(BENCH_DEBUG_VOCAB)}")
+            return
+        for prof, ent in sorted(bd.items()):
+            where = f"emulator-map.bench_debug.{prof}"
+            bits = ent.get("bits") if isinstance(ent, dict) else None
+            if not isinstance(ent, dict) or ent.get("port") != "uio" or not isinstance(bits, dict):
+                e.err(f'{where}: must be {{"port": "uio", "bits": {{name: bit}}}}')
+                continue
+            if prof not in self.emu_modes:
+                e.err(f"{where}: {prof} is not a phase placed on the row")
+                continue
+            if set(bits) != BENCH_DEBUG_VOCAB[prof]:
+                e.err(f"{where}.bits: names {sorted(bits)} != {sorted(BENCH_DEBUG_VOCAB[prof])}")
+                continue
+            vals = list(bits.values())
+            if any(not isinstance(b, int) or isinstance(b, bool) or not 0 <= b <= 7 for b in vals) \
+                    or len(set(vals)) != len(vals):
+                e.err(f"{where}.bits: each bit must be a distinct integer 0..7")
+                continue
+            off = [b for b in vals if ("uio", b) not in self.emu_wires.values()]
+            if off:
+                e.err(f"{where}.bits: bit(s) {off} are not bus wires: a debug write must stay on the row")
+                continue
+            self.emu_debug[prof] = dict(bits)
+
+    def emu_boot_rom(self, flash: dict[str, tuple[str, int]]) -> None:
+        """The boot ROM's SPI boot (pattern `boot_flash_pins`) drives exactly
+        the flash's CS, MOSI and SCLK pins: from the `spi_boot:` label to the
+        end of the program, its first `WCTL UIO_DIR` is loaded with that
+        mask, the CS-high image reaches `UIO_OUT` before it (uio_out resets
+        to 0), and its last one is loaded with 0 before the handover, so no
+        flash pin is driven while the supervisor runs until it asks."""
+        e = self.emu
+        rel = self.emu_table["flash"]["boot_rom"]
+        text = self.read(rel, e)
+        if text is None:
+            return
+        start = next((n for n, line in enumerate(text.splitlines(), 1) if re.match(r"^spi_boot:", line)), None)
+        if start is None:
+            e.err(f"{rel}: cannot find the `spi_boot:` label (pattern boot_flash_pins)")
+            return
+        ins = [i for i in self.asm_instrs(text) if i["no"] > start]
+        cs, mosi, sclk = (1 << flash[s][1] for s in ("CS", "MOSI", "SCLK"))
+        drive = cs | mosi | sclk
+        sites = [(k, i) for k, i in enumerate(ins)
+                 if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_DIR"]
+        e.sites += 1
+        if not sites:
+            e.err(f"{rel}: no `WCTL UIO_DIR` in the SPI boot (pattern boot_flash_pins)")
+            return
+        for which, (k, site) in (("first", sites[0]), ("last", sites[-1])):
+            prev = ins[k - 1] if k else None
+            want = drive if which == "first" else 0
+            e.sites += 1
+            if not (prev and not site["gap"] and prev["m"] == "LDI" and prev["ops"][0] == site["ops"][1]
+                    and self.imm(prev["ops"][1]) == want):
+                e.err(f"{rel}:{site['no']}: the SPI boot's {which} `WCTL UIO_DIR` is not preceded by "
+                      f"`LDI <reg>, 0x{want:02X}` (the flash's "
+                      + ("CS|MOSI|SCLK" if which == "first" else "release") + f" on "
+                      f"{', '.join(f'{s}={self.pin_name(flash[s])}' for s in ('CS', 'MOSI', 'SCLK'))})")
+        e.sites += 1
+        idle = any(a["m"] == "LDI" and self.imm(a["ops"][1]) == cs and not b["gap"]
+                   and b["m"] == "OUT" and b["ops"][0] == "UIO_OUT" and b["ops"][1] == a["ops"][0]
+                   for a, b in adjacent_pairs(ins[:sites[0][0]]))
+        if not idle:
+            e.err(f"{rel}: the SPI boot does not write the CS-high image 0x{cs:02X} to UIO_OUT "
+                  "before it enables the drivers: CS would assert for a cycle")
+
+    def emu_top_reset(self) -> None:
+        """The bus stays undriven until a protocol is identified (pattern
+        `top_bus_reset`): Engines 1-3 own no `uio` pin from reset and the
+        crossbar gates their pin-mode registers by that mask, so no engine
+        but the one Engine 0 gives the wire to (`PIN_UIO_MASK`) can drive it,
+        and only once that image writes `UIO_DIR` / `UIO_OD` (both reset to
+        0, which `runtime_pin_mode` checks)."""
+        e = self.emu
+        rel = self.emu_table.get("top")
+        if self.inv.get(rel, {}).get("profile") != "top":
+            e.err(f"emulator-map.top: must name DR 0010's `top` inventory file, not {rel!r}")
+            return
+        text = self.read(rel, e)
+        if text is None:
+            return
+        for k in (1, 2, 3):
+            e.sites += 1
+            m = re.search(rf"\buio_mask_{k}\s*<=\s*8'h([0-9A-Fa-f]{{2}})\s*;", text)
+            if not m:
+                e.err(f"{rel}: no `uio_mask_{k} <= 8'hXX;` reset literal (pattern top_bus_reset)")
+            elif int(m.group(1), 16):
+                e.err(f"{rel}: uio_mask_{k} resets to 8'h{m.group(1)}; Engine {k} could drive a "
+                      "bus wire from reset")
+            for reg in ("uio_dir", "uio_od"):
+                e.sites += 1
+                if not re.search(rf"\beng{k}_{reg}\s*&\s*uio_mask_{k}\b", text):
+                    e.err(f"{rel}: the crossbar does not gate eng{k}_{reg} with uio_mask_{k}: "
+                          f"Engine {k}'s {reg.upper()} writes would reach the pads whatever it owns")
+
+    def emu_tool_constants(self, lay: dict) -> None:
+        """The layout's geometry is `mkflash.py`'s (it builds and checks the
+        flash): the slot size, the image length and the CRC word's index."""
+        e = self.emu
+        tool = lay.get("tool")
+        text = self.read(tool, e) if isinstance(tool, str) and tool else None
+        if text is None:
+            e.err("emulator-map.layout.tool: must name the tool that builds the layout")
+            return
+        for name, key, what in (("SLOT_BYTES", "slot_bytes", "the slot size"),
+                                ("WORDS", "image_words", "the image length")):
+            e.sites += 1
+            m = re.search(rf"^{name}\s*=\s*(\d+)\s*(?:#.*)?$", text, re.M)
+            if not m:
+                e.err(f"{tool}: no `{name} = <integer>` constant for {what} "
+                      "(pattern layout_tool_constants)")
+            elif lay.get(key) != int(m.group(1)):
+                e.err(f"emulator-map.layout.{key}: {lay.get(key)!r} is not {tool}'s {name} "
+                      f"{int(m.group(1))} ({what})")
+        e.sites += 3
+        if not re.search(r"^IMAGE_CRC_WORD\s*=\s*WORDS\s*(?:#.*)?$", text, re.M) or lay.get("crc_word") != lay.get("image_words"):
+            e.err(f"emulator-map.layout.crc_word: {lay.get('crc_word')!r}; {tool} puts the image "
+                  "CRC in the word after a full image (IMAGE_CRC_WORD = WORDS)")
+        if lay.get("boot_bytes") != 2 * lay.get("image_words", 0):
+            e.err(f"emulator-map.layout.boot_bytes: {lay.get('boot_bytes')!r}; the boot image is a "
+                  "full image's worth of bytes, word 255 holding the CRC")
+        if lay.get("schema") != LAYOUT_SCHEMA:
+            e.err(f"emulator-map.layout.schema: {lay.get('schema')!r}; the manifest's schema is "
+                  f"{LAYOUT_SCHEMA!r}")
+
+    def emu_layout(self) -> None:
+        """The flash layout manifest and the map agree: the boot image is the
+        first slot (the boot program reads address 0), slots sit at multiples
+        of the slot size without overlap, every protocol of the map has a
+        slot and every slot's image is an inventoried program of its
+        protocol. A slot marked `pending` names the issue that brings its
+        image and is erased on the tree."""
+        e = self.emu
+        lay = self.emu_table["layout"]
+        rel = lay.get("file")
+        if not isinstance(rel, str) or not rel:
+            e.err("emulator-map.layout.file: must name the layout manifest")
+            return
+        text = self.read(rel, e)
+        if text is None:
+            return
+        self.emu_tool_constants(lay)
+        try:
+            doc = json.loads(text)
+        except json.JSONDecodeError as exc:
+            e.err(f"{rel}: not valid JSON: {exc}")
+            return
+        e.sites += 1
+        if not isinstance(doc, dict) or doc.get("schema") != LAYOUT_SCHEMA or not isinstance(doc.get("slots"), list) \
+                or not doc["slots"]:
+            e.err(f"{rel}: schema must be {LAYOUT_SCHEMA!r} and `slots` a non-empty list")
+            return
+        slot_bytes, boot_bytes = lay.get("slot_bytes"), lay.get("boot_bytes")
+        protos = self.emu_protocols
+        base = (self.root / rel).parent
+        end = 0
+        names: set[str] = set()
+        roles: list[str] = []
+        self.emu_slots = []
+        for i, slot in enumerate(doc["slots"]):
+            where = f"{rel}: slots[{i}]"
+            if not isinstance(slot, dict):
+                e.err(f"{where}: must be an object")
+                continue
+            name, role = slot.get("name"), slot.get("role")
+            if not isinstance(name, str) or not name or role not in EMU_SLOT_ROLES:
+                e.err(f"{where}: needs a name and a role that is one of {', '.join(EMU_SLOT_ROLES)}")
+                continue
+            info = {"name": name, "role": role, "protocol": slot.get("protocol"), "source": None,
+                    "on_map": None, "pending": slot.get("pending")}
+            self.emu_slots.append(info)
+            if name in names:
+                e.err(f"{where}: duplicate slot name {name!r}")
+            names.add(name)
+            roles.append(role)
+            addr = slot.get("address")
+            info["address"] = addr
+            e.sites += 1
+            if (role == "boot") != (i == 0):
+                e.err(f"{where}: the first slot is the boot image (the boot program reads address 0)")
+            if role == "boot" and addr != 0:
+                e.err(f"{where}: the boot image is at address 0; the boot program reads no other")
+            if not isinstance(addr, int) or isinstance(addr, bool) or addr < 0 or addr % slot_bytes:
+                e.err(f"{where}: address must be a non-negative multiple of {slot_bytes}")
+                continue
+            if addr < end:
+                e.err(f"{where}: address {addr} overlaps the slot before it")
+            end = addr + (boot_bytes if role == "boot" else slot_bytes)
+            proto = slot.get("protocol")
+            if (role == "protocol") != (proto is not None):
+                e.err(f"{where}: {'a protocol slot names its protocol' if role == 'protocol' else 'only a protocol slot names a protocol'}")
+            if role == "protocol" and proto is not None and proto not in protos:
+                e.err(f"{where}: {proto!r} is not a protocol of the emulator map "
+                      f"({', '.join(sorted(protos))})")
+            image = slot.get("image")
+            if not isinstance(image, str) or not image:
+                e.err(f"{where}: needs the image (a .hex path relative to the layout file)")
+                continue
+            path = base / image
+            present = path.is_file()
+            pending = slot.get("pending")
+            e.sites += 1
+            if pending is not None:
+                if not isinstance(pending, str) or not pending.strip():
+                    e.err(f"{where}: pending must name the issue that brings the image")
+                elif present:
+                    e.err(f"{where}: marked pending ({pending}) but {image} is on the tree; drop the marker")
+                continue
+            if not present:
+                e.err(f"{where}: {image} is not on the tree; commit the image or mark the slot pending")
+                continue
+            if role != "protocol":
+                continue
+            m = re.fullmatch(r"((?:[A-Za-z0-9_.-]+/)*)build/([A-Za-z0-9_-]+)\.hex", image)
+            src = posixpath.normpath(posixpath.join(posixpath.dirname(rel), m.group(1), "asm", f"{m.group(2)}.asm")) \
+                if m else None
+            ent = self.inv.get(src) if src else None
+            if ent is None or proto not in protos:
+                if ent is None:
+                    e.err(f"{where}: {image} is not an assembled, inventoried program "
+                          f"(firmware/asm/<stem>.asm of the same stem, listed in DR 0010's inventory "
+                          "or the emulator map's)")
+                continue
+            info["source"] = src
+            phase = EMU_PROFILE_PHASE.get(ent["profile"])
+            if phase not in protos.get(proto, {}):
+                e.err(f"{where}: {src} is a {ent['profile']} image, not one of the {proto} "
+                      f"phases {sorted(protos[proto])}")
+                continue
+            if "on" in ent and ent["on"] != proto:
+                e.err(f"{where}: {src} is the {ent['on']} bus-row variant, not a {proto} image")
+                continue
+            info["on_map"] = "on" in ent or self.is_on_map(src, proto)
+        if roles.count("boot") > 1 or roles.count("classifier") > 1:
+            e.err(f"{rel}: one boot slot and at most one classifier slot, found {roles.count('boot')} "
+                  f"and {roles.count('classifier')}")
+        for proto in sorted(protos):
+            e.sites += 1
+            if not any(s.get("protocol") == proto for s in self.emu_slots):
+                e.err(f"{rel}: no slot for the {proto} protocol; the layout holds one image per protocol")
+        for s in self.emu_slots:
+            if s["role"] != "protocol" or s["on_map"] is None:
+                continue
+            e.notes.append(
+                f"layout slot {s['name']} carries {s['source']}: "
+                + ("on the bus row" if s["on_map"] else "on DR 0010's pins; it needs a bus-row "
+                                                   "variant before it can be joined to the unknown bus"))
+
+    def is_on_map(self, rel: str, protocol: str) -> bool:
+        """Whether the committed program `rel` (a DR 0010 inventory file)
+        already uses the map's wires for `protocol`, in the phase its
+        profile places."""
+        phase = EMU_PROFILE_PHASE[self.inv[rel]["profile"]]
+        return all(self.role_pin(phase, role) == self.emu_wires.get(wire)
+                   for role, wire in self.emu_protocols[protocol][phase].items())
+
+    def emu_variants(self) -> None:
+        """Which committed programs sit on the map as they are, which need a
+        bus-row variant, and which bus-row variants exist: derived from the
+        two tables, per protocol."""
+        matrix = {name: {"phases": sorted(phases), "on_map": [], "needs_variant": [], "variants": []}
+                  for name, phases in self.emu_protocols.items()}
+        for rel, ent in sorted(self.inv.items()):
+            phase = EMU_PROFILE_PHASE.get(ent["profile"])
+            if phase is None or not rel.startswith("firmware/asm/"):
+                continue
+            name = next((n for n, phases in self.emu_protocols.items() if phase in phases), None)
+            if name is None:
+                continue
+            if "on" in ent:
+                matrix[name]["variants"].append(rel)
+            elif self.is_on_map(rel, name):
+                matrix[name]["on_map"].append(rel)
+            else:
+                matrix[name]["needs_variant"].append(rel)
+        self.emu_matrix = matrix
+        for name, m in sorted(matrix.items()):
+            self.emu.notes.append(
+                f"{name}: on the map {m['on_map'] or 'none'}; bus-row variants {m['variants'] or 'none'}; "
+                f"need a variant {m['needs_variant'] or 'none'}")
+
     # -------------------------------------------------------------------- run
     def run(self) -> None:
+        self.load_emulator()
         if not self.load_table():
             return
         self.run_inventory()
+        self.check_emulator()
         # load/top/core fill state used by the implementation layer
         self.implementation()
 
@@ -2353,16 +3094,22 @@ class Checker:
             "record": self.record,
             "layers": {
                 l.name: {"ok": l.ok, "sites_checked": l.sites, "errors": l.errors, "notes": l.notes}
-                for l in (self.schema, self.meta, self.concrete)
+                for l in (self.schema, self.meta, self.concrete, self.emu)
             },
             "unwired_electrical_roles": self.unwired,
             "open_drain_mask": f"0x{self.od_mask:02X}",
+            "emulator_map": {
+                "record": self.emulator_record_path,
+                "bus_wires": {w: f"{p[0]}[{p[1]}]" for w, p in sorted(self.emu_wires.items())},
+                "variants": self.emu_matrix,
+                "slots": self.emu_slots,
+            },
         }
 
 
 def format_text(ck: Checker, require_implemented: bool) -> str:
     out = [f"protocol pin-role check against {ck.record}"]
-    for l in (ck.schema, ck.meta, ck.concrete):
+    for l in (ck.schema, ck.meta, ck.concrete, ck.emu):
         out.append(f"[{l.name}] {'PASS' if l.ok else 'FAIL'} ({l.sites} site(s) checked)")
         for e in l.errors:
             out.append(f"    ERROR: {e}")
@@ -2374,6 +3121,8 @@ def format_text(ck: Checker, require_implemented: bool) -> str:
         out.append(f"    unwired: {u}")
     consistent = ck.schema.ok and ck.meta.ok and ck.concrete.ok
     out.append(f"consistency (schema + metadata + concrete): {'PASS' if consistent else 'FAIL'}")
+    if ck.emulator_record_path is not None:
+        out.append(f"emulator-map ({ck.emulator_record_path}): {'PASS' if ck.emu.ok else 'FAIL'}")
     if require_implemented:
         out.append(f"--require-implemented: {'PASS' if not ck.unwired else 'FAIL'}")
     return "\n".join(out)
@@ -2383,6 +3132,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--repo-root", default=str(Path(__file__).resolve().parent.parent))
     ap.add_argument("--record", default=DEFAULT_RECORD, help="decision record carrying the table")
+    ap.add_argument("--emulator-record", default=None,
+                    help="decision record carrying the emulator map's ```json emulator-map table "
+                         "(default: the repository's " + DEFAULT_EMULATOR_RECORD + " when --record "
+                         "is the default; none otherwise)")
     ap.add_argument("--format", choices=("text", "json"), default="text")
     ap.add_argument("--require-implemented", action="store_true",
                     help="also fail while any proposed electrical role is unwired")
@@ -2391,13 +3144,14 @@ def main(argv: list[str] | None = None) -> int:
     if not root.is_dir():
         print(f"error: --repo-root {root} is not a directory", file=sys.stderr)
         return 2
-    ck = Checker(root, args.record)
+    emulator = args.emulator_record or (DEFAULT_EMULATOR_RECORD if args.record == DEFAULT_RECORD else None)
+    ck = Checker(root, args.record, emulator)
     ck.run()
     if args.format == "json":
         print(json.dumps(ck.summary(), indent=2))
     else:
         print(format_text(ck, args.require_implemented))
-    ok = ck.schema.ok and ck.meta.ok and ck.concrete.ok
+    ok = ck.schema.ok and ck.meta.ok and ck.concrete.ok and ck.emu.ok
     if args.require_implemented and (ck.unwired or not ok):
         return 1
     return 0 if ok else 1

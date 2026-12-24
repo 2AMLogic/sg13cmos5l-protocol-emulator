@@ -35,6 +35,7 @@ flow/post-layout-sdf/
 flow/post-layout-sdf-results.json
 # ... and its opt-in protocol suite's matrix (issue #217)
 flow/post-layout-sdf-protocol-results.json
+flow/post-layout-sdf-eth-10bt-results.json
 flow/post-layout-sdf-reset-offsets-results.json
 # SRAM-macro feasibility probe summary: regenerated on demand from the PDK
 # and the vendored upstream tables, frozen per-run under
@@ -159,6 +160,11 @@ flow/reset-power-up/
 # raw evidence staged for `klt artifact put` (issue #344): bytes go to the
 # artifact store, only manifests/artifacts/*.manifest.json is committed
 verification/.artifact-scratch/
+
+# second-task data cache (issue #920): the fetched archive and the split
+# files are reproduced by verification/classifier_study/second_task/importer.py
+# from a committed URL, SHA-256 and seed; none of it is committed (DR 0022)
+verification/classifier_study/second_task/cache/
 
 # Repo Skills machine-local install metadata (absolute source path + timestamp)
 .claude/skills/repo/.install-local.json

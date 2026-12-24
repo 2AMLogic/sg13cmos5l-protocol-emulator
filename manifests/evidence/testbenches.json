@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 407/407 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 411/411 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 407,
-    "passed_count": 407,
+    "check_count": 411,
+    "passed_count": 411,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:cdca1064c609e0b187e472b600b938baf17c1b10670a889e32241b46a16c4b73"
+        "content_hash": "sha256:181a333dcfd1027bfa30e7b341b89ebb056ccae76636d7439252e4375ee68f8b"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:f62092349baf09206ce06c6ded441ec48d5d357e252e7fa3081c091a5e103796"
+        "content_hash": "sha256:3c22c5e56e57eddd3c4978d176f28ffb2689978414381bc29e2e3e3e48d75bf0"
       },
       {
         "check": "present",
@@ -827,6 +827,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-ws2812-rx.json",
+        "passed": true,
+        "content_hash": "sha256:12fb7025181fd1899df759c2c3d19e5a21be64021069d9e1e3f081cffebb20a0"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-ws2812.json",
         "passed": true,
         "content_hash": "sha256:3c76487b8793deea8af79f190a64baf7a2d3a5a3f3d4bdc795edd2f89f9e4b13"
@@ -1201,6 +1208,13 @@
         "path": "verification/test_firmware_ws2812.py",
         "passed": true,
         "content_hash": "sha256:859284cedecff2befb04588e2718bb7bafcfb50975c840fd4c65e0ad0f4d05db"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_ws2812_rx.py",
+        "passed": true,
+        "content_hash": "sha256:9dc3947a554dfa545b1e40145fed4fe9126994c908bf6300eabb11ea92e53c5c"
       },
       {
         "check": "present",
@@ -2252,6 +2266,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-ws2812-rx.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-ws2812.json",
         "declared": 0,
         "passed": true
@@ -2630,6 +2651,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_ws2812_rx.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_formal_529_gates.py",
         "declared": 0,
         "passed": true
@@ -2886,7 +2914,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:cd78426529fd8b7e25bab19f2c94d1c86f781d3219a288240730a1a6f870ca8f"
+      "content_hash": "sha256:53b952b5ffcfe77d5bb13b957dc6869908a7e5223e954576044c62fc389dcfb9"
     }
   }
 }

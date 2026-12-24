@@ -266,6 +266,7 @@ The table is mechanically checked against `firmware/asm/`,
 | [`i2c_std_sr`](../firmware/asm/i2c_std_sr.asm) | I2C controller, Standard-mode budget, write + repeated START + read, no pin-dependent branch | 500 per SCL clock (low 258 + high 242) | 152 | 5885 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261212-024843-420f513](../verification/records/firmware-i2c/records/20261212-024843-420f513.md) |
 | [`i2c_std_sr_poll`](../firmware/asm/i2c_std_sr_poll.asm) | as `i2c_std_sr`, polls SCL (tolerates clock stretching) | 502 per SCL clock unstretched (low 258 + high 244) | 192 | 5905 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261212-024843-420f513](../verification/records/firmware-i2c/records/20261212-024843-420f513.md) |
 | [`ws2812`](../firmware/asm/ws2812.asm) | WS2812 / WS2812B LED data on `uo_out[7]`, GRB pixels from a table in program memory (target-spec row 13) | 63 per bit (T0H 20, T1H 40); reset 15,499 or more | 60 | 377 | [`test_firmware_ws2812.py`](../verification/test_firmware_ws2812.py) | [firmware-ws2812 20261212-033928-420f513](../verification/records/firmware-ws2812/records/20261212-033928-420f513.md) |
+| [`ws2812_rx`](../firmware/asm/ws2812_rx.asm) | WS2812 / WS2812B single-wire **receiver** on `ui_in[1]` (idle low): `> 50 us` reset sync, pixel-0 24-bit GRB decode, `(G, R, B)` published on `uo_out[7:0]` with one-hot `G_STB`/`R_STB`/`B_STB` strobes on `uio[5..7]` (`UIO_DIR = 0xE0`), forever (post-DR 0028, issue #905) | bit sample +28 after 3-cycle rising-edge poll (560..620 ns inside 550..650 ns); reset poll 10 x 248 (~49.7 us) | 164 | 196 | [`test_firmware_ws2812_rx.py`](../verification/test_firmware_ws2812_rx.py) | [firmware-ws2812-rx 20261224-092800-41f3658](../verification/records/firmware-ws2812-rx/records/20261224-092800-41f3658.md) |
 | [`dali_master`](../firmware/asm/dali_master.asm) | DALI control device, short address zero, direct arc and query with byte result | 20,823–20,837 per observed isolated half-bit | 230 | 3870 | [`test_firmware_dali.py`](../verification/test_firmware_dali.py) | [firmware-dali 20261212-023025-420f513](../verification/records/firmware-dali/records/20261212-023025-420f513.md) |
 | [`ps2_device`](../firmware/asm/ps2_device.asm) | PS/2 keyboard/mouse device on `uio[2]` (CLK) and `uio[3]` (DATA), open-drain: sends 0xAA, ACKs and echoes host bytes, abandons a frame the host inhibits (target-spec row 13, stretch column) | clock low about 2,006 and high about 2,035..2,083 cycles; 50 us hold-off about 4,016 | 213 | 951 | [`test_firmware_ps2.py`](../verification/test_firmware_ps2.py) | [firmware-ps2 20261212-033723-420f513](../verification/records/firmware-ps2/records/20261212-033723-420f513.md) |
 | [`dmx512_tx`](../firmware/asm/dmx512_tx.asm) | DMX512 (USITT DMX512-A) universe transmitter on `uo_out[0]` through an external RS-485 transceiver: BREAK, mark-after-break, 0x00 start code, then 512 channel slots, forever (multi-protocol extra credit, issue #445) | 200 per bit 8N2 (slot 2,200); BREAK 4,609; mark-after-break 605 | 90 | 7873 | [`test_firmware_dmx512.py`](../verification/test_firmware_dmx512.py) | [firmware-dmx512 20261212-024745-420f513](../verification/records/firmware-dmx512/records/20261212-024745-420f513.md) |
@@ -546,6 +547,32 @@ grade those lines (records above). That model is logical and zero-delay;
 it is not a pad cell, and says nothing about rise time or drive strength.
 No pin claim here is backed by silicon or by the LibreLane flow.
 
+### The emulator's pin map (DR 0030, Proposed; issue #865)
+
+The identify-then-join emulator of epic #862 needs the flash, the unknown
+bus and a status output at the same time, which the single-engine plan
+above does not allow (its SPI and I2C images use the flash's pins). DR 0030
+([Proposed, not ratified](../spec/decision-records/0030-emulator-pin-map-and-flash-layout.md))
+places them apart:
+
+| Pins | Role in the emulator |
+|---|---|
+| `uio[0]`..`uio[3]` | The flash: CS, MOSI, MISO, SCK, on a plain four-wire SPI flash module |
+| `uio[4]`..`uio[7]` | The unknown bus, the lower Pmod row: W0, W1, W2 (the listen wire), W3 |
+| `uo_out[0]` | Status output: the supervisor's UART TX to the demo board's USB bridge |
+| `ui_in[7]`, `ui_in[6:5]` | MODE and the boot strap, on DIP switches: never bus pins |
+
+The bus wires follow Tiny Tapeout's lower-row pinouts (SPI CS, MOSI, MISO,
+SCK; UART CTS, TXD, RXD, RTS; I2C INT, RESET, SCL, SDA), so Pmods of each
+kind plug into the lower row. Every line the chip may transmit on is a
+`uio` pin, and every bus wire is an input from reset: `uio_oe[7:4]` stays 0
+until Engine 0 gives a wire to the identified protocol's engine and that
+image sets its pin mode, so the bus is not driven while the chip listens.
+**No committed image uses the row yet**: every protocol image that could
+join the bus is on the pins above and needs a bus-row variant (DR 0030,
+section 6). Nothing of this has been simulated; what exists is the map, the
+checker's `emulator-map` result and the flash layout's tool.
+
 ## Evidence not yet in hand
 
 - **Tiny Tapeout LibreLane flow.** The routed-netlist SDF regression of the
@@ -578,7 +605,9 @@ No pin claim here is backed by silicon or by the LibreLane flow.
   of the 8×4 core (`1,208,169 µm²`) together with the four 28,127 µm² SRAM macros and the passive `tt_2am_owl_emblem` artwork macro (`188,713 µm²` total macro area). On the klt/Yosys flow top-level synthesis reports 144,591 µm² (9,974 instances).
   Firmware, the control-space, boot-ROM, SPI-flash-boot, UART-load, primitive and load-integrity benches on that 8×4 netlist at zero delay:
   [`firmware-gate-level`](../verification/records/firmware-gate-level/records/20261213-222450-046eb56.md).
-  Firmware with back-annotated delays: UART TX, UART RX, SPI and I2C repeated START, as above; nothing else.
+  Firmware with back-annotated delays: UART TX, UART RX, SPI and I2C repeated START, as above; and the two
+  10BASE-T transmit images, run at a 16,666 ps (60 MHz) bench clock rather than the 20 ns SDC clock, at all three corners
+  ([record](../verification/records/post-layout-sdf-regression/records/20261224-111630-397595c.md)); nothing else.
 - **klt synthesis and timing.** `klt sta` now runs on the macro-backed 8×4 design
   post-route: def mode (OpenSTA) over the flow-of-record 8×4 routed DEF with the
   run's single nominal-RC extracted SPEF and timing-endpoint-complete 42-port final-SDC
@@ -641,7 +670,9 @@ flash/PSRAM Pmod in the bidirectional header, with an image written to its
 flash ([spi-flash-boot.md](spi-flash-boot.md)). The boot drives only
 `uio[0]`, `uio[1]` and `uio[3]`; the Pmod's pull-ups hold the two PSRAM chip
 selects (`uio[6]`, `uio[7]`) deselected. Without it, strap `01` reads zeros or
-ones, rejects them and halts.
+ones, rejects them and halts. A plain four-wire SPI flash module on the same
+four pins works as well, and is what the emulator's pin map (DR 0030)
+requires, since it puts the unknown bus on `uio[4..7]` (Pins above).
 
 **Not required:** UART and SPI at 3.3 V with 3.3 V peers need no extra parts
 beyond that wiring.
@@ -691,3 +722,9 @@ I2C on `uio[2..3]`; the flash's MISO and SCK lines are still on those pins,
 so the bus is loaded by the Pmod and is not verified as usable. The SPI and I2C Pmods also come in a bottom-row variant
 on `uio[4..7]`; moving a profile there is a possible future option and is
 not done here. See [spi-flash-boot.md](spi-flash-boot.md).
+
+*2026-12-24, issue #865:* the rule stands for that Pmod. The emulator's pin
+map (DR 0030, Proposed; Pins above) keeps the flash on `uio[0..3]` and puts
+the unknown bus on `uio[4..7]`, so it needs a plain four-wire flash module
+instead of the QSPI Pmod, whose quad-mode pins and PSRAM selects are those
+four pins. No single-engine profile moves.

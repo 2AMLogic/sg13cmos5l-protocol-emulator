@@ -50,6 +50,13 @@ With QE clear the flash's `/WP` and `/HOLD` use those pins, and a floating
 Tiny Tapeout's "Configuring Quad SPI mode" script (see the guide linked
 below).
 
+**A plain four-wire SPI flash module works too.** The boot program issues
+only `0x03` READ, so any 3.3 V flash with CS, MOSI (SI), MISO (SO) and SCK
+on the upper-row pins above answers it, with `/WP` and `/HOLD` pulled up on
+the module or QE set. Such a module leaves `uio[4..7]` free, which is what
+the emulator's pin map assumes (DR 0030, "The emulator layout" below); the
+QSPI Pmod does not, because it uses all eight pins.
+
 ## Make the image
 
 The image is the program's words, **high byte first**, padded with `NOP`
@@ -72,6 +79,45 @@ words, which are their own valid CRC (DR 0013, Finding F1); the flash boot
 treats it as a dead line. Since issue #168 the warm start (strap `10`)
 refuses a `0x0000` signature too, so an SRAM that powered up all-zero is
 not run either, and an image `mkflash.py` builds is accepted by both.
+
+## The emulator layout (DR 0030, Proposed; issue #865)
+
+The emulator of epic #862 boots a supervisor, listens to a bus it does not
+know, and loads the matching program into another engine from the flash. Its
+flash holds more than one image, so it is built from a layout
+([`firmware/flash_layout.json`](../firmware/flash_layout.json)):
+
+```bash
+python3 firmware/tools/mkflash.py --layout firmware/flash_layout.json -o emulator.flash.bin
+python3 firmware/tools/mkflash.py --layout firmware/flash_layout.json --check emulator.flash.bin
+```
+
+| Slot | Address | Size | Content |
+|---|---|---|---|
+| boot | 0 | 512 bytes | The supervisor, in the boot image's format above: the boot program reads exactly this |
+| classifier | 1024 | 1024 bytes | An image slot |
+| one per protocol | 2048, 3072, ... | 1024 bytes | An image slot each |
+
+An **image slot** is the program's words high byte first, padded with `NOP`
+(`0x0000`) to the full 256 words of an engine's program memory, then word
+256 = the CRC-16/XMODEM of words 0..255, then `0xFFFF`. The CRC follows the
+image because a 256-word program has no word to spare. It is the CRC the
+target engine's `PM_CRC` accumulates over the words the supervisor writes to
+it, so the supervisor can check all 16 bits with the core's CRC unit as it
+reads, and the low byte again through `RCTL SEC_PM_LO` after it has written
+them (DR 0027 exposes only that byte). As with the boot image, a CRC of
+`0x0000` is refused: 256 zero words are their own valid CRC.
+
+A slot whose image does not exist yet (`pending` in the manifest, naming its
+issue) is built erased (`0xFF`). The boot and classifier slots are pending
+on #866 and #867; the protocol slots carry today's images, which are on
+DR 0010's pins and need bus-row variants before they can be joined to the
+unknown bus (DR 0030, section 6). `python3 scripts/check_protocol_pin_roles.py`
+reports, per slot, whether its image is on the emulator's bus row.
+
+The record is Proposed and nothing of the emulator has been simulated: the
+layout's tool is tested (`python3 firmware/tools/test_mkflash.py`), the
+supervisor that reads it is #866's.
 
 The independent check of the format is Python's `binascii.crc_hqx`, used
 by `mkflash.py` and by the cocotb bench alike: `binascii.crc_hqx(image, 0)
@@ -156,7 +202,9 @@ nothing means the image failed its check, so re-make it with `mkflash.py`.
   stops modelling the flash at the hand-over and grades the program's pins
   with its own peripheral in the flash's place. What a real flash does with
   those bursts is not modelled. An SPI application that needs both the
-  flash and a peripheral needs a pin plan that keeps them apart.
+  flash and a peripheral needs a pin plan that keeps them apart: DR 0030
+  (Proposed) is one, with a four-wire flash module and the bus on the lower
+  `uio` row.
 - **One device on the `uio` header at a time (#196).** The same holds for
   I2C images (SCL `uio[2]`, SDA `uio[3]`): they toggle the flash's MISO and
   SCK, so no I2C peripheral can share the header. A booted SPI program can
@@ -170,5 +218,9 @@ nothing means the image failed its check, so re-make it with `mkflash.py`.
   author, not re-read from the datasheet (see
   `verification/reference_models/spi_flash.py`). Check them before relying
   on them.
+- The emulator layout (above) is a format and a tool: `test_mkflash.py`
+  builds it from the committed images, checks every CRC and that the boot
+  image at address 0 is still one the boot program accepts. No program reads
+  a slot after the first yet.
 - No real flash, Pmod, demo board or silicon has been involved. The pad
   model is logical and zero-delay.
