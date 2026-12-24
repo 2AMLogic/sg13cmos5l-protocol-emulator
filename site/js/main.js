@@ -1,0 +1,242 @@
+import { SOURCE_LABELS, loadRunLog } from "./runlog.js";
+import { MEASURES, buildTimeline, formatDuration, nextSwitch, viewAt } from "./timeline.js";
+import { SPEEDS, createPlayback } from "./playback.js";
+import { createScene } from "./scene.js";
+
+const DEFAULT_LOG = "sample/handmade-log.json";
+const SWITCH_LEAD_NS = 20000;
+const STATE_TEXT = {
+  talking: "Talking",
+  rejecting: "Rejecting",
+  listening: "Listening",
+  loading: "Loading",
+};
+const MEASURE_STATUS = {
+  none: "no switch yet",
+  waiting: "waiting for the first edge",
+  counting: "counting",
+  frozen: "frozen at this switch",
+  missed: "not reached before the next switch",
+};
+const PROVENANCE = {
+  wire: "on the wire",
+  b_status: "B's status pins",
+  a_log: "A's log",
+  sim: "inside the simulation",
+  board: "board",
+};
+const EVENT_TEXT = {
+  switch: (event) => `A switches ${event.from} → ${event.to}`,
+  rejected: (event) => `B rejects ${event.protocol}`,
+  accepted: (event) => `B accepts ${event.protocol}`,
+  load_start: (event) => `board ${event.board} starts loading ${event.program} into E${event.engine}`,
+  load_end: (event) => `board ${event.board} has loaded ${event.program} into E${event.engine}`,
+  byte: (event) => `${event.dir === "a_to_b" ? "A sends" : "A receives"} 0x${event.value.toString(16).padStart(2, "0")}`,
+  round_trip: (event) => (event.ok ? `A gets a correct reply (0x${event.reply.toString(16)})` : "A gets no correct reply"),
+  score: (event) => `classifier score ${event.protocol} ${event.score.toFixed(2)}`,
+};
+const $ = (selector) => document.querySelector(selector);
+
+function fillSelect(select, entries) {
+  for (const [value, label] of entries) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    select.append(option);
+  }
+}
+
+async function boot() {
+  const params = new URLSearchParams(location.search);
+  const logUrl = params.get("log") ?? DEFAULT_LOG;
+  const log = await loadRunLog(logUrl);
+  const timeline = buildTimeline(log);
+  const header = log.header;
+  const badge = $("#source-badge");
+  badge.dataset.source = log.source;
+  badge.textContent = [
+    SOURCE_LABELS[log.source],
+    header.label,
+    `seed ${header.seed ?? "—"}`,
+    `commit ${header.commit ?? "—"}`,
+    header.date ?? "no date",
+    logUrl,
+  ].join(" · ");
+
+  const pair = $("#pair");
+  fillSelect(pair, [["", "All switches"], ...timeline.pairs.map(([a, b], index) => [String(index), `${a.toUpperCase()} → ${b.toUpperCase()}`])]);
+  const speed = $("#speed");
+  fillSelect(speed, SPEEDS.map((value) => [String(value), `×${value}`]));
+  const scrub = $("#scrub");
+  const elements = {
+    play: $("#play"),
+    next: $("#next"),
+    guided: $("#guided"),
+    clock: $("#clock"),
+    stateName: $("#state-name"),
+    aLine: $("#a-line"),
+    bLine: $("#b-line"),
+    times: Object.fromEntries(MEASURES.map((measure) => {
+      const row = document.querySelector(`#times li[data-measure="${measure}"]`);
+      return [measure, { row, value: row.querySelector("output"), status: row.querySelector("small") }];
+    })),
+    switchTitle: $("#switch-title"),
+    switchDetail: $("#switch-detail"),
+    scores: $("#scores"),
+    scoresNote: $("#scores-note"),
+    ticker: $("#ticker"),
+  };
+
+  let scene = null;
+  try {
+    scene = createScene($("#scene"), timeline, { reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches });
+  } catch (error) {
+    const fallback = $("#fallback");
+    fallback.hidden = false;
+    fallback.textContent = "This browser cannot draw the 3D scene (WebGL is not available). The times and the event list still play.";
+  }
+
+  let scrubbing = false;
+  let lastKey = "";
+  const render = (time) => {
+    const view = viewAt(timeline, time);
+    document.body.dataset.state = view.bState;
+    elements.stateName.textContent = STATE_TEXT[view.bState];
+    elements.aLine.textContent = view.aLoad && view.aLoad.loading
+      ? `loads ${view.aLoad.program} into E2 (${Math.round(view.aLoad.progress * 100)} %)`
+      : `speaks ${view.aProtocol}`;
+    elements.bLine.textContent = {
+      talking: `answers as ${view.bProgram}`,
+      rejecting: `still runs ${view.bProgram}, which no longer fits`,
+      listening: `dropped ${view.episode.to ? view.episode.from : view.bProgram} · identifying again`,
+      loading: `loads ${view.bLoad ? view.bLoad.program : view.bProgram} into E2 (${view.bLoad ? Math.round(view.bLoad.progress * 100) : 0} %)`,
+    }[view.bState];
+    for (const measure of MEASURES) {
+      const { status, value } = view.times[measure];
+      const entry = elements.times[measure];
+      entry.row.dataset.status = status;
+      entry.value.textContent = formatDuration(value);
+      entry.status.textContent = MEASURE_STATUS[status];
+    }
+    const episode = view.episode;
+    if (episode.marker === null) {
+      elements.switchTitle.textContent = "Opening conversation";
+      elements.switchDetail.textContent = `${episode.roundTrips.ok} correct replies, ${episode.roundTrips.failed} failed, before the first switch.`;
+    } else {
+      const lead = episode.tFirstEdge !== null ? formatDuration(episode.tFirstEdge - episode.marker) : "no new edge";
+      elements.switchTitle.textContent = `Switch ${episode.index} of ${timeline.episodes.length - 1}: ${episode.from.toUpperCase()} → ${episode.to.toUpperCase()} at ${formatDuration(episode.marker)}`;
+      elements.switchDetail.textContent = `First new edge ${lead} after A's marker. Replies so far: ${view.seen.ok} correct, ${view.seen.failed} failed. Wrong names so far: ${view.seen.wrongNames.length ? view.seen.wrongNames.join(", ") : "none"}.`;
+    }
+    const key = `${view.bState}:${view.scores.map((entry) => `${entry.protocol}=${entry.score}`).join(",")}`;
+    if (key !== lastKey) {
+      lastKey = key;
+      elements.scores.replaceChildren();
+      if (timeline.hasScores) {
+        for (const { protocol, score } of view.scores) {
+          const row = document.createElement("div");
+          row.className = "score-row";
+          const name = document.createElement("span");
+          name.textContent = protocol.toUpperCase();
+          const bar = document.createElement("div");
+          bar.className = "score-bar";
+          const fill = document.createElement("i");
+          fill.style.width = `${Math.round(score * 100)}%`;
+          bar.append(fill);
+          const number = document.createElement("span");
+          number.textContent = score.toFixed(2);
+          row.append(name, bar, number);
+          elements.scores.append(row);
+        }
+        elements.scoresNote.textContent = view.scores.length ? "Latest classifier score per protocol, as logged." : "No score logged yet in this switch.";
+      } else {
+        elements.scoresNote.textContent = "This log has no classifier scores, so none are shown.";
+      }
+    }
+    const events = timeline.events.filter((event) => event.kind !== "edge" && event.t <= time).slice(-6);
+    elements.ticker.replaceChildren(...events.map((event) => {
+      const li = document.createElement("li");
+      const t = document.createElement("span");
+      t.className = "t";
+      t.textContent = formatDuration(event.t);
+      const text = document.createElement("span");
+      text.textContent = `${EVENT_TEXT[event.kind]?.(event) ?? event.kind} (${PROVENANCE[event.by] ?? event.by})`;
+      li.append(t, text);
+      return li;
+    }));
+    elements.clock.textContent = `${(time / 1e6).toFixed(3)} ms`;
+    if (!scrubbing) scrub.value = String(Math.round((time / Math.max(1, timeline.duration)) * 1000));
+    scene?.update(view, clock(), dt());
+  };
+
+  const playback = createPlayback({ duration: timeline.duration, onChange: render });
+  const loopStart = performance.now();
+  const clock = () => (performance.now() - loopStart) / 1000;
+  let previous = performance.now();
+  const dt = () => {
+    const now = performance.now();
+    const delta = (now - previous) / 1000;
+    previous = now;
+    return delta;
+  };
+  const frame = () => {
+    playback.tick(performance.now());
+    if (!playback.playing) scene?.update(viewAt(timeline, playback.time), clock(), dt());
+    if (scene && elements.guided.getAttribute("aria-pressed") !== String(scene.guided)) showGuided();
+    if (scene) {
+      for (const label of document.querySelectorAll("#labels .label")) {
+        const point = scene.project(label.dataset.anchor);
+        label.hidden = !point || !point.visible;
+        if (point) label.style.transform = `translate(${point.x * label.parentElement.clientWidth}px, ${point.y * label.parentElement.clientHeight}px) translate(-50%, -50%)`;
+      }
+    }
+    requestAnimationFrame(frame);
+  };
+
+  const setPlaying = () => {
+    elements.play.dataset.playing = String(playback.playing);
+    elements.play.setAttribute("aria-label", playback.playing ? "Pause" : "Play");
+  };
+  elements.play.addEventListener("click", () => { playback.toggle(); setPlaying(); });
+  scrub.addEventListener("input", () => { scrubbing = true; playback.seek((Number(scrub.value) / 1000) * timeline.duration); });
+  scrub.addEventListener("change", () => { scrubbing = false; });
+  scrub.addEventListener("pointerup", () => { scrubbing = false; });
+  speed.addEventListener("change", () => playback.setSpeed(Number(speed.value)));
+  const jump = () => {
+    const index = pair.value === "" ? null : Number(pair.value);
+    const marker = nextSwitch(timeline, playback.time, index === null ? null : timeline.pairs[index]);
+    if (marker !== null) playback.seek(Math.max(0, marker - SWITCH_LEAD_NS));
+  };
+  elements.next.addEventListener("click", jump);
+  pair.addEventListener("change", jump);
+  const showGuided = () => {
+    const on = scene?.guided ?? false;
+    elements.guided.setAttribute("aria-pressed", String(on));
+    elements.guided.textContent = `Guided camera: ${on ? "on" : "off"}`;
+  };
+  elements.guided.addEventListener("click", () => {
+    scene?.setGuided(!scene.guided);
+    showGuided();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.target.tagName === "SELECT" || event.target.tagName === "INPUT") return;
+    if (event.code === "Space") { event.preventDefault(); playback.toggle(); setPlaying(); }
+    if (event.code === "ArrowRight") playback.seek(playback.time + 5000 * playback.speed);
+    if (event.code === "ArrowLeft") playback.seek(playback.time - 5000 * playback.speed);
+    if (event.key.toLowerCase() === "n") jump();
+    if (event.key.toLowerCase() === "g") elements.guided.click();
+  });
+  window.addEventListener("resize", () => scene?.resize());
+
+  const hashTime = Number(new URLSearchParams(location.hash.slice(1)).get("t"));
+  if (Number.isFinite(hashTime) && hashTime > 0) playback.seek(hashTime);
+  else playback.play();
+  setPlaying();
+  requestAnimationFrame(frame);
+  for (const warning of log.warnings) console.warn(warning);
+}
+
+boot().catch((error) => {
+  const fallback = $("#fallback");
+  fallback.hidden = false;
+  fallback.textContent = `The run log could not be loaded: ${error.message}`;
+});

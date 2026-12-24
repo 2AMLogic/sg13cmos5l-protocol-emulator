@@ -57,6 +57,7 @@ python3 scripts/test_check_statistical_claims_na.py
 python3 scripts/check_statistical_claims_na.py
 python3 scripts/test_check_rtl_bench_inventory.py
 python3 scripts/check_rtl_bench_inventory.py
+node --test site/tests/runlog.test.mjs site/tests/timeline.test.mjs site/tests/playback.test.mjs site/tests/assets.test.mjs
 python3 scripts/test_check_home_paths.py
 python3 scripts/check_home_paths.py
 python3 scripts/test_check_evidence_hostnames.py

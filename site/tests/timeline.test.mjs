@@ -1,0 +1,279 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { parseRunLog } from "../js/runlog.js";
+import { createPlayback } from "../js/playback.js";
+import {
+  MEASURES,
+  STATES,
+  buildTimeline,
+  edgesBetween,
+  formatDuration,
+  levelAt,
+  measureAt,
+  nextSwitch,
+  stateAt,
+  viewAt,
+} from "../js/timeline.js";
+
+const SAMPLE = readFileSync(new URL("../sample/handmade-log.json", import.meta.url), "utf8");
+const HEADER = { format: "protocol-emulator-run-log", version: 1, source: "simulation", time_unit: "ns", seed: 7, commit: "abc", date: "2026-12-24" };
+
+function timelineOf(events, extra = {}) {
+  return buildTimeline(parseRunLog(JSON.stringify({ ...HEADER, ...extra, events })));
+}
+
+const sample = buildTimeline(parseRunLog(SAMPLE));
+
+test("the sample log yields one episode per switch plus the opening conversation", () => {
+  assert.equal(sample.episodes.length, 4);
+  assert.deepEqual(sample.pairs, [["uart", "can"], ["can", "uart"], ["uart", "i2c"]]);
+  assert.deepEqual(sample.episodes.map((episode) => episode.marker), [null, 420000, 1700000, 2700000]);
+  assert.deepEqual(sample.episodes.map((episode) => episode.tFirstEdge), [null, 504000, 1784000, 2784000]);
+  assert.deepEqual(sample.protocols, ["uart", "can", "i2c"]);
+  assert.equal(sample.duration, 3392300);
+});
+
+test("the three times run from the first edge of the new protocol, never from A's marker", () => {
+  const expected = [
+    [null, null, null],
+    [24000, 212000, 590000],
+    [30000, 175000, 468774],
+    [22000, 140000, 404700],
+  ];
+  sample.episodes.forEach((episode, i) => {
+    assert.deepEqual(MEASURES.map((measure) => episode.times[measure]), expected[i], `episode ${i}`);
+  });
+  const first = sample.episodes[1];
+  assert.equal(first.tRejected - first.marker, 108000);
+  assert.equal(first.times.rejection, first.tRejected - first.tFirstEdge);
+  assert.deepEqual(first.roundTrips, { ok: 3, failed: 3 });
+  assert.deepEqual(first.wrongNames, []);
+  assert.equal(first.acceptedName, "can");
+});
+
+test("board B walks talking, rejecting, listening, loading, talking at every switch", () => {
+  assert.deepEqual(sample.states, [
+    { t: 20000, state: "talking" },
+    { t: 504000, state: "rejecting" },
+    { t: 528000, state: "listening" },
+    { t: 716000, state: "loading" },
+    { t: 801920, state: "talking" },
+    { t: 1784000, state: "rejecting" },
+    { t: 1814000, state: "listening" },
+    { t: 1959000, state: "loading" },
+    { t: 2044920, state: "talking" },
+    { t: 2784000, state: "rejecting" },
+    { t: 2806000, state: "listening" },
+    { t: 2924000, state: "loading" },
+    { t: 3009920, state: "talking" },
+  ]);
+  assert.ok(sample.states.every((step) => STATES.includes(step.state)));
+  assert.equal(stateAt(sample, 0), "talking");
+  assert.equal(stateAt(sample, 503999), "talking");
+  assert.equal(stateAt(sample, 504000), "rejecting");
+  assert.equal(stateAt(sample, 715999), "listening");
+  assert.equal(stateAt(sample, 716000), "loading");
+  assert.equal(stateAt(sample, 801919), "loading");
+  assert.equal(stateAt(sample, 801920), "talking");
+  assert.equal(stateAt(sample, sample.duration), "talking");
+});
+
+test("B does not answer while it is rejecting, listening or loading", () => {
+  for (const episode of sample.episodes.slice(1)) {
+    const quiet = sample.events.filter((event) => event.kind === "edge" && event.dir === "b_to_a" && event.t >= episode.tFirstEdge && event.t < episode.tLoadEnd);
+    assert.deepEqual(quiet, [], `episode ${episode.index}`);
+  }
+});
+
+test("the live counters count, freeze at the logged event, and never invent a time", () => {
+  const episode = sample.episodes[1];
+  assert.deepEqual(measureAt(episode, "rejection", 420000), { status: "waiting", value: null });
+  assert.deepEqual(measureAt(episode, "rejection", 504000), { status: "counting", value: 0 });
+  assert.deepEqual(measureAt(episode, "rejection", 520000), { status: "counting", value: 16000 });
+  assert.deepEqual(measureAt(episode, "rejection", 528000), { status: "frozen", value: 24000 });
+  assert.deepEqual(measureAt(episode, "rejection", 900000), { status: "frozen", value: 24000 });
+  assert.deepEqual(measureAt(episode, "conversation", 900000), { status: "counting", value: 396000 });
+  assert.deepEqual(measureAt(episode, "conversation", 1094000), { status: "frozen", value: 590000 });
+  assert.deepEqual(measureAt(sample.episodes[0], "rejection", 100000), { status: "none", value: null });
+});
+
+test("a time the log does not reach is reported as missed, not as zero", () => {
+  const timeline = timelineOf([
+    { t: 0, kind: "switch", from: "uart", to: "can", by: "a_log" },
+    { t: 1000, kind: "edge", dir: "a_to_b", lane: 0, level: 0, by: "wire" },
+    { t: 2000, kind: "edge", dir: "a_to_b", lane: 0, level: 1, by: "wire" },
+    { t: 2500, kind: "rejected", protocol: "uart", by: "b_status" },
+  ]);
+  const [episode] = timeline.episodes.slice(1);
+  assert.deepEqual(episode.times, { rejection: 1500, acceptance: null, conversation: null });
+  assert.deepEqual(measureAt(episode, "acceptance", 2000), { status: "counting", value: 1000 });
+  assert.deepEqual(measureAt(episode, "acceptance", 2500), { status: "missed", value: null });
+  assert.equal(stateAt(timeline, 2500), "listening");
+});
+
+test("a switch with no new edges has no first edge and no times", () => {
+  const timeline = timelineOf([
+    { t: 0, kind: "switch", from: "uart", to: "silence", by: "a_log" },
+    { t: 5000, kind: "rejected", protocol: "uart", by: "b_status" },
+  ]);
+  const episode = timeline.episodes[1];
+  assert.equal(episode.tFirstEdge, null);
+  assert.deepEqual(episode.times, { rejection: null, acceptance: null, conversation: null });
+  assert.equal(stateAt(timeline, 5000), "listening");
+});
+
+test("without engine loads in the log, B goes from accepted straight to talking", () => {
+  const events = [
+    { t: 0, kind: "switch", from: "uart", to: "can", by: "a_log" },
+    { t: 1000, kind: "edge", dir: "a_to_b", lane: 0, level: 0, by: "wire" },
+    { t: 2000, kind: "rejected", protocol: "uart", by: "b_status" },
+    { t: 3000, kind: "accepted", protocol: "can", by: "b_status" },
+  ];
+  const timeline = timelineOf(events);
+  assert.deepEqual(timeline.states.map((step) => step.state), ["talking", "rejecting", "listening", "talking"]);
+  assert.deepEqual(timeline.states.map((step) => step.t), [0, 1000, 2000, 3000]);
+  assert.equal(viewAt(timeline, 3500).bProgram, "can");
+});
+
+test("a wrong name is counted, and only the correct name ends the acceptance time", () => {
+  const events = [
+    { t: 0, kind: "switch", from: "uart", to: "can", by: "a_log" },
+    { t: 1000, kind: "edge", dir: "a_to_b", lane: 0, level: 0, by: "wire" },
+    { t: 2000, kind: "rejected", protocol: "uart", by: "b_status" },
+    { t: 3000, kind: "accepted", protocol: "i2c", by: "b_status" },
+    { t: 3000, kind: "load_start", board: "B", engine: 2, program: "i2c", by: "sim" },
+    { t: 4000, kind: "load_end", board: "B", engine: 2, program: "i2c", by: "sim" },
+    { t: 4500, kind: "rejected", protocol: "i2c", by: "b_status" },
+    { t: 6000, kind: "accepted", protocol: "can", by: "b_status" },
+    { t: 6000, kind: "load_start", board: "B", engine: 2, program: "can", by: "sim" },
+    { t: 7000, kind: "load_end", board: "B", engine: 2, program: "can", by: "sim" },
+  ];
+  const timeline = timelineOf(events);
+  const episode = timeline.episodes[1];
+  assert.deepEqual(episode.wrongNames, ["i2c"]);
+  assert.equal(episode.acceptedName, "i2c");
+  assert.equal(episode.times.acceptance, 5000);
+  assert.deepEqual(timeline.states.map((step) => step.state), ["talking", "rejecting", "listening", "loading", "talking", "listening", "loading", "talking"]);
+  assert.equal(viewAt(timeline, 4100).bProgram, "i2c");
+  assert.equal(viewAt(timeline, 7100).bProgram, "can");
+});
+
+test("the sample log has no classifier scores and the view shows none", () => {
+  assert.equal(sample.hasScores, false);
+  for (let t = 0; t <= sample.duration; t += 20000) {
+    assert.deepEqual(viewAt(sample, t).scores, []);
+  }
+});
+
+test("classifier scores appear only as logged, latest per protocol within the episode", () => {
+  const events = [
+    { t: 0, kind: "switch", from: "uart", to: "can", by: "a_log" },
+    { t: 1000, kind: "edge", dir: "a_to_b", lane: 0, level: 0, by: "wire" },
+    { t: 1500, kind: "score", protocol: "uart", score: 0.4, by: "sim" },
+    { t: 1600, kind: "rejected", protocol: "uart", by: "b_status" },
+    { t: 2000, kind: "score", protocol: "can", score: 0.35, by: "sim" },
+    { t: 2600, kind: "score", protocol: "can", score: 0.8, by: "sim" },
+    { t: 2600, kind: "score", protocol: "i2c", score: 0.1, by: "sim" },
+  ];
+  const timeline = timelineOf(events);
+  assert.equal(timeline.hasScores, true);
+  assert.deepEqual(viewAt(timeline, 1000).scores, []);
+  assert.deepEqual(viewAt(timeline, 2000).scores, [{ protocol: "uart", score: 0.4 }, { protocol: "can", score: 0.35 }]);
+  assert.deepEqual(viewAt(timeline, 2600).scores, [{ protocol: "uart", score: 0.4 }, { protocol: "can", score: 0.8 }, { protocol: "i2c", score: 0.1 }]);
+});
+
+test("lane levels follow the logged edges only", () => {
+  const lane = sample.lanes.a_to_b[0];
+  assert.equal(levelAt(lane, 0), 1);
+  assert.equal(levelAt(lane, 503999), 1);
+  assert.equal(levelAt(lane, 504000), 0);
+  assert.equal(levelAt(lane, 506000), 1);
+  assert.deepEqual(edgesBetween(lane, 503000, 508000).map((edge) => edge.t), [504000, 506000]);
+  const view = viewAt(sample, 506000);
+  assert.deepEqual(view.lanes.find((entry) => entry.dir === "a_to_b" && entry.lane === 0), { dir: "a_to_b", lane: 0, level: 1 });
+});
+
+test("jump to the next switch honours the protocol pair and wraps at the end", () => {
+  assert.equal(nextSwitch(sample, 0, null), 420000);
+  assert.equal(nextSwitch(sample, 420000, null), 1700000);
+  assert.equal(nextSwitch(sample, 3392300, null), 420000);
+  assert.equal(nextSwitch(sample, 0, ["can", "uart"]), 1700000);
+  assert.equal(nextSwitch(sample, 1700000, ["can", "uart"]), 1700000);
+  assert.equal(nextSwitch(sample, 0, ["i2c", "uart"]), null);
+});
+
+test("scrubbing backwards gives the same view as playing to that point", () => {
+  let now = 0;
+  const changes = [];
+  const playback = createPlayback({ duration: sample.duration, onChange: (time) => changes.push(time) });
+  const snapshot = (time) => JSON.stringify(viewAt(sample, Math.round(time)));
+  playback.play();
+  const stopAt = 1700000;
+  while (playback.time < stopAt) {
+    now += 250;
+    playback.tick(now);
+  }
+  const played = snapshot(playback.time);
+  playback.seek(0);
+  now += 250;
+  playback.tick(now);
+  playback.seek(stopAt);
+  assert.equal(snapshot(playback.time), played);
+  assert.equal(viewAt(sample, stopAt).bState, "talking");
+  assert.equal(changes.at(-1), stopAt);
+});
+
+test("every time in the log gives one of the four states and the same view either way", () => {
+  let seed = 12345;
+  const random = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  for (let i = 0; i < 2000; i++) {
+    const t = Math.floor(random() * sample.duration);
+    const view = viewAt(sample, t);
+    assert.ok(STATES.includes(view.bState));
+    assert.equal(view.aProtocol, view.episode.to ?? view.episode.from);
+    assert.equal(JSON.stringify(view), JSON.stringify(viewAt(sample, t)));
+  }
+});
+
+test("the view counts replies and wrong names only up to the playhead", () => {
+  assert.deepEqual(viewAt(sample, 504000).seen, { ok: 0, failed: 0, wrongNames: [] });
+  assert.deepEqual(viewAt(sample, 770000).seen, { ok: 0, failed: 1, wrongNames: [] });
+  assert.deepEqual(viewAt(sample, 1094000).seen, { ok: 1, failed: 3, wrongNames: [] });
+  assert.deepEqual(viewAt(sample, 1699999).seen, { ok: 3, failed: 3, wrongNames: [] });
+  assert.deepEqual(viewAt(sample, 100000).seen, { ok: 0, failed: 0, wrongNames: [] });
+  const wrong = timelineOf([
+    { t: 0, kind: "switch", from: "uart", to: "can", by: "a_log" },
+    { t: 1000, kind: "edge", dir: "a_to_b", lane: 0, level: 0, by: "wire" },
+    { t: 2000, kind: "accepted", protocol: "i2c", by: "b_status" },
+    { t: 3000, kind: "accepted", protocol: "can", by: "b_status" },
+  ]);
+  assert.deepEqual(viewAt(wrong, 2500).seen.wrongNames, ["i2c"]);
+  assert.deepEqual(viewAt(wrong, 1000).seen.wrongNames, []);
+});
+
+test("loading progress comes from the load events of each board", () => {
+  assert.equal(viewAt(sample, 419999).aLoad, null);
+  assert.equal(viewAt(sample, 420000).aLoad.loading, true);
+  assert.equal(viewAt(sample, 420000).aLoad.progress, 0);
+  const half = viewAt(sample, 420000 + 40960).aLoad;
+  assert.equal(half.loading, true);
+  assert.ok(Math.abs(half.progress - 0.5) < 1e-9);
+  assert.equal(viewAt(sample, 501920).aLoad.loading, false);
+  assert.equal(viewAt(sample, 501920).aLoad.progress, 1);
+  assert.equal(viewAt(sample, 501920).aLoad.program, "can");
+  assert.equal(viewAt(sample, 500000).bLoad, null);
+  assert.equal(viewAt(sample, 760000).bLoad.loading, true);
+  assert.equal(viewAt(sample, 801920).bLoad.loading, false);
+  assert.equal(viewAt(sample, 801920).bProgram, "can");
+});
+
+test("durations are formatted from nanoseconds", () => {
+  assert.equal(formatDuration(24000), "24.0 µs");
+  assert.equal(formatDuration(590000), "590.0 µs");
+  assert.equal(formatDuration(1500000), "1.50 ms");
+  assert.equal(formatDuration(null), "—");
+});
