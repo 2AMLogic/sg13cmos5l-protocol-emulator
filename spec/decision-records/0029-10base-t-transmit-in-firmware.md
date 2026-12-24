@@ -51,12 +51,13 @@ slots of an octet. The programs take 216 and 209 of 256 words.
   independent receiver (`verification/reference_models/ethernet_10bt.py`, FCS
   by zlib) decodes the frame, finds every edge on the 50 ns grid, and rejects
   five mutants.
-- **60 MHz is not signed off.** The flow of record closes at 20 ns with
-  +6.706 ns worst setup slack (LibreLane, slow corner). Shortening the period
-  by 3.333 ns leaves +3.37 ns by arithmetic. An STA run at 16.667 ns must
-  confirm it before the submission relies on it.
-- Not shown: gate-level or SDF behaviour, skew between `uo_out[0]` and
-  `uio[0]`, edge rate, jitter at the pad, and any real link partner.
+- **60 MHz closes in post-route STA.** The shipped layout, not re-routed, has
+  +3.37 ns worst setup slack at 16.667 ns (slow corner) and no hold, recovery
+  or removal violations at any corner. Record
+  `verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md`.
+- That record bounds the TD+/TD− skew at 4.5 ns inside the tile (slow corner).
+- Not shown: gate-level or SDF behaviour, skew through the Tiny Tapeout mux and
+  pads, edge rate, jitter at the pad, and any real link partner.
 - The board clock must be within 100 ppm. The organizers measured one demo
   board at +92 ppm and suggest a dedicated oscillator.
 - Link pulses are not sent. Frames repeat about every 14 ms instead.

@@ -1,0 +1,33 @@
+== slow_1p08V_125C p20.sdc
+worst slack max 6.7062
+worst slack min 0.5230
+tns max 0.0000
+tns min 0.0000
+Group                                  Slack
+--------------------------------------------
+No paths found.
+
+Startpoint                           Endpoint                                 Slack
+----------------------------------------------------------------------------------
+rst_n (input)                        _23862_/RESET_B (sg13cmos5l_dfrbpq_1)   11.7541
+u_prog_mem.u_sram/A_DOUT[3] (sg13cmos5l_dfrbpq_1) _24204_/D (sg13cmos5l_dfrbpq_1)         6.7062
+
+Warning 503: run.tcl line 1, report_checks -group_count is deprecated. Use -group_path_count instead.
+max_delay/setup group asynchronous
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+_23862_/RESET_B (sg13cmos5l_dfrbpq_1)   20.4796    8.7255   11.7541 (MET)
+_23866_/RESET_B (sg13cmos5l_dfrbpq_1)   20.4795    8.7254   11.7541 (MET)
+_23860_/RESET_B (sg13cmos5l_dfrbpq_1)   20.4799    8.7256   11.7543 (MET)
+
+max_delay/setup group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+_24204_/D (sg13cmos5l_dfrbpq_1)        20.5763   13.8702    6.7062 (MET)
+u_eng3_pm.u_sram/A_ADDR[3] (RM_IHPSG13_1P_256x16_c2_bm_bist)   21.3069   14.5875    6.7195 (MET)
+_24202_/D (sg13cmos5l_dfrbpq_1)        20.5812   13.7631    6.8181 (MET)
+
