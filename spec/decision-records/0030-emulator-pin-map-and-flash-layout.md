@@ -194,9 +194,22 @@ so that column cannot drift from the sources. As of this record: **every
 committed protocol image that could join the bus needs a variant, and none
 is committed.**
 
+**What puts a protocol on the row is fit, not identifiability by
+listening**: each of its lines has a wire of section 3 in the lower-row Pmod
+order, so hardware of that kind can plug into the row. That does not say the
+classifier can reach it. In the roles §3 gives the chip for `spi`, `i2c`,
+`dali`, `onewire` and `swd`, the chip starts the traffic (SPI and I2C master,
+DALI control device, 1-Wire master, SWD host); a peer that waits to be
+addressed sends nothing on W2 while §4 keeps the bus undriven, so listening to
+it alone identifies nothing. Those five have a place and a layout slot; how
+one of them gets selected is not decided here.
+Nor does this record establish that the other protocols on the row can be
+identified by listening: no classifier has been run against any of them.
+
 The "Can it produce the row variant?" column was tried on the host for the
-first three rows: the generator's or program's pin literals were changed in
-a scratch copy, the result was assembled with `firmware/tools/asm.py`, and
+first three rows and for SWD: the generator's or program's pin literals (and,
+for SWD, its table words) were changed in a scratch copy, the result was
+assembled with `firmware/tools/asm.py`, and
 the checker's DR 0010 recipe for that profile was run on it against this
 map's wires (what an `on` inventory row makes it do). That is the assembler
 and a static recipe, not a simulation: nothing ran on the RTL or against a
@@ -213,12 +226,12 @@ protocol model, and nothing of it is committed.
 | DALI | `dali_master` | `uio[0]`, `uio[1]` = the flash | W1, W2 | hand-written | Hand-written: the TX pin images, the RX shift and its mask. |
 | PS/2 | `ps2_device` | `uio[2]`, `uio[3]` = the flash | W2, W3 | hand-written | Hand-written: CLK and DATA masks, the same adjacent pair one row down. |
 | 1-Wire | `onewire_master` | `uio[3]` = the flash | W2 | hand-written | Hand-written: the DQ mask `0x40` and `UIO_OD = 0x40`. |
-| SWD | `swd_probe` | `uio[2]`, `uio[3]` = the flash | W3, W2 | hand-written | Hand-written: the image pair and masks; CLK and DIO swap rows, not order. |
+| SWD | `swd_probe` | `uio[2]`, `uio[3]` = the flash | W3, W2 | hand-written | **Yes, with a change to its code and its table; no spare words** (256 of 256). CLK and DIO swap rows, not order (`0xC0` stays, SWDIO moves to bit 6). The image pair and masks become `0x40`, `0x80`, `0xC0`, and each table word for a 1 changes from `LDI R2, x` to `JMP x`, because its high byte must have the SWDIO bit (bit 6) set; the table is never executed. Tried: it assembles to 256 words and passes the `swd_probe` recipe on the row. |
 
-Not on the row, and not in the layout, because nothing can identify them by
-listening: the output-only programs (`ws2812`, `i2s_tx`, `nec_ir`,
-`dmx512_tx`, `usb_ls_tx`), `nec_ir_rx` (its receiver module is on `ui_in[4]`),
-and `demo_roundtrip`.
+Not on the row, and not in the layout, because they have no wire in section
+3's table: the output-only programs (`ws2812`, `i2s_tx`, `nec_ir`,
+`dmx512_tx`, `usb_ls_tx`), `nec_ir_rx` (its receiver module is on
+`ui_in[4]`), and `demo_roundtrip`.
 
 A variant is a new committed file. In this record's `inventory` it carries
 `on: "<protocol>"`, and the checker runs its DR 0010 profile recipe on the
@@ -257,6 +270,9 @@ role, no protocol role and electrical role `input` in DR 0010.
 
 ## Not decided here
 
+- How a protocol in which the chip starts the traffic (`spi`, `i2c`, `dali`,
+  `onewire`, `swd`; section 6) is selected, since listening to a silent peer
+  cannot identify it: #866 and the epic.
 - Which engine runs the classifier (the epic says Engine 1) and which the
   protocol image (Engine 2): #866 and the epic.
 - Whether the supervisor hands `uo_out` bits to a started engine.
