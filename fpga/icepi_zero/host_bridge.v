@@ -31,14 +31,22 @@
  *
  * Wire framing (8N1, default 1,000,000 baud @ 50 MHz -> CLKS_PER_BIT = 50):
  *   Host -> Bridge requests start with sync byte `0xA5`, command byte:
- *     0x01 CMD_PING       : [A5 01] -> [5A 81 'I' 'C' 'P' '2' 02 status]
- *     0x02 CMD_SET_CFG    : [A5 02 load_ui run_ui host_mask]
- *                           -> [5A 82 load_ui run_ui host_mask]
- *     0x10 CMD_STAGE_PROG : [A5 10 cnt_hi cnt_lo (word_hi word_lo)*cnt]
- *                           -> [5A 90 cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
- *     0x11 CMD_STAGE_BANK : [A5 11 bank_flags cnt_hi cnt_lo (word_hi word_lo)*cnt]
- *                           (`bank_flags[1:0]` = bank 0..3; `bank_flags[7]=1` clears other banks)
- *                           -> [5A 91 bank_id cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
+ *     0x01 CMD_PING        : [A5 01] -> [5A 81 'I' 'C' 'P' '2' 02 status]
+ *     0x02 CMD_SET_CFG     : [A5 02 load_ui run_ui host_mask]
+ *                            -> [5A 82 load_ui run_ui host_mask]
+ *     0x03 CMD_SET_BENCH   : [A5 03 bench_flags] -> [5A 83 bench_flags]
+ *                            (`bench_flags[0]` = CAN wired-AND + idle gate,
+ *                             `bench_flags[1]` = BRAM `0x03` SPI flash responder,
+ *                             `bench_flags[2]` = `uo_out_pad[0]` load/boot idle gate)
+ *     0x04 CMD_READ_PINS   : [A5 04]
+ *                            -> [5A 84 uo_out uio_out uio_oe ui_ext_sync bench_flags status]
+ *     0x10 CMD_STAGE_PROG  : [A5 10 cnt_hi cnt_lo (word_hi word_lo)*cnt]
+ *                            -> [5A 90 cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
+ *     0x11 CMD_STAGE_BANK  : [A5 11 bank_flags cnt_hi cnt_lo (word_hi word_lo)*cnt]
+ *                            (`bank_flags[1:0]` = bank 0..3; `bank_flags[7]=1` clears other banks)
+ *                            -> [5A 91 bank_id cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
+ *     0x12 CMD_STAGE_FLASH : [A5 12 addr_hi addr_lo cnt_hi cnt_lo (byte)*cnt]
+ *                            -> [5A 92 cnt_hi cnt_lo flash_crc_hi flash_crc_lo]
  *     0x20 CMD_EXEC       : [A5 20 flags exp_crc_hi exp_crc_lo cap3 cap2 cap1 cap0]
  *                           -> [5A A0 status hw_crc_hi hw_crc_lo rle_hi rle_lo]
  *     0x30 CMD_READ_TRACE : [A5 30 start_hi start_lo cnt_hi cnt_lo]
@@ -51,7 +59,8 @@
 module host_bridge #(
     parameter integer CLKS_PER_BIT = 50,    // 50 MHz / 1,000,000 baud = 50 exact
     parameter integer PROG_DEPTH   = 1024,  // 4 banks x 256 x 16-bit words (1 DP16KD)
-    parameter integer TRACE_DEPTH  = 2048   // 2048 x 40-bit RLE records (5 DP16KDs)
+    parameter integer TRACE_DEPTH  = 2048,  // 2048 x 40-bit RLE records (5 DP16KDs)
+    parameter integer FLASH_ADDR_W = 12     // 4096-byte optional SPI flash BRAM
 ) (
     input  wire        clk,
     input  wire        sys_rst_n,
@@ -62,13 +71,21 @@ module host_bridge #(
 
     // Synchronized external 40-pin GPIO header dedicated inputs
     input  wire [7:0]  ui_ext_in,
+    output wire [7:0]  ui_ext_sync_out,
 
     // Control + observation interface to `tt_um_2amlogic_protocol_emulator`
     output reg         dut_rst_n,
     output wire [7:0]  dut_ui_in,
+    output wire        load_active_out,
     input  wire [7:0]  dut_uo_out,
     input  wire [7:0]  dut_uio_out,
     input  wire [7:0]  dut_uio_oe,
+
+    // Optional FPGA-wrapper bench configuration & SPI-flash BRAM staging port
+    output reg  [7:0]              bench_cfg,
+    output reg                     flash_wr_en,
+    output reg  [FLASH_ADDR_W-1:0] flash_wr_addr,
+    output reg  [7:0]              flash_wr_data,
 
     // Live status flags for onboard LEDs and oscilloscope trigger probes
     output wire        bridge_busy,
@@ -304,15 +321,18 @@ module host_bridge #(
   // =========================================================================
   // 5. Command Parser, Multi-Bank Serial Loader & RLE Capture FSM
   // =========================================================================
-  localparam [7:0] SYNC_REQ       = 8'hA5,
-                   SYNC_RSP       = 8'h5A,
-                   CMD_PING       = 8'h01,
-                   CMD_SET_CFG    = 8'h02,
-                   CMD_STAGE_PROG = 8'h10,
-                   CMD_STAGE_BANK = 8'h11,
-                   CMD_EXEC       = 8'h20,
-                   CMD_READ_TRACE = 8'h30,
-                   CMD_SOFT_RESET = 8'h40;
+  localparam [7:0] SYNC_REQ        = 8'hA5,
+                   SYNC_RSP        = 8'h5A,
+                   CMD_PING        = 8'h01,
+                   CMD_SET_CFG     = 8'h02,
+                   CMD_SET_BENCH   = 8'h03,
+                   CMD_READ_PINS   = 8'h04,
+                   CMD_STAGE_PROG  = 8'h10,
+                   CMD_STAGE_BANK  = 8'h11,
+                   CMD_STAGE_FLASH = 8'h12,
+                   CMD_EXEC        = 8'h20,
+                   CMD_READ_TRACE  = 8'h30,
+                   CMD_SOFT_RESET  = 8'h40;
 
   localparam [4:0]
       ST_WAIT_SYNC     = 5'd0,
@@ -338,7 +358,10 @@ module host_bridge #(
       ST_TRACE_TX_REC  = 5'd20,
       ST_TRACE_TX_CKS  = 5'd21,
       ST_SRST_RX       = 5'd22,
-      ST_TX_BUF        = 5'd23;
+      ST_TX_BUF        = 5'd23,
+      ST_BENCH_RX      = 5'd24,
+      ST_FLASH_HDR     = 5'd25,
+      ST_FLASH_BYTES   = 5'd26;
 
   reg [4:0]  state;
 
@@ -356,7 +379,13 @@ module host_bridge #(
   reg [8:0]  stage_idx;
   reg        stage_half;
   reg [7:0]  stage_hi_byte;
-  reg [2:0]  hdr_idx;
+  (* fsm_encoding = "none" *) reg [2:0] hdr_idx;
+
+  // Flash BRAM staging registers (`CMD_STAGE_FLASH`)
+  (* fsm_encoding = "none" *) reg [1:0] flash_hdr_idx;
+  reg [FLASH_ADDR_W-1:0] flash_cur_addr;
+  reg [15:0]             flash_rem_bytes;
+  reg [15:0]             flash_total_bytes;
 
   // Exec parameters & multi-bank load-phase state
   reg [7:0]  exec_flags;
@@ -448,7 +477,9 @@ module host_bridge #(
                      load_drop_cycle  ? {1'b0, merged_run_ui[6:0]} :
                                         merged_run_ui;
 
-  assign capture_active = (state == ST_EXEC_CAPTURE);
+  assign ui_ext_sync_out = ui_ext_sync;
+  assign load_active_out = load_mode_active;
+  assign capture_active  = (state == ST_EXEC_CAPTURE);
   assign bridge_busy    = (state != ST_WAIT_SYNC) && (state != ST_WAIT_CMD);
 
   wire [15:0] next_staged_crc = crc16_byte(staged_crc, rx_byte);
@@ -495,6 +526,13 @@ module host_bridge #(
       load_ui_cfg       <= 8'h00;
       run_ui_cfg        <= 8'h00;
       ui_host_mask      <= 8'hFF;
+      bench_cfg         <= 8'h00;
+      flash_wr_en       <= 1'b0;
+      flash_wr_addr     <= {FLASH_ADDR_W{1'b0}};
+      flash_wr_data     <= 8'h00;
+      flash_cur_addr    <= {FLASH_ADDR_W{1'b0}};
+      flash_rem_bytes   <= 16'd0;
+      flash_total_bytes <= 16'd0;
       bank_len_0        <= 9'd0;
       bank_len_1        <= 9'd0;
       bank_len_2        <= 9'd0;
@@ -507,6 +545,7 @@ module host_bridge #(
       stage_half        <= 1'b0;
       stage_hi_byte     <= 8'h00;
       hdr_idx           <= 3'd0;
+      flash_hdr_idx     <= 2'd0;
       exec_flags        <= 8'h00;
       exec_exp_crc      <= 16'h0000;
       exec_cap_cycles   <= 32'd0;
@@ -550,9 +589,10 @@ module host_bridge #(
       trace_wr_data     <= 40'd0;
       trace_rd_addr     <= 11'd0;
     end else begin
-      tx_req   <= 1'b0;
-      prog_we  <= 1'b0;
-      trace_we <= 1'b0;
+      tx_req      <= 1'b0;
+      prog_we     <= 1'b0;
+      trace_we    <= 1'b0;
+      flash_wr_en <= 1'b0;
 
       case (state)
         // -------------------------------------------------------------------
@@ -584,6 +624,22 @@ module host_bridge #(
               CMD_SET_CFG: begin
                 state <= ST_CFG_RX;
               end
+              CMD_SET_BENCH: begin
+                state <= ST_BENCH_RX;
+              end
+              CMD_READ_PINS: begin
+                rsp_buf[0] <= SYNC_RSP;
+                rsp_buf[1] <= 8'h84;
+                rsp_buf[2] <= dut_uo_out;
+                rsp_buf[3] <= dut_uio_out;
+                rsp_buf[4] <= dut_uio_oe;
+                rsp_buf[5] <= ui_ext_sync;
+                rsp_buf[6] <= bench_cfg;
+                rsp_buf[7] <= bridge_status_byte;
+                rsp_len    <= 4'd8;
+                rsp_idx    <= 4'd0;
+                state      <= ST_TX_BUF;
+              end
               CMD_STAGE_PROG: begin
                 stage_is_bank_cmd <= 1'b0;
                 stage_bank_sel    <= 2'd0;
@@ -595,6 +651,10 @@ module host_bridge #(
               CMD_STAGE_BANK: begin
                 stage_is_bank_cmd <= 1'b1;
                 state             <= ST_STAGE_BANK_ID;
+              end
+              CMD_STAGE_FLASH: begin
+                flash_hdr_idx <= 2'd0;
+                state         <= ST_FLASH_HDR;
               end
               CMD_EXEC: begin
                 state <= ST_EXEC_HDR;
@@ -641,6 +701,84 @@ module host_bridge #(
                 state        <= ST_TX_BUF;
               end
             endcase
+          end
+        end
+
+        // -------------------------------------------------------------------
+        // CMD_SET_BENCH (`0x03`): [bench_flags]
+        // -------------------------------------------------------------------
+        ST_BENCH_RX: begin
+          if (rx_valid) begin
+            bench_cfg  <= rx_byte;
+            rsp_buf[0] <= SYNC_RSP;
+            rsp_buf[1] <= 8'h83;
+            rsp_buf[2] <= rx_byte;
+            rsp_len    <= 4'd3;
+            rsp_idx    <= 4'd0;
+            state      <= ST_TX_BUF;
+          end
+        end
+
+        // -------------------------------------------------------------------
+        // CMD_STAGE_FLASH (`0x12`): [addr_hi, addr_lo, cnt_hi, cnt_lo, bytes...]
+        // -------------------------------------------------------------------
+        ST_FLASH_HDR: begin
+          if (rx_valid) begin
+            case (flash_hdr_idx)
+              2'd0: begin
+                flash_cur_addr[FLASH_ADDR_W-1:8] <= rx_byte[FLASH_ADDR_W-9:0];
+                flash_hdr_idx                    <= 2'd1;
+              end
+              2'd1: begin
+                flash_cur_addr[7:0] <= rx_byte;
+                flash_hdr_idx       <= 2'd2;
+              end
+              2'd2: begin
+                flash_total_bytes[15:8] <= rx_byte;
+                flash_hdr_idx           <= 2'd3;
+              end
+              default: begin
+                flash_total_bytes[7:0] <= rx_byte;
+                flash_rem_bytes        <= {flash_total_bytes[15:8], rx_byte};
+                staged_crc             <= 16'h0000;
+                if ({flash_total_bytes[15:8], rx_byte} == 16'd0) begin
+                  rsp_buf[0] <= SYNC_RSP;
+                  rsp_buf[1] <= 8'h92;
+                  rsp_buf[2] <= 8'h00;
+                  rsp_buf[3] <= 8'h00;
+                  rsp_buf[4] <= 8'h00;
+                  rsp_buf[5] <= 8'h00;
+                  rsp_len    <= 4'd6;
+                  rsp_idx    <= 4'd0;
+                  state      <= ST_TX_BUF;
+                end else begin
+                  state <= ST_FLASH_BYTES;
+                end
+              end
+            endcase
+          end
+        end
+
+        ST_FLASH_BYTES: begin
+          if (rx_valid) begin
+            flash_wr_en   <= 1'b1;
+            flash_wr_addr <= flash_cur_addr;
+            flash_wr_data <= rx_byte;
+            staged_crc    <= next_staged_crc;
+            if (flash_rem_bytes <= 16'd1) begin
+              rsp_buf[0] <= SYNC_RSP;
+              rsp_buf[1] <= 8'h92;
+              rsp_buf[2] <= flash_total_bytes[15:8];
+              rsp_buf[3] <= flash_total_bytes[7:0];
+              rsp_buf[4] <= next_staged_crc[15:8];
+              rsp_buf[5] <= next_staged_crc[7:0];
+              rsp_len    <= 4'd6;
+              rsp_idx    <= 4'd0;
+              state      <= ST_TX_BUF;
+            end else begin
+              flash_cur_addr  <= flash_cur_addr + {{(FLASH_ADDR_W-1){1'b0}}, 1'b1};
+              flash_rem_bytes <= flash_rem_bytes - 16'd1;
+            end
           end
         end
 
