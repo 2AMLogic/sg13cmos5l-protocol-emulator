@@ -567,7 +567,8 @@ def _(fx):
     masks, is checked whatever its profile is called."""
     rel = "firmware/asm/spi_mode2.asm"
     fx.mutate(rel, "        WCTL  UIO_DIR, R3       ; DR 0012: push-pull on uio[0], uio[1], uio[3]\n", "")
-    ck = load_checker().Checker(fx.root, RECORD)
+    ck = load_checker().Checker(fx.root, RECORD, EMU_RECORD)
+    ck.load_emulator()
     assert ck.load_table(), ck.schema.errors
     ck.run_inventory()
     ck.inv[rel]["profile"] = "added_profile"
@@ -1811,7 +1812,8 @@ def _(fx):
 @case("i2c_checks: a third OUT UIO_OUT in one multi-line generator string is not an idle/START site")
 def _(fx):
     mod = load_checker()
-    ck = mod.Checker(REPO_ROOT, RECORD)
+    ck = mod.Checker(REPO_ROOT, RECORD, EMU_RECORD)
+    ck.load_emulator()
     assert ck.load_table(), ck.schema.errors
     scl, sda = ck.mask_of("i2c_transfer", "SCL"), ck.mask_of("i2c_transfer", "SDA")
     src = ('b.raw("""\n'
@@ -3183,7 +3185,7 @@ def _(fx):
 @case("emulator-map: an `on` that is not a protocol of the map fails")
 def _(fx):
     add_row_receiver(fx, on="usb")
-    expect_fail(fx, "emulator-map.inventory[0] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
+    expect_fail(fx, "emulator-map.inventory[1] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
                     "the emulator map", EMU)
 
 
