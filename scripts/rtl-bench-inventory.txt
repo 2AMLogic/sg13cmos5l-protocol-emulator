@@ -15,6 +15,7 @@ include firmware-nec-ir
 include firmware-dali
 include firmware-onewire
 include boot-spi
+include firmware-supervisor
 include firmware-can-pair
 include random-regression
 include firmware-ps2
