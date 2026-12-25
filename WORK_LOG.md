@@ -462,6 +462,15 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ### 2026-11-23
 
+- **Issue #571** (closed): Tracker #351 item 8 cites the unlanded signoff record 20261120-230840-879ad91
+- **Issue #450** (closed): Firmware: CAN 2.0A on the existing ISA (multi-protocol extra credit)
+- **PR #537**: firmware: CAN 2.0A node on the frozen ISA (arbitrated TX, RX with CRC-15 and ACK)
+- **Issue #524** (closed): T1 item 8: map failing characterization rows to open evidence issues or ratification waits
+- **PR #532**: feat: map every failing characterization row to an open owner or ratification wait
+
+
+### 2026-11-23
+
 - **PR #568**: fix: name withheld changed segments in signoff_movement_diff excerpts
 - **PR #566**: refactor: consolidate test_check_records fixture boilerplate into shared _commit/_commit_record/_update_rtl/_run_fixture helpers
 - **PR #559**: docs: require merge-first, --collapse re-minting of stale signoff leaves
@@ -493,6 +502,19 @@ Chronological record of merged pull requests and closed issues, newest first.
 - **PR #527**: fix: restore missing signoff-baseline artifact files cited by 15 records
 - **Issue #521** (closed): Restore the missing artifact files cited by 15 signoff-baseline records
 - **Issue #508** (closed): manifests/README.md: PR #498's refresh-disclosure paragraph will contradict #505's live-check paragraph once both land
+
+### 2026-11-21
+
+- **Issue #547** (closed): signoff-baseline refresh: per-leaf re-mint added 11,043 records (1.3M lines) where --collapse exists to mint one
+- **Issue #544** (closed): check_protocol_pin_roles.py: express the 'explicit zero pin-mode write' allowance as a rule, not a profile name
+- **PR #535**: feat: produce T1 item 11 part 2 power-grid evidence (run-power-par.sh, deck-bearing ERC re-mint, signoff round)
+- **PR #533**: docs: extend roadmap Proposed range to DR 0025 and finish its collapse history
+- **PR #528**: refactor: pass the pin role into the shared TX firmware and bench checks
+- **Issue #526** (closed): Reuse the transmit pin checks for NEC infrared
+- **Issue #523** (closed): T1 item 11 part 2: klt place-and-route with a power grid on the macro-backed top (power.pdn, tap cell statement, strap layers)
+- **Issue #511** (closed): Update the roadmap’s Proposed range and finish DR 0025’s collapse history
+- **PR #498**: feat(signoff): add --diff-vs non-graded movement comparison for baseline refreshes
+- **Issue #403** (closed): signoff baseline: name the tiers-doc (source_doc_content_hash) movement when the klt version moves, as the 0.8.0->0.9.0 refresh did not
 
 ### 2026-11-21
 
