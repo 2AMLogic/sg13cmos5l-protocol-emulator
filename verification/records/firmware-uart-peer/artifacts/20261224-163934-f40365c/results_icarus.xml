@@ -1,0 +1,10 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_images" classname="test_firmware_uart_peer" file="<repo>/verification/test_firmware_uart_peer.py" lineno="287" time="0.0024499893188476562" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_peer_answers_scripted_frames" classname="test_firmware_uart_peer" file="<repo>/verification/test_firmware_uart_peer.py" lineno="302" time="0.6727440357208252" sim_time_ns="181684.0" ratio_time="270064.0813639187" />
+    <testcase name="test_sender_and_peer_hold_a_conversation" classname="test_firmware_uart_peer" file="<repo>/verification/test_firmware_uart_peer.py" lineno="346" time="1.5333683490753174" sim_time_ns="246704.99999999997" ratio_time="160890.89105613338" />
+    <testcase name="test_engine0_stops_the_peer_mid_frame" classname="test_firmware_uart_peer" file="<repo>/verification/test_firmware_uart_peer.py" lineno="410" time="1.5351996421813965" sim_time_ns="225505.0" ratio_time="146889.6903073631" />
+    <testcase name="test_model_rejects_broken_peers" classname="test_firmware_uart_peer" file="<repo>/verification/test_firmware_uart_peer.py" lineno="468" time="1.9664065837860107" sim_time_ns="358784.0" ratio_time="182456.6714525625" />
+  </testsuite>
+</testsuites>

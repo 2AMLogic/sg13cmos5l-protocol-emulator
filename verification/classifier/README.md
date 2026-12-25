@@ -154,6 +154,66 @@ against the protocol on the wires at that moment. `false_rejections`
 counts drops of a correct name on steady traffic per hour of it. #886
 should confirm these readings before measuring; they are proposals.
 
+## The learned classifiers (#868)
+
+Issue #868 builds both the host comparison and the one-engine firmware port
+(`firmware/asm/classify_learned.asm`, 243 words).  The Part-1 host models read
+a waveform through `features.events` (5-cycle poll loop, `POLL_NS = 100 ns`),
+while `score-table-firmware` (`features.firmware_events`) models the exact
+7-cycle (`140 ns`) unknown-bus poll loop (`UIO_IN & 0xF0`), 14-cycle (`280 ns`)
+back-to-back burst capture into `PM[243..255]` (13 changes), and cycle-exact
+scoring loop of `classify_learned.asm`.
+
+* **Training is one command and nothing else**: `train.py --write` fits the
+  score tables (`unigram`, `bigram`, and `firmware`), the decision tree and the
+  two references from the training set and writes `learned.json` with the
+  set's SHA-256; `train.py --check` refits and compares byte for byte (in
+  lint).  No random draw: full-batch Adam from zero weights, a fixed iteration
+  count, and a seeded `random.Random` only for the forest's bootstraps.
+* **The validation split** (`split.py`) is one in five training traces by
+  index, per kind.  Weights are fitted on the other four; scale, margin,
+  depth and purity are chosen on the held-out fifth by (wrong names, known
+  answered unknown, median time to recognition).  `compare.py` refuses the
+  test split: that reading belongs to #869.
+* **The models** (`models.py`): `ScoreTable` (one small integer per feature
+  and class, added at each change, saturating after every add, stopping when a
+  class leads by `margin`; `step` is the whole update of one change and is
+  what the firmware is checked against exhaustively across every finite input),
+  `DecisionTree` over the first `horizon` changes, and `Forest`, the ceiling,
+  over whole-trace statistics the engine could not accumulate.
+* **The one-engine firmware port (`score-table-firmware`, 243 words)**:
+  pins `unknown`'s weights and bias to zero during Adam optimization so all 5
+  named-protocol ternary weights (`{-1, 0, +1}`) pack into one 16-bit
+  `LDI Rd, imm8` word per column (21 column words + 6 score words = 27 words /
+  54 B in SRAM).  Passively observes `uio[7:4]` (`W0..W3`, `uio_oe[7:4] == 0`
+  throughout), targets Engine 0 via `WCTL MBOX_STATUS, 0`, posts the shared
+  canonical mailbox verdict byte (`VERDICT_MBOX_BYTES`: `uart=0x02`,
+  `can=0x04`, `i2c=0x05`, `spi=0x06`, `ws2812=0x80`, `unknown=0xC0`) to
+  `MBOX_DATA` (mirrored to `UO_OUT`), and executes `HALT`.  Generated from
+  `learned.json` by `firmware/tools/gen_classify_learned.py` (`--check` in
+  `check_firmware.py`).
+* **The small tree names the fast protocols only**: at zero wrong names on
+  validation it names 172 of 600 known traces (109 WS2812, 63 SPI), median
+  4.1 µs, and answers the rest unknown.  It gives one wrong name on the fit
+  split and one with widths moved a poll down.
+* **Retraining on the firmware's own events**: with every width moved one poll
+  either way, the Part-1 100 ns unigram table gives 3 or 15 wrong names on
+  validation (`validation_moved` in `learned.json`, `compare.py --jitter`).
+  Retraining `score-table-firmware` directly on `features.firmware_events`
+  eliminates the host/firmware event mismatch (`0 / 720` wrong names on
+  validation, `336 / 600` known named across all five protocols, exact
+  cycle-for-cycle parity with the RTL firmware).
+
+```
+python3 verification/classifier/train.py --write
+python3 verification/classifier/train.py --check
+python3 verification/classifier/compare.py --split train --jitter   # validation.md
+python3 verification/test_classifier_learned.py
+```
+
+`validation.md` is `compare.py --split train --jitter`'s output on the
+committed weights.
+
 ## Files
 
 | file | what |
@@ -165,8 +225,61 @@ should confirm these readings before measuring; they are proposals.
 | `baselines.py` | the two trivial classifiers |
 | `score.py` | the scorer and its command line |
 | `test_set.json` | seeds and SHA-256 of the frozen sets |
+| `sigrok_import.py` | real-capture `.sr` importer, licence/hash/decode audit (#878) |
+| `sigrok_manifest.json` | per-capture SHA-256, licence basis, wire map, decode evidence, split/drop (#878) |
+| `final_exam_folders.txt` | held-back device-grouped source folders for the final exam (#878) |
 | `../test_classifier_traces.py` | format, hash, split, channel, reference decoders |
 | `../test_classifier_score.py` | hand-computed scorer cases |
+| `answers.py` | canonical Engine 1 -> Engine 0 mailbox verdict bytes & `uio[7:4]` (`W0..W3`) wire contract (#867) |
+| `rules.py` | frozen cycle-exact rules-based classifier model matching `firmware/asm/classify_rules.asm` (#867) |
+| `../test_classifier_rules.py` | answer contract, wire invariance, `isa.Machine` lockstep & training-split checks (#867) |
+| `../test_firmware_classify_rules.py` | single-run 1,400-trace `--split test` RTL equivalence, 1-ps passive-bus & cold SPI-flash boot (#867) |
+| `features.py` | the polling sampler, events in polls, width buckets, the running unit (#868) |
+| `split.py` | the validation carve: one in five training traces by index |
+| `models.py` | the score table (with `step`), the decision tree, the forest ceiling |
+| `train.py` | fits everything from the training set; `--write`, `--check` |
+| `compare.py` | the comparison table on fit and validation; refuses the test split |
+| `learned.json` | the committed weights, margins and the training set's digest |
+| `validation.md` | `compare.py --split train --jitter` on the committed weights |
+| `../test_classifier_learned.py` | sampler, buckets, split, reproducibility, step, negative controls |
+| `../test_sigrok_import.py` | offline `.sr` importer, split, licence, hash & count-only checks (#878) |
+
+## Real-world captures and the final exam (`sigrok_import.py`, issue #878)
+
+Real logic-analyser captures come from
+[`sigrokproject/sigrok-dumps`](https://github.com/sigrokproject/sigrok-dumps)
+at pinned commit `0ad13477abc959d37fc9a5acbd23901c371c9c76`, credited to
+the **sigrok project** and the `sigrok-dumps` contributors who released
+their captures into the public domain.
+
+* **No captures committed (DR 0022):** clone or fetch into `$TMPDIR` and
+  verify every `.sr` archive against `sigrok_manifest.json` (`--check-hashes`
+  or `--out`); any SHA-256 mismatch aborts with `HashMismatchError`.
+* **Licence check:** each folder's documentation and companion scripts are
+  checked; folders that are not clearly public domain (for example GPL
+  firmware binaries flashed over JTAG, GPL test-file generators, or
+  third-party broadcast audio) are left out and recorded with their
+  `drop_reason`.
+* **Label & sampling check:** channels are mapped to up to four logical
+  wires (ignoring unrelated probes on mixed-bus harnesses) and every kept
+  capture is decoded before its label is accepted (DMX512 counts as `uart`).
+  Any capture with fewer than `3.0` effective samples in the protocol's
+  shortest pulse (`MIN_SAMPLES_PER_PULSE = 3.0`) is dropped as `too_slow`;
+  kept edge times stay exact integer multiples of `time_resolution_ns`.
+* **Source-folder & device-group split:** `Trace.source` is the capture's
+  directory in `sigrok-dumps`. Multi-directory captures of the same physical
+  board or test rig share a `device_group` (`DEVICE_GROUPS`) so no folder or
+  device appears in both training and `final_exam_folders.txt`.
+* **Separate from `test_set.json`:** the final exam is scored separately and
+  does not alter #864's frozen `test_set.json` hash used by #869. CAN and
+  WS2812 have few independent source folders and are reported strictly as
+  integer counts, never percentages.
+
+```
+python3 verification/classifier/sigrok_import.py --summary
+python3 verification/classifier/sigrok_import.py --fetch-dir "$TMPDIR/sigrok-dumps" --split train --out "$TMPDIR/sigrok_train.jsonl"
+python3 verification/classifier/sigrok_import.py --dumps-dir "$TMPDIR/sigrok-dumps" --split final_exam --out "$TMPDIR/sigrok_final_exam.jsonl"
+```
 
 ## What a later issue should know
 

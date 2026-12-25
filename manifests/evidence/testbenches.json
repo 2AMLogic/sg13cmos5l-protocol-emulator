@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 401/401 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 477/477 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 401,
-    "passed_count": 401,
+    "check_count": 477,
+    "passed_count": 477,
     "checks": [
       {
         "check": "present",
@@ -150,7 +150,7 @@
         "role": "testbench",
         "path": "formal/verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:9512280eb9546f63f39186c9533623cf00c83a28756b7517bc8ffb93a2b70377"
+        "content_hash": "sha256:66c557459f5efa074349c9edc9723da1422a39c0ad62d630fb3b281f761dffdb"
       },
       {
         "check": "present",
@@ -169,9 +169,16 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "scripts/run_logic_optimization_study.py",
+        "passed": true,
+        "content_hash": "sha256:0e6139191cdc1d4230c0a24001c62ffb9591f84a9034814aefca848172846d84"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:cec210dfd8de8bcf9754cf18fa66c21828d67b70f2448e302df76a6a760ea27f"
+        "content_hash": "sha256:ffb983daea8dc2605f8370583002ae07ccfed019bbd6fc97d04f049f93da97a7"
       },
       {
         "check": "present",
@@ -213,7 +220,14 @@
         "role": "testbench",
         "path": "scripts/test_icepi_zero_fpga.py",
         "passed": true,
-        "content_hash": "sha256:72fc8ca91582198d55503f088c24f7bbe928b2db954cfdb8830843b7973dd8e7"
+        "content_hash": "sha256:c6a2b0575967a71a7878834a4f834208e6753d1b0682d70ba33c2807a0b7c9ce"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/test_logic_optimization_study.py",
+        "passed": true,
+        "content_hash": "sha256:f68bd2633a234ae63dd8e10f0110e3bca160e4ac612cd6ba7a49882d7f4045e2"
       },
       {
         "check": "present",
@@ -227,7 +241,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:7491c540f071235784fadd944aeb24f9f2aa61479f495d5b74125c205af76b29"
+        "content_hash": "sha256:803fbd513ffc4298c0c059eb88722f73a986b29e95626123ecff369ec6d25efc"
       },
       {
         "check": "present",
@@ -241,7 +255,7 @@
         "role": "testbench",
         "path": "scripts/test_verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:fc0753a86a62163786792ae667e85fd8fff5123be27ec9bf17b43195e394e79a"
+        "content_hash": "sha256:043c61b67d8b5c88065c96835cbb7151e4443d061fc7cf3a31339b2995a289f5"
       },
       {
         "check": "present",
@@ -269,7 +283,7 @@
         "role": "testbench",
         "path": "verification/bus_devices/__init__.py",
         "passed": true,
-        "content_hash": "sha256:a5fcba76df887b0a2847ebdcc1701e2f6f3b0e860c0e8e4776295e3c30714000"
+        "content_hash": "sha256:7875b1eb461a64f71294abef4630dfc0656b40c800616b5801092c33f37a0148"
       },
       {
         "check": "present",
@@ -283,28 +297,42 @@
         "role": "testbench",
         "path": "verification/bus_devices/cocotb_harness.py",
         "passed": true,
-        "content_hash": "sha256:45c9f6997a5dad8deccf9bb1bddedae6c6a636f230015fb50693e6db8c80ab8c"
+        "content_hash": "sha256:2132626c26e60d174cd43aef2c0d88d05d2ea0032e388aafa401a30a54ad1bde"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/i2c_devices.py",
+        "passed": true,
+        "content_hash": "sha256:2183d1869640d62e715d62cadfc8d2378b7bcdb47783caf89d08e3ca70529281"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/pins.py",
         "passed": true,
-        "content_hash": "sha256:277cc68c7acb471271213466541af063b2258ec1340add8ea5beed789e9ad1da"
+        "content_hash": "sha256:d24bbeef5098607612b27bb95cafd7f90e6fb6acddf48c6248b594310adfdaf5"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/recorder.py",
         "passed": true,
-        "content_hash": "sha256:4a5c8001ecf9501c4c60ce8a2141f993e19abb55d3901114a7aeaf284eda84a6"
+        "content_hash": "sha256:ed3f303f5ac9551c2a4e4a2e6606e7578d7fc307a34399b8b77c393279e2053c"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/sim.py",
         "passed": true,
-        "content_hash": "sha256:347d43f867316fea3ce6fbc21010ce9ceea5d4f583397a9b30e7650d5957d6cd"
+        "content_hash": "sha256:c2c328df9485b02109e2664f5c565b0f4ed3127a3aa0987c691b4573102ad536"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/spi_devices.py",
+        "passed": true,
+        "content_hash": "sha256:60f74438daece4e3b5bf4184fac0b6e35fca07970626082bf73e08c696e31f13"
       },
       {
         "check": "present",
@@ -330,9 +358,58 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/bus_devices/ws2812_strip.py",
+        "passed": true,
+        "content_hash": "sha256:c873e18d009eec4fec50d2d135cdf2a23d837193afc18da3a5347dcc9f7e6ddb"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/classifier/answers.py",
+        "passed": true,
+        "content_hash": "sha256:270b8ba074177e4097e1faa20edae72c97a9a09133a093c5945ce85ea6905c39"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/classifier/rules.py",
+        "passed": true,
+        "content_hash": "sha256:f4306961af02d2b282d658ea69526c25ea84568be362aee2a3886fbeffff7755"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/control_space_mutants.py",
         "passed": true,
         "content_hash": "sha256:c5de78892474c3be543de022b9b504924efce296372ff361252767655430275c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/duts/classify_rules_top.v",
+        "passed": true,
+        "content_hash": "sha256:6f3213ec0a0eb0d3aa7628e7ae0b65c2e9751d973f24493d00140ace8318bc7b"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/duts/modbus_pair_top.v",
+        "passed": true,
+        "content_hash": "sha256:efe9326af0693985682a3ab394dd5be0742df1f0da5394485492f0870ca1ff25"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/duts/onewire_two_chip_top.v",
+        "passed": true,
+        "content_hash": "sha256:4281a90e447a66c9301c0885268485a0c498ff25023d38186e706f2d94edec14"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/duts/spi_pair_top.v",
+        "passed": true,
+        "content_hash": "sha256:14dfb29df2ef7052a009208438a1d8bd00558c2affc461cb0ee8df7d2da8444f"
       },
       {
         "check": "present",
@@ -535,7 +612,7 @@
         "role": "testbench",
         "path": "verification/reference_models/modbus_rtu.py",
         "passed": true,
-        "content_hash": "sha256:f5801374610bdcb828f9cca577c831d7056a84005ea4247d6cb3e1e76878c109"
+        "content_hash": "sha256:eb79b1321550ecda49f06d593e0298f0c72ab94fe51a7166f219b8fbcc1d418d"
       },
       {
         "check": "present",
@@ -549,14 +626,14 @@
         "role": "testbench",
         "path": "verification/reference_models/onewire.py",
         "passed": true,
-        "content_hash": "sha256:2264886db9b8598b6563b7122b360a6021594f0f10c3d1f89bfbef895e070f51"
+        "content_hash": "sha256:c1e299b42f4837eabf460972ac1aa698573595cde86f3072f64809cece0cf426"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/reference_models/ps2.py",
         "passed": true,
-        "content_hash": "sha256:3d4a93209d9a05979d3a60915e406b255fb0337141db35ebff599e54d84b7ede"
+        "content_hash": "sha256:abaacd39158a6d137d6a76c3eb29c9a14a21b685b9c7bd865ce1e2b35b80c77e"
       },
       {
         "check": "present",
@@ -564,6 +641,13 @@
         "path": "verification/reference_models/spi.py",
         "passed": true,
         "content_hash": "sha256:44040fccb308509012757e4525d5749bf2aa802bee21ee982dcb7f1101315b6a"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/reference_models/spi_device.py",
+        "passed": true,
+        "content_hash": "sha256:72c07de1bb262c33d1a323f1253fa87c7251ea50e4785eb4fdba069941345270"
       },
       {
         "check": "present",
@@ -659,6 +743,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-bus-devices-i2c-spi-ws2812.json",
+        "passed": true,
+        "content_hash": "sha256:58cd4804e73e2918e6a811c9a0dd0a891ef153020031078f35fbdd3282d08070"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-bus-devices.json",
         "passed": true,
         "content_hash": "sha256:a7dfa7d79c244f49c627ee59b00c63eac92647b0203a75a2bf9f5d47a7cc0ec0"
@@ -666,9 +757,30 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-can-peer.json",
+        "passed": true,
+        "content_hash": "sha256:88a368ac3a6711238b8989db31e146e1ec319e48521b217c7ec8c1f6443331d4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-can.json",
         "passed": true,
         "content_hash": "sha256:0499341b9c4c3f44d6888c292cf639a36b57f2a52c7cac6445291b398cd4b6a1"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-classify-learned.json",
+        "passed": true,
+        "content_hash": "sha256:48cf2fd748211dc0b4d76d7127937ee672d6137675429b150ff918957653f138"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-classify-rules.json",
+        "passed": true,
+        "content_hash": "sha256:c34b366c3d28381c1ba2fab07f9d4b68f789c00c13a9b701cfc7cc4f8e72c802"
       },
       {
         "check": "present",
@@ -722,6 +834,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-modbus-client.json",
+        "passed": true,
+        "content_hash": "sha256:fdf1145d47cbecbcda644625b88f49291c785d978b1ac9f4e6e20357aa02773c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-modbus.json",
         "passed": true,
         "content_hash": "sha256:07575cd2d8a15479bb35ca0a4685e7815461da768be685df78cf30f420af9e1d"
@@ -743,9 +862,23 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-onewire-device.json",
+        "passed": true,
+        "content_hash": "sha256:fa00939f546d50ab69d104ee8164e836951dda7cf55875632ce438b67995967e"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-onewire.json",
         "passed": true,
         "content_hash": "sha256:38fb1506e1617ac215f79b44727c74f7374135092cca703dbb424c58286539e7"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-ps2-host.json",
+        "passed": true,
+        "content_hash": "sha256:b3c68f154172e2b8267ce21db3eeb14b74396d99c2c5b98bd5d083eadfa3fcb6"
       },
       {
         "check": "present",
@@ -771,6 +904,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-spi-device.json",
+        "passed": true,
+        "content_hash": "sha256:76f87eac9dde87d807a4fd411d86c6d8988f6da31e87fc26cb5204fa52e6bae4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-spi-miso-delay.json",
         "passed": true,
         "content_hash": "sha256:00cb399142f5354768d994d875f73e52e24163a178a2fa97355f1f4ab4f0ffc1"
@@ -785,9 +925,23 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-supervisor.json",
+        "passed": true,
+        "content_hash": "sha256:878d3d98c7397a8b21a05643626bf1b0ff91608309913958a72e6b7a71091a13"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-swd.json",
         "passed": true,
         "content_hash": "sha256:8bf574485ddbc887b89f4d66880d7e2d0894ced22da63106f93d75f2be95a9d2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-uart-peer.json",
+        "passed": true,
+        "content_hash": "sha256:28a26031c179d88dcf775928418e74010bb88a77b9dcfc7dfd93840a4bb422d6"
       },
       {
         "check": "present",
@@ -809,6 +963,13 @@
         "path": "verification/request-firmware-usb-ls.json",
         "passed": true,
         "content_hash": "sha256:ed86d724f59389e9609c7556b12f2b9db0cc69fa5fe33624c2f9f735c8c3aa22"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-ws2812-rx.json",
+        "passed": true,
+        "content_hash": "sha256:12fb7025181fd1899df759c2c3d19e5a21be64021069d9e1e3f081cffebb20a0"
       },
       {
         "check": "present",
@@ -946,6 +1107,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/tb_ps2_two_chip.v",
+        "passed": true,
+        "content_hash": "sha256:3d4e157dc6385be5c9e8f5120319ab0f6ca9b7740030cf3aace6e422e71b298a"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_boot_rom.py",
         "passed": true,
         "content_hash": "sha256:1d0a61524224871f94a813524c8a685b07cc48ca9810ed76b7c9a965dce45a56"
@@ -981,9 +1149,23 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_bus_devices_i2c_spi_ws2812.py",
+        "passed": true,
+        "content_hash": "sha256:47e17656949fafe30b8610e76e1400b4f4702594c51980979ad2e9fc21907d87"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_can_2a_model.py",
         "passed": true,
         "content_hash": "sha256:317656298d04c7f81b6df4cb424897da4ad46996abe3e725239a1b49ffe531b5"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_classifier_rules.py",
+        "passed": true,
+        "content_hash": "sha256:d5ccaf7b72ea123fdc48ec0a1e5c73becf9b861fa43329c205fd2a2106454dbf"
       },
       {
         "check": "present",
@@ -1023,9 +1205,37 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_bus_devices_i2c_spi_ws2812.py",
+        "passed": true,
+        "content_hash": "sha256:245532c436f00bd14f274c137b1d15cade4c94eb0db0e4702022b923f4018237"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_can.py",
         "passed": true,
         "content_hash": "sha256:2b495ec7e5aa688eaa34be12a4244b300dee49dbf14b946f1b113a9295811b29"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_can_peer.py",
+        "passed": true,
+        "content_hash": "sha256:8e9dacf764e108deab979522e323b5798ecbd3a849d6c446bcc36464a1515c3a"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_classify_learned.py",
+        "passed": true,
+        "content_hash": "sha256:bd305adb7c2e6896f222f4bd367bc379b4a8adb0c2e26dfeb8a26ce654dfbea4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_classify_rules.py",
+        "passed": true,
+        "content_hash": "sha256:5c13114882f6ab97732a6c4c3564fcd933a06eefb935eee2139e2337e112924f"
       },
       {
         "check": "present",
@@ -1086,6 +1296,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_modbus_client.py",
+        "passed": true,
+        "content_hash": "sha256:d1480539af8fcd62b2b638fbb317cd2ed2c9b6d56793d1e0133869064fcbde7c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_nec_ir.py",
         "passed": true,
         "content_hash": "sha256:5452cf503e0b2b386dda35bfc6bcfb6e1d3c963259e585ff6893d57ff7ca2c9b"
@@ -1107,9 +1324,23 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_onewire_device.py",
+        "passed": true,
+        "content_hash": "sha256:2d3e9a01360618bec4779c8e2080da1f02b2a34dfd48b54544cb712bba3d0d28"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_ps2.py",
         "passed": true,
         "content_hash": "sha256:0ba89dd9bbdd960d0e1e3722341c671e19b0b738ad5077b7f90ef38ec4fa1d23"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_ps2_host.py",
+        "passed": true,
+        "content_hash": "sha256:a87a554bf0f6a54eab7425268df4e55eefefbd537d2db13c52205566918ff665"
       },
       {
         "check": "present",
@@ -1135,9 +1366,23 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_spi_device.py",
+        "passed": true,
+        "content_hash": "sha256:68ffba4175a418fd0c29211534debb9159f97a846db2506b955ee7fb0c149fb6"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_spi_miso_delay.py",
         "passed": true,
         "content_hash": "sha256:3d7bf039a851e26084a5b751c72fe34d912553fd1b1b367424beb37421d44ce6"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_supervisor.py",
+        "passed": true,
+        "content_hash": "sha256:486e4d43ca00e93d95da8cdbde9bd4db0217c183e83b06733168eb56712193c2"
       },
       {
         "check": "present",
@@ -1163,6 +1408,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_uart_peer.py",
+        "passed": true,
+        "content_hash": "sha256:10e084439ec7101ffba117b05b1487d8034fcf848fe5fc61aadd9b048bae9ebf"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_uart_rx.py",
         "passed": true,
         "content_hash": "sha256:a944480bd8b2c18b6a84f14e8ceb48e205ac2bed3cdaa471df7795a36b57e10c"
@@ -1180,6 +1432,13 @@
         "path": "verification/test_firmware_ws2812.py",
         "passed": true,
         "content_hash": "sha256:859284cedecff2befb04588e2718bb7bafcfb50975c840fd4c65e0ad0f4d05db"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_ws2812_rx.py",
+        "passed": true,
+        "content_hash": "sha256:9dc3947a554dfa545b1e40145fed4fe9126994c908bf6300eabb11ea92e53c5c"
       },
       {
         "check": "present",
@@ -1249,7 +1508,7 @@
         "role": "testbench",
         "path": "verification/test_onewire_model.py",
         "passed": true,
-        "content_hash": "sha256:307cd8689590bd8a1fb842879bedd543efdbfaebf3546536cf0fb0fb621e2071"
+        "content_hash": "sha256:973d215b86cc3bb4233258977baba131332b4bc59be6ba5e09b4f41d34aba73d"
       },
       {
         "check": "present",
@@ -1284,7 +1543,7 @@
         "role": "testbench",
         "path": "verification/test_ps2_model.py",
         "passed": true,
-        "content_hash": "sha256:e13c952cac00b4eaaaa619313dac96fca0b20bf9bb8f7670ad12dc3d4672f7d9"
+        "content_hash": "sha256:21fe2ab772062c3edca8658a319309a9373097b0ea4cc856ca09a7aecad0719e"
       },
       {
         "check": "present",
@@ -1327,6 +1586,13 @@
         "path": "verification/test_sdf_uart_replay.py",
         "passed": true,
         "content_hash": "sha256:3ff1cc13807c1e3f5108b509fcff79bb00cfc7843e3f616aa2d857a23ca7fee2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_spi_device_model.py",
+        "passed": true,
+        "content_hash": "sha256:9062a8faeecceb962ed99ae901dafa7e040a88de02dd8cfd9494b19afc4661a1"
       },
       {
         "check": "present",
@@ -1573,6 +1839,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "scripts/run_logic_optimization_study.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/run_silicon_assurance.py",
         "declared": 0,
         "passed": true
@@ -1616,6 +1889,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "scripts/test_icepi_zero_fpga.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/test_logic_optimization_study.py",
         "declared": 0,
         "passed": true
       },
@@ -1692,6 +1972,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/bus_devices/i2c_devices.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/bus_devices/pins.py",
         "declared": 0,
         "passed": true
@@ -1707,6 +1994,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/bus_devices/sim.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/bus_devices/spi_devices.py",
         "declared": 0,
         "passed": true
       },
@@ -1734,7 +2028,56 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/bus_devices/ws2812_strip.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/classifier/answers.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/classifier/rules.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/control_space_mutants.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/duts/classify_rules_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/duts/modbus_pair_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/duts/onewire_two_chip_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/duts/spi_pair_top.v",
         "declared": 0,
         "passed": true
       },
@@ -1972,6 +2315,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/reference_models/spi_device.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/reference_models/spi_flash.py",
         "declared": 0,
         "passed": true
@@ -2063,6 +2413,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-bus-devices-i2c-spi-ws2812.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-bus-devices.json",
         "declared": 0,
         "passed": true
@@ -2070,7 +2427,28 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-can-peer.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-can.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-classify-learned.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-classify-rules.json",
         "declared": 0,
         "passed": true
       },
@@ -2126,6 +2504,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-modbus-client.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-modbus.json",
         "declared": 0,
         "passed": true
@@ -2147,7 +2532,21 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-onewire-device.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-onewire.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-ps2-host.json",
         "declared": 0,
         "passed": true
       },
@@ -2175,6 +2574,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-spi-device.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-spi-miso-delay.json",
         "declared": 0,
         "passed": true
@@ -2189,7 +2595,21 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-supervisor.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-swd.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-uart-peer.json",
         "declared": 0,
         "passed": true
       },
@@ -2211,6 +2631,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-firmware-usb-ls.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-ws2812-rx.json",
         "declared": 0,
         "passed": true
       },
@@ -2350,6 +2777,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/tb_ps2_two_chip.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_boot_rom.py",
         "declared": 0,
         "passed": true
@@ -2385,7 +2819,21 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_bus_devices_i2c_spi_ws2812.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_can_2a_model.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_classifier_rules.py",
         "declared": 0,
         "passed": true
       },
@@ -2427,7 +2875,35 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_bus_devices_i2c_spi_ws2812.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_can.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_can_peer.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_classify_learned.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_classify_rules.py",
         "declared": 0,
         "passed": true
       },
@@ -2490,6 +2966,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_modbus_client.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_nec_ir.py",
         "declared": 0,
         "passed": true
@@ -2511,7 +2994,21 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_onewire_device.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_ps2.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_ps2_host.py",
         "declared": 0,
         "passed": true
       },
@@ -2539,7 +3036,21 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_spi_device.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_spi_miso_delay.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_supervisor.py",
         "declared": 0,
         "passed": true
       },
@@ -2567,6 +3078,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_uart_peer.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_uart_rx.py",
         "declared": 0,
         "passed": true
@@ -2582,6 +3100,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_ws2812.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_ws2812_rx.py",
         "declared": 0,
         "passed": true
       },
@@ -2735,6 +3260,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_spi_device_model.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_spi_flash_model.py",
         "declared": 0,
         "passed": true
@@ -2844,7 +3376,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:3d5e86be974725b6dfcea294a649aa9e012b823822c5657ba0225555b58d6cab"
+      "content_hash": "sha256:e6aedbec0b571f93cca8211500e977c0e219dc02524aac9327ae0daf910a97c6"
     }
   }
 }

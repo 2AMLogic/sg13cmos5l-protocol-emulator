@@ -77,6 +77,16 @@ coverage.
   (every conformant DUT burst compressed to 0.9x the f_clk/4 ceiling must
   fail), and write a per-run report (`PE_SDF_PROTOCOL_REPORT`). With
   `PE_ALIGN_*` unset they patch nothing.
+- `sdf_protocol_eth_10bt.py` with `sdf_td_skew.py` — the post-layout entry
+  point for the 10BASE-T transmit bench (issue #877), used only by
+  `flow/run-post-layout-sdf-eth-10bt.sh`. The bench file is unchanged; the
+  wrapper moves its load to the SDC input delay and its capture to the SDC
+  sample point (the bench has no reactive peripheral), and a retained
+  `PinDelayMonitor` timestamps every output change with its launching clk
+  edge. `sdf_td_skew.py` pairs the `uo_out[0]` / `uio_out[0]` transitions one
+  clk edge launched, measures their skew and each line's error from the 50 ns
+  grid, and checks no transition inside a burst moves one line alone; the
+  raw times are never fed to `decode()`.
 - `test_control_space.py` — cocotb bench for DR 0012's control space
   (issue #135) on the top: reset values, readback, the `uio_oe` pin-mode
   rule, reserved-index behaviour, the fixed 2-cycle stall and its
@@ -328,8 +338,49 @@ gates. The host-side loader is issue #118.
   and switch sets; the traces themselves are not committed (DR 0022), and
   `test_classifier_traces.py` regenerates them and fails on any difference.
   `test_classifier_score.py` are the scorer's hand-computed cases.
+  `sigrok_import.py` (issue #878) imports real-world logic-analyser
+  captures from `sigrokproject/sigrok-dumps` at pinned commit
+  `0ad13477abc959d37fc9a5acbd23901c371c9c76` (`https://github.com/sigrokproject/sigrok-dumps`)
+  into the same `Trace` format (credit: the **sigrok project** and the
+  `sigrok-dumps` capture contributors, who dedicated the public-domain
+  dumps used here). Neither raw `.sr` archives nor converted real-capture
+  trace sets are committed (DR 0022); instead, `sigrok_manifest.json`
+  records every inspected capture's SHA-256, source folder, device group,
+  public-domain licence basis, channel-to-wire map, verified label (with
+  DMX512 counted as `uart`), decode evidence, and split or drop reason
+  (including the `>= 3.0` samples-per-shortest-pulse drop rule and
+  per-folder licence exclusions), and `final_exam_folders.txt` holds back
+  disjoint device-grouped source folders per protocol before any
+  classifier trains (with CAN and WS2812 reported strictly as integer
+  counts, never percentages). `test_sigrok_import.py` is its offline
+  synthetic-fixture and manifest self-test.
   Simulator-free: `python3 verification/test_classifier_traces.py`,
-  `python3 verification/test_classifier_score.py` (both in `npm run lint`).
+  `python3 verification/test_classifier_score.py`,
+  `python3 verification/test_sigrok_import.py` (all three in `npm run lint`).
+- `classifier_study/` — the shared study harness for epic #909
+  (*"Compress or Train Small? Fitting a Classifier into 256 Instructions"*,
+  issue #917; `classifier_study/README.md`). `harness.py` defines the
+  uniform `StudyMethod` / `ExportedIntegerModel` interface (`train` on
+  `TrainSplits` without `test`, then `export_integer_model()`), builds
+  study-only protocol trace splits from `classifier/generate.py` with seeds
+  disjoint from the contest's, accepts `#920`'s `second-task-split 1`
+  sequence splits (`load_second_task_dataset`), refuses `#869`'s frozen
+  contest seeds and held-out sets (`ContestFenceError`), enforces trial and
+  CPU-time tuning budgets (`TuningBudgetExceededError`, never silently
+  shortening runs), scores protocol splits through `classifier/score.py`,
+  and writes deterministic plain-data files (`result.json`, `model.json`,
+  `answers.jsonl`, `program.asm`) with timing kept apart in `timing.json`.
+  `export.py` generates DR 0001 / DR 0012 ISA firmware, packs 8-bit table
+  entries two per 16-bit word (rounded up), measures deployable `<= 256`-word
+  models directly with `firmware/tools/asm.py`, and marks `> 256`-word
+  ablation candidates `modelled` (refusing any candidate over `word_budget`).
+  `equivalence.py` exhaustively checks every declared update sub-step across
+  all quantised inputs and states on `reference_models/isa.py::Machine`
+  (against the ISA model, not the RTL; failing rather than sampling if a
+  domain exceeds `max_combinations`). Includes `DirectScoreTableMethod` and
+  a `tiny` configuration finishing in a few seconds. Simulator-free
+  standard-library self-test: `python3 verification/test_study_harness.py`
+  (`npm run lint`).
 - `reference_models/` — the §4 independent reference models (pure Python,
   sharing no code with `src/`/`rtl/`): `waveform.py` (piecewise-constant
   signal abstraction), `uart.py` (8N1 + per-frame drift measurement
@@ -521,6 +572,27 @@ gates. The host-side loader is issue #118.
   `\u_core.wait_cnt[0]` stuck-at fault. Driven by `klt
   functional-verification` (`request-firmware-ws2812.json`); evidence in
   `records/firmware-ws2812/` and `records/firmware-ws2812-gate-level/`.
+- `test_firmware_can.py` and `test_firmware_can_pair.py` — the **CAN 2.0A**
+  benches (issue #450 and issue #871). The first runs the committed
+  `firmware/asm/can_2a.asm` on one chip against a scripted other end, graded
+  by `reference_models/can_2a.py`; the second runs **two copies of the chip
+  on one simulated bus, each on its own clock** (`duts/can_pair_top.v`, a
+  bench-only wrapper), through a wired-AND transceiver-pair model (160 ns
+  round trip, a bench-controlled transceiver enable per node) with no
+  scripted other end: copy B is released first, transmits unACKed (`0x61`)
+  and listens; copy A is released later and gets B's ACK (A `0x41`,
+  B `0xC1`). The bus waveform is decoded by the model (each transmitter on
+  its own bit time; an ACKed frame through its CRC sequence, its ACK
+  checked on the bus directly). Negative controls: a listener generated
+  from `gen_can_2a.py` with the wrong CRC polynomial (`0x61`/`0xC3`, no
+  ACK) and B disconnected in a named wire bit (before the ACK slot: B
+  `0xC5`, A `0x61`; after it: A `0x41`). `test_clock_mismatch_bounds`
+  pins the measured clock-mismatch range;
+  `request-firmware-can-pair-sweep.json` runs the 126-point sweep that
+  measured it (evidence only, not in the per-PR gate). Driven by `klt
+  functional-verification` (`request-firmware-can.json`,
+  `request-firmware-can-pair.json`); evidence in `records/firmware-can/`.
+  RTL simulation only.
 - `test_firmware_ps2.py` — the **row-13 stretch** bench (issue #235; the
   protocol choice is the dated note of 2026-10-11 in DR 0018, made after DR
   0017's ISA freeze): the committed `firmware/asm/ps2_device.asm` plays a PS/2
@@ -615,28 +687,66 @@ gates. The host-side loader is issue #118.
   (`npm run lint`). Driven by `klt functional-verification`
   (`request-firmware-modbus.json`); evidence in
   `records/firmware-modbus/` (RTL only; no gate-level run is claimed).
-- `bus_devices/`, `test_bus_devices.py`, `test_firmware_bus_devices.py` —
-  the **reactive simulated bus devices** (issue #879, epic #862 Phase 1):
-  `bus_devices/can_node.py` (`CanBusNode`) and `bus_devices/uart_terminal.py`
-  (`UartTerminal`) hold live conversations on their own seeded picosecond
-  time-bases (`bus_devices/timebase.py`: configurable `clock_offset_ppm` and
-  uniform per-edge `jitter_ns`, independent of the core clock). To prevent
-  circular validation, neither device imports an encoder, stuffer, or CRC
-  routine from `reference_models/can_2a.py` or `reference_models/uart.py`;
-  instead, `CanReceiver` and `UartDecoder` grade every transmitted waveform
-  and reject deliberately broken variants (`bad_crc`, `no_stuff`,
-  `dominant_delimiter`, `timing_stretch`, `missing_stop_bit`,
-  `rate_error_slow`). Both devices remain passive while `rst_n == 0` or
-  `MODE` (`ui_in[7]`) is `1`, check chip replies without helping a broken
-  frame, and optionally record up to four logical wires into
-  `waveform.Signal`-backed traces (`bus_devices/recorder.py`, keeping
-  classifier input free of labels, bit rate, and seed metadata).
-  `bus_devices/swap_demo.py` swaps the active bus device mid-run from CAN to
-  UART and reports both halves. `test_bus_devices.py` is the simulator-free
-  self-test (`npm run lint`); `test_firmware_bus_devices.py` runs both
-  devices and the mid-run swap against `tt_um_2amlogic_protocol_emulator` via
-  `klt functional-verification` (`request-firmware-bus-devices.json`), with
-  evidence in `records/firmware-bus-devices/`.
+- `classifier_study/second_task/` — the **second task** of the
+  compress-or-train-small study (issue #920, epic #909), a time-series
+  classification unrelated to protocols. `CRITERIA.md` was committed first
+  and alone; `CANDIDATES.md` scores four public datasets against it from
+  their published descriptions only, with no model run and no published
+  accuracy used, and chooses UCI 240 (Human Activity Recognition Using
+  Smartphones); a dated note records that the archive's own licence terms
+  are stricter than the repository page's. `importer.py` (standard library
+  only) fetches the archive, checks it against the SHA-256 in
+  `source.json`, drops overlapping windows, splits by subject with the
+  source's held-out subjects as test, quantises to 16 levels with a map
+  fitted on the training split, and writes the train, validation and test
+  files `FORMAT.md` describes (the loader `read_split` is for #917). The
+  splits live under `cache/`, are rebuilt from the committed URL, hash and
+  seed, and are not committed (DR 0022). `test_second_task_import.py` is
+  its simulator-free self-test on a made-up copy of the dataset's layout
+  (`npm run lint`): same seed, same bytes; no group or sequence in two
+  splits; overlapping windows dropped; the limits of `CRITERIA.md` refuse
+  what breaks them; a wrong hash refused.
+- `bus_devices/`, `test_bus_devices.py`, `test_bus_devices_i2c_spi_ws2812.py`,
+  `test_firmware_bus_devices.py`, `test_firmware_bus_devices_i2c_spi_ws2812.py` —
+  the **reactive simulated bus devices** (issues #879 and #884, epic #862 Phase 1):
+  `bus_devices/can_node.py` (`CanBusNode`), `bus_devices/uart_terminal.py`
+  (`UartTerminal`), `bus_devices/i2c_devices.py` (`I2cController`, `I2cTarget`),
+  `bus_devices/spi_devices.py` (`SpiController`, `SpiDevice`), and
+  `bus_devices/ws2812_strip.py` (`Ws2812Strip`) hold live edge-by-edge
+  conversations on their own seeded picosecond time-bases
+  (`bus_devices/timebase.py`: configurable `clock_offset_ppm` and uniform
+  per-edge `jitter_ns`, independent of the core clock). To prevent circular
+  validation, none of the devices imports an encoder, stuffer, or CRC routine
+  from `reference_models/`; instead, `CanReceiver`, `UartDecoder`,
+  `i2c.check_transfer`, `spi.check_burst`, and `Ws2812Decoder` grade device
+  traffic (with `Ws2812Strip` and `Ws2812Decoder` cross-checked for receiver
+  equivalence on good and malformed waveforms) and reject deliberately broken
+  variants (`bad_crc`, `no_stuff`, `dominant_delimiter`, `timing_stretch`,
+  `missing_stop_bit`, `rate_error_slow`, `short_stop_setup`, `overspeed_clock`,
+  `short_start_hold`, `sda_change_while_scl_high`, `stuck_sda_low`,
+  `wrong_cpol_idle`, `partial_byte_7bits`, `over_ceiling_sclk`,
+  `bit_reversed_lsb_first`, `wrong_cpha_shift`, `rgb_order`,
+  `miscalibrated_clock_40pct`). All devices remain passive while `rst_n == 0`
+  or `MODE` (`ui_in[7]`) is `1`, check peer/chip replies without helping a
+  broken frame, and record up to four logical wires into `waveform.Signal`-backed
+  and `#864` `classifier.traces.Trace` recordings (`bus_devices/recorder.py`,
+  keeping classifier `Waveform` views free of labels, bit rate, and seed
+  metadata). `bus_devices/swap_demo.py` swaps the active bus device mid-run from
+  CAN to UART and reports both halves. `test_bus_devices.py` and
+  `test_bus_devices_i2c_spi_ws2812.py` are the simulator-free self-tests
+  (`npm run lint`); `test_firmware_bus_devices.py`
+  (`request-firmware-bus-devices.json`) runs `CanBusNode`, `UartTerminal`, and
+  the mid-run swap against `tt_um_2amlogic_protocol_emulator`, and
+  `test_firmware_bus_devices_i2c_spi_ws2812.py`
+  (`request-firmware-bus-devices-i2c-spi-ws2812.json`) runs `I2cTarget` (both
+  UM10204 Standard-mode 100 kHz class and Fast-mode 400 kHz class on zero-delay
+  `uio_pads.i2c_board` with live clock stretching on `i2c_{std,fast}_sr_poll.hex`;
+  note `#821`'s finite-rise-time margin shortfall on fixed-count images),
+  `SpiDevice` (all four Motorola modes `spi_mode{0..3}.hex` plus
+  `spi_mode0_burst3.hex` on `uio_pads.spi_board`), and `Ws2812Strip`
+  (`ws2812.hex`), with evidence in `records/firmware-bus-devices/`. RTL peer
+  runs for `I2cController` and `SpiController` await `i2c_target.asm` (`#876`)
+  and an SPI device firmware image (`#893`).
 - `formal/` — the §2 formal-properties leg (issue #24, distinct from the
   cocotb legs above: no `klt`, no PDK, no simulator — a Yosys+SMTBMC model
   checking harness). `formal/no_data_dependent_latency.sv` is

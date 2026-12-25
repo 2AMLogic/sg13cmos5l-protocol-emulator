@@ -28,6 +28,7 @@ import functools
 import importlib.util
 import inspect
 import json
+import posixpath
 import re
 import shutil
 import subprocess
@@ -41,6 +42,13 @@ CHECKER = SCRIPT_DIR / "check_protocol_pin_roles.py"
 REPO_ROOT = SCRIPT_DIR.parent
 RECORD = "spec/decision-records/0010-protocol-pin-roles.md"
 FENCE = re.compile(r"(^```json pin-roles[ \t]*\n)(.*?)(^```[ \t]*$)", re.M | re.S)
+# DR 0030 (issue #865): the emulator map's record and its own fence.
+EMU_RECORD = "spec/decision-records/0030-emulator-pin-map-and-flash-layout.md"
+EMU_FENCE = re.compile(r"(^```json emulator-map[ \t]*\n)(.*?)(^```[ \t]*$)", re.M | re.S)
+TOP = "src/tt_um_2amlogic_protocol_emulator.v"
+BOOT_ROM = "firmware/asm/boot/boot_rom.asm"
+MKFLASH = "firmware/tools/mkflash.py"
+LAYOUT = "firmware/flash_layout.json"
 
 _results: list[tuple[str, bool, str]] = []
 
@@ -50,11 +58,23 @@ def real_table() -> dict:
     return json.loads(FENCE.search(text).group(2))
 
 
+def real_emulator_table() -> dict:
+    text = (REPO_ROOT / EMU_RECORD).read_text(encoding="utf-8")
+    return json.loads(EMU_FENCE.search(text).group(2))
+
+
 @functools.lru_cache(maxsize=1)
 def fixture_files() -> tuple[str, ...]:
-    """The record plus every file the shipped table inventories, sorted. The
-    table is constant for one run, so every `Fixture` copies the same list."""
-    return tuple(sorted({RECORD} | {e["file"] for e in real_table()["inventory"]}))
+    """Both records, every file their tables inventory, the layout manifest
+    and the images it places, sorted. The tables are constant for one run,
+    so every `Fixture` copies the same list."""
+    emu = real_emulator_table()
+    files = {RECORD, EMU_RECORD, MKFLASH, LAYOUT} | {e["file"] for e in real_table()["inventory"]} \
+        | {e["file"] for e in emu["inventory"]} | {emu["flash"]["boot_rom"], emu["top"]}
+    for slot in json.loads((REPO_ROOT / LAYOUT).read_text(encoding="utf-8"))["slots"]:
+        if not slot.get("pending"):
+            files.add(posixpath.normpath(posixpath.join(posixpath.dirname(LAYOUT), slot["image"])))
+    return tuple(sorted(files))
 
 
 def load_checker():
@@ -107,6 +127,27 @@ class Fixture:
             encoding="utf-8",
         )
         self._dirty.add(RECORD)
+
+    def mutate_emulator_table(self, fn) -> None:
+        """`mutate_table`, for DR 0030's `json emulator-map` table."""
+        p = self.path(EMU_RECORD)
+        text = p.read_text(encoding="utf-8")
+        table = json.loads(EMU_FENCE.search(text).group(2))
+        fn(table)
+        p.write_text(
+            EMU_FENCE.sub(lambda m: m.group(1) + json.dumps(table, indent=1) + "\n" + m.group(3), text, count=1),
+            encoding="utf-8",
+        )
+        self._dirty.add(EMU_RECORD)
+
+    def mutate_json(self, rel: str, fn) -> None:
+        """Rewrite a fixture JSON file (`rel`) through `fn`, which takes the
+        document and returns the new one."""
+        p = self.path(rel)
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        new = fn(doc)
+        p.write_text(json.dumps(doc if new is None else new, indent=1), encoding="utf-8")
+        self._dirty.add(rel)
 
     def reset(self) -> None:
         """Restore files modified via `mutate` / `mutate_table` back to the
@@ -240,7 +281,6 @@ def expect_vocabulary_errors(fx: Fixture, phases: list[str]) -> None:
 # set the table's open-drain mask with `WCTL UIO_OD`. So the committed tree
 # is implementation-COMPLETE, and the cases that used to start from
 # `assign uio_oe = 8'h00;` first put that synthesis-time shape back.
-TOP = "src/tt_um_2amlogic_protocol_emulator.v"
 RUNTIME_OE = "assign uio_oe  = (uio_od & ~core_uio_out) | (~uio_od & uio_dir);"
 # DR 0020 (issue #244): the pad data of an open-drain pin is tied to 0.
 PAD_DATA = "assign uio_out = core_uio_out & ~uio_od;"
@@ -250,7 +290,7 @@ PAD_DATA = "assign uio_out = core_uio_out & ~uio_od;"
 def _(fx):
     code, out = fx.run()
     assert code == 0, out
-    for layer in ("schema", "metadata-capability", "concrete-firmware-bench"):
+    for layer in ("schema", "metadata-capability", "concrete-firmware-bench", "emulator-map"):
         assert f"[{layer}] PASS" in out, out
     assert "[implementation] COMPLETE" in out, out
     # DR 0012: the UART RX bench-debug writes (issue #154) enable no pin,
@@ -262,13 +302,14 @@ def _(fx):
 
 @case("synthesis-time uio_oe = 0: consistency passes, implementation incomplete")
 def _(fx):
-    # Issue #155: SPI and I2C sit on uio[0..3], whose electrical role is set
+    # Issue #155 / #905: SPI, I2C, PS/2, DALI, SWD, 1-Wire sit on uio[0..3]
+    # and WS2812 RX byte strobes sit on uio[5..7], whose electrical role is set
     # per firmware image (`runtime`). No synthesis-time uio_oe can serve them.
     fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = 8'h00;")
     code, out = fx.run()
     assert code == 0, out
-    assert "[implementation] INCOMPLETE: 4" in out, out
-    for bit in range(4):
+    assert "[implementation] INCOMPLETE: 7" in out, out
+    for bit in (0, 1, 2, 3, 5, 6, 7):
         assert f"uio[{bit}] runtime: its electrical role is set per firmware image" in out, out
     # no pin is a fixed open-drain pin any more, so the UART RX debug
     # writes are no hazard under this shape and uio_out's reset is moot
@@ -526,7 +567,8 @@ def _(fx):
     masks, is checked whatever its profile is called."""
     rel = "firmware/asm/spi_mode2.asm"
     fx.mutate(rel, "        WCTL  UIO_DIR, R3       ; DR 0012: push-pull on uio[0], uio[1], uio[3]\n", "")
-    ck = load_checker().Checker(fx.root, RECORD)
+    ck = load_checker().Checker(fx.root, RECORD, EMU_RECORD)
+    ck.load_emulator()  # its inventory rows join DR 0010's in load_table
     assert ck.load_table(), ck.schema.errors
     ck.run_inventory()
     ck.inv[rel]["profile"] = "added_profile"
@@ -548,10 +590,10 @@ def _(fx):
 @case("DR 0008's synthesis-time mask cannot serve the runtime pins")
 def _(fx):
     # Issue #155 retired the cases that wired DR 0008's 0x81 mask: the table
-    # has no fixed open-drain pin left, so SPI and I2C need DR 0012.
+    # has no fixed open-drain pin left, so SPI, I2C, and WS2812 RX need DR 0012.
     fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = 8'h00 | (8'h81 & ~uio_out);")
     code, out = fx.run("--require-implemented")
-    assert code == 1 and "[implementation] INCOMPLETE: 4" in out, out
+    assert code == 1 and "[implementation] INCOMPLETE: 7" in out, out
     assert "DR 0008's synthesis-time mask cannot serve it" in out, out
 
 
@@ -624,6 +666,49 @@ concrete_mutation_case(
 
 table_move_case("WS2812 DIN moved in the table alone", "ws2812",
                 "uo_out[7]", "uo_out[6]", "DIN", "firmware/asm/ws2812.asm")
+
+concrete_mutation_case(
+    "WS2812 RX mask LDI mutated",
+    "firmware/asm/ws2812_rx.asm",
+    "LDI   R1, 0x02 ",
+    "LDI   R1, 0x04 ",
+    "firmware/asm/ws2812_rx.asm",
+)
+
+concrete_mutation_case(
+    "WS2812 RX G_STB mask LDI mutated",
+    "firmware/asm/ws2812_rx.asm",
+    "LDI   R2, 0x20 ",
+    "LDI   R2, 0x10 ",
+    "pattern ws2812_rx_strobes",
+)
+
+unwired_mutation_case(
+    "WS2812 RX UIO_DIR mask mutated",
+    "firmware/asm/ws2812_rx.asm",
+    "LDI   R2, 0xE0 ",
+    "LDI   R2, 0xC0 ",
+    "UIO_DIR",
+)
+
+concrete_mutation_case(
+    "WS2812 RX bench RX bit moved",
+    "verification/test_firmware_ws2812_rx.py",
+    'RX_PIN, RX_BIT = "ui_in", 1',
+    'RX_PIN, RX_BIT = "ui_in", 2',
+    "RX_PIN/RX_BIT is ui_in[2]",
+)
+
+concrete_mutation_case(
+    "WS2812 RX bench strobe bits moved",
+    "verification/test_firmware_ws2812_rx.py",
+    "G_STB_BIT, R_STB_BIT, B_STB_BIT = 5, 6, 7",
+    "G_STB_BIT, R_STB_BIT, B_STB_BIT = 4, 6, 7",
+    "G_STB_BIT is uio[4]",
+)
+
+table_move_case("WS2812 RX moved in the table alone", "ws2812_rx",
+                "ui_in[1]", "ui_in[2]", "RX", "firmware/asm/ws2812_rx.asm")
 
 
 concrete_mutation_case(
@@ -731,6 +816,24 @@ concrete_mutation_case(
 table_move_case("Modbus DE moved in the table alone", "modbus",
                 "uo_out[1]", "uo_out[2]", "DE", "firmware/asm/modbus_rtu.asm")
 
+# The bus-row client (issue #893) is held to the same `modbus` profile on the
+# emulator map's wires; its data bit is shifted up to the TX pin.
+concrete_mutation_case(
+    "Modbus client data bit shifted past the TX pin",
+    "firmware/asm/modbus_client.asm",
+    "        SHF   R2, LEFT          ;  bit 5\n",
+    "        SHF   R2, LEFT          ;  bit 5\n        SHF   R2, LEFT\n",
+    "can write 0x50",
+)
+
+concrete_mutation_case(
+    "Modbus client stop image writes a pin outside TX/DE",
+    "firmware/asm/modbus_client.asm",
+    "        LDI   R2, 0x30          ;  = 434",
+    "        LDI   R2, 0x70          ;  = 434",
+    "can write 0x70",
+)
+
 
 concrete_mutation_case(
     "USB LS idle-J pin image LDI mutated to Full-Speed polarity",
@@ -768,6 +871,144 @@ table_move_case("USB LS DM moved in the table alone", "usb_ls_tx",
                 "uo_out[1]", "uo_out[2]", "USB_DM", "firmware/asm/usb_ls_tx.asm")
 
 
+# 10BASE-T transmit (DR 0029 item 1, issue #949): two images in lockstep.
+# The TD+ image configures both engines' DR 0027 pin masks and writes no
+# pin-mode register; the TD- image drives a runtime uio pin, so its pin mode
+# is the table's (`pin_modes.eth_10bt_n`).
+concrete_mutation_case(
+    "10BASE-T TD+ pin mask mutated (PIN_UO_MASK)",
+    "firmware/asm/eth_10bt_p.asm",
+    "        LDI   R0, 0x01\n        WCTL  PIN_UO_MASK, R0",
+    "        LDI   R0, 0x02\n        WCTL  PIN_UO_MASK, R0",
+    "`WCTL PIN_UO_MASK` writes 0x02, but the table's eth_10bt TD+ pin uo_out[0] is 0x01",
+)
+
+concrete_mutation_case(
+    "10BASE-T TD- pin mask mutated (PIN_UIO_MASK, the pin the TD+ image hands to Engine 1)",
+    "firmware/asm/eth_10bt_p.asm",
+    "        LDI   R0, 0x01\n        WCTL  PIN_UIO_MASK, R0",
+    "        LDI   R0, 0x04\n        WCTL  PIN_UIO_MASK, R0",
+    "`WCTL PIN_UIO_MASK` writes 0x04, but the table's eth_10bt TD- pin uio[0] is 0x01",
+)
+
+@case("10BASE-T pin masks: the control register's index spelling is the same site")
+def _(fx):
+    """Issue #711's rule, for DR 0027's pin masks: `WCTL 0x1C, R0` assembles
+    to the same word as `WCTL PIN_UIO_MASK, R0`, so it must be the same
+    checked site. Checked in process, asserting on the concrete layer; the
+    emulator record is loaded because it inventories files on this tree."""
+    rel = "firmware/asm/eth_10bt_p.asm"
+
+    def sites():
+        ck = load_checker().Checker(fx.root, RECORD, EMU_RECORD)
+        ck.load_emulator()
+        assert ck.load_table(), ck.schema.errors
+        ck.run_inventory()
+        assert ck.concrete.ok, ck.concrete.errors
+        return ck.concrete.sites
+
+    by_name = sites()
+    fx.mutate(rel, "WCTL  PIN_UIO_MASK, R0", "WCTL  0x1C, R0")
+    assert sites() == by_name
+    fx.mutate(rel, "WCTL  PIN_UO_MASK, R0", "WCTL  0x1B, R0")
+    assert sites() == by_name
+    fx.mutate(rel, "        LDI   R0, 0x01\n        WCTL  0x1C, R0",
+              "        LDI   R0, 0x04\n        WCTL  0x1C, R0")
+    out = expect_fail(fx, "`WCTL PIN_UIO_MASK` writes 0x04", "concrete-firmware-bench")
+    assert "eth_10bt_p.asm:9" in out, out
+
+concrete_mutation_case(
+    "10BASE-T TD+ image writes a pin-mode register",
+    "firmware/asm/eth_10bt_p.asm",
+    "        WCTL  PIN_UO_MASK, R0 ; Engine 0 owns uo_out[0]\n",
+    "        WCTL  PIN_UO_MASK, R0 ; Engine 0 owns uo_out[0]\n        WCTL  UIO_DIR, R0\n",
+    "writes UIO_DIR; eth_10bt_p drives TD+ on a dedicated output",
+)
+
+concrete_mutation_case(
+    "10BASE-T TD+ line driven from the next-octet register",
+    "firmware/asm/eth_10bt_p.asm",
+    "        OUT   UO_OUT, R1\n",
+    "        OUT   UO_OUT, R2\n",
+    "OUT UO_OUT from R2; only R0 and R1 (the octet and its complement) may drive the eth_10bt TD+ pin",
+)
+
+concrete_mutation_case(
+    "10BASE-T TD- image opens its line's drain instead of driving push-pull",
+    "firmware/asm/eth_10bt_n.asm",
+    "        WCTL  UIO_DIR, R0     ; uio[0] is a push-pull output\n",
+    "        WCTL  UIO_DIR, R0     ; uio[0] is a push-pull output\n        WCTL  UIO_OD, R0\n",
+    "writes WCTL UIO_OD; eth_10bt_n drives TD- push-pull only",
+)
+
+unwired_mutation_case(
+    "10BASE-T TD- driver enables the wrong uio pin",
+    "firmware/asm/eth_10bt_n.asm",
+    "        LDI   R0, 0x01\n        WCTL  UIO_DIR, R0",
+    "        LDI   R0, 0x02\n        WCTL  UIO_DIR, R0",
+    "eth_10bt_n.asm: `WCTL UIO_DIR` writes 0x2, table push-pull mask is 0x01",
+)
+
+unwired_mutation_case(
+    "10BASE-T TD- image never enables its driver",
+    "firmware/asm/eth_10bt_n.asm",
+    "        LDI   R0, 0x01\n        WCTL  UIO_DIR, R0     ; uio[0] is a push-pull output\n",
+    "",
+    "eth_10bt_n.asm: drives push-pull pins (mask 0x01) but has no `WCTL UIO_DIR`",
+)
+
+concrete_mutation_case(
+    "10BASE-T TD- line driven from the next-octet register",
+    "firmware/asm/eth_10bt_n.asm",
+    "        OUT   UIO_OUT, R0     ; idle level before the driver is enabled",
+    "        OUT   UIO_OUT, R2     ; idle level before the driver is enabled",
+    "OUT UIO_OUT from R2; only R0 and R1 (the octet and its complement) may drive the eth_10bt TD- pin",
+)
+
+concrete_mutation_case(
+    "10BASE-T bench TD+ pin mutated",
+    "verification/test_multi_engine_eth_10bt.py",
+    'P_PIN, P_BIT = "uo_out", 0',
+    'P_PIN, P_BIT = "uo_out", 1',
+    "P_PIN/P_BIT is uo_out[1]",
+)
+
+concrete_mutation_case(
+    "10BASE-T bench TD- pin mutated",
+    "verification/test_multi_engine_eth_10bt.py",
+    'N_PIN, N_BIT = "uio", 0',
+    'N_PIN, N_BIT = "uio", 1',
+    "N_PIN/N_BIT is uio[1]",
+)
+
+table_mutation_case(
+    "10BASE-T TD+ moved in the table alone: the TD+ image and the bench fail by file",
+    lambda t: (pin(t, "uo_out[0]")["protocol_roles"].__setitem__("eth_10bt", "unused"),
+               pin(t, "uo_out[1]")["protocol_roles"].__setitem__("eth_10bt", "TD+")),
+    "`WCTL PIN_UO_MASK` writes 0x01, but the table's eth_10bt TD+ pin uo_out[1] is 0x02",
+    layer="concrete-firmware-bench",
+)
+
+table_mutation_case(
+    "10BASE-T TD- moved in the table alone: the declared pin mode no longer derives",
+    lambda t: (pin(t, "uio[0]")["protocol_roles"].__setitem__("eth_10bt", "unused"),
+               pin(t, "uio[1]")["protocol_roles"].__setitem__("eth_10bt", "TD-")),
+    "table.pin_modes.eth_10bt_n.uio_dir 0x01 != 0x02 derived",
+)
+
+
+@case("10BASE-T TD- moved with its pin mode: the bench fails and the TD- driver is unwired")
+def _(fx):
+    def mv(t):
+        pin(t, "uio[0]")["protocol_roles"]["eth_10bt"] = "unused"
+        pin(t, "uio[1]")["protocol_roles"]["eth_10bt"] = "TD-"
+        t["pin_modes"]["eth_10bt_n"]["uio_dir"] = "0x02"
+    fx.mutate_table(mv)
+    out = expect_fail(fx, "N_PIN/N_BIT is uio[0] but the table assigns eth_10bt.TD- to uio[1]",
+                      "concrete-firmware-bench")
+    assert "unwired: firmware/asm/eth_10bt_n.asm: `WCTL UIO_DIR` writes 0x1, table push-pull mask is 0x02" in out, out
+
+
 concrete_mutation_case(
     "PS/2 released-bus image mutated",
     "firmware/asm/ps2_device.asm",
@@ -798,6 +1039,38 @@ concrete_mutation_case(
     "        ADD   R3, R3\n        ADD   R3, R3\n        ADD   R3, R3\n",
     "        ADD   R3, R3\n        ADD   R3, R3\n",
     "a bit is moved by 2 doubling(s)",
+)
+
+concrete_mutation_case(
+    "PS/2 host released-bus image mutated",
+    "firmware/asm/ps2_host.asm",
+    "        LDI   R3, 0x0C\n        OUT   UIO_OUT, R3      ; release CLK and DATA before enabling drivers",
+    "        LDI   R3, 0x0D\n        OUT   UIO_OUT, R3      ; release CLK and DATA before enabling drivers",
+    "open-drain pin image 0x0D",
+)
+
+concrete_mutation_case(
+    "PS/2 host CLK-release mask mutated",
+    "firmware/asm/ps2_host.asm",
+    "        LDI   R2, 0x04\n        OR    R3, R2           ; keep PS2_CLK released",
+    "        LDI   R2, 0x02\n        OR    R3, R2           ; keep PS2_CLK released",
+    "CLK-release mask 0x02",
+)
+
+concrete_mutation_case(
+    "PS/2 host data bit moved by the wrong number of doublings",
+    "firmware/asm/ps2_host.asm",
+    "        ADD   R3, R3\n        ADD   R3, R3\n        ADD   R3, R3           ; bit 0 -> bit 3 (PS2_DATA)\n",
+    "        ADD   R3, R3\n        ADD   R3, R3           ; bit 0 -> bit 3 (PS2_DATA)\n",
+    "a bit is moved by 2 doubling(s)",
+)
+
+concrete_mutation_case(
+    "PS/2 host bench CLK_BIT mutated",
+    "verification/test_firmware_ps2_host.py",
+    "CLK_BIT, DATA_BIT = 2, 3",
+    "CLK_BIT, DATA_BIT = 1, 3",
+    "CLK_BIT is uio[1]",
 )
 
 concrete_mutation_case(
@@ -1497,6 +1770,27 @@ adjacency_case(
     "        LDI   R3, 0x09\n        OUT   UIO_OUT, R3      ; release DQ",
     "pin image 0x09 for OUT UIO_OUT",
 )
+concrete_mutation_case(
+    "1-Wire device pin image mutated outside {0, DQ}",
+    "firmware/asm/onewire_device.asm",
+    "        LDI   R1, 0x08\n        OUT   UIO_OUT, R1      ; DQ released (1) before enabling UIO_OD",
+    "        LDI   R1, 0x04\n        OUT   UIO_OUT, R1      ; DQ released (1) before enabling UIO_OD",
+    "pin image 0x04 for OUT UIO_OUT; a 1-Wire device writes only 0 (assert) or the released DQ mask 0x08",
+)
+concrete_mutation_case(
+    "1-Wire device gains a forbidden OUT to UO_OUT",
+    "firmware/asm/onewire_device.asm",
+    "        OUT   UIO_OUT, R0      ; pull DQ low: presence pulse",
+    "        OUT   UO_OUT, R0       ; forbidden result write",
+    "OUT to port UO_OUT; the table allows ['UIO_OUT'] for this profile",
+)
+concrete_mutation_case(
+    "1-Wire device bench DQ_BIT mutated",
+    "verification/test_firmware_onewire_device.py",
+    "DQ_BIT = 3",
+    "DQ_BIT = 2",
+    "DQ_BIT is uio[2]",
+)
 adjacency_case(
     "SWD per-bit image: a WAIT between the LDI and its OUT is not an image site",
     "firmware/asm/swd_probe.asm",
@@ -1727,7 +2021,8 @@ def _(fx):
 @case("i2c_checks: a third OUT UIO_OUT in one multi-line generator string is not an idle/START site")
 def _(fx):
     mod = load_checker()
-    ck = mod.Checker(REPO_ROOT, RECORD)
+    ck = mod.Checker(REPO_ROOT, RECORD, EMU_RECORD)
+    ck.load_emulator()  # its inventory rows join DR 0010's in load_table
     assert ck.load_table(), ck.schema.errors
     scl, sda = ck.mask_of("i2c_transfer", "SCL"), ck.mask_of("i2c_transfer", "SDA")
     src = ('b.raw("""\n'
@@ -2456,6 +2751,56 @@ def _(fx):
     )
 
 
+@case("schema: a table that does not load leaves no later layer reading PASS")
+def _(fx):
+    fx.path("firmware/asm/uart_rx_57600.asm").write_text("HALT\n", encoding="utf-8")
+    code, out = fx.run()
+    assert code == 1, out
+    for layer in ("metadata-capability", "concrete-firmware-bench", EMU):
+        assert f"[{layer}] FAIL (0 site(s) checked)" in out, out
+
+
+def uart_row_case(name: str, old: str, new: str, diag: str):
+    @case(f"uart_row: {name}")
+    def _(fx):
+        path = fx.path("firmware/asm/uart_peer.asm")
+        text = path.read_text(encoding="utf-8")
+        assert old in text, old
+        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+        expect_fail(fx, diag, "concrete-firmware-bench")
+
+
+uart_row_case("an RXD mask off W2 fails", "LDI   R1, 0x40", "LDI   R1, 0x20",
+              "the table's RXD mask is 0x40")
+uart_row_case("a data bit moved off W1 fails", "        SHF   R2, LEFT          ; TXD is bit 5\n",
+              "", "OUT UIO_OUT may only write 0, 0x20, or one data bit")
+uart_row_case("an extra driven wire fails", "LDI   R2, 0x20", "LDI   R2, 0x60",
+              "`WCTL UIO_DIR` must write 0x20")
+
+
+def can_row_case(name: str, old: str, new: str, diag: str, *extra: str):
+    @case(f"can_row: {name}")
+    def _(fx):
+        path = fx.path("firmware/asm/can_peer.asm")
+        text = path.read_text(encoding="utf-8")
+        assert old in text, old
+        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+        expect_fail(fx, diag, None if extra else "concrete-firmware-bench", *extra)
+
+
+can_row_case("a CAN_RXD mask off W2 fails", "LDI   R1, 0x40", "LDI   R1, 0x20",
+             "the table's CAN_RXD mask is 0x40")
+can_row_case("a CAN_TXD image off W1 fails", "LDI   R3, 0x20\n        OUT   UIO_OUT, R3",
+             "LDI   R3, 0x40\n        OUT   UIO_OUT, R3",
+             "OUT UIO_OUT must write 0x00 (dominant) or 0x20")
+can_row_case("reusing UIO_DIR as scratch fails", "WCTL  UIO_DIR, R2",
+             "WCTL  UIO_DIR, R2\n        WCTL  UIO_DIR, R2",
+             "bus-row CAN must write WCTL UIO_DIR once")
+can_row_case("driving extra uio bits via UIO_DIR fails", "LDI   R2, 0x20          ; recessive HIGH",
+             "LDI   R2, 0x60          ; recessive HIGH",
+             "table push-pull mask is 0x20", "--require-implemented")
+
+
 @case("structure: every prof_* handler is classified by METADATA_PROFILES")
 def _(fx):
     """`run_inventory` picks the layer a missing inventory file is reported on
@@ -2483,15 +2828,18 @@ def _(fx):
     metadata = {"prof_info"}
     concrete = {
         "prof_uart_tx", "prof_uart_rx", "prof_spi", "prof_i2c", "prof_i2c_gen",
-        "prof_demo", "prof_ws2812", "prof_ps2", "prof_onewire", "prof_dmx512", "prof_nec_ir",
+        "prof_demo", "prof_supervisor", "prof_classifier", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
+        "prof_dmx512", "prof_nec_ir",
         "prof_nec_ir_rx",
-        "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
+        "prof_uart_row", "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
         "prof_bench_can", "prof_bench_uart", "prof_bench_dmx512", "prof_bench_ws2812",
-        "prof_bench_nec_ir", "prof_bench_nec_ir_rx", "prof_bench_modbus",
+        "prof_bench_ws2812_rx", "prof_bench_nec_ir", "prof_bench_nec_ir_rx",
+        "prof_bench_modbus",
         "prof_bench_ps2", "prof_bench_onewire", "prof_bench_swd", "prof_bench_spi",
         "prof_bench_i2c", "prof_bench_i2c_sr", "prof_bench_load", "prof_top",
         "prof_core", "prof_isa_ports", "prof_dali", "prof_bench_dali",
         "prof_usb_ls_tx", "prof_bench_usb_ls",
+        "prof_eth_10bt_p", "prof_eth_10bt_n", "prof_bench_eth_10bt",
     }
 
     classified = metadata | concrete
@@ -2696,6 +3044,586 @@ wctl_index_accept_case(
 wctl_index_accept_case(
     "WCTL index: an I2S PM_ADDR write by index is the table-base write",
     "firmware/asm/i2s_tx.asm", "WCTL  PM_ADDR, R1", "WCTL  {idx}, R1", PM_IDX, 2)
+
+# ---------------------------------------------------------------- DR 0030
+# The emulator map (issue #865): its own record and fence, checked as a
+# fifth result. Every case edits the REAL map, the REAL manifest, the boot
+# program, the top level or the tool, and runs the REAL shipped script.
+EMU = "emulator-map"
+
+
+def emu_node(table, path: str):
+    """The object that holds the member a dotted path of the emulator table names."""
+    parent_path, _, _key = path.rpartition(".")
+    node = table
+    for key in parent_path.split(".") if parent_path else ():
+        node = node[int(key)] if isinstance(node, list) else node[key]
+    return node
+
+
+def emu_table_mutation_case(name: str, path: str, value, needle: str, *, remove: bool = False) -> None:
+    """Set (`remove`: delete) one member of the emulator map and expect the
+    emulator layer to fail naming it."""
+    def mutate(table: dict) -> None:
+        parent = emu_node(table, path)
+        key = path.rpartition(".")[2]
+        if remove:
+            del parent[int(key) if isinstance(parent, list) else key]
+        else:
+            parent[int(key) if isinstance(parent, list) else key] = value
+
+    @case(name)
+    def check(fx: Fixture) -> None:
+        fx.mutate_emulator_table(mutate)
+        expect_fail(fx, needle, EMU)
+
+
+def emu_source_mutation_case(name: str, rel: str, old: str, new: str, needle: str) -> None:
+    @case(name)
+    def check(fx: Fixture) -> None:
+        fx.mutate(rel, old, new)
+        expect_fail(fx, needle, EMU)
+
+
+@case("emulator-map: the committed map, manifest, boot ROM, top level and tool agree")
+def _(fx):
+    code, out = fx.run("--format", "json")
+    assert code == 0, out
+    doc = json.loads(out)
+    emu = doc["emulator_map"]
+    assert emu["record"] == EMU_RECORD, out
+    assert emu["bus_wires"] == {"W0": "uio[4]", "W1": "uio[5]", "W2": "uio[6]", "W3": "uio[7]"}, out
+    assert emu["variants"]["can"] == {
+        "phases": ["can"], "on_map": [], "needs_variant": ["firmware/asm/can_2a.asm"],
+        "variants": ["firmware/asm/can_peer.asm", "firmware/asm/can_sender.asm"]}, out
+    assert sorted(emu["variants"]) == ["can", "dali", "i2c", "modbus", "onewire", "ps2", "spi", "swd", "uart"], out
+    assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 27, out
+    # the CAN conversation pair, the Modbus client and the SPI 4-mode device images are written for the bus row
+    assert emu["variants"]["modbus"] == {
+        "phases": ["modbus"], "on_map": [], "needs_variant": ["firmware/asm/modbus_rtu.asm"],
+        "variants": ["firmware/asm/modbus_client.asm"]}, out
+    assert emu["variants"]["spi"] == {
+        "phases": ["spi_transfer"],
+        "on_map": [],
+        "needs_variant": [
+            "firmware/asm/spi_mode0.asm",
+            "firmware/asm/spi_mode0_burst3.asm",
+            "firmware/asm/spi_mode1.asm",
+            "firmware/asm/spi_mode2.asm",
+            "firmware/asm/spi_mode3.asm",
+        ],
+        "variants": [
+            "firmware/asm/spi_device_mode0.asm",
+            "firmware/asm/spi_device_mode1.asm",
+            "firmware/asm/spi_device_mode2.asm",
+            "firmware/asm/spi_device_mode3.asm",
+        ],
+    }, out
+    assert all(v["variants"] == [] and v["on_map"] == [] for k, v in emu["variants"].items()
+               if k not in ("can", "modbus", "spi")), out
+    slots = emu["slots"]
+    assert [s["name"] for s in slots][:2] == ["boot", "classifier"] and slots[0]["pending"] is None and slots[1]["pending"], out
+    assert slots[2] == {"name": "uart_rx", "role": "protocol", "protocol": "uart",
+                        "source": "firmware/asm/uart_rx.asm", "on_map": False, "pending": None,
+                        "address": 2048}, out
+    assert len(slots) == 12 and not any(s["on_map"] for s in slots), out
+    code, out = fx.run("--require-implemented")
+    assert code == 0 and f"[{EMU}] PASS" in out, out
+
+
+@case("emulator-map: the layer is required with the repository's own record and optional with another")
+def _(fx):
+    fx.path(EMU_RECORD).unlink()
+    code, out = fx.run()
+    assert code == 1 and f"[{EMU}] FAIL" in out, out
+    assert f"{EMU_RECORD}: missing source file" in out, out
+    fx.reset()
+    # a custom DR 0010 record alone does not ask for the emulator map
+    code, out = fx.run("--record", "firmware/asm/uart_tx.asm")
+    assert code == 1, out  # not a record: its pin-roles table is missing
+    assert f"[{EMU}] PASS" in out and "not checked: no emulator record was given" in out, out
+    code, out = fx.run("--emulator-record", "nowhere.md")
+    assert code == 1 and "nowhere.md: missing source file" in out, out
+    fx.path(EMU_RECORD).write_text("no fence here\n", encoding="utf-8")
+    code, out = fx.run()
+    assert code == 1 and "expected exactly one ```json emulator-map fenced table, found 0" in out, out
+
+
+emu_table_mutation_case(
+    "emulator-map: a flash pin that is not DR 0010's SPI pin fails",
+    "flash.pins.CS", "uio[4]", "flash.pins.CS: uio[4] but DR 0010 places the SPI CS on uio[0]")
+emu_table_mutation_case(
+    "emulator-map: a bus wire on uo_out fails: it could never be undriven",
+    "bus.wires.W3", "uo_out[7]", "is not a uio pin: a bus wire must be able to stay undriven")
+emu_table_mutation_case(
+    "emulator-map: a bus wire on ui_in fails: it could not transmit",
+    "bus.wires.W1", "ui_in[2]", "bus.wires.W1: ui_in[2] is not a uio pin")
+emu_table_mutation_case(
+    "emulator-map: a bus wire on a flash pin fails",
+    "bus.wires.W0", "uio[2]", "bus.wires.W0: uio[2] is a flash pin")
+emu_table_mutation_case(
+    "emulator-map: a bus wire on a pin DR 0010 gives a protocol role fails",
+    "bus.wires.W3", "uio[3]",
+    "DR 0010 gives uio[3] electrical role runtime and protocol roles ['i2c_transfer', 'onewire', "
+    "'ps2', 'spi_transfer', 'swd']")
+@case("emulator-map: an unlisted phase with a role on the bus row fails (#970)")
+def _(fx):
+    fx.mutate_emulator_table(lambda t: t["bus"].pop("standalone_phases"))
+    expect_fail(fx, "bus.wires.W1: DR 0010 gives uio[5] electrical role runtime and protocol roles "
+                "['ws2812_rx']; the bus row must have no role there", EMU)
+
+
+@case("emulator-map: a stand-alone phase on the row must be a runtime pin")
+def _(fx):
+    def fixed(t):
+        pin(t, "uio[5]")["electrical_role"] = "push_pull"
+        t["push_pull_mask"] = "0x20"
+        t["pin_modes"]["ws2812_rx"]["uio_dir"] = "0xC0"
+    fx.mutate_table(fixed)
+    expect_fail(fx, "bus.wires.W1: DR 0010 gives uio[5] electrical role push_pull", EMU)
+
+
+for _name, _phase, _why, _needle in (
+    ("a stand-alone phase DR 0010 does not have", "nope", "x", "nope: not a phase of DR 0010's table"),
+    ("a stand-alone phase the map places", "uart_rx", "x", "uart_rx: the map places this phase on the row"),
+    ("a stand-alone phase without a reason", "ws2812_rx", " ", "ws2812_rx: needs the reason"),
+    ("a stand-alone phase with no role on the row", "nec_ir_rx", "x",
+     "nec_ir_rx: DR 0010 gives the phase no role on a bus wire; drop the entry"),
+):
+    @case(f"emulator-map: {_name} fails")
+    def _(fx, phase=_phase, why=_why, needle=_needle):
+        fx.mutate_emulator_table(lambda t: t["bus"]["standalone_phases"].__setitem__(phase, why))
+        expect_fail(fx, f"emulator-map.bus.standalone_phases.{needle}", EMU)
+
+
+@case("emulator-map: a stand-alone image in any layout slot fails, boot and classifier included")
+def _(fx):
+    hexfile = "firmware/build/ws2812_rx.hex"
+    fx.path(hexfile).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(REPO_ROOT / hexfile, fx.path(hexfile))
+    for i in (0, 1, 2):
+        def put(doc, i=i):
+            doc["slots"][i]["image"] = "build/ws2812_rx.hex"
+            doc["slots"][i].pop("pending", None)
+        fx.mutate_json(LAYOUT, put)
+        expect_fail(fx, f"slots[{i}]: firmware/asm/ws2812_rx.asm is a ws2812_rx image, which "
+                    "`bus.standalone_phases` lets drive the bus row", EMU)
+        fx.reset()
+
+
+emu_table_mutation_case(
+    "emulator-map: two wires on one pin fail",
+    "bus.wires.W3", "uio[6]", "uio[6] is already wire W2")
+emu_table_mutation_case(
+    "emulator-map: a malformed wire label fails",
+    "bus.wires.W2", "uio", "emulator-map.bus.wires: must be a non-empty object")
+emu_table_mutation_case(
+    "emulator-map: a listen wire that is not a wire fails",
+    "bus.listen_wire", "W9", "emulator-map.bus.listen_wire: 'W9' is not one of the bus wires")
+emu_table_mutation_case(
+    "emulator-map: a protocol with no role on the listen wire fails",
+    "protocols.uart.uart_rx.RX", "W1",
+    "emulator-map.protocols.uart: no role on the listen wire 'W2'")
+emu_table_mutation_case(
+    "emulator-map: a role on an unknown wire fails",
+    "protocols.can.can.CAN_RXD", "W9", "emulator-map.protocols.can.can.CAN_RXD: unknown wire 'W9'")
+emu_table_mutation_case(
+    "emulator-map: a pin-mode value that the roles do not imply fails",
+    "pin_modes.uart_tx.uio_dir", "0x01",
+    "emulator-map.pin_modes.uart_tx.uio_dir 0x01 != 0x20 derived")
+emu_table_mutation_case(
+    "emulator-map: a status output on a uio pin fails",
+    "status.pins", ["uio[0]"], "emulator-map.status.pins: 'uio[0]' is not a uo_out pin label")
+emu_table_mutation_case(
+    "emulator-map: a status output owned by another engine fails",
+    "status.owner_engine", 1, "emulator-map.status.owner_engine: 1; Engine 0 owns uo_out at reset")
+emu_table_mutation_case(
+    "emulator-map: a top that is not the top level fails",
+    "top", "rtl/protocol_core.v", "emulator-map.top: must name DR 0010's `top` inventory file")
+emu_table_mutation_case(
+    "emulator-map: a boot ROM path that is not on the tree fails",
+    "flash.boot_rom", "firmware/asm/boot/missing.asm", "boot/missing.asm: missing source file")
+emu_table_mutation_case(
+    "emulator-map: a layout geometry that is not the tool's fails",
+    "layout.slot_bytes", 512,
+    "emulator-map.layout.slot_bytes: 512 is not firmware/tools/mkflash.py's SLOT_BYTES 1024")
+emu_table_mutation_case(
+    "emulator-map: a CRC inside the image's words fails",
+    "layout.crc_word", 255,
+    "emulator-map.layout.crc_word: 255; firmware/tools/mkflash.py puts the image CRC")
+emu_table_mutation_case(
+    "emulator-map: a missing block of the map fails",
+    "bus", None, "emulator-map: 'bus' must be an object", remove=True)
+emu_table_mutation_case(
+    "emulator-map: a manifest schema the tool does not write fails",
+    "layout.schema", "mkflash.layout/2", "emulator-map.layout.schema: 'mkflash.layout/2'")
+
+
+@case("emulator-map: a dropped role, an unknown role, a shared phase and a missing protocol fail")
+def _(fx):
+    fx.mutate_emulator_table(lambda t: t["protocols"]["spi"]["spi_transfer"].pop("MISO"))
+    expect_fail(fx, "emulator-map.protocols.spi.spi_transfer: roles ['CS', 'MOSI', 'SCLK'] != the "
+                    "phase's ['CS', 'MISO', 'MOSI', 'SCLK']", EMU)
+    fx.reset()
+    fx.mutate_emulator_table(lambda t: t["protocols"]["can"]["can"].__setitem__("DIN", "W1"))
+    expect_fail(fx, "emulator-map.protocols.can.can: roles ['CAN_RXD', 'CAN_TXD', 'DIN'] != the phase's", EMU)
+    fx.reset()
+    fx.mutate_emulator_table(lambda t: t["protocols"]["can"].__setitem__("uart_rx", {"RX": "W2"}))
+    expect_fail(fx, "emulator-map.protocols.uart.uart_rx: the uart_rx phase is already can's", EMU)
+    fx.reset()
+    fx.mutate_emulator_table(lambda t: t["protocols"].pop("modbus"))
+    fx.mutate_emulator_table(lambda t: [r.pop("on", None) for r in t["inventory"] if r.get("on") == "modbus"])
+    # a map that is not sound is reported without reading the manifest
+    out = expect_fail(fx, "emulator-map.protocols: no protocol places the modbus phase, so a modbus image "
+                          "cannot be held to the row", EMU)
+    assert "no slot for the modbus protocol" not in out, out
+    fx.reset()
+    fx.mutate_emulator_table(lambda t: t["protocols"]["dali"].__setitem__("ws2812", {"DIN": "W1"}))
+    expect_fail(fx, "emulator-map.protocols.dali.ws2812: no profile recipe can check an image of this phase", EMU)
+
+
+@case("emulator-map: a bench-debug bit off the bus row, or an unknown one, fails")
+def _(fx):
+    fx.mutate_emulator_table(lambda t: t["bench_debug"]["uart_rx"]["bits"].__setitem__("FRAME_ERROR", 2))
+    expect_fail(fx, "emulator-map.bench_debug.uart_rx.bits: bit(s) [2] are not bus wires", EMU)
+    fx.reset()
+    fx.mutate_emulator_table(lambda t: t["bench_debug"].__setitem__("can", {"port": "uio", "bits": {"DE": 4}}))
+    expect_fail(fx, "emulator-map.bench_debug: keys must be a subset of ['uart_rx']", EMU)
+    fx.reset()
+    fx.mutate_emulator_table(lambda t: t["bench_debug"]["uart_rx"]["bits"].pop("SAMPLE_MARK"))
+    expect_fail(fx, "emulator-map.bench_debug.uart_rx.bits: names ['FRAME_ERROR'] != ['FRAME_ERROR', "
+                    "'SAMPLE_MARK']", EMU)
+
+
+@case("emulator-map: pin_modes must cover exactly the placed phases")
+def _(fx):
+    fx.mutate_emulator_table(lambda t: t["pin_modes"].pop("can"))
+    expect_fail(fx, "emulator-map.pin_modes: keys ['dali', 'i2c_transfer', 'modbus', 'onewire', 'ps2', "
+                    "'spi_transfer', 'swd', 'uart_rx', 'uart_tx'] must be exactly the placed phases", EMU)
+    fx.reset()
+    fx.mutate_emulator_table(lambda t: t["pin_modes"].__setitem__("demo", {"uio_dir": "0", "uio_od": "0"}))
+    expect_fail(fx, "emulator-map.pin_modes: keys ['can', 'dali'", EMU)
+
+
+emu_source_mutation_case(
+    "emulator-map: a boot ROM that drives other uio pins for the flash fails",
+    BOOT_ROM, "LDI   R2, 0x0B\n        WCTL  UIO_DIR, R2", "LDI   R2, 0x09\n        WCTL  UIO_DIR, R2",
+    "first `WCTL UIO_DIR` is not preceded by `LDI <reg>, 0x0B`")
+emu_source_mutation_case(
+    "emulator-map: a boot ROM that leaves the flash pins driven fails",
+    BOOT_ROM, "LDI   R0, 0x00\n        WCTL  UIO_DIR, R0", "LDI   R0, 0x0B\n        WCTL  UIO_DIR, R0",
+    "last `WCTL UIO_DIR` is not preceded by `LDI <reg>, 0x00`")
+emu_source_mutation_case(
+    "emulator-map: a boot ROM that enables the drivers before CS is high fails",
+    BOOT_ROM, "LDI   R2, 0x01\n        OUT   UIO_OUT, R2           ; CS0 high first",
+    "LDI   R2, 0x00\n        OUT   UIO_OUT, R2           ; CS0 high first",
+    "does not write the CS-high image 0x01 to UIO_OUT")
+emu_source_mutation_case(
+    "emulator-map: a boot ROM without the spi_boot label fails",
+    BOOT_ROM, "spi_boot:", "spi_boot_x:", "cannot find the `spi_boot:` label")
+emu_source_mutation_case(
+    "emulator-map: a secondary engine that owns a uio pin at reset fails",
+    TOP, "uio_mask_2      <= 8'h00;", "uio_mask_2      <= 8'h01;",
+    "uio_mask_2 resets to 8'h01; Engine 2 could drive a bus wire from reset")
+emu_source_mutation_case(
+    "emulator-map: a crossbar that does not gate an engine's pin mode fails",
+    TOP, "(eng3_uio_dir      & uio_mask_3)", "(eng3_uio_dir                )",
+    "the crossbar does not gate eng3_uio_dir with uio_mask_3")
+emu_source_mutation_case(
+    "emulator-map: a tool whose slot size is not the record's fails",
+    MKFLASH, "SLOT_BYTES = 1024", "SLOT_BYTES = 2048",
+    "emulator-map.layout.slot_bytes: 1024 is not firmware/tools/mkflash.py's SLOT_BYTES 2048")
+emu_source_mutation_case(
+    "emulator-map: a tool that moves the image CRC into the image fails",
+    MKFLASH, "IMAGE_CRC_WORD = WORDS", "IMAGE_CRC_WORD = WORDS - 1",
+    "emulator-map.layout.crc_word: 256; firmware/tools/mkflash.py puts the image CRC")
+
+
+@case("emulator-map: the manifest's slots are held to the map")
+def _(fx):
+    def slot(doc: dict, name: str) -> dict:
+        return next(s for s in doc["slots"] if s["name"] == name)
+
+    def drop(doc: dict, name: str) -> None:
+        doc["slots"] = [s for s in doc["slots"] if s["name"] != name]
+
+    def set_slot(doc: dict, name: str, key: str, value) -> None:
+        slot(doc, name)[key] = value
+
+    edits = [
+        (lambda d: set_slot(d, "can_2a", "address", 4608),
+         "slots[4]: address must be a non-negative multiple of 1024"),
+        (lambda d: set_slot(d, "can_2a", "address", 3072),
+         "slots[4]: address 3072 overlaps the slot before it"),
+        (lambda d: set_slot(d, "can_2a", "image", "build/uart_tx.hex"),
+         "slots[4]: build/uart_tx.hex is not on the tree; commit the image or mark the slot pending"),
+        (lambda d: set_slot(d, "can_2a", "image", "build/midi_rx.hex"),
+         "slots[4]: firmware/asm/midi_rx.asm is a uart_rx image, not one of the can phases ['can']"),
+        (lambda d: set_slot(d, "can_2a", "image", "build/spi_mode0.hex"),
+         "firmware/asm/spi_mode0.asm is a spi image, not one of the can phases"),
+        (lambda d: set_slot(d, "can_2a", "image", "build/nothing.hex"),
+         "slots[4]: build/nothing.hex is not on the tree; commit the image or mark the slot pending"),
+        (lambda d: set_slot(d, "can_2a", "protocol", "usb"),
+         "slots[4]: 'usb' is not a protocol of the emulator map"),
+        (lambda d: set_slot(d, "can_2a", "pending", "#870"),
+         "slots[4]: marked pending (#870) but build/can_2a.hex is on the tree; drop the marker"),
+        (lambda d: drop(d, "can_2a"),
+         "no slot for the can protocol; the layout holds one image per protocol"),
+        (lambda d: drop(d, "boot"), "slots[0]: the first slot is the boot image"),
+        (lambda d: set_slot(d, "boot", "address", 1024),
+         "slots[0]: the boot image is at address 0; the boot program reads no other"),
+        (lambda d: set_slot(d, "classifier", "name", "spi_mode0"),
+         "slots[6]: duplicate slot name 'spi_mode0'"),
+        (lambda d: d["slots"].append(dict(d["slots"][1], name="classifier2")) and None,
+         "one boot slot and at most one classifier slot, found 1 and 2"),
+        (lambda d: slot(d, "classifier").pop("pending") and None,
+         "slots[1]: build/classifier.hex is not on the tree"),
+        (lambda d: set_slot(d, "boot", "image", "build/missing_boot.hex"),
+         "slots[0]: build/missing_boot.hex is not on the tree"),
+        (lambda d: d.clear(), "schema must be 'mkflash.layout/1' and `slots` a non-empty list"),
+        (lambda d: d["slots"].append("extra") and None, "slots[12]: must be an object"),
+    ]
+    fx.path("firmware/build/stray.hex").write_text("0000\n", encoding="utf-8")
+    edits.append((lambda d: set_slot(d, "can_2a", "image", "build/stray.hex"),
+                  "slots[4]: build/stray.hex is not an assembled, inventoried program"))
+    edits.append((lambda d: set_slot(d, "boot", "pending", "#866"),
+                  "slots[0]: marked pending (#866) but build/supervisor.hex is on the tree; drop the marker"))
+    for n, (edit, needle) in enumerate(edits):
+        fx.reset()
+        fx.mutate_json(LAYOUT, edit)
+        try:
+            expect_fail(fx, needle, EMU)
+        except AssertionError as err:
+            raise AssertionError(f"edit {n} ({needle!r}): {err}") from None
+
+
+@case("emulator-map: a program on firmware/asm that neither table inventories fails")
+def _(fx):
+    fx.path("firmware/asm/uart_rx_row.asm").write_text(
+        fx.path("firmware/asm/uart_rx.asm").read_text(encoding="utf-8"), encoding="utf-8")
+    expect_fail(fx, "firmware/asm/uart_rx_row.asm: committed firmware file is not in the inventory", "schema")
+
+
+# A bus-row UART receiver: the committed receiver with RX on W2 (uio[6]) --
+# one shift replaces six, NOPs keep the 7-cycle slot -- listed in the
+# emulator record's inventory with `on: "uart"`.
+ROW_RX_SHIFT = "        SHF   R2, LEFT         ; move the sampled bit up to bit 7\n"
+ROW_RX_EDITS = [("LDI   R1, 2\n", "LDI   R1, 0x40\n"), ("IN    R2, UI_IN", "IN    R2, UIO_IN")]
+
+
+def add_row_receiver(fx: Fixture, on: str = "uart", *, move_pin: bool = True,
+                     name: str = "uart_rx_row") -> str:
+    text = fx.path("firmware/asm/uart_rx.asm").read_text(encoding="utf-8")
+    if move_pin:
+        for old, new in ROW_RX_EDITS:
+            text = text.replace(old, new)
+        text = text.replace(ROW_RX_SHIFT * 6, ROW_RX_SHIFT + "        NOP\n" * 5)
+    rel = f"firmware/asm/{name}.asm"
+    fx.path(rel).write_text(text, encoding="utf-8")
+    row = {"file": rel, "profile": "uart_rx", "patterns": ["asm_ports", "uart_rx_mask", "uart_rx_debug"]}
+    if on:
+        row["on"] = on
+    fx.mutate_emulator_table(lambda t: t["inventory"].append(row))
+    return rel
+
+
+@case("emulator-map: a bus-row variant is held to its profile's recipe on the map's wires")
+def _(fx):
+    rel = add_row_receiver(fx)
+    code, out = fx.run("--require-implemented")
+    assert code == 0, out
+    assert f"uart: on the map none; bus-row variants ['{rel}']; need a variant ['firmware/asm/midi_rx.asm'" in out, out
+    doc = json.loads(fx.run("--format", "json")[1])
+    assert doc["emulator_map"]["variants"]["uart"]["variants"] == [rel], out
+    # as many sites as the committed receiver: 9 INs and 9 OUT UIO_OUTs are its own
+    added = concrete_sites(out) - clean_concrete_sites()
+    fx.reset()
+    fx.path(rel).unlink()
+    fx.path("firmware/asm/uart_rx.asm").unlink()
+    fx.mutate_table(lambda t: t.__setitem__(
+        "inventory", [e for e in t["inventory"] if e["file"] != "firmware/asm/uart_rx.asm"]))
+    removed = clean_concrete_sites() - concrete_sites(fx.run()[1])
+    # ... plus the two pin-mode register sites: the map's modes are keyed by
+    # phase (`uart_rx`), so the variant is held to them where the committed
+    # receiver is held to DR 0010's `uart` profile's
+    assert added == removed + 2, (added, removed)
+
+
+@case("emulator-map: a bus-row variant that still uses DR 0010's pins fails on the concrete layer")
+def _(fx):
+    rel = add_row_receiver(fx, move_pin=False)
+    out = expect_fail(fx, f"{rel}:", "concrete-firmware-bench")
+    assert "RX bit mask LDI R1, 2 but the table's uart_rx RX pin ('uio', 6) is 0x40" in out, out
+    assert "IN from port UI_IN; the table allows ['UIO_IN'] for this profile" in out, out
+
+
+@case("emulator-map: a bus-row variant listed for the wrong protocol keeps that protocol's wires")
+def _(fx):
+    add_row_receiver(fx, on="can")
+    out = expect_fail(fx, "RX bit mask LDI R1, 0x40 but the table's uart_rx RX pin ('ui_in', 1) is 0x02",
+                      "concrete-firmware-bench")
+    # and the map has no debug bits for CAN, so the bench-debug writes are not allowed either
+    assert "OUT to port UIO_OUT; the table allows ['UO_OUT'] for this profile" in out, out
+
+
+@case("emulator-map: an `on` that is not a protocol of the map fails")
+def _(fx):
+    add_row_receiver(fx, on="usb")
+    expect_fail(fx, "emulator-map.inventory[11] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
+                    "the emulator map", EMU)
+
+
+@case("emulator-map: a variant's pin-mode write is held to the map's value, not DR 0010's")
+def _(fx):
+    """A UART transmitter on W1: the image goes to UIO_OUT, then `UIO_DIR =
+    0x20`. With 0x01 (DR 0010's TX mask) the pin-mode check reports it unwired."""
+    text = fx.path("firmware/asm/uart_tx.asm").read_text(encoding="utf-8")
+    text = text.replace("        LDI   R1, 1            ; 0x01: bit mask, TX-idle level, and the\n",
+                        "        LDI   R1, 0x20          ; W1: bit mask, TX-idle level, and the\n", 1)
+    text = text.replace("        OUT   UO_OUT, R1       ; TX idles HIGH\n",
+                        "        OUT   UIO_OUT, R1       ; TX idles HIGH\n        LDI   R2, 0x20\n"
+                        "        WCTL  UIO_DIR, R2\n", 1)
+    text = text.replace("OUT   UO_OUT, R", "OUT   UIO_OUT, R")
+    rel = "firmware/asm/uart_tx_row.asm"
+    fx.path(rel).write_text(text, encoding="utf-8")
+    row = {"file": rel, "profile": "uart_tx", "patterns": ["asm_ports", "uart_tx_mask"], "on": "uart"}
+    fx.mutate_emulator_table(lambda t: t["inventory"].append(row))
+    code, out = fx.run("--require-implemented")
+    assert code == 0, out
+    fx.reset()
+    fx.path(rel).write_text(text.replace("LDI   R2, 0x20\n        WCTL  UIO_DIR, R2",
+                                         "LDI   R2, 0x01\n        WCTL  UIO_DIR, R2"), encoding="utf-8")
+    fx.mutate_emulator_table(lambda t: t["inventory"].append(row))
+    out = expect_fail(fx, rel, None, "--require-implemented")
+    assert f"{rel}: `WCTL UIO_DIR` writes 0x1, table push-pull mask is 0x20" in out, out
+
+
+@case("emulator-map: a slot that carries a bus-row variant is reported on the row")
+def _(fx):
+    rel = add_row_receiver(fx)
+    shutil.copy2(fx.path("firmware/build/uart_rx.hex"), fx.path("firmware/build/uart_rx_row.hex"))
+    fx.mutate_json(LAYOUT, lambda d: next(s for s in d["slots"] if s["name"] == "uart_rx").__setitem__(
+        "image", "build/uart_rx_row.hex"))
+    code, out = fx.run()
+    assert code == 0, out
+    assert f"layout slot uart_rx carries {rel}: on the bus row" in out, out
+    assert f"layout slot uart_rx carries {rel}: on DR 0010's pins" not in out, out
+    assert "layout slot midi_rx carries firmware/asm/midi_rx.asm: on DR 0010's pins" in out, out
+    assert f"uart: on the map none; bus-row variants ['{rel}']; need a variant ['firmware/asm/midi_rx.asm'" in out, out
+
+
+concrete_mutation_case(
+    "supervisor: driving a non-flash uio pin via UIO_DIR fails",
+    "firmware/asm/supervisor.asm",
+    "LDI   R2, 0x0B\n        WCTL  UIO_DIR, R2",
+    "LDI   R2, 0x1B\n        WCTL  UIO_DIR, R2",
+    "supervisor may only drive flash CS|MOSI|SCLK (0x0B) or release (0x00)",
+)
+concrete_mutation_case(
+    "supervisor: leaving flash pins driven after reading word 256 fails",
+    "firmware/asm/supervisor.asm",
+    "LDI   R2, 0x00\n        WCTL  UIO_DIR, R2",
+    "LDI   R2, 0x0B\n        WCTL  UIO_DIR, R2",
+    "supervisor's last `WCTL UIO_DIR` writes 0x0B, expected 0x00",
+)
+concrete_mutation_case(
+    "supervisor: enabling UIO_DIR without driving CS high first fails",
+    "firmware/asm/supervisor.asm",
+    "LDI   R2, 0x01\n        OUT   UIO_OUT, R2           ; CS0 high, SCK low, MOSI 0",
+    "LDI   R2, 0x00\n        OUT   UIO_OUT, R2           ; CS0 high, SCK low, MOSI 0",
+    "supervisor does not write the CS-high image 0x01 to UIO_OUT",
+)
+concrete_mutation_case(
+    "supervisor: masking UIO_IN with a non-MISO bit fails",
+    "firmware/asm/supervisor.asm",
+    "LDI   R3, 0x04              ; restore R3 = 0x04 (CS0 low, MOSI 0, SCK low)",
+    "LDI   R3, 0x40              ; restore R3 = 0x04 (CS0 low, MOSI 0, SCK low)",
+    "flash MISO mask is 0x04",
+)
+concrete_mutation_case(
+    "supervisor: handing a flash pin to a secondary engine via PIN_UIO_MASK fails",
+    "firmware/asm/supervisor.asm",
+    "LDI   R2, 0xF0\n        WCTL  PIN_UIO_MASK, R2",
+    "LDI   R2, 0xF1\n        WCTL  PIN_UIO_MASK, R2",
+    "supervisor may only assign 0x00 (undriven) or bus row 0xF0",
+)
+concrete_mutation_case(
+    "spi_device: driving a non-MISO uio pin via UIO_DIR fails",
+    "firmware/asm/spi_device_mode0.asm",
+    "LDI   R3, 0x40          ; MISO mask (W2 = uio[6])\n        AND   R2, R3",
+    "LDI   R3, 0xB0          ; MISO mask (W2 = uio[6])\n        AND   R2, R3",
+    "spi_device may only drive MISO (0x40) or release (0x00)",
+)
+concrete_mutation_case(
+    "spi_device: omitting MISO release (0x00) on UIO_DIR fails",
+    "firmware/asm/spi_device_mode0.asm",
+    "release_cs:\n        LDI   R2, 0x00",
+    "release_cs:\n        LDI   R2, 0x40",
+    "spi_device's first `WCTL UIO_DIR` writes 0x40, expected 0x00",
+)
+concrete_mutation_case(
+    "spi_device: writing WCTL UIO_OD fails",
+    "firmware/asm/spi_device_mode0.asm",
+    "WCTL  UIO_DIR, R3       ; CS is low: enable push-pull MISO driver",
+    "WCTL  UIO_OD, R3        ; forbidden open-drain write",
+    "writes UIO_OD; spi_device drives MISO push-pull only",
+)
+concrete_mutation_case(
+    "spi_device: sampling UIO_IN with a non-bus-row mask fails",
+    "firmware/asm/spi_device_mode0.asm",
+    "LDI   R3, 0x20          ; MOSI mask (W1 = uio[5])",
+    "LDI   R3, 0x02          ; wrong flash-row MOSI mask",
+    "is not one of the SPI device input masks",
+)
+concrete_mutation_case(
+    "spi_device bench: wrong bus-row pin bit fails",
+    "verification/test_firmware_spi_device.py",
+    "CS_BIT, MOSI_BIT, MISO_BIT, SCLK_BIT = 4, 5, 6, 7",
+    "CS_BIT, MOSI_BIT, MISO_BIT, SCLK_BIT = 0, 1, 2, 3",
+    "CS_BIT is uio[0] but the table assigns spi_transfer.CS to uio[4]",
+)
+concrete_mutation_case(
+    "classifier: writing UIO_DIR violates passive-bus invariant",
+    "firmware/asm/classify_rules.asm",
+    "WCTL  MBOX_STATUS, R1",
+    "WCTL  UIO_DIR, R1",
+    "writes UIO_DIR; classifier must keep all uio pins undriven (0x00)",
+)
+concrete_mutation_case(
+    "classifier: writing UIO_OD violates passive-bus invariant",
+    "firmware/asm/classify_rules.asm",
+    "WCTL  MBOX_STATUS, R1",
+    "WCTL  UIO_OD, R1",
+    "writes UIO_OD; classifier must keep all uio pins undriven (0x00)",
+)
+concrete_mutation_case(
+    "classifier: sampling flash nibble instead of bus row 0xF0 fails",
+    "firmware/asm/classify_rules.asm",
+    "LDI   R2, 0xF0\n        AND   R0, R2",
+    "LDI   R2, 0xF4\n        AND   R0, R2",
+    "emulator bus-row mask is 0xF0",
+)
+concrete_mutation_case(
+    "classifier: writing UIO_DIR fails passive bus-listen contract",
+    "firmware/asm/classify_learned.asm",
+    "WCTL  MBOX_STATUS, R0",
+    "WCTL  MBOX_STATUS, R0\n        WCTL  UIO_DIR, R0",
+    "writes UIO_DIR; classifier must keep all uio pins undriven (0x00)",
+)
+concrete_mutation_case(
+    "classifier: masking UIO_IN with a flash bit instead of bus row 0xF0 fails",
+    "firmware/asm/classify_learned.asm",
+    "LDI   R3, 0xF0",
+    "LDI   R3, 0xF4",
+    "emulator bus-row mask is 0xF0",
+)
+concrete_mutation_case(
+    "classifier: targeting a non-Engine-0 mailbox destination fails",
+    "firmware/asm/classify_learned.asm",
+    "LDI   R0, 0x00\n        WCTL  MBOX_STATUS, R0",
+    "LDI   R0, 0x20\n        WCTL  MBOX_STATUS, R0",
+    "`WCTL MBOX_STATUS` writes 0x20, expected 0x00 (Engine 0)",
+)
 
 
 def main() -> int:

@@ -1,0 +1,134 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "modbus_pair_top",
+  "testbench": "test_firmware_modbus_client",
+  "status": "pass",
+  "test_count": 6,
+  "passed_count": 6,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 41.0,
+      "real_time_s": 0.0037543773651123047
+    },
+    {
+      "name": "test_model_first_conversation_with_damaged_replies",
+      "status": "passed",
+      "sim_time_ns": 24865320.0,
+      "real_time_s": 118.79292726516724
+    },
+    {
+      "name": "test_start_mid_frame_waits_for_silence",
+      "status": "passed",
+      "sim_time_ns": 2148580.0,
+      "real_time_s": 10.214565992355347
+    },
+    {
+      "name": "test_two_chip_conversation_with_committed_server",
+      "status": "passed",
+      "sim_time_ns": 16241960.0,
+      "real_time_s": 163.58236837387085
+    },
+    {
+      "name": "test_negative_mutants_rejected",
+      "status": "passed",
+      "sim_time_ns": 18113480.0,
+      "real_time_s": 133.5025932788849
+    },
+    {
+      "name": "test_reset_mid_byte_releases_pins",
+      "status": "passed",
+      "sim_time_ns": 544161.0,
+      "real_time_s": 4.69744086265564
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.0.1",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:af0105e83f43f6e95144ec01adf73d4682d325f3635c2dd5beb38c1566e265f8"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:8c051a5c80c63b6db4b918775ed128e8e8cbefdb6294f0af5538fb6f6ce92719"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "verification/duts/modbus_pair_top.v",
+        "scope": "repo",
+        "sha256": "efe9326af0693985682a3ab394dd5be0742df1f0da5394485492f0870ca1ff25"
+      },
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022"
+      },
+      {
+        "path": "rtl/protocol_engine_shim.v",
+        "scope": "repo",
+        "sha256": "284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.12.dev27+g50462e3adec3",
+    "klt_git_commit": "50462e3adec38f1f3dbe3a6a6c5ea41a6cf11052",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@50462e3adec38f1f3dbe3a6a6c5ea41a6cf11052",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:f5a3bd8662d901d29a832d9c71b738576addf62fb4d7b68e99a407270e327be7"
+    },
+    "request_sha256": "04129a7ff70da26a672823033e6ba49c67cbec4fc16d811dfc78b2ae6c1adf62"
+  }
+}

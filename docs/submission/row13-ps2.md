@@ -47,8 +47,8 @@ amendments since (seven as of `main` @ `a9ac6940`, 2026-10-11, each with
 | Bench | [`verification/test_firmware_ps2.py`](../../verification/test_firmware_ps2.py) |
 | Pad model | [`verification/uio_pads.py`](../../verification/uio_pads.py): pull-ups on both lines, the other six `uio` pins tied low; the bench requires no contention and the design only ever driving CLK and DATA low |
 | Pin roles | `ps2` phase in [DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md): CLK `uio[2]`, DATA `uio[3]`, the standard I2C Pmod row with its pull-ups |
-| RTL evidence | [`firmware-ps2` 20261212-033723-420f513](../../verification/records/firmware-ps2/records/20261212-033723-420f513.md) |
-| Gate-level evidence | [`firmware-ps2-gate-level` 20261222-101104-e1840b6](../../verification/records/firmware-ps2-gate-level/records/20261222-101104-e1840b6.md) (LibreLane 8x4 netlist, zero-delay) |
+| RTL evidence | [`firmware-ps2` 20261224-095006-7a106c4](../../verification/records/firmware-ps2/records/20261224-095006-7a106c4.md) |
+| Gate-level evidence | [`firmware-ps2-gate-level` 20261224-101659-7a106c4](../../verification/records/firmware-ps2-gate-level/records/20261224-101659-7a106c4.md) (LibreLane 8x4 netlist, zero-delay) |
 
 ## What was measured
 
@@ -102,7 +102,7 @@ and an unchecked host parity (caught by the byte comparison).
   silicon-assurance run
   ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
   [`silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)),
-  which runs all 32 committed firmware images. PS/2 is not one of the four
+  which runs all 44 audited firmware images. PS/2 is not one of the four
   protocol benches (UART TX, UART RX, SPI and I2C repeated START) in the
   `post-layout-sdf-regression` cocotb records. The silicon-assurance run's
   pull-ups are ideal and delay-free too, so neither run gives a pull-up rise

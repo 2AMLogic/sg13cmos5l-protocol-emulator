@@ -1,0 +1,14 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_committed_image_is_fresh" classname="test_firmware_can" file="&lt;repo&gt;/verification/test_firmware_can.py" lineno="232" time="0.0019800662994384766" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_can_tx_frame_acked" classname="test_firmware_can" file="&lt;repo&gt;/verification/test_firmware_can.py" lineno="259" time="4.025162696838379" sim_time_ns="993190.0" ratio_time="246745.30566928766" />
+    <testcase name="test_can_tx_noack" classname="test_firmware_can" file="&lt;repo&gt;/verification/test_firmware_can.py" lineno="326" time="4.152395486831665" sim_time_ns="993190.0000000001" ratio_time="239184.82792635384" />
+    <testcase name="test_can_arbitration" classname="test_firmware_can" file="&lt;repo&gt;/verification/test_firmware_can.py" lineno="340" time="9.370575666427612" sim_time_ns="1721190.0" ratio_time="183680.28403704008" />
+    <testcase name="test_can_rx_ok_and_ack" classname="test_firmware_can" file="&lt;repo&gt;/verification/test_firmware_can.py" lineno="457" time="8.954818725585938" sim_time_ns="1745189.9999999995" ratio_time="194888.36719984046" />
+    <testcase name="test_can_rx_crc_error" classname="test_firmware_can" file="&lt;repo&gt;/verification/test_firmware_can.py" lineno="487" time="8.226041316986084" sim_time_ns="1745190.0" ratio_time="212154.295456349" />
+    <testcase name="test_can_rx_stuff_error" classname="test_firmware_can" file="&lt;repo&gt;/verification/test_firmware_can.py" lineno="505" time="9.28199052810669" sim_time_ns="1745189.999999999" ratio_time="188018.93782539523" />
+    <testcase name="test_transmit_sample_point" classname="test_firmware_can" file="&lt;repo&gt;/verification/test_firmware_can.py" lineno="532" time="11.771019697189331" sim_time_ns="2018390.0" ratio_time="171471.12586023015" />
+    <testcase name="test_rx_bit_rate_tolerance" classname="test_firmware_can" file="&lt;repo&gt;/verification/test_firmware_can.py" lineno="598" time="19.161438703536987" sim_time_ns="3962430.0" ratio_time="206791.88349612703" />
+  </testsuite>
+</testsuites>
