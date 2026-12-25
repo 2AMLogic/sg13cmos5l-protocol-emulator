@@ -1,6 +1,6 @@
 """10BASE-T transmit firmware on the four-engine top (RTL).
 
-Loads cocotb/multi_engine_eth_10bt/eth_10bt_{p,n}.asm into Engines 0 and 1 over the real
+Loads firmware/asm/eth_10bt_{p,n}.asm into Engines 0 and 1 over the real
 serial load path, records TD+ (uo_out[0]) and TD- (uio[0]) and grades them
 with the independent receiver in reference_models/ethernet_10bt.py. The
 mutants show that the receiver rejects broken firmware.
@@ -26,7 +26,7 @@ CLK_PS = 16_666
 P_PIN, P_BIT = "uo_out", 0
 N_PIN, N_BIT = "uio", 0
 CYCLES_PER_HALF_BIT = 3
-ASM_DIR = HERE / "cocotb" / "multi_engine_eth_10bt"
+ASM_DIR = HERE.parent / "firmware" / "asm"
 SOURCES = {side: (ASM_DIR / f"eth_10bt_{side}.asm").read_text() for side in "pn"}
 
 

@@ -9,20 +9,32 @@
 # name an existing request file. Order of `include` lines is run order, sorted
 # longest-first (LPT) so parallel runs avoid late straggler tails.
 
+include firmware-classify-rules
 include firmware-nec-ir-rx
 include boot-uart
 include firmware-nec-ir
 include firmware-dali
+include firmware-onewire-device
 include firmware-onewire
 include boot-spi
+include firmware-classify-learned
+include firmware-supervisor
+include firmware-can-pair
+include firmware-can-peer
 include random-regression
+include firmware-ps2-host
 include firmware-ps2
 include firmware-modbus
+include firmware-modbus-client
+include firmware-spi-device
 include firmware-dmx512
 include firmware-bus-devices
+include firmware-bus-devices-i2c-spi-ws2812
 include firmware-can
 include firmware-ws2812
+include firmware-ws2812-rx
 include firmware-uart-rx
+include firmware-uart-peer
 include boot-uart-count-alias
 include firmware-midi
 include firmware-i2c-sr
@@ -51,3 +63,4 @@ include loadseq-top
 include multi-engine-eth-10bt
 include multi-engine-bridge
 include multi-engine-loopback
+exclude firmware-can-pair-sweep :: evidence-only clock-mismatch sweep of firmware-can-pair (126 two-chip sessions, about 17 min with Icarus); the edges it measured are pinned by firmware-can-pair's test_clock_mismatch_bounds

@@ -1,0 +1,10 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_committed_image_is_fresh" classname="test_firmware_modbus" file="&lt;repo&gt;/verification/test_firmware_modbus.py" lineno="338" time="0.0018606185913085938" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_modbus_read_and_write" classname="test_firmware_modbus" file="&lt;repo&gt;/verification/test_firmware_modbus.py" lineno="368" time="35.66175389289856" sim_time_ns="11034941.0" ratio_time="309433.49093655834" />
+    <testcase name="test_modbus_silence_and_liveness" classname="test_firmware_modbus" file="&lt;repo&gt;/verification/test_firmware_modbus.py" lineno="425" time="52.901084184646606" sim_time_ns="15362641.0" ratio_time="290403.140819913" />
+    <testcase name="test_modbus_truncated_then_recovery" classname="test_firmware_modbus" file="&lt;repo&gt;/verification/test_firmware_modbus.py" lineno="461" time="21.100752115249634" sim_time_ns="6325361.0" ratio_time="299769.45681612106" />
+    <testcase name="test_capture_path_negative_control" classname="test_firmware_modbus" file="&lt;repo&gt;/verification/test_firmware_modbus.py" lineno="489" time="7.41277813911438" sim_time_ns="2379601.0" ratio_time="321013.38463696366" />
+  </testsuite>
+</testsuites>

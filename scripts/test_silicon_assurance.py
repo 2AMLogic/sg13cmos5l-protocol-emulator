@@ -8,8 +8,8 @@ Verifies:
      and zero leaked home/temp paths or hostnames.
   2. Track 1: 4-state (`0/1/X/Z`) 3-corner (`slow`, `typ`, `fast`) post-PnR SDF
      gate-level simulation coverage across all 16 canonical protocol suites
-     (`48/48` PASS) and all 32 committed `firmware/build/*.hex` images
-     (`96/96` SDF GLS PASS + `32/32` 4-state RTL PASS), plus DR 0027 4-engine
+     (`48/48` PASS) and all 47 audited `firmware/build/*.hex` images
+     (`141/141` SDF GLS PASS + `47/47` 4-state RTL PASS), plus DR 0027 4-engine
      concurrent `multi_engine_sdf` (`multi_engine_bridge`, `multi_engine_loopback`,
      and `multi_engine_sec_pm_reload_eng3`) on 4-engine `S.2` summaries, zero
      X/Z output errors, zero RTL/ISS lockstep mismatches, monotonic
@@ -42,7 +42,10 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
@@ -123,10 +126,11 @@ def test_schema_provenance_and_public_hygiene(summary_path: Path = SUMMARY_JSON)
         assert prov["fill_decap_instance_count"] >= 50000
 
     shas = prov["artifacts_sha256"]
-    for key in ("netlist_v", "spef_nom", "metrics_csv", "sdc"):
-        assert SHA64_RE.fullmatch(shas[key]), f"invalid sha256 for {key}: {shas[key]}"
-    if shas["gds"] is not None:
-        assert SHA64_RE.fullmatch(shas["gds"])
+    for key in ("netlist_v", "spef_nom", "metrics_csv", "sdc", "gds", "foundry_drc_xml"):
+        assert SHA64_RE.fullmatch(shas[key]), f"invalid sha256 for {key}: {shas.get(key)}"
+    assert raw_md == rsa.render_silicon_assurance_markdown(doc), (
+        "docs/silicon-assurance-audit.md is out of sync with render_silicon_assurance_markdown(summary_json)"
+    )
     assert set(shas["sdf_raw"]) == set(EXPECTED_CORNERS)
     assert set(shas["sdf_normalized"]) == set(EXPECTED_CORNERS)
     for cname in EXPECTED_CORNERS:
@@ -182,11 +186,13 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
             <= dlys["nom_slow_1p08V_125C"]
         ), (pid, dlys)
 
-    disk_hex_files = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
-    assert t1["firmware_image_count"] == len(disk_hex_files) == 32
-    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 96
-    assert t1["passed_sdf_corner_runs"] == 96
-    assert t1["total_rtl_reference_runs"] == 32
+    build_hex = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
+    audited = set(rsa.audited_images({p.stem for p in build_hex}))
+    disk_hex_files = [p for p in build_hex if p.stem in audited]
+    assert t1["firmware_image_count"] == len(disk_hex_files) == 47
+    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 141
+    assert t1["passed_sdf_corner_runs"] == 141
+    assert t1["total_rtl_reference_runs"] == 47
 
     fw_by_name = {e["image"]: e for e in t1["firmware_images"]}
     assert set(fw_by_name) == {p.stem for p in disk_hex_files}
@@ -223,6 +229,16 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
             <= corners["nom_typ_1p20V_25C"]["max_clk_to_out_ns"]
             <= corners["nom_slow_1p08V_125C"]["max_clk_to_out_ns"]
         ), hex_path.stem
+
+    # Sub-nanosecond (1 ps) gate-level timing check: delays must not all collapse to whole integers
+    all_sdf_max_delays = [
+        e["corners"][cname]["max_clk_to_out_ns"]
+        for e in t1["firmware_images"]
+        for cname in EXPECTED_CORNERS
+    ]
+    assert any(round(d, 3) != float(int(round(d))) for d in all_sdf_max_delays), (
+        "All SDF max_clk_to_out_ns values are whole integers; expected sub-ns 1 ps event timestamps"
+    )
 
     if doc["milestone"] == "S.2" or "multi_engine_sdf" in t1:
         assert "multi_engine_sdf" in t1, "S.2 4-engine summary missing multi_engine_sdf"
@@ -529,15 +545,53 @@ def test_track6_pdn_irdrop_lvs_and_foundry_drc(summary_path: Path = SUMMARY_JSON
     assert lvs["tritonroute_drc_errors"] == 0
 
     drc = t6["foundry_drc_and_sram_exception"]
+    gds_sha = doc["signoff_provenance"]["artifacts_sha256"]["gds"]
+    drc_xml_sha = doc["signoff_provenance"]["artifacts_sha256"]["foundry_drc_xml"]
     assert drc["klayout_pdk_sg13cmos5l_drc_violations"] == 0
     assert drc["logic_and_routing_drc_violations_outside_sram"] == 0
     assert drc["magic_illegal_overlap_count"] == 0
-    assert drc["klt_deck_sram_marker_25_0_findings"]["total"] == 4484 * sram_n
-    assert drc["klt_deck_sram_marker_25_0_findings"]["disclosed_exception_issue"] == "#365"
-    assert drc["klt_deck_sram_marker_25_0_findings"]["decision_record"] == "DR 0023"
+
+    fdrc_rep = drc["foundry_drc_report"]
+    assert fdrc_rep["report_sha256"] == drc_xml_sha
+    assert fdrc_rep["bound_gds_sha256"] == gds_sha
+    assert fdrc_rep["ci_run_id"] == doc["signoff_provenance"]["ci_run_id"]
+    assert fdrc_rep["top_cell"] == rsa.HDL_TOPLEVEL
+    assert fdrc_rep["rules_checked_categories"] > 0
+    assert fdrc_rep["item_count"] == 0
+
+    klt_sram = drc["klt_deck_sram_marker_25_0_findings"]
+    assert klt_sram["total"] == 4484 * sram_n
+    assert klt_sram["nwell.enclosing.pactiv.1"] == 4352 * sram_n
+    assert klt_sram["nwell.space.2"] == 132 * sram_n
+    assert klt_sram["bound_gds_sha256"] == gds_sha
+    assert SHA64_RE.fullmatch(klt_sram["source_sha256"])
+    src_art = REPO_ROOT / klt_sram["source_artifact"]
+    src_rec = REPO_ROOT / klt_sram["source_record"]
+    assert src_art.is_file(), f"missing klt DRC artifact {src_art}"
+    assert src_rec.is_file(), f"missing klt DRC record {src_rec}"
+    assert rsa.sha256_file(src_art) == klt_sram["source_sha256"]
+    assert klt_sram["disclosed_exception_issue"] == "#365"
+    assert klt_sram["decision_record"] == "DR 0023"
 
 
 def test_runner_pure_helpers_and_negative_controls() -> None:
+    # 0. Image inventory: every image is audited or recorded as pending
+    covered = set(rsa.IMAGE_TO_PROTOCOL_SUITE)
+    pending = set(rsa.PENDING_COVERAGE_IMAGES)
+    assert pending == {"eth_10bt_p", "eth_10bt_n"}
+    assert rsa.audited_images(covered | pending) == sorted(covered)
+    for bad in (
+        covered | pending | {"unlisted_image"},  # unknown image
+        covered,  # stale pending entry
+        (covered | pending) - {"uart_tx"},  # audited image gone
+    ):
+        try:
+            rsa.audited_images(bad)
+        except RuntimeError as exc:
+            assert "inventory drift" in str(exc)
+        else:
+            raise AssertionError("image inventory drift was accepted")
+
     # 1. Netlist preparation prunes 0-port physical filler/decap cells, keeps owl artwork,
     #    & renames escaped dotted instances across all SRAM macro hierarchies
     sample_nl = (
@@ -696,6 +750,437 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
             raise AssertionError(f"assert_public_hygiene failed to reject {bad_payload!r}")
 
 
+def test_track6_foundry_drc_and_klt_record_negative_controls() -> None:
+    """Missing foundry DRC report, planted `<item>` violation, unbound GDS SHA-256,
+    and planted non-SRAM `klt` violation must each make Track 6 fail."""
+    fake_gds_sha = "a" * 64
+    fake_metrics = {
+        "power__total": 0.0112252,
+        "design_powergrid__drop__worst__net:VPWR__corner:nom_typ_1p20V_25C": 0.0069505,
+        "design_powergrid__drop__average__net:VPWR__corner:nom_typ_1p20V_25C": 0.0026839,
+        "design_powergrid__drop__worst__net:VGND__corner:nom_typ_1p20V_25C": 0.0053509,
+        "design_powergrid__drop__average__net:VGND__corner:nom_typ_1p20V_25C": 0.0022775,
+        "design__lvs_error__count": 0,
+        "route__antenna_violation__count": 0,
+        "route__drc_errors": 0,
+        "design__power_grid_violation__count": 0,
+        "design__lvs_device_difference__count": 0,
+        "design__lvs_net_difference__count": 0,
+        "design__lvs_property_fail__count": 0,
+        "design__lvs_unmatched_device__count": 0,
+        "design__lvs_unmatched_net__count": 0,
+        "design__lvs_unmatched_pin__count": 0,
+        "antenna__violating__nets": 0,
+        "antenna__violating__pins": 0,
+        "magic__illegal_overlap__count": 0,
+    }
+    fake_pdn_geom = {
+        "metal_layer": "Metal4",
+        "total_vertical_strap_columns": 203,
+        "core_grid_2p10um_columns": 43,
+        "sram_bridge_2p81um_columns": 160,
+        "sram_bridge_2p81um_segments": 224,
+    }
+
+    clean_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<report-database>\n"
+        " <description>Main DRC Run Report</description>\n"
+        " <original-file/>\n"
+        " <generator>drc: script='/home/runner/pdk/ihp-sg13cmos5l/libs.tech/klayout/tech/drc/ihp-sg13cmos5l.drc'</generator>\n"
+        f" <top-cell>{rsa.HDL_TOPLEVEL}</top-cell>\n"
+        " <categories><category><name>NW.b</name></category><category><name>M1.a</name></category></categories>\n"
+        f" <cells><cell><name>{rsa.HDL_TOPLEVEL}</name></cell></cells>\n"
+        " <items>\n"
+        " </items>\n"
+        "</report-database>\n"
+    )
+    planted_xml = clean_xml.replace(
+        " <items>\n </items>",
+        " <items>\n"
+        "  <item><category>'M1.a'</category><cell>tt_um_2amlogic_protocol_emulator</cell>"
+        "<visited>false</visited><multiplicity>1</multiplicity>"
+        "<values><value>polygon: (0,0;0,0.1;0.1,0.1;0.1,0)</value></values></item>\n"
+        " </items>",
+    )
+
+    def _make_klt_drc(outside_vios: int = 0) -> dict:
+        vios = [
+            {
+                "rule": "nwell.enclosing.pactiv.1",
+                "cell": rsa.HDL_TOPLEVEL,
+                "source_cell": "RM_IHPSG13_1P_BITKIT_CELL_2x1",
+                "source_path": [rsa.MACRO_CELL, "RM_IHPSG13_1P_BITKIT_CELL_2x1"],
+            },
+            {
+                "rule": "nwell.space.2",
+                "cell": rsa.HDL_TOPLEVEL,
+                "source_cell": "RM_IHPSG13_1P_COLUMN_64",
+                "source_path": [rsa.MACRO_CELL, "RM_IHPSG13_1P_COLUMN_64"],
+            },
+        ]
+        for k in range(outside_vios):
+            vios.append(
+                {
+                    "rule": f"metal1.width.{k}",
+                    "cell": rsa.HDL_TOPLEVEL,
+                    "source_cell": rsa.HDL_TOPLEVEL,
+                    "source_path": [rsa.HDL_TOPLEVEL],
+                }
+            )
+        return {
+            "schema_version": 3,
+            "deck": "sg13cmos5l",
+            "top": rsa.HDL_TOPLEVEL,
+            "status": "violations",
+            "violation_count": len(vios),
+            "violations": vios,
+            "provenance": {
+                "klt_version": "0.10.0",
+                "deck": {"name": "sg13cmos5l", "content_hash": "sha256:" + ("b" * 64)},
+                "input": {"content_hash": f"sha256:{fake_gds_sha}", "role": "layout"},
+            },
+        }
+
+    with tempfile.TemporaryDirectory(prefix="pe-test-t6-") as tmp_s:
+        tdir = Path(tmp_s)
+        clean_xml_p = tdir / "drc_clean.xml"
+        clean_xml_p.write_text(clean_xml, encoding="utf-8")
+        clean_sha = rsa.sha256_file(clean_xml_p)
+
+        planted_xml_p = tdir / "drc_planted.xml"
+        planted_xml_p.write_text(planted_xml, encoding="utf-8")
+        planted_sha = rsa.sha256_file(planted_xml_p)
+
+        klt_clean_p = tdir / "klt-drc-clean.json"
+        klt_clean_p.write_text(json.dumps(_make_klt_drc(0)), encoding="utf-8")
+        klt_rec_p = tdir / "20261212-021600-420f513.md"
+        klt_rec_p.write_text("# stub record\n", encoding="utf-8")
+
+        # (a) Clean bound report -> PASS
+        t6_ok = rsa.build_track6_summary(
+            metrics=fake_metrics,
+            sram_n=4,
+            pdn_geometry=fake_pdn_geom,
+            gds_sha256=fake_gds_sha,
+            ci_run_id="99999",
+            signoff_git_commit="c" * 40,
+            foundry_drc_xml_path=clean_xml_p,
+            expected_foundry_drc_sha256=clean_sha,
+            klt_drc_json_path=klt_clean_p,
+            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md",
+            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json",
+        )
+        assert t6_ok["status"] == "PASS"
+        assert t6_ok["foundry_drc_and_sram_exception"]["klayout_pdk_sg13cmos5l_drc_violations"] == 0
+        assert "0 KLayout SG13CMOS5L DRC violations" in rsa.build_track6_headline(t6_ok)
+        rsa.enforce_track6_pass(t6_ok)
+
+        # (b) Missing foundry DRC report -> Track 6 MUST fail
+        t6_missing = rsa.build_track6_summary(
+            metrics=fake_metrics,
+            sram_n=4,
+            pdn_geometry=fake_pdn_geom,
+            gds_sha256=fake_gds_sha,
+            ci_run_id="99999",
+            signoff_git_commit="c" * 40,
+            foundry_drc_xml_path=tdir / "does_not_exist.xml",
+            expected_foundry_drc_sha256=clean_sha,
+            klt_drc_json_path=klt_clean_p,
+            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md",
+            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json",
+        )
+        assert t6_missing["status"] == "FAIL"
+        assert t6_missing["foundry_drc_and_sram_exception"]["klayout_pdk_sg13cmos5l_drc_violations"] is None
+        assert "0 KLayout SG13CMOS5L DRC violations" not in rsa.build_track6_headline(t6_missing)
+        try:
+            rsa.enforce_track6_pass(t6_missing)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("enforce_track6_pass must fail when foundry DRC report is missing")
+
+        # (c) Planted `<item>` violation in foundry DRC XML -> Track 6 MUST fail
+        t6_planted = rsa.build_track6_summary(
+            metrics=fake_metrics,
+            sram_n=4,
+            pdn_geometry=fake_pdn_geom,
+            gds_sha256=fake_gds_sha,
+            ci_run_id="99999",
+            signoff_git_commit="c" * 40,
+            foundry_drc_xml_path=planted_xml_p,
+            expected_foundry_drc_sha256=planted_sha,
+            klt_drc_json_path=klt_clean_p,
+            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md",
+            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json",
+        )
+        assert t6_planted["status"] == "FAIL"
+        assert t6_planted["foundry_drc_and_sram_exception"]["klayout_pdk_sg13cmos5l_drc_violations"] == 1
+        assert "1 KLayout SG13CMOS5L DRC violations" in rsa.build_track6_headline(t6_planted)
+        try:
+            rsa.enforce_track6_pass(t6_planted)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("enforce_track6_pass must fail on planted foundry DRC <item>")
+
+        # (d) Unbound / mismatched XML SHA-256 against audited GDS -> Track 6 MUST fail
+        t6_bad_sha = rsa.build_track6_summary(
+            metrics=fake_metrics,
+            sram_n=4,
+            pdn_geometry=fake_pdn_geom,
+            gds_sha256=fake_gds_sha,
+            ci_run_id="99999",
+            signoff_git_commit="c" * 40,
+            foundry_drc_xml_path=clean_xml_p,
+            expected_foundry_drc_sha256="d" * 64,
+            klt_drc_json_path=klt_clean_p,
+            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md",
+            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json",
+        )
+        assert t6_bad_sha["status"] == "FAIL"
+        try:
+            rsa.enforce_track6_pass(t6_bad_sha)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("enforce_track6_pass must fail when foundry DRC XML sha256 does not match GDS binding")
+
+        # (e) Planted non-SRAM violation in klt-drc.json -> Track 6 MUST fail
+        klt_bad_p = tdir / "klt-drc-outside.json"
+        klt_bad_p.write_text(json.dumps(_make_klt_drc(outside_vios=1)), encoding="utf-8")
+        t6_klt_bad = rsa.build_track6_summary(
+            metrics=fake_metrics,
+            sram_n=4,
+            pdn_geometry=fake_pdn_geom,
+            gds_sha256=fake_gds_sha,
+            ci_run_id="99999",
+            signoff_git_commit="c" * 40,
+            foundry_drc_xml_path=clean_xml_p,
+            expected_foundry_drc_sha256=clean_sha,
+            klt_drc_json_path=klt_bad_p,
+            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md",
+            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json",
+        )
+        assert t6_klt_bad["status"] == "FAIL"
+        assert t6_klt_bad["foundry_drc_and_sram_exception"]["logic_and_routing_drc_violations_outside_sram"] == 1
+        try:
+            rsa.enforce_track6_pass(t6_klt_bad)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("enforce_track6_pass must fail on non-SRAM klt DRC violation")
+
+
+def test_whole_ns_timings_are_disclosed_as_pending_refresh() -> None:
+    """An image still carrying integer-ns timings is named in the audit, and the
+    blanket `1 ps` claim is qualified; a sub-ns value in any corner clears it."""
+    doc = json.loads(SUMMARY_JSON.read_text(encoding="utf-8"))
+    images = doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"]
+    keys = ("min_clk_to_out_ns", "max_clk_to_out_ns", "setup_margin_to_16ns_sample_ns")
+    for entry in images:
+        for corner in entry["corners"].values():
+            corner.update(dict(zip(keys, (1.25, 2.25, 13.75))))
+    clean = rsa.render_silicon_assurance_markdown(doc)
+    assert rsa.whole_ns_timed_images(doc) == []
+    assert "refresh pending" not in clean
+    assert "All figures in this audit come from `1 ps`-logged" in clean
+
+    for corner in images[0]["corners"].values():
+        corner.update(dict(zip(keys, (1.0, 3.0, 13.0))))
+    assert rsa.whole_ns_timed_images(doc) == [images[0]["image"]]
+    stale = rsa.render_silicon_assurance_markdown(doc)
+    assert f"**Exception, refresh pending:** `{images[0]['image']}`" in stale
+    assert "All figures in this audit come from" not in stale
+
+
+def test_sub_ns_event_loggers_keep_edges_under_1ns_distinct() -> None:
+    """Verify all three testbench writers (protocol, boot, multi-engine) log 1 ps
+    timestamps so two edges < 1 ns apart (+2.280 ns and +2.450 ns) stay distinct."""
+    # Even when iverilog is absent (CI records job), verify the pure-Python waveform
+    # builder preserves sub-ns transitions and all three writers emit $realtime / 1 ps
+    # $timeformat(-12, ...) with zero integer-ns `$time` tokens.
+    synth_events = [
+        (0, "00000000", "00000000", "00000000"),
+        (2280, "00000001", "00000000", "00000000"),
+        (2450, "00000000", "00000000", "00000000"),
+        (4725, "10100101", "00000000", "00000000"),
+    ]
+    sig_synth = rsa.signal_from_pin_events(synth_events, "uo_out", 0, t_start_ps=0)
+    assert sig_synth.initial == 0
+    assert [(round(t, 3), v) for t, v in sig_synth.transitions] == [
+        (2.28, 1),
+        (2.45, 0),
+        (4.725, 1),
+    ]
+
+    iverilog_bin = shutil.which("iverilog")
+    vvp_bin = shutil.which("vvp")
+
+    stub_dut_sv = """`timescale 1ns/1ps
+module tt_um_2amlogic_protocol_emulator (
+  input  wire       clk,
+  input  wire       ena,
+  input  wire       rst_n,
+  input  wire [7:0] ui_in,
+  input  wire [7:0] uio_in,
+  output reg  [7:0] uio_oe = 8'h00,
+  output reg  [7:0] uio_out = 8'h00,
+  output reg  [7:0] uo_out = 8'h00
+);
+  reg prev_mode = 1'b1;
+  reg pulsed = 1'b0;
+  always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      prev_mode <= ui_in[7];
+      pulsed <= 1'b0;
+      uo_out <= 8'h00;
+      uio_out <= 8'h00;
+      uio_oe <= 8'h00;
+    end else begin
+      // Trigger two sub-ns transitions (+2.280 ns and +2.450 ns) right after run start
+      if (!pulsed && ((prev_mode && !ui_in[7]) || (!ui_in[7] && ui_in[6:5] == 2'b00))) begin
+        pulsed <= 1'b1;
+        #2.280 uo_out <= 8'h01;
+        #0.170 uo_out <= 8'h00; // +2.450 ns (170 ps pulse < 1 ns!)
+        #2.275 uo_out <= 8'ha5; // +4.725 ns settled output
+      end
+      prev_mode <= ui_in[7];
+    end
+  end
+endmodule
+"""
+    with tempfile.TemporaryDirectory(prefix="pe-test-1ps-tb-") as tmp_s:
+        tdir = Path(tmp_s)
+        dut_p = tdir / "stub_dut.sv"
+        dut_p.write_text(stub_dut_sv, encoding="utf-8")
+        hex_p = tdir / "prog.hex"
+        hex_p.write_text("\n".join(["0000"] * 256) + "\n", encoding="utf-8")
+        stim_p = tdir / "stim.txt"
+        stim_p.write_text("0\n", encoding="utf-8")
+        ustim_p = tdir / "uart.stim"
+        ustim_p.write_text("1\n0 02\n", encoding="utf-8")
+        fmem_p = tdir / "flash.mem"
+        fmem_p.write_text("\n".join(["00"] * 512) + "\n", encoding="utf-8")
+        img256_p = tdir / "img256.hex"
+        img256_p.write_text("\n".join(["0000"] * 256) + "\n", encoding="utf-8")
+        out_t2 = tdir / "t2_main.txt"
+        ev_u_comp = tdir / "u_comp.ev"
+        ev_u_crc = tdir / "u_crc.ev"
+        ev_u_val = tdir / "u_val.ev"
+        ev_spi = tdir / "spi.ev"
+
+        tb_proto = tdir / "tb_proto.sv"
+        rsa._write_protocol_runner_tb(tb_proto, sdf_path=None)
+        tb_multi = tdir / "tb_multi.sv"
+        rsa._write_multi_engine_runner_tb(tb_multi, sdf_path=None)
+        tb_t2 = tdir / "tb_track2.sv"
+        rsa._write_track2_runner_tb(
+            tb_t2,
+            sdf_path=None,
+            out_log=out_t2,
+            uart_bad_comp_stim=ustim_p,
+            uart_bad_comp_ev=ev_u_comp,
+            uart_bad_comp_cycles=2,
+            uart_bad_crc_stim=ustim_p,
+            uart_bad_crc_ev=ev_u_crc,
+            uart_bad_crc_cycles=2,
+            uart_valid_stim=ustim_p,
+            uart_valid_ev=ev_u_val,
+            uart_valid_cycles=2,
+            flash_corrupt_mem=fmem_p,
+            flash_valid_mem=fmem_p,
+            spi_ev_valid=ev_spi,
+            demo_hex=hex_p,
+            demo_word_count=1,
+            corrupt_hex=img256_p,
+            signed_hex=img256_p,
+            spi_boot_cycles=2,
+            warm_corrupt_cycles=2,
+            reset_offset_cycles=2,
+            strap11_cycles=2,
+            reset_offsets_ns=(0.0,),
+        )
+        for tb_file in (tb_proto, tb_multi, tb_t2):
+            sv_src = tb_file.read_text(encoding="utf-8")
+            assert '$timeformat(-12, 0, "", 0);' in sv_src, f"missing 1 ps $timeformat in {tb_file.name}"
+            assert "$realtime" in sv_src, f"missing $realtime in {tb_file.name}"
+            assert re.search(r"\$time\b", sv_src) is None, f"integer-ns $time remains in {tb_file.name}"
+
+        if not (iverilog_bin and vvp_bin):
+            return
+
+        # 1. Single-image / protocol testbench writer
+        vvp_proto = tdir / "proto.vvp"
+        subprocess.run([iverilog_bin, "-g2012", "-o", str(vvp_proto), str(tb_proto), str(dut_p)], check=True)
+        out_proto = tdir / "out_proto.txt"
+        subprocess.run(
+            [
+                vvp_bin,
+                str(vvp_proto),
+                f"+HEX={hex_p}",
+                "+NWORDS=1",
+                "+NCYCLES=2",
+                f"+STIM={stim_p}",
+                f"+OUT={out_proto}",
+            ],
+            check=True,
+        )
+        evs_proto = [
+            (int(p[1]), p[2], p[3], p[4])
+            for line in out_proto.read_text(encoding="utf-8").splitlines()
+            if (p := line.split()) and p[0] == "E"
+        ]
+        ts_proto = [t for t, *_ in evs_proto if t > 0]
+        assert ts_proto[:3] == [2280, 2450, 4725], f"protocol TB failed 1ps logging: {evs_proto}"
+        sig_proto = rsa.signal_from_pin_events(evs_proto, "uo_out", 0, t_start_ps=0)
+        assert sig_proto.initial == 0
+        assert [(round(t, 3), v) for t, v in sig_proto.transitions[:3]] == [
+            (2.28, 1),
+            (2.45, 0),
+            (4.725, 1),
+        ], f"sub-ns glitch collapsed in signal_from_pin_events: {sig_proto.transitions}"
+
+        # 2. Multi-engine testbench writer
+        vvp_multi = tdir / "multi.vvp"
+        subprocess.run([iverilog_bin, "-g2012", "-o", str(vvp_multi), str(tb_multi), str(dut_p)], check=True)
+        banks_p = tdir / "banks.txt"
+        banks_p.write_text(f"1\n0 1 {hex_p}\n", encoding="utf-8")
+        out_multi = tdir / "out_multi.txt"
+        subprocess.run(
+            [
+                vvp_bin,
+                str(vvp_multi),
+                f"+BANKS={banks_p}",
+                "+INIT_UI=00",
+                "+LOOPBACK_PADS=0",
+                "+NCYCLES=2",
+                f"+STIM={stim_p}",
+                f"+OUT={out_multi}",
+            ],
+            check=True,
+        )
+        evs_multi = [
+            (int(p[1]), p[2], p[3], p[4])
+            for line in out_multi.read_text(encoding="utf-8").splitlines()
+            if (p := line.split()) and p[0] == "E"
+        ]
+        ts_multi = [t for t, *_ in evs_multi if t > 0]
+        assert ts_multi[:3] == [2280, 2450, 4725], f"multi-engine TB failed 1ps logging: {evs_multi}"
+
+        # 3. Track 2 boot testbench writer
+        vvp_t2 = tdir / "track2.vvp"
+        subprocess.run([iverilog_bin, "-g2012", "-o", str(vvp_t2), str(tb_t2), str(dut_p)], check=True)
+        subprocess.run([vvp_bin, str(vvp_t2)], check=True)
+        evs_t2 = [
+            (int(p[0]), p[1], p[2], p[3])
+            for line in ev_u_comp.read_text(encoding="utf-8").splitlines()
+            if (p := line.split())
+        ]
+        ts_t2 = [t for t, *_ in evs_t2 if t > 0]
+        assert ts_t2[:3] == [2280, 2450, 4725], f"Track 2 boot TB failed 1ps logging: {evs_t2}"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -718,7 +1203,10 @@ def main() -> int:
     for fn in summary_tests:
         fn(args.summary)
     test_runner_pure_helpers_and_negative_controls()
-    total = len(summary_tests) + 1
+    test_track6_foundry_drc_and_klt_record_negative_controls()
+    test_sub_ns_event_loggers_keep_edges_under_1ns_distinct()
+    test_whole_ns_timings_are_disclosed_as_pending_refresh()
+    total = len(summary_tests) + 4
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 
