@@ -302,7 +302,7 @@ do_set_masks:
 do_load_done:
         RCTL  R1, ENG_CTRL
         AND   R1, R0                ; Z=0 iff target is currently RUNNING
-        BNZ   nak_cmd               ; refuse hot-load onto running engine
+        BNZ   nak_cmd               ; report a running target; RTL already gated every SEC_PM_LO write
         RCTL  R2, SEC_PM_LO         ; target SRAM's low PM_CRC byte
 ack_eng_r1:
         RCTL  R1, ENG_CTRL

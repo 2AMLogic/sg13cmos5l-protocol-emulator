@@ -226,6 +226,9 @@ def parse_reply(raw: bytes) -> HostReply:
 class HostSupervisorClient:
     """Stateful host helper tracking running secondary engines and pin masks.
 
+    Use one client from reset. Send the returned frame, then pass its parsed
+    reply to observe() before building another command.
+
     Because DR 0027's `RCTL PIN_UO_MASK` / `PIN_UIO_MASK` returns only the
     caller's own mask, Engine 0 cannot read which pins a sibling owns. This
     client enforces on the host side that:
@@ -236,29 +239,52 @@ class HostSupervisorClient:
     """
 
     def __init__(self) -> None:
-        self._running: dict[int, bool] = {1: False, 2: False, 3: False}
+        self._run_mask = 0x01
+        self._pending: bytes | None = None
         self._uo_masks: dict[int, int] = {1: 0x00, 2: 0x00, 3: 0x00}
         self._uio_masks: dict[int, int] = {1: 0x00, 2: 0x00, 3: 0x00}
 
+    def _request(self, frame: bytes) -> bytes:
+        if self._pending is not None:
+            raise RuntimeError("observe the outstanding reply before sending another command")
+        self._pending = frame
+        return frame
+
+    def observe(self, reply: HostReply) -> None:
+        """Complete the outstanding command using its supervisor reply."""
+        frame = self._pending
+        if frame is None:
+            raise RuntimeError("no outstanding command for this reply")
+        opcode = frame[1] & 0x0F
+        # Every NAK carries ENG_CTRL. Only a successful mailbox pop carries
+        # MBOX_STATUS in the same byte instead.
+        if not reply.ok or opcode != OP_MBOX_RECV:
+            self._run_mask = reply.eng_run_mask
+        if reply.ok and opcode == OP_SET_MASKS:
+            target = frame[1] >> 4
+            uo_mask, uio_mask = frame[3:5]
+            for engine in self._uo_masks:
+                self._uo_masks[engine] &= ~uo_mask
+                self._uio_masks[engine] &= ~uio_mask
+            self._uo_masks[target] = uo_mask
+            self._uio_masks[target] = uio_mask
+        self._pending = None
+
     def ping(self, target: int = 0) -> bytes:
-        return build_ping_frame(target)
+        return self._request(build_ping_frame(target))
 
     def stop(self, target: int) -> bytes:
-        frame = build_stop_frame(target)
-        self._running[target] = False
-        return frame
+        return self._request(build_stop_frame(target))
 
     def start(self, target: int) -> bytes:
-        frame = build_start_frame(target)
-        self._running[target] = True
-        return frame
+        return self._request(build_start_frame(target))
 
     def set_masks(self, target: int, uo_mask: int, uio_mask: int) -> bytes:
         _validate_target(target, allow_zero=False)
         _validate_u8(uo_mask, "uo_mask")
         _validate_u8(uio_mask, "uio_mask")
         for sib in (1, 2, 3):
-            if sib == target or not self._running[sib]:
+            if sib == target or not (self._run_mask & (1 << sib)):
                 continue
             uo_hit = uo_mask & self._uo_masks[sib]
             if uo_hit:
@@ -273,26 +299,18 @@ class HostSupervisorClient:
                     f"bit(s) 0x{uio_hit:02X} from running sibling Engine {sib}"
                 )
         frame = build_set_masks_frame(target, uo_mask, uio_mask, check_safety=True)
-        # Hardware steal-and-clear updates target and clears stolen bits from stopped siblings
-        for k in (1, 2, 3):
-            if k == target:
-                self._uo_masks[k] = uo_mask
-                self._uio_masks[k] = uio_mask
-            else:
-                self._uo_masks[k] &= ~uo_mask
-                self._uio_masks[k] &= ~uio_mask
-        return frame
+        return self._request(frame)
 
     def load_words(self, target: int, words: list[int] | tuple[int, ...]) -> bytes:
         _validate_target(target, allow_zero=False)
-        if self._running[target]:
+        if self._run_mask & (1 << target):
             raise ValueError(
                 f"Engine {target} is currently running; call stop({target}) before load_words()"
             )
-        return build_load_words_frame(target, words, check_safety=True)
+        return self._request(build_load_words_frame(target, words, check_safety=True))
 
     def mbox_send(self, target: int, data: int) -> bytes:
-        return build_mbox_send_frame(target, data)
+        return self._request(build_mbox_send_frame(target, data))
 
     def mbox_recv(self) -> bytes:
-        return build_mbox_recv_frame(0)
+        return self._request(build_mbox_recv_frame(0))

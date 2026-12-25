@@ -310,6 +310,11 @@ async def test_live_hotswap_zero_jitter_and_rejection_controls(dut):
 
     client = host_link.HostSupervisorClient()
 
+    async def transact(frame: bytes) -> host_link.HostReply:
+        reply = await _host_transact(dut, frame)
+        client.observe(reply)
+        return reply
+
     # Record waveforms on every rising clock edge across the entire run
     ws_sig = Signal(initial=0)
     u4_sig = Signal(initial=1)
@@ -385,16 +390,16 @@ async def test_live_hotswap_zero_jitter_and_rejection_controls(dut):
 
     # 1. Assign Engine 1 -> uo_out[7] (WS2812B) & start Engine 1, and
     #    assign Engine 2 -> uo_out[4] (UART TX beacon) & start Engine 2
-    rep = await _host_transact(dut, client.set_masks(1, uo_mask=0x80, uio_mask=0x00))
+    rep = await transact(client.set_masks(1, uo_mask=0x80, uio_mask=0x00))
     assert rep.ok, f"set_masks(1) failed: {rep}"
-    rep = await _host_transact(dut, client.start(1))
+    rep = await transact(client.start(1))
     assert rep.ok and rep.eng_run_mask == 0b0011, f"start(1) failed: {rep}"
     phase_markers["eng1_start"] = float(get_sim_time("ns"))
 
-    rep = await _host_transact(dut, client.set_masks(2, uo_mask=0x10, uio_mask=0x00))
+    rep = await transact(client.set_masks(2, uo_mask=0x10, uio_mask=0x00))
     assert rep.ok, f"set_masks(2) failed: {rep}"
     phase_markers["eng2_uart_start"] = float(get_sim_time("ns"))
-    rep = await _host_transact(dut, client.start(2))
+    rep = await transact(client.start(2))
     assert rep.ok and rep.eng_run_mask == 0b0111, f"start(2) failed: {rep}"
 
     # Wait until Engine 1 exits its initial >280 us WS2812B reset low and is
@@ -409,12 +414,12 @@ async def test_live_hotswap_zero_jitter_and_rejection_controls(dut):
     )
 
     # 2. Stop Engine 2 mid-WS2812B frame without touching rst_n or Engine 1!
-    rep = await _host_transact(dut, client.stop(2))
+    rep = await transact(client.stop(2))
     assert rep.ok and rep.eng_run_mask == 0b0011, f"stop(2) failed: {rep}"
     phase_markers["eng2_uart_stop"] = float(get_sim_time("ns"))
 
     # Detach Engine 2's old uo_out[4] mask cleanly before negative controls
-    rep = await _host_transact(dut, client.set_masks(2, uo_mask=0x00, uio_mask=0x00))
+    rep = await transact(client.set_masks(2, uo_mask=0x00, uio_mask=0x00))
     assert rep.ok, f"clear masks(2) failed: {rep}"
 
     # 3. Negative Control A1: Corrupted command-complement byte (~CMD flipped) -> NAK
@@ -458,7 +463,7 @@ async def test_live_hotswap_zero_jitter_and_rejection_controls(dut):
 
     # 7. Valid hot-load of new SPI Mode 0 + mailbox responder image into stopped Engine 2!
     good_load_frame = client.load_words(2, eng2_spi_mbox_words)
-    rep_load = await _host_transact(dut, good_load_frame)
+    rep_load = await transact(good_load_frame)
     assert rep_load.ok, f"valid load_words(2) failed: {rep_load}"
     # The reply's PM_CRC readback is not graded here: the target's PM_CRC has
     # accumulated across the bad load, the scrub and this load. The 256-word test
@@ -466,10 +471,10 @@ async def test_live_hotswap_zero_jitter_and_rejection_controls(dut):
     assert rep_load.eng_run_mask == 0b0011
 
     # 8. Assign disjoint SPI Mode 0 pins `uio[0,1,3]` (`0x0B`) to Engine 2 and start Engine 2!
-    rep_m2 = await _host_transact(dut, client.set_masks(2, uo_mask=0x00, uio_mask=0x0B))
+    rep_m2 = await transact(client.set_masks(2, uo_mask=0x00, uio_mask=0x0B))
     assert rep_m2.ok, f"set_masks(2, uio=0x0B) failed: {rep_m2}"
     phase_markers["eng2_spi_start"] = float(get_sim_time("ns"))
-    rep_s2 = await _host_transact(dut, client.start(2))
+    rep_s2 = await transact(client.start(2))
     assert rep_s2.ok and rep_s2.eng_run_mask == 0b0111, f"start(2) after hot-load failed: {rep_s2}"
 
     # Let Engine 2 initialize CS_n=1, UIO_DIR=0x0B, MBOX_STATUS=0
@@ -479,12 +484,12 @@ async def test_live_hotswap_zero_jitter_and_rejection_controls(dut):
     # 9. Exchange runtime mailbox bytes & status with hot-loaded Engine 2!
     spi_test_bytes = [0xA5, 0x3C]
     for tx_b in spi_test_bytes:
-        rep_send = await _host_transact(dut, client.mbox_send(2, tx_b))
+        rep_send = await transact(client.mbox_send(2, tx_b))
         assert rep_send.ok, f"mbox_send(2, {tx_b:#x}) failed: {rep_send}"
         # Give Engine 2 ~300 cycles to reply in mailbox and finish its 8-bit SPI Mode 0 burst
         for _ in range(350):
             await RisingEdge(dut.clk)
-        rep_recv = await _host_transact(dut, client.mbox_recv())
+        rep_recv = await transact(client.mbox_recv())
         assert rep_recv.ok and rep_recv.mbox_inbox0_valid, f"mbox_recv empty/failed: {rep_recv}"
         assert rep_recv.data_byte == (tx_b ^ 0x5A), (
             f"mailbox round-trip mismatch: got {rep_recv.data_byte:#x}, expected {tx_b ^ 0x5A:#x}"

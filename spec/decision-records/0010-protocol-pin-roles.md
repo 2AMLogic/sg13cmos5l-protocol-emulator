@@ -372,6 +372,10 @@ inventory is a hard failure.
       "uio_dir": "0x0C",
       "uio_od": "0x00"
     },
+    "i2s_rx": {
+      "uio_dir": "0xF0",
+      "uio_od": "0x00"
+    },
     "ws2812_rx": {
       "uio_dir": "0xE0",
       "uio_od": "0x00"
@@ -516,6 +520,25 @@ inventory is a hard failure.
       "RX",
       "TX"
     ],
+    "i2s_rx": [
+      "RX_WS",
+      "RX_BCLK",
+      "RX_SD",
+      "L_HI_STB",
+      "L_LO_STB",
+      "R_HI_STB",
+      "R_LO_STB"
+    ],
+    "i2s_rx_result": [
+      "RESULT[0]",
+      "RESULT[1]",
+      "RESULT[2]",
+      "RESULT[3]",
+      "RESULT[4]",
+      "RESULT[5]",
+      "RESULT[6]",
+      "RESULT[7]"
+    ],
     "ws2812_rx": [
       "RX",
       "G_STB",
@@ -569,6 +592,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -606,6 +631,8 @@ inventory is a hard failure.
         "modbus": "RX",
         "usb_ls_tx": "unused",
         "host_supervisor": "RX",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "RX",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -643,6 +670,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "RX_WS",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -680,6 +709,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "RX_BCLK",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -717,11 +748,13 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "RX_SD",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
       },
-      "shared_pin_rationale": ""
+      "shared_pin_rationale": "One image runs at a time: nec_ir_rx samples IR_RX and i2s_rx samples RX_SD on dedicated input ui_in[4]"
     },
     {
       "pin": "ui_in[5]",
@@ -754,6 +787,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -791,6 +826,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -828,6 +865,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -865,6 +904,8 @@ inventory is a hard failure.
         "modbus": "TX",
         "usb_ls_tx": "USB_DP",
         "host_supervisor": "TX",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "RESULT[0]",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[0]",
         "eth_10bt": "TD+"
@@ -902,6 +943,8 @@ inventory is a hard failure.
         "modbus": "DE",
         "usb_ls_tx": "USB_DM",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "RESULT[1]",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[1]",
         "eth_10bt": "unused"
@@ -939,6 +982,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "RESULT[2]",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[2]",
         "eth_10bt": "unused"
@@ -976,6 +1021,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "RESULT[3]",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[3]",
         "eth_10bt": "unused"
@@ -1013,6 +1060,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "RESULT[4]",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[4]",
         "eth_10bt": "unused"
@@ -1050,6 +1099,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "RESULT[5]",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[5]",
         "eth_10bt": "unused"
@@ -1087,6 +1138,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "RESULT[6]",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[6]",
         "eth_10bt": "unused"
@@ -1124,6 +1177,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "RESULT[7]",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[7]",
         "eth_10bt": "unused"
@@ -1161,6 +1216,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "TD-"
@@ -1198,6 +1255,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -1235,6 +1294,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -1272,6 +1333,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "unused",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -1282,7 +1345,7 @@ inventory is a hard failure.
       "pin": "uio[4]",
       "port": "uio",
       "bit": 4,
-      "electrical_role": "input",
+      "electrical_role": "runtime",
       "load_role": "none",
       "metadata_class": "generic_isa_capability",
       "protocol_roles": {
@@ -1309,6 +1372,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "L_HI_STB",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -1346,6 +1411,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "L_LO_STB",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "G_STB",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -1383,6 +1450,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "R_HI_STB",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "R_STB",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -1420,6 +1489,8 @@ inventory is a hard failure.
         "modbus": "unused",
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
+        "i2s_rx": "R_LO_STB",
+        "i2s_rx_result": "unused",
         "ws2812_rx": "B_STB",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -1933,6 +2004,22 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/i2s_rx.asm",
+      "profile": "i2s_rx",
+      "patterns": [
+        "asm_ports",
+        "i2s_rx_masks",
+        "i2s_rx_strobes"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_i2s_rx.py",
+      "profile": "bench_i2s_rx",
+      "patterns": [
+        "bench_i2s_rx"
+      ]
+    },
+    {
       "file": "firmware/asm/ws2812_rx.asm",
       "profile": "ws2812_rx",
       "patterns": [
@@ -2008,6 +2095,9 @@ inventory is a hard failure.
 | `bench_usb_ls` | the Low-Speed USB bench's `DP_PIN, DP_BIT` and `DM_PIN, DM_BIT` constants name the table's `usb_ls_tx` pins |
 | `host_supervisor_link` | in `host_supervisor.asm`: TX idle/start/data/stop on `host_supervisor.TX` (`uo_out[0]`), RX start-edge polls and data-bit shift isolation on `host_supervisor.RX` (`ui_in[1]`), on-chip `PIN_UO_MASK` bit-0 guard preserving Engine 0's `uo_out[0]` TX pin, and neither `UIO_DIR` nor `UIO_OD` written (added by #944) |
 | `bench_host_supervisor` | the supervisor bench's `RX_PIN, RX_BIT` and `TX_PIN, TX_BIT` constants name the table's `host_supervisor` pins (added by #944) |
+| `i2s_rx_masks` | in `i2s_rx.asm`: the first `LDI R1, imm` is the `RX_BCLK` bit mask on `ui_in` (and `R1` is never reloaded), every `LDI` immediately feeding `AND`/`OR`/`XOR` is one of the `i2s_rx` sampled input masks (`RX_WS`, `RX_BCLK`, `RX_SD`), every `IN Rx, UI_IN` sample is masked by an `AND` with one of those three masks, and all three masks are sampled (added by #907) |
+| `i2s_rx_strobes` | in `i2s_rx.asm`: `WCTL UIO_DIR` matches `pin_modes.i2s_rx` (`0xF0`, after preloading `UIO_OUT` with `0x00`, with no `WCTL UIO_OD`), every `OUT UIO_OUT` writes either `0x00` or one of the four one-hot push-pull byte strobes in `(L_HI_STB, L_LO_STB, R_HI_STB, R_LO_STB)` order, and at least four `OUT UO_OUT` sites carry computed stereo sample bytes (added by #907) |
+| `bench_i2s_rx` | the I2S receiver bench's `WS_PIN/WS_BIT`, `BCLK_PIN/BCLK_BIT`, `SD_PIN/SD_BIT` and `L_HI_STB_BIT, L_LO_STB_BIT, R_HI_STB_BIT, R_LO_STB_BIT` constants name the table's `i2s_rx` pins (added by #907) |
 | `eth_10bt_p_images` | in `eth_10bt_p.asm`: every `OUT` goes to the TD+ pin's port (`UO_OUT`) from `R0` or `R1` (the octet and its complement, the two registers the line alternates between), no pin is read, `WCTL PIN_UO_MASK` and `WCTL PIN_UIO_MASK` (DR 0027's per-engine pin masks, by name or by index) are each loaded with the table's `eth_10bt` `TD+` / `TD-` masks by their nearest `LDI`, and neither `UIO_DIR` nor `UIO_OD` is written (added by #949) |
 | `eth_10bt_n_images` | in `eth_10bt_n.asm`: every `OUT` goes to the TD- pin's port (`UIO_OUT`) from `R0` or `R1`, no pin is read, and `WCTL UIO_OD` never appears; `UIO_DIR = 0x01`, written after the idle image, is `pin_modes.eth_10bt_n` and is checked by `runtime_pin_mode` (added by #949) |
 | `bench_eth_10bt` | the 10BASE-T bench's `P_PIN, P_BIT` and `N_PIN, N_BIT` constants name the table's `eth_10bt` `TD+` and `TD-` pins (added by #949) |
@@ -2455,6 +2545,27 @@ swapping. Every `uio` pad stays an input (`UIO_DIR = UIO_OD = 0x00`), so
 `usb_ls_tx` needs no `pin_modes` entry. The `usb_ls_images` and `bench_usb_ls`
 patterns hold the firmware and cocotb bench to this assignment.
 
+## Post-DR 0028 update of 2026-12-24 — Philips I2S stereo receiver (#907)
+
+*Post-freeze firmware addition on the ratified DR 0017 ISA (zero RTL, `src/`,
+or `info.yaml` changes; this record's `Status: Ratified` header is unchanged).*
+`i2s_rx.asm` (250 words, zero `HALT` instructions) receives 16-bit stereo
+Philips I2S frames at `i2s_tx.asm`'s 16-cycle-per-BCLK, 32-BCLK-per-slot rate
+with all three inputs placed on dedicated input port `UI_IN` so a single
+1-cycle `IN` captures `RX_WS` (`ui_in[2]`, `0x04`), `RX_BCLK` (`ui_in[3]`,
+`0x08`), and `RX_SD` (`ui_in[4]`, `0x10`) simultaneously while keeping
+`uio[0..3]` free for 4-wire SPI flash and avoiding `ui_in[7]` (`PROG_MODE`),
+`ui_in[6:5]` (boot straps), and `ui_in[0]` (`PROG_SER`). Recovered stereo bytes
+are published in big-endian `(L_HI, L_LO, R_HI, R_LO)` order on `uo_out[7:0]`
+(`i2s_rx_result` phase) one clock cycle ahead of 2-cycle active-high one-hot
+push-pull strobes on `uio[4..7]` (`L_HI_STB = uio[4]`, `L_LO_STB = uio[5]`,
+`R_HI_STB = uio[6]`, `R_LO_STB = uio[7]`; `pin_modes.i2s_rx` sets
+`UIO_DIR = 0xF0`, `UIO_OD = 0x00` after preloading `UIO_OUT = 0x00`, so
+`uio[4..7]` move to `"electrical_role": "runtime"` and stay inputs at reset and
+in every profile that leaves `UIO_DIR[7:4] = 0`). The `i2s_rx_masks`,
+`i2s_rx_strobes`, and `bench_i2s_rx` patterns hold `firmware/asm/i2s_rx.asm`
+and `verification/test_firmware_i2s_rx.py` to this assignment.
+
 ## Update of 2026-12-24 — 1-Wire DS18B20 device responder (#904, post-DR 0028)
 
 `firmware/asm/onewire_device.asm` (issue #904, split from #894, epic #888;
@@ -2514,7 +2625,7 @@ patterns hold `firmware/asm/ws2812_rx.asm` and
 
 ## Post-DR 0028 Amendment Note (2026-12-24, issue #944) — Engine 0 live UART host-command supervisor
 
-*Amendment note, 2026-12-24 (the record's Status line above is unchanged).* `host_supervisor.asm` runs continuously on Engine 0 (`0` `HALT` instructions, 248 words) under [DR 0027](0027-multi-engine-8x4-architecture.md) to stop, hot-load (`SEC_PM_LO`), re-mask (`PIN_UO_MASK` / `PIN_UIO_MASK`), message (`MBOX_DATA` / `MBOX_STATUS`), and restart secondary Engines `1..3` during run phase without pulsing `rst_n`. Its two-wire stop-and-wait host link uses Tiny Tapeout USB-UART Option B ([DR 0013](0013-program-loading.md), [DR 0030](0030-pin-architecture.md)): `RX` on `ui_in[1]` (8N1 LSB-first at 50 core cycles/bit) and `TX` on `uo_out[0]` (push-pull, idle high). Engine 0 writes neither `UIO_DIR` nor `UIO_OD` (`0x00`), so `host_supervisor` has no `pin_modes` entry, and on-chip `OP_SET_MASKS` rejects any request with `PIN_UO_MASK[0] == 1` (`NAK`) so Engine 0 never loses its `uo_out[0]` TX reply pin while `firmware/tools/host_link.py` tracks running siblings' masks on the host. The `host_supervisor_link` and `bench_host_supervisor` patterns hold the firmware and multi-engine cocotb bench to this assignment.
+*Amendment note, 2026-12-24 (the record's Status line above is unchanged).* `host_supervisor.asm` runs continuously on Engine 0 (`0` `HALT` instructions, 248 words) under [DR 0027](0027-multi-engine-8x4-architecture.md) to stop, hot-load (`SEC_PM_LO`), re-mask (`PIN_UO_MASK` / `PIN_UIO_MASK`), message (`MBOX_DATA` / `MBOX_STATUS`), and restart secondary Engines `1..3` during run phase without pulsing `rst_n`. Its two-wire stop-and-wait host link uses Tiny Tapeout USB-UART Option B ([DR 0013](0013-program-loading.md), [DR 0030](0030-pin-architecture.md)): `RX` on `ui_in[1]` (8N1 LSB-first at 50 core cycles/bit) and `TX` on `uo_out[0]` (push-pull, idle high). Engine 0 writes neither `UIO_DIR` nor `UIO_OD` (`0x00`), so `host_supervisor` has no `pin_modes` entry, and on-chip `OP_SET_MASKS` rejects any request with `PIN_UO_MASK[0] == 1` (`NAK`) so Engine 0 never loses its `uo_out[0]` TX reply pin while `firmware/tools/host_link.py` tracks running siblings' masks on the host. A host that bypasses the helper can take pins from a running sibling and mute its outputs. The `host_supervisor_link` and `bench_host_supervisor` patterns hold the firmware and multi-engine cocotb bench to this assignment.
 
 ## Update of 2026-12-24 — 10BASE-T transmit images, DR 0029 item 1 (#949)
 

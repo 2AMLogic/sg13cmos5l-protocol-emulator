@@ -332,6 +332,14 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
+    "i2s_rx": {
+      "is_protocol": true,
+      "direction": "rx",
+      "cycles_per_unit": [16, 16],
+      "unit": "bclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
     "eth_10bt_p": {
       "is_protocol": true,
       "direction": "tx",

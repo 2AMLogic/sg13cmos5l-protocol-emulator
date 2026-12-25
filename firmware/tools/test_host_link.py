@@ -135,7 +135,9 @@ class HostLinkTests(unittest.TestCase):
         # Allocate uo_out[7] to Engine 1 and start it
         f_m1 = client.set_masks(1, uo_mask=0x80, uio_mask=0x04)
         self.assertEqual(len(f_m1), 7)
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x01, 0))
         client.start(1)
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x03, 0))
 
         # Attempting to assign Engine 1's uo_out[7] or uio[2] to Engine 2 while Engine 1 runs MUST fail
         with self.assertRaises(ValueError):
@@ -146,21 +148,57 @@ class HostLinkTests(unittest.TestCase):
         # Disjoint pins for Engine 2 succeed
         f_m2 = client.set_masks(2, uo_mask=0x10, uio_mask=0x08)
         self.assertEqual(len(f_m2), 7)
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x03, 0))
         client.start(2)
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x07, 0))
 
         # Hot-loading Engine 2 while running is refused until Engine 2 is stopped
         with self.assertRaises(ValueError):
             client.load_words(2, [0x10A5, 0xA200])
 
         client.stop(2)
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x03, 0))
         f_load = client.load_words(2, [0x10A5, 0xA200])
         self.assertEqual(len(f_load), 7 + 4)
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x03, 0))
 
         # Stopping Engine 1 and releasing its masks allows Engine 3 to take uo_out[7]
         client.stop(1)
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x01, 0))
         client.set_masks(1, uo_mask=0x00, uio_mask=0x00)
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x01, 0))
         f_m3 = client.set_masks(3, uo_mask=0x80, uio_mask=0x00)
         self.assertEqual(len(f_m3), 7)
+
+    def test_rejected_changes_preserve_running_sibling_pins(self) -> None:
+        client = host_link.HostSupervisorClient()
+        client.set_masks(1, 0x80, 0x04)
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x01, 0))
+        client.start(1)
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x03, 0))
+
+        client.stop(1)
+        with self.assertRaises(RuntimeError):
+            client.ping()
+        client.observe(host_link.HostReply(host_link.NAK_BYTE, 0x03, host_link.ERR_BAD_CRC))
+        client.set_masks(1, 0, 0)
+        client.observe(host_link.HostReply(host_link.NAK_BYTE, 0x03, host_link.ERR_BAD_CRC))
+
+        client.mbox_recv()
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x00, 0))
+        with self.assertRaises(ValueError):
+            client.load_words(1, [0])
+        for uo, uio in [(0x80, 0), (0, 0x04)]:
+            with self.assertRaises(ValueError):
+                client.set_masks(2, uo, uio)
+
+        # A rejected START reports the live mask. Engine 2 can still be loaded.
+        client.start(2)
+        client.observe(host_link.HostReply(host_link.NAK_BYTE, 0x03, host_link.ERR_BAD_CRC))
+        client.load_words(2, [0])
+        client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x03, 0))
+        with self.assertRaises(RuntimeError):
+            client.observe(host_link.HostReply(host_link.ACK_BYTE, 0x03, 0))
 
     def test_reply_parsing_and_mbox_helpers(self) -> None:
         ack_rep = host_link.parse_reply(bytes([0x06, 0x83, 0x05]))
