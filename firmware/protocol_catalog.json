@@ -196,6 +196,22 @@
       "uses_p1_crc": true,
       "uses_p2_line": true
     },
+    "can_peer": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [400, 400],
+      "unit": "bit",
+      "uses_p1_crc": true,
+      "uses_p2_line": true
+    },
+    "can_sender": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [400, 400],
+      "unit": "bit",
+      "uses_p1_crc": true,
+      "uses_p2_line": true
+    },
     "onewire_master": {
       "is_protocol": true,
       "direction": "tx_rx",
