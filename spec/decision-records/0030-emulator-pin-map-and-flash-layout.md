@@ -407,7 +407,8 @@ writes.
   "inventory": [
     {"file": "firmware/asm/modbus_client.asm", "profile": "modbus", "on": "modbus",
      "patterns": ["asm_ports", "modbus_images"]},
-    {"file": "firmware/asm/supervisor.asm", "profile": "supervisor", "patterns": ["asm_ports", "supervisor_flash_pins"]}
+    {"file": "firmware/asm/supervisor.asm", "profile": "supervisor", "patterns": ["asm_ports", "supervisor_flash_pins"]},
+    {"file": "firmware/asm/classify_learned.asm", "profile": "classifier", "patterns": ["asm_ports", "classifier_bus_listen"]}
   ]
 }
 ```

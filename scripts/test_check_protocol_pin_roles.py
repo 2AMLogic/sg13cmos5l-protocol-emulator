@@ -2821,7 +2821,7 @@ def _(fx):
     metadata = {"prof_info"}
     concrete = {
         "prof_uart_tx", "prof_uart_rx", "prof_spi", "prof_i2c", "prof_i2c_gen",
-        "prof_demo", "prof_supervisor", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
+        "prof_demo", "prof_supervisor", "prof_classifier", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
         "prof_dmx512", "prof_dmx512_rx", "prof_nec_ir", "prof_nec_ir_rx",
         "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
         "prof_bench_can", "prof_bench_uart", "prof_bench_dmx512", "prof_bench_dmx512_rx",
@@ -3451,7 +3451,7 @@ def _(fx):
 @case("emulator-map: an `on` that is not a protocol of the map fails")
 def _(fx):
     add_row_receiver(fx, on="usb")
-    expect_fail(fx, "emulator-map.inventory[2] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
+    expect_fail(fx, "emulator-map.inventory[3] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
                     "the emulator map", EMU)
 
 
@@ -3528,6 +3528,27 @@ concrete_mutation_case(
     "LDI   R2, 0xF0\n        WCTL  PIN_UIO_MASK, R2",
     "LDI   R2, 0xF1\n        WCTL  PIN_UIO_MASK, R2",
     "supervisor may only assign 0x00 (undriven) or bus row 0xF0",
+)
+concrete_mutation_case(
+    "classifier: writing UIO_DIR fails passive bus-listen contract",
+    "firmware/asm/classify_learned.asm",
+    "WCTL  MBOX_STATUS, R0",
+    "WCTL  MBOX_STATUS, R0\n        WCTL  UIO_DIR, R0",
+    "writes UIO_DIR; classifier must keep all uio pins undriven (0x00)",
+)
+concrete_mutation_case(
+    "classifier: masking UIO_IN with a flash bit instead of bus row 0xF0 fails",
+    "firmware/asm/classify_learned.asm",
+    "LDI   R3, 0xF0",
+    "LDI   R3, 0xF4",
+    "emulator bus-row mask is 0xF0",
+)
+concrete_mutation_case(
+    "classifier: targeting a non-Engine-0 mailbox destination fails",
+    "firmware/asm/classify_learned.asm",
+    "LDI   R0, 0x00\n        WCTL  MBOX_STATUS, R0",
+    "LDI   R0, 0x20\n        WCTL  MBOX_STATUS, R0",
+    "`WCTL MBOX_STATUS` writes 0x20, expected 0x00 (Engine 0)",
 )
 
 
