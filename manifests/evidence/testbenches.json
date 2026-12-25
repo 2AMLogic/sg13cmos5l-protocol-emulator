@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 485/485 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 489/489 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 485,
-    "passed_count": 485,
+    "check_count": 489,
+    "passed_count": 489,
     "checks": [
       {
         "check": "present",
@@ -185,7 +185,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:24792eef9fcbaf58deccd2988081c19df18056796e63cdb3f2677cef4b06777b"
+        "content_hash": "sha256:ffb983daea8dc2605f8370583002ae07ccfed019bbd6fc97d04f049f93da97a7"
       },
       {
         "check": "present",
@@ -255,7 +255,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:dee906f0e8260d23850e814bb2bfae00968c435890902c49ede9d2b8ba4eb211"
+        "content_hash": "sha256:803fbd513ffc4298c0c059eb88722f73a986b29e95626123ecff369ec6d25efc"
       },
       {
         "check": "present",
@@ -792,6 +792,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-can-peer.json",
+        "passed": true,
+        "content_hash": "sha256:88a368ac3a6711238b8989db31e146e1ec319e48521b217c7ec8c1f6443331d4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-can.json",
         "passed": true,
         "content_hash": "sha256:0499341b9c4c3f44d6888c292cf639a36b57f2a52c7cac6445291b398cd4b6a1"
@@ -1250,6 +1257,13 @@
         "path": "verification/test_firmware_can.py",
         "passed": true,
         "content_hash": "sha256:2b495ec7e5aa688eaa34be12a4244b300dee49dbf14b946f1b113a9295811b29"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_can_peer.py",
+        "passed": true,
+        "content_hash": "sha256:8e9dacf764e108deab979522e323b5798ecbd3a849d6c446bcc36464a1515c3a"
       },
       {
         "check": "present",
@@ -2490,6 +2504,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-can-peer.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-can.json",
         "declared": 0,
         "passed": true
@@ -2946,6 +2967,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_can.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_can_peer.py",
         "declared": 0,
         "passed": true
       },
@@ -3432,7 +3460,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:f34815683617575b8390e1432fbb1000be2153b798077666152078dea08c3453"
+      "content_hash": "sha256:4f4eaf4140384837018d1832589f010c559f167507fe9bdac61ff7ea77484074"
     }
   }
 }
