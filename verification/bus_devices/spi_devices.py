@@ -43,7 +43,7 @@ _DEV_FAULTS = frozenset({
 
 @dataclass
 class SpiProtocolError:
-    kind: str  # "cpol-idle" | "partial-byte" | "mosi-setup" | "sclk-overspeed" | "miso-setup"
+    kind: str  # "cpol-idle" | "partial-byte" | "mosi-setup" | "sclk-overspeed" | "miso-setup" | "rx-mismatch" | "miso-not-released"
     detail: str
     t_ns: float
 
@@ -52,6 +52,7 @@ class SpiProtocolError:
 class SpiBurstResult:
     tx_bytes: bytes
     rx_bytes: bytes
+    ok: bool = True
 
 
 class SpiController:
@@ -80,7 +81,7 @@ class SpiController:
         self.fault_mode = fault_mode
         self.min_miso_setup_ps = round(float(min_miso_setup_ns) * 1000.0)
 
-        self._queue: deque[tuple[bytes, float]] = deque()
+        self._queue: deque[tuple[bytes, float, bytes | None]] = deque()
         self._busy: bool = False
         self._port: Any | None = None
         self.completed_bursts: list[SpiBurstResult] = []
@@ -95,11 +96,19 @@ class SpiController:
         tx_bytes: bytes | Sequence[int],
         *,
         gap_periods: float = 2.0,
+        expected_rx: bytes | Sequence[int] | None = None,
     ) -> None:
         payload = bytes(int(b) & 0xFF for b in tx_bytes)
         if not payload:
             raise ValueError("SPI burst must contain at least 1 byte")
-        self._queue.append((payload, float(gap_periods)))
+        exp: bytes | None = None
+        if expected_rx is not None:
+            exp = bytes(int(b) & 0xFF for b in expected_rx)
+            if len(exp) != len(payload):
+                raise ValueError(
+                    f"expected_rx length ({len(exp)}) must match tx_bytes length ({len(payload)})"
+                )
+        self._queue.append((payload, float(gap_periods), exp))
         if self._port is not None:
             self._port.wake()
 
@@ -135,12 +144,19 @@ class SpiController:
                 )
                 continue
 
-            payload, gap_periods = self._queue.popleft()
+            payload, gap_periods, expected_rx = self._queue.popleft()
             self._busy = True
-            await self._execute_burst(port, payload, gap_periods)
+            await self._execute_burst(port, payload, gap_periods, expected_rx)
             self._busy = False
 
-    async def _execute_burst(self, port: Any, payload: bytes, gap_periods: float) -> None:
+    async def _execute_burst(
+        self,
+        port: Any,
+        payload: bytes,
+        gap_periods: float,
+        expected_rx: bytes | None = None,
+    ) -> None:
+        errors_before = len(self.protocol_errors)
         bits: list[int] = []
         for b in payload:
             for k in range(7, -1, -1):
@@ -247,6 +263,7 @@ class SpiController:
         if self.fault_mode == "wrong_cpol_idle":
             port.set_sclk(1 - self.idle_sclk)
         port.set_cs(1)
+        t_cs_done_ns = port.now_ps() / 1000.0
 
         rx_bytes = bytearray()
         for b_i in range(len(rx_bits) // 8):
@@ -254,10 +271,42 @@ class SpiController:
             for k in range(8):
                 val = (val << 1) | rx_bits[b_i * 8 + k]
             rx_bytes.append(val)
-        self.completed_bursts.append(SpiBurstResult(tx_bytes=payload, rx_bytes=bytes(rx_bytes)))
+        rx_out = bytes(rx_bytes)
+        if expected_rx is not None and rx_out != expected_rx:
+            self.protocol_errors.append(
+                SpiProtocolError(
+                    kind="rx-mismatch",
+                    detail=(
+                        f"MISO reply 0x{rx_out.hex()} != expected 0x{expected_rx.hex()}"
+                    ),
+                    t_ns=t_cs_done_ns,
+                )
+            )
 
         gap_ps = max(1_000, round(gap_periods * self.timebase.effective_bit_period_ps))
         await port.sleep_ps(gap_ps)
+        miso_driven_fn = getattr(port, "is_miso_driven", None)
+        if (
+            miso_driven_fn is not None
+            and not port.is_stopped()
+            and port.is_ready()
+            and port.read_cs() == 1
+            and miso_driven_fn() is True
+        ):
+            self.protocol_errors.append(
+                SpiProtocolError(
+                    kind="miso-not-released",
+                    detail="peripheral kept MISO actively driven while CS=1",
+                    t_ns=port.now_ps() / 1000.0,
+                )
+            )
+        self.completed_bursts.append(
+            SpiBurstResult(
+                tx_bytes=payload,
+                rx_bytes=rx_out,
+                ok=(len(self.protocol_errors) == errors_before),
+            )
+        )
 
 
 class SpiDevice:

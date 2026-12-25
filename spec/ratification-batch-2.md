@@ -9,7 +9,9 @@ of the eighteen decision records originally listed here (`DRs 0005, 0007, 0008,
 0010, 0012–0018, 0020–0025`) and both unratified target-spec rows (`row 13` and
 `row 14`, plus row 6's `DR 0013` clause) are now **Ratified**. Of those, only `DR 0011`
 remains `Proposed`, explicitly deferred past the **2027-01-18** submission
-deadline per its `defer` recommendation below.
+deadline per its `defer` recommendation below. — **2026-12-24 (issue #858):**
+`DR 0031` is a further `Proposed` record, listed below: a feasibility study and
+go/no-go whose Step 2 is filed (#913, #914) and not started.
 
 ## How to read it
 
@@ -41,6 +43,7 @@ deadline per its `defer` recommendation below.
 | DR 0011 | Proposed baseline 2026-10-09 | Nothing shipped: hand-counted current-ISA USB-LS and 10BASE-T baselines carrying no verdict (ratified DR 0015 carries the stretch-protocol verdicts and Low-Speed USB 1.1 TX evidence). Explicitly deferred past 2027-01-18 in its 2026-12-12 dated note | 2026-12-12 (issue #299 deferral note) | none | defer |
 | DR 0029 | Proposed 2026-12-24 | Nothing in the RTL. 10BASE-T transmit firmware only; replaces DR 0015's deferral of 10BASE-T TX | none | A routed-netlist run | amend first |
 | DR 0030 | Proposed 2026-12-24 | Nothing shipped: the emulator pin map and flash layout of epic #862 (issue #865) -- firmware, a layout manifest and the checker's fifth result. No RTL, ISA or ratified text changes; it binds #866, #867, #868 and #870, none of which exists yet | 2026-12-24 (issue #865) | the supervisor (#866) and the classifiers (#867, #868) that will run on this map | defer |
+| DR 0031 | Proposed 2026-12-24 | Nothing shipped: cycle budgets counted from assembled sketches and a go/no-go for low-speed USB receive on the four-engine ISA. Step 2 (#913 receive-only, #914 enumeration) is filed and not started; DR 0015's deferral stands until #913's own record | 2026-12-24 (issue #858) | The CRC field gate is unassembled and must fit §5.4's 27-cycle packet-end drain bound (estimated 26; #913); E2's request path is unwritten and the turnaround has not run on the RTL (#914) | amend first |
 | DR 0032 | Proposed 2026-12-24 | Nothing in `rtl/` or `src/`. Trade-off record for v1 control-plane silicon reuse (`Engine 0` + `boot_rom.asm` + reset-latched 2-wire shift) and deferred post-submission v2 out-of-band 2-wire hot-swap loader (#946, `loom:frozen`) | none | None for v1 (binds no target-spec row); before v2 is costed, synthesis of its loader to replace the `~650`–`1,000` NAND2-equivalent hand count (#946) | amend first |
 
 DRs 0001–0005, 0007, 0008, 0010, 0012–0018, 0020–0027 are `Ratified` (every
