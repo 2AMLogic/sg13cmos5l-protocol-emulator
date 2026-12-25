@@ -346,6 +346,22 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
+    "uart_peer": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [50, 50],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "uart_sender": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [50, 50],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
     "supervisor": {
       "is_protocol": false,
       "direction": "tx_rx",
