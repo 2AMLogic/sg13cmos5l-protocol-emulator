@@ -564,6 +564,9 @@ class VirtualSpiEndpoint:
     def set_cs(self, level: int) -> None:
         self._bus.set_line("cs", level)
 
+    def is_miso_driven(self) -> bool | None:
+        return self._bus.miso_driven
+
     def event_cursor(self) -> int:
         return len(self._bus.events)
 
@@ -595,6 +598,7 @@ class VirtualSpiBus:
         sim: DiscreteEventSim | None = None,
         recorder: SessionRecorder | None = None,
         sclk_idle: int = 0,
+        miso_driven: bool | None = None,
     ) -> None:
         self.sim = sim or DiscreteEventSim()
         self.recorder = recorder
@@ -603,6 +607,7 @@ class VirtualSpiBus:
         self.mosi: int = 0
         self.miso: int = 0
         self.cs: int = 1
+        self.miso_driven: bool | None = miso_driven
         self.events: list[tuple[int, int, int, int, int]] = []
         self._peers: list[tuple[Any, _TaskHandle]] = []
 

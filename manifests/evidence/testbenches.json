@@ -192,7 +192,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:945663f300a10552f6c2b12da50384ebba152a365adfd0b74d7fbdf114b3c750"
+        "content_hash": "sha256:a94e3e2e66daac3282ac715370315e7b8f965d41b515a32b19909c243c55e4c3"
       },
       {
         "check": "present",
@@ -262,7 +262,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:61bbc2c70fb9b4d8f76a934f3810975d31a34abce59c27075fd8327a783a4007"
+        "content_hash": "sha256:9ee6ef330b574a2c8ac4b077946aded93d2d25a245cfb93a40a041ef330418f8"
       },
       {
         "check": "present",
@@ -304,7 +304,7 @@
         "role": "testbench",
         "path": "verification/bus_devices/__init__.py",
         "passed": true,
-        "content_hash": "sha256:7875b1eb461a64f71294abef4630dfc0656b40c800616b5801092c33f37a0148"
+        "content_hash": "sha256:84fdad4ce82a89f88b31bbb73c213bda0ea37c49dd5b470ea2316e364b98b0b7"
       },
       {
         "check": "present",
@@ -318,21 +318,21 @@
         "role": "testbench",
         "path": "verification/bus_devices/cocotb_harness.py",
         "passed": true,
-        "content_hash": "sha256:2132626c26e60d174cd43aef2c0d88d05d2ea0032e388aafa401a30a54ad1bde"
+        "content_hash": "sha256:9ed23ad693f1c315b61afb139fde764fc361bebf19a7d3bbb15f9cc367f4afa3"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/i2c_devices.py",
         "passed": true,
-        "content_hash": "sha256:2183d1869640d62e715d62cadfc8d2378b7bcdb47783caf89d08e3ca70529281"
+        "content_hash": "sha256:afae80b1aff056d736426a81b92e394e8d2263ea4f9acc218b78ee2dc66fbf84"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/pins.py",
         "passed": true,
-        "content_hash": "sha256:d24bbeef5098607612b27bb95cafd7f90e6fb6acddf48c6248b594310adfdaf5"
+        "content_hash": "sha256:d8785545a04a03e9e3455c7afd69f87c130691fe4fb762bae05458bd33cf411b"
       },
       {
         "check": "present",
@@ -346,14 +346,14 @@
         "role": "testbench",
         "path": "verification/bus_devices/sim.py",
         "passed": true,
-        "content_hash": "sha256:c2c328df9485b02109e2664f5c565b0f4ed3127a3aa0987c691b4573102ad536"
+        "content_hash": "sha256:cb732752d0e32aefc8cc105001bfd4ba688aef5f54fd3891116c3cd80abdd201"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/spi_devices.py",
         "passed": true,
-        "content_hash": "sha256:60f74438daece4e3b5bf4184fac0b6e35fca07970626082bf73e08c696e31f13"
+        "content_hash": "sha256:761aae4f8d3a63d0a1b09d039c81c985f3a9af37a4d66f6098445075db07be03"
       },
       {
         "check": "present",
@@ -1214,7 +1214,7 @@
         "role": "testbench",
         "path": "verification/test_bus_devices_i2c_spi_ws2812.py",
         "passed": true,
-        "content_hash": "sha256:47e17656949fafe30b8610e76e1400b4f4702594c51980979ad2e9fc21907d87"
+        "content_hash": "sha256:115e5190aa559ec76de91cbb57518a17c005a60327790f38d6b5e3bd46a0caac"
       },
       {
         "check": "present",
@@ -1277,7 +1277,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_bus_devices_i2c_spi_ws2812.py",
         "passed": true,
-        "content_hash": "sha256:245532c436f00bd14f274c137b1d15cade4c94eb0db0e4702022b923f4018237"
+        "content_hash": "sha256:f5a389df523f9b24aeff38e106631a9ce331adfaf40a555aa83032e9d7be92f5"
       },
       {
         "check": "present",
