@@ -108,7 +108,7 @@ proof holds the external pin and mailbox inputs at `0`:
   198-cycle live 32-bit IEEE 802.3 FCS loop (`fcs_all32`) into
   `eth10btP_frame_manchester_grid_and_midbit`: throughout the
   `48 * (table.length + 5)`-cycle frame body, every `TD+` transition lands on
-  the **3-cycle half-bit grid** (`(t + 1) % 3 = 0`, 100 ns at 30 MHz) and every
+  the **3-cycle half-bit grid** (`(t + 1) % 3 = 0`, 50 ns at 60 MHz; 100 ns bit, 10 Mbit/s) and every
   one of the `8 * (table.length + 5)` bits has a **mandatory mid-bit
   transition**. Instantiated on the committed 67-word `eth_10bt_p.hex` table
   (`576` bits = `3,456` frame-body cycles,
