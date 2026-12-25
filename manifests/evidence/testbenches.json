@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 457/457 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 461/461 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 457,
-    "passed_count": 457,
+    "check_count": 461,
+    "passed_count": 461,
     "checks": [
       {
         "check": "present",
@@ -169,9 +169,16 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "scripts/run_logic_optimization_study.py",
+        "passed": true,
+        "content_hash": "sha256:0e6139191cdc1d4230c0a24001c62ffb9591f84a9034814aefca848172846d84"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:beec67e8051b914042b575b54088149d04ed4a31ebec0e9fed07fdce6dbe8093"
+        "content_hash": "sha256:74f03341064934f549f0f28df366a961f93707d887ee1f8d95106c4afa087c78"
       },
       {
         "check": "present",
@@ -218,6 +225,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "scripts/test_logic_optimization_study.py",
+        "passed": true,
+        "content_hash": "sha256:f68bd2633a234ae63dd8e10f0110e3bca160e4ac612cd6ba7a49882d7f4045e2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "scripts/test_multi_engine_dr0027.py",
         "passed": true,
         "content_hash": "sha256:2f11c672909916756c8d9062269d708d2f925bbff5a96be6b66362f869663816"
@@ -227,7 +241,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:c025ac798311a049d3b4f92b5ec83d96a8661b610c7f4086fe71422e88e68068"
+        "content_hash": "sha256:dc9ee9db8dcb01f436a606f0f141aa717364ea5d663188497c550731b5b34eb8"
       },
       {
         "check": "present",
@@ -1769,6 +1783,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "scripts/run_logic_optimization_study.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/run_silicon_assurance.py",
         "declared": 0,
         "passed": true
@@ -1812,6 +1833,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "scripts/test_icepi_zero_fpga.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/test_logic_optimization_study.py",
         "declared": 0,
         "passed": true
       },
@@ -3236,7 +3264,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:ff09514642712afa2831bf56b6b2cde22f8521b0cebb3cc5e4d2d4b7267a56a2"
+      "content_hash": "sha256:c1e9d442560044d0a847cac0c13d491a8a0a7b88c86c698fdb7fad29acf19576"
     }
   }
 }

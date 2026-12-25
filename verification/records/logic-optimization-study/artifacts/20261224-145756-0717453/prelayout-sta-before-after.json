@@ -1,0 +1,297 @@
+{
+  "schema_version": 1,
+  "disclaimer": "FROZEN SUBMISSION BOUNDARY: The submitted Tiny Tapeout ttihp27a chip layout (gds run 48902157729) is frozen and does NOT contain this study's optimized gate-level netlists. No file under src/, rtl/, or README.md is modified.",
+  "timing_stage": "pre-layout (netlist_estimate)",
+  "corner": "typ_1p20V_25C",
+  "clock_target_ns": 20.0,
+  "targets": {
+    "tt_um_2amlogic_protocol_emulator": {
+      "before_same_tool": {
+        "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+        "geometry_source": "netlist_estimate",
+        "clock_mode": "ideal",
+        "wire_load_model": "1k",
+        "wire_load_mode": "top",
+        "timing_status": "constrained",
+        "constraint_completeness": "complete",
+        "clock_period_ns": 20.0,
+        "input_delay_ns": 4.0,
+        "output_delay_ns": 4.0,
+        "worst_slack_ns": 3.89402,
+        "implied_critical_path_ns": 16.10598,
+        "fmax_mhz": 62.0887,
+        "setup_violation_count": 0,
+        "worst_setup_path": {
+          "check_type": "recovery",
+          "startpoint": "rst_n",
+          "endpoint": "u_eng1_core/_2881_/RESET_B",
+          "slack_ns": 3.89402
+        },
+        "worst_hold_slack_ns": -0.13222,
+        "hold_violation_count": 92,
+        "worst_hold_path": {
+          "check_type": "hold",
+          "startpoint": "u_eng1_pm/_387_/Q",
+          "endpoint": "u_eng1_pm/u_sram/A_ADDR[1]",
+          "slack_ns": -0.13222
+        },
+        "estimated_power_mw": 5.6544,
+        "max_transition_violations": 1221,
+        "max_capacitance_violations": 20,
+        "opensta_engine_version": "26Q3-2056-g41a28926b9"
+      },
+      "after_optimized": {
+        "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+        "geometry_source": "netlist_estimate",
+        "clock_mode": "ideal",
+        "wire_load_model": "1k",
+        "wire_load_mode": "top",
+        "timing_status": "constrained",
+        "constraint_completeness": "complete",
+        "clock_period_ns": 20.0,
+        "input_delay_ns": 4.0,
+        "output_delay_ns": 4.0,
+        "worst_slack_ns": 3.99379,
+        "implied_critical_path_ns": 16.00621,
+        "fmax_mhz": 62.4758,
+        "setup_violation_count": 0,
+        "worst_setup_path": {
+          "check_type": "recovery",
+          "startpoint": "rst_n",
+          "endpoint": "_16939_/RESET_B",
+          "slack_ns": 3.99379
+        },
+        "worst_hold_slack_ns": -0.16642,
+        "hold_violation_count": 56,
+        "worst_hold_path": {
+          "check_type": "hold",
+          "startpoint": "_17802_/Q",
+          "endpoint": "u_prog_mem.u_sram/A_ADDR[0]",
+          "slack_ns": -0.16642
+        },
+        "estimated_power_mw": 4.3542,
+        "max_transition_violations": 705,
+        "max_capacitance_violations": 5,
+        "opensta_engine_version": "26Q3-2056-g41a28926b9"
+      },
+      "delta_worst_setup_slack_ns": 0.09977,
+      "delta_implied_critical_path_ns": -0.09977
+    },
+    "protocol_core": {
+      "before_same_tool": {
+        "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+        "geometry_source": "netlist_estimate",
+        "clock_mode": "ideal",
+        "wire_load_model": "1k",
+        "wire_load_mode": "top",
+        "timing_status": "constrained",
+        "constraint_completeness": "complete",
+        "clock_period_ns": 20.0,
+        "input_delay_ns": 4.0,
+        "output_delay_ns": 4.0,
+        "worst_slack_ns": 7.65273,
+        "implied_critical_path_ns": 12.34727,
+        "fmax_mhz": 80.9896,
+        "setup_violation_count": 0,
+        "worst_setup_path": {
+          "check_type": "output_setup",
+          "startpoint": "serial_loaded",
+          "endpoint": "fetch_addr[1]",
+          "slack_ns": 7.65273
+        },
+        "worst_hold_slack_ns": 0.2853,
+        "hold_violation_count": 0,
+        "worst_hold_path": {
+          "check_type": "hold",
+          "startpoint": "_3051_/Q",
+          "endpoint": "_3051_/D",
+          "slack_ns": 0.28531
+        },
+        "estimated_power_mw": 0.9376,
+        "max_transition_violations": 0,
+        "max_capacitance_violations": 0,
+        "opensta_engine_version": "26Q3-2056-g41a28926b9"
+      },
+      "after_optimized": {
+        "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+        "geometry_source": "netlist_estimate",
+        "clock_mode": "ideal",
+        "wire_load_model": "1k",
+        "wire_load_mode": "top",
+        "timing_status": "constrained",
+        "constraint_completeness": "complete",
+        "clock_period_ns": 20.0,
+        "input_delay_ns": 4.0,
+        "output_delay_ns": 4.0,
+        "worst_slack_ns": 7.79899,
+        "implied_critical_path_ns": 12.20101,
+        "fmax_mhz": 81.9604,
+        "setup_violation_count": 0,
+        "worst_setup_path": {
+          "check_type": "output_setup",
+          "startpoint": "serial_loaded",
+          "endpoint": "fetch_addr[0]",
+          "slack_ns": 7.79899
+        },
+        "worst_hold_slack_ns": 0.29075,
+        "hold_violation_count": 0,
+        "worst_hold_path": {
+          "check_type": "hold",
+          "startpoint": "_2688_/Q",
+          "endpoint": "_2688_/D",
+          "slack_ns": 0.29075
+        },
+        "estimated_power_mw": 0.8095,
+        "max_transition_violations": 0,
+        "max_capacitance_violations": 0,
+        "opensta_engine_version": "26Q3-2056-g41a28926b9"
+      },
+      "delta_worst_setup_slack_ns": 0.14626,
+      "delta_implied_critical_path_ns": -0.14626
+    },
+    "protocol_boot_rom": {
+      "before_same_tool": {
+        "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+        "geometry_source": "netlist_estimate",
+        "clock_mode": "ideal",
+        "wire_load_model": "1k",
+        "wire_load_mode": "top",
+        "timing_status": "constrained",
+        "constraint_completeness": "complete",
+        "clock_period_ns": 20.0,
+        "input_delay_ns": 4.0,
+        "output_delay_ns": 4.0,
+        "worst_slack_ns": 14.0345,
+        "implied_critical_path_ns": 5.9655,
+        "fmax_mhz": 167.631,
+        "setup_violation_count": 0,
+        "worst_setup_path": {
+          "check_type": "setup",
+          "startpoint": "addr[4]",
+          "endpoint": "_1093_/D",
+          "slack_ns": 14.0345
+        },
+        "worst_hold_slack_ns": 4.08196,
+        "hold_violation_count": 0,
+        "worst_hold_path": {
+          "check_type": "hold",
+          "startpoint": "addr[7]",
+          "endpoint": "_1088_/D",
+          "slack_ns": 4.08196
+        },
+        "estimated_power_mw": 0.0859,
+        "max_transition_violations": 0,
+        "max_capacitance_violations": 0,
+        "opensta_engine_version": "26Q3-2056-g41a28926b9"
+      },
+      "after_optimized": {
+        "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+        "geometry_source": "netlist_estimate",
+        "clock_mode": "ideal",
+        "wire_load_model": "1k",
+        "wire_load_mode": "top",
+        "timing_status": "constrained",
+        "constraint_completeness": "complete",
+        "clock_period_ns": 20.0,
+        "input_delay_ns": 4.0,
+        "output_delay_ns": 4.0,
+        "worst_slack_ns": 13.6891,
+        "implied_critical_path_ns": 6.3109,
+        "fmax_mhz": 158.455,
+        "setup_violation_count": 0,
+        "worst_setup_path": {
+          "check_type": "setup",
+          "startpoint": "addr[5]",
+          "endpoint": "_1053_/D",
+          "slack_ns": 13.68906
+        },
+        "worst_hold_slack_ns": 4.08758,
+        "hold_violation_count": 0,
+        "worst_hold_path": {
+          "check_type": "hold",
+          "startpoint": "addr[6]",
+          "endpoint": "_1065_/D",
+          "slack_ns": 4.08758
+        },
+        "estimated_power_mw": 0.0873,
+        "max_transition_violations": 0,
+        "max_capacitance_violations": 0,
+        "opensta_engine_version": "26Q3-2056-g41a28926b9"
+      },
+      "delta_worst_setup_slack_ns": -0.3454,
+      "delta_implied_critical_path_ns": 0.3454
+    },
+    "protocol_program_memory": {
+      "before_same_tool": {
+        "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+        "geometry_source": "netlist_estimate",
+        "clock_mode": "ideal",
+        "wire_load_model": "1k",
+        "wire_load_mode": "top",
+        "timing_status": "constrained",
+        "constraint_completeness": "complete",
+        "clock_period_ns": 20.0,
+        "input_delay_ns": 4.0,
+        "output_delay_ns": 4.0,
+        "worst_slack_ns": 11.646,
+        "implied_critical_path_ns": 8.354,
+        "fmax_mhz": 119.703,
+        "setup_violation_count": 0,
+        "worst_setup_path": {
+          "check_type": "output_setup",
+          "startpoint": "load_en",
+          "endpoint": "load_commit",
+          "slack_ns": 11.64602
+        },
+        "worst_hold_slack_ns": -0.13966,
+        "hold_violation_count": 23,
+        "worst_hold_path": {
+          "check_type": "hold",
+          "startpoint": "_366_/Q",
+          "endpoint": "u_sram/A_ADDR[1]",
+          "slack_ns": -0.13966
+        },
+        "estimated_power_mw": 0.7493,
+        "max_transition_violations": 0,
+        "max_capacitance_violations": 0,
+        "opensta_engine_version": "26Q3-2056-g41a28926b9"
+      },
+      "after_optimized": {
+        "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+        "geometry_source": "netlist_estimate",
+        "clock_mode": "ideal",
+        "wire_load_model": "1k",
+        "wire_load_mode": "top",
+        "timing_status": "constrained",
+        "constraint_completeness": "complete",
+        "clock_period_ns": 20.0,
+        "input_delay_ns": 4.0,
+        "output_delay_ns": 4.0,
+        "worst_slack_ns": 11.6644,
+        "implied_critical_path_ns": 8.3356,
+        "fmax_mhz": 119.967,
+        "setup_violation_count": 0,
+        "worst_setup_path": {
+          "check_type": "output_setup",
+          "startpoint": "load_en",
+          "endpoint": "load_commit",
+          "slack_ns": 11.6644
+        },
+        "worst_hold_slack_ns": -0.10149,
+        "hold_violation_count": 23,
+        "worst_hold_path": {
+          "check_type": "hold",
+          "startpoint": "_489_/Q",
+          "endpoint": "u_sram/A_ADDR[7]",
+          "slack_ns": -0.10149
+        },
+        "estimated_power_mw": 0.7613,
+        "max_transition_violations": 0,
+        "max_capacitance_violations": 0,
+        "opensta_engine_version": "26Q3-2056-g41a28926b9"
+      },
+      "delta_worst_setup_slack_ns": 0.0184,
+      "delta_implied_critical_path_ns": -0.0184
+    }
+  }
+}
