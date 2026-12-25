@@ -56,9 +56,7 @@ python3 firmware/tools/test_gen_can_2a.py
 python3 firmware/tools/test_loadseq.py
 python3 firmware/tools/gen_classify_learned.py --check
 python3 firmware/tools/check_firmware.py
-python3 verification/cocotb/multi_engine_eth_10bt/gen_eth_10bt.py --check
-python3 firmware/tools/asm.py verification/cocotb/multi_engine_eth_10bt/eth_10bt_p.asm --out-dir verification/cocotb/multi_engine_eth_10bt --check
-python3 firmware/tools/asm.py verification/cocotb/multi_engine_eth_10bt/eth_10bt_n.asm --out-dir verification/cocotb/multi_engine_eth_10bt --check
+python3 firmware/tools/gen_eth_10bt.py --check
 python3 scripts/test_check_test_results.py
 python3 scripts/test_check_ratification_gate.py
 python3 scripts/test_check_datasheet.py
