@@ -28,6 +28,10 @@
 # 4-state post-PnR SDF coverage in `docs/data/silicon_assurance_summary.json`).
 # The PDK revision is unchanged.
 #
+# Refreshed 2026-12-24 for issue #907 (post-DR 0028 Philips I2S stereo
+# receiver `i2s_rx.asm`): a `firmware-i2s-rx` experiment line is added
+# (Icarus cocotb run + 3-corner post-PnR SDF assurance in
+# `scripts/run_silicon_assurance.py`). The PDK revision is unchanged.
 # Refreshed 2026-12-24 for issue #867 (epic #862 phase 2, DR 0027 / DR 0030
 # passive multi-protocol bus classifier `firmware/asm/classify_rules.asm` and
 # frozen cycle-exact host model `verification/classifier/rules.py`): a
@@ -403,6 +407,7 @@ experiment  firmware-can  verification/test_firmware_can.py + reference_models/c
 experiment  firmware-can-peer  verification/test_firmware_can_peer.py + reference_models/can_2a.py + firmware/tools/gen_can_peer.py; `klt functional-verification verification/request-firmware-can-peer.json --format json`; simulator-free generator gate `python3 firmware/tools/test_gen_can_peer.py` (in `npm run lint`); model-graded passive-silence / bad-frame recovery, two-chip mid-traffic startup conversation, sender timeout/error recovery, DR 0027 Engine 0 mid-reply stop, and mutated-firmware negative controls are tests in the bench; 3-corner post-PnR SDF coverage of both images is in `docs/data/silicon_assurance_summary.json` (issue #885)
 experiment  firmware-usb-ls  verification/test_firmware_usb_ls.py + reference_models/usb_ls.py; `klt functional-verification verification/request-firmware-usb-ls.json --format json`; model self-test `python3 verification/test_usb_ls_model.py` (in `npm run lint`); seven mutated firmware negative controls and the host-replaceable table check (trailing stuff bit + ZLP) are tests in the bench; no gate-level leg
 experiment  firmware-i2s  verification/test_firmware_i2s.py + reference_models/i2s.py; `klt functional-verification verification/request-firmware-i2s.json --format json`; model self-test `python3 verification/test_i2s_model.py` (in `npm run lint`); mutant programs and the delayed-SD capture control are tests in the bench; no gate-level leg (issue #451)
+experiment  firmware-i2s-rx  verification/test_firmware_i2s_rx.py + reference_models/i2s.py; `klt functional-verification verification/request-firmware-i2s-rx.json --format json`; independent model phase/duty/mid-stream sweeps, 18-frame loopback from `i2s_tx.hex`, DR 0027 mid-strobe stop safety, and two rejected mutant programs are tests in the bench; 3-corner 4-state post-PnR SDF assurance in `scripts/run_silicon_assurance.py` (issue #907)
 experiment  firmware-uart-rx  verification/test_firmware_uart_rx.py; `klt functional-verification verification/request-firmware-uart-rx.json --format json`
 experiment  firmware-uart-peer  verification/test_firmware_uart_peer.py + reference_models/uart.py; `klt functional-verification verification/request-firmware-uart-peer.json --format json`; model-graded scripted and two-chip conversation cases, DR 0027 mid-reply stop and mutated-firmware negative controls are tests in the bench; 3-corner post-PnR SDF coverage of both images is in `docs/data/silicon_assurance_summary.json`
 experiment  i2c-ack-window  `./verification/formal/run-i2c-ack-window.sh <dir>` (formal toolchain: yosys, yosys-abc, iverilog/vvp, python3, git history; no PDK, no z3); bounded ABC bmc3 on the actual core running the committed i2c_fast/i2c_std images, covers, and 13 firmware mutants per grade each replayed in Icarus (issue #259)
