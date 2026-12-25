@@ -1,0 +1,1201 @@
+{
+  "schema_version": 1,
+  "experiment": "logic-optimization-study",
+  "disclaimer": "FROZEN SUBMISSION BOUNDARY: The submitted Tiny Tapeout ttihp27a chip layout (gds run 48902157729) is frozen and does NOT contain this study's optimized gate-level netlists. No file under src/, rtl/, or README.md is modified.",
+  "submitted_chip_frozen": true,
+  "submitted_gds_modified": false,
+  "git_revision_measured": "41f36583479578a76a55a55a4cbece654aafe8b3",
+  "sample_size_designs": 1,
+  "pdk": "ihp-sg13cmos5l",
+  "pdk_reference_commit": "e73adb4045731ddec21634146d536380057f6a26",
+  "library": "sg13cmos5l_stdcell",
+  "corner": "typ_1p20V_25C",
+  "liberty_deck_sha256": "sha256:34163f3e7de9f854afac57332ba06f1739b78e7ac35660a8a5ddd39c570124ad",
+  "clock_target_ns": 20.0,
+  "clock_target_mhz": 50.0,
+  "tool_versions": {
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_git_tag": "v0.10.9",
+    "klt_is_release": true,
+    "yosys_version": "Yosys 0.72+post (git sha1 ce77108c5df1b0fb4cbe2edbc2953d702f792bff, Release, AppleClang clang++ 21.0.0.21000401)",
+    "z3_version": "Z3 version 5.5.0 - 64 bit"
+  },
+  "exclusions": {
+    "hard_sram_macros": "4 x RM_IHPSG13_1P_256x16_c2_bm_bist (1 per engine; 0 um^2 in stdcell area totals; blackboxed for internal bitcell array equivalence, with all 89 input pins per bank = 356 macro boundary bits proved sequentially equivalent and all 16 A_DOUT pins per bank = 64 bits modeled as shared unconstrained primary inputs).",
+    "passive_artwork_macro": "1 x tt_2am_owl_emblem (portless passive CMOS5L artwork macro; 0 um^2 in stdcell area totals; zero logical pins).",
+    "unproved_logic_blocks": []
+  },
+  "optimization_pass_pipeline": [
+    {
+      "step": "1",
+      "tool": "Yosys",
+      "pass": "hierarchy -check -top <top>",
+      "purpose": "Elaborate parameterized hierarchy (including LOAD_ENABLE on protocol_program_memory) and check port bindings."
+    },
+    {
+      "step": "2",
+      "tool": "Yosys",
+      "pass": "setattr -set fsm_encoding \"none\" w:load_crc_bank (top-level only)",
+      "purpose": "Keep 2-bit binary encoding on the 4-bank load-phase CRC selector instead of 3-flop one-hot FSM expansion (-1 DFF = -48.99 um^2)."
+    },
+    {
+      "step": "3",
+      "tool": "Yosys",
+      "pass": "synth -flatten -top <top>",
+      "purpose": "Flatten sub-module boundaries so constant tie-offs (e.g. secondary engine raw_rom_word=16'hF000) and cross-module control cones simplify jointly."
+    },
+    {
+      "step": "4",
+      "tool": "Yosys",
+      "pass": "opt -full",
+      "purpose": "Exhaustive algebraic constant folding, mux tree simplification (`opt_muxtree`), expression sharing (`opt_merge`), and dead-wire cleanup."
+    },
+    {
+      "step": "5",
+      "tool": "Yosys",
+      "pass": "opt_dff -sat",
+      "purpose": "SAT-proven duplicate and constant register elimination across flattened hierarchy (merges 4 identical shim/core fetch_valid flops, 3 identical program-memory started flops, and 1 constant-0 flop on top: 1,179 -> 1,171 DFFs)."
+    },
+    {
+      "step": "6",
+      "tool": "Yosys",
+      "pass": "dffunmap",
+      "purpose": "Unmap inferred $dffe clock-enable registers into explicit feedback multiplexers + base flip-flops so enable cones fold into compact AOI/OAI/NAND gates (sg13cmos5l_stdcell has no native clock-enable DFF)."
+    },
+    {
+      "step": "7",
+      "tool": "Yosys + ABC",
+      "pass": "abc -g all -script \"+strash;&get,-n;&fraig,-x;&deepsyn,-I,4,-J,50,-T,3;&put;strash;dc2;dc2;dch,-f;map\"; opt -full; dffunmap",
+      "purpose": "Stage-1 technology-independent AIG restructuring: SAT sweeping (&fraig -x), deep AIG synthesis (&deepsyn), dual dc2 rewriting, structural choices (dch -f), and multi-gate extraction followed by Yosys cross-cone opt -full."
+    },
+    {
+      "step": "8",
+      "tool": "Yosys",
+      "pass": "dfflibmap -liberty sg13cmos5l_stdcell_typ_1p20V_25C.lib",
+      "purpose": "Map all sequential elements to sg13cmos5l_dfrbpq_1 (48.9888 um^2), inverting async-preset registers onto active-low clear flip-flops with boundary inverters."
+    },
+    {
+      "step": "9",
+      "tool": "ABC",
+      "pass": "abc -D 20000 -liberty sg13cmos5l_stdcell_typ_1p20V_25C.lib -dont_use sg13cmos5l_mux2_* -dont_use sg13cmos5l_mux4_* -dont_use sg13cmos5l_ebufn_* -dont_use sg13cmos5l_einvn_* -script \"+strash;&get,-n;&fraig,-x;&deepsyn,-I,6,-J,50,-T,5;&put;strash;dc2;dc2;dch,-f;amap,-m,-Q,0.01,-F,50,-A,50,-C,5000\"",
+      "purpose": "Stage-2 Liberty technology mapping under 20,000 ps target: forbid 18.144 um^2 mux2_1 and 38.1024 um^2 mux4_1 cells (and tri-states) so structural choice mapping (dch -f + amap -m) packs muxes and logic into 7.26-10.89 um^2 NAND/NOR/AOI/OAI gates."
+    },
+    {
+      "step": "10",
+      "tool": "Yosys",
+      "pass": "opt_clean -purge",
+      "purpose": "Purge unused intermediate nets and emit structural gate-level Verilog."
+    }
+  ],
+  "design_input_hashes": {
+    "src/tt_um_2amlogic_protocol_emulator.v": "sha256:29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2",
+    "rtl/protocol_core.v": "sha256:d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a",
+    "rtl/protocol_boot_rom.v": "sha256:329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe",
+    "rtl/protocol_program_memory.v": "sha256:d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022",
+    "rtl/protocol_engine_shim.v": "sha256:284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf",
+    "art/tt_2am_owl_emblem.v": "sha256:9ccbb919900e186a3c255d40e08d512a03a8b54895a66378b8c31402337eaf0d",
+    "art/tt_2am_owl_emblem.lef": "sha256:5a826b9cbdb5d57024a8f8e4ec1cd9888aa4367efdcb3208568a504f1233e307",
+    "art/tt_2am_owl_emblem.lib": "sha256:b6aa0426b8b49c68367580218eb4004b80c1fd83f60b5a9aeae30136b198819b",
+    "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v": "sha256:f6db947091f94805d4e178cf31cbaa2d185bed36d4747ad165c34c592e07ac6f",
+    "flow/synthesize-protocol-emulator.json": "sha256:f84368c8a417ae8998be94204cbd22c5cb452c1306b7b761e954ed6579c1778a",
+    "flow/synthesize-program-memory.json": "sha256:8f4f62b643b717da5a3651dd17cbc9a2cc1c533b053939facdb88deea23992ae",
+    "flow/sdc_constraints.py": "sha256:88e5fd5bfc8d32199718853a37088ec4e8c1ca32fdd2795c41855bfcec83f1b7"
+  },
+  "targets": {
+    "tt_um_2amlogic_protocol_emulator": {
+      "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+      "sources": [
+        "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+        "art/tt_2am_owl_emblem.v",
+        "src/tt_um_2amlogic_protocol_emulator.v",
+        "rtl/protocol_core.v",
+        "rtl/protocol_boot_rom.v",
+        "rtl/protocol_program_memory.v",
+        "rtl/protocol_engine_shim.v"
+      ],
+      "committed_klt_0_10_0_reference": {
+        "record_id": "20261212-021610-420f513",
+        "klt_version": "0.10.0",
+        "yosys_version": "0.71+post",
+        "total_instances": 9974,
+        "stdcell_count": 9969,
+        "macro_count": 5,
+        "dff_count": 1179,
+        "area_um2": 144590.7078,
+        "sequential_area_um2": 57757.7952,
+        "combinational_area_um2": 86832.9126,
+        "leakage_power_nw": 1688.5969
+      },
+      "before_same_tool": {
+        "flow": "klt synthesize (unmodified baseline recipe: synth; dfflibmap; abc -liberty; clean)",
+        "total_instances": 9922,
+        "stdcell_count": 9917,
+        "macro_count": 5,
+        "dff_count": 1179,
+        "combinational_stdcell_count": 8738,
+        "area_um2": 144174.9078,
+        "sequential_area_um2": 57757.7952,
+        "combinational_area_um2": 86417.1126,
+        "leakage_power_nw": 1684.2211,
+        "netlist_sha256": "3a32f838a48570c647a146726fcdd013972962884abee26a66e503e696fcc725",
+        "cell_categories": {
+          "sequential_dff": {
+            "count": 1179,
+            "area_um2": 57757.7952
+          },
+          "multiplexer": {
+            "count": 585,
+            "area_um2": 11173.0752
+          },
+          "aoi_oai_complex": {
+            "count": 3434,
+            "area_um2": 34329.3174
+          },
+          "nand_nor_and_or": {
+            "count": 3745,
+            "area_um2": 31026.24
+          },
+          "xor_xnor": {
+            "count": 496,
+            "area_um2": 7199.5392
+          },
+          "inv_buf_tie": {
+            "count": 478,
+            "area_um2": 2688.9408
+          },
+          "hard_macros_excluded": {
+            "count": 5,
+            "area_um2": 0.0
+          }
+        },
+        "cells_by_type": {
+          "RM_IHPSG13_1P_256x16_c2_bm_bist": 4,
+          "sg13cmos5l_a21o_1": 165,
+          "sg13cmos5l_a21oi_1": 774,
+          "sg13cmos5l_a221oi_1": 246,
+          "sg13cmos5l_a22oi_1": 697,
+          "sg13cmos5l_and2_1": 229,
+          "sg13cmos5l_and3_1": 20,
+          "sg13cmos5l_and4_1": 14,
+          "sg13cmos5l_buf_1": 48,
+          "sg13cmos5l_dfrbpq_1": 1179,
+          "sg13cmos5l_inv_1": 430,
+          "sg13cmos5l_mux2_1": 557,
+          "sg13cmos5l_mux4_1": 28,
+          "sg13cmos5l_nand2_1": 1308,
+          "sg13cmos5l_nand2b_1": 289,
+          "sg13cmos5l_nand3_1": 322,
+          "sg13cmos5l_nand3b_1": 23,
+          "sg13cmos5l_nand4_1": 136,
+          "sg13cmos5l_nor2_1": 772,
+          "sg13cmos5l_nor2b_1": 180,
+          "sg13cmos5l_nor3_1": 232,
+          "sg13cmos5l_nor4_1": 92,
+          "sg13cmos5l_o21ai_1": 1552,
+          "sg13cmos5l_or2_1": 83,
+          "sg13cmos5l_or3_1": 36,
+          "sg13cmos5l_or4_1": 9,
+          "sg13cmos5l_xnor2_1": 376,
+          "sg13cmos5l_xor2_1": 120,
+          "tt_2am_owl_emblem": 1
+        },
+        "sta_prelayout": {
+          "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+          "geometry_source": "netlist_estimate",
+          "clock_mode": "ideal",
+          "wire_load_model": "1k",
+          "wire_load_mode": "top",
+          "timing_status": "constrained",
+          "constraint_completeness": "complete",
+          "clock_period_ns": 20.0,
+          "input_delay_ns": 4.0,
+          "output_delay_ns": 4.0,
+          "worst_slack_ns": 3.89402,
+          "implied_critical_path_ns": 16.10598,
+          "fmax_mhz": 62.0887,
+          "setup_violation_count": 0,
+          "worst_setup_path": {
+            "check_type": "recovery",
+            "startpoint": "rst_n",
+            "endpoint": "u_eng1_core/_2881_/RESET_B",
+            "slack_ns": 3.89402
+          },
+          "worst_hold_slack_ns": -0.13222,
+          "hold_violation_count": 92,
+          "worst_hold_path": {
+            "check_type": "hold",
+            "startpoint": "u_eng1_pm/_387_/Q",
+            "endpoint": "u_eng1_pm/u_sram/A_ADDR[1]",
+            "slack_ns": -0.13222
+          },
+          "estimated_power_mw": 5.6544,
+          "max_transition_violations": 1221,
+          "max_capacitance_violations": 20,
+          "opensta_engine_version": "26Q3-2056-g41a28926b9"
+        }
+      },
+      "after_optimized": {
+        "flow": "Yosys + ABC area-recovery pipeline (synth -flatten; opt -full; opt_dff -sat; dffunmap; two-stage &fraig/&deepsyn/dc2/dch -f/amap -D 20000 with mux2/mux4 folded into AOI/OAI/NAND/NOR)",
+        "total_instances": 9624,
+        "stdcell_count": 9619,
+        "macro_count": 5,
+        "dff_count": 1171,
+        "combinational_stdcell_count": 8448,
+        "area_um2": 132146.4564,
+        "sequential_area_um2": 57365.8848,
+        "combinational_area_um2": 74780.5716,
+        "netlist_sha256": "5aac94994e6516023540cd44fc0bc52e05d71b566291961e3f07330ca8c9cad7",
+        "cell_categories": {
+          "sequential_dff": {
+            "count": 1171,
+            "area_um2": 57365.8848
+          },
+          "multiplexer": {
+            "count": 0,
+            "area_um2": 0.0
+          },
+          "aoi_oai_complex": {
+            "count": 3726,
+            "area_um2": 40058.3988
+          },
+          "nand_nor_and_or": {
+            "count": 2298,
+            "area_um2": 18642.96
+          },
+          "xor_xnor": {
+            "count": 318,
+            "area_um2": 4615.8336
+          },
+          "inv_buf_tie": {
+            "count": 2106,
+            "area_um2": 11463.3792
+          },
+          "hard_macros_excluded": {
+            "count": 5,
+            "area_um2": 0.0
+          }
+        },
+        "cells_by_type": {
+          "RM_IHPSG13_1P_256x16_c2_bm_bist": 4,
+          "sg13cmos5l_a21o_1": 98,
+          "sg13cmos5l_a21oi_1": 343,
+          "sg13cmos5l_a221oi_1": 411,
+          "sg13cmos5l_a22oi_1": 2062,
+          "sg13cmos5l_and2_1": 64,
+          "sg13cmos5l_and3_1": 14,
+          "sg13cmos5l_and4_1": 9,
+          "sg13cmos5l_dfrbpq_1": 1171,
+          "sg13cmos5l_inv_1": 2106,
+          "sg13cmos5l_nand2_1": 1048,
+          "sg13cmos5l_nand2b_1": 16,
+          "sg13cmos5l_nand3_1": 96,
+          "sg13cmos5l_nand3b_1": 21,
+          "sg13cmos5l_nand4_1": 65,
+          "sg13cmos5l_nor2_1": 454,
+          "sg13cmos5l_nor2b_1": 133,
+          "sg13cmos5l_nor3_1": 254,
+          "sg13cmos5l_nor4_1": 70,
+          "sg13cmos5l_o21ai_1": 812,
+          "sg13cmos5l_or2_1": 32,
+          "sg13cmos5l_or3_1": 11,
+          "sg13cmos5l_or4_1": 11,
+          "sg13cmos5l_xnor2_1": 123,
+          "sg13cmos5l_xor2_1": 195,
+          "tt_2am_owl_emblem": 1
+        },
+        "sta_prelayout": {
+          "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+          "geometry_source": "netlist_estimate",
+          "clock_mode": "ideal",
+          "wire_load_model": "1k",
+          "wire_load_mode": "top",
+          "timing_status": "constrained",
+          "constraint_completeness": "complete",
+          "clock_period_ns": 20.0,
+          "input_delay_ns": 4.0,
+          "output_delay_ns": 4.0,
+          "worst_slack_ns": 3.99379,
+          "implied_critical_path_ns": 16.00621,
+          "fmax_mhz": 62.4758,
+          "setup_violation_count": 0,
+          "worst_setup_path": {
+            "check_type": "recovery",
+            "startpoint": "rst_n",
+            "endpoint": "_16939_/RESET_B",
+            "slack_ns": 3.99379
+          },
+          "worst_hold_slack_ns": -0.16642,
+          "hold_violation_count": 56,
+          "worst_hold_path": {
+            "check_type": "hold",
+            "startpoint": "_17802_/Q",
+            "endpoint": "u_prog_mem.u_sram/A_ADDR[0]",
+            "slack_ns": -0.16642
+          },
+          "estimated_power_mw": 4.3542,
+          "max_transition_violations": 705,
+          "max_capacitance_violations": 5,
+          "opensta_engine_version": "26Q3-2056-g41a28926b9"
+        }
+      },
+      "delta_after_vs_before_same_tool": {
+        "area_um2": -12028.4514,
+        "area_pct": -8.34,
+        "combinational_area_um2": -11636.541,
+        "combinational_area_pct": -13.47,
+        "stdcell_count": -298,
+        "stdcell_pct": -3.0,
+        "dff_count": -8,
+        "worst_setup_slack_ns": 0.09977,
+        "implied_critical_path_ns": -0.09977
+      },
+      "equivalence_proof": {
+        "status": "equivalent",
+        "optimizer_engine": "yosys+abc",
+        "equivalence_solver": "z3",
+        "gate_netlist_parser": "pure-python-structural-verilog+liberty (zero-yosys, zero-abc)",
+        "gold_rtl_elaborator": "yosys-unoptimized-ast (proc+flatten+memory_map+techmap+dffunmap+simplemap; zero opt*/abc)",
+        "gold_flops_raw": 2011,
+        "gold_flops_cone": 1179,
+        "gate_flops": 1171,
+        "paired_gate_flops_in_invariant": 1171,
+        "invariant_classes": 1122,
+        "invariant_equalities": 1229,
+        "z3_refinement_iterations": 170,
+        "obligations_unsat": {
+          "base_case_from_unconstrained_powerup": true,
+          "inductive_step_all_inputs_and_resets": true,
+          "output_and_macro_boundary_implication": true
+        },
+        "checked_output_and_macro_bits": 380,
+        "excluded_hard_macros": [
+          "RM_IHPSG13_1P_256x16_c2_bm_bist:u_eng1_pm.u_sram (bank 1, 89 input bits checked, 16 A_DOUT bits shared PI)",
+          "RM_IHPSG13_1P_256x16_c2_bm_bist:u_eng2_pm.u_sram (bank 2, 89 input bits checked, 16 A_DOUT bits shared PI)",
+          "RM_IHPSG13_1P_256x16_c2_bm_bist:u_eng3_pm.u_sram (bank 3, 89 input bits checked, 16 A_DOUT bits shared PI)",
+          "RM_IHPSG13_1P_256x16_c2_bm_bist:u_prog_mem.u_sram (bank 0, 89 input bits checked, 16 A_DOUT bits shared PI)",
+          "tt_2am_owl_emblem:u_owl_art (passive portless artwork)"
+        ],
+        "excluded_unproved_logic_blocks": [],
+        "sim_sec": 56.423,
+        "elapsed_sec": 301.693
+      }
+    },
+    "protocol_core": {
+      "hdl_toplevel": "protocol_core",
+      "sources": [
+        "rtl/protocol_core.v"
+      ],
+      "committed_klt_0_10_0_reference": null,
+      "before_same_tool": {
+        "flow": "klt synthesize (unmodified baseline recipe: synth; dfflibmap; abc -liberty; clean)",
+        "total_instances": 1670,
+        "stdcell_count": 1670,
+        "macro_count": 0,
+        "dff_count": 200,
+        "combinational_stdcell_count": 1470,
+        "area_um2": 23842.917,
+        "sequential_area_um2": 9797.76,
+        "combinational_area_um2": 14045.157,
+        "leakage_power_nw": 277.633,
+        "netlist_sha256": "2e32d65ffac3bbfd05961a5aeadcd26838273b2552237fd3e6367fd460e21185",
+        "cell_categories": {
+          "sequential_dff": {
+            "count": 200,
+            "area_um2": 9797.76
+          },
+          "multiplexer": {
+            "count": 53,
+            "area_um2": 1001.5488
+          },
+          "aoi_oai_complex": {
+            "count": 648,
+            "area_um2": 6479.109
+          },
+          "nand_nor_and_or": {
+            "count": 628,
+            "area_um2": 5198.256
+          },
+          "xor_xnor": {
+            "count": 66,
+            "area_um2": 958.0032
+          },
+          "inv_buf_tie": {
+            "count": 75,
+            "area_um2": 408.24
+          },
+          "hard_macros_excluded": {
+            "count": 0,
+            "area_um2": 0.0
+          }
+        },
+        "cells_by_type": {
+          "sg13cmos5l_a21o_1": 38,
+          "sg13cmos5l_a21oi_1": 147,
+          "sg13cmos5l_a221oi_1": 37,
+          "sg13cmos5l_a22oi_1": 147,
+          "sg13cmos5l_and2_1": 46,
+          "sg13cmos5l_and3_1": 2,
+          "sg13cmos5l_and4_1": 2,
+          "sg13cmos5l_dfrbpq_1": 200,
+          "sg13cmos5l_inv_1": 75,
+          "sg13cmos5l_mux2_1": 51,
+          "sg13cmos5l_mux4_1": 2,
+          "sg13cmos5l_nand2_1": 231,
+          "sg13cmos5l_nand2b_1": 46,
+          "sg13cmos5l_nand3_1": 32,
+          "sg13cmos5l_nand3b_1": 3,
+          "sg13cmos5l_nand4_1": 22,
+          "sg13cmos5l_nor2_1": 123,
+          "sg13cmos5l_nor2b_1": 30,
+          "sg13cmos5l_nor3_1": 48,
+          "sg13cmos5l_nor4_1": 16,
+          "sg13cmos5l_o21ai_1": 279,
+          "sg13cmos5l_or2_1": 17,
+          "sg13cmos5l_or3_1": 5,
+          "sg13cmos5l_or4_1": 5,
+          "sg13cmos5l_xnor2_1": 41,
+          "sg13cmos5l_xor2_1": 25
+        },
+        "sta_prelayout": {
+          "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+          "geometry_source": "netlist_estimate",
+          "clock_mode": "ideal",
+          "wire_load_model": "1k",
+          "wire_load_mode": "top",
+          "timing_status": "constrained",
+          "constraint_completeness": "complete",
+          "clock_period_ns": 20.0,
+          "input_delay_ns": 4.0,
+          "output_delay_ns": 4.0,
+          "worst_slack_ns": 7.65273,
+          "implied_critical_path_ns": 12.34727,
+          "fmax_mhz": 80.9896,
+          "setup_violation_count": 0,
+          "worst_setup_path": {
+            "check_type": "output_setup",
+            "startpoint": "serial_loaded",
+            "endpoint": "fetch_addr[1]",
+            "slack_ns": 7.65273
+          },
+          "worst_hold_slack_ns": 0.2853,
+          "hold_violation_count": 0,
+          "worst_hold_path": {
+            "check_type": "hold",
+            "startpoint": "_3051_/Q",
+            "endpoint": "_3051_/D",
+            "slack_ns": 0.28531
+          },
+          "estimated_power_mw": 0.9376,
+          "max_transition_violations": 0,
+          "max_capacitance_violations": 0,
+          "opensta_engine_version": "26Q3-2056-g41a28926b9"
+        }
+      },
+      "after_optimized": {
+        "flow": "Yosys + ABC area-recovery pipeline (synth -flatten; opt -full; opt_dff -sat; dffunmap; two-stage &fraig/&deepsyn/dc2/dch -f/amap -D 20000 with mux2/mux4 folded into AOI/OAI/NAND/NOR)",
+        "total_instances": 1553,
+        "stdcell_count": 1553,
+        "macro_count": 0,
+        "dff_count": 200,
+        "combinational_stdcell_count": 1353,
+        "area_um2": 21605.2704,
+        "sequential_area_um2": 9797.76,
+        "combinational_area_um2": 11807.5104,
+        "netlist_sha256": "1b5865a4fddb234b5c8ee1d32f212558fb43ac006d28ce0a75a352b44daef3ae",
+        "cell_categories": {
+          "sequential_dff": {
+            "count": 200,
+            "area_um2": 9797.76
+          },
+          "multiplexer": {
+            "count": 0,
+            "area_um2": 0.0
+          },
+          "aoi_oai_complex": {
+            "count": 594,
+            "area_um2": 6525.792
+          },
+          "nand_nor_and_or": {
+            "count": 354,
+            "area_um2": 2868.5664
+          },
+          "xor_xnor": {
+            "count": 23,
+            "area_um2": 333.8496
+          },
+          "inv_buf_tie": {
+            "count": 382,
+            "area_um2": 2079.3024
+          },
+          "hard_macros_excluded": {
+            "count": 0,
+            "area_um2": 0.0
+          }
+        },
+        "cells_by_type": {
+          "sg13cmos5l_a21o_1": 9,
+          "sg13cmos5l_a21oi_1": 47,
+          "sg13cmos5l_a221oi_1": 88,
+          "sg13cmos5l_a22oi_1": 352,
+          "sg13cmos5l_and2_1": 19,
+          "sg13cmos5l_and3_1": 2,
+          "sg13cmos5l_and4_1": 2,
+          "sg13cmos5l_dfrbpq_1": 200,
+          "sg13cmos5l_inv_1": 382,
+          "sg13cmos5l_nand2_1": 185,
+          "sg13cmos5l_nand2b_1": 7,
+          "sg13cmos5l_nand3_1": 17,
+          "sg13cmos5l_nand3b_1": 5,
+          "sg13cmos5l_nand4_1": 6,
+          "sg13cmos5l_nor2_1": 52,
+          "sg13cmos5l_nor2b_1": 15,
+          "sg13cmos5l_nor3_1": 22,
+          "sg13cmos5l_nor4_1": 11,
+          "sg13cmos5l_o21ai_1": 98,
+          "sg13cmos5l_or2_1": 7,
+          "sg13cmos5l_or3_1": 1,
+          "sg13cmos5l_or4_1": 3,
+          "sg13cmos5l_xnor2_1": 15,
+          "sg13cmos5l_xor2_1": 8
+        },
+        "sta_prelayout": {
+          "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+          "geometry_source": "netlist_estimate",
+          "clock_mode": "ideal",
+          "wire_load_model": "1k",
+          "wire_load_mode": "top",
+          "timing_status": "constrained",
+          "constraint_completeness": "complete",
+          "clock_period_ns": 20.0,
+          "input_delay_ns": 4.0,
+          "output_delay_ns": 4.0,
+          "worst_slack_ns": 7.79899,
+          "implied_critical_path_ns": 12.20101,
+          "fmax_mhz": 81.9604,
+          "setup_violation_count": 0,
+          "worst_setup_path": {
+            "check_type": "output_setup",
+            "startpoint": "serial_loaded",
+            "endpoint": "fetch_addr[0]",
+            "slack_ns": 7.79899
+          },
+          "worst_hold_slack_ns": 0.29075,
+          "hold_violation_count": 0,
+          "worst_hold_path": {
+            "check_type": "hold",
+            "startpoint": "_2688_/Q",
+            "endpoint": "_2688_/D",
+            "slack_ns": 0.29075
+          },
+          "estimated_power_mw": 0.8095,
+          "max_transition_violations": 0,
+          "max_capacitance_violations": 0,
+          "opensta_engine_version": "26Q3-2056-g41a28926b9"
+        }
+      },
+      "delta_after_vs_before_same_tool": {
+        "area_um2": -2237.6466,
+        "area_pct": -9.38,
+        "combinational_area_um2": -2237.6466,
+        "combinational_area_pct": -15.93,
+        "stdcell_count": -117,
+        "stdcell_pct": -7.01,
+        "dff_count": 0,
+        "worst_setup_slack_ns": 0.14626,
+        "implied_critical_path_ns": -0.14626
+      },
+      "equivalence_proof": {
+        "status": "equivalent",
+        "optimizer_engine": "yosys+abc",
+        "equivalence_solver": "z3",
+        "gate_netlist_parser": "pure-python-structural-verilog+liberty (zero-yosys, zero-abc)",
+        "gold_rtl_elaborator": "yosys-unoptimized-ast (proc+flatten+memory_map+techmap+dffunmap+simplemap; zero opt*/abc)",
+        "gold_flops_raw": 311,
+        "gold_flops_cone": 200,
+        "gate_flops": 200,
+        "paired_gate_flops_in_invariant": 200,
+        "invariant_classes": 200,
+        "invariant_equalities": 200,
+        "z3_refinement_iterations": 21,
+        "obligations_unsat": {
+          "base_case_from_unconstrained_powerup": true,
+          "inductive_step_all_inputs_and_resets": true,
+          "output_and_macro_boundary_implication": true
+        },
+        "checked_output_and_macro_bits": 69,
+        "excluded_hard_macros": [],
+        "excluded_unproved_logic_blocks": [],
+        "sim_sec": 0.883,
+        "elapsed_sec": 3.769
+      }
+    },
+    "protocol_boot_rom": {
+      "hdl_toplevel": "protocol_boot_rom",
+      "sources": [
+        "rtl/protocol_boot_rom.v"
+      ],
+      "committed_klt_0_10_0_reference": {
+        "record_id": "20261212-021610-420f513",
+        "klt_version": "0.10.0",
+        "yosys_version": "0.71+post",
+        "total_instances": 567,
+        "stdcell_count": 567,
+        "macro_count": 0,
+        "dff_count": 16,
+        "area_um2": 5642.2548,
+        "sequential_area_um2": 783.8208,
+        "combinational_area_um2": 4858.434
+      },
+      "before_same_tool": {
+        "flow": "klt synthesize (unmodified baseline recipe: synth; dfflibmap; abc -liberty; clean)",
+        "total_instances": 567,
+        "stdcell_count": 567,
+        "macro_count": 0,
+        "dff_count": 16,
+        "combinational_stdcell_count": 551,
+        "area_um2": 5642.2548,
+        "sequential_area_um2": 783.8208,
+        "combinational_area_um2": 4858.434,
+        "leakage_power_nw": 65.6527,
+        "netlist_sha256": "d4e612d98df95d721f598b58e321ae45a6d0a0faa436637fdb2135739b02d1da",
+        "cell_categories": {
+          "sequential_dff": {
+            "count": 16,
+            "area_um2": 783.8208
+          },
+          "multiplexer": {
+            "count": 0,
+            "area_um2": 0.0
+          },
+          "aoi_oai_complex": {
+            "count": 201,
+            "area_um2": 2011.6404
+          },
+          "nand_nor_and_or": {
+            "count": 343,
+            "area_um2": 2808.6912
+          },
+          "xor_xnor": {
+            "count": 0,
+            "area_um2": 0.0
+          },
+          "inv_buf_tie": {
+            "count": 7,
+            "area_um2": 38.1024
+          },
+          "hard_macros_excluded": {
+            "count": 0,
+            "area_um2": 0.0
+          }
+        },
+        "cells_by_type": {
+          "sg13cmos5l_a21o_1": 6,
+          "sg13cmos5l_a21oi_1": 59,
+          "sg13cmos5l_a221oi_1": 26,
+          "sg13cmos5l_a22oi_1": 14,
+          "sg13cmos5l_and2_1": 8,
+          "sg13cmos5l_dfrbpq_1": 16,
+          "sg13cmos5l_inv_1": 7,
+          "sg13cmos5l_nand2_1": 85,
+          "sg13cmos5l_nand2b_1": 18,
+          "sg13cmos5l_nand3_1": 51,
+          "sg13cmos5l_nand3b_1": 2,
+          "sg13cmos5l_nand4_1": 14,
+          "sg13cmos5l_nor2_1": 110,
+          "sg13cmos5l_nor2b_1": 8,
+          "sg13cmos5l_nor3_1": 33,
+          "sg13cmos5l_nor4_1": 7,
+          "sg13cmos5l_o21ai_1": 96,
+          "sg13cmos5l_or2_1": 6,
+          "sg13cmos5l_or4_1": 1
+        },
+        "sta_prelayout": {
+          "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+          "geometry_source": "netlist_estimate",
+          "clock_mode": "ideal",
+          "wire_load_model": "1k",
+          "wire_load_mode": "top",
+          "timing_status": "constrained",
+          "constraint_completeness": "complete",
+          "clock_period_ns": 20.0,
+          "input_delay_ns": 4.0,
+          "output_delay_ns": 4.0,
+          "worst_slack_ns": 14.0345,
+          "implied_critical_path_ns": 5.9655,
+          "fmax_mhz": 167.631,
+          "setup_violation_count": 0,
+          "worst_setup_path": {
+            "check_type": "setup",
+            "startpoint": "addr[4]",
+            "endpoint": "_1093_/D",
+            "slack_ns": 14.0345
+          },
+          "worst_hold_slack_ns": 4.08196,
+          "hold_violation_count": 0,
+          "worst_hold_path": {
+            "check_type": "hold",
+            "startpoint": "addr[7]",
+            "endpoint": "_1088_/D",
+            "slack_ns": 4.08196
+          },
+          "estimated_power_mw": 0.0859,
+          "max_transition_violations": 0,
+          "max_capacitance_violations": 0,
+          "opensta_engine_version": "26Q3-2056-g41a28926b9"
+        }
+      },
+      "after_optimized": {
+        "flow": "Yosys + ABC area-recovery pipeline (synth -flatten; opt -full; opt_dff -sat; dffunmap; two-stage &fraig/&deepsyn/dc2/dch -f/amap -D 20000 with mux2/mux4 folded into AOI/OAI/NAND/NOR)",
+        "total_instances": 549,
+        "stdcell_count": 549,
+        "macro_count": 0,
+        "dff_count": 16,
+        "combinational_stdcell_count": 533,
+        "area_um2": 5379.8472,
+        "sequential_area_um2": 783.8208,
+        "combinational_area_um2": 4596.0264,
+        "netlist_sha256": "98293eb0bb0b8288b874d4c8f721adc6388060b58003ae29cd3ee6410d8f08d8",
+        "cell_categories": {
+          "sequential_dff": {
+            "count": 16,
+            "area_um2": 783.8208
+          },
+          "multiplexer": {
+            "count": 0,
+            "area_um2": 0.0
+          },
+          "aoi_oai_complex": {
+            "count": 210,
+            "area_um2": 2179.2456
+          },
+          "nand_nor_and_or": {
+            "count": 219,
+            "area_um2": 1850.688
+          },
+          "xor_xnor": {
+            "count": 0,
+            "area_um2": 0.0
+          },
+          "inv_buf_tie": {
+            "count": 104,
+            "area_um2": 566.0928
+          },
+          "hard_macros_excluded": {
+            "count": 0,
+            "area_um2": 0.0
+          }
+        },
+        "cells_by_type": {
+          "sg13cmos5l_a21o_1": 6,
+          "sg13cmos5l_a21oi_1": 45,
+          "sg13cmos5l_a221oi_1": 32,
+          "sg13cmos5l_a22oi_1": 44,
+          "sg13cmos5l_and2_1": 1,
+          "sg13cmos5l_and3_1": 4,
+          "sg13cmos5l_and4_1": 2,
+          "sg13cmos5l_dfrbpq_1": 16,
+          "sg13cmos5l_inv_1": 104,
+          "sg13cmos5l_nand2_1": 101,
+          "sg13cmos5l_nand3_1": 14,
+          "sg13cmos5l_nand3b_1": 7,
+          "sg13cmos5l_nand4_1": 6,
+          "sg13cmos5l_nor2_1": 27,
+          "sg13cmos5l_nor2b_1": 3,
+          "sg13cmos5l_nor3_1": 38,
+          "sg13cmos5l_nor4_1": 11,
+          "sg13cmos5l_o21ai_1": 83,
+          "sg13cmos5l_or2_1": 1,
+          "sg13cmos5l_or3_1": 4
+        },
+        "sta_prelayout": {
+          "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+          "geometry_source": "netlist_estimate",
+          "clock_mode": "ideal",
+          "wire_load_model": "1k",
+          "wire_load_mode": "top",
+          "timing_status": "constrained",
+          "constraint_completeness": "complete",
+          "clock_period_ns": 20.0,
+          "input_delay_ns": 4.0,
+          "output_delay_ns": 4.0,
+          "worst_slack_ns": 13.6891,
+          "implied_critical_path_ns": 6.3109,
+          "fmax_mhz": 158.455,
+          "setup_violation_count": 0,
+          "worst_setup_path": {
+            "check_type": "setup",
+            "startpoint": "addr[5]",
+            "endpoint": "_1053_/D",
+            "slack_ns": 13.68906
+          },
+          "worst_hold_slack_ns": 4.08758,
+          "hold_violation_count": 0,
+          "worst_hold_path": {
+            "check_type": "hold",
+            "startpoint": "addr[6]",
+            "endpoint": "_1065_/D",
+            "slack_ns": 4.08758
+          },
+          "estimated_power_mw": 0.0873,
+          "max_transition_violations": 0,
+          "max_capacitance_violations": 0,
+          "opensta_engine_version": "26Q3-2056-g41a28926b9"
+        }
+      },
+      "delta_after_vs_before_same_tool": {
+        "area_um2": -262.4076,
+        "area_pct": -4.65,
+        "combinational_area_um2": -262.4076,
+        "combinational_area_pct": -5.4,
+        "stdcell_count": -18,
+        "stdcell_pct": -3.17,
+        "dff_count": 0,
+        "worst_setup_slack_ns": -0.3454,
+        "implied_critical_path_ns": 0.3454
+      },
+      "equivalence_proof": {
+        "status": "equivalent",
+        "optimizer_engine": "yosys+abc",
+        "equivalence_solver": "z3",
+        "gate_netlist_parser": "pure-python-structural-verilog+liberty (zero-yosys, zero-abc)",
+        "gold_rtl_elaborator": "yosys-unoptimized-ast (proc+flatten+memory_map+techmap+dffunmap+simplemap; zero opt*/abc)",
+        "gold_flops_raw": 16,
+        "gold_flops_cone": 16,
+        "gate_flops": 16,
+        "paired_gate_flops_in_invariant": 16,
+        "invariant_classes": 16,
+        "invariant_equalities": 16,
+        "z3_refinement_iterations": 0,
+        "obligations_unsat": {
+          "base_case_from_unconstrained_powerup": true,
+          "inductive_step_all_inputs_and_resets": true,
+          "output_and_macro_boundary_implication": true
+        },
+        "checked_output_and_macro_bits": 16,
+        "excluded_hard_macros": [],
+        "excluded_unproved_logic_blocks": [],
+        "sim_sec": 0.061,
+        "elapsed_sec": 0.168
+      }
+    },
+    "protocol_program_memory": {
+      "hdl_toplevel": "protocol_program_memory",
+      "sources": [
+        "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+        "rtl/protocol_program_memory.v"
+      ],
+      "committed_klt_0_10_0_reference": {
+        "record_id": "20261212-021610-420f513",
+        "klt_version": "0.10.0",
+        "yosys_version": "0.71+post",
+        "total_instances": 246,
+        "stdcell_count": 245,
+        "macro_count": 1,
+        "dff_count": 49,
+        "area_um2": 4711.959,
+        "sequential_area_um2": 2400.4512,
+        "combinational_area_um2": 2311.5078
+      },
+      "before_same_tool": {
+        "flow": "klt synthesize (unmodified baseline recipe: synth; dfflibmap; abc -liberty; clean)",
+        "total_instances": 246,
+        "stdcell_count": 245,
+        "macro_count": 1,
+        "dff_count": 49,
+        "combinational_stdcell_count": 196,
+        "area_um2": 4711.959,
+        "sequential_area_um2": 2400.4512,
+        "combinational_area_um2": 2311.5078,
+        "leakage_power_nw": 54.8848,
+        "netlist_sha256": "1b819ea7047ee2aa35d2efbdc09bf52de1ff34d095a6148a0772ae6e000be100",
+        "cell_categories": {
+          "sequential_dff": {
+            "count": 49,
+            "area_um2": 2400.4512
+          },
+          "multiplexer": {
+            "count": 31,
+            "area_um2": 562.464
+          },
+          "aoi_oai_complex": {
+            "count": 43,
+            "area_um2": 402.759
+          },
+          "nand_nor_and_or": {
+            "count": 63,
+            "area_um2": 517.104
+          },
+          "xor_xnor": {
+            "count": 56,
+            "area_um2": 812.8512
+          },
+          "inv_buf_tie": {
+            "count": 3,
+            "area_um2": 16.3296
+          },
+          "hard_macros_excluded": {
+            "count": 1,
+            "area_um2": 0.0
+          }
+        },
+        "cells_by_type": {
+          "RM_IHPSG13_1P_256x16_c2_bm_bist": 1,
+          "sg13cmos5l_a21o_1": 3,
+          "sg13cmos5l_a21oi_1": 13,
+          "sg13cmos5l_a22oi_1": 1,
+          "sg13cmos5l_and2_1": 1,
+          "sg13cmos5l_and4_1": 1,
+          "sg13cmos5l_dfrbpq_1": 49,
+          "sg13cmos5l_inv_1": 3,
+          "sg13cmos5l_mux2_1": 31,
+          "sg13cmos5l_nand2_1": 29,
+          "sg13cmos5l_nand2b_1": 2,
+          "sg13cmos5l_nand3_1": 3,
+          "sg13cmos5l_nand4_1": 5,
+          "sg13cmos5l_nor2_1": 9,
+          "sg13cmos5l_nor2b_1": 9,
+          "sg13cmos5l_nor3_1": 4,
+          "sg13cmos5l_o21ai_1": 26,
+          "sg13cmos5l_xnor2_1": 38,
+          "sg13cmos5l_xor2_1": 18
+        },
+        "sta_prelayout": {
+          "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+          "geometry_source": "netlist_estimate",
+          "clock_mode": "ideal",
+          "wire_load_model": "1k",
+          "wire_load_mode": "top",
+          "timing_status": "constrained",
+          "constraint_completeness": "complete",
+          "clock_period_ns": 20.0,
+          "input_delay_ns": 4.0,
+          "output_delay_ns": 4.0,
+          "worst_slack_ns": 11.646,
+          "implied_critical_path_ns": 8.354,
+          "fmax_mhz": 119.703,
+          "setup_violation_count": 0,
+          "worst_setup_path": {
+            "check_type": "output_setup",
+            "startpoint": "load_en",
+            "endpoint": "load_commit",
+            "slack_ns": 11.64602
+          },
+          "worst_hold_slack_ns": -0.13966,
+          "hold_violation_count": 23,
+          "worst_hold_path": {
+            "check_type": "hold",
+            "startpoint": "_366_/Q",
+            "endpoint": "u_sram/A_ADDR[1]",
+            "slack_ns": -0.13966
+          },
+          "estimated_power_mw": 0.7493,
+          "max_transition_violations": 0,
+          "max_capacitance_violations": 0,
+          "opensta_engine_version": "26Q3-2056-g41a28926b9"
+        }
+      },
+      "after_optimized": {
+        "flow": "Yosys + ABC area-recovery pipeline (synth -flatten; opt -full; opt_dff -sat; dffunmap; two-stage &fraig/&deepsyn/dc2/dch -f/amap -D 20000 with mux2/mux4 folded into AOI/OAI/NAND/NOR)",
+        "total_instances": 297,
+        "stdcell_count": 296,
+        "macro_count": 1,
+        "dff_count": 49,
+        "combinational_stdcell_count": 247,
+        "area_um2": 4606.2702,
+        "sequential_area_um2": 2400.4512,
+        "combinational_area_um2": 2205.819,
+        "netlist_sha256": "c3f3504a746104102052d310cf58196609106ff8e2fd9a1ab9b55e33c5bfb828",
+        "cell_categories": {
+          "sequential_dff": {
+            "count": 49,
+            "area_um2": 2400.4512
+          },
+          "multiplexer": {
+            "count": 0,
+            "area_um2": 0.0
+          },
+          "aoi_oai_complex": {
+            "count": 93,
+            "area_um2": 959.3262
+          },
+          "nand_nor_and_or": {
+            "count": 41,
+            "area_um2": 332.0352
+          },
+          "xor_xnor": {
+            "count": 33,
+            "area_um2": 479.0016
+          },
+          "inv_buf_tie": {
+            "count": 80,
+            "area_um2": 435.456
+          },
+          "hard_macros_excluded": {
+            "count": 1,
+            "area_um2": 0.0
+          }
+        },
+        "cells_by_type": {
+          "RM_IHPSG13_1P_256x16_c2_bm_bist": 1,
+          "sg13cmos5l_a21o_1": 2,
+          "sg13cmos5l_a21oi_1": 5,
+          "sg13cmos5l_a22oi_1": 61,
+          "sg13cmos5l_dfrbpq_1": 49,
+          "sg13cmos5l_inv_1": 80,
+          "sg13cmos5l_nand2_1": 14,
+          "sg13cmos5l_nand2b_1": 2,
+          "sg13cmos5l_nand3_1": 5,
+          "sg13cmos5l_nand4_1": 1,
+          "sg13cmos5l_nor2_1": 11,
+          "sg13cmos5l_nor2b_1": 1,
+          "sg13cmos5l_nor3_1": 4,
+          "sg13cmos5l_nor4_1": 2,
+          "sg13cmos5l_o21ai_1": 25,
+          "sg13cmos5l_or2_1": 1,
+          "sg13cmos5l_xnor2_1": 10,
+          "sg13cmos5l_xor2_1": 23
+        },
+        "sta_prelayout": {
+          "timing_stage": "pre-layout (netlist_estimate, ideal clock, wire_load_model=1k/top, no placement/CTS/routing parasitics)",
+          "geometry_source": "netlist_estimate",
+          "clock_mode": "ideal",
+          "wire_load_model": "1k",
+          "wire_load_mode": "top",
+          "timing_status": "constrained",
+          "constraint_completeness": "complete",
+          "clock_period_ns": 20.0,
+          "input_delay_ns": 4.0,
+          "output_delay_ns": 4.0,
+          "worst_slack_ns": 11.6644,
+          "implied_critical_path_ns": 8.3356,
+          "fmax_mhz": 119.967,
+          "setup_violation_count": 0,
+          "worst_setup_path": {
+            "check_type": "output_setup",
+            "startpoint": "load_en",
+            "endpoint": "load_commit",
+            "slack_ns": 11.6644
+          },
+          "worst_hold_slack_ns": -0.10149,
+          "hold_violation_count": 23,
+          "worst_hold_path": {
+            "check_type": "hold",
+            "startpoint": "_489_/Q",
+            "endpoint": "u_sram/A_ADDR[7]",
+            "slack_ns": -0.10149
+          },
+          "estimated_power_mw": 0.7613,
+          "max_transition_violations": 0,
+          "max_capacitance_violations": 0,
+          "opensta_engine_version": "26Q3-2056-g41a28926b9"
+        }
+      },
+      "delta_after_vs_before_same_tool": {
+        "area_um2": -105.6888,
+        "area_pct": -2.24,
+        "combinational_area_um2": -105.6888,
+        "combinational_area_pct": -4.57,
+        "stdcell_count": 51,
+        "stdcell_pct": 20.82,
+        "dff_count": 0,
+        "worst_setup_slack_ns": 0.0184,
+        "implied_critical_path_ns": -0.0184
+      },
+      "equivalence_proof": {
+        "status": "equivalent",
+        "optimizer_engine": "yosys+abc",
+        "equivalence_solver": "z3",
+        "gate_netlist_parser": "pure-python-structural-verilog+liberty (zero-yosys, zero-abc)",
+        "gold_rtl_elaborator": "yosys-unoptimized-ast (proc+flatten+memory_map+techmap+dffunmap+simplemap; zero opt*/abc)",
+        "gold_flops_raw": 146,
+        "gold_flops_cone": 49,
+        "gate_flops": 49,
+        "paired_gate_flops_in_invariant": 49,
+        "invariant_classes": 49,
+        "invariant_equalities": 49,
+        "z3_refinement_iterations": 0,
+        "obligations_unsat": {
+          "base_case_from_unconstrained_powerup": true,
+          "inductive_step_all_inputs_and_resets": true,
+          "output_and_macro_boundary_implication": true
+        },
+        "checked_output_and_macro_bits": 124,
+        "excluded_hard_macros": [
+          "RM_IHPSG13_1P_256x16_c2_bm_bist:u_sram (bank 0, 89 input bits checked, 16 A_DOUT bits shared PI)"
+        ],
+        "excluded_unproved_logic_blocks": [],
+        "sim_sec": 2.643,
+        "elapsed_sec": 2.71
+      }
+    }
+  },
+  "negative_controls": [
+    {
+      "name": "top_single_inv_to_buf_mutation",
+      "target": "tt_um_2amlogic_protocol_emulator",
+      "mutation": {
+        "mutation_kind": "single_gate_polarity_flip",
+        "instance": "_08291_",
+        "from_cell": "sg13cmos5l_inv_1",
+        "to_cell": "sg13cmos5l_buf_1"
+      },
+      "expected_status": "counterexample",
+      "observed_status": "counterexample",
+      "detection_method": "simulation_witness",
+      "counterexample": {
+        "cycle": 544,
+        "mismatch_ports": [
+          "uio_out[0]"
+        ],
+        "gold_bit": 1,
+        "gate_bit": 0,
+        "elapsed_sec": 7.564
+      }
+    },
+    {
+      "name": "core_single_nand2_to_nor2_mutation",
+      "target": "protocol_core",
+      "mutation": {
+        "mutation_kind": "single_gate_boolean_dual",
+        "instance": "_1337_",
+        "from_cell": "sg13cmos5l_nand2_1",
+        "to_cell": "sg13cmos5l_nor2_1"
+      },
+      "expected_status": "counterexample",
+      "observed_status": "counterexample",
+      "detection_method": "simulation_witness",
+      "counterexample": {
+        "cycle": 36,
+        "mismatch_ports": [
+          "fetch_addr[0]"
+        ],
+        "gold_bit": 1,
+        "gate_bit": 0,
+        "elapsed_sec": 0.106
+      }
+    },
+    {
+      "name": "boot_rom_single_inv_to_buf_mutation",
+      "target": "protocol_boot_rom",
+      "mutation": {
+        "mutation_kind": "single_gate_polarity_flip",
+        "instance": "_0518_",
+        "from_cell": "sg13cmos5l_inv_1",
+        "to_cell": "sg13cmos5l_buf_1"
+      },
+      "expected_status": "counterexample",
+      "observed_status": "counterexample",
+      "detection_method": "simulation_witness",
+      "counterexample": {
+        "cycle": 1,
+        "mismatch_ports": [
+          "data[0]"
+        ],
+        "gold_bit": 1,
+        "gate_bit": 0,
+        "elapsed_sec": 0.003
+      }
+    }
+  ]
+}

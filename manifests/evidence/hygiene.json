@@ -17,7 +17,7 @@
         "role": "hygiene",
         "path": ".github/workflows/ci.yml",
         "passed": true,
-        "content_hash": "sha256:481232571ce074d1e219b16039a136af88a9c8c7ec84292dddcaae3e2c7842c4"
+        "content_hash": "sha256:c8675816de193bb460f482853922921914bfef55c09db02e823fa5db934ba022"
       },
       {
         "check": "present",
@@ -80,7 +80,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/testbenches.txt",
         "passed": true,
-        "content_hash": "sha256:fff85aef4c767ac896545a84d971a862801763054ee7d9d0c17e1b737374b15e"
+        "content_hash": "sha256:f1bb851fda44b2d44b69b4aeb8edd69628b1190a5ad446cbf22f05074d21a973"
       },
       {
         "check": "present",
