@@ -1,0 +1,21 @@
+cycle-accounting report (DR 0003 firmware toolchain)
+program: eng0_uart_peer_supervisor
+source: verification/cocotb/uart_peer/eng0_uart_peer_supervisor.asm
+WORDS 15
+TOTAL-CYCLES 419
+WARNING line 30: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+ADDR 0x00 WORD 0x1890 LDI R2, 0x90 cycles=1
+ADDR 0x01 WORD 0xA81A WCTL ENG_CTRL, R2 cycles=1
+ADDR 0x02 WORD 0x1860 LDI R2, 0x60 cycles=1
+ADDR 0x03 WORD 0xA81C WCTL PIN_UIO_MASK, R2 cycles=1
+ADDR 0x04 WORD 0x1803 LDI R2, 0x03 cycles=1
+ADDR 0x05 WORD 0xA81A WCTL ENG_CTRL, R2 cycles=1
+ADDR 0x06 WORD 0x1420 LDI R1, 0x20 cycles=1
+ADDR 0x07 WORD 0x9900 IN R2, UIO_IN cycles=1
+ADDR 0x08 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x09 WORD 0xE007 BNZ wait_low cycles=1
+ADDR 0x0A WORD 0xB095 WAIT 149 cycles=150
+ADDR 0x0B WORD 0x1801 LDI R2, 0x01 cycles=1
+ADDR 0x0C WORD 0xA81A WCTL ENG_CTRL, R2 cycles=1
+ADDR 0x0D WORD 0xB0FF WAIT 255 cycles=256
+ADDR 0x0E WORD 0xC00D JMP hold cycles=1
