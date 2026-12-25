@@ -4,7 +4,7 @@
 
 "8-Layer" names the silicon-to-host hardware and toolchain chain (Layers 1 to 8, `109` theorems). [Layer 9](#layer-9-epic-880-phase-1--protocol-firmware-timing-tdtd--opposition--passive-listen-harmlessness-formalleanlayer9lean) (`58` theorems across 4 Lean modules) builds on Layers 1–8 to prove protocol-level properties of shipped firmware (10BASE-T frame-body Manchester timing, coupled 2-engine `TD+`/`TD-` differential opposition, and passive-listen unknown-bus harmlessness); no cross-layer hardware theorem (`S.1..S.6`) depends on Layer 9.
 
-Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`28/28` faults killed)**. Verified in one fresh cold `python3 formal/verify_spine.py` run on `2026-12-24` (18-core Apple M5 Max, 48 GB RAM, macOS 27.3, `Python 3.15.3`, `Lean 4.37.1`, `Yosys 0.72+post`, `ABC 1.01`, `Z3 5.5.0`, `RESULT: PASS` in **`27.34 s`**). For a concise one-page judge summary (quoted theorem, proof-chain diagram, and scope boundaries), see [`docs/formal-proofs.md`](formal-proofs.md).
+Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`28/28` faults killed)**. Verified in one fresh cold `python3 formal/verify_spine.py` run on `2026-12-25` (shared 16-thread Intel Xeon Platinum 8488C Linux worker, Ubuntu 24.04.4, `Python 3.12.3`, `Lean 4.37.1`, `Yosys 0.67+post`, `ABC 1.01`, `Z3 5.5.0`, `RESULT: PASS` in **`451.37 s`**). For a concise one-page judge summary (quoted theorem, proof-chain diagram, and scope boundaries), see [`docs/formal-proofs.md`](formal-proofs.md).
 
 ---
 
@@ -30,7 +30,7 @@ flowchart TD
 |---|---|---|---|
 | **Machine-Checked Proof Spine** | Lean 4 (`4.37.1`, standard kernel only) | `formal/SpineProofs.lean` + `formal/lean/Layer1..9*.lean` (`13` files) | **167 public theorems** (`0` `sorry`, `0` custom axioms) |
 | **Boot-ROM & Firmware Image Equivalence** | Lean 4 + Python + `asm.py` + `gen_lean_eth10bt.py --check` | Lean `bootRomWord` vs `boot_rom.hex`/RTL/`boot_rom.asm` + `eth10bt{P,N}Word` vs `eth_10bt_{p,n}.hex` | **256 / 256 Boot-ROM words** + **2 × 256 `eth_10bt` words** |
-| **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` (including `0x1A..0x1F`) + all `36` `.cycles.txt` reports | **65,536 / 65,536 words** + **36 firmware reports** |
+| **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` (including `0x1A..0x1F`) + all `47` `.cycles.txt` reports | **65,536 / 65,536 words** + **47 firmware reports** |
 | **Direct RTL Unbounded Proofs** | Yosys `write_smt2 -wires` + Z3 | `formal/smt/*.smt2` across `protocol_core`, `protocol_engine_shim`, `protocol_program_memory`, `protocol_boot_rom`, 4-engine top | **50 unbounded SMT checks** (`7` suites) |
 | **4-SRAM Gate-Level Sequential LEC** | Yosys (`zinit -all`) + `yosys-abc` (`dsec`) | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`49f333b3…`, all 4 SRAMs; `--gl-netlist` overrides) | **47 unbounded sequential port-bundle assertions / 380 output bits** (`24` pad bits + `4 x 89` SRAM pins + CTS clock collapse) |
 | **Second-Engine Model Checking** | `rIC3` (IC3) + `ABC pdr` + Yosys `sim` | `verification/formal/no_data_dependent_latency.sv` & `serial_load_latency.sv` | **27 unbounded IC3/PDR assertions + 4,097-edge SRAM shift-in** |
@@ -48,7 +48,7 @@ From the repository root:
 # Run the complete Formal Spine (all 167 Lean theorems + RTL/GL/PDR + 28/28 mutant sweep)
 python3 formal/verify_spine.py
 
-# Fast (<60 s) partial check: skip the Lean 4 kernel rebuild, run all RTL/gate-level/PDR & 20 non-Lean mutant checks
+# Partial check: skip the Lean 4 kernel rebuild, run all RTL/gate-level/PDR & 20 non-Lean mutant checks
 python3 formal/verify_spine.py --quick
 
 # Verify Layer 9 Lean image tables match committed eth_10bt_{p,n}.hex (also in npm run lint & Stage 2b)
@@ -129,7 +129,7 @@ Models the complete 265-bit architectural and control-space state of unmodified 
 ### Layer 6 — Assembler-to-Cycle-Table 65,536-Word Equivalence (`formal/lean/Layer6CycleTable.lean` + Stage 3 Verifier)
 
 - **Lean 4 Theorems (`6` public theorems)** + **Exhaustive 65,536-Word 4-Way Cross-Check**:
-  - Verifies 100% agreement across all `65,536` 16-bit instruction words (`0x0000..0xFFFF`, including DR 0027 1-cycle `WCTL`/`RCTL 0x1A..0x1F`) across Lean 4, `firmware/tools/asm.py`, `verification/reference_models/isa.py`, and `rtl/protocol_core.v` + `rtl/protocol_engine_shim.v`, plus all `36` committed `.cycles.txt` reports under `firmware/build/`.
+  - Verifies 100% agreement across all `65,536` 16-bit instruction words (`0x0000..0xFFFF`, including DR 0027 1-cycle `WCTL`/`RCTL 0x1A..0x1F`) across Lean 4, `firmware/tools/asm.py`, `verification/reference_models/isa.py`, and `rtl/protocol_core.v` + `rtl/protocol_engine_shim.v`, plus all `47` committed `.cycles.txt` reports under `firmware/build/`.
 
 ### Layer 7 — `UIO_OD` Open-Drain Skew Glitch Freedom (`formal/lean/Layer7OpenDrain.lean` + `formal/smt/top_uio_open_drain.smt2`)
 

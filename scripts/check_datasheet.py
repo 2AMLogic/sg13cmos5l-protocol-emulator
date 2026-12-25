@@ -726,6 +726,11 @@ def check_assurance_counts(root: Path) -> list:
         (audit, r"for all `(\d+)` single-engine images", ([audited_images],)),
         (audit, r"\((\d+) single-engine \+", ([audited_images],)),
         ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", ([cycle_reports],)),
+        ("docs/formal-proofs.md", r"`(\d+)`\s+`\.cycles\.txt`\s+reports", ([cycle_reports],)),
+        ("docs/formal-proofs.md", r"\+ (\d+) \.cycles\.txt matched", ([cycle_reports],)),
+        ("docs/formal-verification.md", r"`(\d+)`\s+(?:committed\s+)?`\.cycles\.txt`", ([cycle_reports],)),
+        ("docs/formal-verification.md", r"\*\*(\d+) firmware reports\*\*", ([cycle_reports],)),
+        ("formal/README.md", r"\+ (\d+) `\.cycles\.txt` match", ([cycle_reports],)),
         ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", ([committed_images],)),
     ]
     for rel, pattern, allowed_expected in claims:
