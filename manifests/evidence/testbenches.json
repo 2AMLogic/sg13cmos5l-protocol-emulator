@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 489/489 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 495/495 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 489,
-    "passed_count": 489,
+    "check_count": 495,
+    "passed_count": 495,
     "checks": [
       {
         "check": "present",
@@ -185,7 +185,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:ffb983daea8dc2605f8370583002ae07ccfed019bbd6fc97d04f049f93da97a7"
+        "content_hash": "sha256:5757efcbdfb115eaabf5aad6bfd3e16d77fcede23fd5bd9dd766d6878e8bd8f7"
       },
       {
         "check": "present",
@@ -255,7 +255,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:803fbd513ffc4298c0c059eb88722f73a986b29e95626123ecff369ec6d25efc"
+        "content_hash": "sha256:29f224a7adaf0019a60a39d9399d34fe9de960b7576a5725f937cace57ac8549"
       },
       {
         "check": "present",
@@ -617,6 +617,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/reference_models/i2c_controller.py",
+        "passed": true,
+        "content_hash": "sha256:ca51e51f86e84b5f0a984066b7a4fb97d456f55d41fff9482645b3fe4139e4c3"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/reference_models/i2s.py",
         "passed": true,
         "content_hash": "sha256:47332b6231b37ac95d175c44d05328b5c51d64f94ab8d9d8e9e9f78ad692ead5"
@@ -844,6 +851,13 @@
         "path": "verification/request-firmware-i2c-sr.json",
         "passed": true,
         "content_hash": "sha256:17fcf930fb7df50f1c8d0f9d30210337b7b80c522e57b089cef5912e267c0ccd"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-i2c-target.json",
+        "passed": true,
+        "content_hash": "sha256:5627327a2b8b4bc353d55995057afb83a3f8e76a9608761ca3874add2808e39e"
       },
       {
         "check": "present",
@@ -1313,6 +1327,13 @@
         "path": "verification/test_firmware_i2c_sr.py",
         "passed": true,
         "content_hash": "sha256:c32f89696c52d37d32040f48f6f0f2a15de6d05a8a6b2a2deac22385259e2ae9"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_i2c_target.py",
+        "passed": true,
+        "content_hash": "sha256:d57058bc3f1cbd8f296f1ff5a651e8aff8581deed8ebe61d711836d47e965567"
       },
       {
         "check": "present",
@@ -2329,6 +2350,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/reference_models/i2c_controller.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/reference_models/i2s.py",
         "declared": 0,
         "passed": true
@@ -2554,6 +2582,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-firmware-i2c-sr.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-i2c-target.json",
         "declared": 0,
         "passed": true
       },
@@ -3029,6 +3064,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_i2c_target.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_i2s.py",
         "declared": 0,
         "passed": true
@@ -3460,7 +3502,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:4f4eaf4140384837018d1832589f010c559f167507fe9bdac61ff7ea77484074"
+      "content_hash": "sha256:1cd9f71647dd15d2fca369271b8e4c0fb442078cd77b44d65024a8af3f818c36"
     }
   }
 }
