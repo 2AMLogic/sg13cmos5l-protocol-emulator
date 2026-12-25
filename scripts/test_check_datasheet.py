@@ -32,6 +32,8 @@ def copy_tree(dst: Path) -> None:
         )
     if (REPO / "firmware" / "roster.json").is_file():
         shutil.copy(REPO / "firmware" / "roster.json", dst / "firmware" / "roster.json")
+    (dst / "scripts").mkdir()
+    shutil.copy(REPO / "scripts" / "run_silicon_assurance.py", dst / "scripts" / "run_silicon_assurance.py")
     (dst / "firmware" / "tools").symlink_to(REPO / "firmware" / "tools")
     # only link targets are needed; share the checkout's tree, read-only
     (dst / "verification").symlink_to(REPO / "verification")

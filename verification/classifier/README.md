@@ -230,6 +230,10 @@ committed weights.
 | `final_exam_folders.txt` | held-back device-grouped source folders for the final exam (#878) |
 | `../test_classifier_traces.py` | format, hash, split, channel, reference decoders |
 | `../test_classifier_score.py` | hand-computed scorer cases |
+| `answers.py` | canonical Engine 1 -> Engine 0 mailbox verdict bytes & `uio[7:4]` (`W0..W3`) wire contract (#867) |
+| `rules.py` | frozen cycle-exact rules-based classifier model matching `firmware/asm/classify_rules.asm` (#867) |
+| `../test_classifier_rules.py` | answer contract, wire invariance, `isa.Machine` lockstep & training-split checks (#867) |
+| `../test_firmware_classify_rules.py` | single-run 1,400-trace `--split test` RTL equivalence, 1-ps passive-bus & cold SPI-flash boot (#867) |
 | `features.py` | the polling sampler, events in polls, width buckets, the running unit (#868) |
 | `split.py` | the validation carve: one in five training traces by index |
 | `models.py` | the score table (with `step`), the decision tree, the forest ceiling |

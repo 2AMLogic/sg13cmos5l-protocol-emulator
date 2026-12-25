@@ -7,9 +7,9 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 44 single-engine
-           images x 3 SDF corners = 132 post-PnR SDF GLS runs + 44 4-state RTL
-           runs = 176 single-engine runs, plus 4 multi-engine workloads across
+           every committed image in `firmware/build/*.hex`: 45 single-engine
+           images x 3 SDF corners = 135 post-PnR SDF GLS runs + 45 4-state RTL
+           runs = 180 single-engine runs, plus 4 multi-engine workloads across
            DR 0027 50 MHz & DR 0029 60 MHz 10BASE-T `eth_10bt_{p,n}.hex` = 12
            multi-engine SDF GLS runs + 4 RTL runs), checking 0 X/Z states on
            driven outputs in run phase, cycle-exact RTL/ISS lockstep at the SDC
@@ -259,6 +259,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "midi_rx": "midi_rx",
     "classify_learned": "bus_classifier",
     "supervisor": "supervisor_loader",
+    "classify_rules": "bus_classifier",
     "demo_roundtrip": "isa_roundtrip",
 }
 
@@ -1458,7 +1459,33 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
                         break
             prev_txd = txd
 
-    # 16. Engine 1 passive learned bus classifier (DR 0030, issue #868):
+    # 16. Passive multi-protocol bus classifier (DR 0027 / DR 0030, issue #867):
+    #     observes two 115.2 kbaud (434 cyc/bit) 8N1 UART bytes (0x55, 0x00) on
+    #     unknown-bus wire W2 (uio[6]) with W0, W1, W3 pulled high (0xF0 idle,
+    #     0xB0 low), never asserts any uio_oe bit, publishes verdict 0x02 (uart)
+    #     to mailbox + uo_out, and executes HALT.
+    elif image_name == "classify_rules":
+        bit_cyc = 434
+        rx_bit = 6  # W2 = uio[6]
+        bus_idle = 0xF0
+        raw_changes = _build_uart_rx_bits([0x55, 0x00], bit_cyc, start_cycle=80, gap_bits=2, rx_bit=rx_bit)
+        changes = {c: (bus_idle & ~(1 << rx_bit)) | v for c, v in raw_changes.items()}
+        cur_uio = bus_idle
+        for cyc in range(18_000):
+            if cyc in changes:
+                cur_uio = changes[cyc]
+            _record_step(cyc, 0x00, cur_uio)
+            if m.halted:
+                for tail in range(1, 20):
+                    _record_step(cyc + tail, 0x00, bus_idle)
+                break
+        assert m.halted, "classify_rules ISS did not reach HALT on 2-byte 115.2 kbaud UART stimulus"
+        assert iss_expected[-1][0] == 0x02, (
+            f"classify_rules ISS expected UART verdict 0x02 on uo_out, got 0x{iss_expected[-1][0]:02x}"
+        )
+        assert all(oe == 0 for _, _, oe in iss_expected), "classify_rules ISS drove uio_oe != 0"
+
+    # 17. Engine 1 passive learned bus classifier (DR 0030, issue #868):
     #     observes a 2-wire 100 kHz Standard-Mode I2C burst on W2..W3 (uio[7:6])
     #     with uio_oe == 0x00 throughout, posts DR 0030 Slot-5 verdict 0x05
     #     (`i2c`) to Engine 0's mailbox and mirrors 0x05 on uo_out, then HALTs.
@@ -1564,6 +1591,29 @@ def grade_protocol_waveform(
             "address_hex": f"0x{tx0['address']:06x}",
             "bytes_read": tx0["bytes_read"],
             "summary": "Verified SPI mode-0 0x03 READ of Slot 1 (0x000400, 514 bytes), CRC-16 check, Engine 1 start, and 1-ps clean uio_oe[7:4]==0",
+        }
+
+    if name == "classify_rules":
+        # 1 ps continuous-time passive-bus check across all SDF corners:
+        # classify_rules must NEVER assert any uio_oe bit at any instant!
+        for tps, _, _, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS and "x" not in oe_b.lower():
+                oe_mask = int(oe_b, 2)
+                assert oe_mask == 0, (
+                    f"classify_rules violated passive-bus invariant uio_oe=0x{oe_mask:02x} at t={tps} ps"
+                )
+        for cyc, (_, _, uio_oe) in enumerate(samples):
+            assert uio_oe == 0, f"classify_rules unexpected uio_oe=0x{uio_oe:02x} at cycle {cyc}"
+        final_uo = samples[-1][0]
+        assert final_uo == 0x02, (
+            f"classify_rules expected UART verdict 0x02 on uo_out, got 0x{final_uo:02x}"
+        )
+        return {
+            "decoder": "classifier.rules + passive_bus_1ps_audit",
+            "violations": 0,
+            "verdict_byte_hex": f"0x{final_uo:02x}",
+            "verdict_protocol": "uart",
+            "summary": "Classified 115.2 kbaud 8N1 UART burst on W2 (uio[6]) -> 0x02 (uart) with 1-ps clean uio_oe==0x00",
         }
 
     if name == "classify_learned":
@@ -3572,6 +3622,10 @@ module tb_multi_engine;
       crc_settle_ns = 5.5;
       crc_gap_ns = 0.75;
     end
+    // The two-byte PM_CRC probe must leave >= 4.0 ns SDC input setup margin
+    // (1 ps tolerance for the rounded half-period).
+    if (2.0 * clk_half_ns - 2.0 * (crc_gap_ns + crc_settle_ns) < 3.999)
+      $fatal(1, "PM_CRC probe leaves < 4.0 ns setup margin at CLK_HALF_NS=%f", clk_half_ns);
     forever #(clk_half_ns) clk = ~clk;
   end
   {sdf_stmt}
@@ -5468,7 +5522,7 @@ Every simulation enforces four independent checks simultaneously:
 | **`multi_engine_sec_pm_reload_eng3`** *(DR 0027, `50 MHz`)* | Engines `0, 3` (`0xC3C8` + runtime `SEC_PM_LO` `0x1F`) | `{d_sec['run_cycles']:,}` | Supervisor Engine 0 writes Engine 3's `256×16` SRAM at runtime via `PM_ADDR`/`PM_DATA_HI`/`SEC_PM_LO` (`0x1F`), unmasks `uo_out[6]`, exchanges `0<->3` `MBOX` (`0x55`), halts Engine 3, overwrites SRAM with Program B, restarts Engine 3, and verifies `0<->3` `MBOX` reply (`0x33`) | {_me_dly_cell(d_sec)} | `{d_sec['x_or_z_errors_total']}` | `{d_sec['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |
 | **`multi_engine_eth_10bt`** *(DR 0029, `60 MHz`)* | Engines `0, 1` (`eth_10bt_p.hex` `0x0D81`, `eth_10bt_n.hex` `0x3DE6`) | `{d_eth['run_cycles']:,}` | `ethernet_10bt.decode` + `udp_payload` (`MultiEngineEmulator` ISS lockstep): 2-engine lockstep `10BASE-T` TX (`TD+` on `uo_out[0]`, `TD-` on `uio[0]`); decoded `{eth_chk['frame_octets']}`-octet Ethernet/IPv4/UDP frame (`{eth_chk['udp_payload_ascii']}` on UDP port `{eth_chk['udp_port']}`, CRC-32 FCS & `>= 250 ns` `TP_IDL`, `{eth_chk['differential_pair_changes']:,}` differential pair changes ending at cycle `{eth_chk['burst_end_cycle']:,}`, `{eth_chk['violations']}` violations) | {_me_dly_cell(d_eth)} | `{d_eth['x_or_z_errors_total']}` | `{d_eth['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |
 
-**Physical Edge-0 `PM_CRC -> run_phase` Mux Settling Observation:** During `MODE = 1` serial loading, `uo_out[7:0]` combinationally outputs the active bank's `PM_CRC` ([`spec/decision-records/0013-program-loading.md`](../spec/decision-records/0013-program-loading.md), DR 0027 `load_crc_bank`). On the `posedge clk` where `MODE` drops low (`edge 0`), `run_phase` transitions `0 -> 1` and switches the `uo_out` mux to the `uo_mask_*` crossbar (`8'h00` at reset) within `<= {worst_dly_by_corner['nom_fast_1p32V_m40C']:.3f} ns` (`fast`), `<= {worst_dly_by_corner['nom_typ_1p20V_25C']:.3f} ns` (`typ`), or `<= {worst_dly_by_corner['nom_slow_1p08V_125C']:.3f} ns` (`slow`) of physical `clk -> Q -> uo_out` propagation, settling `>= {min_setup_margin_slow:.3f} ns` before cycle 0's `16.0 ns` SDC output strobe (`50 MHz` workloads).
+**Physical Edge-0 `PM_CRC -> run_phase` Mux Settling Observation:** During `MODE = 1` serial loading, `uo_out[7:0]` combinationally outputs the active bank's `PM_CRC` ([`spec/decision-records/0013-program-loading.md`](../spec/decision-records/0013-program-loading.md), DR 0027 `load_crc_bank`). On the `posedge clk` where `MODE` drops low (`edge 0`), `run_phase` transitions `0 -> 1` and switches the `uo_out` mux to the `uo_mask_*` crossbar (`8'h00` at reset) within `<= {worst_dly_by_corner['nom_fast_1p32V_m40C']:.3f} ns` (`fast`), `<= {worst_dly_by_corner['nom_typ_1p20V_25C']:.3f} ns` (`typ`), or `<= {worst_dly_by_corner['nom_slow_1p08V_125C']:.3f} ns` (`slow`) of physical `clk -> Q -> uo_out` propagation, settling `>= {min_setup_margin_slow:.3f} ns` before cycle 0's `16.0 ns` SDC output strobe (`50 MHz` workloads). The `60 MHz` workload shortens the per-byte `PM_CRC` probe settle from `7.0 ns` to `5.5 ns` to keep the `4.0 ns` input setup margin; that leaves little head-room at the `slow` corner, and an unsettled byte fails the run as a `PM_CRC` mismatch.
 
 ---
 

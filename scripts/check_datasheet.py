@@ -51,6 +51,7 @@ checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
 
     python3 scripts/check_datasheet.py [--root DIR]
 """
+import ast
 import argparse
 import ast
 import csv
