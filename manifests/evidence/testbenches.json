@@ -3,15 +3,22 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 477/477 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 483/483 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 477,
-    "passed_count": 477,
+    "check_count": 483,
+    "passed_count": 483,
     "checks": [
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "firmware/tools/test_host_link.py",
+        "passed": true,
+        "content_hash": "sha256:dcc3dff62e5baf784b237cb9205d1e57df10e0ff0745e956d2c7b0ad42f3934b"
+      },
       {
         "check": "present",
         "role": "testbench",
@@ -178,7 +185,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:ffb983daea8dc2605f8370583002ae07ccfed019bbd6fc97d04f049f93da97a7"
+        "content_hash": "sha256:6fcf2010df94dcc7f65853ab1f447f35e64af5a696c401494f157a87790de28e"
       },
       {
         "check": "present",
@@ -241,7 +248,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:803fbd513ffc4298c0c059eb88722f73a986b29e95626123ecff369ec6d25efc"
+        "content_hash": "sha256:29f224a7adaf0019a60a39d9399d34fe9de960b7576a5725f937cace57ac8549"
       },
       {
         "check": "present",
@@ -799,6 +806,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-host-supervisor.json",
+        "passed": true,
+        "content_hash": "sha256:04361bb46e2d1bdf265007ba4dd7d77d6a07f55978a35cd0eb0b24df85ab5958"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-i2c-ack.json",
         "passed": true,
         "content_hash": "sha256:e67b97c13f9f6876ba330ed13396ef72e645b44226d53bc6aba061d3984095e1"
@@ -1254,6 +1268,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_host_supervisor.py",
+        "passed": true,
+        "content_hash": "sha256:797874dbbeada1454ea0e9987435de3c36b8054aee7de9272940998ef6e0bf95"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_i2c.py",
         "passed": true,
         "content_hash": "sha256:c13990f72f3d62c71f50d833eeaba45987c3b1c68b7309149b5eea36c295afe1"
@@ -1681,6 +1702,13 @@
         "exit_status": 0,
         "passed": true,
         "local_only": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "firmware/tools/test_host_link.py",
+        "declared": 0,
+        "passed": true
       },
       {
         "check": "dependency_binding",
@@ -2469,6 +2497,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-host-supervisor.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-i2c-ack.json",
         "declared": 0,
         "passed": true
@@ -2918,6 +2953,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_dmx512.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_host_supervisor.py",
         "declared": 0,
         "passed": true
       },
@@ -3376,7 +3418,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:e6aedbec0b571f93cca8211500e977c0e219dc02524aac9327ae0daf910a97c6"
+      "content_hash": "sha256:5969009c256b08e2a37ed8987b59548f47e7d4909abb8fbf254157459a4d04f2"
     }
   }
 }
