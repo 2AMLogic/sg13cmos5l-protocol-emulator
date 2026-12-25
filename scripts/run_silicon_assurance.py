@@ -2308,8 +2308,8 @@ def grade_protocol_waveform(
         }
 
     if name == "dmx512_rx":
-        # 1 ps continuous-time check: active strobe bits uio_out[7:5] & uio_oe[7:5]
-        # must always be zero or one-hot across all SDF corners (zero multi-bit skew glitches).
+        # Event-by-event check: active strobe bits uio_out[7:5] & uio_oe[7:5] must
+        # always be zero or one-hot, at whatever resolution the events were logged.
         for tps, _, uio_b, oe_b in events:
             if tps >= SAMPLE_OFFSET_PS and "x" not in uio_b.lower() and "x" not in oe_b.lower():
                 stb3 = sum(
@@ -2344,7 +2344,7 @@ def grade_protocol_waveform(
             "decoder": "dmx512_rx_strobed_channel_publication",
             "violations": 0,
             "packets_published_hex": [f"{a:02x}{b:02x}{c:02x}" for a, b, c in packets_out],
-            "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with 1-ps clean uio[7:5] strobes",
+            "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes",
         }
 
     if name == "i2s_tx":
@@ -5319,12 +5319,12 @@ def pending_coverage_note() -> str:
 
 def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     pending_note = pending_coverage_note()
+    """Render `docs/silicon-assurance-audit.md` deterministically from `silicon_assurance_summary.json`."""
     aggregate_caveat = (
         ", a union of per-branch runs, not one sweep"
         if doc["headline_summary"].get("track1_aggregate_note")
         else ""
     )
-    """Render `docs/silicon-assurance-audit.md` deterministically from `silicon_assurance_summary.json`."""
     prov = doc["signoff_provenance"]
     shas = prov["artifacts_sha256"]
     t1 = doc["tracks"]["track1_post_pnr_sdf_protocols"]
@@ -5932,6 +5932,7 @@ def main() -> int:
 
     if args.signoff_dir is None and refresh_set is not None and DEFAULT_FROZEN_SIGNOFF_DIR.is_dir():
         args.signoff_dir = DEFAULT_FROZEN_SIGNOFF_DIR
+        print(f"--signoff-dir not given; --refresh-images is using {args.signoff_dir}", file=sys.stderr)
     if args.signoff_dir is None or not args.signoff_dir.is_dir():
         raise SystemExit("FATAL: --signoff-dir (or PE_SIGNOFF_DIR) pointing to 8x4 sign-off artifacts is required")
     if args.pdk_root is None:

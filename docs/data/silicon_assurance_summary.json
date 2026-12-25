@@ -1198,7 +1198,7 @@
                 "00050a",
                 "a53cf0"
               ],
-              "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with 1-ps clean uio[7:5] strobes"
+              "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
             }
           },
           "corners": {
@@ -1221,7 +1221,7 @@
                   "00050a",
                   "a53cf0"
                 ],
-                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with 1-ps clean uio[7:5] strobes"
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1244,7 +1244,7 @@
                   "00050a",
                   "a53cf0"
                 ],
-                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with 1-ps clean uio[7:5] strobes"
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
               },
               "rtl_lockstep_mismatches": 0
             },
@@ -1267,7 +1267,7 @@
                   "00050a",
                   "a53cf0"
                 ],
-                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with 1-ps clean uio[7:5] strobes"
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
               },
               "rtl_lockstep_mismatches": 0
             }
