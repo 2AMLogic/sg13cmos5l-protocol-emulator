@@ -419,6 +419,7 @@ writes.
     {"file": "verification/test_firmware_spi_device.py", "profile": "bench_spi", "on": "spi",
      "patterns": ["bench_spi_device"]},
     {"file": "firmware/asm/supervisor.asm", "profile": "supervisor", "patterns": ["asm_ports", "supervisor_flash_pins"]},
+    {"file": "firmware/asm/classify_rules.asm", "profile": "classifier", "patterns": ["asm_ports", "classifier_bus_listen"]},
     {"file": "firmware/asm/classify_learned.asm", "profile": "classifier", "patterns": ["asm_ports", "classifier_bus_listen"]}
   ]
 }
