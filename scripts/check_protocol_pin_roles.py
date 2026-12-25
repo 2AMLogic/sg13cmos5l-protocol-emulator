@@ -110,7 +110,8 @@ LAYOUT_SCHEMA = "mkflash.layout/1"
 # to the same recipe as the committed image, on the map's wires.
 EMU_PROFILE_PHASE = {
     "uart_tx": "uart_tx", "uart_rx": "uart_rx", "spi": "spi_transfer",
-    "i2c": "i2c_transfer", "ps2": "ps2", "dali": "dali", "onewire": "onewire",
+    "i2c": "i2c_transfer", "i2c_target": "i2c_transfer",
+    "ps2": "ps2", "dali": "dali", "onewire": "onewire",
     "swd": "swd", "can": "can", "modbus": "modbus",
 }
 EMU_PHASE_PROFILE = {ph: prof for prof, ph in EMU_PROFILE_PHASE.items()}
@@ -249,6 +250,8 @@ PATTERNS = {
     "i2c_alu_masks",        # LDI Rn,imm immediately followed by AND/OR/XOR use
     "i2c_in_masks",         # IN UIO_IN ... AND Rx, Ry nearest-LDI mask
     "i2c_poll_mask",        # `LDI R3, imm` before `pollN: IN`
+    "i2c_target_images",    # i2c_target.asm: idle image before the first OUT, before WCTL UIO_OD
+    "i2c_target_masks",     # i2c_target.asm: every IN UIO_IN masked with the SDA mask (SCL via SHF LEFT)
     "gen_strings",          # instruction string literals of gen_i2c_sr.py
     "ws2812_din",           # first `LDI R2, imm` == DIN pin image; every OUT UO_OUT from R1/R2
     "ws2812_rx_mask",       # first `LDI R1, imm` == RX bit mask; IN/AND sample sites
@@ -316,6 +319,9 @@ BENCH_DEBUG_VOCAB = {"uart_rx": {"SAMPLE_MARK", "FRAME_ERROR"}}
 # (metadata) or leave it out (concrete); the test suite's `structure:` case
 # fails while a handler's classification is undecided.
 METADATA_PROFILES = frozenset({"info"})
+
+#: Fewest masked pin samples `prof_i2c_target` accepts (see the check site).
+I2C_TARGET_MIN_SAMPLES = 24
 
 ISA_PORT_CODES = {"UI_IN": 0, "UIO_IN": 1, "UO_OUT": 2, "UIO_OUT": 3}
 PORT_ASM = {
@@ -1524,6 +1530,72 @@ class Checker:
             return sda, "SDA pin mask"
 
         self.in_and_sites(rel, ins, want)
+
+    def prof_i2c_target(self, rel, ent, text):
+        """The I2C target (issue #876), a bus-row variant: it never raises a
+        START, so the controller recipe does not fit. What is checked: it
+        writes only UIO_OUT, reads only UIO_IN, enables open-drain with
+        exactly SCL|SDA, and every pin sample is masked with SDA's own bit
+        -- directly (an SDA test) or after a `SHF LEFT`, which puts the pin
+        one bit below SDA under that mask, so that pin must be SCL."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        outs = self.phase_ports("i2c_transfer", ["SCL", "SDA"], "out")
+        ins_p = self.phase_ports("i2c_transfer", ["SCL", "SDA"], "in")
+        self.check_ports(rel, ins, outs, ins_p)
+        scl = self.mask_of("i2c_transfer", "SCL")
+        sda = self.mask_of("i2c_transfer", "SDA")
+        for idx, i in enumerate(ins):
+            if i["m"] == "OUT" or (i["m"] == "WCTL" and i["ops"][0].upper() == "UIO_OD"):
+                _j, prev = self.prev_write(ins, idx, i["ops"][1])
+                c.sites += 1
+                value = self.imm(prev["ops"][1]) if prev and prev["m"] == "LDI" else None
+                if value != scl | sda:
+                    what = "OUT" if i["m"] == "OUT" else "WCTL UIO_OD"
+                    c.err(f"{rel}:{i['no']}: the image before this {what} is "
+                          f"{prev['raw_ops'][1] if prev else '(none)'}, not the bus-idle "
+                          f"SCL|SDA 0x{scl | sda:02X} (pattern i2c_target_images)")
+                if i["m"] == "OUT":
+                    break
+        scl_at, sda_at = self.role_pin("i2c_transfer", "SCL"), self.role_pin("i2c_transfer", "SDA")
+        if scl_at is None or sda_at is None:
+            c.err(f"{rel}: the table gives i2c_transfer no pin for SCL and SDA")
+            return
+        scl_pin, sda_pin = scl_at[1], sda_at[1]
+        if scl_pin != sda_pin - 1:
+            # A property of the image, not of DR 0030: a re-map of the bus row
+            # means rewriting the `SHF R2, LEFT` SCL tests in
+            # firmware/asm/i2c_target.asm, not just this check.
+            c.err(f"{rel}: SCL is uio[{scl_pin}] and SDA uio[{sda_pin}]; this image "
+                  "finds SCL one bit below SDA with `SHF LEFT` under SDA's mask")
+        sites, unmatched = 0, 0
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "IN" and i["ops"][1] == "UIO_IN"):
+                continue
+            rx = i["ops"][0]
+            found = None
+            for pos, k in enumerate(ins[idx + 1:], idx + 1):
+                if k["m"] == "IN":
+                    break
+                if k["m"] == "AND" and k["ops"][0] == rx:
+                    found = pos
+                    break
+            if found is None:
+                unmatched += 1
+                continue
+            _j, w = self.prev_write(ins, found, ins[found]["ops"][1])
+            sites += 1
+            if w is None or w["m"] != "LDI" or self.imm(w["ops"][1]) != sda:
+                c.err(f"{rel}:{i['no']}: IN UIO_IN masked with "
+                      f"{w['raw_ops'][1] if w else '(none)'}; the table's SDA mask is 0x{sda:02X} "
+                      "(pattern i2c_target_masks)")
+        # A floor against a vacuous pass (samples deleted or no longer
+        # recognised), set below the committed image's 29 static sample sites.
+        # It is not derived from the protocol: raise it with the image.
+        if sites < I2C_TARGET_MIN_SAMPLES or unmatched:
+            c.err(f"{rel}: {sites} masked pin samples ({unmatched} unmasked); expected "
+                  f"at least {I2C_TARGET_MIN_SAMPLES}, every IN UIO_IN masked (pattern i2c_target_masks)")
+        c.notes.append(f"{rel}: {sites} masked pin samples on SCL uio[{scl_pin}] / SDA uio[{sda_pin}]")
 
     def prof_i2c_gen(self, rel, ent, text):
         try:
