@@ -17,7 +17,7 @@
         "role": "hygiene",
         "path": ".github/workflows/ci.yml",
         "passed": true,
-        "content_hash": "sha256:481232571ce074d1e219b16039a136af88a9c8c7ec84292dddcaae3e2c7842c4"
+        "content_hash": "sha256:c8675816de193bb460f482853922921914bfef55c09db02e823fa5db934ba022"
       },
       {
         "check": "present",
@@ -80,7 +80,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/testbenches.txt",
         "passed": true,
-        "content_hash": "sha256:dec7f0797e752c1bc9eee599c30f81f10dc634dbe18019a00f5973731b79f7ad"
+        "content_hash": "sha256:6e069126b3cc940214affa3cf5cd93a154c011c9a07ccd841ba0334ae9d3aaee"
       },
       {
         "check": "present",
@@ -151,9 +151,9 @@
     "description": "T1 item 10 (Repo hygiene). hygiene: README, LICENSE, the target spec, the environment doc and the CI workflows. checks: the audit commands CI runs, each of which exits non-zero on failure. evidence-inventories is the restricted run (--inventory) of scripts/check_evidence_inventories.py: the unrestricted run also compares the envelopes with the manifest, which an attestation is what refreshes. lint is `npm run lint` (check_records.py and the unrestricted inventory run included); it is local_only because the CI records job runs it on every push. It cannot be re-run while the manifest pins are being refreshed (it fails until the signoff-baseline record is re-minted, and that record cites this item's envelope), so re-mint this item FIRST on a tree whose baseline still holds (manifests/README.md)."
   },
   "provenance": {
-    "klt_version": "0.10.10",
-    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
-    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klt_version": "0.10.12.dev16+g9ff9a5764e1a",
+    "klt_git_commit": "9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
