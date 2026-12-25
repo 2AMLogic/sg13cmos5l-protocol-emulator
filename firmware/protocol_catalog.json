@@ -92,6 +92,38 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
+    "spi_device_mode0": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [34, 34],
+      "unit": "sclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "spi_device_mode1": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [34, 34],
+      "unit": "sclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "spi_device_mode2": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [34, 34],
+      "unit": "sclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "spi_device_mode3": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [34, 34],
+      "unit": "sclk",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
     "i2c_std": {
       "is_protocol": true,
       "direction": "tx_rx",
