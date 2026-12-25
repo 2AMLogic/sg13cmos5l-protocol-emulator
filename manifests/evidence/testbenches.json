@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 441/441 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 445/445 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 441,
-    "passed_count": 441,
+    "check_count": 445,
+    "passed_count": 445,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:81149a41ee0e2299dfb24afa8bd87c8ccdbabb8384e826bd2448af4a116d7f6f"
+        "content_hash": "sha256:95a92a2faef70d194f07fe8adfb53e070e62d22874daed2a33389dae4b6ca21d"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:e8ddc16002b53d56bd85edab8c69bb0fe9626399efecfed3e6285b389e4ea78a"
+        "content_hash": "sha256:6a67ae95cd47f6af58e8ca48fccac5c8dba8cdc7aaeebec19c7bc696bc6ae3ab"
       },
       {
         "check": "present",
@@ -862,6 +862,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-uart-peer.json",
+        "passed": true,
+        "content_hash": "sha256:28a26031c179d88dcf775928418e74010bb88a77b9dcfc7dfd93840a4bb422d6"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-uart-rx.json",
         "passed": true,
         "content_hash": "sha256:b6b6345595a2fbb1b5ea5f35402cc9366e8a5b86e96f5538aa9dceff6907267d"
@@ -1292,6 +1299,13 @@
         "path": "verification/test_firmware_uart.py",
         "passed": true,
         "content_hash": "sha256:97670d29582790dc6e883661756bca76d222e7d6f965b7cd74cc1809821ce2a6"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_uart_peer.py",
+        "passed": true,
+        "content_hash": "sha256:10e084439ec7101ffba117b05b1487d8034fcf848fe5fc61aadd9b048bae9ebf"
       },
       {
         "check": "present",
@@ -2406,6 +2420,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-uart-peer.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-uart-rx.json",
         "declared": 0,
         "passed": true
@@ -2840,6 +2861,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_uart_peer.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_uart_rx.py",
         "declared": 0,
         "passed": true
@@ -3113,9 +3141,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.10",
-    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
-    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klt_version": "0.10.12.dev16+g9ff9a5764e1a",
+    "klt_git_commit": "9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -3124,7 +3152,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:bb584084af4854779dce26d03ef69326bef8f9caf70d262a5f8ca236e5b90144"
+      "content_hash": "sha256:a645e7a83bc65f1c67282e190b445c129112c654a1a4e752414915df66790bab"
     }
   }
 }
