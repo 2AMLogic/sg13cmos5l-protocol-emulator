@@ -629,7 +629,11 @@ differ; it claims no resource advantage.
 
 ## 8. Verdict
 
-**(a) Receive-only: go to build; not yet evidenced.** One line engine decodes every wire bit of a
+**(a) Receive-only: go to build for a directly-connected host; not yet
+evidenced.** The condition is §5.3's input envelope: Table 7-5's 71 ns row,
+which a directly-connected host must meet by itself. §7.1.15.1's receiver case
+of two successive edges each a quarter bit cell from nominal in opposite
+directions is not decoded, and this verdict does not cover it. One line engine decodes every wire bit of a
 low-speed packet at 50 MHz within 33.33 cycles per bit, re-timing itself on
 every change, on a worst-case path that is counted (33 and 34 cycles for a
 `1`, 4·*j* + 20 after a change) and modelled (1620 of 1620 in-budget packets
@@ -650,7 +654,9 @@ Low speed is the ceiling: full speed, 12 Mbit/s, is 4.17 cycles per bit at
 **(b) Enumeration: go on the hardware, conditional on the date.** No cycle,
 pin or word limit found here blocks it, **provided the SE0 glitch filter costed
 in "What this record does not establish" assembles as costed** (by hand, not
-written). That registers suffice is
+written), **and provided Step 2 bounds or characterises the MTBF of the
+unsynchronised `IN` (below) and finds it acceptable for a device that
+replies**. No order of magnitude is given here. That registers suffice is
 [estimated], not shown: E2's four are all in use and the CRC field gate's
 verdict has to live in the program counter,
 with duplicated loop bodies (§5.2), which costs words (the E2 sketch takes 37
@@ -681,7 +687,7 @@ RTL, on gates or with SDF, and no firmware is shipped by this record.
   still unresolved when it reaches the Z flag or the PC is not contained by the
   re-read or the CRC, and E1 samples the asynchronous line every 4 cycles while
   it waits. No MTBF bound exists here; #913's record has to bound or cost it,
-  not only restate DR 0021.
+  not only restate DR 0021. Verdict (b) is conditional on that bound (§8, §9).
 - **The electrical side.** A CMOS pad does not meet §7.1.2.1: the committed
   transmitter's crossover audit ran with 33 Ω series resistors, and a
   low-speed edge must take 75–300 ns. The 1.5 kΩ pull-up on D− that
@@ -742,6 +748,14 @@ RTL, on gates or with SDF, and no firmware is shipped by this record.
   times is rejected. #913: a negative control in which a seventh `1` is rejected, with one
   dribble bit after five `1`s accepted (§5.2); and its decision record bounds
   or costs an unresolved `IN` sample (§8).
+- **Step-2 acceptance also names the input envelope and the `IN` bound.** #913:
+  its benches and its claim state the envelope, a directly-connected host
+  within Table 7-5's ±71 ns of edge displacement; and they either test
+  §7.1.15.1's paired-edge case (two successive edges each a quarter bit cell
+  from nominal in opposite directions, §5.3) or disclose it as not decoded.
+  #914: it does not claim an enumerating device until the MTBF of the
+  unsynchronised `IN` is bounded or characterised (#913's record, or its own)
+  and found acceptable.
 - **This record moves no ratified text, but Step 2 has to.** DR 0015 is
   Ratified: its reopening condition 1 reopens receive only by admitting P4,
   which §7 rejects, and item 3 of its 2026-12-12 note defers Low-Speed USB RX
