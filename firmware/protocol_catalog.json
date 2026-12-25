@@ -337,6 +337,14 @@
       "unit": "none",
       "uses_p1_crc": true,
       "uses_p2_line": false
+    },
+    "classify_learned": {
+      "is_protocol": false,
+      "direction": "rx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
     }
   },
   "readme_catalog": [
