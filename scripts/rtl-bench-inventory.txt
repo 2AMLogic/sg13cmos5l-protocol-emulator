@@ -16,12 +16,14 @@ include firmware-dali
 include firmware-onewire-device
 include firmware-onewire
 include boot-spi
+include firmware-classify-learned
 include firmware-supervisor
 include firmware-can-pair
 include random-regression
 include firmware-ps2-host
 include firmware-ps2
 include firmware-modbus
+include firmware-modbus-client
 include firmware-dmx512
 include firmware-bus-devices
 include firmware-bus-devices-i2c-spi-ws2812

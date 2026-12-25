@@ -554,6 +554,14 @@ def check_readme(root: Path) -> list:
     return errs
 
 
+def _pending_coverage_images() -> dict:
+    """The Track 1 pending list, read from its owner (the assurance runner)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from run_silicon_assurance import PENDING_COVERAGE_IMAGES
+
+    return PENDING_COVERAGE_IMAGES
+
+
 def check_assurance_counts(root: Path) -> list:
     """Drift errors in the image / run counts quoted by the audit report and README."""
     summary = root / "docs" / "data" / "silicon_assurance_summary.json"
@@ -563,12 +571,16 @@ def check_assurance_counts(root: Path) -> list:
     t1 = tracks["track1_post_pnr_sdf_protocols"]
     multi = t1["multi_engine_sdf"]
 
-    images = len(list((root / "firmware" / "build").glob("*.hex")))
+    built = {p.stem for p in (root / "firmware" / "build").glob("*.hex")}
+    # README counts the committed suite; the audit counts only the images Track 1
+    # covers, which omits those recorded as pending coverage (issue #980).
+    committed = len(built)
+    images = len(built - set(_pending_coverage_images()))
     errs = []
     if t1["firmware_image_count"] != images:
         errs.append(
             f"silicon_assurance_summary.json covers {t1['firmware_image_count']} images, "
-            f"firmware/build has {images} `.hex` files"
+            f"firmware/build has {images} audited `.hex` files"
         )
     sdf = t1["total_sdf_corner_runs"]
     rtl = t1["total_rtl_reference_runs"]
@@ -589,8 +601,8 @@ def check_assurance_counts(root: Path) -> list:
         (audit, r"across all `(\d+)` SDF runs", [all_sdf]),
         (audit, r"for all `(\d+)` single-engine images", [images]),
         (audit, r"\((\d+) single-engine \+", [images]),
-        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [images]),
-        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [images]),
+        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [committed]),
+        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [committed]),
     ]
     for rel, pattern, expected in claims:
         path = root / rel

@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 37 images x 3 SDF
-           corners = 111 post-PnR SDF GLS runs + 37 4-state RTL runs = 148 runs),
+           every committed image in `firmware/build/*.hex`: 39 images x 3 SDF
+           corners = 117 post-PnR SDF GLS runs + 39 4-state RTL runs = 156 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -217,12 +217,14 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "dali_master": "dali_tx",
     "swd_probe": "swd_host",
     "modbus_rtu": "modbus_rtu",
+    "modbus_client": "modbus_rtu",
     "can_2a": "can_2a",
     "onewire_master": "onewire",
     "onewire_device": "onewire",
     "usb_ls_tx": "usb_ls_tx",
     "midi_tx": "midi_tx",
     "midi_rx": "midi_rx",
+    "classify_learned": "bus_classifier",
     "supervisor": "supervisor_loader",
     "demo_roundtrip": "isa_roundtrip",
 }
@@ -841,6 +843,43 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
                 cur_ui = changes[cyc]
             _record_step(cyc, cur_ui, 0x00)
 
+    # 4b. Modbus RTU client on the bus row (DE uio[4], TX uio[5], RX uio[6]):
+    # a reactive server answers each request once DE drops. Stops after the
+    # third request, whose fresh value shows both replies were accepted.
+    elif image_name == "modbus_client":
+        bit_cyc = 434
+        server = modbus_rtu.ServerState()
+        changes: dict[int, int] = {}
+        rx = 0x40
+        line: list[int] = []
+        times_cyc: list[int] = []
+        de_prev = 0
+        closed = 0
+        for cyc in range(600_000):
+            rx = changes.get(cyc, rx)
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, rx)
+            img = modbus_rtu.client_line_image(uio_out_v, uio_oe_v)
+            times_cyc.append(cyc)
+            line.append(img)
+            de = (img >> 4) & 1
+            if de_prev and not de:
+                closed += 1
+                if closed == 3:
+                    for tail in range(1, 200):
+                        _record_step(cyc + tail, 0x00, rx)
+                    break
+                reports = modbus_rtu.decode_frame(times_cyc, line, bit_cyc, de_bit=4, tx_bit=5)
+                reply = server.reply(reports[-1].decoded())
+                assert reply is not None, "modbus_client: server refused a request"
+                at = cyc + 19_636
+                for byte_v in reply:
+                    for b in modbus_rtu.char_value_bits(byte_v):
+                        changes[at] = b << 6
+                        at += bit_cyc
+                changes[at] = 0x40
+            de_prev = de
+        assert closed == 3, f"modbus_client: only {closed} request(s)"
+
     # 5. SPI controller (modes 0-3 + mode0_burst3)
     elif image_name in ("spi_mode0", "spi_mode1", "spi_mode2", "spi_mode3", "spi_mode0_burst3"):
         mode_num = 0 if image_name == "spi_mode0_burst3" else int(image_name[-1])
@@ -1324,6 +1363,41 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
             f"supervisor ISS failed to start Slot 1: eng_run_mask={m.eng_run_mask:#x}"
         )
 
+    # 14. Engine 1 passive learned bus classifier (DR 0030, issue #868):
+    #     observes a 2-wire 100 kHz Standard-Mode I2C burst on W2..W3 (uio[7:6])
+    #     with uio_oe == 0x00 throughout, posts DR 0030 Slot-5 verdict 0x05
+    #     (`i2c`) to Engine 0's mailbox and mirrors 0x05 on uo_out, then HALTs.
+    elif image_name == "classify_learned":
+        bus_changes: dict[int, int] = {0: 0xF0}
+        c = 40
+        bus_changes[c] = 0x70      # START: SDA falls while SCL high
+        c += 205
+        bus_changes[c] = 0x30      # SCL falls
+        for bit in (0, 1, 0, 1, 1, 0, 1, 0):
+            c += 80
+            sda_mask = 0x80 if bit else 0x00
+            bus_changes[c] = 0x30 | sda_mask
+            c += 178
+            bus_changes[c] = 0x70 | sda_mask  # SCL rises
+            c += 242
+            bus_changes[c] = 0x30 | sda_mask  # SCL falls
+        cur_uio = 0xF0
+        for cyc in range(16_000):
+            if cyc in bus_changes:
+                cur_uio = bus_changes[cyc]
+            uo_v, _, oe_v = _record_step(cyc, 0x00, cur_uio)
+            assert oe_v == 0x00, f"classify_learned drove uio_oe=0x{oe_v:02x} at cycle {cyc}"
+            if m.halted and uo_v != 0:
+                for tail in range(1, 25):
+                    _record_step(cyc + tail, 0x00, 0xF0)
+                break
+        assert m.halted and iss_expected[-1][0] == 0x05, (
+            f"classify_learned ISS expected HALT with uo_out=0x05 (i2c), got halted={m.halted} uo_out={iss_expected[-1][0]:#x}"
+        )
+        assert m.mbox_dest[0] == 0 and m.mbox_data[0] == 0x05, (
+            f"classify_learned ISS mailbox mismatch: dest={m.mbox_dest[0]} data={m.mbox_data[0]:#x}"
+        )
+
     else:
         raise ValueError(f"Unhandled firmware image {image_name!r}")
 
@@ -1395,6 +1469,27 @@ def grade_protocol_waveform(
             "address_hex": f"0x{tx0['address']:06x}",
             "bytes_read": tx0["bytes_read"],
             "summary": "Verified SPI mode-0 0x03 READ of Slot 1 (0x000400, 514 bytes), CRC-16 check, Engine 1 start, and 1-ps clean uio_oe[7:4]==0",
+        }
+
+    if name == "classify_learned":
+        for tps, _, _, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS and "x" not in oe_b.lower():
+                oe_mask = int(oe_b, 2)
+                assert oe_mask == 0, (
+                    f"classify_learned drove uio_oe=0x{oe_mask:02x} at t={tps} ps"
+                )
+        for cyc, (_, _, uio_oe) in enumerate(samples):
+            assert uio_oe == 0, f"classify_learned unexpected uio_oe=0x{uio_oe:02x} at cycle {cyc}"
+        verdict = samples[-1][0]
+        assert verdict == 0x05, (
+            f"classify_learned expected DR 0030 Slot-5 i2c verdict 0x05 on uo_out, got 0x{verdict:02x}"
+        )
+        return {
+            "decoder": "classifier.models.score_table_firmware",
+            "violations": 0,
+            "verdict_byte_hex": f"0x{verdict:02x}",
+            "predicted_protocol": "i2c",
+            "summary": "Classified 2-wire 100 kHz I2C burst on uio[7:6] -> published DR 0030 Slot-5 verdict 0x05 on uo_out & MBOX_DATA with 1-ps clean uio_oe==0x00",
         }
 
     if name in ("uart_tx", "uart_tx_115200", "uart_tx_9600"):
@@ -1972,6 +2067,30 @@ def grade_protocol_waveform(
             "response_bytes_hex": raw_bytes.hex(),
             "crc_ok": True,
             "summary": f"Decoded 9-byte 8N2 Modbus RTU response ({raw_bytes.hex()}) with valid CRC-16 & DE window",
+        }
+
+    if name == "modbus_client":
+        times_ns = [cyc * CLK_PERIOD_NS for cyc in range(len(samples))]
+        line = [modbus_rtu.client_line_image(o, oe) for _, o, oe in samples]
+        bit_ns = 434 * CLK_PERIOD_NS
+        frames = modbus_rtu.decode_frame(times_ns, line, bit_ns, de_bit=4, tx_bit=5)
+        assert len(frames) == 3, f"modbus_client frames={len(frames)}"
+        oracle = modbus_rtu.ClientConversation()
+        server = modbus_rtu.ServerState()
+        sent: list[str] = []
+        for fr in frames:
+            wire = fr.decoded()
+            assert wire == modbus_rtu.frame_bytes(oracle.request()), f"modbus_client request: {fr}"
+            de_vios = modbus_rtu.check_de_window(fr, bit_ns)
+            assert not de_vios, f"modbus_client DE window violations: {de_vios}"
+            sent.append(wire.hex())
+            assert oracle.accept(server.reply(wire))
+        return {
+            "decoder": "reference_models.modbus_rtu.decode_frame + ClientConversation",
+            "violations": 0,
+            "request_bytes_hex": sent,
+            "crc_ok": True,
+            "summary": "Client wrote register 0, read it back, then wrote a fresh value (3 requests, DE windows OK)",
         }
 
     if name == "can_2a":

@@ -95,7 +95,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "111/111 PASS",
+    "track1_all_firmware_image_corner_runs": "117/117 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -123,10 +123,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 37,
-      "total_sdf_corner_runs": 111,
-      "passed_sdf_corner_runs": 111,
-      "total_rtl_reference_runs": 37,
+      "firmware_image_count": 39,
+      "total_sdf_corner_runs": 117,
+      "passed_sdf_corner_runs": 117,
+      "total_rtl_reference_runs": 39,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -355,6 +355,7 @@
           "protocol_id": "modbus_rtu",
           "primary_image": "modbus_rtu",
           "verified_images": [
+            "modbus_client",
             "modbus_rtu"
           ],
           "word_count": 236,
@@ -515,6 +516,100 @@
                 "tx_data_hex": "111f22",
                 "final_rx_status_hex": "0xc1",
                 "summary": "Decoded bit-stuffed CAN 2.0A TX frame (ID 0x5A5, CRC-15 OK) + RX frame status 0xC1"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "classify_learned",
+          "hex_file": "firmware/build/classify_learned.hex",
+          "hex_sha256": "fe80ba7a8800cdbc546139ecef39d8c725d5dfea1c11161f9637ae44eae0eaf7",
+          "protocol_suite": "bus_classifier",
+          "word_count": 243,
+          "run_cycles": 9509,
+          "expected_pm_crc_hex": "0xca5e",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0xca5e",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 2,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.2,
+            "samples_digest_sha256": "043ab31224f0ff695f26026493639f56dfe39f6cc8d5f112dc643722c04bcfb0",
+            "protocol_check": {
+              "decoder": "classifier.models.score_table_firmware",
+              "violations": 0,
+              "verdict_byte_hex": "0x05",
+              "predicted_protocol": "i2c",
+              "summary": "Classified 2-wire 100 kHz I2C burst on uio[7:6] -> published DR 0030 Slot-5 verdict 0x05 on uo_out & MBOX_DATA with 1-ps clean uio_oe==0x00"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xca5e",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 7,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 37.23,
+              "samples_digest_sha256": "043ab31224f0ff695f26026493639f56dfe39f6cc8d5f112dc643722c04bcfb0",
+              "protocol_check": {
+                "decoder": "classifier.models.score_table_firmware",
+                "violations": 0,
+                "verdict_byte_hex": "0x05",
+                "predicted_protocol": "i2c",
+                "summary": "Classified 2-wire 100 kHz I2C burst on uio[7:6] -> published DR 0030 Slot-5 verdict 0x05 on uo_out & MBOX_DATA with 1-ps clean uio_oe==0x00"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xca5e",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 7,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 37.67,
+              "samples_digest_sha256": "043ab31224f0ff695f26026493639f56dfe39f6cc8d5f112dc643722c04bcfb0",
+              "protocol_check": {
+                "decoder": "classifier.models.score_table_firmware",
+                "violations": 0,
+                "verdict_byte_hex": "0x05",
+                "predicted_protocol": "i2c",
+                "summary": "Classified 2-wire 100 kHz I2C burst on uio[7:6] -> published DR 0030 Slot-5 verdict 0x05 on uo_out & MBOX_DATA with 1-ps clean uio_oe==0x00"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xca5e",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 7,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 37.38,
+              "samples_digest_sha256": "043ab31224f0ff695f26026493639f56dfe39f6cc8d5f112dc643722c04bcfb0",
+              "protocol_check": {
+                "decoder": "classifier.models.score_table_firmware",
+                "violations": 0,
+                "verdict_byte_hex": "0x05",
+                "predicted_protocol": "i2c",
+                "summary": "Classified 2-wire 100 kHz I2C burst on uio[7:6] -> published DR 0030 Slot-5 verdict 0x05 on uo_out & MBOX_DATA with 1-ps clean uio_oe==0x00"
               },
               "rtl_lockstep_mismatches": 0
             }
@@ -2149,6 +2244,116 @@
                 "messages_decoded": 3,
                 "wire_bytes_hex": "923c55b20140823c00",
                 "summary": "Decoded 3 MIDI 1.0 messages (Note On, CC, Note Off) at 31,250 baud"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "modbus_client",
+          "hex_file": "firmware/build/modbus_client.hex",
+          "hex_sha256": "326329f8b4136500f0d8dff2fd241c0783cf9eb51e2638388d4fce3ba5e4139e",
+          "protocol_suite": "modbus_rtu",
+          "word_count": 215,
+          "run_cycles": 336016,
+          "expected_pm_crc_hex": "0x8c13",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x8c13",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 119,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 7.36,
+            "samples_digest_sha256": "25296016a5d4d3e9fe030594bc499ace53815b73c5b05c2077c8035ef5ad4449",
+            "protocol_check": {
+              "decoder": "reference_models.modbus_rtu.decode_frame + ClientConversation",
+              "violations": 0,
+              "request_bytes_hex": [
+                "110600001234862d",
+                "110300000002c69b",
+                "1106000023455399"
+              ],
+              "crc_ok": true,
+              "summary": "Client wrote register 0, read it back, then wrote a fresh value (3 requests, DE windows OK)"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x8c13",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 122,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 694.26,
+              "samples_digest_sha256": "25296016a5d4d3e9fe030594bc499ace53815b73c5b05c2077c8035ef5ad4449",
+              "protocol_check": {
+                "decoder": "reference_models.modbus_rtu.decode_frame + ClientConversation",
+                "violations": 0,
+                "request_bytes_hex": [
+                  "110600001234862d",
+                  "110300000002c69b",
+                  "1106000023455399"
+                ],
+                "crc_ok": true,
+                "summary": "Client wrote register 0, read it back, then wrote a fresh value (3 requests, DE windows OK)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x8c13",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 122,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 688.49,
+              "samples_digest_sha256": "25296016a5d4d3e9fe030594bc499ace53815b73c5b05c2077c8035ef5ad4449",
+              "protocol_check": {
+                "decoder": "reference_models.modbus_rtu.decode_frame + ClientConversation",
+                "violations": 0,
+                "request_bytes_hex": [
+                  "110600001234862d",
+                  "110300000002c69b",
+                  "1106000023455399"
+                ],
+                "crc_ok": true,
+                "summary": "Client wrote register 0, read it back, then wrote a fresh value (3 requests, DE windows OK)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x8c13",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 122,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 683.57,
+              "samples_digest_sha256": "25296016a5d4d3e9fe030594bc499ace53815b73c5b05c2077c8035ef5ad4449",
+              "protocol_check": {
+                "decoder": "reference_models.modbus_rtu.decode_frame + ClientConversation",
+                "violations": 0,
+                "request_bytes_hex": [
+                  "110600001234862d",
+                  "110300000002c69b",
+                  "1106000023455399"
+                ],
+                "crc_ok": true,
+                "summary": "Client wrote register 0, read it back, then wrote a fresh value (3 requests, DE windows OK)"
               },
               "rtl_lockstep_mismatches": 0
             }

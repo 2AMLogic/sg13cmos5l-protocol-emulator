@@ -269,6 +269,9 @@ class AssuranceCountDrift(TreeTestCase):
         doc = json.loads((self.root / "docs/data/silicon_assurance_summary.json").read_text())
         return doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_image_count"]
 
+    def committed_count(self) -> int:
+        return len(list((self.root / "firmware/build").glob("*.hex")))
+
     def total_runs(self) -> int:
         # (single-engine images + 3 multi-engine workloads) x (3 SDF corners + 1 RTL)
         return (self.image_count() + 3) * 4
@@ -280,10 +283,16 @@ class AssuranceCountDrift(TreeTestCase):
         self.assertTrue(any(f"[{stale}, {stale}]" in e and f"[{total}, {total}]" in e for e in errs), errs)
 
     def test_stale_readme_image_count_fails(self):
-        n = self.image_count()
+        n = self.committed_count()
         self.edit("README.md", f"suite to `{n}` images", f"suite to `{n - 1}` images")
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("README.md" in e and f"[{n - 1}]" in e for e in errs), errs)
+
+    def test_pending_coverage_images_count_in_readme_but_not_audit(self):
+        pending = check_datasheet._pending_coverage_images()
+        built = {p.stem for p in (self.root / "firmware/build").glob("*.hex")}
+        self.assertEqual(self.committed_count() - self.image_count(), len(built & set(pending)))
+        self.assertEqual(check_datasheet.check_assurance_counts(self.root), [])
 
     def test_new_image_not_in_summary_fails(self):
         n = self.image_count()

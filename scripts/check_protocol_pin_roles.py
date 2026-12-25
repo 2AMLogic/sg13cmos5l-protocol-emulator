@@ -297,6 +297,7 @@ PATTERNS = {
     "isa_port_table",       # firmware/tools/asm.py PORTS codes
     "info_pinout",          # info.yaml pinout block
     "supervisor_flash_pins", # supervisor.asm: flash CS/MOSI/SCLK UIO_DIR 0x0B -> 0x00, MISO mask, PIN_UIO_MASK 0x00/bus row
+    "classifier_bus_listen", # classify_*.asm: passive unknown-bus listener on UIO_IN & 0xF0, zero UIO_DIR/UIO_OD, MBOX -> Engine 0
 }
 
 # Bench-debug writes a profile may make that are NOT pin roles. The table's
@@ -1090,6 +1091,14 @@ class Checker:
                 what += f" (pattern {pattern})"
             c.err(f"{rel}: no `IN Rx, {port}` ... `AND Rx, Ry` {what}")
 
+    def map_usable(self, protocol: str) -> bool:
+        """Whether `on_map(protocol)` can be applied: the map places the
+        protocol, on wires that are all `uio` pins. A broken map is already
+        an emulator-map error; running a row through it would crash."""
+        return protocol in self.emu_protocols and all(
+            self.emu_wires.get(wire, ("", 0))[0] == "uio"
+            for roles in self.emu_protocols[protocol].values() for wire in roles.values())
+
     def run_inventory(self) -> None:
         for rel, ent in self.inv.items():
             prof = ent["profile"]
@@ -1101,7 +1110,7 @@ class Checker:
             # profiles on concrete-firmware-bench; a missing file skips the
             # handler, not the `patterns` check below.
             text = self.read(rel, self.meta if prof in METADATA_PROFILES else self.concrete)
-            if text is not None and ("on" not in ent or ent["on"] in self.emu_protocols):
+            if text is not None and ("on" not in ent or self.map_usable(ent["on"])):
                 if "on" in ent:
                     with self.on_map(ent["on"]):
                         fn(rel, ent, text)
@@ -1508,6 +1517,58 @@ class Checker:
                     f"{rel}: `WCTL PIN_UIO_MASK` values {sorted(f'0x{x:02X}' for x in seen_masks)} "
                     f"must cover both 0x00 (release) and 0x{bus_mask:02X} (bus row)"
                 )
+
+    def prof_classifier(self, rel, ent, text):
+        """DR 0030 Engine 1 passive unknown-bus classifier (`classify_*.asm`,
+        issues #867 / #868): listens passively on `UIO_IN` masked to the
+        emulator map's unknown-bus wires (`W0..W3`, `0xF0`), mirrors its final
+        verdict byte on `UO_OUT` (gated to `0x00` on Engine 1 when
+        `PIN_UO_MASK = 0x00`), never writes `UIO_OUT`, `UIO_DIR`, or `UIO_OD`
+        (`uio_oe[7:4] == 0`), routes its mailbox to Engine 0
+        (`WCTL MBOX_STATUS, 0`), and posts its verdict via `WCTL MBOX_DATA`."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, {"UO_OUT"}, {"UIO_IN"})
+        for i in ins:
+            if i["m"] == "WCTL" and (reg_name := ctl_reg_name(i["ops"][0])) in ("UIO_DIR", "UIO_OD"):
+                c.sites += 1
+                c.err(f"{rel}:{i['no']}: writes {reg_name}; classifier must keep all uio pins undriven (0x00)")
+        bus_mask = sum(1 << p[1] for p in self.emu_wires.values()) or 0xF0
+        before_sites = c.sites
+        self.in_and_sites(
+            rel, ins, lambda _i: (bus_mask, "emulator bus-row mask"), port="UIO_IN"
+        )
+        if c.sites == before_sites:
+            c.err(f"{rel}: no `IN Rx, UIO_IN` ... `AND Rx, Ry` unknown-bus sample site found "
+                  "(pattern classifier_bus_listen)")
+        mbox_status_sites = [
+            (k, i) for k, i in enumerate(ins)
+            if i["m"] == "WCTL" and (
+                i["ops"][0].upper() == "MBOX_STATUS" or self.imm(i["ops"][0]) == 0x1E
+            )
+        ]
+        c.sites += 1
+        if not mbox_status_sites:
+            c.err(f"{rel}: no `WCTL MBOX_STATUS` destination setup site found (pattern classifier_bus_listen)")
+        else:
+            for k, site in mbox_status_sites:
+                c.sites += 1
+                _j, w = self.prev_write(ins, k, site["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val != 0:
+                    c.err(
+                        f"{rel}:{site['no']}: `WCTL MBOX_STATUS` writes "
+                        f"{'unresolved' if val is None else f'0x{val:02X}'}, expected 0x00 (Engine 0)"
+                    )
+        c.sites += 1
+        has_mbox_data = any(
+            i["m"] == "WCTL" and (
+                i["ops"][0].upper() == "MBOX_DATA" or self.imm(i["ops"][0]) == 0x1D
+            )
+            for i in ins
+        )
+        if not has_mbox_data:
+            c.err(f"{rel}: no `WCTL MBOX_DATA` verdict send site found (pattern classifier_bus_listen)")
 
     # ------------------------------------------------------ profile: ws2812
     def prof_ws2812(self, rel, ent, text):
@@ -2469,7 +2530,7 @@ class Checker:
 
     # ------------------------------------------------- profile: modbus
     def modbus_image_values(self, ins: list[dict], idx: int):
-        """The set of values `OUT UO_OUT, <reg>` at ins[idx] can write when
+        """The set of values `OUT <port>, <reg>` at ins[idx] can write when
         the source is one of the two recognised Modbus image shapes; else
         None.
 
@@ -2480,6 +2541,10 @@ class Checker:
                      writes are `LDI Ra, imm2` (imm2 a driver image) and
                      `AND reg, Rb` with `LDI Rb, tx_mask` (the isolated
                      TX bit)                             -> {imm2, imm2|tx_mask}
+          shifted bit  the same, with `SHF reg, LEFT` sites between the AND
+                     and the OR (the client isolates bit 0 and shifts
+                     it up to the TX pin): the bit is Rb\'s imm shifted
+                     left that many times
         """
         reg = ins[idx]["ops"][1]
         j, w = self.prev_write(ins, idx, reg)
@@ -2496,13 +2561,17 @@ class Checker:
             if base is None:
                 return None
             jb, b = self.prev_write(ins, j, reg)
+            shift = 0
+            while b and b["m"] == "SHF" and b["ops"][1].upper() == "LEFT":
+                shift += 1
+                jb, b = self.prev_write(ins, jb, reg)
             if not b or b["m"] != "AND":
                 return None
             jc, cc = self.prev_write(ins, jb, b["ops"][1])
             bit = self.imm(cc["ops"][1]) if cc and cc["m"] == "LDI" else None
             if bit is None:
                 return None
-            return {base, base | bit}
+            return {base, base | ((bit << shift) & 0xFF)}
         return None
 
     def prof_modbus(self, rel, ent, text):
@@ -2510,7 +2579,7 @@ class Checker:
         modbus.RX pin (the RS-485 transceiver's R output), TX driven on
         modbus.TX (its D input) and the driver-enable bit on modbus.DE
         (DE and /RE tied). Checks the RX mask's LDI site, the IN/AND
-        sample sites, and that every uo_out image is role-clean: the idle
+        sample sites, and that every output image is role-clean: the idle
         image (TX high, DE low), the driver-enable image (DE, TX low) and
         the stop image (both), or the data-bit image built from the
         isolated TX bit OR a driver image."""
@@ -2519,6 +2588,9 @@ class Checker:
         outs = self.phase_ports("modbus", ["TX", "DE"], "out")
         in_ports = self.phase_ports("modbus", ["RX"], "in")
         self.check_ports(rel, ins, outs, in_ports)
+        # TX and DE share one port: `uo_out` in DR 0010's table, `uio` when
+        # the emulator map's wires are in force (an `on` row, issue #893).
+        port = next(iter(self.phase_ports("modbus", ["TX"], "out")), None)
         tx_mask = self.mask_of("modbus", "TX")
         de_mask = self.mask_of("modbus", "DE")
         self.check_first_ldi_mask(rel, ins, "R1", "modbus", "RX", "RX bit-mask", "RX bit mask",
@@ -2528,7 +2600,7 @@ class Checker:
         allowed = {tx_mask, de_mask, tx_mask | de_mask}
         saw_enable = saw_data = False
         for idx, i in enumerate(ins):
-            if not (i["m"] == "OUT" and i["ops"][0] == "UO_OUT"):
+            if not (i["m"] == "OUT" and i["ops"][0] == port):
                 continue
             c.sites += 1
             vals = self.modbus_image_values(ins, idx)
@@ -2548,9 +2620,9 @@ class Checker:
             if len(vals) > 1:
                 saw_data = True
         if not saw_enable:
-            c.err(f"{rel}: no OUT UO_OUT drives the DE image 0x{de_mask:02X}")
+            c.err(f"{rel}: no OUT {port} drives the DE image 0x{de_mask:02X}")
         if not saw_data:
-            c.err(f"{rel}: no OUT UO_OUT drives a data-bit image (the isolated-TX-bit OR)")
+            c.err(f"{rel}: no OUT {port} drives a data-bit image (the isolated-TX-bit OR)")
 
     def prof_bench_modbus(self, rel, ent, text):
         self.check_bench_bits(rel, text, "ui_in", "modbus", [(("RX",), ("RX",))])

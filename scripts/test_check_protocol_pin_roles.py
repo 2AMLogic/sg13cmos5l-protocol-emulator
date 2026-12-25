@@ -568,7 +568,7 @@ def _(fx):
     rel = "firmware/asm/spi_mode2.asm"
     fx.mutate(rel, "        WCTL  UIO_DIR, R3       ; DR 0012: push-pull on uio[0], uio[1], uio[3]\n", "")
     ck = load_checker().Checker(fx.root, RECORD, EMU_RECORD)
-    ck.load_emulator()
+    ck.load_emulator()  # its inventory rows join DR 0010's in load_table
     assert ck.load_table(), ck.schema.errors
     ck.run_inventory()
     ck.inv[rel]["profile"] = "added_profile"
@@ -830,6 +830,24 @@ concrete_mutation_case(
 
 table_move_case("Modbus DE moved in the table alone", "modbus",
                 "uo_out[1]", "uo_out[2]", "DE", "firmware/asm/modbus_rtu.asm")
+
+# The bus-row client (issue #893) is held to the same `modbus` profile on the
+# emulator map's wires; its data bit is shifted up to the TX pin.
+concrete_mutation_case(
+    "Modbus client data bit shifted past the TX pin",
+    "firmware/asm/modbus_client.asm",
+    "        SHF   R2, LEFT          ;  bit 5\n",
+    "        SHF   R2, LEFT          ;  bit 5\n        SHF   R2, LEFT\n",
+    "can write 0x50",
+)
+
+concrete_mutation_case(
+    "Modbus client stop image writes a pin outside TX/DE",
+    "firmware/asm/modbus_client.asm",
+    "        LDI   R2, 0x30          ;  = 434",
+    "        LDI   R2, 0x70          ;  = 434",
+    "can write 0x70",
+)
 
 
 concrete_mutation_case(
@@ -2019,7 +2037,7 @@ def _(fx):
 def _(fx):
     mod = load_checker()
     ck = mod.Checker(REPO_ROOT, RECORD, EMU_RECORD)
-    ck.load_emulator()
+    ck.load_emulator()  # its inventory rows join DR 0010's in load_table
     assert ck.load_table(), ck.schema.errors
     scl, sda = ck.mask_of("i2c_transfer", "SCL"), ck.mask_of("i2c_transfer", "SDA")
     src = ('b.raw("""\n'
@@ -2775,7 +2793,7 @@ def _(fx):
     metadata = {"prof_info"}
     concrete = {
         "prof_uart_tx", "prof_uart_rx", "prof_spi", "prof_i2c", "prof_i2c_gen",
-        "prof_demo", "prof_supervisor", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
+        "prof_demo", "prof_supervisor", "prof_classifier", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
         "prof_dmx512", "prof_nec_ir",
         "prof_nec_ir_rx",
         "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
@@ -3045,7 +3063,12 @@ def _(fx):
         "phases": ["can"], "on_map": [], "needs_variant": ["firmware/asm/can_2a.asm"], "variants": []}, out
     assert sorted(emu["variants"]) == ["can", "dali", "i2c", "modbus", "onewire", "ps2", "spi", "swd", "uart"], out
     assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 27, out
-    assert all(v["variants"] == [] and v["on_map"] == [] for v in emu["variants"].values()), out
+    # the Modbus client is the one stand-alone image written for the row
+    assert emu["variants"]["modbus"] == {
+        "phases": ["modbus"], "on_map": [], "needs_variant": ["firmware/asm/modbus_rtu.asm"],
+        "variants": ["firmware/asm/modbus_client.asm"]}, out
+    assert all(v["variants"] == [] and v["on_map"] == [] for k, v in emu["variants"].items()
+               if k != "modbus"), out
     slots = emu["slots"]
     assert [s["name"] for s in slots][:2] == ["boot", "classifier"] and slots[0]["pending"] is None and slots[1]["pending"], out
     assert slots[2] == {"name": "uart_rx", "role": "protocol", "protocol": "uart",
@@ -3198,6 +3221,7 @@ def _(fx):
     expect_fail(fx, "emulator-map.protocols.uart.uart_rx: the uart_rx phase is already can's", EMU)
     fx.reset()
     fx.mutate_emulator_table(lambda t: t["protocols"].pop("modbus"))
+    fx.mutate_emulator_table(lambda t: t["inventory"][0].pop("on"))  # its row names modbus
     # a map that is not sound is reported without reading the manifest
     out = expect_fail(fx, "emulator-map.protocols: no protocol places the modbus phase, so a modbus image "
                           "cannot be held to the row", EMU)
@@ -3394,7 +3418,7 @@ def _(fx):
 @case("emulator-map: an `on` that is not a protocol of the map fails")
 def _(fx):
     add_row_receiver(fx, on="usb")
-    expect_fail(fx, "emulator-map.inventory[1] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
+    expect_fail(fx, "emulator-map.inventory[3] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
                     "the emulator map", EMU)
 
 
@@ -3471,6 +3495,27 @@ concrete_mutation_case(
     "LDI   R2, 0xF0\n        WCTL  PIN_UIO_MASK, R2",
     "LDI   R2, 0xF1\n        WCTL  PIN_UIO_MASK, R2",
     "supervisor may only assign 0x00 (undriven) or bus row 0xF0",
+)
+concrete_mutation_case(
+    "classifier: writing UIO_DIR fails passive bus-listen contract",
+    "firmware/asm/classify_learned.asm",
+    "WCTL  MBOX_STATUS, R0",
+    "WCTL  MBOX_STATUS, R0\n        WCTL  UIO_DIR, R0",
+    "writes UIO_DIR; classifier must keep all uio pins undriven (0x00)",
+)
+concrete_mutation_case(
+    "classifier: masking UIO_IN with a flash bit instead of bus row 0xF0 fails",
+    "firmware/asm/classify_learned.asm",
+    "LDI   R3, 0xF0",
+    "LDI   R3, 0xF4",
+    "emulator bus-row mask is 0xF0",
+)
+concrete_mutation_case(
+    "classifier: targeting a non-Engine-0 mailbox destination fails",
+    "firmware/asm/classify_learned.asm",
+    "LDI   R0, 0x00\n        WCTL  MBOX_STATUS, R0",
+    "LDI   R0, 0x20\n        WCTL  MBOX_STATUS, R0",
+    "`WCTL MBOX_STATUS` writes 0x20, expected 0x00 (Engine 0)",
 )
 
 
