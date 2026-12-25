@@ -241,32 +241,33 @@ module icepi_zero_top #(
   };
   wire can_shared_bus = own_bus_drv[1] & peer_lane_in[1];
 
-  reg [3:0] lane_bus_in;
+  wire lane_direct = (bench_lane_mux == 2'b00);
+  wire lane_can    = (bench_lane_mux == 2'b10);
+  wire lane_mute   = (bench_lane_mux == 2'b11);
+
+  // Outgoing lanes.
   always @(*) begin
     case (bench_lane_mux)
-      2'b00: begin  // DIRECT (Board B fixed mapping; Board A I2C/SPI/PS2/1-Wire/SWD)
-        own_lane_out = own_bus_drv;
-        lane_bus_in  = peer_lane_in & own_bus_drv;
-      end
-      2'b01: begin  // UART_CROSS (Board A UART/MIDI/Modbus/DALI & W1->W2 noise)
-        own_lane_out = {1'b1, own_bus_drv[1], 1'b1, own_bus_drv[0]};
-        lane_bus_in  = {
-            peer_lane_in[3] & own_bus_drv[3],
-            peer_lane_in[1] & own_bus_drv[2],
-            own_bus_drv[1],
-            peer_lane_in[0] & own_bus_drv[0]
-        };
-      end
-      2'b10: begin  // CAN_SHARED (Board A CAN 2.0A transceiver wired-AND stand-in)
-        own_lane_out = {1'b1, can_shared_bus, 1'b1, 1'b1};
-        lane_bus_in  = {1'b1, can_shared_bus & own_bus_drv[2], own_bus_drv[1], 1'b1};
-      end
-      default: begin  // MUTE (forced silence idle 1 on all outgoing lanes)
-        own_lane_out = 4'b1111;
-        lane_bus_in  = 4'b1111;
-      end
+      2'b00:   own_lane_out = own_bus_drv;                                      // DIRECT
+      2'b01:   own_lane_out = {1'b1, own_bus_drv[1], 1'b1, own_bus_drv[0]};     // UART_CROSS
+      2'b10:   own_lane_out = {1'b1, can_shared_bus, 1'b1, 1'b1};               // CAN_SHARED
+      default: own_lane_out = 4'b1111;                                          // MUTE
     endcase
   end
+
+  // DUT lane readback, as `force_idle | (peer_term & own_term)` so that only the
+  // DUT's own drive sits in front of the last gate.
+  wire [3:0] lane_force_idle = {lane_can | lane_mute, lane_mute, lane_mute,
+                                lane_can | lane_mute};
+  wire [3:0] lane_peer_term  = {peer_lane_in[3],
+                                lane_direct ? peer_lane_in[2] : peer_lane_in[1],
+                                lane_direct ? peer_lane_in[1] : 1'b1,
+                                peer_lane_in[0]};
+  wire [3:0] lane_own_term   = {own_bus_drv[3],
+                                own_bus_drv[2] & (own_bus_drv[1] | ~lane_can),
+                                own_bus_drv[1],
+                                own_bus_drv[0]};
+  wire [3:0] lane_bus_in     = lane_force_idle | (lane_peer_term & lane_own_term);
 
   wire [3:0] dut_uio_in_lo = (bench_flash_emu_en && flash_miso_oe)
                              ? {pad_uio_in[3], flash_miso_bit, pad_uio_in[1:0]}
