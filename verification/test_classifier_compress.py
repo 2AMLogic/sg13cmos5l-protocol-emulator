@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 VERIFICATION_DIR = Path(__file__).resolve().parent
@@ -117,6 +118,21 @@ class LargeModelAndDistillationTests(unittest.TestCase):
         self.assertGreater(large.param_count, 300)
         self.assertEqual(large.param_bits, large.param_count * 64)
         self.assertFalse(large.is_exportable_firmware())
+
+        def digest(model):
+            entry, _, _ = compress._snapshot_step_entry(
+                step_index=0, step_name="large_ceiling", enabled=True, state=model,
+                val_split=self.ds.validation, word_budget=256,
+            )
+            return entry.model_sha256
+
+        self.assertEqual(digest(large), digest(replace(large)))
+        weights = large.unit_weights
+        changed = ((weights[0][0] + 1, *weights[0][1:]), *weights[1:])
+        self.assertNotEqual(digest(large), digest(replace(large, unit_weights=changed)))
+        self.assertNotEqual(digest(large), digest(replace(large, thresholds=(1.0,) * len(large.classes))))
+        units = (replace(large.units[0], cond_pairs=((0, 1),)), *large.units[1:])
+        self.assertNotEqual(digest(large), digest(replace(large, units=units)))
 
         val_score = harness.score_model_on_split(large, self.ds.validation)
         self.assertEqual(val_score["total"], len(self.ds.validation.items))
@@ -232,6 +248,90 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
             per_kind={"train": 2, "validation": 1, "test": 1},
         )
 
+    def test_temporal_disagreement_uses_actual_history(self):
+        # The static projection is entirely zero. Only steps after the first
+        # observation of a trace can activate a previous-band unit.
+        schema = compress.PROTOCOL_SCHEMA
+        units = tuple(
+            compress.HiddenUnitSpec(i, f"previous_{i}", "temporal", (0,), prev_coarse=i)
+            for i in range(4)
+        )
+        classes = self.ds.train.classes
+        model = compress.LargeClassifierModel(
+            method_name="temporal", task=schema.task, classes=classes, schema=schema,
+            active_indices=(0,), units=units, unit_weights=((1.0,) * 4,) * len(classes),
+            init_score=16, max_score=63, thresholds=(63,) * len(classes),
+            train_split_sha256=self.ds.train.sha256,
+        )
+        rule = compress.CompressionRule(
+            name="zero", kind="override_delta", description="zero first class",
+            replaced_part="first class delta", mask=0, match=0, class_name=classes[0], delta_value=0,
+        )
+        config = compress.CompressionConfig(custom_task_rules=(rule,), max_extracted_exact_rules=0)
+        _, (proof,), _ = compress._step_apply_rules(model, self.ds.train_splits(), config, 256)
+        self.assertEqual(proof.exactness, "approximate")
+        self.assertIsNone(proof.enumerated_combinations)
+        self.assertIsNone(proof.enumerated_disagreements)
+        self.assertEqual(proof.to_dict()["enumeration_status"], "unavailable_temporal_state")
+        lengths = [len(schema.extract_feature_stream(item.waveform())) for item in self.ds.validation.items]
+        expected = sum(min(n - 1, 47) for n in lengths if n)
+        self.assertGreater(expected, 0)
+        self.assertEqual(proof.validation_steps_checked, sum(lengths))
+        self.assertEqual(proof.validation_step_disagreements, expected)
+        self.assertEqual(proof.validation_disagreement_rate, expected / sum(lengths))
+
+    def test_ordered_remaps_preserve_reachable_columns_and_decisions(self):
+        schema = compress.PROTOCOL_SCHEMA
+        active = (0,)
+        classes = ("A", "B")
+        table = ((5, 5, 5, 5), (0, 0, 0, 0))
+        rules = tuple(
+            compress.CompressionRule(
+                name=f"remap_{src}", kind="remap_token", description="equal columns",
+                replaced_part=f"column {src}", mask=3, match=src, target_token=dst,
+            )
+            for src, dst in ((1, 2), (0, 1))
+        )
+        resolved = tuple(rule.resolve(schema, active, classes) for rule in rules)
+        for rule in rules:
+            proof = compress.verify_rule_by_enumeration(
+                rule=rule, schema=schema, active_indices=active, classes=classes,
+                before_quantised_weights=table, validation_split=self.ds.validation,
+            )
+            self.assertEqual(proof.enumerated_disagreements, 0)
+
+        original = compress.RuledIntegerScoreTableModel(
+            method_name="original", task=schema.task, classes=classes, schema=schema,
+            active_indices=active, init_score=16, max_score=63, thresholds=(21, 63),
+            weights=table,
+        )
+        baked = compress._bake_rules_into_table(table, resolved)
+        model = replace(original, rules=rules, resolved_rules=resolved, weights=baked)
+        self.assertEqual(compress._locked_cell_mask(2, 4, resolved), [[True, False, False, False]] * 2)
+        for raw in range(4):
+            skipped, dest = compress.apply_token_rules(raw, resolved)
+            self.assertFalse(skipped)
+            for c in range(2):
+                delta = compress.apply_delta_override_rules(dest, c, baked[c][dest], resolved)
+                for score in range(64):
+                    self.assertEqual(min(63, score + delta), min(63, score + table[c][raw]))
+            self.assertEqual(model.classify_token_stream([(raw, 10)]), ("A", 10))
+            self.assertEqual(model.classify_token_stream([(raw, 10)]), original.classify_token_stream([(raw, 10)]))
+        self.assertTrue(equivalence.check_equivalence(model.build_firmware(256)).passed)
+
+    def test_budget_failure_keeps_scored_state_but_refuses_export(self):
+        splits = self.ds.train_splits()
+        result = compress.run_compression_pipeline(splits, seed=918_201, word_budget=100)
+        self.assertIsNone(result.exported_model)
+        self.assertIsNone(result.exported_firmware)
+        self.assertFalse(result.step_entries[-1].exportable)
+        self.assertEqual(result.step_entries[-1].validation_score["total"], len(splits.validation.items))
+        self.assertTrue(result.final_state_model.is_exportable_firmware())
+        self.assertGreater(result.final_state_model.to_exported_integer_model().build_firmware(256).word_count.total_words, 100)
+        tracker = harness.TuningTracker(harness.TuningBudget(max_trials=4, max_cpu_seconds=45))
+        with self.assertRaises(export.WordBudgetExceededError):
+            compress.CompressedModelMethod().train(splits, 918_201, tracker, word_budget=100)
+
     def test_each_compression_step_can_be_switched_off_independently(self):
         full_res = compress.run_compression_pipeline(
             self.ds.train_splits(),
@@ -271,7 +371,14 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
         self.assertTrue(by_name["repair"].exportable)
         self.assertLess(by_name["prune_inputs"].param_count, by_name["large_ceiling"].param_count)
         self.assertLess(by_name["prune_units"].param_count, by_name["prune_inputs"].param_count)
+        self.assertEqual(by_name["apply_rules"].param_count, by_name["prune_units"].param_count)
+        self.assertEqual(by_name["apply_rules"].param_bits, by_name["prune_units"].param_bits)
+        self.assertGreater(by_name["apply_rules"].covered_table_cells, 0)
+        self.assertEqual(by_name["quantise"].covered_table_cells, by_name["apply_rules"].covered_table_cells)
+        self.assertEqual(by_name["repair"].covered_table_cells, by_name["quantise"].covered_table_cells)
         self.assertLess(by_name["quantise"].param_bits, by_name["apply_rules"].param_bits)
+        table = full_res.exported_model.weights
+        self.assertEqual(by_name["quantise"].param_count, sum(map(len, table)) + len(table) + 1)
 
         # Toggle each of the 5 steps OFF one at a time.
         for disabled in ("prune_inputs", "prune_units", "apply_rules", "quantise", "repair"):
@@ -288,6 +395,9 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
             skipped = [s for s in res.step_entries if s.step_name == disabled]
             self.assertEqual(len(skipped), 1)
             self.assertFalse(skipped[0].enabled)
+            self.assertEqual(res.large_ceiling_model, full_res.large_ceiling_model)
+            self.assertEqual(res.ceiling_max_trials, full_res.ceiling_max_trials)
+            self.assertEqual(res.step_entries[:skipped[0].step_index], full_res.step_entries[:skipped[0].step_index])
 
             if disabled == "prune_inputs":
                 # All 4 input features (32 tokens) stay active, using more firmware words.
@@ -311,6 +421,8 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
                     res.step_entries[-1].param_count * 64,
                 )
             elif disabled == "repair":
+                self.assertEqual(res.repair_trials_used, 0)
+                self.assertEqual(res.trials_used, full_res.ceiling_trials_used)
                 self.assertTrue(res.step_entries[-1].exportable)
                 self.assertIsNotNone(res.exported_model)
 
@@ -549,6 +661,41 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
 
 
 class SharedRulesDirectControlAndSecondTaskTests(unittest.TestCase):
+    def test_raw_rule_uses_the_same_feature_bits_in_both_arms(self):
+        seed = 918_001
+        splits = harness.build_protocol_study_dataset(seed=seed, per_kind=harness.TINY_PER_KIND).train_splits()
+        rule = compress.CompressionRule(
+            name="uart_jump", kind="override_delta", description="penalise UART",
+            replaced_part="UART delta", mask=1, match=1, class_name="uart", delta_value=-15,
+        )
+        config = compress.CompressionConfig(max_extracted_exact_rules=0, custom_task_rules=(rule,))
+        result = compress.run_compression_pipeline(splits, seed=seed, config=config)
+        compressed = result.exported_model
+        tracker = harness.TuningTracker(harness.TuningBudget(max_trials=2, max_cpu_seconds=30.0))
+        direct = compress.DirectWithRulesMethod(rules=result.applied_rules).train(
+            splits, seed, tracker, word_budget=256
+        )
+        self.assertEqual(compressed.active_indices, (0, 1, 2))
+        self.assertEqual(direct.active_indices, compressed.active_indices)
+        for features in ((0, 0, 1, 0), (0, 0, 0, 1)):
+            for model in (compressed, direct):
+                tok = model.schema.encode_token(features, model.active_indices)
+                delta = compress.apply_delta_override_rules(tok, model.classes.index("uart"), 0, model.resolved_rules)
+                self.assertEqual(delta, -15 if features[2] else 0)
+        self.assertIsNone(result.applied_rules[0].resolve(direct.schema, (0, 1, 2, 3), direct.classes))
+        with self.assertRaises(ValueError):
+            compress.DirectWithRulesMethod(rules=result.applied_rules, active_indices=(0, 1, 2, 3)).train(
+                splits, seed, tracker, word_budget=256
+            )
+
+        # Even a feature-named predicate can carry a layout-dependent destination.
+        remap = replace(
+            rule, kind="remap_token", feature_equals=(("asym_jump", 1),), target_token=2
+        ).bind_layout(compressed.active_indices)
+        self.assertIsNone(remap.resolve(direct.schema, (0, 1, 2, 3), direct.classes))
+        self.assertEqual(remap.resolve(direct.schema, direct.active_indices, direct.classes).target_token, 2)
+        self.assertIsNone(replace(remap, target_token=16).resolve(direct.schema, direct.active_indices, direct.classes))
+
     def test_direct_model_accepts_same_rules_with_rule_code_counted_in_word_budget(self):
         ds = harness.build_protocol_study_dataset(
             seed=918_301,
@@ -619,6 +766,16 @@ class SharedRulesDirectControlAndSecondTaskTests(unittest.TestCase):
             compress.DirectWithRulesMethod(rules=shared_rules).train(
                 ds.train_splits(), seed=918_301, budget=t_imp, word_budget=impossible_budget
             )
+
+    def test_second_task_cli_needs_only_train_and_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            split_dir = _write_second_task_fixture(Path(tmp) / "har_splits")
+            (split_dir / "test.txt").unlink()
+            out = Path(tmp) / "out"
+            self.assertEqual(compress.main(["--second-task-dir", str(split_dir), "--out", str(out)]), 0)
+            log = json.loads((out / "step_log.json").read_text())
+            self.assertEqual(set(log["settings"]["splits"]), {"train", "validation"})
+            self.assertEqual(log["settings"]["task"], "synthetic-har")
 
     def test_second_task_pipeline_runs_with_task_supplied_rules(self):
         with tempfile.TemporaryDirectory() as tmp:

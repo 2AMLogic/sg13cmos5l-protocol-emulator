@@ -38,7 +38,7 @@ import json
 import math
 import random
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -284,6 +284,7 @@ class CompressionRule:
     target_token: int = 0
     class_name: Optional[str] = None
     delta_value: int = 0
+    token_layout: Optional[Tuple[int, ...]] = None
 
     def __post_init__(self):
         if self.kind not in ("skip_step", "remap_token", "override_delta"):
@@ -291,13 +292,23 @@ class CompressionRule:
         if self.kind == "override_delta" and not -32 <= self.delta_value <= 31:
             raise ValueError(f"override_delta value {self.delta_value} outside -32..31")
 
+    def bind_layout(self, active_indices: Sequence[int]) -> "CompressionRule":
+        """Raw masks and remap destinations refer to positions in the originating token."""
+        if self.token_layout is None and (not self.feature_equals or self.kind == "remap_token"):
+            return replace(self, token_layout=tuple(active_indices))
+        return self
+
     def _token_condition(
         self,
         schema: FeatureSchema,
         active_indices: Sequence[int],
     ) -> Tuple[Optional[Tuple[int, int]], Optional[str]]:
         """Return `((mask, match), None)`, or `(None, reason)` if not expressible."""
+        if self.token_layout is not None and tuple(active_indices) != self.token_layout:
+            return None, f"requires originating token layout {self.token_layout}"
         cap = max(0, schema.num_tokens(active_indices) - 1)
+        if self.kind == "remap_token" and not 0 <= self.target_token <= cap:
+            return None, f"target lies outside the {cap + 1}-token layout"
         if self.feature_equals:
             proj = schema.project_feature_conditions(self.feature_equals, active_indices)
             if proj is None:
@@ -307,10 +318,10 @@ class CompressionRule:
             return proj, None
         if self.mask is None or self.match is None:
             raise ValueError(f"rule {self.name!r} requires feature_equals or (mask, match)")
-        mask_val = int(self.mask) & cap
+        mask_val = int(self.mask)
         match_val = int(self.match) & int(self.mask)
-        if match_val & ~cap or (self.kind == "remap_token" and self.target_token > cap):
-            return None, f"token condition or target lies outside the {cap + 1}-token layout"
+        if mask_val & ~cap:
+            return None, f"token condition lies outside the {cap + 1}-token layout"
         return (mask_val, match_val), None
 
     def drop_reason(
@@ -334,20 +345,18 @@ class CompressionRule:
         """Bind to a token layout; `None` (never a substitute condition) if impossible."""
         if self.drop_reason(schema, active_indices, classes) is not None:
             return None
-        num_tokens = schema.num_tokens(active_indices)
         (mask_val, match_val), _reason = self._token_condition(schema, active_indices)
 
         cls_idx = 0
         if self.kind == "override_delta":
             cls_idx = list(classes).index(self.class_name)
 
-        tgt = int(self.target_token) % max(1, num_tokens)
         return ResolvedRule(
             name=self.name,
             kind=self.kind,
             mask=mask_val,
             match=match_val,
-            target_token=tgt,
+            target_token=self.target_token,
             class_index=cls_idx,
             delta_value=int(self.delta_value),
         )
@@ -360,6 +369,7 @@ class CompressionRule:
             "replaced_part": self.replaced_part,
             "source": self.source,
             "feature_equals": [[k, v] for k, v in self.feature_equals],
+            "token_layout": list(self.token_layout) if self.token_layout is not None else None,
             "mask": self.mask,
             "match": self.match,
             "target_token": self.target_token,
@@ -1310,19 +1320,24 @@ class LargeClassifierModel(harness.ExportedIntegerModel):
 
     @property
     def param_count(self) -> int:
-        if self.is_quantised and not self.has_temporal_units and self.quantised_table is not None:
-            total_cells = len(self.classes) * len(self.quantised_table[0])
-            free_cells = max(0, total_cells - self.replaced_cells)
-            return free_cells + len(self.classes) + 1
-        k = len(self.classes)
-        u_extra = sum(u.extra_float_params for u in self.units)
-        free_readout = max(0, k * len(self.units) - self.replaced_cells)
-        return free_readout + u_extra + k + 1
+        # Count the stored representation. A rule covering a projected cell
+        # neither removes a readout weight nor shortens the dense table.
+        scores = len(self.thresholds) + 1
+        if self.is_exportable_firmware():
+            return sum(len(row) for row in self.quantised_table) + scores
+        return sum(len(row) for row in self.unit_weights) + self.projection_params + scores
+
+    @property
+    def projection_params(self) -> int:
+        return sum(unit.extra_float_params for unit in self.units)
 
     @property
     def param_bits(self) -> int:
-        bits_per_param = 6 if self.is_quantised else 64
-        return self.param_count * bits_per_param
+        if not self.is_quantised:
+            return self.param_count * 64
+        # Temporal ablations quantise the readout but retain float ReLU projections.
+        floats = 0 if self.is_exportable_firmware() else self.projection_params
+        return (self.param_count - floats) * 6 + floats * 64
 
     def to_exported_integer_model(self) -> RuledIntegerScoreTableModel:
         if not self.is_exportable_firmware() or self.quantised_table is None:
@@ -1358,6 +1373,27 @@ class LargeClassifierModel(harness.ExportedIntegerModel):
             "rules": [r.to_dict() for r in self.rules],
         }
 
+    def _hidden_deltas(
+        self, feats: Tuple[int, ...], prev_feats: Optional[Tuple[int, ...]], step_idx: int
+    ) -> Optional[Tuple[float, ...]]:
+        """Compute the update for one observation, retaining raw history across remaps."""
+        raw_tok = self.schema.encode_token(feats, self.active_indices)
+        skipped, tok = apply_token_rules(raw_tok, self.resolved_rules)
+        if skipped:
+            return None
+        if tok != raw_tok:
+            decoded = self.schema.decode_token(tok, self.active_indices)
+            feats = tuple(decoded.get(i, value) for i, value in enumerate(feats))
+        acts = [unit.activate(feats, prev_feats, step_idx) for unit in self.units]
+        deltas = []
+        for c, weights in enumerate(self.unit_weights):
+            delta = sum(w * a for w, a in zip(weights, acts) if a != 0.0)
+            delta = apply_delta_override_rules(tok, c, delta, self.resolved_rules)
+            if self.is_quantised:
+                delta = max(-32, min(31, round(delta)))
+            deltas.append(delta)
+        return tuple(deltas)
+
     def _run_trajectory(
         self, waveform: object
     ) -> Tuple[Optional[str], Optional[int], List[float]]:
@@ -1388,40 +1424,19 @@ class LargeClassifierModel(harness.ExportedIntegerModel):
         if not steps:
             return None, None, [self.init_score] * len(self.classes)
 
-        tok_rules = tuple(
-            r for r in self.resolved_rules if r.kind in ("skip_step", "remap_token")
-        )
-        del_rules = tuple(r for r in self.resolved_rules if r.kind == "override_delta")
-
         scores = [float(self.init_score)] * len(self.classes)
         prev_feats: Optional[Tuple[int, ...]] = None
         committed_ans: Optional[str] = None
         committed_ns: Optional[int] = None
 
         for step_idx, (feats, t_ns) in enumerate(steps):
-            raw_tok = self.schema.encode_token(feats, self.active_indices)
-            skipped, eff_tok = apply_token_rules(raw_tok, tok_rules)
-            if skipped:
-                prev_feats = feats
-                continue
-            if eff_tok != raw_tok:
-                decoded = self.schema.decode_token(eff_tok, self.active_indices)
-                eff_feats = tuple(decoded.get(i, feats[i]) for i in range(self.schema.num_features))
-            else:
-                eff_feats = feats
-
-            acts = [u.activate(eff_feats, prev_feats, step_idx) for u in self.units]
+            deltas = self._hidden_deltas(feats, prev_feats, step_idx)
             prev_feats = feats
+            if deltas is None:
+                continue
 
             winner = 0
-            for c in range(len(self.classes)):
-                delta = sum(w * a for w, a in zip(self.unit_weights[c], acts) if a != 0.0)
-                if del_rules:
-                    for r in del_rules:
-                        if r.class_index == c and (eff_tok & r.mask) == r.match:
-                            delta = float(r.delta_value)
-                if self.is_quantised:
-                    delta = float(max(-32, min(31, int(round(delta)))))
+            for c, delta in enumerate(deltas):
                 nxt = scores[c] + delta
                 scores[c] = 0.0 if nxt < 0.0 else (self.max_score if nxt > self.max_score else nxt)
                 if scores[c] >= self.thresholds[c]:
@@ -1669,8 +1684,8 @@ class RuleVerification:
     rule: CompressionRule
     resolved_rule: ResolvedRule
     exactness: str  # "exact" | "approximate"
-    enumerated_combinations: int
-    enumerated_disagreements: int
+    enumerated_combinations: Optional[int]
+    enumerated_disagreements: Optional[int]
     validation_steps_checked: int
     validation_step_disagreements: int
     validation_disagreement_rate: float
@@ -1690,12 +1705,15 @@ class RuleVerification:
             },
             "replaced_part": self.rule.replaced_part,
             "exactness": self.exactness,
+            "enumeration_status": (
+                "unavailable_temporal_state" if self.enumerated_combinations is None else "complete"
+            ),
             "enumerated_combinations": self.enumerated_combinations,
             "enumerated_disagreements": self.enumerated_disagreements,
             "validation_steps_checked": self.validation_steps_checked,
             "validation_step_disagreements": self.validation_step_disagreements,
             "validation_disagreement_rate": round(self.validation_disagreement_rate, 6),
-            "replaced_parameter_cells": self.replaced_cells,
+            "matched_table_cells": self.replaced_cells,
         }
 
 
@@ -1710,9 +1728,26 @@ def verify_rule_by_enumeration(
     max_score: int = 63,
     has_unmodelled_temporal_state: bool = False,
     max_observations: int = 64,
+    temporal_model: Optional[LargeClassifierModel] = None,
 ) -> RuleVerification:
-    """Check `rule` on every quantised `(tok, class, score)` pair against the part it replaced."""
+    """Enumerate static updates or measure a temporal model on validation histories."""
     harness.assert_not_contest_split(validation_split)
+    rule = rule.bind_layout(active_indices)
+    if has_unmodelled_temporal_state and temporal_model is None:
+        raise ValueError("temporal disagreement requires the pre-rule model, not just its static projection")
+    if temporal_model is not None:
+        if not temporal_model.has_temporal_units or temporal_model.resolved_rules:
+            raise ValueError("expected an unruled model with temporal units")
+        if (
+            temporal_model.schema != schema
+            or temporal_model.active_indices != tuple(active_indices)
+            or temporal_model.classes != tuple(classes)
+        ):
+            raise ValueError("temporal model does not match the rule's input layout and classes")
+        if not temporal_model.is_quantised:
+            temporal_model = _step_quantise(temporal_model)
+        max_score = int(temporal_model.max_score)
+        max_observations = temporal_model.max_observations
     resolved = rule.resolve(schema, active_indices, classes)
     if resolved is None:
         reason = rule.drop_reason(schema, active_indices, classes)
@@ -1720,78 +1755,60 @@ def verify_rule_by_enumeration(
 
     num_classes = len(classes)
     num_tokens = schema.num_tokens(active_indices)
-    combinations = 0
-    disagreements = 0
+
+    def clamp(score: float) -> float:
+        return max(0, min(max_score, score))
 
     matching_tokens = [tok for tok in range(num_tokens) if (tok & resolved.mask) == resolved.match]
-    if resolved.kind in ("skip_step", "remap_token"):
-        replaced_cells = len(matching_tokens) * num_classes
+    replaced_cells = len(matching_tokens) * (1 if resolved.kind == "override_delta" else num_classes)
+
+    # Temporal updates additionally depend on trace history and observation index.
+    if temporal_model is None:
+        combinations = disagreements = 0
+        updates = []
+        for tok in range(num_tokens):
+            skipped, dest = apply_token_rules(tok, (resolved,))
+            before = tuple(row[tok] for row in before_quantised_weights)
+            after = tuple(
+                0 if skipped else apply_delta_override_rules(dest, c, row[dest], (resolved,))
+                for c, row in enumerate(before_quantised_weights)
+            )
+            updates.append((before, after))
+            for base, changed in zip(before, after):
+                for score in range(max_score + 1):
+                    combinations += 1
+                    if clamp(score + base) != clamp(score + changed):
+                        disagreements += 1
     else:
-        replaced_cells = len(matching_tokens)
+        combinations = disagreements = None
+        ruled_model = replace(temporal_model, rules=(rule,), resolved_rules=(resolved,))
 
-    for tok in range(num_tokens):
-        skipped, eff_tok = apply_token_rules(tok, (resolved,))
-        for c in range(num_classes):
-            base_before = before_quantised_weights[c][tok]
-            if skipped:
-                eff_after_delta = 0
-            else:
-                eff_after_delta = apply_delta_override_rules(
-                    eff_tok, c, before_quantised_weights[c][eff_tok], (resolved,)
-                )
-            for score in range(max_score + 1):
-                combinations += 1
-                before_next = max(0, min(max_score, score + base_before))
-                after_next = score if skipped else max(0, min(max_score, score + eff_after_delta))
-                if before_next != after_next or has_unmodelled_temporal_state:
-                    disagreements += 1
-
-    # Measure empirical step-update disagreement rate on `validation_split` (never test).
+    # Use the unruled trajectory's incoming score for both updates, so a
+    # single mismatch is counted only where it occurs.
     val_steps = 0
     val_disagree = 0
     for item in validation_split.items:
-        stream = schema.extract_token_stream(
-            item.waveform(), active_indices, max_observations=max_observations
-        )
-        scores_before = [16] * num_classes
-        scores_after = [16] * num_classes
-        for tok, _t_ns in stream:
-            val_steps += 1
-            skipped, eff_tok = apply_token_rules(tok, (resolved,))
-            step_diff = False
-            for c in range(num_classes):
-                b_nxt = max(0, min(max_score, scores_before[c] + before_quantised_weights[c][tok]))
-                if skipped:
-                    a_nxt = scores_after[c]
-                else:
-                    d_after = apply_delta_override_rules(
-                        eff_tok, c, before_quantised_weights[c][eff_tok], (resolved,)
-                    )
-                    a_nxt = max(0, min(max_score, scores_after[c] + d_after))
-                # Compare rule action at identical incoming state `scores_before[c]`:
-                same_state_after = (
-                    scores_before[c]
-                    if skipped
-                    else max(
-                        0,
-                        min(
-                            max_score,
-                            scores_before[c]
-                            + apply_delta_override_rules(
-                                eff_tok, c, before_quantised_weights[c][eff_tok], (resolved,)
-                            ),
-                        ),
-                    )
-                )
-                if same_state_after != b_nxt:
-                    step_diff = True
-                scores_before[c] = b_nxt
-                scores_after[c] = a_nxt
-            if step_diff:
+        scores = [temporal_model.init_score if temporal_model else 16] * num_classes
+        previous = None
+        stream = schema.extract_feature_stream(item.waveform(), max_observations=max_observations)
+        for step, (features, _) in enumerate(stream):
+            if temporal_model is None:
+                before, after = updates[schema.encode_token(features, active_indices)]
+            else:
+                before = temporal_model._hidden_deltas(features, previous, step)
+                after = ruled_model._hidden_deltas(features, previous, step)
+                if after is None:
+                    after = (0,) * num_classes
+                previous = features
+
+            next_scores = [clamp(score + delta) for score, delta in zip(scores, before)]
+            if next_scores != [clamp(score + delta) for score, delta in zip(scores, after)]:
                 val_disagree += 1
+            scores = next_scores
+            val_steps += 1
 
     exactness = "exact" if disagreements == 0 else "approximate"
-    val_rate = 0.0 if exactness == "exact" else (val_disagree / val_steps if val_steps else 0.0)
+    val_rate = val_disagree / val_steps if val_steps else 0.0
 
     return RuleVerification(
         rule=rule,
@@ -1834,6 +1851,7 @@ def extract_exact_rules_from_table(
                     description=f"All {num_classes} class score deltas are 0 at token {tok}; skip update.",
                     replaced_part=f"score_update_column[tok=={tok}]",
                     source="extracted",
+                    token_layout=tuple(active_indices),
                     mask=tok_full_mask,
                     match=tok,
                 )
@@ -1858,6 +1876,7 @@ def extract_exact_rules_from_table(
                     ),
                     replaced_part=f"score_update_column[tok=={tok} -> tok=={base_tok}]",
                     source="extracted",
+                    token_layout=tuple(active_indices),
                     mask=tok_full_mask,
                     match=tok,
                     target_token=base_tok,
@@ -1933,6 +1952,7 @@ def extract_exact_rules_from_table(
                 description=f"Exact constant replacement for class {classes[0]!r} at token 0.",
                 replaced_part=f"score_delta_subtable[class={classes[0]}, tok==0]",
                 source="extracted",
+                token_layout=tuple(active_indices),
                 mask=tok_full_mask,
                 match=0,
                 class_name=classes[0],
@@ -2019,6 +2039,7 @@ class StepLogEntry:
     is_quantised: bool
     param_count: int
     param_bits: int
+    covered_table_cells: int
     exportable: bool
     non_exportable_reason: Optional[str]
     word_count: Optional[export.WordCount]
@@ -2084,6 +2105,7 @@ class StepLogEntry:
             "num_units": self.num_units,
             "num_rules": self.num_rules,
             "is_quantised": self.is_quantised,
+            "covered_table_cells": self.covered_table_cells,
             "model_parameters": {
                 "unit": "parameters_and_bits",
                 "param_count": self.param_count,
@@ -2155,7 +2177,10 @@ def _snapshot_step_entry(
     word_budget: int,
     check_isa_equivalence: bool = True,
 ) -> Tuple[StepLogEntry, Optional[RuledIntegerScoreTableModel], Optional[export.FirmwareArtifact]]:
-    model_bytes = (json.dumps(state.to_dict(), indent=2, sort_keys=True) + "\n").encode("utf-8")
+    # The public pre-export summary omits weights. Hash the full hidden model
+    # in memory and only the deployed representation once a table exists.
+    predictive_state = state.to_dict() if state.is_exportable_firmware() else asdict(state)
+    model_bytes = (json.dumps(predictive_state, indent=2, sort_keys=True) + "\n").encode("utf-8")
     model_sha = hashlib.sha256(model_bytes).hexdigest()
 
     exported_int: Optional[RuledIntegerScoreTableModel] = None
@@ -2202,6 +2227,7 @@ def _snapshot_step_entry(
         is_quantised=state.is_quantised,
         param_count=state.param_count,
         param_bits=state.param_bits,
+        covered_table_cells=state.replaced_cells,
         exportable=exportable,
         non_exportable_reason=None if exportable else reason,
         word_count=wc,
@@ -2212,7 +2238,9 @@ def _snapshot_step_entry(
         model_sha256=model_sha,
         firmware_sha256=fw_sha if exportable else None,
     )
-    return entry, exported_int, fw
+    # A table that failed the budget check can still be scored, but cannot be
+    # returned as an export to the budgeted study method.
+    return entry, exported_int if fw is not None else None, fw
 
 
 def _choose_fitting_input_count(
@@ -2396,18 +2424,17 @@ def _step_apply_rules(
         else default_rules_for_task(splits.task, state.classes)
     )
 
-    candidates = list(extracted) + list(task_rules)
     kept_rules: List[CompressionRule] = []
     kept_resolved: List[ResolvedRule] = []
     verifications: List[RuleVerification] = []
     rejected: List[dict] = []
-    total_replaced = 0
 
     num_classes = len(state.classes)
     num_tokens = state.schema.num_tokens(state.active_indices)
     table_words = (num_classes * (num_tokens + 1) + 1) // 2
 
-    for rule in candidates:
+    for candidate in (*extracted, *task_rules):
+        rule = candidate.bind_layout(state.active_indices)
         resolved = rule.resolve(state.schema, state.active_indices, state.classes)
         if resolved is None:
             reason = rule.drop_reason(state.schema, state.active_indices, state.classes)
@@ -2421,7 +2448,7 @@ def _step_apply_rules(
             before_quantised_weights=before_q_table,
             validation_split=splits.validation,
             max_score=int(round(state.max_score)),
-            has_unmodelled_temporal_state=state.has_temporal_units,
+            temporal_model=state if state.has_temporal_units else None,
             max_observations=state.max_observations,
         )
         if config.exact_rules_only and rv.exactness != "exact":
@@ -2440,30 +2467,18 @@ def _step_apply_rules(
         kept_rules.append(rule)
         kept_resolved.append(resolved)
         verifications.append(rv)
-        total_replaced += rv.replaced_cells
 
     next_q_table = state.quantised_table
     if state.is_quantised and not state.has_temporal_units:
         next_q_table = _bake_rules_into_table(before_q_table, tuple(kept_resolved))
 
-    new_state = LargeClassifierModel(
-        method_name=state.method_name,
-        task=state.task,
-        classes=state.classes,
-        schema=state.schema,
-        active_indices=state.active_indices,
-        units=state.units,
-        unit_weights=state.unit_weights,
-        init_score=state.init_score,
-        max_score=state.max_score,
-        thresholds=state.thresholds,
-        train_split_sha256=state.train_split_sha256,
+    locked = _locked_cell_mask(num_classes, num_tokens, kept_resolved)
+    new_state = replace(
+        state,
         rules=tuple(kept_rules),
         resolved_rules=tuple(kept_resolved),
-        replaced_cells=total_replaced,
-        is_quantised=state.is_quantised,
+        replaced_cells=sum(sum(row) for row in locked),
         quantised_table=next_q_table,
-        max_observations=state.max_observations,
     )
     return new_state, tuple(verifications), tuple(rejected)
 
@@ -2481,71 +2496,36 @@ def _bake_rules_into_table(
     table: Tuple[Tuple[int, ...], ...],
     resolved_rules: Sequence[ResolvedRule],
 ) -> Tuple[Tuple[int, ...], ...]:
-    """Zero out dead/replaced table entries so table storage reflects rule replacement."""
-    num_classes = len(table)
-    num_tokens = len(table[0])
-    tok_rules = tuple(r for r in resolved_rules if r.kind in ("skip_step", "remap_token"))
-    del_rules = tuple(r for r in resolved_rules if r.kind == "override_delta")
-    rows = [list(r) for r in table]
-    for tok in range(num_tokens):
-        skipped, eff_tok = apply_token_rules(tok, tok_rules)
-        if skipped or eff_tok != tok:
-            for c in range(num_classes):
-                rows[c][tok] = 0
-            continue
-        for c in range(num_classes):
-            for r in del_rules:
-                if r.class_index == c and (tok & r.mask) == r.match:
-                    rows[c][tok] = r.delta_value
-    return tuple(tuple(r) for r in rows)
+    """Preserve every reachable lookup and materialise its final override, if any."""
+    locked = _locked_cell_mask(len(table), len(table[0]), resolved_rules)
+    return tuple(
+        tuple(
+            apply_delta_override_rules(tok, c, 0, resolved_rules) if locked[c][tok] else delta
+            for tok, delta in enumerate(row)
+        )
+        for c, row in enumerate(table)
+    )
 
 
 def _step_quantise(state: LargeClassifierModel) -> LargeClassifierModel:
-    q_thresh = tuple(float(max(1, min(63, int(round(t))))) for t in state.thresholds)
+    state = replace(
+        state,
+        init_score=float(max(0, min(63, round(state.init_score)))),
+        max_score=63.0,
+        thresholds=tuple(float(max(1, min(63, round(t)))) for t in state.thresholds),
+        is_quantised=True,
+    )
     if state.has_temporal_units:
-        q_unit_w = tuple(
-            tuple(float(max(-32, min(31, int(round(w))))) for w in row)
+        weights = tuple(
+            tuple(float(max(-32, min(31, round(w)))) for w in row)
             for row in state.unit_weights
         )
-        return LargeClassifierModel(
-            method_name=state.method_name,
-            task=state.task,
-            classes=state.classes,
-            schema=state.schema,
-            active_indices=state.active_indices,
-            units=state.units,
-            unit_weights=q_unit_w,
-            init_score=float(max(0, min(63, int(round(state.init_score))))),
-            max_score=63.0,
-            thresholds=q_thresh,
-            train_split_sha256=state.train_split_sha256,
-            rules=state.rules,
-            resolved_rules=state.resolved_rules,
-            replaced_cells=state.replaced_cells,
-            is_quantised=True,
-            quantised_table=None,
-            max_observations=state.max_observations,
-        )
+        return replace(state, unit_weights=weights, quantised_table=None)
 
-    q_table = _bake_rules_into_table(state.project_quantised_table(), state.resolved_rules)
-    return LargeClassifierModel(
+    return replace(
+        state,
         method_name="compressed-ruled-score-table",
-        task=state.task,
-        classes=state.classes,
-        schema=state.schema,
-        active_indices=state.active_indices,
-        units=state.units,
-        unit_weights=state.unit_weights,
-        init_score=float(max(0, min(63, int(round(state.init_score))))),
-        max_score=63.0,
-        thresholds=q_thresh,
-        train_split_sha256=state.train_split_sha256,
-        rules=state.rules,
-        resolved_rules=state.resolved_rules,
-        replaced_cells=state.replaced_cells,
-        is_quantised=True,
-        quantised_table=q_table,
-        max_observations=state.max_observations,
+        quantised_table=_bake_rules_into_table(state.project_quantised_table(), state.resolved_rules),
     )
 
 
@@ -2554,19 +2534,18 @@ def _locked_cell_mask(
     num_tokens: int,
     resolved_rules: Sequence[ResolvedRule],
 ) -> List[List[bool]]:
-    tok_rules = tuple(r for r in resolved_rules if r.kind in ("skip_step", "remap_token"))
-    del_rules = tuple(r for r in resolved_rules if r.kind == "override_delta")
-    locked = [[False] * num_tokens for _ in range(num_classes)]
-    for tok in range(num_tokens):
-        skipped, eff_tok = apply_token_rules(tok, tok_rules)
-        if skipped or eff_tok != tok:
-            for c in range(num_classes):
-                locked[c][tok] = True
-            continue
-        for c in range(num_classes):
-            for r in del_rules:
-                if r.class_index == c and (tok & r.mask) == r.match:
-                    locked[c][tok] = True
+    """A column can be read even when its own raw token remaps elsewhere."""
+    locked = [[True] * num_tokens for _ in range(num_classes)]
+    for raw in range(num_tokens):
+        skipped, dest = apply_token_rules(raw, resolved_rules)
+        if not skipped:
+            for row in locked:
+                row[dest] = False
+    for rule in resolved_rules:
+        if rule.kind == "override_delta":
+            for tok in range(num_tokens):
+                if (tok & rule.mask) == rule.match:
+                    locked[rule.class_index][tok] = True
     return locked
 
 
@@ -2743,24 +2722,10 @@ def _step_repair(
             repaired_q = _bake_rules_into_table(
                 tuple(tuple(r) for r in new_tbl), state.resolved_rules
             )
-            cand_state = LargeClassifierModel(
-                method_name=state.method_name,
-                task=state.task,
-                classes=state.classes,
-                schema=state.schema,
-                active_indices=state.active_indices,
-                units=state.units,
-                unit_weights=state.unit_weights,
-                init_score=state.init_score,
-                max_score=63.0,
+            cand_state = replace(
+                state,
                 thresholds=tuple(float(t) for t in cand_thresh),
-                train_split_sha256=state.train_split_sha256,
-                rules=state.rules,
-                resolved_rules=state.resolved_rules,
-                replaced_cells=state.replaced_cells,
-                is_quantised=True,
                 quantised_table=repaired_q,
-                max_observations=state.max_observations,
             )
             v = harness.score_model_on_split(
                 cand_state.to_exported_integer_model(), splits.validation
@@ -2795,9 +2760,8 @@ def run_compression_pipeline(
 
     # Split trials cleanly between ceiling search and post-quantisation repair.
     total_avail = max(1, tracker.remaining_trials)
-    repair_reserve = (
-        min(2, total_avail - 1) if (cfg.repair and total_avail >= 2) else 0
-    )
+    # The repair ablation leaves its reserved trials unused.
+    repair_reserve = min(2, total_avail - 1)
     large_trial_cap = total_avail - repair_reserve
 
     large_trainer = LargeModelMethod(max_observations=max_observations)
@@ -2978,6 +2942,18 @@ class DirectWithRulesMethod(harness.StudyMethod):
         def resolve_all(idx: Tuple[int, ...]) -> Tuple[ResolvedRule, ...]:
             bound = (rule.resolve(schema, idx, classes) for rule in self.rules)
             return tuple(r for r in bound if r is not None)
+
+        layouts = {rule.token_layout for rule in self.rules if rule.token_layout is not None}
+        if layouts:
+            if len(layouts) != 1:
+                raise ValueError("shared rules require different token layouts")
+            (layout,) = layouts
+            if self.requested_active_indices is not None and self.requested_active_indices != layout:
+                raise ValueError("requested inputs conflict with the shared rules' token layout")
+            resolved = resolve_all(layout)
+            if len(resolved) != len(self.rules):
+                raise ValueError("cannot resolve every shared rule on its originating layout")
+            return layout, resolved
 
         if self.requested_active_indices is not None:
             idx_tup = self.requested_active_indices
@@ -3383,7 +3359,7 @@ class DistilledScoreTableMethod(harness.StudyMethod):
 
 def build_phase1_artifacts(
     *,
-    dataset: harness.StudyDataset,
+    dataset: harness.StudyDataset | harness.TrainSplits,
     seed: int,
     word_budget: int,
     max_trials: int,
@@ -3392,7 +3368,12 @@ def build_phase1_artifacts(
     compression_config: CompressionConfig,
 ) -> Tuple[dict, dict, dict, CompressionPipelineResult, harness.IntegerScoreTableModel, RuledIntegerScoreTableModel]:
     """Run ceiling + modular compression + distilled + direct-with-rules on `TrainSplits` only."""
-    train_splits = dataset.train_splits()
+    if isinstance(dataset, harness.StudyDataset):
+        train_splits = dataset.train_splits()
+        dataset_seed = dataset.seed
+    else:
+        train_splits = dataset
+        dataset_seed = dataset.train.seed
 
     comp_budget = harness.TuningBudget(max_trials=max_trials, max_cpu_seconds=max_cpu_seconds)
     comp_res = run_compression_pipeline(
@@ -3434,7 +3415,7 @@ def build_phase1_artifacts(
         "config": config_name,
         "task": dataset.task,
         "seed": seed,
-        "dataset_seed": dataset.seed,
+        "dataset_seed": dataset_seed,
         "word_budget": word_budget,
         "max_trials": max_trials,
         "max_cpu_seconds": max_cpu_seconds,
@@ -3636,7 +3617,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "--second-task-dir",
         type=Path,
         default=None,
-        help="directory holding train.txt, validation.txt and test.txt (#920)",
+        help="directory holding train.txt and validation.txt (#920)",
     )
     parser.add_argument(
         "--out",
@@ -3665,7 +3646,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error("pass --out DIR, --write-committed, or --check-committed")
 
     if args.second_task_dir is not None:
-        dataset = harness.load_second_task_dataset(args.second_task_dir)
+        dataset = harness.load_second_task_train_splits(args.second_task_dir)
     elif args.config == "tiny":
         dataset = harness.build_protocol_study_dataset(
             seed=args.seed, per_kind=harness.TINY_PER_KIND

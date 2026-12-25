@@ -384,8 +384,8 @@ gates. The host-side loader is issue #118.
   (`prune_inputs`, `prune_units`, `apply_rules`, `quantise`, `repair`)
   logged strictly on the study `validation` split with pre-export parameter
   counts/bits kept separate from measured `firmware/tools/asm.py` instruction
-  words, exhaustive enumeration classifying rules into `"exact"` vs
-  `"approximate"` (recording validation disagreement rate), the shared-rule
+  words, exhaustive enumeration for static rules and validation disagreement
+  rates for approximate rules (including temporal models), the shared-rule
   control arm (`DirectWithRulesMethod` counting assembled rule code in its
   `word_budget`), `DistilledScoreTableMethod` trained on the large model's
   soft outputs on `splits.train` only, and the committed plain-data

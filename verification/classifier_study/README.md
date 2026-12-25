@@ -162,13 +162,22 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    that cannot yet be exported to single-engine DR 0001 ISA firmware (floating-point
    parameters, active temporal hidden units, or `> 256` words) record
    `model_parameters.param_count` and `model_parameters.param_bits` (`64` bits
-   per `float64` parameter before quantisation; `6` bits per integer parameter
-   after quantisation) with `firmware_words.measured_total_words = null`.
+   per `float64` parameter and `6` bits per quantised integer parameter)
+   with `firmware_words.measured_total_words = null`. A temporal model retains
+   floating-point ReLU projections after quantisation. The hidden model counts
+   all readout and projection parameters. The dense table counts every stored
+   entry. Both include the initial score and class thresholds.
+   `covered_table_cells` counts unique unreachable or overridden cells in the
+   projected table. Per-rule `matched_table_cells` can overlap. A rule leaves
+   the hidden weights in place. `model_sha256` includes the predictive state,
+   including the hidden units, weights and thresholds before table export.
    Starting from the first step that exports to `<= 256` words (`quantise`,
    then `repair`), `firmware_words.measured_total_words` logs the real
    `firmware/tools/asm.py` instruction count plus packed byte tables
    (`count_kind = "measured"`), alongside `isa.py::Machine` exhaustive
-   equivalence results.
+   equivalence results. A table that exceeds the requested budget remains
+   available for validation in `final_state_model`. The budgeted method raises
+   `WordBudgetExceededError` if firmware construction fails.
 2. **Validation-only step log:** every score in `step_log.json` is evaluated on
    the study `validation` split (`TrainSplits`: `train` and `validation` only).
    Neither the study `test` split nor the contest's held-out sets (`#869`) or
@@ -183,6 +192,8 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    The search budgets are **not equal**: the ceiling and `repair` share one
    `max_trials` (up to 2 trials are reserved for `repair`), while the
    direct-with-rules and distilled arms each get their own tracker.
+   Disabling repair leaves its reservation unused, so the ceiling and all
+   preceding steps use the same trials and produce the same results.
    `ceiling.tuning_trials_used` / `tuning_max_trials` are the ceiling's own,
    the shared total is `pipeline_tuning_trials`, and
    `settings.tuning_trials_by_arm` lists every arm. Read the "beats the
@@ -198,9 +209,8 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    what order.
 5. **Enumeration-verified `"exact"` vs `"approximate"` rules:** every rule in
    `rules.json` (`skip_step`, `remap_token`, or `override_delta`) names
-   `replaced_part` and is checked by `verify_rule_by_enumeration` across
-   **every** quantised `(input_token, class_index, score)` pair of the replaced
-   sub-computation:
+   `replaced_part`. For a static table, `verify_rule_by_enumeration` checks
+   **every** quantised `(input_token, class_index, score)` combination:
    - `"exact"` requires `enumerated_disagreements == 0` across 100% of
      combinations.
    - Otherwise the rule is marked `"approximate"` and its empirical
@@ -208,6 +218,14 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
      example, a domain heuristic penalising sub-350 ns pulses in I²C is broken
      by channel glitches and is therefore classified `"approximate"`, never
      assumed `"exact"` from protocol datasheet folklore).
+   - With temporal units, `enumeration_status` is `unavailable_temporal_state`,
+     both enumeration counts are null and the rule is classified as
+     `"approximate"`. Validation compares the two updates at the same incoming
+     score on the quantised pre-rule trajectory, including the raw previous
+     observation and step index.
+   - Token rules run in order. Baking and repair use the final destinations
+     of all non-skipped inputs, so a remap can still reach a column whose own
+     raw token maps elsewhere.
    - A rule that cites a pruned input is dropped, never given a substitute
      condition. Every dropped candidate is listed with its reason under
      `rejected_rules` in `rules.json`.
@@ -216,14 +234,18 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    list as the compressed arm, compiles those rules into real DR 0001 / DR 0012
    ISA instructions assembled by `asm.py`, counts `rule_code_words` inside its
    `word_budget`, and verifies all rule + score sub-steps on
-   `isa.py::Machine`.
+   `isa.py::Machine`. Raw masks and remap destinations carry their originating
+   `token_layout` (ordered feature indices). The direct arm uses that layout
+   for these rules. Feature-named predicates alone can use any fitting layout
+   that retains every cited input.
 7. **Distillation (`DistilledScoreTableMethod`):** trains a budget-compliant
    integer score table on `LargeClassifierModel.predict_soft_targets` queried
    on `splits.train` **only** (enforcing matching `train_split_sha256`).
 8. **Task-agnostic second task (`#920`):** pass `--second-task-dir DIR` to run
    the identical ceiling, compression, rule-verification, direct-with-rules,
    and distillation pipeline on `second-task-split 1` time-series splits with
-   task-supplied rules.
+   task-supplied rules. Phase 1 opens only `train.txt` and `validation.txt`.
+   The full study harness also loads `test.txt` for evaluation.
 9. **Plain-data repository hygiene (DR 0022):** `phase1_step_log.json` and
    `phase1_rules.json` commit only summary metrics, SHA-256 digests, rule
    specifications, git commit, and settings — never bulk weights or trace files.
