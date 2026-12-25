@@ -44,6 +44,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_ROOT = SCRIPT_DIR.parent
 DEFAULT_ROSTER = "firmware/roster.json"
 DEFAULT_DR0010 = "spec/decision-records/0010-protocol-pin-roles.md"
+DEFAULT_DR0030 = "spec/decision-records/0030-emulator-pin-map-and-flash-layout.md"
 
 sys.path.insert(0, str(DEFAULT_ROOT / "firmware" / "tools"))
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -226,6 +227,25 @@ def dr0010_phase_pins(dr_table: dict, phase: str) -> dict[str, str]:
     return out
 
 
+def load_dr0030(root: Path, rel: str = DEFAULT_DR0030) -> tuple[dict | None, str | None]:
+    path = root / rel
+    if not path.is_file():
+        return None, f"{rel}: missing DR 0030 record"
+    found = cppr.EMULATOR_FENCE_RE.findall(path.read_text(encoding="utf-8"))
+    if len(found) != 1:
+        return None, f"{rel}: expected 1 ```json emulator-map table, found {len(found)}"
+    try:
+        return json.loads(found[0]), None
+    except json.JSONDecodeError as exc:
+        return None, f"{rel}: invalid JSON in emulator-map table: {exc}"
+
+
+def dr0030_phase_pins(emu_table: dict, protocol: str, phase: str) -> dict[str, str]:
+    wires = emu_table.get("bus", {}).get("wires", {})
+    roles = emu_table.get("protocols", {}).get(protocol, {}).get(phase, {})
+    return {wires[wire]: role for role, wire in roles.items() if wire in wires}
+
+
 def validate_roster(
     root: Path,
     roster: dict,
@@ -297,6 +317,13 @@ def validate_roster(
         return errors, notes, {}
     assert dr_table is not None
     dr_inv = {ent["file"]: ent for ent in dr_table.get("inventory", []) if "file" in ent}
+
+    emu_table, emu_err = load_dr0030(root)
+    if emu_err:
+        errors.append(emu_err)
+        return errors, notes, {}
+    assert emu_table is not None
+    emu_inv = {ent["file"]: ent for ent in emu_table.get("inventory", []) if "file" in ent}
 
     families = roster["families"]
     if not isinstance(families, list) or not families:
@@ -512,6 +539,8 @@ def validate_roster(
                 root=root,
                 dr_table=dr_table,
                 dr_inv=dr_inv,
+                emu_table=emu_table,
+                emu_inv=emu_inv,
                 fam=fam,
                 end_name=end_name,
                 end=end,
@@ -579,6 +608,8 @@ def validate_image_against_source_and_dr0010(
     root: Path,
     dr_table: dict,
     dr_inv: dict[str, dict],
+    emu_table: dict,
+    emu_inv: dict[str, dict],
     image: str,
     declared_words: object,
     declared_halts: object,
@@ -612,21 +643,33 @@ def validate_image_against_source_and_dr0010(
             f"but CFG reachability from PC=0 gives halts={actual_halts!r}"
         )
 
-    # Check DR 0010 inventory and pin-role assignment
+    # Check DR 0010 (standalone) or DR 0030 (`on` bus-row) inventory and pin-role assignment
     inv_ent = dr_inv.get(image)
+    authority = "DR 0010"
+    on_proto: str | None = None
     if inv_ent is None:
-        errors.append(f"{where}: {image} is not listed in DR 0010 inventory")
+        inv_ent = emu_inv.get(image)
+        on_proto = inv_ent.get("on") if isinstance(inv_ent, dict) else None
+        authority = "DR 0030"
+    if inv_ent is None:
+        errors.append(f"{where}: {image} is not listed in DR 0010 or DR 0030 inventory")
         return
     profile = inv_ent.get("profile")
     phase = PROFILE_TO_PHASE.get(str(profile))
     if phase is None:
-        errors.append(f"{where}: {image} has unsupported DR 0010 profile {profile!r}")
+        errors.append(f"{where}: {image} has unsupported {authority} profile {profile!r}")
         return
-    expected_pins = dr0010_phase_pins(dr_table, phase)
+    if authority == "DR 0030":
+        if not isinstance(on_proto, str):
+            errors.append(f"{where}: {image} in DR 0030 inventory lacks 'on' protocol mapping")
+            return
+        expected_pins = dr0030_phase_pins(emu_table, on_proto, phase)
+    else:
+        expected_pins = dr0010_phase_pins(dr_table, phase)
     actual_pins = {p["pin"]: p["signal"] for p in declared_pins if "pin" in p and "signal" in p}
     if actual_pins != expected_pins:
         errors.append(
-            f"{where}: pins {actual_pins} do not match DR 0010 phase {phase!r} ({expected_pins}) "
+            f"{where}: pins {actual_pins} do not match {authority} phase {phase!r} ({expected_pins}) "
             f"for {image}"
         )
 
@@ -636,6 +679,8 @@ def validate_end(
     root: Path,
     dr_table: dict,
     dr_inv: dict[str, dict],
+    emu_table: dict,
+    emu_inv: dict[str, dict],
     fam: dict,
     end_name: str,
     end: object,
@@ -781,6 +826,8 @@ def validate_end(
                 root=root,
                 dr_table=dr_table,
                 dr_inv=dr_inv,
+                emu_table=emu_table,
+                emu_inv=emu_inv,
                 image=image,
                 declared_words=end["words"],
                 declared_halts=halts,
@@ -810,6 +857,8 @@ def validate_end(
                 root=root,
                 dr_table=dr_table,
                 dr_inv=dr_inv,
+                emu_table=emu_table,
+                emu_inv=emu_inv,
                 image=alt["image"],
                 declared_words=alt["words"],
                 declared_halts=alt["halts"],
