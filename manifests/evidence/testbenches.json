@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 469/469 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 473/473 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 469,
-    "passed_count": 469,
+    "check_count": 473,
+    "passed_count": 473,
     "checks": [
       {
         "check": "present",
@@ -169,6 +169,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "scripts/run_logic_optimization_study.py",
+        "passed": true,
+        "content_hash": "sha256:0e6139191cdc1d4230c0a24001c62ffb9591f84a9034814aefca848172846d84"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
         "content_hash": "sha256:c95af5f7c2ec7f082063a027b4ac1ff35028a7bd01e123ee2c2a46f1e53184dd"
@@ -214,6 +221,13 @@
         "path": "scripts/test_icepi_zero_fpga.py",
         "passed": true,
         "content_hash": "sha256:c6a2b0575967a71a7878834a4f834208e6753d1b0682d70ba33c2807a0b7c9ce"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/test_logic_optimization_study.py",
+        "passed": true,
+        "content_hash": "sha256:f68bd2633a234ae63dd8e10f0110e3bca160e4ac612cd6ba7a49882d7f4045e2"
       },
       {
         "check": "present",
@@ -1811,6 +1825,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "scripts/run_logic_optimization_study.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/run_silicon_assurance.py",
         "declared": 0,
         "passed": true
@@ -1854,6 +1875,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "scripts/test_icepi_zero_fpga.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/test_logic_optimization_study.py",
         "declared": 0,
         "passed": true
       },
@@ -3320,7 +3348,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:56629aff95d59272b3bf1087f211ff244e5d6aafa16ae97cdb51b18ca88d41a2"
+      "content_hash": "sha256:528b6d677bdcc747cf396ceb987aa97ed914342118ae06d716131c56cff7d3f3"
     }
   }
 }
