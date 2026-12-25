@@ -1,15 +1,16 @@
 """DUT-facing cocotb RTL bench for Phase 1 I2C, SPI, and WS2812 reactive bus devices (issue #884).
 
-Runs `I2cTarget`, `SpiDevice`, and `Ws2812Strip` (`verification/bus_devices/`) with
-their own independent seeded picosecond time-bases (`clock_offset_ppm` + `jitter_ns`)
-directly against `tt_um_2amlogic_protocol_emulator` (`src/` + `rtl/` + vendored SRAM):
+Runs all five Phase 1 reactive bus devices (`I2cTarget`, `I2cController`, `SpiDevice`,
+`SpiController`, and `Ws2812Strip` in `verification/bus_devices/`) with their own
+independent seeded picosecond time-bases (`clock_offset_ppm` + `jitter_ns`) directly
+against `tt_um_2amlogic_protocol_emulator` (`src/` + `rtl/` + vendored SRAM):
 
 1. **`I2cTarget` vs chip I2C controller (`i2c_fast_sr_poll.hex`, `i2c_std_sr_poll.hex`,
    `i2c_fast.hex`) across both UM10204 speed grades** on silicon-true `uio_pads.i2c_board`
-   (zero-delay open-drain pads, `rise_time_ns=0.0`; note per `#821` that fixed-count
-   non-polling images have finite pull-up rise-time margin shortfalls tracked in `#821`,
-   while these RTL runs cover zero-delay pad resolution on both speed grades'
-   clock-stretch-polling images):
+   (DR 0010 Pmod `uio[2..3]`, zero-delay open-drain pads, `rise_time_ns=0.0`; note per
+   `#821` that fixed-count non-polling images have finite pull-up rise-time margin
+   shortfalls tracked in `#821`, while these RTL runs cover zero-delay pad resolution on
+   both speed grades' clock-stretch-polling images):
    - **UM10204 Fast-mode (400 kHz class: 70/55 core cycles = 1,400/1,100 ns, 125-cycle =
      2,500 ns period at the 20 ns nominal clock)** with seeded target offset `+3,500 ppm`,
      `+-15 ns` jitter, and 3 live SCL clock stretches (`{19: 3400 ns, 29: 3100 ns, 38: 2600 ns}`);
@@ -22,8 +23,22 @@ directly against `tt_um_2amlogic_protocol_emulator` (`src/` + `rtl/` + vendored 
    - chip-side error reporting without helping: shortened `t_SU;STA` mutant (`timing`
      error) and non-polling `i2c_fast_sr.hex` losing clocks under target SCL stretch
      (`partial-byte` error).
-2. **`SpiDevice` vs chip SPI controller (`spi_mode{0..3}.hex` and `spi_mode0_burst3.hex`)**
-   on `uio_pads.spi_board`:
+2. **`I2cController` vs chip I2C target (`i2c_target.hex`, `#876`) across both UM10204
+   speed grades** on DR 0030's bus-row open-drain pins (`uio[6]` SCL, `uio[7]` SDA,
+   zero-delay `uio_pads.i2c_board`):
+   - **UM10204 Fast-mode (400 kHz class, `2,900 ns` nominal bit period, `+3,200 ppm`,
+     `+-15 ns` jitter)** and **UM10204 Standard-mode (100 kHz class, `11,500 ns` nominal
+     bit period, `-3,200 ppm`, `+-30 ns` jitter)**: write + repeated-START + read
+     verifying bitwise-complement reply bytes AND bit-7 convert write + stretched read
+     verifying `I2cController` waits on `i2c_target.hex`'s live 513-cycle SCL clock
+     stretch, `#864` `Trace` export, `reference_models.i2c.check_transfer` grading, and
+     broken `I2cController` (`short_stop_setup`) rejection;
+   - chip-side error reporting without helping: foreign-address / no-ACK NACK
+     (`unexpected-nack`, aborting payload bytes immediately), excessive chip stretch
+     (`stretch-timeout`), and malformed chip read replies (`sda-unstable-high` and
+     `bus-stuck`).
+3. **`SpiDevice` vs chip SPI controller (`spi_mode{0..3}.hex` and `spi_mode0_burst3.hex`)**
+   on `uio_pads.spi_board` (DR 0010 Pmod `uio[0..3]`):
    - all four Motorola modes (`0..3`) across both the 4-cycle (`f_clk/4` = 80 ns) ceiling
      burst and the 10-cycle (200 ns) functional burst (chip echoes received `0x5A` on
      `uo_out[7:0]`), plus the 3-byte single-CS ceiling burst (`spi_mode0_burst3.hex`),
@@ -32,17 +47,26 @@ directly against `tt_um_2amlogic_protocol_emulator` (`src/` + `rtl/` + vendored 
    - chip-side error reporting without helping: zero-setup MOSI fixture
      (`spi_mode0_zero_setup.asm` -> `mosi-setup`) and CPOL-mismatch / 5-clock partial
      burst (`cpol-idle` and `partial-byte`, device refuses to shift MISO).
-3. **`Ws2812Strip` vs chip WS2812 driver (`ws2812.hex`)** on `uo_out[7]`:
+4. **`SpiController` vs chip SPI device (`spi_device_mode{0..3}.hex`, `#893`) across all
+   four Motorola modes (`0..3`)** on DR 0030's bus-row pins (`uio[4]` CS, `uio[5]` MOSI,
+   `uio[6]` MISO, `uio[7]` SCLK):
+   - seeded controller clock offsets (`+-3,100..4,200 ppm`) and `+-8.0 ns` jitter at
+     `1,000 ns`/bit (50 core cycles/bit, respecting `spi_device_mode*.asm`'s 34-cycle
+     single-byte and 38-cycle multi-byte SCLK rate ceiling), verifying multi-byte and
+     cross-CS stateful `prev_mosi ^ 0x5A` MISO replies against
+     `reference_models.spi_device.DeviceConversation`, `#864` `Trace` export,
+     `reference_models.spi.check_burst` grading, and broken `SpiController`
+     (`wrong_cpol_idle`, `partial_byte_7bits`) rejection;
+   - chip-side error reporting without helping: delayed/wrong-phase MISO timing
+     (`miso-setup`), corrupted or over-ceiling MISO replies (`rx-mismatch`), and stuck
+     MISO output enable after CS deassertion (`miso-not-released`).
+5. **`Ws2812Strip` vs chip WS2812 driver (`ws2812.hex`)** on `uo_out[7]`:
    - committed 8-pixel GRB table (2 latched frames) with seeded strip oscillator
      (`+12,000 ppm`, `+-10 ns` jitter), attached *before* `load_program` so `MODE=1`
      load-CRC transitions on `uo_out[7]` are proven ignored;
    - `Ws2812Strip` and `reference_models.ws2812.Ws2812Decoder` agree pixel-for-pixel on
      the `#864` exported trace, and both reject chip-side `short-T1H` (`640 ns`) and
      `dropped-bit` (`47-bit`) mutants while the strip refuses to latch corrupted frames.
-
-Note on controller devices: `I2cController` and `SpiController` are exercised in
-`verification/test_bus_devices_i2c_spi_ws2812.py` because `i2c_target.asm` (`#876`)
-and an SPI device firmware image (`#893`) are not yet committed on `origin/main`.
 """
 
 from __future__ import annotations
@@ -68,6 +92,7 @@ from classifier import traces as clf_traces  # noqa: E402
 from firmware_artifacts import parse_hex_image, total_cycles  # noqa: E402
 from reference_models.i2c import check_transfer  # noqa: E402
 from reference_models.spi import MODES as REF_SPI_MODES, check_burst  # noqa: E402
+from reference_models.spi_device import DeviceConversation  # noqa: E402
 from reference_models.ws2812 import Ws2812Decoder  # noqa: E402
 from test_firmware_i2c_sr import Variant as I2cSrVariant, mutate_sr_wait  # noqa: E402
 from test_firmware_ws2812 import Layout as Ws2812Layout, mutate as mutate_ws2812  # noqa: E402
@@ -75,10 +100,13 @@ from test_protocol_emulator import load_program  # noqa: E402
 from uio_pads import assert_i2c_open_drain, assert_spi_push_pull  # noqa: E402
 
 from bus_devices import (  # noqa: E402
+    BUS_ROW_PINS,
     CocotbBusHarness,
     DeviceTimebase,
+    I2cController,
     I2cTarget,
     SessionRecorder,
+    SpiController,
     SpiDevice,
     Ws2812Strip,
 )
@@ -92,6 +120,33 @@ async def _wait_cycles(dut, n_cycles: int) -> None:
         await RisingEdge(dut.clk)
     await ReadOnly()
     await Timer(1, unit="ps")
+
+
+async def _wait_device_done(
+    dut,
+    device,
+    *,
+    completed_list: list,
+    expected_count: int,
+    max_cycles: int,
+    settle_cycles: int = 24,
+) -> None:
+    for _ in range(max_cycles):
+        await RisingEdge(dut.clk)
+        await ReadOnly()
+        if device.is_idle and len(completed_list) >= expected_count:
+            break
+    await Timer(1, unit="ps")
+    assert device.is_idle and len(completed_list) >= expected_count, (
+        f"{device.name} did not finish {expected_count} operation(s) within {max_cycles} cycles "
+        f"(completed={len(completed_list)}, is_idle={device.is_idle})"
+    )
+    await _wait_cycles(dut, settle_cycles)
+
+
+def _mutate_once(src: str, old: str, new: str, label: str) -> str:
+    assert src.count(old) == 1, f"{label}: expected anchor {old!r} exactly once"
+    return src.replace(old, new)
 
 
 def _cs_windows(cs_signal) -> list[tuple[float, float]]:
@@ -550,3 +605,575 @@ async def test_ws2812_strip_on_rtl_good_and_broken_chip_frames(dut):
             f"WS2812 mutant {mut_name}: rejected by both Ws2812Strip ({strip_err}) "
             f"and Ws2812Decoder ({dec_err}), 0 frames latched"
         )
+
+
+@cocotb.test()
+async def test_i2c_controller_with_chip_target_both_speed_grades(dut):
+    """Live `I2cController` conversation against committed `i2c_target.hex`
+    (`#876`, DR 0030 bus-row open-drain pins `uio[6]` SCL, `uio[7]` SDA) across
+    both UM10204 Fast-mode (400 kHz class) and Standard-mode (100 kHz class)
+    with seeded controller clock offset and jitter, write + repeated-START +
+    read complement verification, bit-7 convert live 513-cycle SCL stretch,
+    `#864` Trace export, `reference_models.i2c.check_transfer` grading, and
+    deliberately broken `I2cController` rejection."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    words = parse_hex_image(REPO_ROOT / "firmware" / "build" / "i2c_target.hex")
+    bus_mask = (1 << BUS_ROW_PINS.i2c_scl_bit) | (1 << BUS_ROW_PINS.i2c_sda_bit)
+    assert bus_mask == 0xC0
+
+    grade_cases = [
+        # (mode_name, fast_mode, period_ns, seed, ppm, jit_ns, w_plain, w_conv, max_cycles)
+        ("fast", True, 2900.0, 8871, 3200.0, 15.0, 0x5A, 0xB4, 45_000),
+        ("std", False, 11_500.0, 8872, -3200.0, 30.0, 0x37, 0xA5, 110_000),
+    ]
+
+    for mode_name, fast_mode, period_ns, seed, ppm, jit_ns, w_plain, w_conv, max_cyc in grade_cases:
+        exp_plain = (~w_plain) & 0xFF
+        exp_conv = (~w_conv) & 0xFF
+
+        rec = SessionRecorder(
+            num_wires=2,
+            initial_levels=(1, 1),
+            trace_id=f"rtl-i2c-ctrl-{mode_name}-seed-{seed}",
+            source="test_firmware_bus_devices_i2c_spi_ws2812",
+            protocol_label="i2c",
+            metadata={
+                "nominal_bit_period_ns": period_ns,
+                "fast_mode": fast_mode,
+                "clock_offset_ppm": ppm,
+                "jitter_ns": jit_ns,
+                "seed": seed,
+            },
+        )
+        harness = CocotbBusHarness(dut, pins=BUS_ROW_PINS, recorder=rec)
+        ctrl = I2cController(
+            DeviceTimebase(period_ns, seed=seed, clock_offset_ppm=ppm, jitter_ns=jit_ns),
+            fast_mode=fast_mode,
+            name=f"i2c_ctrl_{mode_name}",
+        )
+        # Attach and queue BEFORE load_program: uio[6..7] must stay passive across serial load.
+        pads = harness.attach_i2c(ctrl)
+        ctrl.queue_write_read(0x50, bytes([w_plain]), read_len=1)
+        ctrl.queue_write_read(0x50, bytes([w_conv]), read_len=2)
+
+        await load_program(dut, words)
+        assert pads.resets == 1 and pads.oe_seen == 0, (
+            f"i2c_target ({mode_name}): uio pads enabled during serial load"
+        )
+        assert pads.ext[BUS_ROW_PINS.i2c_scl_bit] is None
+        assert pads.ext[BUS_ROW_PINS.i2c_sda_bit] is None
+
+        await _wait_device_done(
+            dut,
+            ctrl,
+            completed_list=ctrl.completed_transfers,
+            expected_count=2,
+            max_cycles=max_cyc,
+        )
+        pads.assert_no_contention()
+        assert pads.oe_unknown == 0
+        assert pads.oe_seen == bus_mask, f"{mode_name}: target drove 0x{pads.oe_seen:02x}"
+        assert pads.drove_high == 0, f"{mode_name}: open-drain target drove HIGH 0x{pads.drove_high:02x}"
+        assert pads.drove_low == bus_mask, f"{mode_name}: expected target low on SCL|SDA, got 0x{pads.drove_low:02x}"
+
+        end_ns = round(harness.now_ns) + 5000
+        harness.stop()
+        await Timer(10, unit="ps")
+
+        assert ctrl.protocol_errors == [], f"{mode_name}: {ctrl.protocol_errors}"
+        r0, r1 = ctrl.completed_transfers
+        assert r0.ok and r0.read_data == bytes([exp_plain]) and r0.stretched_clocks == 0, r0
+        assert r1.ok and r1.read_data == bytes([exp_conv, exp_conv]) and r1.stretched_clocks >= 1, r1
+
+        rep0 = check_transfer(
+            rec.signal(0), rec.signal(1), t0=r0.t_start_ns, t1=r0.t_stop_ns, fast_mode=fast_mode
+        )
+        rep1 = check_transfer(
+            rec.signal(0), rec.signal(1), t0=r1.t_start_ns, t1=r1.t_stop_ns, fast_mode=fast_mode
+        )
+        assert rep0.ok and (rep0.address, rep0.read_bit) == (0x50, 0), rep0
+        assert rep0.data_bytes == [w_plain, 0xA1, exp_plain], rep0.data_bytes
+        assert rep0.acks == [True, True, True, False], rep0.acks
+        assert rep0.stretched_clocks == 0, rep0
+
+        assert rep1.ok and (rep1.address, rep1.read_bit) == (0x50, 0), rep1
+        assert rep1.data_bytes == [w_conv, 0xA1, exp_conv, exp_conv], rep1.data_bytes
+        assert rep1.acks == [True, True, True, True, False], rep1.acks
+        assert rep1.stretched_clocks >= 1, rep1
+
+        # Export to #864 Trace format and verify both windows decode via Waveform.signals()
+        clf_tr = rec.export_classifier_trace(duration_ns=end_ns, bit_time_ns=period_ns)
+        restored = clf_traces.read_traces(clf_traces.set_bytes([clf_tr]))[0]
+        wf = restored.waveform()
+        assert not hasattr(wf, "label") and not hasattr(wf, "bit_time_ns")
+        sigs = wf.signals()
+        assert check_transfer(
+            sigs[0],
+            sigs[1],
+            t0=round(r1.t_start_ns) - 1,
+            t1=round(r1.t_stop_ns) + 1,
+            fast_mode=fast_mode,
+        ).ok
+        dut._log.info(
+            f"I2cController RTL pass ({'Fast-mode 400kHz' if fast_mode else 'Standard-mode 100kHz'}, "
+            f"i2c_target.hex on uio[6..7], seed={seed}, offset={ppm:+.0f} ppm, jitter=+-%g ns): "
+            f"replies 0x{exp_plain:02x} & 0x{exp_conv:02x}, stretched={rep1.stretched_clocks}" % jit_ns
+        )
+
+    # Deliberately broken I2cController variant on RTL top -> rejected by check_transfer
+    rec_bad = SessionRecorder(num_wires=2, initial_levels=(1, 1), protocol_label="i2c")
+    harness_bad = CocotbBusHarness(dut, pins=BUS_ROW_PINS, recorder=rec_bad)
+    bad_ctrl = I2cController(
+        DeviceTimebase(2900.0, seed=8873, clock_offset_ppm=1500.0, jitter_ns=8.0),
+        fast_mode=True,
+        fault_mode="short_stop_setup",
+        name="bad_i2c_ctrl",
+    )
+    harness_bad.attach_i2c(bad_ctrl)
+    bad_ctrl.queue_write_read(0x50, bytes([0x5A]), read_len=1)
+    await load_program(dut, words)
+    await _wait_device_done(
+        dut,
+        bad_ctrl,
+        completed_list=bad_ctrl.completed_transfers,
+        expected_count=1,
+        max_cycles=25_000,
+    )
+    harness_bad.stop()
+    await Timer(10, unit="ps")
+
+    rep_bad = check_transfer(rec_bad.signal(0), rec_bad.signal(1), fast_mode=True)
+    assert not rep_bad.ok and any("t_SU;STO" in v for v in rep_bad.violations), rep_bad
+
+
+@cocotb.test()
+async def test_i2c_controller_reports_chip_target_errors_without_helping(dut):
+    """`I2cController` detects and reports chip-side I2C target errors on the RTL top
+    without helping:
+    1. Misaddressed `0x23 W` against `i2c_target.hex` (`0x50`) -> `unexpected-nack`,
+       payload bytes never clocked, target register preserved.
+    2. `i2c_target.hex` 513-cycle stretch exceeding `max_stretch_ns=4000` -> `stretch-timeout`.
+    3. Chip target mutants toggling SDA while SCL is high (`sda-unstable-high`) and
+       holding SDA stuck low across STOP (`bus-stuck`)."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    tgt_src = (REPO_ROOT / "firmware" / "asm" / "i2c_target.asm").read_text(encoding="utf-8")
+    committed_words = parse_hex_image(REPO_ROOT / "firmware" / "build" / "i2c_target.hex")
+
+    # 1. Foreign address 0x23 NACKed -> controller aborts payload without helping, register intact
+    rec1 = SessionRecorder(num_wires=2, initial_levels=(1, 1), protocol_label="i2c")
+    harness1 = CocotbBusHarness(dut, pins=BUS_ROW_PINS, recorder=rec1)
+    ctrl1 = I2cController(DeviceTimebase(2900.0, seed=8874), fast_mode=True)
+    harness1.attach_i2c(ctrl1)
+    ctrl1.queue_write(0x50, bytes([0x37]))
+    ctrl1.queue_write(0x23, bytes([0x5A, 0xA5]))
+    ctrl1.queue_read(0x50, read_len=1)
+    await load_program(dut, committed_words)
+    await _wait_device_done(
+        dut,
+        ctrl1,
+        completed_list=ctrl1.completed_transfers,
+        expected_count=3,
+        max_cycles=45_000,
+    )
+    harness1.stop()
+    await Timer(10, unit="ps")
+
+    x0, x_nack, x_read = ctrl1.completed_transfers
+    assert x0.ok and not x_nack.ok and x_read.ok
+    assert any(e.kind == "unexpected-nack" for e in ctrl1.protocol_errors), ctrl1.protocol_errors
+    rep_nack = check_transfer(
+        rec1.signal(0), rec1.signal(1), t0=x_nack.t_start_ns, t1=x_nack.t_stop_ns, fast_mode=True
+    )
+    assert rep_nack.data_bytes == [] and rep_nack.acks == [False], rep_nack
+    assert x_read.read_data == bytes([0xC8]), "aborted foreign write must not disturb 0x50 register"
+
+    # 2. Target 513-cycle (~10.3 us) SCL stretch exceeding tight controller max_stretch_ns=4000 ns
+    harness2 = CocotbBusHarness(dut, pins=BUS_ROW_PINS)
+    ctrl2 = I2cController(
+        DeviceTimebase(2900.0, seed=8875),
+        fast_mode=True,
+        max_stretch_ns=4000.0,
+    )
+    harness2.attach_i2c(ctrl2)
+    ctrl2.queue_write_read(0x50, bytes([0xB4]), read_len=1)
+    await load_program(dut, committed_words)
+    await _wait_device_done(
+        dut,
+        ctrl2,
+        completed_list=ctrl2.completed_transfers,
+        expected_count=1,
+        max_cycles=30_000,
+    )
+    harness2.stop()
+    await Timer(10, unit="ps")
+
+    assert not ctrl2.completed_transfers[0].ok
+    assert ctrl2.completed_transfers[0].read_data == b""
+    assert any(e.kind == "stretch-timeout" for e in ctrl2.protocol_errors), ctrl2.protocol_errors
+
+    # 3. Chip mutant toggling SDA low while SCL is high during read bit hold (`sda-unstable-high`)
+    glitch_src = _mutate_once(
+        tgt_src,
+        "tx_hold:                      ; SDA holds while SCL is high\n",
+        "tx_hold:                      ; NEGCTL: pull SDA low while SCL is high\n"
+        "        LDI   R2, 0x40\n"
+        "        OUT   UIO_OUT, R2\n",
+        "i2c_target_sda_glitch",
+    )
+    glitch_words = asm.assemble_text(glitch_src, "<i2c_target_sda_glitch>").words
+    rec3 = SessionRecorder(num_wires=2, initial_levels=(1, 1), protocol_label="i2c")
+    harness3 = CocotbBusHarness(dut, pins=BUS_ROW_PINS, recorder=rec3)
+    ctrl3 = I2cController(DeviceTimebase(2900.0, seed=8876), fast_mode=True)
+    harness3.attach_i2c(ctrl3)
+    # Before any write PM_ADDR == 0x00 -> complement 0xFF (SDA starts released high, then glitches low)
+    ctrl3.queue_read(0x50, read_len=1)
+    await load_program(dut, glitch_words)
+    await _wait_device_done(
+        dut,
+        ctrl3,
+        completed_list=ctrl3.completed_transfers,
+        expected_count=1,
+        max_cycles=25_000,
+    )
+    harness3.stop()
+    await Timer(10, unit="ps")
+
+    assert not ctrl3.completed_transfers[0].ok
+    assert any(e.kind == "sda-unstable-high" for e in ctrl3.protocol_errors), ctrl3.protocol_errors
+    glitch_rejected = False
+    try:
+        rep_g = check_transfer(rec3.signal(0), rec3.signal(1), fast_mode=True)
+        glitch_rejected = not rep_g.ok
+    except ValueError:
+        glitch_rejected = True
+    assert glitch_rejected, "check_transfer must reject chip SDA-while-SCL-high glitch"
+
+    # 4. Chip mutant wedging SDA pulled low at tx_release -> stuck low across STOP (`bus-stuck`)
+    stuck_src = _mutate_once(
+        tgt_src,
+        "tx_release:\n"
+        "        LDI   R2, 0xC0        ; release SDA for the controller's ACK/NACK\n"
+        "        OUT   UIO_OUT, R2\n",
+        "tx_release:\n"
+        "        LDI   R2, 0x40        ; NEGCTL: wedge SDA low across controller NACK & STOP\n"
+        "        OUT   UIO_OUT, R2\n"
+        "        JMP   tx_release\n",
+        "i2c_target_stuck_sda",
+    )
+    stuck_words = asm.assemble_text(stuck_src, "<i2c_target_stuck_sda>").words
+    harness4 = CocotbBusHarness(dut, pins=BUS_ROW_PINS)
+    ctrl4 = I2cController(DeviceTimebase(2900.0, seed=8877), fast_mode=True)
+    harness4.attach_i2c(ctrl4)
+    # Write 0x7F (bit 7 clear -> unstretched complement 0x80; target keeps driving SDA low on STOP)
+    ctrl4.queue_write_read(0x50, bytes([0x7F]), read_len=1)
+    await load_program(dut, stuck_words)
+    await _wait_device_done(
+        dut,
+        ctrl4,
+        completed_list=ctrl4.completed_transfers,
+        expected_count=1,
+        max_cycles=30_000,
+    )
+    harness4.stop()
+    await Timer(10, unit="ps")
+
+    assert not ctrl4.completed_transfers[0].ok
+    assert any(e.kind == "bus-stuck" for e in ctrl4.protocol_errors), ctrl4.protocol_errors
+
+
+@cocotb.test()
+async def test_spi_controller_all_four_modes_with_chip_device_on_rtl(dut):
+    """`SpiController` with seeded clock offset & jitter against all four committed
+    `spi_device_mode{0..3}.hex` images (`#893`, DR 0030 bus-row pins `uio[4]` CS,
+    `uio[5]` MOSI, `uio[6]` MISO, `uio[7]` SCLK) at `1,000 ns`/bit (50 core
+    cycles/bit, respecting the 34/38-cycle SCLK rate ceiling), graded by
+    `reference_models.spi.check_burst`, `DeviceConversation`, and `#864` Trace export,
+    plus broken `SpiController` rejection."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    miso_mask = 1 << BUS_ROW_PINS.spi_miso_bit
+    assert miso_mask == 0x40
+
+    offsets_ppm = (4200.0, -4200.0, 3100.0, -3100.0)
+    burst0_tx = [0xA5, 0x3C, 0xD2]
+    burst1_tx = [0x81]
+
+    for mode_num in range(4):
+        cpol = (mode_num >> 1) & 1
+        words = parse_hex_image(REPO_ROOT / "firmware" / "build" / f"spi_device_mode{mode_num}.hex")
+        ppm = offsets_ppm[mode_num]
+        seed = 8880 + mode_num
+        conv = DeviceConversation()
+        exp_rx0 = bytes(conv.exchange_burst(burst0_tx))
+        exp_rx1 = bytes(conv.exchange_burst(burst1_tx))
+
+        rec = SessionRecorder(
+            num_wires=4,
+            initial_levels=(cpol, 0, 0, 1),
+            trace_id=f"rtl-spi-ctrl-mode{mode_num}-seed-{seed}",
+            source="test_firmware_bus_devices_i2c_spi_ws2812",
+            protocol_label="spi",
+            metadata={"nominal_bit_period_ns": 1000.0, "mode": mode_num, "seed": seed},
+        )
+        harness = CocotbBusHarness(dut, pins=BUS_ROW_PINS, recorder=rec)
+        ctrl = SpiController(
+            DeviceTimebase(1000.0, seed=seed, clock_offset_ppm=ppm, jitter_ns=8.0),
+            mode=mode_num,
+            min_miso_setup_ns=120.0,
+            name=f"spi_ctrl_m{mode_num}",
+        )
+        pads = harness.attach_spi(ctrl)
+        ctrl.queue_burst(burst0_tx, expected_rx=exp_rx0)
+        ctrl.queue_burst(burst1_tx, expected_rx=exp_rx1)
+
+        await load_program(dut, words)
+        assert pads.resets == 1 and pads.oe_seen == 0
+        for b_pin in (
+            BUS_ROW_PINS.spi_cs_bit,
+            BUS_ROW_PINS.spi_mosi_bit,
+            BUS_ROW_PINS.spi_miso_bit,
+            BUS_ROW_PINS.spi_sclk_bit,
+        ):
+            assert pads.ext[b_pin] is None, f"mode {mode_num}: pin uio[{b_pin}] driven during load"
+
+        await _wait_device_done(
+            dut,
+            ctrl,
+            completed_list=ctrl.completed_bursts,
+            expected_count=2,
+            max_cycles=15_000,
+        )
+        pads.assert_no_contention()
+        assert pads.oe_unknown == 0
+        assert pads.oe_seen == miso_mask, f"mode {mode_num}: device drove 0x{pads.oe_seen:02x}"
+        assert int(dut.uio_oe.value) == 0x00, f"mode {mode_num}: MISO not tri-stated when CS=1"
+
+        end_ns = round(harness.now_ns) + 2000
+        harness.stop()
+        await Timer(10, unit="ps")
+
+        assert ctrl.protocol_errors == [], f"mode {mode_num}: {ctrl.protocol_errors}"
+        b0, b1 = ctrl.completed_bursts
+        assert b0.ok and b0.rx_bytes == exp_rx0, b0
+        assert b1.ok and b1.rx_bytes == exp_rx1, b1
+
+        windows = _cs_windows(rec.signal(3))
+        assert len(windows) == 2, f"mode {mode_num}: expected 2 CS windows, got {windows}"
+        for idx, (exp_mosi, exp_miso) in enumerate(
+            ((burst0_tx, list(exp_rx0)), (burst1_tx, list(exp_rx1)))
+        ):
+            tf, tr = windows[idx]
+            rep = check_burst(
+                rec.signal(0),
+                rec.signal(1),
+                rec.signal(2),
+                rec.signal(3),
+                REF_SPI_MODES[mode_num],
+                F_CLK_HZ,
+                t0=tf,
+                t1=tr,
+            )
+            assert rep.ok, f"mode {mode_num} window {idx}: {rep}"
+            assert rep.mosi_bytes == exp_mosi, rep
+            assert rep.miso_bytes == exp_miso, rep
+
+        clf_tr = rec.export_classifier_trace(duration_ns=end_ns, bit_time_ns=1000.0)
+        restored = clf_traces.read_traces(clf_traces.set_bytes([clf_tr]))[0]
+        wf = restored.waveform()
+        assert clf_tr.label == "spi" and len(wf.wires) == 4 and not hasattr(wf, "label")
+        wf_sigs = wf.signals()
+        tf0, tr0 = windows[0]
+        rep_wf = check_burst(
+            wf_sigs[0],
+            wf_sigs[1],
+            wf_sigs[2],
+            wf_sigs[3],
+            REF_SPI_MODES[mode_num],
+            F_CLK_HZ,
+            t0=round(tf0) - 1,
+            t1=round(tr0) + 1,
+        )
+        assert rep_wf.ok and rep_wf.miso_bytes == list(exp_rx0), rep_wf
+        dut._log.info(
+            f"SpiController RTL pass (mode {mode_num}, spi_device_mode{mode_num}.hex on uio[4..7], "
+            f"seed={seed}, offset={ppm:+.0f} ppm, jitter=+-8 ns): MISO {[b0.rx_bytes.hex(), b1.rx_bytes.hex()]}"
+        )
+
+    # Deliberately broken SpiController variants on RTL top -> rejected by check_burst
+    mode0_words = parse_hex_image(REPO_ROOT / "firmware" / "build" / "spi_device_mode0.hex")
+    for fault, expected_sub in (
+        ("wrong_cpol_idle", "CPOL"),
+        ("partial_byte_7bits", "whole number of bytes"),
+    ):
+        rec_f = SessionRecorder(num_wires=4, initial_levels=(0, 0, 0, 1), protocol_label="spi")
+        harness_f = CocotbBusHarness(dut, pins=BUS_ROW_PINS, recorder=rec_f)
+        bad_spi = SpiController(
+            DeviceTimebase(1000.0, seed=8885),
+            mode=0,
+            fault_mode=fault,
+            name=f"bad_spi_{fault}",
+        )
+        harness_f.attach_spi(bad_spi)
+        bad_spi.queue_burst([0xA5])
+        await load_program(dut, mode0_words)
+        await _wait_device_done(
+            dut,
+            bad_spi,
+            completed_list=bad_spi.completed_bursts,
+            expected_count=1,
+            max_cycles=10_000,
+        )
+        harness_f.stop()
+        await Timer(10, unit="ps")
+
+        tf_f, tr_f = _cs_windows(rec_f.signal(3))[0]
+        rep_f = check_burst(
+            rec_f.signal(0),
+            rec_f.signal(1),
+            rec_f.signal(2),
+            rec_f.signal(3),
+            REF_SPI_MODES[0],
+            F_CLK_HZ,
+            t0=tf_f,
+            t1=tr_f,
+        )
+        assert not rep_f.ok and any(expected_sub in v for v in rep_f.violations), rep_f
+
+
+@cocotb.test()
+async def test_spi_controller_reports_chip_device_errors_without_helping(dut):
+    """`SpiController` detects and reports chip-side SPI device errors on the RTL top
+    without helping:
+    1. Delayed MISO launch mutant (`miso-setup` timing error).
+    2. Wrong-mode (`spi_device_mode1.hex` vs mode-0 controller), state-XOR-skipping
+       mutant, and over-ceiling 30-cycle/bit (`600 ns`) SCLK (`rx-mismatch`).
+    3. Stuck MISO output enable after CS release (`miso-not-released`)."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    m0_src = (REPO_ROOT / "firmware" / "asm" / "spi_device_mode0.asm").read_text(encoding="utf-8")
+    m0_words = parse_hex_image(REPO_ROOT / "firmware" / "build" / "spi_device_mode0.hex")
+    m1_words = parse_hex_image(REPO_ROOT / "firmware" / "build" / "spi_device_mode1.hex")
+
+    # 1. Delayed MISO launch mutant -> MISO toggles inside sampling setup window (`miso-setup`)
+    late_src = _mutate_once(
+        m0_src,
+        "        OUT   UIO_OUT, R2       ; launch next MISO bit on trailing edge\n",
+        "        WAIT  13\n"
+        "        OUT   UIO_OUT, R2       ; NEGCTL: delayed MISO launch near sample edge\n",
+        "spi_late_miso",
+    )
+    late_words = asm.assemble_text(late_src, "<spi_late_miso>").words
+    harness1 = CocotbBusHarness(dut, pins=BUS_ROW_PINS)
+    ctrl1 = SpiController(
+        DeviceTimebase(1000.0, seed=8890),
+        mode=0,
+        min_miso_setup_ns=120.0,
+    )
+    harness1.attach_spi(ctrl1)
+    ctrl1.queue_burst([0xA5], expected_rx=[0x5A])
+    await load_program(dut, late_words)
+    await _wait_device_done(
+        dut,
+        ctrl1,
+        completed_list=ctrl1.completed_bursts,
+        expected_count=1,
+        max_cycles=10_000,
+    )
+    harness1.stop()
+    await Timer(10, unit="ps")
+
+    assert not ctrl1.completed_bursts[0].ok
+    assert any(e.kind == "miso-setup" for e in ctrl1.protocol_errors), ctrl1.protocol_errors
+
+    # 2a. Wrong-mode chip image (`spi_device_mode1.hex` driven by mode-0 SpiController)
+    harness2 = CocotbBusHarness(dut, pins=BUS_ROW_PINS)
+    ctrl2 = SpiController(
+        DeviceTimebase(1000.0, seed=8891),
+        mode=0,
+        min_miso_setup_ns=120.0,
+    )
+    harness2.attach_spi(ctrl2)
+    ctrl2.queue_burst([0xA5, 0x3C], expected_rx=[0x5A, 0xFF])
+    await load_program(dut, m1_words)
+    await _wait_device_done(
+        dut,
+        ctrl2,
+        completed_list=ctrl2.completed_bursts,
+        expected_count=1,
+        max_cycles=10_000,
+    )
+    harness2.stop()
+    await Timer(10, unit="ps")
+
+    assert not ctrl2.completed_bursts[0].ok
+    assert ctrl2.completed_bursts[0].rx_bytes != bytes([0x5A, 0xFF])
+    assert any(e.kind == "rx-mismatch" for e in ctrl2.protocol_errors), ctrl2.protocol_errors
+
+    # 2b. State-XOR-skipping mutant (`skip_state_xor`) -> raw corrupted byte kept, `rx-mismatch`
+    noxor_src = _mutate_once(m0_src, "        XOR   R0, R3\n", "        NOP\n", "spi_skip_xor")
+    noxor_words = asm.assemble_text(noxor_src, "<spi_skip_xor>").words
+    harness3 = CocotbBusHarness(dut, pins=BUS_ROW_PINS)
+    ctrl3 = SpiController(DeviceTimebase(1000.0, seed=8892), mode=0)
+    harness3.attach_spi(ctrl3)
+    ctrl3.queue_burst([0xA5], expected_rx=[0x5A])
+    ctrl3.queue_burst([0x3C], expected_rx=[0xFF])
+    await load_program(dut, noxor_words)
+    await _wait_device_done(
+        dut,
+        ctrl3,
+        completed_list=ctrl3.completed_bursts,
+        expected_count=2,
+        max_cycles=12_000,
+    )
+    harness3.stop()
+    await Timer(10, unit="ps")
+
+    assert ctrl3.completed_bursts[0].ok and not ctrl3.completed_bursts[1].ok
+    assert ctrl3.completed_bursts[1].rx_bytes == bytes([0xA5]), "must not help/fix bad reply"
+    assert any(e.kind == "rx-mismatch" for e in ctrl3.protocol_errors), ctrl3.protocol_errors
+
+    # 2c. Over-ceiling SCLK (520 ns = 26 core cycles/bit < 34-cycle single-byte ceiling)
+    harness4 = CocotbBusHarness(dut, pins=BUS_ROW_PINS)
+    ctrl4 = SpiController(DeviceTimebase(520.0, seed=8893), mode=0)
+    harness4.attach_spi(ctrl4)
+    conv_fast = DeviceConversation()
+    for b_probe in (0xFF, 0xA5, 0x3C, 0x81):
+        ctrl4.queue_burst([b_probe], expected_rx=conv_fast.exchange_burst([b_probe]))
+    await load_program(dut, m0_words)
+    await _wait_device_done(
+        dut,
+        ctrl4,
+        completed_list=ctrl4.completed_bursts,
+        expected_count=4,
+        max_cycles=15_000,
+    )
+    harness4.stop()
+    await Timer(10, unit="ps")
+
+    assert any(e.kind == "rx-mismatch" for e in ctrl4.protocol_errors), (
+        "over-ceiling 26-cycle/bit SCLK unexpectedly passed all 4 stateful replies"
+    )
+
+    # 3. Stuck MISO output enable on CS release (`miso-not-released`)
+    stuck_miso_src = _mutate_once(
+        m0_src,
+        "release_cs:\n        LDI   R2, 0x00\n",
+        "release_cs:\n        LDI   R2, 0x40\n",
+        "spi_stuck_miso_oe",
+    )
+    stuck_miso_words = asm.assemble_text(stuck_miso_src, "<spi_stuck_miso_oe>").words
+    harness5 = CocotbBusHarness(dut, pins=BUS_ROW_PINS)
+    ctrl5 = SpiController(DeviceTimebase(1000.0, seed=8894), mode=0)
+    harness5.attach_spi(ctrl5)
+    ctrl5.queue_burst([0xA5], expected_rx=[0x5A])
+    await load_program(dut, stuck_miso_words)
+    await _wait_device_done(
+        dut,
+        ctrl5,
+        completed_list=ctrl5.completed_bursts,
+        expected_count=1,
+        max_cycles=10_000,
+    )
+    harness5.stop()
+    await Timer(10, unit="ps")
+
+    assert not ctrl5.completed_bursts[0].ok
+    assert any(e.kind == "miso-not-released" for e in ctrl5.protocol_errors), ctrl5.protocol_errors

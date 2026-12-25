@@ -75,3 +75,14 @@ class PinMap:
 
 
 DEFAULT_PINS = PinMap()
+
+# DR 0030 lower-row bus pins (`W0..W3` = `uio[4..7]`), leaving `uio[0..3]`
+# free for the Engine 0 SPI-flash Pmod (`i2c_target.asm`, `spi_device_mode*.asm`).
+BUS_ROW_PINS = PinMap(
+    i2c_scl_bit=6,
+    i2c_sda_bit=7,
+    spi_cs_bit=4,
+    spi_mosi_bit=5,
+    spi_miso_bit=6,
+    spi_sclk_bit=7,
+)
