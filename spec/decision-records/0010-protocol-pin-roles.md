@@ -375,6 +375,10 @@ inventory is a hard failure.
     "ws2812_rx": {
       "uio_dir": "0xE0",
       "uio_od": "0x00"
+    },
+    "eth_10bt_n": {
+      "uio_dir": "0x01",
+      "uio_od": "0x00"
     }
   },
   "bench_debug": {
@@ -527,6 +531,10 @@ inventory is a hard failure.
       "RESULT[5]",
       "RESULT[6]",
       "RESULT[7]"
+    ],
+    "eth_10bt": [
+      "TD+",
+      "TD-"
     ]
   },
   "pins": [
@@ -562,7 +570,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": "PROG_SER during the load phase; CAN_RXD (run phase) is the CAN transceiver's R output read by the issue #450 image -- the load phase ends before any protocol image runs, so the two roles never coincide"
     },
@@ -598,7 +607,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "RX",
         "ws2812_rx": "RX",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -634,7 +644,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -670,7 +681,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -706,7 +718,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -742,7 +755,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -778,7 +792,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -814,7 +829,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -850,9 +866,10 @@ inventory is a hard failure.
         "usb_ls_tx": "USB_DP",
         "host_supervisor": "TX",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "RESULT[0]"
+        "ws2812_rx_result": "RESULT[0]",
+        "eth_10bt": "TD+"
       },
-      "shared_pin_rationale": "One image runs on Engine 0 at a time: the UART/DMX512 transmitters, the Engine 0 live UART host-command supervisor (host_supervisor TX, issue #944), the Low-Speed USB 1.1 transmitter (USB_DP) and the CAN node (issue #450) each drive this pad from their own image; the result[0] role belongs to the echo images"
+      "shared_pin_rationale": "One image runs on Engine 0 at a time: the UART/DMX512 transmitters, the Engine 0 live UART host-command supervisor (host_supervisor TX, issue #944), the Low-Speed USB 1.1 transmitter (USB_DP), the CAN node (issue #450) and the 10BASE-T transmitter's TD+ (issue #949) each drive this pad from their own image; the result[0] role belongs to the echo images"
     },
     {
       "pin": "uo_out[1]",
@@ -886,7 +903,8 @@ inventory is a hard failure.
         "usb_ls_tx": "USB_DM",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "RESULT[1]"
+        "ws2812_rx_result": "RESULT[1]",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": "One image runs at a time: Modbus DE (issue #446) and Low-Speed USB 1.1 D- (USB_DM) each drive this pad from their own image; the result[1] role belongs to the echo images"
     },
@@ -922,7 +940,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "RESULT[2]"
+        "ws2812_rx_result": "RESULT[2]",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -958,7 +977,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "RESULT[3]"
+        "ws2812_rx_result": "RESULT[3]",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -994,7 +1014,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "RESULT[4]"
+        "ws2812_rx_result": "RESULT[4]",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1030,7 +1051,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "RESULT[5]"
+        "ws2812_rx_result": "RESULT[5]",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1066,7 +1088,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "RESULT[6]"
+        "ws2812_rx_result": "RESULT[6]",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1102,7 +1125,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "RESULT[7]"
+        "ws2812_rx_result": "RESULT[7]",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1138,9 +1162,10 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "TD-"
       },
-      "shared_pin_rationale": ""
+      "shared_pin_rationale": "The SPI image drives CS and the DALI image its TX line, each push-pull from its own image; the 10BASE-T TD- image (Engine 1, issue #949) drives its line push-pull here with UIO_DIR bit 0 set. One image runs at a time, and DR 0012 sets the mode per image"
     },
     {
       "pin": "uio[1]",
@@ -1174,7 +1199,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": "The SPI image drives MOSI. The DALI image samples the isolated receiver here with UIO_DIR bit 1 clear."
     },
@@ -1210,7 +1236,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": "Standard SPI and I2C Pmod rows overlap here by Tiny Tapeout's design: one row carries one protocol and one firmware image is loaded per run. The SPI images leave the pin an input (UIO_DIR bit 2 = 0, UIO_OD bit 2 = 0) and sample MISO on uio_in[2]; the I2C images make it open-drain SCL (UIO_OD bit 2); the SWD images drive it push-pull as SWCLK (UIO_DIR bit 2). DR 0012 sets the mode per image, so no image sees the other's role."
     },
@@ -1246,7 +1273,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": "Push-pull SCLK (SCK) in the SPI images (UIO_DIR bit 3), open-drain SDA in the I2C images (UIO_OD bit 3), and SWDIO in the SWD images -- push-pull while the probe drives it (UIO_DIR bit 3), released for the target's response phases (added by #452): several electrical roles on one pad, legal only because DR 0012 sets the pin mode at run time per image and one image is loaded per run. No role exists while another profile runs."
     },
@@ -1282,7 +1310,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "unused",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1318,7 +1347,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "G_STB",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1354,7 +1384,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "R_STB",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1390,7 +1421,8 @@ inventory is a hard failure.
         "usb_ls_tx": "unused",
         "host_supervisor": "unused",
         "ws2812_rx": "B_STB",
-        "ws2812_rx_result": "unused"
+        "ws2812_rx_result": "unused",
+        "eth_10bt": "unused"
       },
       "shared_pin_rationale": ""
     }
@@ -1899,6 +1931,29 @@ inventory is a hard failure.
       "patterns": [
         "bench_ws2812_rx"
       ]
+    },
+    {
+      "file": "firmware/asm/eth_10bt_p.asm",
+      "profile": "eth_10bt_p",
+      "patterns": [
+        "asm_ports",
+        "eth_10bt_p_images"
+      ]
+    },
+    {
+      "file": "firmware/asm/eth_10bt_n.asm",
+      "profile": "eth_10bt_n",
+      "patterns": [
+        "asm_ports",
+        "eth_10bt_n_images"
+      ]
+    },
+    {
+      "file": "verification/test_multi_engine_eth_10bt.py",
+      "profile": "bench_eth_10bt",
+      "patterns": [
+        "bench_eth_10bt"
+      ]
     }
   ]
 }
@@ -1937,6 +1992,9 @@ inventory is a hard failure.
 | `bench_usb_ls` | the Low-Speed USB bench's `DP_PIN, DP_BIT` and `DM_PIN, DM_BIT` constants name the table's `usb_ls_tx` pins |
 | `host_supervisor_link` | in `host_supervisor.asm`: TX idle/start/data/stop on `host_supervisor.TX` (`uo_out[0]`), RX start-edge polls and data-bit shift isolation on `host_supervisor.RX` (`ui_in[1]`), on-chip `PIN_UO_MASK` bit-0 guard preserving Engine 0's `uo_out[0]` TX pin, and neither `UIO_DIR` nor `UIO_OD` written (added by #944) |
 | `bench_host_supervisor` | the supervisor bench's `RX_PIN, RX_BIT` and `TX_PIN, TX_BIT` constants name the table's `host_supervisor` pins (added by #944) |
+| `eth_10bt_p_images` | in `eth_10bt_p.asm`: every `OUT` goes to the TD+ pin's port (`UO_OUT`) from `R0` or `R1` (the octet and its complement, the two registers the line alternates between), no pin is read, `WCTL PIN_UO_MASK` and `WCTL PIN_UIO_MASK` (DR 0027's per-engine pin masks, by name or by index) are each loaded with the table's `eth_10bt` `TD+` / `TD-` masks by their nearest `LDI`, and neither `UIO_DIR` nor `UIO_OD` is written (added by #949) |
+| `eth_10bt_n_images` | in `eth_10bt_n.asm`: every `OUT` goes to the TD- pin's port (`UIO_OUT`) from `R0` or `R1`, no pin is read, and `WCTL UIO_OD` never appears; `UIO_DIR = 0x01`, written after the idle image, is `pin_modes.eth_10bt_n` and is checked by `runtime_pin_mode` (added by #949) |
+| `bench_eth_10bt` | the 10BASE-T bench's `P_PIN, P_BIT` and `N_PIN, N_BIT` constants name the table's `eth_10bt` `TD+` and `TD-` pins (added by #949) |
 | `onewire_device` | in `onewire_device.asm`: the 1-Wire DS18B20 responder shares the `onewire` profile (`DQ` open-drain on `uio[3]`, `UIO_OD = 0x08`) and touches zero `uo_out` pins (`OUT UO_OUT` is forbidden rather than required) (added by #904) |
 | `bench_*` | the named module-level constants and capture specs of each bench (`TX_PIN/TX_BIT`, `CS_BIT…`, `MISO_PIN/MISO_BIT`, `SCL_PIN/SDA_PIN`, `DIN_PIN/DIN_BIT` (#141), `CLK_BIT/DATA_BIT` (#235), `SWCLK_BIT/SWDIO_BIT` (#452), `BCLK_PIN/BCLK_BIT`, `WS_PIN/WS_BIT`, `SD_PIN/SD_BIT` (#451); since issue #136 also `LINE_PIN`, `CAPTURE_SPECS`, the `i2c_board(dut, scl=SCL_BIT, sda=SDA_BIT)` wiring of the pad model, and every `pads.*` call naming a pad as `SCL_BIT`/`SDA_BIT`, in place of the removed `_RELEASED`, `_ACK_PULL`, `(sda_drive << N)` and `per_scl`/`per_sda`; since issue #155 the SPI bench's `CAPTURE_SPECS` port and bit for CS/SCLK/MOSI, `LINE_PIN`, the `spi_board(dut, cs=CS_BIT, sclk=SCLK_BIT, mosi=MOSI_BIT, miso=MISO_BIT)` wiring and its `pads.*` calls by named bit; since issue #488 the NEC IR RX bench's `RX_PIN/RX_BIT`), and `load_program`'s `ui_in` assignments |
 | `top_load_wiring` / `top_uio_oe` / `top_port_passthrough` | `.mode_pin(ui_in[n])`, `.serial_in(ui_in[n])`, `assign uio_oe = …;`, whole-bus `.port_*` connections |
@@ -2441,3 +2499,45 @@ patterns hold `firmware/asm/ws2812_rx.asm` and
 ## Post-DR 0028 Amendment Note (2026-12-24, issue #944) — Engine 0 live UART host-command supervisor
 
 *Amendment note, 2026-12-24 (the record's Status line above is unchanged).* `host_supervisor.asm` runs continuously on Engine 0 (`0` `HALT` instructions, 248 words) under [DR 0027](0027-multi-engine-8x4-architecture.md) to stop, hot-load (`SEC_PM_LO`), re-mask (`PIN_UO_MASK` / `PIN_UIO_MASK`), message (`MBOX_DATA` / `MBOX_STATUS`), and restart secondary Engines `1..3` during run phase without pulsing `rst_n`. Its two-wire stop-and-wait host link uses Tiny Tapeout USB-UART Option B ([DR 0013](0013-program-loading.md), [DR 0030](0030-pin-architecture.md)): `RX` on `ui_in[1]` (8N1 LSB-first at 50 core cycles/bit) and `TX` on `uo_out[0]` (push-pull, idle high). Engine 0 writes neither `UIO_DIR` nor `UIO_OD` (`0x00`), so `host_supervisor` has no `pin_modes` entry, and on-chip `OP_SET_MASKS` rejects any request with `PIN_UO_MASK[0] == 1` (`NAK`) so Engine 0 never loses its `uo_out[0]` TX reply pin while `firmware/tools/host_link.py` tracks running siblings' masks on the host. The `host_supervisor_link` and `bench_host_supervisor` patterns hold the firmware and multi-engine cocotb bench to this assignment.
+
+## Update of 2026-12-24 — 10BASE-T transmit images, DR 0029 item 1 (#949)
+
+*Post-ratification note (2026-12-24, issue #949): this `eth_10bt` firmware
+profile is a post-[DR 0028](0028-second-two-key-ratification-act.md) addition
+on the frozen DR 0017 ISA and was **not** part of DR 0028's 2026-12-12
+ratification act. This record's `Status:` line above is unchanged, and so is
+DR [0029](0029-10base-t-transmit-in-firmware.md)'s (Proposed).*
+
+DR 0029 item 1 ships 10BASE-T transmit as two images in lockstep, one per
+engine: `eth_10bt_p.asm` has Engine 0 drive `TD+` and `eth_10bt_n.asm` has
+Engine 1 drive `TD-`. The images move to `firmware/asm/` from
+`verification/cocotb/multi_engine_eth_10bt/` once they have routed-netlist
+runs (#877), and every file under `firmware/asm/` needs a profile here. The
+table records that as the `eth_10bt` phase: `TD+` on `uo_out[0]`, a driven
+push-pull role on the pad that the UART / DMX512 / Modbus transmitters, the
+Low-Speed USB `USB_DP` and the CAN node also use, and `TD-` on `uio[0]`, a
+driven push-pull role on the runtime pad that is SPI `CS` and DALI `TX` in
+other images. Both pins' `shared_pin_rationale` covers the new phase the way
+it covers the others: one image (here, one pair of images) runs at a time,
+and DR 0012 sets the mode per image. No pin is read. The run-phase table
+above is not widened for this phase.
+
+The two images are held by two inventory profiles because they differ in
+what they write to the pin-mode registers:
+
+- `eth_10bt_p` (`eth_10bt_p_images`): the TD+ image drives a dedicated
+  output, so it writes neither `UIO_DIR` nor `UIO_OD` and has no `pin_modes`
+  entry. It does configure both engines' DR 0027 pin masks before it starts
+  Engine 1: `WCTL PIN_UO_MASK` is the table's `TD+` mask and `WCTL
+  PIN_UIO_MASK` the `TD-` mask (both `0x01`), each taken from its nearest
+  `LDI`, by register name or by the index the assembler accepts.
+- `eth_10bt_n` (`eth_10bt_n_images`): the TD- image drives a runtime pin, so
+  it is an entry in `pin_modes`: `UIO_DIR` `0x01`, `UIO_OD` `0x00`. It
+  writes its idle level to `UIO_OUT` first and then `UIO_DIR = 0x01`
+  (uio[0] a push-pull output), as `runtime_pin_mode` requires, and
+  `UIO_OD` never appears.
+
+The bench's `P_PIN, P_BIT` and `N_PIN, N_BIT` are checked by the
+`bench_eth_10bt` profile. The frame itself -- Manchester timing, the FCS,
+TP_IDL and the lockstep of the pair -- is graded by the independent receiver
+(`verification/reference_models/ethernet_10bt.py`), not by these patterns.

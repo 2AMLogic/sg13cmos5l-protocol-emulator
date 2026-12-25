@@ -853,6 +853,144 @@ table_move_case("USB LS DM moved in the table alone", "usb_ls_tx",
                 "uo_out[1]", "uo_out[2]", "USB_DM", "firmware/asm/usb_ls_tx.asm")
 
 
+# 10BASE-T transmit (DR 0029 item 1, issue #949): two images in lockstep.
+# The TD+ image configures both engines' DR 0027 pin masks and writes no
+# pin-mode register; the TD- image drives a runtime uio pin, so its pin mode
+# is the table's (`pin_modes.eth_10bt_n`).
+concrete_mutation_case(
+    "10BASE-T TD+ pin mask mutated (PIN_UO_MASK)",
+    "firmware/asm/eth_10bt_p.asm",
+    "        LDI   R0, 0x01\n        WCTL  PIN_UO_MASK, R0",
+    "        LDI   R0, 0x02\n        WCTL  PIN_UO_MASK, R0",
+    "`WCTL PIN_UO_MASK` writes 0x02, but the table's eth_10bt TD+ pin uo_out[0] is 0x01",
+)
+
+concrete_mutation_case(
+    "10BASE-T TD- pin mask mutated (PIN_UIO_MASK, the pin the TD+ image hands to Engine 1)",
+    "firmware/asm/eth_10bt_p.asm",
+    "        LDI   R0, 0x01\n        WCTL  PIN_UIO_MASK, R0",
+    "        LDI   R0, 0x04\n        WCTL  PIN_UIO_MASK, R0",
+    "`WCTL PIN_UIO_MASK` writes 0x04, but the table's eth_10bt TD- pin uio[0] is 0x01",
+)
+
+@case("10BASE-T pin masks: the control register's index spelling is the same site")
+def _(fx):
+    """Issue #711's rule, for DR 0027's pin masks: `WCTL 0x1C, R0` assembles
+    to the same word as `WCTL PIN_UIO_MASK, R0`, so it must be the same
+    checked site. Checked in process, asserting on the concrete layer; the
+    emulator record is loaded because it inventories files on this tree."""
+    rel = "firmware/asm/eth_10bt_p.asm"
+
+    def sites():
+        ck = load_checker().Checker(fx.root, RECORD, EMU_RECORD)
+        ck.load_emulator()
+        assert ck.load_table(), ck.schema.errors
+        ck.run_inventory()
+        assert ck.concrete.ok, ck.concrete.errors
+        return ck.concrete.sites
+
+    by_name = sites()
+    fx.mutate(rel, "WCTL  PIN_UIO_MASK, R0", "WCTL  0x1C, R0")
+    assert sites() == by_name
+    fx.mutate(rel, "WCTL  PIN_UO_MASK, R0", "WCTL  0x1B, R0")
+    assert sites() == by_name
+    fx.mutate(rel, "        LDI   R0, 0x01\n        WCTL  0x1C, R0",
+              "        LDI   R0, 0x04\n        WCTL  0x1C, R0")
+    out = expect_fail(fx, "`WCTL PIN_UIO_MASK` writes 0x04", "concrete-firmware-bench")
+    assert "eth_10bt_p.asm:9" in out, out
+
+concrete_mutation_case(
+    "10BASE-T TD+ image writes a pin-mode register",
+    "firmware/asm/eth_10bt_p.asm",
+    "        WCTL  PIN_UO_MASK, R0 ; Engine 0 owns uo_out[0]\n",
+    "        WCTL  PIN_UO_MASK, R0 ; Engine 0 owns uo_out[0]\n        WCTL  UIO_DIR, R0\n",
+    "writes UIO_DIR; eth_10bt_p drives TD+ on a dedicated output",
+)
+
+concrete_mutation_case(
+    "10BASE-T TD+ line driven from the next-octet register",
+    "firmware/asm/eth_10bt_p.asm",
+    "        OUT   UO_OUT, R1\n",
+    "        OUT   UO_OUT, R2\n",
+    "OUT UO_OUT from R2; only R0 and R1 (the octet and its complement) may drive the eth_10bt TD+ pin",
+)
+
+concrete_mutation_case(
+    "10BASE-T TD- image opens its line's drain instead of driving push-pull",
+    "firmware/asm/eth_10bt_n.asm",
+    "        WCTL  UIO_DIR, R0     ; uio[0] is a push-pull output\n",
+    "        WCTL  UIO_DIR, R0     ; uio[0] is a push-pull output\n        WCTL  UIO_OD, R0\n",
+    "writes WCTL UIO_OD; eth_10bt_n drives TD- push-pull only",
+)
+
+unwired_mutation_case(
+    "10BASE-T TD- driver enables the wrong uio pin",
+    "firmware/asm/eth_10bt_n.asm",
+    "        LDI   R0, 0x01\n        WCTL  UIO_DIR, R0",
+    "        LDI   R0, 0x02\n        WCTL  UIO_DIR, R0",
+    "eth_10bt_n.asm: `WCTL UIO_DIR` writes 0x2, table push-pull mask is 0x01",
+)
+
+unwired_mutation_case(
+    "10BASE-T TD- image never enables its driver",
+    "firmware/asm/eth_10bt_n.asm",
+    "        LDI   R0, 0x01\n        WCTL  UIO_DIR, R0     ; uio[0] is a push-pull output\n",
+    "",
+    "eth_10bt_n.asm: drives push-pull pins (mask 0x01) but has no `WCTL UIO_DIR`",
+)
+
+concrete_mutation_case(
+    "10BASE-T TD- line driven from the next-octet register",
+    "firmware/asm/eth_10bt_n.asm",
+    "        OUT   UIO_OUT, R0     ; idle level before the driver is enabled",
+    "        OUT   UIO_OUT, R2     ; idle level before the driver is enabled",
+    "OUT UIO_OUT from R2; only R0 and R1 (the octet and its complement) may drive the eth_10bt TD- pin",
+)
+
+concrete_mutation_case(
+    "10BASE-T bench TD+ pin mutated",
+    "verification/test_multi_engine_eth_10bt.py",
+    'P_PIN, P_BIT = "uo_out", 0',
+    'P_PIN, P_BIT = "uo_out", 1',
+    "P_PIN/P_BIT is uo_out[1]",
+)
+
+concrete_mutation_case(
+    "10BASE-T bench TD- pin mutated",
+    "verification/test_multi_engine_eth_10bt.py",
+    'N_PIN, N_BIT = "uio", 0',
+    'N_PIN, N_BIT = "uio", 1',
+    "N_PIN/N_BIT is uio[1]",
+)
+
+table_mutation_case(
+    "10BASE-T TD+ moved in the table alone: the TD+ image and the bench fail by file",
+    lambda t: (pin(t, "uo_out[0]")["protocol_roles"].__setitem__("eth_10bt", "unused"),
+               pin(t, "uo_out[1]")["protocol_roles"].__setitem__("eth_10bt", "TD+")),
+    "`WCTL PIN_UO_MASK` writes 0x01, but the table's eth_10bt TD+ pin uo_out[1] is 0x02",
+    layer="concrete-firmware-bench",
+)
+
+table_mutation_case(
+    "10BASE-T TD- moved in the table alone: the declared pin mode no longer derives",
+    lambda t: (pin(t, "uio[0]")["protocol_roles"].__setitem__("eth_10bt", "unused"),
+               pin(t, "uio[1]")["protocol_roles"].__setitem__("eth_10bt", "TD-")),
+    "table.pin_modes.eth_10bt_n.uio_dir 0x01 != 0x02 derived",
+)
+
+
+@case("10BASE-T TD- moved with its pin mode: the bench fails and the TD- driver is unwired")
+def _(fx):
+    def mv(t):
+        pin(t, "uio[0]")["protocol_roles"]["eth_10bt"] = "unused"
+        pin(t, "uio[1]")["protocol_roles"]["eth_10bt"] = "TD-"
+        t["pin_modes"]["eth_10bt_n"]["uio_dir"] = "0x02"
+    fx.mutate_table(mv)
+    out = expect_fail(fx, "N_PIN/N_BIT is uio[0] but the table assigns eth_10bt.TD- to uio[1]",
+                      "concrete-firmware-bench")
+    assert "unwired: firmware/asm/eth_10bt_n.asm: `WCTL UIO_DIR` writes 0x1, table push-pull mask is 0x02" in out, out
+
+
 concrete_mutation_case(
     "PS/2 released-bus image mutated",
     "firmware/asm/ps2_device.asm",
@@ -2674,6 +2812,7 @@ def _(fx):
         "prof_core", "prof_isa_ports", "prof_dali", "prof_bench_dali",
         "prof_usb_ls_tx", "prof_bench_usb_ls",
         "prof_host_supervisor", "prof_bench_host_supervisor",
+        "prof_eth_10bt_p", "prof_eth_10bt_n", "prof_bench_eth_10bt",
     }
 
     classified = metadata | concrete
