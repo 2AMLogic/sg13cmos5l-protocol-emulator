@@ -345,6 +345,14 @@ class AssuranceCountDrift(TreeTestCase):
         self.assertTrue(any(f"summary.json covers {n} images" in e for e in errs), errs)
         self.assertTrue(any("new_proto" in e for e in errs), errs)
 
+    def test_missing_single_engine_inventory_fails(self):
+        summary_path = self.root / "docs/data/silicon_assurance_summary.json"
+        doc = json.loads(summary_path.read_text(encoding="utf-8"))
+        del doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"]
+        summary_path.write_text(json.dumps(doc), encoding="utf-8")
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any("no usable firmware_images" in e for e in errs), errs)
+
     def test_multi_engine_sha256_mismatch_fails(self):
         summary_path = self.root / "docs/data/silicon_assurance_summary.json"
         doc = json.loads(summary_path.read_text(encoding="utf-8"))

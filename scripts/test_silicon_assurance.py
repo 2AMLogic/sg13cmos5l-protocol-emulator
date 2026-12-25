@@ -45,6 +45,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -927,6 +928,35 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
             raise AssertionError(f"assert_public_hygiene failed to reject {bad_payload!r}")
 
 
+def test_generated_runner_testbenches_elaborate() -> None:
+    """Both generated Icarus TBs elaborate against a port-matched DUT stub (no PDK/SDF needed)."""
+    if shutil.which("iverilog") is None:
+        print("SKIP: testbench elaboration smoke test (iverilog not on PATH)")
+        return
+    stub = """`timescale 1ns/1ps
+module tt_um_2amlogic_protocol_emulator (
+  input wire clk, input wire ena, input wire rst_n,
+  input wire [7:0] ui_in, input wire [7:0] uio_in,
+  output wire [7:0] uio_oe, output wire [7:0] uio_out, output wire [7:0] uo_out
+);
+endmodule
+"""
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        stub_v = work / "stub.v"
+        stub_v.write_text(stub, encoding="utf-8")
+        for writer in (rsa._write_protocol_runner_tb, rsa._write_multi_engine_runner_tb):
+            for sdf_path in (None, work / "dummy.sdf"):
+                tb = work / "tb.sv"
+                writer(tb, sdf_path=sdf_path)
+                proc = subprocess.run(
+                    ["iverilog", "-g2012", "-t", "null", str(tb), str(stub_v)],
+                    capture_output=True,
+                    text=True,
+                )
+                assert proc.returncode == 0, f"{writer.__name__} (sdf={sdf_path}):\n{proc.stderr}"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -949,7 +979,8 @@ def main() -> int:
     for fn in summary_tests:
         fn(args.summary)
     test_runner_pure_helpers_and_negative_controls()
-    total = len(summary_tests) + 1
+    test_generated_runner_testbenches_elaborate()
+    total = len(summary_tests) + 2
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 

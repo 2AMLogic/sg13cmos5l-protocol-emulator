@@ -2514,7 +2514,7 @@ module tb_proto;
       @(posedge clk);
       cur_cyc = cur_cyc + 1;
     end
-    #(2.0 * clk_half_ns - 2.0);
+    #18.0;
     logging = 1'b0;
     $fclose(fd_out);
     $finish;

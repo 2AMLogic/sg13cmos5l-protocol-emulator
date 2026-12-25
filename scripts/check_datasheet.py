@@ -677,58 +677,51 @@ def check_assurance_counts(root: Path) -> list:
     pending_stems = set(pending_map)
     covered_stems = single_stems | multi_stems
 
-    if single_stems:
-        overlap = sorted(single_stems & multi_stems)
-        if overlap:
-            errs.append(
-                "silicon_assurance_summary.json double-counts image(s) across single-engine "
-                "and multi-engine legs: " + ", ".join(overlap)
-            )
-        unaccounted = sorted(disk_stems - (covered_stems | pending_stems))
-        if unaccounted:
-            errs.append(
-                f"silicon_assurance_summary.json covers {images} images "
-                f"(+ {len(multi_stems)} multi-engine, {len(pending_stems)} pending), "
-                f"firmware/build has {committed} `.hex` files "
-                f"(unaccounted: {', '.join(unaccounted)})"
-            )
-        missing_single = sorted(single_stems - disk_stems)
-        if missing_single:
-            errs.append(
-                "silicon_assurance_summary.json lists missing firmware/build/*.hex: "
-                + ", ".join(missing_single)
-            )
-        missing_pending = sorted(pending_stems - disk_stems)
-        if missing_pending:
-            errs.append(
-                "PENDING_COVERAGE_IMAGES lists missing firmware/build/*.hex: "
-                + ", ".join(missing_pending)
-            )
-        stale_pending = sorted(covered_stems & pending_stems)
-        if stale_pending:
-            errs.append(
-                "PENDING_COVERAGE_IMAGES still lists covered image(s): "
-                + ", ".join(stale_pending)
-            )
-    else:
-        expected_single = len(disk_stems - multi_stems - pending_stems)
-        if images != expected_single:
-            errs.append(
-                f"silicon_assurance_summary.json covers {images} images, "
-                f"firmware/build has {expected_single} audited `.hex` files"
-            )
+    if not single_stems:
+        errs.append("silicon_assurance_summary.json has no usable firmware_images entries")
+    overlap = sorted(single_stems & multi_stems)
+    if overlap:
+        errs.append(
+            "silicon_assurance_summary.json double-counts image(s) across single-engine "
+            "and multi-engine legs: " + ", ".join(overlap)
+        )
+    unaccounted = sorted(disk_stems - (covered_stems | pending_stems))
+    if unaccounted:
+        errs.append(
+            f"silicon_assurance_summary.json covers {images} images "
+            f"(+ {len(multi_stems)} multi-engine, {len(pending_stems)} pending), "
+            f"firmware/build has {committed} `.hex` files "
+            f"(unaccounted: {', '.join(unaccounted)})"
+        )
+    missing_single = sorted(single_stems - disk_stems)
+    if missing_single:
+        errs.append(
+            "silicon_assurance_summary.json lists missing firmware/build/*.hex: "
+            + ", ".join(missing_single)
+        )
+    missing_pending = sorted(pending_stems - disk_stems)
+    if missing_pending:
+        errs.append(
+            "PENDING_COVERAGE_IMAGES lists missing firmware/build/*.hex: "
+            + ", ".join(missing_pending)
+        )
+    stale_pending = sorted(covered_stems & pending_stems)
+    if stale_pending:
+        errs.append(
+            "PENDING_COVERAGE_IMAGES still lists covered image(s): "
+            + ", ".join(stale_pending)
+        )
 
     sdf = t1["total_sdf_corner_runs"]
     rtl = t1["total_rtl_reference_runs"]
     all_sdf = sdf + multi["total_sdf_corner_runs"]
     all_rtl = rtl + multi["total_rtl_reference_runs"]
 
-    # (file, pattern with one group per count, allowed expected value tuple(s))
-    covered_total = len(covered_stems) if single_stems else images + len(multi_stems)
+    # (file, pattern with one group per count, expected values)
     audit = "docs/silicon-assurance-audit.md"
     claims = [
         (audit, r"all `?(\d+)`? firmware images", ([images],)),
-        (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", ([images], [covered_total])),
+        (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", ([images],)),
         (audit, r"`(\d+)/(\d+)` total `\.hex`", ([sdf, sdf],)),
         (audit, r"`\+ (\d+)/(\d+)` 4-state RTL runs", ([all_rtl, all_rtl],)),
         (audit, r"4-state RTL runs = \*\*`(\d+)/(\d+)` PASS", ([all_sdf + all_rtl] * 2,)),
