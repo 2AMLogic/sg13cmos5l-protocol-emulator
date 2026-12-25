@@ -413,6 +413,7 @@ writes.
     {"file": "firmware/asm/modbus_client.asm", "profile": "modbus", "on": "modbus",
      "patterns": ["asm_ports", "modbus_images"]},
     {"file": "firmware/asm/supervisor.asm", "profile": "supervisor", "patterns": ["asm_ports", "supervisor_flash_pins"]},
+    {"file": "firmware/asm/classify_learned.asm", "profile": "classifier", "patterns": ["asm_ports", "classifier_bus_listen"]},
     {"file": "firmware/asm/i2c_target.asm", "profile": "i2c_target", "on": "i2c",
      "patterns": ["asm_ports", "i2c_target_images", "i2c_target_masks"]}
   ]
