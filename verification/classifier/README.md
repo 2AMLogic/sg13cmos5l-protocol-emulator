@@ -243,6 +243,9 @@ committed weights.
 | `validation.md` | `compare.py --split train --jitter` on the committed weights |
 | `../test_classifier_learned.py` | sampler, buckets, split, reproducibility, step, negative controls |
 | `../test_sigrok_import.py` | offline `.sr` importer, split, licence, hash & count-only checks (#878) |
+| `contest_protocol.json` | pre-registered qualification, anti-`AlwaysUnknown` floor, `S_both` median & 10 % tie-break (#869) |
+| `../test_classifier_contest_rtl.py` | single-pass dual-engine 1,400-trace RTL contest bench (`classifier_contest_top.v`, #869) |
+| `../../scripts/render_classifier_contest.py` | renders `docs/submission/classifier-contest.md` & `classifier-accuracy-vs-time.svg` (`--write`, `--check`, #869) |
 
 ## Real-world captures and the final exam (`sigrok_import.py`, issue #878)
 
