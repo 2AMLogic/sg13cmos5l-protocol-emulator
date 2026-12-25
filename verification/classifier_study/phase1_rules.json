@@ -1,5 +1,5 @@
 {
-  "commit": "1aba473857ea2f03e16a8f0f981725a4989c47a1",
+  "commit": "9f795d9ff68aed89f697a957c5a72a22cdb54573",
   "exact_definition": "enumerated across every possible quantised input token and class score state of the replaced sub-computation with zero disagreements",
   "format": "classifier-compression-rules 1",
   "git_dirty": false,
@@ -119,6 +119,12 @@
       }
     },
     "task": "protocols",
+    "tuning_trials_by_arm": {
+      "ceiling": 2,
+      "direct_with_rules": 4,
+      "distilled": 4,
+      "repair": 2
+    },
     "word_budget": 256
   }
 }

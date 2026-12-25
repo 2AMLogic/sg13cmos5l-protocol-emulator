@@ -8,8 +8,8 @@
       "unit": "parameters_and_bits"
     },
     "smaller_compressed_model_beats_ceiling_on_validation": true,
-    "tuning_max_trials": 4,
-    "tuning_trials_used": 4,
+    "tuning_max_trials": 2,
+    "tuning_trials_used": 2,
     "validation_score": {
       "correct": 11,
       "rates": [
@@ -231,7 +231,7 @@
       "wrong": 9
     }
   },
-  "commit": "1aba473857ea2f03e16a8f0f981725a4989c47a1",
+  "commit": "9f795d9ff68aed89f697a957c5a72a22cdb54573",
   "controls": {
     "direct_with_same_rules": {
       "firmware_sha256": "2479703b61ce3428c8978b1c62565b90b1fe498b14616727344f640f5ab5ee30",
@@ -719,6 +719,10 @@
   },
   "format": "classifier-compression-step-log 1",
   "git_dirty": false,
+  "pipeline_tuning_trials": {
+    "max": 4,
+    "used": 4
+  },
   "settings": {
     "compression_config": {
       "apply_rules": true,
@@ -756,6 +760,12 @@
       }
     },
     "task": "protocols",
+    "tuning_trials_by_arm": {
+      "ceiling": 2,
+      "direct_with_rules": 4,
+      "distilled": 4,
+      "repair": 2
+    },
     "word_budget": 256
   },
   "steps": [
@@ -778,6 +788,7 @@
         "modelled_total_words": null,
         "reason": "unquantised 64-bit floating-point parameters"
       },
+      "improved": null,
       "is_quantised": false,
       "isa_equivalence": {
         "checked": false,
@@ -795,6 +806,7 @@
       "num_units": 106,
       "step_index": 0,
       "step_name": "large_ceiling",
+      "tuning_trials_used": 2,
       "validation_score": {
         "correct": 11,
         "rates": [
@@ -1034,6 +1046,7 @@
         "modelled_total_words": null,
         "reason": "unquantised 64-bit floating-point parameters"
       },
+      "improved": null,
       "is_quantised": false,
       "isa_equivalence": {
         "checked": false,
@@ -1051,6 +1064,7 @@
       "num_units": 45,
       "step_index": 1,
       "step_name": "prune_inputs",
+      "tuning_trials_used": 0,
       "validation_score": {
         "correct": 14,
         "rates": [
@@ -1290,6 +1304,7 @@
         "modelled_total_words": null,
         "reason": "unquantised 64-bit floating-point parameters"
       },
+      "improved": null,
       "is_quantised": false,
       "isa_equivalence": {
         "checked": false,
@@ -1307,6 +1322,7 @@
       "num_units": 20,
       "step_index": 2,
       "step_name": "prune_units",
+      "tuning_trials_used": 0,
       "validation_score": {
         "correct": 16,
         "rates": [
@@ -1546,6 +1562,7 @@
         "modelled_total_words": null,
         "reason": "unquantised 64-bit floating-point parameters"
       },
+      "improved": null,
       "is_quantised": false,
       "isa_equivalence": {
         "checked": false,
@@ -1563,6 +1580,7 @@
       "num_units": 20,
       "step_index": 3,
       "step_name": "apply_rules",
+      "tuning_trials_used": 0,
       "validation_score": {
         "correct": 15,
         "rates": [
@@ -1802,6 +1820,7 @@
         "modelled_total_words": null,
         "reason": null
       },
+      "improved": null,
       "is_quantised": true,
       "isa_equivalence": {
         "checked": true,
@@ -1819,6 +1838,7 @@
       "num_units": 20,
       "step_index": 4,
       "step_name": "quantise",
+      "tuning_trials_used": 0,
       "validation_score": {
         "correct": 16,
         "rates": [
@@ -2058,6 +2078,7 @@
         "modelled_total_words": null,
         "reason": null
       },
+      "improved": false,
       "is_quantised": true,
       "isa_equivalence": {
         "checked": true,
@@ -2075,6 +2096,7 @@
       "num_units": 20,
       "step_index": 5,
       "step_name": "repair",
+      "tuning_trials_used": 2,
       "validation_score": {
         "correct": 16,
         "rates": [
