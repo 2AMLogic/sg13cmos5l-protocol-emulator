@@ -48,7 +48,7 @@ from cocotb.clock import Clock
 from cocotb.triggers import First, ReadOnly, ReadWrite, RisingEdge, Timer, ValueChange
 from cocotb.utils import get_sim_time
 
-from reference_models import spi
+from reference_models import spi, spi_device
 from reference_models.waveform import Signal
 
 try:
@@ -437,7 +437,7 @@ async def test_model_first_all_modes_ceiling_and_multibyte(dut):
             rec.stop()
             pads.stop()
 
-        conv = spi.DeviceConversation()
+        conv = spi_device.DeviceConversation()
         half = min_setup_hold_cycles(CEILING_SINGLE_BYTE_CYC)
         assert len(grid.windows) == len(single_bursts), (mode.number, grid.windows)
         for (w0, w1), g_win, sent in zip(windows, grid.windows, single_bursts):
@@ -453,7 +453,7 @@ async def test_model_first_all_modes_ceiling_and_multibyte(dut):
             timing = grade_mosi_timing(grid.sclk_pin, grid.mosi_pin, mode, g_win, half)
             assert timing.ok, (mode.number, timing.violations)
 
-        tristate_errs = spi.check_device_miso_tristate(
+        tristate_errs = spi_device.check_device_miso_tristate(
             rec.cs, rec.uio_oe_events, miso_bit=MISO_BIT, max_release_ns=MAX_RELEASE_NS,
             t0=t_rec, t1=t_done,
         )
@@ -471,7 +471,7 @@ async def test_model_first_all_modes_ceiling_and_multibyte(dut):
             rec.stop()
             pads.stop()
 
-        conv = spi.DeviceConversation()
+        conv = spi_device.DeviceConversation()
         for (w0, w1), sent in zip(windows, multi_bursts):
             rep = spi.check_burst(
                 rec.sclk, rec.mosi, rec.miso, rec.cs, mode, F_CLK_HZ, t0=w0, t1=w1
@@ -482,7 +482,7 @@ async def test_model_first_all_modes_ceiling_and_multibyte(dut):
             assert rep.miso_bytes == want_miso, (
                 f"mode {mode.number} multibyte: got {rep.miso_bytes}, want {want_miso}"
             )
-        tristate_errs = spi.check_device_miso_tristate(
+        tristate_errs = spi_device.check_device_miso_tristate(
             rec.cs, rec.uio_oe_events, miso_bit=MISO_BIT, max_release_ns=MAX_RELEASE_NS,
             t0=t_rec, t1=t_done,
         )
@@ -514,7 +514,7 @@ async def test_over_ceiling_sclk_fails_in_all_modes(dut):
                 rec.stop()
                 pads.stop()
 
-            conv = spi.DeviceConversation()
+            conv = spi_device.DeviceConversation()
             for (w0, w1), sent in zip(windows, probe_bursts):
                 rep = spi.check_burst(
                     rec.sclk, rec.mosi, rec.miso, rec.cs, mode, F_CLK_HZ, t0=w0, t1=w1
@@ -609,7 +609,7 @@ async def test_start_mid_frame_and_truncated_cs_recovery(dut):
             rec.stop()
             pads.stop()
 
-        conv = spi.DeviceConversation()
+        conv = spi_device.DeviceConversation()
         rep1 = spi.check_burst(
             rec.sclk, rec.mosi, rec.miso, rec.cs, mode, F_CLK_HZ, t0=w_first[0], t1=w_first[1]
         )
@@ -734,7 +734,7 @@ async def test_negative_mutants_rejected(dut):
     finally:
         rec.stop()
         pads.stop()
-    conv = spi.DeviceConversation()
+    conv = spi_device.DeviceConversation()
     rep0 = spi.check_burst(rec.sclk, rec.mosi, rec.miso, rec.cs, mode, F_CLK_HZ, *windows[0])
     rep1 = spi.check_burst(rec.sclk, rec.mosi, rec.miso, rec.cs, mode, F_CLK_HZ, *windows[1])
     _ = conv.exchange_burst([0xA5])
@@ -784,7 +784,7 @@ async def test_negative_mutants_rejected(dut):
     finally:
         rec.stop()
         pads.stop()
-    errs = spi.check_device_miso_tristate(
+    errs = spi_device.check_device_miso_tristate(
         rec.cs, rec.uio_oe_events, miso_bit=MISO_BIT, max_release_ns=MAX_RELEASE_NS,
         t0=t_rec, t1=t_done,
     )
@@ -916,7 +916,7 @@ async def test_two_chip_conversation_all_modes(dut):
         assert len(grid.windows) >= 5, f"mode {mode.number}: saw only {len(grid.windows)} grid CS windows"
         assert len(echoes) >= 5, f"mode {mode.number}: saw only {len(echoes)} uo_out echoes"
 
-        conv = spi.DeviceConversation()
+        conv = spi_device.DeviceConversation()
         half = min_setup_hold_cycles(CEILING_SINGLE_BYTE_CYC)
         want_tx = 0xA5
         want_echoes: list[int] = []
@@ -936,7 +936,7 @@ async def test_two_chip_conversation_all_modes(dut):
         assert echoes[:5] == want_echoes, (
             f"mode {mode.number}: Chip A uo_out echoes {echoes[:5]} != {want_echoes}"
         )
-        tristate_errs = spi.check_device_miso_tristate(
+        tristate_errs = spi_device.check_device_miso_tristate(
             cs_sig, oe_b_events, miso_bit=MISO_BIT, max_release_ns=MAX_RELEASE_NS,
             t0=t_start, t1=t_end,
         )

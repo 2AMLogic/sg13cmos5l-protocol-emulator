@@ -77,6 +77,7 @@ from reference_models import (  # noqa: E402
     onewire,
     ps2,
     spi,
+    spi_device,
     spi_flash,
     swd,
     uart,
@@ -1646,7 +1647,7 @@ def grade_protocol_waveform(
 
         expected_mosi = [0xA5, 0x3C, 0x00, 0x81]
         assert len(windows) == len(expected_mosi), f"{name}: windows={windows}"
-        conv = spi.DeviceConversation()
+        conv = spi_device.DeviceConversation()
         got_miso: list[int] = []
         for (w0, w1), want_b in zip(windows, expected_mosi):
             rep = spi.check_burst(
@@ -1660,7 +1661,7 @@ def grade_protocol_waveform(
             )
             got_miso.append(rep.miso_bytes[0])
 
-        tristate_errs = spi.check_device_miso_tristate(
+        tristate_errs = spi_device.check_device_miso_tristate(
             cs_sig,
             oe_events,
             miso_bit=miso_bit,

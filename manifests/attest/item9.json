@@ -89,6 +89,7 @@
     "verification/reference_models/onewire.py",
     "verification/reference_models/ps2.py",
     "verification/reference_models/spi.py",
+    "verification/reference_models/spi_device.py",
     "verification/reference_models/spi_flash.py",
     "verification/reference_models/stimulus.py",
     "verification/reference_models/swd.py",

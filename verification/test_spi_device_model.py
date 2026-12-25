@@ -24,7 +24,7 @@ sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 
 import asm  # noqa: E402
 import gen_spi_modes  # noqa: E402
-from reference_models import isa, spi  # noqa: E402
+from reference_models import isa, spi, spi_device  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
 from spi_mosi_timing import (  # noqa: E402
     captured_from_signal,
@@ -35,7 +35,7 @@ from spi_mosi_timing import (  # noqa: E402
 
 class SpiDeviceModelTests(unittest.TestCase):
     def test_device_conversation_carries_across_single_and_multibyte_windows(self) -> None:
-        conv = spi.DeviceConversation()
+        conv = spi_device.DeviceConversation()
         self.assertEqual(conv.peek_reply(), 0x5A)
 
         # Single-byte per CS window: each reply depends on the previous MOSI byte.
@@ -53,7 +53,7 @@ class SpiDeviceModelTests(unittest.TestCase):
         self.assertEqual(conv.peek_reply(), 0x56 ^ 0x5A)
 
     def test_device_conversation_ignores_aborted_partial_byte(self) -> None:
-        conv = spi.DeviceConversation()
+        conv = spi_device.DeviceConversation()
         self.assertEqual(conv.exchange_burst([0xC3]), [0x5A])
         # A 3-bit truncated CS frame commits zero bytes and leaves prev_mosi = 0xC3.
         self.assertEqual(conv.exchange_burst([0xFF], completed_bits=3), [])
@@ -69,7 +69,7 @@ class SpiDeviceModelTests(unittest.TestCase):
 
         oe_good = [(0.0, 0x00), (140.0, 0x40), (620.0, 0x00)]
         self.assertEqual(
-            spi.check_device_miso_tristate(
+            spi_device.check_device_miso_tristate(
                 cs, oe_good, miso_bit=6, max_release_ns=200.0, t0=0.0, t1=800.0
             ),
             [],
@@ -77,21 +77,21 @@ class SpiDeviceModelTests(unittest.TestCase):
 
         # Defect 1: non-MISO bit driven on uio_oe.
         oe_bad_bit = [(0.0, 0x00), (140.0, 0x60), (520.0, 0x00)]
-        errs = spi.check_device_miso_tristate(
+        errs = spi_device.check_device_miso_tristate(
             cs, oe_bad_bit, miso_bit=6, max_release_ns=200.0, t0=0.0, t1=800.0
         )
         self.assertTrue(any("non-MISO" in e for e in errs), errs)
 
         # Defect 2: MISO driven before CS falls.
         oe_early = [(0.0, 0x40), (520.0, 0x00)]
-        errs = spi.check_device_miso_tristate(
+        errs = spi_device.check_device_miso_tristate(
             cs, oe_early, miso_bit=6, max_release_ns=200.0, t0=0.0, t1=800.0
         )
         self.assertTrue(any("CS" in e for e in errs), errs)
 
         # Defect 3: MISO left driven past max_release_ns after CS rises.
         oe_stuck = [(0.0, 0x00), (140.0, 0x40)]
-        errs = spi.check_device_miso_tristate(
+        errs = spi_device.check_device_miso_tristate(
             cs, oe_stuck, miso_bit=6, max_release_ns=200.0, t0=0.0, t1=800.0
         )
         self.assertTrue(any("release" in e for e in errs), errs)
@@ -161,7 +161,7 @@ class SpiDeviceModelTests(unittest.TestCase):
                     break
 
             self.assertGreaterEqual(len(windows), 4, f"mode {mode.number}: {len(windows)} windows")
-            conv = spi.DeviceConversation()
+            conv = spi_device.DeviceConversation()
             cap_sclk = captured_from_signal(sclk_s, "sclk", clk_ns)
             cap_mosi = captured_from_signal(mosi_s, "mosi", clk_ns)
             want_tx = 0xA5
@@ -178,7 +178,7 @@ class SpiDeviceModelTests(unittest.TestCase):
                 want_tx = (want_tx + 0x37) & 0xFF
             self.assertEqual(echoes[:4], want_echoes)
             self.assertEqual(
-                spi.check_device_miso_tristate(
+                spi_device.check_device_miso_tristate(
                     cs_s, oe_b_events, miso_bit=6, max_release_ns=26 * clk_ns
                 ),
                 [],
