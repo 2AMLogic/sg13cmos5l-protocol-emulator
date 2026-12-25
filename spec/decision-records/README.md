@@ -21,6 +21,7 @@ and `scripts/check_ratification_gate.py`; see [`spec/README.md`](../README.md)
 | [`0011-stretch-protocols-feasibility.md`](0011-stretch-protocols-feasibility.md) | `Proposed baseline 2026-10-09` (explicitly deferred) | Hand-counted pure-firmware USB-LS and 10BASE-T baseline schedules carrying no verdict (ratified DR 0015 carries the stretch-protocol verdicts); explicitly deferred past `2027-01-18` per its 2026-12-12 note and DR 0028. |
 | [`0029-10base-t-transmit-in-firmware.md`](0029-10base-t-transmit-in-firmware.md) | `Proposed 2026-12-24` | Lockstep two-engine 10BASE-T differential frame transmit in firmware (`eth_10bt_p.asm` / `eth_10bt_n.asm` at 60 MHz, 0 RTL/ISA changes), replacing DR 0015's deferral of 10BASE-T TX only. |
 | [`0030-emulator-pin-map-and-flash-layout.md`](0030-emulator-pin-map-and-flash-layout.md) | `Proposed 2026-12-24` | Identify-then-join emulator pin map (`uio[3:0]` SPI flash, lower `uio` Pmod bus row, `uo_out[0]` status) and multi-image flash layout (checked by `scripts/check_protocol_pin_roles.py`), with 0 RTL/ISA changes. |
+| [`0031-low-speed-usb-receive-feasibility.md`](0031-low-speed-usb-receive-feasibility.md) | `Proposed 2026-12-24` | Low-speed USB 1.1 receive feasibility on the frozen four-engine ISA: cycle budgets counted from assembled sketches (`sketches/0031-*.asm`, `0031_recount.py`), turnaround budget, and go/no-go verdicts for Step 2 (#913, #914), with 0 RTL/ISA changes (DR 0015 deferral untouched). |
 | [`0032-control-plane-silicon-reuse-and-v2-loader.md`](0032-control-plane-silicon-reuse-and-v2-loader.md) | `Proposed 2026-12-24` | Quantitative trade-off record for v1 control-plane silicon reuse (`Engine 0` + `boot_rom.asm` + reset-latched 2-wire shift, 0 RTL/ISA changes) and deferred post-submission v2 out-of-band 2-wire hot-swap loader (#946, `loom:frozen`). |
 
 ## `Ratified` decision records
@@ -48,4 +49,4 @@ and `scripts/check_ratification_gate.py`; see [`spec/README.md`](../README.md)
 * [`0009-two-key-ratification-act.md`](0009-two-key-ratification-act.md) — record of the 2026-10-11 first two-key ratification act (PR #242).
 * [`0028-second-two-key-ratification-act.md`](0028-second-two-key-ratification-act.md) — record of the 2026-12-12 second batch two-key ratification act (citing [`../ratification-batch-2.md`](../ratification-batch-2.md)).
 
-*(Numbers `0019` and `0031` are unused on `main`.)*
+*(Number `0019` is unused on `main`.)*

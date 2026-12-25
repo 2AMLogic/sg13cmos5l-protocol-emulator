@@ -6,7 +6,8 @@ substitute for Step 2's cocotb bench against the RTL: the model here is
 `verification/reference_models/isa.py`, not a netlist, and nothing is recorded
 under `verification/records/`.
 
-1. Re-add. Each total the record states is re-added from the assembler's own
+1. Re-add. Each total the record states (§4 sketch sizes, §5.1/§5.2 receive
+   paths, and §6 turnaround chain) is re-added from the assembler's own
    per-instruction cycle counts and section sums (`firmware/tools/asm.py`,
    DR 0003), and the word counts are read off the same listing. Any
    disagreement fails.
@@ -94,16 +95,59 @@ def stuffed_path(e2):
     return sum(i.cycles for i in e2.instructions[pop:crc]) + s2["e2_stuffed"]
 
 
+def se0_exit_counts(e1):
+    """(se0wait loop period, cycles after the detecting IN through WCTL 0xFE)."""
+    se0wait_bz = at(e1, "BZ se0wait")
+    se0wait_in = e1.instructions[se0wait_bz].word & 0xFF
+    if e1.instructions[se0wait_in].text != "IN R0, UIO_IN":
+        raise AssertionError("se0wait does not open with IN R0, UIO_IN")
+    fe_wctl = at(e1, "LDI R0, 0xfe") + 1
+    if e1.instructions[fe_wctl].text != "WCTL MBOX_DATA, R0":
+        raise AssertionError("LDI R0, 0xfe is not followed by WCTL MBOX_DATA, R0")
+    period = sum(i.cycles for i in e1.instructions[se0wait_in : se0wait_bz + 1])
+    after_in = sum(i.cycles for i in e1.instructions[se0wait_in + 1 : fe_wctl + 1])
+    return period, after_in
+
+
 def recount(progs):
     """Part 1's table: (what, stated in DR 0031, re-added from the listing)."""
     e0, e1, e2, e3 = (progs[p] for p in (E0, E1, E2, E3))
     s1 = {s.name: s.cycles for s in e1.sections}
     s2 = {s.name: s.cycles for s in e2.sections}
     s3 = {s.name: s.cycles for s in e3.sections}
+    sec3 = {s.name: s for s in e3.sections}
     polls = [i for i in e1.instructions if i.text == "BNZ found"]
     poll_cost = sum(e1.instructions[polls[0].addr - k].cycles for k in (0, 1, 2, 3))
     idle_end = at(e1, "BZ idle")
     idle = sum(i.cycles for i in e1.instructions[idle_end - 5 : idle_end + 1])
+    se0wait_period, se0_after_in = se0_exit_counts(e1)
+    s6_e1_fe = se0wait_period + se0_after_in
+    e2_pop = e2.instructions[at(e2, "RCTL R0, MBOX_DATA")].cycles
+    e2_turnaround_est = 7  # s.6 row 2: explicitly [estimated] branch + request write
+    s6_e2_req = s6_e1_fe + s2["e2_poll"] + e2_pop + e2_turnaround_est
+    e3_pop_addr = sec3["e3_setup"].start_addr
+    if e3.instructions[e3_pop_addr].text != "RCTL R0, MBOX_DATA":
+        raise AssertionError("e3_setup does not open with RCTL R0, MBOX_DATA")
+    if e3.instructions[sec3["e3_setup"].end_addr].text != "WCTL UIO_DIR, R1":
+        raise AssertionError("e3_setup does not end with WCTL UIO_DIR, R1")
+    e3_pop = e3.instructions[e3_pop_addr].cycles
+    e3_setup_after_pop = sum(
+        i.cycles for i in e3.instructions[e3_pop_addr + 1 : sec3["e3_setup"].end_addr + 1]
+    )
+    e3_pad = e3.instructions[at(e3, "WAIT 2")].cycles
+    e3_out_addr = at(e3, "OUT UIO_OUT, R1")
+    e3_to_out = sum(
+        i.cycles for i in e3.instructions[sec3["e3_first_bit"].start_addr : e3_out_addr + 1]
+    )
+    drive_on_edge = 1  # DR 0001 "Drive on edge": pad updates one cycle after OUT
+    s6_counted_only = (
+        s6_e1_fe + s2["e2_poll"] + e2_pop + s3["e3_poll"] + e3_pop
+        + e3_setup_after_pop + e3_to_out + drive_on_edge
+    )
+    s6_e3_t = s6_e2_req + s3["e3_poll"] + e3_pop
+    s6_e3_setup = s6_e3_t + e3_setup_after_pop
+    s6_e3_out = s6_e3_setup + e3_to_out
+    s6_first_k = s6_e3_out + drive_on_edge
     rows = [
         ("E0 words", 7, len(e0.instructions)),
         ("E1 words", 97, len(e1.instructions)),
@@ -130,6 +174,18 @@ def recount(progs):
         ("E3 inbox poll, one iteration (e3_poll)", 3, s3["e3_poll"]),
         ("E3 request read -> first slot (e3_setup)", 25, s3["e3_setup"]),
         ("E3 first slot up to the OUT (e3_first_bit)", 4, s3["e3_first_bit"]),
+        ("s.6 E1 se0wait poll, one iteration (IN, AND, BZ)", 3, se0wait_period),
+        ("s.6 E1 SE0->J: detecting IN -> 0xFE write (AND..WCTL)", 4, se0_after_in),
+        ("s.6 E1 SE0->J -> 0xFE written (se0wait + AND..WCTL)", 7, s6_e1_fe),
+        ("s.6 E3 T -> UIO_DIR write (e3_setup - RCTL)", 24, e3_setup_after_pop),
+        ("s.6 E3 pad inside e3_setup (WAIT 2)", 3, e3_pad),
+        ("s.6 E3 e3_first_bit up to OUT UIO_OUT", 3, e3_to_out),
+        ("s.6 counted terms only (excl. E2 <=7 est.) -> first K", 43, s6_counted_only),
+        ("s.6 chain to E2 request written (incl. E2 <=7 est.)", 18, s6_e2_req),
+        ("s.6 chain to E3 request read T (incl. E2 <=7 est.)", 22, s6_e3_t),
+        ("s.6 chain to E3 e3_setup / UIO_DIR (incl. E2 <=7 est.)", 46, s6_e3_setup),
+        ("s.6 chain to E3 OUT UIO_OUT (incl. E2 <=7 est.)", 49, s6_e3_out),
+        ("s.6 first K on the pads (incl. E2 <=7 est., 3-cycle pad)", 50, s6_first_k),
     ]
     for j in range(1, 8):
         rows.append((f"E1 change seen by poll {j}: cell IN -> next cell IN", 4 * j + 20, 4 * j + s1["e1_found"]))
@@ -207,14 +263,16 @@ POPPER = [isa.rctl(0, 0x1D), isa.encode("JMP", imm=0)]
 
 def run_line_engine(e0_words, e1, line, expected, max_edges):
     """Returns (mailbox bytes seen, [(edge of the detecting IN, poll index)],
-    [edges at which the SE0 byte was written], [edges of each first cell IN
-    after a start of packet])."""
+    [edges at which the SE0 byte was written], [edges at which the 0xFE
+    SE0->J byte was written], [edges of each first cell IN after a start of
+    packet])."""
     emu = isa.MultiEngineEmulator({0: e0_words, 1: e1.words, 2: POPPER})
     bnz = [i.addr for i in e1.instructions if i.text == "BNZ found"]
     found = e1.instructions[bnz[0]].word & 0xFF
     se0_wctl = at(e1, "LDI R0, 0xff") + 1  # the WCTL MBOX_DATA after it
+    fe_wctl = at(e1, "LDI R0, 0xfe") + 1   # the WCTL MBOX_DATA after se0wait
     sop_jmp = at(e1, "WAIT 12") + 1  # e1_sop's JMP to the first cell IN
-    got, hits, se0_at, writes, first_in = [], [], [], [], []
+    got, hits, se0_at, fe_at, writes, first_in = [], [], [], [], [], []
     nxt, valid = None, 0  # after an edge `row.pcs` holds the address that executes NEXT
     while emu.edge < max_edges and len(got) < len(expected):
         e = emu.edge + 1
@@ -226,12 +284,14 @@ def run_line_engine(e0_words, e1, line, expected, max_edges):
             writes.append(e)
             if cur == se0_wctl:
                 se0_at.append(e)
+            elif cur == fe_wctl:
+                fe_at.append(e)
         valid = v
         if cur == sop_jmp:
             first_in.append(e + 1)
         if cur in bnz and nxt == found:
             hits.append((e + 1 - 4, bnz.index(cur) % 7 + 1))
-    return got, hits, se0_at, writes, first_in
+    return got, hits, se0_at, fe_at, writes, first_in
 
 
 # ---------------------------------------------------------------------------
@@ -324,6 +384,8 @@ def main():
         ("SETUP token, then its DATA0 back to back", [token, setup_data]),
     ]
 
+    se0wait_period, se0_after_in = se0_exit_counts(e1)
+
     def sweep(eps_list, patterns, amps, on_exact=None, report=False, phases=(0.0,)):
         good = total = 0
         for eps in eps_list:
@@ -333,7 +395,7 @@ def main():
                     for (name, pkts), phase in itertools.product(cases, phases):
                         line, edges, se0_true, expected, sop_true = waveform(
                             pkts, bit, offsets(pattern, amp), phase)
-                        got, hits, se0_at, writes, first_in = run_line_engine(
+                        got, hits, se0_at, fe_at, writes, first_in = run_line_engine(
                             e0_words, e1, line, expected, 20000)
                         total += 1
                         if got != expected:
@@ -343,7 +405,8 @@ def main():
                             continue
                         good += 1
                         if on_exact:
-                            on_exact(hits, edges, se0_at, se0_true, writes, first_in, sop_true)
+                            t_j_true = [t + 2.0 * bit for t in se0_true]
+                            on_exact(hits, edges, se0_at, se0_true, fe_at, t_j_true, writes, first_in, sop_true)
         return good, total
 
     worst = {}
@@ -352,7 +415,7 @@ def main():
         cur = worst.get(key)
         worst[key] = value if cur is None else (min(cur, value) if low else max(cur, value))
 
-    def observe(hits, edges, se0_at, se0_true, writes, first_in, sop_true):
+    def observe(hits, edges, se0_at, se0_true, fe_at, t_j_true, writes, first_in, sop_true):
         for e, t in zip(first_in, sop_true):
             # E1's next IN is at (edge estimate) + 26: q = estimate - true edge.
             q = e - SETUP - 26 - t
@@ -369,6 +432,9 @@ def main():
             keep("earliest poll index used", j, low=True)
         for e, t in zip(se0_at, se0_true):
             keep("SE0 report latency (cycles)", e - t)
+        for e, t_j in zip(fe_at, t_j_true):
+            keep("se0wait detecting IN after SE0->J (cycles)", (e - se0_after_in) - SETUP - t_j)
+            keep("0xFE write after SE0->J, sample frame (cycles)", e - SETUP - t_j)
 
     ok_n, n = sweep((-0.015, 0.0, 0.015), ("none", "alt", 1, 2, 3), (0.0, 0.9, 1.775),
                     on_exact=observe, report=True, phases=SOP_PHASES)
@@ -485,6 +551,13 @@ def main():
         broken += not (len(results) == 2 and results[1][1] == expected_e2(pkts[1])[0])
     print(f"  control: no per-packet reset, 1 dribble bit -> second packet wrong {broken}/{len(pairs)}")
     drain_bad = drain_bad or broken != len(pairs)
+    se0_exit_bad = (
+        worst.get("se0wait detecting IN after SE0->J (cycles)", 99.0) > se0wait_period
+        or worst.get("0xFE write after SE0->J, sample frame (cycles)", 99.0)
+        > se0wait_period + se0_after_in
+    )
+    if se0_exit_bad:
+        print("part 2: se0wait -> 0xFE write exceeded the s.6 <= 7 bound")
     if drain_bad:
         print("part 3: Engine 2 lost, altered or mis-stuffed a bit")
     if bad:
@@ -493,7 +566,7 @@ def main():
         print("part 2: an in-budget packet did not decode exactly")
     if ctl_ok == ctl:
         print("part 2: no control failed; this check cannot tell a working schedule from a broken one")
-    return 1 if (bad or drain_bad or ok_n != n or ctl_ok == ctl) else 0
+    return 1 if (bad or se0_exit_bad or drain_bad or ok_n != n or ctl_ok == ctl) else 0
 
 
 if __name__ == "__main__":

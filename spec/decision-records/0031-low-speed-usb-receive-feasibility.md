@@ -87,7 +87,8 @@ Every figure in this record carries one of three labels.
   (`verification/reference_models/isa.py`, `MultiEngineEmulator`) against a
   waveform built by the committed independent encoder
   (`verification/reference_models/usb_ls.py`). `0031_recount.py` in the same
-  directory re-adds the [counted] figures of §5.1 and §5.2 from the listing,
+  directory re-adds the [counted] figures of §5.1, §5.2 and §6 and the sketch
+  sizes of §4 from the listing,
   runs E1 in that model, and runs E1 feeding E2. **It is not the RTL, not a netlist, not a cocotb bench, and nothing
   it prints is recorded under `verification/records/`.** It shows that the
   schedule's arithmetic holds; it is not evidence that the chip receives
@@ -289,7 +290,7 @@ has ended and the verdict of the last byte boundary stands; if a `0` arrives
 first, the line moved again, which dribble cannot do, and the packet is
 rejected. All data bytes precede any dribble, so none is lost. The loop is
 reached only after the flag, so it adds no cycles to the 15, 17, 23 or 27
-above, and its 9 cycles per byte (3 poll + 6) are inside the 14-cycle closest
+above, and its 9 cycles per bit (3 poll + 6) are inside the 14-cycle closest
 write gap (§5.4).
 
 This is a dribble policy, and it is looser than §7.1.9's "ignore a packet with
@@ -489,37 +490,37 @@ rather than from the start of an SE0 whose length the host chooses.
 
 | Step | Cycles after *t*ref | Label |
 |---|---|---|
-| SE0→J: E1's `se0wait` poll (3) sees the line leave SE0; `LDI 0xFE`, `WCTL` writes `0xFE` | ≤ 6 | [counted] (3 + 1 + 1, plus the poll's sampling instant) |
-| E2: poll sees it (≤ 3), pop (1), the request is written | ≤ 17 | [estimated]: ≤ 7 more for the branch on `0xFE` and the request byte |
-| E3: poll sees it (≤ 3), `RCTL MBOX_DATA` reads the request (*T*) | ≤ 21 | 3 [counted] + 1 |
-| E3: `e3_setup`, 25 cycles in the sketch, 3 of them a pad (`WAIT 2`) | ≤ 45 | [counted] (21 + 25 − 1: the section's first instruction is the `RCTL` already counted at *T*) |
-| E3: `WCTL LINE_PUT`, `RCTL LINE_OUT`, `OUT UIO_OUT` | ≤ 48 | [counted] (3; `e3_first_bit` is 4 with the read that follows) |
-| **First K on the pads**, one cycle after the `OUT` (DR 0001 "Drive on edge") | **≤ 49** | with the sketch's 3-cycle pad, which is inside the 25 |
+| SE0→J: E1's `se0wait` poll (3) sees the line leave SE0; `AND`, `BZ`, `LDI 0xFE`, `WCTL` writes `0xFE` | ≤ 7 | [counted] (≤ 3 to the detecting `IN` — 3-cycle `se0wait`, vs §5.3's 4-cycle cell poll — + 4: `AND`, `BZ`, `LDI`, `WCTL`) |
+| E2: poll sees it (≤ 3), pop (1), the request is written | ≤ 18 | [estimated]: ≤ 7 more for the branch on `0xFE` and the request byte |
+| E3: poll sees it (≤ 3), `RCTL MBOX_DATA` reads the request (*T*) | ≤ 22 | 3 [counted] + 1 |
+| E3: `e3_setup`, 25 cycles in the sketch, 3 of them a pad (`WAIT 2`) | ≤ 46 | [counted] (22 + 25 − 1: the section's first instruction is the `RCTL` already counted at *T*) |
+| E3: `WCTL LINE_PUT`, `RCTL LINE_OUT`, `OUT UIO_OUT` | ≤ 49 | [counted] (3; `e3_first_bit` is 4 with the read that follows) |
+| **First K on the pads**, one cycle after the `OUT` (DR 0001 "Drive on edge") | **≤ 50** | with the sketch's 3-cycle pad, which is inside the 25 |
 
 **When our drivers turn on.** The host drives J for one bit time after its
 SE0→J (§7.1.7.4.1), so until about *t*ref + 33.3. E3 writes `UIO_DIR` last,
-after the pad and just ahead of the first symbol: *t*ref + 45 at the latest
-with the sketch's pad and *t*ref + 73 with a 31-cycle pad, 4 cycles before
+after the pad and just ahead of the first symbol: *t*ref + 46 at the latest
+with the sketch's pad and *t*ref + 74 with a 31-cycle pad, 4 cycles before
 our first K. Step 2 must keep the write after the host's release in the
 *earliest* case too, which the sized pad has to cover. [counted from the
 sketch; the earliest case is estimated]
 
 **No counted path clears the 2.0 bit-time floor.** The only counted chain, with
-the sketch's 3-cycle pad, puts the first K at ≤ 49 cycles, **1.5 bit times**,
+the sketch's 3-cycle pad, puts the first K at ≤ 50 cycles, **1.5 bit times**,
 inside the minimum: that sketch as written replies too early. Everything below
 about clearing the floor is a design target that rests on a pad no listing
 holds and on E2's estimated path.
 
 Step 2 sizes that pad. A pad of 31 cycles (28 more than the sketch's) puts
-the first K at *t*ref + 77, **2.31 bit times**: 10 cycles clear of the
+the first K at *t*ref + 78, **2.34 bit times**: 11 cycles clear of the
 minimum, of which the ±3 of E1's SE0 poll and the ±3 of each of E2's and
-E3's polls can take 9, **leaving about 1 cycle**. The minimum is the binding
-side, and that 1 cycle rests on a pad Step 2 has not sized and on E2's 7
+E3's polls can take 9, **leaving about 2 cycles**. The minimum is the binding
+side, and those 2 cycles rest on a pad Step 2 has not sized and on E2's 7
 estimated cycles (fewer makes the reply earlier): counting that pad from the
 assembled listings, and sizing it against a stated margin rather than to just clear the
-minimum, is for Step 2 (#914). Against the limits of §7.1.18.1: **10 cycles (0.31 bit time)
-above the minimum of 2.0 bit times, 139 cycles (4.2 bit times) below the
-maximum of 6.5.** E2's 7 estimated cycles could grow by 139 before the reply
+minimum, is for Step 2 (#914). Against the limits of §7.1.18.1: **11 cycles (0.34 bit time)
+above the minimum of 2.0 bit times, 138 cycles (4.2 bit times) below the
+maximum of 6.5.** E2's 7 estimated cycles could grow by 138 before the reply
 is late.
 
 The same engine states receive the host's answer to a device data packet:
@@ -597,7 +598,7 @@ pin or word limit found here blocks it. That registers suffice is
 verdict has to live in the program counter,
 with duplicated loop bodies (§5.2), which costs words (the E2 sketch takes 47
 of 256); it is not written. The turnaround clears the
-maximum by 139 cycles and the minimum by 10 before poll uncertainty, about 1
+maximum by 138 cycles and the minimum by 11 before poll uncertainty, about 2
 after it, but only with a 31-cycle reply pad that no listing holds: **no counted
 path clears the minimum**, and the sketch's own path replies at 1.5 bit times,
 too early (§6); reset detection is an idle loop with a wide legal window
@@ -683,7 +684,7 @@ RTL, on gates or with SDF, and no firmware is shipped by this record.
 python3 spec/decision-records/sketches/0031_recount.py
 ```
 
-prints the [counted] figures of §5.1 and §5.2 and the sketch sizes of §4,
+prints the [counted] figures of §5.1, §5.2 and §6 and the sketch sizes of §4,
 each re-added from the assembler's listing (exit 1 on any difference), then
 the model run of §5.3 (exit 1 if an in-budget packet is not exact or if no
 control fails), then E1 feeding E2 (exit 1 if a byte, the CRC register or the
@@ -739,4 +740,8 @@ seen by poll 7** = 28 + 7 + 1 + 12 + 1 = 48 from the cell's first `IN`, which
 is 24 after the `IN` that saw it. **A change seen by poll 1** = 4 + 20 = 24.
 **SE0 seen** = 4·*j* + 6 to the `0xFF` write, ≤ 14.23 cycles after the SE0
 began in the model. **E2, byte boundary** = `e2_bit` without its `JMP` (14 one-cycle
-instructions) + `e2_byte_end` (3) = 17.
+instructions) + `e2_byte_end` (3) = 17. **SE0→J (`0xFE`)** = `se0wait` poll
+(≤ 3) + 4 (`AND`, `BZ`, `LDI`, `WCTL`) = ≤ 7 (≤ 3.00 cycles to the detecting
+`IN` in the model, vs ≤ 4.00 for §5.3's 4-cycle cell poll). **§6 first K** =
+≤ 7 + (3 + 1 + 7 [estimated] in E2) + (3 + 1 in E3 to *T*) + (25 − 1 in
+`e3_setup` after *T*) + 3 (`e3_first_bit` to `OUT`) + 1 (drive on edge) = ≤ 50.
