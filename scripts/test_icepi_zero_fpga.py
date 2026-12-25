@@ -11,8 +11,9 @@ Checks:
      `tt_2am_owl_emblem` no-op shim.
   3. Committed `fpga/icepi_zero/build_metrics.json` and `docs/data/icepi_zero_fpga.json`
      resource & timing gates on the DR 0027 4-engine top (`LFE5U-25F-6BG256C`,
-     `latch_count == 0`, `dp16kd_ebr == 11` covering all 4 engine SRAMs + boot ROM +
-     host-bridge staging & RLE trace EBRs, `fmax_mhz >= 50.0`).
+     `latch_count == 0`, `dp16kd_ebr == 19` covering all 4 engine SRAMs + boot ROM +
+     host-bridge staging & RLE trace EBRs + 8 16 KiB SPI flash responder EBRs,
+     `fmax_mhz >= 50.0`).
   4. `HostBridgeCodec` binary framing (including DR 0027 `CMD_STAGE_BANK`), folded
      multi-bank CRC-16/XMODEM parity, XOR checksum tamper rejection, and 24-bit RLE
      waveform reconstruction.
@@ -192,8 +193,9 @@ class IcepiZeroFpgaTests(unittest.TestCase):
 
         summary = metrics["summary"]
         self.assertEqual(summary["latch_count"], 0)
-        # 4 engine 256x16 SRAMs + 1 boot ROM + 1 staging BRAM + 5 RLE trace BRAMs = 11 DP16KDs
-        self.assertEqual(summary["dp16kd_ebr"], 11)
+        # 4 engine 256x16 SRAMs + 1 boot ROM + 1 staging BRAM + 5 RLE trace BRAMs + 8 16 KiB flash BRAMs = 19 DP16KDs
+        self.assertEqual(summary["dp16kd_ebr"], 19)
+        self.assertTrue((FPGA_DIR / "pre_place.py").exists(), "missing East-wing EBR floorplan pre_place.py")
         self.assertGreater(summary["lut4"], 3000)
         self.assertGreater(summary["trellis_ff"], 1000)
         self.assertEqual(summary["trellis_io"], 38)
@@ -636,6 +638,16 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                     str(bit),
                 ],
             )
+
+            # 4. Non-zero `--list-boards` exit emits a stderr warning instead of failing silently
+            m_run.return_value = mock.Mock(
+                stdout="icepi-zero\n", stderr="openFPGALoader: unknown option\n", returncode=1
+            )
+            err_buf = io.StringIO()
+            with redirect_stderr(err_buf):
+                cmd = runner.build_openfpgaloader_cmd("/usr/bin/openFPGALoader", bit)
+            self.assertEqual(cmd, ["/usr/bin/openFPGALoader", "-c", "ft231X", "--pins=7:3:5:6", str(bit)])
+            self.assertIn("exited with status 1", err_buf.getvalue())
 
     def test_posix_termios_serial_fallback_over_pty_without_pyserial(self) -> None:
         """Exercise stdlib POSIX `termios` + `select` fallback over a real OS pty pair

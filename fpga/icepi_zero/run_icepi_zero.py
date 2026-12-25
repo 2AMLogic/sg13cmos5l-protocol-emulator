@@ -774,6 +774,15 @@ def detect_openfpgaloader_board(loader_bin: str) -> Optional[str]:
     proc = subprocess.run(
         [loader_bin, "--list-boards"], capture_output=True, text=True, check=False
     )
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "").strip().splitlines()
+        detail = f" ({err[0]})" if err else ""
+        print(
+            f"warning: '{loader_bin} --list-boards' exited with status {proc.returncode}{detail}; "
+            "falling back to raw FT231X JTAG pin map (-c ft231X --pins=7:3:5:6)",
+            file=sys.stderr,
+        )
+        return None
     tokens = set(re.findall(r"[A-Za-z0-9_-]+", proc.stdout or ""))
     if "icepi-zero" in tokens:
         return "icepi-zero"
@@ -863,19 +872,42 @@ class _PosixTermiosSerial:
             cflag &= ~t.CRTSCTS
         attrs[2] = cflag
         attrs[3] = 0  # lflag: non-canonical, no ECHO/ICANON/ISIG/IEXTEN
+        attrs[6][t.VMIN] = 0
+        attrs[6][t.VTIME] = 0
         try:
             attrs[4] = speed
             attrs[5] = speed
-            attrs[6][t.VMIN] = 0
-            attrs[6][t.VTIME] = 0
             t.tcsetattr(self._fd, t.TCSANOW, attrs)
-        except t.error:
-            fallback = getattr(t, "B115200", 115200)
-            attrs[4] = fallback
-            attrs[5] = fallback
-            attrs[6][t.VMIN] = 0
-            attrs[6][t.VTIME] = 0
-            t.tcsetattr(self._fd, t.TCSANOW, attrs)
+        except t.error as exc:
+            if sys.platform == "darwin":
+                # macOS hardware serial drivers without B1000000 in <sys/termios.h>
+                # accept non-standard rates via IOSSIOSPEED (_IOW('T', 2, speed_t)).
+                import fcntl
+                import struct
+
+                base = getattr(t, "B230400", getattr(t, "B115200", 115200))
+                attrs[4] = base
+                attrs[5] = base
+                t.tcsetattr(self._fd, t.TCSANOW, attrs)
+                iossiospeed = 0x80085402 if struct.calcsize("P") == 8 else 0x80045402
+                try:
+                    fcntl.ioctl(self._fd, iossiospeed, struct.pack("N", int(self.baudrate)))
+                except OSError as ioctl_exc:
+                    raise RuntimeError(
+                        f"failed to set {self.baudrate} baud on {self.port} via termios "
+                        f"({exc}) or macOS IOSSIOSPEED ({ioctl_exc})"
+                    ) from ioctl_exc
+                return
+            raise RuntimeError(
+                f"failed to set {self.baudrate} baud on {self.port} via termios: {exc}"
+            ) from exc
+
+        readback = t.tcgetattr(self._fd)
+        if readback[4] != speed or readback[5] != speed:
+            raise RuntimeError(
+                f"termios baud mismatch on {self.port}: requested {self.baudrate} "
+                f"(speed token {speed}), achieved ispeed={readback[4]} ospeed={readback[5]}"
+            )
 
     def __enter__(self) -> "_PosixTermiosSerial":
         return self

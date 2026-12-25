@@ -71,27 +71,29 @@ hardware-in-the-loop verification.
 ## 4-Engine ECP5 Synthesis, Place-and-Route & Timing Summary
 
 Reproduced by `./fpga/icepi_zero/build.sh` (`fpga/icepi_zero/build_metrics.json`
-and `docs/data/icepi_zero_fpga.json`, `synth_ecp5 -noccu2` without cross-cone
-`share` (`abc9.D=1000`), `nextpnr-ecp5 --placer-heap-timingweight 40`, target
+and `docs/data/icepi_zero_fpga.json`, `synth_ecp5 -noccu2` with isolated wrapper
+ABC9 cones (`abc9.D=1000`), `nextpnr-ecp5 --placer-heap-timingweight 40 --pre-place pre_place.py`
+partitioning the 14 wrapper EBRs into the East wing (`X >= 46`), target
 `LFE5U-25F-6BG256C`, speed grade `6`):
 
 | Metric | Value | Device Available | Utilization |
 |---|---:|---:|---:|
-| Yosys `LUT4` | `8,090` | `24,288` | `33.31%` |
-| nextpnr `TRELLIS_COMB` | `8,092` | `24,288` | `33.32%` |
-| `TRELLIS_FF` | `1,996` | `24,288` | `8.22%` |
-| `DP16KD` (18 Kb EBR Block RAM) | `11` | `56` | `19.64%` |
+| Yosys `LUT4` | `8,291` | `24,288` | `34.14%` |
+| nextpnr `TRELLIS_COMB` | `8,293` | `24,288` | `34.14%` |
+| `TRELLIS_FF` | `2,159` | `24,288` | `8.89%` |
+| `DP16KD` (18 Kb EBR Block RAM) | `19` | `56` | `33.93%` |
 | `TRELLIS_IO` (Constrained Pads) | `38` | `197` | `19.29%` |
 | `DCCA` (Global Clock Buffers) | `1` | `56` | `1.79%` |
 | Inferred Latches | `0` | — | `0` |
-| **`clk_50mhz` Target / Achieved `fmax`** | **`52.98 MHz`** | `50.00 MHz` target | **`PASS (+1.12 ns slack)`** |
-| Compressed Bitstream (`icepi_zero.bit`) | `239,103 B` | — | — |
+| **`clk_50mhz` Target / Achieved `fmax`** | **`51.56 MHz`** | `50.00 MHz` target | **`PASS (+0.61 ns slack, Seed 1)`** |
+| Compressed Bitstream (`icepi_zero.bit`) | `264,506 B` | — | — |
 
-`DP16KD` breakdown (`11` total): `4` DUT engine `256×16` program SRAMs
+`DP16KD` breakdown (`19` total): `4` DUT engine `256×16` program SRAMs
 (`u_prog_mem.u_sram`, `u_eng1_pm.u_sram`, `u_eng2_pm.u_sram`,
 `u_eng3_pm.u_sram`), `1` DUT boot ROM (`protocol_boot_rom.v`), `1` host-bridge
-`1024×16` (`4×256×16`) multi-bank staging BRAM, and `5` host-bridge `2048×40`
-RLE waveform trace BRAMs.
+`1024×16` (`4×256×16`) multi-bank staging BRAM, `5` host-bridge `2048×40`
+RLE waveform trace BRAMs, and `8` wrapper `16,384`-byte (`16384×1`) SPI Mode 0
+`0x03`-READ flash responder BRAMs (`spi_flash_bram.v`).
 
 ## 40-Pin GPIO Header & Onboard Pinout (`icepi_zero.lpf`)
 
