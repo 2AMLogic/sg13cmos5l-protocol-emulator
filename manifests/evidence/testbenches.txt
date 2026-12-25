@@ -2,6 +2,17 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-25 for issue #893 (SPI 4-mode bus-row device firmware
+# `firmware/asm/spi_device_mode{0..3}.asm`, completing Phase 2 of epic #888
+# alongside `modbus_client.asm`): a `firmware-spi-device` experiment line is
+# added (`verification/test_firmware_spi_device.py`,
+# `verification/duts/spi_pair_top.v`, `verification/request-firmware-spi-device.json`,
+# graded against `verification/reference_models/spi.py` + `spi_mosi_timing.py`
+# and two-ended against `gen_spi_modes.build_bus_controller`; simulator-free
+# self-test `verification/test_spi_device_model.py` in `npm run lint`; 3-corner
+# 4-state post-PnR SDF coverage in `docs/data/silicon_assurance_summary.json`).
+# The PDK revision is unchanged.
+#
 # Refreshed 2026-12-24 for issue #903 (PS/2 host firmware `ps2_host.asm` and
 # live two-chip conversation with `ps2_device.asm`): a `firmware-ps2-host`
 # experiment line is added (`verification/test_firmware_ps2_host.py`,
@@ -323,6 +334,7 @@ experiment  firmware-i2c  verification/test_firmware_i2c.py, test_firmware_i2c_s
 experiment  firmware-loadseq  verification/test_loadseq.py, test_loadseq_top.py; `klt functional-verification verification/request-loadseq.json --format json` and `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` (not in run-rtl-benches.sh; cold-started by hand for this audit, both pass)
 experiment  firmware-midi  verification/test_firmware_midi.py + reference_models/midi.py; `klt functional-verification verification/request-firmware-midi.json --format json`; controls `python3 verification/midi_mutants.py --out <dir>`
 experiment  firmware-spi  verification/test_firmware_spi.py + the shared MOSI setup/hold grade verification/spi_mosi_timing.py (self-test `python3 verification/test_spi_mosi_timing.py`, in `npm run lint`); `klt functional-verification verification/request-firmware-spi.json --format json`; the zero-setup programs of the two earlier forms, verification/fixtures/spi_mode{0,1,2,3}_zero_setup.asm, are negative controls in the bench, which asserts the grade on both bursts of all four modes (issues #675, #679)
+experiment  firmware-spi-device  verification/test_firmware_spi_device.py + verification/duts/spi_pair_top.v + reference_models/spi.py (`DeviceConversation`, `check_device_miso_tristate`) + verification/spi_mosi_timing.py; `klt functional-verification verification/request-firmware-spi-device.json --format json`; model self-test `python3 verification/test_spi_device_model.py` (in `npm run lint`); over-ceiling (32 cyc/bit), mid-frame startup, 3-bit truncated CS, DR 0027 `ENG_CTRL` / `rst_n` mid-byte stop, three firmware mutants, and two-chip `build_bus_controller` <-> `spi_device_mode{0..3}.hex` runs across all four modes are tests in the bench; no gate-level cocotb leg (3-corner post-PnR SDF GLS runs in `scripts/run_silicon_assurance.py`, issue #893)
 experiment  firmware-supervisor  verification/test_firmware_supervisor.py + reference_models/spi_flash.py + reference_models/isa.py; `klt functional-verification verification/request-firmware-supervisor.json --format json`; cold power-up SPI-flash boot + Slot-1 Engine-1 bootstrap (`serial_loaded == 0`), mailbox slot loading, 16-bit / `0x0000` CRC-16 refusal, live stop/reload, and three mutated firmware negative controls are tests in the bench (issue #866, epic #862 phase 1)
 experiment  uart-tx-delay-precision  Use the frozen netlist and the three raw SDFs under post-layout-sdf-regression/artifacts/20261011-114800-e5a0bae. Follow the three IOPATH arcs and polarity calculation in the record to reproduce the rise-minus-fall delay at the TX pin.
 experiment  firmware-uart  verification/test_firmware_uart.py; `klt functional-verification verification/request-firmware-uart.json --format json`

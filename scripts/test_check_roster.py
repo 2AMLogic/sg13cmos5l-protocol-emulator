@@ -69,6 +69,8 @@ class CheckRosterTests(unittest.TestCase):
                         target.symlink_to(src_asm)
                 dr0010 = "spec/decision-records/0010-protocol-pin-roles.md"
                 (root / dr0010).symlink_to(REPO_ROOT / dr0010)
+                dr0030 = "spec/decision-records/0030-emulator-pin-map-and-flash-layout.md"
+                (root / dr0030).symlink_to(REPO_ROOT / dr0030)
 
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -130,6 +132,29 @@ class CheckRosterTests(unittest.TestCase):
             self.assertFalse(fam["counts_as_conversation"])
             self.assertFalse(fam["success_criterion"]["meets_value_dependent_reply"])
             self.assertEqual(fam["success_criterion"]["kind"], "decoded_value_match")
+
+        # 5. Issue #893 Phase 2 deliverables: modbus_client.asm and spi_device_mode{0..3}.asm
+        #    are populated on DR 0030's bus-row wires (uio[4..7]).
+        modbus = self.family_by_id(self.base_roster, "modbus_rtu")
+        self.assertEqual(modbus["board_a"]["image"], "firmware/asm/modbus_client.asm")
+        self.assertEqual(modbus["board_a"]["words"], 215)
+        self.assertFalse(modbus["board_a"]["current_behavior"]["halts"])
+        self.assertIsNone(modbus["board_a"]["tracking_issue"])
+
+        spi_fam = self.family_by_id(self.base_roster, "spi")
+        self.assertEqual(spi_fam["board_b"]["image"], "firmware/asm/spi_device_mode0.asm")
+        self.assertEqual(spi_fam["board_b"]["words"], 60)
+        self.assertEqual(spi_fam["board_b"]["speed_cycles_per_bit"], 34)
+        self.assertFalse(spi_fam["board_b"]["current_behavior"]["halts"])
+        self.assertIsNone(spi_fam["board_b"]["tracking_issue"])
+        self.assertEqual(
+            [a["image"] for a in spi_fam["board_b"]["alternate_images"]],
+            [
+                "firmware/asm/spi_device_mode1.asm",
+                "firmware/asm/spi_device_mode2.asm",
+                "firmware/asm/spi_device_mode3.asm",
+            ],
+        )
 
     def test_missing_image_path_fails(self) -> None:
         mutated = copy.deepcopy(self.base_roster)
@@ -201,6 +226,21 @@ class CheckRosterTests(unittest.TestCase):
         rc2, output2 = self.run_checker_on_data(mutated2)
         self.assertEqual(rc2, 1, output2)
         self.assertIn("DR 0010", output2)
+
+    def test_pin_mismatch_vs_dr0030_bus_row_fails(self) -> None:
+        mutated = copy.deepcopy(self.base_roster)
+        spi_fam = self.family_by_id(mutated, "spi")
+        spi_fam["board_b"]["pins"][0]["pin"] = "uio[0]"  # flash CS instead of bus-row uio[4]
+        rc, output = self.run_checker_on_data(mutated)
+        self.assertEqual(rc, 1, output)
+        self.assertIn("DR 0030", output)
+
+        mutated2 = copy.deepcopy(self.base_roster)
+        modbus = self.family_by_id(mutated2, "modbus_rtu")
+        modbus["board_a"]["pins"][0]["pin"] = "ui_in[1]"  # DR 0010 RX instead of bus-row uio[6]
+        rc2, output2 = self.run_checker_on_data(mutated2)
+        self.assertEqual(rc2, 1, output2)
+        self.assertIn("DR 0030", output2)
 
     def test_misreported_halts_flag_fails(self) -> None:
         # Case A: halting image (uart_tx.asm) misreported as halts=False.

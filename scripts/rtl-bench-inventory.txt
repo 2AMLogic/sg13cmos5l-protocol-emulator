@@ -23,6 +23,7 @@ include firmware-ps2-host
 include firmware-ps2
 include firmware-modbus
 include firmware-modbus-client
+include firmware-spi-device
 include firmware-dmx512
 include firmware-bus-devices
 include firmware-bus-devices-i2c-spi-ws2812
