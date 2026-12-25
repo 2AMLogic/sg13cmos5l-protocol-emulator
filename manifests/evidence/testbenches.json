@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 437/437 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 441/441 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 437,
-    "passed_count": 437,
+    "check_count": 441,
+    "passed_count": 441,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:72d9a63b4f3547f16942e8529982e3c43cc6d2c2f0b0210d4f8d2715208232ae"
+        "content_hash": "sha256:5e904a3b442334507b320fa7602233b2540c3f5c6e00f8b871d9b6acaf322e8b"
       },
       {
         "check": "present",
@@ -563,7 +563,7 @@
         "role": "testbench",
         "path": "verification/reference_models/modbus_rtu.py",
         "passed": true,
-        "content_hash": "sha256:f5801374610bdcb828f9cca577c831d7056a84005ea4247d6cb3e1e76878c109"
+        "content_hash": "sha256:eb79b1321550ecda49f06d593e0298f0c72ab94fe51a7166f219b8fbcc1d418d"
       },
       {
         "check": "present",
@@ -760,6 +760,13 @@
         "path": "verification/request-firmware-midi.json",
         "passed": true,
         "content_hash": "sha256:0e37506feb43944c818610bf79cc67a901b241d638cd3b18592164a089219d2c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-modbus-client.json",
+        "passed": true,
+        "content_hash": "sha256:fdf1145d47cbecbcda644625b88f49291c785d978b1ac9f4e6e20357aa02773c"
       },
       {
         "check": "present",
@@ -1180,6 +1187,13 @@
         "path": "verification/test_firmware_modbus.py",
         "passed": true,
         "content_hash": "sha256:5d02d60d246d3679033c67e23e665623b4a17c88f1534f3b27e9c9069822a94e"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_modbus_client.py",
+        "passed": true,
+        "content_hash": "sha256:d1480539af8fcd62b2b638fbb317cd2ed2c9b6d56793d1e0133869064fcbde7c"
       },
       {
         "check": "present",
@@ -2294,6 +2308,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-modbus-client.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-modbus.json",
         "declared": 0,
         "passed": true
@@ -2714,6 +2735,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_modbus_client.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_nec_ir.py",
         "declared": 0,
         "passed": true
@@ -3096,7 +3124,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:d10438f8db6fbc80ca569049ff82de352ef3c6e08b2ee04f0a860229005e4ffa"
+      "content_hash": "sha256:87fcdd0d7752a9def48a1f61738ef4833941af95a63115291f1e0d36e13865b9"
     }
   }
 }

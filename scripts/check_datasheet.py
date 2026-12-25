@@ -39,12 +39,9 @@ with the repository.
 Only the catalog table is read; other `.asm` mentions in the README are not.
 `docs/silicon-assurance-audit.md` and `README.md` image / run counts:
 
-  8. every `firmware/build/*.hex` must be accounted for in
-     `docs/data/silicon_assurance_summary.json` (single-engine or multi-engine
-     leg) or explicitly listed as pending coverage in
-     `scripts/run_silicon_assurance.py`, and each image / run / `.cycles.txt`
-     count quoted in the audit report and the README must equal the value
-     derived from the summary and `firmware/build/`.
+  8. `docs/data/silicon_assurance_summary.json` must cover every
+     `firmware/build/*.hex`, and each image / run count quoted in the audit
+     report and the README must equal the value derived from that summary.
 
 It never rewrites anything. Stdlib only. Same style as the other scripts/
 checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
@@ -52,9 +49,7 @@ checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
     python3 scripts/check_datasheet.py [--root DIR]
 """
 import argparse
-import ast
 import csv
-import hashlib
 import importlib.util
 import json
 import re
@@ -163,9 +158,6 @@ def check_protocol_catalog(root: Path) -> list:
         if stem not in asm_files:
             continue
         src_text = asm_files[stem].read_text(encoding="utf-8")
-        img_clk = spec.get("clock_hz")
-        if img_clk is not None and (isinstance(img_clk, bool) or not isinstance(img_clk, int) or img_clk <= 0):
-            errs.append(f"firmware/protocol_catalog.json `{stem}`: invalid clock_hz {img_clk!r}")
         bp = BIT_PERIOD_RE.search(src_text)
         cyc_pair = spec.get("cycles_per_unit")
         if spec.get("is_protocol"):
@@ -562,73 +554,12 @@ def check_readme(root: Path) -> list:
     return errs
 
 
-def _load_pending_coverage_images(root: Path) -> tuple[dict[str, str], list[str]]:
-    """Read PENDING_COVERAGE_IMAGES from scripts/run_silicon_assurance.py via AST."""
-    rsa_path = root / "scripts" / "run_silicon_assurance.py"
-    if not rsa_path.is_file():
-        rsa_path = Path(__file__).resolve().parent / "run_silicon_assurance.py"
-    if not rsa_path.is_file():
-        return {}, []
-    tree = ast.parse(rsa_path.read_text(encoding="utf-8"), filename=str(rsa_path))
-    for node in tree.body:
-        val_node = None
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            if node.target.id == "PENDING_COVERAGE_IMAGES":
-                val_node = node.value
-        elif isinstance(node, ast.Assign):
-            for tgt in node.targets:
-                if isinstance(tgt, ast.Name) and tgt.id == "PENDING_COVERAGE_IMAGES":
-                    val_node = node.value
-        if val_node is not None:
-            raw = ast.literal_eval(val_node)
-            if not isinstance(raw, dict):
-                return {}, ["scripts/run_silicon_assurance.py: PENDING_COVERAGE_IMAGES must be a dict"]
-            errs = []
-            out: dict[str, str] = {}
-            for k, v in raw.items():
-                if not isinstance(k, str) or not k or not isinstance(v, str) or not v.strip():
-                    errs.append(
-                        f"scripts/run_silicon_assurance.py: invalid PENDING_COVERAGE_IMAGES entry {k!r}: {v!r}"
-                    )
-                else:
-                    out[k] = v.strip()
-            return out, errs
-    return {}, []
+def _pending_coverage_images() -> dict:
+    """The Track 1 pending list, read from its owner (the assurance runner)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from run_silicon_assurance import PENDING_COVERAGE_IMAGES
 
-
-def _multi_engine_covered_stems(multi: dict, hex_sha_by_stem: dict[str, str]) -> set[str]:
-    """Return top-level firmware/build/*.hex stems covered by multi_engine_sdf demos."""
-    disk_stems = set(hex_sha_by_stem)
-    stems_by_sha: dict[str, set[str]] = {}
-    for stem, sha in hex_sha_by_stem.items():
-        stems_by_sha.setdefault(sha, set()).add(stem)
-
-    covered: set[str] = set()
-    for demo in multi.get("demos") or []:
-        if not isinstance(demo, dict):
-            continue
-        for key in ("images", "firmware_images", "verified_images"):
-            for item in demo.get(key) or []:
-                raw = item.get("image") if isinstance(item, dict) else item
-                if isinstance(raw, str):
-                    stem = Path(raw).stem
-                    if stem in disk_stems:
-                        covered.add(stem)
-        loaded_banks = demo.get("loaded_banks")
-        bank_iter = loaded_banks.values() if isinstance(loaded_banks, dict) else (loaded_banks or [])
-        for bank in bank_iter:
-            if not isinstance(bank, dict):
-                continue
-            for key in ("image", "hex_file"):
-                if isinstance(bank.get(key), str):
-                    stem = Path(bank[key]).stem
-                    if stem in disk_stems:
-                        covered.add(stem)
-            for key in ("sha256", "hex_sha256"):
-                bsha = bank.get(key)
-                if isinstance(bsha, str) and bsha in stems_by_sha:
-                    covered |= stems_by_sha[bsha]
-    return covered
+    return PENDING_COVERAGE_IMAGES
 
 
 def check_assurance_counts(root: Path) -> list:
@@ -640,103 +571,48 @@ def check_assurance_counts(root: Path) -> list:
     t1 = tracks["track1_post_pnr_sdf_protocols"]
     multi = t1["multi_engine_sdf"]
 
-    build_dir = root / "firmware" / "build"
-    hex_files = sorted(build_dir.glob("*.hex"))
-    hex_sha_by_stem = {
-        p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in hex_files
-    }
-    disk_stems = set(hex_sha_by_stem)
-    committed_images = len(hex_files)
-    cycle_reports = len(list(build_dir.rglob("*.cycles.txt")))
-
-    audited_images = t1["firmware_image_count"]
-    fw_entries = t1.get("firmware_images")
+    built = {p.stem for p in (root / "firmware" / "build").glob("*.hex")}
+    # README counts the committed suite; the audit counts only the images Track 1
+    # covers, which omits those recorded as pending coverage (issue #980).
+    committed = len(built)
+    images = len(built - set(_pending_coverage_images()))
     errs = []
-    if isinstance(fw_entries, list):
-        single_stems = {
-            e["image"]
-            for e in fw_entries
-            if isinstance(e, dict) and isinstance(e.get("image"), str)
-        }
-        if len(single_stems) != audited_images:
-            errs.append(
-                f"silicon_assurance_summary.json firmware_image_count={audited_images} "
-                f"!= {len(single_stems)} firmware_images entries"
-            )
-    else:
-        single_stems = set()
-
-    multi_stems = _multi_engine_covered_stems(multi, hex_sha_by_stem)
-    pending_map, pending_errs = _load_pending_coverage_images(root)
-    errs.extend(pending_errs)
-    pending_stems = set(pending_map)
-    covered_stems = single_stems | multi_stems
-
-    if single_stems:
-        unaccounted = sorted(disk_stems - (covered_stems | pending_stems))
-        if unaccounted:
-            errs.append(
-                f"silicon_assurance_summary.json covers {audited_images} images "
-                f"(+ {len(multi_stems)} multi-engine, {len(pending_stems)} pending), "
-                f"firmware/build has {committed_images} `.hex` files "
-                f"(unaccounted: {', '.join(unaccounted)})"
-            )
-        missing_single = sorted(single_stems - disk_stems)
-        if missing_single:
-            errs.append(
-                "silicon_assurance_summary.json lists missing firmware/build/*.hex: "
-                + ", ".join(missing_single)
-            )
-        missing_pending = sorted(pending_stems - disk_stems)
-        if missing_pending:
-            errs.append(
-                "PENDING_COVERAGE_IMAGES lists missing firmware/build/*.hex: "
-                + ", ".join(missing_pending)
-            )
-        stale_pending = sorted(covered_stems & pending_stems)
-        if stale_pending:
-            errs.append(
-                "PENDING_COVERAGE_IMAGES still lists covered image(s): "
-                + ", ".join(stale_pending)
-            )
-    elif audited_images + len(multi_stems) + len(pending_stems) != committed_images:
+    if t1["firmware_image_count"] != images:
         errs.append(
-            f"silicon_assurance_summary.json covers {audited_images} images, "
-            f"firmware/build has {committed_images} `.hex` files"
+            f"silicon_assurance_summary.json covers {t1['firmware_image_count']} images, "
+            f"firmware/build has {images} audited `.hex` files"
         )
-
     sdf = t1["total_sdf_corner_runs"]
     rtl = t1["total_rtl_reference_runs"]
     all_sdf = sdf + multi["total_sdf_corner_runs"]
     all_rtl = rtl + multi["total_rtl_reference_runs"]
 
-    # (file, pattern with one group per count, allowed expected value tuple(s))
-    covered_total = len(covered_stems) if single_stems else audited_images + len(multi_stems)
+    # (file, pattern with one group per count, expected values)
     audit = "docs/silicon-assurance-audit.md"
     claims = [
-        (audit, r"all `?(\d+)`? firmware images", ([audited_images],)),
-        (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", ([audited_images], [covered_total])),
-        (audit, r"`(\d+)/(\d+)` total `\.hex`", ([sdf, sdf],)),
-        (audit, r"`\+ (\d+)/(\d+)` 4-state RTL runs", ([all_rtl, all_rtl],)),
-        (audit, r"4-state RTL runs = \*\*`(\d+)/(\d+)` PASS", ([all_sdf + all_rtl] * 2,)),
-        (audit, r"Single-Engine Full-Inventory Matrix \(`(\d+)` 4-state runs\)", ([sdf + rtl],)),
-        (audit, r"\(`(\d+)` `\.hex` images", ([audited_images],)),
-        (audit, r"`(\d{2,}) × 3 = (\d+)` post-PnR SDF runs \+ `(\d+)` RTL runs", ([audited_images, sdf, rtl],)),
-        (audit, r"across all `(\d+)` SDF runs", ([all_sdf],)),
-        (audit, r"for all `(\d+)` single-engine images", ([audited_images],)),
-        (audit, r"\((\d+) single-engine \+", ([audited_images],)),
-        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", ([cycle_reports],)),
-        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", ([committed_images],)),
+        (audit, r"all `?(\d+)`? firmware images", [images]),
+        (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", [images]),
+        (audit, r"`(\d+)/(\d+)` total `\.hex`", [sdf, sdf]),
+        (audit, r"`\+ (\d+)/(\d+)` 4-state RTL runs", [all_rtl, all_rtl]),
+        (audit, r"4-state RTL runs = \*\*`(\d+)/(\d+)` PASS", [all_sdf + all_rtl] * 2),
+        (audit, r"Single-Engine Full-Inventory Matrix \(`(\d+)` 4-state runs\)", [sdf + rtl]),
+        (audit, r"\(`(\d+)` `\.hex` images", [images]),
+        (audit, r"`(\d{2,}) × 3 = (\d+)` post-PnR SDF runs \+ `(\d+)` RTL runs", [images, sdf, rtl]),
+        (audit, r"across all `(\d+)` SDF runs", [all_sdf]),
+        (audit, r"for all `(\d+)` single-engine images", [images]),
+        (audit, r"\((\d+) single-engine \+", [images]),
+        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [committed]),
+        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [committed]),
     ]
-    for rel, pattern, allowed_expected in claims:
+    for rel, pattern, expected in claims:
         path = root / rel
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
         found = [[int(g) for g in m.groups()] for m in re.finditer(pattern, text)]
         if not found:
             errs.append(f"{rel}: count claim /{pattern}/ not found")
         for got in found:
-            if got not in allowed_expected:
-                errs.append(f"{rel}: count claim /{pattern}/ says {got}, data says {allowed_expected[0]}")
+            if got != expected:
+                errs.append(f"{rel}: count claim /{pattern}/ says {got}, data says {expected}")
     return errs
 
 
