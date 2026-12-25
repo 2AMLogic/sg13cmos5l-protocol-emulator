@@ -250,6 +250,16 @@ class ReadmeCatalogDrift(TreeTestCase):
         self.assertTrue(any("row 5" in e and "793.7 kbit/s" in e for e in errs), errs)
         self.assertTrue(any("row 6" in e and "12.2–12.4 kHz" in e for e in errs), errs)
 
+    def test_duplicate_catalog_key_fails(self):
+        # json keeps the last duplicate, which would silently shadow the checked entry
+        p = self.root / "firmware/protocol_catalog.json"
+        text = p.read_text(encoding="utf-8")
+        marker = '"images": {'
+        self.assertEqual(text.count(marker), 1)
+        p.write_text(text.replace(marker, marker + '"eth_10bt_p": {},'), encoding="utf-8")
+        errs = check_datasheet.check_protocol_catalog(self.root)
+        self.assertTrue(any("duplicate key 'eth_10bt_p'" in e for e in errs), errs)
+
     def test_protocol_catalog_json_checked_against_firmware(self):
         cat_path = self.root / "firmware" / "protocol_catalog.json"
         doc = json.loads(cat_path.read_text(encoding="utf-8"))
@@ -353,6 +363,11 @@ class AssuranceCountDrift(TreeTestCase):
         errs = check_datasheet.check_assurance_counts(self.root)
         self.assertTrue(any("summary.json covers" in e for e in errs), errs)
 
+    def test_missing_pending_list_is_an_error(self):
+        (self.root / "scripts/run_silicon_assurance.py").unlink()
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any("run_silicon_assurance.py: missing" in e for e in errs), errs)
+
     def test_new_image_not_in_summary_fails(self):
         n = self.image_count()
         (self.root / "firmware/build/new_proto.hex").write_text("F000\n")
@@ -395,7 +410,6 @@ class AssuranceCountDrift(TreeTestCase):
         for idx, stem in enumerate(stems_to_bind):
             hpath = self.root / "firmware/build" / f"{stem}.hex"
             banks[str(idx)] = {
-                "image": stem,
                 "sha256": hashlib.sha256(hpath.read_bytes()).hexdigest(),
             }
         demos[0]["loaded_banks"].update({f"extra_{k}": v for k, v in banks.items()})

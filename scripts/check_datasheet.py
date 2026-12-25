@@ -131,6 +131,16 @@ def _plain_all_ticks(text: str) -> str:
     return text.replace("`", "")
 
 
+def _reject_duplicate_keys(pairs: list) -> dict:
+    """`object_pairs_hook`: `json` otherwise keeps only the last of repeated keys."""
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError(f"duplicate key {key!r}")
+        out[key] = value
+    return out
+
+
 def check_protocol_catalog(root: Path) -> list:
     """Validate firmware/protocol_catalog.json against firmware/asm/*.asm and roster.json."""
     cat_path = root / "firmware" / "protocol_catalog.json"
@@ -138,8 +148,8 @@ def check_protocol_catalog(root: Path) -> list:
         return []
     errs = []
     try:
-        cat = json.loads(cat_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        cat = json.loads(cat_path.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_keys)
+    except ValueError as exc:  # includes json.JSONDecodeError
         return [f"firmware/protocol_catalog.json: invalid JSON: {exc}"]
 
     clk_hz = cat.get("target_clock_hz")
@@ -566,9 +576,7 @@ def _load_pending_coverage_images(root: Path) -> tuple[dict[str, str], list[str]
     """Read PENDING_COVERAGE_IMAGES from scripts/run_silicon_assurance.py via AST."""
     rsa_path = root / "scripts" / "run_silicon_assurance.py"
     if not rsa_path.is_file():
-        rsa_path = Path(__file__).resolve().parent / "run_silicon_assurance.py"
-    if not rsa_path.is_file():
-        return {}, []
+        return {}, ["scripts/run_silicon_assurance.py: missing (holds PENDING_COVERAGE_IMAGES)"]
     tree = ast.parse(rsa_path.read_text(encoding="utf-8"), filename=str(rsa_path))
     for node in tree.body:
         val_node = None
@@ -597,38 +605,17 @@ def _load_pending_coverage_images(root: Path) -> tuple[dict[str, str], list[str]
 
 
 def _multi_engine_covered_stems(multi: dict, hex_sha_by_stem: dict[str, str]) -> set[str]:
-    """Return top-level firmware/build/*.hex stems covered by multi_engine_sdf demos."""
-    disk_stems = set(hex_sha_by_stem)
-    stems_by_sha: dict[str, set[str]] = {}
-    for stem, sha in hex_sha_by_stem.items():
-        stems_by_sha.setdefault(sha, set()).add(stem)
+    """Return firmware/build/*.hex stems loaded by a multi_engine_sdf demo.
 
-    covered: set[str] = set()
-    for demo in multi.get("demos") or []:
-        if not isinstance(demo, dict):
-            continue
-        for key in ("images", "firmware_images", "verified_images"):
-            for item in demo.get(key) or []:
-                raw = item.get("image") if isinstance(item, dict) else item
-                if isinstance(raw, str):
-                    stem = Path(raw).stem
-                    if stem in disk_stems:
-                        covered.add(stem)
-        loaded_banks = demo.get("loaded_banks")
-        bank_iter = loaded_banks.values() if isinstance(loaded_banks, dict) else (loaded_banks or [])
-        for bank in bank_iter:
-            if not isinstance(bank, dict):
-                continue
-            for key in ("image", "hex_file"):
-                if isinstance(bank.get(key), str):
-                    stem = Path(bank[key]).stem
-                    if stem in disk_stems:
-                        covered.add(stem)
-            for key in ("sha256", "hex_sha256"):
-                bsha = bank.get(key)
-                if isinstance(bsha, str) and bsha in stems_by_sha:
-                    covered |= stems_by_sha[bsha]
-    return covered
+    A demo's `loaded_banks[*].sha256` is the SHA-256 of the file it loaded, so a
+    bank covers a committed image exactly when the two hashes agree.
+    """
+    bank_shas = {
+        bank["sha256"]
+        for demo in multi["demos"]
+        for bank in demo["loaded_banks"].values()
+    }
+    return {stem for stem, sha in hex_sha_by_stem.items() if sha in bank_shas}
 
 
 def check_assurance_counts(root: Path) -> list:
@@ -710,38 +697,37 @@ def check_assurance_counts(root: Path) -> list:
     all_sdf = sdf + multi["total_sdf_corner_runs"]
     all_rtl = rtl + multi["total_rtl_reference_runs"]
 
-    # (file, pattern with one group per count, allowed expected value tuple(s))
-    covered_total = len(covered_stems) if single_stems else audited_images + len(multi_stems)
+    # (file, pattern with one group per count, expected values)
     audit = "docs/silicon-assurance-audit.md"
     claims = [
-        (audit, r"all `?(\d+)`? firmware images", ([audited_images],)),
-        (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", ([audited_images], [covered_total])),
-        (audit, r"`(\d+)/(\d+)` total `\.hex`", ([sdf, sdf],)),
-        (audit, r"`\+ (\d+)/(\d+)` 4-state RTL runs", ([all_rtl, all_rtl],)),
-        (audit, r"4-state RTL runs = \*\*`(\d+)/(\d+)` PASS", ([all_sdf + all_rtl] * 2,)),
-        (audit, r"Single-Engine Full-Inventory Matrix \(`(\d+)` 4-state runs\)", ([sdf + rtl],)),
-        (audit, r"\(`(\d+)` `\.hex` images", ([audited_images],)),
-        (audit, r"`(\d{2,}) × 3 = (\d+)` post-PnR SDF runs \+ `(\d+)` RTL runs", ([audited_images, sdf, rtl],)),
-        (audit, r"across all `(\d+)` SDF runs", ([all_sdf],)),
-        (audit, r"for all `(\d+)` single-engine images", ([audited_images],)),
-        (audit, r"\((\d+) single-engine \+", ([audited_images],)),
-        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", ([cycle_reports],)),
-        ("docs/formal-proofs.md", r"`(\d+)`\s+`\.cycles\.txt`\s+reports", ([cycle_reports],)),
-        ("docs/formal-proofs.md", r"\+ (\d+) \.cycles\.txt matched", ([cycle_reports],)),
-        ("docs/formal-verification.md", r"`(\d+)`\s+(?:committed\s+)?`\.cycles\.txt`", ([cycle_reports],)),
-        ("docs/formal-verification.md", r"\*\*(\d+) firmware reports\*\*", ([cycle_reports],)),
-        ("formal/README.md", r"\+ (\d+) `\.cycles\.txt` match", ([cycle_reports],)),
-        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", ([committed_images],)),
+        (audit, r"all `?(\d+)`? firmware images", [audited_images]),
+        (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", [audited_images]),
+        (audit, r"`(\d+)/(\d+)` total `\.hex`", [sdf, sdf]),
+        (audit, r"`\+ (\d+)/(\d+)` 4-state RTL runs", [all_rtl, all_rtl]),
+        (audit, r"4-state RTL runs = \*\*`(\d+)/(\d+)` PASS", [all_sdf + all_rtl] * 2),
+        (audit, r"Single-Engine Full-Inventory Matrix \(`(\d+)` 4-state runs\)", [sdf + rtl]),
+        (audit, r"\(`(\d+)` `\.hex` images", [audited_images]),
+        (audit, r"`(\d{2,}) × 3 = (\d+)` post-PnR SDF runs \+ `(\d+)` RTL runs", [audited_images, sdf, rtl]),
+        (audit, r"across all `(\d+)` SDF runs", [all_sdf]),
+        (audit, r"for all `(\d+)` single-engine images", [audited_images]),
+        (audit, r"\((\d+) single-engine \+", [audited_images]),
+        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [cycle_reports]),
+        ("docs/formal-proofs.md", r"`(\d+)`\s+`\.cycles\.txt`\s+reports", [cycle_reports]),
+        ("docs/formal-proofs.md", r"\+ (\d+) \.cycles\.txt matched", [cycle_reports]),
+        ("docs/formal-verification.md", r"`(\d+)`\s+(?:committed\s+)?`\.cycles\.txt`", [cycle_reports]),
+        ("docs/formal-verification.md", r"\*\*(\d+) firmware reports\*\*", [cycle_reports]),
+        ("formal/README.md", r"\+ (\d+) `\.cycles\.txt` match", [cycle_reports]),
+        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [committed_images]),
     ]
-    for rel, pattern, allowed_expected in claims:
+    for rel, pattern, expected in claims:
         path = root / rel
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
         found = [[int(g) for g in m.groups()] for m in re.finditer(pattern, text)]
         if not found:
             errs.append(f"{rel}: count claim /{pattern}/ not found")
         for got in found:
-            if got not in allowed_expected:
-                errs.append(f"{rel}: count claim /{pattern}/ says {got}, data says {allowed_expected[0]}")
+            if got != expected:
+                errs.append(f"{rel}: count claim /{pattern}/ says {got}, data says {expected}")
     return errs
 
 

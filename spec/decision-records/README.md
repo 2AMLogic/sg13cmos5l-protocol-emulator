@@ -22,6 +22,7 @@ and `scripts/check_ratification_gate.py`; see [`spec/README.md`](../README.md)
 | [`0029-10base-t-transmit-in-firmware.md`](0029-10base-t-transmit-in-firmware.md) | `Proposed 2026-12-24` | Lockstep two-engine 10BASE-T differential frame transmit in firmware (`eth_10bt_p.asm` / `eth_10bt_n.asm` at 60 MHz, 0 RTL/ISA changes), replacing DR 0015's deferral of 10BASE-T TX only. |
 | [`0030-emulator-pin-map-and-flash-layout.md`](0030-emulator-pin-map-and-flash-layout.md) | `Proposed 2026-12-24` | Identify-then-join emulator pin map (`uio[3:0]` SPI flash, lower `uio` Pmod bus row, `uo_out[0]` status) and multi-image flash layout (checked by `scripts/check_protocol_pin_roles.py`), with 0 RTL/ISA changes. |
 | [`0032-control-plane-silicon-reuse-and-v2-loader.md`](0032-control-plane-silicon-reuse-and-v2-loader.md) | `Proposed 2026-12-24` | Quantitative trade-off record for v1 control-plane silicon reuse (`Engine 0` + `boot_rom.asm` + reset-latched 2-wire shift, 0 RTL/ISA changes) and deferred post-submission v2 out-of-band 2-wire hot-swap loader (#946, `loom:frozen`). |
+| [`0033-classifier-contest-and-selection.md`](0033-classifier-contest-and-selection.md) | `Proposed 2026-12-25` | Pre-registered held-out RTL classifier contest between `classify_rules.asm` (#867) and `classify_learned.asm` (#868) on the frozen #864 `1,400`-trace test set (plus #878 companion real captures) and default classifier selection for Epic #862 Phase 3 (#870), with 0 RTL/ISA changes. |
 
 ## `Ratified` decision records
 
