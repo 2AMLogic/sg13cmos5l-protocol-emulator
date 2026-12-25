@@ -48,6 +48,7 @@ checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
 
     python3 scripts/check_datasheet.py [--root DIR]
 """
+import ast
 import argparse
 import csv
 import importlib.util
@@ -554,12 +555,19 @@ def check_readme(root: Path) -> list:
     return errs
 
 
-def _pending_coverage_images() -> dict:
-    """The Track 1 pending list, read from its owner (the assurance runner)."""
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from run_silicon_assurance import PENDING_COVERAGE_IMAGES
+def _pending_coverage(root: Path) -> set:
+    """Image stems the SDF audit declares as not yet covered.
 
-    return PENDING_COVERAGE_IMAGES
+    Read from `PENDING_COVERAGE_IMAGES` in `scripts/run_silicon_assurance.py`
+    by parsing, not importing, so this check stays stdlib-only and honors `root`.
+    """
+    runner = root / "scripts" / "run_silicon_assurance.py"
+    if not runner.is_file():
+        return set()
+    for node in ast.parse(runner.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == "PENDING_COVERAGE_IMAGES":
+            return set(ast.literal_eval(node.value))
+    return set()
 
 
 def check_assurance_counts(root: Path) -> list:
@@ -571,11 +579,11 @@ def check_assurance_counts(root: Path) -> list:
     t1 = tracks["track1_post_pnr_sdf_protocols"]
     multi = t1["multi_engine_sdf"]
 
-    built = {p.stem for p in (root / "firmware" / "build").glob("*.hex")}
     # README counts the committed suite; the audit counts only the images Track 1
     # covers, which omits those recorded as pending coverage (issue #980).
+    built = {p.stem for p in (root / "firmware" / "build").glob("*.hex")}
     committed = len(built)
-    images = len(built - set(_pending_coverage_images()))
+    images = len(built - _pending_coverage(root))
     errs = []
     if t1["firmware_image_count"] != images:
         errs.append(
