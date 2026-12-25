@@ -186,7 +186,10 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    `ceiling.tuning_trials_used` / `tuning_max_trials` are the ceiling's own,
    the shared total is `pipeline_tuning_trials`, and
    `settings.tuning_trials_by_arm` lists every arm. Read the "beats the
-   ceiling" flag with that in mind. Each step entry records the trials it spent
+   ceiling" flag with that in mind: at `--config tiny` (`n = 20` validation
+   traces and `tuning_trials_used: 2`), the large arm is too noisy and
+   under-tuned to act as a strict upper bound, so a compressed step can
+   exceed its validation score. Each step entry records the trials it spent
    (`tuning_trials_used`) and, when `repair` ran, whether it `improved`.
 4. **Independent step switches (`--disable-step`):** each of the five steps —
    `prune_inputs`, `prune_units`, `apply_rules`, `quantise`, and `repair` —
