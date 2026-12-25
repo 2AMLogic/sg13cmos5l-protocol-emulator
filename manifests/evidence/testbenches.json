@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 421/421 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 433/433 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 421,
-    "passed_count": 421,
+    "check_count": 433,
+    "passed_count": 433,
     "checks": [
       {
         "check": "present",
@@ -150,7 +150,7 @@
         "role": "testbench",
         "path": "formal/verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:ac3b82a1dca0b2f67850ea8dce7a3d70b735b357d04d5b62ba26570f0a99c1e2"
+        "content_hash": "sha256:66c557459f5efa074349c9edc9723da1422a39c0ad62d630fb3b281f761dffdb"
       },
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:5c28761401f900562263b351bab171c2e05dd238eaa2e3670b4cd2e3a39ccfd1"
+        "content_hash": "sha256:5b9dbf3a55fdeac55caa8cc38f08fdf94a8a44f2a2715f9b2c5368bb4217e16d"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:b4c26604a243d4292b18a29d7588b4e1ae8c05536d4327b0d46850366acf6ec8"
+        "content_hash": "sha256:db7b03716a3fef8c495428c13cd67719f51a7ccbb34b8cb165c0fac0a4b40ce9"
       },
       {
         "check": "present",
@@ -269,7 +269,7 @@
         "role": "testbench",
         "path": "verification/bus_devices/__init__.py",
         "passed": true,
-        "content_hash": "sha256:a5fcba76df887b0a2847ebdcc1701e2f6f3b0e860c0e8e4776295e3c30714000"
+        "content_hash": "sha256:7875b1eb461a64f71294abef4630dfc0656b40c800616b5801092c33f37a0148"
       },
       {
         "check": "present",
@@ -283,28 +283,42 @@
         "role": "testbench",
         "path": "verification/bus_devices/cocotb_harness.py",
         "passed": true,
-        "content_hash": "sha256:45c9f6997a5dad8deccf9bb1bddedae6c6a636f230015fb50693e6db8c80ab8c"
+        "content_hash": "sha256:2132626c26e60d174cd43aef2c0d88d05d2ea0032e388aafa401a30a54ad1bde"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/i2c_devices.py",
+        "passed": true,
+        "content_hash": "sha256:2183d1869640d62e715d62cadfc8d2378b7bcdb47783caf89d08e3ca70529281"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/pins.py",
         "passed": true,
-        "content_hash": "sha256:277cc68c7acb471271213466541af063b2258ec1340add8ea5beed789e9ad1da"
+        "content_hash": "sha256:d24bbeef5098607612b27bb95cafd7f90e6fb6acddf48c6248b594310adfdaf5"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/recorder.py",
         "passed": true,
-        "content_hash": "sha256:4a5c8001ecf9501c4c60ce8a2141f993e19abb55d3901114a7aeaf284eda84a6"
+        "content_hash": "sha256:ed3f303f5ac9551c2a4e4a2e6606e7578d7fc307a34399b8b77c393279e2053c"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/sim.py",
         "passed": true,
-        "content_hash": "sha256:347d43f867316fea3ce6fbc21010ce9ceea5d4f583397a9b30e7650d5957d6cd"
+        "content_hash": "sha256:c2c328df9485b02109e2664f5c565b0f4ed3127a3aa0987c691b4573102ad536"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/spi_devices.py",
+        "passed": true,
+        "content_hash": "sha256:60f74438daece4e3b5bf4184fac0b6e35fca07970626082bf73e08c696e31f13"
       },
       {
         "check": "present",
@@ -326,6 +340,13 @@
         "path": "verification/bus_devices/uart_terminal.py",
         "passed": true,
         "content_hash": "sha256:3f8240cc96cf7913bf2a937a172697784e82adacad285a4cf8e921b896137a05"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/bus_devices/ws2812_strip.py",
+        "passed": true,
+        "content_hash": "sha256:c873e18d009eec4fec50d2d135cdf2a23d837193afc18da3a5347dcc9f7e6ddb"
       },
       {
         "check": "present",
@@ -662,6 +683,13 @@
         "path": "verification/request-control-space.json",
         "passed": true,
         "content_hash": "sha256:253db21de0a5145eb0a69a9d957d66e668cd4112899920509fad04fc3625807f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-bus-devices-i2c-spi-ws2812.json",
+        "passed": true,
+        "content_hash": "sha256:58cd4804e73e2918e6a811c9a0dd0a891ef153020031078f35fbdd3282d08070"
       },
       {
         "check": "present",
@@ -1023,6 +1051,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_bus_devices_i2c_spi_ws2812.py",
+        "passed": true,
+        "content_hash": "sha256:47e17656949fafe30b8610e76e1400b4f4702594c51980979ad2e9fc21907d87"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_can_2a_model.py",
         "passed": true,
         "content_hash": "sha256:317656298d04c7f81b6df4cb424897da4ad46996abe3e725239a1b49ffe531b5"
@@ -1061,6 +1096,13 @@
         "path": "verification/test_firmware_bus_devices.py",
         "passed": true,
         "content_hash": "sha256:4ef2b046e46dd24ed34bee4faf195253f0bd16b476bfc48ea701d36e8a4d44fc"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_bus_devices_i2c_spi_ws2812.py",
+        "passed": true,
+        "content_hash": "sha256:245532c436f00bd14f274c137b1d15cade4c94eb0db0e4702022b923f4018237"
       },
       {
         "check": "present",
@@ -1762,6 +1804,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/bus_devices/i2c_devices.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/bus_devices/pins.py",
         "declared": 0,
         "passed": true
@@ -1783,6 +1832,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/bus_devices/spi_devices.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/bus_devices/swap_demo.py",
         "declared": 0,
         "passed": true
@@ -1798,6 +1854,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/bus_devices/uart_terminal.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/bus_devices/ws2812_strip.py",
         "declared": 0,
         "passed": true
       },
@@ -2134,6 +2197,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-control-space.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-bus-devices-i2c-spi-ws2812.json",
         "declared": 0,
         "passed": true
       },
@@ -2497,6 +2567,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_bus_devices_i2c_spi_ws2812.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_can_2a_model.py",
         "declared": 0,
         "passed": true
@@ -2533,6 +2610,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_bus_devices.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_bus_devices_i2c_spi_ws2812.py",
         "declared": 0,
         "passed": true
       },
@@ -2973,9 +3057,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.10",
-    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
-    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klt_version": "0.10.0",
+    "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
+    "klt_reinstall_spec": "klayout-tools==0.10.0",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -2984,7 +3068,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:2fb91c4e7b21f018fee587aa38a0a0005e041f69536382060c8c219293f7ba3b"
+      "content_hash": "sha256:491e47dc2677746a0ccf40951c6451e96659d47e2ce828897e23b42fc30a7874"
     }
   }
 }
