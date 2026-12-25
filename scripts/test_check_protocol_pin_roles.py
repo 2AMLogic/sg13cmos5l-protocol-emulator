@@ -3561,6 +3561,27 @@ concrete_mutation_case(
     "CS_BIT is uio[0] but the table assigns spi_transfer.CS to uio[4]",
 )
 concrete_mutation_case(
+    "classifier: writing UIO_DIR violates passive-bus invariant",
+    "firmware/asm/classify_rules.asm",
+    "WCTL  MBOX_STATUS, R1",
+    "WCTL  UIO_DIR, R1",
+    "writes UIO_DIR; classifier must keep all uio pins undriven (0x00)",
+)
+concrete_mutation_case(
+    "classifier: writing UIO_OD violates passive-bus invariant",
+    "firmware/asm/classify_rules.asm",
+    "WCTL  MBOX_STATUS, R1",
+    "WCTL  UIO_OD, R1",
+    "writes UIO_OD; classifier must keep all uio pins undriven (0x00)",
+)
+concrete_mutation_case(
+    "classifier: sampling flash nibble instead of bus row 0xF0 fails",
+    "firmware/asm/classify_rules.asm",
+    "LDI   R2, 0xF0\n        AND   R0, R2",
+    "LDI   R2, 0xF4\n        AND   R0, R2",
+    "emulator bus-row mask is 0xF0",
+)
+concrete_mutation_case(
     "classifier: writing UIO_DIR fails passive bus-listen contract",
     "firmware/asm/classify_learned.asm",
     "WCTL  MBOX_STATUS, R0",
