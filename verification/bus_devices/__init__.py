@@ -1,7 +1,7 @@
 """Reactive simulated bus devices for live DUT and virtual-bus conversations (issues #879, #884).
 
 Provides:
-- `PinMap`, `DEFAULT_PINS`: single source of truth for chip pin bindings and logical wires.
+- `PinMap`, `DEFAULT_PINS`, `BUS_ROW_PINS`: single source of truth for chip pin bindings and logical wires.
 - `DeviceTimebase`: independent seeded oscillator model (ppm frequency offset + ps edge jitter).
 - `CanBusNode`: live reactive CAN 2.0A peer with its own serializer, CRC-15, bit stuffer,
   bitwise arbitration, dominant ACK drive, error reporting, and unacknowledged-frame retry.
@@ -43,7 +43,7 @@ from .i2c_devices import (
     I2cTarget,
     I2cTransferResult,
 )
-from .pins import DEFAULT_PINS, PinMap
+from .pins import BUS_ROW_PINS, DEFAULT_PINS, PinMap
 from .recorder import RecordedTrace, SessionRecorder, TraceFormatAdapter
 from .sim import (
     DiscreteEventSim,
@@ -60,6 +60,7 @@ from .uart_terminal import UartProtocolError, UartRxReport, UartTerminal
 from .ws2812_strip import Ws2812ProtocolError, Ws2812Strip
 
 __all__ = [
+    "BUS_ROW_PINS",
     "CanBusNode",
     "CanFrameTxResult",
     "CanProtocolError",

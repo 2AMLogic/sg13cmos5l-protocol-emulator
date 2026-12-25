@@ -67,6 +67,7 @@ import bus_devices.i2c_devices as i2c_dev_mod  # noqa: E402
 import bus_devices.spi_devices as spi_dev_mod  # noqa: E402
 import bus_devices.ws2812_strip as ws2812_dev_mod  # noqa: E402
 from bus_devices import (  # noqa: E402
+    BUS_ROW_PINS,
     DEFAULT_PINS,
     DeviceTimebase,
     I2cController,
@@ -151,6 +152,13 @@ class TestIndependenceAndPinMapPhase1b(unittest.TestCase):
             ),
             (0, 1, 2, 3),
         )
+        # DR 0030 lower-row bus pins (`uio[4..7]`) for target/device firmware images.
+        self.assertEqual((BUS_ROW_PINS.i2c_scl_port, BUS_ROW_PINS.i2c_scl_bit), ("uio", 6))
+        self.assertEqual((BUS_ROW_PINS.i2c_sda_port, BUS_ROW_PINS.i2c_sda_bit), ("uio", 7))
+        self.assertEqual((BUS_ROW_PINS.spi_cs_port, BUS_ROW_PINS.spi_cs_bit), ("uio", 4))
+        self.assertEqual((BUS_ROW_PINS.spi_mosi_port, BUS_ROW_PINS.spi_mosi_bit), ("uio", 5))
+        self.assertEqual((BUS_ROW_PINS.spi_miso_port, BUS_ROW_PINS.spi_miso_bit), ("uio", 6))
+        self.assertEqual((BUS_ROW_PINS.spi_sclk_port, BUS_ROW_PINS.spi_sclk_bit), ("uio", 7))
 
 
 class TestI2cControllerAndTarget(unittest.TestCase):
@@ -327,6 +335,40 @@ class TestI2cControllerAndTarget(unittest.TestCase):
         bus2.run_until_idle(max_time_ns=400_000.0)
         self.assertIn("stretch-timeout", {e.kind for e in ctrl2.protocol_errors})
 
+    def test_i2c_controller_records_per_transfer_windows_for_multi_transfer_grading(self):
+        rec = SessionRecorder(num_wires=2, initial_levels=(1, 1), protocol_label="i2c")
+        bus = VirtualI2cBus(recorder=rec)
+        ctrl = I2cController(
+            DeviceTimebase(2900.0, seed=88418, clock_offset_ppm=2200.0, jitter_ns=12.0),
+            fast_mode=True,
+        )
+        tgt = I2cTarget(
+            DeviceTimebase(1000.0, seed=88419, clock_offset_ppm=-1800.0, jitter_ns=10.0),
+            address=0x50,
+            fast_mode=True,
+            register_map={0x10: 0xA5, 0x20: 0x3C},
+        )
+        bus.attach(ctrl)
+        bus.attach(tgt)
+        ctrl.queue_write_read(0x50, bytes([0x10]), read_len=1)
+        ctrl.queue_write_read(0x50, bytes([0x20]), read_len=1)
+        bus.run_until_idle(max_time_ns=1_000_000.0)
+
+        self.assertEqual(len(ctrl.completed_transfers), 2)
+        t0, t1 = ctrl.completed_transfers
+        self.assertGreater(t0.t_stop_ns, t0.t_start_ns)
+        self.assertGreater(t1.t_start_ns, t0.t_stop_ns)
+        rep0 = check_transfer(
+            rec.signal(0), rec.signal(1), t0=t0.t_start_ns, t1=t0.t_stop_ns, fast_mode=True
+        )
+        rep1 = check_transfer(
+            rec.signal(0), rec.signal(1), t0=t1.t_start_ns, t1=t1.t_stop_ns, fast_mode=True
+        )
+        self.assertTrue(rep0.ok)
+        self.assertTrue(rep1.ok)
+        self.assertEqual(rep0.data_bytes, [0x10, 0xA1, 0xA5])
+        self.assertEqual(rep1.data_bytes, [0x20, 0xA1, 0x3C])
+
 
 class TestSpiControllerAndDevice(unittest.TestCase):
     F_CLK_HZ = 50_000_000.0  # 80 ns f_clk/4 ceiling
@@ -494,6 +536,31 @@ class TestSpiControllerAndDevice(unittest.TestCase):
             )
             if dev_fault == "wrong_cpha_shift":
                 self.assertIn("miso-setup", {e.kind for e in ctrl.protocol_errors})
+
+        # 4. SpiController expected_rx check flags rx-mismatch without altering rx_bytes
+        bus_rx = VirtualSpiBus(sclk_idle=0)
+        ctrl_rx = SpiController(DeviceTimebase(160.0, seed=88446), mode=0)
+        dev_rx = SpiDevice(
+            DeviceTimebase(160.0, seed=88447),
+            mode=0,
+            tx_bytes=bytes([0xA5]),
+        )
+        bus_rx.connect(controller=ctrl_rx, device=dev_rx)
+        ctrl_rx.queue_burst(bytes([0x3C]), expected_rx=bytes([0xFF]))
+        bus_rx.run_until_idle(max_time_ns=100_000.0)
+        self.assertEqual(ctrl_rx.completed_bursts[0].rx_bytes, b"\xA5")
+        self.assertFalse(ctrl_rx.completed_bursts[0].ok)
+        self.assertIn("rx-mismatch", {e.kind for e in ctrl_rx.protocol_errors})
+
+        # 5. SpiController flags peripheral keeping MISO driven after CS release
+        bus_md = VirtualSpiBus(sclk_idle=0, miso_driven=True)
+        ctrl_md = SpiController(DeviceTimebase(160.0, seed=88448), mode=0)
+        dev_md = SpiDevice(DeviceTimebase(160.0, seed=88449), mode=0, tx_bytes=bytes([0x5A]))
+        bus_md.connect(controller=ctrl_md, device=dev_md)
+        ctrl_md.queue_burst(bytes([0xA5]), expected_rx=bytes([0x5A]))
+        bus_md.run_until_idle(max_time_ns=100_000.0)
+        self.assertFalse(ctrl_md.completed_bursts[0].ok)
+        self.assertIn("miso-not-released", {e.kind for e in ctrl_md.protocol_errors})
 
 
 class TestWs2812Strip(unittest.TestCase):

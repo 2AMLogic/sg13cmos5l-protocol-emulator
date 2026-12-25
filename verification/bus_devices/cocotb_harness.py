@@ -9,10 +9,10 @@ Provides:
   `MODE=1` CRC readout or flop reset state for bus traffic.
 - Wired-AND CAN transceiver bridge (`CAN_TXD = uo_out[0]`, `CAN_RXD = ui_in[0]`).
 - Full-duplex UART bridge (`UART_TX = uo_out[0]`, `UART_RX = ui_in[1]`).
-- Silicon-true `uio_pads.i2c_board` open-drain I2C bridge (`SCL = uio[2]`,
-  `SDA = uio[3]`) for `I2cTarget` / `I2cController`.
-- Silicon-true `uio_pads.spi_board` 4-wire SPI bridge (`CS = uio[0]`,
-  `MOSI = uio[1]`, `MISO = uio[2]`, `SCLK = uio[3]`) for `SpiDevice` / `SpiController`.
+- Silicon-true `uio_pads.i2c_board` open-drain I2C bridge (DR 0010 `uio[2..3]` or
+  DR 0030 bus-row `uio[6..7]`) for `I2cTarget` / `I2cController`.
+- Silicon-true `UioPads` 4-wire SPI bridge (DR 0010 `uio[0..3]` or DR 0030 bus-row
+  `uio[4..7]`) for both `SpiDevice` (chip controller) and `SpiController` (chip device).
 - Single-wire WS2812 DIN bridge (`DIN = uo_out[7]`) for `Ws2812Strip`.
 - Live `SessionRecorder` capture of logical wires in real simulation time (`ps`),
   directly exportable to `#864`'s `verification.classifier.traces.Trace`.
@@ -140,6 +140,9 @@ class CocotbSpiEndpoint(_CocotbEndpointBase):
     def set_cs(self, level: int) -> None:
         self._h.set_spi_external_pin(self._h.pins.spi_cs_bit, 1 if level else 0)
 
+    def is_miso_driven(self) -> bool | None:
+        return self._h.is_spi_chip_miso_driven()
+
     def event_cursor(self) -> int:
         return len(self._h.spi_events)
 
@@ -210,6 +213,7 @@ class CocotbBusHarness:
         self.spi_miso_level: int = 0
         self.spi_cs_level: int = 1
         self.spi_events: list[tuple[int, int, int, int, int]] = []
+        self._spi_controller_attached: bool = False
 
         self.ws2812_din_level: int = 0
         self.ws2812_events: list[tuple[int, int]] = []
@@ -326,25 +330,48 @@ class CocotbBusHarness:
         *,
         recorder: SessionRecorder | None = None,
     ) -> UioPads:
-        """Attach an `SpiDevice` (or `SpiController`) on `uio_pads.spi_board`."""
+        """Attach an `SpiDevice` (chip is controller) or `SpiController` (chip is device)."""
         self.detach_device()
         if recorder is not None:
             self.recorder = recorder
         self.mode = "spi"
         self.monitor_chip_tx = False
         self.active_device = device
-        self.spi_sclk_level = 0
+        is_ext_ctrl = hasattr(device, "queue_burst")
+        self._spi_controller_attached = is_ext_ctrl
+        cpol = int(getattr(device, "cpol", 0)) if is_ext_ctrl else 0
+        self.spi_sclk_level = cpol
         self.spi_mosi_level = 0
         self.spi_miso_level = 0
         self.spi_cs_level = 1
         self.spi_events.clear()
-        self.uio_pads = spi_board(
-            self.dut,
-            cs=self.pins.spi_cs_bit,
-            sclk=self.pins.spi_sclk_bit,
-            mosi=self.pins.spi_mosi_bit,
-            miso=self.pins.spi_miso_bit,
-        ).start()
+        cs = self.pins.spi_cs_bit
+        sclk = self.pins.spi_sclk_bit
+        mosi = self.pins.spi_mosi_bit
+        miso = self.pins.spi_miso_bit
+        if is_ext_ctrl:
+            # Chip is the SPI device (drives MISO while CS=0, tri-states when CS=1);
+            # leave all four bus wires passively pulled until bus_ready so reset and
+            # MODE=1 serial loading see zero external drivers and MISO never contends.
+            self.uio_pads = UioPads(
+                self.dut,
+                pulls={
+                    cs: "up",
+                    sclk: "up" if cpol else "down",
+                    mosi: "down",
+                    miso: "down",
+                },
+                tie={p: 0 for p in range(8) if p not in (cs, sclk, mosi, miso)},
+                name="spi-device-board",
+            ).start()
+        else:
+            self.uio_pads = spi_board(
+                self.dut,
+                cs=cs,
+                sclk=sclk,
+                mosi=mosi,
+                miso=miso,
+            ).start()
         self.start()
         self._device_gen += 1
         self._device_task = self._cocotb.start_soon(
@@ -382,6 +409,7 @@ class CocotbBusHarness:
         if self.uio_pads is not None:
             self.uio_pads.stop()
             self.uio_pads = None
+        self._spi_controller_attached = False
         self.mode = None
         self._device_can_tx = 1
         self._device_uart_tx = 1
@@ -497,6 +525,11 @@ class CocotbBusHarness:
         self.uio_pads.drive(bit, 1 if level else 0)
         self._sample_uio_bus_at(self.now_ps())
 
+    def is_spi_chip_miso_driven(self) -> bool | None:
+        if not self.chip_present or not self.bus_ready or self.mode != "spi":
+            return None
+        return self._raw_bit("uio_oe", self.pins.spi_miso_bit, default=0) == 1
+
     def _sample_uio_bus_at(self, t_ps: int) -> None:
         if not self.bus_ready or self.uio_pads is None:
             return
@@ -594,6 +627,14 @@ class CocotbBusHarness:
                     self._chip_tx_armed_idle = False
                     self._chip_can_tx_delayed = 1
                     self.can_bus_level = 1
+                    if self.uio_pads is not None:
+                        if self.mode == "i2c":
+                            self.uio_pads.release(self.pins.i2c_scl_bit)
+                            self.uio_pads.release(self.pins.i2c_sda_bit)
+                        elif self.mode == "spi" and self._spi_controller_attached:
+                            self.uio_pads.release(self.pins.spi_cs_bit)
+                            self.uio_pads.release(self.pins.spi_sclk_bit)
+                            self.uio_pads.release(self.pins.spi_mosi_bit)
                     self._notify()
                 continue
 
