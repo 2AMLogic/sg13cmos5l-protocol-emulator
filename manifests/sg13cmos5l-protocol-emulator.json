@@ -40,11 +40,11 @@
     },
     "9": {
       "file": "manifests/evidence/testbenches.json",
-      "content_hash": "sha256:5b27da46b51fd1af8d7989ae566c93256785ee37f494a954f1e141c95784007c"
+      "content_hash": "sha256:a94b0697530ed75c8db30d0c577005745754b9a5397f185d1b55183637e57210"
     },
     "10": {
       "file": "manifests/evidence/hygiene.json",
-      "content_hash": "sha256:3dcfeffc3efdb5089eda9204abd9384b1ea7ba45a35dcd8e3803c8c150867728"
+      "content_hash": "sha256:ba23d78ef8e3bbe04e5b3769e0737c3a46e32acb385af77391f40030c00717e7"
     },
     "11": [
       {
