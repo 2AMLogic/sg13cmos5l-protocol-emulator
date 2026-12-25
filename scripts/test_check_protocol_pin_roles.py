@@ -2828,7 +2828,7 @@ def _(fx):
     metadata = {"prof_info"}
     concrete = {
         "prof_uart_tx", "prof_uart_rx", "prof_spi", "prof_i2c", "prof_i2c_gen",
-        "prof_demo", "prof_supervisor", "prof_classifier", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
+        "prof_demo", "prof_i2c_target", "prof_supervisor", "prof_classifier", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
         "prof_dmx512", "prof_nec_ir",
         "prof_nec_ir_rx",
         "prof_uart_row", "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
@@ -3098,10 +3098,11 @@ def _(fx):
         "variants": ["firmware/asm/can_peer.asm", "firmware/asm/can_sender.asm"]}, out
     assert sorted(emu["variants"]) == ["can", "dali", "i2c", "modbus", "onewire", "ps2", "spi", "swd", "uart"], out
     assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 27, out
-    # the CAN conversation pair, the Modbus client and the SPI 4-mode device images are written for the bus row
+    # the CAN pair, Modbus client, I2C target and SPI 4-mode device images are written for DR 0030's bus row
     assert emu["variants"]["modbus"] == {
         "phases": ["modbus"], "on_map": [], "needs_variant": ["firmware/asm/modbus_rtu.asm"],
         "variants": ["firmware/asm/modbus_client.asm"]}, out
+    assert emu["variants"]["i2c"]["variants"] == ["firmware/asm/i2c_target.asm"], out
     assert emu["variants"]["spi"] == {
         "phases": ["spi_transfer"],
         "on_map": [],
@@ -3120,7 +3121,7 @@ def _(fx):
         ],
     }, out
     assert all(v["variants"] == [] and v["on_map"] == [] for k, v in emu["variants"].items()
-               if k not in ("can", "modbus", "spi")), out
+               if k not in ("can", "i2c", "modbus", "spi")), out
     slots = emu["slots"]
     assert [s["name"] for s in slots][:2] == ["boot", "classifier"] and slots[0]["pending"] is None and slots[1]["pending"], out
     assert slots[2] == {"name": "uart_rx", "role": "protocol", "protocol": "uart",
@@ -3469,7 +3470,8 @@ def _(fx):
 @case("emulator-map: an `on` that is not a protocol of the map fails")
 def _(fx):
     add_row_receiver(fx, on="usb")
-    expect_fail(fx, "emulator-map.inventory[11] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
+    n = len(real_emulator_table()["inventory"])  # the appended row follows the committed ones
+    expect_fail(fx, f"emulator-map.inventory[{n}] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
                     "the emulator map", EMU)
 
 
