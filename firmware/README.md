@@ -125,6 +125,14 @@ firmware/
                          sine table from program memory forever
                          (multi-protocol extra credit, issue #451; catalog
                          #443; firmware on the frozen DR 0017 ISA)
+    i2s_rx.asm           I2S (Philips) stereo RECEIVER: 16-bit stereo in
+                         32-BCLK slots at 16 cycles/BCLK, WS ui_in[2],
+                         BCLK ui_in[3], SD ui_in[4] (single-IN capture,
+                         keeping uio[0..3] free for SPI flash); mid-stream
+                         WS-edge sync, publishes (L_HI, L_LO, R_HI, R_LO)
+                         on uo_out[7:0] with 2-cycle active-high one-hot
+                         push-pull strobes on uio[4..7], forever
+                         (post-DR 0028, issue #907; frozen DR 0017 ISA)
     nec_ir.asm           NEC infrared remote TRANSMITTER on uo_out[7]:
                          38 kHz-class carrier (1,316 cycles/period, 439
                          high) gated into a 9-ms-class leader, 32
@@ -1879,6 +1887,50 @@ own reason): no one-BCLK delay (left-justified), a 31-BCLK slot, a
 
 ```bash
 klt functional-verification verification/request-firmware-i2s.json --format json
+```
+
+### `i2s_rx.asm` — I2S stereo audio receiver (issue #907)
+
+Post-DR 0028 stereo receiver half for Philips I2S on the frozen DR 0017 ISA
+(zero RTL, `src/`, or `info.yaml` changes; **250 words**, zero `HALT`
+instructions, forever). All three bus lines sit on dedicated inputs
+(`UI_IN`) so a single 1-cycle `IN` captures `RX_WS` (`ui_in[2]`, `0x04`),
+`RX_BCLK` (`ui_in[3]`, `0x08`, held in `R1`), and `RX_SD` (`ui_in[4]`,
+`0x10`) simultaneously while keeping `uio[0..3]` free for 4-wire SPI flash
+and avoiding `ui_in[7]` (`PROG_MODE`), `ui_in[6:5]` (boot straps), and
+`ui_in[0]` (`PROG_SER`).
+
+- **Zero-shift 4-bit nibble capture at 16 cycles/BCLK.** Placing `RX_SD` on
+  bit 4 (`0x10`) accumulates four consecutive MSB-first bits directly into
+  `R0[7:4]` via three `SHF R0, LEFT; OR R0, R3` steps (zero per-bit right
+  shifts, zero branches on `SD`), stashing each nibble in 1 cycle with
+  `WCTL CRC_POLY, R0` into DR 0015 P1's 4-byte `crc_poly` register file
+  while `CRC_CFG` (`0` = left, `1` = right) rewinds the byte pointer and
+  stores the channel flag. Each bit's 4-cycle rising-edge poll (`0..3`
+  cycles of poll skew) finishes packing by cycle `13..19` and enters the
+  next bit's 3-cycle `BCLK == 0` wait across all continuous clock phases
+  and 35%–65% BCLK duty cycles.
+- **Mid-stream synchronization & byte publication.** At startup `arm_ws1`
+  observes `WS == 1` on a BCLK rising edge before `ws0` locks onto the
+  next `WS: 1 -> 0` left-slot edge, discarding any partial frame without
+  emitting orphan bytes. During the 16 pad BCLKs (`256` cycles of slack),
+  28 cycles merge and publish `(L_HI, L_LO)` or `(R_HI, R_LO)` on
+  `uo_out[7:0]` (`i2s_rx_result`) one full cycle ahead of 2-cycle
+  active-high one-hot push-pull strobes on `uio[4..7]` (`L_HI_STB = uio[4]`,
+  `L_LO_STB = uio[5]`, `R_HI_STB = uio[6]`, `R_LO_STB = uio[7]`;
+  `UIO_DIR = 0xF0`, `UIO_OD = 0x00`). Stopping the engine at any moment
+  (DR 0027 or `rst_n = 0`) leaves zero pins driven (`uio_oe = 0x00`).
+
+Bench: `verification/test_firmware_i2s_rx.py`
+(`verification/request-firmware-i2s-rx.json`), registered in
+`scripts/rtl-bench-inventory.txt` (independent `i2s.py` grading across
+signed extremes, random frames, swept sub-cycle/multi-cycle phases and
+mid-slot startups, 18-frame loopback from `i2s_tx.hex`, DR 0027 mid-strobe
+stop safety, and two rejected mutant programs), plus 3-corner 4-state
+post-PnR SDF gate-level verification (`scripts/run_silicon_assurance.py`).
+
+```bash
+klt functional-verification verification/request-firmware-i2s-rx.json --format json
 ```
 
 ## Source syntax

@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 499/499 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 503/503 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 499,
-    "passed_count": 499,
+    "check_count": 503,
+    "passed_count": 503,
     "checks": [
       {
         "check": "present",
@@ -185,7 +185,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:78f79a14eec3783f62c6d3e9b4bd1093f6aaab31dc41eb96baaa6d2376b9fc0f"
+        "content_hash": "sha256:8475a89433d0def2cd3e0c1ab2468bb4a99a5f657ec2ca7bbc0b5fe51513c5b1"
       },
       {
         "check": "present",
@@ -255,7 +255,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:9ee6ef330b574a2c8ac4b077946aded93d2d25a245cfb93a40a041ef330418f8"
+        "content_hash": "sha256:99451e14c5328805e1d960f827af82d0d0a1dea202bef8743761508540bdd571"
       },
       {
         "check": "present",
@@ -876,6 +876,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-i2s-rx.json",
+        "passed": true,
+        "content_hash": "sha256:b996bbb17289f85c9ddac643992d7cb0e99f0a6d9fd8dfa713e0dc0d08915270"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-i2s.json",
         "passed": true,
         "content_hash": "sha256:e685a14947045a394b43dfd86efdabf61ee17afb715fb72c9c062d5c3a8419e1"
@@ -1355,6 +1362,13 @@
         "path": "verification/test_firmware_i2s.py",
         "passed": true,
         "content_hash": "sha256:ba0170dc4455e7813ec6c25926ec22df52b1f7588f9d27b7fbf6283e75ab521b"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_i2s_rx.py",
+        "passed": true,
+        "content_hash": "sha256:5d6d3492bdaa0b4dcd792b6c5df08b0dcc4d7a2bc764df123a6c00c975629bd5"
       },
       {
         "check": "present",
@@ -2623,6 +2637,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-i2s-rx.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-i2s.json",
         "declared": 0,
         "passed": true
@@ -3106,6 +3127,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_i2s_rx.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_midi.py",
         "declared": 0,
         "passed": true
@@ -3530,7 +3558,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:8ef938030f17785570f584c8be13aca9204cdad0dd099655c38c5e3e9428a93c"
+      "content_hash": "sha256:21906f6d53b0b84ee614a123cdf0e1ca91db5eb8dabcf6ce051c2af8001c5380"
     }
   }
 }

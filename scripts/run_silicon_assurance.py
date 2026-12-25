@@ -242,6 +242,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "dmx512_tx": "dmx512",
     "dmx512_rx": "dmx512",
     "i2s_tx": "i2s_tx",
+    "i2s_rx": "i2s_tx",
     "nec_ir": "nec_ir",
     "nec_ir_rx": "nec_ir_rx",
     "ps2_device": "ps2_host",
@@ -778,6 +779,38 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
         # Full 16 stereo frames (32 words * 32 BCLK * 16 cyc = 16,384 cycles) + margin
         for cyc in range(18000):
             _record_step(cyc, 0x00, 0x00)
+
+    elif image_name == "i2s_rx":
+        # Philips I2S stereo stimulus on dedicated UI_IN:
+        # WS = ui_in[2] (0x04), BCLK = ui_in[3] (0x08), SD = ui_in[4] (0x10),
+        # 16 core cycles/BCLK (8 low + 8 high), 32 BCLK/slot, 1-BCLK WS-to-MSB delay.
+        # Frame 0 (0, 0) arms mid-stream synchronization; Frames 1..3 test signed
+        # extremes (0x7FFF, -32768), arbitrary stereo (-23130=0xA5A6, 0x1234),
+        # and identical consecutive bytes (0x0000, -1=0xFFFF).
+        rx_frames = [(0, 0), (0x7FFF, -32768), (-23130, 0x1234), (0x0000, -1)]
+        start_c = 32
+        bclk_s, ws_s, sd_s = Signal(0), Signal(0), Signal(0)
+        t_end_ns = i2s.encode_ideal(
+            bclk_s,
+            ws_s,
+            sd_s,
+            float(start_c * CLK_PERIOD_NS),
+            16.0 * CLK_PERIOD_NS,
+            rx_frames,
+            data_bits=16,
+            slot_bits=32,
+        )
+        oracle = i2s.I2sReceiver().decode(bclk_s, ws_s, sd_s, 0.0, t_end_ns)
+        assert not oracle.violations, f"i2s_rx stimulus violations: {oracle.violations}"
+        total_c = start_c + len(rx_frames) * 64 * 16 + 128
+        for cyc in range(total_c):
+            t_sample_ns = cyc * CLK_PERIOD_NS + DRIVE_OFFSET_NS
+            ui_v = (
+                (ws_s.value_at(t_sample_ns) << 2)
+                | (bclk_s.value_at(t_sample_ns) << 3)
+                | (sd_s.value_at(t_sample_ns) << 4)
+            )
+            _record_step(cyc, ui_v, 0x00)
 
     elif image_name == "nec_ir":
         # Full 32-bit NEC IR frame (3,400,670 cycles) + 250,000-cycle latch trailer
@@ -2359,6 +2392,67 @@ def grade_protocol_waveform(
             "violations": 0,
             "words_decoded": len(res.words),
             "summary": f"Decoded {len(res.words)} 16-bit PCM stereo I2S words at 16 cyc/BCLK with 0 violations",
+        }
+
+    if name == "i2s_rx":
+        # 1-ps continuous-time post-PnR SDF audit:
+        # uio[3:0] must never drive (free for 4-wire SPI flash), and driven
+        # byte strobes on uio[7:4] must remain strictly 0 or one-hot at 1 ps.
+        one_hot_ok = (0x00, 0x10, 0x20, 0x40, 0x80)
+        for tps, _, uio_b, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS:
+                assert oe_b[4:8] == "0000", (
+                    f"i2s_rx drove lower SPI-flash uio[3:0] (oe={oe_b}) at t={tps} ps!"
+                )
+                active_stb = sum(
+                    (1 << b)
+                    for b in (4, 5, 6, 7)
+                    if oe_b[7 - b] == "1" and uio_b[7 - b] == "1"
+                )
+                assert active_stb in one_hot_ok, (
+                    f"i2s_rx multi-bit strobe glitch 0x{active_stb:02x} at t={tps} ps!"
+                )
+
+        # Recover strobed stereo bytes at SDC +16.0 ns sample points and check
+        # 1-cycle uo_out pre-setup + 2-cycle active-high strobe hold.
+        strobed: list[tuple[int, int]] = []
+        prev_stb = 0
+        saw_dir = False
+        for cyc, (uo_v, uio_o, uio_oe) in enumerate(samples):
+            assert uio_oe in (0x00, 0xF0), f"i2s_rx unexpected uio_oe=0x{uio_oe:02x}"
+            if uio_oe == 0xF0:
+                saw_dir = True
+            elif saw_dir:
+                raise AssertionError(f"i2s_rx dropped uio_oe to 0x{uio_oe:02x} at cyc={cyc}")
+            stb = (uio_o & uio_oe) & 0xF0
+            assert stb in one_hot_ok, f"i2s_rx non-one-hot strobe 0x{stb:02x} at cyc={cyc}"
+            if prev_stb == 0 and stb != 0:
+                assert cyc >= 1 and samples[cyc - 1][0] == uo_v, (
+                    f"i2s_rx uo_out setup violation before strobe 0x{stb:02x} at cyc={cyc}"
+                )
+                assert (
+                    cyc + 1 < len(samples)
+                    and ((samples[cyc + 1][1] & samples[cyc + 1][2]) & 0xF0) == stb
+                    and samples[cyc + 1][0] == uo_v
+                ), f"i2s_rx 2-cycle strobe hold violation for 0x{stb:02x} at cyc={cyc}"
+                strobed.append((stb, uo_v))
+            prev_stb = stb
+
+        expected_pairs = [
+            (0x10, 0x7F), (0x20, 0xFF), (0x40, 0x80), (0x80, 0x00),
+            (0x10, 0xA5), (0x20, 0xA6), (0x40, 0x12), (0x80, 0x34),
+            (0x10, 0x00), (0x20, 0x00), (0x40, 0xFF), (0x80, 0xFF),
+        ]
+        assert strobed == expected_pairs, (
+            f"i2s_rx strobed bytes {[(hex(s), hex(b)) for s, b in strobed]} != "
+            f"{[(hex(s), hex(b)) for s, b in expected_pairs]}"
+        )
+        return {
+            "decoder": "reference_models.i2s.encode_ideal + 1ps_one_hot_strobe_audit",
+            "violations": 0,
+            "frames_recovered": 3,
+            "recovered_bytes_hex": [f"0x{b:02x}" for _, b in strobed],
+            "summary": "Recovered 3 stereo 16-bit I2S frames (12 bytes incl. 0x7FFF/0x8000/0x0000/0xFFFF, 0 1-ps strobe glitches)",
         }
 
     if name == "nec_ir":
@@ -6106,7 +6200,11 @@ def main() -> int:
             chosen_raw_sdf = (
                 signoff_sdf_candidates[0]
                 if signoff_sdf_candidates
-                else sta_by_corner[cspec.name]["sdf_path"]
+                else (
+                    sfiles["flat_sdfs"][cspec.name]
+                    if cspec.name in sfiles["flat_sdfs"]
+                    else sta_by_corner[cspec.name]["sdf_path"]
+                )
             )
             raw_sdf_shas[cspec.name] = sha256_file(chosen_raw_sdf)
             norm_text, nstats = normalize_sdf_text(

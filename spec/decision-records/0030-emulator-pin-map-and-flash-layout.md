@@ -154,10 +154,9 @@ gave the row no DR 0010 role at all, and the two rules met on `main`.
 
 **Decision: such an image keeps its pins, and is barred from the emulator.**
 The map's `bus.standalone_phases` names each DR 0010 phase that may have a
-role on the row, with the reason. `ws2812_rx` and `dmx512_rx` are listed
-now. `i2s_rx` is accepted on the same terms, and its entry lands with its
-firmware (PR #947), because the checker refuses a phase DR 0010 does not
-have.
+role on the row, with the reason. The listed phases are `ws2812_rx`,
+`i2s_rx` and `dmx512_rx`. Each entry lands with its firmware because
+the checker refuses a phase DR 0010 does not have.
 
 Section 4 still holds, because it is about what the emulator runs:
 
@@ -374,7 +373,8 @@ writes.
     "listen_wire": "W2",
     "standalone_phases": {
       "dmx512_rx": "CH1_STB, CH2_STB, CH3_STB on uio[5..7]; a stand-alone receiver, never in the flash layout (section 4a)",
-      "ws2812_rx": "G_STB, R_STB, B_STB on uio[5..7]; a stand-alone receiver, never in the flash layout (section 4a)"
+      "ws2812_rx": "G_STB, R_STB, B_STB on uio[5..7]; a stand-alone receiver, never in the flash layout (section 4a)",
+      "i2s_rx": "L_HI_STB, L_LO_STB, R_HI_STB, R_LO_STB on uio[4..7]; a stand-alone receiver, never in the flash layout (section 4a)"
     }
   },
   "status": {"pins": ["uo_out[0]"], "owner_engine": 0},
