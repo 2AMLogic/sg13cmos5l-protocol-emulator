@@ -4,8 +4,8 @@
 ; spec/decision-records/0031-low-speed-usb-receive-feasibility.md. Assembled
 ; only so the record's per-bit cycle counts come from firmware/tools/asm.py.
 ; NOT a shipped program: it lives outside firmware/asm/ and Step 2 of
-; issue #858 may restructure it. Only the steady-state bit path, the tail
-; after a seventh 1, the reject loop and the per-packet reset are written out; PID decode, CRC check, token handling, reset timing
+; issue #858 may restructure it. Only the steady-state bit path,
+; the reject loop and the per-packet reset are written out; PID decode, CRC check, token handling, reset timing
 ; and the request to Engine 3 are not in this sketch.
 ;
 ; Engine 1 delivers one mailbox byte per wire bit (0x00 / 0x01) and two event
@@ -13,7 +13,8 @@
 ;   - removes stuffed 0s with its own P2 (LINE_CFG 0x64: NRZ mode, stuff rule
 ;     "after N ones", N = 6). Fed every wire bit, P2 raises LINE_STUF exactly
 ;     on the bit that follows six 1s, which inside a valid packet's data is
-;     the stuffed 0 (dribble after the data can also raise it: see `tail`).
+;     the stuffed 0. A 1 there is a seventh 1: a stuff error (USB 2.0
+;     s.7.1.9.1). Dribble adds one bit, so it cannot make a seventh 1.
 ;     TX presents data bits and P2 inserts the 0; RX presents wire bits and P2
 ;     flags the 0. Same counter, same state (rtl/protocol_core.v CTL_LINE_PUT).
 ;   - steps its own P1 one bit per de-stuffed bit (CRC_BIT, 1 cycle),
@@ -92,33 +93,12 @@ byte_end:
 stuffed:
         LDI    R0, 1            ; 1
         AND    R0, R1           ; 1  the stuffed bit must be a 0; a 1 is a stuff error
-        BNZ    tail             ; 1  a seventh 1: dribble or a stuff error
+        BNZ    reject           ; 1  a seventh 1: stuff error
         SHF    R1, RIGHT        ; 1  take the stuffed bit out of the byte again
         JMP    poll             ; 1  -> 15 cycles from the popping RCTL
 .endcyclesec
 
 ; ---------------------------------------------------------------------------
-; A seventh 1. It is not yet known to be a stuff error: dribble holds the last
-; level into EOP (DR 0031 s.5.2), so a trailing run of 1s plus dribble reaches
-; seven on a legal packet. Dribble is only ever 1s. So assemble nothing more,
-; and wait: an event byte first means EOP (keep the last byte boundary's
-; verdict); a 0 first means the line moved again, so reject.
-; ---------------------------------------------------------------------------
-.cyclesec e2_tail_poll
-tail:
-        RCTL   R0, MBOX_STATUS  ; 1
-        AND    R0, R2           ; 1  Z iff inbox empty
-        BZ     tail             ; 1
-.endcyclesec
-.cyclesec e2_tail_bit
-        RCTL   R0, MBOX_DATA    ; 1  the byte (pops it)
-        AND    R0, R2           ; 1  Z iff a data bit
-        BNZ    event            ; 1
-        RCTL   R0, MBOX_DATA    ; 1  the same byte again
-        AND    R0, R0           ; 1  Z iff a 0
-        BNZ    tail             ; 1  a held 1 -> 6 cycles back to the poll
-.endcyclesec
-
 ; A stuff error. Discard the rest of the packet, up to its first event byte.
 .cyclesec e2_reject_poll
 reject:
@@ -135,7 +115,7 @@ reject:
 
 ; ---------------------------------------------------------------------------
 ; Per-packet state is reset here: the WCTL LINE_CFG in `init` is the only thing
-; that clears P2's run count, and R3 may hold dribble bits. Without it a count
+; that clears P2's run count, and R3 may hold a dribble bit. Without it a count
 ; of 6 left by one packet drops a bit of the next. Both event bytes (0xFF,
 ; 0xFE) pass through; the second reset is harmless. P1's seed is per-packet
 ; state too and is not in this sketch.

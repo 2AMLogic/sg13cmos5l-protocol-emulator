@@ -41,7 +41,7 @@ Usage: python3 spec/decision-records/sketches/0031_recount.py
 3. Engine 1 feeding Engine 2. The two sketches run together on the same
    in-budget waveforms, single packets and packets back to back. Engine 2's
    bytes and CRC register for each packet are compared with its bits before
-   stuffing (and, with 0..6 dribble bit times, the bytes must be unchanged and
+   stuffing (and, with 0..1 dribble bit times, the bytes must be unchanged and
    E2 must take its `event` exit; a real stuff error must take `reject`), and
    no Engine 1 write may land between Engine 2's pop of a byte and its last
    re-read of it. Removing E2's per-packet reset must break the second packet.
@@ -160,13 +160,11 @@ def recount(progs):
         ("E1 change seen: found entry -> next cell IN (e1_found)", 20, s1["e1_found"]),
         ("E1 one poll (IN, AND, XOR, BNZ)", 4, poll_cost),
         ("E1 work in a bit-1 cell after the window (e1_cell_a_one)", 5, s1["e1_cell_a_one"]),
-        ("E2 words", 47, len(e2.instructions)),
+        ("E2 words", 38, len(e2.instructions)),
         ("E2 inbox poll, one iteration (e2_poll)", 3, s2["e2_poll"]),
         ("E2 ordinary bit (e2_bit)", 15, s2["e2_bit"]),
         ("E2 byte boundary (e2_bit - JMP + e2_byte_end)", 17, s2["e2_bit"] - 1 + s2["e2_byte_end"]),
         ("E2 stuffed bit (pop .. BNZ stuffed + e2_stuffed)", 15, stuffed_path(e2)),
-        ("E2 tail poll, one iteration (e2_tail_poll)", 3, s2["e2_tail_poll"]),
-        ("E2 tail, a held 1 (e2_tail_bit)", 6, s2["e2_tail_bit"]),
         ("E2 reject poll, one iteration (e2_reject_poll)", 3, s2["e2_reject_poll"]),
         ("E2 reject, a discarded bit (e2_reject_bit)", 3, s2["e2_reject_bit"]),
         ("E2 event byte: pop .. BNZ event, JMP init, e2_init", 9, 3 + s2["e2_event"] + s2["e2_init"]),
@@ -308,7 +306,7 @@ def run_two_engines(e0_words, e1, e2, line, packets=1, max_edges=60000, e2_words
     reads = {i.addr for i in e2.instructions if i.text == "RCTL R0, MBOX_DATA"}
     core = emu.engines[2]
     event_at = at(e2, "JMP init")
-    reject_at = at(e2, "RCTL R0, MBOX_STATUS", 2)  # poll, tail, reject
+    reject_at = at(e2, "RCTL R0, MBOX_STATUS", 1)  # poll, reject
     results, got, rejected, events = [], [], False, 0
     last_read, slack, valid, nxt, seeded = None, None, 0, None, False
     for _ in range(max_edges):
@@ -481,13 +479,13 @@ def main():
     print(f"  smallest E2 last read -> E1 next write (cycles): {slack}")
     drain_bad = good != total or slack is None or slack <= 0
 
-    # Dribble (s.7.1.9.1): the last level is held 1..6 bit times past the last
+    # Dribble (s.7.1.9.1): the last level is held one bit time past the last
     # data bit of every packet. E2 must leave each by the `event` exit with the
     # same bytes. The sketch has no CRC gate, so its CRC register must have
     # moved. Added: two payloads whose stuffed wire ends in five 1s, the longest
-    # a stuffer allows, so that dribble of 2 or more raises LINE_STUF; and each
-    # of them followed by a second packet, which P2's count and the bit count
-    # must not reach.
+    # a stuffer allows, so that one dribble bit makes six; and each of them
+    # followed by a second packet, which P2's count and the bit count must not
+    # reach.
     def trailing_ones(bits):
         wire = usb_ls.usb_stuff_bits(bits)[0]
         return len(wire) - len("".join(map(str, wire)).rstrip("1"))
@@ -503,7 +501,7 @@ def main():
     for eps in (-0.015, 0.0, 0.015):
         for pattern in ("none", "alt", 1, 2, 3):
             for amp in (0.0, 0.9, 1.775):
-                for (name, pkts), d in itertools.product(cases + long_tail + pairs, range(7)):
+                for (name, pkts), d in itertools.product(cases + long_tail + pairs, range(2)):
                     line = waveform(pkts, NOMINAL_BIT * (1.0 + eps), offsets(pattern, amp),
                                     dribble=d)[0]
                     results, s = run_two_engines(e0_words, e1, progs[E2], line, len(pkts))
@@ -517,7 +515,7 @@ def main():
                                                   for (_, _, crc), bits in zip(results, pkts))
                     if s is not None:
                         slack = min(slack, s) if slack is not None else s
-    print(f"  dribble 0..6 bit times: event exit and bytes exact {same}/{total_d}, "
+    print(f"  dribble 0..1 bit times: event exit and bytes exact {same}/{total_d}, "
           f"ungated CRC register moved {moved}/{with_d}")
     print(f"  smallest drain margin including the dribble runs (cycles): {slack}")
     drain_bad = drain_bad or same != total_d or moved != with_d or slack is None or slack <= 0
@@ -538,6 +536,16 @@ def main():
           f"{[r[0] for r in results]}")
     drain_bad = drain_bad or not (
         [r[0] for r in results] == ["reject", "event"] and exact(results[1:], [token]))
+
+    # Control: a second held bit after five 1s is a seventh 1, past what
+    # dribble can add, and must be rejected.
+    rejected_7 = 0
+    for name, pkts in long_tail:
+        line = waveform(pkts, NOMINAL_BIT, offsets("none", 0.0), dribble=2)[0]
+        results = run_two_engines(e0_words, e1, progs[E2], line, 1)[0]
+        rejected_7 += [r[0] for r in results] == ["reject"]
+    print(f"  control: five 1s + 2 held bits (a seventh 1) -> rejected {rejected_7}/{len(long_tail)}")
+    drain_bad = drain_bad or rejected_7 != len(long_tail)
 
     # Control: without the per-packet reset (`event` jumps to `poll`, not
     # `init`) a second packet behind a dribbled one must come out wrong.
