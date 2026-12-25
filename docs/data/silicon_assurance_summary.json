@@ -96,7 +96,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "114/114 PASS",
+    "track1_all_firmware_image_corner_runs": "120/120 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -124,10 +124,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 38,
-      "total_sdf_corner_runs": 114,
-      "passed_sdf_corner_runs": 114,
-      "total_rtl_reference_runs": 38,
+      "firmware_image_count": 40,
+      "total_sdf_corner_runs": 120,
+      "passed_sdf_corner_runs": 120,
+      "total_rtl_reference_runs": 40,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -136,6 +136,7 @@
           "protocol_id": "uart_tx",
           "primary_image": "uart_tx",
           "verified_images": [
+            "uart_sender",
             "uart_tx",
             "uart_tx_115200",
             "uart_tx_9600"
@@ -155,6 +156,7 @@
           "protocol_id": "uart_rx",
           "primary_image": "uart_rx",
           "verified_images": [
+            "uart_peer",
             "uart_rx",
             "uart_rx_115200",
             "uart_rx_9600"
@@ -3686,6 +3688,112 @@
           }
         },
         {
+          "image": "uart_peer",
+          "hex_file": "firmware/build/uart_peer.hex",
+          "hex_sha256": "5f547b0bb909600a1a304e858e357e14dcef33a45fe274a054731e035be27b53",
+          "protocol_suite": "uart_rx",
+          "word_count": 92,
+          "run_cycles": 6600,
+          "expected_pm_crc_hex": "0x9376",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x9376",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 13,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.3,
+            "samples_digest_sha256": "967372693ca94d12faa74b33081fd3e75e2e65661e53d56716d0366f66e2eedd",
+            "protocol_check": {
+              "decoder": "reference_models.uart.UartDecoder",
+              "violations": 0,
+              "frames_decoded": [
+                "0x00",
+                "0xff",
+                "0xdb"
+              ],
+              "summary": "Answered 0x5A, 0xA5, 0x81 with byte ^ 0x5A; mid-stream and bad-stop frames dropped"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x9376",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 17,
+              "min_clk_to_out_ns": 2.261,
+              "max_clk_to_out_ns": 5.154,
+              "setup_margin_to_16ns_sample_ns": 10.846,
+              "elapsed_s": 112.11,
+              "samples_digest_sha256": "967372693ca94d12faa74b33081fd3e75e2e65661e53d56716d0366f66e2eedd",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder",
+                "violations": 0,
+                "frames_decoded": [
+                  "0x00",
+                  "0xff",
+                  "0xdb"
+                ],
+                "summary": "Answered 0x5A, 0xA5, 0x81 with byte ^ 0x5A; mid-stream and bad-stop frames dropped"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x9376",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 17,
+              "min_clk_to_out_ns": 1.451,
+              "max_clk_to_out_ns": 3.284,
+              "setup_margin_to_16ns_sample_ns": 12.716,
+              "elapsed_s": 107.41,
+              "samples_digest_sha256": "967372693ca94d12faa74b33081fd3e75e2e65661e53d56716d0366f66e2eedd",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder",
+                "violations": 0,
+                "frames_decoded": [
+                  "0x00",
+                  "0xff",
+                  "0xdb"
+                ],
+                "summary": "Answered 0x5A, 0xA5, 0x81 with byte ^ 0x5A; mid-stream and bad-stop frames dropped"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x9376",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 16,
+              "min_clk_to_out_ns": 0.974,
+              "max_clk_to_out_ns": 2.176,
+              "setup_margin_to_16ns_sample_ns": 13.824,
+              "elapsed_s": 104.99,
+              "samples_digest_sha256": "967372693ca94d12faa74b33081fd3e75e2e65661e53d56716d0366f66e2eedd",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder",
+                "violations": 0,
+                "frames_decoded": [
+                  "0x00",
+                  "0xff",
+                  "0xdb"
+                ],
+                "summary": "Answered 0x5A, 0xA5, 0x81 with byte ^ 0x5A; mid-stream and bad-stop frames dropped"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
           "image": "uart_rx",
           "hex_file": "firmware/build/uart_rx.hex",
           "hex_sha256": "285e26ace7d960b8e895275936a64f8b13d54cb7b8a7fc6bf21542917226bdcb",
@@ -3986,6 +4094,132 @@
                   "0xa5"
                 ],
                 "summary": "Received and published 8N1 bytes 0x5A, 0xA5 on uo_out"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "uart_sender",
+          "hex_file": "firmware/build/uart_sender.hex",
+          "hex_sha256": "6d69a11b01e19ac467dd7aade14a277786dd9205f91191d43f157358f4fb5c4f",
+          "protocol_suite": "uart_tx",
+          "word_count": 120,
+          "run_cycles": 7217,
+          "expected_pm_crc_hex": "0x8666",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x8666",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 55,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.37,
+            "samples_digest_sha256": "1d57474a1b75beee5db14fb45767f3eb00dd8ecd7cf506d479f826dcb351f497",
+            "protocol_check": {
+              "decoder": "reference_models.uart.UartDecoder",
+              "violations": 0,
+              "frames_decoded": [
+                "0x5a",
+                "0x5b",
+                "0x5c",
+                "0x5c",
+                "0x5c",
+                "0x5d"
+              ],
+              "good_pulses": 3,
+              "failed_pulses": 2,
+              "summary": "3 good replies; framing-error and lost replies pulsed failed and resent the same value"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x8666",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 58,
+              "min_clk_to_out_ns": 2.261,
+              "max_clk_to_out_ns": 5.101,
+              "setup_margin_to_16ns_sample_ns": 10.899,
+              "elapsed_s": 106.88,
+              "samples_digest_sha256": "1d57474a1b75beee5db14fb45767f3eb00dd8ecd7cf506d479f826dcb351f497",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder",
+                "violations": 0,
+                "frames_decoded": [
+                  "0x5a",
+                  "0x5b",
+                  "0x5c",
+                  "0x5c",
+                  "0x5c",
+                  "0x5d"
+                ],
+                "good_pulses": 3,
+                "failed_pulses": 2,
+                "summary": "3 good replies; framing-error and lost replies pulsed failed and resent the same value"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x8666",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 58,
+              "min_clk_to_out_ns": 1.451,
+              "max_clk_to_out_ns": 3.241,
+              "setup_margin_to_16ns_sample_ns": 12.759,
+              "elapsed_s": 108.71,
+              "samples_digest_sha256": "1d57474a1b75beee5db14fb45767f3eb00dd8ecd7cf506d479f826dcb351f497",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder",
+                "violations": 0,
+                "frames_decoded": [
+                  "0x5a",
+                  "0x5b",
+                  "0x5c",
+                  "0x5c",
+                  "0x5c",
+                  "0x5d"
+                ],
+                "good_pulses": 3,
+                "failed_pulses": 2,
+                "summary": "3 good replies; framing-error and lost replies pulsed failed and resent the same value"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x8666",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 57,
+              "min_clk_to_out_ns": 0.974,
+              "max_clk_to_out_ns": 2.153,
+              "setup_margin_to_16ns_sample_ns": 13.847,
+              "elapsed_s": 112.38,
+              "samples_digest_sha256": "1d57474a1b75beee5db14fb45767f3eb00dd8ecd7cf506d479f826dcb351f497",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder",
+                "violations": 0,
+                "frames_decoded": [
+                  "0x5a",
+                  "0x5b",
+                  "0x5c",
+                  "0x5c",
+                  "0x5c",
+                  "0x5d"
+                ],
+                "good_pulses": 3,
+                "failed_pulses": 2,
+                "summary": "3 good replies; framing-error and lost replies pulsed failed and resent the same value"
               },
               "rtl_lockstep_mismatches": 0
             }
