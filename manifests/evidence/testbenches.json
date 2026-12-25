@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 477/477 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 479/479 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 477,
-    "passed_count": 477,
+    "check_count": 479,
+    "passed_count": 479,
     "checks": [
       {
         "check": "present",
@@ -200,6 +200,13 @@
         "path": "scripts/signoff-report.sh",
         "passed": true,
         "content_hash": "sha256:388c5556e81ce96c1e5fe73a45a528134078e010c1f4414cafc6322ea78c4305"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/test_board_a_hopper.py",
+        "passed": true,
+        "content_hash": "sha256:b44340f2cb76d16af2686df9f1c666e1dd96a3d97414ae11b3ebc9dfd0f32a40"
       },
       {
         "check": "present",
@@ -1874,6 +1881,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "scripts/test_board_a_hopper.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/test_cmos5l_artwork.py",
         "declared": 0,
         "passed": true
@@ -3376,7 +3390,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:e6aedbec0b571f93cca8211500e977c0e219dc02524aac9327ae0daf910a97c6"
+      "content_hash": "sha256:47e6644553684373571f127084ca7aab258e3a132fcdd262d23b4a8c96cb1ba2"
     }
   }
 }

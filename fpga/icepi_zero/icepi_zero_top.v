@@ -113,6 +113,9 @@ module icepi_zero_top #(
   wire [7:0]  dut_uio_oe;
 
   wire [7:0]  bench_cfg;
+  reg  [3:0]  own_lane_out;
+  wire [3:0]  peer_lane_in;
+  wire        switch_marker_out;
   wire        flash_wr_en;
   wire [11:0] flash_wr_addr;
   wire [7:0]  flash_wr_data;
@@ -126,26 +129,29 @@ module icepi_zero_top #(
       .CLKS_PER_BIT(CLKS_PER_BIT),
       .FLASH_ADDR_W(12)
   ) u_host_bridge (
-      .clk            (clk_50mhz),
-      .sys_rst_n      (sys_rst_n),
-      .uart_rx        (usb_rx),
-      .uart_tx        (usb_tx),
-      .ui_ext_in      (ui_ext_in),
-      .ui_ext_sync_out(ui_ext_sync),
-      .dut_rst_n      (dut_rst_n),
-      .dut_ui_in      (bridge_dut_ui_in),
-      .load_active_out(bridge_load_active),
-      .dut_uo_out     (dut_uo_out),
-      .dut_uio_out    (dut_uio_out),
-      .dut_uio_oe     (dut_uio_oe),
-      .bench_cfg      (bench_cfg),
-      .flash_wr_en    (flash_wr_en),
-      .flash_wr_addr  (flash_wr_addr),
-      .flash_wr_data  (flash_wr_data),
-      .bridge_busy    (bridge_busy),
-      .capture_active (capture_active),
-      .capture_done   (capture_done),
-      .dut_in_run     (dut_in_run)
+      .clk              (clk_50mhz),
+      .sys_rst_n        (sys_rst_n),
+      .uart_rx          (usb_rx),
+      .uart_tx          (usb_tx),
+      .ui_ext_in        (ui_ext_in),
+      .ui_ext_sync_out  (ui_ext_sync),
+      .dut_rst_n        (dut_rst_n),
+      .dut_ui_in        (bridge_dut_ui_in),
+      .load_active_out  (bridge_load_active),
+      .dut_uo_out       (dut_uo_out),
+      .dut_uio_out      (dut_uio_out),
+      .dut_uio_oe       (dut_uio_oe),
+      .bench_cfg        (bench_cfg),
+      .lane_a2b_mon     (own_lane_out),
+      .lane_b2a_mon     (peer_lane_in),
+      .switch_marker_out(switch_marker_out),
+      .flash_wr_en      (flash_wr_en),
+      .flash_wr_addr    (flash_wr_addr),
+      .flash_wr_data    (flash_wr_data),
+      .bridge_busy      (bridge_busy),
+      .capture_active   (capture_active),
+      .capture_done     (capture_done),
+      .dut_in_run       (dut_in_run)
   );
 
   // -------------------------------------------------------------------------
@@ -155,6 +161,9 @@ module icepi_zero_top #(
   wire bench_can_wired_and = bench_cfg[0];
   wire bench_flash_emu_en  = bench_cfg[1];
   wire bench_gate_uo0_idle = bench_cfg[0] | bench_cfg[2];
+  wire bench_oneway_lanes  = bench_cfg[3];
+  wire [1:0] bench_lane_mux = bench_cfg[5:4];
+  wire dut_active          = sys_rst_n && dut_rst_n && dut_in_run;
 
   // While the chip is in reset, shifting firmware (`dut_uo_out` shows `PM_CRC`),
   // booting from SPI flash, or executing its initial setup instruction before
@@ -204,9 +213,66 @@ module icepi_zero_top #(
       .spi_miso_oe(flash_miso_oe)
   );
 
-  assign dut_uio_in = (bench_flash_emu_en && flash_miso_oe)
-                      ? {pad_uio_in[7:3], flash_miso_bit, pad_uio_in[1:0]}
-                      : pad_uio_in;
+  // -------------------------------------------------------------------------
+  // Bench Wrapper Option 3: Zero-Contention 4-Lane One-Way Inter-Board Harness
+  // (Issue #887; strictly outside `src/` & `rtl/`, keeps `uio[3:0]` free for flash)
+  //
+  //   - Incoming one-way lanes `peer_lane_in[3:0]` arrive on `ui_ext_in[4:1]`
+  //     (Header Pins 28, 3, 5, 7, all `PULLMODE=UP` so unplugged lanes read `1`,
+  //     bypassing `ui_host_mask`).
+  //   - Outgoing one-way lanes `own_lane_out[3:0]` exit on `uo_out_pad[7:4]`
+  //     (Header Pins 32, 33, 8, 10), gated to idle `1` whenever the chip is in
+  //     reset, serial load, or `dut_uio_oe[4+k] == 0`.
+  //   - Board B always uses fixed protocol-blind `bench_lane_mux == 2'b00`
+  //     (`DIRECT` wired-AND on `W0..W3`); Board A selects `2'b00` (`DIRECT`),
+  //     `2'b01` (`UART_CROSS`: `A.W1 -> B.W2`, `B.W1 -> A.W2`), `2'b10`
+  //     (`CAN_SHARED`: `can_bus = A.W1 & B.W1 -> B.W2 & A.W2`), or `2'b11`
+  //     (`MUTE`: forced idle `1`).
+  //   - Dedicated switch-marker output `switch_marker_out` exits on
+  //     `uo_out_pad[3]` (Header Pin 23) to the logic analyzer ONLY.
+  // -------------------------------------------------------------------------
+  assign peer_lane_in = ui_ext_sync[4:1];
+
+  wire [3:0] own_bus_drv = {
+      (dut_active && dut_uio_oe[7]) ? dut_uio_out[7] : 1'b1,
+      (dut_active && dut_uio_oe[6]) ? dut_uio_out[6] : 1'b1,
+      (dut_active && dut_uio_oe[5]) ? dut_uio_out[5] : 1'b1,
+      (dut_active && dut_uio_oe[4]) ? dut_uio_out[4] : 1'b1
+  };
+  wire can_shared_bus = own_bus_drv[1] & peer_lane_in[1];
+
+  reg [3:0] lane_bus_in;
+  always @(*) begin
+    case (bench_lane_mux)
+      2'b00: begin  // DIRECT (Board B fixed mapping; Board A I2C/SPI/PS2/1-Wire/SWD)
+        own_lane_out = own_bus_drv;
+        lane_bus_in  = peer_lane_in & own_bus_drv;
+      end
+      2'b01: begin  // UART_CROSS (Board A UART/MIDI/Modbus/DALI & W1->W2 noise)
+        own_lane_out = {1'b1, own_bus_drv[1], 1'b1, own_bus_drv[0]};
+        lane_bus_in  = {
+            peer_lane_in[3] & own_bus_drv[3],
+            peer_lane_in[1] & own_bus_drv[2],
+            own_bus_drv[1],
+            peer_lane_in[0] & own_bus_drv[0]
+        };
+      end
+      2'b10: begin  // CAN_SHARED (Board A CAN 2.0A transceiver wired-AND stand-in)
+        own_lane_out = {1'b1, can_shared_bus, 1'b1, 1'b1};
+        lane_bus_in  = {1'b1, can_shared_bus & own_bus_drv[2], own_bus_drv[1], 1'b1};
+      end
+      default: begin  // MUTE (forced silence idle 1 on all outgoing lanes)
+        own_lane_out = 4'b1111;
+        lane_bus_in  = 4'b1111;
+      end
+    endcase
+  end
+
+  wire [3:0] dut_uio_in_lo = (bench_flash_emu_en && flash_miso_oe)
+                             ? {pad_uio_in[3], flash_miso_bit, pad_uio_in[1:0]}
+                             : pad_uio_in[3:0];
+  wire [3:0] dut_uio_in_hi = bench_oneway_lanes ? lane_bus_in : pad_uio_in[7:4];
+  assign dut_uio_in = {dut_uio_in_hi, dut_uio_in_lo};
 
   // -------------------------------------------------------------------------
   // Exact Unmodified Tiny Tapeout ASIC Top (`src/tt_um_2amlogic_protocol_emulator.v`)
@@ -226,16 +292,18 @@ module icepi_zero_top #(
   // Bidirectional `uio_io[7:0]` Pads (ECP5 `BBPU` with internal pull-up)
   // Supports both push-pull (SPI) and true open-drain (I2C, PS/2, 1-Wire).
   // -------------------------------------------------------------------------
+  wire [7:0] pad_uio_oe = bench_oneway_lanes ? {4'b0000, dut_uio_oe[3:0]} : dut_uio_oe;
+
   genvar i;
   generate
     for (i = 0; i < 8; i = i + 1) begin : g_uio_pad
 `ifdef __ICARUS__
-      assign uio_io[i]     = dut_uio_oe[i] ? dut_uio_out[i] : 1'bz;
+      assign uio_io[i]     = pad_uio_oe[i] ? dut_uio_out[i] : 1'bz;
       assign pad_uio_in[i] = uio_io[i];
 `else
       BBPU u_bbpu (
           .I(dut_uio_out[i]),
-          .T(~dut_uio_oe[i]),
+          .T(~pad_uio_oe[i]),
           .O(pad_uio_in[i]),
           .B(uio_io[i])
       );
@@ -246,7 +314,10 @@ module icepi_zero_top #(
   // -------------------------------------------------------------------------
   // External 40-Pin Header Outputs, Trigger Probes, and Onboard User LEDs
   // -------------------------------------------------------------------------
-  assign uo_out_pad       = bench_gate_uo0_idle ? {dut_uo_out[7:1], own_can_txd} : dut_uo_out;
+  wire [2:0] lane_status_uo = dut_active ? dut_uo_out[2:0] : 3'b000;
+  assign uo_out_pad = bench_oneway_lanes
+                      ? {own_lane_out, switch_marker_out, lane_status_uo}
+                      : (bench_gate_uo0_idle ? {dut_uo_out[7:1], own_can_txd} : dut_uo_out);
   assign probe_run_phase  = dut_in_run;
   assign probe_rst_n      = dut_rst_n;
   assign probe_cap_active = capture_active;

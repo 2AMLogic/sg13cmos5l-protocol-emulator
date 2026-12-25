@@ -1851,6 +1851,82 @@ def run_turnkey_identify(
     return evidence
 
 
+def run_turnkey_hop(
+    *,
+    sim_loopback: bool,
+    port_a: Optional[str],
+    baud: int,
+    seed: int,
+    num_slots: int,
+    mean_interval_s: float,
+    reload_mode: str,
+    evidence_out: Optional[Path],
+) -> Dict[str, object]:
+    """Turnkey Board A seeded random protocol-hopping run (`--bench hop`, Issue #887)."""
+    import board_a_hopper as hopper
+
+    json_path, md_path = _resolve_evidence_paths("hop", evidence_out)
+    truth_path = json_path.with_suffix(".truth.jsonl")
+
+    if sim_loopback:
+        with tempfile.TemporaryDirectory(prefix="icepi_hop_bench_") as tmp:
+            sim_res = hopper.run_twoboard_seeded_hop_simulation(
+                seed=seed,
+                num_slots=num_slots,
+                reload_mode=reload_mode,
+                inject_wrong_uart_reply=False,
+                out_dir=Path(tmp),
+            )
+            shutil.copyfile(sim_res["truth_log_path"], truth_path)
+        if not sim_res["pass"]:
+            raise AssertionError(f"Board A hop simulation failed: {sim_res}")
+        res_body = sim_res
+    else:
+        if port_a is None:
+            raise RuntimeError("--bench hop on physical hardware requires --port <boardA>")
+        res_body = hopper.run_hardware_board_a_hopper(
+            port_a=port_a,
+            baud=baud,
+            seed=seed,
+            num_slots=num_slots,
+            mean_interval_s=mean_interval_s,
+            jitter_pct=0.25,
+            reload_mode=reload_mode,
+            truth_log_path=truth_path,
+        )
+
+    evidence: Dict[str, object] = {
+        "schema": "icepi-zero-bench-evidence/v1",
+        "bench": "hop",
+        "pass": bool(res_body["pass"]),
+        "platform": "fpga_rtl_sim_rehearsal" if sim_loopback else "fpga",
+        "is_silicon": False,
+        "is_physical_fpga_run": not sim_loopback,
+        "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "prng": res_body["prng"],
+        "seed": seed,
+        "reload_mode": reload_mode,
+        "mean_interval_s": mean_interval_s,
+        "slots": res_body["slots"],
+        "exchange_count": len(res_body["exchanges"]),
+        "truth_log": repo_rel(truth_path),
+        "wrapper_disclosure": (
+            "Zero-contention 4+4 one-way inter-board lanes (`uo_out_pad[7:4] -> ui_ext_in[4:1]`, "
+            "`PULLMODE=UP`), Board B fixed protocol-blind lane combiner (`bench_cfg = 0x08`), and "
+            "Board A's logic-analyzer-only switch-marker pin (`uo_out_pad[3]`, Header Pin 23) live "
+            "strictly in `fpga/icepi_zero/` outside `tt_um_2amlogic_protocol_emulator`; "
+            "`src/` and `rtl/` are 100% unmodified."
+        ),
+    }
+    _write_bench_evidence("hop", evidence, evidence_out)
+    print(
+        f"PASS [hop] platform={evidence['platform']} seed={seed} reload={reload_mode} "
+        f"slots={len(res_body['slots'])} exchanges={len(res_body['exchanges'])} "
+        f"truth_log={repo_rel(truth_path)} evidence={repo_rel(json_path)}"
+    )
+    return evidence
+
+
 # ===========================================================================
 # CLI Entrypoint
 # ===========================================================================
@@ -1965,9 +2041,39 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     ap.add_argument(
         "--bench",
-        choices=("smoke", "can-handshake", "identify"),
+        choices=("smoke", "can-handshake", "identify", "hop"),
         default=None,
         help="run one-command turnkey bench verification (prints PASS/FAIL and saves .json + .md evidence)",
+    )
+    ap.add_argument(
+        "--seed",
+        type=int,
+        default=887001,
+        help="non-negative integer PRNG seed for --bench hop (default: 887001)",
+    )
+    ap.add_argument(
+        "--slots",
+        type=int,
+        default=8,
+        help="number of protocol/silence/noise hop slots for --bench hop (default: 8)",
+    )
+    ap.add_argument(
+        "--mean-interval-s",
+        type=float,
+        default=60.0,
+        help="mean seconds between switches for live --bench hop (default: 60.0; use 10.0 for long/video runs)",
+    )
+    ap.add_argument(
+        "--reload-mode",
+        choices=("supervisor", "host-bridge"),
+        default="supervisor",
+        help="Board A reload mechanism for --bench hop: 'supervisor' (#866 SPI flash) or 'host-bridge' (USB-UART)",
+    )
+    ap.add_argument(
+        "--build-board-a-flash",
+        type=Path,
+        default=None,
+        help="write Board A's 5-slot SPI flash image (supervisor + director + uart_sender + can_sender + noise) to PATH",
     )
     ap.add_argument(
         "--evidence-out",
@@ -1988,10 +2094,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         or args.port
         or args.sim_loopback
         or args.bench
+        or args.build_board_a_flash
     ):
         ap.error(
-            "specify at least one action: --bench <mode>, --sim-loopback, --flash, --verify-bitstream, or --port <dev>"
+            "specify at least one action: --bench <mode>, --sim-loopback, --flash, --verify-bitstream, "
+            "--build-board-a-flash, or --port <dev>"
         )
+
+    if args.build_board_a_flash:
+        import board_a_hopper as hopper
+
+        flash_img = hopper.build_board_a_flash_image(include_noise_slot=True)
+        args.build_board_a_flash.parent.mkdir(parents=True, exist_ok=True)
+        args.build_board_a_flash.write_bytes(flash_img)
+        print(
+            f"OK: wrote {len(flash_img)}-byte Board A supervisor flash image to {args.build_board_a_flash}"
+        )
+        if not (args.flash or args.verify_bitstream or args.port or args.sim_loopback or args.bench):
+            return 0
 
     if args.verify_bitstream:
         print(json.dumps(compute_bitstream_sha256(args.bitstream), indent=2))
@@ -2034,6 +2154,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     baud=args.baud,
                     flash_image_path=args.flash_image,
                     external_flash=args.external_flash,
+                    evidence_out=args.evidence_out,
+                )
+            elif args.bench == "hop":
+                run_turnkey_hop(
+                    sim_loopback=args.sim_loopback,
+                    port_a=args.port,
+                    baud=args.baud,
+                    seed=args.seed,
+                    num_slots=args.slots,
+                    mean_interval_s=args.mean_interval_s,
+                    reload_mode=args.reload_mode,
                     evidence_out=args.evidence_out,
                 )
         except Exception as exc:
