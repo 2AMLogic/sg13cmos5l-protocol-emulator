@@ -290,6 +290,20 @@ class CheckRosterTests(unittest.TestCase):
         self.assertEqual(rc, 1, output)
         self.assertIn("engine_constraints", output)
 
+    def test_exclusion_word_or_halts_mismatch_fails(self) -> None:
+        exclusions = self.base_roster.get("exclusions", [])
+        self.assertTrue(
+            any(e.get("image") == "firmware/asm/classify_rules.asm" for e in exclusions),
+            "classify_rules.asm must be documented in roster.json exclusions",
+        )
+        mutated = copy.deepcopy(self.base_roster)
+        for ex in mutated["exclusions"]:
+            if ex["image"] == "firmware/asm/classify_rules.asm":
+                ex["halts"] = False
+        rc, output = self.run_checker_on_data(mutated)
+        self.assertEqual(rc, 1, output)
+        self.assertIn("classify_rules.asm", output)
+
 
 if __name__ == "__main__":
     unittest.main()

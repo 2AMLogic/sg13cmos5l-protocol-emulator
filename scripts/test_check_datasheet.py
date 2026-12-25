@@ -35,6 +35,8 @@ def copy_tree(dst: Path) -> None:
         )
     if (REPO / "firmware" / "roster.json").is_file():
         shutil.copy(REPO / "firmware" / "roster.json", dst / "firmware" / "roster.json")
+    (dst / "scripts").mkdir()
+    shutil.copy(REPO / "scripts" / "run_silicon_assurance.py", dst / "scripts" / "run_silicon_assurance.py")
     (dst / "firmware" / "tools").symlink_to(REPO / "firmware" / "tools")
     # only link targets are needed; share the checkout's tree, read-only
     (dst / "verification").symlink_to(REPO / "verification")
@@ -346,6 +348,10 @@ class AssuranceCountDrift(TreeTestCase):
         built = {p.stem for p in (self.root / "firmware/build").glob("*.hex")}
         self.assertEqual(self.committed_image_count() - self.image_count(), len(built & set(pending)))
         self.assertEqual(check_datasheet.check_assurance_counts(self.root), [])
+        # once nothing is declared pending, the uncovered images are drift
+        self.edit("scripts/run_silicon_assurance.py", '    "eth_10bt_p": "#980",\n', "")
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any("summary.json covers" in e for e in errs), errs)
 
     def test_new_image_not_in_summary_fails(self):
         n = self.image_count()
