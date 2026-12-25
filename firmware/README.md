@@ -2151,10 +2151,10 @@ of timing disturbance on concurrently running sibling engines.
 - **Pins**: `RX = ui_in[1]` (mask `0x02`, idle high, 8N1 LSB-first) and
   `TX = uo_out[0]` (mask `0x01`, idle high, 8N1 LSB-first, owned by Engine 0).
   Engine 0 writes neither `UIO_DIR` nor `UIO_OD` (`0x00`).
-- **Bit timing**: **50 core clock cycles per bit** (`1,000,000` baud at
-  target-spec row 4's unconfirmed 50 MHz core clock; the 50-cycle bit period is
-  the architectural contract, verified by `.cyclesec uart_rx_bit` = `50` cycles
-  and `.cyclesec uart_tx_frame` = `50` cycles/bit).
+- **Bit timing** is **50 core clock cycles per bit** for both RX and TX
+  (`1,000,000` baud at the unconfirmed 50 MHz target clock). The assembler
+  reports 50 cycles for the `uart_rx_bit` section and 148 cycles for the
+  `uart_tx_frame` section, which includes the start, data loop, and stop code.
 - **Stop-and-wait discipline**: the external host sends one framed command and
   waits for Engine 0's 3-byte `[VERDICT, STATUS_BYTE, DATA_BYTE]` reply (`0x06`
   `ACK` or `0x15` `NAK`) before sending the next command.
