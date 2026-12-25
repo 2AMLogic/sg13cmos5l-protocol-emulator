@@ -284,6 +284,8 @@ PATTERNS = {
     "isa_port_table",       # firmware/tools/asm.py PORTS codes
     "info_pinout",          # info.yaml pinout block
     "supervisor_flash_pins", # supervisor.asm: flash CS/MOSI/SCLK UIO_DIR 0x0B -> 0x00, MISO mask, PIN_UIO_MASK 0x00/bus row
+    "uart_row_masks",       # uart_peer/uart_sender.asm: IN/AND RXD masks, TXD images, WCTL UIO_DIR, on DR 0030's wires
+    "classifier_bus_listen", # classify_*.asm: passive unknown-bus listener on UIO_IN & 0xF0, zero UIO_DIR/UIO_OD, MBOX -> Engine 0
 }
 
 # Bench-debug writes a profile may make that are NOT pin roles. The table's
@@ -1414,6 +1416,59 @@ class Checker:
         # generic ISA demo: whole-port use, no protocol pin roles asserted
         self.check_ports(rel, ins, {"UO_OUT"}, {"UI_IN"})
 
+    # --------------------------------------------------- profile: uart_row
+    def prof_uart_row(self, rel, ent, text):
+        """A UART image that both receives and answers on DR 0030's bus row
+        (issue #885). DR 0010 has no phase for it, so the wires come from the
+        emulator map's `uart` protocol: `IN UIO_IN` samples are masked with
+        uart_rx.RX, `OUT UIO_OUT` writes only 0 or the uart_tx.TX bit, and the
+        one pin-mode write is `WCTL UIO_DIR` with that bit. `OUT UO_OUT` is
+        the sender's status pulse and carries no protocol role."""
+        c = self.concrete
+        roles = self.emu_protocols.get("uart", {}) if self.emu_table else {}
+        rx = self.emu_wires.get(roles.get("uart_rx", {}).get("RX")) if roles else None
+        tx = self.emu_wires.get(roles.get("uart_tx", {}).get("TX")) if roles else None
+        if not rx or not tx or rx[0] != "uio" or tx[0] != "uio":
+            c.err(f"{rel}: the emulator map places no `uart` RX and TX on uio wires")
+            return
+        rx_mask, tx_mask = 1 << rx[1], 1 << tx[1]
+        ins = self.asm_instrs(text)
+        outs = {i["ops"][0] for i in ins if i["m"] == "OUT"}
+        self.check_ports(rel, ins, {"UIO_OUT"}, {"UIO_IN"}, extra_out=outs & {"UO_OUT"})
+        self.in_and_sites(rel, ins, lambda _i: (rx_mask, "RXD mask"))
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"):
+                continue
+            c.sites += 1
+            j, w = self.prev_write(ins, idx, i["ops"][1])
+            if w and w["m"] == "LDI" and self.imm(w["ops"][1]) in (0, tx_mask):
+                continue
+            # a data bit: `AND r, m` (m loaded with 1) then `SHF r, LEFT` up to TXD
+            shifts = 0
+            while w and w["m"] == "SHF" and w["ops"][1] == "LEFT":
+                shifts += 1
+                j, w = self.prev_write(ins, j, i["ops"][1])
+            if w and w["m"] == "AND" and shifts == tx[1]:
+                _, m = self.prev_write(ins, j, w["ops"][1])
+                loads = {self.imm(x["ops"][1]) for x in ins
+                         if x["m"] == "LDI" and x["ops"][0] == w["ops"][1]}
+                if m and loads == {1}:
+                    continue
+            c.err(f"{rel}:{i['no']}: OUT UIO_OUT may only write 0, 0x{tx_mask:02X}, or one data "
+                  f"bit moved to uio[{tx[1]}]")
+        modes = [(k, i) for k, i in enumerate(ins) if i["m"] == "WCTL"
+                 and ctl_reg_name(i["ops"][0]) in ("UIO_DIR", "UIO_OD")]
+        c.sites += 1
+        if [ctl_reg_name(i["ops"][0]) for _, i in modes] != ["UIO_DIR"]:
+            c.err(f"{rel}: needs exactly one `WCTL UIO_DIR` and no `WCTL UIO_OD`")
+            return
+        k, site = modes[0]
+        _, w = self.prev_write(ins, k, site["ops"][1])
+        if not (w and w["m"] == "LDI" and self.imm(w["ops"][1]) == tx_mask):
+            c.err(f"{rel}:{site['no']}: `WCTL UIO_DIR` must write 0x{tx_mask:02X} (TXD only)")
+        if not any(x["m"] == "OUT" and x["ops"][0] == "UIO_OUT" for x in ins[:k]):
+            c.err(f"{rel}:{site['no']}: `WCTL UIO_DIR` precedes the first `OUT UIO_OUT`")
+
     def prof_supervisor(self, rel, ent, text):
         """DR 0030 Engine 0 runtime loader (`firmware/asm/supervisor.asm`,
         issue #866): talks to the SPI flash on DR 0010's `spi_transfer` pins
@@ -1503,6 +1558,58 @@ class Checker:
                     f"{rel}: `WCTL PIN_UIO_MASK` values {sorted(f'0x{x:02X}' for x in seen_masks)} "
                     f"must cover both 0x00 (release) and 0x{bus_mask:02X} (bus row)"
                 )
+
+    def prof_classifier(self, rel, ent, text):
+        """DR 0030 Engine 1 passive unknown-bus classifier (`classify_*.asm`,
+        issues #867 / #868): listens passively on `UIO_IN` masked to the
+        emulator map's unknown-bus wires (`W0..W3`, `0xF0`), mirrors its final
+        verdict byte on `UO_OUT` (gated to `0x00` on Engine 1 when
+        `PIN_UO_MASK = 0x00`), never writes `UIO_OUT`, `UIO_DIR`, or `UIO_OD`
+        (`uio_oe[7:4] == 0`), routes its mailbox to Engine 0
+        (`WCTL MBOX_STATUS, 0`), and posts its verdict via `WCTL MBOX_DATA`."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, {"UO_OUT"}, {"UIO_IN"})
+        for i in ins:
+            if i["m"] == "WCTL" and (reg_name := ctl_reg_name(i["ops"][0])) in ("UIO_DIR", "UIO_OD"):
+                c.sites += 1
+                c.err(f"{rel}:{i['no']}: writes {reg_name}; classifier must keep all uio pins undriven (0x00)")
+        bus_mask = sum(1 << p[1] for p in self.emu_wires.values()) or 0xF0
+        before_sites = c.sites
+        self.in_and_sites(
+            rel, ins, lambda _i: (bus_mask, "emulator bus-row mask"), port="UIO_IN"
+        )
+        if c.sites == before_sites:
+            c.err(f"{rel}: no `IN Rx, UIO_IN` ... `AND Rx, Ry` unknown-bus sample site found "
+                  "(pattern classifier_bus_listen)")
+        mbox_status_sites = [
+            (k, i) for k, i in enumerate(ins)
+            if i["m"] == "WCTL" and (
+                i["ops"][0].upper() == "MBOX_STATUS" or self.imm(i["ops"][0]) == 0x1E
+            )
+        ]
+        c.sites += 1
+        if not mbox_status_sites:
+            c.err(f"{rel}: no `WCTL MBOX_STATUS` destination setup site found (pattern classifier_bus_listen)")
+        else:
+            for k, site in mbox_status_sites:
+                c.sites += 1
+                _j, w = self.prev_write(ins, k, site["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val != 0:
+                    c.err(
+                        f"{rel}:{site['no']}: `WCTL MBOX_STATUS` writes "
+                        f"{'unresolved' if val is None else f'0x{val:02X}'}, expected 0x00 (Engine 0)"
+                    )
+        c.sites += 1
+        has_mbox_data = any(
+            i["m"] == "WCTL" and (
+                i["ops"][0].upper() == "MBOX_DATA" or self.imm(i["ops"][0]) == 0x1D
+            )
+            for i in ins
+        )
+        if not has_mbox_data:
+            c.err(f"{rel}: no `WCTL MBOX_DATA` verdict send site found (pattern classifier_bus_listen)")
 
     # ------------------------------------------------------ profile: ws2812
     def prof_ws2812(self, rel, ent, text):
@@ -3417,6 +3524,12 @@ class Checker:
     def run(self) -> None:
         self.load_emulator()
         if not self.load_table():
+            # nothing was inspected: an empty layer must not read as PASS
+            checked = [self.meta, self.concrete]
+            if self.emulator_record_path is not None:
+                checked.append(self.emu)
+            for layer in checked:
+                layer.err("not checked: the DR 0010 table did not load (see [schema])")
             return
         self.run_inventory()
         self.check_emulator()
