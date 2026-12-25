@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 447/447 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 449/449 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 447,
-    "passed_count": 447,
+    "check_count": 449,
+    "passed_count": 449,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:ba2d9b54b924e339421f2ace11009941a66f7639ef3eea68bb7c0b05260e9f27"
+        "content_hash": "sha256:0045e332c09cfc538b1112f83ab04f45f250ae753168518acf43014df5df5496"
       },
       {
         "check": "present",
@@ -605,7 +605,14 @@
         "role": "testbench",
         "path": "verification/reference_models/spi.py",
         "passed": true,
-        "content_hash": "sha256:c7511eb84b7e705e7e6947f509ca3f85dc1c141c9d848fc5317c830c5ad58965"
+        "content_hash": "sha256:44040fccb308509012757e4525d5749bf2aa802bee21ee982dcb7f1101315b6a"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/reference_models/spi_device.py",
+        "passed": true,
+        "content_hash": "sha256:72c07de1bb262c33d1a323f1253fa87c7251ea50e4785eb4fdba069941345270"
       },
       {
         "check": "present",
@@ -1270,7 +1277,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_spi_device.py",
         "passed": true,
-        "content_hash": "sha256:6810d23d626931dae1ba51ef432b680f28943506f9430059a7eac1312c6659f6"
+        "content_hash": "sha256:68ffba4175a418fd0c29211534debb9159f97a846db2506b955ee7fb0c149fb6"
       },
       {
         "check": "present",
@@ -1487,7 +1494,7 @@
         "role": "testbench",
         "path": "verification/test_spi_device_model.py",
         "passed": true,
-        "content_hash": "sha256:c9c8eb3a313cac206e4409a3bfa59ff194dca1fce7d29433f10b6dd3895fae7b"
+        "content_hash": "sha256:9062a8faeecceb962ed99ae901dafa7e040a88de02dd8cfd9494b19afc4661a1"
       },
       {
         "check": "present",
@@ -2169,6 +2176,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/reference_models/spi.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/reference_models/spi_device.py",
         "declared": 0,
         "passed": true
       },
@@ -3166,7 +3180,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:34de0f691c98311686f585a04af5ff0164536d226e5ff1bd922fc12278023a55"
+      "content_hash": "sha256:96cef4375e0e598f898052e840d61bcc2060f172790cfe1af6366822750626ed"
     }
   }
 }
