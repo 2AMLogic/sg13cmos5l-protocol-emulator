@@ -38,7 +38,7 @@ For a one-page judge-facing overview (plain-English theorem reading, proof-chain
 # (fetches & SHA-256-verifies pinned sg13cmos5l_stdcell.v into $TMPDIR if no local PDK is installed)
 python3 formal/verify_spine.py
 
-# Fast (<60 s) PARTIAL check: skip the Lean 4 kernel rebuild, run all RTL/GL/PDR & 20 non-Lean mutant checks
+# PARTIAL check (~3 min on a 16-thread Linux worker): skip the Lean 4 kernel rebuild, run all RTL/GL/PDR & 20 non-Lean mutant checks
 python3 formal/verify_spine.py --quick
 
 # Point gate-level sequential equivalence directly at a specific post-route 4-engine netlist

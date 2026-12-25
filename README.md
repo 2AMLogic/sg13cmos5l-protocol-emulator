@@ -74,8 +74,8 @@ With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
 pinned `IHP-Open-PDK e73adb404573…` commit automatically):
 
 ```bash
-python3 formal/verify_spine.py --quick   # <30 s partial check (skips Lean rebuild; runs RTL, routed netlist & 20 mutants)
-python3 formal/verify_spine.py           # full cold check including all 167 Lean 4 theorems & 28/28 mutants (~27 s on M5 Max)
+python3 formal/verify_spine.py --quick   # partial check, ~3 min on a 16-thread Linux worker (skips Lean rebuild; runs RTL, routed netlist & 20 mutants)
+python3 formal/verify_spine.py           # full cold check including all 167 Lean 4 theorems & 28/28 mutants (~8 min on a 16-thread Linux worker)
 ```
 
 Read **[`docs/formal-proofs.md`](docs/formal-proofs.md)** for a quoted theorem
