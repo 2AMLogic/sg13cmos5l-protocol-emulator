@@ -3074,12 +3074,29 @@ def _(fx):
         "phases": ["can"], "on_map": [], "needs_variant": ["firmware/asm/can_2a.asm"], "variants": []}, out
     assert sorted(emu["variants"]) == ["can", "dali", "i2c", "modbus", "onewire", "ps2", "spi", "swd", "uart"], out
     assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 27, out
-    # the Modbus client is the one stand-alone image written for the row
+    # Modbus client and SPI 4-mode device images (+ bench) are written for DR 0030's bus row
     assert emu["variants"]["modbus"] == {
         "phases": ["modbus"], "on_map": [], "needs_variant": ["firmware/asm/modbus_rtu.asm"],
         "variants": ["firmware/asm/modbus_client.asm"]}, out
+    assert emu["variants"]["spi"] == {
+        "phases": ["spi_transfer"],
+        "on_map": [],
+        "needs_variant": [
+            "firmware/asm/spi_mode0.asm",
+            "firmware/asm/spi_mode0_burst3.asm",
+            "firmware/asm/spi_mode1.asm",
+            "firmware/asm/spi_mode2.asm",
+            "firmware/asm/spi_mode3.asm",
+        ],
+        "variants": [
+            "firmware/asm/spi_device_mode0.asm",
+            "firmware/asm/spi_device_mode1.asm",
+            "firmware/asm/spi_device_mode2.asm",
+            "firmware/asm/spi_device_mode3.asm",
+        ],
+    }, out
     assert all(v["variants"] == [] and v["on_map"] == [] for k, v in emu["variants"].items()
-               if k != "modbus"), out
+               if k not in ("modbus", "spi")), out
     slots = emu["slots"]
     assert [s["name"] for s in slots][:2] == ["boot", "classifier"] and slots[0]["pending"] is None and slots[1]["pending"], out
     assert slots[2] == {"name": "uart_rx", "role": "protocol", "protocol": "uart",
@@ -3428,7 +3445,7 @@ def _(fx):
 @case("emulator-map: an `on` that is not a protocol of the map fails")
 def _(fx):
     add_row_receiver(fx, on="usb")
-    expect_fail(fx, "emulator-map.inventory[3] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
+    expect_fail(fx, "emulator-map.inventory[8] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
                     "the emulator map", EMU)
 
 
@@ -3505,6 +3522,41 @@ concrete_mutation_case(
     "LDI   R2, 0xF0\n        WCTL  PIN_UIO_MASK, R2",
     "LDI   R2, 0xF1\n        WCTL  PIN_UIO_MASK, R2",
     "supervisor may only assign 0x00 (undriven) or bus row 0xF0",
+)
+concrete_mutation_case(
+    "spi_device: driving a non-MISO uio pin via UIO_DIR fails",
+    "firmware/asm/spi_device_mode0.asm",
+    "LDI   R3, 0x40          ; MISO mask (W2 = uio[6])\n        AND   R2, R3",
+    "LDI   R3, 0xB0          ; MISO mask (W2 = uio[6])\n        AND   R2, R3",
+    "spi_device may only drive MISO (0x40) or release (0x00)",
+)
+concrete_mutation_case(
+    "spi_device: omitting MISO release (0x00) on UIO_DIR fails",
+    "firmware/asm/spi_device_mode0.asm",
+    "release_cs:\n        LDI   R2, 0x00",
+    "release_cs:\n        LDI   R2, 0x40",
+    "spi_device's first `WCTL UIO_DIR` writes 0x40, expected 0x00",
+)
+concrete_mutation_case(
+    "spi_device: writing WCTL UIO_OD fails",
+    "firmware/asm/spi_device_mode0.asm",
+    "WCTL  UIO_DIR, R3       ; CS is low: enable push-pull MISO driver",
+    "WCTL  UIO_OD, R3        ; forbidden open-drain write",
+    "writes UIO_OD; spi_device drives MISO push-pull only",
+)
+concrete_mutation_case(
+    "spi_device: sampling UIO_IN with a non-bus-row mask fails",
+    "firmware/asm/spi_device_mode0.asm",
+    "LDI   R3, 0x20          ; MOSI mask (W1 = uio[5])",
+    "LDI   R3, 0x02          ; wrong flash-row MOSI mask",
+    "is not one of the SPI device input masks",
+)
+concrete_mutation_case(
+    "spi_device bench: wrong bus-row pin bit fails",
+    "verification/test_firmware_spi_device.py",
+    "CS_BIT, MOSI_BIT, MISO_BIT, SCLK_BIT = 4, 5, 6, 7",
+    "CS_BIT, MOSI_BIT, MISO_BIT, SCLK_BIT = 0, 1, 2, 3",
+    "CS_BIT is uio[0] but the table assigns spi_transfer.CS to uio[4]",
 )
 concrete_mutation_case(
     "classifier: writing UIO_DIR fails passive bus-listen contract",
