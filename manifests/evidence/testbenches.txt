@@ -2,6 +2,71 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-25 for issue #885 (CAN 2.0A bus-row request/reply pair,
+# `firmware/asm/can_peer.asm` and `can_sender.asm`): a `firmware-can-peer`
+# experiment line is added. The PDK revision is unchanged.
+#
+# Refreshed 2026-12-25 for issue #893 (SPI 4-mode bus-row device firmware
+# `firmware/asm/spi_device_mode{0..3}.asm`, completing Phase 2 of epic #888
+# alongside `modbus_client.asm`): a `firmware-spi-device` experiment line is
+# added (`verification/test_firmware_spi_device.py`,
+# `verification/duts/spi_pair_top.v`, `verification/request-firmware-spi-device.json`,
+# graded against `verification/reference_models/spi.py` + `spi_mosi_timing.py`
+# and two-ended against `gen_spi_modes.build_bus_controller`; simulator-free
+# self-test `verification/test_spi_device_model.py` in `npm run lint`; 3-corner
+# 4-state post-PnR SDF coverage in `docs/data/silicon_assurance_summary.json`).
+# The PDK revision is unchanged.
+#
+# Refreshed 2026-12-24 for issue #867 (epic #862 phase 2, DR 0027 / DR 0030
+# passive multi-protocol bus classifier `firmware/asm/classify_rules.asm` and
+# frozen cycle-exact host model `verification/classifier/rules.py`): a
+# `firmware-classify-rules` experiment line is added (single-run 1,400-trace
+# `--split test` Icarus cocotb equivalence bench asserting 1,400/1,400 exact
+# `(answer, commit_ns)` agreement with `rules.classify`, 1-ps `uio_oe[7:4] == 0`
+# passive-bus audit, cold power-up SPI-flash integration with `supervisor.asm`,
+# comparator & `WCTL UIO_DIR` negative controls, and simulator-free
+# `test_classifier_rules.py` self-test in `npm run lint`; 3-corner 4-state
+# post-PnR SDF coverage is also recorded in
+# `docs/data/silicon_assurance_summary.json`). The PDK revision is unchanged.
+#
+# Refreshed 2026-12-24 for issue #885 (UART request/reply pair,
+# `firmware/asm/uart_peer.asm` and `uart_sender.asm`): a `firmware-uart-peer`
+# experiment line is added. The PDK revision is unchanged.
+#
+# Refreshed 2026-12-24 for issue #868 (epic #862 phase 2, DR 0030 Engine 1
+# 243-word passive learned bus classifier firmware `firmware/asm/classify_learned.asm`):
+# a `firmware-classify-learned` experiment line is added (Icarus cocotb run
+# verifying cold power-up SPI-flash Slot-1 integration with `supervisor.asm`,
+# 14-cycle/bit NRZ fastest-rate measurement, 1,400/1,400 frozen test-set parity
+# against `verification/classifier/learned.json`, and a corrupted-weight
+# negative control; simulator-free exhaustive step equivalence self-test
+# `verification/test_classifier_learned.py` in `npm run lint`; 3-corner 4-state
+# post-PnR SDF coverage in `docs/data/silicon_assurance_summary.json`). The PDK
+# revision is unchanged.
+#
+# Refreshed 2026-12-24 for issue #903 (PS/2 host firmware `ps2_host.asm` and
+# live two-chip conversation with `ps2_device.asm`): a `firmware-ps2-host`
+# experiment line is added (`verification/test_firmware_ps2_host.py`,
+# `verification/tb_ps2_two_chip.v`, `verification/request-firmware-ps2-host.json`,
+# graded by `verification/reference_models/ps2.py::check_host`). The PDK
+# revision is unchanged.
+#
+# Refreshed 2026-12-24 for issue #904 (1-Wire DS18B20 device firmware and
+# two-chip conversation bench): the `firmware-onewire` experiment line names
+# `verification/test_firmware_onewire_device.py` (`verification/duts/onewire_two_chip_top.v`
+# and `verification/request-firmware-onewire-device.json`), graded both against
+# the independent DS18B20 device timing checker and in a live two-chip
+# conversation with `onewire_master.hex`. The PDK revision is unchanged.
+#
+# Refreshed 2026-12-24 for issue #866 (epic #862 phase 1, DR 0027 / DR 0030
+# Engine 0 SPI-flash runtime loader firmware `firmware/asm/supervisor.asm`): a
+# `firmware-supervisor` experiment line is added (cold power-up Icarus cocotb
+# run driven solely by `reference_models/spi_flash.py` with zero testbench SRAM
+# writes, mailbox `(target, slot)` loading, 16-bit & `0x0000` CRC-16/XMODEM
+# refusal, live hot-swap reload, measured 52,495-cycle load latency, and three
+# firmware-mutant negative controls; 3-corner 4-state post-PnR SDF coverage is
+# also recorded in `docs/data/silicon_assurance_summary.json`). The PDK
+# revision is unchanged.
 # Refreshed 2026-12-24 for issue #859 (IEEE 1149.1 JTAG controller): a
 # `firmware-jtag` experiment line is added (Icarus cocotb run + independent
 # 16-state IEEE 1149.1 TAP reference model and self-test, plus 3-corner 4-state
@@ -15,6 +80,14 @@
 # sample-offset negative controls; 3-corner 4-state post-PnR SDF coverage is
 # also recorded in `docs/data/silicon_assurance_summary.json`). The PDK
 # revision is unchanged.
+#
+# Refreshed 2026-12-24 for issue #884 (reactive I2C controller/target, SPI
+# controller/device, and WS2812 strip bus simulator devices + `#864` trace
+# recording): `firmware-bus-devices` gains
+# `verification/request-firmware-bus-devices-i2c-spi-ws2812.json`,
+# `verification/test_firmware_bus_devices_i2c_spi_ws2812.py`, and
+# `verification/test_bus_devices_i2c_spi_ws2812.py` (in `npm run lint`). The
+# PDK revision is unchanged.
 #
 # Refreshed 2026-12-24 for issue #879 (reactive CAN 2.0A and UART 8N1 bus
 # simulator devices with seeded picosecond time-bases, waveform.Signal session
@@ -291,20 +364,27 @@ experiment  control-space  verification/test_control_space.py; `klt functional-v
 experiment  core-datapath  verification/test_protocol_emulator.py; `klt functional-verification verification/request-protocol-emulator.json --format json`
 experiment  die-area-baseline  `./flow/run-die-area-par.sh` [PDK] from the repository root; synthesizes both tops and runs `klt place-and-route` to the `place` stage with the program-memory SRAM macros and `tt_2am_owl_emblem` declared in `request.macros` (klt 0.9.0 or later: klt on PATH or `KLT_BIN=<klt>`); the SG13CMOS5L PDK, `ihp-sg13cmos5l`, is resolved by `klt pdk find`; native OpenROAD or the Docker wrapper on PATH satisfies the runner's `openroad` check; writes flow/die-area-par-results.json (gitignored; the record's artifacts freeze a copy); record 20261212-021635-420f513 measured both tops at placement -- a placement-stage area figure, not a signoff result
 experiment  firmware-assembler-roundtrip  verification/test_firmware_roundtrip.py; `klt functional-verification verification/request-firmware-roundtrip.json --format json`
-experiment  firmware-bus-devices  verification/test_firmware_bus_devices.py + verification/bus_devices/; `klt functional-verification verification/request-firmware-bus-devices.json --format json`; simulator-free self-test `python3 verification/test_bus_devices.py` (in `npm run lint`); mid-run swap runner `python3 verification/bus_devices/swap_demo.py` (reactive CAN 2.0A and UART 8N1 bus simulator devices, issue #879)
+experiment  firmware-bus-devices  verification/test_firmware_bus_devices.py, verification/test_firmware_bus_devices_i2c_spi_ws2812.py + verification/bus_devices/; `klt functional-verification verification/request-firmware-bus-devices.json --format json` and `klt functional-verification verification/request-firmware-bus-devices-i2c-spi-ws2812.json --format json`; simulator-free self-tests `python3 verification/test_bus_devices.py` and `python3 verification/test_bus_devices_i2c_spi_ws2812.py` (both in `npm run lint`); mid-run swap runner `python3 verification/bus_devices/swap_demo.py` (reactive CAN, UART, I2C, SPI, and WS2812 bus simulator devices, issues #879, #884)
+experiment  firmware-classify-rules  verification/test_firmware_classify_rules.py + verification/classifier/{answers,rules,generate,score,traces}.py; `klt functional-verification verification/request-firmware-classify-rules.json --format json`; simulator-free self-test `python3 verification/test_classifier_rules.py` (in `npm run lint`); 1,400-trace `--split test` single-run RTL equivalence, 1-ps passive-bus check, cold SPI-flash boot with `supervisor.asm`, and comparator + `WCTL UIO_DIR` mutant negative controls are tests in the bench (issue #867, epic #862 phase 2)
+#
+experiment  firmware-classify-learned  verification/test_firmware_classify_learned.py + verification/classifier/ + firmware/tools/gen_classify_learned.py; `klt functional-verification verification/request-firmware-classify-learned.json --format json`; simulator-free exhaustive finite-input step equivalence & training reproducibility checks `python3 verification/test_classifier_learned.py` and `python3 verification/classifier/train.py --check` (in `npm run lint`); cold power-up SPI-flash Slot-1 integration with `supervisor.asm`, 14-cycle/bit NRZ rate measurement, 1,400-trace frozen test parity, and corrupted-weight negative control are tests in the bench (issue #868, epic #862 phase 2)
 experiment  firmware-gate-level  `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261212-022000-420f513/
 experiment  firmware-i2c  verification/test_firmware_i2c.py, test_firmware_i2c_sr.py, test_firmware_i2c_ack.py; `klt functional-verification verification/request-firmware-i2c.json --format json`, `... request-firmware-i2c-sr.json ...` and `... request-firmware-i2c-ack.json ...`; ACK-schedule controls `python3 verification/i2c_ack_schedule_mutants.py --out <dir>` (issue #258)
 experiment  firmware-loadseq  verification/test_loadseq.py, test_loadseq_top.py; `klt functional-verification verification/request-loadseq.json --format json` and `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` (not in run-rtl-benches.sh; cold-started by hand for this audit, both pass)
 experiment  firmware-midi  verification/test_firmware_midi.py + reference_models/midi.py; `klt functional-verification verification/request-firmware-midi.json --format json`; controls `python3 verification/midi_mutants.py --out <dir>`
 experiment  firmware-spi  verification/test_firmware_spi.py + the shared MOSI setup/hold grade verification/spi_mosi_timing.py (self-test `python3 verification/test_spi_mosi_timing.py`, in `npm run lint`); `klt functional-verification verification/request-firmware-spi.json --format json`; the zero-setup programs of the two earlier forms, verification/fixtures/spi_mode{0,1,2,3}_zero_setup.asm, are negative controls in the bench, which asserts the grade on both bursts of all four modes (issues #675, #679)
+experiment  firmware-spi-device  verification/test_firmware_spi_device.py + verification/duts/spi_pair_top.v + reference_models/spi.py + reference_models/spi_device.py (`DeviceConversation`, `check_device_miso_tristate`) + verification/spi_mosi_timing.py; `klt functional-verification verification/request-firmware-spi-device.json --format json`; model self-test `python3 verification/test_spi_device_model.py` (in `npm run lint`); over-ceiling (32 cyc/bit), mid-frame startup, 3-bit truncated CS, DR 0027 `ENG_CTRL` / `rst_n` mid-byte stop, three firmware mutants, and two-chip `build_bus_controller` <-> `spi_device_mode{0..3}.hex` runs across all four modes are tests in the bench; no gate-level cocotb leg (3-corner post-PnR SDF GLS runs in `scripts/run_silicon_assurance.py`, issue #893)
+experiment  firmware-supervisor  verification/test_firmware_supervisor.py + reference_models/spi_flash.py + reference_models/isa.py; `klt functional-verification verification/request-firmware-supervisor.json --format json`; cold power-up SPI-flash boot + Slot-1 Engine-1 bootstrap (`serial_loaded == 0`), mailbox slot loading, 16-bit / `0x0000` CRC-16 refusal, live stop/reload, and three mutated firmware negative controls are tests in the bench (issue #866, epic #862 phase 1)
 experiment  uart-tx-delay-precision  Use the frozen netlist and the three raw SDFs under post-layout-sdf-regression/artifacts/20261011-114800-e5a0bae. Follow the three IOPATH arcs and polarity calculation in the record to reproduce the rise-minus-fall delay at the TX pin.
 experiment  firmware-uart  verification/test_firmware_uart.py; `klt functional-verification verification/request-firmware-uart.json --format json`
 experiment  firmware-ws2812  verification/test_firmware_ws2812.py + reference_models/ws2812.py; `klt functional-verification verification/request-firmware-ws2812.json --format json`; model self-test `python3 verification/test_ws2812_model.py` (in `npm run lint`); mutant programs are tests in the bench
 experiment  firmware-ws2812-rx  verification/test_firmware_ws2812_rx.py + reference_models/ws2812.py; `klt functional-verification verification/request-firmware-ws2812-rx.json --format json`; reference-model window edges, mid-stream startup, `ws2812.asm` TX->RX loopback, DR 0027 stop-anytime + unplugged-lane safety, and early/late mutated sample-offset negative controls are tests in the bench (issue #905, post-DR 0028)
+experiment  firmware-i2c-target  verification/test_firmware_i2c_target.py + reference_models/i2c_controller.py; `klt functional-verification verification/request-firmware-i2c-target.json --format json`; non-polling controller, no-ACK mutant, no-stretch mutant and 0.9x waveform negative controls are tests in the bench (issue #876); two-chip leg not covered (#986)
 experiment  firmware-ws2812-gate-level  `PDK_ROOT=<pdk> ./flow/run-ws2812-gate-level.sh` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261212-022000-420f513/
 experiment  firmware-dali  verification/test_firmware_dali.py + reference_models/dali.py; `klt functional-verification verification/request-firmware-dali.json --format json`; model self-test `python3 verification/test_dali_model.py`; shortened Manchester half-bit mutant in the RTL bench
 experiment  firmware-ps2  verification/test_firmware_ps2.py + reference_models/ps2.py; `klt functional-verification verification/request-firmware-ps2.json --format json`; model self-test `python3 verification/test_ps2_model.py` (in `npm run lint`); mutant programs are tests in the bench
-experiment  firmware-onewire  verification/test_firmware_onewire.py + reference_models/onewire.py; `klt functional-verification verification/request-firmware-onewire.json --format json`; model self-test `python3 verification/test_onewire_model.py` (in `npm run lint`); mutant programs are tests in the bench
+experiment  firmware-ps2-host  verification/test_firmware_ps2_host.py + verification/tb_ps2_two_chip.v + reference_models/ps2.py (`check_host`); `klt functional-verification verification/request-firmware-ps2-host.json --format json`; model self-test `python3 verification/test_ps2_model.py` (in `npm run lint`); independent Chapweske device model, live two-chip `ps2_host.hex` <-> `ps2_device.hex` conversation, and mutated host negative controls are tests in the bench; no gate-level cocotb leg (3-corner post-PnR SDF GLS runs in `scripts/run_silicon_assurance.py`)
+experiment  firmware-onewire  verification/test_firmware_onewire.py, test_firmware_onewire_device.py (two-chip fixture verification/duts/onewire_two_chip_top.v) + reference_models/onewire.py; `klt functional-verification verification/request-firmware-onewire.json --format json` and `... verification/request-firmware-onewire-device.json ...`; model self-test `python3 verification/test_onewire_model.py` (in `npm run lint`); mutant programs are tests in both benches
 experiment  firmware-ps2-gate-level  `PDK_ROOT=<pdk> ./flow/run-ps2-gate-level.sh` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261212-022000-420f513/
 experiment  firmware-dmx512  verification/test_firmware_dmx512.py + reference_models/dmx512.py; `klt functional-verification verification/request-firmware-dmx512.json --format json`; model self-test `python3 verification/test_dmx512_model.py` (in `npm run lint`); negative controls are tests in the bench
 experiment  firmware-nec-ir  verification/test_firmware_nec_ir.py + reference_models/nec_ir.py; `klt functional-verification verification/request-firmware-nec-ir.json --format json`; model self-test `python3 verification/test_nec_ir_model.py` (in `npm run lint`); the mutation and stretched-capture controls are tests in the bench
@@ -312,10 +392,13 @@ experiment  firmware-nec-ir-rx  verification/test_firmware_nec_ir_rx.py + refere
 experiment  firmware-swd  verification/test_firmware_swd.py + reference_models/swd.py; `klt functional-verification verification/request-firmware-swd.json --format json`; model self-test `python3 verification/test_swd_model.py` (in `npm run lint`); mutant programs and WAIT/FAULT ACK runs are tests in the bench; no gate-level leg
 experiment  firmware-jtag  verification/test_firmware_jtag.py + reference_models/jtag.py; `klt functional-verification verification/request-firmware-jtag.json --format json`; model self-test `python3 verification/test_jtag_model.py` (in `npm run lint`); three negative-control mutation tests (wrong TMS sequence, late TDO sample, wrong bit order) are tests in the bench; 3-corner 4-state SDF in scripts/run_silicon_assurance.py (issue #859)
 experiment  firmware-modbus  verification/test_firmware_modbus.py + reference_models/modbus_rtu.py; `klt functional-verification verification/request-firmware-modbus.json --format json`; model self-test `python3 verification/test_modbus_rtu_model.py` (in `npm run lint`); the retimed-capture negative control (test_capture_path_negative_control) is a test in the bench; no gate-level leg
+experiment  firmware-modbus-client  verification/test_firmware_modbus_client.py + reference_models/modbus_rtu.py; `klt functional-verification verification/request-firmware-modbus-client.json --format json`; model self-test `python3 verification/test_modbus_rtu_model.py` (in `npm run lint`); the mutated-image negative controls are a test in the bench; no gate-level leg (issue #893)
 experiment  firmware-can  verification/test_firmware_can.py + reference_models/can_2a.py; `klt functional-verification verification/request-firmware-can.json --format json`; model self-test `python3 verification/test_can_2a_model.py`; generator gate `python3 firmware/tools/test_gen_can_2a.py` (CAN 2.0A node, issue #450)
+experiment  firmware-can-peer  verification/test_firmware_can_peer.py + reference_models/can_2a.py + firmware/tools/gen_can_peer.py; `klt functional-verification verification/request-firmware-can-peer.json --format json`; simulator-free generator gate `python3 firmware/tools/test_gen_can_peer.py` (in `npm run lint`); model-graded passive-silence / bad-frame recovery, two-chip mid-traffic startup conversation, sender timeout/error recovery, DR 0027 Engine 0 mid-reply stop, and mutated-firmware negative controls are tests in the bench; 3-corner post-PnR SDF coverage of both images is in `docs/data/silicon_assurance_summary.json` (issue #885)
 experiment  firmware-usb-ls  verification/test_firmware_usb_ls.py + reference_models/usb_ls.py; `klt functional-verification verification/request-firmware-usb-ls.json --format json`; model self-test `python3 verification/test_usb_ls_model.py` (in `npm run lint`); seven mutated firmware negative controls and the host-replaceable table check (trailing stuff bit + ZLP) are tests in the bench; no gate-level leg
 experiment  firmware-i2s  verification/test_firmware_i2s.py + reference_models/i2s.py; `klt functional-verification verification/request-firmware-i2s.json --format json`; model self-test `python3 verification/test_i2s_model.py` (in `npm run lint`); mutant programs and the delayed-SD capture control are tests in the bench; no gate-level leg (issue #451)
 experiment  firmware-uart-rx  verification/test_firmware_uart_rx.py; `klt functional-verification verification/request-firmware-uart-rx.json --format json`
+experiment  firmware-uart-peer  verification/test_firmware_uart_peer.py + reference_models/uart.py; `klt functional-verification verification/request-firmware-uart-peer.json --format json`; model-graded scripted and two-chip conversation cases, DR 0027 mid-reply stop and mutated-firmware negative controls are tests in the bench; 3-corner post-PnR SDF coverage of both images is in `docs/data/silicon_assurance_summary.json`
 experiment  i2c-ack-window  `./verification/formal/run-i2c-ack-window.sh <dir>` (formal toolchain: yosys, yosys-abc, iverilog/vvp, python3, git history; no PDK, no z3); bounded ABC bmc3 on the actual core running the committed i2c_fast/i2c_std images, covers, and 13 firmware mutants per grade each replayed in Icarus (issue #259)
 experiment  isa-lockstep  verification/test_isa_lockstep.py + reference_models/isa.py; `klt functional-verification verification/request-isa-lockstep.json --format json`; controls `python3 verification/isa_lockstep_mutants.py --out <dir>`
 experiment  librelane-corner-timing  [LL] gds workflow; `gh run download <run-id>`; the figures are GDS_logs runs/wokwi/final/metrics.json, projected as the records describe
@@ -323,6 +406,7 @@ experiment  librelane-erc  [PDK] from the repository root: `python3 flow/gen-erc
 experiment  librelane-gds-signoff-check  [PDK] from flow/: `klt synthesize synthesize-protocol-emulator.json`, `klt drc drc-librelane-gds.json`, `klt extract extract-librelane-gds.json`, `klt lvs lvs-librelane-gds-asrouted.json`, `klt lvs lvs-librelane-gds-klt-netlist.json` (each `--format json`)
 experiment  librelane-pdn-bridge  [LL] gds workflow (PDN configuration src/pdn_cfg.tcl, src/config.json)
 experiment  load-integrity  verification/test_load_integrity.py; `klt functional-verification verification/request-load-integrity.json --format json`; controls `python3 verification/load_integrity_mutants.py --out <dir>`
+experiment  logic-optimization-study  [PDK] `KLT_BIN=<klt> PDK_ROOT=<pdk> python3 scripts/run_logic_optimization_study.py --out-dir <dir>` (requires `klt`, `yosys`, `z3`, OpenROAD/`openroad`, and `ihp-sg13cmos5l` PDK; runs same-tool `klt synthesize` baseline and multi-pass Yosys+ABC optimized synthesis on `sg13cmos5l_stdcell` at `typ_1p20V_25C` / 20 ns target across `tt_um_2amlogic_protocol_emulator`, `protocol_core`, `protocol_boot_rom`, and `protocol_program_memory`, measures pre-layout `klt sta` timing before/after, proves unbounded sequential equivalence in Z3 via pure-Python gate-level + Liberty parsing, and rejects 3 planted wrong-netlist negative controls; self-test `python3 scripts/test_logic_optimization_study.py` in `npm run lint`; submitted chip GDS is frozen and unmodified, issue #883)
 experiment  no-data-dependent-latency  `./verification/formal/run-no-data-dependent-latency.sh <dir>` (formal toolchain); `verification/formal/test-mutant-gate.sh`; second-engine (`rIC3` + `ABC pdr`) `./verification/formal/run-no-data-dependent-latency-second-engine.sh <dir>` and 4,097-edge serial-load shift-in `./verification/formal/run-serial-load-shift-in.sh <dir>` (#529, #582; self-test `python3 verification/test_formal_529_gates.py`); end-to-end 7-layer Lean 4 + SMT/LEC formal spine `python3 formal/verify_spine.py` (self-test `python3 scripts/test_verify_spine.py`)
 experiment  pin-write-latency  `./verification/formal/run-pin-write-latency.sh <dir>` (formal toolchain)
 experiment  post-layout-sdf-regression  [PDK][LL] `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --run-id <gds run>` (or `--from <dir>` on downloaded artifacts); the SDFs and netlist of each cited run are frozen in its record; protocol suite (UART TX, UART RX, SPI, I2C repeated START) `... --suite protocols [--protocol i2c_sr]`, graded by `flow/post_layout_protocols.py`. The UART TX wrapper (`verification/sdf_protocol_uart_tx.py`) grades the pin events from `verification/sdf_protocol_alignment.py` and `verification/sdf_tx_edges.py` using `verification/reference_models/uart.py` and `verification/reference_models/waveform.py`; the UART RX wrapper (`verification/sdf_protocol_uart_rx.py`) grades the sample marks through `verification/sdf_rx_samples.py`. With cocotb installed, replay the timing and error cases with `PYTHONPATH=verification python3 -m unittest test_sdf_uart_replay`; `python3 verification/test_sdf_tx_edges.py` and `python3 verification/test_sdf_rx_samples.py` cover the pure helpers

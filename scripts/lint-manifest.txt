@@ -21,12 +21,14 @@ python3 verification/test_sdf_td_skew.py
 python3 verification/test_reset_coverage.py
 python3 verification/test_firmware_templates.py
 python3 verification/test_isa_model.py
+python3 verification/test_study_harness.py
 python3 verification/test_uio_pad_resolution.py
 python3 verification/test_uio_pads_slew.py
 python3 scripts/test_spice_pad_audit.py
 python3 scripts/test_silicon_assurance.py
 python3 verification/test_spi_flash_model.py
 python3 verification/test_spi_mosi_timing.py
+python3 verification/test_spi_device_model.py
 python3 verification/test_ws2812_model.py
 python3 verification/test_dmx512_model.py
 python3 verification/test_i2s_model.py
@@ -38,26 +40,33 @@ python3 verification/test_jtag_model.py
 python3 verification/test_modbus_rtu_model.py
 python3 verification/test_can_2a_model.py
 python3 verification/test_bus_devices.py
+python3 verification/test_bus_devices_i2c_spi_ws2812.py
 python3 verification/test_usb_ls_model.py
 python3 verification/test_onewire_model.py
 python3 verification/test_second_task_import.py
 python3 verification/test_classifier_traces.py
 python3 verification/test_classifier_score.py
+python3 verification/test_classifier_rules.py
+python3 verification/test_classifier_learned.py
+python3 verification/classifier/train.py --check
 python3 verification/test_sigrok_import.py
 python3 firmware/tools/test_mkflash.py
 python3 verification/test_firmware_artifacts.py
 python3 firmware/tools/test_gen_boot_rom.py
 python3 firmware/tools/test_asm.py
+python3 firmware/tools/test_proto_dsl.py
 python3 firmware/tools/test_gen_can_2a.py
+python3 firmware/tools/test_gen_can_peer.py
 python3 firmware/tools/test_loadseq.py
+python3 firmware/tools/gen_classify_learned.py --check
+python3 firmware/tools/gen_can_peer.py --check
 python3 firmware/tools/check_firmware.py
-python3 verification/cocotb/multi_engine_eth_10bt/gen_eth_10bt.py --check
-python3 firmware/tools/asm.py verification/cocotb/multi_engine_eth_10bt/eth_10bt_p.asm --out-dir verification/cocotb/multi_engine_eth_10bt --check
-python3 firmware/tools/asm.py verification/cocotb/multi_engine_eth_10bt/eth_10bt_n.asm --out-dir verification/cocotb/multi_engine_eth_10bt --check
+python3 firmware/tools/gen_eth_10bt.py --check
 python3 scripts/test_check_test_results.py
 python3 scripts/test_check_ratification_gate.py
 python3 scripts/test_check_datasheet.py
 python3 scripts/check_datasheet.py
+python3 scripts/test_info_quickstart.py --allow-no-iverilog
 python3 scripts/test_check_protocol_pin_roles.py
 python3 scripts/check_protocol_pin_roles.py --require-implemented
 python3 scripts/test_check_roster.py
@@ -70,6 +79,7 @@ python3 scripts/test_check_statistical_claims_na.py
 python3 scripts/check_statistical_claims_na.py
 python3 scripts/test_check_rtl_bench_inventory.py
 python3 scripts/check_rtl_bench_inventory.py
+node --test site/tests/runlog.test.mjs site/tests/timeline.test.mjs site/tests/playback.test.mjs site/tests/assets.test.mjs site/tests/scene.test.mjs
 python3 scripts/test_check_home_paths.py
 python3 scripts/check_home_paths.py
 python3 scripts/test_check_evidence_hostnames.py
@@ -80,6 +90,8 @@ python3 scripts/test_check_isa_freeze.py
 python3 scripts/check_isa_freeze.py
 python3 scripts/test_check_architecture.py
 python3 scripts/check_architecture.py
+python3 scripts/test_check_submission_form.py
+python3 scripts/check_submission_form.py
 python3 scripts/test_check_gap_digest.py
 python3 scripts/check_gap_digest.py
 python3 scripts/test_characterization_report.py
@@ -99,6 +111,7 @@ python3 scripts/test_cmos5l_artwork.py
 python3 scripts/test_multi_engine_dr0027.py
 python3 scripts/test_digital_twin_hil.py --allow-no-simulator
 python3 scripts/test_icepi_zero_fpga.py --allow-no-iverilog
+python3 scripts/test_logic_optimization_study.py
 python3 scripts/test_check_run_log.py
 python3 scripts/check_run_log.py docs/data/run_log_sample.jsonl --max-bytes 65536
 python3 scripts/check_ratification_gate.py --base-ref origin/main

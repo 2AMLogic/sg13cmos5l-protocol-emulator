@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+
+const SITE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const EXTERNAL = /\bhttps?:\/\/|^\s*\/\//;
+
+function read(path) {
+  return readFileSync(resolve(SITE, path), "utf8");
+}
+
+function isLocal(url) {
+  return !/^[a-z]+:/i.test(url) && !url.startsWith("//");
+}
+
+function localUrlsInHtml() {
+  const html = read("index.html");
+  const urls = [];
+  for (const match of html.matchAll(/\b(?:src|href)\s*=\s*"([^"]+)"/g)) {
+    const url = match[1];
+    if (url.startsWith("#") || url.startsWith("data:")) continue;
+    urls.push(url);
+  }
+  for (const match of html.matchAll(/url\(["']?([^"')]+)["']?\)/g)) urls.push(match[1]);
+  return { html, urls };
+}
+
+function referencedInJs(text) {
+  const urls = [];
+  for (const match of text.matchAll(/\bfrom\s+["']([^"']+)["']/g)) urls.push(match[1]);
+  for (const match of text.matchAll(/\bimport\s+["']([^"']+)["']/g)) urls.push(match[1]);
+  for (const match of text.matchAll(/\bfetch\(\s*["'`]([^"'`]+)["'`]/g)) urls.push(match[1]);
+  for (const match of text.matchAll(/new URL\(\s*["'`]([^"'`]+)["'`]\s*,\s*import\.meta\.url\s*\)/g)) urls.push(match[1]);
+  return urls;
+}
+
+test("the page and its scripts refer only to files inside site/", () => {
+  const { html, urls } = localUrlsInHtml();
+  assert.ok(urls.length >= 2, "the page loads a stylesheet and a script");
+  assert.doesNotMatch(html, EXTERNAL);
+  const missing = [];
+  for (const url of urls) {
+    assert.ok(isLocal(url), `index.html refers to ${url}`);
+    const [path, query] = url.split("?");
+    assert.equal(query, undefined, `index.html refers to ${url}`);
+    const target = path.replace(/^\.\//, "");
+    if (!existsSync(resolve(SITE, target))) missing.push(url);
+  }
+  assert.deepEqual(missing, []);
+  for (const file of readdirSync(resolve(SITE, "js")).filter((name) => name.endsWith(".js"))) {
+    const text = read(`js/${file}`);
+    assert.doesNotMatch(text, EXTERNAL, `${file} names another host`);
+    for (const url of referencedInJs(text)) {
+      assert.ok(isLocal(url) && url.startsWith("."), `${file} imports ${url}`);
+      assert.ok(existsSync(resolve(SITE, "js", url.split("?")[0])), `${file} imports missing ${url}`);
+    }
+  }
+  for (const file of readdirSync(resolve(SITE, "css")).filter((name) => name.endsWith(".css"))) {
+    assert.doesNotMatch(read(`css/${file}`), EXTERNAL, `${file} names another host`);
+  }
+});
+
+test("the sample log is labelled hand-made and is not published as a run", () => {
+  const log = JSON.parse(read("sample/handmade-log.json"));
+  assert.equal(log.source, "synthetic");
+  assert.match(log.label, /not a run/i);
+  assert.equal(log.seed, null);
+  assert.equal(log.commit, null);
+});
+
+test("three.js is pinned, vendored whole and served with its licence", () => {
+  const readme = read("vendor/three/README.md");
+  const sums = read("vendor/three/SHA256SUMS").trim().split("\n");
+  assert.ok(sums.length >= 3);
+  for (const line of sums) {
+    const [sum, name] = line.split(/\s+/);
+    assert.match(readme, new RegExp(`\\b${name}\\b`), `${name} is not described in the vendor README`);
+    const actual = createHash("sha256").update(readFileSync(resolve(SITE, "vendor/three", name))).digest("hex");
+    assert.equal(actual, sum, `${name} differs from the pinned three.js release`);
+  }
+  assert.match(read("vendor/three/three.core.min.js"), /Copyright 2010-2026 Three\.js Authors/);
+  assert.equal(existsSync(resolve(SITE, "vendor/three/LICENSE")), true);
+  assert.match(read("js/scene.js"), /from "\.\.\/vendor\/three\/three\.module\.min\.js"/);
+  assert.ok(read("vendor/three/three.module.min.js").includes('from"./three.core.min.js"'));
+  assert.ok(read("index.html").includes('src="js/main.js"'));
+});

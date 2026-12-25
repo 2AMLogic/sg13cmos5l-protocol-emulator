@@ -1,4 +1,4 @@
-"""Centralized chip pin and logical-wire definitions for `verification/bus_devices/` (issue #879).
+"""Centralized chip pin and logical-wire definitions for `verification/bus_devices/` (issues #879, #884).
 
 Keeping all DUT port/bit indices in one immutable `PinMap` isolates the bus
 devices and benches from future pin-map adjustments (such as issue #865), while
@@ -39,12 +39,39 @@ class PinMap:
     uart_ferr_port: str = "uio_out"
     uart_ferr_bit: int = 2
 
+    # I2C open-drain pins on Tiny Tapeout I2C Pmod (DR 0010 / DR 0012 / issue #155).
+    i2c_scl_port: str = "uio"
+    i2c_scl_bit: int = 2
+    i2c_sda_port: str = "uio"
+    i2c_sda_bit: int = 3
+
+    # SPI push-pull + MISO pins on Tiny Tapeout SPI Pmod (DR 0010 / DR 0012 / issue #155).
+    spi_cs_port: str = "uio"
+    spi_cs_bit: int = 0
+    spi_mosi_port: str = "uio"
+    spi_mosi_bit: int = 1
+    spi_miso_port: str = "uio"
+    spi_miso_bit: int = 2
+    spi_sclk_port: str = "uio"
+    spi_sclk_bit: int = 3
+
+    # WS2812B single-wire data output (DR 0010 / DR 0018 / issue #141).
+    ws2812_din_port: str = "uo_out"
+    ws2812_din_bit: int = 7
+
     # Logical wire indices used when exporting #864-compatible traces.
     max_logical_wires: int = 4
     can_bus_logical_wire: int = 0
     can_device_tx_logical_wire: int = 1
     uart_chip_tx_logical_wire: int = 0
     uart_chip_rx_logical_wire: int = 1
+    i2c_scl_logical_wire: int = 0
+    i2c_sda_logical_wire: int = 1
+    spi_sclk_logical_wire: int = 0
+    spi_mosi_logical_wire: int = 1
+    spi_miso_logical_wire: int = 2
+    spi_cs_logical_wire: int = 3
+    ws2812_din_logical_wire: int = 0
 
 
 DEFAULT_PINS = PinMap()
