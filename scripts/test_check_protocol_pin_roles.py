@@ -302,14 +302,14 @@ def _(fx):
 
 @case("synthesis-time uio_oe = 0: consistency passes, implementation incomplete")
 def _(fx):
-    # Issue #155 / #905: SPI, I2C, PS/2, DALI, SWD, 1-Wire sit on uio[0..3]
-    # and WS2812 RX byte strobes sit on uio[5..7], whose electrical role is set
-    # per firmware image (`runtime`). No synthesis-time uio_oe can serve them.
+    # Issue #155 / #905 / #907: SPI, I2C, SWD, PS/2, 1-Wire, DALI, WS2812 RX
+    # and I2S RX sit on uio[0..7], whose electrical role is set per firmware
+    # image (`runtime`). No synthesis-time uio_oe can serve them.
     fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = 8'h00;")
     code, out = fx.run()
     assert code == 0, out
-    assert "[implementation] INCOMPLETE: 7" in out, out
-    for bit in (0, 1, 2, 3, 5, 6, 7):
+    assert "[implementation] INCOMPLETE: 8" in out, out
+    for bit in range(8):
         assert f"uio[{bit}] runtime: its electrical role is set per firmware image" in out, out
     # no pin is a fixed open-drain pin any more, so the UART RX debug
     # writes are no hazard under this shape and uio_out's reset is moot
@@ -593,17 +593,32 @@ def _(fx):
     # has no fixed open-drain pin left, so SPI, I2C, and WS2812 RX need DR 0012.
     fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = 8'h00 | (8'h81 & ~uio_out);")
     code, out = fx.run("--require-implemented")
-    assert code == 1 and "[implementation] INCOMPLETE: 7" in out, out
+    assert code == 1 and "[implementation] INCOMPLETE: 8" in out, out
     assert "DR 0008's synthesis-time mask cannot serve it" in out, out
 
 
-concrete_mutation_case(
-    "a top-level uio_oe that drives a table input pin fails",
-    TOP,
-    RUNTIME_OE,
-    "assign uio_oe = 8'h10;",
-    "uio[4] is an input in the table",
-)
+@case("a top-level uio_oe that drives a table input pin fails")
+def _(fx):
+    def make_uio4_input(t):
+        for p in t["pins"]:
+            if p["pin"] == "uio[4]":
+                p["electrical_role"] = "input"
+                p["protocol_roles"]["i2s_rx"] = "unused"
+            elif p["pin"] == "uo_out[4]":
+                p["protocol_roles"]["i2s_rx"] = "L_HI_STB"
+                p["shared_pin_rationale"] = "fixture test"
+        t["pin_modes"]["i2s_rx"]["uio_dir"] = "0xE0"
+        t["inventory"] = [
+            e for e in t["inventory"]
+            if e["file"] not in ("firmware/asm/i2s_rx.asm", "verification/test_firmware_i2s_rx.py")
+        ]
+
+    fx.mutate_table(make_uio4_input)
+    fx._dirty.add("firmware/asm/i2s_rx.asm")
+    fx.path("firmware/asm/i2s_rx.asm").unlink()
+    fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = 8'h10;")
+    code, out = fx.run()
+    assert code == 1 and "uio[4] is an input in the table" in out, out
 
 
 @case("no broad allow-mismatch switch exists")
@@ -2839,6 +2854,7 @@ def _(fx):
         "prof_bench_i2c", "prof_bench_i2c_sr", "prof_bench_load", "prof_top",
         "prof_core", "prof_isa_ports", "prof_dali", "prof_bench_dali",
         "prof_usb_ls_tx", "prof_bench_usb_ls",
+        "prof_i2s_rx", "prof_bench_i2s_rx",
         "prof_eth_10bt_p", "prof_eth_10bt_n", "prof_bench_eth_10bt",
     }
 
@@ -3169,7 +3185,7 @@ emu_table_mutation_case(
     "'ps2', 'spi_transfer', 'swd']")
 @case("emulator-map: an unlisted phase with a role on the bus row fails (#970)")
 def _(fx):
-    fx.mutate_emulator_table(lambda t: t["bus"].pop("standalone_phases"))
+    fx.mutate_emulator_table(lambda t: t["bus"]["standalone_phases"].pop("ws2812_rx"))
     expect_fail(fx, "bus.wires.W1: DR 0010 gives uio[5] electrical role runtime and protocol roles "
                 "['ws2812_rx']; the bus row must have no role there", EMU)
 
@@ -3180,6 +3196,7 @@ def _(fx):
         pin(t, "uio[5]")["electrical_role"] = "push_pull"
         t["push_pull_mask"] = "0x20"
         t["pin_modes"]["ws2812_rx"]["uio_dir"] = "0xC0"
+        t["pin_modes"]["i2s_rx"]["uio_dir"] = "0xD0"
     fx.mutate_table(fixed)
     expect_fail(fx, "bus.wires.W1: DR 0010 gives uio[5] electrical role push_pull", EMU)
 
@@ -3626,6 +3643,59 @@ concrete_mutation_case(
     "LDI   R0, 0x20\n        WCTL  MBOX_STATUS, R0",
     "`WCTL MBOX_STATUS` writes 0x20, expected 0x00 (Engine 0)",
 )
+
+
+# ----------------------------------------- issue #907: i2s_rx & bench_i2s_rx
+concrete_mutation_case(
+    "I2S RX BCLK mask LDI mutated",
+    "firmware/asm/i2s_rx.asm",
+    "LDI   R1, 0x08          ; BCLK bit mask on ui_in[3] (held constant in R1)",
+    "LDI   R1, 0x02          ; BCLK bit mask on ui_in[3] (held constant in R1)",
+    "RX_BCLK mask",
+)
+
+concrete_mutation_case(
+    "I2S RX WS mask LDI mutated",
+    "firmware/asm/i2s_rx.asm",
+    "LDI   R2, 0x04          ; WS mask on ui_in[2]",
+    "LDI   R2, 0x02          ; WS mask on ui_in[2]",
+    "I2S RX mask",
+)
+
+concrete_mutation_case(
+    "I2S RX one-hot byte strobe mutated",
+    "firmware/asm/i2s_rx.asm",
+    "LDI   R2, 0x80          ; R_LO_STB on uio[7] (1 cycle after UO_OUT)",
+    "LDI   R2, 0x01          ; R_LO_STB on uio[7] (1 cycle after UO_OUT)",
+    "pattern i2s_rx_strobes",
+)
+
+concrete_mutation_case(
+    "I2S RX bench WS_BIT mutated",
+    "verification/test_firmware_i2s_rx.py",
+    'WS_PIN, WS_BIT = "ui_in", 2',
+    'WS_PIN, WS_BIT = "ui_in", 1',
+    "WS_PIN/WS_BIT is ui_in[1] but the table assigns i2s_rx.RX_WS to ui_in[2]",
+)
+
+concrete_mutation_case(
+    "I2S RX bench strobe bit mutated",
+    "verification/test_firmware_i2s_rx.py",
+    "L_HI_STB_BIT, L_LO_STB_BIT, R_HI_STB_BIT, R_LO_STB_BIT = 4, 5, 6, 7",
+    "L_HI_STB_BIT, L_LO_STB_BIT, R_HI_STB_BIT, R_LO_STB_BIT = 0, 5, 6, 7",
+    "L_HI_STB_BIT is uio[0] but the table assigns i2s_rx.L_HI_STB to uio[4]",
+)
+
+
+@case("I2S RX UIO_DIR mismatch fails --require-implemented")
+def _(fx):
+    fx.mutate(
+        "firmware/asm/i2s_rx.asm",
+        "LDI   R2, 0xF0          ; L_HI_STB..R_LO_STB on uio[4..7]",
+        "LDI   R2, 0x70          ; L_HI_STB..R_LO_STB on uio[4..7]",
+    )
+    code, out = fx.run("--require-implemented")
+    assert code == 1 and "table push-pull mask is 0xF0" in out, out
 
 
 def main() -> int:
