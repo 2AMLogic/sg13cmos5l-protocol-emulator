@@ -1,0 +1,112 @@
+{
+  "schema": "classifier.contest_protocol/1",
+  "issue": 869,
+  "epic": 862,
+  "decision_record": "spec/decision-records/0033-classifier-contest-and-selection.md",
+  "pre_registered_on": "2026-12-25",
+  "base_git_revision": "9dbccbcaf91f7279619e371bff84124989f4d698",
+  "dataset": {
+    "split": "test",
+    "pin_file": "verification/classifier/test_set.json",
+    "seed": 864002,
+    "expected_sha256": "ad5fec91a718bf960d8d8cbf83abd601ef1b69a82abff1e383312d162c41469e",
+    "total_traces": 1400,
+    "known_traces": 1000,
+    "unknown_traces": 400,
+    "known_protocols": [
+      "uart",
+      "can",
+      "i2c",
+      "spi",
+      "ws2812"
+    ],
+    "traces_per_known_protocol": 200
+  },
+  "execution": {
+    "venue": "rtl_firmware",
+    "dut": "tt_um_2amlogic_protocol_emulator",
+    "engine_id": 1,
+    "clock_period_ns": 20,
+    "passive_bus_mask": "0xF0",
+    "passive_bus_pins": "uio[7:4]"
+  },
+  "candidates": [
+    {
+      "id": "classify_rules",
+      "label": "classify_rules.asm",
+      "kind": "rules",
+      "issue": 867,
+      "asm_path": "firmware/asm/classify_rules.asm",
+      "hex_path": "firmware/build/classify_rules.hex",
+      "cycles_path": "firmware/build/classify_rules.cycles.txt",
+      "expected_words": 236,
+      "sram_budget_words": 256,
+      "single_image_crc_budget_words": 255,
+      "host_model": "verification/classifier/rules.py::RulesClassifier",
+      "fastest_bit_rate_cycles_per_bit": {
+        "spi_sclk": 6.25,
+        "can": 50.0,
+        "ws2812": 62.5,
+        "uart": 108.5,
+        "i2c_scl": 125.0
+      }
+    },
+    {
+      "id": "classify_learned",
+      "label": "classify_learned.asm",
+      "kind": "learned",
+      "issue": 868,
+      "asm_path": "firmware/asm/classify_learned.asm",
+      "hex_path": "firmware/build/classify_learned.hex",
+      "cycles_path": "firmware/build/classify_learned.cycles.txt",
+      "expected_words": 243,
+      "sram_budget_words": 256,
+      "host_model": "verification/classifier/models.py::score_table_firmware",
+      "weights_path": "verification/classifier/learned.json",
+      "fastest_bit_rate_cycles_per_bit": {
+        "nrz_min_pulse": 14.0
+      }
+    }
+  ],
+  "hybrid_candidate_policy": {
+    "present_on_main": false,
+    "note": "Issue 869 comment 8027560731 allowed a third hybrid rules+learned firmware candidate if ready from issue 868. Issue 868 closed shipping one RTL firmware candidate (classify_learned.asm, 243 words), so the active contest field has two committed finalists. If a hybrid learned candidate were present, the 10% simplicity tie-break would still favour classify_rules.asm over either learned candidate, and ties within 10% between two learned candidates would break to fewer program words."
+  },
+  "qualification": {
+    "max_wrong_name_rate": 0.01,
+    "wrong_name_denominator": "all_test_traces",
+    "wrong_name_denominator_count": 1400,
+    "max_wrong_name_count": 14,
+    "wrong_name_definition": "A known-protocol trace answered with a different known protocol name, or an 'unknown' trace answered with any known protocol name. Answering 'unknown' (0xC0) or giving no answer before trace.duration_ns is not a wrong name.",
+    "confidence_interval_method": "95% Wilson score interval (Z = 1.959963984540054) reported beside every rate; qualification gates on the point estimate wrong_count / 1400 <= 0.01.",
+    "min_known_recognition_rate": 0.5,
+    "known_recognition_denominator": "known_protocol_test_traces",
+    "known_recognition_denominator_count": 1000,
+    "min_known_correct_count": 500,
+    "min_per_protocol_correct_count": 1,
+    "anti_always_unknown_rationale": "Closes the degenerate AlwaysUnknown gap noted in curation (AlwaysUnknown scores 0/1400 wrong names by naming 0/1000 known traces) without relaxing or altering the <= 1% wrong-name rule. Fixed solely from pre-test training/validation figures: classify_learned.asm named 336/600 = 56.0% on the validation split across all five target protocols (validation.md) and classify_rules.asm named >= 65.0% on the training split (test_classifier_rules.py)."
+  },
+  "selection_rule": {
+    "time_metric": "pooled_median_us_since_first_edge",
+    "time_formula": "(commit_ns - first_edge_ns) / 1000.0",
+    "trace_subset": "shared_correct_known_intersection",
+    "empty_intersection_fallback": "unconditioned_pooled_median_per_qualifier",
+    "simplicity_tiebreak_fraction": 0.1,
+    "simplicity_tiebreak_favours": "classify_rules",
+    "exact_nanosecond_comparison": "classify_learned wins when both qualify if and only if 10 * median_learned_intersection_ns < 9 * median_rules_intersection_ns (i.e. median_learned_intersection_us < 0.90 * median_rules_intersection_us); otherwise (median_rules_intersection_us - median_learned_intersection_us) <= 0.10 * median_rules_intersection_us and classify_rules wins.",
+    "single_qualifier_rule": "If exactly one finalist satisfies qualification (wrong_count <= 14 of 1400, correct_known >= 500 of 1000, and >= 1 correct trace on each of the five target protocols), that finalist wins.",
+    "neither_qualifies_rule": "If neither finalist qualifies, do not relax the 1% wrong-name threshold or the 50% known-recognition floor; cut the protocol list and record that disposition in DR 0033."
+  },
+  "companion_real_capture_check": {
+    "enabled_when_available": true,
+    "source_issue": 878,
+    "manifest_path": "verification/classifier/sigrok_manifest.json",
+    "final_exam_folders_path": "verification/classifier/final_exam_folders.txt",
+    "pinned_sigrok_dumps_commit": "0ad13477abc959d37fc9a5acbd23901c371c9c76",
+    "count_only_labels": [
+      "can",
+      "ws2812"
+    ],
+    "governance_rule": "The choosing rule stays solely on the 1,400-trace synthetic+independent test set from issue 864 because real captures have too few independent CAN and WS2812 source folders to support a 1% threshold. When sigrok-dumps @ 0ad13477 is available, both finalists are also scored once on the 76 held-back final_exam real captures and published beside the primary table; if the two tables disagree about the winner, DR 0033 records the disagreement and puts the choice to the operator."
+  }
+}
