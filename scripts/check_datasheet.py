@@ -559,7 +559,7 @@ def _pending_coverage(root: Path) -> set:
     """Image stems the SDF audit declares as not yet covered.
 
     Read from `PENDING_COVERAGE_IMAGES` in `scripts/run_silicon_assurance.py`
-    by parsing, not importing, so this check stays stdlib-only.
+    by parsing, not importing, so this check stays stdlib-only and honors `root`.
     """
     runner = root / "scripts" / "run_silicon_assurance.py"
     if not runner.is_file():
@@ -579,10 +579,11 @@ def check_assurance_counts(root: Path) -> list:
     t1 = tracks["track1_post_pnr_sdf_protocols"]
     multi = t1["multi_engine_sdf"]
 
-    # The audit quotes the images it covers; the README quotes the committed suite.
-    stems = {p.stem for p in (root / "firmware" / "build").glob("*.hex")}
-    committed = len(stems)
-    images = len(stems - _pending_coverage(root))
+    # README counts the committed suite; the audit counts only the images Track 1
+    # covers, which omits those recorded as pending coverage (issue #980).
+    built = {p.stem for p in (root / "firmware" / "build").glob("*.hex")}
+    committed = len(built)
+    images = len(built - _pending_coverage(root))
     errs = []
     if t1["firmware_image_count"] != images:
         errs.append(

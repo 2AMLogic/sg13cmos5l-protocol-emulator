@@ -291,7 +291,10 @@ class AssuranceCountDrift(TreeTestCase):
         self.assertTrue(any("README.md" in e and f"[{n - 1}]" in e for e in errs), errs)
 
     def test_pending_images_count_in_readme_but_not_in_audit(self):
+        pending = check_datasheet._pending_coverage(self.root)
+        built = {p.stem for p in (self.root / "firmware/build").glob("*.hex")}
         self.assertGreater(self.committed_count(), self.image_count())
+        self.assertEqual(self.committed_count() - self.image_count(), len(built & pending))
         self.assertEqual(check_datasheet.check_assurance_counts(self.root), [])
         # once nothing is declared pending, the uncovered images are drift
         self.edit("scripts/run_silicon_assurance.py", '    "eth_10bt_p": "#980",\n', "")

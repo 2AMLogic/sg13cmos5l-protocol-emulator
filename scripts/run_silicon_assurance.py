@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 37 images x 3 SDF
-           corners = 111 post-PnR SDF GLS runs + 37 4-state RTL runs = 148 runs),
+           every audited image in `firmware/build/*.hex`: 38 images x 3 SDF
+           corners = 114 post-PnR SDF GLS runs + 38 4-state RTL runs = 152 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -216,6 +216,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "dali_master": "dali_tx",
     "swd_probe": "swd_host",
     "modbus_rtu": "modbus_rtu",
+    "modbus_client": "modbus_rtu",
     "can_2a": "can_2a",
     "onewire_master": "onewire",
     "onewire_device": "onewire",
@@ -808,6 +809,43 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
             if cyc in changes:
                 cur_ui = changes[cyc]
             _record_step(cyc, cur_ui, 0x00)
+
+    # 4b. Modbus RTU client on the bus row (DE uio[4], TX uio[5], RX uio[6]):
+    # a reactive server answers each request once DE drops. Stops after the
+    # third request, whose fresh value shows both replies were accepted.
+    elif image_name == "modbus_client":
+        bit_cyc = 434
+        server = modbus_rtu.ServerState()
+        changes: dict[int, int] = {}
+        rx = 0x40
+        line: list[int] = []
+        times_cyc: list[int] = []
+        de_prev = 0
+        closed = 0
+        for cyc in range(600_000):
+            rx = changes.get(cyc, rx)
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, rx)
+            img = modbus_rtu.client_line_image(uio_out_v, uio_oe_v)
+            times_cyc.append(cyc)
+            line.append(img)
+            de = (img >> 4) & 1
+            if de_prev and not de:
+                closed += 1
+                if closed == 3:
+                    for tail in range(1, 200):
+                        _record_step(cyc + tail, 0x00, rx)
+                    break
+                reports = modbus_rtu.decode_frame(times_cyc, line, bit_cyc, de_bit=4, tx_bit=5)
+                reply = server.reply(reports[-1].decoded())
+                assert reply is not None, "modbus_client: server refused a request"
+                at = cyc + 19_636
+                for byte_v in reply:
+                    for b in modbus_rtu.char_value_bits(byte_v):
+                        changes[at] = b << 6
+                        at += bit_cyc
+                changes[at] = 0x40
+            de_prev = de
+        assert closed == 3, f"modbus_client: only {closed} request(s)"
 
     # 5. SPI controller (modes 0-3 + mode0_burst3)
     elif image_name in ("spi_mode0", "spi_mode1", "spi_mode2", "spi_mode3", "spi_mode0_burst3"):
@@ -1928,6 +1966,30 @@ def grade_protocol_waveform(
             "response_bytes_hex": raw_bytes.hex(),
             "crc_ok": True,
             "summary": f"Decoded 9-byte 8N2 Modbus RTU response ({raw_bytes.hex()}) with valid CRC-16 & DE window",
+        }
+
+    if name == "modbus_client":
+        times_ns = [cyc * CLK_PERIOD_NS for cyc in range(len(samples))]
+        line = [modbus_rtu.client_line_image(o, oe) for _, o, oe in samples]
+        bit_ns = 434 * CLK_PERIOD_NS
+        frames = modbus_rtu.decode_frame(times_ns, line, bit_ns, de_bit=4, tx_bit=5)
+        assert len(frames) == 3, f"modbus_client frames={len(frames)}"
+        oracle = modbus_rtu.ClientConversation()
+        server = modbus_rtu.ServerState()
+        sent: list[str] = []
+        for fr in frames:
+            wire = fr.decoded()
+            assert wire == modbus_rtu.frame_bytes(oracle.request()), f"modbus_client request: {fr}"
+            de_vios = modbus_rtu.check_de_window(fr, bit_ns)
+            assert not de_vios, f"modbus_client DE window violations: {de_vios}"
+            sent.append(wire.hex())
+            assert oracle.accept(server.reply(wire))
+        return {
+            "decoder": "reference_models.modbus_rtu.decode_frame + ClientConversation",
+            "violations": 0,
+            "request_bytes_hex": sent,
+            "crc_ok": True,
+            "summary": "Client wrote register 0, read it back, then wrote a fresh value (3 requests, DE windows OK)",
         }
 
     if name == "can_2a":
