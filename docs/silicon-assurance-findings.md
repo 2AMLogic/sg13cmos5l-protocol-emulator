@@ -117,3 +117,12 @@ Outcome across the 44 images:
   (`demo_roundtrip`, `i2s_tx`, `nec_ir_rx`, `uart_rx`, `uart_rx_115200`,
   `uart_rx_9600`) `fast`-corner `output_transitions` separated sub-nanosecond
   pin transitions that had coincided at identical picoseconds under `f7bca326`.
+
+Addendum (2026-12-25, #1012 merge with `main`): `classify_rules` (#867) landed
+while the refresh above was in review, making 45 audited images. It was
+refreshed with the same CI run `48902157729` artifacts and the same two library
+digests; RTL and all three SDF corners passed. `max_clk_to_out_ns`,
+`setup_margin_to_16ns_sample_ns` and `samples_digest_sha256` were unchanged, and
+`min_clk_to_out_ns` moved from `2.373 / 1.514 / 1.026 ns` to
+`2.473 / 1.574 / 1.066 ns` (`slow / typ / fast`), the same shift described above
+for images previously run against `f7bca326`.
