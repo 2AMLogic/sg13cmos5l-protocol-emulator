@@ -394,6 +394,30 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
+    "eth_10bt_n": {
+      "is_protocol": false,
+      "direction": "tx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": true,
+      "uses_p2_line": false
+    },
+    "eth_10bt_p": {
+      "is_protocol": false,
+      "direction": "tx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": true,
+      "uses_p2_line": false
+    },
+    "i2c_target": {
+      "is_protocol": false,
+      "direction": "tx_rx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
     "classify_learned": {
       "is_protocol": false,
       "direction": "rx",

@@ -140,3 +140,11 @@ mismatches, `0` protocol violations, and unchanged `output_transitions` and
 `5.056 / 3.206 / 2.138 ns` at `slow / typ / fast`; `can_sender`:
 `min_clk_to_out_ns` `2.0 / 1.0 / 1.0 ns` -> `2.261 / 1.451 / 0.974 ns`,
 `max_clk_to_out_ns` `5.0 / 3.0 / 2.0 ns` -> `5.154 / 3.284 / 2.176 ns`).
+
+Addendum 3 (2026-12-25, #1012 merge with `main` after PR #978): `i2c_target`
+(#876) landed on `main` without per-image library hashes, bringing the audited
+Track 1 total to 48 images (`144` 3-corner SDF runs + `48` 4-state RTL
+reference runs). It was re-simulated with the same CI run `48902157729`
+artifacts and the same `e73adb40` `sg13cmos5l_stdcell.v` /
+`sg13cmos5l_udp.v` SHA-256 digests; see its entry in
+`docs/data/silicon_assurance_summary.json` for the per-corner results.
