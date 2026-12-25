@@ -78,6 +78,7 @@ from reference_models import (  # noqa: E402
     onewire,
     ps2,
     spi,
+    spi_device,
     spi_flash,
     swd,
     uart,
@@ -202,6 +203,10 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "spi_mode2": "spi_controller",
     "spi_mode3": "spi_controller",
     "spi_mode0_burst3": "spi_controller",
+    "spi_device_mode0": "spi_controller",
+    "spi_device_mode1": "spi_controller",
+    "spi_device_mode2": "spi_controller",
+    "spi_device_mode3": "spi_controller",
     "i2c_fast": "i2c_controller",
     "i2c_std": "i2c_controller",
     "i2c_fast_sr": "i2c_controller",
@@ -932,6 +937,48 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
                 for tail in range(1, 20):
                     _record_step(cyc + tail, 0x00, cur_uio_in)
                 break
+
+    # 5b. SPI device responder on DR 0030's bus row (CS uio[4], MOSI uio[5], MISO uio[6], SCLK uio[7])
+    elif image_name in (
+        "spi_device_mode0",
+        "spi_device_mode1",
+        "spi_device_mode2",
+        "spi_device_mode3",
+    ):
+        mode_num = int(image_name[-1])
+        mode_obj = spi.MODES[mode_num]
+        period_cyc = 34
+        half_cyc = period_cyc // 2
+        burst_bytes = [0xA5, 0x3C, 0x00, 0x81]
+        cs_bit, mosi_bit, sclk_bit = 4, 5, 7
+
+        # Schedule discrete cycle-grid controller stimulus via spi.encode_burst
+        sclk_plan = Signal(mode_obj.idle, "sclk")
+        mosi_plan = Signal(0, "mosi")
+        dummy_miso = Signal(0, "dummy_miso")
+        cs_plan = Signal(1, "cs")
+        t_cur = 28 * CLK_PERIOD_NS
+        for b_val in burst_bytes:
+            t_end = spi.encode_burst(
+                [b_val],
+                [0],
+                mode_obj,
+                period_cyc * CLK_PERIOD_NS,
+                sclk_plan,
+                mosi_plan,
+                dummy_miso,
+                cs_plan,
+                t0=t_cur,
+            )
+            t_cur = t_end + period_cyc * CLK_PERIOD_NS
+        total_c = int(round(t_cur / CLK_PERIOD_NS)) + 30
+        for cyc in range(total_c):
+            t_sample = cyc * CLK_PERIOD_NS + 1e-6
+            cs_v = cs_plan.value_at(t_sample)
+            mo_v = mosi_plan.value_at(t_sample)
+            sc_v = sclk_plan.value_at(t_sample)
+            uio_stim = (cs_v << cs_bit) | (mo_v << mosi_bit) | (sc_v << sclk_bit)
+            _record_step(cyc, 0x00, uio_stim)
 
     # 6. I2C controller (Standard & Fast mode: write, repeated-START read, clock-stretch poll)
     elif image_name in (
@@ -1699,6 +1746,109 @@ def grade_protocol_waveform(
             "mosi_bytes": [f"0x{b:02x}" for b in tx_decoded],
             "final_miso_echo_hex": f"0x{final_uo:02x}",
             "summary": f"SPI mode {mode_num} passed f_clk/4 ceiling & MOSI setup/hold ({len(tx_decoded)} bytes)",
+        }
+
+    if name in (
+        "spi_device_mode0",
+        "spi_device_mode1",
+        "spi_device_mode2",
+        "spi_device_mode3",
+    ):
+        mode_num = int(name[-1])
+        mode_obj = spi.MODES[mode_num]
+        cs_bit, mosi_bit, miso_bit, sclk_bit = 4, 5, 6, 7
+        miso_mask = 1 << miso_bit
+
+        # 1 ps continuous-time check: never touch uo_out or any non-MISO uio_oe bit!
+        oe_events: list[tuple[float, int]] = [(0.0, 0x00)]
+        miso_sig = Signal(0, "miso")
+        prev_miso = 0
+        prev_oe = 0
+        for tps, uo_b, uio_b, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS and "x" not in oe_b.lower() and "z" not in oe_b.lower():
+                oe_val = int(oe_b, 2)
+                assert (oe_val & ~miso_mask) == 0, (
+                    f"{name}: drove non-MISO uio_oe=0x{oe_val:02x} at t={tps} ps"
+                )
+                if "x" not in uo_b.lower() and "z" not in uo_b.lower():
+                    assert int(uo_b, 2) == 0, f"{name}: drove uo_out at t={tps} ps"
+                t_ns = tps / 1000.0
+                if oe_val != prev_oe:
+                    oe_events.append((t_ns, oe_val))
+                    prev_oe = oe_val
+                if "x" not in uio_b.lower() and "z" not in uio_b.lower():
+                    uio_val = int(uio_b, 2)
+                    miso_v = ((uio_val >> miso_bit) & 1) if ((oe_val >> miso_bit) & 1) else 0
+                    if miso_v != prev_miso:
+                        miso_sig.add(t_ns, miso_v)
+                        prev_miso = miso_v
+
+        for cyc, (uo_v, _, uio_oe) in enumerate(samples):
+            assert uo_v == 0, f"{name}: uo_out=0x{uo_v:02x} at cycle {cyc}"
+            assert (uio_oe & ~miso_mask) == 0, f"{name}: uio_oe=0x{uio_oe:02x} at cycle {cyc}"
+
+        # Reconstruct exact controller-driven CS, MOSI, SCLK waveforms at +4.0 ns drive offset
+        cs_sig = Signal(1, "cs")
+        mosi_sig = Signal(0, "mosi")
+        sclk_sig = Signal(mode_obj.idle, "sclk")
+        prev_cs, prev_mo, prev_sc = 1, 0, mode_obj.idle
+        windows: list[tuple[float, float]] = []
+        fall_t: float | None = None
+        for cyc, _, uio_v in plan.sparse_inputs:
+            t_ns = cyc * CLK_PERIOD_NS + DRIVE_OFFSET_NS
+            cs_v = (uio_v >> cs_bit) & 1
+            mo_v = (uio_v >> mosi_bit) & 1
+            sc_v = (uio_v >> sclk_bit) & 1
+            if cs_v != prev_cs:
+                cs_sig.add(t_ns, cs_v)
+                if cs_v == 0:
+                    fall_t = t_ns
+                elif fall_t is not None:
+                    windows.append((fall_t, t_ns))
+                    fall_t = None
+                prev_cs = cs_v
+            if mo_v != prev_mo:
+                mosi_sig.add(t_ns, mo_v)
+                prev_mo = mo_v
+            if sc_v != prev_sc:
+                sclk_sig.add(t_ns, sc_v)
+                prev_sc = sc_v
+
+        expected_mosi = [0xA5, 0x3C, 0x00, 0x81]
+        assert len(windows) == len(expected_mosi), f"{name}: windows={windows}"
+        conv = spi_device.DeviceConversation()
+        got_miso: list[int] = []
+        for (w0, w1), want_b in zip(windows, expected_mosi):
+            rep = spi.check_burst(
+                sclk_sig, mosi_sig, miso_sig, cs_sig, mode_obj, 50_000_000.0, t0=w0, t1=w1
+            )
+            assert rep.ok, f"{name}: SPI violations: {rep.violations}"
+            assert rep.mosi_bytes == [want_b], f"{name}: MOSI {rep.mosi_bytes} != {[want_b]}"
+            exp_reply = conv.exchange_burst([want_b])
+            assert rep.miso_bytes == exp_reply, (
+                f"{name}: MISO {rep.miso_bytes} != expected {exp_reply}"
+            )
+            got_miso.append(rep.miso_bytes[0])
+
+        tristate_errs = spi_device.check_device_miso_tristate(
+            cs_sig,
+            oe_events,
+            miso_bit=miso_bit,
+            max_release_ns=26 * CLK_PERIOD_NS,
+            t0=SAMPLE_OFFSET_NS,
+            t1=plan.num_cycles * CLK_PERIOD_NS,
+        )
+        assert not tristate_errs, f"{name}: tri-state violations: {tristate_errs}"
+        return {
+            "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+            "violations": 0,
+            "mosi_bytes_hex": [f"0x{b:02x}" for b in expected_mosi],
+            "miso_bytes_hex": [f"0x{b:02x}" for b in got_miso],
+            "summary": (
+                f"SPI device mode {mode_num} on uio[4..7] at 34 cyc/bit: "
+                f"MOSI {[f'0x{b:02x}' for b in expected_mosi]} -> MISO {[f'0x{b:02x}' for b in got_miso]} "
+                "(1-ps clean MISO tri-state)"
+            ),
         }
 
     if name in (
