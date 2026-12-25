@@ -61,7 +61,7 @@ source.
 | Lean 4 theorems (operational model, zero `sorry`, zero custom axioms) | `116` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
 | Equivalence against the committed 8×4 routed gate-level netlist (`4` SRAMs) | `47 of 47` port bundles (`380` bits) |
-| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 50` `.cycles.txt` reports) |
+| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 51` `.cycles.txt` reports, incl. boot ROM) |
 | Planted hardware, table and gate-level bugs caught | `23 of 23` |
 
 With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —

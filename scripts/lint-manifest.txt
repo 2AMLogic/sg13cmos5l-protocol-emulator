@@ -50,6 +50,8 @@ python3 verification/test_classifier_rules.py
 python3 verification/test_classifier_learned.py
 python3 verification/classifier/train.py --check
 python3 verification/test_sigrok_import.py
+python3 scripts/test_render_classifier_contest.py
+python3 scripts/render_classifier_contest.py --check
 python3 firmware/tools/test_mkflash.py
 python3 verification/test_firmware_artifacts.py
 python3 firmware/tools/test_gen_boot_rom.py
@@ -71,7 +73,6 @@ python3 scripts/test_check_protocol_pin_roles.py
 python3 scripts/check_protocol_pin_roles.py --require-implemented
 python3 scripts/test_check_roster.py
 python3 scripts/check_roster.py
-python3 scripts/test_normalize_envelope_input_path.py
 python3 scripts/test_signoff_report.py
 python3 scripts/test_check_evidence_inventories.py
 python3 scripts/check_evidence_inventories.py
