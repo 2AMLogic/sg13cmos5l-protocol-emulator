@@ -8,8 +8,8 @@ Verifies:
      and zero leaked home/temp paths or hostnames.
   2. Track 1: 4-state (`0/1/X/Z`) 3-corner (`slow`, `typ`, `fast`) post-PnR SDF
      gate-level simulation coverage across all 16 canonical protocol suites
-     (`48/48` PASS) and every committed `firmware/build/*.hex` image (`48`
-     single-engine images -> `144/144` SDF GLS PASS + `48/48` 4-state RTL PASS,
+     (`48/48` PASS) and every committed `firmware/build/*.hex` image (`49`
+     single-engine images -> `147/147` SDF GLS PASS + `49/49` 4-state RTL PASS,
      plus `2` DR 0029 60 MHz 10BASE-T lockstep images `eth_10bt_{p,n}.hex`
      bound by SHA-256 in `multi_engine_sdf`), covering all `4` concurrent
      multi-engine workloads (`3` DR 0027 50 MHz demos `multi_engine_bridge`,
@@ -243,16 +243,16 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         ), (pid, dlys)
 
     build_hex = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
-    assert len(build_hex) == 50, f"expected 50 committed firmware/build/*.hex files, got {len(build_hex)}"
+    assert len(build_hex) == 51, f"expected 51 committed firmware/build/*.hex files, got {len(build_hex)}"
     assert rsa.PENDING_COVERAGE_IMAGES == {}, (
         f"expected zero pending Track 1 images, got {rsa.PENDING_COVERAGE_IMAGES}"
     )
     audited = set(rsa.audited_images({p.stem for p in build_hex}))
     disk_hex_files = [p for p in build_hex if p.stem in audited]
-    assert t1["firmware_image_count"] == len(disk_hex_files) == 48
-    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 144
-    assert t1["passed_sdf_corner_runs"] == 144
-    assert t1["total_rtl_reference_runs"] == 48
+    assert t1["firmware_image_count"] == len(disk_hex_files) == 49
+    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 147
+    assert t1["passed_sdf_corner_runs"] == 147
+    assert t1["total_rtl_reference_runs"] == 49
     if doc["milestone"] == "S.2" or "multi_engine_sdf" in t1:
         assert_track1_covers_all_disk_hex(t1, build_hex)
 

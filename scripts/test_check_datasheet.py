@@ -22,6 +22,8 @@ def copy_tree(dst: Path) -> None:
     shutil.copy(REPO / "docs" / "info.md", dst / "docs" / "info.md")
     shutil.copy(REPO / "README.md", dst / "README.md")
     shutil.copy(REPO / "docs" / "silicon-assurance-audit.md", dst / "docs")
+    (dst / "docs" / "submission").mkdir()
+    shutil.copy(REPO / "docs/submission/verification.md", dst / "docs/submission")
     (dst / "docs" / "data").mkdir()
     shutil.copy(REPO / "docs" / "data" / "silicon_assurance_summary.json", dst / "docs" / "data")
     shutil.copytree(REPO / "firmware" / "asm", dst / "firmware" / "asm")
@@ -429,6 +431,16 @@ class AssuranceCountDrift(TreeTestCase):
         self._write_pending_map({"lockstep_demo": "#980"})
         errs = check_datasheet.check_assurance_counts(self.root)
         self.assertTrue(any("lockstep_demo" in e and "PENDING_COVERAGE_IMAGES" in e for e in errs), errs)
+
+    def test_stale_submission_track1_totals_fail(self):
+        total = self.total_runs()
+        self.edit(
+            "docs/submission/verification.md",
+            f"`{total}/{total}` Track 1 runs",
+            f"`{total - 4}/{total - 4}` Track 1 runs",
+        )
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any("docs/submission/verification.md" in err for err in errs), errs)
 
     def test_stale_runner_docstring_count_fails(self):
         sdf = self._track1()["total_sdf_corner_runs"]

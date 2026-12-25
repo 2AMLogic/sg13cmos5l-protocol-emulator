@@ -45,7 +45,8 @@ Only the catalog table is read; other `.asm` mentions in the README are not.
      leg, bound by SHA-256) or explicitly listed as pending coverage in
      `scripts/run_silicon_assurance.py`, and each image / run count quoted in
      the audit report, the README and the runner docstring (and the README's `.cycles.txt`
-     report count) must equal the value derived from that summary and
+     report count), as well as the submission guide's Track 1 run totals,
+     must equal the value derived from that summary and
      `firmware/build/`.
 
 It never rewrites anything. Stdlib only. Same style as the other scripts/
@@ -639,7 +640,7 @@ def _multi_engine_covered_stems(multi: dict, hex_sha_by_stem: dict[str, str]) ->
 
 
 def check_assurance_counts(root: Path) -> list:
-    """Drift errors in the image / run counts quoted by the audit report and README."""
+    """Check published Track 1 image and run counts against the recorded evidence."""
     summary = root / "docs" / "data" / "silicon_assurance_summary.json"
     if not summary.is_file():
         return [f"{summary.relative_to(root)}: missing"]
@@ -732,37 +733,42 @@ def check_assurance_counts(root: Path) -> list:
             runner,
             r"(\d+) single-engine\s+images x 3 SDF corners = (\d+) post-PnR SDF GLS runs"
             r" \+ (\d+) 4-state RTL\s+runs = (\d+) single-engine runs",
-            ([images, sdf, rtl, sdf + rtl],),
+            [images, sdf, rtl, sdf + rtl],
         ),
-        (runner, r"plus (\d+) multi-engine workloads", ([multi["total_rtl_reference_runs"]],)),
+        (runner, r"plus (\d+) multi-engine workloads", [multi["total_rtl_reference_runs"]]),
         (
             runner,
             r"= (\d+)\s+multi-engine SDF GLS runs \+ (\d+) RTL runs",
-            ([multi["total_sdf_corner_runs"], multi["total_rtl_reference_runs"]],),
+            [multi["total_sdf_corner_runs"], multi["total_rtl_reference_runs"]],
         ),
-        (audit, r"all `?(\d+)`? firmware images", ([images],)),
-        (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", ([images],)),
-        (audit, r"`(\d+)/(\d+)` total `\.hex`", ([sdf, sdf],)),
-        (audit, r"`\+ (\d+)/(\d+)` 4-state RTL runs", ([all_rtl, all_rtl],)),
-        (audit, r"4-state RTL runs = \*\*`(\d+)/(\d+)` PASS", ([all_sdf + all_rtl] * 2,)),
-        (audit, r"Single-Engine Full-Inventory Matrix \(`(\d+)` 4-state runs\)", ([sdf + rtl],)),
-        (audit, r"\(`(\d+)` `\.hex` images", ([images],)),
-        (audit, r"`(\d{2,}) × 3 = (\d+)` post-PnR SDF runs \+ `(\d+)` RTL runs", ([images, sdf, rtl],)),
-        (audit, r"across all `(\d+)` SDF runs", ([all_sdf],)),
-        (audit, r"for all `(\d+)` single-engine images", ([images],)),
-        (audit, r"\((\d+) single-engine \+", ([images],)),
-        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", ([cycle_reports],)),
-        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", ([committed],)),
+        (
+            "docs/submission/verification.md",
+            r"`(\d+)/(\d+)` Track 1 runs PASS: `(\d+)`\s+SDF corner runs and `(\d+)` 4-state RTL",
+            [all_sdf + all_rtl, all_sdf + all_rtl, all_sdf, all_rtl],
+        ),
+        (audit, r"all `?(\d+)`? firmware images", [images]),
+        (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", [images]),
+        (audit, r"`(\d+)/(\d+)` total `\.hex`", [sdf, sdf]),
+        (audit, r"`\+ (\d+)/(\d+)` 4-state RTL runs", [all_rtl, all_rtl]),
+        (audit, r"4-state RTL runs = \*\*`(\d+)/(\d+)` PASS", [all_sdf + all_rtl] * 2),
+        (audit, r"Single-Engine Full-Inventory Matrix \(`(\d+)` 4-state runs\)", [sdf + rtl]),
+        (audit, r"\(`(\d+)` `\.hex` images", [images]),
+        (audit, r"`(\d{2,}) × 3 = (\d+)` post-PnR SDF runs \+ `(\d+)` RTL runs", [images, sdf, rtl]),
+        (audit, r"across all `(\d+)` SDF runs", [all_sdf]),
+        (audit, r"for all `(\d+)` single-engine images", [images]),
+        (audit, r"\((\d+) single-engine \+", [images]),
+        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [cycle_reports]),
+        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [committed]),
     ]
-    for rel, pattern, allowed_expected in claims:
+    for rel, pattern, expected in claims:
         path = root / rel
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
         found = [[int(g) for g in m.groups()] for m in re.finditer(pattern, text)]
         if not found:
             errs.append(f"{rel}: count claim /{pattern}/ not found")
         for got in found:
-            if got not in allowed_expected:
-                errs.append(f"{rel}: count claim /{pattern}/ says {got}, data says {allowed_expected[0]}")
+            if got != expected:
+                errs.append(f"{rel}: count claim /{pattern}/ says {got}, data says {expected}")
     return errs
 
 
