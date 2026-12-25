@@ -1302,9 +1302,26 @@ modified: it is a hashed input of live records in four experiments
 (including two artifact-store experiments), so the reactive controller is a
 sibling module rather than an extension of the scripted encoder.
 
-**Not covered, tracked in #986:** the committed controller images against
-this target on a two-chip bus (the `request-firmware-can-pair.json` pattern).
-The clock-stretching claim therefore rests on the independent controller model
-only. A first attempt showed the target's address ACK reaching the controller
-copy, but its data phase did not decode and was not root-caused. The ISA-model
-co-simulation used while debugging was scratch and is not committed either.
+**Two-chip leg and ISA-model co-simulation (`firmware-i2c-target-pair`, issue #986):**
+`verification/duts/i2c_pair_top.v` joins two unmodified copies of
+`tt_um_2amlogic_protocol_emulator` (`u_controller` on DR 0010's `uio[2]` SCL /
+`uio[3]` SDA and `u_target` on DR 0030's bus-row `uio[6]` SCL / `uio[7]` SDA)
+onto one shared pulled-up open-drain I2C bus with independent clocks. Under
+cocotb (`test_firmware_i2c_target_pair.py`, `request-firmware-i2c-target-pair.json`,
+evidence in `verification/records/firmware-i2c-target-pair/`), our committed
+polling controller images (`i2c_{fast,std}_sr_poll.hex`) and `i2c_target.hex`
+interoperate with zero firmware edits across both speed grades (`Fast` and
+`Standard`), both unstretched (`0x5A -> ~0x5A = 0xA5`) and stretched (`0xDA ->
+~0xDA = 0x25`, holding SCL low >= 513 target cycles, including under `+5 ns` /
+`+5,000 ppm` asynchronous board clocks), graded by `check_transfer` with
+non-polling `i2c_{fast,std}_sr` stretch and foreign-address (`0x23`) NACK
+negative controls. The simulator-free ISA-model co-simulation harness
+`verification/i2c_target_cosim.py` (`python3 verification/i2c_target_cosim.py`,
+self-test `verification/test_i2c_target_cosim.py` in `npm run lint`) runs both
+the two-chip `isa.Machine` matrix and the seeded jittered/clock-order
+`i2c_controller.py` co-simulation, and reproduces the three mechanisms behind
+#876's first-attempt data-phase symptom (pre-fix simultaneous `(SCL fall, SDA
+change)` sampling before `i2c_target.asm`'s post-fall SCL re-check, sticky
+external `UioPads` coupling after the target's first 9th-clock ACK pull, and
+sequential `load_program(controller)` before `load_program(target)` overlapping
+the target's 2,940-cycle serial load with the write phase).
