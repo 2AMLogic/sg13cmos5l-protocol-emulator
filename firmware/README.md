@@ -2304,6 +2304,38 @@ Slot 0 `address = 0x000000`, CRC-16/XMODEM `0xbb92`).
   `WCTL MBOX_DATA` edge (`111,288`) to Engine 2's first executed instruction
   (`163,783`), matching `MultiEngineEmulator` (`52,496` cycles).
 
+## i2c_target.asm -- the I2C target (issue #876)
+
+The other side of the I2C controllers: a target at 7-bit address `0x50`
+with one 8-bit register, **183 words**, running forever (no `HALT`). It
+ACKs its address, stores every byte of a write in the register and ACKs
+it, and on a read sends the **complement** of the register MSB first, so a
+controller that writes `0x5A` and reads back gets `0xA5`: a reply that
+depends on the value written and is never that value. A byte with bit 7
+set is a "convert" command: the next read holds SCL low for 513 cycles
+(`.cyclesec target_stretch`) before its first data bit, and a controller
+that polls the SCL line (`i2c_{fast,std}_sr_poll.asm`) simply waits.
+
+- Pins: DR 0030's bus row, SCL `uio[6]`, SDA `uio[7]`, `UIO_OD = 0xC0`,
+  `UIO_DIR` left at 0. It is the first bus-row variant in the emulator
+  map's inventory (`spec/decision-records/0030-...md`, `on: "i2c"`), not a
+  DR 0010 image, and it is not in `flash_layout.json` or `roster.json`.
+- One mask register (`R3 = 0x80`, SDA's bit) tests both lines: SCL sits
+  one bit below SDA on this map, so `IN ... SHF LEFT ... AND R3` is Z when
+  SCL is low. Moving either line breaks the program.
+- The register lives in `PM_ADDR` as a one-byte scratch (the PS/2 image's
+  precedent); no `PM_DATA` access is made, so no program word is written.
+- Every `BZ`/`BNZ` on a pin-derived flag is a handshake branch: the
+  assembler's lint warns on each (30), and `test_firmware_i2c_target.py`
+  asserts that exact count.
+- Timing: none of its own. It follows the controller's clock; a
+  controller with `t_LOW` and `t_HIGH` of at least 20 cycles is followed.
+  The committed controllers run 70/55 (Fast) and 258/242 (Standard), and
+  both grades are recorded under `verification/records/firmware-i2c-target/`.
+
+Evidence: `verification/test_firmware_i2c_target.py` against the
+independent, reactive controller `verification/reference_models/i2c_controller.py`.
+
 ### `classify_rules.asm` — Engine 1 passive rules-based bus classifier (issue #867, epic #862 phase 2)
 
 Engine 1 passive multi-protocol bus classifier (**236 words** of the 255-word
