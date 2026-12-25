@@ -109,15 +109,22 @@ them (DR 0027 exposes only that byte). As with the boot image, a CRC of
 `0x0000` is refused: 256 zero words are their own valid CRC.
 
 A slot whose image does not exist yet (`pending` in the manifest, naming its
-issue) is built erased (`0xFF`). The boot and classifier slots are pending
-on #866 and #867; the protocol slots carry today's images, which are on
+issue) is built erased (`0xFF`). `--layout --check` compares a flash with
+what `--layout` builds from the same file: every slot with the image it
+names, a pending slot with erased bytes, and what no slot covers, and
+everything after the last slot, with `0xFF`. It names each slot that
+differs, so two slots holding each other's image are refused although each
+CRC is sound (#984). The boot slot holds the supervisor (#866); the
+classifier slot is pending on #867 or #868; the protocol slots carry
+today's images, which are on
 DR 0010's pins and need bus-row variants before they can be joined to the
 unknown bus (DR 0030, section 6). `python3 scripts/check_protocol_pin_roles.py`
 reports, per slot, whether its image is on the emulator's bus row.
 
-The record is Proposed and nothing of the emulator has been simulated: the
-layout's tool is tested (`python3 firmware/tools/test_mkflash.py`), the
-supervisor that reads it is #866's.
+The record is Proposed. The layout's tool is tested
+(`python3 firmware/tools/test_mkflash.py`) and the supervisor that reads it
+is simulated in RTL (`verification/test_firmware_supervisor.py`, #866);
+neither has run on hardware.
 
 The independent check of the format is Python's `binascii.crc_hqx`, used
 by `mkflash.py` and by the cocotb bench alike: `binascii.crc_hqx(image, 0)
@@ -176,7 +183,16 @@ After reset the program:
 From its first instruction the boot program reaches the image's first
 instruction after **58,793 core cycles** (measured by the bench, and
 predicted by the ISA model); at the unconfirmed 50 MHz row-4 clock that is
-1.18 ms. SCK runs at no more than f_clk/14 (3.6 MHz at 50 MHz).
+1.18 ms. In the 32-bit command and address header (`spi_boot` in
+[`firmware/asm/boot/boot_rom.asm`](../firmware/asm/boot/boot_rom.asm)), the six
+leading zero bits of `0x03` (`spi_cmd0`) and the 24 address bits (`spi_addr`)
+toggle SCK with a 4-cycle period (1 cycle high, 3 cycles low: `f_clk/4`,
+12.5 MHz at 50 MHz), and the two trailing `1` bits of `0x03` use consecutive
+`OUT UIO_OUT` instructions (`rise, fall, rise, fall`) for a 2-cycle period
+(1 cycle high, 1 cycle low: `f_clk/2`, 25 MHz at 50 MHz); across the 512-byte
+data read loop (`spi_bit`), SCK is high for 2 cycles and low for 12, 14 or 15
+cycles (a 14-, 16- or 17-cycle period, at most `f_clk/14`, 3.57 MHz at
+50 MHz).
 
 **A failed boot looks like a design that does nothing**: `uo_out` stays
 `0x00` and every `uio` is an input. To tell a failed boot from a missing

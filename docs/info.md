@@ -180,14 +180,28 @@ program memory) are both `Proposed`, not ratified.
 
 ## How to test
 
-Load a program over the two load-phase pins, then watch `uo_out`. The
-shortest useful one is two instructions: `LDI R0, 0xA5` then
-`OUT uo_out, R0` — encoded `0x10A5` and `0xA200`. Hold `ui_in[7]` high with
-`rst_n` low, release `rst_n`, shift the 32 bits MSB-first on `ui_in[0]` (one
-bit per clock), then drop `ui_in[7]`. `uo_out` reads `0xA5` three clocks
-later (one for run-phase entry, one per instruction) and holds.
+Load a program into Engine 0 over the serial load-phase pins, then watch
+`uo_out`. The shortest self-contained one is three instructions:
+`LDI R0, 0xA5`, `OUT UO_OUT, R0`, `HALT` — encoded `0x10A5`, `0xA200` and
+`0xF000`. With `ena = 1`, `uio_in = 0x00`, `ui_in[7]` (`MODE`) high,
+`ui_in[3:2] = 00` (selecting Engine 0's SRAM bank) and `ui_in[0] = 0`
+(`ui_in = 0x80`), hold `rst_n` low for `10` clocks, then release `rst_n`:
+clock `1` rising edge with `ui_in = 0x80` to latch `MODE` high (the first
+post-reset edge latches `MODE` without shifting a bit), shift the `48` bits
+MSB-first on `ui_in[0]` (`ui_in = 0x80 | bit`, keeping `ui_in[7] = 1` and
+`ui_in[3:2] = 00`, one bit per clock), then drop `ui_in[7]` (`ui_in = 0x00`)
+and clock `1` rising edge to enter run phase (`uo_out` switches from
+load-phase `PM_CRC` back to `0x00`). `uo_out` reads `0xA5` `3` clocks later
+(`1` fetch-ahead priming clock, `1` for `LDI`, `1` for `OUT`); `HALT` retires
+on the next clock, so `uo_out` holds `0xA5` across `64` further clocks and
+indefinitely until the next reset.
 
-Two committed cocotb benches do exactly this, byte-for-byte:
+[`scripts/test_info_quickstart.py`](../scripts/test_info_quickstart.py) parses
+and simulates that exact pin and clock-edge sequence on the 4-state RTL under
+Icarus Verilog (and `test_run_entry_fetch_ahead_costs_exactly_one_cycle` in
+[`verification/test_protocol_emulator.py`](../verification/test_protocol_emulator.py)
+loads the same three words). Two committed cocotb regression benches use the
+same serial load sequence over longer programs:
 
 - `test/test.py` — the Tiny Tapeout template's own harness, run by the
   `test` and `gds` workflows (the latter also re-runs it against the
@@ -280,7 +294,7 @@ The table is mechanically checked against `firmware/asm/`,
 | [`onewire_master`](../firmware/asm/onewire_master.asm) | 1-Wire bus master on `uio[3]` (DQ, open-drain), one DS18B20: reset + presence, Read ROM and Read Scratchpad with the Dallas CRC-8 checked, Convert T polled, temperature + status published on `uo_out` (multi-protocol extra credit, issue #447) | reset low 24,002; write-1 low about 102, write-0 low about 3,077; read low about 99, sample about 449 after the fall; slot 3,019..3,332 fall to fall | 252 | 9356 | [`test_firmware_onewire.py`](../verification/test_firmware_onewire.py) | [firmware-onewire 20261224-113255-b310f09](../verification/records/firmware-onewire/records/20261224-113255-b310f09.md) |
 | [`onewire_device`](../firmware/asm/onewire_device.asm) | 1-Wire DS18B20 temperature-sensor device on `uio[3]` (DQ, open-drain): endless loop (0 `HALT`), silent until >= 480 us reset low, presence pulse, Read ROM (`0x33`), Skip ROM + Convert T (`0x44`), and Skip ROM + Read Scratchpad (`0xBE`) with temperature advancing +0.3125 C per read and live DR 0015 P1 CRC-8/MAXIM (issue #904) | reset accept 23,976 (21-cycle poll); presence delay about 1,503, low 6,003; write sample about 1,505 after fall; read-0 hold about 1,259 | 239 | 1708 | [`test_firmware_onewire_device.py`](../verification/test_firmware_onewire_device.py) | [firmware-onewire 20261224-114116-b310f09](../verification/records/firmware-onewire/records/20261224-114116-b310f09.md) |
 | [`usb_ls_tx`](../firmware/asm/usb_ls_tx.asm) | Low-Speed USB 1.1 transmitter on `uo_out[0]` (`USB_DP`, D+) and `uo_out[1]` (`USB_DM`, D-): `SETUP` token (ADDR `0x3F`, ENDP `0`, live P1 CRC-5 `0x0E`) + `DATA0` 8-byte `GET_DESCRIPTOR` payload (`80 06 FF 01 00 00 12 00`, live P1 CRC-16 `0xFBF4`) with P2 NRZI zero-toggles, live 6-ones bit stuffing, and 2-bit `SE0` EOPs (DR 0015 P1 + P2) | 33 per bit (+1.0101% vs 1.50 Mbit/s at the unconfirmed 50 MHz); EOP `SE0` 66; idle `J` 165 | 247 | 1352 | [`test_firmware_usb_ls.py`](../verification/test_firmware_usb_ls.py) | [firmware-usb-ls 20261212-033924-420f513](../verification/records/firmware-usb-ls/records/20261212-033924-420f513.md) |
-| [`supervisor`](../firmware/asm/supervisor.asm) | Engine 0 multi-engine SPI-flash runtime loader (DR 0027 / DR 0030, issue #866): bootstraps Slot 1 into Engine 1 (`PIN_UIO_MASK = 0x00`), polls mailbox `MBOX_STATUS` bit 7 / `MBOX_DATA` for `(target, slot)` commands, streams 256 words + word 256 CRC-16/XMODEM over SPI `0x03` READ on `uio[0..3]` into stopped target SRAM (`SEC_PM_LO`), refuses bad or `0x0000` CRCs with `uio_oe[7:4] == 0`, assigns `PIN_UIO_MASK = 0xF0` (`W0..W3`), and starts target (`ENG_CTRL`) | 52,495 core cycles mailbox send to target first instruction (SPI read 11 per bit) | 188 | 204 | [`test_firmware_supervisor.py`](../verification/test_firmware_supervisor.py) | [firmware-supervisor 20261224-162701-496bb7b](../verification/records/firmware-supervisor/records/20261224-162701-496bb7b.md) |
+| [`supervisor`](../firmware/asm/supervisor.asm) | Engine 0 multi-engine SPI-flash runtime loader (DR 0027 / DR 0030, issue #866): bootstraps Slot 1 into Engine 1 (`PIN_UIO_MASK = 0x00`), polls mailbox `MBOX_STATUS` bit 7 / `MBOX_DATA` for `(target, slot)` commands, streams 256 words + word 256 CRC-16/XMODEM over SPI `0x03` READ on `uio[0..3]` into stopped target SRAM (`SEC_PM_LO`), refuses bad or `0x0000` CRCs with `uio_oe[7:4] == 0`, assigns `PIN_UIO_MASK = 0xF0` (`W0..W3`), and starts target (`ENG_CTRL`) | 52,495 core cycles mailbox send to target first instruction (SPI read 11 per bit) | 188 | 204 | [`test_firmware_supervisor.py`](../verification/test_firmware_supervisor.py) | [firmware-supervisor 20261224-191558-732e32e](../verification/records/firmware-supervisor/records/20261224-191558-732e32e.md) |
 | [`demo_roundtrip`](../firmware/asm/demo_roundtrip.asm) | none (assembler and load-phase round-trip coverage program) | n/a | 27 | 30 | [`test_firmware_roundtrip.py`](../verification/test_firmware_roundtrip.py) | [firmware-assembler-roundtrip 20261212-023007-420f513](../verification/records/firmware-assembler-roundtrip/records/20261212-023007-420f513.md) |
 <!-- firmware-images:end -->
 
@@ -385,8 +399,9 @@ Icarus, provisioned by `./scripts/setup-env.sh` (see
    (module level); `_dut.py` has only `reset()`. Images are one 4-hex-digit
    word per line of `firmware/build/<image>.hex`. The load-phase protocol,
    for anyone wiring their own driver:
-   - set `ui_in[7]` (MODE) high, `ui_in[0]` low; pulse `rst_n` low for
-     10 clocks and release it;
+   - set `ui_in[7]` (MODE) high, `ui_in[3:2] = 00` (Engine 0's SRAM bank),
+     `ui_in[0]` low (`ui_in = 0x80`); pulse `rst_n` low for 10 clocks and
+     release it;
    - clock one edge with MODE still high (the edge that latches MODE);
    - for each word in file order, for bit 15 down to 0, put the bit on
      `ui_in[0]` (keeping `ui_in[7]` high) and clock once;

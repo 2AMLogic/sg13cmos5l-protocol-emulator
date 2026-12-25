@@ -718,28 +718,47 @@ gates. The host-side loader is issue #118.
   (`npm run lint`): same seed, same bytes; no group or sequence in two
   splits; overlapping windows dropped; the limits of `CRITERIA.md` refuse
   what breaks them; a wrong hash refused.
-- `bus_devices/`, `test_bus_devices.py`, `test_firmware_bus_devices.py` —
-  the **reactive simulated bus devices** (issue #879, epic #862 Phase 1):
-  `bus_devices/can_node.py` (`CanBusNode`) and `bus_devices/uart_terminal.py`
-  (`UartTerminal`) hold live conversations on their own seeded picosecond
-  time-bases (`bus_devices/timebase.py`: configurable `clock_offset_ppm` and
-  uniform per-edge `jitter_ns`, independent of the core clock). To prevent
-  circular validation, neither device imports an encoder, stuffer, or CRC
-  routine from `reference_models/can_2a.py` or `reference_models/uart.py`;
-  instead, `CanReceiver` and `UartDecoder` grade every transmitted waveform
-  and reject deliberately broken variants (`bad_crc`, `no_stuff`,
-  `dominant_delimiter`, `timing_stretch`, `missing_stop_bit`,
-  `rate_error_slow`). Both devices remain passive while `rst_n == 0` or
-  `MODE` (`ui_in[7]`) is `1`, check chip replies without helping a broken
-  frame, and optionally record up to four logical wires into
-  `waveform.Signal`-backed traces (`bus_devices/recorder.py`, keeping
-  classifier input free of labels, bit rate, and seed metadata).
-  `bus_devices/swap_demo.py` swaps the active bus device mid-run from CAN to
-  UART and reports both halves. `test_bus_devices.py` is the simulator-free
-  self-test (`npm run lint`); `test_firmware_bus_devices.py` runs both
-  devices and the mid-run swap against `tt_um_2amlogic_protocol_emulator` via
-  `klt functional-verification` (`request-firmware-bus-devices.json`), with
-  evidence in `records/firmware-bus-devices/`.
+- `bus_devices/`, `test_bus_devices.py`, `test_bus_devices_i2c_spi_ws2812.py`,
+  `test_firmware_bus_devices.py`, `test_firmware_bus_devices_i2c_spi_ws2812.py` —
+  the **reactive simulated bus devices** (issues #879 and #884, epic #862 Phase 1):
+  `bus_devices/can_node.py` (`CanBusNode`), `bus_devices/uart_terminal.py`
+  (`UartTerminal`), `bus_devices/i2c_devices.py` (`I2cController`, `I2cTarget`),
+  `bus_devices/spi_devices.py` (`SpiController`, `SpiDevice`), and
+  `bus_devices/ws2812_strip.py` (`Ws2812Strip`) hold live edge-by-edge
+  conversations on their own seeded picosecond time-bases
+  (`bus_devices/timebase.py`: configurable `clock_offset_ppm` and uniform
+  per-edge `jitter_ns`, independent of the core clock). To prevent circular
+  validation, none of the devices imports an encoder, stuffer, or CRC routine
+  from `reference_models/`; instead, `CanReceiver`, `UartDecoder`,
+  `i2c.check_transfer`, `spi.check_burst`, and `Ws2812Decoder` grade device
+  traffic (with `Ws2812Strip` and `Ws2812Decoder` cross-checked for receiver
+  equivalence on good and malformed waveforms) and reject deliberately broken
+  variants (`bad_crc`, `no_stuff`, `dominant_delimiter`, `timing_stretch`,
+  `missing_stop_bit`, `rate_error_slow`, `short_stop_setup`, `overspeed_clock`,
+  `short_start_hold`, `sda_change_while_scl_high`, `stuck_sda_low`,
+  `wrong_cpol_idle`, `partial_byte_7bits`, `over_ceiling_sclk`,
+  `bit_reversed_lsb_first`, `wrong_cpha_shift`, `rgb_order`,
+  `miscalibrated_clock_40pct`). All devices remain passive while `rst_n == 0`
+  or `MODE` (`ui_in[7]`) is `1`, check peer/chip replies without helping a
+  broken frame, and record up to four logical wires into `waveform.Signal`-backed
+  and `#864` `classifier.traces.Trace` recordings (`bus_devices/recorder.py`,
+  keeping classifier `Waveform` views free of labels, bit rate, and seed
+  metadata). `bus_devices/swap_demo.py` swaps the active bus device mid-run from
+  CAN to UART and reports both halves. `test_bus_devices.py` and
+  `test_bus_devices_i2c_spi_ws2812.py` are the simulator-free self-tests
+  (`npm run lint`); `test_firmware_bus_devices.py`
+  (`request-firmware-bus-devices.json`) runs `CanBusNode`, `UartTerminal`, and
+  the mid-run swap against `tt_um_2amlogic_protocol_emulator`, and
+  `test_firmware_bus_devices_i2c_spi_ws2812.py`
+  (`request-firmware-bus-devices-i2c-spi-ws2812.json`) runs `I2cTarget` (both
+  UM10204 Standard-mode 100 kHz class and Fast-mode 400 kHz class on zero-delay
+  `uio_pads.i2c_board` with live clock stretching on `i2c_{std,fast}_sr_poll.hex`;
+  note `#821`'s finite-rise-time margin shortfall on fixed-count images),
+  `SpiDevice` (all four Motorola modes `spi_mode{0..3}.hex` plus
+  `spi_mode0_burst3.hex` on `uio_pads.spi_board`), and `Ws2812Strip`
+  (`ws2812.hex`), with evidence in `records/firmware-bus-devices/`. RTL peer
+  runs for `I2cController` and `SpiController` await `i2c_target.asm` (`#876`)
+  and an SPI device firmware image (`#893`).
 - `formal/` — the §2 formal-properties leg (issue #24, distinct from the
   cocotb legs above: no `klt`, no PDK, no simulator — a Yosys+SMTBMC model
   checking harness). `formal/no_data_dependent_latency.sv` is

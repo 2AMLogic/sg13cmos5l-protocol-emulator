@@ -121,6 +121,28 @@ Specification and decision records.
   checked by `scripts/check_protocol_pin_roles.py` (`emulator-map`, in
   `npm run lint`) against DR 0010's table, the boot ROM, the top level, the
   layout manifest and `mkflash.py`.
+- `decision-records/0032-control-plane-silicon-reuse-and-v2-loader.md` —
+  **Proposed 2026-12-24** (not ratified), issue #945. Quantitative control-plane
+  trade-off record over the frozen DR 0013 / DR 0027 design (`0` RTL/ISA bytes
+  changed): why v1 reuses `Engine 0`, the 232-word `boot_rom.asm`, and the
+  reset-latched 2-wire `ui_in[7]` + `ui_in[0]` shift path rather than adding a
+  dedicated hardware SPI control slave (counterfactual saving of 4 of 24 Tiny
+  Tapeout signal pads, 50% of `uio[7:0]` if all four of the slave's wires sat
+  on `uio`, by releasing `uio[0..3]` to hi-Z
+  after SPI-flash boot while UART boot uses `ui_in[1]`/`uo_out[0]`, zero
+  fixed-function protocol RTL from cycle 1, and zero CDC or single-port SRAM
+  arbitration jitter); what resident `Engine 0` runtime supervision entails on
+  v1 hardware (#866 flash-slot loader committed, #944 open: 3 vs 4
+  concurrent protocol engines, software-polled rates vs an unbuilt 25–50 MHz
+  hardware SPI estimate, 255/256-word `Engine 0` SRAM budget, and stopped
+  secondary banks' `pm_re = 0`, `pm_crc_clr = 0`, and cumulative 8-bit
+  `RCTL SEC_PM_LO` commit check alongside P1 16-bit RX checking); and the
+  deferred post-submission v2 out-of-band 2-wire hot-swap loader (#946,
+  `loom:frozen`: ~650–1,000 NAND2-equivalent unsynthesized estimate, 0 extra pins, `1 bit/clk` =
+  50 Mbit/s synchronous to a nominal 50 MHz `clk` (target-spec row 4,
+  unmet) with per-bank `PM_CRC`
+  clear, an on-chip packet CRC-16 check with no host-visible verdict, reload of
+  `Engines 1..3` only, `Engines 0..3` all free for protocols and the other 3 undisturbed during a reload).
 - `verification-plan.md` — what is verified and how, including the formal
   properties, constrained-random suites, and reference models.
 - `gap-to-submission.md` — every spec row and template checklist item
