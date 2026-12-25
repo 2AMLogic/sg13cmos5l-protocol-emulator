@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 437/437 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 441/441 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 437,
-    "passed_count": 437,
+    "check_count": 441,
+    "passed_count": 441,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:8e46af30c262b3e3584b95bd15c40bebca0402b713285637c20c7c0853ca9668"
+        "content_hash": "sha256:fe9a6ec58cbb343b27653667c087edf21c421f4e69507e8c38dec6ad59040718"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:c94364db0002fbff2b578bda521785ac9b13bfb138a8d9290f988655abce8c1d"
+        "content_hash": "sha256:407d2d5bbb73afa077d2d99f9cc3db93fc9cb32fc202e57c9a25646341befeed"
       },
       {
         "check": "present",
@@ -563,7 +563,7 @@
         "role": "testbench",
         "path": "verification/reference_models/modbus_rtu.py",
         "passed": true,
-        "content_hash": "sha256:f5801374610bdcb828f9cca577c831d7056a84005ea4247d6cb3e1e76878c109"
+        "content_hash": "sha256:eb79b1321550ecda49f06d593e0298f0c72ab94fe51a7166f219b8fbcc1d418d"
       },
       {
         "check": "present",
@@ -760,6 +760,13 @@
         "path": "verification/request-firmware-midi.json",
         "passed": true,
         "content_hash": "sha256:0e37506feb43944c818610bf79cc67a901b241d638cd3b18592164a089219d2c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-modbus-client.json",
+        "passed": true,
+        "content_hash": "sha256:fdf1145d47cbecbcda644625b88f49291c785d978b1ac9f4e6e20357aa02773c"
       },
       {
         "check": "present",
@@ -1180,6 +1187,13 @@
         "path": "verification/test_firmware_modbus.py",
         "passed": true,
         "content_hash": "sha256:5d02d60d246d3679033c67e23e665623b4a17c88f1534f3b27e9c9069822a94e"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_modbus_client.py",
+        "passed": true,
+        "content_hash": "sha256:d1480539af8fcd62b2b638fbb317cd2ed2c9b6d56793d1e0133869064fcbde7c"
       },
       {
         "check": "present",
@@ -2294,6 +2308,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-modbus-client.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-modbus.json",
         "declared": 0,
         "passed": true
@@ -2714,6 +2735,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_modbus_client.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_nec_ir.py",
         "declared": 0,
         "passed": true
@@ -3085,9 +3113,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.12.dev16+g9ff9a5764e1a",
-    "klt_git_commit": "9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
-    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -3096,7 +3124,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:080b7120e77d885034ad8f3bc76fbae067310b37bb9759eb56f9d828a598f556"
+      "content_hash": "sha256:bb584084af4854779dce26d03ef69326bef8f9caf70d262a5f8ca236e5b90144"
     }
   }
 }
