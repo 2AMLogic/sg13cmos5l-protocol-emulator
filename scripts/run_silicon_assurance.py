@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 40 images x 3 SDF
-           corners = 120 post-PnR SDF GLS runs + 40 4-state RTL runs = 160 runs),
+           every committed image in `firmware/build/*.hex`: 42 images x 3 SDF
+           corners = 126 post-PnR SDF GLS runs + 42 4-state RTL runs = 168 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -194,6 +194,8 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "uart_rx": "uart_rx",
     "uart_rx_115200": "uart_rx",
     "uart_rx_9600": "uart_rx",
+    "uart_peer": "uart_rx",
+    "uart_sender": "uart_tx",
     "spi_mode0": "spi_controller",
     "spi_mode1": "spi_controller",
     "spi_mode2": "spi_controller",
@@ -1381,7 +1383,52 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
             f"supervisor ISS failed to start Slot 1: eng_run_mask={m.eng_run_mask:#x}"
         )
 
-    # 14. Engine 1 passive learned bus classifier (DR 0030, issue #868):
+    # 14. UART request/reply peer (RXD = uio[6], TXD = uio[5], 50 cyc/bit): a
+    # frame already on the wire at release, clean frames, one with a 0 stop bit
+    elif image_name == "uart_peer":
+        requests = [(100, 0x00, 1), (1300, 0x5A, 1), (2500, 0xA5, 1), (3800, 0x33, 0), (5300, 0x81, 1)]
+        changes: dict[int, int] = {0: 1}
+        for start, byte_v, stop in requests:
+            for k, b in enumerate([0] + [(byte_v >> i) & 1 for i in range(8)] + [stop, 1]):
+                changes[start + k * 50] = b
+        rxd = 1
+        for cyc in range(6600):
+            rxd = changes.get(cyc, rxd)
+            _record_step(cyc, 0x00, (rxd << 6) | 0x20)
+
+    # 15. UART sender against a reactive peer: two good replies, one with a 0
+    # stop bit, one lost, then a good one for the resent value
+    elif image_name == "uart_sender":
+        replies = ["good", "good", "framing", "lost", "good"]
+        changes = {}
+        rxd, prev_txd, start_c, n_frames, byte_v = 1, 1, None, 0, 0
+        for cyc in range(12_000):
+            rxd = changes.get(cyc, rxd)
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, (rxd << 6) | 0x20)
+            txd = (uio_out_v >> 5) & 1 if (uio_oe_v >> 5) & 1 else 1
+            if start_c is None:
+                if prev_txd == 1 and txd == 0:
+                    start_c, byte_v = cyc, 0
+            else:
+                k, off = divmod(cyc - start_c - 25, 50)
+                if off == 0 and 1 <= k <= 8:
+                    byte_v |= txd << (k - 1)
+                elif off == 0 and k == 9:
+                    kind = replies[n_frames] if n_frames < len(replies) else "none"
+                    n_frames += 1
+                    if kind in ("good", "framing"):
+                        answer = byte_v ^ 0x5A
+                        bits = [0] + [(answer >> i) & 1 for i in range(8)] + [int(kind == "good"), 1]
+                        for i, b in enumerate(bits):
+                            changes[start_c + 511 + i * 50] = b
+                    start_c = None
+                    if n_frames > len(replies):
+                        for tail in range(1, 60):
+                            _record_step(cyc + tail, 0x00, 0x60)
+                        break
+            prev_txd = txd
+
+    # 16. Engine 1 passive learned bus classifier (DR 0030, issue #868):
     #     observes a 2-wire 100 kHz Standard-Mode I2C burst on W2..W3 (uio[7:6])
     #     with uio_oe == 0x00 throughout, posts DR 0030 Slot-5 verdict 0x05
     #     (`i2c`) to Engine 0's mailbox and mirrors 0x05 on uo_out, then HALTs.
@@ -1542,6 +1589,41 @@ def grade_protocol_waveform(
             "received_bytes": [f"0x{b:02x}" for b in seen],
             "summary": f"Received and published 8N1 bytes 0x5A, 0xA5 on uo_out",
         }
+
+    if name in ("uart_peer", "uart_sender"):
+        for _, _, uio_oe in samples:
+            assert uio_oe in (0x00, 0x20), f"{name} drove unexpected uio_oe=0x{uio_oe:02x}"
+        sig = signal_from_pin_events(events, "uio_out", 5, pullup=True)
+        dec = uart.UartDecoder(1_000_000.0)
+        frames = dec.decode(sig)
+        assert all(dec.check_frame(f) for f in frames), f"{name}: frame outside bound"
+        decoded = [f.data for f in frames]
+        expected = (
+            [0x00, 0xFF, 0xDB] if name == "uart_peer" else [0x5A, 0x5B, 0x5C, 0x5C, 0x5C, 0x5D]
+        )
+        assert decoded == expected, f"{name}: decoded {decoded}"
+        result = {
+            "decoder": "reference_models.uart.UartDecoder",
+            "violations": 0,
+            "frames_decoded": [f"0x{b:02x}" for b in decoded],
+        }
+        if name == "uart_peer":
+            result["summary"] = (
+                "Answered 0x5A, 0xA5, 0x81 with byte ^ 0x5A; mid-stream and bad-stop frames dropped"
+            )
+            return result
+        pulses = {0: 0, 1: 0}
+        prev = 0
+        for uo, _, _ in samples:
+            for bit in pulses:
+                pulses[bit] += ((uo >> bit) & 1) & ~((prev >> bit) & 1)
+            prev = uo
+        assert pulses == {0: 2, 1: 3}, f"uart_sender status pulses {pulses}"
+        result["good_pulses"], result["failed_pulses"] = pulses[1], pulses[0]
+        result["summary"] = (
+            "3 good replies; framing-error and lost replies pulsed failed and resent the same value"
+        )
+        return result
 
     if name == "midi_tx":
         sig = signal_from_pin_events(events, "uo_out", 0)
