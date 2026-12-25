@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every audited image in `firmware/build/*.hex`: 41 images x 3 SDF
-           corners = 123 post-PnR SDF GLS runs + 41 4-state RTL runs = 164 runs),
+           every audited image in `firmware/build/*.hex`: 47 images x 3 SDF
+           corners = 141 post-PnR SDF GLS runs + 47 4-state RTL runs = 188 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -249,6 +249,8 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "modbus_rtu": "modbus_rtu",
     "modbus_client": "modbus_rtu",
     "can_2a": "can_2a",
+    "can_peer": "can_2a",
+    "can_sender": "can_2a",
     "onewire_master": "onewire",
     "onewire_device": "onewire",
     "usb_ls_tx": "usb_ls_tx",
@@ -1536,6 +1538,111 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
             f"classify_learned ISS mailbox mismatch: dest={m.mbox_dest[0]} data={m.mbox_data[0]:#x}"
         )
 
+    # 17. CAN 2.0A bus-row peer (CAN_RXD = uio[6] = W2, CAN_TXD = uio[5] = W1,
+    #     400 cyc/bit, issue #885): ignores a mid-start request during its
+    #     4,800-cycle idle window, refuses a bad-CRC request, then ACKs and
+    #     replies `(v + 1) & 0xFF` to 0x5A -> 0x5B and 0xFF -> 0x00.
+    elif image_name == "can_peer":
+        bit_cyc = 400
+        tx_bit, rx_bit = 5, 6
+        mid_w, mid_t = can_2a.encode_frame(0x321, bytes([0x10]))
+        bad_raw = can_2a.frame_bits(0x321, bytes([0x22]))
+        bad_crc = can_2a.crc15_shift(bad_raw) ^ 0x0001
+        bad_w = can_2a.stuff_bits(bad_raw + [(bad_crc >> k) & 1 for k in range(14, -1, -1)])
+        ok1_w, ok1_t = can_2a.encode_frame(0x321, bytes([0x5A]))
+        ok2_w, ok2_t = can_2a.encode_frame(0x321, bytes([0xFF]))
+        rep1_w, _ = can_2a.encode_frame(0x322, bytes([0x5B]))
+        rep2_w, _ = can_2a.encode_frame(0x322, bytes([0x00]))
+        sched_reqs = [
+            (200, list(mid_w) + list(mid_t)),
+            (30_000, list(bad_w) + [1] * 10),
+            (56_000, list(ok1_w) + list(ok1_t)),
+            (104_000, list(ok2_w) + list(ok2_t)),
+        ]
+        rep_ack_lens = iter([len(rep1_w) + 1, len(rep2_w) + 1])
+        rep_ack_win: tuple[int, int] | None = None
+        tx_hist = [1] * 16
+        ext_tl: list[tuple[int, int]] = [(0, 1)]
+        cur_uio_in = (1 << tx_bit) | (1 << rx_bit)
+        for cyc in range(152_000):
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            txd = ((uio_out_v >> tx_bit) & 1) if ((uio_oe_v >> tx_bit) & 1) else 1
+            tx_hist.append(txd)
+            ext_lvl = 1
+            in_req = False
+            for s0, rbits in sched_reqs:
+                s1 = s0 + len(rbits) * bit_cyc
+                if s0 <= cyc < s1:
+                    ext_lvl = rbits[(cyc - s0) // bit_cyc]
+                    in_req = True
+                    break
+            if not in_req and cyc >= 56_000:
+                if rep_ack_win is None and tx_hist[-2] == 1 and tx_hist[-1] == 0:
+                    alen = next(rep_ack_lens, None)
+                    if alen is not None:
+                        rep_ack_win = (cyc + alen * bit_cyc, cyc + (alen + 1) * bit_cyc)
+                if rep_ack_win is not None:
+                    if rep_ack_win[0] <= cyc < rep_ack_win[1]:
+                        ext_lvl = 0
+                    elif cyc >= rep_ack_win[1] + 8 * bit_cyc:
+                        rep_ack_win = None
+            if cyc >= 55_000 and ext_lvl != ext_tl[-1][1]:
+                ext_tl.append(((cyc + 1) * CLK_PERIOD_PS + 4000, ext_lvl))
+            bus_lvl = tx_hist[-9] & ext_lvl
+            cur_uio_in = (txd << tx_bit) | (bus_lvl << rx_bit)
+        ext_od_timelines[tx_bit] = ext_tl
+
+    # 18. CAN 2.0A bus-row sender (CAN_RXD = uio[6] = W2, CAN_TXD = uio[5] = W1,
+    #     400 cyc/bit, issue #885): suppressed reply times out and retries 0xFE
+    #     with uo_out[0] fail pulse, then two valid replies (0xFE -> 0xFF and
+    #     0xFF -> 0x00) pulse uo_out[1] good and advance to 0x00.
+    elif image_name == "can_sender":
+        bit_cyc = 400
+        tx_bit, rx_bit = 5, 6
+        scenarios = [("timeout", 0xFE), ("good", 0xFE), ("good", 0xFF), ("ack_only", 0x00)]
+        sched_low: dict[int, int] = {}
+        tx_idx = 0
+        bus_idle = 20 * bit_cyc
+        tx_hist = [1] * 16
+        stop_at: int | None = None
+        ext_tl = [(0, 1)]
+        cur_uio_in = (1 << tx_bit) | (1 << rx_bit)
+        for cyc in range(160_000):
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            txd = ((uio_out_v >> tx_bit) & 1) if ((uio_oe_v >> tx_bit) & 1) else 1
+            tx_hist.append(txd)
+            if (
+                tx_idx < len(scenarios)
+                and bus_idle >= 10 * bit_cyc
+                and tx_hist[-2] == 1
+                and txd == 0
+                and cyc > 10 * bit_cyc
+            ):
+                kind, cur_v = scenarios[tx_idx]
+                rw, _ = can_2a.encode_frame(0x321, bytes([cur_v]))
+                ack0 = cyc + (len(rw) + 1) * bit_cyc
+                for c in range(ack0 + 4, ack0 + bit_cyc - 4):
+                    sched_low[c] = 0
+                if kind == "good":
+                    rep_w, rep_t = can_2a.encode_frame(0x322, bytes([(cur_v + 1) & 0xFF]))
+                    rep_start = ack0 + 12 * bit_cyc
+                    for k, b_v in enumerate(list(rep_w) + list(rep_t)):
+                        if b_v == 0:
+                            for c in range(rep_start + k * bit_cyc, rep_start + (k + 1) * bit_cyc):
+                                sched_low[c] = 0
+                elif kind == "ack_only":
+                    stop_at = ack0 + 11 * bit_cyc
+                tx_idx += 1
+            ext_lvl = sched_low.get(cyc, 1)
+            if ext_lvl != ext_tl[-1][1]:
+                ext_tl.append(((cyc + 1) * CLK_PERIOD_PS + 4000, ext_lvl))
+            bus_lvl = tx_hist[-9] & ext_lvl
+            bus_idle = bus_idle + 1 if (txd & ext_lvl) == 1 else 0
+            cur_uio_in = (txd << tx_bit) | (bus_lvl << rx_bit)
+            if stop_at is not None and cyc >= stop_at:
+                break
+        ext_od_timelines[tx_bit] = ext_tl
+
     else:
         raise ValueError(f"Unhandled firmware image {image_name!r}")
 
@@ -2387,6 +2494,85 @@ def grade_protocol_waveform(
             "tx_data_hex": bytes(fr.data).hex(),
             "final_rx_status_hex": f"0x{final_uo:02x}",
             "summary": "Decoded bit-stuffed CAN 2.0A TX frame (ID 0x5A5, CRC-15 OK) + RX frame status 0xC1",
+        }
+
+    if name in ("can_peer", "can_sender"):
+        for tps, _, _, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS and "x" not in oe_b.lower():
+                oe_mask = int(oe_b, 2)
+                assert oe_mask in (0x00, 0x20), (
+                    f"{name} drove unexpected uio_oe=0x{oe_mask:02x} at t={tps} ps"
+                )
+        for cyc, (uo_v, uio_o, uio_oe) in enumerate(samples):
+            assert uio_oe in (0x00, 0x20), f"{name} unexpected uio_oe=0x{uio_oe:02x}"
+            if name == "can_peer":
+                assert uo_v == 0, f"can_peer unexpected uo_out=0x{uo_v:02x}"
+                if cyc < 56_000:
+                    assert not ((uio_oe & 0x20) and not (uio_o & 0x20)), (
+                        f"can_peer drove dominant before first valid request at cycle {cyc}"
+                    )
+        ext_tl = plan.ext_od_timelines.get(5) or [(0, 1)]
+        bus_sig = signal_from_pin_events(
+            events, "uio_out", 5, ext_low_events=ext_tl, pullup=True
+        )
+        t_from = 55_000 * CLK_PERIOD_NS if name == "can_peer" else 0.0
+        t_limit = plan.num_cycles * CLK_PERIOD_NS
+        bit_ns = 400 * CLK_PERIOD_NS
+        rec = can_2a.CanReceiver(bit_ns)
+        all_frames = []
+        all_vios = []
+        t_cur = t_from
+        while t_cur < t_limit:
+            sof_edge = next(
+                (et for et, ev in bus_sig.transitions if et >= t_cur and ev == 0),
+                None,
+            )
+            if sof_edge is None or sof_edge >= t_limit:
+                break
+            win_end = min(t_limit, sof_edge + 58 * bit_ns)
+            sub = rec.decode(bus_sig, max(t_from, sof_edge - 2 * CLK_PERIOD_NS), win_end)
+            all_frames.extend(sub.frames)
+            all_vios.extend(sub.violations)
+            t_cur = sub.frames[0].t_end if sub.frames else (sof_edge + bit_ns)
+        assert not all_vios, f"{name} CanReceiver violations: {all_vios}"
+        got = [(f.can_id, f.data, f.crc_ok, f.ack_slot_level) for f in all_frames]
+        if name == "can_peer":
+            want = [
+                (0x321, [0x5A], True, 0),
+                (0x322, [0x5B], True, 0),
+                (0x321, [0xFF], True, 0),
+                (0x322, [0x00], True, 0),
+            ]
+            assert got == want, f"can_peer frames: got {got}, want {want}"
+            return {
+                "decoder": "reference_models.can_2a.CanReceiver",
+                "violations": 0,
+                "replies_hex": ["0x5b", "0x00"],
+                "summary": "Ignored mid-start & bad-CRC requests; ACKed 0x5A, 0xFF and replied 0x5B, 0x00 (ID 0x322, CRC-15 OK)",
+            }
+        want_s = [
+            (0x321, [0xFE], True, 0),
+            (0x321, [0xFE], True, 0),
+            (0x322, [0xFF], True, 0),
+            (0x321, [0xFF], True, 0),
+            (0x322, [0x00], True, 0),
+            (0x321, [0x00], True, 0),
+        ]
+        assert got == want_s, f"can_sender frames: got {got}, want {want_s}"
+        pulses = {0: 0, 1: 0}
+        prev = 0
+        for uo_v, _, _ in samples:
+            for bit in pulses:
+                pulses[bit] += ((uo_v >> bit) & 1) & ~((prev >> bit) & 1)
+            prev = uo_v
+        assert pulses == {0: 1, 1: 2}, f"can_sender status pulses {pulses}"
+        return {
+            "decoder": "reference_models.can_2a.CanReceiver",
+            "violations": 0,
+            "sent_hex": ["0xfe", "0xfe", "0xff", "0x00"],
+            "good_pulses": pulses[1],
+            "failed_pulses": pulses[0],
+            "summary": "Timed out & retried 0xFE once (fail pulse), then verified replies 0xFF, 0x00 and advanced to 0x00",
         }
 
     if name == "onewire_master":

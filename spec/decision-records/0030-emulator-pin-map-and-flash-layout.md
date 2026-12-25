@@ -405,6 +405,10 @@ writes.
   },
   "bench_debug": {"uart_rx": {"port": "uio", "bits": {"SAMPLE_MARK": 6, "FRAME_ERROR": 7}}},
   "inventory": [
+    {"file": "firmware/asm/can_peer.asm", "profile": "can", "on": "can",
+     "patterns": ["asm_ports", "can_images", "can_sample"]},
+    {"file": "firmware/asm/can_sender.asm", "profile": "can", "on": "can",
+     "patterns": ["asm_ports", "can_images", "can_sample"]},
     {"file": "firmware/asm/modbus_client.asm", "profile": "modbus", "on": "modbus",
      "patterns": ["asm_ports", "modbus_images"]},
     {"file": "firmware/asm/spi_device_mode0.asm", "profile": "spi", "on": "spi",
