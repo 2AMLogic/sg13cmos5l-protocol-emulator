@@ -241,6 +241,24 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "demo_roundtrip": "isa_roundtrip",
 }
 
+# Images in firmware/build/ that Track 1 does not cover yet, each with the
+# issue that owns the coverage. They carry no audit result. Remove an entry
+# when the audit covers its image.
+PENDING_COVERAGE_IMAGES: dict[str, str] = {
+    "eth_10bt_p": "#980",
+    "eth_10bt_n": "#980",
+}
+
+
+def audited_images(disk_images: set[str]) -> list[str]:
+    """Return the images Track 1 must cover, failing on any unrecorded drift."""
+    covered = set(IMAGE_TO_PROTOCOL_SUITE)
+    pending = set(PENDING_COVERAGE_IMAGES)
+    drift = (disk_images ^ (covered | pending)) | (covered & pending)
+    if drift:
+        raise RuntimeError(f"Firmware image inventory drift: {sorted(drift)}")
+    return sorted(covered)
+
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -4480,7 +4498,21 @@ def whole_ns_timed_images(doc: dict[str, Any]) -> list[str]:
     ]
 
 
+def pending_coverage_note() -> str:
+    """Return the audit doc's notice naming the images Track 1 does not cover."""
+    if not PENDING_COVERAGE_IMAGES:
+        return ""
+    names = list(PENDING_COVERAGE_IMAGES)
+    listed = " and ".join([f"`firmware/build/{names[0]}.hex`", *(f"`{n}.hex`" for n in names[1:])])
+    issues = ", ".join(sorted(set(PENDING_COVERAGE_IMAGES.values())))
+    return (
+        f"\n\n**Not covered by Track 1:** {listed} (10BASE-T transmit, DR 0029) have no run in this "
+        f"audit, and the image counts here exclude them. Issue {issues} tracks the coverage."
+    )
+
+
 def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
+    pending_note = pending_coverage_note()
     """Render `docs/silicon-assurance-audit.md` deterministically from `silicon_assurance_summary.json`."""
     prov = doc["signoff_provenance"]
     shas = prov["artifacts_sha256"]
@@ -4702,7 +4734,7 @@ This report records the pre-tapeout **S.2 Six-Track Silicon Assurance Audit** ex
 | **Track 3** | Transistor-level SG13CMOS5L `3.3 V` I/O padring & external Pmod RC transient audit (issue #304) | `ngspice-47` + foundry `sg13cmos5l_io.spice` (PSP103, `rhigh`/`rppd`, `cparasitic`) across `slow`/`typ`/`fast` (`156` runs, [`spice_pad_audit.json`](data/spice_pad_audit.json)) | **I2C 400 kHz `70/55`: `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}` valid UM10204 RC loads PASS** (vs `{t3['i2c_fast_mode_400khz_um10204']['legacy_62_63_fail_ratio_on_valid_loads']}` failing under legacy `62/63`); **DR 0020 `{t3['dr0020_open_drain_glitch_audit']['dr0020_pmos_contention_current_ma']:.1f} mA` PMOS contention** (vs `{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_peak_current_ma']:.2f} mA` naive skew); **SPI `12.5 MHz` `{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_passed']}/{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_total']}` PASS**; **USB-LS `30 mA` `33 Ω` `V_CRS` `{t3['usb_low_speed_1p5mbps_tx']['rs33_vcrs_pass_count']}/{t3['usb_low_speed_1p5mbps_tx']['rs33_runs_total']}` PASS (`{vcrs_lo:.3f} .. {vcrs_hi:.3f} V`)** | **{t3['status']}** |
 | **Track 4** | Whole-die quad-SRAM macro pin capacitance, input slew & `A_DOUT` buffering audit (issues #173, #201, #208, #261, #490; DR 0027) | OpenSTA (`OpenROAD`) on routed `.v` + `.nom.spef` across `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C`, `nom_fast_1p32V_m40C` | **`{nb['input_driver_count']}` input (`{sram_n} × 27`) + `{nb['output_isolation_count']}` `A_DOUT` (`{sram_n} × 16`) explicit buffers (`{nb['total_explicit_sram_buffers']}` total across `{sram_n}` SRAM macros)**; **`{t4['total_max_cap_violations_all_corners']}` `max_cap`, `{t4['total_max_slew_violations_all_corners']}` `max_slew`, `{t4['total_max_fanout_violations_all_corners']}` `max_fanout` violations** across all 3 corners; worst `A_DOUT` load **`{worst_dout_lo:.2f} .. {worst_dout_hi:.2f} fF <= 64.00 fF`** (`64/64` pins at fanout `1`, `>= +{min_dout_slack:.2f} fF` margin) | **{t4['status']}** |
 | **Track 5** | Multi-corner `50 MHz` (`20.0 ns`) setup & fast-corner hold endpoint classification (issues #522, #677; DR 0007) | LibreLane post-PnR OpenSTA (`0.25 ns` clock uncertainty, `0.95`/`1.05` early/late derate, `4.0 ns` I/O delay) + live OpenSTA re-verification | **Setup WS `{c5_slow['setup_ws_ns']:+.4f} ns` slow / `{c5_typ['setup_ws_ns']:+.4f} ns` typ / `{c5_fast['setup_ws_ns']:+.4f} ns` fast** (`fmax` **`{c5_slow['fmax_mhz']:.2f} / {c5_typ['fmax_mhz']:.2f} / {c5_fast['fmax_mhz']:.2f} MHz`**); **Hold WS `{c5_slow['hold_ws_ns']:+.4f} ns` slow / `{c5_typ['hold_ws_ns']:+.4f} ns` typ / `{c5_fast['hold_ws_ns']:+.4f} ns` fast**; **`{t5['total_setup_violations_all_corners']}` setup & `{t5['total_hold_violations_all_corners']}` hold violations** across all path classes | **{t5['status']}** |
-| **Track 6** | Whole-die `Metal4` PDN IR-drop, Netgen LVS & foundry KLayout SG13CMOS5L DRC sign-off (issues #60, #329, #350, #360, #365; DR 0023) | OpenROAD PSM (`nom_typ_1p20V_25C`), Netgen LVS, TritonRoute antenna/DRC, parsed `{fdrc_rep['artifact']}` & `klt drc` report ([`{klt_rec_id}`](../{klt_rec_rel})) | **`{ir['vpwr_worst_drop_mv']:.2f} mV` worst `VPWR` IR drop (`{ir['vpwr_worst_drop_pct']:.2f}%` of `1.20 V`), `{ir['vpwr_avg_drop_mv']:.2f} mV` avg** across **`{pgeom['total_vertical_strap_columns']}` `Metal4` strap columns** (`{pgeom['core_grid_2p10um_columns']}` core + `{pgeom['sram_bridge_2p81um_columns']}` SRAM bridge columns / `{pgeom['sram_bridge_2p81um_segments']}` bridge segments); **`{lvs['netgen_lvs_errors']}` LVS, `{lvs['route_antenna_violations']}` antenna, `{drc['klayout_pdk_sg13cmos5l_drc_violations']}` KLayout SG13CMOS5L DRC violations** | **{t6['status']}** |
+| **Track 6** | Whole-die `Metal4` PDN IR-drop, Netgen LVS & foundry KLayout SG13CMOS5L DRC sign-off (issues #60, #329, #350, #360, #365; DR 0023) | OpenROAD PSM (`nom_typ_1p20V_25C`), Netgen LVS, TritonRoute antenna/DRC, parsed `{fdrc_rep['artifact']}` & `klt drc` report ([`{klt_rec_id}`](../{klt_rec_rel})) | **`{ir['vpwr_worst_drop_mv']:.2f} mV` worst `VPWR` IR drop (`{ir['vpwr_worst_drop_pct']:.2f}%` of `1.20 V`), `{ir['vpwr_avg_drop_mv']:.2f} mV` avg** across **`{pgeom['total_vertical_strap_columns']}` `Metal4` strap columns** (`{pgeom['core_grid_2p10um_columns']}` core + `{pgeom['sram_bridge_2p81um_columns']}` SRAM bridge columns / `{pgeom['sram_bridge_2p81um_segments']}` bridge segments); **`{lvs['netgen_lvs_errors']}` LVS, `{lvs['route_antenna_violations']}` antenna, `{drc['klayout_pdk_sg13cmos5l_drc_violations']}` KLayout SG13CMOS5L DRC violations** | **{t6['status']}** |{pending_note}
 
 ---
 
@@ -5035,11 +5067,7 @@ def main() -> int:
         target_md.write_text(rendered_md, encoding="utf-8")
         print(f"Rendered {target_md} ({len(rendered_md)} bytes)", file=sys.stderr)
         return 0
-    all_images = sorted(p.stem for p in (REPO_ROOT / "firmware" / "build").glob("*.hex"))
-    if set(all_images) != set(IMAGE_TO_PROTOCOL_SUITE):
-        raise RuntimeError(
-            f"Firmware image inventory drift: disk={set(all_images) ^ set(IMAGE_TO_PROTOCOL_SUITE)}"
-        )
+    all_images = audited_images({p.stem for p in (REPO_ROOT / "firmware" / "build").glob("*.hex")})
 
     refresh_set: set[str] | None = None
     if args.refresh_images is not None:

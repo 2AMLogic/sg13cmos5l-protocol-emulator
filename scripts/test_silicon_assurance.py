@@ -186,7 +186,9 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
             <= dlys["nom_slow_1p08V_125C"]
         ), (pid, dlys)
 
-    disk_hex_files = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
+    build_hex = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
+    audited = set(rsa.audited_images({p.stem for p in build_hex}))
+    disk_hex_files = [p for p in build_hex if p.stem in audited]
     assert t1["firmware_image_count"] == len(disk_hex_files) == 36
     assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 108
     assert t1["passed_sdf_corner_runs"] == 108
@@ -573,6 +575,23 @@ def test_track6_pdn_irdrop_lvs_and_foundry_drc(summary_path: Path = SUMMARY_JSON
 
 
 def test_runner_pure_helpers_and_negative_controls() -> None:
+    # 0. Image inventory: every image is audited or recorded as pending
+    covered = set(rsa.IMAGE_TO_PROTOCOL_SUITE)
+    pending = set(rsa.PENDING_COVERAGE_IMAGES)
+    assert pending == {"eth_10bt_p", "eth_10bt_n"}
+    assert rsa.audited_images(covered | pending) == sorted(covered)
+    for bad in (
+        covered | pending | {"unlisted_image"},  # unknown image
+        covered,  # stale pending entry
+        (covered | pending) - {"uart_tx"},  # audited image gone
+    ):
+        try:
+            rsa.audited_images(bad)
+        except RuntimeError as exc:
+            assert "inventory drift" in str(exc)
+        else:
+            raise AssertionError("image inventory drift was accepted")
+
     # 1. Netlist preparation prunes 0-port physical filler/decap cells, keeps owl artwork,
     #    & renames escaped dotted instances across all SRAM macro hierarchies
     sample_nl = (

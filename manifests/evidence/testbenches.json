@@ -150,7 +150,7 @@
         "role": "testbench",
         "path": "formal/verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:ac3b82a1dca0b2f67850ea8dce7a3d70b735b357d04d5b62ba26570f0a99c1e2"
+        "content_hash": "sha256:66c557459f5efa074349c9edc9723da1422a39c0ad62d630fb3b281f761dffdb"
       },
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:4cfc41922ff5d28f73be424f455d5fae0f6e76f91551f8edd7559d18101c6513"
+        "content_hash": "sha256:8ce010e27755ffb773eedfc7e95b4ead5b7de3f047d29f516b89bfd6162f6515"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:37c33a01593312d0b1be05c572f352e74a256319107056d4d8a0b944fe40b108"
+        "content_hash": "sha256:9581b455d6125ba9d7a8c16a5113a6e89e3546008e0871abbc0c75327762b473"
       },
       {
         "check": "present",
