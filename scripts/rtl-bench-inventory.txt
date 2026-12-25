@@ -32,6 +32,7 @@ include firmware-can
 include firmware-ws2812
 include firmware-ws2812-rx
 include firmware-uart-rx
+include firmware-uart-peer
 include boot-uart-count-alias
 include firmware-midi
 include firmware-i2c-sr
