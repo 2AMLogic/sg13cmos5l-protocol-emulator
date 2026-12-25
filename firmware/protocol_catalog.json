@@ -252,6 +252,28 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
+    "eth_10bt_n": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [
+        6,
+        6
+      ],
+      "unit": "bit",
+      "uses_p1_crc": true,
+      "uses_p2_line": false
+    },
+    "eth_10bt_p": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [
+        6,
+        6
+      ],
+      "unit": "bit",
+      "uses_p1_crc": true,
+      "uses_p2_line": false
+    },
     "midi_rx": {
       "is_protocol": true,
       "direction": "rx",
