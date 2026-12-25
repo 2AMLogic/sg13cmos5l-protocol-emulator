@@ -3,22 +3,15 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 479/479 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 477/477 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 479,
-    "passed_count": 479,
+    "check_count": 477,
+    "passed_count": 477,
     "checks": [
-      {
-        "check": "present",
-        "role": "testbench",
-        "path": "firmware/tools/test_host_link.py",
-        "passed": true,
-        "content_hash": "sha256:dcc3dff62e5baf784b237cb9205d1e57df10e0ff0745e956d2c7b0ad42f3934b"
-      },
       {
         "check": "present",
         "role": "testbench",
@@ -185,7 +178,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:af0d613bd15bc52d45c5b72de64ca94522baa3c6c314e0b6d7b91ea41008fca8"
+        "content_hash": "sha256:ffb983daea8dc2605f8370583002ae07ccfed019bbd6fc97d04f049f93da97a7"
       },
       {
         "check": "present",
@@ -248,7 +241,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:cc384c29a282bec34679189a1fd864f31dc67c4618aa8ca9ecc6e87248ddac2e"
+        "content_hash": "sha256:803fbd513ffc4298c0c059eb88722f73a986b29e95626123ecff369ec6d25efc"
       },
       {
         "check": "present",
@@ -764,6 +757,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-can-peer.json",
+        "passed": true,
+        "content_hash": "sha256:88a368ac3a6711238b8989db31e146e1ec319e48521b217c7ec8c1f6443331d4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-can.json",
         "passed": true,
         "content_hash": "sha256:0499341b9c4c3f44d6888c292cf639a36b57f2a52c7cac6445291b398cd4b6a1"
@@ -795,13 +795,6 @@
         "path": "verification/request-firmware-dmx512.json",
         "passed": true,
         "content_hash": "sha256:c7a1f132f6066414385ce1ff3848d33e19df5dccf7014c89548a168ad18750cd"
-      },
-      {
-        "check": "present",
-        "role": "testbench",
-        "path": "verification/request-firmware-host-supervisor.json",
-        "passed": true,
-        "content_hash": "sha256:04361bb46e2d1bdf265007ba4dd7d77d6a07f55978a35cd0eb0b24df85ab5958"
       },
       {
         "check": "present",
@@ -1226,6 +1219,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_can_peer.py",
+        "passed": true,
+        "content_hash": "sha256:8e9dacf764e108deab979522e323b5798ecbd3a849d6c446bcc36464a1515c3a"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_classify_learned.py",
         "passed": true,
         "content_hash": "sha256:bd305adb7c2e6896f222f4bd367bc379b4a8adb0c2e26dfeb8a26ce654dfbea4"
@@ -1250,13 +1250,6 @@
         "path": "verification/test_firmware_dmx512.py",
         "passed": true,
         "content_hash": "sha256:115cf13f68f8c7f00b1c8e30415d5b35b21ede5685e0c28370d8a08084bca36d"
-      },
-      {
-        "check": "present",
-        "role": "testbench",
-        "path": "verification/test_firmware_host_supervisor.py",
-        "passed": true,
-        "content_hash": "sha256:797874dbbeada1454ea0e9987435de3c36b8054aee7de9272940998ef6e0bf95"
       },
       {
         "check": "present",
@@ -1688,13 +1681,6 @@
         "exit_status": 0,
         "passed": true,
         "local_only": true
-      },
-      {
-        "check": "dependency_binding",
-        "role": "testbench",
-        "testbench": "firmware/tools/test_host_link.py",
-        "declared": 0,
-        "passed": true
       },
       {
         "check": "dependency_binding",
@@ -2441,6 +2427,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-can-peer.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-can.json",
         "declared": 0,
         "passed": true
@@ -2470,13 +2463,6 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-firmware-dmx512.json",
-        "declared": 0,
-        "passed": true
-      },
-      {
-        "check": "dependency_binding",
-        "role": "testbench",
-        "testbench": "verification/request-firmware-host-supervisor.json",
         "declared": 0,
         "passed": true
       },
@@ -2903,6 +2889,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_can_peer.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_classify_learned.py",
         "declared": 0,
         "passed": true
@@ -2925,13 +2918,6 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_dmx512.py",
-        "declared": 0,
-        "passed": true
-      },
-      {
-        "check": "dependency_binding",
-        "role": "testbench",
-        "testbench": "verification/test_firmware_host_supervisor.py",
         "declared": 0,
         "passed": true
       },
@@ -3379,9 +3365,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.12.dev16+g9ff9a5764e1a",
-    "klt_git_commit": "9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
-    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -3390,7 +3376,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:4cd63dae631f711ba487b2a0b1998b77e97872b3510585c611629bb52446e337"
+      "content_hash": "sha256:e6aedbec0b571f93cca8211500e977c0e219dc02524aac9327ae0daf910a97c6"
     }
   }
 }

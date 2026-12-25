@@ -2818,6 +2818,29 @@ uart_row_case("an extra driven wire fails", "LDI   R2, 0x20", "LDI   R2, 0x60",
               "`WCTL UIO_DIR` must write 0x20")
 
 
+def can_row_case(name: str, old: str, new: str, diag: str, *extra: str):
+    @case(f"can_row: {name}")
+    def _(fx):
+        path = fx.path("firmware/asm/can_peer.asm")
+        text = path.read_text(encoding="utf-8")
+        assert old in text, old
+        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+        expect_fail(fx, diag, None if extra else "concrete-firmware-bench", *extra)
+
+
+can_row_case("a CAN_RXD mask off W2 fails", "LDI   R1, 0x40", "LDI   R1, 0x20",
+             "the table's CAN_RXD mask is 0x40")
+can_row_case("a CAN_TXD image off W1 fails", "LDI   R3, 0x20\n        OUT   UIO_OUT, R3",
+             "LDI   R3, 0x40\n        OUT   UIO_OUT, R3",
+             "OUT UIO_OUT must write 0x00 (dominant) or 0x20")
+can_row_case("reusing UIO_DIR as scratch fails", "WCTL  UIO_DIR, R2",
+             "WCTL  UIO_DIR, R2\n        WCTL  UIO_DIR, R2",
+             "bus-row CAN must write WCTL UIO_DIR once")
+can_row_case("driving extra uio bits via UIO_DIR fails", "LDI   R2, 0x20          ; recessive HIGH",
+             "LDI   R2, 0x60          ; recessive HIGH",
+             "table push-pull mask is 0x20", "--require-implemented")
+
+
 @case("structure: every prof_* handler is classified by METADATA_PROFILES")
 def _(fx):
     """`run_inventory` picks the layer a missing inventory file is reported on
@@ -3112,10 +3135,11 @@ def _(fx):
     assert emu["record"] == EMU_RECORD, out
     assert emu["bus_wires"] == {"W0": "uio[4]", "W1": "uio[5]", "W2": "uio[6]", "W3": "uio[7]"}, out
     assert emu["variants"]["can"] == {
-        "phases": ["can"], "on_map": [], "needs_variant": ["firmware/asm/can_2a.asm"], "variants": []}, out
+        "phases": ["can"], "on_map": [], "needs_variant": ["firmware/asm/can_2a.asm"],
+        "variants": ["firmware/asm/can_peer.asm", "firmware/asm/can_sender.asm"]}, out
     assert sorted(emu["variants"]) == ["can", "dali", "i2c", "modbus", "onewire", "ps2", "spi", "swd", "uart"], out
     assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 27, out
-    # Modbus client and SPI 4-mode device images (+ bench) are written for DR 0030's bus row
+    # the CAN conversation pair, the Modbus client and the SPI 4-mode device images are written for the bus row
     assert emu["variants"]["modbus"] == {
         "phases": ["modbus"], "on_map": [], "needs_variant": ["firmware/asm/modbus_rtu.asm"],
         "variants": ["firmware/asm/modbus_client.asm"]}, out
@@ -3137,7 +3161,7 @@ def _(fx):
         ],
     }, out
     assert all(v["variants"] == [] and v["on_map"] == [] for k, v in emu["variants"].items()
-               if k not in ("modbus", "spi")), out
+               if k not in ("can", "modbus", "spi")), out
     slots = emu["slots"]
     assert [s["name"] for s in slots][:2] == ["boot", "classifier"] and slots[0]["pending"] is None and slots[1]["pending"], out
     assert slots[2] == {"name": "uart_rx", "role": "protocol", "protocol": "uart",
@@ -3289,7 +3313,7 @@ def _(fx):
     expect_fail(fx, "emulator-map.protocols.uart.uart_rx: the uart_rx phase is already can's", EMU)
     fx.reset()
     fx.mutate_emulator_table(lambda t: t["protocols"].pop("modbus"))
-    fx.mutate_emulator_table(lambda t: t["inventory"][0].pop("on"))  # its row names modbus
+    fx.mutate_emulator_table(lambda t: [r.pop("on", None) for r in t["inventory"] if r.get("on") == "modbus"])
     # a map that is not sound is reported without reading the manifest
     out = expect_fail(fx, "emulator-map.protocols: no protocol places the modbus phase, so a modbus image "
                           "cannot be held to the row", EMU)
@@ -3486,7 +3510,7 @@ def _(fx):
 @case("emulator-map: an `on` that is not a protocol of the map fails")
 def _(fx):
     add_row_receiver(fx, on="usb")
-    expect_fail(fx, "emulator-map.inventory[9] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
+    expect_fail(fx, "emulator-map.inventory[11] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
                     "the emulator map", EMU)
 
 
