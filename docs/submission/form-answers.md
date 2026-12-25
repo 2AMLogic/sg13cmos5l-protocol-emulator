@@ -349,7 +349,7 @@ Cites live STA/SDF records
 [`librelane-corner-timing 20261212-021620-420f513`](../../verification/records/librelane-corner-timing/records/20261212-021620-420f513.md),
 [`sta-corner-sweep 20261212-021630-420f513`](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md),
 [`librelane-corner-timing 20261224-075836-a6c2ee3`](../../verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md),
-and [`post-layout-sdf-regression 20261224-111630-397595c`](../../verification/records/post-layout-sdf-regression/records/20261224-111630-397595c.md).
+and [`post-layout-sdf-regression 20261224-163843-f32faa8`](../../verification/records/post-layout-sdf-regression/records/20261224-163843-f32faa8.md).
 
 <!-- form-answer:Q31:begin -->
 ```text
@@ -361,7 +361,7 @@ and [`post-layout-sdf-regression 20261224-111630-397595c`](../../verification/re
 - Program loading (DR 0013, spec/decision-records/0013-program-loading.md): MODE=1 (ui_in[7]=1 at rst_n release) shifts 1 serial bit per clk on ui_in[0] into bank ui_in[3:2]; MODE=0 runs the on-chip boot ROM supporting UART boot and 0x03 SPI-flash boot/hot-load on uio[0..3] (12.5 MHz SCK at 50 MHz clk, >= 40 ns MOSI setup/hold; firmware/asm/supervisor.asm).
 
 3) Optional 60 MHz (16.667 ns) demo-board clock characterization for 2-engine lockstep 10BASE-T Ethernet TX (spec/decision-records/0029-10base-t-transmit-in-firmware.md, status Proposed — not ratified):
-- On the unchanged 50 MHz routed database (no re-route), 3-corner post-route OpenSTA closes at 16.667 ns (+3.37 ns slow setup slack, 0 hold violations, <= 4.54 ns intra-tile skew bound; verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md), and 3-corner post-route SDF GLS decodes frames across all 3 corners with <= 280 ps measured TD+/TD- pin skew (verification/records/post-layout-sdf-regression/records/20261224-111630-397595c.md).
+- On the unchanged 50 MHz routed database (no re-route), 3-corner post-route OpenSTA closes at 16.667 ns (+3.37 ns slow setup slack, 0 hold violations, <= 4.54 ns intra-tile skew bound; verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md), and 3-corner post-route SDF GLS decodes frames across all 3 corners with <= 280 ps measured TD+/TD- pin skew (verification/records/post-layout-sdf-regression/records/20261224-163843-f32faa8.md).
 - Stated pre-silicon limits: SRAM macro simulated functionally without SDF timing arcs, requires a <= 100 ppm 60 MHz oscillator, omits link pulses, and does not model the Tiny Tapeout mux, 3.3 V I/O pads, board parasitics, or a real link partner.
 ```
 <!-- form-answer:Q31:end -->
