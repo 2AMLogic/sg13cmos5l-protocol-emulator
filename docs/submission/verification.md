@@ -140,7 +140,7 @@ failing `.asm` byte for byte.
 
 | Claim | Oracle | Record | Repro | Limits |
 |---|---|---|---|---|
-| Serial program-load path and loader pin sequence | CRC-16/XMODEM from `binascii`; loader generator tests | [firmware-loadseq 20261212-024841](../../verification/records/firmware-loadseq/records/20261212-024841-420f513.md): 6/6 and 3/3 | `... request-loadseq.json ...`, `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` | The `PM_CRC` readout on `uo_out` (DR 0013 layer 1, #167 merged) is built and graded against `binascii.crc_hqx` by [load-integrity 20261212-034001](../../verification/records/load-integrity/records/20261212-034001-420f513.md): PASS 9/9, RTL (pin-only on gates in 3.5). |
+| Serial program-load path and loader pin sequence | CRC-16/XMODEM from `binascii`; loader generator tests | [firmware-loadseq 20261224-160830](../../verification/records/firmware-loadseq/records/20261224-160830-f32faa8.md): 6/6 and 3/3 | `... request-loadseq.json ...`, `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` | The `PM_CRC` readout on `uo_out` (DR 0013 layer 1, #167 merged) is built and graded against `binascii.crc_hqx` by [load-integrity 20261212-034001](../../verification/records/load-integrity/records/20261212-034001-420f513.md): PASS 9/9, RTL (pin-only on gates in 3.5). |
 | Boot ROM: with `MODE` low the core runs the ROM and never decodes program memory unless a boot program verified the image; warm start refuses signature `0x0000` | Independent ISA prediction of the idle state; ROM mutants | [boot-rom 20261212-022152](../../verification/records/boot-rom/records/20261212-022152-420f513.md): PASS 7/7, 13 of 13 mutants caught | `... request-boot-rom.json ...`; `python3 verification/boot_rom_mutants.py --out <dir>` | RTL. DR 0013 is Proposed. |
 | SPI-flash boot reads one clean mode-0 `0x03` transaction, runs only a signed image, blank/zero/corrupt flash never reaches `RUN` | `reference_models/spi_flash.py` | [boot-spi 20261224-172701](../../verification/records/boot-spi/records/20261224-172701-c47f080.md): PASS 6/6, 12 of 12 mutants caught (the mutant run is the prior record's) | `... request-boot-spi.json ...`; `python3 verification/boot_spi_mutants.py --out <dir>` | RTL. A model of one flash behaviour, not a part datasheet. |
 | UART load at nominal rate and ±2 %, corrupted payloads, bad CRCs, a count whose complement does not match (#211) and a wrong magic never reach `RUN`; a loaded `uart_tx` program is graded by its own model | `uart_boot_host.py` | [boot-uart 20261212-022329](../../verification/records/boot-uart/records/20261212-022329-420f513.md): PASS 8/8, 8 of 8 ROM mutants caught (earlier frame: [20261010-132617](../../verification/records/boot-uart/records/20261010-132617-8372c57.md), 8/8, 7 of 7 <!-- superseded-ok: the pre-#211 frame, kept as history -->) | `... request-boot-uart.json ...`; `python3 verification/boot_uart_mutants.py --out <dir>` | Finding F8 and its residue: next row. |
@@ -227,8 +227,8 @@ header of `flow/run-post-layout-sdf.sh`:
   `scripts/run_silicon_assurance.py`, summary
   [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)).
 
-  - **Track 1** covers the 36 loadable images in `firmware/build/*.hex`
-    across 15 protocols (`108/108` corner runs) and all 3 multi-engine workloads
+  - **Track 1** covers the 37 loadable images in `firmware/build/*.hex`
+    across 15 protocols (`111/111` corner runs) and all 3 multi-engine workloads
     (`9/9`). At the 16 ns strobe in each cycle, every sampled driven output
     was known and matched the 4-state RTL reference. Each workload passed its
     reference-model checks. The single-engine images also matched the ISS.
@@ -400,8 +400,8 @@ added four complementary verification layers:
 2. **6-Track Silicon Assurance ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md), `python3 scripts/run_silicon_assurance.py`)**:
    4-state (`0/1/X/Z`) 3-corner post-route SDF GLS across all 15 protocol
    families, all 3 multi-engine concurrent workloads, all 4 boot modes, and 10
-   asynchronous `rst_n` release offsets (`156/156` Track 1 runs PASS: `117`
-   SDF corner runs and `39` 4-state RTL reference runs; Track 2 `27/27`
+   asynchronous `rst_n` release offsets (`160/160` Track 1 runs PASS: `120`
+   SDF corner runs and `40` 4-state RTL reference runs; Track 2 `27/27`
    boot-case and `30/30` offset corner runs PASS), plus `ngspice-47`
    PSP103 transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits
    (`docs/data/spice_pad_audit.json`).

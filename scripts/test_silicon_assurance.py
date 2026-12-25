@@ -8,8 +8,8 @@ Verifies:
      and zero leaked home/temp paths or hostnames.
   2. Track 1: 4-state (`0/1/X/Z`) 3-corner (`slow`, `typ`, `fast`) post-PnR SDF
      gate-level simulation coverage across all 16 canonical protocol suites
-     (`48/48` PASS) and all 36 committed `firmware/build/*.hex` images
-     (`108/108` SDF GLS PASS + `36/36` 4-state RTL PASS), plus DR 0027 4-engine
+     (`48/48` PASS) and all 37 committed `firmware/build/*.hex` images
+     (`111/111` SDF GLS PASS + `37/37` 4-state RTL PASS), plus DR 0027 4-engine
      concurrent `multi_engine_sdf` (`multi_engine_bridge`, `multi_engine_loopback`,
      and `multi_engine_sec_pm_reload_eng3`) on 4-engine `S.2` summaries, zero
      X/Z output errors, zero RTL/ISS lockstep mismatches, monotonic
@@ -182,11 +182,13 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
             <= dlys["nom_slow_1p08V_125C"]
         ), (pid, dlys)
 
-    disk_hex_files = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
-    assert t1["firmware_image_count"] == len(disk_hex_files) == 36
-    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 108
-    assert t1["passed_sdf_corner_runs"] == 108
-    assert t1["total_rtl_reference_runs"] == 36
+    build_hex = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
+    audited = set(rsa.audited_images({p.stem for p in build_hex}))
+    disk_hex_files = [p for p in build_hex if p.stem in audited]
+    assert t1["firmware_image_count"] == len(disk_hex_files) == 37
+    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 111
+    assert t1["passed_sdf_corner_runs"] == 111
+    assert t1["total_rtl_reference_runs"] == 37
 
     fw_by_name = {e["image"]: e for e in t1["firmware_images"]}
     assert set(fw_by_name) == {p.stem for p in disk_hex_files}
@@ -538,6 +540,23 @@ def test_track6_pdn_irdrop_lvs_and_foundry_drc(summary_path: Path = SUMMARY_JSON
 
 
 def test_runner_pure_helpers_and_negative_controls() -> None:
+    # 0. Image inventory: every image is audited or recorded as pending
+    covered = set(rsa.IMAGE_TO_PROTOCOL_SUITE)
+    pending = set(rsa.PENDING_COVERAGE_IMAGES)
+    assert pending == {"eth_10bt_p", "eth_10bt_n"}
+    assert rsa.audited_images(covered | pending) == sorted(covered)
+    for bad in (
+        covered | pending | {"unlisted_image"},  # unknown image
+        covered,  # stale pending entry
+        (covered | pending) - {"uart_tx"},  # audited image gone
+    ):
+        try:
+            rsa.audited_images(bad)
+        except RuntimeError as exc:
+            assert "inventory drift" in str(exc)
+        else:
+            raise AssertionError("image inventory drift was accepted")
+
     # 1. Netlist preparation prunes 0-port physical filler/decap cells, keeps owl artwork,
     #    & renames escaped dotted instances across all SRAM macro hierarchies
     sample_nl = (
