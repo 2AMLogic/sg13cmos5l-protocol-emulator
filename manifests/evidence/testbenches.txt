@@ -42,6 +42,14 @@
 # also recorded in `docs/data/silicon_assurance_summary.json`). The PDK
 # revision is unchanged.
 #
+# Refreshed 2026-12-24 for issue #884 (reactive I2C controller/target, SPI
+# controller/device, and WS2812 strip bus simulator devices + `#864` trace
+# recording): `firmware-bus-devices` gains
+# `verification/request-firmware-bus-devices-i2c-spi-ws2812.json`,
+# `verification/test_firmware_bus_devices_i2c_spi_ws2812.py`, and
+# `verification/test_bus_devices_i2c_spi_ws2812.py` (in `npm run lint`). The
+# PDK revision is unchanged.
+#
 # Refreshed 2026-12-24 for issue #879 (reactive CAN 2.0A and UART 8N1 bus
 # simulator devices with seeded picosecond time-bases, waveform.Signal session
 # recording, and mid-run hot-swap): a `firmware-bus-devices` experiment line is
@@ -317,7 +325,7 @@ experiment  control-space  verification/test_control_space.py; `klt functional-v
 experiment  core-datapath  verification/test_protocol_emulator.py; `klt functional-verification verification/request-protocol-emulator.json --format json`
 experiment  die-area-baseline  `./flow/run-die-area-par.sh` [PDK] from the repository root; synthesizes both tops and runs `klt place-and-route` to the `place` stage with the program-memory SRAM macros and `tt_2am_owl_emblem` declared in `request.macros` (klt 0.9.0 or later: klt on PATH or `KLT_BIN=<klt>`); the SG13CMOS5L PDK, `ihp-sg13cmos5l`, is resolved by `klt pdk find`; native OpenROAD or the Docker wrapper on PATH satisfies the runner's `openroad` check; writes flow/die-area-par-results.json (gitignored; the record's artifacts freeze a copy); record 20261212-021635-420f513 measured both tops at placement -- a placement-stage area figure, not a signoff result
 experiment  firmware-assembler-roundtrip  verification/test_firmware_roundtrip.py; `klt functional-verification verification/request-firmware-roundtrip.json --format json`
-experiment  firmware-bus-devices  verification/test_firmware_bus_devices.py + verification/bus_devices/; `klt functional-verification verification/request-firmware-bus-devices.json --format json`; simulator-free self-test `python3 verification/test_bus_devices.py` (in `npm run lint`); mid-run swap runner `python3 verification/bus_devices/swap_demo.py` (reactive CAN 2.0A and UART 8N1 bus simulator devices, issue #879)
+experiment  firmware-bus-devices  verification/test_firmware_bus_devices.py, verification/test_firmware_bus_devices_i2c_spi_ws2812.py + verification/bus_devices/; `klt functional-verification verification/request-firmware-bus-devices.json --format json` and `klt functional-verification verification/request-firmware-bus-devices-i2c-spi-ws2812.json --format json`; simulator-free self-tests `python3 verification/test_bus_devices.py` and `python3 verification/test_bus_devices_i2c_spi_ws2812.py` (both in `npm run lint`); mid-run swap runner `python3 verification/bus_devices/swap_demo.py` (reactive CAN, UART, I2C, SPI, and WS2812 bus simulator devices, issues #879, #884)
 experiment  firmware-gate-level  `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261212-022000-420f513/
 experiment  firmware-i2c  verification/test_firmware_i2c.py, test_firmware_i2c_sr.py, test_firmware_i2c_ack.py; `klt functional-verification verification/request-firmware-i2c.json --format json`, `... request-firmware-i2c-sr.json ...` and `... request-firmware-i2c-ack.json ...`; ACK-schedule controls `python3 verification/i2c_ack_schedule_mutants.py --out <dir>` (issue #258)
 experiment  firmware-loadseq  verification/test_loadseq.py, test_loadseq_top.py; `klt functional-verification verification/request-loadseq.json --format json` and `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` (not in run-rtl-benches.sh; cold-started by hand for this audit, both pass)
