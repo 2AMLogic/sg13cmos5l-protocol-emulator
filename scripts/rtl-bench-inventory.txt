@@ -39,6 +39,7 @@ include firmware-uart-peer
 include boot-uart-count-alias
 include firmware-midi
 include firmware-i2c-sr
+include firmware-i2c-target
 include firmware-swd
 include firmware-swd-target
 include isa-lockstep
