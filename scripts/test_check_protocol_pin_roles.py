@@ -568,7 +568,7 @@ def _(fx):
     rel = "firmware/asm/spi_mode2.asm"
     fx.mutate(rel, "        WCTL  UIO_DIR, R3       ; DR 0012: push-pull on uio[0], uio[1], uio[3]\n", "")
     ck = load_checker().Checker(fx.root, RECORD, EMU_RECORD)
-    ck.load_emulator()  # as `run` does: the map inventories bus-row variants
+    ck.load_emulator()  # its inventory rows join DR 0010's in load_table
     assert ck.load_table(), ck.schema.errors
     ck.run_inventory()
     ck.inv[rel]["profile"] = "added_profile"
@@ -815,6 +815,24 @@ concrete_mutation_case(
 
 table_move_case("Modbus DE moved in the table alone", "modbus",
                 "uo_out[1]", "uo_out[2]", "DE", "firmware/asm/modbus_rtu.asm")
+
+# The bus-row client (issue #893) is held to the same `modbus` profile on the
+# emulator map's wires; its data bit is shifted up to the TX pin.
+concrete_mutation_case(
+    "Modbus client data bit shifted past the TX pin",
+    "firmware/asm/modbus_client.asm",
+    "        SHF   R2, LEFT          ;  bit 5\n",
+    "        SHF   R2, LEFT          ;  bit 5\n        SHF   R2, LEFT\n",
+    "can write 0x50",
+)
+
+concrete_mutation_case(
+    "Modbus client stop image writes a pin outside TX/DE",
+    "firmware/asm/modbus_client.asm",
+    "        LDI   R2, 0x30          ;  = 434",
+    "        LDI   R2, 0x70          ;  = 434",
+    "can write 0x70",
+)
 
 
 concrete_mutation_case(
@@ -2004,7 +2022,7 @@ def _(fx):
 def _(fx):
     mod = load_checker()
     ck = mod.Checker(REPO_ROOT, RECORD, EMU_RECORD)
-    ck.load_emulator()  # as `run` does: the map inventories bus-row variants
+    ck.load_emulator()  # its inventory rows join DR 0010's in load_table
     assert ck.load_table(), ck.schema.errors
     scl, sda = ck.mask_of("i2c_transfer", "SCL"), ck.mask_of("i2c_transfer", "SDA")
     src = ('b.raw("""\n'
@@ -3029,8 +3047,12 @@ def _(fx):
         "phases": ["can"], "on_map": [], "needs_variant": ["firmware/asm/can_2a.asm"], "variants": []}, out
     assert sorted(emu["variants"]) == ["can", "dali", "i2c", "modbus", "onewire", "ps2", "spi", "swd", "uart"], out
     assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 27, out
+    # the Modbus client and the I2C target are the stand-alone images written for the row
+    assert emu["variants"]["modbus"] == {
+        "phases": ["modbus"], "on_map": [], "needs_variant": ["firmware/asm/modbus_rtu.asm"],
+        "variants": ["firmware/asm/modbus_client.asm"]}, out
     assert {k: v["variants"] for k, v in emu["variants"].items() if v["variants"]} == {
-        "i2c": ["firmware/asm/i2c_target.asm"]}, out
+        "i2c": ["firmware/asm/i2c_target.asm"], "modbus": ["firmware/asm/modbus_client.asm"]}, out
     assert all(v["on_map"] == [] for v in emu["variants"].values()), out
     slots = emu["slots"]
     assert [s["name"] for s in slots][:2] == ["boot", "classifier"] and slots[0]["pending"] is None and slots[1]["pending"], out
@@ -3183,6 +3205,7 @@ def _(fx):
     expect_fail(fx, "emulator-map.protocols.uart.uart_rx: the uart_rx phase is already can's", EMU)
     fx.reset()
     fx.mutate_emulator_table(lambda t: t["protocols"].pop("modbus"))
+    fx.mutate_emulator_table(lambda t: t["inventory"][0].pop("on"))  # its row names modbus
     # a map that is not sound is reported without reading the manifest
     out = expect_fail(fx, "emulator-map.protocols: no protocol places the modbus phase, so a modbus image "
                           "cannot be held to the row", EMU)
