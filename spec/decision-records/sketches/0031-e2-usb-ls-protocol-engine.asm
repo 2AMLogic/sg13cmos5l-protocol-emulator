@@ -43,7 +43,7 @@
 ;
 ; Timing: the mailbox poll is 3 cycles; an ordinary bit is 14 cycles from the
 ; popping RCTL back to the poll and the byte boundary 16 (the .cyclesec totals
-; below), 15 for a stuffed bit. Engine 1's closest two writes are 14 cycles
+; below), 14 for a stuffed bit. Engine 1's closest two writes are 14 cycles
 ; apart (DR 0031 s.5.3, s.5.4): 0031_recount.py part 3 runs this program
 ; behind Engine 1 and checks that no byte is overwritten unread.
 

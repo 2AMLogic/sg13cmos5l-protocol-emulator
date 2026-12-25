@@ -165,7 +165,15 @@ bit-stuffing error (§7.1.9.1).
 
 ## 5. Receive cycle budget at 50 MHz
 
-A low-speed bit is 666.67 ns = **33.333 core cycles**. Every number in §5.1
+A low-speed bit is 666.67 ns = **33.333 core cycles**. That figure assumes a
+50 MHz (20 ns) core clock, which is target-spec row 4 and is **`unmet`**
+(`spec/gap-to-submission.md`): post-route, the **LibreLane** sign-off flow and
+`klt sta` on the same routed design both close 20 ns at the three
+macro-characterized corners of DR 0007, while min/max-RC interconnect corners
+and a silicon clock are unmeasured. Those are results for the design as built,
+not for anything in this record.
+
+Every number in §5.1
 is [counted] from the listing of `0031-e1-usb-ls-line-engine.asm`
 (`CYCLES` lines quoted in Appendix A); §5.2 is [counted] from
 `0031-e2-usb-ls-protocol-engine.asm`; §5.3 and §5.4 are [modelled]; §5.5 is
@@ -507,9 +515,9 @@ rather than from the start of an SE0 whose length the host chooses.
 | SE0→J: E1's `se0wait` poll (3) sees the line leave SE0; `AND`, `BZ`, `LDI 0xFE`, `WCTL` writes `0xFE` | ≤ 7 | [counted] (≤ 3 to the detecting `IN` — 3-cycle `se0wait`, vs §5.3's 4-cycle cell poll — + 4: `AND`, `BZ`, `LDI`, `WCTL`) |
 | E2: poll sees it (≤ 3), pop (1), the request is written | ≤ 18 | [estimated]: ≤ 7 more for the branch on `0xFE` and the request byte |
 | E3: poll sees it (≤ 3), `RCTL MBOX_DATA` reads the request (*T*) | ≤ 22 | 3 [counted] + 1 |
-| E3: `e3_setup`, 53 cycles, 31 of them the reply pad (`LDI`, `OUT UIO_OUT`, `WAIT 28`) | ≤ 74 | [counted] (22 + 53 − 1: the section's first instruction is the `RCTL` already counted at *T*) |
-| E3: `WCTL LINE_PUT`, `RCTL LINE_OUT`, `OUT UIO_OUT` | ≤ 77 | [counted] (3; `e3_first_bit` is 4 with the read that follows) |
-| **First K on the pads**, one cycle after the `OUT` (DR 0001 "Drive on edge") | **≤ 78** | 2.34 bit times; includes E2's 7 estimated cycles |
+| E3: `e3_setup`, 69 cycles, 47 of them the reply pad (`LDI`, `OUT UIO_OUT`, `WAIT 44`) | ≤ 90 | [counted] (22 + 69 − 1: the section's first instruction is the `RCTL` already counted at *T*) |
+| E3: `WCTL LINE_PUT`, `RCTL LINE_OUT`, `OUT UIO_OUT` | ≤ 93 | [counted] (3; `e3_first_bit` is 4 with the read that follows) |
+| **First K on the pads**, one cycle after the `OUT` (DR 0001 "Drive on edge") | **≤ 94** | 2.82 bit times; includes E2's 7 estimated cycles |
 
 **The 2.0 bit-time floor is cleared on counted terms.** The earliest case needs
 no estimate of E2's branch, only that E2 asks for the reply after popping
@@ -517,10 +525,19 @@ no estimate of E2's branch, only that E2 asks for the reply after popping
 *t*ref + 4 at the earliest; E2 reads the status a cycle later at best and pops
 3 cycles after that (8); its request write is at least one cycle on (9); E3
 reads the status after that and reads the request 3 cycles later, *T* ≥
-*t*ref + 13. The first K is *T* + 56 (`e3_setup`, `e3_first_bit` to `OUT`,
-drive on edge), so **≥ *t*ref + 69**, 2.3 cycles above the 66.7-cycle minimum.
-The margin is small: #914 may lengthen the pad, and there is room, since the
-latest case is 138 cycles (4.2 bit times) below the 6.5 bit-time maximum.
+*t*ref + 13. The first K is *T* + 72 (`e3_setup`, `e3_first_bit` to `OUT`,
+drive on edge), so **≥ *t*ref + 85**, 18.3 cycles (367 ns) above the
+66.7-cycle minimum. The latest case is 122 cycles (3.7 bit times) below the
+6.5 bit-time maximum.
+
+**Why the pad is this long.** These counts are from the transition as E1's
+sample sees it. §7.1.18.1 is measured on the bus, and where inside a
+low-speed edge (75–300 ns, §7.1.2.1) a CMOS input changes its reading is not
+bounded here (§8). The floor's margin, 367 ns, is longer than the longest
+such edge, so a threshold that reads the SE0→J early by anything up to a whole
+edge still leaves the reply above 2 bit times. That is arithmetic against the
+specification's edge limit, not a measurement of the pad, and it assumes the
+edge is one §7.1.2.1 allows. #914 may re-size the pad once it has one.
 
 **When our drivers turn on.** `UIO_OUT` resets to `0x00`, so driving
 without loading it would put SE0 on the bus. The E3 sketch writes J (`0x02`)
@@ -528,9 +545,9 @@ to `UIO_OUT` at *T* + 21, inside the pad and with `UIO_DIR` still 0, so the
 drivers come on showing J [counted from the sketch and read from the RTL;
 not run]. The host drives J for one bit time after its
 SE0→J (§7.1.7.4.1), so until about *t*ref + 33.3. E3 writes `UIO_DIR` last,
-after the pad and just ahead of the first symbol, at *T* + 52: no earlier than
-**_t_ref + 65**, about 31 cycles after the host has released, and no later than
-*t*ref + 74 (with E2's estimate), 4 cycles before our first K. [counted from
+after the pad and just ahead of the first symbol, at *T* + 68: no earlier than
+**_t_ref + 81**, about 47 cycles after the host has released, and no later than
+*t*ref + 90 (with E2's estimate), 4 cycles before our first K. [counted from
 the sketches; only the latest case uses an estimate]
 
 These are sums over unexecuted listings. #914 still has to assemble E2's
@@ -617,9 +634,9 @@ pin or word limit found here blocks it. That registers suffice is
 [estimated], not shown: E2's four are all in use and the CRC field gate's
 verdict has to live in the program counter,
 with duplicated loop bodies (§5.2), which costs words (the E2 sketch takes 38
-of 256); it is not written. With the 31-cycle reply pad in the E3
-sketch the first K is no earlier than 69 cycles after *t*ref (counted; the
-minimum is 66.7) and no later than 78 (with E2's estimate; the maximum is
+of 256); it is not written. With the 47-cycle reply pad in the E3
+sketch the first K is no earlier than 85 cycles after *t*ref (counted; the
+minimum is 66.7) and no later than 94 (with E2's estimate; the maximum is
 216.7), §6; reset detection is an idle loop with a wide legal window
 (§5.5, estimated); the device state fits in program-memory data words; the four
 sketches take 7 + 97 + 37 + 32 words and the full programs are estimated at
@@ -693,9 +710,14 @@ RTL, on gates or with SDF, and no firmware is shipped by this record.
   times is rejected. #913: a negative control in which a seventh `1` is rejected, with one
   dribble bit after five `1`s accepted (§5.2); and its decision record bounds
   or costs an unresolved `IN` sample (§8).
-- **No ratified text moves.** DR 0015's deferral is lifted, if at all, by
-  the decision record of the receive-only issue (#913), the first work that
-  would ship a receive path, through the keys. Until that record is
+- **This record moves no ratified text, but Step 2 has to.** DR 0015 is
+  Ratified: its reopening condition 1 reopens receive only by admitting P4,
+  which §7 rejects, and item 3 of its 2026-12-12 note defers Low-Speed USB RX
+  past 2027-01-18. A receive path on the frozen engines does not satisfy that
+  condition. The decision record of the receive-only issue (#913), the first
+  work that would ship a receive path, must therefore **amend** DR 0015 (that
+  reopening condition and that deferral, for low-speed USB only), through the
+  keys. Until that record is
   ratified, row 2 reads as it does today.
 - **If Step 2 lands, it adds:** four program images under `firmware/asm/`
   with a `usb_ls_device` profile in DR 0010's pin-role table, a host model
@@ -733,7 +755,7 @@ python3 firmware/tools/asm.py spec/decision-records/sketches/0031-e1-usb-ls-line
 0031-e2: WORDS 37  e2_init 5  e2_poll 3  e2_bit 14  e2_byte_end 3  e2_stuffed 5
                    e2_reject_poll 3  e2_reject_bit 3
                    e2_event 1
-0031-e3: WORDS 32  e3_poll 3  e3_setup 53  e3_first_bit 4
+0031-e3: WORDS 32  e3_poll 3  e3_setup 69  e3_first_bit 4
 ```
 
 `e2_byte_end` is the 3 cycles added on the boundary (`e2_stuffed` 5 is the tail of the 14-cycle stuffed path); the boundary path is
@@ -773,5 +795,5 @@ began in the model. **E2, byte boundary** = `e2_bit` without its `JMP` (13 one-c
 instructions) + `e2_byte_end` (3) = 16. **SE0→J (`0xFE`)** = `se0wait` poll
 (≤ 3) + 4 (`AND`, `BZ`, `LDI`, `WCTL`) = ≤ 7 (≤ 3.00 cycles to the detecting
 `IN` in the model, vs ≤ 4.00 for §5.3's 4-cycle cell poll). **§6 first K** =
-≤ 7 + (3 + 1 + 7 [estimated] in E2) + (3 + 1 in E3 to *T*) + (53 − 1 in
-`e3_setup` after *T*) + 3 (`e3_first_bit` to `OUT`) + 1 (drive on edge) = ≤ 78.
+≤ 7 + (3 + 1 + 7 [estimated] in E2) + (3 + 1 in E3 to *T*) + (69 − 1 in
+`e3_setup` after *T*) + 3 (`e3_first_bit` to `OUT`) + 1 (drive on edge) = ≤ 94.

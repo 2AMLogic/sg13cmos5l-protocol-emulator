@@ -135,7 +135,7 @@ def recount(progs):
         i.cycles for i in e3.instructions[e3_pop_addr + 1 : sec3["e3_setup"].end_addr + 1]
     )
     pad_start = at(e3, "LDI R1, 0x02")
-    pad_end = at(e3, "WAIT 28")
+    pad_end = at(e3, "WAIT 44")
     preload = e3.instructions[pad_start + 1]
     if preload.text != "OUT UIO_OUT, R1" or preload.addr >= sec3["e3_setup"].end_addr:
         raise AssertionError("J is not preloaded onto UIO_OUT ahead of the UIO_DIR write")
@@ -178,20 +178,20 @@ def recount(progs):
         ("E2 event byte: pop .. BNZ event, JMP init, e2_init", 12, 6 + s2["e2_event"] + s2["e2_init"]),
         ("E3 words", 32, len(e3.instructions)),
         ("E3 inbox poll, one iteration (e3_poll)", 3, s3["e3_poll"]),
-        ("E3 request read -> first slot (e3_setup)", 53, s3["e3_setup"]),
+        ("E3 request read -> first slot (e3_setup)", 69, s3["e3_setup"]),
         ("E3 first slot up to the OUT (e3_first_bit)", 4, s3["e3_first_bit"]),
         ("s.6 E1 se0wait poll, one iteration (IN, AND, BZ)", 3, se0wait_period),
         ("s.6 E1 SE0->J: detecting IN -> 0xFE write (AND..WCTL)", 4, se0_after_in),
         ("s.6 E1 SE0->J -> 0xFE written (se0wait + AND..WCTL)", 7, s6_e1_fe),
-        ("s.6 E3 T -> UIO_DIR write (e3_setup - RCTL)", 52, e3_setup_after_pop),
-        ("s.6 E3 pad inside e3_setup (LDI, OUT, WAIT 28)", 31, e3_pad),
+        ("s.6 E3 T -> UIO_DIR write (e3_setup - RCTL)", 68, e3_setup_after_pop),
+        ("s.6 E3 pad inside e3_setup (LDI, OUT, WAIT 44)", 47, e3_pad),
         ("s.6 E3 e3_first_bit up to OUT UIO_OUT", 3, e3_to_out),
-        ("s.6 counted terms only (excl. E2 <=7 est.) -> first K", 71, s6_counted_only),
+        ("s.6 counted terms only (excl. E2 <=7 est.) -> first K", 87, s6_counted_only),
         ("s.6 chain to E2 request written (incl. E2 <=7 est.)", 18, s6_e2_req),
         ("s.6 chain to E3 request read T (incl. E2 <=7 est.)", 22, s6_e3_t),
-        ("s.6 chain to E3 e3_setup / UIO_DIR (incl. E2 <=7 est.)", 74, s6_e3_setup),
-        ("s.6 chain to E3 OUT UIO_OUT (incl. E2 <=7 est.)", 77, s6_e3_out),
-        ("s.6 first K on the pads (incl. E2 <=7 est., 31-cycle pad)", 78, s6_first_k),
+        ("s.6 chain to E3 e3_setup / UIO_DIR (incl. E2 <=7 est.)", 90, s6_e3_setup),
+        ("s.6 chain to E3 OUT UIO_OUT (incl. E2 <=7 est.)", 93, s6_e3_out),
+        ("s.6 first K on the pads (incl. E2 <=7 est., 47-cycle pad)", 94, s6_first_k),
     ]
     for j in range(1, 8):
         rows.append((f"E1 change seen by poll {j}: cell IN -> next cell IN", 4 * j + 20, 4 * j + s1["e1_found"]))
