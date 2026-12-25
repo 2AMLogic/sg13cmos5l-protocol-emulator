@@ -65,3 +65,55 @@ What this means for the published tables:
 Not done: the entries have not been regenerated against one library, and the
 runner does not yet record the library hash per entry. Both are tracked in
 #1007.
+
+## F3 (2026-12-25): full 44-image `1 ps` refresh and library hash pinning on `e73adb40` (#1007)
+
+All 44 audited Track 1 firmware images (`132` 3-corner post-PnR SDF runs + `44`
+4-state RTL reference runs) were refreshed at `1 ps` resolution on CI run
+`48902157729` using the standard-cell Verilog models from `IHP-Open-PDK`
+`e73adb4045731ddec21634146d536380057f6a26` (matching
+`signoff_provenance.pdk_commit`), and committed directly to
+`docs/data/silicon_assurance_summary.json` and `docs/silicon-assurance-audit.md`:
+
+| File (`IHP-Open-PDK` `e73adb4045731ddec21634146d536380057f6a26`) | MD5 | SHA-256 |
+|---|---|---|
+| `sg13cmos5l_stdcell.v` | `72f2f331932877118969412f963f4c80` | `485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735` |
+| `sg13cmos5l_udp.v` | `bec05be27227cf19fdf94b1fbcae6835` | `5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055` |
+
+(For comparison, `f7bca32694fe3d58be0cc7d9df4b9f5db7161a14`'s
+`sg13cmos5l_stdcell.v` has SHA-256
+`b0adbc84c8f78feb01c3d8d9d55e9818ee6502347d336f3a1f846e6a5d64e0a2`.)
+
+`scripts/run_silicon_assurance.py` now records `stdcell_verilog_sha256` and
+`udp_verilog_sha256` on every entry in
+`tracks.track1_post_pnr_sdf_protocols.firmware_images` and records
+`stdcell_verilog_v` and `udp_verilog_v` under
+`signoff_provenance.artifacts_sha256` when all entries share one library;
+`scripts/test_silicon_assurance.py` asserts that every entry matches those
+top-level digests and that `whole_ns_timed_images()` is empty.
+
+Outcome across the 44 images:
+
+- **Seven previously `1 ns`-logged images refreshed to `1 ps` (`0` failures):**
+  `classify_learned` (`min_clk_to_out_ns` `2.441 / 1.571 / 1.032 ns`,
+  `max_clk_to_out_ns` `5.154 / 3.284 / 2.176 ns` at `slow / typ / fast`),
+  `modbus_client` (`2.261 / 1.451 / 0.974 ns`, `5.154 / 3.284 / 2.176 ns`),
+  `onewire_device` (`2.395 / 1.516 / 1.009 ns`, `5.154 / 3.284 / 2.176 ns`),
+  `spi_device_mode0` (`2.422 / 1.543 / 1.015 ns`, `5.101 / 3.241 / 2.153 ns`),
+  `spi_device_mode1` (`2.422 / 1.543 / 1.015 ns`, `5.154 / 3.284 / 2.176 ns`),
+  `spi_device_mode2` (`2.422 / 1.543 / 1.015 ns`, `5.101 / 3.241 / 2.153 ns`),
+  and `spi_device_mode3` (`2.422 / 1.543 / 1.015 ns`,
+  `5.154 / 3.284 / 2.176 ns`). All seven passed lockstep, protocol reference
+  decoding, and open-drain glitch checks without modification, removing the
+  refresh-pending exception notice from `docs/silicon-assurance-audit.md`.
+- **Remaining 37 already-`1 ps` images unified onto `e73adb40`:** across all 37
+  images, `max_clk_to_out_ns`, `setup_margin_to_16ns_sample_ns`, and
+  `samples_digest_sha256` were unchanged at every corner. Three images
+  (`ps2_host`, `uart_peer`, `uart_sender`) already matched `e73adb40`
+  identically. On the other 34 images (previously run against `f7bca326`),
+  `min_clk_to_out_ns` shifted upward by `+0.100 .. +0.150 ns` (`slow`),
+  `+0.060 .. +0.090 ns` (`typ`), and `+0.040 .. +0.060 ns` (`fast`) — matching
+  the four-image comparison in F2 — and on six multi-bit `uo_out` workloads
+  (`demo_roundtrip`, `i2s_tx`, `nec_ir_rx`, `uart_rx`, `uart_rx_115200`,
+  `uart_rx_9600`) `fast`-corner `output_transitions` separated sub-nanosecond
+  pin transitions that had coincided at identical picoseconds under `f7bca326`.

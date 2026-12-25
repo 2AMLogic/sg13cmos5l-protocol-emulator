@@ -126,8 +126,17 @@ def test_schema_provenance_and_public_hygiene(summary_path: Path = SUMMARY_JSON)
         assert prov["fill_decap_instance_count"] >= 50000
 
     shas = prov["artifacts_sha256"]
-    for key in ("netlist_v", "spef_nom", "metrics_csv", "sdc", "gds", "foundry_drc_xml"):
-        assert SHA64_RE.fullmatch(shas[key]), f"invalid sha256 for {key}: {shas.get(key)}"
+    for key in (
+        "netlist_v",
+        "spef_nom",
+        "metrics_csv",
+        "sdc",
+        "gds",
+        "foundry_drc_xml",
+        "stdcell_verilog_v",
+        "udp_verilog_v",
+    ):
+        assert SHA64_RE.fullmatch(shas.get(key, "")), f"invalid sha256 for {key}: {shas.get(key)}"
     assert raw_md == rsa.render_silicon_assurance_markdown(doc), (
         "docs/silicon-assurance-audit.md is out of sync with render_silicon_assurance_markdown(summary_json)"
     )
@@ -194,11 +203,24 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
     assert t1["passed_sdf_corner_runs"] == 132
     assert t1["total_rtl_reference_runs"] == 44
 
+    expected_stdcell_sha = doc["signoff_provenance"]["artifacts_sha256"]["stdcell_verilog_v"]
+    expected_udp_sha = doc["signoff_provenance"]["artifacts_sha256"]["udp_verilog_v"]
+    assert SHA64_RE.fullmatch(expected_stdcell_sha)
+    assert SHA64_RE.fullmatch(expected_udp_sha)
+
     fw_by_name = {e["image"]: e for e in t1["firmware_images"]}
     assert set(fw_by_name) == {p.stem for p in disk_hex_files}
     for hex_path in disk_hex_files:
         e = fw_by_name[hex_path.stem]
         assert e["hex_sha256"] == rsa.sha256_file(hex_path), f"stale hex hash for {hex_path.name}"
+        assert e.get("stdcell_verilog_sha256") == expected_stdcell_sha, (
+            f"stdcell_verilog_sha256 mismatch for {hex_path.stem}: "
+            f"{e.get('stdcell_verilog_sha256')} != {expected_stdcell_sha}"
+        )
+        assert e.get("udp_verilog_sha256") == expected_udp_sha, (
+            f"udp_verilog_sha256 mismatch for {hex_path.stem}: "
+            f"{e.get('udp_verilog_sha256')} != {expected_udp_sha}"
+        )
         rtl = e["rtl_reference"]
         assert rtl["pass"] is True
         assert rtl["sdf_annotated"] is False
@@ -230,7 +252,14 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
             <= corners["nom_slow_1p08V_125C"]["max_clk_to_out_ns"]
         ), hex_path.stem
 
-    # Sub-nanosecond (1 ps) gate-level timing check: delays must not all collapse to whole integers
+    # Sub-nanosecond (1 ps) gate-level timing check: zero whole-ns refresh-pending exceptions remain
+    assert rsa.whole_ns_timed_images(doc) == [], (
+        f"Whole-ns 1 ns refresh-pending images remain in summary: {rsa.whole_ns_timed_images(doc)}"
+    )
+    if summary_path.resolve() == SUMMARY_JSON.resolve():
+        assert "refresh pending" not in AUDIT_MD.read_text(encoding="utf-8"), (
+            "docs/silicon-assurance-audit.md still carries a refresh-pending exception notice"
+        )
     all_sdf_max_delays = [
         e["corners"][cname]["max_clk_to_out_ns"]
         for e in t1["firmware_images"]
@@ -748,6 +777,41 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
             pass
         else:
             raise AssertionError(f"assert_public_hygiene failed to reject {bad_payload!r}")
+
+    # 7. Standard-cell Verilog library provenance reconciliation (uniform vs mixed/missing)
+    sha_a = "1" * 64
+    sha_b = "2" * 64
+    udp_a = "3" * 64
+    shas_map: dict[str, str] = {}
+    rsa.reconcile_stdcell_provenance(
+        shas_map,
+        [
+            {"image": "uart_tx", "stdcell_verilog_sha256": sha_a, "udp_verilog_sha256": udp_a},
+            {"image": "spi_mode0", "stdcell_verilog_sha256": sha_a, "udp_verilog_sha256": udp_a},
+        ],
+    )
+    assert shas_map == {"stdcell_verilog_v": sha_a, "udp_verilog_v": udp_a}
+
+    # Mixed library across images must clear top-level single-library provenance keys
+    rsa.reconcile_stdcell_provenance(
+        shas_map,
+        [
+            {"image": "uart_tx", "stdcell_verilog_sha256": sha_a, "udp_verilog_sha256": udp_a},
+            {"image": "spi_mode0", "stdcell_verilog_sha256": sha_b, "udp_verilog_sha256": udp_a},
+        ],
+    )
+    assert "stdcell_verilog_v" not in shas_map and "udp_verilog_v" not in shas_map
+
+    # Missing hash on an unrefreshed legacy entry must also clear top-level single-library keys
+    shas_map = {"stdcell_verilog_v": sha_a, "udp_verilog_v": udp_a}
+    rsa.reconcile_stdcell_provenance(
+        shas_map,
+        [
+            {"image": "uart_tx", "stdcell_verilog_sha256": sha_a, "udp_verilog_sha256": udp_a},
+            {"image": "spi_mode0"},
+        ],
+    )
+    assert "stdcell_verilog_v" not in shas_map and "udp_verilog_v" not in shas_map
 
 
 def test_track6_foundry_drc_and_klt_record_negative_controls() -> None:

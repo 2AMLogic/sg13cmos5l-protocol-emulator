@@ -4834,6 +4834,29 @@ def enforce_track6_pass(track6_summary: dict[str, Any]) -> None:
         raise AssertionError(f"Track 6 physical/DRC signoff failed: {reasons}")
 
 
+def reconcile_stdcell_provenance(
+    artifacts_sha256: dict[str, Any],
+    firmware_entries: list[dict[str, Any]],
+) -> None:
+    """Update `artifacts_sha256['stdcell_verilog_v']` and `['udp_verilog_v']`
+    when all `firmware_entries` share one recorded standard-cell Verilog library,
+    or clear those top-level keys if entries are missing or mixed across libraries."""
+    std_hashes = {e.get("stdcell_verilog_sha256") for e in firmware_entries}
+    udp_hashes = {e.get("udp_verilog_sha256") for e in firmware_entries}
+    if (
+        firmware_entries
+        and len(std_hashes) == 1
+        and len(udp_hashes) == 1
+        and None not in std_hashes
+        and None not in udp_hashes
+    ):
+        artifacts_sha256["stdcell_verilog_v"] = next(iter(std_hashes))
+        artifacts_sha256["udp_verilog_v"] = next(iter(udp_hashes))
+    else:
+        artifacts_sha256.pop("stdcell_verilog_v", None)
+        artifacts_sha256.pop("udp_verilog_v", None)
+
+
 def whole_ns_timed_images(doc: dict[str, Any]) -> list[str]:
     """Images whose SDF corner timings are all whole nanoseconds.
 
@@ -5054,6 +5077,12 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         return entry["worst_slack_ns"] if entry else None
 
     stale_images = whole_ns_timed_images(doc)
+    stdcell_v_rows = ""
+    if shas.get("stdcell_verilog_v") and shas.get("udp_verilog_v"):
+        stdcell_v_rows = (
+            f"\n| **Standard-cell Verilog (`sg13cmos5l_stdcell.v`)** | `sha256:{shas['stdcell_verilog_v']}` |"
+            f"\n| **Standard-cell UDP primitives (`sg13cmos5l_udp.v`)** | `sha256:{shas['udp_verilog_v']}` |"
+        )
     stale_note = ""
     evidence_scope = "All figures in this audit come from"
     if stale_images:
@@ -5111,7 +5140,7 @@ All six assurance tracks bind directly to the single `{prov['die_tiles']}` quad-
 | **Committed `klt drc` report ([`{klt_rec_id}`](../{klt_rec_rel}))** | `sha256:{klt_sram['source_sha256']}` (`provenance.input.content_hash` bound to `.gds` `sha256:{klt_sram['bound_gds_sha256']}`) |
 | **Raw SDF (`nom_slow_1p08V_125C`)** | `sha256:{shas['sdf_raw']['nom_slow_1p08V_125C']}` |
 | **Raw SDF (`nom_typ_1p20V_25C`)** | `sha256:{shas['sdf_raw']['nom_typ_1p20V_25C']}` |
-| **Raw SDF (`nom_fast_1p32V_m40C`)** | `sha256:{shas['sdf_raw']['nom_fast_1p32V_m40C']}` |
+| **Raw SDF (`nom_fast_1p32V_m40C`)** | `sha256:{shas['sdf_raw']['nom_fast_1p32V_m40C']}` |{stdcell_v_rows}
 
 ### 3-Corner OpenSTA SDF Extraction & Icarus Verilog 13.0 Normalization
 
@@ -5514,6 +5543,8 @@ def main() -> int:
     for vf in (stdcell_v, udp_v):
         if not vf.is_file():
             raise FileNotFoundError(f"Missing PDK Verilog cell model: {vf}")
+    stdcell_sha256 = sha256_file(stdcell_v)
+    udp_sha256 = sha256_file(udp_v)
 
     with tempfile.TemporaryDirectory(prefix="pe-s1-assurance-") as tmp_str:
         work_dir = Path(os.path.realpath(tmp_str))
@@ -5755,6 +5786,8 @@ def main() -> int:
                     "image": img,
                     "hex_file": f"firmware/build/{img}.hex",
                     "hex_sha256": plan.hex_sha256,
+                    "stdcell_verilog_sha256": stdcell_sha256,
+                    "udp_verilog_sha256": udp_sha256,
                     "protocol_suite": plan.protocol_suite,
                     "word_count": len(plan.words),
                     "run_cycles": plan.num_cycles,
@@ -5764,6 +5797,10 @@ def main() -> int:
                 }
 
             firmware_entries_ref = [existing_fw[img] for img in all_images]
+            reconcile_stdcell_provenance(
+                existing_doc["signoff_provenance"]["artifacts_sha256"],
+                firmware_entries_ref,
+            )
             canonical_entries_ref: list[dict[str, Any]] = []
             for proto_id, primary_img in CANONICAL_PROTOCOL_MAP.items():
                 e = existing_fw[primary_img]
@@ -5958,6 +5995,8 @@ def main() -> int:
                     "image": img,
                     "hex_file": f"firmware/build/{img}.hex",
                     "hex_sha256": plan.hex_sha256,
+                    "stdcell_verilog_sha256": stdcell_sha256,
+                    "udp_verilog_sha256": udp_sha256,
                     "protocol_suite": plan.protocol_suite,
                     "word_count": len(plan.words),
                     "run_cycles": plan.num_cycles,
@@ -6368,6 +6407,8 @@ def main() -> int:
                     "gds": gds_sha256,
                     "sdc": sha256_file(sdc_for_sta),
                     "foundry_drc_xml": foundry_drc_rep["report_sha256"] if foundry_drc_rep else None,
+                    "stdcell_verilog_v": stdcell_sha256,
+                    "udp_verilog_v": udp_sha256,
                     "sdf_raw": raw_sdf_shas,
                     "sdf_normalized": norm_sdf_shas,
                 },
