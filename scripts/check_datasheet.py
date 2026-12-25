@@ -37,13 +37,14 @@ with the repository.
      protocol catalog.
 
 Only the catalog table is read; other `.asm` mentions in the README are not.
-`docs/silicon-assurance-audit.md` and `README.md` image / run counts:
+`docs/silicon-assurance-audit.md`, `README.md` and
+`scripts/run_silicon_assurance.py` docstring image / run counts:
 
   8. every `firmware/build/*.hex` must be accounted for in
      `docs/data/silicon_assurance_summary.json` (single-engine or multi-engine
      leg, bound by SHA-256) or explicitly listed as pending coverage in
      `scripts/run_silicon_assurance.py`, and each image / run count quoted in
-     the audit report and the README must equal the value derived from that
+     the audit report, the README and the runner docstring must equal the value derived from that
      summary and `firmware/build/`.
 
 It never rewrites anything. Stdlib only. Same style as the other scripts/
@@ -53,7 +54,6 @@ checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
 """
 import ast
 import argparse
-import ast
 import csv
 import hashlib
 import importlib.util
@@ -720,7 +720,20 @@ def check_assurance_counts(root: Path) -> list:
 
     # (file, pattern with one group per count, expected values)
     audit = "docs/silicon-assurance-audit.md"
+    runner = "scripts/run_silicon_assurance.py"
     claims = [
+        (
+            runner,
+            r"(\d+) single-engine\s+images x 3 SDF corners = (\d+) post-PnR SDF GLS runs"
+            r" \+ (\d+) 4-state RTL\s+runs = (\d+) single-engine runs",
+            ([images, sdf, rtl, sdf + rtl],),
+        ),
+        (runner, r"plus (\d+) multi-engine workloads", ([multi["total_rtl_reference_runs"]],)),
+        (
+            runner,
+            r"= (\d+)\s+multi-engine SDF GLS runs \+ (\d+) RTL runs",
+            ([multi["total_sdf_corner_runs"], multi["total_rtl_reference_runs"]],),
+        ),
         (audit, r"all `?(\d+)`? firmware images", ([images],)),
         (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", ([images],)),
         (audit, r"`(\d+)/(\d+)` total `\.hex`", ([sdf, sdf],)),

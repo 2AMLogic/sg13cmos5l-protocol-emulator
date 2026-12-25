@@ -3,6 +3,7 @@
 
     python3 scripts/test_check_datasheet.py
 """
+import ast
 import json
 import shutil
 import sys
@@ -297,8 +298,11 @@ class AssuranceCountDrift(TreeTestCase):
     def _write_pending_map(self, mapping: dict) -> None:
         scripts_dir = self.root / "scripts"
         scripts_dir.mkdir(exist_ok=True)
-        (scripts_dir / "run_silicon_assurance.py").write_text(
-            f"PENDING_COVERAGE_IMAGES: dict[str, str] = {mapping!r}\n",
+        runner = scripts_dir / "run_silicon_assurance.py"
+        # Keep the docstring: the checker grades the run counts quoted in it.
+        docstring = ast.get_docstring(ast.parse(runner.read_text(encoding="utf-8")), clean=False)
+        runner.write_text(
+            f'''"""{docstring}"""\nPENDING_COVERAGE_IMAGES: dict[str, str] = {mapping!r}\n''',
             encoding="utf-8",
         )
 
@@ -412,6 +416,16 @@ class AssuranceCountDrift(TreeTestCase):
         self._write_pending_map({"lockstep_demo": "#980"})
         errs = check_datasheet.check_assurance_counts(self.root)
         self.assertTrue(any("lockstep_demo" in e and "PENDING_COVERAGE_IMAGES" in e for e in errs), errs)
+
+    def test_stale_runner_docstring_count_fails(self):
+        sdf = self._track1()["total_sdf_corner_runs"]
+        self.edit(
+            "scripts/run_silicon_assurance.py",
+            f"= {sdf} post-PnR SDF GLS runs",
+            f"= {sdf - 3} post-PnR SDF GLS runs",
+        )
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any("run_silicon_assurance.py" in e and str(sdf - 3) in e for e in errs), errs)
 
     def test_removed_claim_fails(self):
         sdf = self.all_sdf_runs()
