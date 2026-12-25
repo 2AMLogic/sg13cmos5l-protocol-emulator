@@ -174,12 +174,20 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    Neither the study `test` split nor the contest's held-out sets (`#869`) or
    `final_exam_folders.txt` (`#878`) are ever read while choosing or logging
    compression steps.
-3. **Ceiling model:** `LargeModelMethod` (`LargeClassifierModel`, 104 hidden
-   units spanning joint, marginal, pairwise, seeded ReLU, and temporal bigram /
+3. **Ceiling model:** `LargeModelMethod` (`LargeClassifierModel`, 106 hidden
+   units for the protocol schema, spanning joint, marginal, pairwise, seeded ReLU, and temporal bigram /
    horizon units) sees only the unlabelled `waveform` (wires or sequence
    channels), records `trials_used` and `cpu_seconds`/`wall_seconds` through
    `TuningTracker`, and flags explicitly in `step_log.json` whenever a smaller
    compressed model beats the unconstrained model on validation.
+   The search budgets are **not equal**: the ceiling and `repair` share one
+   `max_trials` (up to 2 trials are reserved for `repair`), while the
+   direct-with-rules and distilled arms each get their own tracker.
+   `ceiling.tuning_trials_used` / `tuning_max_trials` are the ceiling's own,
+   the shared total is `pipeline_tuning_trials`, and
+   `settings.tuning_trials_by_arm` lists every arm. Read the "beats the
+   ceiling" flag with that in mind. Each step entry records the trials it spent
+   (`tuning_trials_used`) and, when `repair` ran, whether it `improved`.
 4. **Independent step switches (`--disable-step`):** each of the five steps —
    `prune_inputs`, `prune_units`, `apply_rules`, `quantise`, and `repair` —
    can be switched on and off independently (`CompressionConfig` or repeatable

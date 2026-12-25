@@ -38,7 +38,7 @@ import json
 import math
 import random
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -1175,7 +1175,7 @@ class HiddenUnitSpec:
 
 
 def _build_hidden_units(schema: FeatureSchema, seed: int) -> Tuple[HiddenUnitSpec, ...]:
-    """Construct 104 hidden units spanning fine joint, marginal, pairwise, ReLU, and temporal."""
+    """Construct the hidden units (106 for the protocol schema) spanning fine joint, marginal, pairwise, ReLU, and temporal."""
     units: List[HiddenUnitSpec] = []
     uid = 0
 
@@ -2028,6 +2028,9 @@ class StepLogEntry:
     validation_score: dict
     model_sha256: str
     firmware_sha256: Optional[str]
+    # Tuning trials this step itself spent; `improved` is set only when `repair` ran.
+    tuning_trials_used: int = 0
+    improved: Optional[bool] = None
 
     @property
     def measured_firmware_words(self) -> Optional[int]:
@@ -2075,6 +2078,8 @@ class StepLogEntry:
             "step_index": self.step_index,
             "step_name": self.step_name,
             "enabled": self.enabled,
+            "tuning_trials_used": self.tuning_trials_used,
+            "improved": self.improved,
             "active_features": list(self.active_features),
             "num_units": self.num_units,
             "num_rules": self.num_rules,
@@ -2115,6 +2120,9 @@ class CompressionPipelineResult:
     step_entries: Tuple[StepLogEntry, ...]
     trials_used: int
     max_trials: int
+    ceiling_trials_used: int
+    ceiling_max_trials: int
+    repair_trials_used: int
     cpu_seconds: float
     wall_seconds: float
 
@@ -2633,7 +2641,7 @@ def _step_repair(
             )
             v = harness.score_model_on_split(cand, splits.validation)
             k = (v["correct"] - 3 * v["wrong"], -v["wrong"], v["correct"])
-            if k >= best_key:
+            if k > best_key:
                 best_state = cand
         return best_state
 
@@ -2758,7 +2766,7 @@ def _step_repair(
                 cand_state.to_exported_integer_model(), splits.validation
             )
             k = (v["correct"] - 3 * v["wrong"], -v["wrong"], v["correct"])
-            if k >= best_key:
+            if k > best_key:
                 best_key = k
                 best_state = cand_state
 
@@ -2794,9 +2802,12 @@ def run_compression_pipeline(
 
     large_trainer = LargeModelMethod(max_observations=max_observations)
     # Mirror sub-tracker trials onto outer `tracker` so `TuningTracker` enforces one cap.
+    trials_before = tracker.trials_used
     ceiling_model = _train_large_with_outer_tracker(
         large_trainer, splits, seed=seed, outer=tracker, max_sub_trials=large_trial_cap
     )
+    ceiling_trials = tracker.trials_used - trials_before
+    repair_trials = 0
 
     entries: List[StepLogEntry] = []
     entry0, exp_int, exp_fw = _snapshot_step_entry(
@@ -2807,7 +2818,7 @@ def run_compression_pipeline(
         val_split=splits.validation,
         word_budget=word_budget,
     )
-    entries.append(entry0)
+    entries.append(replace(entry0, tuning_trials_used=ceiling_trials))
 
     state = ceiling_model
     verifications: Tuple[RuleVerification, ...] = ()
@@ -2815,6 +2826,8 @@ def run_compression_pipeline(
 
     for idx, step_name in enumerate(cfg.step_order, start=1):
         enabled = cfg.is_enabled(step_name)
+        step_trials = 0
+        improved: Optional[bool] = None
         if enabled:
             if step_name == "prune_inputs":
                 state = _step_prune_inputs(state, splits, cfg, word_budget=word_budget)
@@ -2827,7 +2840,12 @@ def run_compression_pipeline(
             elif step_name == "quantise":
                 state = _step_quantise(state)
             elif step_name == "repair":
+                before_state, before_trials = state, tracker.trials_used
                 state = _step_repair(state, splits, seed=seed, budget=tracker)
+                step_trials = tracker.trials_used - before_trials
+                repair_trials += step_trials
+                # `_step_repair` returns its input unless a candidate scores strictly better.
+                improved = state is not before_state
         step_entry, exp_int, exp_fw = _snapshot_step_entry(
             step_index=idx,
             step_name=step_name,
@@ -2836,7 +2854,7 @@ def run_compression_pipeline(
             val_split=splits.validation,
             word_budget=word_budget,
         )
-        entries.append(step_entry)
+        entries.append(replace(step_entry, tuning_trials_used=step_trials, improved=improved))
 
     tracker.check_time()
     return CompressionPipelineResult(
@@ -2856,6 +2874,9 @@ def run_compression_pipeline(
         step_entries=tuple(entries),
         trials_used=tracker.trials_used,
         max_trials=tracker.max_trials,
+        ceiling_trials_used=ceiling_trials,
+        ceiling_max_trials=large_trial_cap,
+        repair_trials_used=repair_trials,
         cpu_seconds=tracker.cpu_seconds,
         wall_seconds=tracker.wall_seconds,
     )
@@ -2993,8 +3014,9 @@ class DirectWithRulesMethod(harness.StudyMethod):
             if code_w + table_w <= word_budget:
                 return cand_idx, resolved
 
-        smallest = min(candidates, key=schema.num_tokens)
-        return smallest, resolve_all(smallest)
+        raise export.WordBudgetExceededError(
+            f"no input layout fits the shared rules and score table in {word_budget} words"
+        )
 
     def train(
         self,
@@ -3418,6 +3440,13 @@ def build_phase1_artifacts(
         "max_cpu_seconds": max_cpu_seconds,
         "evaluation_split": "validation",
         "contest_test_set_touched": False,
+        # The arms do not get equal search: the ceiling shares `max_trials` with `repair`.
+        "tuning_trials_by_arm": {
+            "ceiling": comp_res.ceiling_trials_used,
+            "repair": comp_res.repair_trials_used,
+            "direct_with_rules": direct_tracker.trials_used,
+            "distilled": distill_tracker.trials_used,
+        },
         "compression_config": compression_config.to_dict(),
         "splits": {
             "train": {
@@ -3449,8 +3478,8 @@ def build_phase1_artifacts(
         "ceiling": {
             "method": comp_res.large_ceiling_model.method_name,
             "input_information": "unlabelled_waveform_only",
-            "tuning_trials_used": comp_res.trials_used,
-            "tuning_max_trials": comp_res.max_trials,
+            "tuning_trials_used": comp_res.ceiling_trials_used,
+            "tuning_max_trials": comp_res.ceiling_max_trials,
             "model_parameters": {
                 "unit": "parameters_and_bits",
                 "param_count": ceiling_entry.param_count,
@@ -3458,6 +3487,10 @@ def build_phase1_artifacts(
             },
             "validation_score": ceiling_entry.validation_score,
             "smaller_compressed_model_beats_ceiling_on_validation": smaller_beats_ceiling,
+        },
+        "pipeline_tuning_trials": {
+            "used": comp_res.trials_used,
+            "max": comp_res.max_trials,
         },
         "steps_executed_in_order": [
             e.step_name for e in comp_res.step_entries[1:] if e.enabled

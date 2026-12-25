@@ -696,6 +696,20 @@ class ReproducibilityAndCommittedArtifactsTests(unittest.TestCase):
                 self.assertEqual(b1, b2, msg=f"{fname} differed across runs")
 
             step_log = json.loads((out1 / "step_log.json").read_text(encoding="utf-8"))
+            # The ceiling reports its own search, not the pipeline total.
+            ceiling = step_log["ceiling"]
+            by_arm = step_log["settings"]["tuning_trials_by_arm"]
+            pipeline = step_log["pipeline_tuning_trials"]
+            steps = {e["step_name"]: e for e in step_log["steps"]}
+            self.assertEqual(ceiling["tuning_trials_used"], 2)
+            self.assertEqual(ceiling["tuning_max_trials"], 2)
+            self.assertEqual(by_arm["ceiling"], 2)
+            self.assertEqual(by_arm["repair"], 2)
+            self.assertEqual(pipeline, {"used": 4, "max": 4})
+            self.assertEqual(steps["large_ceiling"]["tuning_trials_used"], 2)
+            self.assertEqual(steps["repair"]["tuning_trials_used"], 2)
+            self.assertIs(steps["repair"]["improved"], False)
+            self.assertIsNone(steps["quantise"]["improved"])
             rules_doc = json.loads((out1 / "rules.json").read_text(encoding="utf-8"))
             self.assertTrue(step_log["commit"])
             self.assertEqual(step_log["settings"]["seed"], 918001)
