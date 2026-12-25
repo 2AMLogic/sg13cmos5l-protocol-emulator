@@ -318,6 +318,13 @@ class AssuranceCountDrift(TreeTestCase):
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("README.md" in e and f"[{c - 1}]" in e for e in errs), errs)
 
+    def test_pending_coverage_images_count_in_readme_but_not_audit(self):
+        pending, errs = check_datasheet._load_pending_coverage_images(self.root)
+        self.assertEqual(errs, [])
+        built = {p.stem for p in (self.root / "firmware/build").glob("*.hex")}
+        self.assertEqual(self.committed_image_count() - self.image_count(), len(built & set(pending)))
+        self.assertEqual(check_datasheet.check_assurance_counts(self.root), [])
+
     def test_new_image_not_in_summary_fails(self):
         n = self.image_count()
         (self.root / "firmware/build/new_proto.hex").write_text("F000\n")
