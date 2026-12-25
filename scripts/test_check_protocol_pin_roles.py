@@ -2831,7 +2831,7 @@ def _(fx):
         "prof_demo", "prof_i2c_target", "prof_supervisor", "prof_classifier", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
         "prof_dmx512", "prof_nec_ir",
         "prof_nec_ir_rx",
-        "prof_uart_row", "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
+        "prof_uart_row", "prof_swd", "prof_swd_target", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
         "prof_bench_can", "prof_bench_uart", "prof_bench_dmx512", "prof_bench_ws2812",
         "prof_bench_ws2812_rx", "prof_bench_nec_ir", "prof_bench_nec_ir_rx",
         "prof_bench_modbus",
@@ -3045,6 +3045,47 @@ wctl_index_accept_case(
     "WCTL index: an I2S PM_ADDR write by index is the table-base write",
     "firmware/asm/i2s_tx.asm", "WCTL  PM_ADDR, R1", "WCTL  {idx}, R1", PM_IDX, 2)
 
+concrete_mutation_case(
+    "SWD target UIO_DIR mutated to drive SWCLK fails",
+    "firmware/asm/swd_target.asm",
+    "        LDI   R1, 0x08\n        WCTL  PM_ADDR, R3",
+    "        LDI   R1, 0x0C\n        WCTL  PM_ADDR, R3",
+    "the target uses only 0x00 (SWDIO released) and 0x08 (SWDIO driven, SWCLK never driven)",
+)
+
+concrete_mutation_case(
+    "SWD target SWCLK mask LDI mutated fails",
+    "firmware/asm/swd_target.asm",
+    "        LDI   R3, 0x04",
+    "        LDI   R3, 0x02",
+    "SWCLK mask LDI R3, 0x02",
+)
+
+concrete_mutation_case(
+    "SWD target gaining WCTL UIO_OD fails",
+    "firmware/asm/swd_target.asm",
+    "        WCTL  UIO_DIR, R0",
+    "        WCTL  UIO_OD, R0",
+    "writes WCTL UIO_OD; the swd_target profile drives push-pull only",
+)
+
+unwired_mutation_case(
+    "SWD target WCTL UIO_DIR before OUT UIO_OUT is unwired",
+    "firmware/asm/swd_target.asm",
+    "        LDI   R1, 0x08\n        OUT   UIO_OUT, R1\n        LDI   R0, 0x00\n        WCTL  UIO_DIR, R0",
+    "        LDI   R0, 0x00\n        WCTL  UIO_DIR, R0\n        LDI   R1, 0x08\n        OUT   UIO_OUT, R1",
+    "WCTL UIO_DIR",
+)
+
+concrete_mutation_case(
+    "DALI gear RX bit isolation mutated fails",
+    "firmware/asm/dali_gear.asm",
+    "        SHF   R3, RIGHT",
+    "        SHF   R3, LEFT",
+    "RX sample must isolate the table's dali.RX bit",
+)
+
+
 # ---------------------------------------------------------------- DR 0030
 # The emulator map (issue #865): its own record and fence, checked as a
 # fifth result. Every case edits the REAL map, the REAL manifest, the boot
@@ -3097,7 +3138,7 @@ def _(fx):
         "phases": ["can"], "on_map": [], "needs_variant": ["firmware/asm/can_2a.asm"],
         "variants": ["firmware/asm/can_peer.asm", "firmware/asm/can_sender.asm"]}, out
     assert sorted(emu["variants"]) == ["can", "dali", "i2c", "modbus", "onewire", "ps2", "spi", "swd", "uart"], out
-    assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 27, out
+    assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 28, out
     # the CAN pair, Modbus client, I2C target and SPI 4-mode device images are written for DR 0030's bus row
     assert emu["variants"]["modbus"] == {
         "phases": ["modbus"], "on_map": [], "needs_variant": ["firmware/asm/modbus_rtu.asm"],
@@ -3626,6 +3667,7 @@ concrete_mutation_case(
     "LDI   R0, 0x20\n        WCTL  MBOX_STATUS, R0",
     "`WCTL MBOX_STATUS` writes 0x20, expected 0x00 (Engine 0)",
 )
+
 
 
 def main() -> int:

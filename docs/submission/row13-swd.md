@@ -58,11 +58,11 @@ no RTL, assembler or ISA-model byte changed.
 |---|---|
 | Program | [`firmware/asm/swd_probe.asm`](../../firmware/asm/swd_probe.asm) (256 words, table-driven) |
 | Independent model | [`verification/reference_models/swd.py`](../../verification/reference_models/swd.py): an **interactive** target written from Arm's ADIv5 description and pyOCD's observable connection shape (constants marked "confirm" — no copy of IHI 0031 is in the repository, the same caveat DR 0018 records). It takes SWDIO at the turnaround rise, advances it on every subsequent rise (the aggressive-but-legal IHI 0031 B4.3.1 corner that catches a probe sampling after the rise), releases after the response, decodes the requests against a DP and one MEM-AP (`MemAp`: SELECT and TAR have no reset value, the DRW read is posted, only RDBUFF returns the addressed word, CSW starts in the word-access state), takes the 33-bit write data, and in the same pass grades the line resets, the switch, every request field, the turnarounds, host SWDIO stability and the trailing idle |
-| Model self-test | [`verification/test_swd_model.py`](../../verification/test_swd_model.py) (37 cases, `npm run lint`) |
+| Model self-test | [`verification/test_swd_model.py`](../../verification/test_swd_model.py) (41 cases, `npm run lint`) |
 | Bench | [`verification/test_firmware_swd.py`](../../verification/test_firmware_swd.py) |
 | Pad model | [`verification/uio_pads.py`](../../verification/uio_pads.py): pull-up on SWDIO (ADIv5 requires one), SWCLK pulled low, the other six `uio` pins tied low; contention is flagged, so a probe that keeps SWDIO driven into a response phase is caught electrically |
 | Pin roles | `swd` phase in [DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md): SWCLK `uio[2]`, SWDIO `uio[3]`, `pin_modes` UIO_DIR 0x0C / UIO_OD 0x00, held by the checker's `swd` profile |
-| RTL evidence | [`firmware-swd` 20261212-033852-420f513](../../verification/records/firmware-swd/records/20261212-033852-420f513.md) — no gate-level run is claimed for this leg |
+| RTL evidence | [`firmware-swd` 20261224-124143-b310f09](../../verification/records/firmware-swd/records/20261224-124143-b310f09.md) — no gate-level run is claimed for this leg |
 
 ## What was measured
 

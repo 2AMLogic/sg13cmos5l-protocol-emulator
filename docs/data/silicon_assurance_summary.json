@@ -96,7 +96,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "144/144 PASS",
+    "track1_all_firmware_image_corner_runs": "150/150 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -124,10 +124,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 48,
-      "total_sdf_corner_runs": 144,
-      "passed_sdf_corner_runs": 144,
-      "total_rtl_reference_runs": 48,
+      "firmware_image_count": 50,
+      "total_sdf_corner_runs": 150,
+      "passed_sdf_corner_runs": 150,
+      "total_rtl_reference_runs": 50,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -932,6 +932,100 @@
                 "verdict_byte_hex": "0x02",
                 "verdict_protocol": "uart",
                 "summary": "Classified 115.2 kbaud 8N1 UART burst on W2 (uio[6]) -> 0x02 (uart) with 1-ps clean uio_oe==0x00"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "dali_gear",
+          "hex_file": "firmware/build/dali_gear.hex",
+          "hex_sha256": "06452d0f9032835d4e03fa999b0d616ccac55ba8246ab67560882d0b4a8efcbc",
+          "protocol_suite": "dali_tx",
+          "word_count": 250,
+          "run_cycles": 2350000,
+          "expected_pm_crc_hex": "0x2145",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x2145",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 17,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 17.26,
+            "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+            "protocol_check": {
+              "decoder": "reference_models.dali.grade_backward_edges",
+              "violations": 0,
+              "power_on_level_hex": "0xfe",
+              "backward_reply_hex": "0xa5",
+              "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x2145",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 29,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 914.62,
+              "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+              "protocol_check": {
+                "decoder": "reference_models.dali.grade_backward_edges",
+                "violations": 0,
+                "power_on_level_hex": "0xfe",
+                "backward_reply_hex": "0xa5",
+                "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x2145",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 29,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 916.69,
+              "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+              "protocol_check": {
+                "decoder": "reference_models.dali.grade_backward_edges",
+                "violations": 0,
+                "power_on_level_hex": "0xfe",
+                "backward_reply_hex": "0xa5",
+                "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x2145",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 29,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 899.81,
+              "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+              "protocol_check": {
+                "decoder": "reference_models.dali.grade_backward_edges",
+                "violations": 0,
+                "power_on_level_hex": "0xfe",
+                "backward_reply_hex": "0xa5",
+                "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
               },
               "rtl_lockstep_mismatches": 0
             }
@@ -4636,6 +4730,108 @@
                 ],
                 "read_word_hex": "0xcafef00d",
                 "summary": "Completed all 5 ARM ADIv5 MEM-AP transactions (356 SWCLK edges, read 0xCAFEF00D)"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "swd_target",
+          "hex_file": "firmware/build/swd_target.hex",
+          "hex_sha256": "d184e51d2fa1991dfd12163bfdd5ca72b60981e2aae247c5966c5f883d1dd7c1",
+          "protocol_suite": "swd_host",
+          "word_count": 256,
+          "run_cycles": 5308,
+          "expected_pm_crc_hex": "0x5c30",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x5c30",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 240,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.14,
+            "samples_digest_sha256": "68104097530cf51842c4a22cbfd6910244a3a5a339cb19f08f32187fb00be108",
+            "protocol_check": {
+              "decoder": "reference_models.swd.SwdHost",
+              "violations": 0,
+              "rdbuff_words_hex": [
+                "0x22222222",
+                "0x33333333"
+              ],
+              "summary": "Completed 2 consecutive 5-txn ARM ADIv5 MEM-AP sessions (RDBUFF 0x22222222 -> 0x33333333)"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x5c30",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 607,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 34.53,
+              "samples_digest_sha256": "68104097530cf51842c4a22cbfd6910244a3a5a339cb19f08f32187fb00be108",
+              "protocol_check": {
+                "decoder": "reference_models.swd.SwdHost",
+                "violations": 0,
+                "rdbuff_words_hex": [
+                  "0x22222222",
+                  "0x33333333"
+                ],
+                "summary": "Completed 2 consecutive 5-txn ARM ADIv5 MEM-AP sessions (RDBUFF 0x22222222 -> 0x33333333)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x5c30",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 607,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 34.53,
+              "samples_digest_sha256": "68104097530cf51842c4a22cbfd6910244a3a5a339cb19f08f32187fb00be108",
+              "protocol_check": {
+                "decoder": "reference_models.swd.SwdHost",
+                "violations": 0,
+                "rdbuff_words_hex": [
+                  "0x22222222",
+                  "0x33333333"
+                ],
+                "summary": "Completed 2 consecutive 5-txn ARM ADIv5 MEM-AP sessions (RDBUFF 0x22222222 -> 0x33333333)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x5c30",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 607,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 34.14,
+              "samples_digest_sha256": "68104097530cf51842c4a22cbfd6910244a3a5a339cb19f08f32187fb00be108",
+              "protocol_check": {
+                "decoder": "reference_models.swd.SwdHost",
+                "violations": 0,
+                "rdbuff_words_hex": [
+                  "0x22222222",
+                  "0x33333333"
+                ],
+                "summary": "Completed 2 consecutive 5-txn ARM ADIv5 MEM-AP sessions (RDBUFF 0x22222222 -> 0x33333333)"
               },
               "rtl_lockstep_mismatches": 0
             }

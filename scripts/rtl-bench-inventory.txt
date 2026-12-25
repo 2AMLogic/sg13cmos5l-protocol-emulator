@@ -15,6 +15,7 @@ include firmware-nec-ir-rx
 include boot-uart
 include firmware-nec-ir
 include firmware-dali
+include firmware-dali-gear
 include firmware-onewire-device
 include firmware-onewire
 include boot-spi
@@ -41,6 +42,7 @@ include firmware-midi
 include firmware-i2c-sr
 include firmware-i2c-target
 include firmware-swd
+include firmware-swd-target
 include isa-lockstep
 include boot-rom
 include firmware-usb-ls

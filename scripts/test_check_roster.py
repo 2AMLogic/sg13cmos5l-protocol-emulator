@@ -125,7 +125,20 @@ class CheckRosterTests(unittest.TestCase):
             self.assertEqual(fam["success_criterion"]["kind"], "changing_read_reply")
             self.assertTrue(bool(fam["success_criterion"]["initiator_limitation"]))
 
-        # 4. One-way families are never counted as conversations.
+        # 4. Phase 2 (#895) DALI control gear and SWD target loop forever on Board B.
+        dali = self.family_by_id(self.base_roster, "dali")
+        self.assertEqual(dali["board_b"]["image"], "firmware/asm/dali_gear.asm")
+        self.assertEqual(dali["board_b"]["words"], 250)
+        self.assertFalse(dali["board_b"]["current_behavior"]["halts"])
+        self.assertTrue(dali["board_b"]["current_behavior"]["loops"])
+
+        swd = self.family_by_id(self.base_roster, "swd")
+        self.assertEqual(swd["board_b"]["image"], "firmware/asm/swd_target.asm")
+        self.assertEqual(swd["board_b"]["words"], 256)
+        self.assertFalse(swd["board_b"]["current_behavior"]["halts"])
+        self.assertTrue(swd["board_b"]["current_behavior"]["loops"])
+
+        # 5. One-way families are never counted as conversations.
         one_way = [f for f in families if f["demo_mode"] == "one-way"]
         self.assertEqual(len(one_way), 5)
         for fam in one_way:

@@ -33,7 +33,9 @@ from reference_models.swd import (  # noqa: E402
     SWITCH_CODE,
     TRAILING_IDLE_MIN,
     MemAp,
+    SwdHost,
     SwdTarget,
+    encode_request_byte,
     read_value_parity,
     request_parity,
 )
@@ -679,6 +681,114 @@ class TestMemAp(unittest.TestCase):
         read_transaction(host, REQ_CTRLSTAT)
         self.finish(target, host)
         self.assertEqual(kinds_of(target), ["unmodeled-register"])
+
+
+class TestSwdHostModel(unittest.TestCase):
+    """Self-tests of the independent host driver and target response grader
+    (`SwdHost`, issue #895)."""
+
+    @staticmethod
+    def _run_closed_loop(host: SwdHost, target: SwdTarget, *, mutate_cb=None):
+        target.on_pad(0.0, 0, 1, True)
+        while not host.done():
+            clk, h_dio, h_oe = host.drive_state()
+            t_oe = target.drive is not None
+            t_out = target.drive if t_oe else 1
+            if mutate_cb is not None:
+                t_out, t_oe, t_clk_oe = mutate_cb(host, t_out, t_oe)
+            else:
+                t_clk_oe = False
+            # Grade pre-edge target state (before zero-delay rising-edge advance)
+            host.observe_cycle(t_out, t_oe, t_clk_oe)
+            resolved = h_dio if h_oe else (t_out if t_oe else 1)
+            t_ns = float(host.cycle * NS)
+            target.on_pad(t_ns, clk, resolved, h_oe)
+            resolved2 = h_dio if h_oe else (target.drive if target.drive is not None else 1)
+            target.on_pad(t_ns, clk, resolved2, h_oe)
+        target.finish(float(host.cycle * NS))
+
+    def test_encode_request_byte_matches_adiv5_constants(self):
+        self.assertEqual(encode_request_byte(0, 1, 0, 0), REQ_DPIDR)
+        self.assertEqual(encode_request_byte(0, 0, 0, 1), REQ_SELECT)
+        self.assertEqual(encode_request_byte(1, 0, 1, 0), REQ_TAR)
+        self.assertEqual(encode_request_byte(1, 1, 1, 1), REQ_DRW)
+        self.assertEqual(encode_request_byte(0, 1, 1, 1), REQ_RDBUFF)
+
+    def test_closed_loop_mem_ap_session_with_swd_target(self):
+        target = ap_target()
+        host = SwdHost().queue_mem_ap_read_session(select=0, tar=TAR)
+        self._run_closed_loop(host, target)
+        self.assertEqual(target.violations, [])
+        self.assertEqual(host.violations, [])
+        self.assertEqual(len(host.transactions), 5)
+        self.assertTrue(all(tx.ack_ok for tx in host.transactions))
+        self.assertEqual(host.transactions[0].read_value, IDCODE)
+        self.assertEqual(host.transactions[3].read_value, POSTED)
+        self.assertEqual(host.transactions[4].read_value, MEM[TAR])
+        self.assertTrue(all(
+            tx.read_parity_ok for tx in host.transactions if not tx.is_write
+        ))
+
+    def test_dormant_and_bad_request_stay_silent(self):
+        # Short reset -> target stays dormant; host sees silent pull-up with 0 host violations
+        target = ap_target()
+        host = (
+            SwdHost()
+            .queue_connect(reset1_clocks=40)
+            .queue_read(REQ_DPIDR)
+            .queue_trailing_idle()
+        )
+        self._run_closed_loop(host, target)
+        self.assertEqual(host.violations, [])
+        self.assertEqual(host.transactions[0].ack_bits, [1, 1, 1])
+        self.assertEqual(host.transactions[0].ack_driven, [False, False, False])
+
+        # Valid connect followed by bad request parity -> silent non-response
+        target2 = ap_target()
+        bad_req = encode_request_byte(0, 1, 0, 0, parity=0)
+        host2 = (
+            SwdHost()
+            .queue_connect()
+            .queue_read(bad_req)
+            .queue_trailing_idle()
+        )
+        self._run_closed_loop(host2, target2)
+        self.assertEqual(host2.violations, [])
+        self.assertEqual(host2.transactions[0].ack_bits, [1, 1, 1])
+        self.assertIn("request-parity", kinds_of(target2))
+
+    def test_host_rejects_broken_target_parity_contention_and_swclk_drive(self):
+        # 1. Flipped read parity bit
+        target = ap_target()
+        host = SwdHost().queue_connect().queue_read(REQ_DPIDR).queue_trailing_idle()
+
+        def flip_parity(h: SwdHost, t_out: int, t_oe: bool):
+            cur = h._micro[h._cursor]
+            if cur[3] in ("read_sample", "read_rise") and cur[4] == 32:
+                return (t_out ^ 1, t_oe, False)
+            return (t_out, t_oe, False)
+
+        self._run_closed_loop(host, target, mutate_cb=flip_parity)
+        self.assertIn("read-parity", {v.kind for v in host.violations})
+        self.assertFalse(host.transactions[0].read_parity_ok)
+
+        # 2. Target drives SWCLK or contends on SWDIO or holds return turnaround
+        target2 = ap_target()
+        host2 = SwdHost().queue_connect().queue_read(REQ_DPIDR).queue_trailing_idle()
+
+        def bad_pads(h: SwdHost, t_out: int, t_oe: bool):
+            cur = h._micro[h._cursor]
+            if cur[3] == "ret_turn_rise":
+                return (1, True, True)
+            if h.cycle == 10:
+                return (0, True, False)
+            return (t_out, t_oe, False)
+
+        self._run_closed_loop(host2, target2, mutate_cb=bad_pads)
+        got = {v.kind for v in host2.violations}
+        self.assertIn("bus-contention", got)
+        self.assertIn("target-drove-swclk", got)
+        self.assertIn("return-turnaround-not-released", got)
 
 
 if __name__ == "__main__":

@@ -261,6 +261,7 @@ PATTERNS = {
     "bench_ps2",            # CLK_BIT, DATA_BIT = n, m
     "swd_images",           # swd_probe.asm: preloaded image pair, per-bit images, UIO_DIR values, no UIO_OD
     "swd_sample",           # swd_probe.asm: each IN UIO_IN followed by AND Rx, R0 (the SWDIO mask)
+    "swd_target_images",    # swd_target.asm: SWDIO/SWCLK masks, SWDIO-only UIO_DIR/UIO_OUT, no UIO_OD, SWDIO shifts
     "bench_swd",            # SWCLK_BIT, SWDIO_BIT = n, m
     "modbus_images",        # modbus_rtu.asm: RX mask LDI, IN/AND sample
                             #  sites, and role-clean uo_out images
@@ -2309,6 +2310,94 @@ class Checker:
         # the swd_sample pattern: each response sample isolates the SWDIO bit
         # with the mask register that holds the SWDIO-high image (R0)
         sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{dio:02X}, the SWDIO mask")
+
+    # ------------------------------------------------- profile: swd_target
+    def prof_swd_target(self, rel, ent, text):
+        """The SWD debug target (issue #895): samples SWCLK and SWDIO on the
+        table's `swd` phase pins (`uio_in`) and drives ONLY SWDIO push-pull
+        (`UIO_DIR` = 0x00 released or the SWDIO mask during ACK / read-data
+        phases; never SWCLK and never `UIO_OD`)."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        clk, dio = self.mask_of("swd", "SWCLK"), self.mask_of("swd", "SWDIO")
+        if not clk or not dio:
+            c.err(f"{rel}: the table's swd phase has no SWCLK / SWDIO pin")
+            return
+        dio_bit = dio.bit_length() - 1
+        outs = self.phase_ports("swd", ["SWDIO"], "out")
+        ins_p = self.phase_ports("swd", ["SWCLK", "SWDIO"], "in")
+        self.check_ports(rel, ins, outs, ins_p)
+        self.check_first_ldi_mask(rel, ins, "R1", "swd", "SWDIO", "SWDIO-mask", "SWDIO mask",
+                                  "swd_target_images")
+        self.check_first_ldi_mask(rel, ins, "R3", "swd", "SWCLK", "SWCLK-mask", "SWCLK mask",
+                                  "swd_target_images")
+        for a, b in adjacent_pairs(ins):
+            if (a["m"] == "LDI" and b["m"] == "OUT"
+                    and b["ops"][0] == "UIO_OUT" and b["ops"][1] == a["ops"][0]):
+                c.sites += 1
+                if self.imm(a["ops"][1]) not in (0, dio):
+                    c.err(f"{rel}:{a['no']}: pin image {a['raw_ops'][1]} is not 0x00 or "
+                          f"0x{dio:02X} (SWDIO low or high; target never drives SWCLK)")
+        # Every IN UIO_IN followed by a right-shift run moves SWDIO to bit 0.
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "IN" and i["ops"][1] == "UIO_IN"):
+                continue
+            rx = i["ops"][0]
+            j = idx + 1
+            if (j < len(ins) and not ins[j]["gap"] and ins[j]["m"] == "XOR"
+                    and ins[j]["ops"][1] == rx and ins[j]["ops"][0] != rx):
+                j += 1
+            run = 0
+            while (j < len(ins) and not ins[j]["gap"] and ins[j]["m"] == "SHF"
+                   and ins[j]["ops"] == [rx, "RIGHT"]):
+                run += 1
+                j += 1
+            if run:
+                c.sites += 1
+                if run != dio_bit:
+                    c.err(f"{rel}:{i['no']}: IN UIO_IN shifts right {run} time(s), "
+                          f"expected {dio_bit} for SWDIO on uio[{dio_bit}]")
+        if any(i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_OD" for i in ins):
+            c.sites += 1
+            c.err(f"{rel}: writes WCTL UIO_OD; the swd_target profile drives push-pull only")
+            self.unwired.append(
+                f"{rel}: writes UIO_OD, but the table's swd_target profile drives no open-drain pin")
+        dir_sites = [idx for idx, x in enumerate(ins)
+                     if x["m"] == "WCTL" and ctl_reg_name(x["ops"][0]) == "UIO_DIR"]
+        c.sites += 1
+        if not dir_sites:
+            self.unwired.append(
+                f"{rel}: drives push-pull SWDIO (mask 0x{dio:02X}) but has no `WCTL UIO_DIR`")
+            return
+        if not any(x["m"] == "OUT" and x["ops"][0] == "UIO_OUT" for x in ins[:dir_sites[0]]):
+            self.unwired.append(
+                f"{rel}: `WCTL UIO_DIR` precedes the first `OUT UIO_OUT` "
+                "(uio_out resets to 0: SWDIO would be asserted low until the image is written)")
+        seen_dir: set[int] = set()
+        src_lines = text.splitlines()
+        for site in dir_sites:
+            c.sites += 1
+            _, writer = self.prev_write(ins, site, ins[site]["ops"][1])
+            val: int | None = None
+            if writer and writer["m"] == "LDI":
+                val = self.imm(writer["ops"][1])
+            elif writer and writer["m"] == "SUB":
+                between = [
+                    ln.split(";", 1)[0].split()
+                    for ln in src_lines[writer["no"]:ins[site]["no"] - 1]
+                ]
+                if any(toks and toks[0].upper() == "BNZ" for toks in between):
+                    val = 0
+            if val not in (0, dio):
+                c.err(f"{rel}:{ins[site]['no']}: WCTL UIO_DIR writes "
+                      f"{'unresolved' if val is None else f'0x{val:02X}'}; "
+                      f"the target uses only 0x00 (SWDIO released) and 0x{dio:02X} "
+                      "(SWDIO driven, SWCLK never driven)")
+            else:
+                seen_dir.add(val)
+        if seen_dir != {0, dio}:
+            c.err(f"{rel}: WCTL UIO_DIR values {sorted(f'0x{v:02X}' for v in seen_dir)} "
+                  f"must cover both 0x00 (released) and 0x{dio:02X} (SWDIO driven)")
 
     # ------------------------------------------------------ profile: can
     def prof_can(self, rel, ent, text):

@@ -212,6 +212,14 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
+    "swd_target": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [4, 9],
+      "unit": "swclk",
+      "uses_p1_crc": true,
+      "uses_p2_line": false
+    },
     "usb_ls_tx": {
       "is_protocol": true,
       "direction": "tx",
@@ -288,6 +296,14 @@
       "is_protocol": true,
       "direction": "tx_rx",
       "cycles_per_unit": [41646, 41674],
+      "unit": "bit_2te",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "dali_gear": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [41650, 41672],
       "unit": "bit_2te",
       "uses_p1_crc": false,
       "uses_p2_line": false
