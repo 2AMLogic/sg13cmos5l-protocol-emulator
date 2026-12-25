@@ -474,16 +474,17 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             self.assertIn(marker, text, f"BENCH.md missing required guidance {marker!r}")
 
     def test_bench_doc_flash_layout_and_flash_pin_statements(self) -> None:
-        """#984: the guide says the full layout needs the external module (the wrapper BRAM holds
-        4,096 bytes), corrects the flash-versus-CAN pin statement, and offers no command that
-        runs CAN with the module wired."""
+        """#984 + #1017: the wrapper BRAM holds 16,384 bytes (fitting the 12,288-byte DR 0030
+        layout), corrects the flash-versus-CAN pin statement, and offers no command that
+        runs CAN with the external module wired."""
         text = (FPGA_DIR / "BENCH.md").read_text(encoding="utf-8")
-        self.assertIn("The full layout needs this module", text)
+        self.assertIn("16,384", text)
         self.assertIn("The `can_2a` image does not keep to that map", text)
         self.assertIn("`UIO_DIR`", text)
         self.assertIn("`DR 0030` section 6", text)
         for stale in ("can stay wired at the same time", "so it may remain wired alongside",
-                      "in progress for `#874`", "boot512", "boot4k", "readback512"):
+                      "in progress for `#874`", "boot512", "boot4k", "readback512",
+                      "The full layout needs this module", "refuses a `--flash-image` over\n  4,096 bytes"):
             self.assertNotIn(stale, text, f"BENCH.md still says {stale!r}")
         for block in re.findall(r"```bash\n(.*?)```", text, re.S):
             for line in block.splitlines():
@@ -495,7 +496,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
     def test_bench_doc_writes_and_compares_the_whole_layout(self) -> None:
         """Rehearses Section 4.3 without a programmer: its `python3 -c` snippet runs, its flashrom
         region is exactly the layout, and its `mkflash.py --layout --check` accepts a whole-chip
-        readback of the layout and names a swapped slot (#984)."""
+        readback of the layout and names a swapped slot (#984, #1017)."""
         text = (FPGA_DIR / "BENCH.md").read_text(encoding="utf-8")
         layout_path = REPO_ROOT / "firmware" / "flash_layout.json"
         block = next(b for b in re.findall(r"```bash\n(.*?)```", text, re.S) if "layout.layout" in b)
@@ -510,7 +511,8 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             data = image.read_bytes()
             self.assertEqual(len(data), 0x3000)
             self.assertEqual(len(data) % 4096, 0, "the layout is whole 4 KiB sectors")
-            self.assertGreater(len(data), runner.FLASH_BRAM_CAPACITY, "the wrapper BRAM cannot hold the layout")
+            self.assertEqual(runner.FLASH_BRAM_CAPACITY, 16384)
+            self.assertLessEqual(len(data), runner.FLASH_BRAM_CAPACITY, "16 KiB wrapper BRAM must hold the 12 KiB layout")
             scope: dict = {}
             exec(compile(textwrap.dedent(snippet.group(1)).replace("/tmp/", tmp + "/"), "BENCH.md-4.3", "exec"), scope)
             self.assertEqual((Path(tmp) / "layout.layout").read_text(encoding="utf-8"),
@@ -570,16 +572,244 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             self.assertNotIn(stale, str(ctx.exception))
             self.assertNotIn(stale, bench)
 
-    def test_stage_flash_refuses_the_layout_and_names_the_module(self) -> None:
+    def test_stage_flash_accepts_12k_layout_and_rejects_over_16k(self) -> None:
         codec = runner.HostBridgeCodec
+        self.assertEqual(runner.FLASH_BRAM_CAPACITY, 16384)
         layout, _report = runner.mkflash.build_layout(REPO_ROOT / "firmware" / "flash_layout.json")
         self.assertEqual(len(layout), 12288)
-        self.assertGreater(len(layout), runner.FLASH_BRAM_CAPACITY)
-        with self.assertRaises(ValueError) as ctx:
-            codec.encode_stage_flash(0x0000, layout)
-        self.assertIn("needs the external W25Q128JV module", str(ctx.exception))
-        boot = runner.mkflash.build(runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "can_2a.hex"))
-        self.assertEqual(codec.encode_stage_flash(0x0000, boot)[:6], bytes([0xA5, 0x12, 0x00, 0x00, 0x02, 0x00]))
+        pkt = codec.encode_stage_flash(0x0000, layout)
+        self.assertEqual(pkt[:6], bytes([0xA5, 0x12, 0x00, 0x00, 0x30, 0x00]))
+        self.assertEqual(len(pkt), 6 + 12288)
+
+        # High-slot staging at 0x2C00 (slot 11 in DR 0030) fits inside 16,384 bytes
+        slot_pkt = codec.encode_stage_flash(0x2C00, b"\xAA" * 1024)
+        self.assertEqual(slot_pkt[:6], bytes([0xA5, 0x12, 0x2C, 0x00, 0x04, 0x00]))
+
+        # Payloads exceeding 16,384 bytes (or out-of-range start_addr) are rejected
+        with self.assertRaises(ValueError):
+            codec.encode_stage_flash(0x0000, b"\xFF" * 16385)
+        with self.assertRaises(ValueError):
+            codec.encode_stage_flash(0x3D00, b"\xFF" * 1024)
+        with self.assertRaises(ValueError):
+            codec.encode_stage_flash(16384, b"\x00")
+
+    def test_openfpgaloader_board_and_legacy_ft231x_fallback(self) -> None:
+        bit = Path("/tmp/fake_icepi.bit")
+        with mock.patch("subprocess.run") as m_run:
+            # 1. Modern openFPGALoader with `icepi-zero` board entry
+            m_run.return_value = mock.Mock(stdout="icepi-zero           ft231X\n", returncode=0)
+            cmd = runner.build_openfpgaloader_cmd("/usr/bin/openFPGALoader", bit)
+            self.assertEqual(cmd, ["/usr/bin/openFPGALoader", "-b", "icepi-zero", str(bit)])
+
+            # 2. Alternate `icepi_zero` spelling + `--ftdi-serial` + `--write-flash`
+            m_run.return_value = mock.Mock(stdout="icepi_zero           ft231X\n", returncode=0)
+            cmd = runner.build_openfpgaloader_cmd(
+                "/usr/bin/openFPGALoader", bit, write_flash=True, ftdi_serial="FT231TEST"
+            )
+            self.assertEqual(
+                cmd,
+                [
+                    "/usr/bin/openFPGALoader",
+                    "-b",
+                    "icepi_zero",
+                    "--ftdi-serial",
+                    "FT231TEST",
+                    str(bit),
+                    "--write-flash",
+                ],
+            )
+
+            # 3. Legacy distro openFPGALoader (e.g. Debian 0.13.1) lacking `icepi-zero`
+            m_run.return_value = mock.Mock(stdout="ulx3s                ft231X\n", returncode=0)
+            cmd = runner.build_openfpgaloader_cmd(
+                "/usr/bin/openFPGALoader", bit, write_flash=False, ftdi_serial="FT231LEGACY"
+            )
+            self.assertEqual(
+                cmd,
+                [
+                    "/usr/bin/openFPGALoader",
+                    "-c",
+                    "ft231X",
+                    "--pins=7:3:5:6",
+                    "--ftdi-serial",
+                    "FT231LEGACY",
+                    str(bit),
+                ],
+            )
+
+    def test_posix_termios_serial_fallback_over_pty_without_pyserial(self) -> None:
+        """Exercise stdlib POSIX `termios` + `select` fallback over a real OS pty pair
+        when `pyserial` (`import serial`) is unavailable."""
+        import os
+        import threading
+
+        if os.name != "posix":
+            self.skipTest("POSIX pty test")
+
+        master_fd, slave_fd = os.openpty()
+        slave_name = os.ttyname(slave_fd)
+        stop_evt = threading.Event()
+
+        def bridge_responder() -> None:
+            buf = bytearray()
+            while not stop_evt.is_set():
+                try:
+                    chunk = os.read(master_fd, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                buf.extend(chunk)
+                while len(buf) >= 2:
+                    if buf[0] != 0xA5:
+                        del buf[0]
+                        continue
+                    cmd = buf[1]
+                    if cmd == runner.CMD_PING:
+                        del buf[:2]
+                        os.write(master_fd, b"\x5a\x81ICP2\x02\x00")
+                    elif cmd == runner.CMD_READ_PINS:
+                        del buf[:2]
+                        os.write(master_fd, bytes([0x5A, 0x84, 0xA5, 0x12, 0x34, 0x06, 0x02, 0x13]))
+                    elif cmd == runner.CMD_SET_CFG and len(buf) >= 5:
+                        pkt = bytes(buf[:5])
+                        del buf[:5]
+                        os.write(master_fd, bytes([0x5A, 0x82, pkt[2], pkt[3], pkt[4]]))
+                    elif cmd == runner.CMD_SET_BENCH and len(buf) >= 3:
+                        pkt = bytes(buf[:3])
+                        del buf[:3]
+                        os.write(master_fd, bytes([0x5A, 0x83, pkt[2]]))
+                    elif cmd == runner.CMD_SOFT_RESET and len(buf) >= 3:
+                        pkt = bytes(buf[:3])
+                        del buf[:3]
+                        os.write(master_fd, bytes([0x5A, 0xC0, pkt[2]]))
+                    elif cmd == runner.CMD_STAGE_FLASH and len(buf) >= 6:
+                        cnt = (buf[4] << 8) | buf[5]
+                        if len(buf) < 6 + cnt:
+                            break
+                        payload = bytes(buf[6 : 6 + cnt])
+                        del buf[: 6 + cnt]
+                        crc = runner.compute_bytes_crc16(payload)
+                        os.write(
+                            master_fd,
+                            bytes([0x5A, 0x92, (cnt >> 8) & 0xFF, cnt & 0xFF, (crc >> 8) & 0xFF, crc & 0xFF]),
+                        )
+                    elif cmd == runner.CMD_STAGE_BANK and len(buf) >= 5:
+                        bank_id = buf[2] & 0x03
+                        cnt = (buf[3] << 8) | buf[4]
+                        if len(buf) < 5 + 2 * cnt:
+                            break
+                        payload = bytes(buf[5 : 5 + 2 * cnt])
+                        del buf[: 5 + 2 * cnt]
+                        words = [(payload[i] << 8) | payload[i + 1] for i in range(0, len(payload), 2)]
+                        crc = runner.compute_pm_crc(words)
+                        os.write(
+                            master_fd,
+                            bytes([0x5A, 0x91, bank_id, (cnt >> 8) & 0xFF, cnt & 0xFF, (crc >> 8) & 0xFF, crc & 0xFF]),
+                        )
+                    elif cmd == runner.CMD_EXEC and len(buf) >= 9:
+                        exp_crc = (buf[3] << 8) | buf[4]
+                        del buf[:9]
+                        os.write(
+                            master_fd,
+                            bytes([0x5A, 0xA0, 0x13, (exp_crc >> 8) & 0xFF, exp_crc & 0xFF, 0x00, 0x01]),
+                        )
+                    elif cmd == runner.CMD_READ_TRACE and len(buf) >= 6:
+                        del buf[:6]
+                        rpkt = bytearray([0x5A, 0xB0, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00, 0x01])
+                        ck = 0
+                        for b in rpkt[2:]:
+                            ck ^= b
+                        rpkt.append(ck)
+                        os.write(master_fd, bytes(rpkt))
+                    else:
+                        break
+
+        t = threading.Thread(target=bridge_responder, daemon=True)
+        t.start()
+        try:
+            hex_path = REPO_ROOT / "firmware" / "build" / "demo_roundtrip.hex"
+            layout_bytes, _ = runner.mkflash.build_layout(REPO_ROOT / "firmware" / "flash_layout.json")
+            with mock.patch.dict(sys.modules, {"serial": None}):
+                pins = runner.read_pins_on_serial_hardware(slave_name, baud=1_000_000)
+                self.assertEqual(pins["uo_out"], 0xA5)
+                runner.soft_reset_serial_hardware(slave_name, 1_000_000, hold_rst=True, bench_flags=0x02)
+                exec_res = runner.run_on_serial_hardware(
+                    port=slave_name,
+                    baud=1_000_000,
+                    bank_hex_paths={0: hex_path},
+                    capture_cycles=16,
+                    bench_flags=runner.BENCH_FLASH_EMU_EN,
+                    flash_image_bytes=layout_bytes,
+                )
+                self.assertEqual(exec_res.hw_crc, exec_res.expected_crc)
+                self.assertEqual(len(exec_res.rle_records), 1)
+        finally:
+            stop_evt.set()
+            os.close(slave_fd)
+            os.close(master_fd)
+            t.join(timeout=2.0)
+
+    def test_iverilog_16k_flash_bram_no_4k_wraparound(self) -> None:
+        """Verify in RTL simulation that staging bytes at 0x0C00 and 0x2C00 (slot 11 in
+        DR 0030's 12 KiB layout) preserves distinct 14-bit addresses in `spi_flash_bram`
+        and does not alias 0x2C00 onto 0x0C00."""
+        has_iverilog = bool(
+            shutil.which("iverilog") or Path("/opt/homebrew/bin/iverilog").exists()
+        )
+        if not has_iverilog and ALLOW_NO_IVERILOG:
+            self.skipTest("iverilog not installed in this tool-light environment")
+
+        # Assemble a tiny SPI Mode 0 0x03-READ program reading 1 byte at 0x002C00 onto uo_out
+        sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
+        import asm as pe_asm  # noqa: E402
+
+        lines = [
+            "    LDI R0, 0x01",
+            "    OUT UIO_OUT, R0",  # /CS=1 idle high before enabling UIO_DIR
+            "    LDI R1, 0x0B",     # uio[0]=/CS, uio[1]=MOSI, uio[3]=SCK outputs; uio[2]=MISO input
+            "    WCTL UIO_DIR, R1",
+            "    LDI R0, 0x00",
+            "    OUT UIO_OUT, R0",  # assert /CS=0, SCK=0
+        ]
+        for byte_val in (0x03, 0x00, 0x2C, 0x00):
+            for s in range(7, -1, -1):
+                bit = (byte_val >> s) & 1
+                d = 0x02 if bit else 0x00
+                lines.append(f"    LDI R0, 0x{d:02x}")
+                lines.append("    OUT UIO_OUT, R0")
+                lines.append(f"    LDI R0, 0x{d | 0x08:02x}")
+                lines.append("    OUT UIO_OUT, R0")
+        lines.append("    LDI R0, 0x00")
+        lines.append("    OUT UIO_OUT, R0")  # 32nd falling edge latches byte[0x2C00] bit 7
+        lines.append("    LDI R2, 0x00")
+        for b_idx in range(8):
+            lines.append("    SHF R2, LEFT")
+            lines.append("    IN R1, UIO_IN")
+            lines.append("    LDI R3, 0x04")
+            lines.append("    AND R1, R3")
+            lines.append(f"    BZ skip_{b_idx}")
+            lines.append("    LDI R3, 0x01")
+            lines.append("    OR R2, R3")
+            lines.append(f"skip_{b_idx}:")
+            if b_idx < 7:
+                lines.append("    LDI R0, 0x08")
+                lines.append("    OUT UIO_OUT, R0")
+                lines.append("    LDI R0, 0x00")
+                lines.append("    OUT UIO_OUT, R0")
+        lines.append("    LDI R0, 0x01")
+        lines.append("    OUT UIO_OUT, R0")  # deassert /CS=1
+        lines.append("    OUT UO_OUT, R2")
+        lines.append("    HALT")
+
+        words = pe_asm.assemble_text("\n".join(lines) + "\n").words
+        self.assertLessEqual(len(words), 256)
+        res = runner.run_iverilog_flash_bram_probe(
+            prog_words=words,
+            staged_chunks=[(0x0C00, b"\x3C"), (0x2C00, b"\xA7")],
+            capture_cycles=512,
+        )
+        self.assertEqual(res["final_uo_out"], 0xA7)
 
     def test_turnkey_bench_commands_rehearsed_in_iverilog(self) -> None:
         has_iverilog = bool(

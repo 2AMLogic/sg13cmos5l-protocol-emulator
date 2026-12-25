@@ -60,7 +60,7 @@ module host_bridge #(
     parameter integer CLKS_PER_BIT = 50,    // 50 MHz / 1,000,000 baud = 50 exact
     parameter integer PROG_DEPTH   = 1024,  // 4 banks x 256 x 16-bit words (1 DP16KD)
     parameter integer TRACE_DEPTH  = 2048,  // 2048 x 40-bit RLE records (5 DP16KDs)
-    parameter integer FLASH_ADDR_W = 12     // 4096-byte optional SPI flash BRAM
+    parameter integer FLASH_ADDR_W = 14     // 16384-byte optional SPI flash BRAM
 ) (
     input  wire        clk,
     input  wire        sys_rst_n,

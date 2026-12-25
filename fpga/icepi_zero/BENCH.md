@@ -64,7 +64,7 @@ Raspberry Pi Zero 2 W** via the 40-pin GPIO header.
 | **Not needed** | 0 | ~~CAN transceiver modules & 120 Ω resistors~~ | **Eliminated** (`#872` simplification): Board A and Board B connect directly via 3 female-to-female jumper wires + the FPGA wrapper's wired-AND gate (`icepi_zero_top.v`) |
 | **Buy / verify before Jan 15** | 1 pack (≥16) | **Female-to-female 2.54 mm (`0.1"`) jumper wires** | 10 cm – 20 cm, distinct colors: **black** (`GND`), **yellow/orange** (`Board A -> Board B`), **blue/green** (`Board B -> Board A`), **white/grey** (probes / flash) |
 | **Buy / verify before Jan 15** | 1 | **USB Logic Analyzer (3.3 V CMOS)** | ≥ 8 digital channels, ≥ 24 MS/s (100 MS/s preferred if measuring the 25 MHz `probe_clk_div2` clock-offset probe directly; 24 MS/s easily captures 125 kbit/s CAN + 1 Mbaud UART + `probe_run_phase`), with female 2.54 mm flying leads |
-| **Needed for the emulator layout (#874)** | 1–2 | **3.3 V Winbond `W25Q128JV` SPI flash module**, plain four-wire breakout | **3.3 V `VCC` ONLY (never 5 V!).** Standard 2.54 mm pins (`VCC, GND, /CS, DI/MOSI, DO/MISO, CLK/SCK`). Check that `/WP` and `/HOLD` are pulled high to `3.3 V` on the breakout (or jumper them to `3.3 V`). Not the 8-pin Tiny Tapeout QSPI+PSRAM Pmod (`mole99/qspi-pmod`): its `SD2`, `SD3` and PSRAM `/CS` lines sit on `uio[4..7]`, which `DR 0030` gives to the bus. *The wrapper's internal BRAM flash responder (`spi_flash_bram.v`) holds 4,096 bytes, eight 512-byte boot images: enough for the strap-01 boot of command 3a, a third of the 12,288-byte emulator layout of `firmware/flash_layout.json` (`DR 0030`). **The full layout needs this module** (Section 4.3).* |
+| **Optional (external flash test)** | 1–2 | **3.3 V Winbond `W25Q128JV` SPI flash module**, plain four-wire breakout | **3.3 V `VCC` ONLY (never 5 V!).** Standard 2.54 mm pins (`VCC, GND, /CS, DI/MOSI, DO/MISO, CLK/SCK`). Check that `/WP` and `/HOLD` are pulled high to `3.3 V` on the breakout (or jumper them to `3.3 V`). Not the 8-pin Tiny Tapeout QSPI+PSRAM Pmod (`mole99/qspi-pmod`): its `SD2`, `SD3` and PSRAM `/CS` lines sit on `uio[4..7]`, which `DR 0030` gives to the bus. *The wrapper's internal BRAM flash responder (`spi_flash_bram.v`) holds `16,384` bytes (`8` ECP5 `DP16KD` EBRs), fitting both 512-byte boot images and the entire `12,288`-byte twelve-slot emulator layout of `firmware/flash_layout.json` (`DR 0030`) with zero external flash wiring; this module is only needed when testing against physical off-FPGA SPI flash hardware (Section 4.3).* |
 
 ---
 
@@ -136,17 +136,17 @@ Every header pin number below is cross-checked against:
   directly (`DR 0021`). State this in `#873` / `#874` FPGA evidence records.
 - **Optional BRAM SPI flash responder (`spi_flash_bram.v`):** When the bench
   enables `bench_cfg[1]` (every `--bench identify` run; `--flash-image` on a
-  `--port` run), a `4,096`-byte `DP16KD` BRAM inside `icepi_zero_top.v`
-  answers `0x03` SPI Mode 0 `READ` commands on internal `dut_uio_in[2]`
-  (`MISO`) without driving the external `uio_io[2]` header pin. It holds
-  eight 512-byte boot images; `--bench identify` stages one, the `can_2a`
-  boot image at address 0. **It does not hold the emulator layout**
-  (`firmware/flash_layout.json`, `DR 0030`: 12,288 bytes in twelve slots,
-  the last at `0x2C00`); `run_icepi_zero.py` refuses a `--flash-image` over
-  4,096 bytes. The full layout goes to the physical `W25Q128JV` module
-  (Stage D, Section 4.3). With the responder disabled, `u_dut` reads
-  `uio[3:0]` from the header pins, which is what a boot from that module
-  needs.
+  `--port` run), a `16,384`-byte `DP16KD` BRAM (`8` ECP5 EBRs) inside
+  `icepi_zero_top.v` answers `0x03` SPI Mode 0 `READ` commands on internal
+  `dut_uio_in[2]` (`MISO`) without driving the external `uio_io[2]` header
+  pin. It holds up to thirty-two 512-byte slots — covering both single
+  512-byte boot images (`--bench identify` stages the `can_2a` boot image at
+  address 0) and the full `12,288`-byte twelve-slot emulator layout
+  (`firmware/flash_layout.json`, `DR 0030`, last slot at `0x2C00`) with zero
+  external flash wiring; `run_icepi_zero.py` refuses a `--flash-image` over
+  `16,384` bytes. An optional physical `W25Q128JV` module can still be
+  programmed and verified separately (Stage D, Section 4.3): with the BRAM
+  responder disabled, `u_dut` reads `uio[3:0]` directly from the header pins.
 
 ### 40-Pin Header Diagram & Verified Power/Ground Map
 
@@ -358,7 +358,9 @@ cd ~/sg13cmos5l-protocol-emulator
 sha256sum fpga/icepi_zero/build/icepi_zero.bit
 python3 fpga/icepi_zero/run_icepi_zero.py --verify-bitstream
 
-# Flash Icepi Zero volatile ECP5 SRAM over the 'Flash' USB-C cable:
+# Flash Icepi Zero volatile ECP5 SRAM over the 'Flash' USB-C cable
+# (auto-selects `-b icepi-zero` on recent openFPGALoader or `-c ft231X --pins=7:3:5:6` on older distro builds;
+#  pass `--ftdi-serial <SER>` when multiple boards are attached; `--port` uses pyserial or stdlib POSIX termios):
 python3 fpga/icepi_zero/run_icepi_zero.py --flash
 
 # (For #874 standalone power-cycle boot ONLY: add --write-flash to program onboard config SPI flash)
@@ -378,18 +380,18 @@ Two flashes are on the bench, and they hold different things:
 
 | Flash | Size | What the bench writes to address 0 | Used by |
 |---|---:|---|---|
-| Wrapper BRAM (`spi_flash_bram.v`) | 4,096 bytes | The 512-byte `can_2a` boot image (`mkflash.py firmware/build/can_2a.hex`), staged over USB by `run_icepi_zero.py` | `--bench identify`, command 3a |
-| External `W25Q128JV` module | 16 MiB | The whole emulator layout of `firmware/flash_layout.json` (`DR 0030`): 12,288 bytes, twelve slots, the last at `0x2C00` | The emulator demo (#866, #874); checked by this section's readback |
+| Wrapper BRAM (`spi_flash_bram.v`) | 16,384 bytes | Either the 512-byte `can_2a` boot image (`--bench identify`, command 3a) or any `--flash-image` up to `16,384` bytes (including the `12,288`-byte `DR 0030` emulator layout), staged over USB by `run_icepi_zero.py` | `--bench identify` (command 3a) and zero-external-flash `--flash-image` runs |
+| External `W25Q128JV` module | 16 MiB | The whole emulator layout of `firmware/flash_layout.json` (`DR 0030`): 12,288 bytes, twelve slots, the last at `0x2C00` | Optional physical SPI-flash hardware runs (#866, #874); checked by this section's readback |
 
-The layout is **three 4 KiB sectors**, and the wrapper's BRAM holds only one
-of them, so the full layout needs the module. `mkflash.py --layout` builds
-it and `--layout --check` compares a readback with it slot by slot (it
-names a slot that holds another slot's image, or a pending slot that is not
-erased), so write and compare **all twelve slots**, not the first 512 bytes.
-The layout's boot slot holds the supervisor (`firmware/asm/supervisor.asm`,
-#866), so a `strap = 01` start from the module boots that, **not** `can_2a`,
-which is never written to the boot slot. The supervisor is verified in RTL
-simulation, not on this bench.
+The layout is **three 4 KiB sectors (`12,288` bytes)**, which fits inside
+both the `16,384`-byte wrapper BRAM and the `16 MiB` external module.
+`mkflash.py --layout` builds it and `--layout --check` compares a readback
+with it slot by slot (it names a slot that holds another slot's image, or a
+pending slot that is not erased), so write and compare **all twelve slots**,
+not the first 512 bytes. The layout's boot slot holds the supervisor
+(`firmware/asm/supervisor.asm`, #866), so a `strap = 01` start from that
+layout boots the supervisor, **not** `can_2a`, which is never written to the
+boot slot. The supervisor is verified in RTL simulation, not on this bench.
 
 1. **Enable `SPI0` on the Raspberry Pi:**
    ```bash
