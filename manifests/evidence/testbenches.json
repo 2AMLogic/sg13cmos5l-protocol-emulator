@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 449/449 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 457/457 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 449,
-    "passed_count": 449,
+    "check_count": 457,
+    "passed_count": 457,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:247c3f5803375740b500855c9fcef86df6b3a2fc1be338456ccbb576ca53b132"
+        "content_hash": "sha256:5b87958e2b2fab1ac395f10bddaca8a924987898f1b31b5fd3dcf61d61129198"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:89d0c998a5224bd10a918097ef4f8ed92e6b150964e52aa80f3eee241112426c"
+        "content_hash": "sha256:13f57fe3f50a62040fe8e001212ee46c468f22fd69de84c857ddc0e50efc3aef"
       },
       {
         "check": "present",
@@ -358,9 +358,23 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/duts/modbus_pair_top.v",
+        "passed": true,
+        "content_hash": "sha256:efe9326af0693985682a3ab394dd5be0742df1f0da5394485492f0870ca1ff25"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/duts/onewire_two_chip_top.v",
         "passed": true,
         "content_hash": "sha256:4281a90e447a66c9301c0885268485a0c498ff25023d38186e706f2d94edec14"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/duts/spi_pair_top.v",
+        "passed": true,
+        "content_hash": "sha256:14dfb29df2ef7052a009208438a1d8bd00558c2affc461cb0ee8df7d2da8444f"
       },
       {
         "check": "present",
@@ -596,6 +610,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/reference_models/spi_device.py",
+        "passed": true,
+        "content_hash": "sha256:72c07de1bb262c33d1a323f1253fa87c7251ea50e4785eb4fdba069941345270"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/reference_models/spi_flash.py",
         "passed": true,
         "content_hash": "sha256:286ab83d6babfca32bc520e537481bcc678e4d79b4b218342e8555bfbaf5f32c"
@@ -697,13 +718,6 @@
         "path": "verification/request-firmware-bus-devices.json",
         "passed": true,
         "content_hash": "sha256:a7dfa7d79c244f49c627ee59b00c63eac92647b0203a75a2bf9f5d47a7cc0ec0"
-      },
-      {
-        "check": "present",
-        "role": "testbench",
-        "path": "verification/request-firmware-can-peer.json",
-        "passed": true,
-        "content_hash": "sha256:88a368ac3a6711238b8989db31e146e1ec319e48521b217c7ec8c1f6443331d4"
       },
       {
         "check": "present",
@@ -837,6 +851,13 @@
         "path": "verification/request-firmware-spi-burst.json",
         "passed": true,
         "content_hash": "sha256:d60623e3e814a63eae38348a250bd1831fdacf3a7feecd16a0b93c335ab5a9f4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-spi-device.json",
+        "passed": true,
+        "content_hash": "sha256:76f87eac9dde87d807a4fd411d86c6d8988f6da31e87fc26cb5204fa52e6bae4"
       },
       {
         "check": "present",
@@ -1142,13 +1163,6 @@
       {
         "check": "present",
         "role": "testbench",
-        "path": "verification/test_firmware_can_peer.py",
-        "passed": true,
-        "content_hash": "sha256:8e9dacf764e108deab979522e323b5798ecbd3a849d6c446bcc36464a1515c3a"
-      },
-      {
-        "check": "present",
-        "role": "testbench",
         "path": "verification/test_firmware_classify_learned.py",
         "passed": true,
         "content_hash": "sha256:bd305adb7c2e6896f222f4bd367bc379b4a8adb0c2e26dfeb8a26ce654dfbea4"
@@ -1278,6 +1292,13 @@
         "path": "verification/test_firmware_spi_burst.py",
         "passed": true,
         "content_hash": "sha256:4ba3f08a16f17c757fcd16fe022fa63f89df721205258b167bb4c69975b80006"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_spi_device.py",
+        "passed": true,
+        "content_hash": "sha256:68ffba4175a418fd0c29211534debb9159f97a846db2506b955ee7fb0c149fb6"
       },
       {
         "check": "present",
@@ -1495,6 +1516,13 @@
         "path": "verification/test_sdf_uart_replay.py",
         "passed": true,
         "content_hash": "sha256:3ff1cc13807c1e3f5108b509fcff79bb00cfc7843e3f616aa2d857a23ca7fee2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_spi_device_model.py",
+        "passed": true,
+        "content_hash": "sha256:9062a8faeecceb962ed99ae901dafa7e040a88de02dd8cfd9494b19afc4661a1"
       },
       {
         "check": "present",
@@ -1930,7 +1958,21 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/duts/modbus_pair_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/duts/onewire_two_chip_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/duts/spi_pair_top.v",
         "declared": 0,
         "passed": true
       },
@@ -2168,6 +2210,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/reference_models/spi_device.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/reference_models/spi_flash.py",
         "declared": 0,
         "passed": true
@@ -2267,13 +2316,6 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-firmware-bus-devices.json",
-        "declared": 0,
-        "passed": true
-      },
-      {
-        "check": "dependency_binding",
-        "role": "testbench",
-        "testbench": "verification/request-firmware-can-peer.json",
         "declared": 0,
         "passed": true
       },
@@ -2407,6 +2449,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-firmware-spi-burst.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-spi-device.json",
         "declared": 0,
         "passed": true
       },
@@ -2714,13 +2763,6 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
-        "testbench": "verification/test_firmware_can_peer.py",
-        "declared": 0,
-        "passed": true
-      },
-      {
-        "check": "dependency_binding",
-        "role": "testbench",
         "testbench": "verification/test_firmware_classify_learned.py",
         "declared": 0,
         "passed": true
@@ -2848,6 +2890,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_spi_burst.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_spi_device.py",
         "declared": 0,
         "passed": true
       },
@@ -3071,6 +3120,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_spi_device_model.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_spi_flash_model.py",
         "declared": 0,
         "passed": true
@@ -3169,9 +3225,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.10",
-    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
-    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klt_version": "0.10.12.dev16+g9ff9a5764e1a",
+    "klt_git_commit": "9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -3180,7 +3236,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:4754aadb04b0197d87de5b1bff0a4ac8c62f15edda68fb2086f76abbf4a080dd"
+      "content_hash": "sha256:ff09514642712afa2831bf56b6b2cde22f8521b0cebb3cc5e4d2d4b7267a56a2"
     }
   }
 }

@@ -52,7 +52,7 @@
         "role": "hygiene",
         "path": "README.md",
         "passed": true,
-        "content_hash": "sha256:20e917529d9b5ee8fe7b75b246cd40d52f29925b8410a0d4665356352cd49365"
+        "content_hash": "sha256:bf9c28d99832ebc83a9f36b1766c326680004c3ad9489ec118e2a435b6874c4b"
       },
       {
         "check": "present",
@@ -80,7 +80,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/testbenches.txt",
         "passed": true,
-        "content_hash": "sha256:c9b1be7c7319614c8540da8c06f30e36fdba2fe3411c40e2acf692301e2b98bc"
+        "content_hash": "sha256:fff85aef4c767ac896545a84d971a862801763054ee7d9d0c17e1b737374b15e"
       },
       {
         "check": "present",
@@ -151,9 +151,9 @@
     "description": "T1 item 10 (Repo hygiene). hygiene: README, LICENSE, the target spec, the environment doc and the CI workflows. checks: the audit commands CI runs, each of which exits non-zero on failure. evidence-inventories is the restricted run (--inventory) of scripts/check_evidence_inventories.py: the unrestricted run also compares the envelopes with the manifest, which an attestation is what refreshes. lint is `npm run lint` (check_records.py and the unrestricted inventory run included); it is local_only because the CI records job runs it on every push. It cannot be re-run while the manifest pins are being refreshed (it fails until the signoff-baseline record is re-minted, and that record cites this item's envelope), so re-mint this item FIRST on a tree whose baseline still holds (manifests/README.md)."
   },
   "provenance": {
-    "klt_version": "0.10.10",
-    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
-    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klt_version": "0.10.12.dev16+g9ff9a5764e1a",
+    "klt_git_commit": "9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
