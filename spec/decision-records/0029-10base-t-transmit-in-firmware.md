@@ -20,13 +20,13 @@ cycles.
 ## Decision (proposed)
 
 1. Ship 10BASE-T **transmit** as firmware on the frozen ISA:
-   `eth_10bt_p.asm` and `eth_10bt_n.asm`, in
-   `verification/cocotb/multi_engine_eth_10bt/` with the other multi-engine
-   programs. They move to `firmware/asm/` once they have routed-netlist runs,
-   which every image there must have. Those runs are in hand (below); the
-   move waits on a DR 0010 pin-role profile for the two images, which every
-   file under `firmware/asm/` needs (issue #949). P3 is not built and
-   stays not admitted.
+   `eth_10bt_p.asm` and `eth_10bt_n.asm`, in `firmware/asm/` with the other
+   committed programs (their built images and cycle reports in
+   `firmware/build/`, the generator `gen_eth_10bt.py` in `firmware/tools/`).
+   They started in `verification/cocotb/multi_engine_eth_10bt/` and moved
+   once they had routed-netlist runs, which every image there must have
+   (issue #949, with the DR 0010 `eth_10bt` pin-role profile every file
+   under `firmware/asm/` needs). P3 is not built and stays not admitted.
 2. The claim is a frame transmitter: preamble, SFD, addresses, payload, live
    CRC-32 FCS and TP_IDL at 10 Mbit/s, as a differential pair from two engines
    in lockstep.
@@ -60,8 +60,10 @@ slots of an octet. The programs take 216 and 209 of 256 words.
 - That record bounds the TD+/TD− skew at 4.5 ns inside the tile (slow corner).
 - **Both images run in lockstep on the routed netlist with back-annotated
   delays.** Record
-  `verification/records/post-layout-sdf-regression/records/20261224-111630-397595c.md`
-  (`flow/run-post-layout-sdf-eth-10bt.sh`, on the same netlist and SDFs). At
+  `verification/records/post-layout-sdf-regression/records/20261224-163843-f32faa8.md`
+  (`flow/run-post-layout-sdf-eth-10bt.sh`, on the same netlist and SDFs; a
+  re-run from `firmware/asm/` after issue #949 moved the images, superseding
+  `20261224-111630-397595c` with the same figures). At
   `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C` and `nom_fast_1p32V_m40C`, at a
   16.666 ns clock, the independent receiver decodes the frame (FCS and UDP
   payload) at every corner, and all five mutants are rejected on the routed
