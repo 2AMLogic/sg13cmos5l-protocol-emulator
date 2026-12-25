@@ -212,6 +212,14 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
+    "jtag_probe": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [9, 17],
+      "unit": "tck",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
     "usb_ls_tx": {
       "is_protocol": true,
       "direction": "tx",
@@ -601,6 +609,15 @@
       "required_cycle_tokens": ["1,316", "16"],
       "required_framing_tokens": ["32-bit", "pulse-distance", "stereo 16-bit"],
       "forbidden_tokens": ["1.5625 MHz"]
+    },
+    {
+      "row": 16,
+      "images": ["jtag_probe"],
+      "required_rates": [],
+      "allowed_extra_rates": [],
+      "required_cycle_tokens": [],
+      "required_framing_tokens": ["IDCODE", "BYPASS"],
+      "forbidden_tokens": []
     }
   ]
 }
