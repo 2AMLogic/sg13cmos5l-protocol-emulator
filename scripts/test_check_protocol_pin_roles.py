@@ -3445,7 +3445,7 @@ def _(fx):
 @case("emulator-map: an `on` that is not a protocol of the map fails")
 def _(fx):
     add_row_receiver(fx, on="usb")
-    expect_fail(fx, "emulator-map.inventory[8] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
+    expect_fail(fx, "emulator-map.inventory[9] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
                     "the emulator map", EMU)
 
 
@@ -3557,6 +3557,27 @@ concrete_mutation_case(
     "CS_BIT, MOSI_BIT, MISO_BIT, SCLK_BIT = 4, 5, 6, 7",
     "CS_BIT, MOSI_BIT, MISO_BIT, SCLK_BIT = 0, 1, 2, 3",
     "CS_BIT is uio[0] but the table assigns spi_transfer.CS to uio[4]",
+)
+concrete_mutation_case(
+    "classifier: writing UIO_DIR violates passive-bus invariant",
+    "firmware/asm/classify_rules.asm",
+    "WCTL  MBOX_STATUS, R1",
+    "WCTL  UIO_DIR, R1",
+    "writes UIO_DIR; classifier must keep all uio pins undriven (0x00)",
+)
+concrete_mutation_case(
+    "classifier: writing UIO_OD violates passive-bus invariant",
+    "firmware/asm/classify_rules.asm",
+    "WCTL  MBOX_STATUS, R1",
+    "WCTL  UIO_OD, R1",
+    "writes UIO_OD; classifier must keep all uio pins undriven (0x00)",
+)
+concrete_mutation_case(
+    "classifier: sampling flash nibble instead of bus row 0xF0 fails",
+    "firmware/asm/classify_rules.asm",
+    "LDI   R2, 0xF0\n        AND   R0, R2",
+    "LDI   R2, 0xF4\n        AND   R0, R2",
+    "emulator bus-row mask is 0xF0",
 )
 concrete_mutation_case(
     "classifier: writing UIO_DIR fails passive bus-listen contract",
