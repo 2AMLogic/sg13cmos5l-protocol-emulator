@@ -203,5 +203,5 @@ Outside the 8-layer chain above. The theorems are about the ideal 0-wait machine
 | 19 | `non_supervisor_eng_ctrl_write` | Layer 8 | `src/tt_um_2amlogic_protocol_emulator.v` | Allows secondary Engine 1 to write supervisor `ENG_CTRL`/masks | `multi_engine_dr0027` (`dr0027_non_supervisor_write_isolation_and_eng0_sticky_enable`) |
 | 20 | `mailbox_pop_clobbers_simultaneous_write` | Layer 8 | `src/tt_um_2amlogic_protocol_emulator.v` | `mbox_clr_0` overrides simultaneous incoming `mbox_w*` byte | `multi_engine_dr0027` (`dr0027_mailbox_simultaneous_pop_and_incoming_write_preserves_new_byte`) |
 | 21 | `gl_netlist_bit_flip` | Gate-Level | `4-SRAM gate-level netlist` | Inserts `sg13cmos5l_inv_1` inversion on `uo_out[0]` | Stage 5 `gate_level_equiv` (`47`-bundle / `380`-bit ABC `dsec`) |
-| 22 | `eth_10bt_p_hex_word_drift` | Layer 9 | `verification/cocotb/multi_engine_eth_10bt/eth_10bt_p.hex` | Changes payload table word `0x94` (`0x1055 -> 0x1005`) | Stage 2b `eth_10bt` image cross-check |
-| 23 | `eth_10bt_n_hex_word_drift` | Layer 9 | `verification/cocotb/multi_engine_eth_10bt/eth_10bt_n.hex` | Changes code word `0x00` (`0x1000 -> 0x1001`) | Stage 2b `eth_10bt` image cross-check |
+| 22 | `eth_10bt_p_hex_word_drift` | Layer 9 | `firmware/build/eth_10bt_p.hex` | Changes payload table word `0x94` (`0x1055 -> 0x1005`) | Stage 2b `eth_10bt` image cross-check |
+| 23 | `eth_10bt_n_hex_word_drift` | Layer 9 | `firmware/build/eth_10bt_n.hex` | Changes code word `0x00` (`0x1000 -> 0x1001`) | Stage 2b `eth_10bt` image cross-check |

@@ -227,6 +227,24 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "demo_roundtrip": "isa_roundtrip",
 }
 
+# Images in firmware/build/ that Track 1 does not cover yet, each with the
+# issue that owns the coverage. They carry no audit result. Remove an entry
+# when the audit covers its image.
+PENDING_COVERAGE_IMAGES: dict[str, str] = {
+    "eth_10bt_p": "#980",
+    "eth_10bt_n": "#980",
+}
+
+
+def audited_images(disk_images: set[str]) -> list[str]:
+    """Return the images Track 1 must cover, failing on any unrecorded drift."""
+    covered = set(IMAGE_TO_PROTOCOL_SUITE)
+    pending = set(PENDING_COVERAGE_IMAGES)
+    drift = (disk_images ^ (covered | pending)) | (covered & pending)
+    if drift:
+        raise RuntimeError(f"Firmware image inventory drift: {sorted(drift)}")
+    return sorted(covered)
+
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -4222,11 +4240,7 @@ def main() -> int:
     args = parser.parse_args()
 
     t_start = time.time()
-    all_images = sorted(p.stem for p in (REPO_ROOT / "firmware" / "build").glob("*.hex"))
-    if set(all_images) != set(IMAGE_TO_PROTOCOL_SUITE):
-        raise RuntimeError(
-            f"Firmware image inventory drift: disk={set(all_images) ^ set(IMAGE_TO_PROTOCOL_SUITE)}"
-        )
+    all_images = audited_images({p.stem for p in (REPO_ROOT / "firmware" / "build").glob("*.hex")})
 
     refresh_set: set[str] | None = None
     if args.refresh_images is not None:

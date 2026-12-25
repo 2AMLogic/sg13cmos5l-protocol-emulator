@@ -17,6 +17,8 @@ This report records the pre-tapeout **S.2 Six-Track Silicon Assurance Audit** ex
 | **Track 5** | Multi-corner `50 MHz` (`20.0 ns`) setup & fast-corner hold endpoint classification (issues #522, #677; DR 0007) | LibreLane post-PnR OpenSTA (`0.25 ns` clock uncertainty, `0.95`/`1.05` early/late derate, `4.0 ns` I/O delay) + live OpenSTA re-verification | **Setup WS `+6.7062 ns` slow / `+9.8153 ns` typ / `+10.4894 ns` fast** (`fmax` **`75.22 / 120.62 / 183.52 MHz`**); **Hold WS `+0.5230 ns` slow / `+0.2339 ns` typ / `+0.0691 ns` fast**; **`0` setup & `0` hold violations** across all path classes | **PASS** |
 | **Track 6** | Whole-die `Metal4` PDN IR-drop, Netgen LVS & foundry KLayout SG13CMOS5L DRC sign-off (issues #60, #329, #350, #360, #365; DR 0023) | OpenROAD PSM (`nom_typ_1p20V_25C`), Netgen LVS, TritonRoute antenna/DRC, KLayout IHP SG13CMOS5L DRC deck | **`6.95 mV` worst `VPWR` IR drop (`0.58%` of `1.20 V`), `2.68 mV` avg** across **`203` `Metal4` strap columns** (`43` core + `160` SRAM bridge columns / `224` bridge segments); **`0` LVS, `0` antenna, `0` KLayout PDK DRC errors** | **PASS** |
 
+**Not covered by Track 1:** `firmware/build/eth_10bt_p.hex` and `eth_10bt_n.hex` (10BASE-T transmit, DR 0029) have no run in this audit, and the image counts here exclude them. Issue #980 tracks the coverage.
+
 ---
 
 ## 1. Physical Sign-Off Database Provenance & Methodology
