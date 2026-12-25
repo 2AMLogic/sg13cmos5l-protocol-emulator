@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 437/437 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 447/447 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 437,
-    "passed_count": 437,
+    "check_count": 447,
+    "passed_count": 447,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:7f5676010921a459e0a4701309dcdaa67bac0721baf30902af4801041458c62a"
+        "content_hash": "sha256:ba2d9b54b924e339421f2ace11009941a66f7639ef3eea68bb7c0b05260e9f27"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:c94364db0002fbff2b578bda521785ac9b13bfb138a8d9290f988655abce8c1d"
+        "content_hash": "sha256:ac7306cec257f34dcb75305aa2c0ecb24b8c48009639f15589ae53b1412eb3f4"
       },
       {
         "check": "present",
@@ -358,9 +358,23 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/duts/modbus_pair_top.v",
+        "passed": true,
+        "content_hash": "sha256:efe9326af0693985682a3ab394dd5be0742df1f0da5394485492f0870ca1ff25"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/duts/onewire_two_chip_top.v",
         "passed": true,
         "content_hash": "sha256:4281a90e447a66c9301c0885268485a0c498ff25023d38186e706f2d94edec14"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/duts/spi_pair_top.v",
+        "passed": true,
+        "content_hash": "sha256:14dfb29df2ef7052a009208438a1d8bd00558c2affc461cb0ee8df7d2da8444f"
       },
       {
         "check": "present",
@@ -591,7 +605,7 @@
         "role": "testbench",
         "path": "verification/reference_models/spi.py",
         "passed": true,
-        "content_hash": "sha256:44040fccb308509012757e4525d5749bf2aa802bee21ee982dcb7f1101315b6a"
+        "content_hash": "sha256:c7511eb84b7e705e7e6947f509ca3f85dc1c141c9d848fc5317c830c5ad58965"
       },
       {
         "check": "present",
@@ -823,6 +837,13 @@
         "path": "verification/request-firmware-spi-burst.json",
         "passed": true,
         "content_hash": "sha256:d60623e3e814a63eae38348a250bd1831fdacf3a7feecd16a0b93c335ab5a9f4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-spi-device.json",
+        "passed": true,
+        "content_hash": "sha256:76f87eac9dde87d807a4fd411d86c6d8988f6da31e87fc26cb5204fa52e6bae4"
       },
       {
         "check": "present",
@@ -1247,6 +1268,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_spi_device.py",
+        "passed": true,
+        "content_hash": "sha256:6810d23d626931dae1ba51ef432b680f28943506f9430059a7eac1312c6659f6"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_spi_miso_delay.py",
         "passed": true,
         "content_hash": "sha256:3d7bf039a851e26084a5b751c72fe34d912553fd1b1b367424beb37421d44ce6"
@@ -1453,6 +1481,13 @@
         "path": "verification/test_sdf_uart_replay.py",
         "passed": true,
         "content_hash": "sha256:3ff1cc13807c1e3f5108b509fcff79bb00cfc7843e3f616aa2d857a23ca7fee2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_spi_device_model.py",
+        "passed": true,
+        "content_hash": "sha256:c9c8eb3a313cac206e4409a3bfa59ff194dca1fce7d29433f10b6dd3895fae7b"
       },
       {
         "check": "present",
@@ -1888,7 +1923,21 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/duts/modbus_pair_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/duts/onewire_two_chip_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/duts/spi_pair_top.v",
         "declared": 0,
         "passed": true
       },
@@ -2357,6 +2406,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-spi-device.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-spi-miso-delay.json",
         "declared": 0,
         "passed": true
@@ -2777,6 +2833,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_spi_device.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_spi_miso_delay.py",
         "declared": 0,
         "passed": true
@@ -2987,6 +3050,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_spi_device_model.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_spi_flash_model.py",
         "declared": 0,
         "passed": true
@@ -3096,7 +3166,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:ffba752bcfca7b47e4e4f2b2349cdf7fc952b446acf882fca35a6772cf032314"
+      "content_hash": "sha256:34de0f691c98311686f585a04af5ff0164536d226e5ff1bd922fc12278023a55"
     }
   }
 }
