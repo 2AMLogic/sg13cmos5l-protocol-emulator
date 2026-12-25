@@ -21,6 +21,7 @@ include boot-spi
 include firmware-classify-learned
 include firmware-supervisor
 include firmware-can-pair
+include firmware-can-peer
 include random-regression
 include firmware-ps2-host
 include firmware-ps2

@@ -2329,53 +2329,73 @@ class Checker:
 
     # ------------------------------------------------------ profile: can
     def prof_can(self, rel, ent, text):
-        """The CAN 2.0A node (issue #450): CAN_TXD driven push-pull on the
-        table's can.CAN_TXD pin (uo_out[0] today, the pad the uart/dmx512
-        transmitters also use -- one image runs at a time), CAN_RXD
-        sampled on can.CAN_RXD (ui_in[0], PROG_SER during the load
-        phase). Checks: the only OUT port is UO_OUT and the only IN port
-        is UI_IN; every OUT UO_OUT reads R1 or R3 (the LINE_OUT pair
-        register or the recessive/status constant register); the first
-        `LDI R3, imm` is 0x01 (both the CAN_RXD mask on ui_in[0] and the
-        loop decrement); and every IN UI_IN is masked with R3."""
+        """The CAN 2.0A node (issue #450 on DR 0010's pins; issue #885 bus-row
+        conversation pair when `on: "can"` is set in DR 0030's inventory).
+        CAN_TXD is driven push-pull on the table's can.CAN_TXD pin and CAN_RXD
+        is sampled on can.CAN_RXD. On DR 0010 (`can_2a.asm`), UIO_DIR is scratch
+        (7 writes starting at 0x05) and R3 holds 0x01; on DR 0030's bus row
+        (`can_peer.asm`, `can_sender.asm`), UIO_DIR is written once (`0x20`,
+        checked with `UIO_OD = 0x00` by `runtime_pin_mode`), R1 holds the
+        permanent CAN_RXD mask (`0x40`), and every `OUT UIO_OUT` writes `0x00`
+        (dominant) or `0x20` (recessive)."""
         c = self.concrete
         ins = self.asm_instrs(text)
         outs = self.phase_ports("can", ["CAN_TXD"], "out")
         ins_p = self.phase_ports("can", ["CAN_RXD"], "in")
         self.check_ports(rel, ins, outs, ins_p, extra_out={"UO_OUT"})
         mask = self.mask_of("can", "CAN_RXD")
-        self.check_first_ldi_mask(rel, ins, "R3", "can", "CAN_RXD", "CAN_RXD-mask", "CAN_RXD mask",
+        tx_mask = self.mask_of("can", "CAN_TXD")
+        in_port = next(iter(ins_p), "UI_IN")
+        out_port = next(iter(outs), "UO_OUT")
+        on_row = "on" in ent
+        mask_reg = "R1" if on_row else "R3"
+        self.check_first_ldi_mask(rel, ins, mask_reg, "can", "CAN_RXD", "CAN_RXD-mask", "CAN_RXD mask",
                                   "can_images")
-        # DR 0010 records that this image uses UIO_DIR as scratch (no
-        # pin_modes entry can express it): pin the write-site count and the
-        # setup value, so a change to the scratch use must update the record.
         dir_writes = [i for i in ins
                       if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_DIR"]
-        c.sites += 1
-        if len(dir_writes) != CAN_UIO_DIR_WRITE_SITES:
-            c.err(f"{rel}: {len(dir_writes)} `WCTL UIO_DIR` sites but DR 0010's can "
-                  f"section records {CAN_UIO_DIR_WRITE_SITES} (UIO_DIR scratch use); "
-                  "update the record and CAN_UIO_DIR_WRITE_SITES together")
-        first_dir = dir_writes[0] if dir_writes else None
-        prev = None
-        if first_dir is not None:
-            idx0 = ins.index(first_dir)
-            prev = ins[idx0 - 1] if idx0 else None
-        c.sites += 1
-        if not (prev and not first_dir["gap"]
-                and prev["m"] == "LDI" and prev["ops"][0] == first_dir["ops"][1]
-                and self.imm(prev["ops"][1]) == CAN_UIO_DIR_SETUP):
-            c.err(f"{rel}: the first `WCTL UIO_DIR` is not preceded by `LDI <reg>, "
-                  f"0x{CAN_UIO_DIR_SETUP:02X}` (DR 0010's can section records the "
-                  "scratch counter starting there)")
-        for i in ins:
-            if i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
-                c.sites += 1
-                if i["ops"][1] not in ("R1", "R3"):
-                    c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 "
-                          "(the LINE_OUT pair / status register) or R3 (recessive) "
-                          "may drive CAN_TXD")
-        sample_masks(c, rel, ins, "UI_IN", "R3", f"R3 = 0x{mask:02X}, the CAN_RXD mask")
+        if on_row:
+            self.in_and_sites(rel, ins, lambda _i: (mask, "CAN_RXD mask"), port=in_port)
+            c.sites += 1
+            if len(dir_writes) != 1:
+                c.err(f"{rel}: {len(dir_writes)} `WCTL UIO_DIR` sites; bus-row CAN must write "
+                      "WCTL UIO_DIR once (0x20, never as scratch)")
+            for idx, i in enumerate(ins):
+                if i["m"] == "OUT" and i["ops"][0] == out_port:
+                    c.sites += 1
+                    _j, w = self.prev_write(ins, idx, i["ops"][1])
+                    val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                    if val not in (0, tx_mask):
+                        c.err(f"{rel}:{i['no']}: OUT {out_port} must write 0x00 (dominant) or "
+                              f"0x{tx_mask:02X} (recessive CAN_TXD)")
+        else:
+            # DR 0010 records that this image uses UIO_DIR as scratch (no
+            # pin_modes entry can express it): pin the write-site count and the
+            # setup value, so a change to the scratch use must update the record.
+            c.sites += 1
+            if len(dir_writes) != CAN_UIO_DIR_WRITE_SITES:
+                c.err(f"{rel}: {len(dir_writes)} `WCTL UIO_DIR` sites but DR 0010's can "
+                      f"section records {CAN_UIO_DIR_WRITE_SITES} (UIO_DIR scratch use); "
+                      "update the record and CAN_UIO_DIR_WRITE_SITES together")
+            first_dir = dir_writes[0] if dir_writes else None
+            prev = None
+            if first_dir is not None:
+                idx0 = ins.index(first_dir)
+                prev = ins[idx0 - 1] if idx0 else None
+            c.sites += 1
+            if not (prev and not first_dir["gap"]
+                    and prev["m"] == "LDI" and prev["ops"][0] == first_dir["ops"][1]
+                    and self.imm(prev["ops"][1]) == CAN_UIO_DIR_SETUP):
+                c.err(f"{rel}: the first `WCTL UIO_DIR` is not preceded by `LDI <reg>, "
+                      f"0x{CAN_UIO_DIR_SETUP:02X}` (DR 0010's can section records the "
+                      "scratch counter starting there)")
+            for i in ins:
+                if i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
+                    c.sites += 1
+                    if i["ops"][1] not in ("R1", "R3"):
+                        c.err(f"{rel}:{i['no']}: OUT UO_OUT from {i['raw_ops'][1]}; only R1 "
+                              "(the LINE_OUT pair / status register) or R3 (recessive) "
+                              "may drive CAN_TXD")
+        sample_masks(c, rel, ins, in_port, mask_reg, f"{mask_reg} = 0x{mask:02X}, the CAN_RXD mask")
 
     # ------------------------------------------------------- profile: benches
     def need(self, text, pattern, rel, what, flags=re.M):
