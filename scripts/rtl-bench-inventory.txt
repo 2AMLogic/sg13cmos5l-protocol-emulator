@@ -24,6 +24,7 @@ include firmware-ps2
 include firmware-modbus
 include firmware-dmx512
 include firmware-bus-devices
+include firmware-bus-devices-i2c-spi-ws2812
 include firmware-can
 include firmware-ws2812
 include firmware-ws2812-rx
