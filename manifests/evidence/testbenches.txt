@@ -2,6 +2,17 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-25 for issue #869 (epic #862 phase 2, pre-registered
+# held-out RTL classifier contest between `firmware/asm/classify_rules.asm`
+# and `firmware/asm/classify_learned.asm`, DR 0033): a `classifier-contest`
+# experiment line is added (`verification/test_classifier_contest_rtl.py`,
+# `verification/duts/classifier_contest_top.v`,
+# `verification/request-classifier-contest.json`, pre-registered rules
+# `verification/classifier/contest_protocol.json`, report/SVG generator
+# `scripts/render_classifier_contest.py --check`, and simulator-free self-test
+# `scripts/test_render_classifier_contest.py` in `npm run lint`). The PDK
+# revision is unchanged.
+#
 # Refreshed 2026-12-25 for issue #885 (CAN 2.0A bus-row request/reply pair,
 # `firmware/asm/can_peer.asm` and `can_sender.asm`): a `firmware-can-peer`
 # experiment line is added. The PDK revision is unchanged.
@@ -360,6 +371,7 @@ file  .github/workflows/gds.yaml
 experiment  boot-rom  verification/test_boot_rom.py; `klt functional-verification verification/request-boot-rom.json --format json`; controls `python3 verification/boot_rom_mutants.py --out <dir>`
 experiment  boot-spi  verification/test_boot_spi.py; `klt functional-verification verification/request-boot-spi.json --format json`; controls `python3 verification/boot_spi_mutants.py --out <dir>`
 experiment  boot-uart  verification/test_boot_uart.py (independent host model verification/uart_boot_host.py); `klt functional-verification verification/request-boot-uart.json --format json`; count-complement rejection (issue #211) verification/test_boot_uart_count_alias.py, `klt functional-verification verification/request-boot-uart-count-alias.json --format json`; controls `python3 verification/boot_uart_mutants.py --out <dir>`
+experiment  classifier-contest  verification/test_classifier_contest_rtl.py + verification/duts/classifier_contest_top.v + verification/classifier/contest_protocol.json + scripts/render_classifier_contest.py; `klt functional-verification verification/request-classifier-contest.json --format json`; report/SVG freshness gate `python3 scripts/render_classifier_contest.py --check` and simulator-free self-test `python3 scripts/test_render_classifier_contest.py` (both in `npm run lint`); simultaneous 1,400-trace `--split test` RTL execution of `classify_rules.hex` and `classify_learned.hex`, cross-engine slot symmetry, 1-ps passive-bus check, and decision-rule + `WCTL UIO_DIR` mutant negative controls are tests in the bench (issue #869, epic #862 phase 2, DR 0033)
 experiment  control-space  verification/test_control_space.py; `klt functional-verification verification/request-control-space.json --format json`; controls `python3 verification/control_space_mutants.py --out <dir>`
 experiment  core-datapath  verification/test_protocol_emulator.py; `klt functional-verification verification/request-protocol-emulator.json --format json`
 experiment  die-area-baseline  `./flow/run-die-area-par.sh` [PDK] from the repository root; synthesizes both tops and runs `klt place-and-route` to the `place` stage with the program-memory SRAM macros and `tt_2am_owl_emblem` declared in `request.macros` (klt 0.9.0 or later: klt on PATH or `KLT_BIN=<klt>`); the SG13CMOS5L PDK, `ihp-sg13cmos5l`, is resolved by `klt pdk find`; native OpenROAD or the Docker wrapper on PATH satisfies the runner's `openroad` check; writes flow/die-area-par-results.json (gitignored; the record's artifacts freeze a copy); record 20261212-021635-420f513 measured both tops at placement -- a placement-stage area figure, not a signoff result
