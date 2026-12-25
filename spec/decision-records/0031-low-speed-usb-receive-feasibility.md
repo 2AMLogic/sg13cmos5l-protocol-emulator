@@ -70,7 +70,7 @@ from memory.
 | Transmitter's SE0 for EOP is 1.25–1.50 µs; a receiver may see as little as 670 ns; EOP is SE0 for two bit times then J for one, and SE0→J ends the packet | §7.1.13.2.1, §7.1.7.4.1, Table 7-2 | E1 reports SE0 as soon as it sees it |
 | **Turnaround.** Inter-packet delay is measured from the SE0→J transition at the end of the EOP to the J→K transition that starts the next packet. A device must leave at least two bit times. A function's response is at most 6.5 bit times with a detachable cable, 7.5 with a captive one, at the device's receptacle | §7.1.18.1, Table 7-14 (`TIPD` min 2, `TRSPIPD1` max 6.5, `TRSPIPD2` max 7.5) | 66.7 to 216.7 cycles at 33.33 cycles per bit |
 | A host response (an ACK to a device's data packet) is at most 7.5 bit times; the device times out between 16 and 18 bit times | §7.1.18.1, §7.1.19.1 | the host's ACK arrives ≤ 7.5 bit times after our EOP |
-| Reset: a low-/full-speed device that sees SE0 for more than 2.5 µs may treat it as reset; it must have taken effect before the reset ends; hubs drive reset for at least 10 ms; recovery time 10 ms | §7.1.7.5, Table 7-14 (`TDETRST` 2.5–10 000 µs, `TRSTRCY` 10 ms) | E2's threshold sits between an EOP's SE0 (≤ 1.5 µs) and 8 ms |
+| Reset: a low-/full-speed device that sees SE0 for more than 2.5 µs may treat it as reset; it must have taken effect before the reset ends; hubs drive reset for at least 10 ms; recovery time 10 ms | §7.1.7.5, Table 7-14 (`TDETRST` 2.5–10 000 µs, `TRSTRCY` 10 ms) | E2's threshold sits between 2 ms and 8 ms (§5.5) |
 | Low-speed rise and fall 75–300 ns, matched to ±20 %, crossover 1.3–2.0 V | §7.1.2.1 | **not** in this budget (§ 8) |
 
 ## 3. Method, and what is and is not a number
@@ -98,8 +98,9 @@ Every figure in this record carries one of three labels.
 **The multi-engine model is not itself checked against the RTL.** The lockstep
 test (`verification/test_isa_lockstep.py`) is single-engine, and the
 multi-engine cocotb benches do not use `MultiEngineEmulator`. Its cycle
-alignment between engines, including §5.4's 5-cycle drain margin on a mailbox
-with no backpressure, is untested against RTL. Every [modelled] figure that
+alignment between engines, including the 8-cycle drain margin it measures on a
+mailbox with no backpressure, is untested against RTL. §5.4's bound is
+arithmetic over the listings and does not rest on that margin. Every [modelled] figure that
 involves two engines carries that limit; Step 2's bench (#913) is what tests
 it.
 
@@ -225,9 +226,11 @@ K is the only state a valid bus goes to (SE0 is the other branch).
 
 Registers: `R0` byte from the mailbox / temporary, `R1` byte under assembly,
 `R2` = `0x80` (set on event bytes), `R3` bits still to come. `AND` writes its
-destination, so the event test destroys `R0`; the same mailbox byte is read
-again (the data register still holds it, §5.4) and presented to P2, shifted
-into `R1`, and only then is the stuff flag read. `CRC_BIT` follows the stuff
+destination, so the bit is presented to P2 and shifted into `R1` first, then
+the event test destroys `R0`, and only then is the stuff flag read. The mailbox
+byte is read once (§5.4). An event byte therefore also reaches P2 and `R1`;
+`init` rewrites `LINE_CFG` and reloads `R3`, and `R1[0]` still tells `0xFF`
+from `0xFE`. `CRC_BIT` follows the stuff
 test and takes `R1[0]`, so a stuffed bit never reaches P1; the stuffed path
 shifts the bit back out of `R1`. Bytes come out bit-reversed (first received
 bit in bit 7).
@@ -235,15 +238,15 @@ bit in bit 7).
 | Path | Cycles |
 |---|---|
 | Inbox poll, one iteration (`RCTL MBOX_STATUS`, `AND R0,R2`, `BZ`; `e2_poll`) | 3 |
-| Ordinary bit: pop, event test, re-read, `LINE_PUT`, `SHF`, `OR`, stuff test, `CRC_BIT`, count, back to the poll (`e2_bit`) | 15 |
-| Byte boundary (`e2_bit` − `JMP` + `e2_byte_end`: byte out, count reloaded) | 17 |
-| Stuffed bit (pop → `stuffed`: check it is `0`, undo the shift → back to the poll) | 15 |
+| Ordinary bit: pop, `LINE_PUT`, `SHF`, `OR`, event test, stuff test, `CRC_BIT`, count, back to the poll (`e2_bit`) | 14 |
+| Byte boundary (`e2_bit` − `JMP` + `e2_byte_end`: byte out, count reloaded) | 16 |
+| Stuffed bit (pop → `stuffed`: check it is `0`, undo the shift → back to the poll) | 14 |
 | Reject loop after a stuff error: poll, or pop and discard one data bit (`e2_reject_poll`, `e2_reject_bit`) | 3 + 3 |
-| Event byte: pop, event test, `JMP init`, per-packet reset, back to the poll (`e2_event`, `e2_init`) | 9 |
-| Sketch | 38 words |
+| Event byte: pop, `LINE_PUT`, `SHF`, `OR`, event test, `JMP init`, per-packet reset, back to the poll (`e2_event`, `e2_init`) | 12 |
+| Sketch | 37 words |
 
-So E2 is busy for at most 17 cycles per wire bit out of the 33 it has, **in
-the sketch**. The sketch feeds `CRC_BIT` every de-stuffed bit, and 15/17
+So E2 is busy for at most 16 cycles per wire bit out of the 33 it has, **in
+the sketch**. The sketch feeds `CRC_BIT` every de-stuffed bit, and 14/16
 **exclude the CRC field gate**.
 
 **The field gate. [estimated]** P1 starts after the PID, which is linear code
@@ -258,8 +261,9 @@ for the low residual byte, the same four again for the high byte only if the
 low one matched, then rewind the read pointer (`LDI`, `WCTL CRC_CFG`) and
 `JMP`. The verdict's home is the program counter (two copies of the bit loop,
 one for "last byte checked good", about 30 more words). By hand, the boundary
-grows from 17 to about **23** cycles when the low byte differs and **27** when
-both match. This is not assembled or modelled; #913 must count it.
+grows from 16 to about **22** cycles when the low byte differs and **26** when
+both match. This is not assembled or modelled; #913 must count it, against the
+29-cycle budget of §5.4.
 
 `0031_recount.py` part 3 runs E1 and E2 together in the reference model on the
 in-budget waveforms of §5.3 (single packets and a token with its data packet
@@ -273,7 +277,7 @@ LINE_CFG` or reset clears it (`rtl/protocol_core.v`). Five trailing `1`s and
 one dribble bit leave it at 6, and the next packet's first SYNC `0` would then
 be flagged as stuffed and dropped. Dribble bits also consume `R3`, the bit
 count. E2 owns both: every event byte jumps back to `init`, which rewrites
-`LINE_CFG` and reloads `R3` (9 cycles from the pop, in a gap of at least 100
+`LINE_CFG` and reloads `R3` (12 cycles from the pop, in a gap of at least 100
 cycles). A rejected packet is discarded up to its event byte and leaves by the
 same path. P1's seed is per-packet state too; the sketch does not set P1, so
 Step 2 must re-seed it here. **[counted]**
@@ -299,7 +303,7 @@ mid-packet takes the `reject` exit and the token behind it is received. A
 second held bit after five `1`s (a seventh `1`) is rejected in both payloads
 (control). With the per-packet reset removed, the second packet is wrong in
 both pairs at one dribble bit (control). The smallest drain margin over these
-runs is 5 cycles (§5.4). **[modelled]**
+runs is 8 cycles (§5.4). **[modelled]**
 
 The rest of E2's work happens between packets, when it has at least an EOP (2
 bit times), the host's driven J (1 bit time) and the minimum inter-packet
@@ -380,12 +384,15 @@ RTL.
 
 ### 5.4 Mailbox drain [counted from §5.1 and §5.2]
 
-E1's writes are never overwritten unread. E2 must be done re-reading byte *n*
-before E1 writes byte *n*+1, and must pop byte *n*+1 before E1 writes byte
-*n*+2. An idle E2 pops a byte at most 6 cycles after it is written and re-reads
-it 3 cycles later; a busy E2 is back at its poll 15 (byte boundary: 17) cycles
-after the previous pop and pops 3 cycles after that (18; 20). The gaps between
-E1's writes, from the table in §5.1:
+`RCTL MBOX_DATA` is a pop: it asserts `mbox_clr_2`
+(`src/tt_um_2amlogic_protocol_emulator.v`). E2 reads each byte once, so the
+requirement is that it pops byte *n* no later than E1 writes byte *n*+1 (a
+write in the same cycle as the clear wins over it, and loses nothing). An idle
+E2 pops a byte at most 6 cycles after it is written. A busy E2 is back at its
+poll *B* cycles after its previous pop and pops 3 cycles after that, with
+*B* = 14 for an ordinary or stuffed bit and 16 at a byte boundary in the
+sketch. The gaps between E1's writes, from the table in §5.1 (the `0xFF` SE0
+byte is written by the same `found` path as a change and follows its gaps):
 
 | …then | Gap (cycles) |
 |---|---|
@@ -395,34 +402,37 @@ E1's writes, from the table in §5.1:
 | `1`, then a `1` | 33 or 34 |
 | start of packet, then the first change | ≥ 25 |
 
-The smallest gap, 14, exceeds the 9 an idle E2 needs to pop and re-read. No
-two consecutive gaps sum to less than 14 + 24 = 38 in the arithmetic (47 in
-the model), against the 26 (6 + 20) from a byte-boundary byte's write to the
-next pop, so E2's backlog is never more than one byte. The 14-cycle gap occurs
-only when a change arrives at the very start of its window, which in budget
-takes the previous estimate 2 cycles late and the change early at once; the
-model's closest gap in budget was those 14 cycles. Part 3 of `0031_recount.py`
-(§5.2) measures the drain with E2 running: at least 5 cycles between E2's last
-read of a byte and E1's next write, with and without dribble.
-**[counted + modelled]**
+Call *L* the delay from a byte's write to its pop. Then
+*L*(next) = max(6, *L* + *B* + 3 − gap), and nothing is lost while *L* does not
+exceed the gap that follows the byte. Take the byte boundary *m* with the CRC
+field gate of §5.2, *B* = 26 by hand estimate:
 
-The CRC field gate (§5.2) eats into this. With a 23-cycle boundary the next
-pop is 6 + 26 = 32 cycles after the boundary byte's write and its re-read 35,
-inside the arithmetic's 38. With 27 cycles they are 36 and 39: the re-read is
-**1 cycle past** that bound, though inside the model's 47. A full match comes
-at the end of a good packet, where what follows is an event byte that is not
-re-read, or by chance in mid-packet. The gated path is therefore **not shown**
-to be safe in the arithmetic worst case. [estimated]
+- **Byte *m* is a `1`.** The gap before it is at least 33, so *L*(*m*) = 6. The
+  shortest gap after it is 14, to a change, so *L*(*m*+1) ≤ 6 + 29 − 14 = 21.
+  A gap that starts at a change is at least 24, so *m*+2 is written no earlier
+  than 38 cycles after *m*'s write and *m*+1 is popped by 35: **3 cycles
+  spare**, the worst case.
+- **Byte *m* is a change.** *L*(*m*) ≤ 6 + 17 − 14 = 9 and the gap after it
+  is at least 24, so *L*(*m*+1) ≤ 14. That is within the next gap: at least 24
+  after a second change, and after a `1` (43 cycles on) E2 is idle again.
 
-What an overrun would do is silent loss, not only a stale read. E2's re-read is
-itself a pop: `RCTL MBOX_DATA` asserts `mbox_clr_2`
-(`src/tt_um_2amlogic_protocol_emulator.v`). If byte *n*+1 has landed before the
-re-read, E2 gets *n*+1 in place of *n* and `mbox_valid` is cleared, so *n*+1 is
-never polled again: the packet is one wire bit short and the RTL has no overrun
-flag. (A write in the same cycle as the clear wins over it, and that case loses
-nothing.) The CRC check is expected to reject such a packet, which is not a
-proof that it does. #913 has to close the bound, not rely on that. [counted
-from the RTL; not run]
+The backlog then drains: after the first case *L*(*m*+2) ≤ 21 + 17 − 24 = 14
+and *L*(*m*+3) ≤ 7. With the ungated 16-cycle boundary every *L* is smaller.
+**The bound closes for any boundary of 29 cycles or fewer** (the first case:
+6 + *B* + 3 − 14 ≤ 24). The 14 and 16 are [counted]; the gated 26 is
+[estimated], and #913 must assemble the gate and hold it to 29.
+
+The 14-cycle gap occurs only when a change arrives at the very start of its
+window, which in budget takes the previous estimate 2 cycles late and the
+change early at once; the model's closest gap in budget was those 14 cycles.
+Part 3 of `0031_recount.py` (§5.2) runs the ungated sketch and finds at least 8
+cycles between E2's pop of a byte and E1's next write, with and without
+dribble. **[counted + modelled]**
+
+An overrun would be silent loss: `mbox_valid` is cleared or the byte replaced,
+the packet is one wire bit short and the RTL has no overrun flag. That is why
+the budget above is an acceptance limit and is not left to the CRC check.
+[counted from the RTL; not run]
 
 ### 5.5 What else each engine has to do between packets [estimated]
 
@@ -439,8 +449,11 @@ from the RTL; not run]
   a packet). A Step 2 that skips the SYNC bits must keep that `1` in the count.
 - **E2, reset:** time the gap between `0xFF` and `0xFE` with a counted
   idle loop (two registers make a 16-bit iteration count; about 20 words) and
-  call it a reset somewhere between 3 µs and 8 ms, between an EOP's SE0 and
-  the 10 ms the host drives (§7.1.7.5). A keep-alive EOP (§7.1.7.4.1: the
+  call it a reset somewhere between 2 ms and 8 ms, short of the 10 ms the host
+  drives (§7.1.7.5). §7.1.7.5 alone would permit anything above 2.5 µs. The
+  higher floor is margin against long EOPs: the market-key review of this PR
+  cites TI SPRAAT5A LS12 for accepting SE0 up to 1.76 ms as an EOP, a figure
+  this record has not checked and which does not sit easily with §7.1.7.5. A keep-alive EOP (§7.1.7.4.1: the
   keep-alive is a low-speed EOP) is a short `0xFF`/`0xFE` pair with no bits:
   ignored.
 - **E2 during E3's reply:** keep popping and discard until the `0xFF`, `0xFE`
@@ -484,35 +497,30 @@ rather than from the start of an SE0 whose length the host chooses.
 | SE0→J: E1's `se0wait` poll (3) sees the line leave SE0; `AND`, `BZ`, `LDI 0xFE`, `WCTL` writes `0xFE` | ≤ 7 | [counted] (≤ 3 to the detecting `IN` — 3-cycle `se0wait`, vs §5.3's 4-cycle cell poll — + 4: `AND`, `BZ`, `LDI`, `WCTL`) |
 | E2: poll sees it (≤ 3), pop (1), the request is written | ≤ 18 | [estimated]: ≤ 7 more for the branch on `0xFE` and the request byte |
 | E3: poll sees it (≤ 3), `RCTL MBOX_DATA` reads the request (*T*) | ≤ 22 | 3 [counted] + 1 |
-| E3: `e3_setup`, 25 cycles in the sketch, 3 of them a pad (`WAIT 2`) | ≤ 46 | [counted] (22 + 25 − 1: the section's first instruction is the `RCTL` already counted at *T*) |
-| E3: `WCTL LINE_PUT`, `RCTL LINE_OUT`, `OUT UIO_OUT` | ≤ 49 | [counted] (3; `e3_first_bit` is 4 with the read that follows) |
-| **First K on the pads**, one cycle after the `OUT` (DR 0001 "Drive on edge") | **≤ 50** | with the sketch's 3-cycle pad, which is inside the 25 |
+| E3: `e3_setup`, 53 cycles, 31 of them the reply pad (`WAIT 30`) | ≤ 74 | [counted] (22 + 53 − 1: the section's first instruction is the `RCTL` already counted at *T*) |
+| E3: `WCTL LINE_PUT`, `RCTL LINE_OUT`, `OUT UIO_OUT` | ≤ 77 | [counted] (3; `e3_first_bit` is 4 with the read that follows) |
+| **First K on the pads**, one cycle after the `OUT` (DR 0001 "Drive on edge") | **≤ 78** | 2.34 bit times; includes E2's 7 estimated cycles |
+
+**The 2.0 bit-time floor is cleared on counted terms.** The earliest case needs
+no estimate of E2's branch, only that E2 asks for the reply after popping
+`0xFE`. E1 cannot see the line leave SE0 before *t*ref, so `0xFE` is written at
+*t*ref + 4 at the earliest; E2 reads the status a cycle later at best and pops
+3 cycles after that (8); its request write is at least one cycle on (9); E3
+reads the status after that and reads the request 3 cycles later, *T* ≥
+*t*ref + 13. The first K is *T* + 56 (`e3_setup`, `e3_first_bit` to `OUT`,
+drive on edge), so **≥ *t*ref + 69**, 2.3 cycles above the 66.7-cycle minimum.
+The margin is small: #914 may lengthen the pad, and there is room, since the
+latest case is 138 cycles (4.2 bit times) below the 6.5 bit-time maximum.
 
 **When our drivers turn on.** The host drives J for one bit time after its
 SE0→J (§7.1.7.4.1), so until about *t*ref + 33.3. E3 writes `UIO_DIR` last,
-after the pad and just ahead of the first symbol: *t*ref + 46 at the latest
-with the sketch's pad and *t*ref + 74 with a 31-cycle pad, 4 cycles before
-our first K. Step 2 must keep the write after the host's release in the
-*earliest* case too, which the sized pad has to cover. [counted from the
-sketch; the earliest case is estimated]
+after the pad and just ahead of the first symbol, at *T* + 52: no earlier than
+**_t_ref + 65**, about 31 cycles after the host has released, and no later than
+*t*ref + 74 (with E2's estimate), 4 cycles before our first K. [counted from
+the sketches; only the latest case uses an estimate]
 
-**No counted path clears the 2.0 bit-time floor.** The only counted chain, with
-the sketch's 3-cycle pad, puts the first K at ≤ 50 cycles, **1.5 bit times**,
-inside the minimum: that sketch as written replies too early. Everything below
-about clearing the floor is a design target that rests on a pad no listing
-holds and on E2's estimated path.
-
-Step 2 sizes that pad. A pad of 31 cycles (28 more than the sketch's) puts
-the first K at *t*ref + 78, **2.34 bit times**: 11 cycles clear of the
-minimum, of which the ±3 of E1's SE0 poll and the ±3 of each of E2's and
-E3's polls can take 9, **leaving about 2 cycles**. The minimum is the binding
-side, and those 2 cycles rest on a pad Step 2 has not sized and on E2's 7
-estimated cycles (fewer makes the reply earlier): counting that pad from the
-assembled listings, and sizing it against a stated margin rather than to just clear the
-minimum, is for Step 2 (#914). Against the limits of §7.1.18.1: **11 cycles (0.34 bit time)
-above the minimum of 2.0 bit times, 138 cycles (4.2 bit times) below the
-maximum of 6.5.** E2's 7 estimated cycles could grow by 138 before the reply
-is late.
+These are sums over unexecuted listings. #914 still has to assemble E2's
+request path and check both sides of the turnaround on the RTL.
 
 The same engine states receive the host's answer to a device data packet:
 E1 is already in its idle poll when the host's ACK starts, since that cannot
@@ -548,7 +556,7 @@ committed transmitter already runs them [counted in `usb_ls_tx.asm`].
 4. **De-stuff in E1.** Fits: `LINE_PUT`, `RCTL LINE_STUF`, `AND`, `BNZ` on
    the bit-1 path leaves a 2- or 3-cycle pad and nothing else. Rejected
    because it leaves E1's tightest path with no room for the stuff-error
-   check, and E2 has 16 cycles to spare per bit (fewer at a byte boundary with
+   check, and E2 has 17 cycles to spare per bit (fewer at a byte boundary with
    the CRC gate of §5.2).
 5. **Sampling bit centres without timing the edges**, the reading DR 0011's
    "3-cycle poll" sketch suggests. With no edge time there is nothing to
@@ -558,6 +566,13 @@ committed transmitter already runs them [counted in `usb_ls_tx.asm`].
    the bit position in the program counter (eight copies of a 32-word cell).
    Rejected: one byte per bit is 14 cycles apart at the closest and E2 can
    keep up (§5.4).
+**Public comparator, for scale.** V-USB implements a whole low-speed device,
+enumeration included, in firmware on one 8-bit AVR core at 12 MHz and up, in
+roughly 1150–1400 bytes of flash (obdev.at/vusb, as read by the market-key
+review of this PR; not re-fetched here). This plan spends four engines at
+50 MHz, because its instruction set, four registers and unsynchronised `IN`
+differ; it claims no resource advantage.
+
 7. **Leave the deferral as it is.** The competition names low-speed USB as a
    stretch goal and the shipped design can transmit only. §5 and §6 find no
    hardware obstacle, so the reason to defer would be effort, which §8 and
@@ -565,16 +580,16 @@ committed transmitter already runs them [counted in `usb_ls_tx.asm`].
 
 ## 8. Verdict
 
-**(a) Receive-only: go to build, with one open count; not yet evidenced.** One line engine decodes every wire bit of a
+**(a) Receive-only: go to build; not yet evidenced.** One line engine decodes every wire bit of a
 low-speed packet at 50 MHz within 33.33 cycles per bit, re-timing itself on
 every change, on a worst-case path that is counted (33 and 34 cycles for a
 `1`, 4·*j* + 20 after a change) and modelled (1620 of 1620 in-budget packets
 exact, and still 54 of 54 with the edge jitter at 2.8 times its budget). CRC
-check and de-stuffing fit on a second engine with 16 cycles per bit to spare
-before the CRC field gate and, by hand estimate, about 6 at a byte boundary with it (§5.2). The gate is
-not assembled, and on its longest path §5.4's arithmetic bound is missed by 1
-cycle; closing that is the first thing #913 must do, and receive-only is not
-evidenced until it has. The claim Step 2 would
+check and de-stuffing fit on a second engine with 17 cycles per bit to spare
+before the CRC field gate and, by hand estimate, about 7 at a byte boundary
+with it (§5.2). The gate is not assembled; §5.4's arithmetic bound holds as
+long as the gated boundary is 29 cycles or fewer (estimated 26), and #913 must
+count it first. The claim Step 2 would
 evidence: *decodes and CRC-checks 1.5 Mbit/s low-speed packets arriving on a
 modelled line, graded by an independent host model with clock offset, jitter
 and broken packets.* That is not a claim that the chip is a USB device on a
@@ -588,13 +603,12 @@ pin or word limit found here blocks it. That registers suffice is
 [estimated], not shown: E2's four are all in use and the CRC field gate's
 verdict has to live in the program counter,
 with duplicated loop bodies (§5.2), which costs words (the E2 sketch takes 38
-of 256); it is not written. The turnaround clears the
-maximum by 138 cycles and the minimum by 11 before poll uncertainty, about 2
-after it, but only with a 31-cycle reply pad that no listing holds: **no counted
-path clears the minimum**, and the sketch's own path replies at 1.5 bit times,
-too early (§6); reset detection is an idle loop with a wide legal window
+of 256); it is not written. With the 31-cycle reply pad in the E3
+sketch the first K is no earlier than 69 cycles after *t*ref (counted; the
+minimum is 66.7) and no later than 78 (with E2's estimate; the maximum is
+216.7), §6; reset detection is an idle loop with a wide legal window
 (§5.5, estimated); the device state fits in program-memory data words; the four
-sketches take 7 + 97 + 38 + 30 words and the full programs are estimated at
+sketches take 7 + 97 + 37 + 30 words and the full programs are estimated at
 7, 97, 150–220 and 150–200 words of 256 each [estimated]. What is **not**
 known is whether the firmware, the host model and the bench legs can be
 finished and verified by **2027-01-10**, the original request's stop date,
@@ -629,10 +643,8 @@ RTL, on gates or with SDF, and no firmware is shipped by this record.
   spent in §5.3 is the specification's allowance, not a measurement), and a
   loader that steps `ui_in[3:2]` through four banks, are assumed. Step 2
   must state the board oscillator accuracy it requires (±1.5 % or better).
-- **The earliest-case `UIO_DIR` write.** §6 bounds the latest case only.
-  That the drivers also turn on after the host stops driving in the earliest
-  case is [estimated] and uncounted; it decides whether two drivers overlap on
-  the bus. The pad Step 2 sizes (#914) has to cover it.
+- **The turnaround on hardware.** §6's earliest and latest cases are sums over
+  listings that have never run together, and E2's request path is not written.
 - **SE1 and other error inputs.** Both lines high is decoded as a level; the
   CRC rejects the packet. A wrong sample that starts a packet is caught the
   same way.
@@ -684,20 +696,20 @@ drain check is wrong). The listings alone:
 python3 firmware/tools/asm.py spec/decision-records/sketches/0031-e1-usb-ls-line-engine.asm --out-dir <scratch>
 ```
 
-`CYCLES` lines of the four sketches (2026-12-24):
+`CYCLES` lines of the four sketches (2026-12-25):
 
 ```
 0031-e0: WORDS 7   e0_setup 7
 0031-e1: WORDS 97  e1_init 3  e1_sop 17  e1_cell_a_window 28  e1_cell_a_one 5
                    e1_cell_b_window 28  e1_cell_b_one 6  e1_found 20
-0031-e2: WORDS 38  e2_init 5  e2_poll 3  e2_bit 15  e2_byte_end 3  e2_stuffed 5
+0031-e2: WORDS 37  e2_init 5  e2_poll 3  e2_bit 14  e2_byte_end 3  e2_stuffed 5
                    e2_reject_poll 3  e2_reject_bit 3
                    e2_event 1
-0031-e3: WORDS 30  e3_poll 3  e3_setup 25  e3_first_bit 4
+0031-e3: WORDS 30  e3_poll 3  e3_setup 53  e3_first_bit 4
 ```
 
-`e2_byte_end` is the 3 cycles added on the boundary (`e2_stuffed` 5 is the tail of the 15-cycle stuffed path); the boundary path is
-`e2_bit` − 1 + `e2_byte_end` = 17. `e1_cell_a_one` is the 5 cycles after a
+`e2_byte_end` is the 3 cycles added on the boundary (`e2_stuffed` 5 is the tail of the 14-cycle stuffed path); the boundary path is
+`e2_bit` − 1 + `e2_byte_end` = 16. `e1_cell_a_one` is the 5 cycles after a
 window on a `1`; with the window they are the 33 of the bit.
 
 The line engine's cell and change path, as assembled (cell A; cell B differs
@@ -729,9 +741,9 @@ Re-adding the worst-case paths from that listing: **`1` in cell A** = 7 × 4
 seen by poll 7** = 28 + 7 + 1 + 12 + 1 = 48 from the cell's first `IN`, which
 is 24 after the `IN` that saw it. **A change seen by poll 1** = 4 + 20 = 24.
 **SE0 seen** = 4·*j* + 6 to the `0xFF` write, ≤ 14.23 cycles after the SE0
-began in the model. **E2, byte boundary** = `e2_bit` without its `JMP` (14 one-cycle
-instructions) + `e2_byte_end` (3) = 17. **SE0→J (`0xFE`)** = `se0wait` poll
+began in the model. **E2, byte boundary** = `e2_bit` without its `JMP` (13 one-cycle
+instructions) + `e2_byte_end` (3) = 16. **SE0→J (`0xFE`)** = `se0wait` poll
 (≤ 3) + 4 (`AND`, `BZ`, `LDI`, `WCTL`) = ≤ 7 (≤ 3.00 cycles to the detecting
 `IN` in the model, vs ≤ 4.00 for §5.3's 4-cycle cell poll). **§6 first K** =
-≤ 7 + (3 + 1 + 7 [estimated] in E2) + (3 + 1 in E3 to *T*) + (25 − 1 in
-`e3_setup` after *T*) + 3 (`e3_first_bit` to `OUT`) + 1 (drive on edge) = ≤ 50.
+≤ 7 + (3 + 1 + 7 [estimated] in E2) + (3 + 1 in E3 to *T*) + (53 − 1 in
+`e3_setup` after *T*) + 3 (`e3_first_bit` to `OUT`) + 1 (drive on edge) = ≤ 78.

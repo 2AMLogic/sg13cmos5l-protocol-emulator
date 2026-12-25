@@ -22,8 +22,8 @@
 ; R3 CRC_CFG value.
 ;
 ; From the cycle the request is read (T) to the first K on the pads:
-; 25 cycles of set-up (e3_setup), then the pad to the chosen start time
-; (inside e3_setup, ahead of the UIO_DIR write; a longer pad goes there too),
+; 53 cycles of set-up (e3_setup), which include the 31-cycle pad to the start
+; time (ahead of the UIO_DIR write),
 ; then 4 (e3_first_bit): the OUT is at S+2 and the pad follows it one cycle
 ; later (DR 0001 "Drive on edge").
 
@@ -54,13 +54,13 @@ txpoll:
         RCTL   R1, PM_DATA_HI   ; T+16..T+17
         RCTL   R0, PM_DATA_LO   ; T+18 R0 = 0x80: SYNC
         LDI    R2, 8            ; T+19 bits in SYNC
-        WAIT   2                ; T+20..T+22 (3 cycles): the pad to the chosen start time
-        LDI    R1, 0x03        ; T+23
-        WCTL   UIO_DIR, R1      ; T+24 drive D+/D-: J, after the host has released (DR 0031 s.6)
+        WAIT   30               ; T+20..T+50 (31 cycles): the reply pad (DR 0031 s.6)
+        LDI    R1, 0x03        ; T+51
+        WCTL   UIO_DIR, R1      ; T+52 drive D+/D-: J, after the host has released (DR 0031 s.6)
 .endcyclesec
 
 .cyclesec e3_first_bit
-        WCTL   LINE_PUT, R0     ; S+0 (= T+25) first SYNC symbol is a 0: J -> K
+        WCTL   LINE_PUT, R0     ; S+0 (= T+53) first SYNC symbol is a 0: J -> K
         RCTL   R1, LINE_OUT     ; S+1
         OUT    UIO_OUT, R1      ; S+2  K on the pads from the next clock edge
         RCTL   R3, LINE_STUF    ; S+3  (usb_ls_tx.asm's slot continues from here)

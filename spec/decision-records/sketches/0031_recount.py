@@ -134,7 +134,7 @@ def recount(progs):
     e3_setup_after_pop = sum(
         i.cycles for i in e3.instructions[e3_pop_addr + 1 : sec3["e3_setup"].end_addr + 1]
     )
-    e3_pad = e3.instructions[at(e3, "WAIT 2")].cycles
+    e3_pad = e3.instructions[at(e3, "WAIT 30")].cycles
     e3_out_addr = at(e3, "OUT UIO_OUT, R1")
     e3_to_out = sum(
         i.cycles for i in e3.instructions[sec3["e3_first_bit"].start_addr : e3_out_addr + 1]
@@ -160,30 +160,30 @@ def recount(progs):
         ("E1 change seen: found entry -> next cell IN (e1_found)", 20, s1["e1_found"]),
         ("E1 one poll (IN, AND, XOR, BNZ)", 4, poll_cost),
         ("E1 work in a bit-1 cell after the window (e1_cell_a_one)", 5, s1["e1_cell_a_one"]),
-        ("E2 words", 38, len(e2.instructions)),
+        ("E2 words", 37, len(e2.instructions)),
         ("E2 inbox poll, one iteration (e2_poll)", 3, s2["e2_poll"]),
-        ("E2 ordinary bit (e2_bit)", 15, s2["e2_bit"]),
-        ("E2 byte boundary (e2_bit - JMP + e2_byte_end)", 17, s2["e2_bit"] - 1 + s2["e2_byte_end"]),
-        ("E2 stuffed bit (pop .. BNZ stuffed + e2_stuffed)", 15, stuffed_path(e2)),
+        ("E2 ordinary bit (e2_bit)", 14, s2["e2_bit"]),
+        ("E2 byte boundary (e2_bit - JMP + e2_byte_end)", 16, s2["e2_bit"] - 1 + s2["e2_byte_end"]),
+        ("E2 stuffed bit (pop .. BNZ stuffed + e2_stuffed)", 14, stuffed_path(e2)),
         ("E2 reject poll, one iteration (e2_reject_poll)", 3, s2["e2_reject_poll"]),
         ("E2 reject, a discarded bit (e2_reject_bit)", 3, s2["e2_reject_bit"]),
-        ("E2 event byte: pop .. BNZ event, JMP init, e2_init", 9, 3 + s2["e2_event"] + s2["e2_init"]),
+        ("E2 event byte: pop .. BNZ event, JMP init, e2_init", 12, 6 + s2["e2_event"] + s2["e2_init"]),
         ("E3 words", 30, len(e3.instructions)),
         ("E3 inbox poll, one iteration (e3_poll)", 3, s3["e3_poll"]),
-        ("E3 request read -> first slot (e3_setup)", 25, s3["e3_setup"]),
+        ("E3 request read -> first slot (e3_setup)", 53, s3["e3_setup"]),
         ("E3 first slot up to the OUT (e3_first_bit)", 4, s3["e3_first_bit"]),
         ("s.6 E1 se0wait poll, one iteration (IN, AND, BZ)", 3, se0wait_period),
         ("s.6 E1 SE0->J: detecting IN -> 0xFE write (AND..WCTL)", 4, se0_after_in),
         ("s.6 E1 SE0->J -> 0xFE written (se0wait + AND..WCTL)", 7, s6_e1_fe),
-        ("s.6 E3 T -> UIO_DIR write (e3_setup - RCTL)", 24, e3_setup_after_pop),
-        ("s.6 E3 pad inside e3_setup (WAIT 2)", 3, e3_pad),
+        ("s.6 E3 T -> UIO_DIR write (e3_setup - RCTL)", 52, e3_setup_after_pop),
+        ("s.6 E3 pad inside e3_setup (WAIT 30)", 31, e3_pad),
         ("s.6 E3 e3_first_bit up to OUT UIO_OUT", 3, e3_to_out),
-        ("s.6 counted terms only (excl. E2 <=7 est.) -> first K", 43, s6_counted_only),
+        ("s.6 counted terms only (excl. E2 <=7 est.) -> first K", 71, s6_counted_only),
         ("s.6 chain to E2 request written (incl. E2 <=7 est.)", 18, s6_e2_req),
         ("s.6 chain to E3 request read T (incl. E2 <=7 est.)", 22, s6_e3_t),
-        ("s.6 chain to E3 e3_setup / UIO_DIR (incl. E2 <=7 est.)", 46, s6_e3_setup),
-        ("s.6 chain to E3 OUT UIO_OUT (incl. E2 <=7 est.)", 49, s6_e3_out),
-        ("s.6 first K on the pads (incl. E2 <=7 est., 3-cycle pad)", 50, s6_first_k),
+        ("s.6 chain to E3 e3_setup / UIO_DIR (incl. E2 <=7 est.)", 74, s6_e3_setup),
+        ("s.6 chain to E3 OUT UIO_OUT (incl. E2 <=7 est.)", 77, s6_e3_out),
+        ("s.6 first K on the pads (incl. E2 <=7 est., 31-cycle pad)", 78, s6_first_k),
     ]
     for j in range(1, 8):
         rows.append((f"E1 change seen by poll {j}: cell IN -> next cell IN", 4 * j + 20, 4 * j + s1["e1_found"]))

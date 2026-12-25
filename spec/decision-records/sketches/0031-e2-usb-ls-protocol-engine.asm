@@ -23,9 +23,11 @@
 ; Registers: R0 byte from the mailbox / temp, R1 byte under assembly,
 ;           R2 = 0x80 (bit 7: set on event bytes), R3 = bits still to come.
 ;
-; The bit is read from MBOX_DATA more than once: AND writes its destination
-; register, so the event test destroys R0, and RCTL LINE_STUF overwrites it.
-; The data register holds the byte until Engine 1 writes the next one.
+; MBOX_DATA is read once per byte. The bit goes to P2 and into R1 before the
+; event test, because AND destroys R0. An event byte therefore also reaches P2
+; and R1: `init` rewrites LINE_CFG and reloads R3, so neither survives, and
+; R1[0] still tells 0xFF (1) from 0xFE (0) at `event`. A second read would be a
+; second pop (DR 0031 s.5.4).
 ; CRC_BIT comes after the stuff test and takes R1[0], the bit just shifted in,
 ; so a stuffed bit never reaches P1. A stuffed bit's shift is undone with SHF
 ; RIGHT: at most seven bits of the byte are held then, so nothing is lost.
@@ -39,11 +41,11 @@
 ; every byte boundary and the last one kept (DR 0031 s.5.2). The counts below
 ; exclude it.
 ;
-; Timing: the mailbox poll is 3 cycles; an ordinary bit is 15 cycles from the
-; popping RCTL back to the poll and the byte boundary 17 (the .cyclesec totals
+; Timing: the mailbox poll is 3 cycles; an ordinary bit is 14 cycles from the
+; popping RCTL back to the poll and the byte boundary 16 (the .cyclesec totals
 ; below), 15 for a stuffed bit. Engine 1's closest two writes are 14 cycles
 ; apart (DR 0031 s.5.3, s.5.4): 0031_recount.py part 3 runs this program
-; behind Engine 1 and checks that no byte is overwritten while still needed.
+; behind Engine 1 and checks that no byte is overwritten unread.
 
 .cyclesec e2_init
 init:
@@ -65,28 +67,27 @@ poll:
         BZ     poll             ; 1  taken -> next RCTL in 3 cycles
 .endcyclesec
 .cyclesec e2_bit
-        RCTL   R0, MBOX_DATA    ; 1  the byte (pops it)
-        AND    R0, R2           ; 1  Z iff a data bit (R0 is destroyed)
-        BNZ    event            ; 1
-        RCTL   R0, MBOX_DATA    ; 1  the same byte again
-        WCTL   LINE_PUT, R0     ; 1  P2 counts the run
+        RCTL   R0, MBOX_DATA    ; 1  the byte (pops it; the only read)
+        WCTL   LINE_PUT, R0     ; 1  P2 counts the run (bit 0; see `event`)
         SHF    R1, LEFT         ; 1
         OR     R1, R0           ; 1  bit 0 = the new bit
+        AND    R0, R2           ; 1  Z iff a data bit (R0 is destroyed)
+        BNZ    event            ; 1
         RCTL   R0, LINE_STUF    ; 1  overwrites R0 with the stuff flag
         AND    R0, R0           ; 1  Z iff the bit was not stuffed
         BNZ    stuffed          ; 1
         WCTL   CRC_BIT, R1      ; 1  d = R1[0]
         LDI    R0, 1            ; 1
         SUB    R3, R0           ; 1  Z on the eighth bit
-        BZ     byte_end         ; 1  -> 14 cycles from the popping RCTL
-        JMP    poll             ; 1  -> 15 cycles, back to polling
+        BZ     byte_end         ; 1  -> 13 cycles from the popping RCTL
+        JMP    poll             ; 1  -> 14 cycles, back to polling
 .endcyclesec
 
 .cyclesec e2_byte_end
 byte_end:
         WCTL   MBOX_DATA, R1    ; 1  the completed byte leaves here (where to: Step 2)
         LDI    R3, 8            ; 1
-        JMP    poll             ; 1  -> 17 cycles from the popping RCTL
+        JMP    poll             ; 1  -> 16 cycles from the popping RCTL
 .endcyclesec
 
 .cyclesec e2_stuffed
@@ -95,7 +96,7 @@ stuffed:
         AND    R0, R1           ; 1  the stuffed bit must be a 0; a 1 is a stuff error
         BNZ    reject           ; 1  a seventh 1: stuff error
         SHF    R1, RIGHT        ; 1  take the stuffed bit out of the byte again
-        JMP    poll             ; 1  -> 15 cycles from the popping RCTL
+        JMP    poll             ; 1  -> 14 cycles from the popping RCTL
 .endcyclesec
 
 ; ---------------------------------------------------------------------------
