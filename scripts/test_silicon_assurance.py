@@ -8,13 +8,16 @@ Verifies:
      and zero leaked home/temp paths or hostnames.
   2. Track 1: 4-state (`0/1/X/Z`) 3-corner (`slow`, `typ`, `fast`) post-PnR SDF
      gate-level simulation coverage across all 16 canonical protocol suites
-     (`48/48` PASS) and all 37 committed `firmware/build/*.hex` images
-     (`111/111` SDF GLS PASS + `37/37` 4-state RTL PASS), plus DR 0027 4-engine
-     concurrent `multi_engine_sdf` (`multi_engine_bridge`, `multi_engine_loopback`,
-     and `multi_engine_sec_pm_reload_eng3`) on 4-engine `S.2` summaries, zero
-     X/Z output errors, zero RTL/ISS lockstep mismatches, monotonic
-     `fast <= typ <= slow` `clk -> out` pin delays, and zero reference-decoder
-     violations.
+     (`48/48` PASS) and every committed `firmware/build/*.hex` image (`37`
+     single-engine images -> `111/111` SDF GLS PASS + `37/37` 4-state RTL PASS,
+     plus `2` DR 0029 60 MHz 10BASE-T lockstep images `eth_10bt_{p,n}.hex`
+     bound by SHA-256 in `multi_engine_sdf`), covering all `4` concurrent
+     multi-engine workloads (`3` DR 0027 50 MHz demos `multi_engine_bridge`,
+     `multi_engine_loopback`, `multi_engine_sec_pm_reload_eng3` + `1` DR 0029
+     60 MHz 2-engine lockstep `multi_engine_eth_10bt` -> `12/12` SDF PASS +
+     `4/4` RTL PASS), zero X/Z output errors, zero RTL/ISS lockstep mismatches,
+     monotonic `fast <= typ <= slow` `clk -> out` pin delays, and zero
+     reference-decoder violations.
   3. Track 2: All 4 boot straps (`MODE=1` serial + `PM_CRC`, `MODE=0` `2'b00`
      UART loader NAK/ACK, `2'b01` SPI-flash `0x03` READ + corrupt `HALT`,
      `2'b10` warm-start signed SRAM + corrupt `HALT` + `2'b11` fallback) and
@@ -42,7 +45,9 @@ import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
+import tempfile
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
@@ -153,6 +158,50 @@ def test_schema_provenance_and_public_hygiene(summary_path: Path = SUMMARY_JSON)
         assert tv["status"] == "PASS", f"track {tk} did not PASS"
 
 
+def assert_track1_covers_all_disk_hex(t1: dict, build_hex_files: list[Path]) -> None:
+    """Assert every `firmware/build/*.hex` file is covered by Track 1 (single-engine or multi-engine) with matching SHA-256."""
+    single_sha_by_stem = {
+        e["image"]: e["hex_sha256"]
+        for e in t1.get("firmware_images", [])
+        if isinstance(e, dict) and "image" in e and "hex_sha256" in e
+    }
+    multi_sha_to_demos: dict[str, set[str]] = {}
+    multi_stem_to_sha: dict[str, str] = {}
+    me = t1.get("multi_engine_sdf") or {}
+    for demo in me.get("demos", []):
+        demo_id = demo["demo_id"]
+        for bank in (demo.get("loaded_banks") or {}).values():
+            bsha = bank.get("sha256")
+            if isinstance(bsha, str):
+                multi_sha_to_demos.setdefault(bsha, set()).add(demo_id)
+            bimg = bank.get("image")
+            if isinstance(bimg, str) and isinstance(bsha, str):
+                assert bimg not in multi_stem_to_sha, f"duplicate multi-engine image stem {bimg}"
+                multi_stem_to_sha[bimg] = bsha
+
+    uncovered: list[str] = []
+    double_counted: list[str] = []
+    for hex_path in build_hex_files:
+        stem = hex_path.stem
+        disk_sha = rsa.sha256_file(hex_path)
+        in_single = stem in single_sha_by_stem
+        in_multi = (stem in multi_stem_to_sha) or (disk_sha in multi_sha_to_demos)
+        if in_single and in_multi:
+            double_counted.append(stem)
+        elif in_single:
+            assert single_sha_by_stem[stem] == disk_sha, f"stale single-engine hex hash for {hex_path.name}"
+        elif in_multi:
+            assert stem in multi_stem_to_sha, (
+                f"multi-engine image {hex_path.name} matched by sha256 but missing bank `image` binding"
+            )
+            assert multi_stem_to_sha[stem] == disk_sha, f"stale multi-engine hex hash for {hex_path.name}"
+        else:
+            uncovered.append(stem)
+
+    assert not double_counted, f"Track 1 double-counts firmware image(s): {double_counted}"
+    assert not uncovered, f"Track 1 missing coverage for firmware/build/*.hex image(s): {uncovered}"
+
+
 def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path = SUMMARY_JSON) -> None:
     doc = _load_summary(summary_path)
     t1 = doc["tracks"]["track1_post_pnr_sdf_protocols"]
@@ -183,12 +232,18 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         ), (pid, dlys)
 
     build_hex = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
+    assert len(build_hex) == 39, f"expected 39 committed firmware/build/*.hex files, got {len(build_hex)}"
+    assert rsa.PENDING_COVERAGE_IMAGES == {}, (
+        f"expected zero pending Track 1 images, got {rsa.PENDING_COVERAGE_IMAGES}"
+    )
     audited = set(rsa.audited_images({p.stem for p in build_hex}))
     disk_hex_files = [p for p in build_hex if p.stem in audited]
     assert t1["firmware_image_count"] == len(disk_hex_files) == 37
     assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 111
     assert t1["passed_sdf_corner_runs"] == 111
     assert t1["total_rtl_reference_runs"] == 37
+    if doc["milestone"] == "S.2" or "multi_engine_sdf" in t1:
+        assert_track1_covers_all_disk_hex(t1, build_hex)
 
     fw_by_name = {e["image"]: e for e in t1["firmware_images"]}
     assert set(fw_by_name) == {p.stem for p in disk_hex_files}
@@ -230,40 +285,63 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         assert "multi_engine_sdf" in t1, "S.2 4-engine summary missing multi_engine_sdf"
         me = t1["multi_engine_sdf"]
         assert me["status"] == "PASS"
-        assert me["decision_record"] == "DR 0027"
+        assert me["decision_record"] == "DR 0027 / DR 0029"
+        assert me["decision_records"] == ["DR 0027", "DR 0029"]
         assert me["engine_count"] == 4
-        assert me["demo_count"] >= 2
-        assert me["total_sdf_corner_runs"] == me["demo_count"] * 3
-        assert me["passed_sdf_corner_runs"] == me["total_sdf_corner_runs"]
-        assert me["total_rtl_reference_runs"] == me["demo_count"]
+        assert me["demo_count"] == 4
+        assert me["dr0027_demo_count"] == 3
+        assert me["dr0029_demo_count"] == 1
+        assert me["covered_firmware_images"] == ["eth_10bt_n", "eth_10bt_p"]
+        assert me["total_sdf_corner_runs"] == me["demo_count"] * 3 == 12
+        assert me["passed_sdf_corner_runs"] == me["total_sdf_corner_runs"] == 12
+        assert me["total_rtl_reference_runs"] == me["demo_count"] == 4
         assert me["total_x_or_z_errors"] == 0
         assert me["total_rtl_lockstep_mismatches"] == 0
+        assert me["total_iss_lockstep_mismatches"] == 0
 
         demos_by_id = {d["demo_id"]: d for d in me["demos"]}
-        assert {"multi_engine_bridge", "multi_engine_loopback"}.issubset(set(demos_by_id))
+        assert set(demos_by_id) == {
+            "multi_engine_bridge",
+            "multi_engine_loopback",
+            "multi_engine_sec_pm_reload_eng3",
+            "multi_engine_eth_10bt",
+        }
         for demo_id, dentry in demos_by_id.items():
+            expected_dr = "DR 0029" if demo_id == "multi_engine_eth_10bt" else "DR 0027"
+            assert dentry["decision_record"] == expected_dr, (demo_id, dentry.get("decision_record"))
             assert dentry["all_3_corners_pass"] is True, demo_id
             assert dentry["x_or_z_errors_total"] == 0, demo_id
             assert dentry["rtl_lockstep_mismatches_total"] == 0, demo_id
+            assert dentry["iss_lockstep_mismatches_total"] == 0, demo_id
             m_rtl = dentry["rtl_reference"]
             assert m_rtl["pass"] is True
             assert m_rtl["sdf_annotated"] is False
             assert m_rtl["x_or_z_errors_run_phase"] == 0
+            assert m_rtl["iss_lockstep_mismatches"] == 0
             m_rtl_digest = m_rtl["samples_digest_sha256"]
             assert SHA64_RE.fullmatch(m_rtl_digest)
 
             mcorners = dentry["corners"]
             assert set(mcorners) == set(EXPECTED_CORNERS)
+            sample_ns = dentry.get("sample_offset_ns", 16.0)
+            min_expected_margin_ns = float(int(sample_ns)) - 8.0
             for cname in EXPECTED_CORNERS:
                 mc = mcorners[cname]
                 assert mc["pass"] is True, (demo_id, cname)
                 assert mc["sdf_annotated"] is True
                 assert mc["x_or_z_errors_run_phase"] == 0
                 assert mc["rtl_lockstep_mismatches"] == 0
+                assert mc["iss_lockstep_mismatches"] == 0
                 assert mc["samples_digest_sha256"] == m_rtl_digest
                 assert mc["output_transitions"] > 0
                 assert 0.2 <= mc["max_clk_to_out_ns"] <= 8.0
-                assert mc["setup_margin_to_16ns_sample_ns"] >= 8.0
+                margin_ns = mc.get("setup_margin_to_sample_ns", mc.get("setup_margin_to_16ns_sample_ns"))
+                assert margin_ns is not None and margin_ns >= min_expected_margin_ns, (
+                    demo_id,
+                    cname,
+                    margin_ns,
+                    min_expected_margin_ns,
+                )
                 assert mc["multi_engine_check"]["violations"] == 0
 
             assert (
@@ -281,6 +359,32 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         assert l_chk["uart_frames_hex"] == ["0xa5", "0x3c", "0x96", "0x0f"]
         assert l_chk["dr0020_1ps_high_drive_glitches"] == 0
         assert l_chk["eng0_verified_progress_hex"][-1] == "0x44"
+
+        eth_demo = demos_by_id["multi_engine_eth_10bt"]
+        assert eth_demo["clock_freq_mhz"] == 60.0
+        assert eth_demo["clock_period_ns"] == 16.666
+        assert eth_demo["sample_offset_ns"] == 12.666
+        assert eth_demo["engines_exercised"] == [0, 1]
+        assert eth_demo["firmware_images"] == ["eth_10bt_p", "eth_10bt_n"]
+        p_hex = REPO_ROOT / "firmware" / "build" / "eth_10bt_p.hex"
+        n_hex = REPO_ROOT / "firmware" / "build" / "eth_10bt_n.hex"
+        assert eth_demo["loaded_banks"]["0"]["image"] == "eth_10bt_p"
+        assert eth_demo["loaded_banks"]["0"]["sha256"] == rsa.sha256_file(p_hex)
+        assert eth_demo["loaded_banks"]["1"]["image"] == "eth_10bt_n"
+        assert eth_demo["loaded_banks"]["1"]["sha256"] == rsa.sha256_file(n_hex)
+        for tgt_rec in [eth_demo["rtl_reference"], *eth_demo["corners"].values()]:
+            # Whole-nanosecond logger resolution guard: no sub-ns TD+/TD- figure quoted
+            assert float(tgt_rec["min_clk_to_out_ns"]).is_integer(), tgt_rec
+            assert float(tgt_rec["max_clk_to_out_ns"]).is_integer(), tgt_rec
+            assert float(tgt_rec["setup_margin_to_sample_ns"]).is_integer(), tgt_rec
+            echk = tgt_rec["multi_engine_check"]
+            assert echk["violations"] == 0
+            assert echk["frame_octets"] == 64
+            assert echk["udp_port"] == 4660
+            assert echk["udp_payload_ascii"] == "HELLO JANE STREET!"
+            assert echk["logger_resolution_ns"] == 1
+            for k in echk:
+                assert "ps" not in k and "skew" not in k, f"sub-ns timing field {k!r} in 1ns-logged check"
 
 
 def test_track2_boot_straps_and_async_reset_offsets_3corner_sdf(summary_path: Path = SUMMARY_JSON) -> None:
@@ -540,22 +644,65 @@ def test_track6_pdn_irdrop_lvs_and_foundry_drc(summary_path: Path = SUMMARY_JSON
 
 
 def test_runner_pure_helpers_and_negative_controls() -> None:
-    # 0. Image inventory: every image is audited or recorded as pending
+    # 0. Image inventory: every firmware/build/*.hex is covered in single-engine or multi-engine leg (0 pending)
     covered = set(rsa.IMAGE_TO_PROTOCOL_SUITE)
+    multi_covered = set(rsa.MULTI_ENGINE_FIRMWARE_IMAGES)
     pending = set(rsa.PENDING_COVERAGE_IMAGES)
-    assert pending == {"eth_10bt_p", "eth_10bt_n"}
-    assert rsa.audited_images(covered | pending) == sorted(covered)
+    assert pending == set()
+    assert multi_covered == {"eth_10bt_p", "eth_10bt_n"}
+    all_expected_stems = covered | multi_covered | pending
+    assert rsa.audited_images(all_expected_stems) == sorted(covered)
     for bad in (
-        covered | pending | {"unlisted_image"},  # unknown image
-        covered,  # stale pending entry
-        (covered | pending) - {"uart_tx"},  # audited image gone
+        all_expected_stems | {"unlisted_image"},  # uncovered image on disk
+        all_expected_stems - {"eth_10bt_p"},  # multi-engine image missing from disk
+        all_expected_stems - {"uart_tx"},  # single-engine image missing from disk
     ):
         try:
             rsa.audited_images(bad)
         except RuntimeError as exc:
             assert "inventory drift" in str(exc)
         else:
-            raise AssertionError("image inventory drift was accepted")
+            raise AssertionError(f"image inventory drift was accepted: {bad}")
+
+    # Double-counting guard: an image listed in BOTH single-engine and multi-engine maps must fail
+    orig_multi = dict(rsa.MULTI_ENGINE_FIRMWARE_IMAGES)
+    try:
+        rsa.MULTI_ENGINE_FIRMWARE_IMAGES["uart_tx"] = "multi_engine_bridge"
+        try:
+            rsa.audited_images(all_expected_stems)
+        except RuntimeError as exc:
+            assert "inventory drift" in str(exc) and "uart_tx" in str(exc)
+        else:
+            raise AssertionError("double-counted firmware image was accepted")
+    finally:
+        rsa.MULTI_ENGINE_FIRMWARE_IMAGES.clear()
+        rsa.MULTI_ENGINE_FIRMWARE_IMAGES.update(orig_multi)
+
+    # Negative control on summary test: an uncovered firmware/build/*.hex image MUST fail Track 1 check
+    doc_nc = _load_summary()
+    t1_nc = json.loads(json.dumps(doc_nc["tracks"]["track1_post_pnr_sdf_protocols"]))
+    build_hex = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
+    with tempfile.TemporaryDirectory(prefix="pe-sa-uncovered-test-") as td:
+        extra_hex = Path(td) / "uncovered_proto.hex"
+        extra_hex.write_text("0000\nf000\n", encoding="utf-8")
+        try:
+            assert_track1_covers_all_disk_hex(t1_nc, [*build_hex, extra_hex])
+        except AssertionError as exc:
+            assert "uncovered_proto" in str(exc)
+        else:
+            raise AssertionError("uncovered firmware image was accepted by summary check")
+
+        # Also verify dropping multi_engine_eth_10bt from summary fails eth_10bt_{p,n}.hex coverage
+        t1_dropped = json.loads(json.dumps(t1_nc))
+        t1_dropped["multi_engine_sdf"]["demos"] = [
+            d for d in t1_dropped["multi_engine_sdf"]["demos"] if d["demo_id"] != "multi_engine_eth_10bt"
+        ]
+        try:
+            assert_track1_covers_all_disk_hex(t1_dropped, build_hex)
+        except AssertionError as exc:
+            assert "eth_10bt_p" in str(exc) and "eth_10bt_n" in str(exc)
+        else:
+            raise AssertionError("missing multi_engine_eth_10bt coverage was accepted")
 
     # 1. Netlist preparation prunes 0-port physical filler/decap cells, keeps owl artwork,
     #    & renames escaped dotted instances across all SRAM macro hierarchies
@@ -664,6 +811,23 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     _, x_errs_bad, _ = rsa.reconstruct_cycle_samples_from_events(x_on_driven_events, 2)
     assert x_errs_bad == 2
 
+    # 3b. 60 MHz (16,666 ps period, 12,666 ps sample strobe) with explicit integer-ns clk delays
+    events_60mhz = [
+        (0, "00000000", "00000000", "00000000"),
+        (19000, "00000001", "00000000", "00000001"),  # cycle 1 edge (~16.666 ns) + 2.0 ns whole-ns delay
+        (36000, "00000000", "00000001", "00000001"),  # cycle 2 edge (~33.332 ns) + 3.0 ns whole-ns delay
+    ]
+    samples_60, x_60, dlys_60 = rsa.reconstruct_cycle_samples_from_events(
+        events_60mhz,
+        2,
+        clk_period_ps=16_666,
+        sample_offset_ps=12_666,
+        event_clk_delays_ps=[0, 2000, 3000],
+    )
+    assert x_60 == 0
+    assert dlys_60 == [2000, 3000]
+    assert samples_60 == [(0x01, 0x00, 0x01), (0x00, 0x01, 0x01)]
+
     # 4. STA endpoint path classifier (multi-SRAM aware) & DEF PDN strap counter
     fake_rpt = (
         "Startpoint: \\u_eng2_pm.u_sram (rising edge-triggered flip-flop clocked by clk)\n"
@@ -689,17 +853,65 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     assert pdn["core_grid_2p10um_columns"] == 2
     assert pdn["sram_bridge_2p81um_columns"] == 2
 
-    # 5. DR 0027 Multi-Engine plan builder
+    # 5. DR 0027 + DR 0029 Multi-Engine plan builder & 60 MHz 10BASE-T ISS co-simulation
     me_plans = {p.demo_id: p for p in rsa.build_multi_engine_plans()}
     assert set(me_plans) == {
         "multi_engine_bridge",
         "multi_engine_loopback",
         "multi_engine_sec_pm_reload_eng3",
+        "multi_engine_eth_10bt",
     }
     assert set(me_plans["multi_engine_bridge"].bank_programs) == {0, 1, 2}
+    assert me_plans["multi_engine_bridge"].decision_record == "DR 0027"
     assert set(me_plans["multi_engine_loopback"].bank_programs) == {0, 1}
     assert me_plans["multi_engine_loopback"].loopback_pads is True
     assert set(me_plans["multi_engine_sec_pm_reload_eng3"].bank_programs) == {0}
+    eth_plan = me_plans["multi_engine_eth_10bt"]
+    assert eth_plan.decision_record == "DR 0029"
+    assert eth_plan.clk_period_ps == 16_666
+    assert eth_plan.sample_offset_ps == 12_666
+    assert set(eth_plan.bank_programs) == {0, 1}
+    assert eth_plan.firmware_images == {0: "eth_10bt_p", 1: "eth_10bt_n"}
+    assert eth_plan.iss_expected is not None and len(eth_plan.iss_expected) == eth_plan.num_cycles
+    eth_grade = rsa.grade_multi_engine_waveform(eth_plan, [], eth_plan.iss_expected)
+    assert eth_grade["violations"] == 0
+    assert eth_grade["frame_octets"] == 64
+    assert eth_grade["udp_payload_ascii"] == "HELLO JANE STREET!"
+
+    # 5b. --refresh-multi-engine refuses mismatched sign-off netlist SHA-256 provenance
+    signoff_art_dir = (
+        REPO_ROOT
+        / "verification"
+        / "records"
+        / "post-layout-sdf-regression"
+        / "artifacts"
+        / "20261212-022000-420f513"
+    )
+    pdk_candidate = Path.home() / "pdks"
+    if signoff_art_dir.is_dir() and pdk_candidate.is_dir():
+        with tempfile.TemporaryDirectory(prefix="pe-sa-prov-mismatch-") as td:
+            tampered_summary = Path(td) / "tampered_summary.json"
+            tampered_doc = _load_summary()
+            tampered_doc["signoff_provenance"]["artifacts_sha256"]["netlist_v"] = "0" * 64
+            tampered_summary.write_text(json.dumps(tampered_doc), encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT_DIR / "run_silicon_assurance.py"),
+                    "--signoff-dir",
+                    str(signoff_art_dir),
+                    "--pdk-root",
+                    str(pdk_candidate),
+                    "--output",
+                    str(tampered_summary),
+                    "--refresh-multi-engine",
+                    "multi_engine_eth_10bt",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            assert proc.returncode != 0, "expected --refresh-multi-engine to fail on netlist_v sha256 mismatch"
+            assert "netlist_v mismatch" in proc.stderr, proc.stderr
 
     # 6. Public hygiene negative controls
     for bad_payload in (
