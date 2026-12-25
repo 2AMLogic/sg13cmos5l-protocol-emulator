@@ -280,7 +280,8 @@ class AssuranceCountDrift(TreeTestCase):
         self.assertTrue(any(f"[{stale}, {stale}]" in e and f"[{total}, {total}]" in e for e in errs), errs)
 
     def test_stale_readme_image_count_fails(self):
-        n = self.image_count()
+        # README counts every committed image, pending audit coverage or not.
+        n = len(list((self.root / "firmware" / "build").glob("*.hex")))
         self.edit("README.md", f"suite to `{n}` images", f"suite to `{n - 1}` images")
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("README.md" in e and f"[{n - 1}]" in e for e in errs), errs)

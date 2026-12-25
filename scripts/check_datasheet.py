@@ -563,12 +563,17 @@ def check_assurance_counts(root: Path) -> list:
     t1 = tracks["track1_post_pnr_sdf_protocols"]
     multi = t1["multi_engine_sdf"]
 
-    images = len(list((root / "firmware" / "build").glob("*.hex")))
+    # The audit's counts cover audited images only (images pending Track 1
+    # coverage are recorded in the runner); README counts every committed image.
+    from run_silicon_assurance import PENDING_COVERAGE_IMAGES
+
+    committed = {p.stem for p in (root / "firmware" / "build").glob("*.hex")}
+    images = len(committed - set(PENDING_COVERAGE_IMAGES))
     errs = []
     if t1["firmware_image_count"] != images:
         errs.append(
             f"silicon_assurance_summary.json covers {t1['firmware_image_count']} images, "
-            f"firmware/build has {images} `.hex` files"
+            f"firmware/build has {images} auditable `.hex` files"
         )
     sdf = t1["total_sdf_corner_runs"]
     rtl = t1["total_rtl_reference_runs"]
@@ -589,8 +594,8 @@ def check_assurance_counts(root: Path) -> list:
         (audit, r"across all `(\d+)` SDF runs", [all_sdf]),
         (audit, r"for all `(\d+)` single-engine images", [images]),
         (audit, r"\((\d+) single-engine \+", [images]),
-        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [images]),
-        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [images]),
+        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [len(committed)]),
+        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [len(committed)]),
     ]
     for rel, pattern, expected in claims:
         path = root / rel

@@ -132,11 +132,17 @@ PIN_MODE_PROFILES = {
     "swd": ("swd",),
     "onewire": ("onewire",),
     "ws2812_rx": ("ws2812_rx",),
+    # DR 0029 item 1 (issue #949): of the two 10BASE-T images only the TD-
+    # image drives a runtime pin (`uio[0]`, push-pull); the TD+ image drives a
+    # dedicated output and has no entry.
+    "eth_10bt_n": ("eth_10bt",),
 }
 PIN_MODE_REGS = ("uio_dir", "uio_od")
 # DR 0012 control registers the WCTL checks name, by index: the slice of
-# `firmware/tools/asm.py`'s CTL_REGS that a `WCTL` site is matched on.
-CTL_REG_BY_INDEX = {0x00: "UIO_DIR", 0x01: "UIO_OD", 0x02: "PM_ADDR"}
+# `firmware/tools/asm.py`'s CTL_REGS that a `WCTL` site is matched on, with
+# DR 0027's per-engine pin masks (the 10BASE-T images, issue #949).
+CTL_REG_BY_INDEX = {0x00: "UIO_DIR", 0x01: "UIO_OD", 0x02: "PM_ADDR",
+                    0x1B: "PIN_UO_MASK", 0x1C: "PIN_UIO_MASK"}
 CTL_REG_NAMES = frozenset(CTL_REG_BY_INDEX.values())
 UNUSED = "unused"
 # PROG_SER / PROG_MODE are the serial program-load inputs. CRC_BYTE_SEL (an
@@ -148,7 +154,7 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 
 # Role classes (what the role does electrically).
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
-            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM",
+            "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM", "TD+", "TD-",
             "G_STB", "R_STB", "B_STB"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
@@ -212,6 +218,10 @@ PHASE_VOCAB = {
     # DR 0015 P1 + P2 end-to-end: Low-Speed USB 1.1 differential transmitter
     # on dedicated push-pull outputs (USB_DP = D+, USB_DM = D-).
     "usb_ls_tx": {"USB_DP", "USB_DM"},
+    # DR 0029 item 1 (issue #949): the 10BASE-T transmitter's differential
+    # pair, two images in lockstep -- TD+ push-pull on a dedicated output
+    # from Engine 0, TD- push-pull on a runtime uio pin from Engine 1.
+    "eth_10bt": {"TD+", "TD-"},
 }
 
 # Extraction patterns this script implements. An inventory entry naming any
@@ -258,6 +268,9 @@ PATTERNS = {
     "bench_can",            # TX_PIN/TX_BIT + RX_BIT = port, n, n
     "usb_ls_images",        # usb_ls_tx.asm: Low-Speed idle-J, LINE_OUT pair, SE0, LINE_CFG polarity
     "bench_usb_ls",         # DP_PIN/DP_BIT + DM_PIN/DM_BIT = "port", n
+    "eth_10bt_p_images",    # eth_10bt_p.asm: every OUT UO_OUT from R0/R1; PIN_UO_MASK / PIN_UIO_MASK are the TD+ / TD- masks; no pin-mode register
+    "eth_10bt_n_images",    # eth_10bt_n.asm: every OUT UIO_OUT from R0/R1; no UIO_OD (UIO_DIR = 0x01 by runtime_pin_mode)
+    "bench_eth_10bt",       # P_PIN/P_BIT + N_PIN/N_BIT = "port", n
     "onewire_images",       # onewire_{master,device}.asm: every LDI -> OUT UIO_OUT pin image is 0 or the DQ mask
     "onewire_in_mask",      # onewire_{master,device}.asm: each IN UIO_IN sample is masked with the DQ bit
     "onewire_device",       # onewire_device.asm: bus responder drives DQ alone (forbids UO_OUT result port)
@@ -2154,7 +2167,7 @@ class Checker:
         """The bench pin extraction shared by every `<NAME>_PIN, <NAME>_BIT`
         bench (`prof_bench_uart`, `prof_bench_dmx512`, `prof_bench_nec_ir`,
         `prof_bench_i2s`, `prof_bench_ws2812`, `prof_bench_can`,
-        `prof_bench_spi` and `prof_bench_i2c`): the bench's
+        `prof_bench_spi`, `prof_bench_i2c` and `prof_bench_eth_10bt`): the bench's
         <name>_PIN/<name>_BIT against the table's <phase>.<role> pin. Returns
         the bench's port, or None when the constants are not found."""
         m = self.need(text, rf'^{name}_PIN,\s*{name}_BIT\s*=\s*"(\w+)",\s*(\d+)', rel,
@@ -2288,6 +2301,77 @@ class Checker:
     def prof_bench_usb_ls(self, rel, ent, text):
         self.check_bench_pin(rel, text, "usb_ls_tx", "USB_DP", "DP")
         self.check_bench_pin(rel, text, "usb_ls_tx", "USB_DM", "DM")
+
+    # ------------------------------------------------------ profile: eth_10bt
+    def eth_10bt_out_regs(self, rel, ins, role):
+        """Both 10BASE-T images alternate one line between an octet (held in
+        R0 or R1) and its complement (in the other): every `OUT` reads one of
+        the two. (`check_ports` has already held the OUT ports to the
+        table's.)"""
+        c = self.concrete
+        for i in ins:
+            if i["m"] == "OUT":
+                c.sites += 1
+                if i["ops"][1] not in ("R0", "R1"):
+                    c.err(f"{rel}:{i['no']}: OUT {i['ops'][0]} from {i['raw_ops'][1]}; only R0 and R1 "
+                          f"(the octet and its complement) may drive the eth_10bt {role} pin")
+
+    def prof_eth_10bt_p(self, rel, ent, text):
+        """The 10BASE-T TD+ image (DR 0029 item 1, issue #949): Engine 0
+        drives TD+ push-pull on the table's eth_10bt.TD+ pin, a dedicated
+        output, and reads no pin. Before it starts Engine 1 it configures
+        both engines' DR 0027 pin masks: `WCTL PIN_UIO_MASK` is loaded with
+        the table's TD- mask (the pin it hands to Engine 1) and `WCTL
+        PIN_UO_MASK` with the TD+ mask, each by its nearest `LDI`. It writes
+        no pin-mode register: TD+ is a dedicated output, and the TD- image
+        (`eth_10bt_n`) is the one that sets `UIO_DIR`."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, self.phase_ports("eth_10bt", ["TD+"], "out"), set())
+        self.eth_10bt_out_regs(rel, ins, "TD+")
+        for reg, role in (("PIN_UO_MASK", "TD+"), ("PIN_UIO_MASK", "TD-")):
+            mask = self.mask_of("eth_10bt", role)
+            sites = [(k, i) for k, i in enumerate(ins)
+                     if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == reg]
+            c.sites += 1
+            if not sites:
+                c.err(f"{rel}: no `WCTL {reg}` site found (pattern eth_10bt_p_images)")
+            for k, i in sites:
+                c.sites += 1
+                _j, w = self.prev_write(ins, k, i["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val != mask:
+                    c.err(f"{rel}:{i['no']}: `WCTL {reg}` writes "
+                          f"{'unresolved' if val is None else f'0x{val:02X}'}, but the table's "
+                          f"eth_10bt {role} pin {self.pin_name(self.role_pin('eth_10bt', role))} "
+                          f"is 0x{mask:02X} (pattern eth_10bt_p_images)")
+        for i in ins:
+            name = ctl_reg_name(i["ops"][0]) if i["m"] == "WCTL" else None
+            if name in ("UIO_DIR", "UIO_OD"):
+                c.sites += 1
+                c.err(f"{rel}:{i['no']}: writes {name}; eth_10bt_p drives TD+ on a dedicated "
+                      "output and leaves every uio pin to the eth_10bt_n image")
+
+    def prof_eth_10bt_n(self, rel, ent, text):
+        """The 10BASE-T TD- image (DR 0029 item 1, issue #949): Engine 1
+        drives TD- push-pull on the table's eth_10bt.TD- pin, a runtime
+        `uio` pin, through the same R0/R1 alternation as the TD+ image, and
+        reads no pin. Its pin mode is the table's `pin_modes.eth_10bt_n`
+        (`UIO_DIR = 0x01`, written after the idle image; held by
+        `runtime_pin_mode`); `UIO_OD` never appears."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, self.phase_ports("eth_10bt", ["TD-"], "out"), set())
+        self.eth_10bt_out_regs(rel, ins, "TD-")
+        for i in ins:
+            if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_OD":
+                c.sites += 1
+                c.err(f"{rel}:{i['no']}: writes WCTL UIO_OD; eth_10bt_n drives TD- push-pull "
+                      "only (UIO_DIR, the table's pin_modes.eth_10bt_n; pattern eth_10bt_n_images)")
+
+    def prof_bench_eth_10bt(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "eth_10bt", "TD+", "P")
+        self.check_bench_pin(rel, text, "eth_10bt", "TD-", "N")
 
     def prof_bench_swd(self, rel, ent, text):
         self.check_bench_bits(rel, text, "uio", "swd", [(("SWCLK", "SWDIO"), ("SWCLK", "SWDIO"))])
