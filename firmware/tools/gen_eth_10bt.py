@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate the two lockstep 10BASE-T transmit programs (TD+ and TD-).
 
-    python3 gen_eth_10bt.py          # write eth_10bt_{p,n}.asm next to this file
-    python3 gen_eth_10bt.py --check  # fail if the committed files differ
+    python3 firmware/tools/gen_eth_10bt.py          # (re)write firmware/asm/eth_10bt_{p,n}.asm
+    python3 firmware/tools/gen_eth_10bt.py --check  # exit 1 on drift
 
 10 Mbit/s Manchester at a 60 MHz core clock is 3 cycles per half-bit. Each
 engine holds the current octet in one register and its complement in another
@@ -19,7 +19,8 @@ import struct
 import sys
 from pathlib import Path
 
-ASM_DIR = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent.parent
+OUT_DIR = ROOT / "firmware" / "asm"
 POLY = 0xEDB88320
 PREAMBLE = bytes([0x55] * 7 + [0xD5])
 MESSAGE = b"HELLO JANE STREET!"
@@ -165,7 +166,7 @@ def program(positive: bool) -> str:
 def main() -> int:
     stale = []
     for name, positive in (("eth_10bt_p.asm", True), ("eth_10bt_n.asm", False)):
-        path, text = ASM_DIR / name, program(positive)
+        path, text = OUT_DIR / name, program(positive)
         if "--check" not in sys.argv[1:]:
             path.write_text(text)
         elif not path.exists() or path.read_text() != text:

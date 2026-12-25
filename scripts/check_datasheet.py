@@ -48,6 +48,7 @@ checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
 
     python3 scripts/check_datasheet.py [--root DIR]
 """
+import ast
 import argparse
 import csv
 import importlib.util
@@ -554,6 +555,21 @@ def check_readme(root: Path) -> list:
     return errs
 
 
+def _pending_coverage(root: Path) -> set:
+    """Image stems the SDF audit declares as not yet covered.
+
+    Read from `PENDING_COVERAGE_IMAGES` in `scripts/run_silicon_assurance.py`
+    by parsing, not importing, so this check stays stdlib-only.
+    """
+    runner = root / "scripts" / "run_silicon_assurance.py"
+    if not runner.is_file():
+        return set()
+    for node in ast.parse(runner.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == "PENDING_COVERAGE_IMAGES":
+            return set(ast.literal_eval(node.value))
+    return set()
+
+
 def check_assurance_counts(root: Path) -> list:
     """Drift errors in the image / run counts quoted by the audit report and README."""
     summary = root / "docs" / "data" / "silicon_assurance_summary.json"
@@ -563,12 +579,15 @@ def check_assurance_counts(root: Path) -> list:
     t1 = tracks["track1_post_pnr_sdf_protocols"]
     multi = t1["multi_engine_sdf"]
 
-    images = len(list((root / "firmware" / "build").glob("*.hex")))
+    # The audit quotes the images it covers; the README quotes the committed suite.
+    stems = {p.stem for p in (root / "firmware" / "build").glob("*.hex")}
+    committed = len(stems)
+    images = len(stems - _pending_coverage(root))
     errs = []
     if t1["firmware_image_count"] != images:
         errs.append(
             f"silicon_assurance_summary.json covers {t1['firmware_image_count']} images, "
-            f"firmware/build has {images} `.hex` files"
+            f"firmware/build has {images} audited `.hex` files"
         )
     sdf = t1["total_sdf_corner_runs"]
     rtl = t1["total_rtl_reference_runs"]
@@ -589,8 +608,8 @@ def check_assurance_counts(root: Path) -> list:
         (audit, r"across all `(\d+)` SDF runs", [all_sdf]),
         (audit, r"for all `(\d+)` single-engine images", [images]),
         (audit, r"\((\d+) single-engine \+", [images]),
-        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [images]),
-        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [images]),
+        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [committed]),
+        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [committed]),
     ]
     for rel, pattern, expected in claims:
         path = root / rel

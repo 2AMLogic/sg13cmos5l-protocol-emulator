@@ -61,7 +61,7 @@ source.
 | Lean 4 theorems (operational model, zero `sorry`, zero custom axioms) | `116` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
 | Equivalence against the committed 8×4 routed gate-level netlist (`4` SRAMs) | `47 of 47` port bundles (`380` bits) |
-| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 37` `.cycles.txt` reports) |
+| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 39` `.cycles.txt` reports) |
 | Planted hardware, table and gate-level bugs caught | `23 of 23` |
 
 With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
@@ -150,8 +150,10 @@ extracted delays at three corners.
 Companion receivers `ws2812_rx.asm` (`164` words) and `midi_rx.asm` (`218`
 words), the multi-engine SPI-flash loader `supervisor.asm` (`188` words), the
 passive multi-protocol bus classifier `classify_rules.asm` (`236` words) and the
-16-opcode coverage image `demo_roundtrip.asm` (`27` words) bring the committed
-suite to `37` images (full per-image table in
+16-opcode coverage image `demo_roundtrip.asm` (`27` words) and the 10BASE-T
+transmit pair `eth_10bt_p.asm` / `eth_10bt_n.asm` (DR 0029, not yet in the
+silicon-assurance audit, #980) bring the committed
+suite to `39` images (full per-image table in
 [`docs/info.md`](docs/info.md); machine-readable rate and framing specs in
 [`firmware/protocol_catalog.json`](firmware/protocol_catalog.json)).
 
