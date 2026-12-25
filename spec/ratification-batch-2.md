@@ -26,6 +26,15 @@ go/no-go whose Step 2 is filed (#913, #914) and not started.
   decision record cited by number in `rtl/` or `src/` is neither `Ratified`
   nor listed below, when any `Proposed` record is missing from the table, or
   when a recommendation is not one of the three words above.
+  *Dated note 2026-12-25 (issue #954):* the worksheet-completeness lint rules
+  above were retired after the 2026-12-12 execution of Batch 2 in
+  [`decision-records/0028-second-two-key-ratification-act.md`](decision-records/0028-second-two-key-ratification-act.md)
+  (operator ruling 2026-12-24, option `reduce`). `scripts/check_ratification_batch.py`
+  remains active in `npm run lint` to enforce that every decision record cited
+  in `rtl/*.v` or `src/*.v` exists and is `Ratified` (and prints still-`Proposed`
+  uncited records on stdout); this worksheet stays intact as the historical
+  record DR 0028 cites, and current `Proposed` records are indexed in
+  [`decision-records/README.md`](decision-records/README.md).
 
 ## Decision records
 
