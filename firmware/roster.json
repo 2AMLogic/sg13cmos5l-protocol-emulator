@@ -1941,5 +1941,23 @@
         "changes_needed_for_demo": "Excluded from the hopping demo."
       }
     }
+  ],
+  "exclusions": [
+    {
+      "image": "firmware/asm/supervisor.asm",
+      "words": 188,
+      "halts": false,
+      "tracking_issue": 866,
+      "role": "engine_0_runtime_loader",
+      "reason": "Engine 0 multi-engine SPI-flash runtime loader (DR 0027 / DR 0030, issue #866): orchestrates secondary engine loading from SPI flash on uio[0..3] rather than speaking a peer bus protocol."
+    },
+    {
+      "image": "firmware/asm/classify_rules.asm",
+      "words": 236,
+      "halts": true,
+      "tracking_issue": 867,
+      "role": "engine_1_passive_bus_classifier",
+      "reason": "Passive multi-protocol rules-based bus classifier on Engine 1 (uio[7:4] input-only, issue #867, epic #862 phase 2): identifies unknown bus traffic and posts a mailbox verdict byte to Engine 0 rather than acting as a single-protocol endpoint."
+    }
   ]
 }
