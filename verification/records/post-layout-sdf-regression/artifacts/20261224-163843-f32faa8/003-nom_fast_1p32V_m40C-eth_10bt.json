@@ -1,0 +1,50 @@
+{
+  "corner": "nom_fast_1p32V_m40C",
+  "protocol": "eth_10bt",
+  "testbench_module": "sdf_protocol_eth_10bt",
+  "bench_module": "test_multi_engine_eth_10bt",
+  "run_rc": 0,
+  "elapsed_s": 450,
+  "sdf_annotated": true,
+  "status": "pass",
+  "tests": {
+    "test_frame": "passed",
+    "test_repeated_frames_stay_in_lockstep": "passed",
+    "test_mutants_are_rejected": "passed",
+    "test_td_skew_and_edge_error_in_time_units": "passed"
+  },
+  "pin_delay_ps": {
+    "uo_out": {
+      "count": 8092,
+      "zero_delay": 0,
+      "min_delay_ps": 1010,
+      "max_delay_ps": 1030
+    },
+    "uio_out": {
+      "count": 8094,
+      "zero_delay": 0,
+      "min_delay_ps": 1020,
+      "max_delay_ps": 1110
+    },
+    "uio_oe": {
+      "count": 8,
+      "zero_delay": 0,
+      "min_delay_ps": 1050,
+      "max_delay_ps": 1050
+    }
+  },
+  "captures": 10,
+  "timing_controls": {},
+  "bench_timing_controls": "the bench's five firmware mutants (payload bit flipped on TD+ alone, TD- one cycle late, short TP_IDL, wrong CRC seed, wrong CRC polynomial) must each fail the independent receiver on the routed capture",
+  "measurements": [
+    "eth_10bt_td_skew"
+  ],
+  "reasons": [],
+  "verdict": "pass",
+  "alignment_ps": {
+    "clock_period": 16666,
+    "drive_offset": 4000,
+    "sample_offset": 12666,
+    "observe_offset": 12666
+  }
+}

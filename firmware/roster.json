@@ -1833,13 +1833,13 @@
       "protocol_has_wire_reply": false,
       "demo_mode": "excluded",
       "counts_as_conversation": false,
-      "exclusion_reason": "Excluded from the FPGA hopping demo: 10BASE-T TX requires a 60 MHz core clock (6 cycles per 100 ns bit, 3 cycles per 50 ns Manchester half-bit), whereas the Icepi Zero FPGA build closes at 52.98 MHz (fpga/icepi_zero/README.md), and 10BASE-T RX stays deferred on the frozen ISA by ratified DR 0015. (Updated after PR #861 merged onto main: two-engine 10BASE-T TX firmware is now on main at verification/cocotb/multi_engine_eth_10bt/eth_10bt_{p,n}.asm and DR 0029, Status Proposed, proposes admitting 10BASE-T transmit on the frozen ISA without P3 — replacing DR 0015's deferral of TX only while keeping 10BASE-T excluded from target-spec row 13 — with promotion to firmware/asm/ gated on open issue #877's routed-netlist runs.)",
+      "exclusion_reason": "Excluded from the FPGA hopping demo: 10BASE-T TX requires a 60 MHz core clock (6 cycles per 100 ns bit, 3 cycles per 50 ns Manchester half-bit), whereas the Icepi Zero FPGA build closes at 52.98 MHz (fpga/icepi_zero/README.md), and 10BASE-T RX stays deferred on the frozen ISA by ratified DR 0015. (Updated after PR #861 merged onto main and issue #949 moved the images: two-engine 10BASE-T TX firmware is on main at firmware/asm/eth_10bt_{p,n}.asm, and DR 0029, Status Proposed, proposes admitting 10BASE-T transmit on the frozen ISA without P3 — replacing DR 0015's deferral of TX only while keeping 10BASE-T excluded from target-spec row 13 — after #877's routed-netlist runs.)",
       "conditional_on_issue": null,
       "success_criterion": {
         "kind": "none",
         "meets_value_dependent_reply": false,
         "summary": "Excluded on FPGA hardware (52.98 MHz achieved fmax < 60 MHz required) and no 10BASE-T receiver is feasible on the frozen ISA.",
-        "initiator_limitation": "Not committed in firmware/asm/ on main, requires 60 MHz clock, and has no firmware RX path."
+        "initiator_limitation": "Committed in firmware/asm/ on main (issue #949) but needs a 60 MHz clock, and has no firmware RX path."
       },
       "implementation_order_rank": null,
       "order_rationale": "Permanently out of scope for the 50 MHz / Icepi Zero (52.98 MHz fmax) two-board hopping demo.",
