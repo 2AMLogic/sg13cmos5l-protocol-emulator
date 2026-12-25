@@ -257,6 +257,11 @@ jobs:
           yosys-smtbmc --help | head -1 || true
           z3 --version
 
+      # The stdlib lint runner has no z3, so this self-test's prover case skips
+      # there; REQUIRE_FORMAL_TOOLS=1 makes a missing z3 fail here instead.
+      - name: logic-optimization equivalence prover self-test (z3)
+        run: REQUIRE_FORMAL_TOOLS=1 python3 scripts/test_logic_optimization_study.py
+
       - name: no-data-dependent-latency (property + controls)
         run: |
           start=$SECONDS
