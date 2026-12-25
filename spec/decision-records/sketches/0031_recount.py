@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import bisect
 import itertools
+import math
 import random
 import sys
 from pathlib import Path
@@ -152,10 +153,22 @@ def recount(progs):
         s6_e1_fe + s2["e2_poll"] + e2_pop + s3["e3_poll"] + e3_pop
         + e3_setup_after_pop + e3_to_out + drive_on_edge
     )
+    s2_event = 6 + s2["e2_event"] + s2["e2_init"]
     s6_e3_t = s6_e2_req + s3["e3_poll"] + e3_pop
     s6_e3_setup = s6_e3_t + e3_setup_after_pop
     s6_e3_out = s6_e3_setup + e3_to_out
     s6_first_k = s6_e3_out + drive_on_edge
+    # s.6 latest case: the shortest SE0 a receiver must accept (670 ns, s.2.1),
+    # where E2 is still busy with its 0xFF work when 0xFE is written.
+    se0_min = 33.5
+    ff_write = 15  # 0xFF written after SE0 begins (s.5.3 model: <= 14.23)
+    ff_pop = 6 + 26 + 3 - 14  # s.5.4 L(next), gate estimated at 26
+    e2_work = 29  # s.5.2 between-packet work, [estimated]
+    s6_e2_free = -se0_min + ff_write + ff_pop + s2_event + e2_work
+    s6_late_req = math.ceil(s6_e2_free + s2["e2_poll"] + e2_pop + e2_turnaround_est)
+    s6_late_k = (
+        s6_late_req + s3["e3_poll"] + e3_pop + e3_setup_after_pop + e3_to_out + drive_on_edge
+    )
     rows = [
         ("E0 words", 7, len(e0.instructions)),
         ("E1 words", 97, len(e1.instructions)),
@@ -175,7 +188,7 @@ def recount(progs):
         ("E2 stuffed bit (pop .. BNZ stuffed + e2_stuffed)", 14, stuffed_path(e2)),
         ("E2 reject poll, one iteration (e2_reject_poll)", 3, s2["e2_reject_poll"]),
         ("E2 reject, a discarded bit (e2_reject_bit)", 3, s2["e2_reject_bit"]),
-        ("E2 event byte: pop .. BNZ event, JMP init, e2_init", 12, 6 + s2["e2_event"] + s2["e2_init"]),
+        ("E2 event byte: pop .. BNZ event, JMP init, e2_init", 12, s2_event),
         ("E3 words", 32, len(e3.instructions)),
         ("E3 inbox poll, one iteration (e3_poll)", 3, s3["e3_poll"]),
         ("E3 request read -> first slot (e3_setup)", 69, s3["e3_setup"]),
@@ -191,7 +204,9 @@ def recount(progs):
         ("s.6 chain to E3 request read T (incl. E2 <=7 est.)", 22, s6_e3_t),
         ("s.6 chain to E3 e3_setup / UIO_DIR (incl. E2 <=7 est.)", 90, s6_e3_setup),
         ("s.6 chain to E3 OUT UIO_OUT (incl. E2 <=7 est.)", 93, s6_e3_out),
-        ("s.6 first K on the pads (incl. E2 <=7 est., 47-cycle pad)", 94, s6_first_k),
+        ("s.6 first K, E2 idle at 0xFE (incl. E2 <=7 est., 47-cycle pad)", 94, s6_first_k),
+        ("s.6 latest: E2 request written, 670 ns SE0 (est.)", 55, s6_late_req),
+        ("s.6 latest: first K on the pads, 670 ns SE0 (est.)", 131, s6_late_k),
     ]
     for j in range(1, 8):
         rows.append((f"E1 change seen by poll {j}: cell IN -> next cell IN", 4 * j + 20, 4 * j + s1["e1_found"]))
