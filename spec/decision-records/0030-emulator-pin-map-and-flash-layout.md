@@ -407,6 +407,16 @@ writes.
   "inventory": [
     {"file": "firmware/asm/modbus_client.asm", "profile": "modbus", "on": "modbus",
      "patterns": ["asm_ports", "modbus_images"]},
+    {"file": "firmware/asm/spi_device_mode0.asm", "profile": "spi", "on": "spi",
+     "patterns": ["asm_ports", "spi_device_pins"]},
+    {"file": "firmware/asm/spi_device_mode1.asm", "profile": "spi", "on": "spi",
+     "patterns": ["asm_ports", "spi_device_pins"]},
+    {"file": "firmware/asm/spi_device_mode2.asm", "profile": "spi", "on": "spi",
+     "patterns": ["asm_ports", "spi_device_pins"]},
+    {"file": "firmware/asm/spi_device_mode3.asm", "profile": "spi", "on": "spi",
+     "patterns": ["asm_ports", "spi_device_pins"]},
+    {"file": "verification/test_firmware_spi_device.py", "profile": "bench_spi", "on": "spi",
+     "patterns": ["bench_spi_device"]},
     {"file": "firmware/asm/supervisor.asm", "profile": "supervisor", "patterns": ["asm_ports", "supervisor_flash_pins"]},
     {"file": "firmware/asm/classify_learned.asm", "profile": "classifier", "patterns": ["asm_ports", "classifier_bus_listen"]}
   ]
