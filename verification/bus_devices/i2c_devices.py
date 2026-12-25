@@ -76,6 +76,8 @@ class I2cTransferResult:
     read_data: bytes
     stretched_clocks: int
     ok: bool
+    t_start_ns: float = 0.0
+    t_stop_ns: float = 0.0
 
 
 class I2cController:
@@ -337,7 +339,9 @@ class I2cController:
         stretched_cnt += int(st)
         return val, stretched_cnt, ok
 
-    async def _issue_stop(self, port: Any, low_ns: float, su_sto_ns: float, buf_ns: float) -> bool:
+    async def _issue_stop(
+        self, port: Any, low_ns: float, su_sto_ns: float, buf_ns: float
+    ) -> tuple[bool, float]:
         port.set_scl(0)
         low_ps = self._phase_ps(low_ns)
         shift_ps = max(1_000, low_ps // 3)
@@ -348,21 +352,22 @@ class I2cController:
         scl_ok, _ = await self._release_scl_and_wait_high(port)
         if not scl_ok:
             port.set_sda(1)
-            return False
+            return False, port.now_ps() / 1000.0
         await port.sleep_ps(self._phase_ps(su_sto_ns))
         port.set_sda(1)
         await port.sleep_ps(1_000)
+        t_stop_ns = port.now_ps() / 1000.0
         if port.read_sda() != 1:
             self.protocol_errors.append(
                 I2cProtocolError(
                     kind="bus-stuck",
                     detail="SDA remained low after controller released STOP",
-                    t_ns=port.now_ps() / 1000.0,
+                    t_ns=t_stop_ns,
                 )
             )
-            return False
+            return False, t_stop_ns
         await port.sleep_ps(self._phase_ps(buf_ns))
-        return True
+        return True, t_stop_ns
 
     async def _execute_transfer(self, port: Any, xfer: I2cQueuedTransfer) -> None:
         low_ns, high_ns, hd_sta_ns, su_sta_ns, su_sto_ns, buf_ns = self._clock_timings_ns()
@@ -370,17 +375,27 @@ class I2cController:
         read_out = bytearray()
         stretched_total = 0
         errors_before = len(self.protocol_errors)
+        t_start_ns = port.now_ps() / 1000.0
 
         if port.read_scl() != 1 or port.read_sda() != 1:
             self.protocol_errors.append(
                 I2cProtocolError(
                     kind="bus-stuck",
                     detail=f"bus not idle before START (SCL={port.read_scl()}, SDA={port.read_sda()})",
-                    t_ns=port.now_ps() / 1000.0,
+                    t_ns=t_start_ns,
                 )
             )
             self.completed_transfers.append(
-                I2cTransferResult(xfer.address, xfer.write_data, acks, b"", 0, False)
+                I2cTransferResult(
+                    xfer.address,
+                    xfer.write_data,
+                    acks,
+                    b"",
+                    0,
+                    False,
+                    t_start_ns=t_start_ns,
+                    t_stop_ns=t_start_ns,
+                )
             )
             return
 
@@ -475,7 +490,7 @@ class I2cController:
                             break
                         read_out.append(r_val)
 
-        stop_ok = await self._issue_stop(port, low_ns, su_sto_ns, buf_ns)
+        stop_ok, t_stop_ns = await self._issue_stop(port, low_ns, su_sto_ns, buf_ns)
         ok_overall = (not aborted) and stop_ok and (len(self.protocol_errors) == errors_before)
         self.completed_transfers.append(
             I2cTransferResult(
@@ -485,6 +500,8 @@ class I2cController:
                 read_data=bytes(read_out),
                 stretched_clocks=stretched_total,
                 ok=ok_overall,
+                t_start_ns=t_start_ns,
+                t_stop_ns=t_stop_ns,
             )
         )
 
