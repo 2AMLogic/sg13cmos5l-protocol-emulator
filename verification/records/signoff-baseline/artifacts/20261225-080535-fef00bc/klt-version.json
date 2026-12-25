@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "version": "0.10.10",
-  "package_version": "0.10.10",
-  "git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
-  "git_tag": "v0.10.10",
+  "version": "0.10.12.dev16+g9ff9a5764e1a",
+  "package_version": "0.10.12.dev16+g9ff9a5764e1a",
+  "git_commit": "9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
+  "git_tag": null,
   "dirty": false,
-  "is_release": true,
-  "reinstall_spec": "klayout-tools==0.10.10",
-  "grading_ruleset_id": "sha256:1eb026cf572265d3c64b019da2d402a0c3c70d2a030188ef1f00eb543263d9cc",
+  "is_release": false,
+  "reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
+  "grading_ruleset_id": "sha256:124d3a57ea3c506ddae246757268cb6db128dd0d5bf48755d096f78cb5a5b981",
   "klayout_version": "0.30.14",
   "klayout_version_expected": "0.30.14",
   "commands": [
@@ -208,6 +208,10 @@
       "summary": "render one or more klt JSON envelopes into a text/markdown report"
     },
     {
+      "name": "rescale",
+      "summary": "rewrite a stream at a coarser database unit, exactly"
+    },
+    {
       "name": "reset-coverage",
       "summary": "list state elements of a gate-level netlist an async reset misses"
     },
@@ -225,7 +229,7 @@
     },
     {
       "name": "signoff",
-      "summary": "aggregate klt drc/lvs/extract/sim JSON envelopes into one pass/fail verdict, render a T1-T4 tier-verdict report with --manifest, a fleet-wide tier roll-up with --fleet, or compare two saved tier reports' checklists with --diff-reports"
+      "summary": "aggregate klt drc/lvs/extract/sim JSON envelopes into one pass/fail verdict, render a T1-T4 tier-verdict report with --manifest, a fleet-wide tier roll-up with --fleet, compare two saved tier reports' checklists with --diff-reports, or name the inventories binding a file with --bound-by"
     },
     {
       "name": "sim",

@@ -126,3 +126,17 @@ digests; RTL and all three SDF corners passed. `max_clk_to_out_ns`,
 `min_clk_to_out_ns` moved from `2.373 / 1.514 / 1.026 ns` to
 `2.473 / 1.574 / 1.066 ns` (`slow / typ / fast`), the same shift described above
 for images previously run against `f7bca326`.
+
+Addendum 2 (2026-12-25, #1012 merge with `main` after PR #1011): `can_peer` and
+`can_sender` (#885) landed on `main` logged at `1 ns` whole-nanosecond timing
+without per-image library hashes, bringing the audited Track 1 total to 47
+images (`141` 3-corner SDF runs + `47` 4-state RTL reference runs). Both were
+refreshed at `1 ps` resolution with the same CI run `48902157729` artifacts and
+the same `e73adb40` `sg13cmos5l_stdcell.v` / `sg13cmos5l_udp.v` SHA-256 digests:
+RTL and all three SDF corners passed with `0` X/Z errors, `0` lockstep
+mismatches, `0` protocol violations, and unchanged `output_transitions` and
+`samples_digest_sha256` (`can_peer`: `min_clk_to_out_ns` `2.0 / 1.0 / 1.0 ns` ->
+`2.261 / 1.451 / 0.974 ns`, `max_clk_to_out_ns` `5.0 / 3.0 / 2.0 ns` ->
+`5.056 / 3.206 / 2.138 ns` at `slow / typ / fast`; `can_sender`:
+`min_clk_to_out_ns` `2.0 / 1.0 / 1.0 ns` -> `2.261 / 1.451 / 0.974 ns`,
+`max_clk_to_out_ns` `5.0 / 3.0 / 2.0 ns` -> `5.154 / 3.284 / 2.176 ns`).
