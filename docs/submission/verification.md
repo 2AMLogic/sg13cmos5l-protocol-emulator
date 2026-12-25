@@ -227,8 +227,8 @@ header of `flow/run-post-layout-sdf.sh`:
   `scripts/run_silicon_assurance.py`, summary
   [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)).
 
-  - **Track 1** covers the 45 loadable images in `firmware/build/*.hex`
-    across 15 protocols (`135/135` corner runs, merged from
+  - **Track 1** covers the 46 loadable images in `firmware/build/*.hex`
+    across 15 protocols (`138/138` corner runs, merged from
     per-branch runs rather than one sweep) and all 3 multi-engine workloads
     (`9/9`). At the 16 ns strobe in each cycle, every sampled driven output
     was known and matched the 4-state RTL reference. Each workload passed its

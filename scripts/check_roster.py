@@ -562,6 +562,50 @@ def validate_roster(
     if shipped_count < 15:
         errors.append(f"roster covers {shipped_count} shipped families on main, expected >= 15")
 
+    exclusions = roster.get("exclusions", [])
+    if not isinstance(exclusions, list):
+        errors.append("top-level.exclusions: must be a list when present")
+        exclusions = []
+    for eidx, ex in enumerate(exclusions):
+        ewhere = f"exclusions[{eidx}]"
+        if not isinstance(ex, dict):
+            errors.append(f"{ewhere}: must be an object")
+            continue
+        for req in ("image", "words", "halts", "tracking_issue", "role", "reason"):
+            if req not in ex:
+                errors.append(f"{ewhere}: missing required key {req!r}")
+        if any(req not in ex for req in ("image", "words", "halts", "tracking_issue", "role", "reason")):
+            continue
+        eimg = ex["image"]
+        if not isinstance(eimg, str) or not eimg.startswith("firmware/asm/") or not eimg.endswith(".asm"):
+            errors.append(f"{ewhere}.image: {eimg!r} must be 'firmware/asm/<name>.asm'")
+            continue
+        epath = root / eimg
+        if not epath.is_file():
+            errors.append(f"{ewhere}.image: missing firmware source file {eimg!r}")
+            continue
+        if eimg in referenced_asm:
+            errors.append(f"{ewhere}.image: {eimg!r} already referenced in families/exclusions")
+        referenced_asm.add(eimg)
+        try:
+            ewords, ehalts = asm_cfg_halts(epath)
+        except asm_tool.AsmError as exc:
+            errors.append(f"{ewhere}: {eimg} failed to assemble: {exc}")
+            continue
+        if not is_int(ex["words"]) or ex["words"] != ewords:
+            errors.append(f"{ewhere}: {eimg} declares words={ex['words']!r}, assembled word count is {ewords}")
+        if not isinstance(ex["halts"], bool) or ex["halts"] != ehalts:
+            errors.append(
+                f"{ewhere}: {eimg} declares halts={ex['halts']!r}, "
+                f"but CFG reachability from PC=0 gives halts={ehalts!r}"
+            )
+        if not is_int(ex["tracking_issue"]) or ex["tracking_issue"] <= 0:
+            errors.append(f"{ewhere}.tracking_issue: must be a positive integer")
+        if not is_nonempty_str(ex["role"]):
+            errors.append(f"{ewhere}.role: must be a non-empty string")
+        if not is_nonempty_str(ex["reason"]):
+            errors.append(f"{ewhere}.reason: must be a non-empty string")
+
     asm_dir = root / "firmware" / "asm"
     if asm_dir.is_dir():
         for asm_file in sorted(asm_dir.glob("*.asm")):
