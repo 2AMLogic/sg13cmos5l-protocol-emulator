@@ -156,42 +156,53 @@ should confirm these readings before measuring; they are proposals.
 
 ## The learned classifiers (#868)
 
-`Part of #868` holds the host comparison; the firmware port and the RTL
-measurement are its second PR.  Everything below reads a waveform only
-through `features.events`, which is what one engine's polling loop can
-measure: the port every `POLL_NS`, a change when the value differs, and the
-polls between changes in a two-byte counter.  The models are trained on
-those and not on the exact edge times.
+Issue #868 builds both the host comparison and the one-engine firmware port
+(`firmware/asm/classify_learned.asm`, 243 words).  The Part-1 host models read
+a waveform through `features.events` (5-cycle poll loop, `POLL_NS = 100 ns`),
+while `score-table-firmware` (`features.firmware_events`) models the exact
+7-cycle (`140 ns`) unknown-bus poll loop (`UIO_IN & 0xF0`), 14-cycle (`280 ns`)
+back-to-back burst capture into `PM[243..255]` (13 changes), and cycle-exact
+scoring loop of `classify_learned.asm`.
 
 * **Training is one command and nothing else**: `train.py --write` fits the
-  score table (two shapes), the decision tree and the two references from
-  the training set and writes `learned.json` with the set's SHA-256;
-  `train.py --check` refits and compares byte for byte (in lint).  No
-  random draw: full-batch Adam from zero weights, a fixed iteration count,
-  and a seeded `random.Random` only for the forest's bootstraps.
+  score tables (`unigram`, `bigram`, and `firmware`), the decision tree and the
+  two references from the training set and writes `learned.json` with the
+  set's SHA-256; `train.py --check` refits and compares byte for byte (in
+  lint).  No random draw: full-batch Adam from zero weights, a fixed iteration
+  count, and a seeded `random.Random` only for the forest's bootstraps.
 * **The validation split** (`split.py`) is one in five training traces by
   index, per kind.  Weights are fitted on the other four; scale, margin,
   depth and purity are chosen on the held-out fifth by (wrong names, known
   answered unknown, median time to recognition).  `compare.py` refuses the
   test split: that reading belongs to #869.
 * **The models** (`models.py`): `ScoreTable` (one small integer per feature
-  and class, added at each change, saturating at ±127 after every
-  add, stopping when a
+  and class, added at each change, saturating after every add, stopping when a
   class leads by `margin`; `step` is the whole update of one change and is
-  what a firmware is checked against), `DecisionTree` over the first
-  `horizon` changes, and `Forest`, the ceiling, over whole-trace statistics
-  the engine could not accumulate.
+  what the firmware is checked against exhaustively across every finite input),
+  `DecisionTree` over the first `horizon` changes, and `Forest`, the ceiling,
+  over whole-trace statistics the engine could not accumulate.
+* **The one-engine firmware port (`score-table-firmware`, 243 words)**:
+  pins `unknown`'s weights and bias to zero during Adam optimization so all 5
+  named-protocol ternary weights (`{-1, 0, +1}`) pack into one 16-bit
+  `LDI Rd, imm8` word per column (21 column words + 6 score words = 27 words /
+  54 B in SRAM).  Passively observes `uio[7:4]` (`W0..W3`, `uio_oe[7:4] == 0`
+  throughout), targets Engine 0 via `WCTL MBOX_STATUS, 0`, posts the shared
+  canonical mailbox verdict byte (`VERDICT_MBOX_BYTES`: `uart=0x02`,
+  `can=0x04`, `i2c=0x05`, `spi=0x06`, `ws2812=0x80`, `unknown=0xC0`) to
+  `MBOX_DATA` (mirrored to `UO_OUT`), and executes `HALT`.  Generated from
+  `learned.json` by `firmware/tools/gen_classify_learned.py` (`--check` in
+  `check_firmware.py`).
 * **The small tree names the fast protocols only**: at zero wrong names on
   validation it names 172 of 600 known traces (109 WS2812, 63 SPI), median
   4.1 µs, and answers the rest unknown.  It gives one wrong name on the fit
   split and one with widths moved a poll down.
-* **What the port must know**: with every width moved one poll either way,
-  the committed unigram table gives 3 or 15 wrong names on validation
-  (`validation_moved` in `learned.json`, `compare.py --jitter`).  The
-  firmware's poll phase and its per-change overhead round widths that way,
-  so the port cannot reuse these weights as they stand: it must retrain on
-  the firmware's own events, which `train.py` does in one command once the
-  loop is fixed.
+* **Retraining on the firmware's own events**: with every width moved one poll
+  either way, the Part-1 100 ns unigram table gives 3 or 15 wrong names on
+  validation (`validation_moved` in `learned.json`, `compare.py --jitter`).
+  Retraining `score-table-firmware` directly on `features.firmware_events`
+  eliminates the host/firmware event mismatch (`0 / 720` wrong names on
+  validation, `336 / 600` known named across all five protocols, exact
+  cycle-for-cycle parity with the RTL firmware).
 
 ```
 python3 verification/classifier/train.py --write
