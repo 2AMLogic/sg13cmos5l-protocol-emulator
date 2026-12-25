@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:ad3971bd06e68b2b88cdcd32d7c009fa2fc9dcf215efcba3606ed2ad6da262aa"
+        "content_hash": "sha256:beec67e8051b914042b575b54088149d04ed4a31ebec0e9fed07fdce6dbe8093"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:9fc526fdd2d66b558e32ffe22f4e5a25a34b0eeb8188f8b729e9828b60ac7e2e"
+        "content_hash": "sha256:c025ac798311a049d3b4f92b5ec83d96a8661b610c7f4086fe71422e88e68068"
       },
       {
         "check": "present",
