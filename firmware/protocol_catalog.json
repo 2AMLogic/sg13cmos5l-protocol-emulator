@@ -228,6 +228,14 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
+    "dmx512_rx": {
+      "is_protocol": true,
+      "direction": "rx",
+      "cycles_per_unit": [200, 200],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
     "dali_master": {
       "is_protocol": true,
       "direction": "tx_rx",
@@ -424,7 +432,7 @@
     },
     {
       "row": 12,
-      "images": ["dmx512_tx"],
+      "images": ["dmx512_tx", "dmx512_rx"],
       "required_rates": [
         {"label": "250 kbaud", "cycles": 200, "hz": 250000.0}
       ],
