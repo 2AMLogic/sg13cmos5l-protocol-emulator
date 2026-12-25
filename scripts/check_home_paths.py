@@ -30,10 +30,9 @@ What it does
     the name does not reach a CI log either.
 
 Fixing a failure
-    Regenerate the artifact with repo-relative paths (see
-    `scripts/normalize-envelope-input-path.py` for the one field with a
-    normalizer). Adding the file to the baseline is a disclosure decision,
-    not a lint fix, and should be reviewed as one.
+    Regenerate the artifact with repo-relative paths. Adding the file to the
+    baseline is a disclosure decision, not a lint fix, and should be reviewed
+    as one.
 
 Usage
     python3 scripts/check_home_paths.py              # the working tree
