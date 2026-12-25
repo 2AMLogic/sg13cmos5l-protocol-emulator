@@ -27,7 +27,7 @@ state, pin inputs and other SRAM words cannot add or remove a clock cycle.
 | **Direct RTL unbounded checks** | Verilog RTL (`rtl/*.v`, `src/tt_um_2amlogic_protocol_emulator.v`) via Yosys + Z3 | **50 of 50** checks across `7` SMT suites (`114.48 s`) |
 | **Routed gate-level equivalence** | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`sha256:49f333b3…`, all 4 SRAMs) via `yosys-abc dsec` | **47 of 47** port bundles / **380** physical output bits (`272.79 s`) |
 | **Second-engine SVA / PDR checks** | Core & 4,097-edge serial-load monitors (`verification/formal/*.sv`) via `yosys-abc pdr` + Yosys `sim` | **27 of 27** assertions proved (`208.73 s`; optional `rIC3` not installed on run host, skipped) |
-| **Instruction timing, firmware-image & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `50` `.cycles.txt` reports, `boot_rom.hex`, `eth_10bt_{p,n}.hex` and RTL | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words + **both 256-word `eth_10bt` images** (`0.31 s`) |
+| **Instruction timing, firmware-image & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `51` `.cycles.txt` reports, `boot_rom.hex`, `eth_10bt_{p,n}.hex` and RTL | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words + **both 256-word `eth_10bt` images** (`0.31 s`) |
 | **Planted bugs (negative controls)** | Synthetic faults across Layers 1–8 RTL/tables, Layer 9 Lean firmware timing/polarity/passive-listen proofs & `.hex` images, and the routed gate-level netlist | **28 of 28** caught (`177.25 s`; `20 of 20` active in `--quick`, `8` Lean-dependent mutants skipped) |
 
 **Which run these figures come from.** Every count and stage timing in the table
@@ -156,7 +156,7 @@ proof holds the external pin and mailbox inputs at `0`:
 ```mermaid
 flowchart LR
   Lean["Lean 4 Operational & Firmware Model<br/>formal/lean/Layer1..9*.lean + SpineProofs.lean<br/>167 theorems (0 sorry, 0 custom axioms)"]
-  XCheck["Listed Cross-Checks Only<br/>(no machine-checked Verilog-to-Lean proof)<br/>• all 65,536 word latencies + 50 .cycles.txt matched<br/>• 256 Boot-ROM + 2x256 eth_10bt words matched<br/>• 27 RTL, Lean-proof & table mutant kills"]
+  XCheck["Listed Cross-Checks Only<br/>(no machine-checked Verilog-to-Lean proof)<br/>• all 65,536 word latencies + 51 .cycles.txt matched<br/>• 256 Boot-ROM + 2x256 eth_10bt words matched<br/>• 27 RTL, Lean-proof & table mutant kills"]
   RTL["4-Engine Verilog RTL<br/>src/tt_um_2amlogic_protocol_emulator.v + rtl/*.v<br/>50 unbounded Yosys+Z3 SMT checks (7 suites)<br/>+ 27 ABC PDR SVA checks & 4,097-edge load sim"]
   LEC["Unbounded Sequential Equivalence<br/>Yosys (zinit -all) + yosys-abc (dsec)<br/>gl_dsec_wrap: 47/47 port bundles (380 bits)<br/>+ CTS clock collapse + GL bit-flip mutant"]
   GL["Routed 8x4 Gate-Level Netlist<br/>reference-asrouted.v (sha256 49f333b3…)<br/>16,892 sg13cmos5l_stdcell cells<br/>+ 4 SRAM macros cut at macro pins"]
@@ -171,7 +171,7 @@ flowchart LR
   2b and 3 execute Lean's `exportSpineData` at runtime and check bit-exact
   agreement on all **256** Boot-ROM words, both **256-word** `eth_10bt` firmware
   images, and all **65,536** 16-bit instruction cycle counts against `asm.py`,
-  `isa.py`, `50` `.cycles.txt` reports and RTL Z3 check
+  `isa.py`, `51` `.cycles.txt` reports and RTL Z3 check
   `core_all_65536_words_rtl_stall_matches_lean_isaWordCycles`.
 - **Two distinct RTL timing-invariance checks.** Stage 4's
   `formal/smt/core_latency_miter.smt2` is an unbounded 2-copy relational Z3 miter
@@ -253,7 +253,7 @@ shared 16-thread Intel Xeon Platinum 8488C Linux worker (Ubuntu 24.04.4),
 Full cold run: **`451.37 s`** (`PASS`, `167` Lean theorems + `28/28` mutants,
 Stage 5 directly against
 `verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v`).
-The run predates the merges that added `classify_rules.asm` (#867) and the CAN
-pair (#885): it matched three fewer cycle reports than the tables above count, and
-it has not been repeated since.
+The run predates the merges that added `classify_rules.asm` (#867), the CAN
+pair (#885) and `i2c_target.asm` (#876): it matched four fewer cycle reports than
+the tables above count, and it has not been repeated since.
 Quick partial run (`--quick`): **`180.99 s`** (`RESULT: PARTIAL (Lean rebuild skipped)`, `20/20` active mutants killed, `8` Lean mutants skipped).

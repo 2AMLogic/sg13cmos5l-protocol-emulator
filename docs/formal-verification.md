@@ -30,7 +30,7 @@ flowchart TD
 |---|---|---|---|
 | **Machine-Checked Proof Spine** | Lean 4 (`4.37.1`, standard kernel only) | `formal/SpineProofs.lean` + `formal/lean/Layer1..9*.lean` (`13` files) | **167 public theorems** (`0` `sorry`, `0` custom axioms) |
 | **Boot-ROM & Firmware Image Equivalence** | Lean 4 + Python + `asm.py` + `gen_lean_eth10bt.py --check` | Lean `bootRomWord` vs `boot_rom.hex`/RTL/`boot_rom.asm` + `eth10bt{P,N}Word` vs `eth_10bt_{p,n}.hex` | **256 / 256 Boot-ROM words** + **2 × 256 `eth_10bt` words** |
-| **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` (including `0x1A..0x1F`) + all `50` `.cycles.txt` reports | **65,536 / 65,536 words** + **50 firmware reports** |
+| **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` (including `0x1A..0x1F`) + all `51` `.cycles.txt` reports | **65,536 / 65,536 words** + **51 firmware reports** |
 | **Direct RTL Unbounded Proofs** | Yosys `write_smt2 -wires` + Z3 | `formal/smt/*.smt2` across `protocol_core`, `protocol_engine_shim`, `protocol_program_memory`, `protocol_boot_rom`, 4-engine top | **50 unbounded SMT checks** (`7` suites) |
 | **4-SRAM Gate-Level Sequential LEC** | Yosys (`zinit -all`) + `yosys-abc` (`dsec`) | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`49f333b3…`, all 4 SRAMs; `--gl-netlist` overrides) | **47 unbounded sequential port-bundle assertions / 380 output bits** (`24` pad bits + `4 x 89` SRAM pins + CTS clock collapse) |
 | **Second-Engine Model Checking** | `rIC3` (IC3) + `ABC pdr` + Yosys `sim` | `verification/formal/no_data_dependent_latency.sv` & `serial_load_latency.sv` | **27 unbounded IC3/PDR assertions + 4,097-edge SRAM shift-in** |
@@ -129,7 +129,7 @@ Models the complete 265-bit architectural and control-space state of unmodified 
 ### Layer 6 — Assembler-to-Cycle-Table 65,536-Word Equivalence (`formal/lean/Layer6CycleTable.lean` + Stage 3 Verifier)
 
 - **Lean 4 Theorems (`6` public theorems)** + **Exhaustive 65,536-Word 4-Way Cross-Check**:
-  - Verifies 100% agreement across all `65,536` 16-bit instruction words (`0x0000..0xFFFF`, including DR 0027 1-cycle `WCTL`/`RCTL 0x1A..0x1F`) across Lean 4, `firmware/tools/asm.py`, `verification/reference_models/isa.py`, and `rtl/protocol_core.v` + `rtl/protocol_engine_shim.v`, plus all `50` committed `.cycles.txt` reports under `firmware/build/`.
+  - Verifies 100% agreement across all `65,536` 16-bit instruction words (`0x0000..0xFFFF`, including DR 0027 1-cycle `WCTL`/`RCTL 0x1A..0x1F`) across Lean 4, `firmware/tools/asm.py`, `verification/reference_models/isa.py`, and `rtl/protocol_core.v` + `rtl/protocol_engine_shim.v`, plus all `51` committed `.cycles.txt` reports under `firmware/build/`.
 
 ### Layer 7 — `UIO_OD` Open-Drain Skew Glitch Freedom (`formal/lean/Layer7OpenDrain.lean` + `formal/smt/top_uio_open_drain.smt2`)
 
