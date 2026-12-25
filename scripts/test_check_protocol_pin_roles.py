@@ -3401,7 +3401,7 @@ def _(fx):
 @case("emulator-map: an `on` that is not a protocol of the map fails")
 def _(fx):
     add_row_receiver(fx, on="usb")
-    expect_fail(fx, "emulator-map.inventory[3] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
+    expect_fail(fx, "emulator-map.inventory[4] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
                     "the emulator map", EMU)
 
 
@@ -3484,21 +3484,42 @@ concrete_mutation_case(
     "firmware/asm/classify_rules.asm",
     "WCTL  MBOX_STATUS, R1",
     "WCTL  UIO_DIR, R1",
-    "writes UIO_DIR; a passive bus classifier must never enable any uio driver",
+    "writes UIO_DIR; classifier must keep all uio pins undriven (0x00)",
 )
 concrete_mutation_case(
     "classifier: writing UIO_OD violates passive-bus invariant",
     "firmware/asm/classify_rules.asm",
     "WCTL  MBOX_STATUS, R1",
     "WCTL  UIO_OD, R1",
-    "writes UIO_OD; a passive bus classifier must never enable any uio driver",
+    "writes UIO_OD; classifier must keep all uio pins undriven (0x00)",
 )
 concrete_mutation_case(
     "classifier: sampling flash nibble instead of bus row 0xF0 fails",
     "firmware/asm/classify_rules.asm",
     "LDI   R2, 0xF0\n        AND   R0, R2",
     "LDI   R2, 0xF4\n        AND   R0, R2",
-    "expected unknown-bus row mask 0xF0",
+    "emulator bus-row mask is 0xF0",
+)
+concrete_mutation_case(
+    "classifier: writing UIO_DIR fails passive bus-listen contract",
+    "firmware/asm/classify_learned.asm",
+    "WCTL  MBOX_STATUS, R0",
+    "WCTL  MBOX_STATUS, R0\n        WCTL  UIO_DIR, R0",
+    "writes UIO_DIR; classifier must keep all uio pins undriven (0x00)",
+)
+concrete_mutation_case(
+    "classifier: masking UIO_IN with a flash bit instead of bus row 0xF0 fails",
+    "firmware/asm/classify_learned.asm",
+    "LDI   R3, 0xF0",
+    "LDI   R3, 0xF4",
+    "emulator bus-row mask is 0xF0",
+)
+concrete_mutation_case(
+    "classifier: targeting a non-Engine-0 mailbox destination fails",
+    "firmware/asm/classify_learned.asm",
+    "LDI   R0, 0x00\n        WCTL  MBOX_STATUS, R0",
+    "LDI   R0, 0x20\n        WCTL  MBOX_STATUS, R0",
+    "`WCTL MBOX_STATUS` writes 0x20, expected 0x00 (Engine 0)",
 )
 
 

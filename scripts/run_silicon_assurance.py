@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every audited image in `firmware/build/*.hex`: 38 images x 3 SDF
-           corners = 114 post-PnR SDF GLS runs + 38 4-state RTL runs = 152 runs),
+           every audited image in `firmware/build/*.hex`: 39 images x 3 SDF
+           corners = 117 post-PnR SDF GLS runs + 39 4-state RTL runs = 156 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -223,6 +223,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "usb_ls_tx": "usb_ls_tx",
     "midi_tx": "midi_tx",
     "midi_rx": "midi_rx",
+    "classify_learned": "bus_classifier",
     "supervisor": "supervisor_loader",
     "classify_rules": "bus_classifier",
     "demo_roundtrip": "isa_roundtrip",
@@ -1356,6 +1357,41 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
         )
         assert all(oe == 0 for _, _, oe in iss_expected), "classify_rules ISS drove uio_oe != 0"
 
+    # 14. Engine 1 passive learned bus classifier (DR 0030, issue #868):
+    #     observes a 2-wire 100 kHz Standard-Mode I2C burst on W2..W3 (uio[7:6])
+    #     with uio_oe == 0x00 throughout, posts DR 0030 Slot-5 verdict 0x05
+    #     (`i2c`) to Engine 0's mailbox and mirrors 0x05 on uo_out, then HALTs.
+    elif image_name == "classify_learned":
+        bus_changes: dict[int, int] = {0: 0xF0}
+        c = 40
+        bus_changes[c] = 0x70      # START: SDA falls while SCL high
+        c += 205
+        bus_changes[c] = 0x30      # SCL falls
+        for bit in (0, 1, 0, 1, 1, 0, 1, 0):
+            c += 80
+            sda_mask = 0x80 if bit else 0x00
+            bus_changes[c] = 0x30 | sda_mask
+            c += 178
+            bus_changes[c] = 0x70 | sda_mask  # SCL rises
+            c += 242
+            bus_changes[c] = 0x30 | sda_mask  # SCL falls
+        cur_uio = 0xF0
+        for cyc in range(16_000):
+            if cyc in bus_changes:
+                cur_uio = bus_changes[cyc]
+            uo_v, _, oe_v = _record_step(cyc, 0x00, cur_uio)
+            assert oe_v == 0x00, f"classify_learned drove uio_oe=0x{oe_v:02x} at cycle {cyc}"
+            if m.halted and uo_v != 0:
+                for tail in range(1, 25):
+                    _record_step(cyc + tail, 0x00, 0xF0)
+                break
+        assert m.halted and iss_expected[-1][0] == 0x05, (
+            f"classify_learned ISS expected HALT with uo_out=0x05 (i2c), got halted={m.halted} uo_out={iss_expected[-1][0]:#x}"
+        )
+        assert m.mbox_dest[0] == 0 and m.mbox_data[0] == 0x05, (
+            f"classify_learned ISS mailbox mismatch: dest={m.mbox_dest[0]} data={m.mbox_data[0]:#x}"
+        )
+
     else:
         raise ValueError(f"Unhandled firmware image {image_name!r}")
 
@@ -1450,6 +1486,27 @@ def grade_protocol_waveform(
             "verdict_byte_hex": f"0x{final_uo:02x}",
             "verdict_protocol": "uart",
             "summary": "Classified 115.2 kbaud 8N1 UART burst on W2 (uio[6]) -> 0x02 (uart) with 1-ps clean uio_oe==0x00",
+        }
+
+    if name == "classify_learned":
+        for tps, _, _, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS and "x" not in oe_b.lower():
+                oe_mask = int(oe_b, 2)
+                assert oe_mask == 0, (
+                    f"classify_learned drove uio_oe=0x{oe_mask:02x} at t={tps} ps"
+                )
+        for cyc, (_, _, uio_oe) in enumerate(samples):
+            assert uio_oe == 0, f"classify_learned unexpected uio_oe=0x{uio_oe:02x} at cycle {cyc}"
+        verdict = samples[-1][0]
+        assert verdict == 0x05, (
+            f"classify_learned expected DR 0030 Slot-5 i2c verdict 0x05 on uo_out, got 0x{verdict:02x}"
+        )
+        return {
+            "decoder": "classifier.models.score_table_firmware",
+            "violations": 0,
+            "verdict_byte_hex": f"0x{verdict:02x}",
+            "predicted_protocol": "i2c",
+            "summary": "Classified 2-wire 100 kHz I2C burst on uio[7:6] -> published DR 0030 Slot-5 verdict 0x05 on uo_out & MBOX_DATA with 1-ps clean uio_oe==0x00",
         }
 
     if name in ("uart_tx", "uart_tx_115200", "uart_tx_9600"):

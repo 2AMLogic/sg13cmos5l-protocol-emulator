@@ -148,6 +148,18 @@ firmware/
                          spi (0x06), ws2812 (0x80), or unknown (0xC0), posts the
                          verdict to Engine 0 via WCTL MBOX_DATA (mirrored on
                          UO_OUT), and executes HALT
+
+    classify_learned.asm Engine 1 passive learned bus classifier (243 words,
+                         issue #868, epic #862 phase 2; DR 0030): generated
+                         deterministically from verification/classifier/learned.json
+                         by tools/gen_classify_learned.py (`--check` in
+                         scripts/lint-manifest.txt); passively captures up to 13
+                         unknown-bus edge intervals on uio[7:4] (W0..W3,
+                         uio_oe == 0x00, 14 cycles/bit NRZ capture, 7 cycles
+                         per quiet poll) into PM[243..255], scores a 21-column
+                         packed ternary score table (27 words = 54 B), posts
+                         DR 0030 mailbox verdict bytes (0x02/0x04/0x05/0x06/
+                         0x80/0xC0) to Engine 0, mirrors to uo_out, and HALTs
     boot/boot_rom.asm    the on-chip boot ROM's program (issues #138 and
                          #139, DR 0013 layer 2: warm start and UART load).
                          Not loaded into program memory: the ROM in
@@ -175,6 +187,9 @@ firmware/
                           build/boot/boot_rom.hex; `--check` reports drift
     test_gen_boot_rom.py  its unit tests (the 256-word cap, determinism,
                           stale and hand-edited ROMs)
+    gen_classify_learned.py  writes asm/classify_learned.asm from
+                             verification/classifier/learned.json; `--check`
+                             reports drift
     check_firmware.py     every freshness check in one command
     loadseq.py            host tooling from a .hex: the layer-1 pin sequence
                           (issue #118) and, with --uart, the layer-2 UART boot
@@ -2217,3 +2232,37 @@ cycle/bit characterization in [`docs/classifier-flowchart.md`](../docs/classifie
   cocotb run (`verification/test_firmware_classify_rules.py`, record
   `verification/records/firmware-classify-rules/`), plus cold SPI-flash boot
   integration with `supervisor.hex` and passive-bus negative controls.
+
+### `classify_learned.asm` — Engine 1 passive learned bus classifier (issue #868, epic #862 phase 2)
+
+Engine 1 passive unknown-bus classifier (**243 words** of the 256-word DR 0030
+Slot-1 SRAM budget; `13` in-SRAM burst-capture words `PM[243..255]`,
+`classify_learned.cycles.txt`: `TOTAL-CYCLES 250`, `0` assembler errors),
+generated deterministically from `verification/classifier/learned.json`
+(`score_table_firmware`, trained stdlib-only via `verification/classifier/train.py --write`
+on `train` seed `864001` with `1/5` validation carve) by
+`firmware/tools/gen_classify_learned.py` (`--check` enforced by
+`scripts/lint-manifest.txt`, while `check_firmware.py` auto-discovers
+`classify_learned.asm`). Slot 1 of `firmware/flash_layout.json` intentionally stays
+pending until issue #869 runs the held-out contest between `#867` and `#868`.
+
+- **Passive DR 0030 bus listener (`uio_oe[7:4] == 0`) & shared mailbox bytes**:
+  Samples `UIO_IN & 0xF0` (`W0..W3 = uio[4..7]`) without ever writing `UIO_DIR`,
+  `UIO_OD`, or `UIO_OUT`, sets `WCTL MBOX_STATUS, 0` at startup so Engine 1
+  delivers its verdict to Engine 0's `supervisor.asm` inbox, and emits the
+  shared non-zero mailbox verdict byte (`VERDICT_MBOX_BYTES` in
+  `verification/classifier/features.py`: `uart = 0x02`, `can = 0x04`,
+  `i2c = 0x05`, `spi = 0x06`, `ws2812 = 0x80`, `unknown = 0xC0`) via
+  `WCTL MBOX_DATA`, mirrors it to `OUT UO_OUT`, and executes `HALT`.
+- **Measured words & fastest bit rate on RTL**: `243 / 256` words (`27` words =
+  `54 B` packed ternary table + `216` words code) and **`14` core clock cycles
+  per bit** NRZ (`7` cycles per quiet poll), measured on
+  `tt_um_2amlogic_protocol_emulator` in `verification/test_firmware_classify_learned.py`
+  (record `verification/records/firmware-classify-learned/`). At the `50 MHz`
+  (`20.0 ns`) nominal clock target from the Tiny Tapeout LibreLane (`3.1.0rc1`,
+  `ihp-sg13cmos5l` @ `e73adb404573`) post-route OpenSTA / final-SDC sign-off
+  flow (`flow/run-sta-post-route-sweep.sh`, record
+  `sta-corner-sweep/20261212-021630-420f513`, unconfirmed on silicon per
+  target-spec row 4), `14` cycles/bit is `280 ns/bit` (`3.571 Mbit/s` NRZ).
+  Verified with `1,400 / 1,400` cycle-exact answer and `commit_ns` parity
+  against the quantised host `ScoreTable` on the frozen `test` split.
