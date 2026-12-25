@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every audited image in `firmware/build/*.hex`: 48 images x 3 SDF
-           corners = 144 post-PnR SDF GLS runs + 48 4-state RTL runs = 192 runs),
+           every audited image in `firmware/build/*.hex`: 49 images x 3 SDF
+           corners = 147 post-PnR SDF GLS runs + 49 4-state RTL runs = 196 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -71,6 +71,7 @@ from reference_models import (  # noqa: E402
     dali,
     dmx512,
     i2c,
+    i2c_controller,
     i2s,
     isa,
     midi,
@@ -228,6 +229,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "i2c_std_sr": "i2c_controller",
     "i2c_fast_sr_poll": "i2c_controller",
     "i2c_std_sr_poll": "i2c_controller",
+    "i2c_target": "i2c_target",
     "ws2812": "ws2812",
     "ws2812_rx": "ws2812",
     "dmx512_tx": "dmx512",
@@ -254,6 +256,31 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "demo_roundtrip": "isa_roundtrip",
     "host_supervisor": "host_supervisor",
 }
+
+I2C_TARGET_TRANSFERS: tuple[i2c_controller.Transfer, ...] = (
+    i2c_controller.Transfer(0x50, write=(0x37,)),
+    i2c_controller.Transfer(0x50, read=1),
+    i2c_controller.Transfer(0x50, write=(0x5A,), read=1, sr=True),
+    i2c_controller.Transfer(0x23, write=(0x11,)),
+    i2c_controller.Transfer(0x50, read=2),
+    i2c_controller.Transfer(0x50, write=(0xB4,)),
+    i2c_controller.Transfer(0x50, read=1),
+    i2c_controller.Transfer(0x50, write=(0x00, 0xFF, 0xA5)),
+    i2c_controller.Transfer(0x50, read=1),
+)
+
+I2C_TARGET_EXPECTED: tuple[tuple[int, int, list[int], list[bool], int], ...] = (
+    (0x50, 0, [0x37], [True, True], 0),
+    (0x50, 1, [0xC8], [True, False], 0),
+    (0x50, 0, [0x5A, 0xA1, 0xA5], [True, True, True, False], 0),
+    (0x23, 0, [0x11], [False, False], 0),
+    (0x50, 1, [0xA5, 0xA5], [True, True, False], 0),
+    (0x50, 0, [0xB4], [True, True], 0),
+    (0x50, 1, [0x4B], [True, False], 1),
+    (0x50, 0, [0x00, 0xFF, 0xA5], [True, True, True, True], 0),
+    (0x50, 1, [0x5A], [True, False], 1),
+)
+
 
 # Images in firmware/build/ that Track 1 does not cover yet, each with the
 # issue that owns the coverage. They carry no audit result. Remove an entry
@@ -1397,7 +1424,48 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
                 cur_ui = changes[cyc]
             _record_step(cyc, cur_ui, 0x00)
 
-    # 13. Engine 0 multi-engine SPI-flash runtime loader (DR 0027 / DR 0030, issue #866):
+    # 13. I2C target at 0x50 on DR 0030 bus row (SCL=uio[6], SDA=uio[7], UIO_OD=0xC0)
+    elif image_name == "i2c_target":
+        scl_bit, sda_bit = 6, 7
+        drv = i2c_controller.ControllerDriver(
+            i2c_controller.run(I2C_TARGET_TRANSFERS, fast_mode=True, poll_scl=True)
+        )
+        ext_scl, ext_sda = 1, 1
+        scl_timeline_t: list[tuple[int, int]] = [(0, 1)]
+        sda_timeline_t: list[tuple[int, int]] = [(0, 1)]
+        cur_uio_in = (1 << scl_bit) | (1 << sda_bit)
+        idle_tail = 0
+
+        for cyc in range(120_000):
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            dut_scl = ((uio_out_v >> scl_bit) & 1) if ((uio_oe_v >> scl_bit) & 1) else 1
+            dut_sda = ((uio_out_v >> sda_bit) & 1) if ((uio_oe_v >> sda_bit) & 1) else 1
+
+            now_scl = dut_scl & ext_scl
+            now_sda = dut_sda & ext_sda
+            if cyc >= 20:
+                ext_scl, ext_sda = drv.tick(float((cyc + 1) * CLK_PERIOD_NS), now_scl, now_sda)
+
+            if ext_scl != scl_timeline_t[-1][1]:
+                scl_timeline_t.append(((cyc + 1) * CLK_PERIOD_PS + 4000, ext_scl))
+            if ext_sda != sda_timeline_t[-1][1]:
+                sda_timeline_t.append(((cyc + 1) * CLK_PERIOD_PS + 4000, ext_sda))
+
+            bus_scl = dut_scl & ext_scl
+            bus_sda = dut_sda & ext_sda
+            cur_uio_in = (bus_scl << scl_bit) | (bus_sda << sda_bit)
+            if drv.done and (bus_scl, bus_sda) == (1, 1):
+                idle_tail += 1
+                if idle_tail >= 40:
+                    break
+
+        assert drv.done and drv.report is not None and not drv.report.timeouts, (
+            f"i2c_target controller did not finish cleanly: done={drv.done}"
+        )
+        ext_od_timelines[scl_bit] = scl_timeline_t
+        ext_od_timelines[sda_bit] = sda_timeline_t
+
+    # 14. Engine 0 multi-engine SPI-flash runtime loader (DR 0027 / DR 0030, issue #866):
     #     bootstraps a valid signed Slot-1 HALT image (`0x000400`, 514 bytes) into
     #     Engine 1 (`PIN_UIO_MASK = 0x00`) over SPI mode 0 on uio[0..3] and enters
     #     poll_mbox with all unknown-bus wires uio[7:4] undriven.
@@ -2084,6 +2152,82 @@ def grade_protocol_waveform(
             "data_bytes_hex": [f"0x{b:02x}" for b in rep.data_bytes],
             "measurements": {k: round(float(v), 2) for k, v in rep.measurements.items() if isinstance(v, (int, float))},
             "summary": f"UM10204 {'Fast' if is_fast else 'Standard'}-mode transfer conformant (0 DR 0020 glitches)",
+        }
+
+    if name == "i2c_target":
+        # 1 ps continuous-time DR 0020 open-drain audit on DR 0030 bus row uio[7:6]:
+        # target must never enable uio[5:0] and must never drive SCL (uio[6]) or SDA (uio[7]) high
+        for tps, _, uio_b, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS and "x" not in uio_b.lower() and "x" not in oe_b.lower():
+                assert oe_b[2:] == "000000", (
+                    f"i2c_target: enabled non-bus uio[5:0] ({oe_b}) at t={tps} ps!"
+                )
+                assert not (oe_b[7 - 6] == "1" and uio_b[7 - 6] == "1"), (
+                    f"i2c_target: DR 0020 open-drain SCL uio[6] drove high at t={tps} ps!"
+                )
+                assert not (oe_b[7 - 7] == "1" and uio_b[7 - 7] == "1"), (
+                    f"i2c_target: DR 0020 open-drain SDA uio[7] drove high at t={tps} ps!"
+                )
+        seen_oe = 0
+        for _, uio_o, uio_oe in samples:
+            assert (uio_oe & ~0xC0) == 0, f"i2c_target: unexpected uio_oe=0x{uio_oe:02x}"
+            assert (uio_o & uio_oe & 0xC0) == 0, "i2c_target: DR 0020 open-drain drove high!"
+            seen_oe |= uio_oe
+        assert seen_oe == 0xC0, f"i2c_target: expected both SCL & SDA open-drain pulls, saw 0x{seen_oe:02x}"
+
+        scl_tl_t = sorted(plan.ext_od_timelines.get(6) or [(0, 1)])
+        sda_tl_t = sorted(plan.ext_od_timelines.get(7) or [(0, 1)])
+        scl_ts_t = [t for t, _ in scl_tl_t]
+        sda_ts_t = [t for t, _ in sda_tl_t]
+        scl_sig_t = Signal(1)
+        sda_sig_t = Signal(1)
+        prev_scl_t, prev_sda_t = 1, 1
+        for cyc, (_, uio_o, uio_oe) in enumerate(samples):
+            tps = (cyc + 1) * CLK_PERIOD_PS + SAMPLE_OFFSET_PS
+            t_ns = tps / 1000.0
+            d_scl = ((uio_o >> 6) & 1) if ((uio_oe >> 6) & 1) else 1
+            d_sda = ((uio_o >> 7) & 1) if ((uio_oe >> 7) & 1) else 1
+            e_scl = scl_tl_t[bisect_right(scl_ts_t, tps) - 1][1]
+            e_sda = sda_tl_t[bisect_right(sda_ts_t, tps) - 1][1]
+            b_scl = d_scl & e_scl
+            b_sda = d_sda & e_sda
+            if b_scl != prev_scl_t:
+                scl_sig_t.add(t_ns, b_scl)
+                prev_scl_t = b_scl
+            if b_sda != prev_sda_t:
+                sda_sig_t.add(t_ns, b_sda)
+                prev_sda_t = b_sda
+
+        stops_t = [t for (t, v) in sda_sig_t.transitions if v == 1 and scl_sig_t.value_at(t) == 1]
+        assert len(stops_t) == len(I2C_TARGET_EXPECTED), (
+            f"i2c_target: expected {len(I2C_TARGET_EXPECTED)} STOP windows, got {len(stops_t)}"
+        )
+        stretched_total = 0
+        for idx, (stop_t, want) in enumerate(zip(stops_t, I2C_TARGET_EXPECTED)):
+            w0 = 0.0 if idx == 0 else stops_t[idx - 1] + 100.0
+            w1 = stop_t + 100.0
+            rep_t = i2c.check_transfer(scl_sig_t, sda_sig_t, t0=w0, t1=w1, fast_mode=True)
+            assert rep_t.ok, f"i2c_target transfer {idx} violations: {rep_t.violations}"
+            got_t = (
+                rep_t.address,
+                rep_t.read_bit,
+                rep_t.data_bytes,
+                rep_t.acks,
+                rep_t.stretched_clocks,
+            )
+            assert got_t == want, f"i2c_target transfer {idx}: got {got_t}, expected {want}"
+            stretched_total += rep_t.stretched_clocks
+
+        return {
+            "decoder": "reference_models.i2c.check_transfer + i2c_controller",
+            "violations": 0,
+            "fast_mode": True,
+            "transfers_decoded": len(stops_t),
+            "stretched_clocks": stretched_total,
+            "summary": (
+                "9 UM10204 Fast-mode target transfers (ACK/NACK, ~reg readback, Sr, "
+                "2x 513-cyc SCL stretch; 0 DR 0020 glitches)"
+            ),
         }
 
     if name == "ws2812":

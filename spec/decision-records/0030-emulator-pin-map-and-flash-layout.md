@@ -136,6 +136,14 @@ itself must write neither `UIO_DIR` nor `UIO_OD` with a bus bit; when it is
 inventoried in this record, the checker's pin-mode check holds it to
 `0x00`/`0x00`.
 
+**Note 2026-12-24 (issue #876).** The first bus-row variant is committed:
+`firmware/asm/i2c_target.asm`, the I2C target, on SCL `uio[6]` and SDA
+`uio[7]` with `UIO_DIR = 0x00` / `UIO_OD = 0xC0`. It is inventoried above
+with `on: "i2c"` and its own profile, `i2c_target`: the controller recipe
+looks for a START the target never raises, so the target's profile holds it
+to the map's wires by its idle image, its open-drain mask and every pin
+sample instead. The inventory above was empty until this entry.
+
 ### 4a. Stand-alone images may use the row (2026-12-24, issue #970)
 
 Two single-engine receivers put their byte strobes on this row:
@@ -420,7 +428,9 @@ writes.
      "patterns": ["bench_spi_device"]},
     {"file": "firmware/asm/supervisor.asm", "profile": "supervisor", "patterns": ["asm_ports", "supervisor_flash_pins"]},
     {"file": "firmware/asm/classify_rules.asm", "profile": "classifier", "patterns": ["asm_ports", "classifier_bus_listen"]},
-    {"file": "firmware/asm/classify_learned.asm", "profile": "classifier", "patterns": ["asm_ports", "classifier_bus_listen"]}
+    {"file": "firmware/asm/classify_learned.asm", "profile": "classifier", "patterns": ["asm_ports", "classifier_bus_listen"]},
+    {"file": "firmware/asm/i2c_target.asm", "profile": "i2c_target", "on": "i2c",
+     "patterns": ["asm_ports", "i2c_target_images", "i2c_target_masks"]}
   ]
 }
 ```
