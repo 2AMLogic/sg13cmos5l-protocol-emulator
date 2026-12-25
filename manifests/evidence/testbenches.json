@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 445/445 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 449/449 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 445,
-    "passed_count": 445,
+    "check_count": 449,
+    "passed_count": 449,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:c0e5cb88e2834fe20532aa705c0cf21355b49d56131c489cf710a67bcc875765"
+        "content_hash": "sha256:89d6872aa04c47894f7ef0d343dd005c97e2bd209dafd7feb8584b6579760ff0"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:674a44124c8c1f9d09a9d283d022685c94c5ba84d38b806e0b6022ea6152fbbd"
+        "content_hash": "sha256:9be5cb558bc4692bdf083fdfc4f7afeaecf589d0bf03e578182e632af84b6785"
       },
       {
         "check": "present",
@@ -3180,7 +3180,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:a645e7a83bc65f1c67282e190b445c129112c654a1a4e752414915df66790bab"
+      "content_hash": "sha256:5f38aa9e6c09ab2f50481740c723d716f1c5d59adf3f5e68b2aa5920c820c2d1"
     }
   }
 }
