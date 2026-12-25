@@ -1,0 +1,362 @@
+{
+  "schema": "pe.post_layout_sdf_protocols/1",
+  "suite": "protocols",
+  "flow": "routed netlist, SDF and SDC: Tiny Tapeout LibreLane gds workflow artifacts; simulation: Icarus + cocotb through klt functional-verification with options.sdf. No synthesis or STA number is produced by this harness.",
+  "corners": [
+    "nom_typ_1p20V_25C",
+    "nom_slow_1p08V_125C",
+    "nom_fast_1p32V_m40C"
+  ],
+  "protocols": [
+    "eth_10bt"
+  ],
+  "alignment": {
+    "source": "final/sdc/<top>.sdc of the gds run (frozen beside this file)",
+    "clock_period_ns": 20.0,
+    "input_delay_ns": 4.0,
+    "input_delay_ports": [
+      "ena",
+      "rst_n",
+      "ui_in[0]",
+      "ui_in[1]",
+      "ui_in[2]",
+      "ui_in[3]",
+      "ui_in[4]",
+      "ui_in[5]",
+      "ui_in[6]",
+      "ui_in[7]",
+      "uio_in[0]",
+      "uio_in[1]",
+      "uio_in[2]",
+      "uio_in[3]",
+      "uio_in[4]",
+      "uio_in[5]",
+      "uio_in[6]",
+      "uio_in[7]"
+    ],
+    "output_delay_ns": 4.0,
+    "output_delay_ports": [
+      "uio_oe[0]",
+      "uio_oe[1]",
+      "uio_oe[2]",
+      "uio_oe[3]",
+      "uio_oe[4]",
+      "uio_oe[5]",
+      "uio_oe[6]",
+      "uio_oe[7]",
+      "uio_out[0]",
+      "uio_out[1]",
+      "uio_out[2]",
+      "uio_out[3]",
+      "uio_out[4]",
+      "uio_out[5]",
+      "uio_out[6]",
+      "uio_out[7]",
+      "uo_out[0]",
+      "uo_out[1]",
+      "uo_out[2]",
+      "uo_out[3]",
+      "uo_out[4]",
+      "uo_out[5]",
+      "uo_out[6]",
+      "uo_out[7]"
+    ],
+    "drive_offset_ns": 4.0,
+    "sample_offset_ns": 16.0,
+    "rule": "drive = input delay; sample = period - output delay; tests start the clock at the SDC period"
+  },
+  "limitations": {
+    "sram": {
+      "present": true,
+      "macro_types": [
+        "RM_IHPSG13_1P_256x16_c2_bm_bist"
+      ],
+      "model": "zero-delay FUNCTIONAL behavioural model (rtl/vendor, `define FUNCTIONAL scoped to the macro files)",
+      "sdf": "macro CELL blocks removed by normalization; no SDF delay or timing check binds to the macro",
+      "dropped_per_corner": [
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_typ_1p20V_25C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_typ_1p20V_25C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_typ_1p20V_25C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_typ_1p20V_25C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_slow_1p08V_125C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_slow_1p08V_125C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_slow_1p08V_125C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_slow_1p08V_125C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_fast_1p32V_m40C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_fast_1p32V_m40C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_fast_1p32V_m40C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_fast_1p32V_m40C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "iopath_entries_dropped": 16,
+          "timingcheck_entries_dropped": 260
+        }
+      ],
+      "timing_covered_by": "LibreLane post-route STA (gds workflow), not this simulation",
+      "macro_instance_renames": [
+        {
+          "kind": "macro",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "instance": "u_eng1_pm.u_sram",
+          "sim_instance": "u_eng1_pm_u_sram",
+          "netlist_occurrences": 1
+        },
+        {
+          "kind": "macro",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "instance": "u_eng2_pm.u_sram",
+          "sim_instance": "u_eng2_pm_u_sram",
+          "netlist_occurrences": 1
+        },
+        {
+          "kind": "macro",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "instance": "u_eng3_pm.u_sram",
+          "sim_instance": "u_eng3_pm_u_sram",
+          "netlist_occurrences": 1
+        },
+        {
+          "kind": "macro",
+          "cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist",
+          "instance": "u_prog_mem.u_sram",
+          "sim_instance": "u_prog_mem_u_sram",
+          "netlist_occurrences": 1
+        }
+      ]
+    },
+    "pads": {
+      "uio": "verification/uio_pads.py: zero-delay combinational pad resolution (pulls, open-drain, contention); no pad propagation delay, slew, RC rise or drive strength",
+      "io_cells": "inputs are driven and outputs observed at the tt_um_* macro boundary; Tiny Tapeout IO pad cells, mux and package are not in the netlist, so no pad or package delay is in any measured figure (issue #655). The PDK ships sg13cmos5l_io Liberty models (IOPadIn / IOPadOut*), but no pad-instantiated netlist or SDF exists for this design: folding pad timing in needs a pad-instantiated post-route netlist with its SDF, or an IOPadIn/IOPadOut Liberty delay estimate at the TT pad drive setting (a model, not a measurement); package timing needs a silicon measurement on the demo board"
+    },
+    "observe_point": "captures and reactive peripherals read at drive offset - 1 ns after each clk pin edge (earlier than the SDC sample point); every uo_out/uio_out/uio_oe transition must reach the pin strictly before it",
+    "claim_scope": "standard-cell SDF annotation of the routed tt_um_* netlist only; no full-chip timing-closure claim",
+    "eth_10bt": {
+      "clock": "16.666 ns (60 MHz; the bench's own even-picosecond period, the STA record's 16.6667 ns rounded), not the SDC's 20 ns; the SDC's 4 ns input and output delays are unchanged. Closed in post-route STA without re-routing: verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md",
+      "observe_point": "no reactive peripheral: the bench samples at the SDC sample point (12,666 ps after the clk pin edge) and every transition must reach the pin strictly before it; the suite's drive-offset-minus-1 ns observe contract does not apply to it",
+      "skew_scope": "TD+/TD- skew is the time between the uo_out[0] and uio_out[0] transitions one clk pin edge launched, at the tt_um_* boundary only: no Tiny Tapeout mux, pad, package, board, transformer or link partner; no edge rate, jitter or analog level",
+      "sta_bound": "the per-corner largest-possible-skew figures of the STA record above, as the wrapper's STA_SKEW_BOUND_PS; a measurement above its bound is recorded as a finding and fails the run, never a pass",
+      "edge_error": "each line's distance from the 50 ns grid anchored at that line's own first transition, on the raw pin times; the 50 ns figure carries the bench clock's 2 ps per half-bit (16,666 ps x 3 against 50,000 ps), the clock-grid figure does not. The decode itself grades the per-cycle sample grid"
+    }
+  },
+  "matrix": {
+    "eth_10bt": {
+      "nom_typ_1p20V_25C": "pass",
+      "nom_slow_1p08V_125C": "pass",
+      "nom_fast_1p32V_m40C": "pass"
+    }
+  },
+  "overall": "pass",
+  "problems": [],
+  "failures": [],
+  "runs": [
+    {
+      "corner": "nom_typ_1p20V_25C",
+      "protocol": "eth_10bt",
+      "testbench_module": "sdf_protocol_eth_10bt",
+      "bench_module": "test_multi_engine_eth_10bt",
+      "run_rc": 0,
+      "elapsed_s": 461,
+      "sdf_annotated": true,
+      "status": "pass",
+      "tests": {
+        "test_frame": "passed",
+        "test_repeated_frames_stay_in_lockstep": "passed",
+        "test_mutants_are_rejected": "passed",
+        "test_td_skew_and_edge_error_in_time_units": "passed"
+      },
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 8092,
+          "zero_delay": 0,
+          "min_delay_ps": 1480,
+          "max_delay_ps": 1500
+        },
+        "uio_out": {
+          "count": 8094,
+          "zero_delay": 0,
+          "min_delay_ps": 1510,
+          "max_delay_ps": 1650
+        },
+        "uio_oe": {
+          "count": 8,
+          "zero_delay": 0,
+          "min_delay_ps": 1560,
+          "max_delay_ps": 1560
+        }
+      },
+      "captures": 10,
+      "timing_controls": {},
+      "bench_timing_controls": "the bench's five firmware mutants (payload bit flipped on TD+ alone, TD- one cycle late, short TP_IDL, wrong CRC seed, wrong CRC polynomial) must each fail the independent receiver on the routed capture",
+      "measurements": [
+        "eth_10bt_td_skew"
+      ],
+      "reasons": [],
+      "verdict": "pass",
+      "alignment_ps": {
+        "clock_period": 16666,
+        "drive_offset": 4000,
+        "sample_offset": 12666,
+        "observe_offset": 12666
+      }
+    },
+    {
+      "corner": "nom_slow_1p08V_125C",
+      "protocol": "eth_10bt",
+      "testbench_module": "sdf_protocol_eth_10bt",
+      "bench_module": "test_multi_engine_eth_10bt",
+      "run_rc": 0,
+      "elapsed_s": 447,
+      "sdf_annotated": true,
+      "status": "pass",
+      "tests": {
+        "test_frame": "passed",
+        "test_repeated_frames_stay_in_lockstep": "passed",
+        "test_mutants_are_rejected": "passed",
+        "test_td_skew_and_edge_error_in_time_units": "passed"
+      },
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 8092,
+          "zero_delay": 0,
+          "min_delay_ps": 2290,
+          "max_delay_ps": 2300
+        },
+        "uio_out": {
+          "count": 8094,
+          "zero_delay": 0,
+          "min_delay_ps": 2340,
+          "max_delay_ps": 2580
+        },
+        "uio_oe": {
+          "count": 8,
+          "zero_delay": 0,
+          "min_delay_ps": 2390,
+          "max_delay_ps": 2390
+        }
+      },
+      "captures": 10,
+      "timing_controls": {},
+      "bench_timing_controls": "the bench's five firmware mutants (payload bit flipped on TD+ alone, TD- one cycle late, short TP_IDL, wrong CRC seed, wrong CRC polynomial) must each fail the independent receiver on the routed capture",
+      "measurements": [
+        "eth_10bt_td_skew"
+      ],
+      "reasons": [],
+      "verdict": "pass",
+      "alignment_ps": {
+        "clock_period": 16666,
+        "drive_offset": 4000,
+        "sample_offset": 12666,
+        "observe_offset": 12666
+      }
+    },
+    {
+      "corner": "nom_fast_1p32V_m40C",
+      "protocol": "eth_10bt",
+      "testbench_module": "sdf_protocol_eth_10bt",
+      "bench_module": "test_multi_engine_eth_10bt",
+      "run_rc": 0,
+      "elapsed_s": 450,
+      "sdf_annotated": true,
+      "status": "pass",
+      "tests": {
+        "test_frame": "passed",
+        "test_repeated_frames_stay_in_lockstep": "passed",
+        "test_mutants_are_rejected": "passed",
+        "test_td_skew_and_edge_error_in_time_units": "passed"
+      },
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 8092,
+          "zero_delay": 0,
+          "min_delay_ps": 1010,
+          "max_delay_ps": 1030
+        },
+        "uio_out": {
+          "count": 8094,
+          "zero_delay": 0,
+          "min_delay_ps": 1020,
+          "max_delay_ps": 1110
+        },
+        "uio_oe": {
+          "count": 8,
+          "zero_delay": 0,
+          "min_delay_ps": 1050,
+          "max_delay_ps": 1050
+        }
+      },
+      "captures": 10,
+      "timing_controls": {},
+      "bench_timing_controls": "the bench's five firmware mutants (payload bit flipped on TD+ alone, TD- one cycle late, short TP_IDL, wrong CRC seed, wrong CRC polynomial) must each fail the independent receiver on the routed capture",
+      "measurements": [
+        "eth_10bt_td_skew"
+      ],
+      "reasons": [],
+      "verdict": "pass",
+      "alignment_ps": {
+        "clock_period": 16666,
+        "drive_offset": 4000,
+        "sample_offset": 12666,
+        "observe_offset": 12666
+      }
+    }
+  ],
+  "protocol": "eth_10bt",
+  "clock_overrides": {
+    "eth_10bt": 16.666
+  }
+}

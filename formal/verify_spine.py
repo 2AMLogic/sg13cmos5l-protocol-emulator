@@ -83,8 +83,8 @@ LEAN_MODULES: Tuple[Tuple[str, Path], ...] = (
 )
 
 ETH10BT_HEX: Tuple[Tuple[str, Path], ...] = (
-    ("ETH10BT_P", REPO_ROOT / "verification/cocotb/multi_engine_eth_10bt/eth_10bt_p.hex"),
-    ("ETH10BT_N", REPO_ROOT / "verification/cocotb/multi_engine_eth_10bt/eth_10bt_n.hex"),
+    ("ETH10BT_P", REPO_ROOT / "firmware/build/eth_10bt_p.hex"),
+    ("ETH10BT_N", REPO_ROOT / "firmware/build/eth_10bt_n.hex"),
 )
 
 # `firmware_hex` mutants: image tag -> (word address, committed word, mutated word).
@@ -518,14 +518,14 @@ FAULT_CATALOG: Tuple[FaultSpec, ...] = (
     FaultSpec(
         name="eth_10bt_p_hex_word_drift",
         layer="Layer 9 (Firmware)",
-        target="verification/cocotb/multi_engine_eth_10bt/eth_10bt_p.hex",
+        target="firmware/build/eth_10bt_p.hex",
         description="Changes one payload table word of eth_10bt_p.hex (0x94: 0x1055 -> 0x1005) without updating the Lean image.",
         kind="firmware_hex",
     ),
     FaultSpec(
         name="eth_10bt_n_hex_word_drift",
         layer="Layer 9 (Firmware)",
-        target="verification/cocotb/multi_engine_eth_10bt/eth_10bt_n.hex",
+        target="firmware/build/eth_10bt_n.hex",
         description="Changes one code word of eth_10bt_n.hex (0x00: 0x1000 -> 0x1001) without updating the Lean image.",
         kind="firmware_hex",
     ),
