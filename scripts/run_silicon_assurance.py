@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every audited image in `firmware/build/*.hex`: 48 images x 3 SDF
-           corners = 144 post-PnR SDF GLS runs + 48 4-state RTL runs = 192 runs),
+           every audited image in `firmware/build/*.hex`: 49 images x 3 SDF
+           corners = 147 post-PnR SDF GLS runs + 49 4-state RTL runs = 196 runs),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -233,6 +233,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "ws2812_rx": "ws2812",
     "dmx512_tx": "dmx512",
     "i2s_tx": "i2s_tx",
+    "i2s_rx": "i2s_tx",
     "nec_ir": "nec_ir",
     "nec_ir_rx": "nec_ir_rx",
     "ps2_device": "ps2_host",
@@ -769,6 +770,38 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
         # Full 16 stereo frames (32 words * 32 BCLK * 16 cyc = 16,384 cycles) + margin
         for cyc in range(18000):
             _record_step(cyc, 0x00, 0x00)
+
+    elif image_name == "i2s_rx":
+        # Philips I2S stereo stimulus on dedicated UI_IN:
+        # WS = ui_in[2] (0x04), BCLK = ui_in[3] (0x08), SD = ui_in[4] (0x10),
+        # 16 core cycles/BCLK (8 low + 8 high), 32 BCLK/slot, 1-BCLK WS-to-MSB delay.
+        # Frame 0 (0, 0) arms mid-stream synchronization; Frames 1..3 test signed
+        # extremes (0x7FFF, -32768), arbitrary stereo (-23130=0xA5A6, 0x1234),
+        # and identical consecutive bytes (0x0000, -1=0xFFFF).
+        rx_frames = [(0, 0), (0x7FFF, -32768), (-23130, 0x1234), (0x0000, -1)]
+        start_c = 32
+        bclk_s, ws_s, sd_s = Signal(0), Signal(0), Signal(0)
+        t_end_ns = i2s.encode_ideal(
+            bclk_s,
+            ws_s,
+            sd_s,
+            float(start_c * CLK_PERIOD_NS),
+            16.0 * CLK_PERIOD_NS,
+            rx_frames,
+            data_bits=16,
+            slot_bits=32,
+        )
+        oracle = i2s.I2sReceiver().decode(bclk_s, ws_s, sd_s, 0.0, t_end_ns)
+        assert not oracle.violations, f"i2s_rx stimulus violations: {oracle.violations}"
+        total_c = start_c + len(rx_frames) * 64 * 16 + 128
+        for cyc in range(total_c):
+            t_sample_ns = cyc * CLK_PERIOD_NS + DRIVE_OFFSET_NS
+            ui_v = (
+                (ws_s.value_at(t_sample_ns) << 2)
+                | (bclk_s.value_at(t_sample_ns) << 3)
+                | (sd_s.value_at(t_sample_ns) << 4)
+            )
+            _record_step(cyc, ui_v, 0x00)
 
     elif image_name == "nec_ir":
         # Full 32-bit NEC IR frame (3,400,670 cycles) + 250,000-cycle latch trailer
@@ -2284,6 +2317,67 @@ def grade_protocol_waveform(
             "violations": 0,
             "words_decoded": len(res.words),
             "summary": f"Decoded {len(res.words)} 16-bit PCM stereo I2S words at 16 cyc/BCLK with 0 violations",
+        }
+
+    if name == "i2s_rx":
+        # 1-ps continuous-time post-PnR SDF audit:
+        # uio[3:0] must never drive (free for 4-wire SPI flash), and driven
+        # byte strobes on uio[7:4] must remain strictly 0 or one-hot at 1 ps.
+        one_hot_ok = (0x00, 0x10, 0x20, 0x40, 0x80)
+        for tps, _, uio_b, oe_b in events:
+            if tps >= SAMPLE_OFFSET_PS:
+                assert oe_b[4:8] == "0000", (
+                    f"i2s_rx drove lower SPI-flash uio[3:0] (oe={oe_b}) at t={tps} ps!"
+                )
+                active_stb = sum(
+                    (1 << b)
+                    for b in (4, 5, 6, 7)
+                    if oe_b[7 - b] == "1" and uio_b[7 - b] == "1"
+                )
+                assert active_stb in one_hot_ok, (
+                    f"i2s_rx multi-bit strobe glitch 0x{active_stb:02x} at t={tps} ps!"
+                )
+
+        # Recover strobed stereo bytes at SDC +16.0 ns sample points and check
+        # 1-cycle uo_out pre-setup + 2-cycle active-high strobe hold.
+        strobed: list[tuple[int, int]] = []
+        prev_stb = 0
+        saw_dir = False
+        for cyc, (uo_v, uio_o, uio_oe) in enumerate(samples):
+            assert uio_oe in (0x00, 0xF0), f"i2s_rx unexpected uio_oe=0x{uio_oe:02x}"
+            if uio_oe == 0xF0:
+                saw_dir = True
+            elif saw_dir:
+                raise AssertionError(f"i2s_rx dropped uio_oe to 0x{uio_oe:02x} at cyc={cyc}")
+            stb = (uio_o & uio_oe) & 0xF0
+            assert stb in one_hot_ok, f"i2s_rx non-one-hot strobe 0x{stb:02x} at cyc={cyc}"
+            if prev_stb == 0 and stb != 0:
+                assert cyc >= 1 and samples[cyc - 1][0] == uo_v, (
+                    f"i2s_rx uo_out setup violation before strobe 0x{stb:02x} at cyc={cyc}"
+                )
+                assert (
+                    cyc + 1 < len(samples)
+                    and ((samples[cyc + 1][1] & samples[cyc + 1][2]) & 0xF0) == stb
+                    and samples[cyc + 1][0] == uo_v
+                ), f"i2s_rx 2-cycle strobe hold violation for 0x{stb:02x} at cyc={cyc}"
+                strobed.append((stb, uo_v))
+            prev_stb = stb
+
+        expected_pairs = [
+            (0x10, 0x7F), (0x20, 0xFF), (0x40, 0x80), (0x80, 0x00),
+            (0x10, 0xA5), (0x20, 0xA6), (0x40, 0x12), (0x80, 0x34),
+            (0x10, 0x00), (0x20, 0x00), (0x40, 0xFF), (0x80, 0xFF),
+        ]
+        assert strobed == expected_pairs, (
+            f"i2s_rx strobed bytes {[(hex(s), hex(b)) for s, b in strobed]} != "
+            f"{[(hex(s), hex(b)) for s, b in expected_pairs]}"
+        )
+        return {
+            "decoder": "reference_models.i2s.encode_ideal + 1ps_one_hot_strobe_audit",
+            "violations": 0,
+            "frames_recovered": 3,
+            "recovered_bytes_hex": [f"0x{b:02x}" for _, b in strobed],
+            "summary": "Recovered 3 stereo 16-bit I2S frames (12 bytes incl. 0x7FFF/0x8000/0x0000/0xFFFF, 0 1-ps strobe glitches)",
         }
 
     if name == "nec_ir":
@@ -5214,6 +5308,29 @@ def enforce_track6_pass(track6_summary: dict[str, Any]) -> None:
         raise AssertionError(f"Track 6 physical/DRC signoff failed: {reasons}")
 
 
+def reconcile_stdcell_provenance(
+    artifacts_sha256: dict[str, Any],
+    firmware_entries: list[dict[str, Any]],
+) -> None:
+    """Update `artifacts_sha256['stdcell_verilog_v']` and `['udp_verilog_v']`
+    when all `firmware_entries` share one recorded standard-cell Verilog library,
+    or clear those top-level keys if entries are missing or mixed across libraries."""
+    std_hashes = {e.get("stdcell_verilog_sha256") for e in firmware_entries}
+    udp_hashes = {e.get("udp_verilog_sha256") for e in firmware_entries}
+    if (
+        firmware_entries
+        and len(std_hashes) == 1
+        and len(udp_hashes) == 1
+        and None not in std_hashes
+        and None not in udp_hashes
+    ):
+        artifacts_sha256["stdcell_verilog_v"] = next(iter(std_hashes))
+        artifacts_sha256["udp_verilog_v"] = next(iter(udp_hashes))
+    else:
+        artifacts_sha256.pop("stdcell_verilog_v", None)
+        artifacts_sha256.pop("udp_verilog_v", None)
+
+
 def whole_ns_timed_images(doc: dict[str, Any]) -> list[str]:
     """Images whose SDF corner timings are all whole nanoseconds.
 
@@ -5434,6 +5551,12 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         return entry["worst_slack_ns"] if entry else None
 
     stale_images = whole_ns_timed_images(doc)
+    stdcell_v_rows = ""
+    if shas.get("stdcell_verilog_v") and shas.get("udp_verilog_v"):
+        stdcell_v_rows = (
+            f"\n| **Standard-cell Verilog (`sg13cmos5l_stdcell.v`)** | `sha256:{shas['stdcell_verilog_v']}` |"
+            f"\n| **Standard-cell UDP primitives (`sg13cmos5l_udp.v`)** | `sha256:{shas['udp_verilog_v']}` |"
+        )
     stale_note = ""
     evidence_scope = "All figures in this audit come from"
     if stale_images:
@@ -5491,7 +5614,7 @@ All six assurance tracks bind directly to the single `{prov['die_tiles']}` quad-
 | **Committed `klt drc` report ([`{klt_rec_id}`](../{klt_rec_rel}))** | `sha256:{klt_sram['source_sha256']}` (`provenance.input.content_hash` bound to `.gds` `sha256:{klt_sram['bound_gds_sha256']}`) |
 | **Raw SDF (`nom_slow_1p08V_125C`)** | `sha256:{shas['sdf_raw']['nom_slow_1p08V_125C']}` |
 | **Raw SDF (`nom_typ_1p20V_25C`)** | `sha256:{shas['sdf_raw']['nom_typ_1p20V_25C']}` |
-| **Raw SDF (`nom_fast_1p32V_m40C`)** | `sha256:{shas['sdf_raw']['nom_fast_1p32V_m40C']}` |
+| **Raw SDF (`nom_fast_1p32V_m40C`)** | `sha256:{shas['sdf_raw']['nom_fast_1p32V_m40C']}` |{stdcell_v_rows}
 
 ### 3-Corner OpenSTA SDF Extraction & Icarus Verilog 13.0 Normalization
 
@@ -5850,6 +5973,17 @@ def main() -> int:
         print(f"PASS: all {len(plans)} firmware images verified on ISS + reference decoders", file=sys.stderr)
         return 0
 
+    if refresh_set is not None and args.signoff_dir is None:
+        frozen_sdf_dir = (
+            REPO_ROOT
+            / "verification"
+            / "records"
+            / "post-layout-sdf-regression"
+            / "artifacts"
+            / "20261212-022000-420f513"
+        )
+        if frozen_sdf_dir.is_dir():
+            args.signoff_dir = frozen_sdf_dir
     if args.signoff_dir is None or not args.signoff_dir.is_dir():
         raise SystemExit("FATAL: --signoff-dir (or PE_SIGNOFF_DIR) pointing to 8x4 sign-off artifacts is required")
     if args.pdk_root is None:
@@ -5894,6 +6028,8 @@ def main() -> int:
     for vf in (stdcell_v, udp_v):
         if not vf.is_file():
             raise FileNotFoundError(f"Missing PDK Verilog cell model: {vf}")
+    stdcell_sha256 = sha256_file(stdcell_v)
+    udp_sha256 = sha256_file(udp_v)
 
     with tempfile.TemporaryDirectory(prefix="pe-s1-assurance-") as tmp_str:
         work_dir = Path(os.path.realpath(tmp_str))
@@ -5992,7 +6128,11 @@ def main() -> int:
             chosen_raw_sdf = (
                 signoff_sdf_candidates[0]
                 if signoff_sdf_candidates
-                else sta_by_corner[cspec.name]["sdf_path"]
+                else (
+                    sfiles["flat_sdfs"][cspec.name]
+                    if cspec.name in sfiles["flat_sdfs"]
+                    else sta_by_corner[cspec.name]["sdf_path"]
+                )
             )
             raw_sdf_shas[cspec.name] = sha256_file(chosen_raw_sdf)
             norm_text, nstats = normalize_sdf_text(
@@ -6135,6 +6275,8 @@ def main() -> int:
                     "image": img,
                     "hex_file": f"firmware/build/{img}.hex",
                     "hex_sha256": plan.hex_sha256,
+                    "stdcell_verilog_sha256": stdcell_sha256,
+                    "udp_verilog_sha256": udp_sha256,
                     "protocol_suite": plan.protocol_suite,
                     "word_count": len(plan.words),
                     "run_cycles": plan.num_cycles,
@@ -6144,6 +6286,10 @@ def main() -> int:
                 }
 
             firmware_entries_ref = [existing_fw[img] for img in all_images]
+            reconcile_stdcell_provenance(
+                existing_doc["signoff_provenance"]["artifacts_sha256"],
+                firmware_entries_ref,
+            )
             canonical_entries_ref: list[dict[str, Any]] = []
             for proto_id, primary_img in CANONICAL_PROTOCOL_MAP.items():
                 e = existing_fw[primary_img]
@@ -6338,6 +6484,8 @@ def main() -> int:
                     "image": img,
                     "hex_file": f"firmware/build/{img}.hex",
                     "hex_sha256": plan.hex_sha256,
+                    "stdcell_verilog_sha256": stdcell_sha256,
+                    "udp_verilog_sha256": udp_sha256,
                     "protocol_suite": plan.protocol_suite,
                     "word_count": len(plan.words),
                     "run_cycles": plan.num_cycles,
@@ -6748,6 +6896,8 @@ def main() -> int:
                     "gds": gds_sha256,
                     "sdc": sha256_file(sdc_for_sta),
                     "foundry_drc_xml": foundry_drc_rep["report_sha256"] if foundry_drc_rep else None,
+                    "stdcell_verilog_v": stdcell_sha256,
+                    "udp_verilog_v": udp_sha256,
                     "sdf_raw": raw_sdf_shas,
                     "sdf_normalized": norm_sdf_shas,
                 },

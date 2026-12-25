@@ -738,15 +738,22 @@ gates. The host-side loader is issue #118.
   (`request-firmware-bus-devices.json`) runs `CanBusNode`, `UartTerminal`, and
   the mid-run swap against `tt_um_2amlogic_protocol_emulator`, and
   `test_firmware_bus_devices_i2c_spi_ws2812.py`
-  (`request-firmware-bus-devices-i2c-spi-ws2812.json`) runs `I2cTarget` (both
-  UM10204 Standard-mode 100 kHz class and Fast-mode 400 kHz class on zero-delay
-  `uio_pads.i2c_board` with live clock stretching on `i2c_{std,fast}_sr_poll.hex`;
-  note `#821`'s finite-rise-time margin shortfall on fixed-count images),
+  (`request-firmware-bus-devices-i2c-spi-ws2812.json`) runs all five Phase 1
+  devices against `tt_um_2amlogic_protocol_emulator`: `I2cTarget` (both UM10204
+  Standard-mode 100 kHz class and Fast-mode 400 kHz class on DR 0010 Pmod
+  `uio[2..3]` zero-delay `uio_pads.i2c_board` with live clock stretching on
+  `i2c_{std,fast}_sr_poll.hex`; note `#821`'s finite-rise-time margin shortfall
+  on fixed-count images), `I2cController` (both UM10204 Standard-mode 100 kHz
+  class and Fast-mode 400 kHz class on DR 0030 bus-row `uio[6..7]` zero-delay
+  `uio_pads.i2c_board` against `i2c_target.hex` with write + repeated-START +
+  read complement verification and live 513-cycle SCL clock stretching),
   `SpiDevice` (all four Motorola modes `spi_mode{0..3}.hex` plus
-  `spi_mode0_burst3.hex` on `uio_pads.spi_board`), and `Ws2812Strip`
-  (`ws2812.hex`), with evidence in `records/firmware-bus-devices/`. RTL peer
-  runs for `I2cController` and `SpiController` await `i2c_target.asm` (`#876`)
-  and an SPI device firmware image (`#893`).
+  `spi_mode0_burst3.hex` on DR 0010 Pmod `uio[0..3]` `uio_pads.spi_board`),
+  `SpiController` (all four Motorola modes against `spi_device_mode{0..3}.hex`
+  on DR 0030 bus-row `uio[4..7]` at `1,000 ns`/bit = 50 core cycles/bit,
+  respecting the 34/38-cycle SCLK rate ceiling and verifying stateful
+  `prev_mosi ^ 0x5A` MISO replies), and `Ws2812Strip` (`ws2812.hex` on
+  `uo_out[7]`), with evidence in `records/firmware-bus-devices/`.
 - `formal/` — the §2 formal-properties leg (issue #24, distinct from the
   cocotb legs above: no `klt`, no PDK, no simulator — a Yosys+SMTBMC model
   checking harness). `formal/no_data_dependent_latency.sv` is
