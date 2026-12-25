@@ -831,35 +831,35 @@
       "carrier_bridge_note": null,
       "board_a": {
         "role": "client",
-        "image": null,
+        "image": "firmware/asm/modbus_client.asm",
         "alternate_images": [],
-        "words": null,
-        "tracking_issue": 893,
+        "words": 215,
+        "tracking_issue": null,
         "parent_tracking_issue": null,
-        "engine": "engine_1_or_2",
+        "engine": "engine_1_or_2 (owns DE/TX/RX bits in PIN_UIO_MASK on DR 0030's bus row)",
         "engine_constraints": [
-          "Touches no uio pin (PIN_UIO_MASK = 0x00).",
-          "Can accelerate CRC-16/MODBUS (reflected 0xA001, seed 0xFFFF) via DR 0015 P1 CRC_BYTE/CRC_BIT to fit request builder, response parser, timeout, and retry inside 256 words.",
-          "DR 0027: stopping resets DE (uo_out[1]) to 0, cleanly releasing the RS-485/wrapper lane to idle high."
+          "Drives DE (uio[4]) and TX (uio[5]) push-pull (UIO_DIR = 0x30) and samples RX (uio[6]) on DR 0030's bus row, leaving uio[0..3] free for the SPI-flash Pmod.",
+          "Uses PM words 0xE7..0xFD as reply buffer and state plus DR 0015 P1 CRC_BYTE/CRC_BIT for reflected CRC-16/MODBUS (0xA001, seed 0xFFFF).",
+          "DR 0027: stopping resets uio_dir=0, releasing DE and TX immediately to high-Z."
         ],
         "pins": [
           {
-            "signal": "RX",
-            "pin": "ui_in[1]",
-            "direction": "in",
-            "electrical": "input"
+            "signal": "DE",
+            "pin": "uio[4]",
+            "direction": "out",
+            "electrical": "push_pull"
           },
           {
             "signal": "TX",
-            "pin": "uo_out[0]",
+            "pin": "uio[5]",
             "direction": "out",
             "electrical": "push_pull"
           },
           {
-            "signal": "DE",
-            "pin": "uo_out[1]",
-            "direction": "out",
-            "electrical": "push_pull"
+            "signal": "RX",
+            "pin": "uio[6]",
+            "direction": "in",
+            "electrical": "input"
           }
         ],
         "result_pins": null,
@@ -868,10 +868,15 @@
         ],
         "speed_cycles_per_bit": 434,
         "speed_unit": "cycles_per_bit",
-        "speed_detail": "434 core cycles per 8N2 bit (4,774 static / 4,766 RTL cycles per 11-bit character; >= 16,709 cycles [3.5 chars] inter-frame silence; reply timeout > 19,636 cycles).",
+        "speed_detail": "434 core cycles per 8N2 bit (4,774 cycles per 11-bit character; >= 16,709 cycles [3.5 chars] inter-frame silence; 33,660-cycle two-round reply timeout).",
         "nominal_rate_at_50mhz": "115,207 baud 8N2 (at unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #893 Modbus RTU client: endless loop issuing 0x06 Write Single Register with a fresh value then 0x03 Read Holding Registers (start 0, count 2), verifying CRC-16 and readback value, with >20,000-cycle reply timeout and retry for mid-frame resync."
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "varying",
+          "summary": "Loops forever on DR 0030's bus row (DE uio[4], TX uio[5], RX uio[6]): writes a fresh 16-bit value (+0x1111 per round) to slave 0x11 register 0 via 0x06, reads registers 0..1 back via 0x03, checks hardware P1 CRC-16/MODBUS and value, and retries on timeout or damaged reply."
+        },
+        "changes_needed_for_demo": "Ready as committed (#893)."
       },
       "board_b": {
         "role": "server",
@@ -1144,37 +1149,60 @@
       },
       "board_b": {
         "role": "device",
-        "image": null,
-        "alternate_images": [],
-        "words": null,
-        "tracking_issue": 893,
+        "image": "firmware/asm/spi_device_mode0.asm",
+        "alternate_images": [
+          {
+            "image": "firmware/asm/spi_device_mode1.asm",
+            "words": 60,
+            "speed_cycles_per_bit": 34,
+            "halts": false,
+            "payload": "echo_or_responder"
+          },
+          {
+            "image": "firmware/asm/spi_device_mode2.asm",
+            "words": 60,
+            "speed_cycles_per_bit": 34,
+            "halts": false,
+            "payload": "echo_or_responder"
+          },
+          {
+            "image": "firmware/asm/spi_device_mode3.asm",
+            "words": 60,
+            "speed_cycles_per_bit": 34,
+            "halts": false,
+            "payload": "echo_or_responder"
+          }
+        ],
+        "words": 60,
+        "tracking_issue": null,
         "parent_tracking_issue": null,
-        "engine": "engine_2 (loaded by engine_0 supervisor #866)",
+        "engine": "engine_2 (loaded by engine_0 supervisor #866 with PIN_UIO_MASK = 0xF0 on DR 0030's bus row)",
         "engine_constraints": [
-          "Must drive MISO (UIO_DIR bit) only while CS is low, wait for CS high before accepting a frame on mid-traffic start, and leave all uio pins released if stopped mid-byte (#893)."
+          "Uses DR 0030's bus row (CS=uio[4], MOSI=uio[5], MISO=uio[6], SCLK=uio[7]), leaving uio[0..3] free for the SPI-flash Pmod.",
+          "Drives MISO (UIO_DIR = 0x40) only while CS is low, waits for CS high before accepting a frame on mid-traffic start, releases UIO_DIR = 0x00 on CS rise, and clears uio_dir=0 immediately if stopped mid-byte (#893)."
         ],
         "pins": [
           {
             "signal": "CS",
-            "pin": "uio[0]",
+            "pin": "uio[4]",
             "direction": "in",
             "electrical": "input"
           },
           {
             "signal": "MOSI",
-            "pin": "uio[1]",
+            "pin": "uio[5]",
             "direction": "in",
             "electrical": "input"
           },
           {
             "signal": "MISO",
-            "pin": "uio[2]",
+            "pin": "uio[6]",
             "direction": "out",
             "electrical": "tri_state_push_pull"
           },
           {
             "signal": "SCLK",
-            "pin": "uio[3]",
+            "pin": "uio[7]",
             "direction": "in",
             "electrical": "input"
           }
@@ -1183,12 +1211,17 @@
         "lanes": [
           "B_SPI_MISO"
         ],
-        "speed_cycles_per_bit": 40,
+        "speed_cycles_per_bit": 34,
         "speed_unit": "cycles_per_sclk",
-        "speed_detail": "Target fastest pollable SCLK period in core cycles/bit to be measured and stated by #893 (slower than the controller's 4/10-cycle bursts because software must poll CS and both SCLK edges).",
-        "nominal_rate_at_50mhz": "<= ~1.25 MHz estimated software-polled ceiling (exact figure measured in #893; unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #893 SPI device answering modes 0..3 with prev_byte-dependent replies (e.g. prev XOR 0x5A), endless loop in <= 256 words."
+        "speed_detail": "Fastest symmetric 50%-duty SCLK is 34 core cycles/bit (17 low + 17 high) across all four modes for single-byte CS windows (fails at 32 cycles/bit), and 38 cycles/bit (modes 0, 3) / 36 cycles/bit (modes 1, 2) for zero-gap continuous multi-byte CS windows.",
+        "nominal_rate_at_50mhz": "1.471 MHz single-byte/CS ceiling across modes 0..3 (1.316 MHz modes 0,3 / 1.389 MHz modes 1,2 continuous multi-byte/CS; unconfirmed 50 MHz clock)",
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "echo_or_responder",
+          "summary": "Loops forever on DR 0030's bus row (uio[4..7]): waits for CS high before accepting a frame, drives MISO (UIO_DIR = 0x40) only while CS is low, releases UIO_DIR = 0x00 on CS rise, and returns prev_mosi XOR 0x5A (seed 0x5A) persisted across CS windows in PM_ADDR."
+        },
+        "changes_needed_for_demo": "Ready as committed across modes 0..3 (#893); pair Board A with gen_spi_modes.build_bus_controller at >= 34 cycles/bit."
       }
     },
     {

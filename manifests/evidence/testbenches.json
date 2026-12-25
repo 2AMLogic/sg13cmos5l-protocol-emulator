@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 451/451 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 457/457 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 451,
-    "passed_count": 451,
+    "check_count": 457,
+    "passed_count": 457,
     "checks": [
       {
         "check": "present",
@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:9f7744532e184385a1b9241858f407e30e08f1a933c9aa6ea7fbee595a25b971"
+        "content_hash": "sha256:5b87958e2b2fab1ac395f10bddaca8a924987898f1b31b5fd3dcf61d61129198"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:9be5cb558bc4692bdf083fdfc4f7afeaecf589d0bf03e578182e632af84b6785"
+        "content_hash": "sha256:13f57fe3f50a62040fe8e001212ee46c468f22fd69de84c857ddc0e50efc3aef"
       },
       {
         "check": "present",
@@ -358,9 +358,23 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/duts/modbus_pair_top.v",
+        "passed": true,
+        "content_hash": "sha256:efe9326af0693985682a3ab394dd5be0742df1f0da5394485492f0870ca1ff25"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/duts/onewire_two_chip_top.v",
         "passed": true,
         "content_hash": "sha256:4281a90e447a66c9301c0885268485a0c498ff25023d38186e706f2d94edec14"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/duts/spi_pair_top.v",
+        "passed": true,
+        "content_hash": "sha256:14dfb29df2ef7052a009208438a1d8bd00558c2affc461cb0ee8df7d2da8444f"
       },
       {
         "check": "present",
@@ -540,13 +554,6 @@
       {
         "check": "present",
         "role": "testbench",
-        "path": "verification/reference_models/i2c_controller.py",
-        "passed": true,
-        "content_hash": "sha256:ca51e51f86e84b5f0a984066b7a4fb97d456f55d41fff9482645b3fe4139e4c3"
-      },
-      {
-        "check": "present",
-        "role": "testbench",
         "path": "verification/reference_models/i2s.py",
         "passed": true,
         "content_hash": "sha256:47332b6231b37ac95d175c44d05328b5c51d64f94ab8d9d8e9e9f78ad692ead5"
@@ -599,6 +606,13 @@
         "path": "verification/reference_models/spi.py",
         "passed": true,
         "content_hash": "sha256:44040fccb308509012757e4525d5749bf2aa802bee21ee982dcb7f1101315b6a"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/reference_models/spi_device.py",
+        "passed": true,
+        "content_hash": "sha256:72c07de1bb262c33d1a323f1253fa87c7251ea50e4785eb4fdba069941345270"
       },
       {
         "check": "present",
@@ -750,13 +764,6 @@
       {
         "check": "present",
         "role": "testbench",
-        "path": "verification/request-firmware-i2c-target.json",
-        "passed": true,
-        "content_hash": "sha256:5627327a2b8b4bc353d55995057afb83a3f8e76a9608761ca3874add2808e39e"
-      },
-      {
-        "check": "present",
-        "role": "testbench",
         "path": "verification/request-firmware-i2c.json",
         "passed": true,
         "content_hash": "sha256:9565d9afc638ff1bf430d2351ecd96f704d559a0ec30a11845ceea10cb8c0324"
@@ -844,6 +851,13 @@
         "path": "verification/request-firmware-spi-burst.json",
         "passed": true,
         "content_hash": "sha256:d60623e3e814a63eae38348a250bd1831fdacf3a7feecd16a0b93c335ab5a9f4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-spi-device.json",
+        "passed": true,
+        "content_hash": "sha256:76f87eac9dde87d807a4fd411d86c6d8988f6da31e87fc26cb5204fa52e6bae4"
       },
       {
         "check": "present",
@@ -1191,13 +1205,6 @@
       {
         "check": "present",
         "role": "testbench",
-        "path": "verification/test_firmware_i2c_target.py",
-        "passed": true,
-        "content_hash": "sha256:d57058bc3f1cbd8f296f1ff5a651e8aff8581deed8ebe61d711836d47e965567"
-      },
-      {
-        "check": "present",
-        "role": "testbench",
         "path": "verification/test_firmware_i2s.py",
         "passed": true,
         "content_hash": "sha256:ba0170dc4455e7813ec6c25926ec22df52b1f7588f9d27b7fbf6283e75ab521b"
@@ -1285,6 +1292,13 @@
         "path": "verification/test_firmware_spi_burst.py",
         "passed": true,
         "content_hash": "sha256:4ba3f08a16f17c757fcd16fe022fa63f89df721205258b167bb4c69975b80006"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_spi_device.py",
+        "passed": true,
+        "content_hash": "sha256:68ffba4175a418fd0c29211534debb9159f97a846db2506b955ee7fb0c149fb6"
       },
       {
         "check": "present",
@@ -1502,6 +1516,13 @@
         "path": "verification/test_sdf_uart_replay.py",
         "passed": true,
         "content_hash": "sha256:3ff1cc13807c1e3f5108b509fcff79bb00cfc7843e3f616aa2d857a23ca7fee2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_spi_device_model.py",
+        "passed": true,
+        "content_hash": "sha256:9062a8faeecceb962ed99ae901dafa7e040a88de02dd8cfd9494b19afc4661a1"
       },
       {
         "check": "present",
@@ -1937,7 +1958,21 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/duts/modbus_pair_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/duts/onewire_two_chip_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/duts/spi_pair_top.v",
         "declared": 0,
         "passed": true
       },
@@ -2119,13 +2154,6 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
-        "testbench": "verification/reference_models/i2c_controller.py",
-        "declared": 0,
-        "passed": true
-      },
-      {
-        "check": "dependency_binding",
-        "role": "testbench",
         "testbench": "verification/reference_models/i2s.py",
         "declared": 0,
         "passed": true
@@ -2176,6 +2204,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/reference_models/spi.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/reference_models/spi_device.py",
         "declared": 0,
         "passed": true
       },
@@ -2329,13 +2364,6 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
-        "testbench": "verification/request-firmware-i2c-target.json",
-        "declared": 0,
-        "passed": true
-      },
-      {
-        "check": "dependency_binding",
-        "role": "testbench",
         "testbench": "verification/request-firmware-i2c.json",
         "declared": 0,
         "passed": true
@@ -2421,6 +2449,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-firmware-spi-burst.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-spi-device.json",
         "declared": 0,
         "passed": true
       },
@@ -2770,13 +2805,6 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
-        "testbench": "verification/test_firmware_i2c_target.py",
-        "declared": 0,
-        "passed": true
-      },
-      {
-        "check": "dependency_binding",
-        "role": "testbench",
         "testbench": "verification/test_firmware_i2s.py",
         "declared": 0,
         "passed": true
@@ -2862,6 +2890,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_spi_burst.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_spi_device.py",
         "declared": 0,
         "passed": true
       },
@@ -3085,6 +3120,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_spi_device_model.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_spi_flash_model.py",
         "declared": 0,
         "passed": true
@@ -3183,9 +3225,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.10",
-    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
-    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klt_version": "0.10.12.dev16+g9ff9a5764e1a",
+    "klt_git_commit": "9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@9ff9a5764e1a851bc813c0cbf17bd64e9a45ee85",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -3194,7 +3236,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:bbf2a170ed044209da29de3fdc368ace2af9a4fc44d38eaf82d18b57e3a7401d"
+      "content_hash": "sha256:ff09514642712afa2831bf56b6b2cde22f8521b0cebb3cc5e4d2d4b7267a56a2"
     }
   }
 }
