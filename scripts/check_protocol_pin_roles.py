@@ -277,8 +277,6 @@ PATTERNS = {
     "jtag_images",          # jtag_probe.asm: idle TMS preload, UIO_DIR=TMS|TDI|TCK, no UIO_OD, output images within TMS|TDI|TCK
     "jtag_sample",          # jtag_probe.asm: each IN UIO_IN masked immediately by AND Rx, R0 with R0 == TDO mask
     "bench_jtag",           # TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT = n0, n1, n2, n3
-    "onewire_images",       # onewire_master.asm: every LDI -> OUT UIO_OUT pin image is 0 or the DQ mask
-    "onewire_in_mask",      # onewire_master.asm: each IN UIO_IN sample is masked with the DQ bit
     "eth_10bt_p_images",    # eth_10bt_p.asm: every OUT UO_OUT from R0/R1; PIN_UO_MASK / PIN_UIO_MASK are the TD+ / TD- masks; no pin-mode register
     "eth_10bt_n_images",    # eth_10bt_n.asm: every OUT UIO_OUT from R0/R1; no UIO_OD (UIO_DIR = 0x01 by runtime_pin_mode)
     "bench_eth_10bt",       # P_PIN/P_BIT + N_PIN/N_BIT = "port", n

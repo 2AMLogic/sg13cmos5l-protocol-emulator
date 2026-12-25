@@ -1397,7 +1397,7 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
                 cur_ui = changes[cyc]
             _record_step(cyc, cur_ui, 0x00)
 
-    # 13. IEEE 1149.1 JTAG controller (TMS=uio[0], TDI=uio[1], TDO=uio[2], TCK=uio[3])
+    # 12b. IEEE 1149.1 JTAG controller (TMS=uio[0], TDI=uio[1], TDO=uio[2], TCK=uio[3])
     elif image_name == "jtag_probe":
         tms_bit, tdi_bit, tdo_bit, tck_bit = 0, 1, 2, 3
         tap = jtag.JtagTap(ir_length=5, idcode=0x4BA00477, ir_capture=0b10101)
