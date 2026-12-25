@@ -243,6 +243,8 @@ PATTERNS = {
     "nec_ir_rx_mask",       # first `LDI R1, imm` == IR_RX mask; IN/AND sample sites; computed result write
     "spi_images",           # LDI R2 -> OUT UO_OUT pin images
     "spi_miso_mask",        # IN UIO_IN ... AND Rx, Ry nearest-LDI mask
+    "spi_device_pins",      # spi_device_mode{0..3}.asm: tri-state MISO on UIO_DIR, CS/MOSI/SCLK masks on UIO_IN
+    "bench_spi_device",     # CS_BIT, MOSI_BIT, MISO_BIT, SCLK_BIT = n, m, k, l on uio
     "i2c_idle_start",       # first two `LDI R3, imm` before OUT UIO_OUT, R3
     "i2c_alu_masks",        # LDI Rn,imm immediately followed by AND/OR/XOR use
     "i2c_in_masks",         # IN UIO_IN ... AND Rx, Ry nearest-LDI mask
@@ -1269,7 +1271,117 @@ class Checker:
                       f"(pattern uart_rx_debug)")
 
     # ----------------------------------------------------------- profile: spi
+    def _prof_spi_device(self, rel, ent, text):
+        """SPI 4-mode device responder on DR 0030's bus row (issue #893):
+        drives ONLY `MISO` push-pull via `WCTL UIO_DIR` (`0x00` when `CS` is
+        high, `miso` mask when `CS` is low; zero `UIO_OD` writes; zero `UO_OUT`
+        writes), outputs only `0x00` or isolated `MISO` on `UIO_OUT`, and
+        samples `CS`, `CS | SCLK`, and `MOSI` on `UIO_IN`."""
+        c = self.concrete
+        if not re.search(r"spi_device_mode([0-3])\.asm$", rel):
+            c.err(f"{rel}: SPI device profile file name must be spi_device_modeN.asm")
+            return
+        ins = self.asm_instrs(text)
+        outs = self.phase_ports("spi_transfer", ["MISO"], "out")
+        ins_p = self.phase_ports("spi_transfer", ["CS", "MOSI", "SCLK"], "in")
+        self.check_ports(rel, ins, outs, ins_p)
+
+        cs = self.mask_of("spi_transfer", "CS")
+        mosi = self.mask_of("spi_transfer", "MOSI")
+        miso = self.mask_of("spi_transfer", "MISO")
+        sclk = self.mask_of("spi_transfer", "SCLK")
+
+        dir_sites = [
+            (k, i) for k, i in enumerate(ins)
+            if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_DIR"
+        ]
+        c.sites += 1
+        if not dir_sites:
+            c.err(f"{rel}: no `WCTL UIO_DIR` MISO tri-state site found (pattern spi_device_pins)")
+        else:
+            seen_dir: set[int] = set()
+            for k, site in dir_sites:
+                c.sites += 1
+                _j, w = self.prev_write(ins, k, site["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val not in (0, miso):
+                    c.err(
+                        f"{rel}:{site['no']}: `WCTL UIO_DIR` writes "
+                        f"{'unresolved' if val is None else f'0x{val:02X}'}; "
+                        f"spi_device may only drive MISO (0x{miso:02X}) or release (0x00)"
+                    )
+                else:
+                    seen_dir.add(val)
+            c.sites += 1
+            first_k, first_site = dir_sites[0]
+            _j, first_w = self.prev_write(ins, first_k, first_site["ops"][1])
+            first_val = self.imm(first_w["ops"][1]) if first_w and first_w["m"] == "LDI" else None
+            if first_val != 0:
+                c.err(
+                    f"{rel}:{first_site['no']}: spi_device's first `WCTL UIO_DIR` writes "
+                    f"{'unresolved' if first_val is None else f'0x{first_val:02X}'}, expected 0x00"
+                )
+            c.sites += 1
+            if miso not in seen_dir:
+                c.err(f"{rel}: no `WCTL UIO_DIR` enables MISO mask 0x{miso:02X}")
+
+        for i in ins:
+            if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_OD":
+                c.sites += 1
+                c.err(f"{rel}:{i['no']}: writes UIO_OD; spi_device drives MISO push-pull only")
+
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"):
+                continue
+            c.sites += 1
+            j, w = self.prev_write(ins, idx, i["ops"][1])
+            if w and w["m"] == "LDI" and self.imm(w["ops"][1]) == 0:
+                continue
+            if w and w["m"] == "AND":
+                _jm, mw = self.prev_write(ins, j, w["ops"][1])
+                if mw and mw["m"] == "LDI" and self.imm(mw["ops"][1]) == miso:
+                    continue
+            c.err(
+                f"{rel}:{i['no']}: {format_instr(i)} must write 0x00 or a register masked "
+                f"by MISO 0x{miso:02X} (pattern spi_device_pins)"
+            )
+
+        allowed_in_masks = {cs, mosi, cs | sclk}
+        seen_in_masks: set[int] = set()
+        tainted_regs: set[str] = set()
+        for idx, i in enumerate(ins):
+            op = i["m"]
+            if op == "IN" and i["ops"][1] == "UIO_IN":
+                tainted_regs.add(i["ops"][0])
+            elif op == "MOV" and i["ops"][1] in tainted_regs:
+                tainted_regs.add(i["ops"][0])
+            elif op == "AND" and i["ops"][0] in tainted_regs:
+                c.sites += 1
+                _jw, w = self.prev_write(ins, idx, i["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val not in allowed_in_masks:
+                    shown = "unresolved" if w is None or val is None else w["raw_ops"][1]
+                    c.err(
+                        f"{rel}:{i['no']}: UIO_IN mask {shown} is not one of the SPI device "
+                        f"input masks {sorted(f'0x{m:02X}' for m in allowed_in_masks)}"
+                    )
+                else:
+                    seen_in_masks.add(val)
+                tainted_regs.discard(i["ops"][0])
+            elif op in self.WRITES:
+                tainted_regs.discard(i["ops"][0])
+
+        c.sites += 1
+        if seen_in_masks != allowed_in_masks:
+            c.err(
+                f"{rel}: observed UIO_IN masks {sorted(f'0x{m:02X}' for m in seen_in_masks)} "
+                f"!= required {sorted(f'0x{m:02X}' for m in allowed_in_masks)} (CS, MOSI, CS|SCLK)"
+            )
+
     def prof_spi(self, rel, ent, text):
+        if "spi_device_pins" in ent.get("patterns", ()):
+            self._prof_spi_device(rel, ent, text)
+            return
         c = self.concrete
         m = re.search(r"spi_mode([0-3])(?:_[a-z0-9]+)?\.asm$", rel)
         if not m:
@@ -2683,6 +2795,12 @@ class Checker:
         self.check_bench_bits(rel, text, "uo_out", "modbus", [(("TX", "DE"), ("TX", "DE"))])
 
     def prof_bench_spi(self, rel, ent, text):
+        if "bench_spi_device" in ent.get("patterns", ()):
+            self.check_bench_bits(
+                rel, text, "uio", "spi_transfer",
+                [(("CS", "MOSI", "MISO", "SCLK"), ("CS", "MOSI", "MISO", "SCLK"))],
+            )
+            return
         m = self.need(text, r"^CS_BIT,\s*SCLK_BIT,\s*MOSI_BIT\s*=\s*(\d+),\s*(\d+),\s*(\d+)", rel,
                       "CS_BIT, SCLK_BIT, MOSI_BIT")
         bits = dict(zip(("CS", "SCLK", "MOSI"), (int(v) for v in m.groups()))) if m else {}
