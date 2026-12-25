@@ -347,10 +347,12 @@ class AssuranceCountDrift(TreeTestCase):
         ):
             with self.subTest(rel=rel, claim=claim):
                 original = (self.root / rel).read_text()
-                self.edit(rel, claim.format(c), claim.format(stale))
-                errs = check_datasheet.check_assurance_counts(self.root)
-                self.assertTrue(any(rel in e and f"[{stale}]" in e for e in errs), errs)
-                (self.root / rel).write_text(original)
+                try:
+                    self.edit(rel, claim.format(c), claim.format(stale))
+                    errs = check_datasheet.check_assurance_counts(self.root)
+                    self.assertTrue(any(rel in e and f"[{stale}]" in e for e in errs), errs)
+                finally:
+                    (self.root / rel).write_text(original)
 
     def test_pending_coverage_images_count_in_readme_but_not_audit(self):
         pending, errs = check_datasheet._load_pending_coverage_images(self.root)

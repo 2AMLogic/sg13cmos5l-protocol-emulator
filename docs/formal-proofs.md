@@ -114,7 +114,10 @@ proof holds the external pin and mailbox inputs at `0`:
   (`576` bits = `3,456` frame-body cycles,
   `eth10btP_committed_image_frame_theorem`) and lifted from the 0-wait
   `port_uo_out` model to the physical synchronous-SRAM + fetch-ahead core via
-  Layer 3 bisimulation (`eth10btP_syncSram_frame_bridge`).
+  Layer 3 bisimulation (`eth10btP_syncSram_frame_bridge`). The 60 MHz here is
+  the timebase for converting cycle counts to time, not a closed-timing claim:
+  `info.yaml` declares a draft `clock_hz` of 50 MHz, and the clock target
+  (`spec/target-spec.md` row 4) is carried unmet.
 - **Two-engine `TD+` / `TD-` differential opposition (`Layer9Eth10btComplement.lean`, `20` theorems).**
   Models the coupled `SupervisorState` + Engine 0 (`TD+` on `uo_out[0]`) +
   Engine 1 (`TD-` on `uio[0]`, `uio_out[0]` with `uio_oe[0] = 1`) synchronous
