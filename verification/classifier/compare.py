@@ -51,6 +51,8 @@ def summary(report: score.Report) -> dict:
 
 def table_size(model) -> str:
     if isinstance(model, models.ScoreTable):
+        if model.shape == "firmware":
+            return f"5 x ({model.n_columns} + 1) x 2 bit = {model.table_bytes()} B (27 words)"
         weights = models.N_CLASSES * (model.n_columns + 1)
         return f"{weights} x 4 bit = {model.table_bytes()} B"
     if isinstance(model, models.DecisionTree):
@@ -85,12 +87,18 @@ def run(trace_set, references, jitter: int = 0, doc: dict | None = None):
     events = [features.events(t.waveform()) for t in trace_set]
     if jitter:
         events = [features.jitter_events(ev, jitter) for ev in events]
+    fw_events = None
+    cand_map = candidates(doc, references)
+    if any(isinstance(m, models.ScoreTable) and m.shape == "firmware" for m in cand_map.values()):
+        fw_events = [features.firmware_events(t.waveform(), jitter_polls=jitter) for t in trace_set]
     out = []
-    for name, model in candidates(doc, references).items():
+    for name, model in cand_map.items():
         results = []
-        for trace, ev in zip(trace_set, events):
+        for idx, (trace, ev) in enumerate(zip(trace_set, events)):
             if isinstance(model, baselines.BASELINES):
                 answer, commit = model.classify(trace.waveform())
+            elif isinstance(model, models.ScoreTable) and model.shape == "firmware":
+                answer, commit = model.classify_firmware(fw_events[idx])
             else:
                 answer, commit = model.classify_events(ev)
             results.append(score.Result(trace.trace_id, answer, commit))
