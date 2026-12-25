@@ -67,8 +67,8 @@ Track 1 executes:
 
 Every simulation enforces four independent checks simultaneously:
 
-1. **Zero `X`/`Z` propagation (`0` errors across all `123` SDF runs)**: at every `20.0 ns` clock cycle's `16.0 ns` SDC output sample point (`T - 4.0 ns`), all 8 bits of `uo_out`, all 8 bits of `uio_oe`, and every actively driven bidirectional pin (`uio_out[i]` where `uio_oe[i] == 1'b1`) resolve cleanly to `0` or `1`.
-2. **100% cycle-exact RTL & Python ISS lockstep (`0` mismatches)**: the sampled `(uo_out, uio_out, uio_oe)` triple on every run-phase clock cycle matches the 4-state RTL simulation (and `verification/reference_models/isa.py` for all `38` single-engine images) bit-for-bit across all 3 PVT corners.
+1. **Zero `X`/`Z` propagation (`0` errors across all `126` SDF runs)**: at every `20.0 ns` clock cycle's `16.0 ns` SDC output sample point (`T - 4.0 ns`), all 8 bits of `uo_out`, all 8 bits of `uio_oe`, and every actively driven bidirectional pin (`uio_out[i]` where `uio_oe[i] == 1'b1`) resolve cleanly to `0` or `1`.
+2. **100% cycle-exact RTL & Python ISS lockstep (`0` mismatches)**: the sampled `(uo_out, uio_out, uio_oe)` triple on every run-phase clock cycle matches the 4-state RTL simulation (and `verification/reference_models/isa.py` for all `39` single-engine images) bit-for-bit across all 3 PVT corners.
 3. **Physical `clk -> out` delay & SDC setup margin**: every output transition timestamp relative to `posedge clk` satisfies `fast (2.0 ns) <= typ (3.0 ns) <= slow (5.0 ns)` and settles `>= 11.0 ns` ahead of the `16.0 ns` SDC output strobe even at `nom_slow_1p08V_125C`.
 4. **Independent protocol reference-model conformance (`0` violations)**: pin waveforms reconstructed from the SDF gate-level trace are decoded by `verification/reference_models/*.py` (with `1 ps` continuous-time DR 0020 high-drive audits on every open-drain pin).
 
