@@ -46,6 +46,7 @@ include isa-lockstep
 include boot-rom
 include firmware-usb-ls
 include firmware-i2s
+include firmware-i2s-rx
 include firmware-spi-miso-delay
 include firmware-i2c-ack
 include firmware-i2c
