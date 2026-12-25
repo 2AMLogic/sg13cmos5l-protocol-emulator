@@ -44,16 +44,17 @@ Only the catalog table is read; other `.asm` mentions in the README are not.
      `docs/data/silicon_assurance_summary.json` (single-engine or multi-engine
      leg, bound by SHA-256) or explicitly listed as pending coverage in
      `scripts/run_silicon_assurance.py`, and each image / run count quoted in
-     the audit report, the README and the runner docstring must equal the value derived from that
-     summary and `firmware/build/`.
+     the audit report, the README and the runner docstring (and the README's `.cycles.txt`
+     report count) must equal the value derived from that summary and
+     `firmware/build/`.
 
 It never rewrites anything. Stdlib only. Same style as the other scripts/
 checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
 
     python3 scripts/check_datasheet.py [--root DIR]
 """
-import ast
 import argparse
+import ast
 import csv
 import hashlib
 import importlib.util
@@ -132,6 +133,16 @@ def _plain_all_ticks(text: str) -> str:
     return text.replace("`", "")
 
 
+def _reject_duplicate_keys(pairs: list) -> dict:
+    """`object_pairs_hook`: `json` otherwise keeps only the last of repeated keys."""
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError(f"duplicate key {key!r}")
+        out[key] = value
+    return out
+
+
 def check_protocol_catalog(root: Path) -> list:
     """Validate firmware/protocol_catalog.json against firmware/asm/*.asm and roster.json."""
     cat_path = root / "firmware" / "protocol_catalog.json"
@@ -139,8 +150,8 @@ def check_protocol_catalog(root: Path) -> list:
         return []
     errs = []
     try:
-        cat = json.loads(cat_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        cat = json.loads(cat_path.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_keys)
+    except ValueError as exc:  # includes json.JSONDecodeError
         return [f"firmware/protocol_catalog.json: invalid JSON: {exc}"]
 
     clk_hz = cat.get("target_clock_hz")
@@ -164,6 +175,9 @@ def check_protocol_catalog(root: Path) -> list:
         if stem not in asm_files:
             continue
         src_text = asm_files[stem].read_text(encoding="utf-8")
+        img_clk = spec.get("clock_hz")
+        if img_clk is not None and (isinstance(img_clk, bool) or not isinstance(img_clk, int) or img_clk <= 0):
+            errs.append(f"firmware/protocol_catalog.json `{stem}`: invalid clock_hz {img_clk!r}")
         bp = BIT_PERIOD_RE.search(src_text)
         cyc_pair = spec.get("cycles_per_unit")
         if spec.get("is_protocol"):
@@ -560,15 +574,11 @@ def check_readme(root: Path) -> list:
     return errs
 
 
-def _load_pending_coverage_images(root: Path | None = None) -> tuple[dict[str, str], list[str]]:
+def _load_pending_coverage_images(root: Path) -> tuple[dict[str, str], list[str]]:
     """Read PENDING_COVERAGE_IMAGES from scripts/run_silicon_assurance.py via AST."""
-    candidates = []
-    if root is not None:
-        candidates.append(root / "scripts" / "run_silicon_assurance.py")
-    candidates.append(Path(__file__).resolve().parent / "run_silicon_assurance.py")
-    rsa_path = next((p for p in candidates if p.is_file()), None)
-    if rsa_path is None:
-        return {}, []
+    rsa_path = root / "scripts" / "run_silicon_assurance.py"
+    if not rsa_path.is_file():
+        return {}, ["scripts/run_silicon_assurance.py: missing (holds PENDING_COVERAGE_IMAGES)"]
     tree = ast.parse(rsa_path.read_text(encoding="utf-8"), filename=str(rsa_path))
     for node in tree.body:
         val_node = None
@@ -594,11 +604,6 @@ def _load_pending_coverage_images(root: Path | None = None) -> tuple[dict[str, s
                     out[k] = v.strip()
             return out, errs
     return {}, []
-
-
-def _pending_coverage_images(root: Path | None = None) -> dict[str, str]:
-    """The Track 1 pending list, read from its owner (the assurance runner)."""
-    return _load_pending_coverage_images(root)[0]
 
 
 def _multi_engine_covered_stems(multi: dict, hex_sha_by_stem: dict[str, str]) -> set[str]:
@@ -649,6 +654,7 @@ def check_assurance_counts(root: Path) -> list:
     }
     disk_stems = set(hex_sha_by_stem)
     committed = len(hex_files)
+    cycle_reports = len(list(build_dir.rglob("*.cycles.txt")))
 
     images = t1["firmware_image_count"]
     fw_entries = t1.get("firmware_images")
@@ -745,7 +751,7 @@ def check_assurance_counts(root: Path) -> list:
         (audit, r"across all `(\d+)` SDF runs", ([all_sdf],)),
         (audit, r"for all `(\d+)` single-engine images", ([images],)),
         (audit, r"\((\d+) single-engine \+", ([images],)),
-        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", ([committed],)),
+        ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", ([cycle_reports],)),
         ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", ([committed],)),
     ]
     for rel, pattern, allowed_expected in claims:

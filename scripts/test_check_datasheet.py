@@ -248,6 +248,16 @@ class ReadmeCatalogDrift(TreeTestCase):
         self.assertTrue(any("row 5" in e and "793.7 kbit/s" in e for e in errs), errs)
         self.assertTrue(any("row 6" in e and "12.2–12.4 kHz" in e for e in errs), errs)
 
+    def test_duplicate_catalog_key_fails(self):
+        # json keeps the last duplicate, which would silently shadow the checked entry
+        p = self.root / "firmware/protocol_catalog.json"
+        text = p.read_text(encoding="utf-8")
+        marker = '"images": {'
+        self.assertEqual(text.count(marker), 1)
+        p.write_text(text.replace(marker, marker + '"eth_10bt_p": {},'), encoding="utf-8")
+        errs = check_datasheet.check_protocol_catalog(self.root)
+        self.assertTrue(any("duplicate key 'eth_10bt_p'" in e for e in errs), errs)
+
     def test_protocol_catalog_json_checked_against_firmware(self):
         cat_path = self.root / "firmware" / "protocol_catalog.json"
         doc = json.loads(cat_path.read_text(encoding="utf-8"))
@@ -275,11 +285,11 @@ class AssuranceCountDrift(TreeTestCase):
     def image_count(self) -> int:
         return self._track1()["firmware_image_count"]
 
-    def committed_count(self) -> int:
+    def committed_image_count(self) -> int:
         return len(list((self.root / "firmware/build").glob("*.hex")))
 
     def cycle_report_count(self) -> int:
-        return len(list((self.root / "firmware/build").glob("*.cycles.txt")))
+        return len(list((self.root / "firmware/build").rglob("*.cycles.txt")))
 
     def all_sdf_runs(self) -> int:
         t1 = self._track1()
@@ -313,7 +323,7 @@ class AssuranceCountDrift(TreeTestCase):
         self.assertTrue(any(f"[{stale}, {stale}]" in e and f"[{total}, {total}]" in e for e in errs), errs)
 
     def test_stale_readme_image_count_fails(self):
-        n = self.committed_count()
+        n = self.committed_image_count()
         self.edit("README.md", f"suite to `{n}` images", f"suite to `{n - 1}` images")
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("README.md" in e and f"[{n - 1}]" in e for e in errs), errs)
@@ -339,10 +349,15 @@ class AssuranceCountDrift(TreeTestCase):
         self.assertIn("eth_10bt_p", multi_stems)
         self.assertIn("eth_10bt_n", multi_stems)
         self.assertEqual(
-            self.committed_count() - self.image_count(),
+            self.committed_image_count() - self.image_count(),
             len(set(hex_sha) & (multi_stems | set(pending))),
         )
         self.assertEqual(check_datasheet.check_assurance_counts(self.root), [])
+
+    def test_missing_pending_list_is_an_error(self):
+        (self.root / "scripts/run_silicon_assurance.py").unlink()
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any("run_silicon_assurance.py: missing" in e for e in errs), errs)
 
     def test_new_image_not_in_summary_fails(self):
         n = self.image_count()
@@ -372,10 +387,9 @@ class AssuranceCountDrift(TreeTestCase):
     def test_pending_coverage_image_must_be_explicitly_recorded(self):
         base_pending, pending_errs = check_datasheet._load_pending_coverage_images(self.root)
         self.assertEqual(pending_errs, [])
-        n = self.committed_count()
+        n = self.committed_image_count()
         (self.root / "firmware/build/pending_proto.hex").write_text("F000\n")
         self.edit("README.md", f"suite to `{n}` images", f"suite to `{n + 1}` images")
-        self.edit("README.md", f"`+ {n}` `.cycles.txt` reports", f"`+ {n + 1}` `.cycles.txt` reports")
 
         self._write_pending_map(base_pending)
         errs = check_datasheet.check_assurance_counts(self.root)
@@ -390,11 +404,10 @@ class AssuranceCountDrift(TreeTestCase):
         import hashlib
 
         base_pending, _ = check_datasheet._load_pending_coverage_images(self.root)
-        n = self.committed_count()
+        n = self.committed_image_count()
         extra_hex = self.root / "firmware/build/lockstep_demo.hex"
         extra_hex.write_text("1090\n", encoding="utf-8")
         self.edit("README.md", f"suite to `{n}` images", f"suite to `{n + 1}` images")
-        self.edit("README.md", f"`+ {n}` `.cycles.txt` reports", f"`+ {n + 1}` `.cycles.txt` reports")
 
         summary_path = self.root / "docs/data/silicon_assurance_summary.json"
         doc = json.loads(summary_path.read_text(encoding="utf-8"))
