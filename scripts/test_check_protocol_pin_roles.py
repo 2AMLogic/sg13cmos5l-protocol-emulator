@@ -3735,6 +3735,7 @@ table_move_case(
     "uio[4]",
     "TDO",
     "jtag_probe.asm",
+    rationale="The fixture samples TDO in JTAG mode and drives L_HI_STB in I2S RX mode.",
 )
 
 
