@@ -33,9 +33,19 @@ from pathlib import Path
 
 from classifier import features, traces
 
+VERDICT_MBOX_BYTES = features.VERDICT_MBOX_BYTES
+MBOX_BYTE_VERDICTS = features.MBOX_BYTE_VERDICTS
+
 CLASSES = traces.KNOWN + (traces.UNKNOWN,)
 UNKNOWN_INDEX = CLASSES.index(traces.UNKNOWN)
 N_CLASSES = len(CLASSES)
+#: In-SRAM score order of ``classify_learned.asm`` at ``PM[1..5]`` (followed
+#: by ``unknown`` at ``PM[6]`` = 64): after reading ``PM[1 + k]`` via
+#: ``RCTL PM_DATA_LO``, ``PM_ADDR`` is ``2, 3, 4, 5, 6``, matching DR 0030's
+#: flash slot indices directly for ``uart`` (2), ``can`` (4), ``i2c`` (5), and
+#: ``spi`` (6), while ``3`` maps to ``0x80`` (``ws2812``).
+FW_KNOWN_ORDER = (0, 4, 1, 2, 3)
+FW_SCORE_BIAS = 64
 
 #: The unigram table's columns per class: width bucket by direction (64),
 #: one or several wires moved (2), the width against the previous one by
@@ -52,7 +62,8 @@ UNIGRAM_COLUMNS = N_WIDTH_DIR + N_BITS + (N_RATIO + N_MULTIPLE) * 2
 N_BIGRAM = (features.N_WIDTH_BUCKETS + 1) * features.N_WIDTH_BUCKETS
 BIGRAM_COLUMNS = UNIGRAM_COLUMNS + N_BIGRAM
 
-SHAPES = {"unigram": UNIGRAM_COLUMNS, "bigram": BIGRAM_COLUMNS}
+SHAPES = {"unigram": UNIGRAM_COLUMNS, "bigram": BIGRAM_COLUMNS,
+          "firmware": features.FW_COLUMNS}
 
 (RATIO_FIRST, RATIO_SAME, RATIO_DOUBLE, RATIO_TRIPLE, RATIO_HALF, RATIO_THIRD,
  RATIO_OTHER) = range(N_RATIO)
@@ -91,8 +102,16 @@ def multiple_class(multiple: int) -> int:
     return len(MULTIPLE_EDGES) - 1
 
 
-def columns(ev: features.Events, i: int, wb, shape: str = "unigram"):
+def columns(ev, i: int, wb=None, shape: str = "unigram"):
     """The table columns change ``i`` of ``ev`` touches (without the bias)."""
+    if shape == "firmware":
+        if isinstance(ev, features.FirmwareEvents):
+            return ev.columns[i]
+        wb_i = wb[i]
+        prev_wb = wb[i - 1] if i else features.FW_INITIAL_PREV_WB
+        c_del, _ = features.firmware_delta_column(prev_wb, wb_i)
+        c_act = features.FW_N_WIDTH_BUCKETS + min(max(ev.active[i], 1), features.FW_N_ACTIVE) - 1
+        return (wb_i, c_del, c_act)
     direction = ev.dirs[i]
     out = [wb[i] * 2 + direction,
            N_WIDTH_DIR + (ev.bits[i] > 1),
@@ -103,6 +122,40 @@ def columns(ev: features.Events, i: int, wb, shape: str = "unigram"):
         previous_wb = wb[i - 1] if i else features.NO_EVENT
         out.append(UNIGRAM_COLUMNS + previous_wb * features.N_WIDTH_BUCKETS + wb[i])
     return tuple(out)
+
+
+def firmware_lead_decision(scores, margin: int) -> tuple[bool, str | None, int]:
+    """``(committed, answer, cycles)`` matching ``lead_loop`` in
+    ``classify_learned.asm`` over centered ``scores`` (``PM[c] = 64 + s``)."""
+    fw_scores = [FW_SCORE_BIAS + scores[c] for c in FW_KNOWN_ORDER] + [FW_SCORE_BIAS]
+    cyc = 4
+    r1_best = 0
+    r2_sec = 0
+    line_cfg = 0
+    for idx, s in enumerate(fw_scores):
+        pm_after = 2 + idx
+        cyc += 7
+        if s >= r2_sec:
+            cyc += 4
+            r2_sec = s
+            if s != r1_best:
+                cyc += 3
+                if s > r1_best:
+                    cyc += 4
+                    r2_sec = r1_best
+                    r1_best = s
+                    line_cfg = pm_after
+        cyc += 4
+    cyc += 4
+    if line_cfg == 7:
+        return False, None, cyc
+    cyc += 6
+    if r1_best - r2_sec < margin:
+        return False, None, cyc
+    cyc += 3
+    if line_cfg == 3:
+        return True, "ws2812", cyc + 3
+    return True, MBOX_BYTE_VERDICTS[line_cfg], cyc + 1
 
 
 def clamp(x: int, limit: int) -> int:
@@ -162,9 +215,8 @@ class ScoreTable:
         """The scores before any change: the bias."""
         return list(self.bias)
 
-    def step(self, scores, ev: features.Events, i: int, wb) -> list:
-        """The scores after change ``i``.  This is the firmware's update."""
-        cols = columns(ev, i, wb, self.shape)
+    def step_columns(self, scores, cols) -> list:
+        """The scores after adding ``cols`` in order with per-add saturation."""
         out = []
         for c in range(N_CLASSES):
             row = self.weights[c]
@@ -174,9 +226,23 @@ class ScoreTable:
             out.append(s)
         return out
 
-    def run(self, ev: features.Events):
+    def step(self, scores, ev, i: int, wb=None) -> list:
+        """The scores after change ``i``.  This is the firmware's update."""
+        return self.step_columns(scores, columns(ev, i, wb, self.shape))
+
+    def run(self, ev):
         """``(scores, events used, stopped)``: the scores where the table
         stopped, after how many changes, and whether the margin stopped it."""
+        if self.shape == "firmware" and isinstance(ev, features.FirmwareEvents):
+            scores = self.start()
+            n = min(len(ev), self.max_events)
+            for i in range(n):
+                scores = self.step(scores, ev, i)
+                if i + 1 >= self.min_events:
+                    won, _, _ = firmware_lead_decision(scores, self.margin)
+                    if won:
+                        return scores, i + 1, True
+            return scores, n, False
         wb = features.buckets(ev)
         scores = self.start()
         n = min(len(ev), self.max_events)
@@ -188,10 +254,35 @@ class ScoreTable:
                     return scores, i + 1, True
         return scores, n, False
 
+    def classify_firmware(self, fw_ev: features.FirmwareEvents):
+        """Cycle-exact classification matching ``classify_learned.asm``."""
+        if not len(fw_ev):
+            return traces.UNKNOWN, fw_ev.timeout_ns
+        scores = self.start()
+        add_edge = 0
+        n = min(len(fw_ev), self.max_events)
+        for i in range(n):
+            cur_edge = fw_ev.base_edges[i] + add_edge
+            scores = self.step(scores, fw_ev, i)
+            if i + 1 >= self.min_events:
+                won, ans, lead_cyc = firmware_lead_decision(scores, self.margin)
+                add_edge += lead_cyc
+                if won:
+                    commit_ns = (cur_edge + lead_cyc) * features.CYCLE_NS
+                    if commit_ns <= fw_ev.duration_ns:
+                        return ans, commit_ns
+                    return traces.UNKNOWN, fw_ev.duration_ns
+        end_ns = (fw_ev.base_edges[n - 1] + add_edge + fw_ev.end_unknown_cycles) * features.CYCLE_NS
+        return traces.UNKNOWN, min(end_ns, fw_ev.duration_ns)
+
     def classify(self, waveform):
+        if self.shape == "firmware":
+            return self.classify_firmware(features.firmware_events(waveform))
         return self.classify_events(features.events(waveform))
 
-    def classify_events(self, ev: features.Events):
+    def classify_events(self, ev):
+        if self.shape == "firmware" and isinstance(ev, features.FirmwareEvents):
+            return self.classify_firmware(ev)
         if not len(ev):
             return traces.UNKNOWN, ev.duration_ns
         scores, used, stopped = self.run(ev)
@@ -200,6 +291,9 @@ class ScoreTable:
         return traces.UNKNOWN, ev.duration_ns
 
     def table_bytes(self, bits_per_weight: int = 4) -> int:
+        if self.shape == "firmware":
+            # 6 initial score words + 21 packed 16-bit column words in SRAM.
+            return 2 * (N_CLASSES + self.n_columns)
         return math.ceil(N_CLASSES * (self.n_columns + 1) * bits_per_weight / 8)
 
 
@@ -407,10 +501,10 @@ def load(path=None) -> dict:
 
 
 def candidates(doc: dict) -> dict:
-    """``{name: model}`` for the two candidates a chip could run and the
-    bigram variant."""
+    """``{name: model}`` for the candidates a chip could run (including the
+    one-engine firmware table) and the bigram variant."""
     out = {}
-    for key in ("score_table", "score_table_bigram", "decision_tree"):
+    for key in ("score_table", "score_table_firmware", "score_table_bigram", "decision_tree"):
         if doc.get(key):
             model = score_table(doc[key]) if key.startswith("score_table") else decision_tree(doc[key])
             out[model.table_name] = model

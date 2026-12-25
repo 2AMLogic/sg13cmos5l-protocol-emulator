@@ -286,6 +286,7 @@ PATTERNS = {
     "isa_port_table",       # firmware/tools/asm.py PORTS codes
     "info_pinout",          # info.yaml pinout block
     "supervisor_flash_pins", # supervisor.asm: flash CS/MOSI/SCLK UIO_DIR 0x0B -> 0x00, MISO mask, PIN_UIO_MASK 0x00/bus row
+    "classifier_bus_listen", # classify_*.asm: passive unknown-bus listener on UIO_IN & 0xF0, zero UIO_DIR/UIO_OD, MBOX -> Engine 0
 }
 
 # Bench-debug writes a profile may make that are NOT pin roles. The table's
@@ -1615,6 +1616,58 @@ class Checker:
                     f"{rel}: `WCTL PIN_UIO_MASK` values {sorted(f'0x{x:02X}' for x in seen_masks)} "
                     f"must cover both 0x00 (release) and 0x{bus_mask:02X} (bus row)"
                 )
+
+    def prof_classifier(self, rel, ent, text):
+        """DR 0030 Engine 1 passive unknown-bus classifier (`classify_*.asm`,
+        issues #867 / #868): listens passively on `UIO_IN` masked to the
+        emulator map's unknown-bus wires (`W0..W3`, `0xF0`), mirrors its final
+        verdict byte on `UO_OUT` (gated to `0x00` on Engine 1 when
+        `PIN_UO_MASK = 0x00`), never writes `UIO_OUT`, `UIO_DIR`, or `UIO_OD`
+        (`uio_oe[7:4] == 0`), routes its mailbox to Engine 0
+        (`WCTL MBOX_STATUS, 0`), and posts its verdict via `WCTL MBOX_DATA`."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, {"UO_OUT"}, {"UIO_IN"})
+        for i in ins:
+            if i["m"] == "WCTL" and (reg_name := ctl_reg_name(i["ops"][0])) in ("UIO_DIR", "UIO_OD"):
+                c.sites += 1
+                c.err(f"{rel}:{i['no']}: writes {reg_name}; classifier must keep all uio pins undriven (0x00)")
+        bus_mask = sum(1 << p[1] for p in self.emu_wires.values()) or 0xF0
+        before_sites = c.sites
+        self.in_and_sites(
+            rel, ins, lambda _i: (bus_mask, "emulator bus-row mask"), port="UIO_IN"
+        )
+        if c.sites == before_sites:
+            c.err(f"{rel}: no `IN Rx, UIO_IN` ... `AND Rx, Ry` unknown-bus sample site found "
+                  "(pattern classifier_bus_listen)")
+        mbox_status_sites = [
+            (k, i) for k, i in enumerate(ins)
+            if i["m"] == "WCTL" and (
+                i["ops"][0].upper() == "MBOX_STATUS" or self.imm(i["ops"][0]) == 0x1E
+            )
+        ]
+        c.sites += 1
+        if not mbox_status_sites:
+            c.err(f"{rel}: no `WCTL MBOX_STATUS` destination setup site found (pattern classifier_bus_listen)")
+        else:
+            for k, site in mbox_status_sites:
+                c.sites += 1
+                _j, w = self.prev_write(ins, k, site["ops"][1])
+                val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                if val != 0:
+                    c.err(
+                        f"{rel}:{site['no']}: `WCTL MBOX_STATUS` writes "
+                        f"{'unresolved' if val is None else f'0x{val:02X}'}, expected 0x00 (Engine 0)"
+                    )
+        c.sites += 1
+        has_mbox_data = any(
+            i["m"] == "WCTL" and (
+                i["ops"][0].upper() == "MBOX_DATA" or self.imm(i["ops"][0]) == 0x1D
+            )
+            for i in ins
+        )
+        if not has_mbox_data:
+            c.err(f"{rel}: no `WCTL MBOX_DATA` verdict send site found (pattern classifier_bus_listen)")
 
     # ------------------------------------------------------ profile: ws2812
     def prof_ws2812(self, rel, ent, text):

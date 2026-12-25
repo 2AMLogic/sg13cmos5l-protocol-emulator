@@ -24,8 +24,8 @@ Status as of **2026-12-12** (**Release `S.3` submission candidate**).
   independent reference models at RTL and 3-corner 4-state SDF GLS, and some
   also at zero-delay GL. Three multi-engine workloads (`UART RX -> SPI + WS2812`
   bridge, UART controller ↔ target loopback, runtime reload of Engine 3) pass at
-  RTL and SDF. Across the single- and multi-engine suites that is `176/176`
-  runs in all: `132` post-route SDF corner runs and `44` 4-state RTL runs.
+  RTL and SDF. Across the single- and multi-engine suites that is `180/180`
+  runs in all: `135` post-route SDF corner runs and `45` 4-state RTL runs.
   There are also `ngspice-47` PSP103 pad audits, the board-level Digital Twin
   HIL (`scripts/run_digital_twin_hil.py`), and the 50 MHz Lattice ECP5
   (`LFE5U-25F-6BG256C`) Icepi Zero FPGA twin (`fpga/icepi_zero/`).

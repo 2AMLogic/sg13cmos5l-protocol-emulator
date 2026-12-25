@@ -2778,7 +2778,7 @@ def _(fx):
     metadata = {"prof_info"}
     concrete = {
         "prof_uart_tx", "prof_uart_rx", "prof_spi", "prof_i2c", "prof_i2c_gen",
-        "prof_demo", "prof_supervisor", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
+        "prof_demo", "prof_supervisor", "prof_classifier", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
         "prof_dmx512", "prof_nec_ir",
         "prof_nec_ir_rx",
         "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
@@ -3418,7 +3418,7 @@ def _(fx):
 @case("emulator-map: an `on` that is not a protocol of the map fails")
 def _(fx):
     add_row_receiver(fx, on="usb")
-    expect_fail(fx, "emulator-map.inventory[7] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
+    expect_fail(fx, "emulator-map.inventory[8] (firmware/asm/uart_rx_row.asm): on 'usb' is not a protocol of "
                     "the emulator map", EMU)
 
 
@@ -3530,6 +3530,27 @@ concrete_mutation_case(
     "CS_BIT, MOSI_BIT, MISO_BIT, SCLK_BIT = 4, 5, 6, 7",
     "CS_BIT, MOSI_BIT, MISO_BIT, SCLK_BIT = 0, 1, 2, 3",
     "CS_BIT is uio[0] but the table assigns spi_transfer.CS to uio[4]",
+)
+concrete_mutation_case(
+    "classifier: writing UIO_DIR fails passive bus-listen contract",
+    "firmware/asm/classify_learned.asm",
+    "WCTL  MBOX_STATUS, R0",
+    "WCTL  MBOX_STATUS, R0\n        WCTL  UIO_DIR, R0",
+    "writes UIO_DIR; classifier must keep all uio pins undriven (0x00)",
+)
+concrete_mutation_case(
+    "classifier: masking UIO_IN with a flash bit instead of bus row 0xF0 fails",
+    "firmware/asm/classify_learned.asm",
+    "LDI   R3, 0xF0",
+    "LDI   R3, 0xF4",
+    "emulator bus-row mask is 0xF0",
+)
+concrete_mutation_case(
+    "classifier: targeting a non-Engine-0 mailbox destination fails",
+    "firmware/asm/classify_learned.asm",
+    "LDI   R0, 0x00\n        WCTL  MBOX_STATUS, R0",
+    "LDI   R0, 0x20\n        WCTL  MBOX_STATUS, R0",
+    "`WCTL MBOX_STATUS` writes 0x20, expected 0x00 (Engine 0)",
 )
 
 

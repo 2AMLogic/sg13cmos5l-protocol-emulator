@@ -16,6 +16,7 @@ include firmware-dali
 include firmware-onewire-device
 include firmware-onewire
 include boot-spi
+include firmware-classify-learned
 include firmware-supervisor
 include firmware-can-pair
 include random-regression
