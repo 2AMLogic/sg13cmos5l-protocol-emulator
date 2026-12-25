@@ -96,7 +96,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "120/120 PASS",
+    "track1_all_firmware_image_corner_runs": "132/132 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -124,10 +124,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 40,
-      "total_sdf_corner_runs": 120,
-      "passed_sdf_corner_runs": 120,
-      "total_rtl_reference_runs": 40,
+      "firmware_image_count": 44,
+      "total_sdf_corner_runs": 132,
+      "passed_sdf_corner_runs": 132,
+      "total_rtl_reference_runs": 44,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -176,6 +176,10 @@
           "protocol_id": "spi_controller",
           "primary_image": "spi_mode0",
           "verified_images": [
+            "spi_device_mode0",
+            "spi_device_mode1",
+            "spi_device_mode2",
+            "spi_device_mode3",
             "spi_mode0",
             "spi_mode0_burst3",
             "spi_mode1",
@@ -2928,6 +2932,542 @@
                   "0x38"
                 ],
                 "summary": "Verified 2-round PS/2 host<->device conversation (0x01, 0x38 echoed & checked on uo_out, 0 violations)"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "spi_device_mode0",
+          "hex_file": "firmware/build/spi_device_mode0.hex",
+          "hex_sha256": "0d2f5cb40557eee8f6c65fe30e5ab404bf8a9b4ddff8284b627279adde1c6a64",
+          "protocol_suite": "spi_controller",
+          "word_count": 60,
+          "run_cycles": 1350,
+          "expected_pm_crc_hex": "0x7eaf",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x7eaf",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 32,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.05,
+            "samples_digest_sha256": "07cad7c35f9151027a5ff636d7b31286c69de099f0eb84e1bd66ec242b524824",
+            "protocol_check": {
+              "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+              "violations": 0,
+              "mosi_bytes_hex": [
+                "0xa5",
+                "0x3c",
+                "0x00",
+                "0x81"
+              ],
+              "miso_bytes_hex": [
+                "0x5a",
+                "0xff",
+                "0x66",
+                "0x5a"
+              ],
+              "summary": "SPI device mode 0 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x7eaf",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 37,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 29.24,
+              "samples_digest_sha256": "07cad7c35f9151027a5ff636d7b31286c69de099f0eb84e1bd66ec242b524824",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 0 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x7eaf",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 37,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 29.29,
+              "samples_digest_sha256": "07cad7c35f9151027a5ff636d7b31286c69de099f0eb84e1bd66ec242b524824",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 0 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x7eaf",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 37,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 29.29,
+              "samples_digest_sha256": "07cad7c35f9151027a5ff636d7b31286c69de099f0eb84e1bd66ec242b524824",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 0 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "spi_device_mode1",
+          "hex_file": "firmware/build/spi_device_mode1.hex",
+          "hex_sha256": "ce691ee4ece0fe5133af0fe13e4589814a108879cbfc192486a3c02a68a803dc",
+          "protocol_suite": "spi_controller",
+          "word_count": 60,
+          "run_cycles": 1350,
+          "expected_pm_crc_hex": "0xf53b",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0xf53b",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 27,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.05,
+            "samples_digest_sha256": "33f406060399e4084fae8d946c8618b5e16ab86a9d73cb955e24fb61bf3825ad",
+            "protocol_check": {
+              "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+              "violations": 0,
+              "mosi_bytes_hex": [
+                "0xa5",
+                "0x3c",
+                "0x00",
+                "0x81"
+              ],
+              "miso_bytes_hex": [
+                "0x5a",
+                "0xff",
+                "0x66",
+                "0x5a"
+              ],
+              "summary": "SPI device mode 1 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xf53b",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 31,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 29.05,
+              "samples_digest_sha256": "33f406060399e4084fae8d946c8618b5e16ab86a9d73cb955e24fb61bf3825ad",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 1 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xf53b",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 31,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 29.45,
+              "samples_digest_sha256": "33f406060399e4084fae8d946c8618b5e16ab86a9d73cb955e24fb61bf3825ad",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 1 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xf53b",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 31,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 29.23,
+              "samples_digest_sha256": "33f406060399e4084fae8d946c8618b5e16ab86a9d73cb955e24fb61bf3825ad",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 1 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "spi_device_mode2",
+          "hex_file": "firmware/build/spi_device_mode2.hex",
+          "hex_sha256": "3ce2762394ffe84476ca278b10477b5d5b00797920d1aff20795a0daecd645fc",
+          "protocol_suite": "spi_controller",
+          "word_count": 60,
+          "run_cycles": 1350,
+          "expected_pm_crc_hex": "0x9487",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x9487",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 32,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.04,
+            "samples_digest_sha256": "8f4ac1e951e04dfb6a2fee5c24e1391f6d012fa8d05aea60f429aad0221064ae",
+            "protocol_check": {
+              "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+              "violations": 0,
+              "mosi_bytes_hex": [
+                "0xa5",
+                "0x3c",
+                "0x00",
+                "0x81"
+              ],
+              "miso_bytes_hex": [
+                "0x5a",
+                "0xff",
+                "0x66",
+                "0x5a"
+              ],
+              "summary": "SPI device mode 2 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x9487",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 35,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 29.18,
+              "samples_digest_sha256": "8f4ac1e951e04dfb6a2fee5c24e1391f6d012fa8d05aea60f429aad0221064ae",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 2 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x9487",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 35,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 29.35,
+              "samples_digest_sha256": "8f4ac1e951e04dfb6a2fee5c24e1391f6d012fa8d05aea60f429aad0221064ae",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 2 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x9487",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 35,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 29.41,
+              "samples_digest_sha256": "8f4ac1e951e04dfb6a2fee5c24e1391f6d012fa8d05aea60f429aad0221064ae",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 2 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "spi_device_mode3",
+          "hex_file": "firmware/build/spi_device_mode3.hex",
+          "hex_sha256": "74a960c1cba45f91bb82a4434707fb1cb9455c757b36f5447f27d73c1283ddc6",
+          "protocol_suite": "spi_controller",
+          "word_count": 60,
+          "run_cycles": 1350,
+          "expected_pm_crc_hex": "0xd871",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0xd871",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 27,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.05,
+            "samples_digest_sha256": "a9f7478d6dfd55501b74f41e515c580e1c9606f634ea00a20c4f118f7a87b851",
+            "protocol_check": {
+              "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+              "violations": 0,
+              "mosi_bytes_hex": [
+                "0xa5",
+                "0x3c",
+                "0x00",
+                "0x81"
+              ],
+              "miso_bytes_hex": [
+                "0x5a",
+                "0xff",
+                "0x66",
+                "0x5a"
+              ],
+              "summary": "SPI device mode 3 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xd871",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 30,
+              "min_clk_to_out_ns": 2.0,
+              "max_clk_to_out_ns": 5.0,
+              "setup_margin_to_16ns_sample_ns": 11.0,
+              "elapsed_s": 29.24,
+              "samples_digest_sha256": "a9f7478d6dfd55501b74f41e515c580e1c9606f634ea00a20c4f118f7a87b851",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 3 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xd871",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 30,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 3.0,
+              "setup_margin_to_16ns_sample_ns": 13.0,
+              "elapsed_s": 29.38,
+              "samples_digest_sha256": "a9f7478d6dfd55501b74f41e515c580e1c9606f634ea00a20c4f118f7a87b851",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 3 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0xd871",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 29,
+              "min_clk_to_out_ns": 1.0,
+              "max_clk_to_out_ns": 2.0,
+              "setup_margin_to_16ns_sample_ns": 14.0,
+              "elapsed_s": 29.45,
+              "samples_digest_sha256": "a9f7478d6dfd55501b74f41e515c580e1c9606f634ea00a20c4f118f7a87b851",
+              "protocol_check": {
+                "decoder": "reference_models.spi.check_burst + DeviceConversation + check_device_miso_tristate",
+                "violations": 0,
+                "mosi_bytes_hex": [
+                  "0xa5",
+                  "0x3c",
+                  "0x00",
+                  "0x81"
+                ],
+                "miso_bytes_hex": [
+                  "0x5a",
+                  "0xff",
+                  "0x66",
+                  "0x5a"
+                ],
+                "summary": "SPI device mode 3 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
               "rtl_lockstep_mismatches": 0
             }

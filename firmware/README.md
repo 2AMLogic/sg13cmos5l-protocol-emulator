@@ -50,6 +50,14 @@ firmware/
     spi_mode{0..3}.asm   bit-banged SPI controller, one program per
                          (CPOL, CPHA) mode (issue #72, the SPI third of
                          #23)
+    spi_device_mode{0..3}.asm
+                         bit-banged SPI device responder on DR 0030's bus
+                         row (CS=uio[4], MOSI=uio[5], MISO=uio[6],
+                         SCLK=uio[7], 60 words each, 0 HALT): tri-states
+                         MISO while CS is high, ignores mid-frame startup,
+                         and returns prev_mosi XOR 0x5A (seed 0x5A) across
+                         CS windows up to 34 cycles/bit across all four
+                         (CPOL, CPHA) modes (issue #893, epic #888 phase 2)
     ws2812.asm           WS2812 LED-strip controller on uo_out[7]: N
                          GRB pixels from a table in program memory, 63
                          cycles per bit, refreshed with a >280 us reset
