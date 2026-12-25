@@ -134,8 +134,16 @@ def recount(progs):
     e3_setup_after_pop = sum(
         i.cycles for i in e3.instructions[e3_pop_addr + 1 : sec3["e3_setup"].end_addr + 1]
     )
-    e3_pad = e3.instructions[at(e3, "WAIT 30")].cycles
-    e3_out_addr = at(e3, "OUT UIO_OUT, R1")
+    pad_start = at(e3, "LDI R1, 0x02")
+    pad_end = at(e3, "WAIT 28")
+    preload = e3.instructions[pad_start + 1]
+    if preload.text != "OUT UIO_OUT, R1" or preload.addr >= sec3["e3_setup"].end_addr:
+        raise AssertionError("J is not preloaded onto UIO_OUT ahead of the UIO_DIR write")
+    e3_pad = sum(i.cycles for i in e3.instructions[pad_start : pad_end + 1])
+    e3_out_addr = next(
+        i.addr for i in e3.instructions[sec3["e3_first_bit"].start_addr :]
+        if i.text == "OUT UIO_OUT, R1"
+    )
     e3_to_out = sum(
         i.cycles for i in e3.instructions[sec3["e3_first_bit"].start_addr : e3_out_addr + 1]
     )
@@ -168,7 +176,7 @@ def recount(progs):
         ("E2 reject poll, one iteration (e2_reject_poll)", 3, s2["e2_reject_poll"]),
         ("E2 reject, a discarded bit (e2_reject_bit)", 3, s2["e2_reject_bit"]),
         ("E2 event byte: pop .. BNZ event, JMP init, e2_init", 12, 6 + s2["e2_event"] + s2["e2_init"]),
-        ("E3 words", 30, len(e3.instructions)),
+        ("E3 words", 32, len(e3.instructions)),
         ("E3 inbox poll, one iteration (e3_poll)", 3, s3["e3_poll"]),
         ("E3 request read -> first slot (e3_setup)", 53, s3["e3_setup"]),
         ("E3 first slot up to the OUT (e3_first_bit)", 4, s3["e3_first_bit"]),
@@ -176,7 +184,7 @@ def recount(progs):
         ("s.6 E1 SE0->J: detecting IN -> 0xFE write (AND..WCTL)", 4, se0_after_in),
         ("s.6 E1 SE0->J -> 0xFE written (se0wait + AND..WCTL)", 7, s6_e1_fe),
         ("s.6 E3 T -> UIO_DIR write (e3_setup - RCTL)", 52, e3_setup_after_pop),
-        ("s.6 E3 pad inside e3_setup (WAIT 30)", 31, e3_pad),
+        ("s.6 E3 pad inside e3_setup (LDI, OUT, WAIT 28)", 31, e3_pad),
         ("s.6 E3 e3_first_bit up to OUT UIO_OUT", 3, e3_to_out),
         ("s.6 counted terms only (excl. E2 <=7 est.) -> first K", 71, s6_counted_only),
         ("s.6 chain to E2 request written (incl. E2 <=7 est.)", 18, s6_e2_req),

@@ -12,9 +12,10 @@
 ; Pins: Engine 3 owns uio[1:0] (Engine 0 wrote PIN_UIO_MASK = 0x03 for it).
 ;   uio[0] = D+, uio[1] = D-, the same positions the TX profile uses on
 ;   uo_out, so `RCTL LINE_OUT` -> {D-, D+} needs no swapping.
-;   `UIO_OUT` holds idle J (0x02) from Engine 3's own init and is never
-;   anything else while `UIO_DIR` = 0 (released, the reset default), so
-;   turning the drivers on puts J on a bus that is already J: no edge.
+;   `UIO_OUT` resets to 0x00, which would drive SE0, so e3_setup loads idle J
+;   (0x02) into it inside the reply pad, while `UIO_DIR` is still 0 (released,
+;   the reset default). Turning the drivers on then puts J on a bus that is
+;   already J: no edge.
 ;   The drivers are turned on last, after the pad: the host still drives J for
 ;   one bit time after its EOP (DR 0031 s.6).
 ;
@@ -23,7 +24,7 @@
 ;
 ; From the cycle the request is read (T) to the first K on the pads:
 ; 53 cycles of set-up (e3_setup), which include the 31-cycle pad to the start
-; time (ahead of the UIO_DIR write),
+; time (ahead of the UIO_DIR write; its first two cycles preload J),
 ; then 4 (e3_first_bit): the OUT is at S+2 and the pad follows it one cycle
 ; later (DR 0001 "Drive on edge").
 
@@ -54,7 +55,9 @@ txpoll:
         RCTL   R1, PM_DATA_HI   ; T+16..T+17
         RCTL   R0, PM_DATA_LO   ; T+18 R0 = 0x80: SYNC
         LDI    R2, 8            ; T+19 bits in SYNC
-        WAIT   30               ; T+20..T+50 (31 cycles): the reply pad (DR 0031 s.6)
+        LDI    R1, 0x02         ; T+20 reply pad, T+20..T+50 (31 cycles, DR 0031 s.6)
+        OUT    UIO_OUT, R1      ; T+21 preload J while the pins are still released
+        WAIT   28               ; T+22..T+50 (29 cycles)
         LDI    R1, 0x03        ; T+51
         WCTL   UIO_DIR, R1      ; T+52 drive D+/D-: J, after the host has released (DR 0031 s.6)
 .endcyclesec

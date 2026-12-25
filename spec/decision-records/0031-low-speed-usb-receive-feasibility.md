@@ -335,6 +335,14 @@ carries 1 extra cycle for it (δ ≤ +8.05), which is conservative.
   ≤ 217.25, i.e. δ ≤ −14.08. The budget needs δ ≥ −7.05. **Margin 7.0 cycles.**
   A change that arrives before its window opens at all is still caught by the
   window's first poll and decoded in the right bit; only its timing is late.
+- **Which bound these margins are against.** Both are against Table 7-5's
+  141 ns budget between consecutive transitions (±71 ns of edge jitter plus
+  our clock). §7.1.15.1's quarter bit cell (±8.33 cycles), taken as the
+  displacement between consecutive transitions and with the clock error of
+  3.5 cycles added, also fits, with less to spare: 4.07 cycles late and 2.25
+  early. Two successive edges each a quarter bit from nominal in opposite
+  directions (16.67 cycles) would not be decoded; this record budgets Table
+  7-5, not that case. [estimated, by hand]
 - **The start of packet is different.** The J→K edge that opens a packet is
   found by the 6-cycle idle poll, not a cell poll. With that `IN` at I0, the
   first cell `IN` is at I0 + 21 (`sop` entry at I0 + 4, then `e1_sop` = 17),
@@ -445,7 +453,7 @@ the budget above is an acceptance limit and is not left to the CRC check.
   words (DR 0012's `PM_DATA_*`), as `ws2812.asm` keeps its pixel table.
   All eight SYNC bits must still go through `LINE_PUT`, even though their byte
   is dropped: the stuff count opens at one on SYNC's final `1` (§2.1; the same
-  rule `sky130-usb2-phy`'s DR 0010 records, where getting it wrong mis-de-stuffed
+  rule `sky130-usb2-phy`'s DR 0010, itself still Proposed, records, where getting it wrong mis-de-stuffed
   a packet). A Step 2 that skips the SYNC bits must keep that `1` in the count.
 - **E2, reset:** time the gap between `0xFF` and `0xFE` with a counted
   idle loop (two registers make a 16-bit iteration count; about 20 words) and
@@ -453,7 +461,9 @@ the budget above is an acceptance limit and is not left to the CRC check.
   drives (§7.1.7.5). §7.1.7.5 alone would permit anything above 2.5 µs. The
   higher floor is margin against long EOPs: the market-key review of this PR
   cites TI SPRAAT5A LS12 for accepting SE0 up to 1.76 ms as an EOP, a figure
-  this record has not checked and which does not sit easily with §7.1.7.5. A keep-alive EOP (§7.1.7.4.1: the
+  this record has not checked. It is probably a unit error in that note, since
+  it does not sit easily with §7.1.7.5's 2.5 µs; the 2 ms floor clears either
+  reading. A keep-alive EOP (§7.1.7.4.1: the
   keep-alive is a low-speed EOP) is a short `0xFF`/`0xFE` pair with no bits:
   ignored.
 - **E2 during E3's reply:** keep popping and discard until the `0xFF`, `0xFE`
@@ -497,7 +507,7 @@ rather than from the start of an SE0 whose length the host chooses.
 | SE0→J: E1's `se0wait` poll (3) sees the line leave SE0; `AND`, `BZ`, `LDI 0xFE`, `WCTL` writes `0xFE` | ≤ 7 | [counted] (≤ 3 to the detecting `IN` — 3-cycle `se0wait`, vs §5.3's 4-cycle cell poll — + 4: `AND`, `BZ`, `LDI`, `WCTL`) |
 | E2: poll sees it (≤ 3), pop (1), the request is written | ≤ 18 | [estimated]: ≤ 7 more for the branch on `0xFE` and the request byte |
 | E3: poll sees it (≤ 3), `RCTL MBOX_DATA` reads the request (*T*) | ≤ 22 | 3 [counted] + 1 |
-| E3: `e3_setup`, 53 cycles, 31 of them the reply pad (`WAIT 30`) | ≤ 74 | [counted] (22 + 53 − 1: the section's first instruction is the `RCTL` already counted at *T*) |
+| E3: `e3_setup`, 53 cycles, 31 of them the reply pad (`LDI`, `OUT UIO_OUT`, `WAIT 28`) | ≤ 74 | [counted] (22 + 53 − 1: the section's first instruction is the `RCTL` already counted at *T*) |
 | E3: `WCTL LINE_PUT`, `RCTL LINE_OUT`, `OUT UIO_OUT` | ≤ 77 | [counted] (3; `e3_first_bit` is 4 with the read that follows) |
 | **First K on the pads**, one cycle after the `OUT` (DR 0001 "Drive on edge") | **≤ 78** | 2.34 bit times; includes E2's 7 estimated cycles |
 
@@ -512,7 +522,11 @@ drive on edge), so **≥ *t*ref + 69**, 2.3 cycles above the 66.7-cycle minimum.
 The margin is small: #914 may lengthen the pad, and there is room, since the
 latest case is 138 cycles (4.2 bit times) below the 6.5 bit-time maximum.
 
-**When our drivers turn on.** The host drives J for one bit time after its
+**When our drivers turn on.** `UIO_OUT` resets to `0x00`, so driving
+without loading it would put SE0 on the bus. The E3 sketch writes J (`0x02`)
+to `UIO_OUT` at *T* + 21, inside the pad and with `UIO_DIR` still 0, so the
+drivers come on showing J [counted from the sketch and read from the RTL;
+not run]. The host drives J for one bit time after its
 SE0→J (§7.1.7.4.1), so until about *t*ref + 33.3. E3 writes `UIO_DIR` last,
 after the pad and just ahead of the first symbol, at *T* + 52: no earlier than
 **_t_ref + 65**, about 31 cycles after the host has released, and no later than
@@ -608,7 +622,7 @@ sketch the first K is no earlier than 69 cycles after *t*ref (counted; the
 minimum is 66.7) and no later than 78 (with E2's estimate; the maximum is
 216.7), §6; reset detection is an idle loop with a wide legal window
 (§5.5, estimated); the device state fits in program-memory data words; the four
-sketches take 7 + 97 + 37 + 30 words and the full programs are estimated at
+sketches take 7 + 97 + 37 + 32 words and the full programs are estimated at
 7, 97, 150–220 and 150–200 words of 256 each [estimated]. What is **not**
 known is whether the firmware, the host model and the bench legs can be
 finished and verified by **2027-01-10**, the original request's stop date,
@@ -642,7 +656,21 @@ RTL, on gates or with SDF, and no firmware is shipped by this record.
 - **The board.** The demo board's clock source and its accuracy (the 1.5 %
   spent in §5.3 is the specification's allowance, not a measurement), and a
   loader that steps `ui_in[3:2]` through four banks, are assumed. Step 2
-  must state the board oscillator accuracy it requires (±1.5 % or better).
+  must state the board oscillator accuracy it requires, and the bound is not
+  the same in both directions once the chip transmits. Receive alone (#913)
+  is budgeted for ±1.5 %. A reply (#914) goes out in `usb_ls_tx.asm`'s
+  uniform 33-cycle slots, already +1.01 % fast at exactly 50 MHz, so to stay
+  inside §7.1.11's ±1.5 % the clock may be at most about 0.48 % fast (DR 0011
+  gives the same allowance, rounded to 0.49 %, 4,900 ppm) and at most 1.5 %
+  slow while receiving. A symmetric requirement for enumeration is therefore
+  ±0.48 % or better, unless Step 2 re-times the transmitter. [counted slot
+  length; the rest arithmetic]
+- **SE0 glitches at the crossover.** A receiver is expected to ignore an SE0
+  shorter than 210 ns at a transition (§7.1.4, as cited by the market-key
+  review of this PR; not re-checked here). E1 does not: it ends the packet on
+  a poll that sees a change and a re-read 80 ns later that sees SE0 (§5.1),
+  so a glitch lasting past the re-read truncates the packet, which then fails
+  its CRC. No filter is budgeted.
 - **The turnaround on hardware.** §6's earliest and latest cases are sums over
   listings that have never run together, and E2's request path is not written.
 - **SE1 and other error inputs.** Both lines high is decoded as a level; the
@@ -705,7 +733,7 @@ python3 firmware/tools/asm.py spec/decision-records/sketches/0031-e1-usb-ls-line
 0031-e2: WORDS 37  e2_init 5  e2_poll 3  e2_bit 14  e2_byte_end 3  e2_stuffed 5
                    e2_reject_poll 3  e2_reject_bit 3
                    e2_event 1
-0031-e3: WORDS 30  e3_poll 3  e3_setup 53  e3_first_bit 4
+0031-e3: WORDS 32  e3_poll 3  e3_setup 53  e3_first_bit 4
 ```
 
 `e2_byte_end` is the 3 cycles added on the boundary (`e2_stuffed` 5 is the tail of the 14-cycle stuffed path); the boundary path is
