@@ -1298,3 +1298,25 @@ illustrate the format:
   Yosys-against-`sg13cmos5l_stdcell` half of the two-flows cell-count claim,
   including the `klt synthesize` liberty-naming gap that record had to work
   around, and the explicit note that the LibreLane half is not yet captured.
+
+
+## firmware-i2c-target (issue #876)
+
+`verification/records/firmware-i2c-target/`: the committed I2C *target*
+image (`firmware/asm/i2c_target.asm`, 183 words) on the real top, driven by
+the reactive controller model `reference_models/i2c_controller.py` through
+the pad model on DR 0030's bus row (SCL `uio[6]`, SDA `uio[7]`). The
+controller waits on the SCL *line*, so the target's clock stretch is
+measured (513 cycles, `.cyclesec target_stretch`), and every transfer is
+graded by `check_transfer`. Bench: `test_firmware_i2c_target.py`, request
+`request-firmware-i2c-target.json`. `reference_models/i2c.py` is not
+modified: it is a hashed input of live records in four experiments
+(including two artifact-store experiments), so the reactive controller is a
+sibling module rather than an extension of the scripted encoder.
+
+**Not covered, tracked in #986:** the committed controller images against
+this target on a two-chip bus (the `request-firmware-can-pair.json` pattern).
+The clock-stretching claim therefore rests on the independent controller model
+only. A first attempt showed the target's address ACK reaching the controller
+copy, but its data phase did not decode and was not root-caused. The ISA-model
+co-simulation used while debugging was scratch and is not committed either.
