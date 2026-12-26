@@ -239,8 +239,7 @@ class RunLogBuilder:
         self.clock_hz = clock_hz
         self.notes = notes
         self._lanes: dict[str, dict[str, Any]] = {}
-        self._events: list[tuple[int, int, dict[str, Any]]] = []
-        self._seq = 0
+        self._events: list[tuple[int, dict[str, Any]]] = []
 
         for lane in lanes:
             self.add_lane(
@@ -281,8 +280,7 @@ class RunLogBuilder:
         rec = dict(record)
         t_ns = _to_ns(rec["t_ns"])
         rec["t_ns"] = t_ns
-        self._events.append((t_ns, self._seq, rec))
-        self._seq += 1
+        self._events.append((t_ns, rec))
         return rec
 
     def add_protocol_switch(
@@ -805,7 +803,7 @@ class RunLogBuilder:
     def build_records(self, *, include_summaries: bool = False) -> list[dict[str, Any]]:
         """Return `[header, ...sorted_events]` (plus computed summaries if requested)."""
         header = self.build_header()
-        sorted_events = [dict(rec) for _t, _seq, rec in sorted(self._events, key=lambda item: (item[0], item[1]))]
+        sorted_events = [dict(rec) for _t, rec in sorted(self._events, key=lambda item: item[0])]
         base_records = [header, *sorted_events]
         if not include_summaries:
             return base_records
