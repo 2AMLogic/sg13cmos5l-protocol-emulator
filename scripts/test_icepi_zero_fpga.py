@@ -667,20 +667,50 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                     )
                 bridge.write.assert_called_once_with(runner.HostBridgeCodec.encode_ping())
 
-    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux termios token encoding")
-    def test_termios_rejects_baud_that_aliases_b115200(self) -> None:
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux termios baud rates")
+    def test_termios_rejects_4098_and_accepts_115200_baud(self) -> None:
         import os
         import termios
 
         master_fd, slave_fd = os.openpty()
-        try:
-            with mock.patch.dict(sys.modules, {"serial": None}):
-                with self.assertRaisesRegex(ValueError, "unsupported baud rate"):
-                    with runner.open_serial_port(os.ttyname(slave_fd), baud=termios.B115200, timeout=1):
-                        self.fail("accepted a speed token as a baud rate")
-        finally:
-            os.close(slave_fd)
-            os.close(master_fd)
+        self.addCleanup(os.close, master_fd)
+        self.addCleanup(os.close, slave_fd)
+        slave_name = os.ttyname(slave_fd)
+
+        with mock.patch.dict(sys.modules, {"serial": None}):
+            # 4098 aliases B115200 on Linux systems with encoded speed constants.
+            with self.assertRaisesRegex(ValueError, "unsupported baud rate 4098"):
+                with runner.open_serial_port(slave_name, baud=4098, timeout=1):
+                    self.fail("accepted 4098 as a baud rate")
+            with runner.open_serial_port(slave_name, baud=115200, timeout=1):
+                self.assertEqual(termios.tcgetattr(slave_fd)[4:6], [termios.B115200] * 2)
+
+    def test_darwin_termios_requests_one_megabaud_via_iossiospeed(self) -> None:
+        import os
+
+        if os.name != "posix":
+            self.skipTest("POSIX pty test")
+
+        import fcntl
+        import struct
+        import termios
+
+        master_fd, slave_fd = os.openpty()
+        self.addCleanup(os.close, master_fd)
+        self.addCleanup(os.close, slave_fd)
+        slave_name = os.ttyname(slave_fd)
+
+        # Exercise the hardware-only ioctl path without sending the ioctl to a PTY.
+        with (
+            mock.patch.dict(sys.modules, {"serial": None}),
+            mock.patch.object(sys, "platform", "darwin"),
+            mock.patch.object(termios, "B1000000", None, create=True),
+            mock.patch.object(fcntl, "ioctl") as ioctl,
+        ):
+            with runner.open_serial_port(slave_name, baud=1_000_000, timeout=1):
+                request = 0x80005402 | (struct.calcsize("L") << 16)
+                ioctl.assert_called_once_with(mock.ANY, request, struct.pack("@L", 1_000_000))
+                self.assertEqual(termios.tcgetattr(slave_fd)[4:6], [termios.B115200] * 2)
 
     def test_posix_termios_serial_fallback_over_pty_without_pyserial(self) -> None:
         """Exercise stdlib POSIX `termios` + `select` fallback over a real OS pty pair
@@ -691,6 +721,10 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         if os.name != "posix":
             self.skipTest("POSIX pty test")
 
+        import termios
+
+        # Darwin PTYs support standard rates but lack the hardware serial ioctl.
+        baud = 1_000_000 if hasattr(termios, "B1000000") else 115200
         master_fd, slave_fd = os.openpty()
         slave_name = os.ttyname(slave_fd)
         stop_evt = threading.Event()
@@ -778,14 +812,14 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             hex_path = REPO_ROOT / "firmware" / "build" / "demo_roundtrip.hex"
             layout_bytes, _ = runner.mkflash.build_layout(REPO_ROOT / "firmware" / "flash_layout.json")
             with mock.patch.dict(sys.modules, {"serial": None}):
-                pins = runner.read_pins_on_serial_hardware(slave_name, baud=1_000_000)
+                pins = runner.read_pins_on_serial_hardware(slave_name, baud=baud)
                 self.assertEqual(pins["uo_out"], 0xA5)
-                runner.soft_reset_serial_hardware(slave_name, 1_000_000, hold_rst=True, bench_flags=0x02)
+                runner.soft_reset_serial_hardware(slave_name, baud, hold_rst=True, bench_flags=0x02)
                 for bridge_version, image in ((2, layout_bytes[:4096]), (3, layout_bytes)):
                     with self.subTest(bridge_version=bridge_version):
                         exec_res = runner.run_on_serial_hardware(
                             port=slave_name,
-                            baud=1_000_000,
+                            baud=baud,
                             bank_hex_paths={0: hex_path},
                             capture_cycles=16,
                             bench_flags=runner.BENCH_FLASH_EMU_EN,
