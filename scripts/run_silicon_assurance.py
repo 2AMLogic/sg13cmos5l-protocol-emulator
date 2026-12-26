@@ -2341,30 +2341,42 @@ def grade_protocol_waveform(
         }
 
     if name == "dmx512_rx":
-        # Event-by-event check: active strobe bits uio_out[7:5] & uio_oe[7:5] must
-        # always be zero or one-hot, at whatever resolution the events were logged.
-        for tps, _, uio_b, oe_b in events:
-            if tps >= SAMPLE_OFFSET_PS and "x" not in uio_b.lower() and "x" not in oe_b.lower():
-                stb3 = sum(
-                    (1 << k)
-                    for k in range(3)
-                    if oe_b[7 - (5 + k)] == "1" and uio_b[7 - (5 + k)] == "1"
-                )
-                assert stb3 in (0, 1, 2, 4), (
-                    f"dmx512_rx: non-one-hot strobe mask 0b{stb3:03b} at t={tps} ps"
-                )
+        # Publications are counted from the driven strobe edges in the event
+        # stream itself, so a pulse that falls between two cycle samples cannot
+        # hide. Data setup/hold and pulse width are checked at those edges.
+        for _, _, uio_oe in samples:
+            assert (uio_oe & ~0xE0) == 0, f"dmx512_rx drove unexpected uio_oe=0x{uio_oe:02x}"
         raw_strobes: list[tuple[int, int]] = []
         prev_stb = 0
-        prev_uo = 0
-        for uo, uio_o, uio_oe in samples:
-            assert (uio_oe & ~0xE0) == 0, f"dmx512_rx drove unexpected uio_oe=0x{uio_oe:02x}"
-            stb = uio_o & uio_oe & 0xE0
-            assert stb in (0, 0x20, 0x40, 0x80), f"dmx512_rx non-one-hot stb=0x{stb:02x}"
-            if stb != 0 and prev_stb == 0:
-                assert uo == prev_uo, f"dmx512_rx strobe 0x{stb:02x} lacked pre-settled uo_out setup"
-                raw_strobes.append((stb, uo))
-            prev_stb = stb
-            prev_uo = uo
+        prev_uo = None
+        uo_change_ps = 0
+        rise_ps = 0
+        for tps, uo_b, uio_b, oe_b in events:
+            if tps < SAMPLE_OFFSET_PS or "x" in uio_b.lower() or "x" in oe_b.lower():
+                continue
+            stb = int(uio_b, 2) & int(oe_b, 2) & 0xE0
+            assert stb in (0, 0x20, 0x40, 0x80), (
+                f"dmx512_rx: non-one-hot strobe mask 0x{stb:02x} at t={tps} ps"
+            )
+            if uo_b != prev_uo:
+                assert not (prev_stb and stb), f"dmx512_rx uo_out changed during a strobe at t={tps} ps"
+                prev_uo = uo_b
+                uo_change_ps = tps
+            if stb != prev_stb:
+                assert not (stb and prev_stb), f"dmx512_rx strobe did not return to zero at t={tps} ps"
+                if stb:
+                    assert tps - uo_change_ps >= CLK_PERIOD_PS, (
+                        f"dmx512_rx strobe 0x{stb:02x} lacked pre-settled uo_out setup at t={tps} ps"
+                    )
+                    rise_ps = tps
+                    raw_strobes.append((stb, int(uo_b, 2)))
+                else:
+                    width_ps = tps - rise_ps
+                    assert abs(width_ps - 2 * CLK_PERIOD_PS) < CLK_PERIOD_PS // 2, (
+                        f"dmx512_rx strobe 0x{prev_stb:02x} width {width_ps} ps != 2 cycles at t={tps} ps"
+                    )
+                prev_stb = stb
+        assert prev_stb == 0, "dmx512_rx trace ended mid-strobe"
         assert len(raw_strobes) == 6, f"dmx512_rx expected 6 channel strobes, got {raw_strobes}"
         packets_out = []
         for idx in range(0, 6, 3):

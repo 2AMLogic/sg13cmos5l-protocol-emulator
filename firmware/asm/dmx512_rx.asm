@@ -64,15 +64,17 @@
 ;        +1499  D6 centre
 ;        +1699  D7 centre (`bit_loop` iteration 8)
 ;        +1899  Stop Bit 1 centre check (`ui_in[1]` must read 1)
-;        +2049  Stop Bit 2 check (`ui_in[1]` must read 1; rejects 1-stop-bit
-;               frames while completing publication by +2,056, well ahead of
-;               the next slot's falling edge at 2,200 nominal / 2,090 at -5%)
+;        +2,096  Stop Bit 2 check (`ui_in[1]` must read 1; rejects 1-stop-bit
+;               frames). For bit periods of 192..208 cycles (+-4%) this lies
+;               after the second stop bit begins (10 x 208 = 2,080) and before
+;               the next back-to-back start edge (11 x 192 = 2,112);
+;               publication completes by +2,103.
 ;   4. Start-code & truncated-packet handling:
 ;      - Slot 0 (start code): if both stop bits read 1 and byte != 0x00,
 ;        publishes nothing and returns to `break_hunt`.
 ;      - Slots 1..3 (channels 1..3): each channel is published ONLY after both
-;        of its stop bits read 1 (`OUT UO_OUT` at +2,052, strobe high at
-;        +2,054, strobe low at +2,056). If a packet has < 3 channels and runs
+;        of its stop bits read 1 (`OUT UO_OUT` at +2,099, strobe high at
+;        +2,101, strobe low at +2,103). If a packet has < 3 channels and runs
 ;        into the next BREAK, `stop1` at +1,899 reads 0 (`slot_framing_err`),
 ;        publishes nothing for the missing channel, and -- when all 8 data
 ;        bits also read 0 (1,900 cycles of continuous low already observed) --
@@ -156,8 +158,8 @@ sc_bit:
         IN    R2, UI_IN        ; +1,899: Stop Bit 1 centre must read high
         AND   R2, R1
         BZ    slot_framing_err
-        WAIT  146              ; 147 -> Stop Bit 2 check at +2,049
-        IN    R2, UI_IN        ; +2,049: Stop Bit 2 must read high
+        WAIT  193              ; 194 -> Stop Bit 2 check at +2,096
+        IN    R2, UI_IN        ; +2,096: Stop Bit 2 must read high
         AND   R2, R1
         BZ    stop2_framing_err
         OR    R0, R0           ; require DMX dimmer start code == 0x00
@@ -194,15 +196,15 @@ ch1_bit:
         IN    R2, UI_IN        ; +1,899: Stop Bit 1
         AND   R2, R1
         BZ    slot_framing_err
-        WAIT  146
-        IN    R2, UI_IN        ; +2,049: Stop Bit 2
+        WAIT  193
+        IN    R2, UI_IN        ; +2,096: Stop Bit 2
         AND   R2, R1
         BZ    stop2_framing_err
-        OUT   UO_OUT, R0       ; +2,052: publish Channel 1 byte (pre-settled)
+        OUT   UO_OUT, R0       ; +2,099: publish Channel 1 byte (pre-settled)
         LDI   R2, 0x20         ; CH1_STB on uio[5]
-        OUT   UIO_OUT, R2      ; +2,054: assert CH1_STB (2 cycles after uo_out)
+        OUT   UIO_OUT, R2      ; +2,101: assert CH1_STB (2 cycles after uo_out)
         LDI   R2, 0
-        OUT   UIO_OUT, R2      ; +2,056: clear CH1_STB after 2 full cycles
+        OUT   UIO_OUT, R2      ; +2,103: clear CH1_STB after 2 full cycles
 
 ; =============================== Slot 2: Channel 2 ===============================
 ch2_wait_start:
@@ -235,15 +237,15 @@ ch2_bit:
         IN    R2, UI_IN        ; +1,899: Stop Bit 1
         AND   R2, R1
         BZ    slot_framing_err
-        WAIT  146
-        IN    R2, UI_IN        ; +2,049: Stop Bit 2
+        WAIT  193
+        IN    R2, UI_IN        ; +2,096: Stop Bit 2
         AND   R2, R1
         BZ    stop2_framing_err
-        OUT   UO_OUT, R0       ; +2,052: publish Channel 2 byte (pre-settled)
+        OUT   UO_OUT, R0       ; +2,099: publish Channel 2 byte (pre-settled)
         LDI   R2, 0x40         ; CH2_STB on uio[6]
-        OUT   UIO_OUT, R2      ; +2,054: assert CH2_STB
+        OUT   UIO_OUT, R2      ; +2,101: assert CH2_STB
         LDI   R2, 0
-        OUT   UIO_OUT, R2      ; +2,056: clear CH2_STB after 2 full cycles
+        OUT   UIO_OUT, R2      ; +2,103: clear CH2_STB after 2 full cycles
 
 ; =============================== Slot 3: Channel 3 ===============================
 ch3_wait_start:
@@ -276,15 +278,15 @@ ch3_bit:
         IN    R2, UI_IN        ; +1,899: Stop Bit 1
         AND   R2, R1
         BZ    slot_framing_err
-        WAIT  146
-        IN    R2, UI_IN        ; +2,049: Stop Bit 2
+        WAIT  193
+        IN    R2, UI_IN        ; +2,096: Stop Bit 2
         AND   R2, R1
         BZ    stop2_framing_err
-        OUT   UO_OUT, R0       ; +2,052: publish Channel 3 byte (pre-settled)
+        OUT   UO_OUT, R0       ; +2,099: publish Channel 3 byte (pre-settled)
         LDI   R2, 0x80         ; CH3_STB on uio[7]
-        OUT   UIO_OUT, R2      ; +2,054: assert CH3_STB
+        OUT   UIO_OUT, R2      ; +2,101: assert CH3_STB
         LDI   R2, 0
-        OUT   UIO_OUT, R2      ; +2,056: clear CH3_STB after 2 full cycles
+        OUT   UIO_OUT, R2      ; +2,103: clear CH3_STB after 2 full cycles
         JMP   break_hunt       ; ignore channels 4..512 until next BREAK
 
 ; -------------------- framing-error / early-BREAK recovery --------------------

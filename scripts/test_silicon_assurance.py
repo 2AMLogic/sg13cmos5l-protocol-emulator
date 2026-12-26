@@ -45,6 +45,7 @@ import re
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 import tempfile
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1245,6 +1246,36 @@ endmodule
         assert ts_t2[:3] == [2280, 2450, 4725], f"Track 2 boot TB failed 1ps logging: {evs_t2}"
 
 
+def test_dmx512_rx_grader_counts_every_strobe_edge() -> None:
+    """A strobe pulse that falls between two cycle samples must still fail."""
+    plan = SimpleNamespace(image_name="dmx512_rx")
+    events = [(0, "00000000", "00000000", "00000000"), (100_000, "00000000", "00000000", "11100000")]
+    values = (0x00, 0x05, 0x0A, 0xA5, 0x3C, 0xF0)
+    for k, value in enumerate(values):
+        t = 1_000_000 + k * 1_000_000
+        uo, stb = f"{value:08b}", f"{0x20 << (k % 3):08b}"
+        events += [
+            (t, uo, "00000000", "11100000"),
+            (t + 40_000, uo, stb, "11100000"),
+            (t + 80_000, uo, "00000000", "11100000"),
+        ]
+    samples = [(0, 0, 0xE0)]
+    assert rsa.grade_protocol_waveform(plan, events, samples)["violations"] == 0
+    # 4 ns CH1 pulse from +2 to +6 ns of a cycle, well clear of the +16 ns sample.
+    last_uo = f"{values[2]:08b}"
+    for width_ps, label in ((4_000, "narrow"), (40_000, "full-width")):
+        extra = [
+            (3_502_000, last_uo, "00100000", "11100000"),
+            (3_502_000 + width_ps, last_uo, "00000000", "11100000"),
+        ]
+        try:
+            rsa.grade_protocol_waveform(plan, sorted(events + extra), samples)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError(f"grader accepted an extra {label} CH1 publication")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1270,7 +1301,8 @@ def main() -> int:
     test_track6_foundry_drc_and_klt_record_negative_controls()
     test_sub_ns_event_loggers_keep_edges_under_1ns_distinct()
     test_whole_ns_timings_are_disclosed_as_pending_refresh()
-    total = len(summary_tests) + 4
+    test_dmx512_rx_grader_counts_every_strobe_edge()
+    total = len(summary_tests) + 5
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 
