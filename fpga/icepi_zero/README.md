@@ -33,6 +33,10 @@ hardware-in-the-loop verification.
      disabled for physical 3.3 V `W25Q128JV` module testing). See
      [`BENCH.md`](BENCH.md) for full unstacking, wiring, flashing, and turnkey
      bench instructions.
+
+     The runner checks the `ICP2` PING version before staging. Version 2 accepts
+     up to 4,096 bytes. For larger images, reflash with `--flash` to load the
+     version 3 bridge with 16 KiB of BRAM.
 - **1:1 50 MHz ASIC Clock:** The Icepi Zero's onboard `50.000 MHz` oscillator
   (`clk_50mhz`, CABGA256 ball `M1`) drives `tt_um_2amlogic_protocol_emulator.clk`
   directly (`20.0 ns` period, zero PLL jitter or time-base scaling).

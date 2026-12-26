@@ -31,7 +31,7 @@
  *
  * Wire framing (8N1, default 1,000,000 baud @ 50 MHz -> CLKS_PER_BIT = 50):
  *   Host -> Bridge requests start with sync byte `0xA5`, command byte:
- *     0x01 CMD_PING        : [A5 01] -> [5A 81 'I' 'C' 'P' '2' 02 status]
+ *     0x01 CMD_PING        : [A5 01] -> [5A 81 'I' 'C' 'P' '2' version status]
  *     0x02 CMD_SET_CFG     : [A5 02 load_ui run_ui host_mask]
  *                            -> [5A 82 load_ui run_ui host_mask]
  *     0x03 CMD_SET_BENCH   : [A5 03 bench_flags] -> [5A 83 bench_flags]
@@ -615,7 +615,8 @@ module host_bridge #(
                 rsp_buf[3] <= "C";
                 rsp_buf[4] <= "P";
                 rsp_buf[5] <= "2";
-                rsp_buf[6] <= 8'h02;  // v2: 4-engine DR 0027 multi-bank host bridge
+                // ICP2 v3 guarantees 16 KiB staging. Legacy v2 has 4 KiB.
+                rsp_buf[6] <= (FLASH_ADDR_W == 14) ? 8'h03 : 8'h02;
                 rsp_buf[7] <= bridge_status_byte;
                 rsp_len    <= 4'd8;
                 rsp_idx    <= 4'd0;

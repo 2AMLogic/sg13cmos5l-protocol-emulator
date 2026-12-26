@@ -294,7 +294,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         summary = runner.run_iverilog_loopback(jobs)
         self.assertTrue(summary["all_passed"])
         self.assertEqual(summary["bridge_magic"], "ICP2")
-        self.assertEqual(summary["bridge_version"], 2)
+        self.assertEqual(summary["bridge_version"], 3)
         self.assertEqual(len(summary["results"]), 6)
         for item in summary["results"]:
             if item.get("negative_control"):
@@ -649,6 +649,39 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             self.assertEqual(cmd, ["/usr/bin/openFPGALoader", "-c", "ft231X", "--pins=7:3:5:6", str(bit)])
             self.assertIn("exited with status 1", err_buf.getvalue())
 
+    def test_large_flash_requires_confirmed_capacity_before_writes(self) -> None:
+        with mock.patch.object(runner, "open_serial_port") as port:
+            with self.assertRaisesRegex(ValueError, "exceeds 16384"):
+                runner.run_on_serial_hardware(
+                    "fake", 1_000_000, {}, 16, flash_image_bytes=bytes(16385)
+                )
+            port.assert_not_called()
+
+        for version in (2, 99):
+            with self.subTest(version=version), mock.patch.object(runner, "open_serial_port") as port:
+                bridge = port.return_value.__enter__.return_value
+                bridge.read.return_value = b"\x5a\x81ICP2" + bytes([version, 0])
+                with self.assertRaisesRegex(ValueError, "Reflash.*--flash"):
+                    runner.run_on_serial_hardware(
+                        "fake", 1_000_000, {}, 16, flash_image_bytes=bytes(4097)
+                    )
+                bridge.write.assert_called_once_with(runner.HostBridgeCodec.encode_ping())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux termios token encoding")
+    def test_termios_rejects_baud_that_aliases_b115200(self) -> None:
+        import os
+        import termios
+
+        master_fd, slave_fd = os.openpty()
+        try:
+            with mock.patch.dict(sys.modules, {"serial": None}):
+                with self.assertRaisesRegex(ValueError, "unsupported baud rate"):
+                    with runner.open_serial_port(os.ttyname(slave_fd), baud=termios.B115200, timeout=1):
+                        self.fail("accepted a speed token as a baud rate")
+        finally:
+            os.close(slave_fd)
+            os.close(master_fd)
+
     def test_posix_termios_serial_fallback_over_pty_without_pyserial(self) -> None:
         """Exercise stdlib POSIX `termios` + `select` fallback over a real OS pty pair
         when `pyserial` (`import serial`) is unavailable."""
@@ -661,6 +694,8 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         master_fd, slave_fd = os.openpty()
         slave_name = os.ttyname(slave_fd)
         stop_evt = threading.Event()
+
+        bridge_version = 2
 
         def bridge_responder() -> None:
             buf = bytearray()
@@ -679,7 +714,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                     cmd = buf[1]
                     if cmd == runner.CMD_PING:
                         del buf[:2]
-                        os.write(master_fd, b"\x5a\x81ICP2\x02\x00")
+                        os.write(master_fd, b"\x5a\x81ICP2" + bytes([bridge_version, 0]))
                     elif cmd == runner.CMD_READ_PINS:
                         del buf[:2]
                         os.write(master_fd, bytes([0x5A, 0x84, 0xA5, 0x12, 0x34, 0x06, 0x02, 0x13]))
@@ -746,82 +781,79 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                 pins = runner.read_pins_on_serial_hardware(slave_name, baud=1_000_000)
                 self.assertEqual(pins["uo_out"], 0xA5)
                 runner.soft_reset_serial_hardware(slave_name, 1_000_000, hold_rst=True, bench_flags=0x02)
-                exec_res = runner.run_on_serial_hardware(
-                    port=slave_name,
-                    baud=1_000_000,
-                    bank_hex_paths={0: hex_path},
-                    capture_cycles=16,
-                    bench_flags=runner.BENCH_FLASH_EMU_EN,
-                    flash_image_bytes=layout_bytes,
-                )
-                self.assertEqual(exec_res.hw_crc, exec_res.expected_crc)
-                self.assertEqual(len(exec_res.rle_records), 1)
+                for bridge_version, image in ((2, layout_bytes[:4096]), (3, layout_bytes)):
+                    with self.subTest(bridge_version=bridge_version):
+                        exec_res = runner.run_on_serial_hardware(
+                            port=slave_name,
+                            baud=1_000_000,
+                            bank_hex_paths={0: hex_path},
+                            capture_cycles=16,
+                            bench_flags=runner.BENCH_FLASH_EMU_EN,
+                            flash_image_bytes=image,
+                        )
+                        self.assertEqual(exec_res.hw_crc, exec_res.expected_crc)
+                        self.assertEqual(len(exec_res.rle_records), 1)
         finally:
             stop_evt.set()
             os.close(slave_fd)
             os.close(master_fd)
             t.join(timeout=2.0)
 
-    def test_iverilog_16k_flash_bram_no_4k_wraparound(self) -> None:
-        """Verify in RTL simulation that staging bytes at 0x0C00 and 0x2C00 (slot 11 in
-        DR 0030's 12 KiB layout) preserves distinct 14-bit addresses in `spi_flash_bram`
-        and does not alias 0x2C00 onto 0x0C00."""
-        has_iverilog = bool(
-            shutil.which("iverilog") or Path("/opt/homebrew/bin/iverilog").exists()
-        )
-        if not has_iverilog and ALLOW_NO_IVERILOG:
+    def _spi_readback(self, chunks: list[tuple[int, bytes]], address: int, count: int) -> bytes:
+        if ALLOW_NO_IVERILOG and not shutil.which("iverilog"):
             self.skipTest("iverilog not installed in this tool-light environment")
 
-        # Assemble a tiny SPI Mode 0 0x03-READ program reading 1 byte at 0x002C00 onto uo_out
         sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
         import asm as pe_asm  # noqa: E402
 
-        lines = [
-            "    LDI R0, 0x01",
-            "    OUT UIO_OUT, R0",  # /CS=1 idle high before enabling UIO_DIR
-            "    LDI R1, 0x0B",     # uio[0]=/CS, uio[1]=MOSI, uio[3]=SCK outputs; uio[2]=MISO input
-            "    WCTL UIO_DIR, R1",
-            "    LDI R0, 0x00",
-            "    OUT UIO_OUT, R0",  # assert /CS=0, SCK=0
-        ]
-        for byte_val in (0x03, 0x00, 0x2C, 0x00):
-            for s in range(7, -1, -1):
-                bit = (byte_val >> s) & 1
-                d = 0x02 if bit else 0x00
-                lines.append(f"    LDI R0, 0x{d:02x}")
-                lines.append("    OUT UIO_OUT, R0")
-                lines.append(f"    LDI R0, 0x{d | 0x08:02x}")
-                lines.append("    OUT UIO_OUT, R0")
-        lines.append("    LDI R0, 0x00")
-        lines.append("    OUT UIO_OUT, R0")  # 32nd falling edge latches byte[0x2C00] bit 7
-        lines.append("    LDI R2, 0x00")
-        for b_idx in range(8):
-            lines.append("    SHF R2, LEFT")
-            lines.append("    IN R1, UIO_IN")
-            lines.append("    LDI R3, 0x04")
-            lines.append("    AND R1, R3")
-            lines.append(f"    BZ skip_{b_idx}")
-            lines.append("    LDI R3, 0x01")
-            lines.append("    OR R2, R3")
-            lines.append(f"skip_{b_idx}:")
-            if b_idx < 7:
-                lines.append("    LDI R0, 0x08")
-                lines.append("    OUT UIO_OUT, R0")
-                lines.append("    LDI R0, 0x00")
-                lines.append("    OUT UIO_OUT, R0")
-        lines.append("    LDI R0, 0x01")
-        lines.append("    OUT UIO_OUT, R0")  # deassert /CS=1
-        lines.append("    OUT UO_OUT, R2")
-        lines.append("    HALT")
-
-        words = pe_asm.assemble_text("\n".join(lines) + "\n").words
+        # One continuous Mode 0 READ. Keep the byte strobe high
+        # during the header and pulse it low after each assembled byte.
+        lines = ["LDI R0, 0x11", "OUT UIO_OUT, R0", "LDI R1, 0x1B", "WCTL UIO_DIR, R1"]
+        for byte in b"\x03" + address.to_bytes(3, "big"):
+            for bit in reversed(range(8)):
+                low = 0x10 | (((byte >> bit) & 1) << 1)
+                lines.extend([f"LDI R0, {low}", "OUT UIO_OUT, R0",
+                              f"LDI R0, {low | 8}", "OUT UIO_OUT, R0"])
+        lines.extend("""
+            LDI R3, 4
+            LDI R2, 0x10
+            OUT UIO_OUT, R2
+        read_byte:
+            LDI R1, 32
+        read_bit:
+            LDI R2, 0x18
+            OUT UIO_OUT, R2
+            IN R2, UIO_IN
+            AND R2, R3
+            SHF R2, RIGHT
+            SHF R2, RIGHT
+            SHF R0, LEFT
+            OR R0, R2
+            LDI R2, 0x10
+            OUT UIO_OUT, R2
+            SUB R1, R3
+            BNZ read_bit
+            OUT UO_OUT, R0
+            OUT UIO_OUT, R3
+            OUT UIO_OUT, R2
+            JMP read_byte
+        """.splitlines())
+        words = pe_asm.assemble_text("\n".join(lines)).words
         self.assertLessEqual(len(words), 256)
-        res = runner.run_iverilog_flash_bram_probe(
-            prog_words=words,
-            staged_chunks=[(0x0C00, b"\x3C"), (0x2C00, b"\xA7")],
-            capture_cycles=512,
+        # 12 instructions per bit and five per byte, plus header and margin.
+        return runner.run_iverilog_flash_bram_probe(
+            words, chunks, capture_cycles=512 + 104 * count, read_count=count
         )
-        self.assertEqual(res["final_uo_out"], 0xA7)
+
+    def test_iverilog_full_layout_uart_to_spi(self) -> None:
+        layout, _ = runner.mkflash.build_layout(REPO_ROOT / "firmware" / "flash_layout.json")
+        self.assertEqual(len(layout), 0x3000)
+        self.assertEqual(self._spi_readback([(0, layout)], 0, len(layout)), layout)
+
+    def test_iverilog_16k_flash_bram_no_4k_wraparound(self) -> None:
+        # Write the low address last so an aliased high read returns 0x3C.
+        chunks = [(0x2C00, b"\xA7"), (0x0C00, b"\x3C")]
+        self.assertEqual(self._spi_readback(chunks, 0x2C00, 1), b"\xA7")
 
     def test_turnkey_bench_commands_rehearsed_in_iverilog(self) -> None:
         has_iverilog = bool(

@@ -80,6 +80,7 @@ CLK_PERIOD_NS = 20.0
 F_CLK_HZ = 50_000_000.0
 DEFAULT_BAUD = 1_000_000
 CAN_BIT_PERIOD_NS = 400 * CLK_PERIOD_NS  # 400 clks * 20 ns = 8,000 ns (125 kbit/s)
+LEGACY_FLASH_BRAM_CAPACITY = 4096  # ICP2 v2
 FLASH_BRAM_CAPACITY = 16384  # 32 x 512-byte images (8 DP16KD EBRs); fits the 12,288-byte DR 0030 layout
 EXTERNAL_FLASH_REFUSED = (
     "--external-flash is refused: this bench's flash-booted slot boots can_2a, and can_2a drives "
@@ -855,16 +856,16 @@ class _PosixTermiosSerial:
             self._fd = -1
             raise
 
-    def _resolve_baud_const(self) -> int:
-        sym = f"B{self.baudrate}"
-        if hasattr(self._termios, sym):
-            return int(getattr(self._termios, sym))
-        return int(self.baudrate)
-
     def _configure(self) -> None:
         t = self._termios
         attrs = t.tcgetattr(self._fd)
-        speed = self._resolve_baud_const()
+        # Linux speeds are encoded tokens (e.g. B115200 == 4098).
+        speed = getattr(t, f"B{self.baudrate}", None)
+        custom_speed = speed is None
+        if self.baudrate <= 0 or (custom_speed and sys.platform != "darwin"):
+            raise ValueError(f"unsupported baud rate {self.baudrate} on {self.port}")
+        if custom_speed:
+            speed = t.B115200  # configure raw mode before applying IOSSIOSPEED
         attrs[0] = 0  # iflag: raw, no IXON/IXOFF/ICRNL/BRKINT/PARMRK
         attrs[1] = 0  # oflag: raw, no OPOST
         cflag = t.CS8 | t.CREAD | t.CLOCAL
@@ -874,33 +875,27 @@ class _PosixTermiosSerial:
         attrs[3] = 0  # lflag: non-canonical, no ECHO/ICANON/ISIG/IEXTEN
         attrs[6][t.VMIN] = 0
         attrs[6][t.VTIME] = 0
+        attrs[4] = speed
+        attrs[5] = speed
         try:
-            attrs[4] = speed
-            attrs[5] = speed
             t.tcsetattr(self._fd, t.TCSANOW, attrs)
         except t.error as exc:
-            if sys.platform == "darwin":
-                # macOS hardware serial drivers without B1000000 in <sys/termios.h>
-                # accept non-standard rates via IOSSIOSPEED (_IOW('T', 2, speed_t)).
-                import fcntl
-                import struct
-
-                base = getattr(t, "B230400", getattr(t, "B115200", 115200))
-                attrs[4] = base
-                attrs[5] = base
-                t.tcsetattr(self._fd, t.TCSANOW, attrs)
-                iossiospeed = 0x80085402 if struct.calcsize("P") == 8 else 0x80045402
-                try:
-                    fcntl.ioctl(self._fd, iossiospeed, struct.pack("N", int(self.baudrate)))
-                except OSError as ioctl_exc:
-                    raise RuntimeError(
-                        f"failed to set {self.baudrate} baud on {self.port} via termios "
-                        f"({exc}) or macOS IOSSIOSPEED ({ioctl_exc})"
-                    ) from ioctl_exc
-                return
             raise RuntimeError(
                 f"failed to set {self.baudrate} baud on {self.port} via termios: {exc}"
             ) from exc
+
+        if custom_speed:
+            import fcntl
+            import struct
+
+            iossiospeed = 0x80085402 if struct.calcsize("P") == 8 else 0x80045402
+            try:
+                fcntl.ioctl(self._fd, iossiospeed, struct.pack("N", self.baudrate))
+            except OSError as exc:
+                raise RuntimeError(
+                    f"failed to set {self.baudrate} baud on {self.port} via macOS IOSSIOSPEED: {exc}"
+                ) from exc
+            return
 
         readback = t.tcgetattr(self._fd)
         if readback[4] != speed or readback[5] != speed:
@@ -1023,6 +1018,9 @@ def run_on_serial_hardware(
     check_crc: bool = True,
     hold_reset_after: bool = False,
 ) -> ExecResult:
+    flash_packet = None
+    if flash_image_bytes is not None:
+        flash_packet = HostBridgeCodec.encode_stage_flash(0, flash_image_bytes)
     bank_words = {b: parse_hex_words(p) for b, p in sorted(bank_hex_paths.items())}
     exp_crc = compute_multibank_pm_crc(bank_words) if bank_words else 0x0000
 
@@ -1031,7 +1029,17 @@ def run_on_serial_hardware(
         ser.reset_output_buffer()
 
         ser.write(HostBridgeCodec.encode_ping())
-        HostBridgeCodec.decode_ping(ser.read(8))
+        _, version, _ = HostBridgeCodec.decode_ping(ser.read(8))
+        # STAGE_FLASH acknowledges the incoming CRC even if the write address wraps.
+        if (
+            flash_image_bytes is not None
+            and len(flash_image_bytes) > LEGACY_FLASH_BRAM_CAPACITY
+            and version != 3
+        ):
+            raise ValueError(
+                f"ICP2 v{version} cannot confirm capacity for {len(flash_image_bytes)} bytes. "
+                "Reflash the board with the 16 KiB bitstream (--flash) or use at most 4096 bytes."
+            )
 
         ser.write(HostBridgeCodec.encode_set_cfg(0x00, run_ui, host_mask))
         cfg_echo = HostBridgeCodec.decode_set_cfg(ser.read(5))
@@ -1046,7 +1054,7 @@ def run_on_serial_hardware(
 
         if flash_image_bytes is not None:
             exp_fcrc = compute_bytes_crc16(flash_image_bytes)
-            ser.write(HostBridgeCodec.encode_stage_flash(0x0000, flash_image_bytes))
+            ser.write(flash_packet)
             fcnt, fcrc = HostBridgeCodec.decode_stage_flash(ser.read(6))
             if fcnt != len(flash_image_bytes) or fcrc != exp_fcrc:
                 raise RuntimeError(
@@ -1393,11 +1401,13 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
 def run_iverilog_flash_bram_probe(
     prog_words: Sequence[int],
     staged_chunks: Sequence[Tuple[int, bytes]],
-    capture_cycles: int = 512,
-) -> Dict[str, int]:
+    capture_cycles: int,
+    read_count: int,
+) -> bytes:
     """Stage one or more `(start_addr, payload)` chunks into `spi_flash_bram` over
     the 8N1 UART `CMD_STAGE_FLASH` interface under `iverilog`, run `prog_words`
-    with `BENCH_FLASH_EMU_EN` enabled, and read back the live DUT pins."""
+    with `BENCH_FLASH_EMU_EN` enabled. The streaming probe strobes
+    each byte onto uo_out with a one-cycle active-low pulse on uio[4]."""
     iverilog = find_sim_tool("iverilog")
     vvp = find_sim_tool("vvp")
     verilog_sources = _common_verilog_sources() + [SCRIPT_DIR / "tb_icepi_zero_loopback.v"]
@@ -1408,8 +1418,10 @@ def run_iverilog_flash_bram_probe(
         script_file = tmp_dir / "uart_script.txt"
         resp_file = tmp_dir / "uart_resp.txt"
 
+        # Scale UART clocks per bit for bulk staging in simulation.
         subprocess.run(
-            [iverilog, "-g2012", "-Wall", "-s", "tb_icepi_zero_loopback", "-o", str(vvp_bin)]
+            [iverilog, "-g2012", "-Wall", "-s", "tb_icepi_zero_loopback",
+             "-Ptb_icepi_zero_loopback.CLKS_PER_BIT=10", "-o", str(vvp_bin)]
             + [str(s) for s in verilog_sources],
             check=True,
         )
@@ -1443,13 +1455,13 @@ def run_iverilog_flash_bram_probe(
                 run_capture=True,
             )
         )
+        script_lines.append(f"F {read_count}")
         script_lines.append("R 7")
-        emit_tx(HostBridgeCodec.encode_read_pins())
-        script_lines.append("R 8")
 
         script_file.write_text("\n".join(script_lines) + "\n", encoding="utf-8")
         subprocess.run(
             [vvp, str(vvp_bin), f"+SCRIPT={script_file}", f"+RESP={resp_file}"],
+            timeout=300,
             check=True,
         )
         raw_lines = resp_file.read_text(encoding="utf-8").splitlines()
@@ -1474,11 +1486,11 @@ def run_iverilog_flash_bram_probe(
     pcnt, pcrc = HostBridgeCodec.decode_stage_prog(take(6))
     if pcnt != len(prog_words) or pcrc != exp_crc:
         raise AssertionError("STAGE_PROG CRC/count mismatch")
+    readback = take(read_count)
     st, hw_crc, _rle = HostBridgeCodec.decode_exec(take(7))
     if hw_crc != exp_crc or not (st & 0x02):
         raise AssertionError(f"EXEC failed: status=0x{st:02x}, hw_crc=0x{hw_crc:04x}")
-    pins = HostBridgeCodec.decode_read_pins(take(8))
-    return {"final_uo_out": pins["uo_out"], "pins": pins}
+    return readback
 
 
 class _ByteCursor:
