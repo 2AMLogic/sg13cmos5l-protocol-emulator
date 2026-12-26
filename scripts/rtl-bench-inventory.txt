@@ -42,6 +42,7 @@ include firmware-i2c-sr
 include firmware-i2c-target
 include firmware-i2c-target-pair
 include firmware-swd
+include firmware-jtag
 include isa-lockstep
 include boot-rom
 include firmware-host-supervisor

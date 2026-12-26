@@ -97,6 +97,11 @@
 # firmware-mutant negative controls; 3-corner 4-state post-PnR SDF coverage is
 # also recorded in `docs/data/silicon_assurance_summary.json`). The PDK
 # revision is unchanged.
+# Refreshed 2026-12-24 for issue #859 (IEEE 1149.1 JTAG controller): a
+# `firmware-jtag` experiment line is added (Icarus cocotb run + independent
+# 16-state IEEE 1149.1 TAP reference model and self-test, plus 3-corner 4-state
+# SDF coverage via scripts/run_silicon_assurance.py). The PDK revision is
+# unchanged.
 #
 # Refreshed 2026-12-24 for issue #905 (post-DR 0028 WS2812 receiver firmware
 # `firmware/asm/ws2812_rx.asm`): a `firmware-ws2812-rx` experiment line is
@@ -369,7 +374,7 @@ file  .github/workflows/gds.yaml
 #   device stretch (experiments firmware-ps2, firmware-ps2-gate-level [PDK]),
 #   plus post-freeze firmware-swd, firmware-dali, firmware-dmx512, firmware-can,
 #   firmware-i2s, firmware-midi, firmware-modbus, firmware-nec-ir{,-rx},
-#   firmware-onewire.
+#   firmware-onewire, firmware-jtag.
 # Row 14, reset, power-up, reselect: experiments reset-power-up [PDK] (gate
 #   level, random and X initial state), reset-pin-through, boot-rom,
 #   firmware-gate-level [PDK]. (The row's State text predates the
@@ -417,6 +422,7 @@ experiment  firmware-dmx512  verification/test_firmware_dmx512.py + reference_mo
 experiment  firmware-nec-ir  verification/test_firmware_nec_ir.py + reference_models/nec_ir.py; `klt functional-verification verification/request-firmware-nec-ir.json --format json`; model self-test `python3 verification/test_nec_ir_model.py` (in `npm run lint`); the mutation and stretched-capture controls are tests in the bench
 experiment  firmware-nec-ir-rx  verification/test_firmware_nec_ir_rx.py + reference_models/nec_ir.py (the encoder drives, the envelope conversion and decoder self-checks are bench tests); `klt functional-verification verification/request-firmware-nec-ir-rx.json --format json`; the mutated-sample-point and x1.5-stretched negative controls are tests in the bench; no gate-level leg
 experiment  firmware-swd  verification/test_firmware_swd.py + reference_models/swd.py; `klt functional-verification verification/request-firmware-swd.json --format json`; model self-test `python3 verification/test_swd_model.py` (in `npm run lint`); mutant programs and WAIT/FAULT ACK runs are tests in the bench; no gate-level leg
+experiment  firmware-jtag  verification/test_firmware_jtag.py + reference_models/jtag.py; `klt functional-verification verification/request-firmware-jtag.json --format json`; model self-test `python3 verification/test_jtag_model.py` (in `npm run lint`); four negative-control mutation tests (wrong TMS sequence, late TDO sample, wrong bit order, low final BYPASS instruction bit) are tests in the bench; 3-corner 4-state SDF in scripts/run_silicon_assurance.py (issue #859)
 experiment  firmware-modbus  verification/test_firmware_modbus.py + reference_models/modbus_rtu.py; `klt functional-verification verification/request-firmware-modbus.json --format json`; model self-test `python3 verification/test_modbus_rtu_model.py` (in `npm run lint`); the retimed-capture negative control (test_capture_path_negative_control) is a test in the bench; no gate-level leg
 experiment  firmware-modbus-client  verification/test_firmware_modbus_client.py + reference_models/modbus_rtu.py; `klt functional-verification verification/request-firmware-modbus-client.json --format json`; model self-test `python3 verification/test_modbus_rtu_model.py` (in `npm run lint`); the mutated-image negative controls are a test in the bench; no gate-level leg (issue #893)
 experiment  firmware-can  verification/test_firmware_can.py + reference_models/can_2a.py; `klt functional-verification verification/request-firmware-can.json --format json`; model self-test `python3 verification/test_can_2a_model.py`; generator gate `python3 firmware/tools/test_gen_can_2a.py` (CAN 2.0A node, issue #450)

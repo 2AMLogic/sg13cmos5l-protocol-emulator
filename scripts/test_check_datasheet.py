@@ -230,6 +230,18 @@ class ReadmeCatalogDrift(TreeTestCase):
         self.assertTrue(any("row 9" in e and "125 kbit/s" in e for e in errs), errs)
         self.assertTrue(any("row 9" in e and "1 Mbit/s" in e for e in errs), errs)
 
+    def test_jtag_peak_and_steady_scan_figures_are_required(self):
+        readme = self.root / "README.md"
+        original = readme.read_text()
+        row = next(line for line in original.splitlines() if "| `jtag_probe.asm` |" in line)
+        for figure in ("25 MHz", "5.56 MHz", "2.94 MHz", "2 cyc/TCK", "9 cyc/TCK", "17 cyc/TCK"):
+            with self.subTest(figure=figure):
+                cells = row.split("|")
+                cells[5] = cells[5].replace("`", "").replace(figure, "")
+                readme.write_text(original.replace(row, "|".join(cells)))
+                self.assertTrue(any("row 16" in err and f"`{figure}`" in err
+                                    for err in self.readme_errors()))
+
     def test_framing_or_hardware_crc_drift_fails(self):
         self.edit_readme("8N2 + software `CRC-16/MODBUS`", "8N1 + hardware-assisted `CRC-16/MODBUS`")
         errs = self.readme_errors()

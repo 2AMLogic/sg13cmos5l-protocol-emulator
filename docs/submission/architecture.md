@@ -530,9 +530,9 @@ measurement:
   run ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md),
   `scripts/run_silicon_assurance.py`,
   [`silicon_assurance_summary.json`](../../docs/data/silicon_assurance_summary.json))
-  runs every committed firmware image, all 32 with PS/2 and WS2812 among
+  runs 51 audited firmware images with PS/2, WS2812, I²S RX and JTAG among
   them, in 4-state SDF gate-level simulation on the same netlist, SDFs and
-  SDC at the same three corners (`96/96` corner runs), and the 3
+  SDC at the same three corners (`153/153` corner runs), and the 3
   multi-engine workloads (`9/9`), the 4 boot paths (`4/4` at each corner)
   and 10 reset-release offsets (`30/30`). The boot programs, PS/2 and WS2812
   have SDF evidence from that run only, and the constrained-random
@@ -624,9 +624,9 @@ record.
 - **3-corner 4-state SDF & transistor-level SPICE pad coverage:** Beyond the
   `klt` routed-SDF core and 4-protocol records cited above, the 6-track silicon
   assurance suite ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md))
-  runs 3-corner 4-state (`0/1/X/Z`) SDF GLS across all 15 single-engine
-  protocols and all 3 multi-engine concurrent workloads (Track 1, `140/140`
-  PASS: `105` post-route SDF corner runs and `35` 4-state RTL runs), and the
+  runs 3-corner 4-state (`0/1/X/Z`) SDF GLS across all 16 single-engine
+  protocols and all 3 multi-engine concurrent workloads (Track 1, `216/216`
+  PASS: `162` post-route SDF corner runs and `54` 4-state RTL runs), and the
   same SDF GLS across all 4 boot straps and 10 full-period (`0.0..19.8 ns`)
   reset-release offsets (Track 2, `27/27` boot-case and `30/30` offset runs
   PASS), plus `ngspice-47` PSP103

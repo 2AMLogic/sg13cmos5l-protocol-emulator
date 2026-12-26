@@ -61,7 +61,7 @@ source.
 | Lean 4 theorems (operational model, zero `sorry`, zero custom axioms) | `116` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
 | Equivalence against the committed 8×4 routed gate-level netlist (`4` SRAMs) | `47 of 47` port bundles (`380` bits) |
-| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 53` `.cycles.txt` reports, incl. boot ROM) |
+| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 54` `.cycles.txt` reports, incl. boot ROM) |
 | Planted hardware, table and gate-level bugs caught | `23 of 23` |
 
 With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
@@ -146,6 +146,7 @@ extracted delays at three corners.
 | 13 | **DALI Control Device (Forward TX + Backward RX)** | `dali_master.asm` | `230` | `1,200 bit/s` (`20,823–20,837` cyc / `~416.7 µs` half-bit) IEEE Manchester, 16-bit forward TX + 8-bit backward RX + 2-stop-bit idle | `reference_models/dali.py` | RTL, **3-Corner 4-State SDF**, SPICE |
 | 14 | **MIDI 1.0 Serial TX** | `midi_tx.asm` | `108` | `31.25 kbaud` (`1,600` cyc/bit = `0.000%` quantization error at 50 MHz), 8N1 channel messages | `reference_models/midi.py` | RTL, **3-Corner 4-State SDF**, SPICE |
 | 15 | **NEC Infrared TX & Demodulated RX** + **I²S Audio TX** | `nec_ir.asm`, `nec_ir_rx.asm`, `i2s_tx.asm` | `139–256` | `37.99 kHz` (`1,316` cyc/period, `38 kHz`-class) 32-bit pulse-distance IR TX + envelope RX; `3.125 MHz` BCLK (`16` cyc/BCLK, `48.83 kHz` `f_s`, stereo 16-bit) I²S | `reference_models/{nec_ir,i2s}.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+| 16 | **IEEE 1149.1 JTAG Controller** | `jtag_probe.asm` | `128` | Peak TCK during navigation `25 MHz` (`2` cyc/TCK). Steady-state scans run at `5.56 MHz` (`9` cyc/TCK) for 32-bit `IDCODE` and 16-bit IR, and `2.94 MHz` (`17` cyc/TCK) for the 1-bit delayed `BYPASS` DR (`77` total TCK rises). | `reference_models/jtag.py` | RTL, **3-Corner 4-State SDF** |
 
 Companion receivers `ws2812_rx.asm` (`164` words), `i2s_rx.asm` (`250`
 words) and `midi_rx.asm` (`218` words), the I2C target
@@ -160,7 +161,7 @@ SPI-flash loader `supervisor.asm` (`188` words), the live UART host-command
 supervisor `host_supervisor.asm` (`248` words), the passive multi-protocol bus
 classifiers `classify_rules.asm` (rules-based, `236` words) and
 `classify_learned.asm` (learned, `243` words) and the 16-opcode coverage image
-`demo_roundtrip.asm` (`27` words) bring the committed suite to `52` images (full per-image table in
+`demo_roundtrip.asm` (`27` words) bring the committed suite to `53` images (full per-image table in
 [`docs/info.md`](docs/info.md); machine-readable rate and framing specs in
 [`firmware/protocol_catalog.json`](firmware/protocol_catalog.json)).
 

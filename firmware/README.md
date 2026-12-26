@@ -172,6 +172,12 @@ firmware/
                          (live P1 CRC-5/USB) + DATA0 8-byte GET_DESCRIPTOR
                          payload (live P1 CRC-16/USB) with P2 NRZI zero-toggles
                          and live 6-ones bit stuffing on the frozen DR 0017 ISA
+    jtag_probe.asm       IEEE 1149.1 JTAG CONTROLLER (probe/host) on the
+                         Digilent 6-pin upper uio row (TMS=uio[0], TDI=uio[1],
+                         TDO=uio[2], TCK=uio[3]; UIO_DIR=0x0B): 5x TMS=1
+                         Test-Logic-Reset, 32-bit IDCODE read, 16-bit all-ones
+                         BYPASS IR load (MAX_IR_LEN=16), and 9-bit 0x4B BYPASS
+                         DR scan reported on uo_out (issue #859, 0 RTL edits)
     eth_10bt_p.asm       10BASE-T TRANSMITTER, TD+ on uo_out[0] from Engine
                          0, in lockstep with eth_10bt_n.asm on Engine 1:
                          10 Mbit/s Manchester at a 60 MHz core clock (6
@@ -2137,6 +2143,94 @@ python3 verification/test_usb_ls_model.py
 klt functional-verification verification/request-firmware-usb-ls.json --format json
 ```
 
+## `jtag_probe.asm` — IEEE 1149.1 JTAG controller (issue #859)
+
+[`firmware/asm/jtag_probe.asm`](asm/jtag_probe.asm) (**128 of 256 words**,
+report [`firmware/build/jtag_probe.cycles.txt`](build/jtag_probe.cycles.txt),
+**0 assembler data-dependent-latency warnings**) implements an IEEE 1149.1 JTAG
+controller (probe/host) purely in firmware on the frozen DR 0017 16-opcode ISA
+with zero RTL or control-space changes.
+
+**Digilent 6-pin JTAG / Pmod header pinout (upper `uio` row, `UIO_DIR = 0x0B`, `UIO_OD = 0x00`).**
+IEEE 1149.1 names `TDI` and `TDO` from the target TAP's perspective. Because
+the ASIC acts as the JTAG **controller/probe** (like a Digilent JTAG-HS2 cable),
+its upper `uio[3:0]` row matches the 6-pin 100-mil Digilent JTAG header pin-for-pin:
+
+| Upper Pmod / JTAG-HS2 Pin | Pad | Signal | Direction (from ASIC) | Notes |
+|---:|---|---|---|---|
+| Pin 1 | `uio[0]` | `TMS` | Push-pull output (`0x01`) | Preloaded high (`0x01`) before `WCTL UIO_DIR, 0x0B` |
+| Pin 2 | `uio[1]` | `TDI` | Push-pull output (`0x02`) | Drives target TAP's `TDI` input |
+| Pin 3 | `uio[2]` | `TDO` | Input (`0x04`) | Samples target TAP's `TDO` output (`UIO_DIR[2] = 0`) |
+| Pin 4 | `uio[3]` | `TCK` | Push-pull output (`0x08`) | Preloaded low (`0`) before `WCTL UIO_DIR, 0x0B`, rests low at `HALT` |
+| Pin 5 | `GND` | `GND` | Common ground | Connect 1-to-1 to target JTAG Pin 5 |
+| Pin 6 | `3V3` | `VCC` / `VDD` | 3.3 V supply (`VREF`) | Leave unconnected for self-powered targets; level-shift for non-3.3 V TAPs |
+
+**Supported IR length ceiling (`MAX_IR_LEN = 16` bits) and end-to-end sequence.**
+1. **`Test-Logic-Reset`**: clocks `5` rising `TCK` edges with `TMS = 1` (forces
+   any 16-state IEEE 1149.1 TAP into `Test-Logic-Reset` and selects `IDCODE` on
+   TAPs that implement it).
+2. **`IDCODE` 32-bit `Shift-DR` read**: navigates `Test-Logic-Reset ->
+   Run-Test/Idle -> Select-DR-Scan -> Capture-DR -> Shift-DR` (`4` `TCK`
+   clocks) and shifts `32` bits LSB-first (`31` clocks with `TMS = 0`, `32`nd
+   clock with `TMS = 1 -> Exit1-DR`), streaming each masked `TDO` sample
+   (`0x04` or `0x00`) onto `uo_out` with zero data-dependent branches.
+3. **Mandatory `BYPASS` `Shift-IR` load (`MAX_IR_LEN = 16`)**: navigates
+   `Exit1-DR -> Update-DR -> Select-DR-Scan -> Select-IR-Scan -> Capture-IR ->
+   Shift-IR` (`5` `TCK` clocks) and shifts `16` ones (`TDI = 1`; `15` clocks
+   with `TMS = 0`, `16`th clock with `TMS = 1 -> Exit1-IR`), streaming the
+   observed `TDO` bits (starting with the mandatory binary `...01` IR capture,
+   followed by shifted-in `1`s when `ir_length < 16`) onto `uo_out`. Shifting
+   `16` ones loads the mandatory all-ones `BYPASS` opcode into any single TAP
+   (or series scan chain) whose total IR length is `2 <= ir_length <= 16` bits.
+4. **1-bit `BYPASS` `Shift-DR` pattern scan (`0x4B`)**: navigates `Exit1-IR ->
+   Update-IR -> Select-DR-Scan -> Capture-DR -> Shift-DR` (`4` `TCK` clocks,
+   latching `BYPASS` on the `Update-IR` falling edge and capturing mandatory
+   `0` into the 1-bit `BYPASS` DR) and shifts the non-palindromic 8-bit test
+   pattern `0x4B` (`0b0100_1011`, LSB-first) plus `1` flush bit (`9` `Shift-DR`
+   clocks, `9`th with `TMS = 1 -> Exit1-DR`), observing `[0] + bits_lsb(0x4B)`
+   (the captured `0` followed by `0x4B` delayed by `1` `TCK` bit) on `uo_out`.
+5. **Clean park**: navigates `Exit1-DR -> Update-DR -> Run-Test/Idle` (`2`
+   `TCK` clocks, `77` `TCK` rising edges total across the run), leaves
+   `TCK = 0, TMS = 0, TDI = 0`, and executes `HALT`.
+
+**Cycle accounting and `TDO` falling-edge sample margin.**
+All figures below are exact core clock cycles (`1` cycle = `20 ns` only at
+target-spec row 4's **unconfirmed** `50 MHz` core clock; wall-clock MHz figures
+are arithmetic, not silicon measurements). IEEE 1149.1 TAPs update `TDO` on the
+**falling** edge of `TCK`; `jtag_probe.asm` changes `TMS` and `TDI` strictly
+while `TCK = 0` (never on the same `OUT` that moves `TCK`) and samples `TDO`
+(`IN R3, UIO_IN`) inside the `TCK`-low window before the next rising `TCK` edge:
+
+| Phase / `.cyclesec` | `TCK` high (cycles) | `TCK` low (cycles) | Period (cycles) | `TDO` sample after `TCK` fall | `TDO` sample before `TCK` rise |
+|---|---:|---:|---:|---:|---:|
+| `Test-Logic-Reset` (`tlr_bit`) | `1` | `3` (`6` on exit) | `4` (`7` on exit) | n/a (`TDO` hi-Z) | n/a (`TDO` hi-Z) |
+| State-navigation pulses | `1` | `1..4` | `2..5` | n/a (`TDO` hi-Z) | n/a (`TDO` hi-Z) |
+| IDCODE bits 0–30 | 1 | 8 | 9 | 4 | 4 |
+| IDCODE bit 31 (exit) | 1 | 10 | 11 | 4 | 6 |
+| IR bit 0 (entry) | 1 | 9 | 10 | 5 | 4 |
+| IR bits 1–14 | 1 | 8 | 9 | 4 | 4 |
+| IR bit 15 (exit) | 1 | 10 | 11 | 4 | 6 |
+| BYPASS bit 0 (entry) | 1 | 14 | 15 | 4 | 10 |
+| BYPASS bits 1–7 | 1 | 16 | 17 | 6 | 10 |
+| BYPASS bit 8 (flush and exit) | 1 | 12 | 13 | 6 | 6 |
+
+At the assumed 50 MHz core clock, the target sees a **25 MHz peak TCK** during
+navigation (2 cycles between rising edges). Steady-state scan rates are
+5.56 MHz for IDCODE and Shift-IR (9 cycles) and 2.94 MHz for BYPASS DR (17 cycles).
+
+Verified at RTL across `ir_length` in `{4, 5, 8, 16}` and four 32-bit `IDCODE`
+values plus four negative controls (wrong `TMS` sequence, late `TDO` sample,
+MSB-first bit order, and a low final `BYPASS` instruction bit) in
+[`verification/test_firmware_jtag.py`](../verification/test_firmware_jtag.py)
+([record](../verification/records/firmware-jtag/records/20261226-075711-9570eec.md))
+and across all 3 post-PnR 4-state SDF corners (`slow`/`typ`/`fast`, `0` `X`/`Z`
+errors, `0` RTL/ISS lockstep mismatches) via `scripts/run_silicon_assurance.py`.
+
+```bash
+python3 verification/test_jtag_model.py
+klt functional-verification verification/request-firmware-jtag.json --format json
+```
+
 ### `host_supervisor.asm` — live Engine 0 UART host-command supervisor (issue #944)
 
 `host_supervisor.asm` (248 words, `0` `HALT` instructions; words `0x00..0xF7`
@@ -2236,7 +2330,8 @@ conversation:
   matching what Board A sent, reported separately from conversation times.
 - **`excluded` (3 entries)**: `USB low-speed` (`usb_ls_tx.asm` is TX-only at
   33 cycles/bit; RX/turnaround waits on #858's feasibility go/no-go), `JTAG`
-  (not yet on `main`; waits on #859 plus a TAP target responder), and
+  (`jtag_probe.asm` is controller-only, with 9 / 17 cycles/TCK in steady-state scans and a 2-cycle navigation minimum; joining hopping
+  waits on a follow-up TAP target responder image), and
   `10BASE-T` (two-engine TX firmware `eth_10bt_{p,n}.asm` is in
   `firmware/asm/` (#949, after #877's routed-netlist runs), with Proposed
   DR 0029 proposing to admit 10BASE-T TX on the frozen ISA without P3;
@@ -2247,7 +2342,7 @@ conversation:
 
 ### 4×4 lane fit (#887) and wrapper notes
 
-All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
+All 16 shipped families fit #887's budget of at most
 **4 one-way lanes A→B and 4 one-way lanes B→A**:
 
 - **Shared open-drain / tri-state wires**: `I²C` (`2/2`), `PS/2` (`2/2`), and
@@ -2285,7 +2380,7 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `null` (control gear) | #895 |
 | 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, 256/256 words) | `null` (target) | #895 |
 | 14 | NEC infrared | `one-way` | 1 / 0 | `nec_ir.asm` (loops, 38 kHz carrier) | `nec_ir_rx.asm` (loops, demodulated) | #887 |
-| 15 | JTAG | `excluded` (conditional) | 3 / 1 | `null` | `null` | #859 |
+| 15 | JTAG | `excluded` (conditional) | 3 / 1 | `jtag_probe.asm` (halts, fixed) | `null` | #859 |
 | 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | `null` | #858 |
 | — | 10BASE-T | `excluded` (`52.98 MHz < 60 MHz`) | 2 / 0 | `null` | `null` | #877 |
 

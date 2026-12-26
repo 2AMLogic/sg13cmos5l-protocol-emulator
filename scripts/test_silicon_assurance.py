@@ -7,9 +7,8 @@ Verifies:
      provenance, `docs/silicon-assurance-audit.md` presence & public hygiene,
      and zero leaked home/temp paths or hostnames.
   2. Track 1: 4-state (`0/1/X/Z`) 3-corner (`slow`, `typ`, `fast`) post-PnR SDF
-     gate-level simulation coverage across all 16 canonical protocol suites
-     (`48/48` PASS) and every audited `firmware/build/*.hex` image
-     (three SDF corners and one 4-state RTL run per image), plus DR 0027 4-engine
+     gate-level simulation coverage across the canonical protocol suites and every
+     audited `firmware/build/*.hex` image, with RTL and all three SDF corners, plus DR 0027 4-engine
      concurrent `multi_engine_sdf` (`multi_engine_bridge`, `multi_engine_loopback`,
      and `multi_engine_sec_pm_reload_eng3`) on 4-engine `S.2` summaries, zero
      X/Z output errors, zero RTL/ISS lockstep mismatches, monotonic
@@ -81,6 +80,7 @@ EXPECTED_CANONICAL_PROTOCOLS = {
     "can_2a",
     "onewire",
     "usb_ls_tx",
+    "jtag_controller",
 }
 
 
@@ -175,16 +175,18 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         "nom_typ_1p20V_25C": "-Ttyp",
         "nom_fast_1p32V_m40C": "-Tmin",
     }
-    assert t1["shipped_protocol_count"] == 15
-    assert t1["canonical_protocol_suite_count"] == 16
-    assert t1["canonical_protocol_corner_runs"] == 48
-    assert t1["canonical_protocol_corner_passes"] == 48
+    assert t1["shipped_protocol_count"] == 16
+    assert t1["canonical_protocol_suite_count"] == 17
+    assert t1["canonical_protocol_corner_runs"] == 51
+    assert t1["canonical_protocol_corner_passes"] == 51
     assert t1["total_x_or_z_errors"] == 0
     assert t1["total_rtl_lockstep_mismatches"] == 0
     assert t1["total_iss_lockstep_mismatches"] == 0
 
     canon_by_id = {p["protocol_id"]: p for p in t1["canonical_protocols"]}
     assert set(canon_by_id) == EXPECTED_CANONICAL_PROTOCOLS
+    assert "i2s_rx" in canon_by_id["i2s_tx"]["verified_images"]
+    assert "jtag_probe" in canon_by_id["jtag_controller"]["verified_images"]
     for pid, pentry in canon_by_id.items():
         assert pentry["all_3_corners_pass"] is True, pid
         assert pentry["x_or_z_errors_total"] == 0, pid
@@ -1247,6 +1249,73 @@ endmodule
         assert ts_t2[:3] == [2280, 2450, 4725], f"Track 2 boot TB failed 1ps logging: {evs_t2}"
 
 
+def test_jtag_pin_event_grading() -> None:
+    plan = rsa.build_protocol_plan("jtag_probe")
+    events = rsa.ideal_pin_events(plan.iss_expected)
+
+    def grade(trace):
+        samples, x_errors, _ = rsa.reconstruct_cycle_samples_from_events(trace, plan.num_cycles)
+        assert x_errors == 0
+        return rsa.grade_protocol_waveform(plan, trace, samples)
+
+    assert grade(events)["tck_rising_edges"] == 77
+
+    # Cross-check the catalog's full period range against every rise, including navigation.
+    rises = [i for i in range(1, len(events))
+             if events[i - 1][2][-4] == "0" and events[i][2][-4] == "1"]
+    periods_ps = [events[b][0] - events[a][0] for a, b in zip(rises, rises[1:])]
+    catalog = json.loads((REPO_ROOT / "firmware/protocol_catalog.json").read_text())
+    limits = catalog["images"]["jtag_probe"]["cycles_per_unit"]
+    assert [min(periods_ps), max(periods_ps)] == [cycles * rsa.CLK_PERIOD_PS for cycles in limits]
+
+    # Release TMS to its pull-up just before the first navigation rise, then
+    # re-enable its low driver at the rise. The cycle strobes miss the glitch.
+    i = rises[5]
+    t, uo, uio, oe = events[i - 1]
+    rise = events[i][0]
+    assert uio.endswith("0000") and oe.endswith("1011") and t < rise - 1000
+    released = (rise - 1000, uo, uio, oe[:-1] + "0")
+    for setup_events in ([released], [released, (rise, uo, uio, oe)]):
+        late_tms = events[:i] + setup_events + events[i:]
+        samples, _, _ = rsa.reconstruct_cycle_samples_from_events(late_tms, plan.num_cycles)
+        assert samples == plan.iss_expected
+        try:
+            grade(late_tms)
+        except AssertionError as exc:
+            assert "tms-zero-setup" in str(exc), exc
+        else:
+            raise AssertionError("routed JTAG grader accepted zero TMS setup")
+
+    # The first nine clocks reset and navigate. Just after the tenth falling
+    # edge, insert a 3 ns TCK pulse inside the IDCODE scan, between ISS strobes.
+    falls = [i for i in range(1, len(events))
+             if events[i - 1][2][-4] == "1" and events[i][2][-4] == "0"]
+    i = falls[9]
+    t, uo, uio, oe = events[i]
+    assert oe == "00001011" and events[i + 1][0] > t + 5000
+    pulse = [(t + 2000, uo, f"{int(uio, 2) | 8:08b}", oe), (t + 5000, uo, uio, oe)]
+    glitched = events[:i + 1] + pulse + events[i + 1:]
+    samples, _, _ = rsa.reconstruct_cycle_samples_from_events(glitched, plan.num_cycles)
+    assert samples == plan.iss_expected
+    try:
+        grade(glitched)
+    except AssertionError as exc:
+        assert "expected 77 TCK rises, got 78" in str(exc), exc
+    else:
+        raise AssertionError("routed JTAG grader missed an extra clock between strobes")
+
+    # TMS and TDI are high together only for the final Shift-IR bit. Dropping
+    # TDI for its setup, clock and hold preserves the decoded BYPASS alias.
+    wrong_ir = [(t, uo, f"{int(uio, 2) & ~2:08b}" if uio.endswith("11") else uio, oe)
+                for t, uo, uio, oe in events]
+    try:
+        grade(wrong_ir)
+    except AssertionError as exc:
+        assert "BYPASS Shift-IR TDI bits" in str(exc), exc
+    else:
+        raise AssertionError("routed JTAG grader accepted a low final BYPASS instruction bit")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1272,7 +1341,8 @@ def main() -> int:
     test_track6_foundry_drc_and_klt_record_negative_controls()
     test_sub_ns_event_loggers_keep_edges_under_1ns_distinct()
     test_whole_ns_timings_are_disclosed_as_pending_refresh()
-    total = len(summary_tests) + 4
+    test_jtag_pin_event_grading()
+    total = len(summary_tests) + 5
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 

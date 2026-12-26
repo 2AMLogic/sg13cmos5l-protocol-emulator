@@ -311,6 +311,7 @@ The table is mechanically checked against `firmware/asm/`,
 | [`supervisor`](../firmware/asm/supervisor.asm) | Engine 0 multi-engine SPI-flash runtime loader (DR 0027 / DR 0030, issue #866): bootstraps Slot 1 into Engine 1 (`PIN_UIO_MASK = 0x00`), polls mailbox `MBOX_STATUS` bit 7 / `MBOX_DATA` for `(target, slot)` commands, streams 256 words + word 256 CRC-16/XMODEM over SPI `0x03` READ on `uio[0..3]` into stopped target SRAM (`SEC_PM_LO`), refuses bad or `0x0000` CRCs with `uio_oe[7:4] == 0`, assigns `PIN_UIO_MASK = 0xF0` (`W0..W3`), and starts target (`ENG_CTRL`) | 52,495 core cycles mailbox send to target first instruction (SPI read 11 per bit) | 188 | 204 | [`test_firmware_supervisor.py`](../verification/test_firmware_supervisor.py) | [firmware-supervisor 20261224-191558-732e32e](../verification/records/firmware-supervisor/records/20261224-191558-732e32e.md) |
 | [`classify_rules`](../firmware/asm/classify_rules.asm) | Engine 1 passive multi-protocol rules-based bus classifier (DR 0027 / DR 0030, issue #867): samples unknown traffic on `uio[7:4]` (`W0..W3`) with zero `UIO_DIR`/`UIO_OD`/`UIO_OUT` writes (`uio_oe[7:4] == 0`), classifies `uart` (`0x02`), `can` (`0x04`), `i2c` (`0x05`), `spi` (`0x06`), `ws2812` (`0x80`), or `unknown` (`0xC0`), posts verdict to Engine 0 via `MBOX_DATA` (mirrored on `UO_OUT`), and executes `HALT` (`1,400/1,400` exact `(answer, commit_ns)` match vs `classifier/rules.py`) | poll loop 11 (+4 glitch confirm); fastest verified: SPI 6.25/SCLK, CAN 50/bit, WS2812 62.5/bit, UART 108.5/bit, I2C 125/SCL | 236 | 243 | [`test_firmware_classify_rules.py`](../verification/test_firmware_classify_rules.py) | [firmware-classify-rules 20261224-220642-55f0229](../verification/records/firmware-classify-rules/records/20261224-220642-55f0229.md) |
 | [`classify_learned`](../firmware/asm/classify_learned.asm) | Engine 1 passive learned unknown-bus classifier (DR 0030, issue #868): samples `uio[7:4]` (`W0..W3`, `uio_oe == 0x00`) into `PM[243..255]`, scores a 21-column packed ternary score table (`27` words = `54 B`), posts DR 0030 mailbox verdict byte (`0x02`/`0x04`/`0x05`/`0x06`/`0x80`/`0xC0`) to Engine 0, mirrors on `uo_out`, and `HALT`s | 14 per bit (NRZ burst capture); 7 per quiet poll | 243 | 250 | [`test_firmware_classify_learned.py`](../verification/test_firmware_classify_learned.py) | [firmware-classify-learned 20261224-214212-b7b6965](../verification/records/firmware-classify-learned/records/20261224-214212-b7b6965.md) |
+| [`jtag_probe`](../firmware/asm/jtag_probe.asm) | IEEE 1149.1 JTAG controller (probe/host) on the Digilent 6-pin upper `uio` row (`TMS = uio[0]`, `TDI = uio[1]`, `TDO = uio[2]`, `TCK = uio[3]`; `UIO_DIR = 0x0B`): `Test-Logic-Reset` (5 `TMS=1` rises), 32-bit `IDCODE` read, 16-bit all-ones `BYPASS` IR load (`MAX_IR_LEN = 16`), and 9-bit `0x4B` `BYPASS` DR scan streamed onto `uo_out` (issue #859) | Peak navigation TCK 2 cycles (25 MHz at the assumed 50 MHz core clock). Steady IDCODE/IR and BYPASS DR scans take 9 and 17 cycles/TCK. TCK is high for 1 cycle. TDO is sampled 4..6 cycles after the fall and 4..10 before the rise (77 rising edges). | 128 | 128 | [`test_firmware_jtag.py`](../verification/test_firmware_jtag.py) | [firmware-jtag 20261226-075711-9570eec](../verification/records/firmware-jtag/records/20261226-075711-9570eec.md) |
 | [`demo_roundtrip`](../firmware/asm/demo_roundtrip.asm) | none (assembler and load-phase round-trip coverage program) | n/a | 27 | 30 | [`test_firmware_roundtrip.py`](../verification/test_firmware_roundtrip.py) | [firmware-assembler-roundtrip 20261224-160829-f32faa8](../verification/records/firmware-assembler-roundtrip/records/20261224-160829-f32faa8.md) |
 <!-- firmware-images:end -->
 
@@ -561,6 +562,8 @@ Observed in committed firmware (provisional, per image family):
 | I2C | SCL (1 = released) | `uio[2]` (port 11 bit 2) | yes in RTL, open-drain (`UIO_OD` = `0x0C`; the pad data is tied to 0 and `uio_oe` carries the bit, DR 0020); verified through a logical pad model at RTL, on the gate-level netlist at zero delay, and on the routed netlist with SDF delays (the repeated-START programs) |
 | I2C | SDA (1 = released) | `uio[3]` (`uio_out[3]`) | as SCL |
 | I2C | SCL / SDA sampled | `uio_in[2]` / `uio_in[3]` | yes (input) |
+| JTAG | TMS / TDI / TCK | `uio[0]` / `uio[1]` / `uio[3]` | yes in RTL and 3-corner 4-state SDF, push-pull (`UIO_DIR` = `0x0B`, `UIO_OD` = `0x00`; Digilent 6-pin JTAG Pmod Pins 1, 2, 4) |
+| JTAG | TDO sampled / bit stream | `uio[2]` (`uio_in[2]`, Pin 3) / `uo_out[7:0]` (`0x04` or `0x00`) | yes (input / dedicated output) |
 
 SPI and I2C are on the upper `uio` row as Tiny Tapeout's standard SPI and
 I2C Pmods wire it (DR 0010's target plan, moved by issue #155). The two
@@ -694,6 +697,15 @@ Pmods that put UART, SPI or I2C on one four-pin `uio` row. Against those:
   **I2C** (SCL `uio[2]`, SDA `uio[3]`) are on the upper `uio` row exactly as
   the standard SPI and I2C Pmods wire it. An unmodified Pmod plugs in; no
   wire adapter is needed.
+- **JTAG controller** (`jtag_probe.asm`, issue #859) uses the same upper `uio`
+  row (`UIO_DIR = 0x0B`, `UIO_OD = 0x00`) in standard **Digilent 6-pin JTAG /
+  JTAG-HS2 header order** (`Pin 1 = TMS = uio[0]`, `Pin 2 = TDI = uio[1]`,
+  `Pin 3 = TDO = uio[2]`, `Pin 4 = TCK = uio[3]`, `Pin 5 = GND`,
+  `Pin 6 = 3V3 / VDD`). Because IEEE 1149.1 names `TDI` and `TDO` from the
+  target TAP's perspective and this chip acts as the JTAG controller/probe,
+  Pins 1–5 wire 1-to-1 straight across to a 3.3 V target's 6-pin Digilent JTAG
+  header (leave Pin 6 disconnected if the target is self-powered, or insert a
+  level shifter for non-3.3 V TAPs).
 
 All three protocols now follow the recommended pinouts (DR 0010, "Target pin
 plan"): SPI and I2C moved in #155 and UART receive in #178.

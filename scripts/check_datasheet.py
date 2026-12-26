@@ -715,7 +715,7 @@ def check_assurance_counts(root: Path) -> list:
         ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [cycle_reports]),
         ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [committed_images]),
         ("docs/submission/row13-ps2.md", r"runs all (\d+) audited firmware images", [audited_images]),
-        (verification, r"Track 1\*\* covers the (\d+) loadable images", [audited_images]),
+        (verification, r"Track 1\*\* covers the (\d+) audited images", [audited_images]),
         (verification, r"`(\d+)/(\d+)` corner runs\) and all", [sdf, sdf]),
         (verification, r"`(\d+)/(\d+)` Track 1 runs PASS", [all_sdf + all_rtl] * 2),
         (verification, r"`(\d+)`\s+SDF corner runs and `(\d+)` 4-state RTL reference runs", [all_sdf, all_rtl]),

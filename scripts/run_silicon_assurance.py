@@ -6,9 +6,7 @@ buffered-A_DOUT LibreLane sign-off artifacts (gate-level netlist `.v`, extracted
 parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports):
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
-           all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every audited image in `firmware/build/*.hex`, with three SDF corners
-           and one 4-state RTL reference run per image),
+           all audited single-engine firmware images,
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -74,6 +72,7 @@ from reference_models import (  # noqa: E402
     i2c_controller,
     i2s,
     isa,
+    jtag,
     midi,
     modbus_rtu,
     nec_ir,
@@ -184,8 +183,7 @@ CORNER_SPECS: tuple[SdfCornerSpec, ...] = (
     ),
 )
 
-# Canonical 16 named protocol suites (plus midi_tx, midi_rx, demo_roundtrip)
-# mapping every single firmware/build/*.hex image to its protocol family.
+# Primary image for each canonical protocol suite.
 CANONICAL_PROTOCOL_MAP: dict[str, str] = {
     "uart_tx": "uart_tx",
     "uart_rx": "uart_rx",
@@ -203,6 +201,7 @@ CANONICAL_PROTOCOL_MAP: dict[str, str] = {
     "can_2a": "can_2a",
     "onewire": "onewire_master",
     "usb_ls_tx": "usb_ls_tx",
+    "jtag_controller": "jtag_probe",
 }
 
 IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
@@ -249,6 +248,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "onewire_master": "onewire",
     "onewire_device": "onewire",
     "usb_ls_tx": "usb_ls_tx",
+    "jtag_probe": "jtag_controller",
     "midi_tx": "midi_tx",
     "midi_rx": "midi_rx",
     "classify_learned": "bus_classifier",
@@ -512,6 +512,18 @@ def normalize_sdf_text(
         "renamed_instances_in_sdf": sum(1 for c in sdf_rename_counts.values() if c > 0),
     }
     return out_text, stats
+
+
+def ideal_pin_events(rows: list[tuple[int, int, int]]) -> list[tuple[int, str, str, str]]:
+    """Express ISS output changes in the event format used by the 4-state testbench."""
+    events = [(0, "00000000", "00000000", "00000000")]
+    previous = (0, 0, 0)
+    for edge, row in enumerate(rows, 1):
+        if row != previous:
+            uo, uio, oe = row
+            events.append((edge * CLK_PERIOD_PS + 1000, f"{uo:08b}", f"{uio:08b}", f"{oe:08b}"))
+            previous = row
+    return events
 
 
 def reconstruct_cycle_samples_from_events(
@@ -1456,6 +1468,44 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
             if cyc in changes:
                 cur_ui = changes[cyc]
             _record_step(cyc, cur_ui, 0x00)
+
+    # 12b. IEEE 1149.1 JTAG controller (TMS=uio[0], TDI=uio[1], TDO=uio[2], TCK=uio[3])
+    elif image_name == "jtag_probe":
+        tms_bit, tdi_bit, tdo_bit, tck_bit = 0, 1, 2, 3
+        tap = jtag.JtagTap(ir_length=5, idcode=0x4BA00477, ir_capture=0b10101)
+        cur_uio_in = (1 << tms_bit) | (1 << tdi_bit) | (1 << tdo_bit)
+        for cyc in range(900):
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            tms_oe = bool((uio_oe_v >> tms_bit) & 1)
+            tdi_oe = bool((uio_oe_v >> tdi_bit) & 1)
+            tdo_oe = bool((uio_oe_v >> tdo_bit) & 1)
+            tck_oe = bool((uio_oe_v >> tck_bit) & 1)
+            tms_lvl = ((uio_out_v >> tms_bit) & 1) if tms_oe else 1
+            tdi_lvl = ((uio_out_v >> tdi_bit) & 1) if tdi_oe else 1
+            tck_lvl = ((uio_out_v >> tck_bit) & 1) if tck_oe else 0
+            tap.on_pad(
+                float((cyc + 1) * 20),
+                tck_lvl,
+                tms_lvl,
+                tdi_lvl,
+                tck_host_oe=tck_oe,
+                tms_host_oe=tms_oe,
+                tdi_host_oe=tdi_oe,
+                tdo_host_oe=tdo_oe,
+            )
+            tdo_lvl = tap.drive if tap.drive is not None else 1
+            cur_uio_in = (
+                (tms_lvl << tms_bit)
+                | (tdi_lvl << tdi_bit)
+                | (tdo_lvl << tdo_bit)
+                | (tck_lvl << tck_bit)
+            )
+            if m.halted:
+                for tail in range(1, 20):
+                    _record_step(cyc + tail, 0x00, cur_uio_in)
+                break
+        tap.finish(float(len(iss_expected) * 20))
+        assert not tap.violations, f"jtag ISS violations: {tap.violations}"
 
     # 13. I2C target at 0x50 on DR 0030 bus row (SCL=uio[6], SDA=uio[7], UIO_OD=0xC0)
     elif image_name == "i2c_target":
@@ -2839,6 +2889,53 @@ def grade_protocol_waveform(
             "violations": 0,
             "packets": ["SETUP(addr=0x3f,endp=0,crc5=0x0e)", f"DATA0({p1.data.hex()},crc16=0xfbf4)"],
             "summary": "Decoded Low-Speed USB 1.1 SETUP + 8-byte DATA0 packets (NRZI + 6-ones stuffing + CRC-5/16 OK)",
+        }
+
+    if name == "jtag_probe":
+        tap = jtag.JtagTap(ir_length=5, idcode=0x4BA00477, ir_capture=0b10101)
+        dr_bits: list[int] = []
+        ir_bits: list[int] = []
+        for tps, uo_b, uio_b, oe_b in events:
+            # Resolve the header at each pin or OE transition. TMS/TDI pull up
+            # when released and TCK pulls down. An undriven pad may read X/Z.
+            tck_oe, tdo_oe, tdi_oe, tms_oe = map(int, oe_b[-4:])
+            tck = int(uio_b[-4]) if tck_oe else 0
+            tdi = int(uio_b[-2]) if tdi_oe else 1
+            tms = int(uio_b[-1]) if tms_oe else 1
+            pre_state = tap.state
+            rises_before = tap.rise_count
+            tap.on_pad(
+                tps / 1000, tck, tms, tdi,
+                tck_host_oe=bool(tck_oe), tms_host_oe=bool(tms_oe),
+                tdi_host_oe=bool(tdi_oe), tdo_host_oe=bool(tdo_oe),
+            )
+            if tap.rise_count != rises_before and pre_state in (jtag.SHIFT_DR, jtag.SHIFT_IR):
+                report = int(uo_b, 2)
+                assert report in (0x00, 0x04), f"jtag TDO report {uo_b} at {tps} ps"
+                bits = ir_bits if pre_state == jtag.SHIFT_IR else dr_bits
+                bits.append(report >> 2)
+        tap.finish((plan.num_cycles + 1) * CLK_PERIOD_NS)
+        assert tap.rise_count == 77, f"jtag expected 77 TCK rises, got {tap.rise_count}"
+        assert not tap.violations, f"jtag violations: {tap.violations}"
+        assert tap.reset_completed, "jtag missing TMS reset"
+        jtag.assert_bypass_load(tap, 16)
+        assert [(s.kind, len(s.tdi_bits)) for s in tap.scans] == [("DR", 32), ("IR", 16), ("DR", 9)]
+        id_bits, byp_bits = dr_bits[:32], dr_bits[32:]
+        idcode_32 = sum(b << i for i, b in enumerate(id_bits))
+        byp_pattern = sum(b << i for i, b in enumerate(byp_bits[1:]))
+        assert idcode_32 == 0x4BA00477, f"jtag idcode=0x{idcode_32:08x}"
+        assert ir_bits[:2] == [1, 0], f"jtag IR capture LSBs {ir_bits[:2]}"
+        assert byp_bits[0] == 0 and byp_pattern == 0x4B, (byp_bits[0], hex(byp_pattern))
+        return {
+            "decoder": "reference_models.jtag.JtagTap",
+            "violations": 0,
+            "tck_rising_edges": tap.rise_count,
+            "bypass_ir_latched_hex": hex(tap.ir_latched),
+            "idcode_hex": f"0x{idcode_32:08x}",
+            "ir_length_ceiling": 16,
+            "bypass_captured_bit": byp_bits[0],
+            "bypass_pattern_hex": f"0x{byp_pattern:02x}",
+            "summary": "Completed IEEE 1149.1 Test-Logic-Reset, 32-bit IDCODE 0x4BA00477 read, 16-bit BYPASS IR load, and 1-bit delayed 0x4B BYPASS DR scan (77 TCK edges)",
         }
 
     if name == "host_supervisor":
@@ -4855,11 +4952,11 @@ def _resolve_signoff_files(
     stapostpnr_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "57-openroad-stapostpnr")
     final_sdf_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "sdf" and "final" in p.parts)
     foundry_drc_xmls = _find_in_roots(lambda p: p.is_file() and p.name == "drc_sg13cmos5l.xml")
-    flat_sdfs = {
-        c.name: cand[0]
-        for c in CORNER_SPECS
-        if (cand := sorted(signoff_dir.glob(f"{c.name}.sdf")))
-    }
+    flat_sdfs: dict[str, Path] = {}
+    for cspec in CORNER_SPECS:
+        matches = sorted(signoff_dir.rglob(f"{cspec.name}.sdf"))
+        if matches:
+            flat_sdfs[cspec.name] = matches[0]
 
     return {
         "netlist": netlists[0],
@@ -5425,6 +5522,8 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     t6 = doc["tracks"]["track6_pdn_irdrop_lvs_and_drc_signoff"]
 
     fw_count = t1["firmware_image_count"]
+    shipped_protocols = t1["shipped_protocol_count"]
+    canonical_suites = t1["canonical_protocol_suite_count"]
     canon_runs = t1["canonical_protocol_corner_runs"]
     canon_pass = t1["canonical_protocol_corner_passes"]
     fw_sdf_runs = t1["total_sdf_corner_runs"]
@@ -5505,6 +5604,7 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         "can_2a": "`can_2a.CanReceiver`: bit-stuffed `125 kbps` TX frame (`ID=0x5A5`, `111f22`, CRC-15 OK) + transceiver ACK & RX `ID=0x123` (`uo_out=0xC1`)",
         "onewire": "`onewire.Ds18b20`: reset/presence + Read ROM (`0x33`) + Convert T (`0x44` + 3 busy slots) + Read Scratchpad (`0xBE`) + Dallas CRC-8 `STATUS_OK` (`0x01`)",
         "usb_ls_tx": "`usb_ls.UsbLsReceiver`: Low-Speed USB 1.1 `1.515 Mbit/s` `SETUP(addr=0x3F, endp=0, crc5=0x0E)` + 8-byte `DATA0` (`crc16=0xFBF4`) with NRZI, bit-stuffing & EOP",
+        "jtag_controller": "`jtag.JtagTap`: IEEE 1149.1 `Test-Logic-Reset`, 32-bit `IDCODE` `0x4BA00477` read, 16-bit `BYPASS` IR load & 1-bit delayed `0x4B` `BYPASS` DR scan (`77` `TCK` rises)",
     }
 
     canon_rows: list[str] = []
@@ -5639,7 +5739,7 @@ This report records the pre-tapeout **S.2 Six-Track Silicon Assurance Audit** ex
 
 | Track | Scope | Flow & Models | Headline Verdict & Margins | Status |
 |---|---|---|---|---|
-| **Track 1** | 4-state (`0/1/X/Z`) 3-corner `1 ps`-logged post-PnR SDF GLS across all 15 shipped protocols (`16` canonical protocol suites, all `{fw_count}` `firmware/build/*.hex` images) **plus DR 0027 concurrent multi-engine SDF GLS** (`multi_engine_bridge`, `multi_engine_loopback`, `multi_engine_sec_pm_reload_eng3`) | Icarus Verilog `13.0` (`-g2012 -gspecify -ginterconnect`, `-Tmax`/`-Ttyp`/`-Tmin`, `$realtime` `1 ps` event logger) + `isa.py` lockstep + independent `verification/reference_models/*.py` decoders | **`{canon_pass}/{canon_runs}` canonical (`{fw_sdf_pass}/{fw_sdf_runs}` total `.hex`) + `{me_sdf_pass}/{me_sdf_runs}` multi-engine SDF corner runs PASS** (`+ {tot_rtl_runs}/{tot_rtl_runs}` 4-state RTL runs = **`{tot_t1_pass}/{tot_t1_runs}` PASS**); **`{t1['total_x_or_z_errors']}` `X`/`Z` errors** on driven outputs in `run_phase`; **`{t1['total_rtl_lockstep_mismatches'] + t1['total_iss_lockstep_mismatches']}` RTL/ISS lockstep mismatches**; **`0` protocol decoder violations** | **{t1['status']}** |
+| **Track 1** | 4-state (`0/1/X/Z`) 3-corner `1 ps`-logged post-PnR SDF GLS across all {shipped_protocols} shipped protocols (`{canonical_suites}` canonical protocol suites, all `{fw_count}` `firmware/build/*.hex` images) **plus DR 0027 concurrent multi-engine SDF GLS** (`multi_engine_bridge`, `multi_engine_loopback`, `multi_engine_sec_pm_reload_eng3`) | Icarus Verilog `13.0` (`-g2012 -gspecify -ginterconnect`, `-Tmax`/`-Ttyp`/`-Tmin`, `$realtime` `1 ps` event logger) + `isa.py` lockstep + independent `verification/reference_models/*.py` decoders | **`{canon_pass}/{canon_runs}` canonical (`{fw_sdf_pass}/{fw_sdf_runs}` total `.hex`) + `{me_sdf_pass}/{me_sdf_runs}` multi-engine SDF corner runs PASS** (`+ {tot_rtl_runs}/{tot_rtl_runs}` 4-state RTL runs = **`{tot_t1_pass}/{tot_t1_runs}` PASS**); **`{t1['total_x_or_z_errors']}` `X`/`Z` errors** on driven outputs in `run_phase`; **`{t1['total_rtl_lockstep_mismatches'] + t1['total_iss_lockstep_mismatches']}` RTL/ISS lockstep mismatches**; **`0` protocol decoder violations** | **{t1['status']}** |
 | **Track 2** | All 4 boot straps (`MODE=1` serial + `PM_CRC`; `MODE=0` `2'b00` UART, `2'b01` SPI flash `0x03`, `2'b10` warm start + `2'b11` fallback) & 10 swept async `rst_n` release offsets | 4-state 3-corner `1 ps`-logged post-PnR SDF GLS (`slow`, `typ`, `fast`) + `UartDecoder`, `SpiFlashModel`, & `binascii.crc_hqx` | **`27/27` boot-case corner runs PASS** (including bad-complement/bad-CRC UART `0x15` NAKs and corrupt SPI/warm-start rejections); **`{t2['passed_offset_corner_runs']}/{t2['total_offset_corner_runs']}` async `rst_n` offset runs (`0.0 .. 19.8 ns`) PASS** with **`{t2['persistent_x_lockups']}` persistent `X`-lockups** | **{t2['status']}** |
 | **Track 3** | Transistor-level SG13CMOS5L `3.3 V` I/O padring & external Pmod RC transient audit (issue #304) | `ngspice-47` + foundry `sg13cmos5l_io.spice` (PSP103, `rhigh`/`rppd`, `cparasitic`) across `slow`/`typ`/`fast` (`156` runs, [`spice_pad_audit.json`](data/spice_pad_audit.json)) | **I2C 400 kHz `70/55`: `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}` valid UM10204 RC loads PASS** (vs `{t3['i2c_fast_mode_400khz_um10204']['legacy_62_63_fail_ratio_on_valid_loads']}` failing under legacy `62/63`); **DR 0020 `{t3['dr0020_open_drain_glitch_audit']['dr0020_pmos_contention_current_ma']:.1f} mA` PMOS contention** (vs `{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_peak_current_ma']:.2f} mA` naive skew); **SPI `12.5 MHz` `{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_passed']}/{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_total']}` PASS**; **USB-LS `30 mA` `33 Ω` `V_CRS` `{t3['usb_low_speed_1p5mbps_tx']['rs33_vcrs_pass_count']}/{t3['usb_low_speed_1p5mbps_tx']['rs33_runs_total']}` PASS (`{vcrs_lo:.3f} .. {vcrs_hi:.3f} V`)** | **{t3['status']}** |
 | **Track 4** | Whole-die quad-SRAM macro pin capacitance, input slew & `A_DOUT` buffering audit (issues #173, #201, #208, #261, #490; DR 0027) | OpenSTA (`OpenROAD`) on routed `.v` + `.nom.spef` across `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C`, `nom_fast_1p32V_m40C` | **`{nb['input_driver_count']}` input (`{sram_n} × 27`) + `{nb['output_isolation_count']}` `A_DOUT` (`{sram_n} × 16`) explicit buffers (`{nb['total_explicit_sram_buffers']}` total across `{sram_n}` SRAM macros)**; **`{t4['total_max_cap_violations_all_corners']}` `max_cap`, `{t4['total_max_slew_violations_all_corners']}` `max_slew`, `{t4['total_max_fanout_violations_all_corners']}` `max_fanout` violations** across all 3 corners; worst `A_DOUT` load **`{worst_dout_lo:.2f} .. {worst_dout_hi:.2f} fF <= 64.00 fF`** (`64/64` pins at fanout `1`, `>= +{min_dout_slack:.2f} fF` margin) | **{t4['status']}** |
@@ -5686,12 +5786,12 @@ Consistent with `flow/run-post-layout-sdf.sh`, `scripts/run_silicon_assurance.py
 
 ---
 
-## 2. Track 1 — 4-State (`0/1/X/Z`) 3-Corner `1 ps`-Logged Post-PnR SDF Gate-Level Simulation Across All 15 Protocols & DR 0027 Concurrent Multi-Engine Workloads
+## 2. Track 1 — 4-State (`0/1/X/Z`) 3-Corner `1 ps`-Logged Post-PnR SDF Gate-Level Simulation Across All 16 Protocols & DR 0027 Concurrent Multi-Engine Workloads
 
 Every protocol supported by `tt_um_2amlogic_protocol_emulator` is implemented as firmware executing on the deterministic 16-opcode `protocol_core` ([`spec/decision-records/0001-isa.md`](../spec/decision-records/0001-isa.md)), instantiated four times (`u_core` + `u_eng1_core`..`u_eng3_core`) with four independent `256×16` SRAM banks (`1,024` instruction words total) under DR 0027 ([`spec/decision-records/0027-multi-engine-8x4-architecture.md`](../spec/decision-records/0027-multi-engine-8x4-architecture.md)). All three Verilog event loggers (single-image, boot, and multi-engine) record output transitions at `1 ps` resolution using `$realtime` under `$timeformat(-12, 0, "", 0)`.{stale_note}
 
 Track 1 executes:
-- **Single-Engine Full-Inventory Matrix (`{fw_count * 4}` 4-state runs)**: loads **every single committed firmware image** in `firmware/build/*.hex` (`{fw_count}` `.hex` images spanning all `15` shipped protocols / all `16` canonical protocol suites including `usb_ls_tx` and `ws2812_rx`, plus {extra_imgs_txt}, and all multi-rate/mode/clock-stretching variants) serially via `MODE = 1` at `+4.0 ns` after `posedge clk`, verifies `PM_CRC[15:8]` and `PM_CRC[7:0]` on `uo_out`, and runs the complete transaction across **4-state RTL** and **all 3 post-PnR SDF corners** (`{fw_count} × 3 = {fw_sdf_runs}` post-PnR SDF runs + `{fw_count}` RTL runs).
+- **Single-Engine Full-Inventory Matrix (`{fw_count * 4}` 4-state runs)**: loads **every audited single-engine firmware image** in `firmware/build/*.hex` (`{fw_count}` `.hex` images spanning all `{shipped_protocols}` shipped protocols / all `{canonical_suites}` canonical protocol suites including `usb_ls_tx` and `ws2812_rx`, plus {extra_imgs_txt}, and all multi-rate/mode/clock-stretching variants) serially via `MODE = 1` at `+4.0 ns` after `posedge clk`, verifies `PM_CRC[15:8]` and `PM_CRC[7:0]` on `uo_out`, and runs the complete transaction across **4-state RTL** and **all 3 post-PnR SDF corners** (`{fw_count} × 3 = {fw_sdf_runs}` post-PnR SDF runs + `{fw_count}` RTL runs).
 - **DR 0027 Quad-Engine Concurrent Matrix (`{me_demo_cnt * 4}` 4-state runs)**: loads multiple SRAM banks via `MODE = 1` `ui_in[3:2]` bank select, verifies each bank's combinational `PM_CRC` via `load_crc_bank`, and runs three concurrent multi-engine workloads (`multi_engine_bridge`, `multi_engine_loopback`, and `multi_engine_sec_pm_reload_eng3`, exercising supervisor registers `0x1A..0x1F`, disjoint `PIN_UO_MASK`/`PIN_UIO_MASK` crossbar routing, 1-cycle `MBOX_DATA`/`MBOX_STATUS` mailboxes, and runtime Engine 3 SRAM boot/reload) across **4-state RTL** and **all 3 post-PnR SDF corners** (`{me_demo_cnt} × 3 = {me_sdf_runs}` post-PnR SDF runs + `{me_demo_cnt}` RTL runs).
 
 Every simulation enforces four independent checks simultaneously:
@@ -5701,7 +5801,7 @@ Every simulation enforces four independent checks simultaneously:
 3. **Sub-nanosecond (`1 ps`) physical `clk -> out` delay & SDC setup margin**: every output transition timestamp relative to `posedge clk` satisfies `fast (<= {worst_dly_by_corner['nom_fast_1p32V_m40C']:.3f} ns) <= typ (<= {worst_dly_by_corner['nom_typ_1p20V_25C']:.3f} ns) <= slow (<= {worst_dly_by_corner['nom_slow_1p08V_125C']:.3f} ns)` and settles `>= {min_setup_margin_slow:.3f} ns` ahead of the `16.0 ns` SDC output strobe even at `nom_slow_1p08V_125C`.
 4. **Independent protocol reference-model conformance (`0` violations)**: `1 ps`-resolved pin waveforms reconstructed from the SDF gate-level trace are decoded by `verification/reference_models/*.py` (with `1 ps` continuous-time DR 0020 high-drive audits on every open-drain pin and `1 ps` one-hot strobe checks on `ws2812_rx`).
 
-### Canonical 16-Suite Protocol Matrix (Post-PnR 3-Corner `1 ps` SDF GLS)
+### Canonical 17-Suite Protocol Matrix (Post-PnR 3-Corner `1 ps` SDF GLS)
 
 | Protocol Suite | Primary Image (& Verified Variants) | Run Cycles | Reference Decoder / Oracle | Max `clk -> out` (`slow` / `typ` / `fast`) | `X`/`Z` Errors | RTL / ISS Lockstep | All 3 Corners |
 |---|---|---:|---|---|---:|---|---|
@@ -5977,6 +6077,8 @@ def main() -> int:
         target_md.write_text(rendered_md, encoding="utf-8")
         print(f"Rendered {target_md} ({len(rendered_md)} bytes)", file=sys.stderr)
         return 0
+    families = json.loads((REPO_ROOT / "firmware" / "roster.json").read_text())["families"]
+    shipped_protocol_count = sum(family["shipped_on_main"] for family in families)
     all_images = audited_images({p.stem for p in (REPO_ROOT / "firmware" / "build").glob("*.hex")})
 
     refresh_set: set[str] | None = None
@@ -6006,13 +6108,7 @@ def main() -> int:
         # Self-grade ISS trace directly when --dry-iss is requested
         if args.dry_iss:
             # Synthesize ideal 0-delay event list from ISS trace to validate every reference decoder!
-            ideal_events: list[tuple[int, str, str, str]] = [(0, "00000000", "00000000", "00000000")]
-            prev_t = (0, 0, 0)
-            for idx, triple in enumerate(plan.iss_expected):
-                if triple != prev_t:
-                    tps = (idx + 1) * CLK_PERIOD_PS + 1000
-                    ideal_events.append((tps, f"{triple[0]:08b}", f"{triple[1]:08b}", f"{triple[2]:08b}"))
-                    prev_t = triple
+            ideal_events = ideal_pin_events(plan.iss_expected)
             samples, x_errs, _ = reconstruct_cycle_samples_from_events(ideal_events, plan.num_cycles)
             assert x_errs == 0
             grade = grade_protocol_waveform(plan, ideal_events, samples)
@@ -6049,6 +6145,8 @@ def main() -> int:
 
     sfiles = _resolve_signoff_files(args.signoff_dir, require_sta_inputs=(refresh_set is None))
     assert sfiles["netlist"] is not None
+    if refresh_set is None:
+        assert sfiles["spef"] is not None and sfiles["metrics_csv"] is not None
     metrics = _load_metrics_csv(sfiles["metrics_csv"]) if sfiles["metrics_csv"] is not None else {}
 
     commit_meta = (
@@ -6176,17 +6274,14 @@ def main() -> int:
             signoff_sdf_candidates = (
                 sorted((sfiles["final_sdf_dir"] / cspec.name).glob("*.sdf"))
                 if sfiles["final_sdf_dir"] and (sfiles["final_sdf_dir"] / cspec.name).is_dir()
-                else ([sfiles["flat_sdfs"][cspec.name]] if cspec.name in sfiles["flat_sdfs"] else [])
+                else []
             )
-            chosen_raw_sdf = (
-                signoff_sdf_candidates[0]
-                if signoff_sdf_candidates
-                else (
-                    sfiles["flat_sdfs"][cspec.name]
-                    if cspec.name in sfiles["flat_sdfs"]
-                    else sta_by_corner[cspec.name]["sdf_path"]
-                )
-            )
+            if signoff_sdf_candidates:
+                chosen_raw_sdf = signoff_sdf_candidates[0]
+            elif cspec.name in sfiles["flat_sdfs"]:
+                chosen_raw_sdf = sfiles["flat_sdfs"][cspec.name]
+            else:
+                chosen_raw_sdf = sta_by_corner[cspec.name]["sdf_path"]
             raw_sdf_shas[cspec.name] = sha256_file(chosen_raw_sdf)
             norm_text, nstats = normalize_sdf_text(
                 chosen_raw_sdf.read_text(encoding="utf-8"), renames
@@ -6234,7 +6329,7 @@ def main() -> int:
                 multi_vvp_bins[cspec.name] = mout_b
                 compile_jobs.append((f"multi_{cspec.name}", mout_b, mtb, False, cspec.iverilog_triplet_flag))
 
-        with ThreadPoolExecutor(max_workers=min(8, len(compile_jobs))) as cpool:
+        with ThreadPoolExecutor(max_workers=min(max(1, args.jobs), len(compile_jobs))) as cpool:
             cfuts = [
                 cpool.submit(
                     _compile_iverilog,
@@ -6367,8 +6462,12 @@ def main() -> int:
                     }
                 )
             t1_ref = existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]
-            t1_ref["firmware_images"] = firmware_entries_ref
-            t1_ref["canonical_protocols"] = canonical_entries_ref
+            t1_ref["shipped_protocol_count"] = shipped_protocol_count
+            t1_ref["canonical_protocol_suite_count"] = len(canonical_entries_ref)
+            t1_ref["canonical_protocol_corner_runs"] = len(canonical_entries_ref) * len(CORNER_SPECS)
+            t1_ref["canonical_protocol_corner_passes"] = sum(
+                len(CORNER_SPECS) for ce in canonical_entries_ref if ce["all_3_corners_pass"]
+            )
             t1_ref["firmware_image_count"] = len(firmware_entries_ref)
             t1_ref["total_sdf_corner_runs"] = len(firmware_entries_ref) * len(CORNER_SPECS)
             t1_ref["passed_sdf_corner_runs"] = sum(
@@ -6378,6 +6477,11 @@ def main() -> int:
                 if fe["corners"][c.name]["pass"]
             )
             t1_ref["total_rtl_reference_runs"] = len(firmware_entries_ref)
+            t1_ref["firmware_images"] = firmware_entries_ref
+            t1_ref["canonical_protocols"] = canonical_entries_ref
+            existing_doc["headline_summary"]["track1_canonical_protocol_corner_runs"] = (
+                f"{t1_ref['canonical_protocol_corner_passes']}/{t1_ref['canonical_protocol_corner_runs']} PASS"
+            )
             existing_doc["headline_summary"]["track1_all_firmware_image_corner_runs"] = (
                 f"{t1_ref['passed_sdf_corner_runs']}/{t1_ref['total_sdf_corner_runs']} PASS"
             )
@@ -6886,7 +6990,7 @@ def main() -> int:
             "status": "PASS",
             "corners": [c.name for c in CORNER_SPECS],
             "sdf_triplet_flags": {c.name: c.iverilog_triplet_flag for c in CORNER_SPECS},
-            "shipped_protocol_count": 15,
+            "shipped_protocol_count": shipped_protocol_count,
             "canonical_protocol_suite_count": len(canonical_protocol_entries),
             "canonical_protocol_corner_runs": canonical_sdf_runs,
             "canonical_protocol_corner_passes": canonical_sdf_runs,

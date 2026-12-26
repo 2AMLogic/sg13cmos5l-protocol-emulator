@@ -1362,6 +1362,8 @@ def _(fx):
         pin(t, "uio[2]")["protocol_roles"]["swd"] = "unused"
         pin(t, "uio[0]")["protocol_roles"]["swd"] = "SWCLK"
         t["pin_modes"]["swd"]["uio_dir"] = "0x09"
+        pin(t, "uio[2]")["protocol_roles"]["jtag"] = "unused"
+        pin(t, "ui_in[2]")["protocol_roles"]["jtag"] = "TDO"
         pin(t, "uio[2]")["shared_pin_rationale"] = ""
         pin(t, "ui_in[1]")["protocol_roles"]["spi_transfer"] = "MISO"
     fx.mutate_table(f)
@@ -2722,6 +2724,8 @@ def _(fx):
         pin(t, "uio[2]")["protocol_roles"]["swd"] = "unused"
         pin(t, "uio[0]")["protocol_roles"]["swd"] = "SWCLK"
         t["pin_modes"]["swd"]["uio_dir"] = "0x09"
+        pin(t, "uio[2]")["protocol_roles"]["jtag"] = "unused"
+        pin(t, "ui_in[2]")["protocol_roles"]["jtag"] = "TDO"
         pin(t, "uio[2]")["shared_pin_rationale"] = ""
         pin(t, "ui_in[1]")["protocol_roles"]["spi_transfer"] = "MISO"
     fx.mutate_table(f)
@@ -2896,6 +2900,7 @@ def _(fx):
         "prof_usb_ls_tx", "prof_bench_usb_ls",
         "prof_host_supervisor", "prof_bench_host_supervisor",
         "prof_i2s_rx", "prof_bench_i2s_rx",
+        "prof_jtag", "prof_bench_jtag",
         "prof_eth_10bt_p", "prof_eth_10bt_n", "prof_bench_eth_10bt",
     }
 
@@ -3222,7 +3227,7 @@ emu_table_mutation_case(
 emu_table_mutation_case(
     "emulator-map: a bus wire on a pin DR 0010 gives a protocol role fails",
     "bus.wires.W3", "uio[3]",
-    "DR 0010 gives uio[3] electrical role runtime and protocol roles ['i2c_transfer', 'onewire', "
+    "DR 0010 gives uio[3] electrical role runtime and protocol roles ['i2c_transfer', 'jtag', 'onewire', "
     "'ps2', 'spi_transfer', 'swd']")
 @case("emulator-map: an unlisted phase with a role on the bus row fails (#970)")
 def _(fx):
@@ -3737,6 +3742,66 @@ def _(fx):
     )
     code, out = fx.run("--require-implemented")
     assert code == 1 and "table push-pull mask is 0xF0" in out, out
+
+
+# ------------------------------------------------------ JTAG controller (#859)
+concrete_mutation_case(
+    "jtag: pin image driving TDO bit fails",
+    "firmware/asm/jtag_probe.asm",
+    "LDI   R1, 0x09         ; TCK=1, TDI=0, TMS=1",
+    "LDI   R1, 0x0D         ; (mutated) sets TDO bit",
+    "sets bit(s) outside TMS|TDI|TCK mask 0x0B",
+)
+
+concrete_mutation_case(
+    "jtag: wider mask before TDI shift escapes the output pins",
+    "firmware/asm/jtag_probe.asm",
+    "LDI   R0, 0x01\n        AND   R3, R0",
+    "LDI   R0, 0x7f\n        AND   R3, R0",
+    "sets bit(s) outside TMS|TDI|TCK mask 0x0B",
+)
+
+concrete_mutation_case(
+    "jtag: unmasked data ORed into the TCK-high image",
+    "firmware/asm/jtag_probe.asm",
+    "OR    R0, R3",
+    "OR    R0, R1",
+    "sets bit(s) outside TMS|TDI|TCK mask 0x0B",
+)
+
+concrete_mutation_case(
+    "jtag: TCK-high write must assert TCK regardless of the pattern",
+    "firmware/asm/jtag_probe.asm",
+    "OR    R0, R3",
+    "AND   R0, R1\n        OR    R0, R3",
+    "must OR the fixed TCK mask",
+)
+
+concrete_mutation_case(
+    "jtag: wrong TDO sample mask fails",
+    "firmware/asm/jtag_probe.asm",
+    "LDI   R0, 0x04         ; TDO mask (uio[2])",
+    "LDI   R0, 0x10         ; (mutated) wrong TDO mask",
+    "expected TDO mask 0x04",
+)
+
+concrete_mutation_case(
+    "jtag: bench TDO_BIT drift fails",
+    "verification/test_firmware_jtag.py",
+    "TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT = 0, 1, 2, 3",
+    "TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT = 0, 1, 6, 3",
+    "TDO_BIT is uio[6] but the table assigns jtag.TDO to uio[2]",
+)
+
+table_move_case(
+    "jtag: moving TDO in the table fails concrete firmware and bench",
+    "jtag",
+    "uio[2]",
+    "uio[4]",
+    "TDO",
+    "jtag_probe.asm",
+    rationale="The fixture samples TDO in JTAG mode and drives L_HI_STB in I2S RX mode.",
+)
 
 
 def main() -> int:
