@@ -430,7 +430,7 @@
         "role": "testbench",
         "path": "verification/duts/i2c_pair_top.v",
         "passed": true,
-        "content_hash": "sha256:a1a31fc3cd22dfdc1d10cdf205765a82f55961fa518ff501beed103ecf4c6845"
+        "content_hash": "sha256:6ebc2a02f9eab5559b8a4724848c9c91eaf4c2b1f47da83520705430bd51767b"
       },
       {
         "check": "present",
@@ -1389,7 +1389,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_i2c_target_pair.py",
         "passed": true,
-        "content_hash": "sha256:23048d154b4f99e7bebe8386d38b759135bf648abda04fd4912b704d487e3314"
+        "content_hash": "sha256:286de8976fe8d61cdcbd85e09b23e266ffb3d15642882f44e75ddd5ff06ed44b"
       },
       {
         "check": "present",

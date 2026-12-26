@@ -44,7 +44,6 @@ from typing import Optional
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.handle import Force, Release
 from cocotb.types import LogicArray
 from cocotb.triggers import ClockCycles, First, ReadOnly, RisingEdge, Timer, ValueChange
 from cocotb.utils import get_sim_time
@@ -319,33 +318,36 @@ async def run_controller_transaction(
 @cocotb.test()
 async def test_four_state_pair_resolution(dut):
     """Compare both wires and definite contention to the pad model from each side."""
-    ctl = (dut.uio_oe_ctl, dut.uio_out_ctl, CTL_MASK)
-    tgt = (dut.uio_oe_tgt, dut.uio_out_tgt, TGT_MASK)
-    try:
-        for chip, peer in ((ctl, tgt), (tgt, ctl)):
-            oe_bus, out_bus, mask = chip
-            peer_oe, peer_out, peer_mask = peer
-            for ext, oe, out in product((None, 0, 1), "01xz", "01xz"):
-                peer_oe.value = Force(peer_mask if ext is not None else 0)
-                peer_out.value = Force(peer_mask if ext == 1 else 0)
-                oe_bus.value = Force(LogicArray(format(mask, "08b").replace("1", oe)))
-                out_bus.value = Force(LogicArray(format(mask, "08b").replace("1", out)))
-                await Timer(1, unit="ns")
+    dut.rst_n_ctl.value = 0
+    dut.rst_n_tgt.value = 0
+    fixture = dut.pad_fixture
+    ctl = (dut.fixture_oe_ctl, dut.fixture_out_ctl, CTL_MASK)
+    tgt = (dut.fixture_oe_tgt, dut.fixture_out_tgt, TGT_MASK)
+    for chip, peer in ((ctl, tgt), (tgt, ctl)):
+        oe_bus, out_bus, mask = chip
+        peer_oe, peer_out, peer_mask = peer
+        for ext, oe, out in product((None, 0, 1), "01xz", "01xz"):
+            peer_oe.value = peer_mask if ext is not None else 0
+            peer_out.value = peer_mask if ext == 1 else 0
+            oe_bus.value = LogicArray(format(mask, "08b").replace("1", oe))
+            out_bus.value = LogicArray(format(mask, "08b").replace("1", out))
+            await Timer(1, unit="ns")
 
-                level, fight = resolve_pin(oe, out, ext, "up")
-                observed = (str(dut.scl_line.value).lower(), str(dut.sda_line.value).lower(),
-                            int(dut.bus_contention.value))
-                assert observed == (level, level, fight), (mask, oe, out, ext, observed)
-                if oe == "1" and out in "xz":
-                    monitor = PairBusMonitor(dut)
-                    monitor._sample()
-                    pads = monitor.ctl_pads if chip is ctl else monitor.tgt_pads
-                    assert pads.drove_unknown == mask
-    finally:
-        for oe_bus, out_bus, _ in (ctl, tgt):
-            oe_bus.value = Release()
-            out_bus.value = Release()
-        await Timer(1, unit="ns")
+            level, fight = resolve_pin(oe, out, ext, "up")
+            observed = (
+                str(fixture.scl_line.value).lower(),
+                str(fixture.sda_line.value).lower(),
+                int(fixture.bus_contention.value),
+            )
+            assert observed == (level, level, fight), (mask, oe, out, ext, observed)
+            assert (int(dut.scl_line.value), int(dut.sda_line.value)) == (1, 1), (
+                "pad fixture affected the idle two-chip bus"
+            )
+            if oe == "1" and out in "xz":
+                monitor = PairBusMonitor(fixture)
+                monitor._sample()
+                pads = monitor.ctl_pads if chip is ctl else monitor.tgt_pads
+                assert pads.drove_unknown == mask
 
 
 @cocotb.test()

@@ -43,31 +43,29 @@ module i2c_pair_top (
     output wire [7:0] uio_out_tgt,
     output wire [7:0] uio_oe_tgt,
 
+    input  wire [7:0] fixture_oe_ctl,
+    input  wire [7:0] fixture_out_ctl,
+    input  wire [7:0] fixture_oe_tgt,
+    input  wire [7:0] fixture_out_tgt,
+
     output wire       scl_line,
     output wire       sda_line,
     output wire       bus_contention
 );
 
-  // Match resolve_pin: track low and high drives separately in four-state
-  // logic. A possible high drive against a known low makes the line X.
-  // Contention requires *definite* drivers of both polarities.
-  function [1:0] resolve_line(input [1:0] oe, input [1:0] data);
-    reg low_drive, high_drive, level, fight;
-    begin
-      low_drive  = |(oe & ~data);
-      high_drive = |(oe &  data);
-      level = low_drive ? (high_drive ? 1'bx : 1'b0) : 1'b1;
-      fight = (low_drive === 1'b1) && (high_drive === 1'b1);
-      resolve_line = {fight, level};
-    end
-  endfunction
+  i2c_pair_bus firmware_bus (
+      .uio_oe_ctl(uio_oe_ctl), .uio_out_ctl(uio_out_ctl),
+      .uio_oe_tgt(uio_oe_tgt), .uio_out_tgt(uio_out_tgt),
+      .scl_line(scl_line), .sda_line(sda_line), .bus_contention(bus_contention)
+  );
 
-  wire scl_fight, sda_fight;
-  assign {scl_fight, scl_line} = resolve_line({uio_oe_ctl[2], uio_oe_tgt[6]},
-                                               {uio_out_ctl[2], uio_out_tgt[6]});
-  assign {sda_fight, sda_line} = resolve_line({uio_oe_ctl[3], uio_oe_tgt[7]},
-                                               {uio_out_ctl[3], uio_out_tgt[7]});
-  assign bus_contention = scl_fight || sda_fight;
+  // Cocotb drives the four-state matrix on a second copy of the resolver.
+  // Its outputs are observed in this instance and have no path to either chip.
+  i2c_pair_bus pad_fixture (
+      .uio_oe_ctl(fixture_oe_ctl), .uio_out_ctl(fixture_out_ctl),
+      .uio_oe_tgt(fixture_oe_tgt), .uio_out_tgt(fixture_out_tgt),
+      .scl_line(), .sda_line(), .bus_contention()
+  );
 
   wire [7:0] uio_in_ctl = {4'b0000, sda_line, scl_line, 2'b00};
   wire [7:0] uio_in_tgt = {sda_line, scl_line, 6'b000000};
@@ -94,6 +92,37 @@ module i2c_pair_top (
       .rst_n   (rst_n_tgt)
   );
 
+endmodule
+
+module i2c_pair_bus (
+    input  wire [7:0] uio_oe_ctl,
+    input  wire [7:0] uio_out_ctl,
+    input  wire [7:0] uio_oe_tgt,
+    input  wire [7:0] uio_out_tgt,
+    output wire       scl_line,
+    output wire       sda_line,
+    output wire       bus_contention
+);
+  // Match resolve_pin: track low and high drives separately in four-state
+  // logic. A possible high drive against a known low makes the line X.
+  // Contention requires *definite* drivers of both polarities.
+  function [1:0] resolve_line(input [1:0] oe, input [1:0] data);
+    reg low_drive, high_drive, level, fight;
+    begin
+      low_drive  = |(oe & ~data);
+      high_drive = |(oe &  data);
+      level = low_drive ? (high_drive ? 1'bx : 1'b0) : 1'b1;
+      fight = (low_drive === 1'b1) && (high_drive === 1'b1);
+      resolve_line = {fight, level};
+    end
+  endfunction
+
+  wire scl_fight, sda_fight;
+  assign {scl_fight, scl_line} = resolve_line({uio_oe_ctl[2], uio_oe_tgt[6]},
+                                               {uio_out_ctl[2], uio_out_tgt[6]});
+  assign {sda_fight, sda_line} = resolve_line({uio_oe_ctl[3], uio_oe_tgt[7]},
+                                               {uio_out_ctl[3], uio_out_tgt[7]});
+  assign bus_contention = scl_fight || sda_fight;
 endmodule
 
 `default_nettype wire
