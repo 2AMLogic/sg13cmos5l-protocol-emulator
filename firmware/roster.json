@@ -552,13 +552,13 @@
         "role": "receiver",
         "image": "firmware/asm/dmx512_rx.asm",
         "alternate_images": [],
-        "words": 163,
+        "words": 158,
         "tracking_issue": 906,
         "parent_tracking_issue": 892,
         "engine": "engine_2 (loaded by engine_0 supervisor #866)",
         "engine_constraints": [
           "Drives zero inter-board bus wires (RX on ui_in[1], lanes_b_to_a = 0) and drives local active-high one-hot channel strobes CH1_STB..CH3_STB on uio[5..7] (UIO_DIR = 0xE0, UIO_OD = 0x00, leaving uio[0..3] free for SPI flash; Engine 0 assigns PIN_UO_MASK = 0xFF and PIN_UIO_MASK = 0xE0 for strobed reporting).",
-          "Waits for a DMX512 BREAK (~3,000 cycles = 60 us nominal: rejects <= 2,988 cycles, accepts >= 3,004 cycles, strictly above 1,800-cycle 0x00 data low and <= 4,400-cycle 88 us receiver limit) so mid-packet startup is safe, and stopping the engine under DR 0027 clears uo_out = 0x00 and uio_oe = 0x00 (#906)."
+          "Hunts from idle for a DMX512 BREAK (~3,000 cycles = 60 us nominal: rejects <= 2,988 cycles, accepts >= 3,004 cycles, strictly above 1,800-cycle 0x00 data low and <= 4,400-cycle 88 us receiver limit) so mid-packet startup is safe, and stopping the engine under DR 0027 clears uo_out = 0x00 and uio_oe = 0x00 (#906)."
         ],
         "pins": [
           {
@@ -590,7 +590,7 @@
         "lanes": [],
         "speed_cycles_per_bit": 200,
         "speed_unit": "cycles_per_bit",
-        "speed_detail": "200 core cycles per 8N2 bit; BREAK threshold 250 x 12 = 3,000 cycles nominal (rejects <= 2,988, accepts >= 3,004 <= 4,400 cycles); armed within 6 cycles of BREAK rise (<< 400-cycle minimum MAB).",
+        "speed_detail": "200 core cycles per 8N2 bit; idle BREAK threshold 250 x 12 = 3,000 cycles nominal (rejects <= 2,988, accepts >= 3,004 <= 4,400 cycles); after a failed first stop, polls RX low for 200 fresh passes (2,400 cycles nominal); armed within 6 cycles of BREAK rise (<< 400-cycle minimum MAB).",
         "nominal_rate_at_50mhz": "250 kbaud (at unconfirmed 50 MHz clock)",
         "current_behavior": {
           "halts": false,

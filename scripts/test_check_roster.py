@@ -122,7 +122,7 @@ class CheckRosterTests(unittest.TestCase):
         self.assertEqual(dmx["board_a"]["image"], "firmware/asm/dmx512_tx.asm")
         self.assertFalse(dmx["board_a"]["current_behavior"]["halts"])
         self.assertEqual(dmx["board_b"]["image"], "firmware/asm/dmx512_rx.asm")
-        self.assertEqual(dmx["board_b"]["words"], 163)
+        self.assertEqual(dmx["board_b"]["words"], 158)
         self.assertFalse(dmx["board_b"]["current_behavior"]["halts"])
         self.assertEqual(dmx["board_b"]["lanes"], [])
         constraints = " ".join(dmx["board_b"]["engine_constraints"])
