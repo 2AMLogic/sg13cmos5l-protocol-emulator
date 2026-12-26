@@ -2894,7 +2894,7 @@ def grade_protocol_waveform(
     if name == "jtag_probe":
         tap = jtag.JtagTap(ir_length=5, idcode=0x4BA00477, ir_capture=0b10101)
         dr_bits: list[int] = []
-        ir_bits: list[int] = []
+        ir_reports: list[tuple[int, int, int | None]] = []
         for tps, uo_b, uio_b, oe_b in events:
             # Resolve the header at each pin or OE transition. TMS/TDI pull up
             # when released and TCK pulls down. An undriven pad may read X/Z.
@@ -2903,6 +2903,7 @@ def grade_protocol_waveform(
             tdi = int(uio_b[-2]) if tdi_oe else 1
             tms = int(uio_b[-1]) if tms_oe else 1
             pre_state = tap.state
+            tdo = tap.drive
             rises_before = tap.rise_count
             tap.on_pad(
                 tps / 1000, tck, tms, tdi,
@@ -2912,19 +2913,24 @@ def grade_protocol_waveform(
             if tap.rise_count != rises_before and pre_state in (jtag.SHIFT_DR, jtag.SHIFT_IR):
                 report = int(uo_b, 2)
                 assert report in (0x00, 0x04), f"jtag TDO report {uo_b} at {tps} ps"
-                bits = ir_bits if pre_state == jtag.SHIFT_IR else dr_bits
-                bits.append(report >> 2)
+                if pre_state == jtag.SHIFT_IR:
+                    ir_reports.append((tps, report >> 2, tdo))
+                else:
+                    dr_bits.append(report >> 2)
         tap.finish((plan.num_cycles + 1) * CLK_PERIOD_NS)
         assert tap.rise_count == 77, f"jtag expected 77 TCK rises, got {tap.rise_count}"
         assert not tap.violations, f"jtag violations: {tap.violations}"
         assert tap.reset_completed, "jtag missing TMS reset"
         jtag.assert_bypass_load(tap, 16)
         assert [(s.kind, len(s.tdi_bits)) for s in tap.scans] == [("DR", 32), ("IR", 16), ("DR", 9)]
+        for index, (tps, reported, tdo) in enumerate(ir_reports, start=1):
+            assert reported == tdo, (
+                f"jtag Shift-IR bit {index} at {tps} ps: reported {reported}, TAP drove {tdo}"
+            )
         id_bits, byp_bits = dr_bits[:32], dr_bits[32:]
         idcode_32 = sum(b << i for i, b in enumerate(id_bits))
         byp_pattern = sum(b << i for i, b in enumerate(byp_bits[1:]))
         assert idcode_32 == 0x4BA00477, f"jtag idcode=0x{idcode_32:08x}"
-        assert ir_bits[:2] == [1, 0], f"jtag IR capture LSBs {ir_bits[:2]}"
         assert byp_bits[0] == 0 and byp_pattern == 0x4B, (byp_bits[0], hex(byp_pattern))
         return {
             "decoder": "reference_models.jtag.JtagTap",
@@ -4905,16 +4911,44 @@ def _load_metrics_csv(metrics_csv_path: Path) -> dict[str, Any]:
     return out
 
 
+def _resolve_signoff_sdfs(signoff_dir: Path, final_sdf_dirs: list[Path]) -> dict[str, Path]:
+    """Find a complete corner set, preferring flat files in the selected directory."""
+    corners = {c.name for c in CORNER_SPECS}
+    root_sdfs = {corner: signoff_dir / f"{corner}.sdf" for corner in corners}
+    if all(path.is_file() for path in root_sdfs.values()):
+        return root_sdfs
+
+    flat_by_dir: dict[Path, dict[str, Path]] = {}
+    for path in signoff_dir.rglob("*.sdf"):
+        if path.stem in corners and path.is_file():
+            flat_by_dir.setdefault(path.parent, {})[path.stem] = path
+    complete_sets = [(directory, paths) for directory, paths in flat_by_dir.items() if paths.keys() == corners]
+
+    for directory in final_sdf_dirs:
+        matches = {
+            corner: [path for path in (directory / corner).glob("*.sdf") if path.is_file()]
+            for corner in corners
+        }
+        if all(matches.values()):
+            if any(len(paths) > 1 for paths in matches.values()):
+                raise ValueError(f"Ambiguous signoff SDF sets in {directory}: multiple files for a corner")
+            complete_sets.append((directory, {corner: paths[0] for corner, paths in matches.items()}))
+
+    if len(complete_sets) > 1:
+        locations = ", ".join(str(directory) for directory, _ in sorted(complete_sets, key=lambda entry: entry[0]))
+        raise ValueError(f"Ambiguous signoff SDF sets under {signoff_dir}: {locations}")
+    return complete_sets[0][1] if complete_sets else {}
+
+
 def _resolve_signoff_files(
     signoff_dir: Path,
     *,
     require_sta_inputs: bool = True,
 ) -> dict[str, Any]:
     """Locate `.v`, `.nom.spef`, `metrics.csv`, and optional `GDS_logs` / flat SDF files."""
-    netlists = sorted(
-        p
-        for p in signoff_dir.rglob(f"{HDL_TOPLEVEL}.v")
-        if "src" not in p.parts
+    root_netlist = signoff_dir / f"{HDL_TOPLEVEL}.v"
+    netlists = [root_netlist] if root_netlist.is_file() else sorted(
+        p for p in signoff_dir.rglob(root_netlist.name) if p.is_file() and "src" not in p.parts
     )
     if not netlists:
         raise FileNotFoundError(f"Could not find {HDL_TOPLEVEL}.v under {signoff_dir}")
@@ -4952,11 +4986,6 @@ def _resolve_signoff_files(
     stapostpnr_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "57-openroad-stapostpnr")
     final_sdf_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "sdf" and "final" in p.parts)
     foundry_drc_xmls = _find_in_roots(lambda p: p.is_file() and p.name == "drc_sg13cmos5l.xml")
-    flat_sdfs: dict[str, Path] = {}
-    for cspec in CORNER_SPECS:
-        matches = sorted(signoff_dir.rglob(f"{cspec.name}.sdf"))
-        if matches:
-            flat_sdfs[cspec.name] = matches[0]
 
     return {
         "netlist": netlists[0],
@@ -4968,9 +4997,8 @@ def _resolve_signoff_files(
         "commit_json": commit_jsons[0] if commit_jsons else None,
         "pdk_json": pdk_jsons[0] if pdk_jsons else None,
         "stapostpnr": stapostpnr_dirs[0] if stapostpnr_dirs else None,
-        "final_sdf_dir": final_sdf_dirs[0] if final_sdf_dirs else None,
         "foundry_drc_xml": foundry_drc_xmls[0] if foundry_drc_xmls else None,
-        "flat_sdfs": flat_sdfs,
+        "sdf_by_corner": _resolve_signoff_sdfs(signoff_dir, final_sdf_dirs),
     }
 
 
@@ -6229,11 +6257,6 @@ def main() -> int:
                     )
 
         sta_by_corner: dict[str, dict[str, Any]] = {}
-        has_final_sdfs = bool(
-            sfiles["final_sdf_dir"]
-            and all(list((sfiles["final_sdf_dir"] / c.name).glob("*.sdf")) for c in CORNER_SPECS)
-        )
-        has_flat_sdfs = set(sfiles["flat_sdfs"]) == {c.name for c in CORNER_SPECS}
         if refresh_set is None:
             print("== Step 2 / Tracks 4-5: Running 3-corner OpenSTA SDF extraction & SRAM/STA queries ==", file=sys.stderr)
             with ThreadPoolExecutor(max_workers=3) as sta_pool:
@@ -6259,7 +6282,7 @@ def main() -> int:
                         f"hold_ws={sta_by_corner[cspec.name]['hold_ws_ns']:+.4f} ns",
                         file=sys.stderr,
                     )
-        elif not (has_final_sdfs or has_flat_sdfs):
+        elif not sfiles["sdf_by_corner"]:
             raise SystemExit(
                 "FATAL: --refresh-images requires signoff final/sdf/<corner>/*.sdf or flat <corner>.sdf files"
             )
@@ -6270,18 +6293,11 @@ def main() -> int:
         raw_sdf_shas: dict[str, str] = {}
         norm_sdf_shas: dict[str, str] = {}
         sdf_norm_stats: dict[str, Any] = {}
+        raw_sdfs = sfiles["sdf_by_corner"] or {
+            corner: result["sdf_path"] for corner, result in sta_by_corner.items()
+        }
         for cspec in CORNER_SPECS:
-            signoff_sdf_candidates = (
-                sorted((sfiles["final_sdf_dir"] / cspec.name).glob("*.sdf"))
-                if sfiles["final_sdf_dir"] and (sfiles["final_sdf_dir"] / cspec.name).is_dir()
-                else []
-            )
-            if signoff_sdf_candidates:
-                chosen_raw_sdf = signoff_sdf_candidates[0]
-            elif cspec.name in sfiles["flat_sdfs"]:
-                chosen_raw_sdf = sfiles["flat_sdfs"][cspec.name]
-            else:
-                chosen_raw_sdf = sta_by_corner[cspec.name]["sdf_path"]
+            chosen_raw_sdf = raw_sdfs[cspec.name]
             raw_sdf_shas[cspec.name] = sha256_file(chosen_raw_sdf)
             norm_text, nstats = normalize_sdf_text(
                 chosen_raw_sdf.read_text(encoding="utf-8"), renames

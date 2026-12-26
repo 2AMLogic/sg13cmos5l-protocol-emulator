@@ -1316,6 +1316,82 @@ def test_jtag_pin_event_grading() -> None:
         raise AssertionError("routed JTAG grader accepted a low final BYPASS instruction bit")
 
 
+def test_jtag_shift_ir_report_between_strobes() -> None:
+    plan = rsa.build_protocol_plan("jtag_probe")
+    events = rsa.ideal_pin_events(plan.iss_expected)
+    rises = [
+        i for i in range(1, len(events))
+        if events[i - 1][2][-4] == "0" and events[i][2][-4] == "1"
+    ]
+    # The 49th TCK rise shifts out the third bit of the TAP's 0b10101 capture.
+    i = rises[48]
+    t, uo, uio, oe = events[i]
+    assert uo == events[i - 1][1] == "00000100"
+    assert events[i - 1][0] < t - 500 < t + 500 < events[i + 1][0]
+    wrong_report = [
+        (t - 500, "00000000", events[i - 1][2], oe),
+        (t, "00000000", uio, oe),
+        (t + 500, uo, uio, oe),
+    ]
+    trace = events[:i] + wrong_report + events[i + 1:]
+    samples, x_errors, _ = rsa.reconstruct_cycle_samples_from_events(trace, plan.num_cycles)
+    assert x_errors == 0 and samples == plan.iss_expected
+    try:
+        rsa.grade_protocol_waveform(plan, trace, samples)
+    except AssertionError as exc:
+        assert f"Shift-IR bit 3 at {t} ps: reported 0, TAP drove 1" in str(exc), exc
+    else:
+        raise AssertionError("routed JTAG grader missed a corrupted Shift-IR report between strobes")
+
+
+def test_signoff_sdf_set_resolution() -> None:
+    def write_flat_sdfs(directory: Path, corners: tuple[str, ...]) -> dict[str, Path]:
+        directory.mkdir(parents=True, exist_ok=True)
+        paths = {corner: directory / f"{corner}.sdf" for corner in corners}
+        for path in paths.values():
+            path.touch()
+        return paths
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        netlist = root / f"{rsa.HDL_TOPLEVEL}.v"
+        netlist.touch()
+        archived = root / "archived"
+        archived_sdfs = write_flat_sdfs(archived, EXPECTED_CORNERS)
+
+        def resolve():
+            return rsa._resolve_signoff_files(root, require_sta_inputs=False)
+
+        assert resolve()["sdf_by_corner"] == archived_sdfs
+        write_flat_sdfs(root / "backup", EXPECTED_CORNERS)
+        try:
+            resolve()
+        except ValueError as exc:
+            assert "Ambiguous signoff SDF sets" in str(exc), exc
+        else:
+            raise AssertionError("signoff resolver accepted two complete nested sets")
+
+        root_sdfs = write_flat_sdfs(root, EXPECTED_CORNERS)
+        (archived / netlist.name).touch()
+        selected = resolve()
+        assert selected["sdf_by_corner"] == root_sdfs
+        assert selected["netlist"] == netlist
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / f"{rsa.HDL_TOPLEVEL}.v").touch()
+        write_flat_sdfs(root, EXPECTED_CORNERS[:1])
+        write_flat_sdfs(root / "other", EXPECTED_CORNERS[1:])
+        assert rsa._resolve_signoff_files(root, require_sta_inputs=False)["sdf_by_corner"] == {}
+
+        final_sdf = root / "run" / "final" / "sdf"
+        paths = {corner: final_sdf / corner / f"{rsa.HDL_TOPLEVEL}.sdf" for corner in EXPECTED_CORNERS}
+        for path in paths.values():
+            path.parent.mkdir(parents=True)
+            path.touch()
+        assert rsa._resolve_signoff_files(root, require_sta_inputs=False)["sdf_by_corner"] == paths
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1342,7 +1418,9 @@ def main() -> int:
     test_sub_ns_event_loggers_keep_edges_under_1ns_distinct()
     test_whole_ns_timings_are_disclosed_as_pending_refresh()
     test_jtag_pin_event_grading()
-    total = len(summary_tests) + 5
+    test_jtag_shift_ir_report_between_strobes()
+    test_signoff_sdf_set_resolution()
+    total = len(summary_tests) + 7
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 
