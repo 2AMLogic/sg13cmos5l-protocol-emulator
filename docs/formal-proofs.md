@@ -6,33 +6,42 @@ only works if **operand data never changes how long an instruction takes**: when
 an instruction word issues, register values, `{Z, C}` flags, CRC/line-coder
 state, pin inputs and other SRAM words cannot add or remove a clock cycle.
 
-> **Scope boundary on the timing claim.** The theorem below proves
+> **Scope boundary on the timing claim.** The core latency theorem below proves
 > *per-instruction* cycle invariance when two runs issue the **same 16-bit
-> instruction word**. It does **not** say a whole program's total run time is
-> independent of data: conditional branches (`BZ`, `BNZ`) on flags can still
-> choose different instruction paths. End-to-end protocol waveforms are graded
-> separately by the cocotb and 3-corner SDF benches in
+> instruction word**. It does **not** say a whole arbitrary program's total run
+> time is independent of data: conditional branches (`BZ`, `BNZ`) on flags can
+> still choose different instruction paths. Building on that per-instruction
+> semantics, **Layer 9** (`formal/lean/Layer9*.lean`) proves end-to-end
+> protocol-firmware theorems in Lean 4 on the committed 2-engine 10BASE-T
+> differential Manchester transmitter (`eth_10bt_p.hex` / `eth_10bt_n.hex`) and
+> passive-listen unknown-bus harmlessness (`uio[7:4]`), while the other 15
+> protocol families and post-route delay margins are graded by cocotb and
+> 3-corner SDF simulation in
 > [`docs/submission/verification.md`](submission/verification.md).
 
-## Summary of checks (fresh cold run, 2026-12-24)
+## Summary of checks and measured results
 
 | Check | Artifact checked | Result |
 |---|---|---|
-| **Lean 4 theorems** | Operational model (`formal/lean/Layer1..9*.lean`, `formal/SpineProofs.lean`) | **116 theorems**, `0 sorry`, `0` custom axioms, no Mathlib (cold compile + `#print axioms`) |
-| **Direct RTL unbounded checks** | Verilog RTL (`rtl/*.v`, `src/tt_um_2amlogic_protocol_emulator.v`) via Yosys + Z3 | **50 of 50** checks across `7` SMT suites (`4.64 s`) |
-| **Routed gate-level equivalence** | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`sha256:49f333b3…`, all 4 SRAMs) via `yosys-abc dsec` | **47 of 47** port bundles / **380** physical output bits (`23.62 s`) |
-| **Second-engine SVA / PDR checks** | Core & 4,097-edge serial-load monitors (`verification/formal/*.sv`) via `yosys-abc pdr` + Yosys `sim` | **27 of 27** assertions proved (`12.61 s`; optional `rIC3` not installed on run host, skipped) |
-| **Instruction timing & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `33` `.cycles.txt` reports, `boot_rom.hex` and RTL | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words (`0.05 s`) |
-| **Planted bugs (negative controls)** | Synthetic faults across all 8 layers, the Layer 9 image tables, and the routed gate-level netlist | **23 of 23** caught (`20 of 20` active in `--quick`) |
+| **Lean 4 theorems** | Operational model & Layer 9 firmware proofs (`formal/lean/Layer1..9*.lean`, `formal/SpineProofs.lean`, `13` files) | **167 theorems**, `0 sorry`, `0` custom axioms, no Mathlib (cold compile + `#print axioms`, `144.96 s`) |
+| **Direct RTL unbounded checks** | Verilog RTL (`rtl/*.v`, `src/tt_um_2amlogic_protocol_emulator.v`) via Yosys + Z3 | **50 of 50** checks across `7` SMT suites (`36.80 s`) |
+| **Routed gate-level equivalence** | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`sha256:49f333b3…`, all 4 SRAMs) via `yosys-abc dsec` | **47 of 47** port bundles / **380** physical output bits (`137.46 s`) |
+| **Second-engine SVA / PDR checks** | Core & 4,097-edge serial-load monitors (`verification/formal/*.sv`) via `yosys-abc pdr` + Yosys `sim` | **27 of 27** assertions proved (`75.46 s`; optional `rIC3` not installed on run host, skipped) |
+| **Instruction timing, firmware-image & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `53` `.cycles.txt` reports, Boot ROM, RTL and the four Layer 9 firmware images | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words + **four 256-word firmware images** (`0.22 s` for the cycle-table and report check) |
+| **Planted bugs (negative controls)** | Synthetic faults across Layers 1–8 RTL/tables, Layer 9 Lean firmware timing/polarity/passive-listen proofs & `.hex` images, and the routed gate-level netlist | **28 of 28** caught (`53.52 s`; `20 of 20` active in `--quick`, `8` Lean-dependent mutants skipped) |
 
-**Which run these figures come from.** The counts (116 theorems, 23 of 23
-mutants) were observed in one full `python3 formal/verify_spine.py` run on the
-Layer 9 branch (PR #955) on 2026-12-24: shared 8-vCPU Linux worker,
-`Lean 4.36.0`, `Z3 5.5.0`, `Yosys 0.67+post`, `rIC3` not installed (skipped),
-`RESULT: PASS` in `279.93 s`. The per-stage timings in the table above, and the
-"Measured run" below, are from an earlier macOS run that predates Layer 9 (109
-theorems, 21 mutants). "8 layers" means the silicon-to-host chain; the partial
-Layer 9 firmware theorems sit outside it.
+The stage timings come from a cold `python3 formal/verify_spine.py` run on
+`2026-12-26` on the merged firmware tree (`e65377b6e`), with `PDK_ROOT` unset and the SHA-256-pinned standard-cell model
+fetched into `$TMPDIR`. The 16-thread Intel Xeon Platinum 8488C worker used
+Ubuntu 24.04.5, Python 3.12.3, Lean 4.37.1, Yosys 0.67+post, ABC 1.01 and Z3 4.16.0.
+The wall-clock result was **PASS in `200.59 s`**. Independent stages run
+concurrently and timings vary with host load.
+
+"8 layers" (`109` theorems in Layers 1–8 +
+`SpineProofs.lean`) names the silicon-to-host hardware/toolchain chain; Layer 9
+(`58` theorems across `Layer9Eth10btImage.lean`, `Layer9FirmwareTiming.lean`,
+`Layer9Eth10btComplement.lean`, and `Layer9PassiveListen.lean`) proves
+protocol-level properties of shipped firmware on top of Layers 1–8.
 
 Full layer-by-layer theorem names and fault catalog: [`docs/formal-verification.md`](formal-verification.md).
 
@@ -79,12 +88,80 @@ theorem no_data_dependent_latency_relational (s1 s2 : CoreState) (inp1 inp2 : Co
 
 ---
 
+## Proving a protocol, not only the processor (Layer 9, `58` theorems)
+
+Cocotb and 3-corner SDF simulations exercise real post-route standard-cell
+delays, but can check only a **finite set of concrete frames**. Layer 9 uses the
+Lean 4 operational model (cross-checked word for word against the committed
+`eth_10bt_p.hex`, `eth_10bt_n.hex`, `supervisor.hex` and `classify_rules.hex`
+binaries by Stage 2b and `gen_lean_eth10bt.py --check`) to prove protocol-level properties universally
+across **all $2^{8k}$ payload byte sequences** for every valid payload-table
+length $0 \le k \le 107$ (`148 + k < 256`). The two-engine `TD+`/`TD-` proof holds the external pin and mailbox inputs at
+`0`. The listening-phase pad proof permits arbitrary classifier transitions,
+including transitions driven by external pins, mailboxes and writable SRAM.
+
+- **End-to-end `eth_10bt_p` Manchester frame timing (`Layer9FirmwareTiming.lean`, `26` theorems).**
+  Chains the 39-cycle prologue (`prologue39`), inductive `payload_loop` over any
+  table of non-zero-high-byte words (`w[15:8] ≠ 0`, terminated by `0x0000`), and
+  198-cycle live 32-bit IEEE 802.3 FCS loop (`fcs_all32`) into
+  `eth10btP_frame_manchester_grid_and_midbit`: throughout the
+  `48 * (table.length + 5)`-cycle frame body, every `TD+` transition lands on
+  the **3-cycle half-bit grid** (`(t + 1) % 3 = 0`, 50 ns at 60 MHz; 100 ns bit, 10 Mbit/s) and every
+  one of the `8 * (table.length + 5)` bits has a **mandatory mid-bit
+  transition**. Instantiated on the committed 67-word `eth_10bt_p.hex` table
+  (`576` bits = `3,456` frame-body cycles,
+  `eth10btP_committed_image_frame_theorem`) and lifted from the 0-wait
+  `port_uo_out` model to the physical synchronous-SRAM + fetch-ahead core via
+  Layer 3 bisimulation (`eth10btP_syncSram_frame_bridge`). The 60 MHz here is
+  the timebase for converting cycle counts to time, not a closed-timing claim:
+  `info.yaml` declares a draft `clock_hz` of 50 MHz, and the clock target
+  (`spec/target-spec.md` row 4) is carried unmet.
+- **Two-engine `TD+` / `TD-` differential opposition (`Layer9Eth10btComplement.lean`, `20` theorems).**
+  Models the coupled `SupervisorState` + Engine 0 (`TD+` on `uo_out[0]`) +
+  Engine 1 (`TD-` on `uio[0]`, `uio_out[0]` with `uio_oe[0] = 1`) synchronous
+  SRAMs, zero-touch `protocol_engine_shim`s, single-port `pm_re ? pm_addr :
+  fetch_addr` SRAM mux, and DR 0027/0020 crossbar/pad equations. Proves the
+  exact 16-cycle `WCTL ENG_CTRL` start + Engine 1 `+1` priming + `WAIT 4`
+  phase-lock (`twoEngine_startup16_phase_lock`), proves `topTdMinus =
+  !topTdPlus` and `topTdMinusOe = true` at every frame-body cycle for all
+  payloads and table lengths (`eth10bt_two_engine_complementary_all_payloads`),
+  and instantiates on committed `(eth_10bt_p.hex, eth_10bt_n.hex)` across all
+  `3,456` frame-body cycles (`eth10bt_committed_images_complementary_frame`).
+- **Passive-listen unknown-bus harmlessness (`Layer9PassiveListen.lean`, `10` theorems).**
+  `classifyRules_slot1_supervisor_configuration` checks the committed
+  `supervisor.hex` boot request and pin release, then follows the loader for
+  arbitrary SPI inputs. Every instruction in `0x27..0xA5` preserves the target,
+  run mask and output masks, including cycles that write classifier SRAM.
+  If execution reaches the successful CRC exit at `0xA6`, the next 13 cycles
+  start Engine 1 with zero UIO output ownership.
+  `classifyRules_slot1_listening_bus_undriven` applies the DR 0027/0030
+  crossbar to `classify_rules.hex`, the Slot-1 image proposed in DR 0033.
+  The listening window assumes Engine 0 issues no supervisor control writes
+  and keeps its own `UIO_DIR` and `UIO_OD` clear on `uio[7:4]`. The proof
+  allows every classifier transition, so its three `PM_DATA_LO` scratch writes
+  cannot compromise pad isolation. The real-RTL cold SPI-boot bench exercises
+  the image load and a WS2812 burst. Separately, the instruction-level
+  `isPassiveUioWord` invariant requires the fetched instructions to remain
+  passive. Its two unbounded SRAM runner theorems use immutable code memory.
+- **Program-mutation negative controls (`5` `lean_proof` faults in Stage 7).**
+  Five mutants change a generated image word to stretch a half-bit, drop a
+  mid-bit transition, flip TD− polarity, shift engine phase, or grant the
+  classifier W2 output ownership during listening. The verifier requires a
+  clean image compile, rebuilds every affected import of the target, and
+  scores the expected proof diagnostic. The regression suite checks that four
+  equivalent NOP, OUT and WAIT encodings survive at the same sites. A supervisor
+  `WCTL PIN_UIO_MASK,R1` at `0x9B` must fail the loader ownership proof. Missing imports,
+  signals and unexpected diagnostics fail verification. Stage 2b separately
+  checks the fidelity of the generated tables.
+
+---
+
 ## The verification chain: model, RTL and routed netlist
 
 ```mermaid
 flowchart LR
-  Lean["Lean 4 Operational Model<br/>formal/lean/Layer1..9*.lean + SpineProofs.lean<br/>116 theorems (0 sorry, 0 custom axioms)"]
-  XCheck["Listed Cross-Checks Only<br/>(no machine-checked Verilog-to-Lean proof)<br/>• all 65,536 word latencies exported & matched<br/>• all 256 Boot-ROM words exported & matched<br/>• 22 RTL & table mutant kills"]
+  Lean["Lean 4 Operational & Firmware Model<br/>formal/lean/Layer1..9*.lean + SpineProofs.lean<br/>167 theorems (0 sorry, 0 custom axioms)"]
+  XCheck["Listed Cross-Checks Only<br/>(no machine-checked Verilog-to-Lean proof)<br/>• all 65,536 word latencies + 53 .cycles.txt matched<br/>• 256 Boot-ROM + 4x256 Layer 9 firmware words matched<br/>• 27 RTL, Lean-proof & table mutant kills"]
   RTL["4-Engine Verilog RTL<br/>src/tt_um_2amlogic_protocol_emulator.v + rtl/*.v<br/>50 unbounded Yosys+Z3 SMT checks (7 suites)<br/>+ 27 ABC PDR SVA checks & 4,097-edge load sim"]
   LEC["Unbounded Sequential Equivalence<br/>Yosys (zinit -all) + yosys-abc (dsec)<br/>gl_dsec_wrap: 47/47 port bundles (380 bits)<br/>+ CTS clock collapse + GL bit-flip mutant"]
   GL["Routed 8x4 Gate-Level Netlist<br/>reference-asrouted.v (sha256 49f333b3…)<br/>16,892 sg13cmos5l_stdcell cells<br/>+ 4 SRAM macros cut at macro pins"]
@@ -95,10 +172,11 @@ flowchart LR
 - **Lean model ↔ Verilog RTL (cross-checked, not machine-translated).** The Lean
   theorems prove properties of a hand-written Lean 4 model; the Z3 and ABC PDR
   suites prove properties directly on the Verilog RTL. No verified compiler or
-  machine-checked equivalence proof connects Lean to Verilog. Instead, Stages 2
-  and 3 execute Lean's `exportSpineData` at runtime and check bit-exact agreement
-  on all **256** Boot-ROM words and all **65,536** 16-bit instruction cycle
-  counts against `asm.py`, `isa.py`, `33` `.cycles.txt` reports and RTL Z3 check
+  machine-checked equivalence proof connects Lean to Verilog. Instead, Stages 2,
+  2b and 3 execute Lean's `exportSpineData` at runtime and check bit-exact
+  agreement on all **256** Boot-ROM words, the four **256-word** Layer 9 firmware
+  images, and all **65,536** 16-bit instruction cycle counts against `asm.py`,
+  `isa.py`, `53` `.cycles.txt` reports and RTL Z3 check
   `core_all_65536_words_rtl_stall_matches_lean_isaWordCycles`.
 - **Two distinct RTL timing-invariance checks.** Stage 4's
   `formal/smt/core_latency_miter.smt2` is an unbounded 2-copy relational Z3 miter
@@ -140,13 +218,16 @@ flowchart LR
 - **Equivalence between the Lean model and the RTL beyond the listed checks.**
   Because no machine-checked front-end translates Verilog into Lean 4, any
   divergence between `formal/lean/*.lean` and `rtl/*.v` outside the 65,536-word
-  timing table, 256-word Boot ROM, 50 RTL Z3 checks, 27 ABC PDR checks and 21
-  mutants is not ruled out by the Lean proofs.
-- **Whole-program data-independent run time or protocol-firmware correctness.**
+  timing table, 256-word Boot ROM, four 256-word Layer 9 firmware tables, 50 RTL Z3
+  checks, 27 ABC PDR checks and 28 mutants is not ruled out by the Lean proofs.
+- **Whole-program data-independent run time or protocol firmware outside Layer 9.**
   Conditional branches (`BZ`, `BNZ`) can select different instruction paths
-  depending on flags, and formal proofs here cover the CPU, serial loader, Boot
-  ROM, P1/P2 primitives and 4-engine crossbar rather than protocol compliance of
-  individual firmware programs.
+  depending on flags. Protocol-firmware theorems in Lean 4 cover the 10BASE-T
+  frame body (`eth_10bt_p.hex` / `eth_10bt_n.hex` preamble through 32-bit FCS,
+  excluding post-FCS `TP_IDL` and the ~14 ms inter-frame gap) and passive-listen
+  `uio` non-drive (the Phase 2 classifier detection firmware itself, `#869`, is
+  not yet written, and the other 15 shipped protocol families are verified by
+  simulation rather than Lean theorems).
 
 ---
 
@@ -162,20 +243,16 @@ library `sg13cmos5l_stdcell.v` from pinned
 verifies its SHA-256 (`485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735`).
 
 ```bash
-# Full cold verification: all 116 Lean 4 theorems + RTL Z3 + routed 8x4 gate-level LEC + 23/23 mutants
+# Full cold verification: all 167 Lean 4 theorems + RTL Z3 + routed 8x4 gate-level LEC + 28/28 mutants
 python3 formal/verify_spine.py
 
-# Quick partial mode (<60 s): skips the Lean 4 rebuild and reports PARTIAL, running RTL Z3,
+# Quick partial mode: skips the Lean 4 rebuild and reports PARTIAL, running RTL Z3,
 # 47/47 routed gate-level LEC, 27 ABC PDR assertions, and 20/20 non-Lean mutants
 python3 formal/verify_spine.py --quick
 ```
 
-**Measured run (`2026-12-24`, before Layer 9, clean environment with `PDK_ROOT` unset):**
-18-core Apple M5 Max (48 GB RAM, macOS), `Python 3.15.3`, `Lean 4.37.1`,
-`Yosys 0.72+post`, `ABC 1.01`, `Z3 5.5.0` (`rIC3` not installed, skipped).
-Full cold run: **`28.97 s`** (`PASS`, Stage 5 directly against
-`verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v`).
-Quick partial run (`--quick`): **`28.21 s`** (`RESULT: PARTIAL (Lean rebuild skipped)`).
-*(On a 4-core Linux worker where cold Lean compilation takes ~292 s of a ~298 s
-run, `--quick` avoids the 5-minute Lean rebuild while keeping every RTL and
-routed-netlist check under a minute.)*
+The `53` `.cycles.txt` reports include the host supervisor and the boot ROM.
+Stage 5 used the committed routed netlist
+`verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v`.
+The earlier `2026-12-25` quick run finished in `180.99 s` with `20/20` active
+mutants killed and `8` Lean-dependent mutants skipped.

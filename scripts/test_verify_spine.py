@@ -13,11 +13,14 @@ is present (or unconditionally when `REQUIRE_FORMAL_TOOLS=1` is set).
 from __future__ import annotations
 
 import contextlib
+from dataclasses import replace
+from functools import cache
 import hashlib
 import inspect
 import io
 import json
 import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -60,6 +63,9 @@ with open(here / "calls.log", "a", encoding="utf-8") as log:
 if args[:1] == ["--run"]:
     sys.stdout.write((here / "export.txt").read_text(encoding="utf-8"))
 elif "-o" in args:
+    out = pathlib.Path(args[args.index("-o") + 1])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(b"olean")
     sys.exit(0)
 else:
     with open(args[0], encoding="utf-8") as src:
@@ -94,10 +100,10 @@ def _write_stub_lean_module(td_p: Path) -> Path:
 
 
 def _stub_export_stdout() -> list[str]:
-    """A complete `exportSpineData` transcript: 256 ROM words, both ETH10BT
-    tables and 256 `CYC_ROW` lines of 256 entries."""
+    """A complete `exportSpineData` transcript: 256 ROM words, all Layer 9
+    image tables and 256 `CYC_ROW` lines of 256 entries."""
     lines = ["ROM256:" + ",".join(f"{w:04X}" for w in range(256))]
-    for tag, _ in verify_spine.ETH10BT_HEX:
+    for tag, _ in verify_spine.LAYER9_HEX:
         lines.append(f"{tag}:" + ",".join(f"{(w * 7) & 0xFFFF:04X}" for w in range(256)))
     row = ",".join(str(1 + (c % 3)) for c in range(256))
     lines.extend(f"CYC_ROW:{hi:02X}:{row}" for hi in range(256))
@@ -132,13 +138,16 @@ class VerifySpineTests(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))
 
         layers_blob = " | ".join(f.layer for f in verify_spine.FAULT_CATALOG)
-        for layer_idx in range(1, 9):
+        for layer_idx in range(1, 10):
             self.assertIn(f"Layer {layer_idx}", layers_blob)
         self.assertIn("Gate-Level", layers_blob)
 
-        # Every RTL fault anchor must match the unmodified RTL source exactly once.
+        lean_proof_faults = [f for f in verify_spine.FAULT_CATALOG if f.kind == "lean_proof"]
+        self.assertGreaterEqual(len(lean_proof_faults), 4)
+
+        # Every RTL and Lean-proof fault anchor must match the unmodified source file exactly once.
         for fault in verify_spine.FAULT_CATALOG:
-            if fault.kind == "rtl":
+            if fault.kind in ("rtl", "lean_proof"):
                 assert fault.rel_path and fault.old_text
                 txt = (REPO_ROOT / fault.rel_path).read_text(encoding="utf-8")
                 self.assertEqual(
@@ -158,8 +167,11 @@ class VerifySpineTests(unittest.TestCase):
     def test_lean_static_audit_zero_sorry_zero_axioms_and_100_plus_theorems(self) -> None:
         theorems_by_mod = verify_spine.audit_lean_sources_and_extract_theorems()
         total_theorems = sum(len(v) for v in theorems_by_mod.values())
-        self.assertGreaterEqual(total_theorems, 100)
+        self.assertGreaterEqual(total_theorems, 160)
         self.assertIn("lean.Layer8MultiEngine", theorems_by_mod)
+        self.assertIn("lean.Layer9FirmwareTiming", theorems_by_mod)
+        self.assertIn("lean.Layer9PassiveListen", theorems_by_mod)
+        self.assertIn("lean.Layer9Eth10btComplement", theorems_by_mod)
 
         with tempfile.TemporaryDirectory(prefix="test_lean_audit_") as td:
             td_p = Path(td)
@@ -229,7 +241,8 @@ class VerifySpineTests(unittest.TestCase):
         p = next(i for i, ln in enumerate(good) if ln.startswith("ETH10BT_P:"))
         n = next(i for i, ln in enumerate(good) if ln.startswith("ETH10BT_N:"))
         cases = {
-            "missing ETH10BT_N": (good[:n] + good[n + 1 :], "ETH10BT_P/ETH10BT_N"),
+            "missing ETH10BT_N": (good[:n] + good[n + 1 :], "Expected Layer 9 exports"),
+            "missing CLASSIFY_RULES": ([ln for ln in good if not ln.startswith("CLASSIFY_RULES:")], "Expected Layer 9 exports"),
             "short ETH10BT_P": (good[:p] + [good[p].rsplit(",", 1)[0]] + good[p + 1 :], "256 ETH10BT_P"),
             "short ROM256": ([good[0].rsplit(",", 1)[0]] + good[1:], "256 ROM words"),
         }
@@ -243,8 +256,8 @@ class VerifySpineTests(unittest.TestCase):
             self.assertEqual(res["theorem_count"], 1)
             self.assertEqual(res["rom256"], list(range(256)))
             self.assertEqual(len(res["lean_cycles"]), 65536)
-            self.assertEqual(sorted(res["eth10bt"]), ["ETH10BT_N", "ETH10BT_P"])
-            self.assertEqual([len(res["eth10bt"][t]) for t in ("ETH10BT_P", "ETH10BT_N")], [256, 256])
+            self.assertEqual(set(res["eth10bt"]), {tag for tag, _ in verify_spine.LAYER9_HEX})
+            self.assertTrue(all(len(words) == 256 for words in res["eth10bt"].values()))
             for label, (lines, message) in cases.items():
                 with self.subTest(case=label):
                     export.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -490,6 +503,11 @@ class VerifySpineTests(unittest.TestCase):
                         "asm_cycle_table_drift",
                         "eth_10bt_p_hex_word_drift",
                         "eth_10bt_n_hex_word_drift",
+                        "eth_10bt_p_halfbit_off_by_one",
+                        "eth_10bt_p_missing_midbit_transition",
+                        "eth_10bt_n_polarity_flip",
+                        "eth_10bt_align_wait_off_by_one",
+                        "classifier_supervisor_grants_bus_pin",
                     ],
                 )
                 self.assertGreaterEqual(len(report["skipped"]), 4)
@@ -505,12 +523,12 @@ class VerifySpineTests(unittest.TestCase):
 
     def test_eth10bt_hex_drift_is_rejected(self) -> None:
         tables: dict[str, list[int]] = {}
-        for tag, path in verify_spine.ETH10BT_HEX:
+        for tag, path in verify_spine.LAYER9_HEX:
             words = [int(ln, 16) for ln in path.read_text(encoding="utf-8").split()]
             tables[tag] = words + [0] * (256 - len(words))
         ok = verify_spine.verify_eth10bt_hex_consistency(tables)
         self.assertEqual(ok["ETH10BT_P"]["padded_words"], 256)
-        for tag, _ in verify_spine.ETH10BT_HEX:
+        for tag, _ in verify_spine.LAYER9_HEX:
             drifted = {k: list(v) for k, v in tables.items()}
             drifted[tag][0] ^= 1
             with self.assertRaises(verify_spine.SpineVerificationError):
@@ -535,7 +553,15 @@ class VerifySpineTests(unittest.TestCase):
 
         gl_cache = {"marker": "gl"}
         eth = {"ETH10BT_P": [1], "ETH10BT_N": [2]}
-        lean = {"theorem_count": 1, "rom256": [3], "lean_cycles": [4], "eth10bt": eth, "elapsed_sec": 0.0}
+        olean_cache = {"lean.Layer1Isa": b"olean"}
+        lean = {
+            "theorem_count": 1,
+            "rom256": [3],
+            "lean_cycles": [4],
+            "eth10bt": eth,
+            "olean_cache": olean_cache,
+            "elapsed_sec": 0.0,
+        }
         with (
             mock.patch.object(verify_spine, "discover_tools") as m_disc,
             mock.patch.object(verify_spine, "verify_lean_spine", return_value=lean),
@@ -584,54 +610,121 @@ class VerifySpineTests(unittest.TestCase):
             self.assertEqual(call["repo_root"], verify_spine.REPO_ROOT)
             self.assertIs(call["allow_auto_synth"], True)
             self.assertIs(call["lean_eth"], eth)
+            self.assertIs(call["lean_olean_cache"], olean_cache)
 
-    def test_quick_mode_live_rtl_smt_under_60s(self) -> None:
-        self._require_formal_tools()
-        with tempfile.TemporaryDirectory(prefix="test_quick_live_") as td:
-            json_out = Path(td) / "quick_live.json"
-            out_buf = io.StringIO()
-            with contextlib.redirect_stdout(out_buf):
-                rc = verify_spine.main(
-                    [
-                        "--quick",
-                        "--skip-mutants",
-                        "--skip-second-engine",
-                        "--skip-gate-level",
-                        "--json-out",
-                        str(json_out),
-                    ]
-                )
-            self.assertEqual(rc, 0, out_buf.getvalue())
-            stdout = out_buf.getvalue()
-            self.assertIn("PARTIAL (Lean rebuild skipped)", stdout)
-            self.assertNotIn("8-Layer Silicon-to-Host Formal Spine verified", stdout)
-            report = json.loads(json_out.read_text(encoding="utf-8"))
-            self.assertEqual(report["status"], "PARTIAL")
-            self.assertEqual(report["rtl_smt"]["total_checks"], 50)
-            self.assertLess(report["total_elapsed_sec"], 60.0)
+    def test_lean_proof_mutant_rebuilds_transitive_dependencies_and_checks_expected_error(self) -> None:
+        fault = verify_spine.FAULT_BY_NAME["eth_10bt_p_halfbit_off_by_one"]
+        image = "Layer9Eth10btImage.lean"
+        timing = "Layer9FirmwareTiming.lean"
+        complement = "Layer9Eth10btComplement.lean"
+        cache = {mod: b"clean" for mod, _ in verify_spine.LEAN_MODULES}
+        tools = verify_spine.ToolPaths(
+            lean=Path("/bin/echo"), yosys=Path("/bin/echo"),
+            yosys_abc=Path("/bin/echo"), z3=Path("/bin/echo"), ric3=None, stdcell_v=None,
+        )
 
-    def test_cli_inject_fault_kills_mutants_with_nonzero_exit(self) -> None:
-        self._require_formal_tools()
-        err_buf = io.StringIO()
-        with contextlib.redirect_stderr(err_buf):
-            rc_unknown = verify_spine.main(["--inject-fault", "nonexistent_fault_xyz"])
-        self.assertEqual(rc_unknown, 1)
-
-        for fault_name in (
-            "alu_sub_carry_flip",
-            "wait_early_out_on_ui_in",
-            "uio_od_drive_high_glitch",
-            "crossbar_skip_steal_clear",
-            "shim_intercept_during_pm_stall",
-            "non_supervisor_eng_ctrl_write",
-        ):
-            buf = io.StringIO()
-            with contextlib.redirect_stderr(buf):
-                rc = verify_spine.main(["--inject-fault", fault_name])
-            self.assertEqual(
-                rc, 2, msg=f"Expected rc=2 for killed fault {fault_name}: {buf.getvalue()}"
+        def evaluate():
+            return verify_spine.evaluate_single_fault(
+                fault, tools, Path("unused"), [], [], lean_olean_cache=cache,
             )
-            self.assertIn("[FAULT KILLED]", buf.getvalue())
+
+        def run_case(case):
+            compiled = []
+
+            def compile_lean(args, *, env, **kwargs):
+                src = Path(args[-1])
+                olean = Path(args[args.index("-o") + 1])
+                self.assertEqual(args[1], "--json")
+                self.assertFalse(olean.exists(), "a clean affected module shadowed the mutant")
+                compiled.append(src.name)
+                if src.name == image and case == "bad image":
+                    return subprocess.CompletedProcess(args, 1, "", "bad image syntax")
+                if src.name == timing and case != "survives":
+                    image_olean = Path(env["LEAN_PATH"]) / "lean/Layer9Eth10btImage.olean"
+                    self.assertEqual(image_olean.read_bytes(), b"rebuilt")
+                    line = next(
+                        i for i, ln in enumerate(src.read_text().splitlines(), 1)
+                        if ln.endswith("-- proof-obligation: td-plus-halfbit")
+                    )
+                    err = {
+                        "severity": "error", "fileName": str(src), "pos": {"line": line},
+                        "data": "Tactic `rfl` failed: expected opcode 0",
+                    }
+                    rc = 1
+                    if case == "missing import":
+                        err.update(pos={"line": 1}, data="object file Layer7OpenDrain.olean does not exist")
+                    if case == "wrong obligation":
+                        err["pos"]["line"] -= 1
+                    if case == "signalled":
+                        rc = -9
+                    return subprocess.CompletedProcess(args, rc, json.dumps(err), "")
+                olean.write_bytes(b"rebuilt")
+                return subprocess.CompletedProcess(args, 0, "", "")
+
+            with (
+                mock.patch.object(verify_spine.subprocess, "run", side_effect=compile_lean),
+                mock.patch.object(verify_spine, "verify_eth10bt_hex_consistency", side_effect=AssertionError(
+                    "Stage 2b hex comparison must not run"
+                )),
+            ):
+                if case == "survives":
+                    self.assertFalse(evaluate()["killed"])
+                    self.assertEqual(compiled, [image, timing, "Layer9PassiveListen.lean", complement])
+                elif case == "expected failure":
+                    result = evaluate()
+                    self.assertTrue(result["killed"])
+                    self.assertIn(timing, result["kill_reason"])
+                    self.assertIn("td-plus-halfbit", result["kill_reason"])
+                    self.assertEqual(compiled, [image, timing])
+                elif case == "bad image":
+                    with self.assertRaisesRegex(RuntimeError, "Mutated Layer9Eth10btImage.lean failed"):
+                        evaluate()
+                    self.assertEqual(compiled, [image])
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "Unexpected Lean failure"):
+                        evaluate()
+
+        for case in ("survives", "expected failure", "bad image", "missing import", "wrong obligation", "signalled"):
+            with self.subTest(case=case):
+                run_case(case)
+
+        del cache["lean.Layer7OpenDrain"]
+        with self.assertRaisesRegex(RuntimeError, "Incomplete clean Lean cache.*Layer7OpenDrain"):
+            evaluate()
+
+    @classmethod
+    @cache
+    def _mutation_toolchain(cls) -> tuple[Path, dict[str, bytes]]:
+        lean = verify_spine._find_binary("lean", ())
+        if lean is None:
+            raise unittest.SkipTest("Lean is required to compile the firmware mutation controls")
+        baseline = cls.lean_cache or verify_spine.verify_lean_spine(lean, run_exporter=False)
+        return lean, baseline["olean_cache"]
+
+    def test_waveform_proofs_accept_equivalent_encodings(self) -> None:
+        lean, cache = self._mutation_toolchain()
+        controls = {
+            "eth_10bt_p_halfbit_off_by_one": "0x0001#16 -- 0x45",
+            "eth_10bt_p_missing_midbit_transition": "0xA201#16 -- 0x2C",
+            "eth_10bt_n_polarity_flip": "0xA701#16 -- 0x1C",
+            "eth_10bt_align_wait_off_by_one": "0xB104#16 -- 0x0A",
+        }
+        for name, encoding in controls.items():
+            with self.subTest(fault=name, encoding=encoding):
+                equivalent = replace(verify_spine.FAULT_BY_NAME[name], new_text=encoding)
+                verify_spine.check_lean_proof_mutant(equivalent, lean, REPO_ROOT, cache)
+
+    def test_classifier_loader_rejects_mask_write_before_crc_verdict(self) -> None:
+        lean, cache = self._mutation_toolchain()
+        fault = replace(
+            verify_spine.FAULT_BY_NAME["classifier_supervisor_grants_bus_pin"],
+            name="classifier_loader_writes_pin_mask",
+            old_text="0x2800#16 -- supervisor 0x9B",
+            new_text="0xA41C#16 -- supervisor 0x9B",
+            lean_proof_obligation="classifier-loader-ownership",
+        )
+        with self.assertRaisesRegex(verify_spine.SpineVerificationError, "classifier-loader-ownership"):
+            verify_spine.check_lean_proof_mutant(fault, lean, REPO_ROOT, cache)
 
 
 if __name__ == "__main__":

@@ -54,23 +54,30 @@ instruction word, registers, flags, pin inputs and other SRAM words cannot add
 or remove a clock cycle (conditional branches are the only way a program's path
 can vary). That per-instruction rule is what lets firmware replace dedicated
 UART, SPI or USB hardware and lets the assembler compute exact cycle counts from
-source.
+source. Building on that operational model, Layer 9 proves protocol-firmware
+theorems on the shipped 2-engine 10BASE-T transmitter (`eth_10bt_p.hex` /
+`eth_10bt_n.hex` — 3-cycle half-bit Manchester grid, mandatory mid-bit
+transitions, and `TD+`/`TD-` differential opposition across **all** $2^{8k}$
+payloads for any table length $k \le 107$) and bus isolation for the Slot-1
+`classify_rules.hex` classifier. While the supervisor keeps its listening mask,
+the classifier cannot drive `uio[7:4]`, including during scratch SRAM writes.
+Simulation tests finite frames and concrete pin traces.
 
 | Check | Result |
 |---|---|
-| Lean 4 theorems (operational model, zero `sorry`, zero custom axioms) | `116` |
+| Lean 4 theorems (operational model + Layer 9 firmware proofs, zero `sorry`, zero custom axioms) | `167` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
 | Equivalence against the committed 8×4 routed gate-level netlist (`4` SRAMs) | `47 of 47` port bundles (`380` bits) |
 | Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 53` `.cycles.txt` reports, incl. boot ROM) |
-| Planted hardware, table and gate-level bugs caught | `23 of 23` |
+| Planted hardware, firmware-proof, table and gate-level bugs caught | `28 of 28` |
 
 With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
 `verify_spine.py` fetches and SHA-256-verifies `sg13cmos5l_stdcell.v` at the
 pinned `IHP-Open-PDK e73adb404573…` commit automatically):
 
 ```bash
-python3 formal/verify_spine.py --quick   # <30 s partial check (skips Lean rebuild; runs RTL, routed netlist & 20 mutants)
-python3 formal/verify_spine.py           # full cold check including all 116 Lean 4 theorems (~29 s on M5 Max, ~5 min on 4-core Linux)
+python3 formal/verify_spine.py --quick   # partial check, ~3 min on a 16-thread Linux worker (skips Lean rebuild; runs RTL, routed netlist & 20 mutants)
+python3 formal/verify_spine.py           # full cold check including all 167 Lean 4 theorems & 28/28 mutants (~8 min on a 16-thread Linux worker)
 ```
 
 Read **[`docs/formal-proofs.md`](docs/formal-proofs.md)** for a quoted theorem
