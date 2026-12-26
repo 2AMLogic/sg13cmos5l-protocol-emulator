@@ -530,9 +530,9 @@ measurement:
   run ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md),
   `scripts/run_silicon_assurance.py`,
   [`silicon_assurance_summary.json`](../../docs/data/silicon_assurance_summary.json))
-  runs 51 audited firmware images with PS/2, WS2812, I²S RX and JTAG among
+  runs 52 audited firmware images with PS/2, WS2812, I²S RX and JTAG among
   them, in 4-state SDF gate-level simulation on the same netlist, SDFs and
-  SDC at the same three corners (`153/153` corner runs), and the 3
+  SDC at the same three corners (`156/156` corner runs), and the 3
   multi-engine workloads (`9/9`), the 4 boot paths (`4/4` at each corner)
   and 10 reset-release offsets (`30/30`). The boot programs, PS/2 and WS2812
   have SDF evidence from that run only, and the constrained-random

@@ -98,7 +98,8 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "51/51 PASS",
-    "track1_all_firmware_image_corner_runs": "153/153 PASS",
+    "track1_all_firmware_image_corner_runs": "156/156 PASS",
+    "track1_aggregate_note": "Track 1 combines per-image runs from multiple branches. Updated images are rerun with --refresh-images.",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -126,10 +127,10 @@
       "canonical_protocol_suite_count": 17,
       "canonical_protocol_corner_runs": 51,
       "canonical_protocol_corner_passes": 51,
-      "firmware_image_count": 51,
-      "total_sdf_corner_runs": 153,
-      "passed_sdf_corner_runs": 153,
-      "total_rtl_reference_runs": 51,
+      "firmware_image_count": 52,
+      "total_sdf_corner_runs": 156,
+      "passed_sdf_corner_runs": 156,
+      "total_rtl_reference_runs": 52,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -243,6 +244,7 @@
           "protocol_id": "dmx512",
           "primary_image": "dmx512_tx",
           "verified_images": [
+            "dmx512_rx",
             "dmx512_tx"
           ],
           "word_count": 90,
@@ -1198,6 +1200,110 @@
                   "0x00"
                 ],
                 "summary": "All 16 ISA opcodes exercised; banner 0xA5/0x5A and shift sequence verified"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "dmx512_rx",
+          "hex_file": "firmware/build/dmx512_rx.hex",
+          "hex_sha256": "051697d9bc8bb7fcf2abdd7213a832594a21204c86d6013655e4b96c2b2b1bf4",
+          "stdcell_verilog_sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+          "udp_verilog_sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055",
+          "protocol_suite": "dmx512",
+          "word_count": 158,
+          "run_cycles": 43600,
+          "expected_pm_crc_hex": "0x9ecc",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x9ecc",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 19,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 2.91,
+            "samples_digest_sha256": "6ac326cf1e55b7189bcf70ffd23ff00e10aaa4718b6c826be56f26dd5c262482",
+            "protocol_check": {
+              "decoder": "dmx512_rx_strobed_channel_publication",
+              "violations": 0,
+              "packets_published_hex": [
+                "00050a",
+                "a53cf0"
+              ],
+              "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x9ecc",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 39,
+              "min_clk_to_out_ns": 2.261,
+              "max_clk_to_out_ns": 5.101,
+              "setup_margin_to_16ns_sample_ns": 10.899,
+              "elapsed_s": 375.32,
+              "samples_digest_sha256": "6ac326cf1e55b7189bcf70ffd23ff00e10aaa4718b6c826be56f26dd5c262482",
+              "protocol_check": {
+                "decoder": "dmx512_rx_strobed_channel_publication",
+                "violations": 0,
+                "packets_published_hex": [
+                  "00050a",
+                  "a53cf0"
+                ],
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x9ecc",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 39,
+              "min_clk_to_out_ns": 1.451,
+              "max_clk_to_out_ns": 3.241,
+              "setup_margin_to_16ns_sample_ns": 12.759,
+              "elapsed_s": 373.09,
+              "samples_digest_sha256": "6ac326cf1e55b7189bcf70ffd23ff00e10aaa4718b6c826be56f26dd5c262482",
+              "protocol_check": {
+                "decoder": "dmx512_rx_strobed_channel_publication",
+                "violations": 0,
+                "packets_published_hex": [
+                  "00050a",
+                  "a53cf0"
+                ],
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x9ecc",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 39,
+              "min_clk_to_out_ns": 0.974,
+              "max_clk_to_out_ns": 2.153,
+              "setup_margin_to_16ns_sample_ns": 13.847,
+              "elapsed_s": 376.5,
+              "samples_digest_sha256": "6ac326cf1e55b7189bcf70ffd23ff00e10aaa4718b6c826be56f26dd5c262482",
+              "protocol_check": {
+                "decoder": "dmx512_rx_strobed_channel_publication",
+                "violations": 0,
+                "packets_published_hex": [
+                  "00050a",
+                  "a53cf0"
+                ],
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
               },
               "rtl_lockstep_mismatches": 0
             }

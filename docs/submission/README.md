@@ -201,9 +201,9 @@ for Partial.
   (`scripts/run_silicon_assurance.py`;
   [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
   [`silicon_assurance_summary.json`](../data/silicon_assurance_summary.json))
-  runs 51 audited firmware images with PS/2, WS2812, I²S RX and JTAG among
+  runs 52 audited firmware images with PS/2, WS2812, I²S RX and JTAG among
   them, in 4-state SDF gate-level simulation at the same three corners on the
-  same netlist, SDFs and SDC (`153/153` corner runs), and the 3 multi-engine
+  same netlist, SDFs and SDC (`156/156` corner runs), and the 3 multi-engine
   workloads (`9/9`), the 4 boot paths (`4/4` at each corner) and 10
   reset-release offsets (`30/30`). The boot programs, PS/2 and WS2812 have no
   bench in the cocotb records, and the random regression has no SDF run in

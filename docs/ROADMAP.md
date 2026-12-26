@@ -19,7 +19,7 @@ Status as of **2026-12-12** (**Release `S.3` submission candidate**).
   `8×4` die (`34.80%` core occupancy, `0` foundry DRC, `0` Netgen/`klt` post-route
   LVS, `0` Antenna, `0` `max_slew`/`max_cap`/`max_fanout`, `+6.706 ns` slow
   setup, `+0.0691 ns` fast hold, `6.95 mV` worst `Metal4` IR drop).
-- **Firmware & Hardware Twins.** The 51 audited firmware images across 16 single-engine protocol families pass
+- **Firmware & Hardware Twins.** The 52 audited firmware images across 16 single-engine protocol families pass
   independent reference models at RTL and 3-corner 4-state SDF GLS, and some
   also at zero-delay GL. Three multi-engine workloads (`UART RX -> SPI + WS2812`
   bridge, UART controller ↔ target loopback, runtime reload of Engine 3) pass at

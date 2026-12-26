@@ -550,14 +550,15 @@
       },
       "board_b": {
         "role": "receiver",
-        "image": null,
+        "image": "firmware/asm/dmx512_rx.asm",
         "alternate_images": [],
-        "words": null,
+        "words": 158,
         "tracking_issue": 906,
         "parent_tracking_issue": 892,
         "engine": "engine_2 (loaded by engine_0 supervisor #866)",
         "engine_constraints": [
-          "Must drive zero bus pins (PIN_UIO_MASK = 0x00 unless a local report strobe is assigned away from bus lanes) and wait for BREAK (>= 4,400 cycles low) so mid-packet start is safe (#906)."
+          "Drives zero inter-board bus wires (RX on ui_in[1], lanes_b_to_a = 0) and drives local active-high one-hot channel strobes CH1_STB..CH3_STB on uio[5..7] (UIO_DIR = 0xE0, UIO_OD = 0x00, leaving uio[0..3] free for SPI flash; Engine 0 assigns PIN_UO_MASK = 0xFF and PIN_UIO_MASK = 0xE0 for strobed reporting).",
+          "Hunts from idle for a DMX512 BREAK (~3,000 cycles = 60 us nominal: rejects <= 2,988 cycles, accepts >= 3,004 cycles, strictly above 1,800-cycle 0x00 data low and <= 4,400-cycle 88 us receiver limit) so mid-packet startup is safe, and stopping the engine under DR 0027 clears uo_out = 0x00 and uio_oe = 0x00 (#906)."
         ],
         "pins": [
           {
@@ -565,16 +566,39 @@
             "pin": "ui_in[1]",
             "direction": "in",
             "electrical": "input"
+          },
+          {
+            "signal": "CH1_STB",
+            "pin": "uio[5]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "CH2_STB",
+            "pin": "uio[6]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "CH3_STB",
+            "pin": "uio[7]",
+            "direction": "out",
+            "electrical": "push_pull"
           }
         ],
-        "result_pins": "uo_out[7:0] (ordered channel 1..3 byte publication per #906)",
+        "result_pins": "uo_out[7:0] (RESULT[7:0]: channels 1..3 in slot order); uio[5]=CH1_STB, uio[6]=CH2_STB, uio[7]=CH3_STB (2-cycle active-high one-hot push-pull strobes)",
         "lanes": [],
         "speed_cycles_per_bit": 200,
         "speed_unit": "cycles_per_bit",
-        "speed_detail": "200 core cycles per 8N2 bit, BREAK detection threshold >= 4,400 cycles low (88 us at 50 MHz).",
+        "speed_detail": "200 core cycles per 8N2 bit; idle BREAK threshold 250 x 12 = 3,000 cycles nominal (rejects <= 2,988, accepts >= 3,004 <= 4,400 cycles); after a failed first stop, polls RX low for 200 fresh passes (2,400 cycles nominal); armed within 6 cycles of BREAK rise (<< 400-cycle minimum MAB).",
         "nominal_rate_at_50mhz": "250 kbaud (at unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #906 (split from #892): endless DMX512 receiver detecting BREAK + MAB, rejecting non-zero start codes, reporting channels 1..3, and adding its DR 0010 profile."
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "receiver_only",
+          "summary": "Loops forever synchronising on >= ~3,000-cycle BREAK + MAB on ui_in[1], checking start code 0x00 and both 8N2 stop bits, publishing channels 1..3 on uo_out[7:0] with one-hot strobes on uio[5..7], and ignoring slots 4..512."
+        },
+        "changes_needed_for_demo": "Ready for stand-alone use (#906) on a board wired for RX on ui_in[1] and local strobes on uio[5..7]. DR 0030 §4a reserves those strobe pins for the unknown bus in the hopping emulator and excludes this receiver from all emulator flash slots. Hopping requires separate pin allocation and flash integration."
       }
     },
     {
@@ -766,43 +790,74 @@
       },
       "board_b": {
         "role": "stereo_receiver",
-        "image": null,
+        "image": "firmware/asm/i2s_rx.asm",
         "alternate_images": [],
-        "words": null,
+        "words": 250,
         "tracking_issue": 907,
         "parent_tracking_issue": 892,
         "engine": "engine_2 (loaded by engine_0 supervisor #866)",
         "engine_constraints": [
-          "Must map WS, BCLK, and SD onto one input port (ui_in or uio_in per #865) so one IN reads all three in 1 cycle inside the 16-cycle BCLK budget, and drive zero bus pins (#907)."
+          "Drives zero inter-board bus wires (WS, BCLK and SD on ui_in[2..4], lanes_b_to_a = 0) and drives local active-high one-hot byte strobes L_HI_STB..R_LO_STB on uio[4..7] (UIO_DIR = 0xF0, UIO_OD = 0x00, leaving uio[0..3] free for SPI flash; Engine 0 assigns PIN_UO_MASK = 0xFF and PIN_UIO_MASK = 0xF0 for strobed reporting).",
+          "Arms safely mid-stream (#907): first waits for WS = 1 on a BCLK rising edge, then for the WS 1 -> 0 left-slot edge, so a partial slot at startup publishes no orphan bytes, and every later slot re-aligns on a WS edge read on a BCLK rising edge. Each of the 16 data bits is a 3-cycle BCLK-low wait plus a 4-cycle rising-edge poll, leaving >= 3 cycles of margin per 16-cycle BCLK for 35%..65% duty. Stopping the engine under DR 0027 clears uo_out = 0x00 and uio_oe = 0x00.",
+          "Uses no SRAM scratch and reads no program-memory data: besides R0..R3 and the pin ports it keeps its 4 stashed nibbles in DR 0015 P1's crc_poly register file (CRC_CFG = 0 left / 1 right), so its engine must own its CRC unit."
         ],
         "pins": [
           {
-            "signal": "WS",
+            "signal": "RX_WS",
             "pin": "ui_in[2]",
             "direction": "in",
             "electrical": "input"
           },
           {
-            "signal": "BCLK",
+            "signal": "RX_BCLK",
             "pin": "ui_in[3]",
             "direction": "in",
             "electrical": "input"
           },
           {
-            "signal": "SD",
+            "signal": "RX_SD",
             "pin": "ui_in[4]",
             "direction": "in",
             "electrical": "input"
+          },
+          {
+            "signal": "L_HI_STB",
+            "pin": "uio[4]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "L_LO_STB",
+            "pin": "uio[5]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "R_HI_STB",
+            "pin": "uio[6]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "R_LO_STB",
+            "pin": "uio[7]",
+            "direction": "out",
+            "electrical": "push_pull"
           }
         ],
-        "result_pins": "uo_out[7:0] (4 stereo sample bytes per frame in documented order per #907)",
+        "result_pins": "uo_out[7:0] (RESULT[7:0]: L_HI, L_LO, R_HI, R_LO, one byte per strobe); uio[4]=L_HI_STB, uio[5]=L_LO_STB, uio[6]=R_HI_STB, uio[7]=R_LO_STB (2-cycle active-high one-hot push-pull strobes; each byte is on uo_out one full cycle before its strobe rises)",
         "lanes": [],
         "speed_cycles_per_bit": 16,
         "speed_unit": "cycles_per_bclk",
-        "speed_detail": "Must track 16 core cycles per BCLK (8 low + 8 high) using the 16 pad BCLKs per slot for byte storage/publication (#907).",
-        "nominal_rate_at_50mhz": "3.125 MHz BCLK, fs = 48.83 kHz (at unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #907 (split from #892): endless WS-synchronised I²S stereo receiver recovering L/R 16-bit samples within 256 words (or record word/cycle impossibility per #907 AC)."
+        "speed_detail": "16 core cycles per BCLK (8 low + 8 high), 32 BCLK/slot (16 data + 16 pad = 512 cycles), 64 BCLK/frame (1,024 cycles); each data bit is a 3-cycle BCLK-low wait plus a 4-cycle rising-edge poll with packing done by cycle 13..19, and the 28-cycle merge-and-publish of both bytes fits inside the 16 pad BCLKs.",
+        "nominal_rate_at_50mhz": "3.125 MHz BCLK, fs = 48,828.125 Hz (at unconfirmed 50 MHz clock)",
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "receiver_only",
+          "summary": "Loops forever synchronising on WS edges read at BCLK rising edges, capturing each 16-bit slot MSB first, and publishing L_HI, L_LO, R_HI and R_LO on uo_out[7:0] with one-hot strobes on uio[4..7], four bytes per stereo frame."
+        },
+        "changes_needed_for_demo": "Ready for stand-alone use (#907) on a board wired for WS, BCLK and SD on ui_in[2..4] and local byte strobes on uio[4..7]. DR 0030 §4a reserves that strobe row for the unknown bus in the hopping emulator and excludes this receiver from all emulator flash slots. Hopping requires separate pin allocation and flash integration."
       }
     },
     {

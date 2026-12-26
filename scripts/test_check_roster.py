@@ -7,6 +7,8 @@ assembly image under firmware/asm/, plus negative controls that must fail:
   - 5 lanes in one direction (> #887's 4x4 lane limit),
   - a one-way protocol family marked or counted as a conversation,
   - a pin or signal-role mismatch against DR 0010,
+  - an I²S receiver descriptor that drifts from DR 0010's `i2s_rx` phase or
+    from the assembled `i2s_rx.asm` word count (#907),
   - a misreported `halts` flag against `.asm` CFG reachability (including
     unreachable data-table `HALT` markers in ws2812.asm / nec_ir.asm),
   - claiming `meets_value_dependent_reply` on 1-Wire / SWD while their
@@ -116,6 +118,47 @@ class CheckRosterTests(unittest.TestCase):
         self.assertTrue(midi["board_a"]["current_behavior"]["halts"])
         self.assertEqual(midi["board_b"]["image"], "firmware/asm/midi_rx.asm")
         self.assertFalse(midi["board_b"]["current_behavior"]["halts"])
+
+        # 2b. dmx512_tx.asm and dmx512_rx.asm (#906) both loop forever (1/0 one-way lanes).
+        dmx = self.family_by_id(self.base_roster, "dmx512")
+        self.assertEqual(dmx["board_a"]["image"], "firmware/asm/dmx512_tx.asm")
+        self.assertFalse(dmx["board_a"]["current_behavior"]["halts"])
+        self.assertEqual(dmx["board_b"]["image"], "firmware/asm/dmx512_rx.asm")
+        self.assertEqual(dmx["board_b"]["words"], 158)
+        self.assertFalse(dmx["board_b"]["current_behavior"]["halts"])
+        self.assertEqual(dmx["board_b"]["lanes"], [])
+        constraints = " ".join(dmx["board_b"]["engine_constraints"])
+        self.assertIn("PIN_UO_MASK = 0xFF", constraints)
+        self.assertIn("PIN_UIO_MASK = 0xE0", constraints)
+        self.assertNotIn("or 0x00", constraints)
+
+        # 2c. i2s_tx.asm and i2s_rx.asm (#907) are the I2S pair (3/0 one-way
+        #     lanes): the receiver reads WS, BCLK and SD on ui_in[2..4] in one
+        #     IN and strobes its four bytes on uio[4..7], per DR 0010's
+        #     `i2s_rx` phase.
+        i2s = self.family_by_id(self.base_roster, "i2s")
+        self.assertEqual(i2s["board_a"]["image"], "firmware/asm/i2s_tx.asm")
+        self.assertEqual(i2s["board_b"]["image"], "firmware/asm/i2s_rx.asm")
+        self.assertEqual(i2s["board_b"]["words"], 250)
+        self.assertFalse(i2s["board_b"]["current_behavior"]["halts"])
+        self.assertEqual(i2s["board_b"]["current_behavior"]["payload"], "receiver_only")
+        self.assertEqual(i2s["board_b"]["lanes"], [])
+        self.assertEqual(i2s["board_b"]["speed_cycles_per_bit"], 16)
+        self.assertEqual(
+            [(p["signal"], p["pin"]) for p in i2s["board_b"]["pins"]],
+            [
+                ("RX_WS", "ui_in[2]"),
+                ("RX_BCLK", "ui_in[3]"),
+                ("RX_SD", "ui_in[4]"),
+                ("L_HI_STB", "uio[4]"),
+                ("L_LO_STB", "uio[5]"),
+                ("R_HI_STB", "uio[6]"),
+                ("R_LO_STB", "uio[7]"),
+            ],
+        )
+        i2s_constraints = " ".join(i2s["board_b"]["engine_constraints"])
+        self.assertIn("PIN_UO_MASK = 0xFF", i2s_constraints)
+        self.assertIn("PIN_UIO_MASK = 0xF0", i2s_constraints)
 
         # 3. 1-Wire and SWD must NOT claim value-dependent reply while their
         #    initiators send fixed sequences.
@@ -241,6 +284,31 @@ class CheckRosterTests(unittest.TestCase):
         rc2, output2 = self.run_checker_on_data(mutated2)
         self.assertEqual(rc2, 1, output2)
         self.assertIn("DR 0030", output2)
+
+    def test_i2s_rx_receiver_mismatch_fails(self) -> None:
+        # Case A: the sender's role name on the receiver's WS input.
+        mutated = copy.deepcopy(self.base_roster)
+        i2s = self.family_by_id(mutated, "i2s")
+        i2s["board_b"]["pins"][0]["signal"] = "WS"
+        rc, output = self.run_checker_on_data(mutated)
+        self.assertEqual(rc, 1, output)
+        self.assertIn("i2s_rx.asm", output)
+        self.assertIn("DR 0010", output)
+
+        # Case B: a byte strobe pin dropped from the descriptor.
+        mutated2 = copy.deepcopy(self.base_roster)
+        self.family_by_id(mutated2, "i2s")["board_b"]["pins"].pop()
+        rc2, output2 = self.run_checker_on_data(mutated2)
+        self.assertEqual(rc2, 1, output2)
+        self.assertIn("i2s_rx.asm", output2)
+        self.assertIn("DR 0010", output2)
+
+        # Case C: word count drifted from the assembled image.
+        mutated3 = copy.deepcopy(self.base_roster)
+        self.family_by_id(mutated3, "i2s")["board_b"]["words"] = 256
+        rc3, output3 = self.run_checker_on_data(mutated3)
+        self.assertEqual(rc3, 1, output3)
+        self.assertIn("i2s_rx.asm declares words=256", output3)
 
     def test_misreported_halts_flag_fails(self) -> None:
         # Case A: halting image (uart_tx.asm) misreported as halts=False.
