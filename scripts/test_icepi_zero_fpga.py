@@ -441,12 +441,13 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         fake_serial_mod = type("FakeSerialModule", (), {"Serial": FakeSerial})
         hex_path = REPO_ROOT / "firmware" / "build" / "demo_roundtrip.hex"
 
+        port = self.local_uart()
         with mock.patch.dict(sys.modules, {"serial": fake_serial_mod}):
             # 1. Default `--host-mask` must stay 0xFF
             tx_log.clear()
             buf = io.StringIO()
             with redirect_stdout(buf):
-                rc = runner.main(["--port", "/dev/fake0", "--program", str(hex_path), "--cycles", "16"])
+                rc = runner.main(["--port", port, "--program", str(hex_path), "--cycles", "16"])
             self.assertEqual(rc, 0)
             set_cfg_pkts = [p for p in tx_log if p[:2] == bytes([0xA5, runner.CMD_SET_CFG])]
             self.assertEqual(len(set_cfg_pkts), 1)
@@ -458,7 +459,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             with redirect_stdout(buf):
                 rc = runner.main([
                     "--port",
-                    "/dev/fake0",
+                    port,
                     "--program",
                     str(hex_path),
                     "--host-mask",
@@ -474,7 +475,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             self.assertEqual(payload_json["host_mask"], "0xfe")
 
         with self.assertRaises(SystemExit):
-            runner.main(["--port", "/dev/fake0", "--program", str(hex_path), "--host-mask", "0x100"])
+            runner.main(["--port", port, "--program", str(hex_path), "--host-mask", "0x100"])
 
     def test_host_bridge_bench_and_flash_staging_codec(self) -> None:
         codec = runner.HostBridgeCodec
