@@ -333,6 +333,16 @@ class AssuranceCountDrift(TreeTestCase):
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("README.md" in e and f"[{c - 1}]" in e for e in errs), errs)
 
+    def test_new_cycle_report_requires_updating_all_documented_counts(self):
+        c = self.cycle_report_count()
+        (self.root / "firmware/build/new_proto.cycles.txt").touch()
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertEqual({err.split(":", 1)[0] for err in errs}, {
+            "README.md", "docs/formal-proofs.md", "docs/formal-verification.md", "formal/README.md",
+        }, errs)
+        for err in errs:
+            self.assertIn(f"says [{c}], data says [{c + 1}]", err)
+
     def test_stale_formal_doc_cycle_report_count_fails(self):
         c = self.cycle_report_count()
         stale = c - 1
