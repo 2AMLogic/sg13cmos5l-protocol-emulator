@@ -26,6 +26,7 @@ def copy_tree(dst: Path) -> None:
     for rel in (
         "docs/formal-proofs.md", "docs/formal-verification.md", "formal/README.md",
         "docs/submission/row13-ps2.md", "docs/submission/verification.md",
+        "docs/ROADMAP.md", "docs/submission/README.md", "docs/submission/architecture.md",
     ):
         (dst / rel).parent.mkdir(exist_ok=True)
         shutil.copy(REPO / rel, dst / rel)
@@ -235,6 +236,18 @@ class ReadmeCatalogDrift(TreeTestCase):
         self.assertTrue(any("row 9" in e and "125 kbit/s" in e for e in errs), errs)
         self.assertTrue(any("row 9" in e and "1 Mbit/s" in e for e in errs), errs)
 
+    def test_jtag_peak_and_steady_scan_figures_are_required(self):
+        readme = self.root / "README.md"
+        original = readme.read_text()
+        row = next(line for line in original.splitlines() if "| `jtag_probe.asm` |" in line)
+        for figure in ("25 MHz", "5.56 MHz", "2.94 MHz", "2 cyc/TCK", "9 cyc/TCK", "17 cyc/TCK"):
+            with self.subTest(figure=figure):
+                cells = row.split("|")
+                cells[5] = cells[5].replace("`", "").replace(figure, "")
+                readme.write_text(original.replace(row, "|".join(cells)))
+                self.assertTrue(any("row 16" in err and f"`{figure}`" in err
+                                    for err in self.readme_errors()))
+
     def test_framing_or_hardware_crc_drift_fails(self):
         self.edit_readme("8N2 + software `CRC-16/MODBUS`", "8N1 + hardware-assisted `CRC-16/MODBUS`")
         errs = self.readme_errors()
@@ -345,6 +358,14 @@ class AssuranceCountDrift(TreeTestCase):
         errs = check_datasheet.check_assurance_counts(self.root)
         self.assertEqual({e.split(":")[0] for e in errs},
                          {"docs/submission/row13-ps2.md", "docs/submission/verification.md"})
+
+    def test_combined_track1_run_counts_follow_the_measurements(self):
+        total = self.total_runs()
+        pages = ("docs/ROADMAP.md", "docs/submission/README.md", "docs/submission/architecture.md")
+        for rel in pages:
+            self.edit(rel, f"`{total}/{total}` Track 1", f"`{total - 4}/{total - 4}` Track 1")
+        errors = check_datasheet.check_assurance_counts(self.root)
+        self.assertEqual({err.split(":", 1)[0] for err in errors}, set(pages))
 
     def test_stale_readme_cycle_report_count_fails(self):
         c = self.cycle_report_count()

@@ -676,6 +676,12 @@ def check_assurance_counts(root: Path) -> list:
         (verification, r"one of (\d+) multi-engine workloads \(`(\d+)/(\d+)`\)",
          [multi["total_rtl_reference_runs"], multi["total_sdf_corner_runs"], multi["total_sdf_corner_runs"]]),
     ]
+    for page in ("docs/ROADMAP.md", "docs/submission/README.md", "docs/submission/architecture.md"):
+        claims.append((
+            page,
+            r"`(\d+)/(\d+)` Track 1\s+runs passed \(`(\d+)` post-route SDF corner runs and `(\d+)` 4-state RTL runs\)",
+            [all_sdf + all_rtl, all_sdf + all_rtl, all_sdf, all_rtl],
+        ))
     for rel, pattern, expected in claims:
         path = root / rel
         text = path.read_text(encoding="utf-8") if path.is_file() else ""

@@ -6,10 +6,10 @@ buffered-A_DOUT LibreLane sign-off artifacts (gate-level netlist `.v`, extracted
 parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports):
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
-           all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 51 single-engine
-           images x 3 SDF corners = 153 post-PnR SDF GLS runs + 51 4-state RTL
-           runs = 204 single-engine runs, plus 4 multi-engine workloads across
+           all 16 shipped protocols (all 17 canonical protocol suites + MIDI +
+           every committed image in `firmware/build/*.hex`: 52 single-engine
+           images x 3 SDF corners = 156 post-PnR SDF GLS runs + 52 4-state RTL
+           runs = 208 single-engine runs, plus 4 multi-engine workloads across
            DR 0027 50 MHz & DR 0029 60 MHz 10BASE-T `eth_10bt_{p,n}.hex` = 12
            multi-engine SDF GLS runs + 4 RTL runs), checking 0 X/Z states on
            driven outputs in run phase, cycle-exact RTL/ISS lockstep at the SDC
@@ -80,6 +80,7 @@ from reference_models import (  # noqa: E402
     i2c_controller,
     i2s,
     isa,
+    jtag,
     midi,
     modbus_rtu,
     nec_ir,
@@ -222,8 +223,7 @@ def _sdf_result_metadata(tag: str) -> dict[str, Any]:
     return {"sdf_annotated": True, "sdf_corner": tag, "sdf_triplet_flag": SDF_TRIPLET_FLAGS[tag]}
 
 
-# Canonical 16 named protocol suites (plus midi_tx, midi_rx, demo_roundtrip)
-# mapping every single firmware/build/*.hex image to its protocol family.
+# Primary image for each canonical protocol suite.
 CANONICAL_PROTOCOL_MAP: dict[str, str] = {
     "uart_tx": "uart_tx",
     "uart_rx": "uart_rx",
@@ -241,6 +241,7 @@ CANONICAL_PROTOCOL_MAP: dict[str, str] = {
     "can_2a": "can_2a",
     "onewire": "onewire_master",
     "usb_ls_tx": "usb_ls_tx",
+    "jtag_controller": "jtag_probe",
 }
 
 IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
@@ -288,6 +289,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "onewire_master": "onewire",
     "onewire_device": "onewire",
     "usb_ls_tx": "usb_ls_tx",
+    "jtag_probe": "jtag_controller",
     "midi_tx": "midi_tx",
     "midi_rx": "midi_rx",
     "classify_learned": "bus_classifier",
@@ -562,6 +564,18 @@ def normalize_sdf_text(
         "renamed_instances_in_sdf": sum(1 for c in sdf_rename_counts.values() if c > 0),
     }
     return out_text, stats
+
+
+def ideal_pin_events(rows: list[tuple[int, int, int]]) -> list[tuple[int, str, str, str]]:
+    """Express ISS output changes in the event format used by the 4-state testbench."""
+    events = [(0, "00000000", "00000000", "00000000")]
+    previous = (0, 0, 0)
+    for edge, row in enumerate(rows, 1):
+        if row != previous:
+            uo, uio, oe = row
+            events.append((edge * CLK_PERIOD_PS + 1000, f"{uo:08b}", f"{uio:08b}", f"{oe:08b}"))
+            previous = row
+    return events
 
 
 def reconstruct_cycle_samples_from_events(
@@ -1532,6 +1546,44 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
             if cyc in changes:
                 cur_ui = changes[cyc]
             _record_step(cyc, cur_ui, 0x00)
+
+    # 12b. IEEE 1149.1 JTAG controller (TMS=uio[0], TDI=uio[1], TDO=uio[2], TCK=uio[3])
+    elif image_name == "jtag_probe":
+        tms_bit, tdi_bit, tdo_bit, tck_bit = 0, 1, 2, 3
+        tap = jtag.JtagTap(ir_length=5, idcode=0x4BA00477, ir_capture=0b10101)
+        cur_uio_in = (1 << tms_bit) | (1 << tdi_bit) | (1 << tdo_bit)
+        for cyc in range(900):
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            tms_oe = bool((uio_oe_v >> tms_bit) & 1)
+            tdi_oe = bool((uio_oe_v >> tdi_bit) & 1)
+            tdo_oe = bool((uio_oe_v >> tdo_bit) & 1)
+            tck_oe = bool((uio_oe_v >> tck_bit) & 1)
+            tms_lvl = ((uio_out_v >> tms_bit) & 1) if tms_oe else 1
+            tdi_lvl = ((uio_out_v >> tdi_bit) & 1) if tdi_oe else 1
+            tck_lvl = ((uio_out_v >> tck_bit) & 1) if tck_oe else 0
+            tap.on_pad(
+                float((cyc + 1) * 20),
+                tck_lvl,
+                tms_lvl,
+                tdi_lvl,
+                tck_host_oe=tck_oe,
+                tms_host_oe=tms_oe,
+                tdi_host_oe=tdi_oe,
+                tdo_host_oe=tdo_oe,
+            )
+            tdo_lvl = tap.drive if tap.drive is not None else 1
+            cur_uio_in = (
+                (tms_lvl << tms_bit)
+                | (tdi_lvl << tdi_bit)
+                | (tdo_lvl << tdo_bit)
+                | (tck_lvl << tck_bit)
+            )
+            if m.halted:
+                for tail in range(1, 20):
+                    _record_step(cyc + tail, 0x00, cur_uio_in)
+                break
+        tap.finish(float(len(iss_expected) * 20))
+        assert not tap.violations, f"jtag ISS violations: {tap.violations}"
 
     # 13. I2C target at 0x50 on DR 0030 bus row (SCL=uio[6], SDA=uio[7], UIO_OD=0xC0)
     elif image_name == "i2c_target":
@@ -2969,6 +3021,59 @@ def grade_protocol_waveform(
             "violations": 0,
             "packets": ["SETUP(addr=0x3f,endp=0,crc5=0x0e)", f"DATA0({p1.data.hex()},crc16=0xfbf4)"],
             "summary": "Decoded Low-Speed USB 1.1 SETUP + 8-byte DATA0 packets (NRZI + 6-ones stuffing + CRC-5/16 OK)",
+        }
+
+    if name == "jtag_probe":
+        tap = jtag.JtagTap(ir_length=5, idcode=0x4BA00477, ir_capture=0b10101)
+        dr_bits: list[int] = []
+        ir_reports: list[tuple[int, int, int | None]] = []
+        for tps, uo_b, uio_b, oe_b in events:
+            # Resolve the header at each pin or OE transition. TMS/TDI pull up
+            # when released and TCK pulls down. An undriven pad may read X/Z.
+            tck_oe, tdo_oe, tdi_oe, tms_oe = map(int, oe_b[-4:])
+            tck = int(uio_b[-4]) if tck_oe else 0
+            tdi = int(uio_b[-2]) if tdi_oe else 1
+            tms = int(uio_b[-1]) if tms_oe else 1
+            pre_state = tap.state
+            tdo = tap.drive
+            rises_before = tap.rise_count
+            tap.on_pad(
+                tps / 1000, tck, tms, tdi,
+                tck_host_oe=bool(tck_oe), tms_host_oe=bool(tms_oe),
+                tdi_host_oe=bool(tdi_oe), tdo_host_oe=bool(tdo_oe),
+            )
+            if tap.rise_count != rises_before and pre_state in (jtag.SHIFT_DR, jtag.SHIFT_IR):
+                report = int(uo_b, 2)
+                assert report in (0x00, 0x04), f"jtag TDO report {uo_b} at {tps} ps"
+                if pre_state == jtag.SHIFT_IR:
+                    ir_reports.append((tps, report >> 2, tdo))
+                else:
+                    dr_bits.append(report >> 2)
+        tap.finish((plan.num_cycles + 1) * CLK_PERIOD_NS)
+        assert tap.rise_count == 77, f"jtag expected 77 TCK rises, got {tap.rise_count}"
+        assert not tap.violations, f"jtag violations: {tap.violations}"
+        assert tap.reset_completed, "jtag missing TMS reset"
+        jtag.assert_bypass_load(tap, 16)
+        assert [(s.kind, len(s.tdi_bits)) for s in tap.scans] == [("DR", 32), ("IR", 16), ("DR", 9)]
+        for index, (tps, reported, tdo) in enumerate(ir_reports, start=1):
+            assert reported == tdo, (
+                f"jtag Shift-IR bit {index} at {tps} ps: reported {reported}, TAP drove {tdo}"
+            )
+        id_bits, byp_bits = dr_bits[:32], dr_bits[32:]
+        idcode_32 = sum(b << i for i, b in enumerate(id_bits))
+        byp_pattern = sum(b << i for i, b in enumerate(byp_bits[1:]))
+        assert idcode_32 == 0x4BA00477, f"jtag idcode=0x{idcode_32:08x}"
+        assert byp_bits[0] == 0 and byp_pattern == 0x4B, (byp_bits[0], hex(byp_pattern))
+        return {
+            "decoder": "reference_models.jtag.JtagTap",
+            "violations": 0,
+            "tck_rising_edges": tap.rise_count,
+            "bypass_ir_latched_hex": hex(tap.ir_latched),
+            "idcode_hex": f"0x{idcode_32:08x}",
+            "ir_length_ceiling": 16,
+            "bypass_captured_bit": byp_bits[0],
+            "bypass_pattern_hex": f"0x{byp_pattern:02x}",
+            "summary": "Completed IEEE 1149.1 Test-Logic-Reset, 32-bit IDCODE 0x4BA00477 read, 16-bit BYPASS IR load, and 1-bit delayed 0x4B BYPASS DR scan (77 TCK edges)",
         }
 
     if name == "host_supervisor":
@@ -4867,6 +4972,10 @@ def _assemble_single_engine_summary(entries: list[dict[str, Any]]) -> dict[str, 
             "max_clk_to_out_ns_by_corner": {name: c["max_clk_to_out_ns"] for name, c in corners.items()},
             "protocol_check_summary": corners["nom_slow_1p08V_125C"]["protocol_check"]["summary"],
         })
+    shipped_protocol_count = None
+    if set(by_image) == set(IMAGE_TO_PROTOCOL_SUITE):
+        families = json.loads((REPO_ROOT / "firmware" / "roster.json").read_text())["families"]
+        shipped_protocol_count = sum(family["shipped_on_main"] for family in families)
     canonical_runs = [c for e in canonical for c in by_image[e["primary_image"]]["corners"].values()]
     sdf_runs = [c for e in entries for c in e["corners"].values()]
     rtl_runs = [e["rtl_reference"] for e in entries]
@@ -4875,7 +4984,7 @@ def _assemble_single_engine_summary(entries: list[dict[str, Any]]) -> dict[str, 
         "corners": [c.name for c in CORNER_SPECS],
         "sdf_triplet_flags": SDF_TRIPLET_FLAGS.copy(),
         "firmware_inventory": sorted(firmware_inventory()),
-        "shipped_protocol_count": 15 if set(by_image) == set(IMAGE_TO_PROTOCOL_SUITE) else None,
+        "shipped_protocol_count": shipped_protocol_count,
         "canonical_protocol_suite_count": len(canonical),
         "canonical_protocol_corner_runs": len(canonical_runs),
         "canonical_protocol_corner_passes": sum(c["pass"] for c in canonical_runs),
@@ -5446,16 +5555,53 @@ def _load_metrics_csv(metrics_csv_path: Path) -> dict[str, Any]:
     return out
 
 
+def _resolve_signoff_sdfs(
+    signoff_dir: Path,
+    final_sdf_dirs: list[Path],
+    *,
+    include_nested_flat: bool,
+) -> dict[str, Path]:
+    """Find a complete input set, with recursive flat discovery for image refreshes."""
+    corners = {c.name for c in CORNER_SPECS}
+    root_sdfs = {corner: signoff_dir / f"{corner}.sdf" for corner in corners}
+    if all(path.is_file() for path in root_sdfs.values()):
+        return root_sdfs
+
+    complete_sets: list[tuple[Path, dict[str, Path]]] = []
+    if include_nested_flat:
+        flat_by_dir: dict[Path, dict[str, Path]] = {}
+        for path in signoff_dir.rglob("*.sdf"):
+            if path.stem in corners and path.is_file():
+                flat_by_dir.setdefault(path.parent, {})[path.stem] = path
+        complete_sets.extend(
+            (directory, paths) for directory, paths in flat_by_dir.items() if paths.keys() == corners
+        )
+
+    for directory in final_sdf_dirs:
+        matches = {
+            corner: [path for path in (directory / corner).glob("*.sdf") if path.is_file()]
+            for corner in corners
+        }
+        if all(matches.values()):
+            if any(len(paths) > 1 for paths in matches.values()):
+                raise ValueError(f"Ambiguous signoff SDF sets in {directory}: multiple files for a corner")
+            complete_sets.append((directory, {corner: paths[0] for corner, paths in matches.items()}))
+
+    if len(complete_sets) > 1:
+        locations = ", ".join(str(directory) for directory, _ in sorted(complete_sets, key=lambda entry: entry[0]))
+        raise ValueError(f"Ambiguous signoff SDF sets under {signoff_dir}: {locations}")
+    return complete_sets[0][1] if complete_sets else {}
+
+
 def _resolve_signoff_files(
     signoff_dir: Path,
     *,
     require_sta_inputs: bool = True,
 ) -> dict[str, Any]:
     """Locate `.v`, `.nom.spef`, `metrics.csv`, and optional `GDS_logs` / flat SDF files."""
-    netlists = sorted(
-        p
-        for p in signoff_dir.rglob(f"{HDL_TOPLEVEL}.v")
-        if "src" not in p.parts
+    root_netlist = signoff_dir / f"{HDL_TOPLEVEL}.v"
+    netlists = [root_netlist] if root_netlist.is_file() else sorted(
+        p for p in signoff_dir.rglob(root_netlist.name) if p.is_file() and "src" not in p.parts
     )
     if not netlists:
         raise FileNotFoundError(f"Could not find {HDL_TOPLEVEL}.v under {signoff_dir}")
@@ -5491,13 +5637,8 @@ def _resolve_signoff_files(
     commit_jsons = sorted(signoff_dir.rglob("commit_id.json"))
     pdk_jsons = sorted(signoff_dir.rglob("pdk.json"))
     stapostpnr_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "57-openroad-stapostpnr")
-    final_sdf_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "sdf" and "final" in p.parts)
+    final_sdf_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "sdf" and p.parent.name == "final")
     foundry_drc_xmls = _find_in_roots(lambda p: p.is_file() and p.name == "drc_sg13cmos5l.xml")
-    flat_sdfs = {
-        c.name: cand[0]
-        for c in CORNER_SPECS
-        if (cand := sorted(signoff_dir.glob(f"{c.name}.sdf")))
-    }
 
     return {
         "netlist": netlists[0],
@@ -5509,9 +5650,10 @@ def _resolve_signoff_files(
         "commit_json": commit_jsons[0] if commit_jsons else None,
         "pdk_json": pdk_jsons[0] if pdk_jsons else None,
         "stapostpnr": stapostpnr_dirs[0] if stapostpnr_dirs else None,
-        "final_sdf_dir": final_sdf_dirs[0] if final_sdf_dirs else None,
         "foundry_drc_xml": foundry_drc_xmls[0] if foundry_drc_xmls else None,
-        "flat_sdfs": flat_sdfs,
+        "sdf_by_corner": _resolve_signoff_sdfs(
+            signoff_dir, final_sdf_dirs, include_nested_flat=not require_sta_inputs
+        ),
     }
 
 
@@ -6047,6 +6189,8 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     t6 = doc["tracks"]["track6_pdn_irdrop_lvs_and_drc_signoff"]
 
     fw_count = t1["firmware_image_count"]
+    shipped_protocols = t1["shipped_protocol_count"]
+    canonical_suites = t1["canonical_protocol_suite_count"]
     canon_runs = t1["canonical_protocol_corner_runs"]
     canon_pass = t1["canonical_protocol_corner_passes"]
     fw_sdf_runs = t1["total_sdf_corner_runs"]
@@ -6131,6 +6275,7 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         "can_2a": "`can_2a.CanReceiver`: bit-stuffed `125 kbps` TX frame (`ID=0x5A5`, `111f22`, CRC-15 OK) + transceiver ACK & RX `ID=0x123` (`uo_out=0xC1`)",
         "onewire": "`onewire.Ds18b20`: reset/presence + Read ROM (`0x33`) + Convert T (`0x44` + 3 busy slots) + Read Scratchpad (`0xBE`) + Dallas CRC-8 `STATUS_OK` (`0x01`)",
         "usb_ls_tx": "`usb_ls.UsbLsReceiver`: Low-Speed USB 1.1 `1.515 Mbit/s` `SETUP(addr=0x3F, endp=0, crc5=0x0E)` + 8-byte `DATA0` (`crc16=0xFBF4`) with NRZI, bit-stuffing & EOP",
+        "jtag_controller": "`jtag.JtagTap`: IEEE 1149.1 `Test-Logic-Reset`, 32-bit `IDCODE` `0x4BA00477` read, 16-bit `BYPASS` IR load & 1-bit delayed `0x4B` `BYPASS` DR scan (`77` `TCK` rises)",
     }
 
     multi_images = {image for demo in me["demos"] for image in demo.get("firmware_images", [])}
@@ -6261,13 +6406,13 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         )
         me_scope = (f"multi-engine workloads: `{dr27_cnt}` DR 0027 `50 MHz` workloads plus the DR 0029 "
                     "`60 MHz` two-engine lockstep `10BASE-T` pair `eth_10bt_p.hex` / `eth_10bt_n.hex`")
-        single_scope = f"all 15 `50 MHz` shipped protocols (`16` canonical protocol suites, all `{fw_count}` `firmware/build/*.hex` images in the single-engine matrix)"
+        single_scope = f"all {shipped_protocols} `50 MHz` shipped protocols (`{canonical_suites}` canonical protocol suites, all `{fw_count}` `firmware/build/*.hex` images in the single-engine matrix)"
         concurrent_scope = "DR 0027 (`50 MHz`) & DR 0029 (`60 MHz` `10BASE-T`)"
         lockstep_model = "`isa.py` / `MultiEngineEmulator` lockstep"
         iss_scope = f", plus `MultiEngineEmulator` for all `{me_demo_cnt}` multi-engine workloads"
         section_scope = "All Single-Engine Protocols & DR 0027 / DR 0029 Multi-Engine Workloads"
         single_inventory = "every single-engine committed firmware image"
-        protocol_scope = "`15` `50 MHz` shipped protocols"
+        protocol_scope = f"`{shipped_protocols}` `50 MHz` shipped protocols"
         matrix_title = "DR 0027 & DR 0029 Quad-Engine Concurrent Matrix"
         matrix_workloads = (
             f"`{me_demo_cnt}` concurrent multi-engine workloads: `{dr27_cnt}` DR 0027 `50 MHz` (`20.0 ns`) workloads "
@@ -6300,14 +6445,21 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
             "(10BASE-T transmit, DR 0029) have no run in this audit, and the image counts here exclude them. "
             "Issue #980 tracks the coverage."
         )
+        # The JTAG-era audit clarified the single-engine scope before the
+        # Ethernet pair joined it. Preserve both archived report formats.
+        if "jtag_probe" in fw_by_image:
+            single_inventory = "every audited single-engine firmware image"
+            legacy_qualifier = ""
+        else:
+            single_inventory = "each audited firmware image" if aggregate_caveat else "every single committed firmware image"
+            legacy_qualifier = audit_qualifier
         me_scope = "DR 0027 multi-engine workloads"
-        single_scope = f"all 15 shipped protocols (`16` canonical protocol suites, all `{fw_count}` `firmware/build/*.hex` images{audit_qualifier})"
+        single_scope = f"all {shipped_protocols} shipped protocols (`{canonical_suites}` canonical protocol suites, all `{fw_count}` `firmware/build/*.hex` images{legacy_qualifier})"
         concurrent_scope = "DR 0027"
         lockstep_model = "`isa.py` lockstep"
         iss_scope = ""
-        section_scope = "All 15 Protocols & DR 0027 Concurrent Multi-Engine Workloads"
-        single_inventory = "each audited firmware image" if aggregate_caveat else "every single committed firmware image"
-        protocol_scope = "`15` shipped protocols"
+        section_scope = f"All {shipped_protocols} Protocols & DR 0027 Concurrent Multi-Engine Workloads"
+        protocol_scope = f"`{shipped_protocols}` shipped protocols"
         matrix_title = "DR 0027 Quad-Engine Concurrent Matrix"
         count_text = "three" if dr27_cnt == 3 else f"`{me_demo_cnt}`"
         matrix_workloads = f"{count_text} concurrent multi-engine workloads {dr27_description}"
@@ -6323,17 +6475,18 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     matrix_name = "Single-Engine Full-Inventory Matrix"
     matrix_images = (
         f"**{single_inventory}** in `firmware/build/*.hex` (`{fw_count}` `.hex` images spanning all "
-        f"{protocol_scope} / all `16` canonical protocol suites including `usb_ls_tx` and `ws2812_rx`, "
+        f"{protocol_scope} / all `{canonical_suites}` canonical protocol suites including `usb_ls_tx` and `ws2812_rx`, "
         f"plus {extra_imgs_txt}, and all multi-rate/mode/clock-stretching variants)"
     )
-    suite_title = "Canonical 16-Suite Protocol Matrix"
+    suite_title = f"Canonical {canonical_suites}-Suite Protocol Matrix"
     extra_note = (
         f"*(Additional committed images verified across all 3 SDF corners in "
         f"`docs/data/silicon_assurance_summary.json`: {extra_imgs_txt}.)*"
     )
     selection = ""
     if trial:
-        suites = f"{len(canon_rows)}/{len(CANONICAL_PROTOCOL_MAP)}"
+        total_suites = sum(primary in inventory for primary in CANONICAL_PROTOCOL_MAP.values())
+        suites = f"{len(canon_rows)}/{total_suites}"
         selected = ", ".join(f"`{image}`" for image in sorted(fw_by_image))
         coverage_note = (
             f"**Track 1 trial (`{len(covered)}/{len(inventory)}` committed images):** "
@@ -6878,13 +7031,7 @@ def main() -> int:
         # Self-grade ISS trace directly when --dry-iss is requested
         if args.dry_iss:
             # Synthesize ideal 0-delay event list from ISS trace to validate every reference decoder!
-            ideal_events: list[tuple[int, str, str, str]] = [(0, "00000000", "00000000", "00000000")]
-            prev_t = (0, 0, 0)
-            for idx, triple in enumerate(plan.iss_expected):
-                if triple != prev_t:
-                    tps = (idx + 1) * CLK_PERIOD_PS + 1000
-                    ideal_events.append((tps, f"{triple[0]:08b}", f"{triple[1]:08b}", f"{triple[2]:08b}"))
-                    prev_t = triple
+            ideal_events = ideal_pin_events(plan.iss_expected)
             samples, x_errs, _ = reconstruct_cycle_samples_from_events(ideal_events, plan.num_cycles)
             assert x_errs == 0
             grade = grade_protocol_waveform(plan, ideal_events, samples)
@@ -6926,9 +7073,9 @@ def main() -> int:
         )
         return 0
 
-    if args.signoff_dir is None and refresh_set is not None and DEFAULT_FROZEN_SIGNOFF_DIR.is_dir():
+    if args.signoff_dir is None and is_partial_refresh and DEFAULT_FROZEN_SIGNOFF_DIR.is_dir():
         args.signoff_dir = DEFAULT_FROZEN_SIGNOFF_DIR
-        print(f"--signoff-dir not given; --refresh-images is using {args.signoff_dir}", file=sys.stderr)
+        print(f"--signoff-dir not given; partial refresh is using {args.signoff_dir}", file=sys.stderr)
     if args.signoff_dir is None or not args.signoff_dir.is_dir():
         raise SystemExit("FATAL: --signoff-dir (or PE_SIGNOFF_DIR) pointing to 8x4 sign-off artifacts is required")
     if args.pdk_root is None:
@@ -6941,6 +7088,8 @@ def main() -> int:
 
     sfiles = _resolve_signoff_files(args.signoff_dir, require_sta_inputs=(not is_partial_refresh))
     assert sfiles["netlist"] is not None
+    if not is_partial_refresh:
+        assert sfiles["spef"] is not None and sfiles["metrics_csv"] is not None
     metrics = _load_metrics_csv(sfiles["metrics_csv"]) if sfiles["metrics_csv"] is not None else {}
 
     commit_meta = (
@@ -7068,11 +7217,6 @@ def main() -> int:
                 raise SystemExit("FATAL: --refresh-multi-engine requires a 4-engine routed sign-off netlist")
 
         sta_by_corner: dict[str, dict[str, Any]] = {}
-        has_final_sdfs = bool(
-            sfiles["final_sdf_dir"]
-            and all(list((sfiles["final_sdf_dir"] / c.name).glob("*.sdf")) for c in CORNER_SPECS)
-        )
-        has_flat_sdfs = set(sfiles["flat_sdfs"]) == {c.name for c in CORNER_SPECS}
         if not is_partial_refresh:
             print("== Step 2 / Tracks 4-5: Running 3-corner OpenSTA SDF extraction & SRAM/STA queries ==", file=sys.stderr)
             with ThreadPoolExecutor(max_workers=3) as sta_pool:
@@ -7098,32 +7242,22 @@ def main() -> int:
                         f"hold_ws={sta_by_corner[cspec.name]['hold_ws_ns']:+.4f} ns",
                         file=sys.stderr,
                     )
-        elif not (has_final_sdfs or has_flat_sdfs):
+        elif not sfiles["sdf_by_corner"]:
             raise SystemExit(
                 f"FATAL: {refresh_flag_label} requires signoff final/sdf/<corner>/*.sdf or flat <corner>.sdf files"
             )
 
-        # Normalize all 3 SDFs (preferring sign-off final/sdf/*.sdf or flat <corner>.sdf bytes if present,
-        # while verifying SHA-256 provenance against existing_doc on partial refresh!)
+        # Prefer explicit signoff SDFs to fresh OpenSTA output. Partial refreshes
+        # may discover a nested set and must match its recorded hashes.
         norm_sdfs: dict[str, Path] = {}
         raw_sdf_shas: dict[str, str] = {}
         norm_sdf_shas: dict[str, str] = {}
         sdf_norm_stats: dict[str, Any] = {}
+        raw_sdfs = sfiles["sdf_by_corner"] or {
+            corner: result["sdf_path"] for corner, result in sta_by_corner.items()
+        }
         for cspec in CORNER_SPECS:
-            signoff_sdf_candidates = (
-                sorted((sfiles["final_sdf_dir"] / cspec.name).glob("*.sdf"))
-                if sfiles["final_sdf_dir"] and (sfiles["final_sdf_dir"] / cspec.name).is_dir()
-                else ([sfiles["flat_sdfs"][cspec.name]] if cspec.name in sfiles["flat_sdfs"] else [])
-            )
-            chosen_raw_sdf = (
-                signoff_sdf_candidates[0]
-                if signoff_sdf_candidates
-                else (
-                    sfiles["flat_sdfs"][cspec.name]
-                    if cspec.name in sfiles["flat_sdfs"]
-                    else sta_by_corner[cspec.name]["sdf_path"]
-                )
-            )
+            chosen_raw_sdf = raw_sdfs[cspec.name]
             raw_sdf_shas[cspec.name] = sha256_file(chosen_raw_sdf)
             norm_text, nstats = normalize_sdf_text(
                 chosen_raw_sdf.read_text(encoding="utf-8"), renames
@@ -7170,7 +7304,7 @@ def main() -> int:
                 multi_vvp_bins[cspec.name] = mout_b
                 compile_jobs.append((f"multi_{cspec.name}", mout_b, mtb, False, cspec.iverilog_triplet_flag))
 
-        with ThreadPoolExecutor(max_workers=min(8, len(compile_jobs))) as cpool:
+        with ThreadPoolExecutor(max_workers=min(max(1, args.jobs), len(compile_jobs))) as cpool:
             cfuts = [
                 cpool.submit(
                     _compile_iverilog,
