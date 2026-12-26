@@ -40,7 +40,7 @@
     },
     "9": {
       "file": "manifests/evidence/testbenches.json",
-      "content_hash": "sha256:14573222b4c67524e85bf7adc95b0d73e6eb3c9da862ab8bfaba4d4bc6166692"
+      "content_hash": "sha256:72b1052071c4375fa4aefb0d05d8966819ef083e98a8a46247d6be70c42fe27b"
     },
     "10": {
       "file": "manifests/evidence/hygiene.json",
