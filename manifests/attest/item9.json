@@ -33,6 +33,7 @@
     "scripts/run_spice_pad_audit.py",
     "scripts/setup-env.sh",
     "scripts/signoff-report.sh",
+    "scripts/test_board_a_hopper.py",
     "scripts/test_cmos5l_artwork.py",
     "scripts/test_digital_twin_hil.py",
     "scripts/test_icepi_zero_fpga.py",

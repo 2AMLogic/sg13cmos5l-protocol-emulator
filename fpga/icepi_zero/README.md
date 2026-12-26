@@ -68,10 +68,13 @@ hardware-in-the-loop verification.
 
 ## 4-Engine ECP5 Synthesis, Place-and-Route & Timing Summary
 
-Reproduced by `./fpga/icepi_zero/build.sh` (`fpga/icepi_zero/build_metrics.json`
-and `docs/data/icepi_zero_fpga.json`, `synth_ecp5 -noccu2` without cross-cone
-`share` (`abc9.D=1000`), `nextpnr-ecp5 --placer-heap-timingweight 40`, target
-`LFE5U-25F-6BG256C`, speed grade `6`):
+The Board A hopper build closes at **50.14 MHz** on placement seed 23 with
+the OSS CAD Suite pinned in CI and the existing **50.00 MHz** constraint.
+`./fpga/icepi_zero/build.sh` tries seed 23 first and writes metrics for the
+bitstream it builds. The table below is the S.3 reference snapshot stored
+in `fpga/icepi_zero/build_metrics.json` and `docs/data/icepi_zero_fpga.json`
+(`synth_ecp5 -noccu2`, `abc9.D=1000`, placement timing weight 40,
+`LFE5U-25F-6BG256C`).
 
 | Metric | Value | Device Available | Utilization |
 |---|---:|---:|---:|
@@ -104,17 +107,18 @@ Verified against the Icepi Zero v1.3 / v1.4 schematic and IPC-D-356 netlist:
 | `btn_n[1]` | `C5` | `/SW1` | Onboard `SW1` | `UP` | Spare user button |
 | `led[4:0]` | `D13,C13,E12,D14,E13` | `/LED4..LED0` | Onboard LEDs | `DOWN`, 4 mA | `[0]` heartbeat, `[1]` `rst_n`, `[2]` busy, `[3]` trace ready, `[4]` pin activity |
 | `ui_ext_in[0]` | `G3` | `GPIO0` | Pin 27 | `DOWN` | `ui_in[0]` (`PROG_SER` / `CAN_RXD` when `--host-mask 0xFE`) |
-| `ui_ext_in[1]` | `K3` | `GPIO1` | Pin 28 | `UP` | `ui_in[1]` (`UART_RX`, idles high when unplugged) |
-| `ui_ext_in[2]` | `T2` | `GPIO2` | Pin 3 | `UP` | `ui_in[2]` (`PEER_CAN_RX` in `--can-wired-and`, idles `1` when unplugged; bank bit 0 in `MODE=1`) |
-| `ui_ext_in[3]` | `R2` | `GPIO3` | Pin 5 | `DOWN` | `ui_in[3]` (DR 0027 SRAM bank bit 1 in `MODE=1`) |
-| `ui_ext_in[4]` | `R1` | `GPIO4` | Pin 7 | `DOWN` | `ui_in[4]` |
+| `ui_ext_in[1]` | `K3` | `GPIO1` | Pin 28 | `UP` | **One-way `LANE0_IN`** (`W0` in lane mode; legacy `UART_RX`, idles `1` when unplugged) |
+| `ui_ext_in[2]` | `T2` | `GPIO2` | Pin 3 | `UP` | **One-way `LANE1_IN`** (`W1` in lane mode; legacy `PEER_CAN_RX`, idles `1` when unplugged) |
+| `ui_ext_in[3]` | `R2` | `GPIO3` | Pin 5 | `UP` | **One-way `LANE2_IN`** (`W2` listen wire in lane mode, idles `1` when unplugged) |
+| `ui_ext_in[4]` | `R1` | `GPIO4` | Pin 7 | `UP` | **One-way `LANE3_IN`** (`W3` in lane mode, idles `1` when unplugged) |
 | `ui_ext_in[5]` | `E1` | `GPIO5` | Pin 29 | `DOWN` | `ui_in[5]` (Boot-ROM `STRAP[0]`) |
 | `ui_ext_in[6]` | `F3` | `GPIO6` | Pin 31 | `DOWN` | `ui_in[6]` (Boot-ROM `STRAP[1]`) |
 | `ui_ext_in[7]` | `G1` | `GPIO7` | Pin 26 | `DOWN` | `ui_in[7]` (`PROG_MODE`) |
-| `uo_out_pad[0]` | `H2` | `GPIO8` | Pin 24 | `NONE`, 8 mA | `uo_out[0]` (**UART TX** / DMX512 / **USB-LS D+**) |
-| `uo_out_pad[1]` | `J1` | `GPIO9` | Pin 21 | `NONE`, 8 mA | `uo_out[1]` (**USB-LS D-**) |
-| `uo_out_pad[2..6]` | `L2,G2,J3,E3,P1` | `GPIO10..14` | Pins 19,23,32,33,8 | `NONE`, 8 mA | `uo_out[2..6]` (dedicated outputs / SPI RX echo) |
-| `uo_out_pad[7]` | `N1` | `GPIO15` | Pin 10 | `NONE`, 8 mA | `uo_out[7]` (**WS2812B DIN** / Engine 1 status) |
+| `uo_out_pad[0]` | `H2` | `GPIO8` | Pin 24 | `NONE`, 8 mA | `uo_out[0]` (DR 0030 status output / legacy **UART TX** / DMX512 / **USB-LS D+**) |
+| `uo_out_pad[1]` | `J1` | `GPIO9` | Pin 21 | `NONE`, 8 mA | `uo_out[1]` (sender good-exchange pulse / **USB-LS D-**) |
+| `uo_out_pad[2]` | `L2` | `GPIO10` | Pin 19 | `NONE`, 8 mA | `uo_out[2]` (dedicated output) |
+| `uo_out_pad[3]` | `G2` | `GPIO11` | Pin 23 | `NONE`, 8 mA | **Board A `SW_MARKER` pulse** in lane mode (**logic analyzer ONLY, never Board B**); `uo_out[3]` otherwise |
+| `uo_out_pad[4..7]` | `J3,E3,P1,N1` | `GPIO12..15` | Pins 32,33,8,10 | `NONE`, 8 mA | **One-way `LANE0_OUT..LANE3_OUT`** in lane mode (forced idle `1` in reset/load); `uo_out[4..7]` otherwise |
 | `uio_io[0]` | `H3` | `GPIO16` | Pin 36 | `UP`, 8 mA | `uio[0]` (**SPI CS** / Multi-engine push-pull TX) |
 | `uio_io[1]` | `R3` | `GPIO17` | Pin 11 | `UP`, 8 mA | `uio[1]` (**SPI MOSI** / Multi-engine open-drain envelope) |
 | `uio_io[2]` | `N4` | `GPIO18` | Pin 12 | `UP`, 8 mA | `uio[2]` (**SPI MISO** / **I2C SCL** open-drain) |
@@ -192,4 +196,175 @@ python3 fpga/icepi_zero/run_icepi_zero.py \
 python3 fpga/icepi_zero/run_icepi_zero.py --bench smoke --sim-loopback
 python3 fpga/icepi_zero/run_icepi_zero.py --bench can-handshake --sim-loopback
 python3 fpga/icepi_zero/run_icepi_zero.py --bench identify --sim-loopback
+python3 fpga/icepi_zero/run_icepi_zero.py --bench hop --sim-loopback
 ```
+
+## Issue #887: Board A Random Protocol Hopper, Zero-Contention One-Way Lanes & Truth Log
+
+While Board A has switched protocols and Board B has not yet recognized the
+change, the two boards disagree about which DR 0030 bus-row pins (`uio[7:4]`,
+wires `W3..W0`) are push-pull outputs. To make two-driver contention physically
+impossible while keeping `src/` and `rtl/` **100% unmodified** and keeping
+`uio_io[3:0]` (Header Pins `36, 11, 12, 35`) completely free for 4-wire
+`W25Q128JV` SPI flash modules on **both** boards, `icepi_zero_top.v` and
+`host_bridge.v` provide an optional 4+4 one-way lane harness
+(`BENCH_ONEWAY_LANES`, `bench_cfg[3] = 1`, disabled at reset):
+
+### 1. Physical One-Way Inter-Board Jumper Harness & Switch Marker
+
+- **4 lanes `Board A -> Board B`:** `Board A` `uo_out_pad[4..7]` (Header Pins
+  `32, 33, 8, 10`) -> `Board B` `ui_ext_in[1..4]` (Header Pins `28, 3, 5, 7`).
+- **4 lanes `Board B -> Board A`:** `Board B` `uo_out_pad[4..7]` (Header Pins
+  `32, 33, 8, 10`) -> `Board A` `ui_ext_in[1..4]` (Header Pins `28, 3, 5, 7`).
+- **Common Ground:** `Board A` Pin `25` (`GND`) <-> `Board B` Pin `25` (`GND`).
+- **Logic-Analyzer-Only Switch Marker (`SW_MARKER`):** `Board A`
+  `uo_out_pad[3]` (**Header Pin 23**, `GPIO11`) pulses high once for `64`
+  clocks (`1.28 µs` at `50 MHz`) on each `CMD_PULSE_MARKER` (`0x05`) protocol
+  switch. **Connect Pin 23 ONLY to the logic analyzer — never to Board B.**
+- **Zero two-driver contention:** Every inter-board jumper connects exactly one
+  push-pull CMOS output (`uo_out_pad[4..7]`) to one `PULLMODE=UP` high-Z input
+  (`ui_ext_in[1..4]`), while external `uio_io[7:4]` pads are held tri-stated.
+  Incoming lanes feed the wrapper's lane combiner directly via `ui_ext_sync[4:1]`
+  (bypassing `host_bridge.v`'s default `ui_host_mask = 0xFF`), and outgoing
+  lanes are gated by `sys_rst_n && dut_rst_n && dut_in_run && dut_uio_oe[4+k]`
+  so reset, `MODE=1` serial load (`PM_CRC` on `uo_out`), and flash-boot phases
+  hold all outgoing lanes cleanly at idle `1`.
+
+### 2. Fixed Protocol-Blind Board B Combiner vs. Board A Lane Mux
+
+- **Board B (`bench_cfg = 0x08`, `DIRECT`, never changed):** Board B is never
+  told the active protocol. Its wrapper permanently maps `b2a[3:0] =
+  b_own_drv[3:0]` and `B.dut_uio_in[7:4] = a2b_sync[3:0] & b_own_drv[3:0]` (`0`
+  from either side wins).
+- **Board A (`bench_cfg[5:4]`):**
+  - `2'b01` (`UART_CROSS`, `0x18`): routes `A.W1 (TXD) -> a2b[2] -> B.W2 (RXD)`
+    and `B.W1 (TXD, b2a[1]) -> A.W2 (RXD)` so UART/MIDI/Modbus/DALI transmit
+    and receive wires stay strictly separate with zero self-echo (also used by
+    `board_a_noise.hex` to place non-protocol noise onto `B.W2`).
+  - `2'b10` (`CAN_SHARED`, `0x28`): forms the shared wired-AND CAN bus
+    `can_bus = A.W1 & B.W1` (`0` from either side wins) and feeds `can_bus`
+    onto both `a2b[2]` (`-> B.W2 CAN_RXD`) and `A.W2 CAN_RXD`, so Board B's
+    `CAN_RXD` observes both Board A's `CAN_TXD` and Board B's own `CAN_TXD` as
+    through a physical CAN transceiver.
+  - `2'b00` (`DIRECT`, `0x08`): 1-to-1 `W0..W3` wired-AND for I²C, SPI, PS/2,
+    1-Wire, and SWD.
+  - `2'b11` (`MUTE`, `0x38`): holds all outgoing `A -> B` lanes at idle `1`.
+
+### 3. Unplugged / Released Lane Idle Levels & Low-Idle Protocol Rules
+
+- **Idle `1` (`HIGH`) protocols — UART, MIDI, Modbus, DALI, CAN 2.0A, I²C,
+  PS/2, 1-Wire, SWD (`SWDIO`), and SPI `/CS` (`W0`):** `PULLMODE=UP` on
+  `ui_ext_in[1..4]` ensures every unplugged or released lane reads `1`,
+  matching their idle/recessive state.
+- **SPI Mode 0 & Mode 1 `SCLK` (`W3`):** Idles `0` when actively driven by an
+  SPI Mode 0/1 controller, whereas an unplugged or released lane reads `1` via
+  `PULLMODE=UP`. This does not falsely clock `spi_device_mode{0,1}.asm` because
+  SPI framing is gated by active-low `/CS` (`W0`), which idles `1` (not
+  selected) when unplugged or released, and an active controller drives
+  `SCLK = 0` before asserting `/CS = 0`.
+- **WS2812 (excluded from the DR 0030 unknown-bus row):** WS2812 idles `0` for
+  `> 50 µs` reset/latch; per DR 0030 §4a/§6, `ws2812` transmits on `uo_out[7]`
+  and `ws2812_rx` is barred from the emulator flash layout (its push-pull byte
+  strobes occupy `uio[5..7]`, and an unplugged `PULLMODE=UP` lane reads `1`).
+
+### 4. Board A Reloading, Seeded PRNG (`splitmix64-v1`) & Truth Log
+
+`fpga/icepi_zero/board_a_hopper.py` and `run_icepi_zero.py --bench hop`
+support both reload mechanisms permitted by `#887`:
+
+1. **On-chip self-reload via `#866`'s `firmware/asm/supervisor.asm`
+   (`--reload-mode supervisor`, default):** Pack Board A's 5-slot SPI flash
+   image (`Slot 0 = supervisor.hex`, `Slot 1 = board_a_director.hex`, `Slot 2 =
+   uart_sender.hex`, `Slot 3 = can_sender.hex`, `Slot 4 = board_a_noise.hex`)
+   onto Board A's `W25Q128JV` flash module (`uio_io[0..3]`):
+   ```bash
+   python3 fpga/icepi_zero/run_icepi_zero.py \
+     --build-board-a-flash /tmp/board_a_flash.bin
+   ```
+   The marker command selects the lane mux and toggles the director's slot
+   request on the same FPGA clock. The wrapper keeps A's lanes idle until
+   the supervisor has selected and released the flash, which prevents the
+   previous sender from driving the new protocol window. Engine 1
+   (`board_a_director.hex`) forwards the requested
+   slot index (`0` = stop/silence, `2` = UART, `3` = CAN, `4` = noise) over
+   the DR 0027 mailbox to Engine 0's unmodified `supervisor.asm`, which stops
+   Engine 2, streams and CRC-16-verifies the 256-word sender image over SPI,
+   and starts Engine 2 on `uio[7:4]`.
+2. **Laptop USB-UART host-bridge reload (`--reload-mode host-bridge`):**
+   Fallback when no external flash module is wired to Board A; stages and
+   hardware-`PM_CRC`-verifies each sender image over Board A's `Flash` USB-C
+   port while outgoing lanes stay gated to idle `1`.
+
+SplitMix64 (`splitmix64-v1`) picks protocol, silence and noise slots and
+their durations. A rehearsal uses the same protocol draw for a given seed and
+slot count, with intervals shortened for simulation. The default span is 45–75 seconds (`--mean-interval-s 60`).
+Use `--mean-interval-s 10` for 7.5–12.5 seconds. To rehearse both wrappers
+with asynchronous clocks and Board B's fixed passive `classify_rules` image:
+
+```bash
+python3 fpga/icepi_zero/run_icepi_zero.py \
+  --bench hop --sim-loopback --seed 887001 --slots 6 --reload-mode supervisor
+```
+
+For a live run, start Board B's intended detector/responder image
+independently. The runner selects Board B's fixed `0x08` lane mapping once via
+`--port-b`, leaving its program running throughout the hop. Board A owns the
+entire schedule. A laptop reload pre-stages the next image and holds A's DUT
+in reset on the marker edge until the new image starts. A pulsed marker at
+the end closes the final slot and puts A's lanes in idle. The next ordinary
+capture explicitly configures its bench flags and RLE format.
+
+1. Arm a continuously recording analyzer at 50 MHz or faster on all eight
+   one-way lanes and A's Header Pin 23. Start before the first pulse and stop
+   after the final pulse has fallen. Keep all transitions in one timebase.
+2. Run the boards. The command writes a schedule file and reports
+   `CAPTURE PENDING`.
+   ```bash
+   python3 fpga/icepi_zero/run_icepi_zero.py --bench hop \
+     --port /dev/ttyUSB0 --port-b /dev/ttyUSB1 --seed 887001 --slots 20 \
+     --mean-interval-s 60 --evidence-out /tmp/live-hop
+   ```
+3. Export or normalize the analyzer's transition table to whitespace-separated
+   `t_ns a2b_hex b2a_hex marker` rows. Start with an initial sample with the
+   marker low, give each lane bank as a hex nibble with lane 0 in bit 0, and
+   finish the file with `# SUMMARY end_ns=<last captured ns>`. Include quiet
+   periods in the capture duration. The two-board simulation's `.la.txt`
+   export is also accepted.
+   ```bash
+   python3 fpga/icepi_zero/run_icepi_zero.py --bench hop \
+     --hop-trace /tmp/analyzer.txt --evidence-out /tmp/live-hop
+   ```
+
+The decoder writes `board-a-truth-log/v1` JSONL and grades the entire
+marker-to-marker window using the UART and CAN reference receivers. Each
+exchange records sent data, reply start and end times, payloads, and receiver
+violations. A reply that starts after the sender's final receive poll is
+recorded as `wrong` with a `late_reply` violation. At 50 MHz the last UART
+start on B's lane is 29.86 µs after A's start bit, including the two input
+synchronizer clocks. On the combined CAN bus the last reply SOF is 115.86 µs
+after request EOF, including the intermission and receiver setup. CAN grading
+checks B's transmit lane for the reply body and B's ACK to A's request.
+
+A reply that starts before a marker belongs to the preceding request, even
+when it finishes in the next slot. Keep recording through the end of an
+in-flight reply at the closing marker. An otherwise valid reply cut off at A
+by a switch is recorded as `interrupted`. Its payload is still checked when
+the analyzer sees the rest of the frame. A quiet slot requires idle lanes
+after that frame drains.
+
+A noise slot must show the firmware's repeating burst through the end of the
+slot, with no new peer activity. The first falling edge must follow the marker
+within the reload budget. The supervisor has 1.2 ms to dispatch and read its
+256-word flash image. A live host-bridge run records elapsed time through the
+successful EXEC response, with 67 clocks allowed for the firmware lead-in.
+Older host schedules use a 150 µs bridge budget plus 5 ms of USB jitter.
+The audit checks timestamps to one 50 MHz sample (20 ns) and physical marker
+intervals within 5 ms of their seeded duration. Missing marker boundaries or
+a protocol slot without a gradeable request fail the observation.
+The passive rehearsal expects reply timeouts and fails on unexplained
+traffic or missing stimulus. Physical grading reports a failure for wrong
+replies or timeouts. The evidence and truth header name the acquisition,
+grading attempt and analyzer file digest. Retrying a grade at the same stem
+publishes the new attempt's status even if the new trace cannot be decoded.
+Acquisition and grading commands sharing a stem take turns under its
+`.lock` file so each completed summary refers to its own truth log.

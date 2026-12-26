@@ -37,9 +37,19 @@
  *     0x03 CMD_SET_BENCH   : [A5 03 bench_flags] -> [5A 83 bench_flags]
  *                            (`bench_flags[0]` = CAN wired-AND + idle gate,
  *                             `bench_flags[1]` = BRAM `0x03` SPI flash responder,
- *                             `bench_flags[2]` = `uo_out_pad[0]` load/boot idle gate)
+ *                             `bench_flags[2]` = `uo_out_pad[0]` load/boot idle gate,
+ *                             `bench_flags[3]` = 4-lane one-way inter-board harness,
+ *                             `bench_flags[5:4]` = lane mux: 00 direct, 01 UART cross,
+ *                                                  10 CAN shared wired-AND, 11 mute)
  *     0x04 CMD_READ_PINS   : [A5 04]
  *                            -> [5A 84 uo_out uio_out uio_oe ui_ext_sync bench_flags status]
+ *     0x05 CMD_PULSE_MARKER: [A5 05 bench_flags]
+ *                            -> [5A 85 bench_flags marker_seq]
+ *                            (atomically updates `bench_cfg` and pulses Board A's
+ *                             dedicated switch-marker output pin once for 64 clocks;
+ *                             request bit 6 also holds the DUT in reset;
+ *                             bit 7 selects a supervisor handoff, with flash
+ *                             slot in bits [2:0] and lanes muted during reload)
  *     0x10 CMD_STAGE_PROG  : [A5 10 cnt_hi cnt_lo (word_hi word_lo)*cnt]
  *                            -> [5A 90 cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
  *     0x11 CMD_STAGE_BANK  : [A5 11 bank_flags cnt_hi cnt_lo (word_hi word_lo)*cnt]
@@ -83,6 +93,10 @@ module host_bridge #(
 
     // Optional FPGA-wrapper bench configuration & SPI-flash BRAM staging port
     output reg  [7:0]              bench_cfg,
+    input  wire [3:0]              lane_a2b_mon,
+    input  wire [3:0]              lane_b2a_mon,
+    output wire                    switch_marker_out,
+    output reg                     supervisor_lane_hold,
     output reg                     flash_wr_en,
     output reg  [FLASH_ADDR_W-1:0] flash_wr_addr,
     output reg  [7:0]              flash_wr_data,
@@ -321,18 +335,19 @@ module host_bridge #(
   // =========================================================================
   // 5. Command Parser, Multi-Bank Serial Loader & RLE Capture FSM
   // =========================================================================
-  localparam [7:0] SYNC_REQ        = 8'hA5,
-                   SYNC_RSP        = 8'h5A,
-                   CMD_PING        = 8'h01,
-                   CMD_SET_CFG     = 8'h02,
-                   CMD_SET_BENCH   = 8'h03,
-                   CMD_READ_PINS   = 8'h04,
-                   CMD_STAGE_PROG  = 8'h10,
-                   CMD_STAGE_BANK  = 8'h11,
-                   CMD_STAGE_FLASH = 8'h12,
-                   CMD_EXEC        = 8'h20,
-                   CMD_READ_TRACE  = 8'h30,
-                   CMD_SOFT_RESET  = 8'h40;
+  localparam [7:0] SYNC_REQ         = 8'hA5,
+                   SYNC_RSP         = 8'h5A,
+                   CMD_PING         = 8'h01,
+                   CMD_SET_CFG      = 8'h02,
+                   CMD_SET_BENCH    = 8'h03,
+                   CMD_READ_PINS    = 8'h04,
+                   CMD_PULSE_MARKER = 8'h05,
+                   CMD_STAGE_PROG   = 8'h10,
+                   CMD_STAGE_BANK   = 8'h11,
+                   CMD_STAGE_FLASH  = 8'h12,
+                   CMD_EXEC         = 8'h20,
+                   CMD_READ_TRACE   = 8'h30,
+                   CMD_SOFT_RESET   = 8'h40;
 
   localparam [4:0]
       ST_WAIT_SYNC     = 5'd0,
@@ -361,7 +376,8 @@ module host_bridge #(
       ST_TX_BUF        = 5'd23,
       ST_BENCH_RX      = 5'd24,
       ST_FLASH_HDR     = 5'd25,
-      ST_FLASH_BYTES   = 5'd26;
+      ST_FLASH_BYTES   = 5'd26,
+      ST_MARKER_RX     = 5'd27;
 
   reg [4:0]  state;
 
@@ -407,8 +423,39 @@ module host_bridge #(
   reg        crc_abort_flag;
   reg        ran_flag;
 
-  // RLE capture state
-  wire [23:0] dut_pins = {dut_uio_oe, dut_uio_out, dut_uo_out};
+  // Switch-marker pulse generator (64 clocks = 1.28 us @ 50 MHz, logic-analyzer only)
+  reg [6:0]   marker_cnt;
+  reg [7:0]   marker_seq;
+  assign switch_marker_out = (marker_cnt != 7'd0);
+  reg supervisor_flash_seen;
+  wire supervisor_flash_selected = dut_uio_oe[0] && !dut_uio_out[0];
+
+  always @(posedge clk) begin
+    if (!sys_rst_n) begin
+      supervisor_lane_hold  <= 1'b0;
+      supervisor_flash_seen <= 1'b0;
+    end else if (rx_valid && state == ST_MARKER_RX) begin
+      supervisor_lane_hold  <= rx_byte[7] && (rx_byte[2:0] != 3'd0);
+      supervisor_flash_seen <= 1'b0;
+    end else if (supervisor_lane_hold) begin
+      // The supervisor stops the old sender before selecting flash and
+      // starts the new one only after deselecting it and verifying the CRC.
+      if (supervisor_flash_selected)
+        supervisor_flash_seen <= 1'b1;
+      else if (supervisor_flash_seen)
+        supervisor_lane_hold <= 1'b0;
+    end
+  end
+
+  // RLE capture state: in default mode (`bench_cfg[3] == 0`), captures raw
+  // `{dut_uio_oe, dut_uio_out, dut_uo_out}`. In 4-lane one-way inter-board mode
+  // (`bench_cfg[3] == 1`), simultaneously captures all 4 outgoing `A->B` lanes,
+  // all 4 incoming `B->A` lanes, `dut_uio_oe[7:4]`, `dut_uio_out[7:4]`, the
+  // switch-marker pulse, active lane mux, and `dut_uo_out[3:0]`.
+  wire [23:0] dut_pins = bench_cfg[3]
+      ? {lane_a2b_mon, lane_b2a_mon, dut_uio_oe[7:4], dut_uio_out[7:4],
+         switch_marker_out, bench_cfg[5:4], 1'b0, dut_uo_out[3:0]}
+      : {dut_uio_oe, dut_uio_out, dut_uo_out};
   reg         cap_first;
   reg [31:0]  cap_idx;
   reg [23:0]  rle_val;
@@ -527,6 +574,8 @@ module host_bridge #(
       run_ui_cfg        <= 8'h00;
       ui_host_mask      <= 8'hFF;
       bench_cfg         <= 8'h00;
+      marker_cnt        <= 7'd0;
+      marker_seq        <= 8'd0;
       flash_wr_en       <= 1'b0;
       flash_wr_addr     <= {FLASH_ADDR_W{1'b0}};
       flash_wr_data     <= 8'h00;
@@ -593,6 +642,9 @@ module host_bridge #(
       prog_we     <= 1'b0;
       trace_we    <= 1'b0;
       flash_wr_en <= 1'b0;
+      if (marker_cnt != 7'd0) begin
+        marker_cnt <= marker_cnt - 7'd1;
+      end
 
       case (state)
         // -------------------------------------------------------------------
@@ -639,6 +691,9 @@ module host_bridge #(
                 rsp_len    <= 4'd8;
                 rsp_idx    <= 4'd0;
                 state      <= ST_TX_BUF;
+              end
+              CMD_PULSE_MARKER: begin
+                state <= ST_MARKER_RX;
               end
               CMD_STAGE_PROG: begin
                 stage_is_bank_cmd <= 1'b0;
@@ -714,6 +769,32 @@ module host_bridge #(
             rsp_buf[1] <= 8'h83;
             rsp_buf[2] <= rx_byte;
             rsp_len    <= 4'd3;
+            rsp_idx    <= 4'd0;
+            state      <= ST_TX_BUF;
+          end
+        end
+
+        // -------------------------------------------------------------------
+        // CMD_PULSE_MARKER (`0x05`): [bench_flags] -> [5A 85 bench_flags seq]
+        // -------------------------------------------------------------------
+        ST_MARKER_RX: begin
+          if (rx_valid) begin
+            bench_cfg <= rx_byte[7] ? (rx_byte & 8'h38) : (rx_byte & 8'h3F);
+            // Dispatch and mute the old sender on the marker edge. Bits
+            // [2:0] are a director slot only in supervisor mode.
+            if (rx_byte[7]) begin
+              run_ui_cfg[4:0] <= {~run_ui_cfg[4], 1'b0, rx_byte[2:0]};
+            end else if (rx_byte[6]) begin
+              dut_rst_n  <= 1'b0;
+              dut_in_run <= 1'b0;
+            end
+            marker_cnt <= 7'd64;
+            marker_seq <= marker_seq + 8'd1;
+            rsp_buf[0] <= SYNC_RSP;
+            rsp_buf[1] <= 8'h85;
+            rsp_buf[2] <= rx_byte;
+            rsp_buf[3] <= marker_seq + 8'd1;
+            rsp_len    <= 4'd4;
             rsp_idx    <= 4'd0;
             state      <= ST_TX_BUF;
           end
@@ -898,25 +979,38 @@ module host_bridge #(
               3'd5: begin exec_cap_cycles[15:8]   <= rx_byte; hdr_idx <= 3'd6; end
               default: begin
                 exec_cap_cycles[7:0] <= rx_byte;
-                dut_rst_n        <= 1'b0;
-                dut_in_run       <= 1'b0;
-                capture_done     <= 1'b0;
-                load_mode_active <= exec_flags[0];
-                load_drop_cycle  <= 1'b0;
-                load_bank        <= first_nonempty_bank;
-                first_bank_crc   <= 1'b1;
-                dut_serial_bit   <= 1'b0;
-                dut_crc_hi_sel   <= 1'b0;
-                prog_rd_addr     <= {first_nonempty_bank, 8'd0};
-                rst_cnt          <= 4'd0;
-                cur_crc_lo       <= 8'h00;
-                hw_crc           <= 16'h0000;
-                crc_match_flag   <= 1'b0;
-                crc_abort_flag   <= 1'b0;
-                ran_flag         <= 1'b0;
-                trace_count      <= 12'd0;
-                trace_overflow   <= 1'b0;
-                state            <= ST_EXEC_RST;
+                capture_done         <= 1'b0;
+                load_drop_cycle      <= 1'b0;
+                load_bank            <= first_nonempty_bank;
+                first_bank_crc       <= 1'b1;
+                dut_serial_bit       <= 1'b0;
+                dut_crc_hi_sel       <= 1'b0;
+                prog_rd_addr         <= {first_nonempty_bank, 8'd0};
+                rst_cnt              <= 4'd0;
+                cur_crc_lo           <= 8'h00;
+                hw_crc               <= 16'h0000;
+                crc_match_flag       <= 1'b0;
+                crc_abort_flag       <= 1'b0;
+                trace_count          <= 12'd0;
+                trace_overflow       <= 1'b0;
+                if (exec_flags[4] && !exec_flags[0]) begin
+                  // Non-resetting live capture on an already-running DUT (#887)
+                  load_mode_active <= 1'b0;
+                  ran_flag         <= dut_in_run;
+                  if (exec_flags[2] && dut_in_run) begin
+                    cap_first <= 1'b1;
+                    cap_idx   <= 32'd0;
+                    state     <= ST_EXEC_CAPTURE;
+                  end else begin
+                    state <= ST_EXEC_FLUSH;
+                  end
+                end else begin
+                  dut_rst_n        <= 1'b0;
+                  dut_in_run       <= 1'b0;
+                  load_mode_active <= exec_flags[0];
+                  ran_flag         <= 1'b0;
+                  state            <= ST_EXEC_RST;
+                end
               end
             endcase
           end
