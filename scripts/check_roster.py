@@ -102,6 +102,7 @@ PROFILE_TO_PHASE = {
     "can": "can",
     "modbus": "modbus",
     "usb_ls_tx": "usb_ls_tx",
+    "jtag": "jtag",
 }
 
 TOP_KEYS = (
