@@ -192,15 +192,14 @@ class CanNode:
         self._open_bit(nxt, self.t_sample + self.period * (1.0 - self.sample_pct / 100.0))
 
     def on_edge(self, t_ns: float, level: int) -> None:
-        """The bus changed to `level` at `t_ns`. A falling edge before the
-        sample point of a bit the node is not driving dominant resynchronises
-        the bit window (a SOF when the node is idle)."""
+        """Hard-sync to SOF anywhere in idle. Within a frame, resync only
+        on a falling edge before the sample of a recessive bit."""
         if level != 0 or self.t_start is None or self._sampled or self.t_sample is None:
             return
-        if not (self.t_start < t_ns < self.t_sample):
+        # After an idle sample, t_start already points to the next bit.
+        # A SOF in the intervening gap must replace that pending start.
+        if not self.idle and (self.value == 0 or not self.t_start < t_ns < self.t_sample):
             return
-        if self.value == 0 and not self.idle:
-            return                      # the node's own dominant bit
         self.idle = False
         self.t_start = float(t_ns)
         self.t_sample = self.t_start + self.period * self.sample_pct / 100.0
@@ -260,16 +259,17 @@ class CanNode:
     def _recover(self, why: str):
         """Error flag, error delimiter, intermission, suspend transmission."""
         passive = self.error_passive
-        if why == "ack":
-            # An error-passive transmitter whose passive error flag nobody
-            # overrules leaves its counter alone (it is alone on the bus).
-            if not passive:
-                self.tec += 8
-        else:
+        passive_ack_error = passive and why == "ack"
+        if not passive_ack_error:
             self.tec += 8
         self._log("error_flag", passive=passive, why=why, tec=self.tec)
+        overridden = False
         for _ in range(FLAG_BITS):
-            yield 1 if passive else 0
+            seen = yield 1 if passive else 0
+            overridden |= seen == 0
+        # The ACK-error exception applies only if all six samples were recessive.
+        if passive_ack_error and overridden:
+            self.tec += 8
         run = 0
         while run < DELIM_BITS:       # error delimiter: eight recessive bits
             run = run + 1 if (yield 1) == 1 else 0
@@ -299,7 +299,7 @@ class CanNode:
         body = [0]
         run, last = 1, 0
         need = 1 + ID_BITS + 3 + DLC_BITS + CRC_BITS
-        while len(body) < need:
+        while len(body) < need or run == 5:  # include any stuff bit after the CRC
             b = yield 1
             if run == 5:
                 if b == last:

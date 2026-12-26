@@ -254,9 +254,16 @@ class Board:
         dut.ena.value = 1
         dut.ui_in.value = STRAP_SPI_UI_IN
         dut.rst_n.value = 0
-        await Timer(1, unit="ns")   # reset has taken effect; watch the enables from here
+        # Let reset settle in this time step, then watch every change before
+        # advancing simulation time, including pulses shorter than a clock.
+        await ReadOnly()
         self.enables.append((float(get_sim_time("ns")), str(dut.uio_oe.value)))
         self._monitors = [cocotb.start_soon(self._watch_enables())]
+        if fault == "at_assertion":
+            await Timer(250, unit="ps")
+            self.chip.uio_dir.value = Force(1 << TX_BIT)
+            await Timer(500, unit="ps")
+            self.chip.uio_dir.value = Release()
         await ClockCycles(dut.clk, 5)
         if fault == "during_reset":
             self.chip.uio_dir.value = Force(1 << TX_BIT)
@@ -785,11 +792,10 @@ async def test_negative_control_a_uart_image_in_the_can_slot_is_never_acknowledg
 
 @cocotb.test()
 async def test_negative_control_an_early_bus_drive_is_caught(dut):
-    """The undriven-pins check can fail: W1's output enable forced high for one
-    clock period during reset, or from reset release to the next rising edge,
-    must make it fail."""
+    """Catch a sub-nanosecond pulse just after reset assertion, a clock
+    period during reset, and a drive from release to the next rising edge."""
     start_clock(dut)
-    for fault in ("during_reset", "after_release"):
+    for fault in ("at_assertion", "during_reset", "after_release"):
         board = Board(dut, build_chain_flash())
         try:
             await board.power_up(fault=fault)
@@ -798,6 +804,8 @@ async def test_negative_control_an_early_bus_drive_is_caught(dut):
             board.abort()
         bad = board.bus_drives()
         assert bad, f"{fault}: the forced drive went unseen: {board.enables}"
+        if fault == "at_assertion":
+            assert bad == [(board.enables[0][0] + 0.25, "00100000")], bad
         try:
             board.assert_bus_undriven()
         except AssertionError as exc:

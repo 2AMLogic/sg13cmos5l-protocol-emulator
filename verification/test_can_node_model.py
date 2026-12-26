@@ -20,7 +20,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from reference_models.can_2a import CanReceiver, encode_frame  # noqa: E402
 from reference_models.can_node import ERROR_PASSIVE_AT, CanNode, run_alone  # noqa: E402
+from reference_models.waveform import Signal  # noqa: E402
 
 PER_NS = 8016.0  # the node's own bit period: +0.2 % from a nominal 8000 ns
 
@@ -110,6 +112,20 @@ class LoneNode(unittest.TestCase):
         self.assertEqual(node.tec, 128)
         self.assertTrue(all(d.detail["passive"] for d in node.log if d.kind == "error_flag"))
 
+    def test_passive_ack_error_counts_only_if_flag_is_overridden(self):
+        for dominant_at in (None, 0, 5):
+            with self.subTest(dominant_at=dominant_at):
+                node = lone(128)
+                self.assertEqual(bits_of(node, 46)[-2:], "11")  # CRC delimiter, ACK
+                node.fire("sample", 1)
+                for bit in range(6):
+                    node.fire("start", None)
+                    self.assertEqual(node.txd, 1)
+                    node.fire("sample", int(bit != dominant_at))
+                self.assertEqual(bits_of(node, 20), "1" * 19 + "0")
+                self.assertEqual(node.attempts, 2)
+                self.assertEqual(node.tec, 128 if dominant_at is None else 136)
+
     def test_run_alone_matches_the_bit_view(self):
         node = lone(128)
         edges = run_alone(node, 71 * PER_NS * 2.5)
@@ -126,6 +142,52 @@ class LoneNode(unittest.TestCase):
 
 
 class TwoNodes(unittest.TestCase):
+    def test_idle_listener_syncs_on_both_sides_of_its_sample(self):
+        # The listener's eleventh sample is at 86,172 ns, next bit at 88,176 ns.
+        for start in (84_000, 86_400):
+            with self.subTest(start=start):
+                listener = CanNode(PER_NS)
+                listener.start(0)
+                sender = CanNode(8000)
+                sender.queue.append((0x322, b"\xff"))
+                sender.start(start)
+                talk([listener, sender], start + 60 * PER_NS)
+                self.assertEqual(listener.received, [(0x322, [0xFF])], listener.log)
+                self.assertEqual(sender.sent, [(0x322, [0xFF])], sender.log)
+                self.assertEqual(sender.unacknowledged, 0)
+
+    def test_stuff_bit_after_final_crc_bit(self):
+        # Hand-stuffed 0x322 [0x26], CRC-15 0x0BDF. The last five ones
+        # require a dominant bit before the recessive CRC delimiter.
+        body = "0011001000100000100100100110000101111011111"
+        wire, tail = encode_frame(0x322, b"\x26")
+        self.assertEqual(wire, [int(b) for b in body + "0"])
+        self.assertEqual(tail, [1] * 10)
+        for stuff in ("0", ""):
+            with self.subTest(stuff=stuff):
+                bits = body + stuff + "1" * 13
+                # A passive listener will release the bus on a stuff error,
+                # so its error flag cannot look like an ACK.
+                listener = CanNode(PER_NS, rec=128)
+                listener.start(0)
+                signal = Signal(1, name="can")
+                for i, bit in enumerate(bits):
+                    signal.add(i * PER_NS, int(bit))
+                    listener.fire("start", None)
+                    if i == len(body) + len(stuff) + 1:
+                        self.assertEqual(listener.txd, int(not stuff))
+                    listener.fire("sample", int(bit) & listener.txd)
+                result = CanReceiver(PER_NS).decode(signal, 0, len(bits) * PER_NS)
+                if stuff:
+                    self.assertEqual(listener.received, [(0x322, [0x26])])
+                    self.assertEqual(result.violations, [])
+                    self.assertEqual(result.frames[0].ack_slot_level, 1)
+                    self.assertTrue(result.frames[0].crc_ok)
+                else:
+                    self.assertEqual(listener.received, [])
+                    self.assertIn("stuff_error", [d.kind for d in listener.log])
+                    self.assertEqual(result.frames[0].stuff_error_at, len(body))
+
     def test_listener_acknowledges_and_transmitter_sees_it(self):
         a = CanNode(PER_NS, tec=127)
         a.queue.append((0x321, b"\xfe"))
