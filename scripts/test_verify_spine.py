@@ -738,6 +738,28 @@ class VerifySpineTests(unittest.TestCase):
         with self.assertRaisesRegex(verify_spine.SpineVerificationError, "classifier-start-ownership"):
             verify_spine.check_lean_proof_mutant(fault, lean, REPO_ROOT, cache)
 
+    def test_classifier_ownership_proofs_reject_dependence_on_physical_pins(self) -> None:
+        lean, cache = self._mutation_toolchain()
+        baseline = verify_spine.FAULT_BY_NAME["classifier_supervisor_grants_bus_pin"]
+        phases = (
+            ("release", "0x24", "1C00", "9C00", "9D00", "classifier-listen-mask"),
+            ("start", "0xA9", "5200", "9000", "9100", "classifier-start-ownership"),
+        )
+        for phase, address, original, ui_read, uio_read, obligation in phases:
+            for port, encoding in (("UI_IN", ui_read), ("UIO_IN", uio_read)):
+                with self.subTest(phase=phase, port=port):
+                    # Both replaced instructions normally leave zero in the
+                    # destination register on this path. A pin read can change it.
+                    fault = replace(
+                        baseline,
+                        name=f"classifier_{phase}_reads_{port.lower()}",
+                        old_text=f"0x{original}#16 -- supervisor {address}",
+                        new_text=f"0x{encoding}#16 -- supervisor {address}",
+                        lean_proof_obligation=obligation,
+                    )
+                    with self.assertRaisesRegex(verify_spine.SpineVerificationError, obligation):
+                        verify_spine.check_lean_proof_mutant(fault, lean, REPO_ROOT, cache)
+
 
 if __name__ == "__main__":
     unittest.main()

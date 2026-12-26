@@ -129,13 +129,14 @@ including transitions driven by external pins, mailboxes and writable SRAM.
   `3,456` frame-body cycles (`eth10bt_committed_images_complementary_frame`).
 - **Passive-listen unknown-bus harmlessness (`Layer9PassiveListen.lean`, `10` theorems).**
   `classifyRules_slot1_supervisor_configuration` checks the committed
-  `supervisor.hex` boot request and pin release, then follows the loader for
-  arbitrary SPI inputs. Every instruction in `0x27..0xA5` preserves the target,
-  run mask and output masks, including cycles that write classifier SRAM.
+  `supervisor.hex` boot request, pin release and load with arbitrary `UI_IN`
+  and `UIO_IN` on every cycle. Every instruction in `0x27..0xA5` preserves the
+  target, run mask and output masks, including cycles that write classifier SRAM.
   If execution reaches the successful CRC exit at `0xA6`, the next 13 cycles
-  start Engine 1 with zero UIO output ownership. The Engine 0 read mux selects
-  `ENG_CTRL`, `PIN_UO_MASK` or `PIN_UIO_MASK` by address. The proof allows
-  arbitrary mailbox and target CRC read values.
+  continue with the same pin traces and start Engine 1 with zero UIO output
+  ownership. The Engine 0 read mux selects `ENG_CTRL`, `PIN_UO_MASK` or
+  `PIN_UIO_MASK` by address. The proof allows arbitrary mailbox and target CRC
+  read values.
   `classifyRules_slot1_listening_bus_undriven` applies the DR 0027/0030
   crossbar to `classify_rules.hex`, the Slot-1 image proposed in DR 0033.
   The listening window assumes Engine 0 issues no supervisor control writes
@@ -156,7 +157,10 @@ including transitions driven by external pins, mailboxes and writable SRAM.
   equivalent encodings at the two pad writes and the phase-alignment wait.
   A supervisor `WCTL PIN_UIO_MASK,R1` at `0x9B` must fail the loader ownership
   proof, and a read of `PIN_UIO_MASK` at `0xA6` must fail the start configuration
-  proof. Missing imports, signals and unexpected diagnostics fail verification.
+  proof. The tests also replace the register-clearing instruction at release
+  and start with reads from each physical pin input and check that the
+  corresponding ownership proof rejects them. Missing imports, signals and
+  unexpected diagnostics fail verification.
   Stage 2b separately checks the fidelity of the generated tables.
 
 ---
