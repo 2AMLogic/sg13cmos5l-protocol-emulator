@@ -117,6 +117,19 @@ class CheckRosterTests(unittest.TestCase):
         self.assertEqual(midi["board_b"]["image"], "firmware/asm/midi_rx.asm")
         self.assertFalse(midi["board_b"]["current_behavior"]["halts"])
 
+        # 2b. dmx512_tx.asm and dmx512_rx.asm (#906) both loop forever (1/0 one-way lanes).
+        dmx = self.family_by_id(self.base_roster, "dmx512")
+        self.assertEqual(dmx["board_a"]["image"], "firmware/asm/dmx512_tx.asm")
+        self.assertFalse(dmx["board_a"]["current_behavior"]["halts"])
+        self.assertEqual(dmx["board_b"]["image"], "firmware/asm/dmx512_rx.asm")
+        self.assertEqual(dmx["board_b"]["words"], 163)
+        self.assertFalse(dmx["board_b"]["current_behavior"]["halts"])
+        self.assertEqual(dmx["board_b"]["lanes"], [])
+        constraints = " ".join(dmx["board_b"]["engine_constraints"])
+        self.assertIn("PIN_UO_MASK = 0xFF", constraints)
+        self.assertIn("PIN_UIO_MASK = 0xE0", constraints)
+        self.assertNotIn("or 0x00", constraints)
+
         # 3. 1-Wire and SWD must NOT claim value-dependent reply while their
         #    initiators send fixed sequences.
         for fam_id in ("onewire", "swd"):

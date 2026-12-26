@@ -550,14 +550,15 @@
       },
       "board_b": {
         "role": "receiver",
-        "image": null,
+        "image": "firmware/asm/dmx512_rx.asm",
         "alternate_images": [],
-        "words": null,
+        "words": 163,
         "tracking_issue": 906,
         "parent_tracking_issue": 892,
         "engine": "engine_2 (loaded by engine_0 supervisor #866)",
         "engine_constraints": [
-          "Must drive zero bus pins (PIN_UIO_MASK = 0x00 unless a local report strobe is assigned away from bus lanes) and wait for BREAK (>= 4,400 cycles low) so mid-packet start is safe (#906)."
+          "Drives zero inter-board bus wires (RX on ui_in[1], lanes_b_to_a = 0) and drives local active-high one-hot channel strobes CH1_STB..CH3_STB on uio[5..7] (UIO_DIR = 0xE0, UIO_OD = 0x00, leaving uio[0..3] free for SPI flash; Engine 0 assigns PIN_UO_MASK = 0xFF and PIN_UIO_MASK = 0xE0 for strobed reporting).",
+          "Waits for a DMX512 BREAK (~3,000 cycles = 60 us nominal: rejects <= 2,988 cycles, accepts >= 3,004 cycles, strictly above 1,800-cycle 0x00 data low and <= 4,400-cycle 88 us receiver limit) so mid-packet startup is safe, and stopping the engine under DR 0027 clears uo_out = 0x00 and uio_oe = 0x00 (#906)."
         ],
         "pins": [
           {
@@ -565,16 +566,39 @@
             "pin": "ui_in[1]",
             "direction": "in",
             "electrical": "input"
+          },
+          {
+            "signal": "CH1_STB",
+            "pin": "uio[5]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "CH2_STB",
+            "pin": "uio[6]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "CH3_STB",
+            "pin": "uio[7]",
+            "direction": "out",
+            "electrical": "push_pull"
           }
         ],
-        "result_pins": "uo_out[7:0] (ordered channel 1..3 byte publication per #906)",
+        "result_pins": "uo_out[7:0] (RESULT[7:0]: channels 1..3 in slot order); uio[5]=CH1_STB, uio[6]=CH2_STB, uio[7]=CH3_STB (2-cycle active-high one-hot push-pull strobes)",
         "lanes": [],
         "speed_cycles_per_bit": 200,
         "speed_unit": "cycles_per_bit",
-        "speed_detail": "200 core cycles per 8N2 bit, BREAK detection threshold >= 4,400 cycles low (88 us at 50 MHz).",
+        "speed_detail": "200 core cycles per 8N2 bit; BREAK threshold 250 x 12 = 3,000 cycles nominal (rejects <= 2,988, accepts >= 3,004 <= 4,400 cycles); armed within 6 cycles of BREAK rise (<< 400-cycle minimum MAB).",
         "nominal_rate_at_50mhz": "250 kbaud (at unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #906 (split from #892): endless DMX512 receiver detecting BREAK + MAB, rejecting non-zero start codes, reporting channels 1..3, and adding its DR 0010 profile."
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "receiver_only",
+          "summary": "Loops forever synchronising on >= ~3,000-cycle BREAK + MAB on ui_in[1], checking start code 0x00 and both 8N2 stop bits, publishing channels 1..3 on uo_out[7:0] with one-hot strobes on uio[5..7], and ignoring slots 4..512."
+        },
+        "changes_needed_for_demo": "Ready for stand-alone use (#906) on a board wired for RX on ui_in[1] and local strobes on uio[5..7]. DR 0030 §4a reserves those strobe pins for the unknown bus in the hopping emulator and excludes this receiver from all emulator flash slots. Hopping requires separate pin allocation and flash integration."
       }
     },
     {

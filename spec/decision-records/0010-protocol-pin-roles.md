@@ -372,6 +372,10 @@ inventory is a hard failure.
       "uio_dir": "0x0C",
       "uio_od": "0x00"
     },
+    "dmx512_rx": {
+      "uio_dir": "0xE0",
+      "uio_od": "0x00"
+    },
     "i2s_rx": {
       "uio_dir": "0xF0",
       "uio_od": "0x00"
@@ -516,6 +520,22 @@ inventory is a hard failure.
       "USB_DP",
       "USB_DM"
     ],
+    "dmx512_rx": [
+      "RX",
+      "CH1_STB",
+      "CH2_STB",
+      "CH3_STB"
+    ],
+    "dmx512_rx_result": [
+      "RESULT[0]",
+      "RESULT[1]",
+      "RESULT[2]",
+      "RESULT[3]",
+      "RESULT[4]",
+      "RESULT[5]",
+      "RESULT[6]",
+      "RESULT[7]"
+    ],
     "host_supervisor": [
       "RX",
       "TX"
@@ -591,6 +611,8 @@ inventory is a hard failure.
         "can": "CAN_RXD",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
@@ -630,6 +652,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "RX",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "RX",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "RX",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
@@ -669,6 +693,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "RX_WS",
         "i2s_rx_result": "unused",
@@ -708,6 +734,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "RX_BCLK",
         "i2s_rx_result": "unused",
@@ -747,6 +775,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "RX_SD",
         "i2s_rx_result": "unused",
@@ -786,6 +816,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
@@ -825,6 +857,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
@@ -864,6 +898,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
@@ -903,6 +939,8 @@ inventory is a hard failure.
         "can": "CAN_TXD",
         "modbus": "TX",
         "usb_ls_tx": "USB_DP",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[0]",
         "host_supervisor": "TX",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[0]",
@@ -942,6 +980,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "DE",
         "usb_ls_tx": "USB_DM",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[1]",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[1]",
@@ -981,6 +1021,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[2]",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[2]",
@@ -1020,6 +1062,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[3]",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[3]",
@@ -1059,6 +1103,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[4]",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[4]",
@@ -1098,6 +1144,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[5]",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[5]",
@@ -1137,6 +1185,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[6]",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[6]",
@@ -1176,6 +1226,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[7]",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[7]",
@@ -1215,6 +1267,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
@@ -1254,6 +1308,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
@@ -1293,6 +1349,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
@@ -1332,6 +1390,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
@@ -1371,6 +1431,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "L_HI_STB",
         "i2s_rx_result": "unused",
@@ -1410,6 +1472,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "CH1_STB",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "L_LO_STB",
         "i2s_rx_result": "unused",
@@ -1449,6 +1513,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "CH2_STB",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "R_HI_STB",
         "i2s_rx_result": "unused",
@@ -1488,6 +1554,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "CH3_STB",
+        "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
         "i2s_rx": "R_LO_STB",
         "i2s_rx_result": "unused",
@@ -1989,6 +2057,22 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/dmx512_rx.asm",
+      "profile": "dmx512_rx",
+      "patterns": [
+        "asm_ports",
+        "dmx512_rx_mask",
+        "dmx512_rx_strobes"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_dmx512_rx.py",
+      "profile": "bench_dmx512_rx",
+      "patterns": [
+        "bench_dmx512_rx"
+      ]
+    },
+    {
       "file": "firmware/asm/host_supervisor.asm",
       "profile": "host_supervisor",
       "patterns": [
@@ -2069,6 +2153,9 @@ inventory is a hard failure.
 | `asm_ports` | the set of `OUT` / `IN` port names; must match the ports of the table's pins for the profile |
 | `uart_tx_mask` | first `LDI R1, imm` in `uart_tx.asm` / `uart_tx_9600.asm` (the TX bit mask and idle level) and every `LDI` immediately feeding `AND`/`OR`/`XOR` |
 | `uart_rx_mask` | first `LDI R1, imm` in `uart_rx*.asm` (the RX bit mask), every `LDI` immediately feeding `AND`/`OR`/`XOR`, and, as `spi_miso_mask`, the mask of each `IN Rx, <RX port>` sample; at least one such sample site must exist |
+| `dmx512_rx_mask` | first `LDI R1, imm` in `dmx512_rx.asm` equals the `dmx512_rx.RX` bit mask (`0x02` on `ui_in[1]`), and every `IN Rx, UI_IN` sample is isolated by `AND Rx, Ry` whose nearest `LDI Ry` is that mask (post-DR 0028 addition, #906) |
+| `dmx512_rx_strobes` | in `dmx512_rx.asm`: every `OUT UIO_OUT` writes `0x00` or one of the one-hot `CH1_STB` / `CH2_STB` / `CH3_STB` masks on `uio[5..7]` in `(CH1, CH2, CH3)` order (`UIO_DIR = 0xE0` checked by `runtime_pin_mode`), and three computed `(CH1, CH2, CH3)` `OUT UO_OUT` writes reach `dmx512_rx_result` (#906) |
+| `bench_dmx512_rx` | the DMX512 RX bench's `RX_PIN, RX_BIT` and `CH1_STB_BIT, CH2_STB_BIT, CH3_STB_BIT` constants name the table's `dmx512_rx` pins (#906) |
 | `nec_ir_rx_mask` | in `nec_ir_rx.asm`: the first `LDI R1, imm` is the IR_RX bit mask, each `IN Rx, UI_IN` sample is masked by an `AND Rx, Ry` whose nearest `LDI Ry` is that mask, and at least one `OUT UO_OUT` carries a computed (non-constant) byte — the decoded result (added by #488) |
 | `uart_rx_debug` | every `OUT UIO_OUT, Rx` in `uart_rx*.asm`: the source must be an `LDI` constant, a `SUB` countdown followed by `BNZ` (zero on loop exit), or the frame-error shape `IN`/`AND`/`XOR`/`SHF LEFT` on the RX mask register. Values are limited to 0 and the two `bench_debug.uart_rx` bits, both bits must be written, and one `OUT` to the result port must carry a non-constant value |
 | `spi_images` | each `LDI R2, imm` immediately followed by `OUT <port>, R2`, where `<port>` is the output port the table puts CS/SCLK/MOSI on (`UIO_OUT` since #155): the first is the idle image (CS high, SCLK at CPOL), every image may use only CS/SCLK/MOSI bits, and no constant image goes to any other port |
@@ -2581,6 +2668,35 @@ on `DQ` and never writes `uo_out`; the `onewire_device` pattern holds
 `onewire_device.asm` to `onewire_images` (`0x00` or `0x08` on `UIO_OUT`),
 `onewire_in_mask` (`0x08` on `UIO_IN`), and zero `UO_OUT` accesses, while
 `verification/test_firmware_onewire_device.py` is checked by `bench_onewire`.
+
+## Update of 2026-12-24 — DMX512 receiver, post-DR 0028 addition (#906)
+
+*Post-ratification note (2026-12-24, issue #906): this `dmx512_rx` firmware
+profile is a post-[DR 0028](0028-second-two-key-ratification-act.md) addition
+on the frozen DR 0017 ISA and was **not** part of DR 0028's 2026-12-12
+ratification act. This record's `Status:` line above is unchanged.*
+
+`dmx512_rx.asm` receives 250 kbaud 8N2 (`200` core cycles/bit) DMX512 packets
+on `RX` = `ui_in[1]` — the same dedicated input pad used by `uart_rx`,
+`midi_rx` and `modbus_rtu` (reusing the RS-485 transceiver's `R` output while
+leaving `uio[0..3]` free for a 4-wire SPI flash module and avoiding
+`ui_in[7]` `PROG_MODE`, `ui_in[6:5]` boot straps, `ui_in[3:2]` `BANK_ID`, and
+`ui_in[0]` `PROG_SER`). It qualifies a BREAK by requiring `250 x 12 = 3,000`
+cycles nominal (`60.0 us` at 50 MHz: rejects `<= 2,988` cycles, accepts `>=
+3,004` cycles — strictly above the `1,800`-cycle `0x00` data low and `<=
+4,400`-cycle `88 us` E1.11 receiver limit), arms start-code detection within
+`6` cycles of the BREAK rising edge (`<< 400`-cycle `8 us` minimum MAB),
+rejects non-zero start codes, verifies both stop bits read high before
+publishing each byte, and publishes channels `1..3` in slot order on
+`uo_out[7:0]` (`dmx512_rx_result`), qualified by 2-cycle pre-settled data
+setup and 2-cycle active-high one-hot push-pull strobes `CH1_STB` = `uio[5]`,
+`CH2_STB` = `uio[6]`, `CH3_STB` = `uio[7]` (`pin_modes.dmx512_rx`:
+`UIO_DIR = 0xE0`, `UIO_OD = 0x00`; `uio[4]` remains a pure input). Stopping
+the engine at any instant under DR 0027 (`WCTL ENG_CTRL`) or asserting chip
+`rst_n = 0` clears `uio_oe` to `0x00` and `uo_out` to `0x00`. The
+`dmx512_rx_mask`, `dmx512_rx_strobes` and `bench_dmx512_rx` patterns hold
+`firmware/asm/dmx512_rx.asm` and `verification/test_firmware_dmx512_rx.py` to
+this assignment.
 
 ## Update of 2026-12-24 — PS/2 host firmware (#903, post-DR 0028)
 

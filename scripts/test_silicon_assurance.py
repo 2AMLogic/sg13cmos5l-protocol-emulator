@@ -1247,6 +1247,44 @@ endmodule
         assert ts_t2[:3] == [2280, 2450, 4725], f"Track 2 boot TB failed 1ps logging: {evs_t2}"
 
 
+def test_dmx512_rx_grader_counts_every_strobe_edge() -> None:
+    """Regrade the real ISS trace with a sub-cycle pulse in the rejected RDM packet."""
+    plan = rsa.build_protocol_plan("dmx512_rx")
+    events = [(0, "00000000", "00000000", "00000000")]
+    for cycle, pins in enumerate(plan.iss_expected, start=1):
+        uo, out, oe = (f"{pin:08b}" for pin in pins)
+        if (uo, out, oe) != events[-1][1:]:
+            events.append((cycle * rsa.CLK_PERIOD_PS + 1000, uo, out, oe))
+    samples, x_errors, _ = rsa.reconstruct_cycle_samples_from_events(events, plan.num_cycles)
+    assert samples == plan.iss_expected and x_errors == 0
+    assert rsa.grade_protocol_waveform(plan, events, samples)["violations"] == 0
+
+    pulse = 24_000 * rsa.CLK_PERIOD_PS + 2000
+    _, data, out, oe = max(event for event in events if event[0] < pulse)
+    assert out == "00000000" and oe == "11100000"
+    ch1 = "00100000"
+    ch1_edge = next(t for t, _, o, e in events if o == ch1 and e == oe)
+    # Keep the first channel's real pulse; corrupt its setup or hold for 2 ns.
+    for extra, reason in (
+        # An OE glitch can drive a pulse before the first cycle sample.
+        ([(2000, "00000000", ch1, oe), (6000, "00000000", out, "00000000")], "setup"),
+        ([(pulse, data, ch1, oe), (pulse + 4000, data, out, oe)], "width"),
+        ([(pulse, data, ch1, oe), (pulse + 40_000, data, out, oe)], "expected 6"),
+        ([(ch1_edge - 4000, "11111111", out, oe), (ch1_edge - 2000, "00000000", out, oe)], "setup"),
+        ([(ch1_edge + 2000, "11111111", ch1, oe), (ch1_edge + 4000, "00000000", ch1, oe)], "during"),
+    ):
+        mutated = sorted(events + extra)
+        altered_samples, _, _ = rsa.reconstruct_cycle_samples_from_events(mutated, plan.num_cycles)
+        if reason != "expected 6":  # only the full-width extra pulse crosses a sample
+            assert altered_samples == samples
+        try:
+            rsa.grade_protocol_waveform(plan, mutated, altered_samples)
+        except AssertionError as exc:
+            assert reason in str(exc), exc
+        else:
+            raise AssertionError(f"DMX grader missed {reason} violation")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1272,7 +1310,8 @@ def main() -> int:
     test_track6_foundry_drc_and_klt_record_negative_controls()
     test_sub_ns_event_loggers_keep_edges_under_1ns_distinct()
     test_whole_ns_timings_are_disclosed_as_pending_refresh()
-    total = len(summary_tests) + 4
+    test_dmx512_rx_grader_counts_every_strobe_edge()
+    total = len(summary_tests) + 5
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 

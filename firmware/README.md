@@ -112,6 +112,13 @@ firmware/
                          channel slots at 200 cycles/bit 8N2, forever
                          (multi-protocol extra credit, issue #445; catalog
                          #443; firmware on the frozen DR 0017 ISA)
+    dmx512_rx.asm        DMX512 (USITT DMX512-A / ANSI E1.11) RECEIVER on
+                         ui_in[1] (the RS-485 transceiver's R output):
+                         ~3,000-cycle BREAK detector, MAB rising-edge sync,
+                         0x00 start-code & 8N2 stop-bit checks, channels 1..3
+                         published on uo_out[7:0] with one-hot push-pull
+                         strobes on uio[5..7], forever (issue #906; firmware
+                         on the frozen DR 0017 ISA)
     i2s_tx.asm           I2S (Philips) controller / transmitter: 16-bit
                          stereo, 32-BCLK slots, BCLK uo_out[6], WS
                          uo_out[5], SD uo_out[7]; streams a 16-frame
@@ -1152,6 +1159,48 @@ Bench: `verification/test_firmware_dmx512.py`
 
 ```bash
 klt functional-verification verification/request-firmware-dmx512.json --format json
+```
+
+### `dmx512_rx.asm` — DMX512 receiver (issue #906)
+
+The receiver counterpart to `dmx512_tx.asm` (split from #892 under epic #888;
+post-DR 0028 firmware addition on the frozen DR 0017 ISA, **163 words**, zero
+`HALT` instructions so it loops forever). It receives 250 kbaud 8N2 (`200` core
+cycles/bit) DMX512 universes on `RX = ui_in[1]` (DR 0010's `dmx512_rx` phase,
+sharing the UART / MIDI / Modbus RS-485 transceiver `R` pad and leaving
+`uio[0..3]` free for a 4-wire SPI flash module):
+
+- **BREAK threshold (`250 x 12 = 3,000` cycles nominal = `60.0 us` at 50 MHz):**
+  `break_hunt` polls `ui_in[1]` every 5 cycles while high and `break_loop`
+  (`dmx512_rx_break_poll`, 12 cycles/pass) rejects every low `<= 2,988` cycles
+  (`59.76 us`) while accepting every low `>= 3,004` cycles (`60.08 us`) —
+  strictly above the `1,800`-cycle longest legal `0x00` data low (`1,890`
+  cycles at `+5%` slow sender) and `<=` the `4,400`-cycle (`88.0 us`) E1.11
+  receiver BREAK limit, so starting mid-packet is safe.
+- **Mark-after-break & 8N2 slot sampling:** `wait_mab` (3-cycle rising-edge
+  poll) hands off to `sc_wait_start` within `4..6` cycles of the BREAK rising
+  edge (`<< 400`-cycle / `8.0 us` minimum MAB). Each slot samples start bit at
+  `+99`, `D0..D7` at `+299..+1,699` (`200` cycles/bit exact,
+  `dmx512_rx_{sc,ch1,ch2,ch3}_bit`), Stop Bit 1 at `+1,899`, and Stop Bit 2 at
+  `+2,096` cycles from the start-edge-detecting `IN` (after the second stop bit
+  starts and before a back-to-back start edge for bit periods within +-4%).
+- **Start code, framing & strobed publication:** A non-zero start code
+  publishes nothing and returns to `break_hunt`. Channels `1..3` are published
+  on `uo_out[7:0]` (`dmx512_rx_result`) **only after both stop bits read high**
+  (truncated `< 3`-channel packets hitting an early BREAK publish no bogus data
+  and immediately qualify the new BREAK), with 2-cycle pre-settled data setup
+  before 2-cycle active-high one-hot push-pull strobes `CH1_STB = uio[5]`,
+  `CH2_STB = uio[6]`, `CH3_STB = uio[7]` (`UIO_DIR = 0xE0`, `UIO_OD = 0x00` —
+  essential because `dmx512_tx.asm` channel 1 is `0x00`). Slots `4..512` are
+  ignored until the next BREAK, and stopping the engine at any moment under
+  DR 0027 or `rst_n = 0` clears `uio_oe == 0x00` and `uo_out == 0x00`.
+
+Bench: `verification/test_firmware_dmx512_rx.py`
+(`verification/request-firmware-dmx512-rx.json`), evidence in
+`verification/records/firmware-dmx512-rx/`.
+
+```bash
+klt functional-verification verification/request-firmware-dmx512-rx.json --format json
 ```
 
 ### `nec_ir.asm` — NEC infrared remote transmitter (issue #448)
@@ -2275,7 +2324,7 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 2 | CAN 2.0A | `conversation` | 1 / 1 | `can_2a.asm` (halts, fixed) | `null` | #885 |
 | 3 | I²C | `conversation` | 2 / 2 | `i2c_*_sr_poll.asm` (halts, fixed) | `null` | #876 |
 | 4 | MIDI | `one-way` | 1 / 0 | `midi_tx.asm` (halts, fixed) | `midi_rx.asm` (loops) | #887 |
-| 5 | DMX512 | `one-way` | 1 / 0 | `dmx512_tx.asm` (loops, varying) | `null` | #906 (#892) |
+| 5 | DMX512 | `one-way` | 1 / 0 | `dmx512_tx.asm` (loops, varying) | `dmx512_rx.asm` (loops, channels 1..3) | #906 (#892) |
 | 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `ws2812_rx.asm` (loops) | #905 (#892) |
 | 7 | I²S | `one-way` | 3 / 0 | `i2s_tx.asm` (loops, sine table) | `null` | #907 (#892) |
 | 8 | Modbus RTU | `conversation` | 1 / 1 | `null` (client) | `modbus_rtu.asm` (loops, server) | #893 |
