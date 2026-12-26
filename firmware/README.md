@@ -2460,3 +2460,42 @@ pending until issue #869 runs the held-out contest between `#867` and `#868`.
   target-spec row 4), `14` cycles/bit is `280 ns/bit` (`3.571 Mbit/s` NRZ).
   Verified with `1,400 / 1,400` cycle-exact answer and `commit_ns` parity
   against the quantised host `ScoreTable` on the frozen `test` split.
+
+### End to end from cold power-up: hear a protocol, load its program, join the bus (issue #870, epic #862 phase 3)
+
+`verification/test_firmware_end_to_end.py` (`request-firmware-end-to-end.json`,
+record [`firmware-end-to-end/20261226-160903-ef4d1e3`](../verification/records/firmware-end-to-end/records/20261226-160903-ef4d1e3.md))
+boots `supervisor.hex` from an SPI flash model, lets it load `classify_rules.hex`
+into Engine 1 (DR 0033 is *Proposed*: used, not ratified), and puts the
+bus-row peers of #885 in the slots the verdict bytes name (`uart_peer.hex` in
+Slot 2, `can_peer.hex` in Slot 4). `firmware/flash_layout.json` does not name
+this chain yet (Slot 1 is still `pending`; Slots 2 and 4 still hold the
+DR 0010-pin images), so the bench assembles the flash from the committed
+images. No `rtl/`, `src/` or `firmware/asm/` file changes.
+
+- **The other end of the bus** is `verification/reference_models/can_node.py`:
+  a classic CAN controller with automatic retransmission on its own clock
+  (`+0.2 %` here) that samples the ACK slot itself and follows the standard's
+  fault confinement (ACK error: error flag, error delimiter, intermission,
+  retransmit; error passive at TEC 128, then suspend transmission as well).
+  Self-test: `verification/test_can_node_model.py`.
+- **Hear CAN, load CAN, acknowledge (RTL, 20 ns clock)**: the chip, told
+  nothing, names an error-passive node retrying `0x321 [0xFE]` at 125 kbit/s
+  `0x04`, loads Slot 4, and acknowledges the fifth frame the node sent (frames
+  1..4 went unacknowledged while the chip was identifying and loading). From
+  the first edge the classifier saw (edge 112,485) to the chip's first
+  dominant level (edge 229,481): **116,996 cycles = 2.339920 ms**, split into
+  identifying 28,319, loading 52,498 and joining 36,179 cycles. The node's
+  reply `0x322 [0xFF]` decodes on `CanReceiver`, and the node acknowledges it.
+- **UART instead**: 19,200 baud 8N1 traffic on `W2` is named `0x02`, Slot 2
+  is read and `uart_peer` holds `W1` at its idle mark. No conversation at one
+  rate is possible with these two images (`uart_peer` is 50 cycles per bit,
+  the classifier's UART floor is 108.5).
+- **What is not claimed**: the frozen classifier names the retry traffic CAN
+  only when its eighteen-edge window spans the end of one attempt and the
+  start of the next (launch phases 28..40 of the node's 71-bit attempt), and
+  names an *error-active* node's retry traffic (eleven-bit gaps) `0xC0` at
+  every phase -- that is the bench's unknown-traffic case, with nothing
+  loaded and `uio_oe[7:4] == 0` throughout. `can_peer` could not join that
+  spacing either (twelve-bit idle window), curator note 6 on #870. The
+  routed-netlist run at three corners is not part of this record.
