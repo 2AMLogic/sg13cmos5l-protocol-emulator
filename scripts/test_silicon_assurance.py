@@ -203,6 +203,7 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         ), (pid, dlys)
 
     build_hex = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
+    assert t1["firmware_inventory"] == [p.stem for p in build_hex]
     assert rsa.PENDING_COVERAGE_IMAGES == {}, (
         f"expected zero pending Track 1 images, got {rsa.PENDING_COVERAGE_IMAGES}"
     )
@@ -251,6 +252,8 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
             cr = corners[cname]
             assert cr["pass"] is True, (hex_path.stem, cname)
             assert cr["sdf_annotated"] is True
+            assert cr["sdf_corner"] == cname
+            assert cr["sdf_triplet_flag"] == t1["sdf_triplet_flags"][cname]
             assert cr["x_or_z_errors_run_phase"] == 0
             assert cr["iss_lockstep_mismatches"] == 0
             assert cr["rtl_lockstep_mismatches"] == 0
@@ -335,6 +338,8 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
                 mc = mcorners[cname]
                 assert mc["pass"] is True, (demo_id, cname)
                 assert mc["sdf_annotated"] is True
+                assert mc["sdf_corner"] == cname
+                assert mc["sdf_triplet_flag"] == t1["sdf_triplet_flags"][cname]
                 assert mc["x_or_z_errors_run_phase"] == 0
                 assert mc["rtl_lockstep_mismatches"] == 0
                 assert mc["iss_lockstep_mismatches"] == 0
@@ -1033,6 +1038,20 @@ def test_partial_refresh_outputs() -> None:
             ("host_supervisor", False, "--refresh-multi-engine", reload_demo),
             (ethernet, True, "--refresh-images", single),
         ):
+            for corner in (EXPECTED_CORNERS[0], fast):
+                stale = deepcopy(doc)
+                records = workload(stale, name, multi)["corners"]
+                records[corner] = deepcopy(records[EXPECTED_CORNERS[1]])
+                rejected(stale, flag, target, "sdf_corner")
+
+            stale = deepcopy(doc)
+            del workload(stale, name, multi)["corners"][fast]["sdf_corner"]
+            rejected(stale, flag, target, "sdf_corner")
+
+            stale = deepcopy(doc)
+            workload(stale, name, multi)["corners"][fast]["sdf_triplet_flag"] = "-Ttyp"
+            rejected(stale, flag, target, "sdf_triplet_flag")
+
             stale = deepcopy(doc)
             del workload(stale, name, multi)["rtl_reference"]
             rejected(stale, flag, target, "rtl_reference")
@@ -1104,10 +1123,41 @@ def test_partial_refresh_outputs() -> None:
         assert json.loads(output.read_text())["tracks"]["track1_post_pnr_sdf_protocols"] == track
 
 
+def test_render_trial_summary() -> None:
+    doc = _load_summary()
+    track = doc["tracks"]["track1_post_pnr_sdf_protocols"]
+    entries = {entry["image"]: entry for entry in track["firmware_images"]}
+    for image, suites in (("spi_mode0", 1), ("demo_roundtrip", 0)):
+        trial = rsa._assemble_single_engine_summary([entries[image]])
+        trial["multi_engine_sdf"] = track["multi_engine_sdf"]
+        doc["tracks"]["track1_post_pnr_sdf_protocols"] = trial
+        with tempfile.TemporaryDirectory() as temp:
+            summary = Path(temp) / "trial.json"
+            audit = Path(temp) / "trial.md"
+            summary.write_text(json.dumps(doc))
+            argv = ["runner", "--render-doc-only", "--output", str(summary), "--doc-output", str(audit)]
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(rsa, "firmware_inventory", return_value={image}),
+                redirect_stderr(io.StringIO()),
+            ):
+                assert rsa.main() == 0
+            rendered = audit.read_text()
+        assert "3/52" in rendered and "`20/20` PASS" in rendered
+        assert f"--only-images {image}" in rendered
+        assert f"{suites}/16" in rendered
+        assert image in rendered
+        assert "Full-Inventory" not in rendered
+        assert "All Single-Engine Protocols" not in rendered
+        assert "all `16`" not in rendered
+        assert "all `15` `50 MHz` shipped protocols" not in rendered
+
+
 def test_render_archived_pre_ethernet_summary() -> None:
     """Render an archived DR 0027 summary without synthesizing Ethernet evidence."""
     doc = _load_summary()
     t1 = doc["tracks"]["track1_post_pnr_sdf_protocols"]
+    del t1["firmware_inventory"]
     me = t1["multi_engine_sdf"]
     me["demos"] = [d for d in me["demos"] if d["decision_record"] == "DR 0027"]
     me.update({"demo_count": 3, "total_sdf_corner_runs": 9,
@@ -1621,12 +1671,13 @@ def main() -> int:
         fn(args.summary)
     test_runner_pure_helpers_and_negative_controls()
     test_partial_refresh_outputs()
+    test_render_trial_summary()
     test_render_archived_pre_ethernet_summary()
     test_generated_runner_testbenches_elaborate()
     test_track6_foundry_drc_and_klt_record_negative_controls()
     test_sub_ns_event_loggers_keep_edges_under_1ns_distinct()
     test_whole_ns_timings_are_disclosed_as_pending_refresh()
-    total = len(summary_tests) + 6
+    total = len(summary_tests) + 7
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 

@@ -122,6 +122,60 @@
         "nom_typ_1p20V_25C": "-Ttyp",
         "nom_fast_1p32V_m40C": "-Tmin"
       },
+      "firmware_inventory": [
+        "can_2a",
+        "can_peer",
+        "can_sender",
+        "classify_learned",
+        "classify_rules",
+        "dali_master",
+        "demo_roundtrip",
+        "dmx512_tx",
+        "eth_10bt_n",
+        "eth_10bt_p",
+        "host_supervisor",
+        "i2c_fast",
+        "i2c_fast_sr",
+        "i2c_fast_sr_poll",
+        "i2c_std",
+        "i2c_std_sr",
+        "i2c_std_sr_poll",
+        "i2c_target",
+        "i2s_rx",
+        "i2s_tx",
+        "midi_rx",
+        "midi_tx",
+        "modbus_client",
+        "modbus_rtu",
+        "nec_ir",
+        "nec_ir_rx",
+        "onewire_device",
+        "onewire_master",
+        "ps2_device",
+        "ps2_host",
+        "spi_device_mode0",
+        "spi_device_mode1",
+        "spi_device_mode2",
+        "spi_device_mode3",
+        "spi_mode0",
+        "spi_mode0_burst3",
+        "spi_mode1",
+        "spi_mode2",
+        "spi_mode3",
+        "supervisor",
+        "swd_probe",
+        "uart_peer",
+        "uart_rx",
+        "uart_rx_115200",
+        "uart_rx_9600",
+        "uart_sender",
+        "uart_tx",
+        "uart_tx_115200",
+        "uart_tx_9600",
+        "usb_ls_tx",
+        "ws2812",
+        "ws2812_rx"
+      ],
       "shipped_protocol_count": 15,
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
@@ -486,7 +540,9 @@
                 "final_rx_status_hex": "0xc1",
                 "summary": "Decoded bit-stuffed CAN 2.0A TX frame (ID 0x5A5, CRC-15 OK) + RX frame status 0xC1"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -508,7 +564,9 @@
                 "final_rx_status_hex": "0xc1",
                 "summary": "Decoded bit-stuffed CAN 2.0A TX frame (ID 0x5A5, CRC-15 OK) + RX frame status 0xC1"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -530,7 +588,9 @@
                 "final_rx_status_hex": "0xc1",
                 "summary": "Decoded bit-stuffed CAN 2.0A TX frame (ID 0x5A5, CRC-15 OK) + RX frame status 0xC1"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -588,7 +648,9 @@
                 ],
                 "summary": "Ignored mid-start & bad-CRC requests; ACKed 0x5A, 0xFF and replied 0x5B, 0x00 (ID 0x322, CRC-15 OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -611,7 +673,9 @@
                 ],
                 "summary": "Ignored mid-start & bad-CRC requests; ACKed 0x5A, 0xFF and replied 0x5B, 0x00 (ID 0x322, CRC-15 OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -634,7 +698,9 @@
                 ],
                 "summary": "Ignored mid-start & bad-CRC requests; ACKed 0x5A, 0xFF and replied 0x5B, 0x00 (ID 0x322, CRC-15 OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -700,7 +766,9 @@
                 "failed_pulses": 1,
                 "summary": "Timed out & retried 0xFE once (fail pulse), then verified replies 0xFF, 0x00 and advanced to 0x00"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -727,7 +795,9 @@
                 "failed_pulses": 1,
                 "summary": "Timed out & retried 0xFE once (fail pulse), then verified replies 0xFF, 0x00 and advanced to 0x00"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -754,7 +824,9 @@
                 "failed_pulses": 1,
                 "summary": "Timed out & retried 0xFE once (fail pulse), then verified replies 0xFF, 0x00 and advanced to 0x00"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -808,7 +880,9 @@
                 "predicted_protocol": "i2c",
                 "summary": "Classified 2-wire 100 kHz I2C burst on uio[7:6] -> published DR 0030 Slot-5 verdict 0x05 on uo_out & MBOX_DATA with 1-ps clean uio_oe==0x00"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -829,7 +903,9 @@
                 "predicted_protocol": "i2c",
                 "summary": "Classified 2-wire 100 kHz I2C burst on uio[7:6] -> published DR 0030 Slot-5 verdict 0x05 on uo_out & MBOX_DATA with 1-ps clean uio_oe==0x00"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -850,7 +926,9 @@
                 "predicted_protocol": "i2c",
                 "summary": "Classified 2-wire 100 kHz I2C burst on uio[7:6] -> published DR 0030 Slot-5 verdict 0x05 on uo_out & MBOX_DATA with 1-ps clean uio_oe==0x00"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -904,7 +982,9 @@
                 "verdict_protocol": "uart",
                 "summary": "Classified 115.2 kbaud 8N1 UART burst on W2 (uio[6]) -> 0x02 (uart) with 1-ps clean uio_oe==0x00"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -925,7 +1005,9 @@
                 "verdict_protocol": "uart",
                 "summary": "Classified 115.2 kbaud 8N1 UART burst on W2 (uio[6]) -> 0x02 (uart) with 1-ps clean uio_oe==0x00"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -946,7 +1028,9 @@
                 "verdict_protocol": "uart",
                 "summary": "Classified 115.2 kbaud 8N1 UART burst on W2 (uio[6]) -> 0x02 (uart) with 1-ps clean uio_oe==0x00"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -1006,7 +1090,9 @@
                 "backward_reply_hex": "0xa5",
                 "summary": "Decoded Manchester forward 0x0054 & QUERY 0x01A0 + gear reply 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -1030,7 +1116,9 @@
                 "backward_reply_hex": "0xa5",
                 "summary": "Decoded Manchester forward 0x0054 & QUERY 0x01A0 + gear reply 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -1054,7 +1142,9 @@
                 "backward_reply_hex": "0xa5",
                 "summary": "Decoded Manchester forward 0x0054 & QUERY 0x01A0 + gear reply 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -1078,7 +1168,7 @@
             "min_clk_to_out_ns": 0.0,
             "max_clk_to_out_ns": 0.0,
             "setup_margin_to_16ns_sample_ns": 16.0,
-            "elapsed_s": 0.03,
+            "elapsed_s": 0.04,
             "samples_digest_sha256": "795b0e7bfe12526ea2440c60e7a87063e1775ba715045f63fdcbde78a324795a",
             "protocol_check": {
               "decoder": "isa_roundtrip_banner",
@@ -1100,6 +1190,8 @@
             "nom_slow_1p08V_125C": {
               "pass": true,
               "sdf_annotated": true,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax",
               "load_pm_crc_observed_hex": "0x068a",
               "x_or_z_errors_run_phase": 0,
               "iss_lockstep_mismatches": 0,
@@ -1107,7 +1199,7 @@
               "min_clk_to_out_ns": 2.422,
               "max_clk_to_out_ns": 5.056,
               "setup_margin_to_16ns_sample_ns": 10.944,
-              "elapsed_s": 22.05,
+              "elapsed_s": 35.4,
               "samples_digest_sha256": "795b0e7bfe12526ea2440c60e7a87063e1775ba715045f63fdcbde78a324795a",
               "protocol_check": {
                 "decoder": "isa_roundtrip_banner",
@@ -1129,6 +1221,8 @@
             "nom_typ_1p20V_25C": {
               "pass": true,
               "sdf_annotated": true,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp",
               "load_pm_crc_observed_hex": "0x068a",
               "x_or_z_errors_run_phase": 0,
               "iss_lockstep_mismatches": 0,
@@ -1136,7 +1230,7 @@
               "min_clk_to_out_ns": 1.553,
               "max_clk_to_out_ns": 3.206,
               "setup_margin_to_16ns_sample_ns": 12.794,
-              "elapsed_s": 22.19,
+              "elapsed_s": 29.28,
               "samples_digest_sha256": "795b0e7bfe12526ea2440c60e7a87063e1775ba715045f63fdcbde78a324795a",
               "protocol_check": {
                 "decoder": "isa_roundtrip_banner",
@@ -1158,6 +1252,8 @@
             "nom_fast_1p32V_m40C": {
               "pass": true,
               "sdf_annotated": true,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin",
               "load_pm_crc_observed_hex": "0x068a",
               "x_or_z_errors_run_phase": 0,
               "iss_lockstep_mismatches": 0,
@@ -1165,7 +1261,7 @@
               "min_clk_to_out_ns": 1.032,
               "max_clk_to_out_ns": 2.138,
               "setup_margin_to_16ns_sample_ns": 13.862,
-              "elapsed_s": 22.17,
+              "elapsed_s": 38.43,
               "samples_digest_sha256": "795b0e7bfe12526ea2440c60e7a87063e1775ba715045f63fdcbde78a324795a",
               "protocol_check": {
                 "decoder": "isa_roundtrip_banner",
@@ -1238,7 +1334,9 @@
                 "mab_ns": 12100.0,
                 "summary": "Decoded complete 513-slot DMX512-A universe (BREAK 92.18 us, 0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -1260,7 +1358,9 @@
                 "mab_ns": 12100.0,
                 "summary": "Decoded complete 513-slot DMX512-A universe (BREAK 92.18 us, 0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -1282,7 +1382,9 @@
                 "mab_ns": 12100.0,
                 "summary": "Decoded complete 513-slot DMX512-A universe (BREAK 92.18 us, 0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -1346,7 +1448,9 @@
                 "max_bit_drift_pct": 0.0019,
                 "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -1372,7 +1476,9 @@
                 "max_bit_drift_pct": 0.001,
                 "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -1398,7 +1504,9 @@
                 "max_bit_drift_pct": 0.003,
                 "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -1472,7 +1580,9 @@
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -1503,7 +1613,9 @@
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -1534,7 +1646,9 @@
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -1616,7 +1730,9 @@
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -1651,7 +1767,9 @@
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -1686,7 +1804,9 @@
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -1768,7 +1888,9 @@
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -1803,7 +1925,9 @@
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -1838,7 +1962,9 @@
                 },
                 "summary": "UM10204 Fast-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -1912,7 +2038,9 @@
                 },
                 "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -1943,7 +2071,9 @@
                 },
                 "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -1974,7 +2104,9 @@
                 },
                 "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -2056,7 +2188,9 @@
                 },
                 "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -2091,7 +2225,9 @@
                 },
                 "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -2126,7 +2262,9 @@
                 },
                 "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -2208,7 +2346,9 @@
                 },
                 "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -2243,7 +2383,9 @@
                 },
                 "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -2278,7 +2420,9 @@
                 },
                 "summary": "UM10204 Standard-mode transfer conformant (0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -2334,7 +2478,9 @@
                 "stretched_clocks": 2,
                 "summary": "9 UM10204 Fast-mode target transfers (ACK/NACK, ~reg readback, Sr, 2x 513-cyc SCL stretch; 0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -2356,7 +2502,9 @@
                 "stretched_clocks": 2,
                 "summary": "9 UM10204 Fast-mode target transfers (ACK/NACK, ~reg readback, Sr, 2x 513-cyc SCL stretch; 0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -2378,7 +2526,9 @@
                 "stretched_clocks": 2,
                 "summary": "9 UM10204 Fast-mode target transfers (ACK/NACK, ~reg readback, Sr, 2x 513-cyc SCL stretch; 0 DR 0020 glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -2458,7 +2608,9 @@
                 ],
                 "summary": "Recovered 3 stereo 16-bit I2S frames (12 bytes incl. 0x7FFF/0x8000/0x0000/0xFFFF, 0 1-ps strobe glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -2492,7 +2644,9 @@
                 ],
                 "summary": "Recovered 3 stereo 16-bit I2S frames (12 bytes incl. 0x7FFF/0x8000/0x0000/0xFFFF, 0 1-ps strobe glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -2526,7 +2680,9 @@
                 ],
                 "summary": "Recovered 3 stereo 16-bit I2S frames (12 bytes incl. 0x7FFF/0x8000/0x0000/0xFFFF, 0 1-ps strobe glitches)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -2578,7 +2734,9 @@
                 "words_decoded": 34,
                 "summary": "Decoded 34 16-bit PCM stereo I2S words at 16 cyc/BCLK with 0 violations"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -2598,7 +2756,9 @@
                 "words_decoded": 34,
                 "summary": "Decoded 34 16-bit PCM stereo I2S words at 16 cyc/BCLK with 0 violations"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -2618,7 +2778,9 @@
                 "words_decoded": 34,
                 "summary": "Decoded 34 16-bit PCM stereo I2S words at 16 cyc/BCLK with 0 violations"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -2678,7 +2840,9 @@
                 ],
                 "summary": "Decoded full + running-status MIDI 1.0 stream on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -2702,7 +2866,9 @@
                 ],
                 "summary": "Decoded full + running-status MIDI 1.0 stream on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -2726,7 +2892,9 @@
                 ],
                 "summary": "Decoded full + running-status MIDI 1.0 stream on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -2780,7 +2948,9 @@
                 "wire_bytes_hex": "923c55b20140823c00",
                 "summary": "Decoded 3 MIDI 1.0 messages (Note On, CC, Note Off) at 31,250 baud"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -2801,7 +2971,9 @@
                 "wire_bytes_hex": "923c55b20140823c00",
                 "summary": "Decoded 3 MIDI 1.0 messages (Note On, CC, Note Off) at 31,250 baud"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -2822,7 +2994,9 @@
                 "wire_bytes_hex": "923c55b20140823c00",
                 "summary": "Decoded 3 MIDI 1.0 messages (Note On, CC, Note Off) at 31,250 baud"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -2884,7 +3058,9 @@
                 "crc_ok": true,
                 "summary": "Client wrote register 0, read it back, then wrote a fresh value (3 requests, DE windows OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -2909,7 +3085,9 @@
                 "crc_ok": true,
                 "summary": "Client wrote register 0, read it back, then wrote a fresh value (3 requests, DE windows OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -2934,7 +3112,9 @@
                 "crc_ok": true,
                 "summary": "Client wrote register 0, read it back, then wrote a fresh value (3 requests, DE windows OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -2988,7 +3168,9 @@
                 "crc_ok": true,
                 "summary": "Decoded 9-byte 8N2 Modbus RTU response (110304deadbeef7017) with valid CRC-16 & DE window"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -3009,7 +3191,9 @@
                 "crc_ok": true,
                 "summary": "Decoded 9-byte 8N2 Modbus RTU response (110304deadbeef7017) with valid CRC-16 & DE window"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -3030,7 +3214,9 @@
                 "crc_ok": true,
                 "summary": "Decoded 9-byte 8N2 Modbus RTU response (110304deadbeef7017) with valid CRC-16 & DE window"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -3084,7 +3270,9 @@
                 "command_hex": "0x3c",
                 "summary": "Decoded 38 kHz NEC IR frame (addr=0xa5, cmd=0x3c, 0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -3105,7 +3293,9 @@
                 "command_hex": "0x3c",
                 "summary": "Decoded 38 kHz NEC IR frame (addr=0xa5, cmd=0x3c, 0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -3126,7 +3316,9 @@
                 "command_hex": "0x3c",
                 "summary": "Decoded 38 kHz NEC IR frame (addr=0xa5, cmd=0x3c, 0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -3184,7 +3376,9 @@
                 ],
                 "summary": "Decoded 32-bit NEC IR envelope on ui_in[4] -> published addr=0x42, cmd=0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -3207,7 +3401,9 @@
                 ],
                 "summary": "Decoded 32-bit NEC IR envelope on ui_in[4] -> published addr=0x42, cmd=0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -3230,7 +3426,9 @@
                 ],
                 "summary": "Decoded 32-bit NEC IR envelope on ui_in[4] -> published addr=0x42, cmd=0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -3290,7 +3488,9 @@
                 ],
                 "summary": "DS18B20 device Read ROM (288e2f43010c00fe) + Convert T + 2 Read Scratchpads (25.0625 -> 25.3750 C, live P1 CRC-8 OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -3314,7 +3514,9 @@
                 ],
                 "summary": "DS18B20 device Read ROM (288e2f43010c00fe) + Convert T + 2 Read Scratchpads (25.0625 -> 25.3750 C, live P1 CRC-8 OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -3338,7 +3540,9 @@
                 ],
                 "summary": "DS18B20 device Read ROM (288e2f43010c00fe) + Convert T + 2 Read Scratchpads (25.0625 -> 25.3750 C, live P1 CRC-8 OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -3390,7 +3594,9 @@
                 "final_status_hex": "0x01",
                 "summary": "DS18B20 Read ROM (0x33) + Convert T (0x44) + Read Scratchpad (0xBE) + CRC-8 STATUS_OK"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -3410,7 +3616,9 @@
                 "final_status_hex": "0x01",
                 "summary": "DS18B20 Read ROM (0x33) + Convert T (0x44) + Read Scratchpad (0xBE) + CRC-8 STATUS_OK"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -3430,7 +3638,9 @@
                 "final_status_hex": "0x01",
                 "summary": "DS18B20 Read ROM (0x33) + Convert T (0x44) + Read Scratchpad (0xBE) + CRC-8 STATUS_OK"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -3490,7 +3700,9 @@
                 ],
                 "summary": "Verified PS/2 BAT 0xAA + host-to-device 0x55 + ACK & device echo 0x55 (0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -3514,7 +3726,9 @@
                 ],
                 "summary": "Verified PS/2 BAT 0xAA + host-to-device 0x55 + ACK & device echo 0x55 (0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -3538,7 +3752,9 @@
                 ],
                 "summary": "Verified PS/2 BAT 0xAA + host-to-device 0x55 + ACK & device echo 0x55 (0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -3608,7 +3824,9 @@
                 ],
                 "summary": "Verified 2-round PS/2 host<->device conversation (0x01, 0x38 echoed & checked on uo_out, 0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -3637,7 +3855,9 @@
                 ],
                 "summary": "Verified 2-round PS/2 host<->device conversation (0x01, 0x38 echoed & checked on uo_out, 0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -3666,7 +3886,9 @@
                 ],
                 "summary": "Verified 2-round PS/2 host<->device conversation (0x01, 0x38 echoed & checked on uo_out, 0 violations)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -3740,7 +3962,9 @@
                 ],
                 "summary": "SPI device mode 0 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -3771,7 +3995,9 @@
                 ],
                 "summary": "SPI device mode 0 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -3802,7 +4028,9 @@
                 ],
                 "summary": "SPI device mode 0 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -3876,7 +4104,9 @@
                 ],
                 "summary": "SPI device mode 1 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -3907,7 +4137,9 @@
                 ],
                 "summary": "SPI device mode 1 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -3938,7 +4170,9 @@
                 ],
                 "summary": "SPI device mode 1 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -4012,7 +4246,9 @@
                 ],
                 "summary": "SPI device mode 2 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -4043,7 +4279,9 @@
                 ],
                 "summary": "SPI device mode 2 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -4074,7 +4312,9 @@
                 ],
                 "summary": "SPI device mode 2 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -4148,7 +4388,9 @@
                 ],
                 "summary": "SPI device mode 3 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -4179,7 +4421,9 @@
                 ],
                 "summary": "SPI device mode 3 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -4210,7 +4454,9 @@
                 ],
                 "summary": "SPI device mode 3 on uio[4..7] at 34 cyc/bit: MOSI ['0xa5', '0x3c', '0x00', '0x81'] -> MISO ['0x5a', '0xff', '0x66', '0x5a'] (1-ps clean MISO tri-state)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -4251,6 +4497,8 @@
             "nom_slow_1p08V_125C": {
               "pass": true,
               "sdf_annotated": true,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax",
               "load_pm_crc_observed_hex": "0x350e",
               "x_or_z_errors_run_phase": 0,
               "iss_lockstep_mismatches": 0,
@@ -4258,7 +4506,7 @@
               "min_clk_to_out_ns": 2.343,
               "max_clk_to_out_ns": 5.101,
               "setup_margin_to_16ns_sample_ns": 10.899,
-              "elapsed_s": 23.06,
+              "elapsed_s": 34.82,
               "samples_digest_sha256": "361db2198747b820b5b3069b7c22c2dc0b265f500a25a6131d14b943fb430232",
               "protocol_check": {
                 "decoder": "reference_models.spi.check_burst + grade_mosi_timing",
@@ -4275,6 +4523,8 @@
             "nom_typ_1p20V_25C": {
               "pass": true,
               "sdf_annotated": true,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp",
               "load_pm_crc_observed_hex": "0x350e",
               "x_or_z_errors_run_phase": 0,
               "iss_lockstep_mismatches": 0,
@@ -4282,7 +4532,7 @@
               "min_clk_to_out_ns": 1.491,
               "max_clk_to_out_ns": 3.241,
               "setup_margin_to_16ns_sample_ns": 12.759,
-              "elapsed_s": 23.33,
+              "elapsed_s": 34.7,
               "samples_digest_sha256": "361db2198747b820b5b3069b7c22c2dc0b265f500a25a6131d14b943fb430232",
               "protocol_check": {
                 "decoder": "reference_models.spi.check_burst + grade_mosi_timing",
@@ -4299,6 +4549,8 @@
             "nom_fast_1p32V_m40C": {
               "pass": true,
               "sdf_annotated": true,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin",
               "load_pm_crc_observed_hex": "0x350e",
               "x_or_z_errors_run_phase": 0,
               "iss_lockstep_mismatches": 0,
@@ -4306,7 +4558,7 @@
               "min_clk_to_out_ns": 0.994,
               "max_clk_to_out_ns": 2.153,
               "setup_margin_to_16ns_sample_ns": 13.847,
-              "elapsed_s": 23.45,
+              "elapsed_s": 31.13,
               "samples_digest_sha256": "361db2198747b820b5b3069b7c22c2dc0b265f500a25a6131d14b943fb430232",
               "protocol_check": {
                 "decoder": "reference_models.spi.check_burst + grade_mosi_timing",
@@ -4380,7 +4632,9 @@
                 "final_miso_echo_hex": "0x00",
                 "summary": "SPI mode 0 passed f_clk/4 ceiling & MOSI setup/hold (3 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -4405,7 +4659,9 @@
                 "final_miso_echo_hex": "0x00",
                 "summary": "SPI mode 0 passed f_clk/4 ceiling & MOSI setup/hold (3 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -4430,7 +4686,9 @@
                 "final_miso_echo_hex": "0x00",
                 "summary": "SPI mode 0 passed f_clk/4 ceiling & MOSI setup/hold (3 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -4490,7 +4748,9 @@
                 "final_miso_echo_hex": "0x5a",
                 "summary": "SPI mode 1 passed f_clk/4 ceiling & MOSI setup/hold (2 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -4514,7 +4774,9 @@
                 "final_miso_echo_hex": "0x5a",
                 "summary": "SPI mode 1 passed f_clk/4 ceiling & MOSI setup/hold (2 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -4538,7 +4800,9 @@
                 "final_miso_echo_hex": "0x5a",
                 "summary": "SPI mode 1 passed f_clk/4 ceiling & MOSI setup/hold (2 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -4598,7 +4862,9 @@
                 "final_miso_echo_hex": "0x5a",
                 "summary": "SPI mode 2 passed f_clk/4 ceiling & MOSI setup/hold (2 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -4622,7 +4888,9 @@
                 "final_miso_echo_hex": "0x5a",
                 "summary": "SPI mode 2 passed f_clk/4 ceiling & MOSI setup/hold (2 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -4646,7 +4914,9 @@
                 "final_miso_echo_hex": "0x5a",
                 "summary": "SPI mode 2 passed f_clk/4 ceiling & MOSI setup/hold (2 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -4706,7 +4976,9 @@
                 "final_miso_echo_hex": "0x5a",
                 "summary": "SPI mode 3 passed f_clk/4 ceiling & MOSI setup/hold (2 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -4730,7 +5002,9 @@
                 "final_miso_echo_hex": "0x5a",
                 "summary": "SPI mode 3 passed f_clk/4 ceiling & MOSI setup/hold (2 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -4754,7 +5028,9 @@
                 "final_miso_echo_hex": "0x5a",
                 "summary": "SPI mode 3 passed f_clk/4 ceiling & MOSI setup/hold (2 bytes)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -4810,7 +5086,9 @@
                 "bytes_read": 514,
                 "summary": "Verified SPI mode-0 0x03 READ of Slot 1 (0x000400, 514 bytes), CRC-16 check, Engine 1 start, and 1-ps clean uio_oe[7:4]==0"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -4832,7 +5110,9 @@
                 "bytes_read": 514,
                 "summary": "Verified SPI mode-0 0x03 READ of Slot 1 (0x000400, 514 bytes), CRC-16 check, Engine 1 start, and 1-ps clean uio_oe[7:4]==0"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -4854,7 +5134,9 @@
                 "bytes_read": 514,
                 "summary": "Verified SPI mode-0 0x03 READ of Slot 1 (0x000400, 514 bytes), CRC-16 check, Engine 1 start, and 1-ps clean uio_oe[7:4]==0"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -4922,7 +5204,9 @@
                 "read_word_hex": "0xcafef00d",
                 "summary": "Completed all 5 ARM ADIv5 MEM-AP transactions (356 SWCLK edges, read 0xCAFEF00D)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -4950,7 +5234,9 @@
                 "read_word_hex": "0xcafef00d",
                 "summary": "Completed all 5 ARM ADIv5 MEM-AP transactions (356 SWCLK edges, read 0xCAFEF00D)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -4978,7 +5264,9 @@
                 "read_word_hex": "0xcafef00d",
                 "summary": "Completed all 5 ARM ADIv5 MEM-AP transactions (356 SWCLK edges, read 0xCAFEF00D)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -5038,7 +5326,9 @@
                 ],
                 "summary": "Answered 0x5A, 0xA5, 0x81 with byte ^ 0x5A; mid-stream and bad-stop frames dropped"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -5062,7 +5352,9 @@
                 ],
                 "summary": "Answered 0x5A, 0xA5, 0x81 with byte ^ 0x5A; mid-stream and bad-stop frames dropped"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -5086,7 +5378,9 @@
                 ],
                 "summary": "Answered 0x5A, 0xA5, 0x81 with byte ^ 0x5A; mid-stream and bad-stop frames dropped"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -5144,7 +5438,9 @@
                 ],
                 "summary": "Received and published 8N1 bytes 0x5A, 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -5167,7 +5463,9 @@
                 ],
                 "summary": "Received and published 8N1 bytes 0x5A, 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -5190,7 +5488,9 @@
                 ],
                 "summary": "Received and published 8N1 bytes 0x5A, 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -5248,7 +5548,9 @@
                 ],
                 "summary": "Received and published 8N1 bytes 0x5A, 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -5271,7 +5573,9 @@
                 ],
                 "summary": "Received and published 8N1 bytes 0x5A, 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -5294,7 +5598,9 @@
                 ],
                 "summary": "Received and published 8N1 bytes 0x5A, 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -5352,7 +5658,9 @@
                 ],
                 "summary": "Received and published 8N1 bytes 0x5A, 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -5375,7 +5683,9 @@
                 ],
                 "summary": "Received and published 8N1 bytes 0x5A, 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -5398,7 +5708,9 @@
                 ],
                 "summary": "Received and published 8N1 bytes 0x5A, 0xA5 on uo_out"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -5468,7 +5780,9 @@
                 "failed_pulses": 2,
                 "summary": "3 good replies; framing-error and lost replies pulsed failed and resent the same value"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -5497,7 +5811,9 @@
                 "failed_pulses": 2,
                 "summary": "3 good replies; framing-error and lost replies pulsed failed and resent the same value"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -5526,7 +5842,9 @@
                 "failed_pulses": 2,
                 "summary": "3 good replies; framing-error and lost replies pulsed failed and resent the same value"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -5586,7 +5904,9 @@
                 "max_bit_drift_pct": 0.0019,
                 "summary": "Decoded 8N1 frames 0x5A, 0xA5 at 50 cyc/bit (drift 0.0019%)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -5610,7 +5930,9 @@
                 "max_bit_drift_pct": 0.001,
                 "summary": "Decoded 8N1 frames 0x5A, 0xA5 at 50 cyc/bit (drift 0.0010%)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -5634,7 +5956,9 @@
                 "max_bit_drift_pct": 0.003,
                 "summary": "Decoded 8N1 frames 0x5A, 0xA5 at 50 cyc/bit (drift 0.0030%)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -5694,7 +6018,9 @@
                 "max_bit_drift_pct": 0.00022,
                 "summary": "Decoded 8N1 frames 0x5A, 0xA5 at 434 cyc/bit (drift 0.0002%)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -5718,7 +6044,9 @@
                 "max_bit_drift_pct": 0.00012,
                 "summary": "Decoded 8N1 frames 0x5A, 0xA5 at 434 cyc/bit (drift 0.0001%)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -5742,7 +6070,9 @@
                 "max_bit_drift_pct": 0.00035,
                 "summary": "Decoded 8N1 frames 0x5A, 0xA5 at 434 cyc/bit (drift 0.0003%)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -5802,7 +6132,9 @@
                 "max_bit_drift_pct": 2e-05,
                 "summary": "Decoded 8N1 frames 0x5A, 0xA5 at 5208 cyc/bit (drift 0.0000%)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -5826,7 +6158,9 @@
                 "max_bit_drift_pct": 1e-05,
                 "summary": "Decoded 8N1 frames 0x5A, 0xA5 at 5208 cyc/bit (drift 0.0000%)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -5850,7 +6184,9 @@
                 "max_bit_drift_pct": 3e-05,
                 "summary": "Decoded 8N1 frames 0x5A, 0xA5 at 5208 cyc/bit (drift 0.0000%)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -5908,7 +6244,9 @@
                 ],
                 "summary": "Decoded Low-Speed USB 1.1 SETUP + 8-byte DATA0 packets (NRZI + 6-ones stuffing + CRC-5/16 OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -5931,7 +6269,9 @@
                 ],
                 "summary": "Decoded Low-Speed USB 1.1 SETUP + 8-byte DATA0 packets (NRZI + 6-ones stuffing + CRC-5/16 OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -5954,7 +6294,9 @@
                 ],
                 "summary": "Decoded Low-Speed USB 1.1 SETUP + 8-byte DATA0 packets (NRZI + 6-ones stuffing + CRC-5/16 OK)"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -6008,7 +6350,9 @@
                 "pixels_per_frame": 8,
                 "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -6029,7 +6373,9 @@
                 "pixels_per_frame": 8,
                 "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -6050,7 +6396,9 @@
                 "pixels_per_frame": 8,
                 "summary": "Decoded 8-pixel 24-bit GRB WS2812B frame + >50 us latch with 0 violations"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         },
@@ -6108,7 +6456,9 @@
                 ],
                 "summary": "Decoded 2 WS2812B frames on ui_in[1] -> published G/R/B 5ac3a5, 96690f with 1-ps clean uio[7:5] strobes"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax"
             },
             "nom_typ_1p20V_25C": {
               "pass": true,
@@ -6131,7 +6481,9 @@
                 ],
                 "summary": "Decoded 2 WS2812B frames on ui_in[1] -> published G/R/B 5ac3a5, 96690f with 1-ps clean uio[7:5] strobes"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp"
             },
             "nom_fast_1p32V_m40C": {
               "pass": true,
@@ -6154,7 +6506,9 @@
                 ],
                 "summary": "Decoded 2 WS2812B frames on ui_in[1] -> published G/R/B 5ac3a5, 96690f with 1-ps clean uio[7:5] strobes"
               },
-              "rtl_lockstep_mismatches": 0
+              "rtl_lockstep_mismatches": 0,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin"
             }
           }
         }
@@ -6237,7 +6591,7 @@
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_16ns_sample_ns": 16.0,
-              "elapsed_s": 0.38,
+              "elapsed_s": 0.72,
               "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
               "multi_engine_check": {
                 "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6273,6 +6627,8 @@
               "nom_slow_1p08V_125C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_slow_1p08V_125C",
+                "sdf_triplet_flag": "-Tmax",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0x156a",
                   "1": "0xc105",
@@ -6284,7 +6640,7 @@
                 "min_clk_to_out_ns": 2.441,
                 "max_clk_to_out_ns": 5.154,
                 "setup_margin_to_16ns_sample_ns": 10.846,
-                "elapsed_s": 137.32,
+                "elapsed_s": 134.29,
                 "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
                 "multi_engine_check": {
                   "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6320,6 +6676,8 @@
               "nom_typ_1p20V_25C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_typ_1p20V_25C",
+                "sdf_triplet_flag": "-Ttyp",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0x156a",
                   "1": "0xc105",
@@ -6331,7 +6689,7 @@
                 "min_clk_to_out_ns": 1.561,
                 "max_clk_to_out_ns": 3.284,
                 "setup_margin_to_16ns_sample_ns": 12.716,
-                "elapsed_s": 138.81,
+                "elapsed_s": 145.11,
                 "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
                 "multi_engine_check": {
                   "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6367,6 +6725,8 @@
               "nom_fast_1p32V_m40C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_fast_1p32V_m40C",
+                "sdf_triplet_flag": "-Tmin",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0x156a",
                   "1": "0xc105",
@@ -6378,7 +6738,7 @@
                 "min_clk_to_out_ns": 1.032,
                 "max_clk_to_out_ns": 2.176,
                 "setup_margin_to_16ns_sample_ns": 13.824,
-                "elapsed_s": 134.83,
+                "elapsed_s": 132.08,
                 "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
                 "multi_engine_check": {
                   "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6462,7 +6822,7 @@
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_16ns_sample_ns": 16.0,
-              "elapsed_s": 0.07,
+              "elapsed_s": 0.13,
               "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
               "multi_engine_check": {
                 "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -6491,6 +6851,8 @@
               "nom_slow_1p08V_125C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_slow_1p08V_125C",
+                "sdf_triplet_flag": "-Tmax",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0xb271",
                   "1": "0xb380"
@@ -6501,7 +6863,7 @@
                 "min_clk_to_out_ns": 2.36,
                 "max_clk_to_out_ns": 5.056,
                 "setup_margin_to_16ns_sample_ns": 10.944,
-                "elapsed_s": 32.2,
+                "elapsed_s": 58.66,
                 "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
                 "multi_engine_check": {
                   "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -6530,6 +6892,8 @@
               "nom_typ_1p20V_25C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_typ_1p20V_25C",
+                "sdf_triplet_flag": "-Ttyp",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0xb271",
                   "1": "0xb380"
@@ -6540,7 +6904,7 @@
                 "min_clk_to_out_ns": 1.491,
                 "max_clk_to_out_ns": 3.206,
                 "setup_margin_to_16ns_sample_ns": 12.794,
-                "elapsed_s": 32.49,
+                "elapsed_s": 58.92,
                 "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
                 "multi_engine_check": {
                   "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -6569,6 +6933,8 @@
               "nom_fast_1p32V_m40C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_fast_1p32V_m40C",
+                "sdf_triplet_flag": "-Tmin",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0xb271",
                   "1": "0xb380"
@@ -6579,7 +6945,7 @@
                 "min_clk_to_out_ns": 0.994,
                 "max_clk_to_out_ns": 2.138,
                 "setup_margin_to_16ns_sample_ns": 13.862,
-                "elapsed_s": 36.97,
+                "elapsed_s": 67.35,
                 "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
                 "multi_engine_check": {
                   "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -6650,7 +7016,7 @@
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_16ns_sample_ns": 16.0,
-              "elapsed_s": 0.06,
+              "elapsed_s": 0.07,
               "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
               "multi_engine_check": {
                 "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -6669,6 +7035,8 @@
               "nom_slow_1p08V_125C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_slow_1p08V_125C",
+                "sdf_triplet_flag": "-Tmax",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0xc3c8"
                 },
@@ -6678,7 +7046,7 @@
                 "min_clk_to_out_ns": 2.441,
                 "max_clk_to_out_ns": 5.056,
                 "setup_margin_to_16ns_sample_ns": 10.944,
-                "elapsed_s": 32.26,
+                "elapsed_s": 58.76,
                 "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
                 "multi_engine_check": {
                   "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -6697,6 +7065,8 @@
               "nom_typ_1p20V_25C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_typ_1p20V_25C",
+                "sdf_triplet_flag": "-Ttyp",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0xc3c8"
                 },
@@ -6706,7 +7076,7 @@
                 "min_clk_to_out_ns": 1.571,
                 "max_clk_to_out_ns": 3.206,
                 "setup_margin_to_16ns_sample_ns": 12.794,
-                "elapsed_s": 36.26,
+                "elapsed_s": 35.81,
                 "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
                 "multi_engine_check": {
                   "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -6725,6 +7095,8 @@
               "nom_fast_1p32V_m40C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_fast_1p32V_m40C",
+                "sdf_triplet_flag": "-Tmin",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0xc3c8"
                 },
@@ -6734,7 +7106,7 @@
                 "min_clk_to_out_ns": 1.032,
                 "max_clk_to_out_ns": 2.138,
                 "setup_margin_to_16ns_sample_ns": 13.862,
-                "elapsed_s": 37.09,
+                "elapsed_s": 40.76,
                 "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
                 "multi_engine_check": {
                   "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -6809,7 +7181,7 @@
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_sample_ns": 12.666,
-              "elapsed_s": 0.16,
+              "elapsed_s": 0.27,
               "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
               "multi_engine_check": {
                 "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
@@ -6828,6 +7200,8 @@
               "nom_slow_1p08V_125C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_slow_1p08V_125C",
+                "sdf_triplet_flag": "-Tmax",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0x0d81",
                   "1": "0x3de6"
@@ -6838,7 +7212,7 @@
                 "min_clk_to_out_ns": 2.441,
                 "max_clk_to_out_ns": 5.101,
                 "setup_margin_to_sample_ns": 7.565,
-                "elapsed_s": 62.82,
+                "elapsed_s": 81.15,
                 "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
                 "multi_engine_check": {
                   "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
@@ -6857,6 +7231,8 @@
               "nom_typ_1p20V_25C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_typ_1p20V_25C",
+                "sdf_triplet_flag": "-Ttyp",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0x0d81",
                   "1": "0x3de6"
@@ -6867,7 +7243,7 @@
                 "min_clk_to_out_ns": 1.561,
                 "max_clk_to_out_ns": 3.241,
                 "setup_margin_to_sample_ns": 9.425,
-                "elapsed_s": 63.48,
+                "elapsed_s": 82.94,
                 "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
                 "multi_engine_check": {
                   "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
@@ -6886,6 +7262,8 @@
               "nom_fast_1p32V_m40C": {
                 "pass": true,
                 "sdf_annotated": true,
+                "sdf_corner": "nom_fast_1p32V_m40C",
+                "sdf_triplet_flag": "-Tmin",
                 "bank_pm_crcs_observed_hex": {
                   "0": "0x0d81",
                   "1": "0x3de6"
@@ -6896,7 +7274,7 @@
                 "min_clk_to_out_ns": 1.032,
                 "max_clk_to_out_ns": 2.153,
                 "setup_margin_to_sample_ns": 10.513,
-                "elapsed_s": 67.59,
+                "elapsed_s": 87.3,
                 "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
                 "multi_engine_check": {
                   "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
