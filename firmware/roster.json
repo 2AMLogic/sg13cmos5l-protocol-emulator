@@ -1690,7 +1690,7 @@
         ],
         "speed_cycles_per_bit": 9,
         "speed_unit": "cycles_per_tck",
-        "speed_detail": "9 core cycles/TCK (1 high + 8 low, TDO sampled 4 cycles after TCK fall) in IDCODE and Shift-IR loops; 17 core cycles/TCK (1 high + 16 low, TDO sampled 4..5 cycles after TCK fall) in BYPASS DR loop; 4 core cycles/TCK in Test-Logic-Reset.",
+        "speed_detail": "Steady-state TCK periods in core cycles: 9 for IDCODE and Shift-IR, 17 for BYPASS DR, 4 for Test-Logic-Reset. Across all 57 samples including scan entry and exit, TDO is sampled 4..6 cycles after TCK falls and 4..10 before it rises.",
         "nominal_rate_at_50mhz": "~5.56 MHz TCK in IDCODE/Shift-IR (9 cycles/TCK) and ~2.94 MHz in BYPASS DR (17 cycles/TCK) at unconfirmed 50 MHz clock",
         "current_behavior": {
           "halts": true,

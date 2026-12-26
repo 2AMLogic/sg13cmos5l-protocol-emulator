@@ -102,7 +102,7 @@ and an unchecked host parity (caught by the byte comparison).
   silicon-assurance run
   ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
   [`silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)),
-  which runs all 50 audited firmware images. PS/2 is not one of the four
+  which runs all 51 audited firmware images. PS/2 is not one of the four
   protocol benches (UART TX, UART RX, SPI and I2C repeated START) in the
   `post-layout-sdf-regression` cocotb records. The silicon-assurance run's
   pull-ups are ideal and delay-free too, so neither run gives a pull-up rise

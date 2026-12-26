@@ -200,11 +200,11 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
     build_hex = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
     audited = set(rsa.audited_images({p.stem for p in build_hex}))
     disk_hex_files = [p for p in build_hex if p.stem in audited]
-    assert t1["firmware_image_count"] == len(disk_hex_files)
-    corner_runs = len(disk_hex_files) * len(EXPECTED_CORNERS)
-    assert t1["total_sdf_corner_runs"] == corner_runs
-    assert t1["passed_sdf_corner_runs"] == corner_runs
-    assert t1["total_rtl_reference_runs"] == len(disk_hex_files)
+    expected_sdf_runs = len(audited) * len(EXPECTED_CORNERS)
+    assert t1["firmware_image_count"] == len(audited)
+    assert t1["total_sdf_corner_runs"] == expected_sdf_runs
+    assert t1["passed_sdf_corner_runs"] == expected_sdf_runs
+    assert t1["total_rtl_reference_runs"] == len(audited)
 
     expected_stdcell_sha = doc["signoff_provenance"]["artifacts_sha256"]["stdcell_verilog_v"]
     expected_udp_sha = doc["signoff_provenance"]["artifacts_sha256"]["udp_verilog_v"]
@@ -212,7 +212,8 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
     assert SHA64_RE.fullmatch(expected_udp_sha)
 
     fw_by_name = {e["image"]: e for e in t1["firmware_images"]}
-    assert set(fw_by_name) == {p.stem for p in disk_hex_files}
+    assert len(t1["firmware_images"]) == len(audited)
+    assert set(fw_by_name) == audited
     for hex_path in disk_hex_files:
         e = fw_by_name[hex_path.stem]
         assert e["hex_sha256"] == rsa.sha256_file(hex_path), f"stale hex hash for {hex_path.name}"
@@ -1248,6 +1249,47 @@ endmodule
         assert ts_t2[:3] == [2280, 2450, 4725], f"Track 2 boot TB failed 1ps logging: {evs_t2}"
 
 
+def test_jtag_pin_event_grading() -> None:
+    plan = rsa.build_protocol_plan("jtag_probe")
+    events = rsa.ideal_pin_events(plan.iss_expected)
+
+    def grade(trace):
+        samples, x_errors, _ = rsa.reconstruct_cycle_samples_from_events(trace, plan.num_cycles)
+        assert x_errors == 0
+        return rsa.grade_protocol_waveform(plan, trace, samples)
+
+    assert grade(events)["tck_rising_edges"] == 77
+
+    # The first nine clocks reset and navigate. Just after the tenth falling
+    # edge, insert a 3 ns TCK pulse inside the IDCODE scan, between ISS strobes.
+    falls = [i for i in range(1, len(events))
+             if events[i - 1][2][-4] == "1" and events[i][2][-4] == "0"]
+    i = falls[9]
+    t, uo, uio, oe = events[i]
+    assert oe == "00001011" and events[i + 1][0] > t + 5000
+    pulse = [(t + 2000, uo, f"{int(uio, 2) | 8:08b}", oe), (t + 5000, uo, uio, oe)]
+    glitched = events[:i + 1] + pulse + events[i + 1:]
+    samples, _, _ = rsa.reconstruct_cycle_samples_from_events(glitched, plan.num_cycles)
+    assert samples == plan.iss_expected
+    try:
+        grade(glitched)
+    except AssertionError as exc:
+        assert "expected 77 TCK rises, got 78" in str(exc), exc
+    else:
+        raise AssertionError("routed JTAG grader missed an extra clock between strobes")
+
+    # TMS and TDI are high together only for the final Shift-IR bit. Dropping
+    # TDI for its setup, clock and hold preserves the decoded BYPASS alias.
+    wrong_ir = [(t, uo, f"{int(uio, 2) & ~2:08b}" if uio.endswith("11") else uio, oe)
+                for t, uo, uio, oe in events]
+    try:
+        grade(wrong_ir)
+    except AssertionError as exc:
+        assert "BYPASS Shift-IR TDI bits" in str(exc), exc
+    else:
+        raise AssertionError("routed JTAG grader accepted a low final BYPASS instruction bit")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1273,7 +1315,8 @@ def main() -> int:
     test_track6_foundry_drc_and_klt_record_negative_controls()
     test_sub_ns_event_loggers_keep_edges_under_1ns_distinct()
     test_whole_ns_timings_are_disclosed_as_pending_refresh()
-    total = len(summary_tests) + 4
+    test_jtag_pin_event_grading()
+    total = len(summary_tests) + 5
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 

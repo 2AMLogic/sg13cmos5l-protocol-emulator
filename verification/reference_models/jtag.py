@@ -506,3 +506,12 @@ class JtagTap:
             ],
             "violations": [str(v) for v in self.violations],
         }
+
+
+def assert_bypass_load(tap: JtagTap, scan_bits: int) -> None:
+    """Check the controller's single all-ones IR scan, including excess bits on short TAPs."""
+    ir_scans = [scan.tdi_bits for scan in tap.scans if scan.kind == "IR"]
+    assert ir_scans == [[1] * scan_bits], f"BYPASS Shift-IR TDI bits: {ir_scans}"
+    assert tap.ir_updates == [tap.bypass_ir] and tap.ir_latched == tap.bypass_ir, (
+        f"BYPASS Update-IR: latched {tap.ir_latched:#x}, expected {tap.bypass_ir:#x}"
+    )

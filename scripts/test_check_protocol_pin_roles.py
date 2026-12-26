@@ -2362,6 +2362,46 @@ concrete_mutation_case(
 )
 
 concrete_mutation_case(
+    "host_supervisor RX bit shift mutated",
+    "firmware/asm/host_supervisor.asm",
+    "        SHF   R2, RIGHT             ; ui_in[1] -> bit 0 ...\n",
+    "        SHF   R2, RIGHT\n        SHF   R2, RIGHT\n",
+    "requires 1 RIGHT + 7 LEFT shifts",
+)
+
+concrete_mutation_case(
+    "host_supervisor TX pin guard mutated",
+    "firmware/asm/host_supervisor.asm",
+    "        LDI   R3, 0x01              ; HOST_TX_MASK (uo_out[0])\n        AND   R3, R0",
+    "        LDI   R3, 0x02              ; wrong mask\n        AND   R3, R0",
+    "WCTL PIN_UO_MASK",
+)
+
+concrete_mutation_case(
+    "host_supervisor second PIN_UO_MASK write unguarded",
+    "firmware/asm/host_supervisor.asm",
+    "        WCTL  PIN_UIO_MASK, R1\n",
+    "        WCTL  PIN_UIO_MASK, R1\n        WCTL  PIN_UO_MASK, R0\n",
+    "WCTL PIN_UO_MASK",
+)
+
+concrete_mutation_case(
+    "host_supervisor bench RX pin mutated",
+    "verification/test_firmware_host_supervisor.py",
+    'RX_PIN, RX_BIT = "ui_in", 1',
+    'RX_PIN, RX_BIT = "ui_in", 4',
+    "RX_PIN/RX_BIT",
+)
+
+concrete_mutation_case(
+    "host_supervisor bench TX pin mutated",
+    "verification/test_firmware_host_supervisor.py",
+    'TX_PIN, TX_BIT = "uo_out", 0',
+    'TX_PIN, TX_BIT = "uo_out", 2',
+    "TX_PIN/TX_BIT",
+)
+
+concrete_mutation_case(
     "I2C bench SCL/SDA constants mutated",
     "verification/test_firmware_i2c.py",
     'SDA_PIN, SDA_BIT = "uio_out", 3',
@@ -2858,6 +2898,7 @@ def _(fx):
         "prof_bench_i2c", "prof_bench_i2c_sr", "prof_bench_load", "prof_top",
         "prof_core", "prof_isa_ports", "prof_dali", "prof_bench_dali",
         "prof_usb_ls_tx", "prof_bench_usb_ls",
+        "prof_host_supervisor", "prof_bench_host_supervisor",
         "prof_i2s_rx", "prof_bench_i2s_rx",
         "prof_jtag", "prof_bench_jtag",
         "prof_eth_10bt_p", "prof_eth_10bt_n", "prof_bench_eth_10bt",
@@ -3709,6 +3750,22 @@ concrete_mutation_case(
     "firmware/asm/jtag_probe.asm",
     "LDI   R1, 0x09         ; TCK=1, TDI=0, TMS=1",
     "LDI   R1, 0x0D         ; (mutated) sets TDO bit",
+    "sets bit(s) outside TMS|TDI|TCK mask 0x0B",
+)
+
+concrete_mutation_case(
+    "jtag: wider mask before TDI shift escapes the output pins",
+    "firmware/asm/jtag_probe.asm",
+    "LDI   R0, 0x01\n        AND   R3, R0",
+    "LDI   R0, 0x7f\n        AND   R3, R0",
+    "sets bit(s) outside TMS|TDI|TCK mask 0x0B",
+)
+
+concrete_mutation_case(
+    "jtag: unmasked data ORed into the TCK-high image",
+    "firmware/asm/jtag_probe.asm",
+    "OR    R0, R3",
+    "OR    R0, R1",
     "sets bit(s) outside TMS|TDI|TCK mask 0x0B",
 )
 

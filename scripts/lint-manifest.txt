@@ -53,6 +53,7 @@ python3 verification/test_sigrok_import.py
 python3 scripts/test_render_classifier_contest.py
 python3 scripts/render_classifier_contest.py --check
 python3 firmware/tools/test_mkflash.py
+python3 firmware/tools/test_host_link.py
 python3 verification/test_firmware_artifacts.py
 python3 firmware/tools/test_gen_boot_rom.py
 python3 firmware/tools/test_asm.py

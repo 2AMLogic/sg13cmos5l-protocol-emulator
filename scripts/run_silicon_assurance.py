@@ -63,6 +63,7 @@ sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 import asm  # noqa: E402
 import mkflash  # noqa: E402
 from firmware_artifacts import parse_hex_image  # noqa: E402
+import host_link  # noqa: E402
 from reference_models import (  # noqa: E402
     can_2a,
     dali,
@@ -254,6 +255,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "supervisor": "supervisor_loader",
     "classify_rules": "bus_classifier",
     "demo_roundtrip": "isa_roundtrip",
+    "host_supervisor": "host_supervisor",
 }
 
 I2C_TARGET_TRANSFERS: tuple[i2c_controller.Transfer, ...] = (
@@ -510,6 +512,18 @@ def normalize_sdf_text(
         "renamed_instances_in_sdf": sum(1 for c in sdf_rename_counts.values() if c > 0),
     }
     return out_text, stats
+
+
+def ideal_pin_events(rows: list[tuple[int, int, int]]) -> list[tuple[int, str, str, str]]:
+    """Express ISS output changes in the event format used by the 4-state testbench."""
+    events = [(0, "00000000", "00000000", "00000000")]
+    previous = (0, 0, 0)
+    for edge, row in enumerate(rows, 1):
+        if row != previous:
+            uo, uio, oe = row
+            events.append((edge * CLK_PERIOD_PS + 1000, f"{uo:08b}", f"{uio:08b}", f"{oe:08b}"))
+            previous = row
+    return events
 
 
 def reconstruct_cycle_samples_from_events(
@@ -808,7 +822,35 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
         for cyc in range(3_652_000):
             _record_step(cyc, 0x00, 0x00)
 
-    # 2. UART RX & MIDI RX
+    # 2. UART RX & MIDI RX & Engine 0 Host Supervisor UART link
+    elif image_name == "host_supervisor":
+        bit_cyc = host_link.HOST_BIT_CYCLES  # 50 cyc/bit
+        bad_ping = bytearray(host_link.build_ping_frame(target=0))
+        bad_ping[-1] ^= 0x01
+        cmd_frames = [
+            host_link.build_ping_frame(target=0),
+            host_link.build_set_masks_frame(target=2, uo_mask=0x10, uio_mask=0x0B),
+            host_link.build_load_words_frame(target=2, words=[0x10A5, 0xA200]),
+            bytes(bad_ping),
+        ]
+        changes: dict[int, int] = {0: 0x02}
+        cur = 200
+        prev_lvl = 1
+        for frm in cmd_frames:
+            for byte_v in frm:
+                for b in [0] + [(byte_v >> k) & 1 for k in range(8)] + [1]:
+                    if b != prev_lvl:
+                        changes[cur] = b << 1
+                        prev_lvl = b
+                    cur += bit_cyc
+            cur += 2400  # wait for 3-byte 1,500-cycle ACK/NAK reply + turnaround
+        total_c = cur + 200
+        cur_ui = 0x02
+        for cyc in range(total_c):
+            if cyc in changes:
+                cur_ui = changes[cyc]
+            _record_step(cyc, cur_ui, 0x00)
+
     elif image_name in ("uart_rx", "uart_rx_115200", "uart_rx_9600"):
         bit_cyc = {"uart_rx": 50, "uart_rx_115200": 434, "uart_rx_9600": 5208}[image_name]
         start_c = bit_cyc * 2
@@ -2850,50 +2892,35 @@ def grade_protocol_waveform(
         }
 
     if name == "jtag_probe":
-        tms_bit, tdi_bit, tdo_bit, tck_bit = 0, 1, 2, 3
         tap = jtag.JtagTap(ir_length=5, idcode=0x4BA00477, ir_capture=0b10101)
-        tck_rises: list[int] = []
-        prev_tck = 0
-        for cyc, (_, uio_o, uio_oe) in enumerate(samples):
-            tms_oe = bool((uio_oe >> tms_bit) & 1)
-            tdi_oe = bool((uio_oe >> tdi_bit) & 1)
-            tdo_oe = bool((uio_oe >> tdo_bit) & 1)
-            tck_oe = bool((uio_oe >> tck_bit) & 1)
-            tms_v = ((uio_o >> tms_bit) & 1) if tms_oe else 1
-            tdi_v = ((uio_o >> tdi_bit) & 1) if tdi_oe else 1
-            tck_v = ((uio_o >> tck_bit) & 1) if tck_oe else 0
-            if prev_tck == 0 and tck_v == 1:
-                tck_rises.append(cyc)
-            prev_tck = tck_v
+        dr_bits: list[int] = []
+        ir_bits: list[int] = []
+        for tps, uo_b, uio_b, oe_b in events:
+            # Resolve the header at each pin or OE transition. TMS/TDI pull up
+            # when released and TCK pulls down. An undriven pad may read X/Z.
+            tck_oe, tdo_oe, tdi_oe, tms_oe = map(int, oe_b[-4:])
+            tck = int(uio_b[-4]) if tck_oe else 0
+            tdi = int(uio_b[-2]) if tdi_oe else 1
+            tms = int(uio_b[-1]) if tms_oe else 1
+            pre_state = tap.state
+            rises_before = tap.rise_count
             tap.on_pad(
-                float((cyc + 1) * CLK_PERIOD_NS),
-                tck_v,
-                tms_v,
-                tdi_v,
-                tck_host_oe=tck_oe,
-                tms_host_oe=tms_oe,
-                tdi_host_oe=tdi_oe,
-                tdo_host_oe=tdo_oe,
+                tps / 1000, tck, tms, tdi,
+                tck_host_oe=bool(tck_oe), tms_host_oe=bool(tms_oe),
+                tdi_host_oe=bool(tdi_oe), tdo_host_oe=bool(tdo_oe),
             )
-        tap.finish(float((len(samples) + 1) * CLK_PERIOD_NS))
+            if tap.rise_count != rises_before and pre_state in (jtag.SHIFT_DR, jtag.SHIFT_IR):
+                report = int(uo_b, 2)
+                assert report in (0x00, 0x04), f"jtag TDO report {uo_b} at {tps} ps"
+                bits = ir_bits if pre_state == jtag.SHIFT_IR else dr_bits
+                bits.append(report >> 2)
+        tap.finish((plan.num_cycles + 1) * CLK_PERIOD_NS)
+        assert tap.rise_count == 77, f"jtag expected 77 TCK rises, got {tap.rise_count}"
         assert not tap.violations, f"jtag violations: {tap.violations}"
-        assert len(tck_rises) == 77, f"jtag expected 77 TCK rises, got {len(tck_rises)}"
-        assert tap.active_instruction == "BYPASS", tap.active_instruction
-        shift_dr_rises = [
-            tck_rises[idx]
-            for idx, (pre_st, _post_st, _tms, _tdi, _tdo) in enumerate(tap.wire)
-            if pre_st == jtag.SHIFT_DR
-        ]
-        shift_ir_rises = [
-            tck_rises[idx]
-            for idx, (pre_st, _post_st, _tms, _tdi, _tdo) in enumerate(tap.wire)
-            if pre_st == jtag.SHIFT_IR
-        ]
-        assert len(shift_dr_rises) == 41, len(shift_dr_rises)
-        assert len(shift_ir_rises) == 16, len(shift_ir_rises)
-        id_bits = [(samples[c][0] >> tdo_bit) & 1 for c in shift_dr_rises[:32]]
-        ir_bits = [(samples[c][0] >> tdo_bit) & 1 for c in shift_ir_rises]
-        byp_bits = [(samples[c][0] >> tdo_bit) & 1 for c in shift_dr_rises[32:]]
+        assert tap.reset_completed, "jtag missing TMS reset"
+        jtag.assert_bypass_load(tap, 16)
+        assert [(s.kind, len(s.tdi_bits)) for s in tap.scans] == [("DR", 32), ("IR", 16), ("DR", 9)]
+        id_bits, byp_bits = dr_bits[:32], dr_bits[32:]
         idcode_32 = sum(b << i for i, b in enumerate(id_bits))
         byp_pattern = sum(b << i for i, b in enumerate(byp_bits[1:]))
         assert idcode_32 == 0x4BA00477, f"jtag idcode=0x{idcode_32:08x}"
@@ -2902,12 +2929,36 @@ def grade_protocol_waveform(
         return {
             "decoder": "reference_models.jtag.JtagTap",
             "violations": 0,
-            "tck_rising_edges": len(tck_rises),
+            "tck_rising_edges": tap.rise_count,
+            "bypass_ir_latched_hex": hex(tap.ir_latched),
             "idcode_hex": f"0x{idcode_32:08x}",
             "ir_length_ceiling": 16,
             "bypass_captured_bit": byp_bits[0],
             "bypass_pattern_hex": f"0x{byp_pattern:02x}",
             "summary": "Completed IEEE 1149.1 Test-Logic-Reset, 32-bit IDCODE 0x4BA00477 read, 16-bit BYPASS IR load, and 1-bit delayed 0x4B BYPASS DR scan (77 TCK edges)",
+        }
+
+    if name == "host_supervisor":
+        baud = 50_000_000.0 / host_link.HOST_BIT_CYCLES
+        sig = signal_from_pin_events(events, "uo_out", 0)
+        frames = uart.UartDecoder(baud).decode(sig)
+        assert len(frames) == 12, f"host_supervisor: expected 12 reply bytes (4x3), got {len(frames)}"
+        assert all(f.stop_ok for f in frames), f"host_supervisor: stop bit error in {frames}"
+        max_drift = max(abs(f.drift_pct or 0.0) for f in frames)
+        assert max_drift < 2.0, f"host_supervisor: UART drift {max_drift}% >= 2%"
+        raw = bytes(f.data for f in frames)
+        reps = [host_link.parse_reply(raw[3 * k : 3 * k + 3]) for k in range(4)]
+        assert reps[0].ok and reps[0].eng_run_mask == 0x01, reps[0]
+        assert reps[1].ok and reps[1].cfg_target_eng == 2 and reps[1].data_byte == 0xEF, reps[1]
+        exp_crc_lo = crc16_words_xmodem([0x10A5, 0xA200]) & 0xFF
+        assert reps[2].ok and reps[2].cfg_target_eng == 2 and reps[2].data_byte == exp_crc_lo, reps[2]
+        assert (not reps[3].ok) and reps[3].verdict == host_link.NAK_BYTE and reps[3].data_byte == host_link.ERR_BAD_CRC, reps[3]
+        return {
+            "decoder": "reference_models.uart.UartDecoder + host_link.parse_reply",
+            "violations": 0,
+            "replies_hex": [raw[3 * k : 3 * k + 3].hex() for k in range(4)],
+            "max_bit_drift_pct": round(max_drift, 5),
+            "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit",
         }
 
     raise ValueError(f"No protocol grader for {name!r}")
@@ -5984,7 +6035,7 @@ def main() -> int:
     parser.add_argument(
         "--dry-iss",
         action="store_true",
-        help="Run pure-Python ISS + reference-decoder co-simulation for all audited firmware images and exit",
+        help="Run pure-Python ISS + reference-decoder co-simulation for the selected images and exit",
     )
     parser.add_argument(
         "--refresh-images",
@@ -5996,7 +6047,7 @@ def main() -> int:
         "--only-images",
         type=str,
         default=None,
-        help="Optional comma-separated firmware image stems for fast developer/trial subsets (default: all 32)",
+        help="Optional comma-separated firmware image stems for fast developer/trial subsets (default: all audited images)",
     )
     parser.add_argument(
         "--gds-run-id",
@@ -6057,13 +6108,7 @@ def main() -> int:
         # Self-grade ISS trace directly when --dry-iss is requested
         if args.dry_iss:
             # Synthesize ideal 0-delay event list from ISS trace to validate every reference decoder!
-            ideal_events: list[tuple[int, str, str, str]] = [(0, "00000000", "00000000", "00000000")]
-            prev_t = (0, 0, 0)
-            for idx, triple in enumerate(plan.iss_expected):
-                if triple != prev_t:
-                    tps = (idx + 1) * CLK_PERIOD_PS + 1000
-                    ideal_events.append((tps, f"{triple[0]:08b}", f"{triple[1]:08b}", f"{triple[2]:08b}"))
-                    prev_t = triple
+            ideal_events = ideal_pin_events(plan.iss_expected)
             samples, x_errs, _ = reconstruct_cycle_samples_from_events(ideal_events, plan.num_cycles)
             assert x_errs == 0
             grade = grade_protocol_waveform(plan, ideal_events, samples)

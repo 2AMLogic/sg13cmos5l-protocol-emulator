@@ -37,8 +37,10 @@ Negative controls (each must make grading fail for its intended reason):
      sampled `IDCODE` and misses `BYPASS`'s captured `0`).
   3. Wrong bit order (shifting `BYPASS` pattern `0x4B` MSB-first produces
      `0xD2 != 0x4B`; decoding `IDCODE` MSB-first produces bit-reversed words).
+  4. Clearing TDI on the final Shift-IR bit loads 0x7fff on a 16-bit TAP.
 """
 
+from bisect import bisect_left
 import re
 import sys
 from pathlib import Path
@@ -48,12 +50,14 @@ from cocotb.clock import Clock
 from cocotb.triggers import First, ReadOnly, RisingEdge, Timer, ValueChange
 from cocotb.utils import get_sim_time
 
+from reference_models import isa
 from reference_models.jtag import (
     RUN_TEST_IDLE,
     SHIFT_DR,
     SHIFT_IR,
     TEST_LOGIC_RESET,
     JtagTap,
+    assert_bypass_load,
 )
 from uio_pads import UioPads
 
@@ -316,9 +320,7 @@ def grade_jtag_run(
         MAX_IR_LEN - expected_ir_len
     )
     assert ir_bits == want_ir_bits, f"Shift-IR bits {ir_bits} != {want_ir_bits}"
-    assert model.active_instruction == "BYPASS", (
-        f"active instruction {model.active_instruction} != BYPASS"
-    )
+    assert_bypass_load(model, MAX_IR_LEN)
 
     assert byp_bits[0] == 0, f"BYPASS captured bit {byp_bits[0]} != 0"
     got_byp_pattern = pack(byp_bits[1:])
@@ -332,6 +334,31 @@ def grade_jtag_run(
     assert info["tck_low_cycles"][SHIFT_IR] == (8.0, 10.0), info["tck_low_cycles"]
     assert info["tck_low_cycles"][SHIFT_DR] == (8.0, 16.0), info["tck_low_cycles"]
     return info
+
+
+def assert_sample_margins(words):
+    """Compare every executed UIO_IN sample to the surrounding driven TCK edges."""
+    rows, machine = isa.run(words, lambda edge: (0, 0), max_edges=CYCLES)
+    tck_mask = 1 << TCK_BIT
+    falls, rises = [], []
+    for edge, (before, after) in enumerate(zip(rows, rows[1:]), 1):
+        old = before.uio_out & before.uio_oe & tck_mask
+        new = after.uio_out & after.uio_oe & tck_mask
+        if old != new:
+            (rises if new else falls).append(edge)
+
+    actual = []
+    for event in machine.events:
+        if event.mnemonic == "IN" and event.info.get("port") == isa.PORT_UIO_IN:
+            edge = event.edge
+            fall = falls[bisect_left(falls, edge) - 1]
+            rise = rises[bisect_left(rises, edge)]
+            actual.append((edge - fall, rise - edge))
+    # Each pair is (fall to IN, IN to rise), indexed LSB first within a scan.
+    idcode = [(4, 4)] * 31 + [(4, 6)]
+    instruction = [(5, 4)] + [(4, 4)] * 14 + [(4, 6)]
+    bypass = [(4, 10)] + [(6, 10)] * 7 + [(6, 6)]
+    assert actual == idcode + instruction + bypass, f"TDO sample margins: {actual}"
 
 
 def mutate(text: str, old: str, new: str) -> str:
@@ -358,6 +385,7 @@ async def test_committed_image_is_fresh(dut):
     assert not drift, f"committed firmware/build/ artifacts drifted: {drift}"
     assert len(program.warnings) == 0, f"unexpected lint warnings: {program.warnings}"
     assert len(program.words) == EXPECTED_WORDS <= 256, len(program.words)
+    assert_sample_margins(program.words)
 
     text = SRC.read_text(encoding="utf-8")
     code = re.sub(r";.*", "", text)
@@ -627,3 +655,23 @@ async def test_negative_wrong_bit_order(dut):
     except AssertionError:
         failed_rx = True
     assert failed_rx, "NEGATIVE CONTROL FAILED TO FAIL: MSB-first IDCODE decode passed grading"
+
+
+@cocotb.test()
+async def test_negative_final_ir_bit_low(dut):
+    """An unimplemented opcode can decode as BYPASS without being the all-ones opcode."""
+    source = SRC.read_text(encoding="utf-8")
+    # Lower TDI during setup and keep it low through the final Shift-IR rise and fall.
+    source = mutate(source, "LDI   R2, 0x03", "LDI   R2, 0x01")
+    source = mutate(source, "LDI   R3, 0x0B", "LDI   R3, 0x09")
+    start_clock(dut)
+    model = JtagTap(ir_length=16, idcode=0x4BA00477, ir_capture=0xA501)
+    trace, model, pads, agent = await run_probe(dut, mutant_words("final-ir-bit-low", source), model)
+    assert model.ir_latched == 0x7fff and model.active_instruction == "BYPASS"
+    try:
+        grade_jtag_run(trace, model, pads, agent, expected_idcode=model.idcode,
+                       expected_ir_len=model.ir_length, expected_ir_capture=model.ir_capture)
+    except AssertionError as exc:
+        assert "BYPASS Shift-IR TDI bits" in str(exc), exc
+    else:
+        raise AssertionError("grader accepted a low final BYPASS instruction bit")

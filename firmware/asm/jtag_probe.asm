@@ -48,12 +48,10 @@
 ;   - TCK high pulse width is 1 core cycle across every phase.
 ;   - IEEE 1149.1 TAPs update TDO on the FALLING edge of TCK. Every `IN R3,
 ;     UIO_IN` samples TDO in the TCK-low window BEFORE the next rising TCK edge:
-;       * IDCODE / Shift-IR loops (TCK high = 1 cycle, TCK low = 8 cycles,
-;         period = 9 cycles): TDO is sampled 4 cycles after TCK falls and
-;         4 cycles before TCK rises (centre of the 8-cycle TCK-low phase).
-;       * BYPASS pattern loop (TCK high = 1 cycle, TCK low = 16 cycles,
-;         period = 17 cycles): TDO is sampled 4 cycles after TCK falls on bit 0
-;         (5 cycles on bits 1..8) and 10 cycles before TCK rises.
+;     Margins below are (fall to IN, IN to rise), in core cycles:
+;       * IDCODE bits 0..30: (4,4); bit 31: (4,6).
+;       * IR bit 0: (5,4); bits 1..14: (4,4); bit 15: (4,6).
+;       * BYPASS bit 0: (4,10); bits 1..7: (6,10); flush bit: (6,6).
 ;   - Zero data-dependent branches: 0 assembler lint warnings.
 
 ; ------------------------------------------------------- setup (4 words)
@@ -137,7 +135,7 @@ idcode_loop:
         LDI   R2, 15           ; bits 0..14 remain in Shift-IR (TMS=0, TDI=1)
 ir_loop:
 .cyclesec ir_bit
-        IN    R3, UIO_IN       ; sample TDO in TCK-low (4 cycles after TCK fall)
+        IN    R3, UIO_IN       ; sample TDO in TCK-low (5 cycles after entry fall, then 4)
         AND   R3, R0           ; isolate TDO (0x04 or 0x00)
         OUT   UO_OUT, R3       ; report sampled IR bit
         LDI   R3, 0x02         ; TCK=0, TDI=1, TMS=0
@@ -179,7 +177,7 @@ ir_loop:
 bypass_loop:
 .cyclesec bypass_bit
         LDI   R0, 0x04         ; TDO mask (uio[2])
-        IN    R3, UIO_IN       ; sample TDO in TCK-low (4..5 cycles after fall)
+        IN    R3, UIO_IN       ; sample TDO in TCK-low (4 cycles after entry fall, then 6)
         AND   R3, R0           ; isolate TDO (0x04 or 0x00)
         OUT   UO_OUT, R3       ; report sampled BYPASS bit
         MOV   R3, R1           ; extract LSB of remaining pattern
@@ -198,7 +196,7 @@ bypass_loop:
 .endcyclesec
         ; 9th BYPASS bit (pattern[7] delayed by 1 TCK) + exit Shift-DR -> Exit1-DR
         LDI   R0, 0x04         ; TDO mask (uio[2])
-        IN    R3, UIO_IN       ; sample pattern[7] in TCK-low (5 cycles after fall)
+        IN    R3, UIO_IN       ; sample pattern[7] in TCK-low (6 cycles after fall)
         AND   R3, R0           ; isolate TDO
         OUT   UO_OUT, R3       ; report 9th BYPASS bit
         LDI   R2, 0x01         ; TCK=0, TDI=0, TMS=1

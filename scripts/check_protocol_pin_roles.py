@@ -221,6 +221,9 @@ PHASE_VOCAB = {
     # DR 0015 P1 + P2 end-to-end: Low-Speed USB 1.1 differential transmitter
     # on dedicated push-pull outputs (USB_DP = D+, USB_DM = D-).
     "usb_ls_tx": {"USB_DP", "USB_DM"},
+    # DR 0027 Engine 0 live UART host-command supervisor (issue #944):
+    # Tiny Tapeout USB-UART Option B (RX = ui_in[1], TX = uo_out[0]).
+    "host_supervisor": {"RX", "TX"},
     # Post-DR 0028 Philips I2S stereo receiver (issue #907): WS, BCLK, and SD
     # sampled on dedicated inputs, recovered stereo bytes on uo_out[7:0], and
     # one-hot push-pull byte strobes on uio[4..7].
@@ -290,6 +293,8 @@ PATTERNS = {
     "jtag_images",          # jtag_probe.asm: idle TMS preload, UIO_DIR=TMS|TDI|TCK, no UIO_OD, output images within TMS|TDI|TCK
     "jtag_sample",          # jtag_probe.asm: each IN UIO_IN masked immediately by AND Rx, R0 with R0 == TDO mask
     "bench_jtag",           # TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT = n0, n1, n2, n3
+    "host_supervisor_link", # host_supervisor.asm: TX idle/start/data/stop on TX mask, RX poll+shift on RX mask, TX pin guard, no UIO_DIR/UIO_OD
+    "bench_host_supervisor",# RX_PIN/RX_BIT + TX_PIN/TX_BIT = "port", n
     "eth_10bt_p_images",    # eth_10bt_p.asm: every OUT UO_OUT from R0/R1; PIN_UO_MASK / PIN_UIO_MASK are the TD+ / TD- masks; no pin-mode register
     "eth_10bt_n_images",    # eth_10bt_n.asm: every OUT UIO_OUT from R0/R1; no UIO_OD (UIO_DIR = 0x01 by runtime_pin_mode)
     "bench_eth_10bt",       # P_PIN/P_BIT + N_PIN/N_BIT = "port", n
@@ -2512,52 +2517,44 @@ class Checker:
                 "(UIO_DIR = TMS|TDI|TCK)"
             )
 
+        def possible_bits(idx, reg):
+            """Bound the local pin-image expression; pattern data may have any bit set."""
+            pos, w = self.prev_write(ins, idx, reg)
+            if w is None:
+                return 0xFF
+            op = w["m"]
+            lhs, rhs = w["ops"]
+            if op == "LDI":
+                value = self.imm(rhs)
+                return 0xFF if value is None else value
+            if op == "AND":
+                return possible_bits(pos, lhs) & possible_bits(pos, rhs)
+            if op == "OR":
+                return possible_bits(pos, lhs) | possible_bits(pos, rhs)
+            if op == "SHF" and rhs == "LEFT":
+                return (possible_bits(pos, lhs) << 1) & 0xFF
+            return 0xFF
+
         driven_union = 0
         for idx, i in enumerate(ins):
-            if i["m"] == "OUT" and i["ops"][0] == "UIO_OUT":
-                c.sites += 1
-                reg = i["ops"][1]
-                w_idx, w = self.prev_write(ins, idx, reg)
-                if w is not None and w["m"] == "LDI":
-                    v = self.imm(w["ops"][1])
-                    if v is None or (v & ~out_mask):
-                        c.err(
-                            f"{rel}:{w['no']}: pin image {format_instr(w)} sets bit(s) outside "
-                            f"TMS|TDI|TCK mask 0x{out_mask:02X}"
-                        )
-                    else:
-                        driven_union |= v
-                elif w is not None and w["m"] == "OR":
-                    _k, ldi_w = self.prev_write(ins, w_idx, w["ops"][0])
-                    v = self.imm(ldi_w["ops"][1]) if (ldi_w and ldi_w["m"] == "LDI") else None
-                    if v != tck:
-                        c.err(
-                            f"{rel}:{i['no']}: computed OUT UIO_OUT via OR must combine TCK mask "
-                            f"0x{tck:02X}, found {None if v is None else f'0x{v:02X}'}"
-                        )
-                    else:
-                        driven_union |= tck
-                elif w is not None and w["m"] == "SHF" and w["ops"][1].upper() == "LEFT":
-                    # BYPASS pattern bit shifted into TDI position (`1 << shift_count == tdi`).
-                    shifts = 1
-                    cur = w_idx - 1
-                    while (
-                        cur >= 0
-                        and ins[cur]["m"] == "SHF"
-                        and ins[cur]["ops"][0] == reg
-                        and ins[cur]["ops"][1].upper() == "LEFT"
-                    ):
-                        shifts += 1
-                        cur -= 1
-                    if (1 << shifts) != tdi:
-                        c.err(
-                            f"{rel}:{w['no']}: TDI bit shift moves bit 0 to mask 0x{1 << shifts:02X}, "
-                            f"but table places jtag.TDI at 0x{tdi:02X}"
-                        )
-                    else:
-                        driven_union |= tdi
-                else:
-                    c.err(f"{rel}:{i['no']}: unrecognised OUT UIO_OUT source {i['raw_ops'][1]}")
+            if i["m"] != "OUT" or i["ops"][0] != "UIO_OUT":
+                continue
+            c.sites += 1
+            reg = i["ops"][1]
+            pos, w = self.prev_write(ins, idx, reg)
+            bits = possible_bits(idx, reg)
+            if bits & ~out_mask:
+                c.err(f"{rel}:{i['no']}: pin image {format_instr(i)} sets bit(s) outside "
+                      f"TMS|TDI|TCK mask 0x{out_mask:02X} (possible bits 0x{bits:02X})")
+            elif w is None or w["m"] not in ("LDI", "SHF", "OR"):
+                c.err(f"{rel}:{i['no']}: unrecognised OUT UIO_OUT source {reg}")
+            elif w["m"] == "SHF" and bits != tdi:
+                c.err(f"{rel}:{i['no']}: shifted data mask 0x{bits:02X}, expected jtag.TDI 0x{tdi:02X}")
+            elif w["m"] == "OR" and (
+                possible_bits(pos, reg) != tck or possible_bits(pos, w["ops"][1]) != tdi
+            ):
+                c.err(f"{rel}:{i['no']}: computed OUT UIO_OUT via OR must combine TCK and TDI masks")
+            driven_union |= bits
         c.sites += 1
         if driven_union != out_mask:
             c.err(
@@ -2837,6 +2834,112 @@ class Checker:
     def prof_bench_usb_ls(self, rel, ent, text):
         self.check_bench_pin(rel, text, "usb_ls_tx", "USB_DP", "DP")
         self.check_bench_pin(rel, text, "usb_ls_tx", "USB_DM", "DM")
+
+    # ------------------------------------------ profile: host_supervisor (#944)
+    def prof_host_supervisor(self, rel, ent, text):
+        """Engine 0 live UART host-command supervisor (#944, DR 0027):
+        samples RX on `host_supervisor.RX` (`ui_in[1]`), drives TX push-pull on
+        `host_supervisor.TX` (`uo_out[0]`), guards `uo_out[0]` against
+        `OP_SET_MASKS`, and writes neither `UIO_DIR` nor `UIO_OD`."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        outs = self.phase_ports("host_supervisor", ["TX"], "out")
+        in_ports = self.phase_ports("host_supervisor", ["RX"], "in")
+        self.check_ports(rel, ins, outs, in_ports)
+        tx_mask = self.mask_of("host_supervisor", "TX")
+        rx_mask = self.mask_of("host_supervisor", "RX")
+        rx_pb = self.role_pin("host_supervisor", "RX")
+        rx_bit_idx = rx_pb[1] if rx_pb is not None else -1
+        self.check_first_ldi_mask(rel, ins, "R1", "host_supervisor", "TX",
+                                  "TX idle/bit-mask", "TX bit mask",
+                                  "host_supervisor_link")
+        saw_poll = saw_shift = saw_tx_data = saw_tx_guard = False
+        for idx, i in enumerate(ins):
+            if i["m"] == "WCTL":
+                reg_name = ctl_reg_name(i["ops"][0])
+                if reg_name in ("UIO_DIR", "UIO_OD"):
+                    c.sites += 1
+                    c.err(f"{rel}:{i['no']}: writes {reg_name}; host_supervisor leaves Engine 0's uio_dir/uio_od at 0x00")
+                elif i["ops"][0].upper() == "PIN_UO_MASK" or self.imm(i["ops"][0]) == 0x1B:
+                    c.sites += 1
+                    # Every site needs its own earlier `LDI Rg, tx_mask` -> `AND Rg, Rsrc`
+                    # guard on the register it writes; the search stops at the previous
+                    # `PIN_UO_MASK` write so one guard cannot vouch for two sites.
+                    guarded = False
+                    for g_idx in range(idx - 2, max(0, idx - 12) - 1, -1):
+                        g0, g1 = ins[g_idx], ins[g_idx + 1]
+                        if g1["m"] == "WCTL" and (g1["ops"][0].upper() == "PIN_UO_MASK"
+                                                  or self.imm(g1["ops"][0]) == 0x1B):
+                            break
+                        if (g0["m"] == "LDI" and not g1["gap"] and g1["m"] == "AND"
+                                and g1["ops"] == [g0["ops"][0], i["ops"][1]]
+                                and self.imm(g0["ops"][1]) == tx_mask):
+                            guarded = True
+                            break
+                    saw_tx_guard |= guarded
+                    if not guarded:
+                        c.err(f"{rel}:{i['no']}: `WCTL PIN_UO_MASK` is not preceded by an "
+                              f"`LDI <reg>, 0x{tx_mask:02X}` + `AND` guard protecting TX (pattern host_supervisor_link)")
+            elif i["m"] == "IN" and i["ops"][1] == "UI_IN":
+                c.sites += 1
+                rx_reg = i["ops"][0]
+                nxt = ins[idx + 1] if idx + 1 < len(ins) else None
+                if nxt and not nxt["gap"] and nxt["m"] == "AND" and nxt["ops"][0] == rx_reg:
+                    _j, w = self.prev_write(ins, idx + 1, nxt["ops"][1])
+                    val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+                    if val != rx_mask:
+                        c.err(f"{rel}:{i['no']}: `IN {rx_reg}, UI_IN` masked with "
+                              f"{'unresolved' if val is None else f'0x{val:02X}'}, "
+                              f"expected RX mask 0x{rx_mask:02X} (pattern host_supervisor_link)")
+                    else:
+                        saw_poll = True
+                else:
+                    # Data-bit sample site: `rx_bit_idx` SHF RIGHT followed by 7 SHF LEFT
+                    rights = 0
+                    p = idx + 1
+                    while (p < len(ins) and not ins[p]["gap"] and ins[p]["m"] == "SHF"
+                           and ins[p]["ops"] == [rx_reg, "RIGHT"]):
+                        rights += 1
+                        p += 1
+                    lefts = 0
+                    while (p < len(ins) and not ins[p]["gap"] and ins[p]["m"] == "SHF"
+                           and ins[p]["ops"] == [rx_reg, "LEFT"]):
+                        lefts += 1
+                        p += 1
+                    if rights == rx_bit_idx and lefts == 7:
+                        saw_shift = True
+                    else:
+                        c.err(f"{rel}:{i['no']}: `IN {rx_reg}, UI_IN` sample uses {rights} RIGHT + "
+                              f"{lefts} LEFT shifts; RX on ui_in[{rx_bit_idx}] requires "
+                              f"{rx_bit_idx} RIGHT + 7 LEFT shifts (pattern host_supervisor_link)")
+            elif i["m"] == "OUT" and i["ops"][0] == "UO_OUT":
+                c.sites += 1
+                src_reg = i["ops"][1]
+                w_idx, w = self.prev_write(ins, idx, src_reg)
+                if w and w["m"] == "LDI" and self.imm(w["ops"][1]) in (0, tx_mask):
+                    pass
+                elif w and w["m"] == "AND" and w_idx is not None:
+                    _m_idx, mw = self.prev_write(ins, w_idx, w["ops"][1])
+                    mval = self.imm(mw["ops"][1]) if mw and mw["m"] == "LDI" else None
+                    if mval == tx_mask:
+                        saw_tx_data = True
+                    else:
+                        c.err(f"{rel}:{i['no']}: `{format_instr(i)}` data-bit mask is "
+                              f"{'unresolved' if mval is None else f'0x{mval:02X}'}, expected "
+                              f"TX mask 0x{tx_mask:02X} (pattern host_supervisor_link)")
+                else:
+                    c.err(f"{rel}:{i['no']}: `{format_instr(i)}` is not a constant {{0x00, 0x{tx_mask:02X}}} "
+                          f"or TX-masked data bit (pattern host_supervisor_link)")
+        if not saw_poll:
+            c.err(f"{rel}: no `IN Rx, UI_IN` + `AND` RX start-edge poll site found")
+        if not saw_shift:
+            c.err(f"{rel}: no `IN Rx, UI_IN` + shift data-bit sample site found")
+        if not saw_tx_data:
+            c.err(f"{rel}: no TX-masked data-bit `OUT UO_OUT` site found")
+
+    def prof_bench_host_supervisor(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "host_supervisor", "RX", "RX")
+        self.check_bench_pin(rel, text, "host_supervisor", "TX", "TX")
 
     # ------------------------------------------------------ profile: eth_10bt
     def eth_10bt_out_regs(self, rel, ins, role):

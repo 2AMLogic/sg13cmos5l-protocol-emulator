@@ -2201,17 +2201,22 @@ are arithmetic, not silicon measurements). IEEE 1149.1 TAPs update `TDO` on the
 while `TCK = 0` (never on the same `OUT` that moves `TCK`) and samples `TDO`
 (`IN R3, UIO_IN`) inside the `TCK`-low window before the next rising `TCK` edge:
 
-| Phase / `.cyclesec` | `TCK` high (cycles) | `TCK` low (cycles) | Loop period (cycles) | `TDO` sample after `TCK` fall | `TDO` sample before `TCK` rise |
+| Phase / `.cyclesec` | `TCK` high (cycles) | `TCK` low (cycles) | Period (cycles) | `TDO` sample after `TCK` fall | `TDO` sample before `TCK` rise |
 |---|---:|---:|---:|---:|---:|
 | `Test-Logic-Reset` (`tlr_bit`) | `1` | `3` (`6` on exit) | `4` | n/a (`TDO` hi-Z) | n/a (`TDO` hi-Z) |
 | State-navigation pulses | `1` | `1..4` | `2..5` | n/a (`TDO` hi-Z) | n/a (`TDO` hi-Z) |
-| `Shift-DR` `IDCODE` (`idcode_bit`) | `1` | `8` (`9` on bit 31 exit) | `9` (`~5.56 MHz` at unconfirmed `50 MHz`) | **`4` cycles** (`80 ns` @ `50 MHz`) | **`4` cycles** (`5` on bit 31) |
-| `Shift-IR` `BYPASS` (`ir_bit`) | `1` | `8` (`10` on bit 15 exit) | `9` (`~5.56 MHz` at unconfirmed `50 MHz`) | **`4` cycles** (`80 ns` @ `50 MHz`) | **`4` cycles** (`6` on bit 15) |
-| `Shift-DR` `BYPASS` (`bypass_bit`) | `1` | `16` (`14` entry, `10` bit 8 exit) | `17` (`~2.94 MHz` at unconfirmed `50 MHz`) | **`4` cycles** (bit 0) / **`5` cycles** (bits 1..8) | **`10` cycles** (`5` on bit 8) |
+| IDCODE bits 0–30 | 1 | 8 | 9 | 4 | 4 |
+| IDCODE bit 31 (exit) | 1 | 10 | 11 | 4 | 6 |
+| IR bit 0 (entry) | 1 | 9 | 10 | 5 | 4 |
+| IR bits 1–14 | 1 | 8 | 9 | 4 | 4 |
+| IR bit 15 (exit) | 1 | 10 | 11 | 4 | 6 |
+| BYPASS bit 0 (entry) | 1 | 14 | 15 | 4 | 10 |
+| BYPASS bits 1–7 | 1 | 16 | 17 | 6 | 10 |
+| BYPASS bit 8 (flush and exit) | 1 | 12 | 13 | 6 | 6 |
 
 Verified at RTL across `ir_length` in `{4, 5, 8, 16}` and four 32-bit `IDCODE`
-values plus three negative controls (wrong `TMS` sequence, late `TDO` sample
-after falling `TCK`, and MSB-first bit order) in
+values plus four negative controls (wrong `TMS` sequence, late `TDO` sample,
+MSB-first bit order, and a low final `BYPASS` instruction bit) in
 [`verification/test_firmware_jtag.py`](../verification/test_firmware_jtag.py)
 ([record](../verification/records/firmware-jtag/records/20261224-094925-df842f5.md))
 and across all 3 post-PnR 4-state SDF corners (`slow`/`typ`/`fast`, `0` `X`/`Z`
@@ -2220,6 +2225,60 @@ errors, `0` RTL/ISS lockstep mismatches) via `scripts/run_silicon_assurance.py`.
 ```bash
 python3 verification/test_jtag_model.py
 klt functional-verification verification/request-firmware-jtag.json --format json
+```
+
+### `host_supervisor.asm` — live Engine 0 UART host-command supervisor (issue #944)
+
+`host_supervisor.asm` (248 words, `0` `HALT` instructions; words `0x00..0xF7`
+with Engine 0 SRAM scratch at `0xFC..0xFE` and word `0xFF` = `255` left free for
+`mkflash.py` `CRC-16/XMODEM` signing) runs continuously on **Engine 0** under
+[DR 0027](../spec/decision-records/0027-multi-engine-8x4-architecture.md) so an
+external host can stop, hot-load, re-mask, message, and restart secondary
+**Engines 1..3** during run phase without pulsing `rst_n` and with `0` cycles
+of timing disturbance on concurrently running sibling engines.
+
+**Two-wire host UART link (Tiny Tapeout USB-UART Option B, DR 0010 / DR 0013 / DR 0030).**
+- **Pins**: `RX = ui_in[1]` (mask `0x02`, idle high, 8N1 LSB-first) and
+  `TX = uo_out[0]` (mask `0x01`, idle high, 8N1 LSB-first, owned by Engine 0).
+  Engine 0 writes neither `UIO_DIR` nor `UIO_OD` (`0x00`).
+- **Bit timing** is **50 core clock cycles per bit** for both RX and TX
+  (`1,000,000` baud at the unconfirmed 50 MHz target clock). The assembler
+  reports 50 cycles for the `uart_rx_bit` section and 148 cycles for the
+  `uart_tx_frame` section, which includes the start, data loop, and stop code.
+- **Stop-and-wait discipline**: the external host sends one framed command and
+  waits for Engine 0's 3-byte `[VERDICT, STATUS_BYTE, DATA_BYTE]` reply (`0x06`
+  `ACK` or `0x15` `NAK`) before sending the next command.
+
+**Framed wire protocol (host helper [`firmware/tools/host_link.py`](tools/host_link.py)).**
+- **Short command (7 bytes, opcodes `0x0..0x5`)**:
+  `0xA5 | CMD | ~CMD | ARG0 | ARG1 | CRC_HI | CRC_LO`
+- **Streamed secondary-SRAM hot-load (`7 + 2*N` bytes, opcode `0x6`, `N = 1..256` words)**:
+  `0xA5 | CMD | ~CMD | (N-1) | ~(N-1) | W0_HI | W0_LO | ... | W_{N-1}_LO | CRC_HI | CRC_LO`
+- `CMD = ((target & 0x3) << 4) | opcode` (`CMD[7:6]` must be `0`):
+  - `0x0` (`OP_PING`): returns live `[0x06, ENG_CTRL, MBOX_STATUS]`.
+  - `0x1` (`OP_STOP`, `target in 1..3`): clears `ENG_CTRL[target]` while preserving sibling run bits `[3:1]`.
+  - `0x2` (`OP_START`, `target in 1..3`): sets `ENG_CTRL[target]` while preserving sibling run bits `[3:1]`.
+  - `0x3` (`OP_SET_MASKS`, `target in 1..3`): writes disjoint `PIN_UO_MASK = ARG0` (`0x1B`) and `PIN_UIO_MASK = ARG1` (`0x1C`).
+  - `0x4` (`OP_MBOX_SEND`, `target in 1..3`): routes `MBOX_STATUS = target` (`0x1E`) and writes `ARG0` to `MBOX_DATA` (`0x1D`).
+  - `0x5` (`OP_MBOX_RECV`): pops Engine 0's inbox if `MBOX_STATUS[7] == 1`, returning `[0x06, pre_MBOX_STATUS, data]`.
+  - `0x6` (`OP_LOAD_WORDS`, stopped `target in 1..3`): streams `1..256` big-endian words via `PM_ADDR`, `PM_DATA_HI`, and `SEC_PM_LO` (`0x1F`, manually incrementing `PM_ADDR` per word), verifying full `CRC-16/XMODEM` (`poly = 0x1021`, `init = 0x0000`) in Engine 0 via DR 0015 P1 (`WCTL CRC_BYTE`) before enabling the engine or assigning pins. On a bad CRC, Engine 0 scrubs `PM_t[0] = 0xF000` (`HALT`), replies `NAK` (`0x15`, `ERR_BAD_CRC = 0xE3`), and leaves the target stopped with its pins undriven.
+
+**Pin-mask safety contract (DR 0027).** On-chip firmware rejects any
+`OP_SET_MASKS` with `PIN_UO_MASK[0] == 1` (`NAK`, `ERR_BAD_CMD = 0xE2`) so
+Engine 0 never loses its `uo_out[0]` TX reply pin. Because DR 0027's
+`RCTL PIN_UO_MASK` / `RCTL PIN_UIO_MASK` returns only the caller's own mask,
+`HostSupervisorClient` in `firmware/tools/host_link.py` tracks secondary
+engines' `(uo_mask, uio_mask, running)` state on the host to prevent stealing
+pins from an active sibling engine.
+A host that bypasses the helper can take a running sibling's pins. Use one
+client from reset and pass each reply to `client.observe(parse_reply(raw))`
+before issuing the next command. The client reads the run mask from the
+supervisor's status and updates pin ownership only after an acknowledged mask
+write. Hardware also gates each `SEC_PM_LO` write on a stopped target.
+
+```bash
+python3 firmware/tools/test_host_link.py
+klt functional-verification verification/request-firmware-host-supervisor.json --format json
 ```
 
 ## Protocol-hopping roster (`firmware/roster.json`, issue #890)
