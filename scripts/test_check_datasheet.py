@@ -22,8 +22,9 @@ def copy_tree(dst: Path) -> None:
     shutil.copy(REPO / "docs" / "info.md", dst / "docs" / "info.md")
     shutil.copy(REPO / "README.md", dst / "README.md")
     shutil.copy(REPO / "docs" / "silicon-assurance-audit.md", dst / "docs")
-    (dst / "docs" / "submission").mkdir()
-    shutil.copy(REPO / "docs/submission/verification.md", dst / "docs/submission")
+    (dst / "docs/submission").mkdir()
+    for name in ("row13-ps2.md", "verification.md"):
+        shutil.copy(REPO / "docs/submission" / name, dst / "docs/submission")
     (dst / "docs" / "data").mkdir()
     shutil.copy(REPO / "docs" / "data" / "silicon_assurance_summary.json", dst / "docs" / "data")
     shutil.copytree(REPO / "firmware" / "asm", dst / "firmware" / "asm")
@@ -330,6 +331,17 @@ class AssuranceCountDrift(TreeTestCase):
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("README.md" in e and f"[{n - 1}]" in e for e in errs), errs)
 
+    def test_submission_counts_left_at_pre_merge_totals_fail(self):
+        n = self.image_count()
+        total = self.total_runs()
+        self.edit("docs/submission/row13-ps2.md", f"{n} single-engine images",
+                  f"{n - 1} single-engine images")
+        self.edit("docs/submission/verification.md", f"`{total}/{total}` Track 1 runs PASS",
+                  f"`{total - 4}/{total - 4}` Track 1 runs PASS")
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertEqual({e.split(":")[0] for e in errs},
+                         {"docs/submission/row13-ps2.md", "docs/submission/verification.md"})
+
     def test_stale_readme_cycle_report_count_fails(self):
         c = self.cycle_report_count()
         self.edit("README.md", f"`+ {c}` `.cycles.txt` reports", f"`+ {c - 1}` `.cycles.txt` reports")
@@ -416,6 +428,8 @@ class AssuranceCountDrift(TreeTestCase):
         doc = json.loads(summary_path.read_text(encoding="utf-8"))
         demos = doc["tracks"]["track1_post_pnr_sdf_protocols"]["multi_engine_sdf"]["demos"]
         stems_to_bind = sorted(set(base_pending) | {"lockstep_demo"})
+        self.edit("docs/submission/verification.md",
+                  f"covers all {n - len(base_pending)} loadable images", f"covers all {n + 1} loadable images")
         banks = {}
         for idx, stem in enumerate(stems_to_bind):
             hpath = self.root / "firmware/build" / f"{stem}.hex"
@@ -433,12 +447,12 @@ class AssuranceCountDrift(TreeTestCase):
         errs = check_datasheet.check_assurance_counts(self.root)
         self.assertTrue(any("lockstep_demo" in e and "PENDING_COVERAGE_IMAGES" in e for e in errs), errs)
 
-    def test_stale_submission_track1_totals_fail(self):
-        total = self.total_runs()
+    def test_submission_single_engine_count_cannot_include_the_ethernet_pair(self):
+        singles = self.image_count()
         self.edit(
             "docs/submission/verification.md",
-            f"`{total}/{total}` Track 1 runs",
-            f"`{total - 4}/{total - 4}` Track 1 runs",
+            f"{singles} single-engine images",
+            f"{self.committed_image_count()} single-engine images",
         )
         errs = check_datasheet.check_assurance_counts(self.root)
         self.assertTrue(any("docs/submission/verification.md" in err for err in errs), errs)

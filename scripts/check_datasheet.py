@@ -632,6 +632,7 @@ def check_assurance_counts(root: Path) -> list:
     # (file, pattern with one group per count, expected values)
     audit = "docs/silicon-assurance-audit.md"
     runner = "scripts/run_silicon_assurance.py"
+    verification = "docs/submission/verification.md"
     claims = [
         (
             runner,
@@ -646,7 +647,7 @@ def check_assurance_counts(root: Path) -> list:
             [multi["total_sdf_corner_runs"], multi["total_rtl_reference_runs"]],
         ),
         (
-            "docs/submission/verification.md",
+            verification,
             r"`(\d+)/(\d+)` Track 1 runs PASS: `(\d+)`\s+SDF corner runs and `(\d+)` 4-state RTL",
             [all_sdf + all_rtl, all_sdf + all_rtl, all_sdf, all_rtl],
         ),
@@ -663,6 +664,12 @@ def check_assurance_counts(root: Path) -> list:
         (audit, r"\((\d+) single-engine \+", [images]),
         ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [cycle_reports]),
         ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [committed]),
+        ("docs/submission/row13-ps2.md", r"runs all (\d+) single-engine images", [images]),
+        (verification, r"Track 1\*\* covers all (\d+) loadable images", [committed - len(pending)]),
+        (verification, r"(\d+) single-engine images across \d+ protocols \(`(\d+)/(\d+)` corner runs\)",
+         [images, sdf, sdf]),
+        (verification, r"one of (\d+) multi-engine workloads \(`(\d+)/(\d+)`\)",
+         [multi["total_rtl_reference_runs"], multi["total_sdf_corner_runs"], multi["total_sdf_corner_runs"]]),
     ]
     for rel, pattern, expected in claims:
         path = root / rel
