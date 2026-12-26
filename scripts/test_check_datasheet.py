@@ -337,22 +337,14 @@ class AssuranceCountDrift(TreeTestCase):
         self.assertTrue(any("README.md" in e and f"[{c - 1}]" in e for e in errs), errs)
 
     def test_multi_engine_and_pending_images_count_in_readme_but_not_single_engine_audit(self):
-        import hashlib
-
         pending, pending_errs = check_datasheet._load_pending_coverage_images(self.root)
         self.assertEqual(pending_errs, [])
-        hex_sha = {
-            p.stem: hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in (self.root / "firmware/build").glob("*.hex")
-        }
-        multi_stems = check_datasheet._multi_engine_covered_stems(
-            self._track1()["multi_engine_sdf"], hex_sha
-        )
+        multi_stems = set(self._track1()["multi_engine_sdf"]["covered_firmware_images"])
         self.assertIn("eth_10bt_p", multi_stems)
         self.assertIn("eth_10bt_n", multi_stems)
         self.assertEqual(
             self.committed_image_count() - self.image_count(),
-            len(set(hex_sha) & (multi_stems | set(pending))),
+            len(multi_stems | set(pending)),
         )
         self.assertEqual(check_datasheet.check_assurance_counts(self.root), [])
 
@@ -375,6 +367,15 @@ class AssuranceCountDrift(TreeTestCase):
         summary_path.write_text(json.dumps(doc), encoding="utf-8")
         errs = check_datasheet.check_assurance_counts(self.root)
         self.assertTrue(any("no usable firmware_images" in e for e in errs), errs)
+
+    def test_missing_single_engine_hash_fails(self):
+        summary_path = self.root / "docs/data/silicon_assurance_summary.json"
+        doc = json.loads(summary_path.read_text())
+        entry = doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"][0]
+        del entry["hex_sha256"]
+        summary_path.write_text(json.dumps(doc))
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any(entry["image"] in e and "hex_sha256" in e for e in errs), errs)
 
     def test_multi_engine_sha256_mismatch_fails(self):
         summary_path = self.root / "docs/data/silicon_assurance_summary.json"

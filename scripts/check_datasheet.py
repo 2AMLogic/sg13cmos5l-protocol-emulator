@@ -57,12 +57,14 @@ checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
 import argparse
 import ast
 import csv
-import hashlib
 import importlib.util
 import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from assurance_coverage import track1_coverage_errors  # noqa: E402
 
 BEGIN = "<!-- firmware-images:begin -->"
 END = "<!-- firmware-images:end -->"
@@ -607,38 +609,6 @@ def _load_pending_coverage_images(root: Path) -> tuple[dict[str, str], list[str]
     return {}, []
 
 
-def _multi_engine_covered_stems(multi: dict, hex_sha_by_stem: dict[str, str]) -> set[str]:
-    """Return top-level firmware/build/*.hex stems bound by SHA-256 in multi_engine_sdf demos."""
-    stems_by_sha: dict[str, set[str]] = {}
-    for stem, sha in hex_sha_by_stem.items():
-        stems_by_sha.setdefault(sha, set()).add(stem)
-
-    covered: set[str] = set()
-    for demo in multi.get("demos") or []:
-        if not isinstance(demo, dict):
-            continue
-        loaded_banks = demo.get("loaded_banks")
-        bank_iter = loaded_banks.values() if isinstance(loaded_banks, dict) else (loaded_banks or [])
-        for bank in bank_iter:
-            if not isinstance(bank, dict):
-                continue
-            bsha = bank.get("sha256") or bank.get("hex_sha256")
-            if not isinstance(bsha, str) or bsha not in stems_by_sha:
-                continue
-            named_stems = {
-                Path(bank[key]).stem
-                for key in ("image", "hex_file")
-                if isinstance(bank.get(key), str)
-            } & set(hex_sha_by_stem)
-            if named_stems:
-                for stem in named_stems:
-                    if hex_sha_by_stem[stem] == bsha:
-                        covered.add(stem)
-            else:
-                covered |= stems_by_sha[bsha]
-    return covered
-
-
 def check_assurance_counts(root: Path) -> list:
     """Check published Track 1 image and run counts against the recorded evidence."""
     summary = root / "docs" / "data" / "silicon_assurance_summary.json"
@@ -649,77 +619,11 @@ def check_assurance_counts(root: Path) -> list:
     multi = t1["multi_engine_sdf"]
 
     build_dir = root / "firmware" / "build"
-    hex_files = sorted(build_dir.glob("*.hex"))
-    hex_sha_by_stem = {
-        p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in hex_files
-    }
-    disk_stems = set(hex_sha_by_stem)
-    committed = len(hex_files)
+    committed = len(list(build_dir.glob("*.hex")))
     cycle_reports = len(list(build_dir.rglob("*.cycles.txt")))
-
+    pending, errs = _load_pending_coverage_images(root)
+    errs.extend(track1_coverage_errors(t1, build_dir, set(pending)))
     images = t1["firmware_image_count"]
-    fw_entries = t1.get("firmware_images")
-    errs = []
-    single_stems: set[str] = set()
-    if isinstance(fw_entries, list):
-        for entry in fw_entries:
-            if not isinstance(entry, dict) or not isinstance(entry.get("image"), str):
-                continue
-            stem = entry["image"]
-            single_stems.add(stem)
-            rec_sha = entry.get("hex_sha256")
-            if stem in hex_sha_by_stem and isinstance(rec_sha, str) and rec_sha != hex_sha_by_stem[stem]:
-                errs.append(
-                    f"silicon_assurance_summary.json `{stem}` hex_sha256 {rec_sha[:12]} "
-                    f"!= firmware/build/{stem}.hex {hex_sha_by_stem[stem][:12]}"
-                )
-        if len(single_stems) != images:
-            errs.append(
-                f"silicon_assurance_summary.json firmware_image_count={images} "
-                f"!= {len(single_stems)} firmware_images entries"
-            )
-
-    multi_stems = _multi_engine_covered_stems(multi, hex_sha_by_stem)
-    pending_map, pending_errs = _load_pending_coverage_images(root)
-    errs.extend(pending_errs)
-    pending_stems = set(pending_map)
-    covered_stems = single_stems | multi_stems
-
-    if not single_stems:
-        errs.append("silicon_assurance_summary.json has no usable firmware_images entries")
-    overlap = sorted(single_stems & multi_stems)
-    if overlap:
-        errs.append(
-            "silicon_assurance_summary.json double-counts image(s) across single-engine "
-            "and multi-engine legs: " + ", ".join(overlap)
-        )
-    unaccounted = sorted(disk_stems - (covered_stems | pending_stems))
-    if unaccounted:
-        errs.append(
-            f"silicon_assurance_summary.json covers {images} images "
-            f"(+ {len(multi_stems)} multi-engine, {len(pending_stems)} pending), "
-            f"firmware/build has {committed} `.hex` files "
-            f"(unaccounted: {', '.join(unaccounted)})"
-        )
-    missing_single = sorted(single_stems - disk_stems)
-    if missing_single:
-        errs.append(
-            "silicon_assurance_summary.json lists missing firmware/build/*.hex: "
-            + ", ".join(missing_single)
-        )
-    missing_pending = sorted(pending_stems - disk_stems)
-    if missing_pending:
-        errs.append(
-            "PENDING_COVERAGE_IMAGES lists missing firmware/build/*.hex: "
-            + ", ".join(missing_pending)
-        )
-    stale_pending = sorted(covered_stems & pending_stems)
-    if stale_pending:
-        errs.append(
-            "PENDING_COVERAGE_IMAGES still lists covered image(s): "
-            + ", ".join(stale_pending)
-        )
-
     sdf = t1["total_sdf_corner_runs"]
     rtl = t1["total_rtl_reference_runs"]
     all_sdf = sdf + multi["total_sdf_corner_runs"]

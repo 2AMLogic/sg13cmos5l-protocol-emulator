@@ -62,9 +62,11 @@ from typing import Any
 import xml.etree.ElementTree as ET
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "verification"))
 sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 
+from assurance_coverage import track1_coverage_errors  # noqa: E402
 import asm  # noqa: E402
 import mkflash  # noqa: E402
 from firmware_artifacts import parse_hex_image  # noqa: E402
@@ -91,6 +93,7 @@ from reference_models import (  # noqa: E402
     ws2812,
 )
 from reference_models.waveform import Signal  # noqa: E402
+from sdf_td_skew import EDGE_TOLERANCE_PS, grid_error  # noqa: E402
 from spi_mosi_timing import (  # noqa: E402
     CycleGridPin,
     grade_mosi_timing,
@@ -4185,6 +4188,51 @@ endmodule
     )
 
 
+def _ethernet_pin_burst(
+    events: list[tuple[int, str, str, str]], clock_period_ps: int
+) -> tuple[list[tuple[int, int, int]], int]:
+    """Collect the settled pair at its measured arrival time and grade both pin edges.
+
+    One clock can launch two transitions that reach the pins at different times.
+    Group only by launch edge. Keep both timestamps for the receiver's 50 ns
+    grid check, and reject a pin toggling twice within that edge.
+    """
+    pair = (0, 0)
+    changes: list[tuple[int, int, int]] = []
+    pin_times: list[int] = []
+    for cycle, group in itertools.groupby(events, key=lambda event: event[0] // clock_period_ps):
+        if cycle == 0:  # The MODE-drop mux is still switching away from PM_CRC.
+            continue
+        changed_pins: set[int] = set()
+        for t_ps, uo, uio, oe in group:
+            if uo not in ("00000000", "00000001") or oe not in ("00000000", "00000001"):
+                raise ValueError(f"eth_10bt unexpected uo_out={uo}, uio_oe={oe} at {t_ps} ps")
+            driven = oe[-1] == "1"
+            if driven and uio[-1] not in "01":
+                raise ValueError(f"eth_10bt unknown TD- at {t_ps} ps")
+            next_pair = (int(uo[-1]), int(uio[-1]) if driven else 0)
+            if (changes or any(next_pair)) and not driven:
+                raise ValueError(f"eth_10bt TD- disabled during burst or trailing idle at {t_ps} ps")
+            for pin in range(2):
+                if next_pair[pin] != pair[pin]:
+                    if pin in changed_pins:
+                        raise ValueError(f"eth_10bt TD pin {pin} toggled twice on clock edge {cycle}")
+                    changed_pins.add(pin)
+                    pin_times.append(t_ps)
+            pair = next_pair
+        if changed_pins:
+            if changes and changes[-1][1:] == (0, 0):
+                raise ValueError("eth_10bt post-TP_IDL idle disturbed")
+            changes.append((pin_times[-1], *pair))
+
+    if not changes or changes[-1][1:] != (0, 0):
+        raise ValueError("eth_10bt burst did not complete and return to idle")
+    worst = max(grid_error(pin_times, changes[0][0], ethernet_10bt.HALF_BIT_PS))
+    if worst > EDGE_TOLERANCE_PS:
+        raise ValueError(f"eth_10bt pin edge {worst} ps from its ideal position")
+    return changes, worst
+
+
 def grade_multi_engine_waveform(
     plan: MultiEngineSimPlan,
     events: list[tuple[int, str, str, str]],
@@ -4400,32 +4448,8 @@ def grade_multi_engine_waveform(
         }
 
     if plan.demo_id == "multi_engine_eth_10bt":
-        # Decode the per-cycle sample grid (3 cycles = 50 ns Manchester half-bit at 60 MHz)
-        # with the independent IEEE 802.3 10BASE-T receiver (matching sdf_protocol_eth_10bt.py).
-        changes: list[tuple[int, int, int]] = []
-        previous = (0, 0)
-        burst_end_cyc: int | None = None
-        for cyc, (uo_v, uio_o, uio_oe) in enumerate(samples):
-            assert (uo_v & ~0x01) == 0, f"eth_10bt drove stray uo_out bits at cycle {cyc}: 0x{uo_v:02x}"
-            assert (uio_oe & ~0x01) == 0, f"eth_10bt drove stray uio_oe bits at cycle {cyc}: 0x{uio_oe:02x}"
-            if cyc < 4:
-                continue
-            pair = (uo_v & 1, (uio_o & uio_oe) & 1)
-            if pair != previous:
-                changes.append((cyc * ethernet_10bt.HALF_BIT_PS // 3, *pair))
-                previous = pair
-                if pair == (0, 0):
-                    burst_end_cyc = cyc
-                    break
-        assert burst_end_cyc is not None, "multi_engine_eth_10bt burst did not complete and return to idle"
-        # Verify post-TP_IDL quiet idle holds (0, 0) with uio_oe[0]==1 across the trailing cycles
-        for post_cyc in range(burst_end_cyc, len(samples)):
-            uo_p, uio_p, oe_p = samples[post_cyc]
-            assert (uo_p & 1) == 0 and ((uio_p & oe_p) & 1) == 0 and oe_p == 0x01, (
-                f"eth_10bt post-TP_IDL idle disturbed at cycle {post_cyc}: uo=0x{uo_p:02x} uio=0x{uio_p:02x} oe=0x{oe_p:02x}"
-            )
-        octets, worst_grid_err_ps = ethernet_10bt.decode(changes)
-        assert worst_grid_err_ps <= 1, f"eth_10bt cycle-grid edge error {worst_grid_err_ps} ps"
+        changes, worst_edge_error_ps = _ethernet_pin_burst(events, plan.clk_period_ps)
+        octets, _ = ethernet_10bt.decode(changes)
         udp_port, payload = ethernet_10bt.udp_payload(octets)
         assert len(octets) == 64 and udp_port == 0x1234 and payload == b"HELLO JANE STREET!", (
             f"unexpected eth_10bt decoded frame len={len(octets)} port={udp_port} payload={payload!r}"
@@ -4437,7 +4461,8 @@ def grade_multi_engine_waveform(
             "udp_port": udp_port,
             "udp_payload_ascii": payload.decode("ascii"),
             "differential_pair_changes": len(changes),
-            "burst_end_cycle": burst_end_cyc,
+            "burst_end_cycle": changes[-1][0] // plan.clk_period_ps - 1,
+            "max_pin_edge_error_ps": worst_edge_error_ps,
             "logger_resolution_ps": 1,
             "summary": (
                 "60 MHz 2-engine lockstep 10BASE-T TX decoded 64-octet Ethernet/IPv4/UDP frame "
@@ -4626,6 +4651,39 @@ def _assemble_multi_engine_demo_entry(
         }
     )
     return entry
+
+
+def _reuse_multi_engine_demo(plan: MultiEngineSimPlan, cached: dict, alignment: dict) -> dict:
+    """Verify the original run inputs before combining a cached demo with fresh results."""
+    def require(matches: bool, field: str) -> None:
+        if not matches:
+            raise ValueError(f"cached {plan.demo_id} {field} mismatch; refresh this demo")
+
+    # Before DR 0029 all demos used the single, summary-wide SDC alignment.
+    legacy = (
+        plan.decision_record == "DR 0027"
+        and not {"decision_record", "clock_period_ns", "sample_offset_ns"}.intersection(cached)
+    )
+    timing = alignment if legacy else cached
+    require(timing.get("clock_period_ns") == plan.clk_period_ps / 1000, "clock_period_ns")
+    require(timing.get("sample_offset_ns") == plan.sample_offset_ps / 1000, "sample_offset_ns")
+    for result in [cached["rtl_reference"], *cached["corners"].values()]:
+        require(result.get("pass") is True, "pass")
+        if plan.demo_id == "multi_engine_eth_10bt":
+            # An older cycle-grid decode cannot attest the physical pin timing.
+            error_ps = result["multi_engine_check"].get("max_pin_edge_error_ps")
+            require(isinstance(error_ps, int) and 0 <= error_ps <= EDGE_TOLERANCE_PS, "pin timing evidence")
+
+    # Verify the sample digests against today's ISS and compare the bank bindings
+    # (including anonymous auxiliary programs). Only legacy entries need upgrading.
+    verified = _assemble_multi_engine_demo_entry(plan, cached["rtl_reference"], cached["corners"])
+    for field in ("loaded_banks", "run_cycles", "engines_exercised"):
+        require(cached.get(field) == verified[field], field)
+    if legacy:
+        return verified
+    for field in ("clock_freq_mhz", "decision_record", "firmware_images"):
+        require(cached.get(field) == verified.get(field), field)
+    return cached
 
 
 def _assemble_multi_engine_summary(demo_entries: list[dict[str, Any]]) -> dict[str, Any]:
@@ -5607,27 +5665,19 @@ def enforce_track6_pass(track6_summary: dict[str, Any]) -> None:
         raise AssertionError(f"Track 6 physical/DRC signoff failed: {reasons}")
 
 
-def reconcile_stdcell_provenance(
-    artifacts_sha256: dict[str, Any],
-    firmware_entries: list[dict[str, Any]],
-) -> None:
-    """Update `artifacts_sha256['stdcell_verilog_v']` and `['udp_verilog_v']`
-    when all `firmware_entries` share one recorded standard-cell Verilog library,
-    or clear those top-level keys if entries are missing or mixed across libraries."""
-    std_hashes = {e.get("stdcell_verilog_sha256") for e in firmware_entries}
-    udp_hashes = {e.get("udp_verilog_sha256") for e in firmware_entries}
-    if (
-        firmware_entries
-        and len(std_hashes) == 1
-        and len(udp_hashes) == 1
-        and None not in std_hashes
-        and None not in udp_hashes
+def _check_refresh_inputs(provenance: dict, stdcell_sha: str, udp_sha: str) -> None:
+    """A partial refresh inherits the summary's model and SDC provenance."""
+    for key, actual in (("stdcell_verilog_v", stdcell_sha), ("udp_verilog_v", udp_sha)):
+        if provenance["artifacts_sha256"].get(key) != actual:
+            raise ValueError(f"sign-off {key} mismatch; run a full rebuild")
+    alignment = provenance["sdc_alignment"]
+    for key, expected in (
+        ("clock_period_ns", CLK_PERIOD_NS),
+        ("sample_offset_ns", SAMPLE_OFFSET_NS),
+        ("drive_offset_ns", DRIVE_OFFSET_NS),
     ):
-        artifacts_sha256["stdcell_verilog_v"] = next(iter(std_hashes))
-        artifacts_sha256["udp_verilog_v"] = next(iter(udp_hashes))
-    else:
-        artifacts_sha256.pop("stdcell_verilog_v", None)
-        artifacts_sha256.pop("udp_verilog_v", None)
+        if alignment.get(key) != expected:
+            raise ValueError(f"sign-off {key} mismatch; run a full rebuild")
 
 
 def whole_ns_timed_images(doc: dict[str, Any]) -> list[str]:
@@ -5813,6 +5863,13 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     d_eth = demos_by_id["multi_engine_eth_10bt"]
     eth_slow = d_eth["corners"]["nom_slow_1p08V_125C"]
     eth_chk = eth_slow["multi_engine_check"]
+    eth_pin_timing = ""
+    if all("max_pin_edge_error_ps" in c["multi_engine_check"] for c in d_eth["corners"].values()):
+        worst_ps = max(c["multi_engine_check"]["max_pin_edge_error_ps"] for c in d_eth["corners"].values())
+        eth_pin_timing = (
+            f" The largest measured TD pin edge error across the three SDF corners was `{worst_ps:,} ps` "
+            f"from the 50 ns half-bit grid (receiver tolerance `{EDGE_TOLERANCE_PS:,} ps`)."
+        )
     dr27_cnt = me["dr0027_demo_count"]
     eth_fw_cnt = len(d_eth["firmware_images"])
 
@@ -5973,7 +6030,7 @@ Every simulation enforces four independent checks simultaneously:
 | **`multi_engine_bridge`** *(DR 0027, `50 MHz`)* | Engines `0, 1, 2` (`0x156A`, `0xC105`, `0xFBEB`) | `{d_bridge['run_cycles']:,}` | `spi.check_burst` + `ws2812.Ws2812Decoder`: concurrent `500 kbaud` UART RX (`ui_in[1]`) -> 1-cycle `0->1->2` `MBOX` -> `1.5625 MHz` SPI Mode-0 TX (`6` bytes `A5 3C 81 5A F0 0F`) -> `800 kHz` WS2812B TX (`2` GRB pixels); **`0.000 ns` cycle-grid cross-engine jitter**, {b_spread_txt} across **`{b_overlap}` 3-way simultaneous active cycles** | {_me_dly_cell(d_bridge)} | `{d_bridge['x_or_z_errors_total']}` | `{d_bridge['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |
 | **`multi_engine_loopback`** *(DR 0027, `50 MHz`)* | Engines `0, 1` (`0xB271`, `0xB380`) | `{d_loop['run_cycles']:,}` | `uart.UartDecoder` + `1 ps` DR 0020 pad audit: concurrent Controller (Engine 0 push-pull `1.25 Mbaud` UART on `uio[0]` + DR 0020 open-drain pulses on `uio[1]`) + Target (Engine 1 `uio_in[1:0]` RX + `1->0` `MBOX_DATA` echo); `4` frames (`A5 3C 96 0F`), `0x00..0x44` verification progression, **`{l_glitches}` `1 ps` DR 0020 high-drive glitches** | {_me_dly_cell(d_loop)} | `{d_loop['x_or_z_errors_total']}` | `{d_loop['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |
 | **`multi_engine_sec_pm_reload_eng3`** *(DR 0027, `50 MHz`)* | Engines `0, 3` (`0xC3C8` + runtime `SEC_PM_LO` `0x1F`) | `{d_sec['run_cycles']:,}` | Supervisor Engine 0 writes Engine 3's `256×16` SRAM at runtime via `PM_ADDR`/`PM_DATA_HI`/`SEC_PM_LO` (`0x1F`), unmasks `uo_out[6]`, exchanges `0<->3` `MBOX` (`0x55`), halts Engine 3, overwrites SRAM with Program B, restarts Engine 3, and verifies `0<->3` `MBOX` reply (`0x33`) | {_me_dly_cell(d_sec)} | `{d_sec['x_or_z_errors_total']}` | `{d_sec['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |
-| **`multi_engine_eth_10bt`** *(DR 0029, `60 MHz`)* | Engines `0, 1` (`eth_10bt_p.hex` `0x0D81`, `eth_10bt_n.hex` `0x3DE6`) | `{d_eth['run_cycles']:,}` | `ethernet_10bt.decode` + `udp_payload` (`MultiEngineEmulator` ISS lockstep): 2-engine lockstep `10BASE-T` TX (`TD+` on `uo_out[0]`, `TD-` on `uio[0]`); decoded `{eth_chk['frame_octets']}`-octet Ethernet/IPv4/UDP frame (`{eth_chk['udp_payload_ascii']}` on UDP port `{eth_chk['udp_port']}`, CRC-32 FCS & `>= 250 ns` `TP_IDL`, `{eth_chk['differential_pair_changes']:,}` differential pair changes ending at cycle `{eth_chk['burst_end_cycle']:,}`, `{eth_chk['violations']}` violations) | {_me_dly_cell(d_eth)} | `{d_eth['x_or_z_errors_total']}` | `{d_eth['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |
+| **`multi_engine_eth_10bt`** *(DR 0029, `60 MHz`)* | Engines `0, 1` (`eth_10bt_p.hex` `0x0D81`, `eth_10bt_n.hex` `0x3DE6`) | `{d_eth['run_cycles']:,}` | `ethernet_10bt.decode` + `udp_payload` (`MultiEngineEmulator` ISS lockstep): 2-engine lockstep `10BASE-T` TX (`TD+` on `uo_out[0]`, `TD-` on `uio[0]`); decoded `{eth_chk['frame_octets']}`-octet Ethernet/IPv4/UDP frame (`{eth_chk['udp_payload_ascii']}` on UDP port `{eth_chk['udp_port']}`, CRC-32 FCS & `>= 250 ns` `TP_IDL`, `{eth_chk['differential_pair_changes']:,}` differential pair changes ending at cycle `{eth_chk['burst_end_cycle']:,}`, `{eth_chk['violations']}` violations).{eth_pin_timing} | {_me_dly_cell(d_eth)} | `{d_eth['x_or_z_errors_total']}` | `{d_eth['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |
 
 **Physical Edge-0 `PM_CRC -> run_phase` Mux Settling Observation:** During `MODE = 1` serial loading, `uo_out[7:0]` combinationally outputs the active bank's `PM_CRC` ([`spec/decision-records/0013-program-loading.md`](../spec/decision-records/0013-program-loading.md), DR 0027 `load_crc_bank`). On the `posedge clk` where `MODE` drops low (`edge 0`), `run_phase` transitions `0 -> 1` and switches the `uo_out` mux to the `uo_mask_*` crossbar (`8'h00` at reset) within `<= {worst_dly_by_corner['nom_fast_1p32V_m40C']:.3f} ns` (`fast`), `<= {worst_dly_by_corner['nom_typ_1p20V_25C']:.3f} ns` (`typ`), or `<= {worst_dly_by_corner['nom_slow_1p08V_125C']:.3f} ns` (`slow`) of physical `clk -> Q -> uo_out` propagation, settling `>= {min_setup_margin_slow:.3f} ns` before cycle 0's `16.0 ns` SDC output strobe (`50 MHz` workloads). The `60 MHz` workload shortens the per-byte `PM_CRC` probe settle from `7.0 ns` to `5.5 ns` to keep the `4.0 ns` input setup margin; that leaves little head-room at the `slow` corner, and an unsettled byte fails the run as a `PM_CRC` mismatch.
 
@@ -6133,6 +6190,23 @@ python3 scripts/test_silicon_assurance.py
     return md
 
 
+def write_assurance_outputs(doc: dict, output: Path, doc_output: Path | None, *, check_coverage: bool) -> None:
+    if check_coverage:
+        track = doc["tracks"]["track1_post_pnr_sdf_protocols"]
+        errors = track1_coverage_errors(track, REPO_ROOT / "firmware" / "build", set(PENDING_COVERAGE_IMAGES))
+        if errors:
+            raise ValueError("\n".join(errors))
+    serialized = json.dumps(doc, indent=2) + "\n"
+    assert_public_hygiene(serialized)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if doc_output is not None:
+        markdown = render_silicon_assurance_markdown(doc)
+        doc_output.parent.mkdir(parents=True, exist_ok=True)
+        doc_output.write_text(markdown, encoding="utf-8")
+    output.write_text(serialized, encoding="utf-8")
+    print(f"Wrote {output}", file=sys.stderr)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -6263,7 +6337,7 @@ def main() -> int:
 
     all_multi_plans: list[MultiEngineSimPlan] | None = None
     refresh_multi_set: set[str] | None = None
-    if args.refresh_multi_engine is not None or args.dry_iss:
+    if refresh_set is not None or args.refresh_multi_engine is not None or args.dry_iss:
         all_multi_plans = build_multi_engine_plans()
     if args.refresh_multi_engine is not None:
         assert all_multi_plans is not None
@@ -6455,6 +6529,7 @@ def main() -> int:
         refresh_flag_label = (
             "--refresh-multi-engine" if refresh_multi_set is not None else "--refresh-images"
         )
+        cached_demos: dict[str, dict] = {}
         if is_partial_refresh:
             existing_doc = json.loads(args.output.read_text(encoding="utf-8"))
             ex_shas = existing_doc["signoff_provenance"]["artifacts_sha256"]
@@ -6468,10 +6543,36 @@ def main() -> int:
                 if sfiles[sfile_key] is None and key != "netlist_v":
                     continue
                 cur_sha = sha256_file(sfiles[sfile_key])
-                if ex_shas.get(key) is not None and ex_shas[key] != cur_sha:
+                if ex_shas.get(key) != cur_sha:
                     raise SystemExit(
-                        f"FATAL: {refresh_flag_label} sign-off {key} mismatch ({ex_shas[key]} != {cur_sha}); run full rebuild"
+                        f"FATAL: {refresh_flag_label} sign-off {key} mismatch ({ex_shas.get(key)} != {cur_sha}); run full rebuild"
                     )
+            provenance = existing_doc["signoff_provenance"]
+            _check_refresh_inputs(provenance, stdcell_sha256, udp_sha256)
+            previous_track = existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]
+            # Single-image runs record the model hashes individually. A global
+            # digest cannot override a conflicting binding on a retained result.
+            for entry in previous_track["firmware_images"]:
+                if refresh_set and entry["image"] in refresh_set:
+                    continue
+                for field, actual in (
+                    ("stdcell_verilog_sha256", stdcell_sha256),
+                    ("udp_verilog_sha256", udp_sha256),
+                ):
+                    if entry.get(field, actual) != actual:
+                        raise ValueError(f"cached {entry['image']} {field} mismatch; refresh this image")
+            previous_demos = {
+                demo["demo_id"]: demo for demo in (previous_track.get("multi_engine_sdf") or {}).get("demos", [])
+            }
+            assert all_multi_plans is not None
+            for plan in all_multi_plans:
+                if refresh_multi_set is not None and plan.demo_id in refresh_multi_set:
+                    continue
+                if plan.demo_id not in previous_demos:
+                    raise ValueError(f"existing summary missing {plan.demo_id}; refresh this demo")
+                cached_demos[plan.demo_id] = _reuse_multi_engine_demo(
+                    plan, previous_demos[plan.demo_id], provenance["sdc_alignment"]
+                )
             if refresh_multi_set is not None and not has_multi_engine:
                 raise SystemExit("FATAL: --refresh-multi-engine requires a 4-engine routed sign-off netlist")
 
@@ -6648,6 +6749,8 @@ def main() -> int:
                 e["image"]: e
                 for e in existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"]
             }
+            if len(existing_fw) != len(previous_track["firmware_images"]):
+                raise ValueError("existing summary contains duplicate firmware_images entries")
             for img in ordered_refresh:
                 plan = plans[img]
                 rtl_res = proto_results_ref[(img, "rtl")]
@@ -6682,11 +6785,10 @@ def main() -> int:
                     "corners": per_corner_out,
                 }
 
-            firmware_entries_ref = [existing_fw[img] for img in all_images]
-            reconcile_stdcell_provenance(
-                existing_doc["signoff_provenance"]["artifacts_sha256"],
-                firmware_entries_ref,
-            )
+            missing_images = set(all_images) - existing_fw.keys()
+            if missing_images:
+                raise ValueError(f"missing single-engine measurements: {sorted(missing_images)}")
+            firmware_entries_ref = [existing_fw[img] for img in sorted(existing_fw)]
             canonical_entries_ref: list[dict[str, Any]] = []
             for proto_id, primary_img in CANONICAL_PROTOCOL_MAP.items():
                 e = existing_fw[primary_img]
@@ -6726,16 +6828,6 @@ def main() -> int:
                 f"{t1_ref['passed_sdf_corner_runs']}/{t1_ref['total_sdf_corner_runs']} PASS"
             )
             existing_doc["tracks"]["track3_spice_pad_audit"] = build_track3_summary(SPICE_AUDIT_PATH)
-            serialized = json.dumps(existing_doc, indent=2) + "\n"
-            assert_public_hygiene(serialized)
-            args.output.write_text(serialized, encoding="utf-8")
-            if doc_out_path is not None:
-                rendered_md = render_silicon_assurance_markdown(existing_doc)
-                doc_out_path.parent.mkdir(parents=True, exist_ok=True)
-                doc_out_path.write_text(rendered_md, encoding="utf-8")
-            print(f"Refreshed {sorted(refresh_set)} in {args.output} in {time.time() - t_start:.1f}s", file=sys.stderr)
-            return 0
-
         if refresh_multi_set is not None:
             assert existing_doc is not None and all_multi_plans is not None
             targets = ["rtl"] + [c.name for c in CORNER_SPECS]
@@ -6795,10 +6887,6 @@ def main() -> int:
                     )
 
             t1_ref = existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]
-            existing_demos = {
-                d["demo_id"]: d
-                for d in (t1_ref.get("multi_engine_sdf") or {}).get("demos", [])
-            }
             demo_entries_ref: list[dict[str, Any]] = []
             for mplan in all_multi_plans:
                 if mplan.demo_id in refresh_multi_set:
@@ -6810,40 +6898,18 @@ def main() -> int:
                         )
                     )
                 else:
-                    if mplan.demo_id not in existing_demos:
-                        raise SystemExit(
-                            f"FATAL: existing summary missing un-refreshed demo {mplan.demo_id!r}; "
-                            "pass it to --refresh-multi-engine or use 'all'"
-                        )
-                    ex_d = existing_demos[mplan.demo_id]
-                    ex_banks = ex_d.get("loaded_banks") or {}
-                    for b_id, exp_sha in mplan.bank_sources_sha256.items():
-                        got_sha = (ex_banks.get(str(b_id)) or {}).get("sha256")
-                        if got_sha != exp_sha:
-                            raise SystemExit(
-                                f"FATAL: un-refreshed demo {mplan.demo_id!r} bank {b_id} sha256 drifted "
-                                f"({got_sha} != {exp_sha}); include {mplan.demo_id!r} in --refresh-multi-engine"
-                            )
-                    demo_entries_ref.append(
-                        _assemble_multi_engine_demo_entry(
-                            mplan,
-                            ex_d["rtl_reference"],
-                            ex_d["corners"],
-                        )
-                    )
+                    demo_entries_ref.append(cached_demos[mplan.demo_id])
 
             me_summary_ref = _assemble_multi_engine_summary(demo_entries_ref)
             t1_ref["multi_engine_sdf"] = me_summary_ref
             existing_doc["headline_summary"]["track1b_multi_engine_sdf"] = _format_track1b_headline(
                 me_summary_ref
             )
-            serialized = json.dumps(existing_doc, indent=2) + "\n"
-            assert_public_hygiene(serialized)
-            args.output.write_text(serialized, encoding="utf-8")
-            print(
-                f"Refreshed multi-engine {sorted(refresh_multi_set)} in {args.output} in {time.time() - t_start:.1f}s",
-                file=sys.stderr,
-            )
+
+        if is_partial_refresh:
+            assert existing_doc is not None
+            write_assurance_outputs(existing_doc, args.output, doc_out_path, check_coverage=True)
+            print(f"Refresh finished in {time.time() - t_start:.1f}s", file=sys.stderr)
             return 0
 
         # 4. Launch Track 1 + optional Multi-Engine Track 1b + Track 2 (3 corners) in parallel!
@@ -7408,16 +7474,9 @@ def main() -> int:
             },
         }
 
-    serialized = json.dumps(summary_doc, indent=2) + "\n"
-    assert_public_hygiene(serialized)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(serialized, encoding="utf-8")
-    print(f"Wrote {args.output} ({len(serialized)} bytes) in {time.time() - t_start:.1f}s", file=sys.stderr)
-    if doc_out_path is not None:
-        rendered_md = render_silicon_assurance_markdown(summary_doc)
-        doc_out_path.parent.mkdir(parents=True, exist_ok=True)
-        doc_out_path.write_text(rendered_md, encoding="utf-8")
-        print(f"Wrote {doc_out_path} ({len(rendered_md)} bytes)", file=sys.stderr)
+    write_assurance_outputs(
+        summary_doc, args.output, doc_out_path, check_coverage=has_multi_engine and args.only_images is None
+    )
     return 0
 
 

@@ -6681,7 +6681,7 @@
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_sample_ns": 12.666,
-              "elapsed_s": 0.97,
+              "elapsed_s": 0.45,
               "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
               "multi_engine_check": {
                 "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
@@ -6691,6 +6691,7 @@
                 "udp_payload_ascii": "HELLO JANE STREET!",
                 "differential_pair_changes": 927,
                 "burst_end_cycle": 3526,
+                "max_pin_edge_error_ps": 2324,
                 "logger_resolution_ps": 1,
                 "summary": "60 MHz 2-engine lockstep 10BASE-T TX decoded 64-octet Ethernet/IPv4/UDP frame ('HELLO JANE STREET!' on port 4660, valid IEEE 802.3 FCS & >=250 ns TP_IDL, 0 violations)"
               }
@@ -6709,7 +6710,7 @@
                 "min_clk_to_out_ns": 2.441,
                 "max_clk_to_out_ns": 5.101,
                 "setup_margin_to_sample_ns": 7.565,
-                "elapsed_s": 230.62,
+                "elapsed_s": 93.89,
                 "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
                 "multi_engine_check": {
                   "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
@@ -6719,6 +6720,7 @@
                   "udp_payload_ascii": "HELLO JANE STREET!",
                   "differential_pair_changes": 927,
                   "burst_end_cycle": 3526,
+                  "max_pin_edge_error_ps": 2685,
                   "logger_resolution_ps": 1,
                   "summary": "60 MHz 2-engine lockstep 10BASE-T TX decoded 64-octet Ethernet/IPv4/UDP frame ('HELLO JANE STREET!' on port 4660, valid IEEE 802.3 FCS & >=250 ns TP_IDL, 0 violations)"
                 },
@@ -6737,7 +6739,7 @@
                 "min_clk_to_out_ns": 1.561,
                 "max_clk_to_out_ns": 3.241,
                 "setup_margin_to_sample_ns": 9.425,
-                "elapsed_s": 231.4,
+                "elapsed_s": 93.86,
                 "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
                 "multi_engine_check": {
                   "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
@@ -6747,6 +6749,7 @@
                   "udp_payload_ascii": "HELLO JANE STREET!",
                   "differential_pair_changes": 927,
                   "burst_end_cycle": 3526,
+                  "max_pin_edge_error_ps": 2554,
                   "logger_resolution_ps": 1,
                   "summary": "60 MHz 2-engine lockstep 10BASE-T TX decoded 64-octet Ethernet/IPv4/UDP frame ('HELLO JANE STREET!' on port 4660, valid IEEE 802.3 FCS & >=250 ns TP_IDL, 0 violations)"
                 },
@@ -6765,7 +6768,7 @@
                 "min_clk_to_out_ns": 1.032,
                 "max_clk_to_out_ns": 2.153,
                 "setup_margin_to_sample_ns": 10.513,
-                "elapsed_s": 229.29,
+                "elapsed_s": 95.25,
                 "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
                 "multi_engine_check": {
                   "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
@@ -6775,6 +6778,7 @@
                   "udp_payload_ascii": "HELLO JANE STREET!",
                   "differential_pair_changes": 927,
                   "burst_end_cycle": 3526,
+                  "max_pin_edge_error_ps": 2455,
                   "logger_resolution_ps": 1,
                   "summary": "60 MHz 2-engine lockstep 10BASE-T TX decoded 64-octet Ethernet/IPv4/UDP frame ('HELLO JANE STREET!' on port 4660, valid IEEE 802.3 FCS & >=250 ns TP_IDL, 0 violations)"
                 },
