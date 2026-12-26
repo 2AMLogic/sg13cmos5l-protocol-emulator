@@ -68,10 +68,13 @@ hardware-in-the-loop verification.
 
 ## 4-Engine ECP5 Synthesis, Place-and-Route & Timing Summary
 
-Reproduced by `./fpga/icepi_zero/build.sh` (`fpga/icepi_zero/build_metrics.json`
-and `docs/data/icepi_zero_fpga.json`, `synth_ecp5 -noccu2` without cross-cone
-`share` (`abc9.D=1000`), `nextpnr-ecp5 --placer-heap-timingweight 40`, target
-`LFE5U-25F-6BG256C`, speed grade `6`):
+The Board A hopper build closes at **50.14 MHz** on placement seed 23 with
+the OSS CAD Suite pinned in CI and the existing **50.00 MHz** constraint.
+`./fpga/icepi_zero/build.sh` tries seed 23 first and writes metrics for the
+bitstream it builds. The table below is the S.3 reference snapshot stored
+in `fpga/icepi_zero/build_metrics.json` and `docs/data/icepi_zero_fpga.json`
+(`synth_ecp5 -noccu2`, `abc9.D=1000`, placement timing weight 40,
+`LFE5U-25F-6BG256C`).
 
 | Metric | Value | Device Available | Utilization |
 |---|---:|---:|---:|
