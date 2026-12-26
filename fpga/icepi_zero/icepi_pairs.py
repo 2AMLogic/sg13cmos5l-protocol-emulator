@@ -16,27 +16,25 @@ from check_run_log import RunMetrics
 from run_log import RunLogBuilder
 
 
-def graded_transfers(evidence):
-    """The single-board smoke and each two-board phase grade Board A's TX trace."""
-    if evidence["bench"] == "smoke":
-        phases = [("smoke", {"grade": evidence["grade"], "pm_crc": evidence["pm_crc"]})]
-    elif evidence["bench"] == "can-handshake":
-        phases = [(name, evidence[name]) for name in ("solo_no_ack", "connected_ack")]
-    else:
-        phases = [(name, evidence[name]) for name in ("uart_slot", "can_flash_boot_slot")]
+PHASES = {
+    "smoke": ("smoke",),
+    "can-handshake": ("solo_no_ack", "connected_ack"),
+    "identify": ("uart_slot", "can_flash_boot_slot"),
+}
 
-    for phase, result in phases:
-        grade = result["grade"]
-        if grade["protocol"] == "uart_tx":
-            payload = grade["frames"]
-            protocol, count = "uart", len(payload)  # one UART frame per byte
-        else:
-            payload = grade["data"]
-            protocol, count = "can_2a", 1  # one decoded CAN data frame
-        yield {
-            "type": "byte_transfer", "board": "a", "direction": "tx", "protocol": protocol,
-            "phase": phase, "evidence": result, "bytes": [int(b, 16) for b in payload], "verified_frames": count,
-        }
+
+def graded_transfer(phase, result):
+    grade = result["grade"]
+    if grade["protocol"] == "uart_tx":
+        payload = grade["frames"]
+        protocol, count = "uart", len(payload)  # one UART frame per byte
+    else:
+        payload = grade["data"]
+        protocol, count = "can_2a", 1  # one decoded CAN data frame
+    return {
+        "type": "byte_transfer", "board": "a", "direction": "tx", "protocol": protocol,
+        "phase": phase, "evidence": result, "bytes": [int(b, 16) for b in payload], "verified_frames": count,
+    }
 
 
 def run_pairs(pairs, *, bench, repeat, simulate, program, run_bench, json_path, md_path):
@@ -48,7 +46,7 @@ def run_pairs(pairs, *, bench, repeat, simulate, program, run_bench, json_path, 
         git_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip(),
         date_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         lanes=[{"id": f"{pair_id}_a_tx", "direction": "a_to_b", "idle_level": 1} for pair_id in pair_ids],
-        notes="Times are workstation observation times when each completed bench was graded.",
+        notes="Times are workstation observation times when each completed phase was graded.",
     )
     metadata = {"bench": bench, "platform": platform, "is_silicon": False, "is_physical_fpga_run": not simulate}
     started = time.monotonic_ns()
@@ -72,18 +70,27 @@ def run_pairs(pairs, *, bench, repeat, simulate, program, run_bench, json_path, 
                 if program is not None:
                     for port in ports:
                         program(port)
-                phase = "bench"
-                for iteration in range(1, repeat + 1):
-                    evidence = run_bench(*ports)
+                phases = PHASES[bench]
+
+                def record(result):
+                    nonlocal phase
+                    transfer = graded_transfer(phase, result)
                     with lock:
-                        t_ns = time.monotonic_ns() - started
-                        for transfer in graded_transfers(evidence):
-                            write({
-                                **transfer, **metadata, "pair_id": pair_id, "iteration": iteration,
-                                "t_ns": t_ns, "lane": f"{pair_id}_a_tx", "observed_by": "board_a_log",
-                                "pass": True,
-                            })
-                            pair["verified_frames"] += transfer["verified_frames"]
+                        write({
+                            **transfer, **metadata, "pair_id": pair_id, "iteration": iteration,
+                            "t_ns": time.monotonic_ns() - started, "lane": f"{pair_id}_a_tx",
+                            "observed_by": "board_a_log", "pass": True,
+                        })
+                        pair["verified_frames"] += transfer["verified_frames"]
+                    phase = phases[-1]
+
+                for iteration in range(1, repeat + 1):
+                    phase = phases[0]
+                    evidence = run_bench(*ports, on_first_phase=record)
+                    if bench == "smoke":
+                        record({"grade": evidence["grade"], "pm_crc": evidence["pm_crc"]})
+                    else:
+                        record(evidence[phase])
                     pair["completed"] += 1
                     pair["verified_hops"] += int(bench == "identify")
             except Exception as exc:  # noqa: BLE001 -- preserve results from independent pairs

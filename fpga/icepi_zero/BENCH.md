@@ -23,8 +23,8 @@ Raspberry Pi Zero 2 W** via the 40-pin GPIO header.
 
 ### Unstack for the USB-only setup
 
-1. **Power off everything first:** Unplug USB power from both the Raspberry Pi
-   Zero 2 W and the Icepi Zero. Wait until every LED on both boards is dark.
+1. **Power off everything first:** Disconnect PoE and USB power from the
+   Raspberry Pi Zero 2 W and the Icepi Zero. Wait until every LED on both boards is dark.
 2. **Gently unstack the Icepi Zero from the Raspberry Pi Zero 2 W** by rocking
    the 40-pin connector straight upward evenly from both ends so no header pins
    bend.
@@ -155,7 +155,7 @@ Every header pin number below is cross-checked against:
     board never disturbs the other.
   - Because **Header Pin 3 (`ui_ext_in[2]`)** enables internal `PULLMODE=UP` in
     `icepi_zero.lpf`, an unplugged jumper wire reads cleanly as recessive idle
-    **`1`** — pulling one wire immediately demonstrates the **"no acknowledge"
+    **`1`** — on unstacked USB-only rigs, pulling one wire demonstrates the **"no acknowledge"
     (`0x61`)** half of the CAN demo with no floating input.
 - **2-FF synchronizer note:** `host_bridge.v` passes `ui_ext_in[7:0]` through a
   two-flip-flop synchronizer on `clk_50mhz`, whereas the ASIC samples `ui_in`
@@ -235,8 +235,8 @@ PROBE_CAP  | 37  GPIO26 probe_cap  | 38  GPIO20 uio_io[4]  |
 > 1. **NEVER use a 40-pin ribbon cable between Board A and Board B.** Both
 >    boards drive the exact same output pins, which would short outputs to outputs.
 > 2. **NEVER wire Board A Pin 24 to Board B Pin 24**, and **NEVER touch Pin 2 or Pin 4 (+5 V)**.
-> 3. **ALWAYS unplug USB cables from BOTH Icepi Zero boards (all LEDs OFF)
->    before adding, moving, or removing wires** (except the deliberate 1-wire
+> 3. **ALWAYS remove PoE and USB power from all Pis and Icepi Zero boards (all LEDs OFF)
+>    before adding, moving, or removing wires** (only unstacked USB-only rigs may perform the live
 >    CAN unplug test in Step B.6, which pulls an input-side female jumper).
 
 For the USB-only setup, label the two unstacked Icepi Zero boards clearly with tape: **`BOARD A`** and
@@ -249,16 +249,16 @@ For the USB-only setup, label the two unstacked Icepi Zero boards clearly with t
 
 ### Stage B — Two-Board Direct 3-Wire CAN Jumper Setup (#873)
 
-1. **Power off:** Unplug the USB cables from **both** `BOARD A` and `BOARD B`. Confirm all onboard LEDs are **OFF**.
+1. **Power off:** Remove PoE and USB power from all boards, including both Pis if stacked. Confirm all onboard LEDs are **OFF**.
 2. **Wire 1 (Common Ground — Black):** Connect **`BOARD A` Pin 25 (`GND`)** to **`BOARD B` Pin 25 (`GND`)**.
 3. **Wire 2 (Board A `CAN_TXD` → Board B `PEER_CAN_RX` — Yellow):** Connect **`BOARD A` Pin 24 (`uo_out_pad[0]`)** to **`BOARD B` Pin 3 (`ui_ext_in[2]`)**.
 4. **Wire 3 (Board B `CAN_TXD` → Board A `PEER_CAN_RX` — Blue):** Connect **`BOARD B` Pin 24 (`uo_out_pad[0]`)** to **`BOARD A` Pin 3 (`ui_ext_in[2]`)**.
 5. **Complete the Photo Checklist below**, then plug USB data cables into the **`Flash`** USB-C port on `BOARD A` and the **`Flash`** USB-C port on `BOARD B`.
-6. **"Pull one wire → No Acknowledge (`0x61`)" demo check:** To demonstrate a lone CAN node on an idle bus, pull the **Blue** jumper wire off **`BOARD A` Pin 3** (leaving its free socket clear of metal). `BOARD A` Pin 3's internal `PULLMODE=UP` holds it at `1`, so `BOARD A` reports `0x61` (`STAT_TX_NOACK`). Power off before sliding the socket back onto **`BOARD A` Pin 3**.
+6. **Skip this live demo on stacked rigs.** On an unstacked USB-only rig, try the **"Pull one wire → No Acknowledge (`0x61`)" demo check:** To demonstrate a lone CAN node on an idle bus, pull the **Blue** jumper wire off **`BOARD A` Pin 3** (leaving its free socket clear of metal). `BOARD A` Pin 3's internal `PULLMODE=UP` holds it at `1`, so `BOARD A` reports `0x61` (`STAT_TX_NOACK`). Power off before sliding the socket back onto **`BOARD A` Pin 3**.
 
 ### Stage C — Two-Board Crossed 3-Wire UART Setup
 
-1. **Power off:** Unplug the USB cables from **both** `BOARD A` and `BOARD B`. Confirm all onboard LEDs are **OFF**. Remove Stage B Wires 2 and 3 (keep Wire 1 `GND` on Pin 25 ↔ Pin 25).
+1. **Power off:** Remove PoE and USB power from all boards, including both Pis if stacked. Confirm all onboard LEDs are **OFF**. Remove Stage B Wires 2 and 3 (keep Wire 1 `GND` on Pin 25 ↔ Pin 25).
 2. **Wire 1 (Common Ground — Black):** Confirm **`BOARD A` Pin 25 (`GND`)** is connected to **`BOARD B` Pin 25 (`GND`)**.
 3. **Wire 2 (Board A `UART_TX` → Board B `UART_RX` — Yellow):** Connect **`BOARD A` Pin 24 (`uo_out_pad[0]`)** to **`BOARD B` Pin 28 (`ui_ext_in[1]`)**.
 4. **Wire 3 (Board B `UART_TX` → Board A `UART_RX` — Blue):** Connect **`BOARD B` Pin 24 (`uo_out_pad[0]`)** to **`BOARD A` Pin 28 (`ui_ext_in[1]`)**.
@@ -268,7 +268,7 @@ For the USB-only setup, label the two unstacked Icepi Zero boards clearly with t
 
 *(Program the flash module first using Section 4.3 before wiring it to `BOARD B`. None of these pins overlap Stage B or Stage C, **but the module may not stay wired through a CAN run**: `can_2a` drives `uio[0..3]` once it runs (Section 2). Power both boards off and lift the module's four signal wires (Pins `36`, `11`, `12`, `35`) before `--bench can-handshake` or `--bench identify`; `GND` and `3V3` may stay. A `strap = 01` start from the module boots the Engine 0 supervisor of the Section 4.3 layout (#866), not `can_2a`: it reads the flash over `uio[0..3]`, releases them, and starts no protocol engine while the classifier slot is pending. No bench command here exercises it.)*
 
-1. **Power off:** Unplug the USB cables from **both** `BOARD A` and `BOARD B`. Confirm all onboard LEDs are **OFF**.
+1. **Power off:** Remove PoE and USB power from all boards, including both Pis if stacked. Confirm all onboard LEDs are **OFF**.
 2. **Wire 1 (Flash Ground — Black):** Connect **`BOARD B` Pin 34 (`GND`)** to Flash module **`GND`**.
 3. **Wire 2 (Flash 3.3 V Power — Red):** Connect **`BOARD B` Pin 17 (`3V3`, inner row)** to Flash module **`VCC`** (**3.3 V ONLY — double-check it is Pin 17, NEVER Pin 2 or Pin 4!**).
 4. **Wire 3 (Flash Chip Select — White):** Connect **`BOARD B` Pin 36 (`uio_io[0]`)** to Flash module **`/CS`** (or `CS`).
@@ -279,7 +279,7 @@ For the USB-only setup, label the two unstacked Icepi Zero boards clearly with t
 
 ### Stage E — Logic Analyzer Connections (#873 / #874 Captures)
 
-1. **Power off:** Unplug the USB cables from **both** `BOARD A` and `BOARD B`. Confirm all onboard LEDs are **OFF**.
+1. **Power off:** Remove PoE and USB power from all boards, including both Pis if stacked. Confirm all onboard LEDs are **OFF**.
 2. **Wire 1 (LA Ground A — Black):** Connect Logic Analyzer **`GND`** lead 1 to **`BOARD A` Pin 6 (`GND`)**.
 3. **Wire 2 (LA Ground B — Black):** Connect Logic Analyzer **`GND`** lead 2 to **`BOARD B` Pin 6 (`GND`)**.
 4. **Wire 3 (LA `CH0` — `BOARD A` Run Trigger):** Connect Logic Analyzer **`CH0`** to **`BOARD A` Pin 18 (`probe_run_phase`)**.
@@ -540,7 +540,10 @@ python3 fpga/icepi_zero/run_icepi_zero.py \
 ### Two wired pairs on four SSH hosts
 
 Use one Icepi Zero on the USB `Flash` port of each Pi. Each SSH host selects
-one programmer. The `/dev/…` part selects its UART. Use a stable
+one programmer. Before multi-board programming the runner checks the effective
+OpenSSH hostname and port with `ssh -G`. Give each Pi one canonical hostname
+and port. Different DNS names or forwarded ports can hide a shared programmer.
+The `/dev/…` part selects its UART. Use a stable
 `/dev/serial/by-id/…` path where available. Give each board a distinct
 endpoint and use a separate evidence stem for each session. Leave the fifth
 board available for logic-analyzer capture.
@@ -599,7 +602,7 @@ Other workers finish, and the summary identifies the failed phase or load.
 | **1. Board not found** (`openFPGALoader` fails or no `/dev/ttyUSB*` / `/dev/cu.usbserial-*`) | Run `lsusb` (Linux) or `system_profiler SPUSBDataType` (macOS) looking for FTDI `0403:6015` (FT231X). Check `LED0` power/heartbeat. | **a)** Cable plugged into the wrong USB-C port on the Icepi Zero — move it to the port silkscreened **`Flash`**. **b)** Charge-only USB cable — swap for a verified USB data cable. **c)** Permission denied on Linux — add user to `plugdev,dialout` (`sudo usermod -aG plugdev,dialout $USER`) and re-login. |
 | **2. `CMD_PING` timeout or `PM_CRC` / `STAGE_BANK` CRC mismatch** | Check onboard `LED0` for the ~1.5 Hz heartbeat and verify the serial device and `1000000` baud. | **a)** A power cycle may have replaced the volatile bitstream with the old config-flash image. On an unstacked board, retry `python3 fpga/icepi_zero/run_icepi_zero.py --flash`. **b)** A stacked Pi may have reclaimed shared pins. Power down and follow [Section 0](#loading-on-a-stacked-raspberry-pi-zero-2-w) before retrying with `--flash --port ssh://[user@]host/dev/ttyUSB0` (substitute your endpoint) or `--flash --stacked-pi-guard` on that Pi. |
 | **3. No CAN acknowledge (`0x61` instead of `0x41`, or Board B != `0xC1`)** | Run `python3 fpga/icepi_zero/run_icepi_zero.py --port /dev/ttyUSB0 --read-pins` and `--port /dev/ttyUSB1 --read-pins`. At idle, `ui_ext_sync` bit 2 (`0x04`, Pin 3) MUST read `1` on both boards! | **a)** Missing common ground (`Pin 25 <-> Pin 25`). **b)** Jumper landed on Pin 5 or Pin 27 instead of **Pin 3 (`GPIO2`)**, or Pin 22/26 instead of **Pin 24 (`GPIO8`)** — re-check against the Section 2 diagram. **c)** Forgot `--can-wired-and` / `--host-mask 0xFE` on manual `--port` runs (use `--bench can-handshake`). **d)** Board B already halted after receiving an earlier frame — `--bench can-handshake` re-arms Board B before Board A transmits. |
-| **4. Output contention / warm FPGA / sudden USB brown-out** | **UNPLUG BOTH USB CABLES IMMEDIATELY.** Do not debug while powered. | **a)** Board still stacked on Raspberry Pi Zero 2 W (e.g. Pin 8 `GPIO14` clash). **b)** Straight 40-pin ribbon cable used, or `Board A Pin 24` wired to `Board B Pin 24`. **c)** A wire touched **Pin 2 or Pin 4 (`+5 V`)**. Re-verify every item on the Photo Checklist before re-powering. |
+| **4. Output contention / warm FPGA / sudden USB brown-out** | **DISCONNECT PoE AND USB POWER FROM ALL BOARDS IMMEDIATELY.** Do not debug while powered. | **a)** Board still stacked on Raspberry Pi Zero 2 W (e.g. Pin 8 `GPIO14` clash). **b)** Straight 40-pin ribbon cable used, or `Board A Pin 24` wired to `Board B Pin 24`. **c)** A wire touched **Pin 2 or Pin 4 (`+5 V`)**. Re-verify every item on the Photo Checklist before re-powering. |
 | **5. SPI flash boot (`strap = 01`) does nothing (`uo_out` stays `0x00`)** | Probe **Pin 36 (`uio_io[0]`, `/CS`)** on LA: boot makes one ~1.2 ms low pulse (`4,128` SCK clocks on Pin 35). | **a)** No `/CS` pulse: the release was not a flash boot (`--boot-rom --strap 1` on a `--port` run; `--bench identify` does it for Board B). **b)** `/CS` pulses, no MISO data: `/HOLD` or `/WP` floating low on `W25Q128JV` breakout (tie both to **Pin 1 `3V3`**), or `DI`/`DO` (`Pin 11`/`Pin 12`) swapped. **c)** `/CS` pulses with data, still `0x00`: the image at address `0` failed CRC or has `0x0000` signature. On the wrapper BRAM that is the `can_2a` boot image, which `run_icepi_zero.py` builds and checks itself. **On the module `uo_out = 0x00` is expected even after a good boot**: the supervisor of Section 4.3's layout drives no `uo_out` pin. By its firmware a good boot is followed by a second `/CS` pulse (`4,144` SCK clocks, the classifier-slot fetch); check the module's contents with the Section 4.3 readback. |
 | **6. `FAIL [identify] --external-flash is refused: ...`** | Read the message; it points at Section 2. | Deliberate (#984): `can_2a` drives `uio[0..3]` after boot, so it is never booted with the `W25Q128JV` module wired, and no CAN image that leaves the flash pins alone exists until #870. Run command 3a (wrapper BRAM) with the module's four signal wires off `BOARD B`. |
 | **7. `mkflash.py --layout --check` fails on the module's readback** | The line names the slot, the byte, and what the layout expects there. | **a)** `holds the image of slot ...`: two slots are swapped (a hand-built or stale image) — rebuild with `mkflash.py --layout` and rewrite the layout's sectors (Section 4.3, step 4). **b)** `not erased` on a pending slot: an older image is still on the module — check that the write used `-l /tmp/layout.layout -i layout`, which erases what it writes. **c)** `the layout ends at`: the readback is short — read back the whole `layout` region. |

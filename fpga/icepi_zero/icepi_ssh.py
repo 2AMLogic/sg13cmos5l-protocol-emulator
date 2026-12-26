@@ -14,7 +14,9 @@ import icepi_board
 
 
 def split_endpoint(endpoint: str) -> tuple[str | None, str]:
-    if "://" not in endpoint and not endpoint.startswith("ssh:"):
+    # Local rehearsal names and tty paths must not swallow a mistyped SSH
+    # destination: a local load selects the programmer independently of the tty.
+    if not any(marker in endpoint for marker in (":", "@", "//")):
         return None, endpoint
     # Host aliases (including SSH config for ports and keys) and Linux devices.
     match = re.fullmatch(r"ssh://((?:[\w.][\w.-]*@)?[\w][\w.-]*)(/dev/[^\s,]+)", endpoint)
@@ -23,12 +25,31 @@ def split_endpoint(endpoint: str) -> tuple[str | None, str]:
     return match[1], match[2]
 
 
+SSH_OPTIONS = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
+
+
+def programming_target(host: str) -> tuple[str, int]:
+    """Resolve SSH config aliases without connecting. Users share the Pi's programmer."""
+    try:
+        config = subprocess.check_output(
+            ["ssh", "-G", *SSH_OPTIONS, "--", host],
+            text=True, timeout=10,
+        )
+        settings = dict(line.split(" ", 1) for line in config.splitlines() if " " in line)
+        hostname = settings["hostname"].strip().lower().rstrip(".")
+        if not hostname:
+            raise ValueError("empty hostname")
+        return hostname, int(settings["port"])
+    except (OSError, subprocess.SubprocessError, KeyError, ValueError) as exc:
+        raise ValueError(f"cannot resolve SSH programmer {host}: {exc}") from exc
+
+
 def ssh_command(host: str, *args: str) -> list[str]:
     # OpenSSH passes its command to a remote shell. Quote the whole argument
     # vector, including device names, and leave stdin available for binary data.
     source = Path(icepi_board.__file__).read_text(encoding="utf-8")
     command = shlex.join(["python3", "-u", "-c", source, *args])
-    return ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", host, command]
+    return ["ssh", *SSH_OPTIONS, "--", host, command]
 
 
 def flash_over_ssh(host: str, bitstream: Path, digest: str, persistent: bool, serial: str | None) -> None:

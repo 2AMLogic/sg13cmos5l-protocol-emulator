@@ -49,7 +49,7 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 import icepi_board
 from icepi_board import _PosixTermiosSerial, nonempty_ftdi_serial
-from icepi_ssh import SshSerial, flash_over_ssh, split_endpoint
+from icepi_ssh import SshSerial, flash_over_ssh, programming_target, split_endpoint
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
@@ -1506,12 +1506,27 @@ def run_turnkey_can_handshake(
     port_b: Optional[str],
     baud: int,
     evidence_out: Optional[Path],
+    on_first_phase=None,
     publish: bool = True,
 ) -> Dict[str, object]:
     can_hex = REPO_ROOT / "firmware" / "build" / "can_2a.hex"
     can_words = parse_hex_words(can_hex)
     can_crc = compute_pm_crc(can_words)
     cap_cycles = DEFAULT_CAPTURE_CYCLES["can_2a"]
+
+    def verify_solo_no_ack(solo_grade):
+        solo_status = solo_grade["uo_status"]
+        if solo_status != "0x61":
+            raise AssertionError(
+                f"FAIL [can-handshake] expected solo/unplugged Board A status 0x61 (STAT_TX_NOACK), got {solo_status}"
+            )
+        result = {
+            "board_a_status": solo_status,
+            "grade": solo_grade,
+        }
+        if on_first_phase is not None:
+            on_first_phase(result)
+        return result
 
     if sim_loopback:
         lines: List[str] = []
@@ -1570,6 +1585,7 @@ def run_turnkey_can_handshake(
         recs_solo = cur_a.take_trace()
         solo_exec = ExecResult("can_2a.hex", len(can_words), can_crc, can_crc, hwcrc_solo, st_solo, recs_solo)
         solo_grade = grade_trace("can_2a", solo_exec)
+        solo_no_ack = verify_solo_no_ack(solo_grade)
 
         st_conn, hwcrc_conn, _ = HostBridgeCodec.decode_exec(cur_a.take(7))
         recs_conn = cur_a.take_trace()
@@ -1589,7 +1605,6 @@ def run_turnkey_can_handshake(
         b_pins = HostBridgeCodec.decode_read_pins(cur_b.take(8))
         cur_b.assert_done()
 
-        solo_status = solo_grade["uo_status"]
         conn_a_status = conn_grade["uo_status"]
         conn_b_status = f"0x{b_pins['uo_out']:02x}"
     else:
@@ -1607,7 +1622,7 @@ def run_turnkey_can_handshake(
             bench_flags=BENCH_CAN_WIRED_AND,
         )
         solo_grade = grade_trace("can_2a", solo_exec)
-        solo_status = solo_grade["uo_status"]
+        solo_no_ack = verify_solo_no_ack(solo_grade)
 
         if port_b is None:
             raise RuntimeError(
@@ -1639,10 +1654,6 @@ def run_turnkey_can_handshake(
         conn_a_status = conn_grade["uo_status"]
         conn_b_status = f"0x{b_pins['uo_out']:02x}"
 
-    if solo_status != "0x61":
-        raise AssertionError(
-            f"FAIL [can-handshake] expected solo/unplugged Board A status 0x61 (STAT_TX_NOACK), got {solo_status}"
-        )
     if conn_a_status != "0x41" or conn_b_status != "0xc1":
         raise AssertionError(
             f"FAIL [can-handshake] expected connected statuses A=0x41 (STAT_TX_ACK) & B=0xc1 (STAT_RX_OK), "
@@ -1671,10 +1682,7 @@ def run_turnkey_can_handshake(
             "a_to_b": "Board A Header Pin 24 (uo_out_pad[0] CAN_TXD) -> Board B Header Pin 3 (ui_ext_in[2] PULLMODE=UP)",
             "b_to_a": "Board B Header Pin 24 (uo_out_pad[0] CAN_TXD) -> Board A Header Pin 3 (ui_ext_in[2] PULLMODE=UP)",
         },
-        "solo_no_ack": {
-            "board_a_status": solo_status,
-            "grade": solo_grade,
-        },
+        "solo_no_ack": solo_no_ack,
         "connected_ack": {
             "board_a_status": conn_a_status,
             "board_b_status": conn_b_status,
@@ -1691,7 +1699,7 @@ def run_turnkey_can_handshake(
         return evidence
     json_path, md_path = _write_bench_evidence("can-handshake", evidence, evidence_out)
     print(
-        f"PASS [can-handshake] platform={evidence['platform']} solo={solo_status} "
+        f"PASS [can-handshake] platform={evidence['platform']} solo={solo_no_ack['board_a_status']} "
         f"connected_A={conn_a_status} connected_B={conn_b_status} "
         f"evidence={repo_rel(json_path)} ({repo_rel(md_path)})"
     )
@@ -1707,6 +1715,7 @@ def run_turnkey_identify(
     flash_image_path: Optional[Path],
     external_flash: bool,
     evidence_out: Optional[Path],
+    on_first_phase=None,
     publish: bool = True,
 ) -> Dict[str, object]:
     """Slot 1 is a crossed UART hop, slot 2 a CAN handshake with Board B
@@ -1744,6 +1753,27 @@ def run_turnkey_identify(
 
     flash_crc = compute_bytes_crc16(flash_bytes)
     flash_boot_listen_cycles = 95_000  # 58,793 SPI boot cycles + ~28,500 initial TX -> waiting in rx_sof
+
+    def verify_uart_slot(uart_grade, b_uart_pins):
+        b_rx_byte = f"0x{b_uart_pins['uo_out']:02x}"
+        b_frame_err = bool(b_uart_pins["uio_out"] & 0x04)
+        if b_rx_byte != "0xa5" or b_frame_err:
+            raise AssertionError(
+                f"FAIL [identify] Board B UART RX expected 0xa5 with frame_err=False, "
+                f"got {b_rx_byte} (frame_err={b_frame_err})"
+            )
+
+        result = {
+            "board_a_program": repo_rel(uart_tx_hex),
+            "board_b_program": repo_rel(uart_rx_hex),
+            "board_b_host_mask": "0xfd",
+            "board_b_rx_byte": b_rx_byte,
+            "board_b_framing_error": b_frame_err,
+            "grade": uart_grade,
+        }
+        if on_first_phase is not None:
+            on_first_phase(result)
+        return result
 
     if sim_loopback:
         lines: List[str] = []
@@ -1829,6 +1859,15 @@ def run_turnkey_identify(
         )
         uart_grade = grade_trace("uart_tx", uart_exec_a)
 
+        # Decode Board B responses
+        HostBridgeCodec.decode_ping(cur_b.take(8))
+        HostBridgeCodec.decode_set_cfg(cur_b.take(5))
+        HostBridgeCodec.decode_set_bench(cur_b.take(3))
+        HostBridgeCodec.decode_stage_prog(cur_b.take(6))
+        HostBridgeCodec.decode_exec(cur_b.take(7))
+        b_uart_pins = HostBridgeCodec.decode_read_pins(cur_b.take(8))
+        uart_slot = verify_uart_slot(uart_grade, b_uart_pins)
+
         HostBridgeCodec.decode_set_cfg(cur_a.take(5))
         HostBridgeCodec.decode_set_bench(cur_a.take(3))
         HostBridgeCodec.decode_stage_prog(cur_a.take(6))
@@ -1839,14 +1878,6 @@ def run_turnkey_identify(
         )
         can_grade = grade_trace("can_2a", can_exec_a)
         cur_a.assert_done()
-
-        # Decode Board B responses
-        HostBridgeCodec.decode_ping(cur_b.take(8))
-        HostBridgeCodec.decode_set_cfg(cur_b.take(5))
-        HostBridgeCodec.decode_set_bench(cur_b.take(3))
-        HostBridgeCodec.decode_stage_prog(cur_b.take(6))
-        HostBridgeCodec.decode_exec(cur_b.take(7))
-        b_uart_pins = HostBridgeCodec.decode_read_pins(cur_b.take(8))
 
         HostBridgeCodec.decode_set_cfg(cur_b.take(5))
         HostBridgeCodec.decode_set_bench(cur_b.take(3))
@@ -1885,6 +1916,7 @@ def run_turnkey_identify(
         )
         uart_grade = grade_trace("uart_tx", uart_exec_a)
         b_uart_pins = read_pins_on_serial_hardware(port_b, baud)
+        uart_slot = verify_uart_slot(uart_grade, b_uart_pins)
 
         run_on_serial_hardware(
             port=port_b,
@@ -1911,14 +1943,6 @@ def run_turnkey_identify(
         )
         can_grade = grade_trace("can_2a", can_exec_a)
         b_can_pins = read_pins_on_serial_hardware(port_b, baud)
-
-    b_rx_byte = f"0x{b_uart_pins['uo_out']:02x}"
-    b_frame_err = bool(b_uart_pins["uio_out"] & 0x04)
-    if b_rx_byte != "0xa5" or b_frame_err:
-        raise AssertionError(
-            f"FAIL [identify] Board B UART RX expected 0xa5 with frame_err=False, "
-            f"got {b_rx_byte} (frame_err={b_frame_err})"
-        )
 
     can_a_status = can_grade["uo_status"]
     can_b_status = f"0x{b_can_pins['uo_out']:02x}"
@@ -1947,14 +1971,7 @@ def run_turnkey_identify(
             "crc16_xmodem": f"0x{flash_crc:04x}",
         },
         "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "uart_slot": {
-            "board_a_program": repo_rel(uart_tx_hex),
-            "board_b_program": repo_rel(uart_rx_hex),
-            "board_b_host_mask": "0xfd",
-            "board_b_rx_byte": b_rx_byte,
-            "board_b_framing_error": b_frame_err,
-            "grade": uart_grade,
-        },
+        "uart_slot": uart_slot,
         "can_flash_boot_slot": {
             "board_a_program": repo_rel(can_hex),
             "board_b_boot_strap": "01 (SPI Mode 0 0x03 READ from address 0x000000)",
@@ -1972,7 +1989,7 @@ def run_turnkey_identify(
         return evidence
     json_path, md_path = _write_bench_evidence("identify", evidence, evidence_out)
     print(
-        f"PASS [identify] platform={evidence['platform']} uart_rx={b_rx_byte} "
+        f"PASS [identify] platform={evidence['platform']} uart_rx={uart_slot['board_b_rx_byte']} "
         f"flash_can_A={can_a_status} flash_can_B={can_b_status} "
         f"evidence={repo_rel(json_path)} ({repo_rel(md_path)})"
     )
@@ -2004,8 +2021,12 @@ def endpoint_key(endpoint: str) -> tuple[str | None, str]:
 
 
 def validate_remote_programmers(parser: argparse.ArgumentParser, endpoints: Sequence[str]) -> None:
-    hosts = [endpoint_key(port)[0] for port in endpoints]
-    if None in hosts or len(set(hosts)) != len(hosts):
+    hosts = [split_endpoint(port)[0] for port in endpoints]
+    try:
+        targets = {programming_target(host) for host in hosts if host is not None}
+    except ValueError as exc:
+        parser.error(str(exc))
+    if len(targets) != len(hosts):
         parser.error("programming multiple boards requires one Icepi per SSH host; "
                      "program locally attached boards individually with --ftdi-serial")
 
@@ -2015,11 +2036,12 @@ def program_endpoint(args: argparse.Namespace, port: str | None) -> None:
                     endpoint=port, stacked_pi_guard=args.stacked_pi_guard)
 
 
-def run_bench(args: argparse.Namespace, port_a: str | None, port_b: str | None, *, publish: bool = True) -> dict:
+def run_bench(args: argparse.Namespace, port_a: str | None, port_b: str | None, *, publish: bool = True, on_first_phase=None) -> dict:
     options = {"sim_loopback": args.sim_loopback, "baud": args.baud, "evidence_out": args.evidence_out,
                "publish": publish}
     if args.bench == "smoke":
         return run_turnkey_smoke(port=port_a, **options)
+    options["on_first_phase"] = on_first_phase
     if args.bench == "can-handshake":
         return run_turnkey_can_handshake(port_a=port_a, port_b=port_b, **options)
     if args.bench == "identify":
