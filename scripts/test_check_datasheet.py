@@ -4,6 +4,7 @@
     python3 scripts/test_check_datasheet.py
 """
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -21,9 +22,12 @@ def copy_tree(dst: Path) -> None:
     shutil.copy(REPO / "docs" / "info.md", dst / "docs" / "info.md")
     shutil.copy(REPO / "README.md", dst / "README.md")
     shutil.copy(REPO / "docs" / "silicon-assurance-audit.md", dst / "docs")
-    (dst / "docs/submission").mkdir()
-    for name in ("row13-ps2.md", "verification.md"):
-        shutil.copy(REPO / "docs/submission" / name, dst / "docs/submission")
+    for rel in (
+        "docs/formal-proofs.md", "docs/formal-verification.md", "formal/README.md",
+        "docs/submission/row13-ps2.md", "docs/submission/verification.md",
+    ):
+        (dst / rel).parent.mkdir(exist_ok=True)
+        shutil.copy(REPO / rel, dst / rel)
     (dst / "docs" / "data").mkdir()
     shutil.copy(REPO / "docs" / "data" / "silicon_assurance_summary.json", dst / "docs" / "data")
     shutil.copytree(REPO / "firmware" / "asm", dst / "firmware" / "asm")
@@ -230,6 +234,18 @@ class ReadmeCatalogDrift(TreeTestCase):
         self.assertTrue(any("row 9" in e and "125 kbit/s" in e for e in errs), errs)
         self.assertTrue(any("row 9" in e and "1 Mbit/s" in e for e in errs), errs)
 
+    def test_jtag_peak_and_steady_scan_figures_are_required(self):
+        readme = self.root / "README.md"
+        original = readme.read_text()
+        row = next(line for line in original.splitlines() if "| `jtag_probe.asm` |" in line)
+        for figure in ("25 MHz", "5.56 MHz", "2.94 MHz", "2 cyc/TCK", "9 cyc/TCK", "17 cyc/TCK"):
+            with self.subTest(figure=figure):
+                cells = row.split("|")
+                cells[5] = cells[5].replace("`", "").replace(figure, "")
+                readme.write_text(original.replace(row, "|".join(cells)))
+                self.assertTrue(any("row 16" in err and f"`{figure}`" in err
+                                    for err in self.readme_errors()))
+
     def test_framing_or_hardware_crc_drift_fails(self):
         self.edit_readme("8N2 + software `CRC-16/MODBUS`", "8N1 + hardware-assisted `CRC-16/MODBUS`")
         errs = self.readme_errors()
@@ -343,6 +359,39 @@ class AssuranceCountDrift(TreeTestCase):
         self.edit("README.md", f"`+ {c}` `.cycles.txt` reports", f"`+ {c - 1}` `.cycles.txt` reports")
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("README.md" in e and f"[{c - 1}]" in e for e in errs), errs)
+
+    def test_new_cycle_report_requires_updating_all_documented_counts(self):
+        c = self.cycle_report_count()
+        (self.root / "firmware/build/new_proto.cycles.txt").touch()
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertEqual({err.split(":", 1)[0] for err in errs}, {
+            "README.md", "docs/formal-proofs.md", "docs/formal-verification.md", "formal/README.md",
+        }, errs)
+        for err in errs:
+            self.assertIn(f"says [{c}], data says [{c + 1}]", err)
+
+    def test_stale_formal_doc_cycle_report_count_fails(self):
+        c = self.cycle_report_count()
+        stale = c - 1
+        for rel, claim in (
+            ("docs/formal-proofs.md", "`{}` `.cycles.txt` reports"),
+            ("docs/formal-proofs.md", "+ {} .cycles.txt matched"),
+            ("docs/formal-verification.md", "`{}` `.cycles.txt` reports"),
+            ("docs/formal-verification.md", "**{} firmware reports**"),
+            ("docs/formal-verification.md", "`{}` committed `.cycles.txt`"),
+            ("formal/README.md", "+ {} `.cycles.txt` match"),
+        ):
+            path = self.root / rel
+            original = path.read_text()
+            # Corrupt one count at a time, including repeated claims in the same document.
+            matches = list(re.finditer(re.escape(claim.format(c)), original))
+            self.assertTrue(matches, (rel, claim))
+            for match in matches:
+                with self.subTest(rel=rel, claim=claim, offset=match.start()):
+                    path.write_text(original[:match.start()] + claim.format(stale) + original[match.end():])
+                    errs = check_datasheet.check_assurance_counts(self.root)
+                    self.assertTrue(any(rel in e and f"[{stale}]" in e for e in errs), errs)
+            path.write_text(original)
 
     def test_pending_coverage_images_count_in_readme_but_not_audit(self):
         pending, errs = check_datasheet._load_pending_coverage_images(self.root)

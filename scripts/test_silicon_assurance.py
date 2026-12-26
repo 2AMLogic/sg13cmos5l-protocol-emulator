@@ -7,9 +7,8 @@ Verifies:
      provenance, `docs/silicon-assurance-audit.md` presence & public hygiene,
      and zero leaked home/temp paths or hostnames.
   2. Track 1: 4-state (`0/1/X/Z`) 3-corner (`slow`, `typ`, `fast`) post-PnR SDF
-     gate-level simulation coverage across all 16 canonical protocol suites
-     (`48/48` PASS) and every audited `firmware/build/*.hex` image
-     (three SDF corners and one 4-state RTL run per image), plus DR 0027 4-engine
+     gate-level simulation coverage across the canonical protocol suites and every
+     audited `firmware/build/*.hex` image, with RTL and all three SDF corners, plus DR 0027 4-engine
      concurrent `multi_engine_sdf` (`multi_engine_bridge`, `multi_engine_loopback`,
      and `multi_engine_sec_pm_reload_eng3`) on 4-engine `S.2` summaries, zero
      X/Z output errors, zero RTL/ISS lockstep mismatches, monotonic
@@ -39,6 +38,8 @@ Standard library only; registered in `scripts/lint-manifest.txt`.
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stderr
+import io
 import json
 from pathlib import Path
 import re
@@ -46,6 +47,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
@@ -81,6 +83,7 @@ EXPECTED_CANONICAL_PROTOCOLS = {
     "can_2a",
     "onewire",
     "usb_ls_tx",
+    "jtag_controller",
 }
 
 
@@ -175,16 +178,18 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         "nom_typ_1p20V_25C": "-Ttyp",
         "nom_fast_1p32V_m40C": "-Tmin",
     }
-    assert t1["shipped_protocol_count"] == 15
-    assert t1["canonical_protocol_suite_count"] == 16
-    assert t1["canonical_protocol_corner_runs"] == 48
-    assert t1["canonical_protocol_corner_passes"] == 48
+    assert t1["shipped_protocol_count"] == 16
+    assert t1["canonical_protocol_suite_count"] == 17
+    assert t1["canonical_protocol_corner_runs"] == 51
+    assert t1["canonical_protocol_corner_passes"] == 51
     assert t1["total_x_or_z_errors"] == 0
     assert t1["total_rtl_lockstep_mismatches"] == 0
     assert t1["total_iss_lockstep_mismatches"] == 0
 
     canon_by_id = {p["protocol_id"]: p for p in t1["canonical_protocols"]}
     assert set(canon_by_id) == EXPECTED_CANONICAL_PROTOCOLS
+    assert "i2s_rx" in canon_by_id["i2s_tx"]["verified_images"]
+    assert "jtag_probe" in canon_by_id["jtag_controller"]["verified_images"]
     for pid, pentry in canon_by_id.items():
         assert pentry["all_3_corners_pass"] is True, pid
         assert pentry["x_or_z_errors_total"] == 0, pid
@@ -1247,6 +1252,222 @@ endmodule
         assert ts_t2[:3] == [2280, 2450, 4725], f"Track 2 boot TB failed 1ps logging: {evs_t2}"
 
 
+def test_jtag_pin_event_grading() -> None:
+    plan = rsa.build_protocol_plan("jtag_probe")
+    events = rsa.ideal_pin_events(plan.iss_expected)
+
+    def grade(trace):
+        samples, x_errors, _ = rsa.reconstruct_cycle_samples_from_events(trace, plan.num_cycles)
+        assert x_errors == 0
+        return rsa.grade_protocol_waveform(plan, trace, samples)
+
+    assert grade(events)["tck_rising_edges"] == 77
+
+    # Cross-check the catalog's full period range against every rise, including navigation.
+    rises = [i for i in range(1, len(events))
+             if events[i - 1][2][-4] == "0" and events[i][2][-4] == "1"]
+    periods_ps = [events[b][0] - events[a][0] for a, b in zip(rises, rises[1:])]
+    catalog = json.loads((REPO_ROOT / "firmware/protocol_catalog.json").read_text())
+    limits = catalog["images"]["jtag_probe"]["cycles_per_unit"]
+    assert [min(periods_ps), max(periods_ps)] == [cycles * rsa.CLK_PERIOD_PS for cycles in limits]
+
+    # Release TMS to its pull-up just before the first navigation rise, then
+    # re-enable its low driver at the rise. The cycle strobes miss the glitch.
+    i = rises[5]
+    t, uo, uio, oe = events[i - 1]
+    rise = events[i][0]
+    assert uio.endswith("0000") and oe.endswith("1011") and t < rise - 1000
+    released = (rise - 1000, uo, uio, oe[:-1] + "0")
+    for setup_events in ([released], [released, (rise, uo, uio, oe)]):
+        late_tms = events[:i] + setup_events + events[i:]
+        samples, _, _ = rsa.reconstruct_cycle_samples_from_events(late_tms, plan.num_cycles)
+        assert samples == plan.iss_expected
+        try:
+            grade(late_tms)
+        except AssertionError as exc:
+            assert "tms-zero-setup" in str(exc), exc
+        else:
+            raise AssertionError("routed JTAG grader accepted zero TMS setup")
+
+    # The first nine clocks reset and navigate. Just after the tenth falling
+    # edge, insert a 3 ns TCK pulse inside the IDCODE scan, between ISS strobes.
+    falls = [i for i in range(1, len(events))
+             if events[i - 1][2][-4] == "1" and events[i][2][-4] == "0"]
+    i = falls[9]
+    t, uo, uio, oe = events[i]
+    assert oe == "00001011" and events[i + 1][0] > t + 5000
+    pulse = [(t + 2000, uo, f"{int(uio, 2) | 8:08b}", oe), (t + 5000, uo, uio, oe)]
+    glitched = events[:i + 1] + pulse + events[i + 1:]
+    samples, _, _ = rsa.reconstruct_cycle_samples_from_events(glitched, plan.num_cycles)
+    assert samples == plan.iss_expected
+    try:
+        grade(glitched)
+    except AssertionError as exc:
+        assert "expected 77 TCK rises, got 78" in str(exc), exc
+    else:
+        raise AssertionError("routed JTAG grader missed an extra clock between strobes")
+
+    # TMS and TDI are high together only for the final Shift-IR bit. Dropping
+    # TDI for its setup, clock and hold preserves the decoded BYPASS alias.
+    wrong_ir = [(t, uo, f"{int(uio, 2) & ~2:08b}" if uio.endswith("11") else uio, oe)
+                for t, uo, uio, oe in events]
+    try:
+        grade(wrong_ir)
+    except AssertionError as exc:
+        assert "BYPASS Shift-IR TDI bits" in str(exc), exc
+    else:
+        raise AssertionError("routed JTAG grader accepted a low final BYPASS instruction bit")
+
+
+def test_jtag_shift_ir_report_between_strobes() -> None:
+    plan = rsa.build_protocol_plan("jtag_probe")
+    events = rsa.ideal_pin_events(plan.iss_expected)
+    rises = [
+        i for i in range(1, len(events))
+        if events[i - 1][2][-4] == "0" and events[i][2][-4] == "1"
+    ]
+    # The 49th TCK rise shifts out the third bit of the TAP's 0b10101 capture.
+    i = rises[48]
+    t, uo, uio, oe = events[i]
+    assert uo == events[i - 1][1] == "00000100"
+    assert events[i - 1][0] < t - 500 < t + 500 < events[i + 1][0]
+    wrong_report = [
+        (t - 500, "00000000", events[i - 1][2], oe),
+        (t, "00000000", uio, oe),
+        (t + 500, uo, uio, oe),
+    ]
+    trace = events[:i] + wrong_report + events[i + 1:]
+    samples, x_errors, _ = rsa.reconstruct_cycle_samples_from_events(trace, plan.num_cycles)
+    assert x_errors == 0 and samples == plan.iss_expected
+    try:
+        rsa.grade_protocol_waveform(plan, trace, samples)
+    except AssertionError as exc:
+        assert f"Shift-IR bit 3 at {t} ps: reported 0, TAP drove 1" in str(exc), exc
+    else:
+        raise AssertionError("routed JTAG grader missed a corrupted Shift-IR report between strobes")
+
+
+def test_signoff_sdf_set_resolution() -> None:
+    def write_flat_sdfs(directory: Path, corners: tuple[str, ...]) -> dict[str, Path]:
+        directory.mkdir(parents=True, exist_ok=True)
+        paths = {corner: directory / f"{corner}.sdf" for corner in corners}
+        for path in paths.values():
+            path.touch()
+        return paths
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        netlist = root / f"{rsa.HDL_TOPLEVEL}.v"
+        netlist.touch()
+        archived = root / "archived"
+        archived_sdfs = write_flat_sdfs(archived, EXPECTED_CORNERS)
+
+        def resolve():
+            return rsa._resolve_signoff_files(root, require_sta_inputs=False)
+
+        assert resolve()["sdf_by_corner"] == archived_sdfs
+        write_flat_sdfs(root / "backup", EXPECTED_CORNERS)
+        try:
+            resolve()
+        except ValueError as exc:
+            assert "Ambiguous signoff SDF sets" in str(exc), exc
+        else:
+            raise AssertionError("signoff resolver accepted two complete nested sets")
+
+        root_sdfs = write_flat_sdfs(root, EXPECTED_CORNERS)
+        (archived / netlist.name).touch()
+        selected = resolve()
+        assert selected["sdf_by_corner"] == root_sdfs
+        assert selected["netlist"] == netlist
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / f"{rsa.HDL_TOPLEVEL}.v").touch()
+        write_flat_sdfs(root, EXPECTED_CORNERS[:1])
+        write_flat_sdfs(root / "other", EXPECTED_CORNERS[1:])
+        assert rsa._resolve_signoff_files(root, require_sta_inputs=False)["sdf_by_corner"] == {}
+
+        final_sdf = root / "run" / "final" / "sdf"
+        paths = {corner: final_sdf / corner / f"{rsa.HDL_TOPLEVEL}.sdf" for corner in EXPECTED_CORNERS}
+        for path in paths.values():
+            path.parent.mkdir(parents=True)
+            path.touch()
+        assert rsa._resolve_signoff_files(root, require_sta_inputs=False)["sdf_by_corner"] == paths
+
+
+def test_full_rebuild_sdf_inputs() -> None:
+    class StopBeforeSimulation(Exception):
+        pass
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        signoff = root / "signoff"
+        archived = signoff / "archived"
+        archived.mkdir(parents=True)
+        netlist = signoff / f"{rsa.HDL_TOPLEVEL}.v"
+        netlist.touch()
+        spef = signoff / f"{rsa.HDL_TOPLEVEL}.nom.spef"
+        spef.touch()
+        (signoff / "metrics.csv").write_text("Metric,Value\n", encoding="utf-8")
+
+        pdk = root / "pdk"
+        models = pdk / "ihp-sg13cmos5l" / "libs.ref" / "sg13cmos5l_stdcell" / "verilog"
+        models.mkdir(parents=True)
+        for name in ("stdcell", "udp"):
+            (models / f"sg13cmos5l_{name}.v").touch()
+
+        def sdf_text(source: str, corner: str) -> str:
+            return f'(DELAYFILE (DESIGN "{source}:{corner}"))\n'
+
+        def extract(corner, _openroad, _pdk, sta_netlist, sta_spef, _sdc, work_dir, _prefixes):
+            assert sta_netlist == netlist and sta_spef == spef
+            path = work_dir / f"{corner.name}.sdf"
+            path.write_text(sdf_text("OpenSTA", corner.name), encoding="utf-8")
+            return {"sdf_path": path, "setup_ws_ns": 0.0, "hold_ws_ns": 0.0}
+
+        argv = [
+            "run_silicon_assurance.py", "--only-images", "jtag_probe",
+            "--signoff-dir", str(signoff), "--pdk-root", str(pdk),
+            "--openroad-bin", str(root / "openroad"),
+        ]
+
+        def check_normalization(expected_source: str) -> None:
+            with (
+                patch.object(sys, "argv", argv),
+                patch.object(
+                    rsa, "_audit_sram_buffers_in_netlist",
+                    return_value={"sram_macro_count": 0, "sram_prefixes": []},
+                ),
+                patch.object(rsa, "_run_openroad_corner_sta_and_sdf", side_effect=extract),
+                patch.object(rsa, "normalize_sdf_text", wraps=rsa.normalize_sdf_text) as normalize,
+                patch.object(rsa, "_write_protocol_runner_tb", side_effect=StopBeforeSimulation),
+                redirect_stderr(io.StringIO()),
+            ):
+                try:
+                    rsa.main()
+                except StopBeforeSimulation:
+                    pass
+                else:
+                    raise AssertionError("full rebuild did not reach simulation setup")
+            actual = [call.args[0] for call in normalize.call_args_list]
+            expected = [sdf_text(expected_source, corner) for corner in EXPECTED_CORNERS]
+            assert actual == expected, actual
+
+        for corner in EXPECTED_CORNERS:
+            (archived / f"{corner}.sdf").write_text(sdf_text("archived", corner), encoding="utf-8")
+        check_normalization("OpenSTA")
+
+        for corner in EXPECTED_CORNERS:
+            directory = signoff / "final" / "sdf" / corner
+            directory.mkdir(parents=True)
+            (directory / f"{rsa.HDL_TOPLEVEL}.sdf").write_text(sdf_text("final", corner), encoding="utf-8")
+        check_normalization("final")
+
+        for corner in EXPECTED_CORNERS:
+            (signoff / f"{corner}.sdf").write_text(sdf_text("root", corner), encoding="utf-8")
+        check_normalization("root")
+
+
 def test_dmx512_rx_grader_counts_every_strobe_edge() -> None:
     """Regrade the real ISS trace with a sub-cycle pulse in the rejected RDM packet."""
     plan = rsa.build_protocol_plan("dmx512_rx")
@@ -1310,8 +1531,12 @@ def main() -> int:
     test_track6_foundry_drc_and_klt_record_negative_controls()
     test_sub_ns_event_loggers_keep_edges_under_1ns_distinct()
     test_whole_ns_timings_are_disclosed_as_pending_refresh()
+    test_jtag_pin_event_grading()
+    test_jtag_shift_ir_report_between_strobes()
+    test_signoff_sdf_set_resolution()
+    test_full_rebuild_sdf_inputs()
     test_dmx512_rx_grader_counts_every_strobe_edge()
-    total = len(summary_tests) + 5
+    total = len(summary_tests) + 9
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 
