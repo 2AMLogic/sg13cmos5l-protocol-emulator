@@ -24,13 +24,19 @@ hardware-in-the-loop verification.
      external CAN transceivers and the shared wired-AND bus without ever tying
      two push-pull `CAN_TXD` outputs together.
   2. **BRAM-backed `0x03`-READ SPI flash responder (`bench_cfg[1]`):** Holds up
-     to `4,096` bytes (`8 x 512`-byte boot images in `2` ECP5 `DP16KD` EBRs) behind a
-     synthesizable SPI Mode 0 `0x03` responder on internal `dut_uio_in[2]`
-     (`MISO`). That is a strap-01 boot rehearsal's worth, not the emulator
-     layout of `DR 0030` (`firmware/flash_layout.json`, `12,288` bytes in
-     twelve slots), which needs the physical 3.3 V `W25Q128JV` flash module on
-     Header Pins `36 / 11 / 12 / 35`. See [`BENCH.md`](BENCH.md) for
-     full unstacking, wiring, flashing, and turnkey bench instructions.
+     to `16,384` bytes (`32 x 512`-byte boot images in `8` ECP5 `DP16KD` EBRs)
+     behind a synthesizable SPI Mode 0 `0x03` responder on internal
+     `dut_uio_in[2]` (`MISO`), fitting both single 512-byte boot images and the
+     entire 12-slot (`12,288`-byte) `DR 0030` `firmware/flash_layout.json`
+     emulator layout without requiring an external flash breakout (while
+     leaving `uio_io[3:0]` free on Header Pins `36 / 11 / 12 / 35` when
+     disabled for physical 3.3 V `W25Q128JV` module testing). See
+     [`BENCH.md`](BENCH.md) for full unstacking, wiring, flashing, and turnkey
+     bench instructions.
+
+     The runner checks the `ICP2` PING version before staging. Version 2 accepts
+     up to 4,096 bytes. For larger images, reflash with `--flash` to load the
+     version 3 bridge with 16 KiB of BRAM.
 - **1:1 50 MHz ASIC Clock:** The Icepi Zero's onboard `50.000 MHz` oscillator
   (`clk_50mhz`, CABGA256 ball `M1`) drives `tt_um_2amlogic_protocol_emulator.clk`
   directly (`20.0 ns` period, zero PLL jitter or time-base scaling).
@@ -68,28 +74,31 @@ hardware-in-the-loop verification.
 
 ## 4-Engine ECP5 Synthesis, Place-and-Route & Timing Summary
 
-Reproduced by `./fpga/icepi_zero/build.sh` (`fpga/icepi_zero/build_metrics.json`
-and `docs/data/icepi_zero_fpga.json`, `synth_ecp5 -noccu2` without cross-cone
-`share` (`abc9.D=1000`), `nextpnr-ecp5 --placer-heap-timingweight 40`, target
+Measured on the ICP2 v3 bitstream built by `./fpga/icepi_zero/build.sh` with
+OSS CAD Suite 20261009 (`fpga/icepi_zero/build_metrics.json`
+and `docs/data/icepi_zero_fpga.json`, `synth_ecp5 -noccu2` with isolated wrapper
+ABC9 cones (`abc9.D=1000`), `nextpnr-ecp5 --placer-heap-timingweight 40 --pre-place pre_place.py`
+partitioning the 14 wrapper EBRs into the East wing (`X >= 46`), target
 `LFE5U-25F-6BG256C`, speed grade `6`):
 
 | Metric | Value | Device Available | Utilization |
 |---|---:|---:|---:|
-| Yosys `LUT4` | `8,090` | `24,288` | `33.31%` |
-| nextpnr `TRELLIS_COMB` | `8,092` | `24,288` | `33.32%` |
-| `TRELLIS_FF` | `1,996` | `24,288` | `8.22%` |
-| `DP16KD` (18 Kb EBR Block RAM) | `11` | `56` | `19.64%` |
+| Yosys `LUT4` | `8,752` | `24,288` | `36.03%` |
+| nextpnr `TRELLIS_COMB` | `8,754` | `24,288` | `36.04%` |
+| `TRELLIS_FF` | `2,159` | `24,288` | `8.89%` |
+| `DP16KD` (18 Kb EBR Block RAM) | `19` | `56` | `33.93%` |
 | `TRELLIS_IO` (Constrained Pads) | `38` | `197` | `19.29%` |
 | `DCCA` (Global Clock Buffers) | `1` | `56` | `1.79%` |
 | Inferred Latches | `0` | — | `0` |
-| **`clk_50mhz` Target / Achieved `fmax`** | **`52.98 MHz`** | `50.00 MHz` target | **`PASS (+1.12 ns slack)`** |
-| Compressed Bitstream (`icepi_zero.bit`) | `239,103 B` | — | — |
+| **`clk_50mhz` Target / Achieved `fmax`** | **`52.27 MHz`** | `50.00 MHz` target | **`PASS (+0.87 ns slack, Seed 1)`** |
+| Compressed Bitstream (`icepi_zero.bit`) | `270,486 B` | — | — |
 
-`DP16KD` breakdown (`11` total): `4` DUT engine `256×16` program SRAMs
+`DP16KD` breakdown (`19` total): `4` DUT engine `256×16` program SRAMs
 (`u_prog_mem.u_sram`, `u_eng1_pm.u_sram`, `u_eng2_pm.u_sram`,
 `u_eng3_pm.u_sram`), `1` DUT boot ROM (`protocol_boot_rom.v`), `1` host-bridge
-`1024×16` (`4×256×16`) multi-bank staging BRAM, and `5` host-bridge `2048×40`
-RLE waveform trace BRAMs.
+`1024×16` (`4×256×16`) multi-bank staging BRAM, `5` host-bridge `2048×40`
+RLE waveform trace BRAMs, and `8` wrapper `16,384`-byte (`16384×1`) SPI Mode 0
+`0x03`-READ flash responder BRAMs (`spi_flash_bram.v`).
 
 ## 40-Pin GPIO Header & Onboard Pinout (`icepi_zero.lpf`)
 
