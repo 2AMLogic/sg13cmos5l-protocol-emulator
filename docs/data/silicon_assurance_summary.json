@@ -98,7 +98,8 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "150/150 PASS",
+    "track1_all_firmware_image_corner_runs": "153/153 PASS",
+    "track1_aggregate_note": "Track 1 combines per-image runs from multiple branches. Updated images are rerun with --refresh-images.",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "12/12 multi-engine SDF corner runs PASS (3 DR 0027 50 MHz demos + 1 DR 0029 60 MHz 10BASE-T demo x 3 corners + 4/4 RTL & ISS lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -130,6 +131,7 @@
         "classify_rules",
         "dali_master",
         "demo_roundtrip",
+        "dmx512_rx",
         "dmx512_tx",
         "eth_10bt_n",
         "eth_10bt_p",
@@ -180,10 +182,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 50,
-      "total_sdf_corner_runs": 150,
-      "passed_sdf_corner_runs": 150,
-      "total_rtl_reference_runs": 50,
+      "firmware_image_count": 51,
+      "total_sdf_corner_runs": 153,
+      "passed_sdf_corner_runs": 153,
+      "total_rtl_reference_runs": 51,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -297,6 +299,7 @@
           "protocol_id": "dmx512",
           "primary_image": "dmx512_tx",
           "verified_images": [
+            "dmx512_rx",
             "dmx512_tx"
           ],
           "word_count": 90,
@@ -1277,6 +1280,116 @@
                   "0x00"
                 ],
                 "summary": "All 16 ISA opcodes exercised; banner 0xA5/0x5A and shift sequence verified"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "dmx512_rx",
+          "hex_file": "firmware/build/dmx512_rx.hex",
+          "hex_sha256": "051697d9bc8bb7fcf2abdd7213a832594a21204c86d6013655e4b96c2b2b1bf4",
+          "stdcell_verilog_sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+          "udp_verilog_sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055",
+          "protocol_suite": "dmx512",
+          "word_count": 158,
+          "run_cycles": 43600,
+          "expected_pm_crc_hex": "0x9ecc",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x9ecc",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 19,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.83,
+            "samples_digest_sha256": "6ac326cf1e55b7189bcf70ffd23ff00e10aaa4718b6c826be56f26dd5c262482",
+            "protocol_check": {
+              "decoder": "dmx512_rx_strobed_channel_publication",
+              "violations": 0,
+              "packets_published_hex": [
+                "00050a",
+                "a53cf0"
+              ],
+              "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax",
+              "load_pm_crc_observed_hex": "0x9ecc",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 39,
+              "min_clk_to_out_ns": 2.261,
+              "max_clk_to_out_ns": 5.101,
+              "setup_margin_to_16ns_sample_ns": 10.899,
+              "elapsed_s": 127.31,
+              "samples_digest_sha256": "6ac326cf1e55b7189bcf70ffd23ff00e10aaa4718b6c826be56f26dd5c262482",
+              "protocol_check": {
+                "decoder": "dmx512_rx_strobed_channel_publication",
+                "violations": 0,
+                "packets_published_hex": [
+                  "00050a",
+                  "a53cf0"
+                ],
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp",
+              "load_pm_crc_observed_hex": "0x9ecc",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 39,
+              "min_clk_to_out_ns": 1.451,
+              "max_clk_to_out_ns": 3.241,
+              "setup_margin_to_16ns_sample_ns": 12.759,
+              "elapsed_s": 126.82,
+              "samples_digest_sha256": "6ac326cf1e55b7189bcf70ffd23ff00e10aaa4718b6c826be56f26dd5c262482",
+              "protocol_check": {
+                "decoder": "dmx512_rx_strobed_channel_publication",
+                "violations": 0,
+                "packets_published_hex": [
+                  "00050a",
+                  "a53cf0"
+                ],
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin",
+              "load_pm_crc_observed_hex": "0x9ecc",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 39,
+              "min_clk_to_out_ns": 0.974,
+              "max_clk_to_out_ns": 2.153,
+              "setup_margin_to_16ns_sample_ns": 13.847,
+              "elapsed_s": 126.3,
+              "samples_digest_sha256": "6ac326cf1e55b7189bcf70ffd23ff00e10aaa4718b6c826be56f26dd5c262482",
+              "protocol_check": {
+                "decoder": "dmx512_rx_strobed_channel_publication",
+                "violations": 0,
+                "packets_published_hex": [
+                  "00050a",
+                  "a53cf0"
+                ],
+                "summary": "Decoded 2 DMX512 packets (00050a, a53cf0) + rejected 0xCC RDM start code on ui_in[1] with one-hot uio[7:5] strobes"
               },
               "rtl_lockstep_mismatches": 0
             }
@@ -6591,7 +6704,7 @@
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_16ns_sample_ns": 16.0,
-              "elapsed_s": 0.72,
+              "elapsed_s": 1.66,
               "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
               "multi_engine_check": {
                 "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6640,7 +6753,7 @@
                 "min_clk_to_out_ns": 2.441,
                 "max_clk_to_out_ns": 5.154,
                 "setup_margin_to_16ns_sample_ns": 10.846,
-                "elapsed_s": 134.29,
+                "elapsed_s": 201.02,
                 "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
                 "multi_engine_check": {
                   "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6689,7 +6802,7 @@
                 "min_clk_to_out_ns": 1.561,
                 "max_clk_to_out_ns": 3.284,
                 "setup_margin_to_16ns_sample_ns": 12.716,
-                "elapsed_s": 145.11,
+                "elapsed_s": 202.91,
                 "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
                 "multi_engine_check": {
                   "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6738,7 +6851,7 @@
                 "min_clk_to_out_ns": 1.032,
                 "max_clk_to_out_ns": 2.176,
                 "setup_margin_to_16ns_sample_ns": 13.824,
-                "elapsed_s": 132.08,
+                "elapsed_s": 201.61,
                 "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
                 "multi_engine_check": {
                   "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6822,7 +6935,7 @@
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_16ns_sample_ns": 16.0,
-              "elapsed_s": 0.13,
+              "elapsed_s": 0.27,
               "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
               "multi_engine_check": {
                 "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -6863,7 +6976,7 @@
                 "min_clk_to_out_ns": 2.36,
                 "max_clk_to_out_ns": 5.056,
                 "setup_margin_to_16ns_sample_ns": 10.944,
-                "elapsed_s": 58.66,
+                "elapsed_s": 112.42,
                 "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
                 "multi_engine_check": {
                   "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -6904,7 +7017,7 @@
                 "min_clk_to_out_ns": 1.491,
                 "max_clk_to_out_ns": 3.206,
                 "setup_margin_to_16ns_sample_ns": 12.794,
-                "elapsed_s": 58.92,
+                "elapsed_s": 113.43,
                 "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
                 "multi_engine_check": {
                   "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -6945,7 +7058,7 @@
                 "min_clk_to_out_ns": 0.994,
                 "max_clk_to_out_ns": 2.138,
                 "setup_margin_to_16ns_sample_ns": 13.862,
-                "elapsed_s": 67.35,
+                "elapsed_s": 114.64,
                 "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
                 "multi_engine_check": {
                   "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -7016,7 +7129,7 @@
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_16ns_sample_ns": 16.0,
-              "elapsed_s": 0.07,
+              "elapsed_s": 0.14,
               "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
               "multi_engine_check": {
                 "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -7046,7 +7159,7 @@
                 "min_clk_to_out_ns": 2.441,
                 "max_clk_to_out_ns": 5.056,
                 "setup_margin_to_16ns_sample_ns": 10.944,
-                "elapsed_s": 58.76,
+                "elapsed_s": 108.05,
                 "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
                 "multi_engine_check": {
                   "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -7076,7 +7189,7 @@
                 "min_clk_to_out_ns": 1.571,
                 "max_clk_to_out_ns": 3.206,
                 "setup_margin_to_16ns_sample_ns": 12.794,
-                "elapsed_s": 35.81,
+                "elapsed_s": 106.15,
                 "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
                 "multi_engine_check": {
                   "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -7106,7 +7219,7 @@
                 "min_clk_to_out_ns": 1.032,
                 "max_clk_to_out_ns": 2.138,
                 "setup_margin_to_16ns_sample_ns": 13.862,
-                "elapsed_s": 40.76,
+                "elapsed_s": 106.96,
                 "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
                 "multi_engine_check": {
                   "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -7181,7 +7294,7 @@
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_sample_ns": 12.666,
-              "elapsed_s": 0.27,
+              "elapsed_s": 0.72,
               "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
               "multi_engine_check": {
                 "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
@@ -7212,7 +7325,7 @@
                 "min_clk_to_out_ns": 2.441,
                 "max_clk_to_out_ns": 5.101,
                 "setup_margin_to_sample_ns": 7.565,
-                "elapsed_s": 81.15,
+                "elapsed_s": 154.71,
                 "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
                 "multi_engine_check": {
                   "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
@@ -7243,7 +7356,7 @@
                 "min_clk_to_out_ns": 1.561,
                 "max_clk_to_out_ns": 3.241,
                 "setup_margin_to_sample_ns": 9.425,
-                "elapsed_s": 82.94,
+                "elapsed_s": 153.57,
                 "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
                 "multi_engine_check": {
                   "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
@@ -7274,7 +7387,7 @@
                 "min_clk_to_out_ns": 1.032,
                 "max_clk_to_out_ns": 2.153,
                 "setup_margin_to_sample_ns": 10.513,
-                "elapsed_s": 87.3,
+                "elapsed_s": 150.61,
                 "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
                 "multi_engine_check": {
                   "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
