@@ -95,6 +95,7 @@ PROFILE_TO_PHASE = {
     "dmx512": "dmx512",
     "dmx512_rx": "dmx512_rx",
     "i2s": "i2s",
+    "i2s_rx": "i2s_rx",
     "nec_ir": "nec_ir_tx",
     "nec_ir_rx": "nec_ir_rx",
     "swd": "swd",
