@@ -27,7 +27,7 @@ state, pin inputs and other SRAM words cannot add or remove a clock cycle.
 | **Direct RTL unbounded checks** | Verilog RTL (`rtl/*.v`, `src/tt_um_2amlogic_protocol_emulator.v`) via Yosys + Z3 | **50 of 50** checks across `7` SMT suites (`20.51 s`) |
 | **Routed gate-level equivalence** | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`sha256:49f333b3…`, all 4 SRAMs) via `yosys-abc dsec` | **47 of 47** port bundles / **380** physical output bits (`84.18 s`) |
 | **Second-engine SVA / PDR checks** | Core & 4,097-edge serial-load monitors (`verification/formal/*.sv`) via `yosys-abc pdr` + Yosys `sim` | **27 of 27** assertions proved (`46.38 s`; optional `rIC3` not installed on run host, skipped) |
-| **Instruction timing, firmware-image & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `52` `.cycles.txt` reports, Boot ROM, RTL and the four Layer 9 firmware images | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words + **four 256-word firmware images** (`0.33 s` for cycle reports and image checks) |
+| **Instruction timing, firmware-image & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `53` `.cycles.txt` reports, Boot ROM, RTL and the four Layer 9 firmware images | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words + **four 256-word firmware images** (`0.33 s` for cycle reports and image checks) |
 | **Planted bugs (negative controls)** | Synthetic faults across Layers 1–8 RTL/tables, Layer 9 Lean firmware timing/polarity/passive-listen proofs & `.hex` images, and the routed gate-level netlist | **28 of 28** caught (`45.14 s`; `20 of 20` active in `--quick`, `8` Lean-dependent mutants skipped) |
 
 The stage timings come from a cold `python3 formal/verify_spine.py` run on
@@ -157,7 +157,7 @@ including transitions driven by external pins, mailboxes and writable SRAM.
 ```mermaid
 flowchart LR
   Lean["Lean 4 Operational & Firmware Model<br/>formal/lean/Layer1..9*.lean + SpineProofs.lean<br/>167 theorems (0 sorry, 0 custom axioms)"]
-  XCheck["Listed Cross-Checks Only<br/>(no machine-checked Verilog-to-Lean proof)<br/>• all 65,536 word latencies + 52 .cycles.txt matched<br/>• 256 Boot-ROM + 2x256 eth_10bt words matched<br/>• 27 RTL, Lean-proof & table mutant kills"]
+  XCheck["Listed Cross-Checks Only<br/>(no machine-checked Verilog-to-Lean proof)<br/>• all 65,536 word latencies + 53 .cycles.txt matched<br/>• 256 Boot-ROM + 4x256 Layer 9 firmware words matched<br/>• 27 RTL, Lean-proof & table mutant kills"]
   RTL["4-Engine Verilog RTL<br/>src/tt_um_2amlogic_protocol_emulator.v + rtl/*.v<br/>50 unbounded Yosys+Z3 SMT checks (7 suites)<br/>+ 27 ABC PDR SVA checks & 4,097-edge load sim"]
   LEC["Unbounded Sequential Equivalence<br/>Yosys (zinit -all) + yosys-abc (dsec)<br/>gl_dsec_wrap: 47/47 port bundles (380 bits)<br/>+ CTS clock collapse + GL bit-flip mutant"]
   GL["Routed 8x4 Gate-Level Netlist<br/>reference-asrouted.v (sha256 49f333b3…)<br/>16,892 sg13cmos5l_stdcell cells<br/>+ 4 SRAM macros cut at macro pins"]
@@ -170,9 +170,9 @@ flowchart LR
   suites prove properties directly on the Verilog RTL. No verified compiler or
   machine-checked equivalence proof connects Lean to Verilog. Instead, Stages 2,
   2b and 3 execute Lean's `exportSpineData` at runtime and check bit-exact
-  agreement on all **256** Boot-ROM words, both **256-word** `eth_10bt` firmware
+  agreement on all **256** Boot-ROM words, the four **256-word** Layer 9 firmware
   images, and all **65,536** 16-bit instruction cycle counts against `asm.py`,
-  `isa.py`, `52` `.cycles.txt` reports and RTL Z3 check
+  `isa.py`, `53` `.cycles.txt` reports and RTL Z3 check
   `core_all_65536_words_rtl_stall_matches_lean_isaWordCycles`.
 - **Two distinct RTL timing-invariance checks.** Stage 4's
   `formal/smt/core_latency_miter.smt2` is an unbounded 2-copy relational Z3 miter
@@ -214,7 +214,7 @@ flowchart LR
 - **Equivalence between the Lean model and the RTL beyond the listed checks.**
   Because no machine-checked front-end translates Verilog into Lean 4, any
   divergence between `formal/lean/*.lean` and `rtl/*.v` outside the 65,536-word
-  timing table, 256-word Boot ROM, 2×256-word `eth_10bt` tables, 50 RTL Z3
+  timing table, 256-word Boot ROM, four 256-word Layer 9 firmware tables, 50 RTL Z3
   checks, 27 ABC PDR checks and 28 mutants is not ruled out by the Lean proofs.
 - **Whole-program data-independent run time or protocol firmware outside Layer 9.**
   Conditional branches (`BZ`, `BNZ`) can select different instruction paths
@@ -247,7 +247,7 @@ python3 formal/verify_spine.py
 python3 formal/verify_spine.py --quick
 ```
 
-The full run matched `52` cycle reports and the four Layer 9 firmware tables.
+The `53` `.cycles.txt` reports include the host supervisor and the boot ROM.
 Stage 5 used the committed routed netlist
 `verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v`.
 The earlier `2026-12-25` quick run finished in `180.99 s` with `20/20` active

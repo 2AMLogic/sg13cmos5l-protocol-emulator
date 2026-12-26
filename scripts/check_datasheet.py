@@ -699,6 +699,7 @@ def check_assurance_counts(root: Path) -> list:
 
     # (file, pattern with one group per count, expected values)
     audit = "docs/silicon-assurance-audit.md"
+    verification = "docs/submission/verification.md"
     claims = [
         (audit, r"all `?(\d+)`? firmware images", [audited_images]),
         (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", [audited_images]),
@@ -718,6 +719,11 @@ def check_assurance_counts(root: Path) -> list:
         ("docs/formal-verification.md", r"\*\*(\d+) firmware reports\*\*", [cycle_reports]),
         ("formal/README.md", r"\+ (\d+) `\.cycles\.txt` match", [cycle_reports]),
         ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [committed_images]),
+        ("docs/submission/row13-ps2.md", r"runs all (\d+) audited firmware images", [audited_images]),
+        (verification, r"Track 1\*\* covers the (\d+) loadable images", [audited_images]),
+        (verification, r"`(\d+)/(\d+)` corner runs\) and all", [sdf, sdf]),
+        (verification, r"`(\d+)/(\d+)` Track 1 runs PASS", [all_sdf + all_rtl] * 2),
+        (verification, r"`(\d+)`\s+SDF corner runs and `(\d+)` 4-state RTL reference runs", [all_sdf, all_rtl]),
     ]
     for rel, pattern, expected in claims:
         path = root / rel

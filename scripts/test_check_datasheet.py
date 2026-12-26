@@ -4,6 +4,7 @@
     python3 scripts/test_check_datasheet.py
 """
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -21,7 +22,10 @@ def copy_tree(dst: Path) -> None:
     shutil.copy(REPO / "docs" / "info.md", dst / "docs" / "info.md")
     shutil.copy(REPO / "README.md", dst / "README.md")
     shutil.copy(REPO / "docs" / "silicon-assurance-audit.md", dst / "docs")
-    for rel in ("docs/formal-proofs.md", "docs/formal-verification.md", "formal/README.md"):
+    for rel in (
+        "docs/formal-proofs.md", "docs/formal-verification.md", "formal/README.md",
+        "docs/submission/row13-ps2.md", "docs/submission/verification.md",
+    ):
         (dst / rel).parent.mkdir(exist_ok=True)
         shutil.copy(REPO / rel, dst / rel)
     (dst / "docs" / "data").mkdir()
@@ -327,6 +331,17 @@ class AssuranceCountDrift(TreeTestCase):
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("README.md" in e and f"[{n - 1}]" in e for e in errs), errs)
 
+    def test_submission_counts_left_at_pre_merge_totals_fail(self):
+        n = self.image_count()
+        total = self.total_runs()
+        self.edit("docs/submission/row13-ps2.md", f"{n} audited firmware images",
+                  f"{n - 1} audited firmware images")
+        self.edit("docs/submission/verification.md", f"`{total}/{total}` Track 1 runs PASS",
+                  f"`{total - 4}/{total - 4}` Track 1 runs PASS")
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertEqual({e.split(":")[0] for e in errs},
+                         {"docs/submission/row13-ps2.md", "docs/submission/verification.md"})
+
     def test_stale_readme_cycle_report_count_fails(self):
         c = self.cycle_report_count()
         self.edit("README.md", f"`+ {c}` `.cycles.txt` reports", f"`+ {c - 1}` `.cycles.txt` reports")
@@ -347,22 +362,24 @@ class AssuranceCountDrift(TreeTestCase):
         c = self.cycle_report_count()
         stale = c - 1
         for rel, claim in (
-            ("docs/formal-proofs.md", "`{}` `.cycles.txt` reports, `boot_rom.hex`"),
+            ("docs/formal-proofs.md", "`{}` `.cycles.txt` reports"),
             ("docs/formal-proofs.md", "+ {} .cycles.txt matched"),
-            ("docs/formal-proofs.md", "`{}` `.cycles.txt` reports and RTL"),
-            ("docs/formal-verification.md", "all `{}` `.cycles.txt` reports |"),
+            ("docs/formal-verification.md", "`{}` `.cycles.txt` reports"),
             ("docs/formal-verification.md", "**{} firmware reports**"),
-            ("docs/formal-verification.md", "all `{}` committed `.cycles.txt`"),
+            ("docs/formal-verification.md", "`{}` committed `.cycles.txt`"),
             ("formal/README.md", "+ {} `.cycles.txt` match"),
         ):
-            with self.subTest(rel=rel, claim=claim):
-                original = (self.root / rel).read_text()
-                try:
-                    self.edit(rel, claim.format(c), claim.format(stale))
+            path = self.root / rel
+            original = path.read_text()
+            # Corrupt one count at a time, including repeated claims in the same document.
+            matches = list(re.finditer(re.escape(claim.format(c)), original))
+            self.assertTrue(matches, (rel, claim))
+            for match in matches:
+                with self.subTest(rel=rel, claim=claim, offset=match.start()):
+                    path.write_text(original[:match.start()] + claim.format(stale) + original[match.end():])
                     errs = check_datasheet.check_assurance_counts(self.root)
                     self.assertTrue(any(rel in e and f"[{stale}]" in e for e in errs), errs)
-                finally:
-                    (self.root / rel).write_text(original)
+            path.write_text(original)
 
     def test_pending_coverage_images_count_in_readme_but_not_audit(self):
         pending, errs = check_datasheet._load_pending_coverage_images(self.root)
