@@ -353,9 +353,12 @@ exchange records sent data, reply start and end times, payloads, and receiver
 violations. A reply that starts after the sender's final receive poll is
 recorded as `wrong` with a `late_reply` violation. At 50 MHz the last UART
 start on B's lane is 29.86 µs after A's start bit, including the two input
-synchronizer clocks. On the combined CAN bus the last reply SOF is 115.86 µs
-after request EOF, including the intermission and receiver setup. CAN grading
-checks B's transmit lane for the reply body and B's ACK to A's request.
+synchronizer clocks. On the combined CAN bus, the first three bit periods
+after request EOF must be recessive. At 125 kbit/s the earliest valid reply
+SOF is 24 µs after EOF and the last receive poll is at 115.86 µs. An early
+reply keeps its payload and timestamps and is graded `wrong` with a
+`can_intermission` violation. CAN grading also checks B's transmit lane for
+the reply body and B's ACK to A's request.
 
 A reply that starts before a marker belongs to the preceding request, even
 when it finishes in the next slot. Keep recording through the end of an
@@ -373,8 +376,11 @@ Older host schedules use a 150 µs bridge budget plus 5 ms of USB jitter.
 The audit checks timestamps to one 50 MHz sample (20 ns) and physical marker
 intervals within 5 ms of their seeded duration. Missing marker boundaries or
 a protocol slot without a gradeable request fail the observation.
-The passive rehearsal expects reply timeouts and fails on unexplained
-traffic or missing stimulus. Physical grading reports a failure for wrong
+The rehearsal verifies the staged word count, staging CRC, hardware CRC and
+RUN status for each serially loaded image. It checks RUN on Board A's
+supervisor boot as well. Board A can time out waiting for a reply from
+Board B's passive classifier. Unexplained traffic or missing stimulus
+fails the rehearsal. Physical grading reports a failure for wrong
 replies or timeouts. The evidence and truth header name the acquisition,
 grading attempt and analyzer file digest. Retrying a grade at the same stem
 publishes the new attempt's status even if the new trace cannot be decoded.

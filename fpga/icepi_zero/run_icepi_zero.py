@@ -323,6 +323,16 @@ class HostBridgeCodec:
         crc = (rsp[4] << 8) | rsp[5]
         return count, crc
 
+    @classmethod
+    def check_stage_prog(cls, rsp: bytes, *, board: str, words: Sequence[int]) -> None:
+        count, crc = cls.decode_stage_prog(rsp)
+        expected_crc = compute_pm_crc(words)
+        if (count, crc) != (len(words), expected_crc):
+            raise RuntimeError(
+                f"Board {board} STAGE_PROG reported {count} words, CRC 0x{crc:04x}; "
+                f"expected {len(words)} words, CRC 0x{expected_crc:04x}"
+            )
+
     @staticmethod
     def encode_stage_bank(bank_id: int, words: Sequence[int], *, clear_others: bool = False) -> bytes:
         if not 0 <= bank_id <= 3:
@@ -408,6 +418,17 @@ class HostBridgeCodec:
         hw_crc = (rsp[3] << 8) | rsp[4]
         rle_count = (rsp[5] << 8) | rsp[6]
         return status, hw_crc, rle_count
+
+    @classmethod
+    def check_exec_started(cls, rsp: bytes, *, board: str, expected_crc: Optional[int]) -> None:
+        """Check RUN and, for a serial load, the bridge and DUT CRC results."""
+        status, hw_crc, _ = cls.decode_exec(rsp)
+        if status & 0x08 or not status & 0x02:
+            raise RuntimeError(f"Board {board} EXEC did not enter RUN (status 0x{status:02x}, "
+                               f"hardware CRC 0x{hw_crc:04x})")
+        if expected_crc is not None and (not status & 0x01 or hw_crc != expected_crc):
+            raise RuntimeError(f"Board {board} EXEC CRC check failed (status 0x{status:02x}, "
+                               f"hardware CRC 0x{hw_crc:04x}, expected 0x{expected_crc:04x})")
 
     @staticmethod
     def encode_read_trace(start: int = 0, count: int = 2048) -> bytes:

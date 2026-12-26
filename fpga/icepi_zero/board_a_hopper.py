@@ -33,6 +33,7 @@ import tempfile
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 from uuid import uuid4
@@ -47,7 +48,7 @@ if str(REPO_ROOT / "firmware" / "tools") not in sys.path:
 
 import asm  # noqa: E402
 import mkflash  # noqa: E402
-from reference_models.can_2a import CanReceiver, encode_frame as encode_can_frame  # noqa: E402
+from reference_models.can_2a import IFS_BITS, CanReceiver, encode_frame as encode_can_frame  # noqa: E402
 from reference_models.uart import UartDecoder, UartFrameError  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
 
@@ -772,6 +773,12 @@ def decode_slot_exchanges_from_signals(
             replies = _events_between(frames, req.t_end, next_ns, lambda f: f.t_start)
             last_end = max(next_ns, replies[-1].t_end) if replies else next_ns
             errors = [v.kind for v in _events_between(violations, req.t_start, last_end, lambda v: v.t_ns)]
+            # The combined bus must stay recessive for three bit periods after
+            # EOF. The half-open interval admits SOF exactly at the boundary.
+            intermission_end = min(req.t_end + IFS_BITS * CAN_BIT_NS, w_end_ns)
+            idle, edges = _wire_activity(a2b[2], req.t_end, intermission_end)
+            if not idle or edges:
+                errors.append("can_intermission")
             req_ack = _can_ack_sample(req)
             b_ack = not _level_at(peer, req_ack)
             if not _can_peer_body_matches(peer, req, recessive=True):
@@ -1156,7 +1163,8 @@ def run_twoboard_contention_and_idle_audit() -> Dict[str, Any]:
 
     lines.append(f"W {JUMPER_ONEWAY_ALL4:02x}")
     tx("B", codec.encode_set_bench(BOARD_B_FIXED_BENCH_CFG), 3)
-    for a_words, b_words in ((uart, can), (can, uart)):
+    image_pairs = ((uart, can), (can, uart))
+    for a_words, b_words in image_pairs:
         for board, words in (("A", a_words), ("B", b_words)):
             tx(board, codec.encode_stage_prog(words), 6)
             tx(board, codec.encode_exec(runner.compute_pm_crc(words), 200,
@@ -1176,10 +1184,10 @@ def run_twoboard_contention_and_idle_audit() -> Dict[str, Any]:
     can_reset_a, can_reset_b = read_lanes(cur_a), read_lanes(cur_b)
     unplugged_a, unplugged_b = read_lanes(cur_a), read_lanes(cur_b)
     codec.decode_set_bench(cur_b.take(3))
-    for seq in (1, 2):
-        for cursor in (cur_a, cur_b):
-            codec.decode_stage_prog(cursor.take(6))
-            codec.decode_exec(cursor.take(7))
+    for seq, (a_words, b_words) in enumerate(image_pairs, start=1):
+        for board, cursor, words in (("A", cur_a, a_words), ("B", cur_b, b_words)):
+            codec.check_stage_prog(cursor.take(6), board=board, words=words)
+            codec.check_exec_started(cursor.take(7), board=board, expected_crc=runner.compute_pm_crc(words))
         if decode_pulse_marker(cur_a.take(4))[1] != seq:
             raise AssertionError(f"missing mismatch marker {seq}")
     if decode_pulse_marker(cur_a.take(4))[1] != 3:
@@ -1271,11 +1279,13 @@ def run_twoboard_seeded_hop_simulation(
         responses[target].append((count, decode))
 
     def stage(target: str, words: List[int]) -> None:
-        tx(target, codec.encode_stage_prog(words), 6, codec.decode_stage_prog)
+        tx(target, codec.encode_stage_prog(words), 6,
+           partial(codec.check_stage_prog, board=target, words=words))
 
     def run(target: str, words: List[int]) -> None:
-        tx(target, codec.encode_exec(runner.compute_pm_crc(words), 64, hold_reset_after=False),
-           7, codec.decode_exec)
+        crc = runner.compute_pm_crc(words)
+        tx(target, codec.encode_exec(crc, 64, hold_reset_after=False),
+           7, partial(codec.check_exec_started, board=target, expected_crc=crc))
 
     def marker(flags: int, previous_cycles: int, seq: int) -> None:
         lines.extend([f"M {flags:02x} {previous_cycles}", "a 4"])
@@ -1296,7 +1306,8 @@ def run_twoboard_seeded_hop_simulation(
            3, codec.decode_set_bench)
         tx("A", codec.encode_set_cfg(0, 0x20, 0xff), 5, codec.decode_set_cfg)
         tx("A", codec.encode_exec(0, 125_000, serial_load=False, check_crc=False,
-                                   run_capture=False, hold_reset_after=False), 7, codec.decode_exec)
+                                   run_capture=False, hold_reset_after=False),
+           7, partial(codec.check_exec_started, board="A", expected_crc=None))
         lines.append("D 125000")
 
     previous_cycles = 0
@@ -1384,14 +1395,9 @@ def run_hardware_board_a_hopper(
         ser.write(codec.encode_ping())
         codec.decode_ping(ser.read(8))
 
-        def send(command: bytes, count: int, decode: Any) -> Any:
+        def send(command: bytes, count: int) -> bytes:
             ser.write(command)
-            return decode(ser.read(count))
-
-        def run(command: bytes) -> None:
-            status, _, _ = send(command, 7, codec.decode_exec)
-            if not status & 0x02:
-                raise RuntimeError(f"Board A EXEC did not enter RUN (status 0x{status:02x})")
+            return ser.read(count)
 
         def pulse(flags: int, deadline_ns: int, sequence: Optional[int]) -> Tuple[int, int]:
             remaining_ns = deadline_ns - time.monotonic_ns()
@@ -1400,16 +1406,17 @@ def run_hardware_board_a_hopper(
             sent_ns = time.monotonic_ns()
             if deadline_ns and sent_ns - deadline_ns > LIVE_MARKER_TOLERANCE_NS:
                 raise RuntimeError("missed the scheduled marker deadline")
-            echo, seq = send(encode_pulse_marker(flags), 4, decode_pulse_marker)
+            echo, seq = decode_pulse_marker(send(encode_pulse_marker(flags), 4))
             if echo != flags or (sequence is not None and seq != (sequence & 0xff)):
                 raise RuntimeError("marker response disagrees with the scheduled switch")
             return sent_ns, seq
 
         if reload_mode == "supervisor":
-            send(codec.encode_set_bench(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE), 3, codec.decode_set_bench)
-            send(codec.encode_set_cfg(0, 0x20, 0xff), 5, codec.decode_set_cfg)
-            run(codec.encode_exec(0, 125_000, serial_load=False, check_crc=False,
-                                  run_capture=False, hold_reset_after=False))
+            codec.decode_set_bench(send(codec.encode_set_bench(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE), 3))
+            codec.decode_set_cfg(send(codec.encode_set_cfg(0, 0x20, 0xff), 5))
+            boot = codec.encode_exec(0, 125_000, serial_load=False, check_crc=False,
+                                     run_capture=False, hold_reset_after=False)
+            codec.check_exec_started(send(boot, 7), board="A", expected_crc=None)
             time.sleep(0.010)
 
         origin_ns, first_seq = 0, None
@@ -1419,7 +1426,7 @@ def run_hardware_board_a_hopper(
                 # program only after the marker, so USB upload time is off the deadline.
                 if slot.slot_kind != "silence":
                     words = images[slot.slot_label]
-                    send(codec.encode_stage_prog(words), 6, codec.decode_stage_prog)
+                    codec.check_stage_prog(send(codec.encode_stage_prog(words), 6), board="A", words=words)
 
             deadline = origin_ns + slot.start_t_ns if first_seq is not None else 0
             sent_ns, seq = pulse(_slot_marker_flags(slot, reload_mode), deadline,
@@ -1427,7 +1434,9 @@ def run_hardware_board_a_hopper(
             if first_seq is None:
                 origin_ns, first_seq = sent_ns, seq
             if reload_mode == "host-bridge" and slot.slot_kind != "silence":
-                run(codec.encode_exec(runner.compute_pm_crc(words), 64, hold_reset_after=False))
+                crc = runner.compute_pm_crc(words)
+                exec_cmd = codec.encode_exec(crc, 64, hold_reset_after=False)
+                codec.check_exec_started(send(exec_cmd, 7), board="A", expected_crc=crc)
                 if slot.slot_kind == "noise":
                     header.setdefault("host_reload_elapsed_ns", {})[str(slot.slot)] = time.monotonic_ns() - sent_ns
 

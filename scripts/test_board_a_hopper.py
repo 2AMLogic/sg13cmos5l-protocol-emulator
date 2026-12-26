@@ -326,6 +326,28 @@ class BoardAHopperTests(unittest.TestCase):
                 self.assertEqual("form" in result[0]["violations"], bad_form)
                 self.assertEqual("missing_peer_reply_body" in result[0]["violations"], not peer_drives)
 
+    def test_can_intermission_requires_continuously_recessive_bus(self) -> None:
+        bus, peer = Signal(1), Signal(1)
+        body, tail = encode_frame(hopper.CAN_REQ_ID, b"\x32")
+        tail[1] = 0  # Board B ACKs the request
+        period = hopper.CAN_BIT_NS
+        start = 40_000
+        for i, bit in enumerate(body + tail):
+            bus.add(start + i * period, bit)
+            peer.add(start + i * period, int(i != len(body) + 1))
+        eof = start + (len(body) + len(tail)) * period
+        # A single analyzer tick in the second intermission bit never forms
+        # a reply. It still invalidates this exchange.
+        bus.add(eof + period, 0)
+        bus.add(eof + period + 20, 1)
+        exchange, = hopper.decode_slot_exchanges_from_signals(
+            seed=1, slot_idx=0, slot_kind="protocol", protocol="can",
+            a2b={2: bus}, b2a={1: peer}, w_start_ns=0, w_end_ns=eof + 4 * period,
+        )
+        self.assertEqual(exchange["violations"], ["can_intermission"])
+        self.assertEqual(exchange["reply_values"], [])
+        self.assertEqual(exchange["verdict"], "wrong")
+
     def test_unsolicited_uart_before_first_request_is_recorded(self) -> None:
         a, b = Signal(1), Signal(1)
         encode_uart(0xee, hopper.UART_BAUD, b, 100_000)
@@ -505,6 +527,9 @@ class BoardAHopperTests(unittest.TestCase):
         req_start = 40_000
         eof = req_start + (len(request) + len(tail)) * period
         for body, offset, crosses, violation in (
+            (reply, 0, False, "can_intermission"),
+            (reply, period, False, "can_intermission"),
+            (reply, 3 * period - 20, False, "can_intermission"),
             (reply, 3 * period, False, None),
             (reply, 115_800, False, None),  # last CAN poll is EOF + 115.86 us
             (reply, 115_920, False, "late_reply"),
@@ -512,7 +537,7 @@ class BoardAHopperTests(unittest.TestCase):
             (malformed, 3 * period, False, "invalid_can_dlc_9"),
             (malformed, 3 * period, True, "invalid_can_dlc_9"),
         ):
-            with self.subTest(violation=violation, crosses=crosses), tempfile.TemporaryDirectory() as tmp:
+            with self.subTest(violation=violation, offset=offset, crosses=crosses), tempfile.TemporaryDirectory() as tmp:
                 sender, peer = Signal(1), Signal(1)
                 reply_start = eof + offset
                 closing = reply_start + (20 if crosses else len(body) + 20) * period
@@ -535,6 +560,8 @@ class BoardAHopperTests(unittest.TestCase):
                 records = [json.loads(line) for line in (root / "hop.truth.jsonl").read_text().splitlines()]
                 ex, = [r for r in records if r["type"] == "exchange"]
                 self.assertEqual(ex["reply_start_ns"], [reply_start])
+                if body is reply:
+                    self.assertEqual(ex["reply_values"], ["0x33"])
                 if violation:
                     self.assertIn(violation, ev["failure_reason"])
                     self.assertIn(violation, ex["violations"])
@@ -742,6 +769,49 @@ class BoardAHopperTests(unittest.TestCase):
             self.assertEqual([s.slot_label for s in live], ["silence", "can", "noise", "uart"])
             for slot in payload["slots"]:
                 self.assertEqual(slot["observed_window_ns"], slot["planned_duration_ns"])
+
+    def test_hopper_checks_each_program_start_acknowledgement(self) -> None:
+        codec = runner.HostBridgeCodec
+        words = [0x1234]
+        crc = runner.compute_pm_crc(words)
+        for count, readback in ((0, crc), (len(words), crc ^ 1)):
+            response = b"\x5a\x90" + count.to_bytes(2, "big") + readback.to_bytes(2, "big")
+            with self.subTest(count=count, crc=readback), self.assertRaisesRegex(RuntimeError, "Board A STAGE_PROG"):
+                codec.check_stage_prog(response, board="A", words=words)
+        for status, readback, expected in (
+            (0x02, crc, crc),      # RUN without CRC match
+            (0x03, crc ^ 1, crc),  # hardware readback disagrees with the staged image
+            (0x00, 0, None),       # supervisor boot never entered RUN
+        ):
+            response = bytes([0x5a, 0xa0, status]) + readback.to_bytes(2, "big") + b"\x00\x01"
+            with self.subTest(status=status), self.assertRaisesRegex(RuntimeError, "Board A EXEC"):
+                codec.check_exec_started(response, board="A", expected_crc=expected)
+
+    def test_rehearsal_rejects_board_b_crc_abort(self) -> None:
+        if not _has_iverilog() and ALLOW_NO_IVERILOG:
+            self.skipTest("iverilog not installed in this tool-light environment")
+
+        words = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "classify_rules.hex")
+        b_crc = runner.compute_pm_crc(words)
+        encode = runner.HostBridgeCodec.encode_exec
+
+        def corrupt_b_crc(expected_crc, *args, **kwargs):
+            if expected_crc == b_crc:
+                expected_crc ^= 1
+            return encode(expected_crc, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            runner.HostBridgeCodec, "encode_exec", side_effect=corrupt_b_crc,
+        ):
+            stem = Path(tmp) / "hop"
+            rc = runner.main(["--bench", "hop", "--sim-loopback", "--seed", "3", "--slots", "1",
+                              "--reload-mode", "host-bridge", "--evidence-out", str(stem)])
+            self.assertEqual(rc, 1)
+            evidence = json.loads(stem.with_suffix(".json").read_text())
+            self.assertFalse(evidence["pass"])
+            self.assertEqual(evidence["status"], "failed")
+            self.assertIn("Board B EXEC", evidence["error"])
+            self.assertIn("status 0x08", evidence["error"])
 
 
 def main(argv: list[str] | None = None) -> int:
