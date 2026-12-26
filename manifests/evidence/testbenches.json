@@ -1340,7 +1340,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_dmx512_rx.py",
         "passed": true,
-        "content_hash": "sha256:7dfef5a43b7428da9aa2c84eff95eec71c3ac6a191eb35db0da79177cd4ed64d"
+        "content_hash": "sha256:b02311992899af5fe24ebe0c88292aa989a4167d8a978ee5ac8555eac09837a9"
       },
       {
         "check": "present",

@@ -1,0 +1,11 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_committed_image_is_fresh" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="373" time="0.027631044387817383" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_break_poll_alignments" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="419" time="7.93528938293457" sim_time_ns="4683790.001" ratio_time="590248.1655014169" />
+    <testcase name="test_model_encoded_packets_and_edge_cases" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="446" time="21.97192645072937" sim_time_ns="14161180.001000002" ratio_time="644512.4433105825" />
+    <testcase name="test_loopback_from_committed_dmx512_tx" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="557" time="114.01754832267761" sim_time_ns="64971050.00600001" ratio_time="569833.7752547301" />
+    <testcase name="test_stop_mid_packet_leaves_no_pin_driven" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="618" time="2.1418769359588623" sim_time_ns="957360.002000004" ratio_time="446972.45949446625" />
+    <testcase name="test_negative_mutants_rejected" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="759" time="1.9386138916015625" sim_time_ns="1233600.001000002" ratio_time="636330.9405468452" />
+  </testsuite>
+</testsuites>
