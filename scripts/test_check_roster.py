@@ -125,6 +125,10 @@ class CheckRosterTests(unittest.TestCase):
         self.assertEqual(dmx["board_b"]["words"], 163)
         self.assertFalse(dmx["board_b"]["current_behavior"]["halts"])
         self.assertEqual(dmx["board_b"]["lanes"], [])
+        constraints = " ".join(dmx["board_b"]["engine_constraints"])
+        self.assertIn("PIN_UO_MASK = 0xFF", constraints)
+        self.assertIn("PIN_UIO_MASK = 0xE0", constraints)
+        self.assertNotIn("or 0x00", constraints)
 
         # 3. 1-Wire and SWD must NOT claim value-dependent reply while their
         #    initiators send fixed sequences.

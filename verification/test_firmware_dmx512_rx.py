@@ -41,7 +41,6 @@ are cycle counts.
 
 from __future__ import annotations
 
-import math
 import re
 import sys
 from pathlib import Path
@@ -418,14 +417,39 @@ async def test_committed_image_is_fresh(dut):
 
 
 @cocotb.test()
+async def test_break_poll_alignments(dut):
+    """Sweep all five idle poll alignments independently at each BREAK width."""
+    start_clock(dut)
+    for low_cycles, accept in (
+        (2_980, False),
+        (BREAK_REJECT_MAX_CYCLES, False),
+        (BREAK_ACCEPT_MIN_CYCLES, True),
+    ):
+        for phase in range(5):
+            # run_rx_stream resets and reloads at each trial. Measure from the
+            # MODE-drop rising edge and place BREAK halfway between clock edges.
+            line = Signal(1, name="dmx512_rx_boundary")
+            channels = [0x21 + phase, 0x43 + phase, 0x65 + phase]
+            encode_packet(
+                0x00,
+                channels,
+                break_ns=low_cycles * CLK_PERIOD_NS,
+                mab_ns=12_000.0,
+                line=line,
+                t0=(200 + phase + 0.5) * CLK_PERIOD_NS,
+            )
+            got = await run_rx_stream(dut, line)
+            expected = list(enumerate(channels, start=1)) if accept else []
+            assert got == expected, f"BREAK {low_cycles} clocks, phase {phase}: {got} != {expected}"
+
+
+@cocotb.test()
 async def test_model_encoded_packets_and_edge_cases(dut):
     """Independent `dmx512.py` (`encode_packet` / `Dmx512Receiver`) grading across:
     mid-packet startup (with `0x00` 1,800-cycle data lows), varied channel levels
     with trailing channels ignored, byte extremes (`0x00`, `0xFF`, `0x00`),
     non-zero start codes (`0xCC`, `0x01`, `0x17`, `0xFF`), short BREAK below
-    the ~3,000-cycle threshold (`2,400` cycles = 48 us), the BREAK boundary
-    (`2,980` and `2,988` cycles rejected, `3,004` accepted, each at 5
-    successive one-cycle start phases), minimum-spec 88 us BREAK + 8 us MAB,
+    the ~3,000-cycle threshold (`2,400` cycles = 48 us), minimum-spec 88 us BREAK + 8 us MAB,
     +-0.5% bit-period drift (4.5% cumulative slot drift), +-4.0% baud skew, malformed 1-stop-bit framing, and truncated 0-, 1-,
     and 2-channel packets running directly into the next 88 us BREAK."""
     start_clock(dut)
@@ -466,29 +490,6 @@ async def test_model_encoded_packets_and_edge_cases(dut):
     #    strictly above 1,800-cycle data low, strictly below 2,988-cycle reject ceiling.
     t = encode_packet(0x00, [0xDE, 0xAD, 0xBE], break_ns=48_000.0, mab_ns=12_000.0, line=line, t0=t)
     t += 8_000.0
-
-    # 5b. BREAK boundary. Edges sit mid-cycle (+10 ns) so each low spans an exact
-    #     cycle count with no edge/clock race; the 0..4-cycle phase sweep covers
-    #     every alignment of the BREAK fall against the 5-cycle idle poll.
-    for phase in range(5):
-        for low_cycles, accept in (
-            (2_980, False),
-            (BREAK_REJECT_MAX_CYCLES, False),
-            (BREAK_ACCEPT_MIN_CYCLES, True),
-        ):
-            t = math.ceil(t / CLK_PERIOD_NS) * CLK_PERIOD_NS + phase * CLK_PERIOD_NS + 10.0
-            ch = [0x21 + phase, 0x43 + phase, 0x65 + phase]
-            t = encode_packet(
-                0x00,
-                ch,
-                break_ns=float(low_cycles * CLK_PERIOD_NS),
-                mab_ns=12_000.0,
-                line=line,
-                t0=t,
-            )
-            if accept:
-                expected.extend(enumerate(ch, start=1))
-            t += 8_000.0
 
     # 6. Exact 88.0 us (4,400-cycle) BREAK + exact 8.0 us (400-cycle) minimum MAB.
     ch_min = [0x12, 0x34, 0x56]
