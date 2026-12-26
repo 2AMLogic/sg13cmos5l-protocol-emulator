@@ -2550,10 +2550,13 @@ class Checker:
                 c.err(f"{rel}:{i['no']}: unrecognised OUT UIO_OUT source {reg}")
             elif w["m"] == "SHF" and bits != tdi:
                 c.err(f"{rel}:{i['no']}: shifted data mask 0x{bits:02X}, expected jtag.TDI 0x{tdi:02X}")
-            elif w["m"] == "OR" and (
-                possible_bits(pos, reg) != tck or possible_bits(pos, w["ops"][1]) != tdi
-            ):
-                c.err(f"{rel}:{i['no']}: computed OUT UIO_OUT via OR must combine TCK and TDI masks")
+            elif w["m"] == "OR":
+                # TCK must be high on every iteration, even when the pattern bit is zero.
+                _, clock = self.prev_write(ins, pos, reg)
+                fixed_clock = clock and clock["m"] == "LDI" and self.imm(clock["ops"][1]) == tck
+                if not fixed_clock or possible_bits(pos, w["ops"][1]) != tdi:
+                    c.err(f"{rel}:{i['no']}: computed OUT UIO_OUT must OR the fixed TCK mask "
+                          f"0x{tck:02X} with the shifted TDI bit")
             driven_union |= bits
         c.sites += 1
         if driven_union != out_mask:

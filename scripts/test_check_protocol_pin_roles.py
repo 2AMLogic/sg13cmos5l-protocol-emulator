@@ -3770,6 +3770,14 @@ concrete_mutation_case(
 )
 
 concrete_mutation_case(
+    "jtag: TCK-high write must assert TCK regardless of the pattern",
+    "firmware/asm/jtag_probe.asm",
+    "OR    R0, R3",
+    "AND   R0, R1\n        OR    R0, R3",
+    "must OR the fixed TCK mask",
+)
+
+concrete_mutation_case(
     "jtag: wrong TDO sample mask fails",
     "firmware/asm/jtag_probe.asm",
     "LDI   R0, 0x04         ; TDO mask (uio[2])",

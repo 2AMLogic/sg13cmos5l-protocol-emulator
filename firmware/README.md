@@ -2203,7 +2203,7 @@ while `TCK = 0` (never on the same `OUT` that moves `TCK`) and samples `TDO`
 
 | Phase / `.cyclesec` | `TCK` high (cycles) | `TCK` low (cycles) | Period (cycles) | `TDO` sample after `TCK` fall | `TDO` sample before `TCK` rise |
 |---|---:|---:|---:|---:|---:|
-| `Test-Logic-Reset` (`tlr_bit`) | `1` | `3` (`6` on exit) | `4` | n/a (`TDO` hi-Z) | n/a (`TDO` hi-Z) |
+| `Test-Logic-Reset` (`tlr_bit`) | `1` | `3` (`6` on exit) | `4` (`7` on exit) | n/a (`TDO` hi-Z) | n/a (`TDO` hi-Z) |
 | State-navigation pulses | `1` | `1..4` | `2..5` | n/a (`TDO` hi-Z) | n/a (`TDO` hi-Z) |
 | IDCODE bits 0–30 | 1 | 8 | 9 | 4 | 4 |
 | IDCODE bit 31 (exit) | 1 | 10 | 11 | 4 | 6 |
