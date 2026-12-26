@@ -1,0 +1,45 @@
+# Copyright (c) 2026 2AMLogic
+# SPDX-License-Identifier: Apache-2.0
+#
+# Physical EBR floorplan for `icepi_zero_top` on `LFE5U-25F-6BG256C` (`nextpnr-ecp5 --pre-place`).
+#
+# Why this exists:
+#   The unmodified 4-engine ASIC DUT (`u_dut`: 1 boot ROM `DP16KD` + 4 engine 256x16
+#   SRAM `DP16KD`s = 5 EBRs) and all 38 40-pin header / clock I/O pads sit in the West
+#   half of the `LFE5U-25F` die (`X <= 44`), whereas the FPGA bench wrapper adds 14
+#   non-timing-critical support EBRs (`8` in `u_spi_flash_bram` for the 16 KiB SPI flash
+#   responder + `6` in `u_host_bridge` for program staging and RLE trace capture).
+#
+#   Without floorplanning, the analytical placer scatters wrapper EBRs into the West EBR
+#   slots (`X = 4..39`), wedging apart `u_dut`'s `u_boot_rom` -> `u_sram` critical path
+#   (~49.3 MHz). Pinning the 14 wrapper EBRs into the East EBR wing (`X >= 46` across
+#   `Y = 25` and `Y = 37`, 20 sites available) leaves the entire West wing uncongested
+#   for `u_dut`, closing >51 MHz on Seed 1 (and passing across multiple seeds) with
+#   `src/` and `rtl/` 100% untouched.
+
+_ctx = globals()["ctx"]
+_PlaceStrength = globals()["PlaceStrength"]
+
+east_bels = []
+for bel in _ctx.getBels():
+    if "DP16KD" in str(_ctx.getBelType(bel)):
+        loc = _ctx.getBelLocation(bel)
+        if loc.x >= 46:
+            east_bels.append((loc.x, loc.y, loc.z, bel))
+
+# Place from East-most (`X = 66` inward toward `X = 46`) across `Y = 37` and `Y = 25`.
+east_bels.sort(key=lambda item: (-item[0], -item[1], item[2]))
+
+wrap_idx = 0
+for kv in sorted(_ctx.cells, key=lambda item: str(item.first)):
+    cname = str(kv.first)
+    cell = kv.second
+    if "DP16KD" not in str(cell.type):
+        continue
+    if "u_spi_flash_bram" in cname or "u_host_bridge" in cname:
+        if wrap_idx >= len(east_bels):
+            raise RuntimeError(
+                f"Wrapper DP16KD count ({wrap_idx + 1}) exceeds East-wing capacity ({len(east_bels)})"
+            )
+        _ctx.bindBel(east_bels[wrap_idx][3], cell, _PlaceStrength.STRENGTH_FIXED)
+        wrap_idx += 1

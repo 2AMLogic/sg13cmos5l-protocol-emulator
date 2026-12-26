@@ -45,11 +45,11 @@ VERILOG_SRCS=(
   "../../src/tt_um_2amlogic_protocol_emulator.v"
 )
 
-echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 without cross-cone share)"
+echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 with isolated wrapper ABC9 cones)"
 "${YOSYS}" -l build/yosys.log \
-  -p "read_verilog ${VERILOG_SRCS[*]}; synth_ecp5 -noccu2 -run begin:coarse -top icepi_zero_top; proc -latches error; flatten; tribuf -logic; deminout; opt_expr; opt_clean; opt -nodffe -nosdff; fsm; opt; wreduce; peepopt; opt_clean; techmap -map +/cmp2lut.v -D LUT_WIDTH=4; opt_expr; opt_clean; alumacc; opt; memory -nomap; opt_clean; scratchpad -set abc9.D 1000; synth_ecp5 -noccu2 -run map_ram:check; hierarchy -check; blackbox =A:whitebox; delete t:tt_2am_owl_emblem; write_json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json"
+  -p "read_verilog ${VERILOG_SRCS[*]}; setattr -mod -set keep_hierarchy 1 spi_flash_bram host_bridge; synth_ecp5 -noccu2 -run begin:coarse -top icepi_zero_top; proc -latches error; flatten; tribuf -logic; deminout; opt_expr; opt_clean; opt -nodffe -nosdff; fsm; opt; wreduce; peepopt; opt_clean; techmap -map +/cmp2lut.v -D LUT_WIDTH=4; opt_expr; opt_clean; alumacc; opt; memory -nomap; opt_clean; scratchpad -set abc9.D 1000; synth_ecp5 -noccu2 -run map_ram:check; setattr -mod -unset keep_hierarchy *; flatten; opt_clean; hierarchy -check; blackbox =A:whitebox; delete t:tt_2am_owl_emblem; write_json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json"
 
-echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz)"
+echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, East-wing wrapper EBR floorplan)"
 PNR_OK=0
 for PNR_SEED in 1 3 2 5 7 11 13 17 19 23; do
   if "${NEXTPNR}" \
@@ -58,6 +58,7 @@ for PNR_SEED in 1 3 2 5 7 11 13 17 19 23; do
     --speed 6 \
     --seed "${PNR_SEED}" \
     --placer-heap-timingweight 40 \
+    --pre-place pre_place.py \
     --json build/icepi_zero.json \
     --lpf icepi_zero.lpf \
     --textcfg build/icepi_zero.config \

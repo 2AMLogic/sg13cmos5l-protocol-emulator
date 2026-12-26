@@ -37,6 +37,7 @@ import binascii
 import hashlib
 import importlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -79,7 +80,8 @@ CLK_PERIOD_NS = 20.0
 F_CLK_HZ = 50_000_000.0
 DEFAULT_BAUD = 1_000_000
 CAN_BIT_PERIOD_NS = 400 * CLK_PERIOD_NS  # 400 clks * 20 ns = 8,000 ns (125 kbit/s)
-FLASH_BRAM_CAPACITY = 4096  # 8 x 512-byte boot images; the emulator layout (DR 0030) does not fit
+LEGACY_FLASH_BRAM_CAPACITY = 4096  # ICP2 v2
+FLASH_BRAM_CAPACITY = 16384  # 32 x 512-byte images (8 DP16KD EBRs); fits the 12,288-byte DR 0030 layout
 EXTERNAL_FLASH_REFUSED = (
     "--external-flash is refused: this bench's flash-booted slot boots can_2a, and can_2a drives "
     "uio[0..3] (the flash's /CS, MOSI, MISO and SCK) after boot, because UIO_DIR is its scratch "
@@ -347,9 +349,8 @@ class HostBridgeCodec:
             raise ValueError(f"flash start_addr {start_addr} out of range 0..{FLASH_BRAM_CAPACITY - 1}")
         if start_addr + n > FLASH_BRAM_CAPACITY:
             raise ValueError(
-                f"flash image ({n} bytes @ 0x{start_addr:03x}) exceeds {FLASH_BRAM_CAPACITY}-byte wrapper BRAM, "
-                "which holds 512-byte boot images only; the emulator layout (firmware/flash_layout.json, "
-                "DR 0030) needs the external W25Q128JV module"
+                f"flash image ({n} bytes @ 0x{start_addr:04x}) exceeds {FLASH_BRAM_CAPACITY}-byte wrapper BRAM "
+                "(use an external W25Q128JV module for images larger than 16 KiB)"
             )
         hdr = bytes([
             SYNC_REQ,
@@ -770,43 +771,224 @@ def compute_bitstream_sha256(bitstream: Path) -> Dict[str, object]:
     }
 
 
-def detect_openfpgaloader_board(loader_bin: str) -> str:
+def detect_openfpgaloader_board(loader_bin: str) -> Optional[str]:
     proc = subprocess.run(
         [loader_bin, "--list-boards"], capture_output=True, text=True, check=False
     )
-    if "icepi-zero" in proc.stdout:
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "").strip().splitlines()
+        detail = f" ({err[0]})" if err else ""
+        print(
+            f"warning: '{loader_bin} --list-boards' exited with status {proc.returncode}{detail}; "
+            "falling back to raw FT231X JTAG pin map (-c ft231X --pins=7:3:5:6)",
+            file=sys.stderr,
+        )
+        return None
+    tokens = set(re.findall(r"[A-Za-z0-9_-]+", proc.stdout or ""))
+    if "icepi-zero" in tokens:
         return "icepi-zero"
-    return "icepi_zero"
+    if "icepi_zero" in tokens:
+        return "icepi_zero"
+    return None
 
 
-def flash_bitstream(bitstream: Path, write_flash: bool = False) -> Dict[str, object]:
-    info = compute_bitstream_sha256(bitstream)
-    loader = shutil.which("openFPGALoader") or "/opt/homebrew/bin/openFPGALoader"
-    if not Path(loader).exists():
-        raise FileNotFoundError("openFPGALoader not found on PATH")
-    board = detect_openfpgaloader_board(loader)
-    cmd = [loader, "-b", board, str(bitstream)]
+def nonempty_ftdi_serial(value: str) -> str:
+    if value == "":
+        raise argparse.ArgumentTypeError("FTDI serial number must not be empty")
+    return value
+
+
+def build_openfpgaloader_cmd(
+    loader_bin: str,
+    bitstream: Path,
+    write_flash: bool = False,
+    ftdi_serial: Optional[str] = None,
+) -> List[str]:
+    board = detect_openfpgaloader_board(loader_bin)
+    if board is not None:
+        cmd = [loader_bin, "-b", board]
+    else:
+        # Older distro packages (e.g. Debian openfpgaloader 0.13.1) predate the
+        # `icepi-zero` board table entry; use the manufacturer's FT231X JTAG pin map.
+        cmd = [loader_bin, "-c", "ft231X", "--pins=7:3:5:6"]
+    if ftdi_serial is not None:
+        cmd.extend(["--ftdi-serial", nonempty_ftdi_serial(ftdi_serial)])
+    cmd.append(str(bitstream))
     if write_flash:
         cmd.append("--write-flash")
+    return cmd
+
+
+def flash_bitstream(
+    bitstream: Path,
+    write_flash: bool = False,
+    ftdi_serial: Optional[str] = None,
+) -> Dict[str, object]:
+    info = compute_bitstream_sha256(bitstream)
+    loader = shutil.which("openFPGALoader")
+    if loader is None:
+        for candidate in ("/opt/homebrew/bin/openFPGALoader", "/usr/bin/openFPGALoader"):
+            if Path(candidate).exists():
+                loader = candidate
+                break
+    if loader is None or not Path(loader).exists():
+        raise FileNotFoundError("openFPGALoader not found on PATH")
+    cmd = build_openfpgaloader_cmd(loader, bitstream, write_flash=write_flash, ftdi_serial=ftdi_serial)
     print(f"==> Bitstream SHA-256: {info['sha256']} ({info['size_bytes']} bytes)", flush=True)
     print(f"==> Running: {' '.join(cmd)}", flush=True)
     subprocess.run(cmd, check=True)
     return info
 
 
-def _require_pyserial():
+class _PosixTermiosSerial:
+    """Zero-dependency POSIX `termios` + `select` 8N1 raw serial port fallback
+    used when `pyserial` is not installed (e.g. PEP 668 externally-managed Linux hosts)."""
+
+    def __init__(self, port: str, baudrate: int, timeout: float) -> None:
+        import os
+        import termios
+
+        self._os = os
+        self._termios = termios
+        self.port = port
+        self.baudrate = baudrate
+        self.timeout = float(timeout)
+        flags = os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK
+        self._fd = os.open(port, flags)
+        try:
+            self._configure()
+        except Exception:
+            os.close(self._fd)
+            self._fd = -1
+            raise
+
+    def _configure(self) -> None:
+        t = self._termios
+        attrs = t.tcgetattr(self._fd)
+        # Linux speeds are encoded tokens (e.g. B115200 == 4098).
+        speed = getattr(t, f"B{self.baudrate}", None)
+        custom_speed = speed is None
+        if self.baudrate <= 0 or (custom_speed and sys.platform != "darwin"):
+            raise ValueError(f"unsupported baud rate {self.baudrate} on {self.port}")
+        if custom_speed:
+            speed = t.B115200  # configure raw mode before applying IOSSIOSPEED
+        attrs[0] = 0  # iflag: raw, no IXON/IXOFF/ICRNL/BRKINT/PARMRK
+        attrs[1] = 0  # oflag: raw, no OPOST
+        cflag = t.CS8 | t.CREAD | t.CLOCAL
+        if hasattr(t, "CRTSCTS"):
+            cflag &= ~t.CRTSCTS
+        attrs[2] = cflag
+        attrs[3] = 0  # lflag: non-canonical, no ECHO/ICANON/ISIG/IEXTEN
+        attrs[6][t.VMIN] = 0
+        attrs[6][t.VTIME] = 0
+        attrs[4] = speed
+        attrs[5] = speed
+        try:
+            t.tcsetattr(self._fd, t.TCSANOW, attrs)
+        except t.error as exc:
+            raise RuntimeError(
+                f"failed to set {self.baudrate} baud on {self.port} via termios: {exc}"
+            ) from exc
+
+        if custom_speed:
+            import fcntl
+            import struct
+
+            iossiospeed = 0x80085402 if struct.calcsize("P") == 8 else 0x80045402
+            try:
+                fcntl.ioctl(self._fd, iossiospeed, struct.pack("N", self.baudrate))
+            except OSError as exc:
+                raise RuntimeError(
+                    f"failed to set {self.baudrate} baud on {self.port} via macOS IOSSIOSPEED: {exc}"
+                ) from exc
+            return
+
+        readback = t.tcgetattr(self._fd)
+        if readback[4] != speed or readback[5] != speed:
+            raise RuntimeError(
+                f"termios baud mismatch on {self.port}: requested {self.baudrate} "
+                f"(speed token {speed}), achieved ispeed={readback[4]} ospeed={readback[5]}"
+            )
+
+    def __enter__(self) -> "_PosixTermiosSerial":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._fd >= 0:
+            self._os.close(self._fd)
+            self._fd = -1
+
+    def reset_input_buffer(self) -> None:
+        self._termios.tcflush(self._fd, self._termios.TCIFLUSH)
+
+    def reset_output_buffer(self) -> None:
+        self._termios.tcflush(self._fd, self._termios.TCOFLUSH)
+
+    def write(self, data: bytes) -> int:
+        import select
+        import time
+
+        mv = memoryview(data)
+        sent = 0
+        deadline = time.monotonic() + max(self.timeout, 1.0)
+        while sent < len(mv):
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                raise TimeoutError(f"serial write timeout on {self.port} after {sent}/{len(mv)} bytes")
+            _, wlist, _ = select.select([], [self._fd], [], rem)
+            if not wlist:
+                raise TimeoutError(f"serial write timeout on {self.port} after {sent}/{len(mv)} bytes")
+            n = self._os.write(self._fd, mv[sent:])
+            sent += n
+        return sent
+
+    def read(self, n: int) -> bytes:
+        import errno
+        import select
+        import time
+
+        out = bytearray()
+        deadline = time.monotonic() + self.timeout
+        while len(out) < n:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                break
+            rlist, _, _ = select.select([self._fd], [], [], rem)
+            if not rlist:
+                break
+            try:
+                chunk = self._os.read(self._fd, n - len(out))
+            except OSError as exc:
+                if exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
+                    continue
+                raise
+            if not chunk:
+                break
+            out.extend(chunk)
+        return bytes(out)
+
+
+def open_serial_port(port: str, baud: int, timeout: float):
     try:
         import serial  # type: ignore
-    except ImportError as exc:
-        raise RuntimeError(
-            "pyserial is required for --port live hardware access (`pip install pyserial`)"
-        ) from exc
-    return serial
+    except ImportError:
+        serial = None
+    if serial is not None:
+        return serial.Serial(port=port, baudrate=baud, timeout=timeout)
+    import os
+
+    if os.name == "posix":
+        return _PosixTermiosSerial(port=port, baudrate=baud, timeout=timeout)
+    raise RuntimeError(
+        "pyserial is required for --port live hardware access on non-POSIX hosts (`pip install pyserial`)"
+    )
 
 
 def read_pins_on_serial_hardware(port: str, baud: int = DEFAULT_BAUD) -> Dict[str, int]:
-    serial = _require_pyserial()
-    with serial.Serial(port=port, baudrate=baud, timeout=3.0) as ser:
+    with open_serial_port(port=port, baud=baud, timeout=3.0) as ser:
         ser.reset_input_buffer()
         ser.reset_output_buffer()
         ser.write(HostBridgeCodec.encode_ping())
@@ -816,8 +998,7 @@ def read_pins_on_serial_hardware(port: str, baud: int = DEFAULT_BAUD) -> Dict[st
 
 
 def soft_reset_serial_hardware(port: str, baud: int, *, hold_rst: bool, bench_flags: Optional[int] = None) -> None:
-    serial = _require_pyserial()
-    with serial.Serial(port=port, baudrate=baud, timeout=3.0) as ser:
+    with open_serial_port(port=port, baud=baud, timeout=3.0) as ser:
         ser.reset_input_buffer()
         ser.reset_output_buffer()
         ser.write(HostBridgeCodec.encode_ping())
@@ -843,17 +1024,28 @@ def run_on_serial_hardware(
     check_crc: bool = True,
     hold_reset_after: bool = False,
 ) -> ExecResult:
-    serial = _require_pyserial()
-
+    flash_packet = None
+    if flash_image_bytes is not None:
+        flash_packet = HostBridgeCodec.encode_stage_flash(0, flash_image_bytes)
     bank_words = {b: parse_hex_words(p) for b, p in sorted(bank_hex_paths.items())}
     exp_crc = compute_multibank_pm_crc(bank_words) if bank_words else 0x0000
 
-    with serial.Serial(port=port, baudrate=baud, timeout=5.0) as ser:
+    with open_serial_port(port=port, baud=baud, timeout=5.0) as ser:
         ser.reset_input_buffer()
         ser.reset_output_buffer()
 
         ser.write(HostBridgeCodec.encode_ping())
-        HostBridgeCodec.decode_ping(ser.read(8))
+        _, version, _ = HostBridgeCodec.decode_ping(ser.read(8))
+        # STAGE_FLASH acknowledges the incoming CRC even if the write address wraps.
+        if (
+            flash_image_bytes is not None
+            and len(flash_image_bytes) > LEGACY_FLASH_BRAM_CAPACITY
+            and version != 3
+        ):
+            raise ValueError(
+                f"ICP2 v{version} cannot confirm capacity for {len(flash_image_bytes)} bytes. "
+                "Reflash the board with the 16 KiB bitstream (--flash) or use at most 4096 bytes."
+            )
 
         ser.write(HostBridgeCodec.encode_set_cfg(0x00, run_ui, host_mask))
         cfg_echo = HostBridgeCodec.decode_set_cfg(ser.read(5))
@@ -868,7 +1060,7 @@ def run_on_serial_hardware(
 
         if flash_image_bytes is not None:
             exp_fcrc = compute_bytes_crc16(flash_image_bytes)
-            ser.write(HostBridgeCodec.encode_stage_flash(0x0000, flash_image_bytes))
+            ser.write(flash_packet)
             fcnt, fcrc = HostBridgeCodec.decode_stage_flash(ser.read(6))
             if fcnt != len(flash_image_bytes) or fcrc != exp_fcrc:
                 raise RuntimeError(
@@ -1210,6 +1402,101 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         "results": results,
         "all_passed": True,
     }
+
+
+def run_iverilog_flash_bram_probe(
+    prog_words: Sequence[int],
+    staged_chunks: Sequence[Tuple[int, bytes]],
+    capture_cycles: int,
+    read_count: int,
+) -> bytes:
+    """Stage one or more `(start_addr, payload)` chunks into `spi_flash_bram` over
+    the 8N1 UART `CMD_STAGE_FLASH` interface under `iverilog`, run `prog_words`
+    with `BENCH_FLASH_EMU_EN` enabled. The streaming probe strobes
+    each byte onto uo_out with a one-cycle active-low pulse on uio[4]."""
+    iverilog = find_sim_tool("iverilog")
+    vvp = find_sim_tool("vvp")
+    verilog_sources = _common_verilog_sources() + [SCRIPT_DIR / "tb_icepi_zero_loopback.v"]
+
+    with tempfile.TemporaryDirectory(prefix="icepi_flash16k_sim_") as tmp:
+        tmp_dir = Path(tmp)
+        vvp_bin = tmp_dir / "icepi_flash16k.vvp"
+        script_file = tmp_dir / "uart_script.txt"
+        resp_file = tmp_dir / "uart_resp.txt"
+
+        # Scale UART clocks per bit for bulk staging in simulation.
+        subprocess.run(
+            [iverilog, "-g2012", "-Wall", "-s", "tb_icepi_zero_loopback",
+             "-Ptb_icepi_zero_loopback.CLKS_PER_BIT=10", "-o", str(vvp_bin)]
+            + [str(s) for s in verilog_sources],
+            check=True,
+        )
+
+        script_lines: List[str] = []
+
+        def emit_tx(pkt: bytes) -> None:
+            for b in pkt:
+                script_lines.append(f"T {b:02x}")
+
+        emit_tx(HostBridgeCodec.encode_ping())
+        script_lines.append("R 8")
+        emit_tx(HostBridgeCodec.encode_set_cfg(0x00, 0x00, 0xFF))
+        script_lines.append("R 5")
+        emit_tx(HostBridgeCodec.encode_set_bench(BENCH_FLASH_EMU_EN))
+        script_lines.append("R 3")
+
+        for addr, chunk in staged_chunks:
+            emit_tx(HostBridgeCodec.encode_stage_flash(addr, chunk))
+            script_lines.append("R 6")
+
+        exp_crc = compute_pm_crc(prog_words)
+        emit_tx(HostBridgeCodec.encode_stage_prog(prog_words))
+        script_lines.append("R 6")
+        emit_tx(
+            HostBridgeCodec.encode_exec(
+                exp_crc,
+                capture_cycles,
+                serial_load=True,
+                check_crc=True,
+                run_capture=True,
+            )
+        )
+        script_lines.append(f"F {read_count}")
+        script_lines.append("R 7")
+
+        script_file.write_text("\n".join(script_lines) + "\n", encoding="utf-8")
+        subprocess.run(
+            [vvp, str(vvp_bin), f"+SCRIPT={script_file}", f"+RESP={resp_file}"],
+            timeout=300,
+            check=True,
+        )
+        raw_lines = resp_file.read_text(encoding="utf-8").splitlines()
+
+    rx_bytes = bytes(int(ln.strip(), 16) for ln in raw_lines if ln.strip() and not ln.strip().startswith("#"))
+    pos = 0
+
+    def take(n: int) -> bytes:
+        nonlocal pos
+        out = rx_bytes[pos : pos + n]
+        pos += n
+        return out
+
+    HostBridgeCodec.decode_ping(take(8))
+    HostBridgeCodec.decode_set_cfg(take(5))
+    if HostBridgeCodec.decode_set_bench(take(3)) != BENCH_FLASH_EMU_EN:
+        raise AssertionError("SET_BENCH mismatch")
+    for _addr, chunk in staged_chunks:
+        fcnt, fcrc = HostBridgeCodec.decode_stage_flash(take(6))
+        if fcnt != len(chunk) or fcrc != compute_bytes_crc16(chunk):
+            raise AssertionError("STAGE_FLASH CRC/count mismatch")
+    pcnt, pcrc = HostBridgeCodec.decode_stage_prog(take(6))
+    if pcnt != len(prog_words) or pcrc != exp_crc:
+        raise AssertionError("STAGE_PROG CRC/count mismatch")
+    readback = take(read_count)
+    st, hw_crc, _rle = HostBridgeCodec.decode_exec(take(7))
+    if hw_crc != exp_crc or not (st & 0x02):
+        raise AssertionError(f"EXEC failed: status=0x{st:02x}, hw_crc=0x{hw_crc:04x}")
+    return readback
 
 
 class _ByteCursor:
@@ -1879,6 +2166,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="with --flash, write persistently to the onboard SPI configuration flash",
     )
     ap.add_argument(
+        "--ftdi-serial",
+        type=nonempty_ftdi_serial,
+        help="optional FT231X USB serial number passed as --ftdi-serial to openFPGALoader when multiple boards are attached",
+    )
+    ap.add_argument(
         "--verify-bitstream",
         action="store_true",
         help="compute and print SHA-256 of --bitstream against fpga/icepi_zero/build_metrics.json",
@@ -1923,8 +2215,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "--flash-image",
         type=Path,
         default=None,
-        help="optional .flash.bin boot image to stage at 0 of the wrapper's 4096-byte 0x03 SPI flash BRAM "
-             "(the emulator layout does not fit; it needs the external W25Q128JV module)",
+        help="optional .flash.bin image (up to 16,384 bytes, including the 12,288-byte DR 0030 layout) "
+             "to stage at 0 of the wrapper's 0x03 SPI flash BRAM",
     )
     ap.add_argument(
         "--external-flash",
@@ -1997,7 +2289,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(json.dumps(compute_bitstream_sha256(args.bitstream), indent=2))
 
     if args.flash:
-        flash_bitstream(args.bitstream, write_flash=args.write_flash)
+        flash_bitstream(args.bitstream, write_flash=args.write_flash, ftdi_serial=args.ftdi_serial)
 
     if args.read_pins:
         if not args.port:
