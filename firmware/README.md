@@ -2222,7 +2222,7 @@ Verified at RTL across `ir_length` in `{4, 5, 8, 16}` and four 32-bit `IDCODE`
 values plus four negative controls (wrong `TMS` sequence, late `TDO` sample,
 MSB-first bit order, and a low final `BYPASS` instruction bit) in
 [`verification/test_firmware_jtag.py`](../verification/test_firmware_jtag.py)
-([record](../verification/records/firmware-jtag/records/20261226-052428-294488d.md))
+([record](../verification/records/firmware-jtag/records/20261226-075711-9570eec.md))
 and across all 3 post-PnR 4-state SDF corners (`slow`/`typ`/`fast`, `0` `X`/`Z`
 errors, `0` RTL/ISS lockstep mismatches) via `scripts/run_silicon_assurance.py`.
 

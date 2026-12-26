@@ -262,7 +262,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:032f7cae359f6e4be4a500af08f7ef187ca48bb35dea1de69a37342a325a60fd"
+        "content_hash": "sha256:1d51640270e63888f44f6dcdabb5ebc7d99c91a2be3f09ac28b3c158e6d23bfe"
       },
       {
         "check": "present",
@@ -647,7 +647,7 @@
         "role": "testbench",
         "path": "verification/reference_models/jtag.py",
         "passed": true,
-        "content_hash": "sha256:d46ea45c4a0052d748b27a045858766486949d7ab4ffdb4604f7a45e13af93cf"
+        "content_hash": "sha256:50d46058c512d3cce15911ad2af3d12ba68793636aeb55e6f9de7d7d34d8abcf"
       },
       {
         "check": "present",
@@ -1396,7 +1396,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_jtag.py",
         "passed": true,
-        "content_hash": "sha256:a9f9efc5142c4f1b5a79dd9f404a0cc7389a3925c26cb63f4d53eb38b4432611"
+        "content_hash": "sha256:d3db8f530e5976fabf98ce78a248ad0efd0dac19886db749d1b1d79018d40a2b"
       },
       {
         "check": "present",
@@ -1592,7 +1592,7 @@
         "role": "testbench",
         "path": "verification/test_jtag_model.py",
         "passed": true,
-        "content_hash": "sha256:fbb2b54f4d477a208716097a2238096dada16a3fd289aaec8f93177b038d11d5"
+        "content_hash": "sha256:c71f0a1166bac9c20c869bfedc7419e0af495df670f5b9299fac7a16b18b67db"
       },
       {
         "check": "present",
