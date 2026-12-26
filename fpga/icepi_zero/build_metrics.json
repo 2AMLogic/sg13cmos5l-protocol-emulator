@@ -14,41 +14,41 @@
     "site": "M1",
     "net": "$glbnet$clk_50mhz$TRELLIS_IO_IN",
     "target_mhz": 50.0,
-    "fmax_mhz": 52.975,
-    "slack_ns": 1.123,
+    "fmax_mhz": 52.274,
+    "slack_ns": 0.87,
     "meets_50mhz": true
   },
   "summary": {
-    "lut4": 8090,
-    "trellis_comb": 8092,
-    "trellis_ff": 1996,
-    "dp16kd_ebr": 11,
+    "lut4": 8752,
+    "trellis_comb": 8754,
+    "trellis_ff": 2159,
+    "dp16kd_ebr": 19,
     "trellis_io": 38,
     "latch_count": 0
   },
   "yosys_cells": {
-    "DP16KD": 11,
-    "L6MUX21": 766,
-    "LUT4": 8090,
-    "PFUMX": 2170,
-    "TRELLIS_FF": 1996,
+    "DP16KD": 19,
+    "L6MUX21": 884,
+    "LUT4": 8752,
+    "PFUMX": 2429,
+    "TRELLIS_FF": 2159,
     "TRELLIS_IO": 8
   },
   "nextpnr_utilization": {
     "TRELLIS_COMB": {
-      "used": 8092,
+      "used": 8754,
       "available": 24288,
-      "utilization_pct": 33.32
+      "utilization_pct": 36.04
     },
     "TRELLIS_FF": {
-      "used": 1996,
+      "used": 2159,
       "available": 24288,
-      "utilization_pct": 8.22
+      "utilization_pct": 8.89
     },
     "DP16KD": {
-      "used": 11,
+      "used": 19,
       "available": 56,
-      "utilization_pct": 19.64
+      "utilization_pct": 33.93
     },
     "TRELLIS_IO": {
       "used": 38,
@@ -74,11 +74,11 @@
   "bitstream": {
     "path": "fpga/icepi_zero/build/icepi_zero.bit",
     "compressed": true,
-    "size_bytes": 239103,
-    "sha256": "77a324e5e326620f745fd4a5a17211a23403766af831b2cd2c4ae5ac0666d2fe"
+    "size_bytes": 270486,
+    "sha256": "bf002b66fcc4d4ca8441ed3052735e452f931210c57ec2d074d72ba2df3e46dc"
   },
   "toolchain": {
-    "yosys": "Yosys 0.69+272 (git sha1 230fb23f8, Release, Clang /usr/local/osxcross/target/bin/aarch64-apple-darwin25.5-clang++ 21.1.8)",
+    "yosys": "Yosys 0.69+272 (git sha1 230fb23f8, Release, Clang /usr/bin/clang++ 21.1.8)",
     "nextpnr_ecp5": "\"nextpnr-ecp5\" -- Next Generation Place and Route (Version nextpnr-0.11.1-54-g861c57be)"
   }
 }

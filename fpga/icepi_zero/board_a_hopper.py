@@ -1364,7 +1364,6 @@ def run_hardware_board_a_hopper(
     schedule_path.parent.mkdir(parents=True, exist_ok=True)
     schedule_path.write_text(json.dumps(header, indent=2) + "\n", encoding="utf-8")
 
-    serial_mod = runner._require_pyserial()
     codec = runner.HostBridgeCodec
     words_dir = REPO_ROOT / "firmware" / "build"
     images = {
@@ -1374,13 +1373,13 @@ def run_hardware_board_a_hopper(
     } if reload_mode == "host-bridge" else {}
 
     # Configure the fixed lane mapping exactly once, preserving B's running image.
-    with serial_mod.Serial(port=port_b, baudrate=baud, timeout=5.0) as peer:
+    with runner.open_serial_port(port=port_b, baud=baud, timeout=5.0) as peer:
         peer.reset_input_buffer()
         peer.write(codec.encode_set_bench(BOARD_B_FIXED_BENCH_CFG))
         if codec.decode_set_bench(peer.read(3)) != BOARD_B_FIXED_BENCH_CFG:
             raise RuntimeError("Board B did not acknowledge its fixed lane mapping")
 
-    with serial_mod.Serial(port=port_a, baudrate=baud, timeout=5.0) as ser:
+    with runner.open_serial_port(port=port_a, baud=baud, timeout=5.0) as ser:
         ser.reset_input_buffer()
         ser.write(codec.encode_ping())
         codec.decode_ping(ser.read(8))

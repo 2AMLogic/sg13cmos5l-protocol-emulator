@@ -314,6 +314,19 @@ test("loading text never states a figure the log does not give", () => {
   assert.equal(loadText(viewAt(sample, 900000).bLoad, "uart"), "is about to load uart into E2");
 });
 
+test("switches that share a timestamp leave the earlier ones empty and give the last every event at that time", () => {
+  const tied = [edge(100), change(100, "can", "i2c"), change(100, "i2c", "spi"), verdict(100, "accepted", "spi"), change(100, "spi", "uart"), edge(100)];
+  const events = [change(0, "uart", "can"), edge(10), verdict(20, "rejected", "uart"), ...tied, edge(110)];
+  const timeline = timelineOf(events);
+  const [opening, cold, first, middle, last] = timeline.episodes;
+  assert.deepEqual(opening.events, []);
+  assert.deepEqual(cold.events, events.slice(0, 3));
+  assert.deepEqual([first.events, middle.events], [[], []]);
+  assert.deepEqual(last.events, events.slice(3));
+  assert.deepEqual(timeline.episodes.map((episode) => [episode.tStart, episode.tEnd]), [[0, 0], [0, 100], [100, 100], [100, 100], [100, 110]]);
+  assert.deepEqual(timeline.episodes.map((episode) => episode.tFirstEdge), [null, 10, null, null, 100]);
+});
+
 test("the unified 2am-protocol-run-log sample matches check_run_log.py window summaries", () => {
   const unified = buildTimeline(parseRunLog(UNIFIED_SAMPLE));
   const summaries = UNIFIED_SAMPLE.trim().split("\n")

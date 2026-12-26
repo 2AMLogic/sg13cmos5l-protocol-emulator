@@ -668,7 +668,7 @@ class BoardAHopperTests(unittest.TestCase):
 
         serial.write.side_effect = write
         serial.read.side_effect = lambda size: pending.read(size)
-        with mock.patch.object(runner, "_require_pyserial", return_value=mock.Mock(Serial=lambda **_: serial)):
+        with mock.patch.object(runner, "open_serial_port", return_value=serial):
             runner.run_on_serial_hardware("sim", 1_000_000, {0: image}, runner.DEFAULT_CAPTURE_CYCLES["spi_mode0"])
 
         flags = hopper.BENCH_ONEWAY_LANES | hopper.BENCH_LANE_MUX_MUTE | hopper.MARKER_HOLD_RESET
