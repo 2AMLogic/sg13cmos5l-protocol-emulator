@@ -94,12 +94,12 @@ theorem no_data_dependent_latency_relational (s1 s2 : CoreState) (inp1 inp2 : Co
 Cocotb and 3-corner SDF simulations exercise real post-route standard-cell
 delays, but can check only a **finite set of concrete frames**. Layer 9 uses the
 Lean 4 operational model (cross-checked word for word against the committed
-`eth_10bt_p.hex` and `eth_10bt_n.hex` binaries by Stage 2b and
-`gen_lean_eth10bt.py --check`) to prove protocol-level properties universally
+`eth_10bt_p.hex`, `eth_10bt_n.hex`, `supervisor.hex` and `classify_rules.hex`
+binaries by Stage 2b and `gen_lean_eth10bt.py --check`) to prove protocol-level properties universally
 across **all $2^{8k}$ payload byte sequences** for every valid payload-table
-length $0 \le k \le 107$ (`148 + k < 256`). The passive-listen theorems also hold
-across **all infinite external pin/mailbox traces**; the two-engine `TD+`/`TD-`
-proof holds the external pin and mailbox inputs at `0`:
+length $0 \le k \le 107$ (`148 + k < 256`). The two-engine `TD+`/`TD-` proof holds the external pin and mailbox inputs at
+`0`. The listening-phase pad proof permits arbitrary classifier transitions,
+including transitions driven by external pins, mailboxes and writable SRAM.
 
 - **End-to-end `eth_10bt_p` Manchester frame timing (`Layer9FirmwareTiming.lean`, `26` theorems).**
   Chains the 39-cycle prologue (`prologue39`), inductive `payload_loop` over any
@@ -129,27 +129,27 @@ proof holds the external pin and mailbox inputs at `0`:
   and instantiates on committed `(eth_10bt_p.hex, eth_10bt_n.hex)` across all
   `3,456` frame-body cycles (`eth10bt_committed_images_complementary_frame`).
 - **Passive-listen unknown-bus harmlessness (`Layer9PassiveListen.lean`, `10` theorems).**
-  Proves two independent non-drive guarantees for an unknown-bus protocol
-  classifier (`uio[7:4]`): (a) hardware crossbar mask isolation
-  (`classifier_zero_bus_mask_zero_contribution`,
-  `dr0030_listening_phase_bus_pins_undriven`: while Engine 1's
-  `PIN_UIO_MASK &&& 0xF0 = 0x00`, satisfied at reset and under
-  `CLASSIFIER_UIO_MASK = 0x00`, Engine 1 contributes `0` to `uio_oe[7:4]` and
-  `uio_out[7:4]` on every cycle for *every* 256-word program), and (b)
-  instruction-level `isPassiveUioWord` invariance
-  (`passive_program_syncSramRun_never_drives_uio`,
-  `passive_program_secondary_engine_never_drives_uio`: any image containing no
-  `WCTL UIO_DIR` or `WCTL UIO_OD` holds `uio_dir = 0 ∧ uio_od = 0 ∧ padUioOe =
-  0` across all `n : Nat` cycles and arbitrary `ui_in`/`uio_in`/mailbox traces,
-  instantiated on committed `eth_10bt_p.hex` in
-  `eth10btP_never_drives_uio_all_cycles`).
+  `classifyRules_slot1_supervisor_configuration` checks the committed
+  `supervisor.hex` boot request, release, and post-CRC start fragments. It
+  establishes that the successful Slot-1 start enables Engine 1 with zero UIO output ownership.
+  `classifyRules_slot1_listening_bus_undriven` applies the DR 0027/0030
+  crossbar to `classify_rules.hex`, the Slot-1 image proposed in DR 0033.
+  The listening window assumes Engine 0 issues no supervisor control writes
+  and keeps its own `UIO_DIR` and `UIO_OD` clear on `uio[7:4]`. The proof
+  allows every classifier transition, so its three `PM_DATA_LO` scratch writes
+  cannot compromise pad isolation. The real-RTL cold SPI-boot bench exercises
+  the image load and a WS2812 burst. Separately, the instruction-level
+  `isPassiveUioWord` invariant requires the fetched instructions to remain
+  passive. Its two unbounded SRAM runner theorems use immutable code memory.
 - **Program-mutation negative controls (`5` `lean_proof` faults in Stage 7).**
-  Five mutants alter `Layer9Eth10btImage.lean` (`NOP -> WAIT 1` half-bit slip,
-  dropped mid-bit `OUT`, flipped `eth_10bt_n` polarity, `WAIT 4 -> WAIT 3`
-  phase-alignment slip, and injected `WCTL UIO_DIR` in a passive program):
-  `verify_spine.py` verifies the mutated image module compiles cleanly on its
-  own (`rc == 0`) and is killed strictly by Lean 4 kernel proof rejection of the
-  dependent Layer 9 theorem module, without running Stage 2b `.hex` comparison.
+  Five mutants change a generated image word to stretch a half-bit, drop a
+  mid-bit transition, flip TD− polarity, shift engine phase, or grant the
+  classifier W2 output ownership during listening. The verifier requires a
+  clean image compile, rebuilds every affected import of the target, and
+  scores the expected proof diagnostic. An equivalent encoding of the same
+  NOP at the half-bit site passes the Lean timing proof. Missing imports,
+  signals and unexpected diagnostics fail verification. Stage 2b separately
+  checks the fidelity of the generated tables.
 
 ---
 

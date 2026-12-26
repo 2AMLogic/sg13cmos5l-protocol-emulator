@@ -258,7 +258,7 @@ theorem n_tail7 (mem : Mem256)
         flag_z := ((y ^^^ 0xFF#8) == 0#8)
         crc_state := p1Step c 0xEDB88320#32 0x1F#5 true (x.getLsbD 0) } ∧
     fwUioLine mem 6 s = manchesterBitBar (x.getLsbD 0) := by
-  have w1C : memRead8 mem 0x1C#8 = 0xA700#16 := hcode _ (by decide)
+  have w1C : memRead8 mem 0x1C#8 = 0xA700#16 := hcode _ (by decide) -- proof-obligation: td-minus-polarity
   have w1D : memRead8 mem 0x1D#8 = 0xA413#16 := hcode _ (by decide)
   have w1E : memRead8 mem 0x1E#8 = 0x2600#16 := hcode _ (by decide)
   have w1F : memRead8 mem 0x1F#8 = 0xA300#16 := hcode _ (by decide)
@@ -1124,7 +1124,7 @@ theorem twoEngine_startup16_phase_lock
   have wP07 : memRead8 memP 0x07#8 = 0xA01B#16 := hcodeP _ (by decide)
   have wP08 : memRead8 memP 0x08#8 = 0x1003#16 := hcodeP _ (by decide)
   have wP09 : memRead8 memP 0x09#8 = 0xA01A#16 := hcodeP _ (by decide)
-  have wP0A : memRead8 memP 0x0A#8 = 0xB004#16 := hcodeP _ (by decide)
+  have wP0A : memRead8 memP 0x0A#8 = 0xB004#16 := hcodeP _ (by decide) -- proof-obligation: engine-phase-lock
   have wN00 : memRead8 memN 0x00#8 = 0x1000#16 := hcodeN _ (by decide)
   have wN01 : memRead8 memN 0x01#8 = 0xA300#16 := hcodeN _ (by decide)
   have wN02 : memRead8 memN 0x02#8 = 0x1001#16 := hcodeN _ (by decide)

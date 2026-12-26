@@ -3,27 +3,15 @@
   formal/lean/Layer9PassiveListen.lean
 
   Layer 9 (Epic #880, Phase 1, Item 3): Passive-Listen Harmlessness Theorems.
-  Proves two independent, machine-checked guarantees that a listening /
-  protocol-classifier engine never drives any unknown-bus pin (`uio[7:4]`,
-  or any `uio[7:0]` pin at all), across all cycles and all arbitrary external
-  pin and mailbox inputs:
-    1. Hardware Crossbar Pin-Mask Guarantee (DR 0027 / DR 0030 §4):
-       While Engine 1's `PIN_UIO_MASK` clears the unknown-bus nibble
-       (`p.m1 &&& 0xF0 = 0x00`, satisfied by reset `0x00` and by
-       `supervisor.asm`'s `CLASSIFIER_UIO_MASK = 0x00`), Engine 1's contribution
-       to `uio_oe[7:4]` and `uio_out[7:4]` is identically zero on every cycle
-       for EVERY 256-word program and EVERY pin input — even if an arbitrary or
-       adversarial Engine 1 program writes `0xFF` to `UIO_DIR` and `UIO_OD`.
-    2. Instruction-Level Passive-Program Guarantee (DR 0030 §4):
-       Any 256-word SRAM image whose words contain neither `WCTL UIO_DIR`
-       (`0x00`) nor `WCTL UIO_OD` (`0x01`) (`isPassiveUioWord`) inductively
-       preserves `uio_dir = 0x00 ∧ uio_od = 0x00` (and therefore
-       `padUioOe = 0x00`, holding all 8 `uio` output enables low / high-Z)
-       from reset across ALL `n : Nat` clock cycles and ALL arbitrary `ui_in`,
-       `uio_in`, and DR 0027 mailbox traces on both `syncSramRun` and
-       `engineRunWithPeerTrace`. Instantiated by kernel decision on the
-       committed `eth_10bt_p.hex` image, with `eth_10bt_n.hex` (`0x03: WCTL UIO_DIR`)
-       as a negative witness.
+  The DR 0027/0030 crossbar protects the unknown-bus nibble (uio[7:4])
+  when the supervisor leaves the classifier's output mask clear. The Slot-1
+  instantiation checks the committed supervisor's release/start instructions
+  and applies the pad guarantee to the committed classify_rules image.
+  Its proof allows arbitrary classifier transitions, including SRAM writes.
+
+  The separate instruction invariant applies to the immutable-memory models
+  syncSramRun and engineRunWithPeerTrace. An initial word scan alone places
+  no constraint on instructions fetched from writable hardware SRAM.
 
   Zero `sorry`, zero custom axioms, zero external dependencies.
 -/
@@ -47,7 +35,7 @@ open Layer9Eth10btImage
 /-- Unknown-bus lower-Pmod nibble `uio[7:4]` (`W0..W3`, DR 0030 §2–§4, `supervisor.asm` line 15). -/
 def BUS_UIO_MASK : BitVec 8 := 0xF0#8
 
-/-- Classifier `PIN_UIO_MASK` assigned by `supervisor.asm` (`CLASSIFIER_UIO_MASK = 0x00`). -/
+/-- Zero classifier output mask in the DR 0030 listening configuration. -/
 def CLASSIFIER_UIO_MASK : BitVec 8 := 0x00#8
 
 private theorem crossbarMux_bit_indep_of_m1_false
@@ -159,8 +147,8 @@ theorem nonzero_bus_mask_can_drive_bus_counterexample :
 /-! ## Part B: Instruction-Level Passive-Program Harmlessness (`isPassiveUioWord`) -/
 
 /-- Decidable predicate: 16-bit instruction word `w` is neither `WCTL UIO_DIR` (`0x00`)
-    nor `WCTL UIO_OD` (`0x01`). Any program whose 256 words satisfy `isPassiveUioWord`
-    can never enable push-pull or open-drain output drivers on `uio[7:0]`. -/
+    nor `WCTL UIO_OD` (`0x01`). Applied to each fetched instruction, this predicate
+    rules out writes to either output-enable register. -/
 def isPassiveUioWord (w : BitVec 16) : Bool :=
   let d := decodeWord w
   !((d.opcode == OP_OUT) && (d.rs == PORT_UI_IN) &&
@@ -245,7 +233,7 @@ theorem passiveUioWord_coreStep_preserves_zero
         simp [coreStep, hrst, hrp, hfvf, hdir, hod]
 
 /-- L9.P6: Unbounded Single-Core Synchronous-SRAM Passive-Program Harmlessness —
-    For ANY 256-word SRAM image `mem : Mem256` containing no `WCTL UIO_DIR` or `WCTL UIO_OD`
+    For any immutable 256-word SRAM image `mem : Mem256` containing no `WCTL UIO_DIR` or `WCTL UIO_OD`
     (`∀ a, isPassiveUioWord (mem a) = true`), ANY uninitialized power-up SRAM latch `latch0`,
     ANY arbitrary `ui_in`/`uio_in`/`pm_crc` trace `pins`, and EVERY clock cycle `n : Nat`,
     `uio_dir = 0x00`, `uio_od = 0x00`, and `padUioOe = 0x00` (all 8 `uio` output enables low)! -/
@@ -285,11 +273,11 @@ theorem passive_program_syncSramRun_never_drives_uio
   exact ⟨hd, ho, by rw [hd, ho]; exact padUioOe_zero_dir_zero_od _⟩
 
 /-- L9.P7: Unbounded DR 0027 Secondary-Engine (`protocol_engine_shim` + SRAM) Passive-Program
-    Harmlessness — For ANY secondary engine SRAM image `prog : Mem256` with
+    Harmlessness — For any immutable secondary engine SRAM image `prog : Mem256` with
     `∀ a, isPassiveUioWord (prog a) = true`, ANY `rom`, ANY uninitialized SRAM latch `latch0`,
     ANY time-varying reset/enable/mailbox/pin trace `env` (`ui_in`, `uio_in`, `MBOX_DATA`,
     `MBOX_STATUS`), and EVERY clock cycle `n : Nat`, `uio_dir = 0x00`, `uio_od = 0x00`, and
-    `padUioOe = 0x00` (even if `PIN_UIO_MASK` were set to `0xFF`)! -/
+    `padUioOe = 0x00`. The runner holds `e.sram = prog` at every step. -/
 theorem passive_program_secondary_engine_never_drives_uio
     (prog rom : Mem256)
     (hprog : ∀ a : Fin 256, isPassiveUioWord (prog a) = true)
@@ -363,7 +351,96 @@ theorem passive_program_secondary_engine_never_drives_uio
   dsimp only
   exact ⟨hd, ho, by rw [hd, ho]; exact padUioOe_zero_dir_zero_od _⟩
 
-/-! ## Part C: Committed `.hex` Instantiation & Negative Witness -/
+/-! ## Part C: Committed Slot-1 Classifier and Supervisor Handoff -/
+
+/-- Instruction-boundary step for the supervisor's register-control fragments.
+    The shim uses the real Engine 0 ENG_CTRL readback, and extended writes go
+    through the same supervisor transition used by the Layer 8 crossbar model. -/
+private def supervisorFirmwareStep (st : CoreState × SupervisorState) : CoreState × SupervisorState :=
+  let (c, sup) := st
+  let word := supervisorWord c.pc
+  let d := decodeWord word
+  let readback := sup.cfg_target_eng ++ 0#2 ++ sup.eng_run_mask
+  let sh := Layer2LatencyLoad.timingProj c
+  let inp := shimWrappedCoreInputs sh c true true word 0#16 readback 0#8 0#8 0#16 true
+  let wctl := shimExtWctlValid sh true false word 0#16
+  (coreStep c inp, supervisorStep sup true wctl d.imm8 (c.regs.read d.rd) [])
+
+private def supervisorFirmwareRun :
+    Nat → CoreState × SupervisorState → CoreState × SupervisorState
+  | 0, st => st
+  | n + 1, st => supervisorFirmwareRun n (supervisorFirmwareStep st)
+
+-- Start at the bootstrap selector (0x06), after CRC initialization. The first
+-- fragment decodes the Slot-1 request and stops Engine 1 and releases its pins.
+private def classifierBeforeLoad : CoreState × SupervisorState :=
+  supervisorFirmwareRun 20
+    ({ coreResetState with fetch_valid := true, pc := 0x06#8 }, supervisorResetState)
+
+-- After a successful Slot-1 load and CRC check, the supervisor resumes at
+-- 0xA6. This fragment takes the classifier branch and starts Engine 1.
+private def classifierListeningSupervisor : SupervisorState :=
+  (supervisorFirmwareRun 13
+    ({ coreResetState with fetch_valid := true, pc := 0xA6#8 }, classifierBeforeLoad.2)).2
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 2000000 in
+/-- L9.P8: The committed supervisor's boot request selects Slot 1 and Engine 1.
+    The load path stops that engine, and the successful start path enables it
+    while leaving all secondary UIO output masks clear. -/
+theorem classifyRules_slot1_supervisor_configuration :
+    classifierBeforeLoad.1.regs.read 0#2 = 1#8 ∧
+    classifierBeforeLoad.2.cfg_target_eng = 1#2 ∧
+    classifierBeforeLoad.2.eng_run_mask = 1#4 ∧
+    classifierListeningSupervisor.eng_run_mask = 3#4 ∧
+    classifierListeningSupervisor.uio_masks = resetPinMasks := by
+  have hmask : classifierListeningSupervisor.uio_masks = resetPinMasks := by
+    rfl -- proof-obligation: classifier-listen-mask
+  exact ⟨rfl, rfl, rfl, rfl, hmask⟩
+
+/-- Run an arbitrary classifier transition from the committed, zero-padded
+    Slot-1 image. The transition can change memory, latch, and all registers. -/
+private def classifyRulesRun (step : Nat → EngineExecState → EngineExecState)
+    (latch0 : BitVec 16) : Nat → EngineExecState
+  | 0 => { core := coreResetState, shim := shimResetState,
+           sram := fun a => classifyRulesWord (BitVec.ofNat 8 a.val), latch := latch0 }
+  | n + 1 => step n (classifyRulesRun step latch0 n)
+
+private def listeningSupervisorRun
+    (peerWrites : Nat → List (Bool × BitVec 8 × BitVec 8)) : Nat → SupervisorState
+  | 0 => classifierListeningSupervisor
+  | n + 1 => supervisorStep (listeningSupervisorRun peerWrites n) true false 0#8 0#8
+      (peerWrites n)
+
+/-- L9.P9: While the supervisor is listening (no Engine 0 writes to the
+    supervisor controls and Engine 0's own direction/open-drain bits clear
+    on the bus), the Slot-1 classifier cannot drive uio[7:4]. Its transition
+    and peer WCTL traces are unrestricted, including any SRAM writes. -/
+theorem classifyRules_slot1_listening_bus_undriven
+    (step : Nat → EngineExecState → EngineExecState)
+    (peerWrites : Nat → List (Bool × BitVec 8 × BitVec 8))
+    (latch0 : BitVec 16) (n : Nat) (e0 : CoreState)
+    (hdir0 : e0.uio_dir &&& BUS_UIO_MASK = 0#8)
+    (hod0 : e0.uio_od &&& BUS_UIO_MASK = 0#8) :
+    let sup := listeningSupervisorRun peerWrites n
+    let e1 := (classifyRulesRun step latch0 n).core
+    (multiUioOe sup.uio_masks e0.port_uio_out e1.port_uio_out 0#8 0#8
+      e0.uio_dir e1.uio_dir 0#8 0#8 e0.uio_od e1.uio_od 0#8 0#8) &&& BUS_UIO_MASK = 0#8 := by
+  have hsup : ∀ k, listeningSupervisorRun peerWrites k = classifierListeningSupervisor := by
+    intro k
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      simp only [listeningSupervisorRun, ih]
+      have hrun : classifierListeningSupervisor.eng_run_mask.getLsbD 0 = true := by
+        rw [classifyRules_slot1_supervisor_configuration.2.2.2.1]
+        rfl
+      exact (non_supervisor_isolation_and_eng0_always_enabled classifierListeningSupervisor
+        true false 0#8 0#8 (peerWrites k) [] hrun).1
+  dsimp only
+  rw [hsup, classifyRules_slot1_supervisor_configuration.2.2.2.2]
+  exact (dr0030_listening_phase_bus_pins_undriven resetPinMasks _ _ _ _ _ _ _ _ _ _ _ _
+    rfl rfl rfl hdir0 hod0).1
 
 /-- Depth-16 `16 x 16` exhaustive check over all 256 `BitVec 8` addresses. -/
 private theorem all_bv8_check (p : BitVec 8 → Bool)
@@ -384,37 +461,20 @@ private theorem all_bv8_check (p : BitVec 8 → Bool)
     rw [hdecomp, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
   simpa [heq] using h2
 
-/-- `Mem256` wrapper around the committed `eth_10bt_p.hex` image (`eth10btPWord`). -/
-def eth10btPMemPassive (a : Fin 256) : BitVec 16 :=
-  eth10btPWord (BitVec.ofNat 8 a.val)
+private def classifierScratchWrite (addr : BitVec 8) : Bool :=
+  corePmWe { coreResetState with fetch_valid := true }
+    { rst_n := true, run_phase := true, instr_word := classifyRulesWord addr,
+      rom_word := 0#16, port_ui_in := 0#8, port_uio_in := 0#8, pm_crc := 0#16,
+      serial_loaded := true }
 
-/-- L9.P8: Kernel-checked exhaustive audit of all 256 words of committed `eth_10bt_p.hex`:
-    not a single word is `WCTL UIO_DIR` (`0x00`) or `WCTL UIO_OD` (`0x01`)!
-    (Mutating any word of `eth10btPWord` to `WCTL UIO_DIR` makes this proof fail in Lean.) -/
-theorem eth10btP_all_words_passive_uio :
-    ∀ a : Fin 256, isPassiveUioWord (eth10btPMemPassive a) = true := by
-  have hall : ∀ addr : BitVec 8, isPassiveUioWord (eth10btPWord addr) = true :=
-    all_bv8_check _ rfl
-  intro a
-  exact hall (BitVec.ofNat 8 a.val)
-
-/-- L9.P9: Instantiating `passive_program_syncSramRun_never_drives_uio` on the committed
-    `eth_10bt_p.hex` image proves that across ALL `n : Nat` clock cycles and ALL arbitrary
-    `ui_in`/`uio_in` pin traces, `eth_10bt_p.hex` never asserts `uio_dir`, `uio_od`, or `padUioOe`. -/
-theorem eth10btP_never_drives_uio_all_cycles
-    (pins : Nat → BitVec 8 × BitVec 8 × BitVec 16)
-    (latch0 : BitVec 16) (n : Nat) :
-    let s := (syncSramRun eth10btPMemPassive pins 0 n (coreResetState, latch0)).1
-    s.uio_dir = 0#8 ∧
-    s.uio_od = 0#8 ∧
-    padUioOe s.port_uio_out s.uio_dir s.uio_od = 0#8 :=
-  passive_program_syncSramRun_never_drives_uio eth10btPMemPassive eth10btP_all_words_passive_uio
-    pins latch0 n
-
-/-- L9.P10: Negative witness on committed `eth_10bt_n.hex` — word `0x03` (`0xA000 = WCTL UIO_DIR, R0`)
-    is rejected by `isPassiveUioWord` (`false`). -/
-theorem eth10btN_word_0x03_not_passive_uio :
-    isPassiveUioWord (eth10btNWord 0x03#8) = false :=
-  rfl
+/-- L9.P10: The initial Slot-1 words contain no direction or open-drain
+    writes, and the three scratch writes really are PM_DATA_LO instructions.
+    The crossbar result above is independent of this initial-image audit. -/
+theorem classifyRules_initial_image_audit :
+    (∀ a : BitVec 8, isPassiveUioWord (classifyRulesWord a) = true) ∧
+    classifierScratchWrite 0x2F#8 = true ∧
+    classifierScratchWrite 0x48#8 = true ∧
+    classifierScratchWrite 0x6F#8 = true := by
+  exact ⟨all_bv8_check _ rfl, rfl, rfl, rfl⟩
 
 end Layer9PassiveListen

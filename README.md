@@ -58,8 +58,10 @@ source. Building on that operational model, Layer 9 proves protocol-firmware
 theorems on the shipped 2-engine 10BASE-T transmitter (`eth_10bt_p.hex` /
 `eth_10bt_n.hex` — 3-cycle half-bit Manchester grid, mandatory mid-bit
 transitions, and `TD+`/`TD-` differential opposition across **all** $2^{8k}$
-payloads for any table length $k \le 107$) and passive-listen bus non-drive
-across all infinite pin traces, where simulation tests only finite frames.
+payloads for any table length $k \le 107$) and bus isolation for the Slot-1
+`classify_rules.hex` classifier. While the supervisor keeps its listening mask,
+the classifier cannot drive `uio[7:4]`, including during scratch SRAM writes.
+Simulation tests finite frames and concrete pin traces.
 
 | Check | Result |
 |---|---|
