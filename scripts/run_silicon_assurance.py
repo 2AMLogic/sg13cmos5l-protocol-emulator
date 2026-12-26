@@ -136,6 +136,11 @@ DRIVE_OFFSET_NS = 4.0
 SAMPLE_OFFSET_NS = 16.0
 SAMPLE_OFFSET_PS = 16_000
 
+# DR 0029 10BASE-T frame the firmware pair transmits.
+ETH_10BT_FRAME_OCTETS = 64
+ETH_10BT_UDP_PORT = 4660
+ETH_10BT_UDP_PAYLOAD = "HELLO JANE STREET!"
+
 # DR 0029 10BASE-T transmit runs at the bench's 60 MHz even-picosecond period
 # (16,666 ps = 8,333 ps half-period; 3 cycles = 50 ns Manchester half-bit) with
 # the SDC's 4.0 ns input and output delays unchanged (sample strobe = 12,666 ps).
@@ -4389,6 +4394,16 @@ def _ethernet_pin_burst(
     return changes, worst
 
 
+def _check_eth_10bt_frame(octet_count: Any, udp_port: Any, payload_ascii: Any) -> None:
+    """Frame oracle shared by the live grader and retained-record validation."""
+    if (octet_count, udp_port, payload_ascii) != (
+        ETH_10BT_FRAME_OCTETS, ETH_10BT_UDP_PORT, ETH_10BT_UDP_PAYLOAD
+    ):
+        raise AssertionError(
+            f"unexpected eth_10bt decoded frame len={octet_count} port={udp_port} payload={payload_ascii!r}"
+        )
+
+
 def grade_multi_engine_waveform(
     plan: MultiEngineSimPlan,
     events: list[tuple[int, str, str, str]],
@@ -4607,9 +4622,7 @@ def grade_multi_engine_waveform(
         changes, worst_edge_error_ps = _ethernet_pin_burst(events, plan.clk_period_ps)
         octets, _ = ethernet_10bt.decode(changes)
         udp_port, payload = ethernet_10bt.udp_payload(octets)
-        assert len(octets) == 64 and udp_port == 0x1234 and payload == b"HELLO JANE STREET!", (
-            f"unexpected eth_10bt decoded frame len={len(octets)} port={udp_port} payload={payload!r}"
-        )
+        _check_eth_10bt_frame(len(octets), udp_port, payload.decode("ascii", errors="replace"))
         return {
             "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
             "violations": 0,
@@ -4962,8 +4975,20 @@ def _validate_multi_engine_runs(plan: MultiEngineSimPlan, entry: dict) -> None:
            for key in ("min_clk_to_out_ns", "max_clk_to_out_ns")):
         raise ValueError(f"{plan.demo_id}: whole-ns corner timing; refresh this demo with the 1 ps logger")
     if plan.demo_id == "multi_engine_eth_10bt":
+        rtl_check = entry["rtl_reference"]["multi_engine_check"]
         for result in [entry["rtl_reference"], *entry["corners"].values()]:
             check = result["multi_engine_check"]
+            try:
+                _check_eth_10bt_frame(
+                    check.get("frame_octets"), check.get("udp_port"), check.get("udp_payload_ascii")
+                )
+            except AssertionError as exc:
+                raise ValueError(f"cached {plan.demo_id}: {exc}; refresh this demo") from exc
+            # RTL and SDF runs share one sample digest, so the burst shape must agree too.
+            for field in ("differential_pair_changes", "burst_end_cycle"):
+                value = check.get(field)
+                if not isinstance(value, int) or value <= 0 or value != rtl_check.get(field):
+                    raise ValueError(f"cached {plan.demo_id} invalid {field}; refresh this demo")
             error_ps = check.get("max_pin_edge_error_ps")
             if (check.get("logger_resolution_ps") != 1
                     or not isinstance(error_ps, int) or not 0 <= error_ps <= EDGE_TOLERANCE_PS):
@@ -6184,6 +6209,9 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
             f"{mc['nom_fast_1p32V_m40C']:.3f} ns`"
         )
 
+    def _me_crc(dentry: dict[str, Any], bank: int) -> str:
+        return f"0x{int(dentry['loaded_banks'][str(bank)]['expected_pm_crc_hex'], 16):04X}"
+
     me_rows = []
     if "multi_engine_bridge" in demos_by_id:
         d_bridge = demos_by_id["multi_engine_bridge"]
@@ -6199,17 +6227,17 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
             if min(b_spreads) == max(b_spreads)
             else f"`{min(b_spreads):.1f} .. {max(b_spreads):.1f} ps` SDF SCLK period spread"
         )
-        me_rows.append(f"""| **`multi_engine_bridge`**{dr27_label} | Engines `0, 1, 2` (`0x156A`, `0xC105`, `0xFBEB`) | `{d_bridge['run_cycles']:,}` | `spi.check_burst` + `ws2812.Ws2812Decoder`: concurrent `500 kbaud` UART RX (`ui_in[1]`) -> 1-cycle `0->1->2` `MBOX` -> `1.5625 MHz` SPI Mode-0 TX (`6` bytes `A5 3C 81 5A F0 0F`) -> `800 kHz` WS2812B TX (`2` GRB pixels); **`0.000 ns` cycle-grid cross-engine jitter**, {b_spread_txt} across **`{b_overlap}` 3-way simultaneous active cycles** | {_me_dly_cell(d_bridge)} | `{d_bridge['x_or_z_errors_total']}` | `{d_bridge['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
+        me_rows.append(f"""| **`multi_engine_bridge`**{dr27_label} | Engines `0, 1, 2` (`{_me_crc(d_bridge, 0)}`, `{_me_crc(d_bridge, 1)}`, `{_me_crc(d_bridge, 2)}`) | `{d_bridge['run_cycles']:,}` | `spi.check_burst` + `ws2812.Ws2812Decoder`: concurrent `500 kbaud` UART RX (`ui_in[1]`) -> 1-cycle `0->1->2` `MBOX` -> `1.5625 MHz` SPI Mode-0 TX (`6` bytes `A5 3C 81 5A F0 0F`) -> `800 kHz` WS2812B TX (`2` GRB pixels); **`0.000 ns` cycle-grid cross-engine jitter**, {b_spread_txt} across **`{b_overlap}` 3-way simultaneous active cycles** | {_me_dly_cell(d_bridge)} | `{d_bridge['x_or_z_errors_total']}` | `{d_bridge['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
     if "multi_engine_loopback" in demos_by_id:
         d_loop = demos_by_id["multi_engine_loopback"]
         l_glitches = sum(
             d_loop["corners"][c.name]["multi_engine_check"]["dr0020_1ps_high_drive_glitches"]
             for c in CORNER_SPECS
         )
-        me_rows.append(f"""| **`multi_engine_loopback`**{dr27_label} | Engines `0, 1` (`0xB271`, `0xB380`) | `{d_loop['run_cycles']:,}` | `uart.UartDecoder` + `1 ps` DR 0020 pad audit: concurrent Controller (Engine 0 push-pull `1.25 Mbaud` UART on `uio[0]` + DR 0020 open-drain pulses on `uio[1]`) + Target (Engine 1 `uio_in[1:0]` RX + `1->0` `MBOX_DATA` echo); `4` frames (`A5 3C 96 0F`), `0x00..0x44` verification progression, **`{l_glitches}` `1 ps` DR 0020 high-drive glitches** | {_me_dly_cell(d_loop)} | `{d_loop['x_or_z_errors_total']}` | `{d_loop['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
+        me_rows.append(f"""| **`multi_engine_loopback`**{dr27_label} | Engines `0, 1` (`{_me_crc(d_loop, 0)}`, `{_me_crc(d_loop, 1)}`) | `{d_loop['run_cycles']:,}` | `uart.UartDecoder` + `1 ps` DR 0020 pad audit: concurrent Controller (Engine 0 push-pull `1.25 Mbaud` UART on `uio[0]` + DR 0020 open-drain pulses on `uio[1]`) + Target (Engine 1 `uio_in[1:0]` RX + `1->0` `MBOX_DATA` echo); `4` frames (`A5 3C 96 0F`), `0x00..0x44` verification progression, **`{l_glitches}` `1 ps` DR 0020 high-drive glitches** | {_me_dly_cell(d_loop)} | `{d_loop['x_or_z_errors_total']}` | `{d_loop['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
     if "multi_engine_sec_pm_reload_eng3" in demos_by_id:
         d_sec = demos_by_id["multi_engine_sec_pm_reload_eng3"]
-        me_rows.append(f"""| **`multi_engine_sec_pm_reload_eng3`**{dr27_label} | Engines `0, 3` (`0xC3C8` + runtime `SEC_PM_LO` `0x1F`) | `{d_sec['run_cycles']:,}` | Supervisor Engine 0 writes Engine 3's `256×16` SRAM at runtime via `PM_ADDR`/`PM_DATA_HI`/`SEC_PM_LO` (`0x1F`), unmasks `uo_out[6]`, exchanges `0<->3` `MBOX` (`0x55`), halts Engine 3, overwrites SRAM with Program B, restarts Engine 3, and verifies `0<->3` `MBOX` reply (`0x33`) | {_me_dly_cell(d_sec)} | `{d_sec['x_or_z_errors_total']}` | `{d_sec['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
+        me_rows.append(f"""| **`multi_engine_sec_pm_reload_eng3`**{dr27_label} | Engines `0, 3` (`{_me_crc(d_sec, 0)}` + runtime `SEC_PM_LO` `0x1F`) | `{d_sec['run_cycles']:,}` | Supervisor Engine 0 writes Engine 3's `256×16` SRAM at runtime via `PM_ADDR`/`PM_DATA_HI`/`SEC_PM_LO` (`0x1F`), unmasks `uo_out[6]`, exchanges `0<->3` `MBOX` (`0x55`), halts Engine 3, overwrites SRAM with Program B, restarts Engine 3, and verifies `0<->3` `MBOX` reply (`0x33`) | {_me_dly_cell(d_sec)} | `{d_sec['x_or_z_errors_total']}` | `{d_sec['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
 
     if d_eth is not None:
         eth_slow = d_eth["corners"]["nom_slow_1p08V_125C"]
@@ -6221,7 +6249,7 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
                 f" The largest measured TD pin edge error across the three SDF corners was `{worst_ps:,} ps` "
                 f"from the 50 ns half-bit grid (receiver tolerance `{EDGE_TOLERANCE_PS:,} ps`)."
             )
-        me_rows.append(f"""| **`multi_engine_eth_10bt`** *(DR 0029, `60 MHz`)* | Engines `0, 1` (`eth_10bt_p.hex` `0x0D81`, `eth_10bt_n.hex` `0x3DE6`) | `{d_eth['run_cycles']:,}` | `ethernet_10bt.decode` + `udp_payload` (`MultiEngineEmulator` ISS lockstep): 2-engine lockstep `10BASE-T` TX (`TD+` on `uo_out[0]`, `TD-` on `uio[0]`); decoded `{eth_chk['frame_octets']}`-octet Ethernet/IPv4/UDP frame (`{eth_chk['udp_payload_ascii']}` on UDP port `{eth_chk['udp_port']}`, CRC-32 FCS & `>= 250 ns` `TP_IDL`, `{eth_chk['differential_pair_changes']:,}` differential pair changes ending at cycle `{eth_chk['burst_end_cycle']:,}`, `{eth_chk['violations']}` violations).{eth_pin_timing} | {_me_dly_cell(d_eth)} | `{d_eth['x_or_z_errors_total']}` | `{d_eth['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
+        me_rows.append(f"""| **`multi_engine_eth_10bt`** *(DR 0029, `60 MHz`)* | Engines `0, 1` (`{d_eth['loaded_banks']['0']['image']}.hex` `{_me_crc(d_eth, 0)}`, `{d_eth['loaded_banks']['1']['image']}.hex` `{_me_crc(d_eth, 1)}`) | `{d_eth['run_cycles']:,}` | `ethernet_10bt.decode` + `udp_payload` (`MultiEngineEmulator` ISS lockstep): 2-engine lockstep `10BASE-T` TX (`TD+` on `uo_out[0]`, `TD-` on `uio[0]`); decoded `{eth_chk['frame_octets']}`-octet Ethernet/IPv4/UDP frame (`{eth_chk['udp_payload_ascii']}` on UDP port `{eth_chk['udp_port']}`, CRC-32 FCS & `>= 250 ns` `TP_IDL`, `{eth_chk['differential_pair_changes']:,}` differential pair changes ending at cycle `{eth_chk['burst_end_cycle']:,}`, `{eth_chk['violations']}` violations).{eth_pin_timing} | {_me_dly_cell(d_eth)} | `{d_eth['x_or_z_errors_total']}` | `{d_eth['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
         eth_fw_cnt = len(d_eth["firmware_images"])
         coverage_note = (
             f"**Full `firmware/build/*.hex` Track 1 coverage (`{len(covered)}/{len(inventory)}` committed images):** "

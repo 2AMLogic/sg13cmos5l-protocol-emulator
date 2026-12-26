@@ -1084,6 +1084,23 @@ def test_partial_refresh_outputs() -> None:
                 workload(stale, name, multi)["corners"][fast][field] = wrong
                 rejected(stale, flag, target, field)
 
+        # A retained Ethernet record must describe the frame the live grader accepts.
+        for tag in ("rtl", *EXPECTED_CORNERS):
+            for field, wrong in (
+                ("frame_octets", 0),
+                ("udp_port", 0),
+                ("udp_payload_ascii", ""),
+                ("differential_pair_changes", 0),
+                ("burst_end_cycle", 1),
+            ):
+                stale = deepcopy(doc)
+                retained = workload(stale, ethernet, True)
+                result = retained["rtl_reference"] if tag == "rtl" else retained["corners"][tag]
+                result["multi_engine_check"][field] = wrong
+                # RTL is the burst-shape reference, so a bad RTL value may surface at a corner.
+                rejected(stale, "--refresh-images", single,
+                         "differential_pair_changes|burst_end_cycle|decoded frame")
+
         # Match provenance per retained workload, not the summary-wide
         # hashes or the cycle sample digest (which cannot attest timing).
         bridge = "multi_engine_bridge"
@@ -1120,6 +1137,24 @@ def test_partial_refresh_outputs() -> None:
         output.write_text(json.dumps(legacy))
         assert refresh("--refresh-multi-engine", "all") == 0
         assert json.loads(output.read_text())["tracks"]["track1_post_pnr_sdf_protocols"] == track
+
+
+def test_multi_engine_audit_rows_render_measured_bank_crcs() -> None:
+    """A firmware refresh changes the loaded-bank CRCs; the audit rows must follow."""
+    doc = _load_summary()
+    demos = doc["tracks"]["track1_post_pnr_sdf_protocols"]["multi_engine_sdf"]["demos"]
+    expected = []
+    for demo in demos:
+        for bank in demo["loaded_banks"].values():
+            crc = 0xE000 + len(expected)
+            bank["expected_pm_crc_hex"] = f"0x{crc:04x}"
+            expected.append(f"`0x{crc:04X}`")
+    rows = "\n".join(
+        line for line in rsa.render_silicon_assurance_markdown(doc).splitlines()
+        if line.startswith("| **`multi_engine_")
+    )
+    for crc in expected:
+        assert crc in rows, f"audit rows do not render measured bank CRC {crc}"
 
 
 def test_full_inventory_requires_multi_engine_images() -> None:
@@ -1740,6 +1775,7 @@ def main() -> int:
     runner_tests = [
         test_runner_pure_helpers_and_negative_controls,
         test_partial_refresh_outputs,
+        test_multi_engine_audit_rows_render_measured_bank_crcs,
         test_full_inventory_requires_multi_engine_images,
         test_render_trial_summary,
         test_render_archived_pre_ethernet_summary,
