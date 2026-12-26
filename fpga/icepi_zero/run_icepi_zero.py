@@ -995,6 +995,19 @@ class SimJob:
         raise ValueError(f"SimJob({self.label!r}) requires hex_path or bank_programs")
 
 
+def _read_single_board_response(path: Path) -> Tuple[bytes, str]:
+    """Read hex bytes and the last monitor comment emitted by the loopback testbench."""
+    payload = bytearray()
+    monitor = ""
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("#"):
+            monitor = line
+        elif line:
+            payload.append(int(line, 16))
+    return bytes(payload), monitor
+
+
 def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, object]:
     """Compile the 4-engine `icepi_zero_top` under `iverilog` and execute a
     single-board UART host-bridge session over `usb_rx`/`usb_tx`."""
@@ -1117,38 +1130,18 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
             check=True,
         )
 
-        raw_lines = resp_file.read_text(encoding="utf-8").splitlines()
+        rx_bytes, pad_comment = _read_single_board_response(resp_file)
 
-    rx_bytes = bytearray()
-    pad_comment = ""
-    for ln in raw_lines:
-        ln = ln.strip()
-        if not ln:
-            continue
-        if ln.startswith("#"):
-            pad_comment = ln
-        else:
-            rx_bytes.append(int(ln, 16))
-
-    cursor = 0
-
-    def take(n: int) -> bytes:
-        nonlocal cursor
-        if cursor + n > len(rx_bytes):
-            raise RuntimeError(f"UART response truncated: needed {n} bytes at {cursor}, total {len(rx_bytes)}")
-        chunk = bytes(rx_bytes[cursor : cursor + n])
-        cursor += n
-        return chunk
-
-    magic, ver, _st = HostBridgeCodec.decode_ping(take(8))
-    cfg_tuple = HostBridgeCodec.decode_set_cfg(take(5))
+    cursor = _ByteCursor(rx_bytes, "Loopback")
+    magic, ver, _st = HostBridgeCodec.decode_ping(cursor.take(8))
+    cfg_tuple = HostBridgeCodec.decode_set_cfg(cursor.take(5))
     if cfg_tuple != (0x00, 0x00, 0xFF):
         raise AssertionError(f"SET_CFG echo mismatch: {cfg_tuple}")
 
     results = []
     for job, banks_map, bank_words, use_bank_cmd, true_crc, sent_exp_crc in job_specs:
         if not use_bank_cmd:
-            staged_cnt, staged_crc = HostBridgeCodec.decode_stage_prog(take(6))
+            staged_cnt, staged_crc = HostBridgeCodec.decode_stage_prog(cursor.take(6))
             if staged_cnt != len(bank_words[0]) or staged_crc != true_crc:
                 raise AssertionError(
                     f"[{job.label}] STAGE_PROG mismatch: cnt={staged_cnt}/{len(bank_words[0])}, "
@@ -1157,14 +1150,14 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         else:
             for bank_id, words in bank_words.items():
                 b_exp_crc = compute_pm_crc(words)
-                rbank, staged_cnt, staged_crc = HostBridgeCodec.decode_stage_bank(take(7))
+                rbank, staged_cnt, staged_crc = HostBridgeCodec.decode_stage_bank(cursor.take(7))
                 if rbank != bank_id or staged_cnt != len(words) or staged_crc != b_exp_crc:
                     raise AssertionError(
                         f"[{job.label}] STAGE_BANK[{bank_id}] mismatch: bank={rbank}, "
                         f"cnt={staged_cnt}/{len(words)}, crc=0x{staged_crc:04x}/0x{b_exp_crc:04x}"
                     )
 
-        status, hw_crc, rle_cnt = HostBridgeCodec.decode_exec(take(7))
+        status, hw_crc, rle_cnt = HostBridgeCodec.decode_exec(cursor.take(7))
         if hw_crc != true_crc:
             raise AssertionError(
                 f"[{job.label}] DUT uo_out PM_CRC readback 0x{hw_crc:04x} != 0x{true_crc:04x}"
@@ -1186,11 +1179,11 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
             })
             continue
 
-        hdr = take(4)
+        hdr = cursor.take(4)
         eff_cnt = (hdr[2] << 8) | hdr[3]
         if eff_cnt != rle_cnt:
             raise AssertionError(f"[{job.label}] RLE count mismatch: {eff_cnt} vs {rle_cnt}")
-        body = take(5 * eff_cnt + 1)
+        body = cursor.take(5 * eff_cnt + 1)
         records = HostBridgeCodec.decode_read_trace(hdr + body)
 
         prog_label = "+".join(
@@ -1220,8 +1213,7 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
             "grade": verdict,
         })
 
-    if cursor != len(rx_bytes):
-        raise AssertionError(f"unconsumed trailing UART bytes: {len(rx_bytes) - cursor}")
+    cursor.assert_done()
 
     if len(jobs) > 1 and ("uo=0 " in pad_comment or "uio=0 " in pad_comment or "run=0 " in pad_comment):
         raise AssertionError(f"40-pin GPIO header outputs did not toggle during loopback: {pad_comment}")
@@ -1302,30 +1294,22 @@ def run_iverilog_flash_bram_probe(
             timeout=300,
             check=True,
         )
-        raw_lines = resp_file.read_text(encoding="utf-8").splitlines()
+        rx_bytes, _ = _read_single_board_response(resp_file)
 
-    rx_bytes = bytes(int(ln.strip(), 16) for ln in raw_lines if ln.strip() and not ln.strip().startswith("#"))
-    pos = 0
-
-    def take(n: int) -> bytes:
-        nonlocal pos
-        out = rx_bytes[pos : pos + n]
-        pos += n
-        return out
-
-    HostBridgeCodec.decode_ping(take(8))
-    HostBridgeCodec.decode_set_cfg(take(5))
-    if HostBridgeCodec.decode_set_bench(take(3)) != BENCH_FLASH_EMU_EN:
+    cursor = _ByteCursor(rx_bytes, "Flash probe")
+    HostBridgeCodec.decode_ping(cursor.take(8))
+    HostBridgeCodec.decode_set_cfg(cursor.take(5))
+    if HostBridgeCodec.decode_set_bench(cursor.take(3)) != BENCH_FLASH_EMU_EN:
         raise AssertionError("SET_BENCH mismatch")
     for _addr, chunk in staged_chunks:
-        fcnt, fcrc = HostBridgeCodec.decode_stage_flash(take(6))
+        fcnt, fcrc = HostBridgeCodec.decode_stage_flash(cursor.take(6))
         if fcnt != len(chunk) or fcrc != compute_bytes_crc16(chunk):
             raise AssertionError("STAGE_FLASH CRC/count mismatch")
-    pcnt, pcrc = HostBridgeCodec.decode_stage_prog(take(6))
+    pcnt, pcrc = HostBridgeCodec.decode_stage_prog(cursor.take(6))
     if pcnt != len(prog_words) or pcrc != exp_crc:
         raise AssertionError("STAGE_PROG CRC/count mismatch")
-    readback = take(read_count)
-    st, hw_crc, _rle = HostBridgeCodec.decode_exec(take(7))
+    readback = cursor.take(read_count)
+    st, hw_crc, _rle = HostBridgeCodec.decode_exec(cursor.take(7))
     if hw_crc != exp_crc or not (st & 0x02):
         raise AssertionError(f"EXEC failed: status=0x{st:02x}, hw_crc=0x{hw_crc:04x}")
     return readback

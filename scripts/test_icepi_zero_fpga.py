@@ -37,7 +37,7 @@ import tempfile
 import textwrap
 import threading
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -121,6 +121,22 @@ def expand_top_ports(top_v_text: str) -> set[str]:
             for idx in range(min(hi, lo), max(hi, lo) + 1):
                 ports.add(f"{name}[{idx}]")
     return ports
+
+
+@contextmanager
+def replay_single_board_response(payload: bytes):
+    """Stand in for Icarus and write a testbench response file for the runner."""
+    def run(command, **kwargs):
+        for arg in command:
+            if arg.startswith("+RESP="):
+                path = Path(arg.removeprefix("+RESP="))
+                lines = ["# first monitor", "", *(f"{b:02x}" for b in payload), "  # last monitor  "]
+                path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with mock.patch.object(runner, "find_sim_tool", side_effect=lambda name: name), mock.patch.object(
+        subprocess, "run", side_effect=run
+    ):
+        yield
 
 
 class IcepiZeroFpgaTests(unittest.TestCase):
@@ -255,6 +271,25 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         tampered[-1] ^= 0x01
         with self.assertRaises(ValueError):
             codec.decode_read_trace(bytes(tampered))
+
+    def test_loopback_transcript_monitor_and_trailing_byte(self) -> None:
+        responses = bytes.fromhex("5a 81 49 43 50 32 03 00  5a 82 00 00 ff")
+        with replay_single_board_response(responses):
+            self.assertEqual(runner.run_iverilog_loopback([])["gpio_header_monitor"], "# last monitor")
+        with replay_single_board_response(responses + b"\xff"), self.assertRaisesRegex(AssertionError, "unconsumed"):
+            runner.run_iverilog_loopback([])
+
+    def test_flash_transcript_truncation_and_trailing_byte(self) -> None:
+        prefix = bytes.fromhex(
+            "5a 81 49 43 50 32 03 00  5a 82 00 00 ff  5a 83 02  5a 90 00 01 00 00"
+        )
+        # Two readback bytes follow STAGE_PROG, then a seven-byte EXEC frame.
+        with replay_single_board_response(prefix + b"\xa7"), self.assertRaisesRegex(
+            RuntimeError, r"truncated: needed 2 bytes at 22, total 23"
+        ):
+            runner.run_iverilog_flash_bram_probe([0], [], capture_cycles=1, read_count=2)
+        with replay_single_board_response(prefix + bytes.fromhex("a7 3c  5a a0 02 00 00 00 00  ff")):
+            self.assertEqual(runner.run_iverilog_flash_bram_probe([0], [], 1, 2), b"\xa7\x3c")
 
     def test_iverilog_sim_loopback_single_and_multi_engine(self) -> None:
         has_iverilog = bool(
