@@ -505,37 +505,42 @@ def _slice_signal(sig: Signal, t0: float, t1: float) -> Signal:
 
 def _decode_uart_frames_resilient(
     sig: Signal, t0: float, t1: float, *, capture_end: Optional[float] = None,
-) -> Tuple[List[Any], List[float]]:
-    """Decode each bounded frame independently, retaining in-window framing errors."""
+) -> Tuple[List[Any], List[float], List[float]]:
+    """Decode bounded frames, retaining framing errors and unfinished starts."""
     dec = UartDecoder(UART_BAUD)
     good_frames: List[Any] = []
     framing_errors: List[float] = []
+    incomplete: List[float] = []
     cursor = t0
     start = bisect_left(sig.transitions, t0, key=lambda edge: edge[0])
     available = t1 if capture_end is None else capture_end
     for idx in range(start, len(sig.transitions)):
         t_ns, level = sig.transitions[idx]
-        if t_ns >= t1 or t_ns + 10 * UART_BIT_NS > available:
+        if t_ns >= t1:
             break
         if level != 0 or t_ns < cursor:
             continue
+        if t_ns + 10 * UART_BIT_NS > available:
+            incomplete.append(t_ns)
+            break
         frame = _slice_signal(sig, t_ns - 1, t_ns + 10 * UART_BIT_NS)
         try:
             good_frames.extend(dec.decode(frame, t_ns - 1, max_frames=1))
         except UartFrameError:
             framing_errors.append(t_ns)
         cursor = t_ns + 9.5 * UART_BIT_NS
-    return good_frames, framing_errors
+    return good_frames, framing_errors, incomplete
 
 
 def _decode_can_frames(
     sig: Signal, t0: float, t1: float, *, peer_tail: Optional[Signal] = None,
     capture_end: Optional[float] = None,
-) -> Tuple[List[Any], List[Any]]:
-    """Bound each reference receiver call to one CAN frame's maximum wire length."""
+) -> Tuple[List[Any], List[Any], List[float]]:
+    """Decode bounded CAN frames and retain the SOF of a frame cut off by the window."""
     receiver = CanReceiver(CAN_BIT_NS)
     frames: List[Any] = []
     violations: List[Any] = []
+    incomplete: List[float] = []
     cursor = t0
     start = bisect_left(sig.transitions, t0, key=lambda edge: edge[0])
     for idx in range(start, len(sig.transitions)):
@@ -544,31 +549,33 @@ def _decode_can_frames(
             break
         if level or t_ns < cursor:
             continue
-        end = min(t1, t_ns + 140 * CAN_BIT_NS)
+        limit = t_ns + 140 * CAN_BIT_NS
+        end = min(t1, limit)
         window = _slice_signal(sig, t_ns - 1, end)
         # After a switch A's mux no longer represents the CAN bus. Only B's
         # own in-flight transmission can continue on its fixed directional lane.
         if (end == t1 and capture_end is not None and capture_end > end
                 and peer_tail is not None and not _level_at(peer_tail, t_ns)):
-            end = min(capture_end, t_ns + 140 * CAN_BIT_NS)
+            end = min(capture_end, limit)
             tail = _slice_signal(peer_tail, t1, end)
             window.add(t1, tail.initial)
             for edge, value in tail.transitions:
                 window.add(edge, value)
         result = receiver.decode(window, t_ns, end)
-        if not result.frames:
+        frame = result.frames[0] if result.frames else None
+        # The receiver may search later falling edges after failing to decode
+        # the SOF. Do not let one of those edges hide the unfinished start.
+        if (frame is None or frame.t_start != t_ns or
+                frame.t_end > end + TRACE_TIME_TOLERANCE_NS or
+                (frame.ack_slot_level is None and frame.stuff_error_at is None)):
+            if end < limit:
+                incomplete.append(t_ns)
+                break
             continue
-        frame = result.frames[0]
-        if frame.t_start >= t1:
-            break
         cursor = frame.t_end
-        if frame.t_end > end + TRACE_TIME_TOLERANCE_NS or (
-            frame.ack_slot_level is None and frame.stuff_error_at is None
-        ):
-            continue  # marker interrupted an unfinished frame
         frames.append(frame)
         violations.extend(v for v in result.violations if frame.t_start <= v.t_ns < frame.t_end)
-    return frames, sorted(violations, key=lambda v: v.t_ns)
+    return frames, sorted(violations, key=lambda v: v.t_ns), incomplete
 
 
 def _events_between(events: Sequence[Any], t0: float, t1: float, key: Any) -> Sequence[Any]:
@@ -595,13 +602,13 @@ def _peer_drain_end(sig: Signal, protocol: Optional[str], start: float, end: flo
     """Only exempt a frame with a start before this marker and an end after it."""
     if protocol == "uart":
         length = 10 * UART_BIT_NS
-        frames, _ = _decode_uart_frames_resilient(sig, start - 2 * length, min(end, start + length))
+        frames, _, _ = _decode_uart_frames_resilient(sig, start - 2 * length, min(end, start + length))
         for frame in frames:
             if frame.t_start < start < frame.t_start + length:
                 return frame.t_start + length
     elif protocol == "can":
         length = 140 * CAN_BIT_NS
-        frames, _ = _decode_can_frames(sig, start - 2 * length, min(end, start + length))
+        frames, _, _ = _decode_can_frames(sig, start - 2 * length, min(end, start + length))
         for frame in frames:
             if frame.crc_ok and frame.t_start < start < frame.t_end:
                 return frame.t_end
@@ -614,6 +621,10 @@ def _check_noise(
     edges = sig.transitions
     first = bisect_left(edges, start, key=lambda edge: edge[0])
     stop = bisect_left(edges, end, key=lambda edge: edge[0])
+    # The outgoing mux can release the previous CAN slot's dominant lane on
+    # the marker edge. The new noise image still has to start with a fall.
+    if first < stop and edges[first] == (start, 1):
+        first += 1
     count = stop - first
     if count <= len(NOISE_EDGE_CYCLES) or edges[first][1] != 0:
         return False, count
@@ -707,8 +718,8 @@ def decode_slot_exchanges_from_signals(
 
     if protocol == "uart":
         dec = UartDecoder(UART_BAUD)
-        reqs, req_errors = _decode_uart_frames_resilient(a2b[2], w_start_ns, w_end_ns)
-        reps, rep_errors = _decode_uart_frames_resilient(
+        reqs, req_errors, _ = _decode_uart_frames_resilient(a2b[2], w_start_ns, w_end_ns)
+        reps, rep_errors, incomplete = _decode_uart_frames_resilient(
             peer, peer_start, w_end_ns, capture_end=capture_end_ns,
         )
         first_req = reqs[0].t_start if reqs else w_end_ns
@@ -724,6 +735,11 @@ def decode_slot_exchanges_from_signals(
                 ["unsolicited_peer_framing_error"], "wrong", reply_starts=[error],
                 reply_ends=[error + 10 * UART_BIT_NS],
             ))
+        for start in _events_between(incomplete, peer_start, first_req, lambda t: t):
+            exchanges.append(exchange_record(
+                seed, slot_idx, protocol, start, None, None, [],
+                ["incomplete_reply"], "wrong", reply_starts=[start],
+            ))
         for error in req_errors:
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, error, None, None, [], ["sender_framing_error"], "wrong",
@@ -733,10 +749,11 @@ def decode_slot_exchanges_from_signals(
             reply_start = req.t_start + 9.5 * UART_BIT_NS
             candidates = _events_between(reps, req.t_start, next_ns, lambda r: r.t_start)
             framing = _events_between(rep_errors, req.t_start, next_ns, lambda t: t)
-            errors = ["framing_error"] * len(framing)
+            unfinished = _events_between(incomplete, req.t_start, next_ns, lambda t: t)
+            errors = ["framing_error"] * len(framing) + ["incomplete_reply"] * len(unfinished)
             deadline = req.t_start + UART_REPLY_DEADLINE_NS
             starts = sorted([r.t_start for r in candidates] + list(framing))
-            if any(t > deadline for t in starts):
+            if any(t > deadline for t in starts + list(unfinished)):
                 errors.append("late_reply")
             expected = req.data ^ UART_XOR_MASK
             values = [f"0x{r.data:02x}" for r in candidates]
@@ -753,12 +770,16 @@ def decode_slot_exchanges_from_signals(
                 verdict = "interrupted" if interrupted else "timeout"
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, req.t_start, req.data, expected, values,
-                errors, verdict, reply_starts=starts, reply_ends=[t + 10 * UART_BIT_NS for t in starts],
+                errors, verdict, reply_starts=starts + list(unfinished),
+                reply_ends=[t + 10 * UART_BIT_NS for t in starts],
             ))
     elif protocol == "can":
-        frames, violations = _decode_can_frames(
+        frames, violations, incomplete = _decode_can_frames(
             a2b[2], peer_start, w_end_ns, peer_tail=peer, capture_end=capture_end_ns,
         )
+        # An unfinished A transmission may end at its switch. B is still
+        # transmitting on its own lane, so an unfinished B SOF is a failure.
+        incomplete_replies = [t for t in incomplete if not _level_at(peer, t)]
         reqs = [f for f in frames if f.can_id == CAN_REQ_ID and not f.rtr and f.dlc == 1
                 and _level_at(peer, f.t_start + 0.5 * CAN_BIT_NS)]
         first_req = reqs[0].t_start if reqs else w_end_ns
@@ -768,11 +789,18 @@ def decode_slot_exchanges_from_signals(
                 seed, slot_idx, protocol, frame.t_start, None, None, values,
                 ["unsolicited_can_frame"], "wrong", reply_starts=[frame.t_start], reply_ends=[frame.t_end],
             ))
+        for start in _events_between(incomplete_replies, peer_start, first_req, lambda t: t):
+            exchanges.append(exchange_record(
+                seed, slot_idx, protocol, start, None, None, [],
+                ["incomplete_reply"], "wrong", reply_starts=[start],
+            ))
         for idx, req in enumerate(reqs):
             next_ns = reqs[idx + 1].t_start if idx + 1 < len(reqs) else w_end_ns
             replies = _events_between(frames, req.t_end, next_ns, lambda f: f.t_start)
+            unfinished = _events_between(incomplete_replies, req.t_end, next_ns, lambda t: t)
             last_end = max(next_ns, replies[-1].t_end) if replies else next_ns
             errors = [v.kind for v in _events_between(violations, req.t_start, last_end, lambda v: v.t_ns)]
+            errors.extend(["incomplete_reply"] * len(unfinished))
             # The combined bus must stay recessive for three bit periods after
             # EOF. The half-open interval admits SOF exactly at the boundary.
             intermission_end = min(req.t_end + IFS_BITS * CAN_BIT_NS, w_end_ns)
@@ -787,6 +815,8 @@ def decode_slot_exchanges_from_signals(
                 errors.append("request_ack_direction")
             expected = (req.data[0] + 1) & 0xFF
             deadline = req.t_end + CAN_REPLY_AFTER_EOF_NS
+            if any(t > deadline for t in unfinished):
+                errors.append("late_reply")
             values = ["0x" + bytes(r.data).hex() if r.data else "empty" for r in replies]
             for reply in replies:
                 reply_ack = _can_ack_sample(reply)
@@ -815,14 +845,15 @@ def decode_slot_exchanges_from_signals(
                 verdict = "interrupted" if interrupted else "timeout"
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, req.t_start, req.data[0], expected, values, errors, verdict,
-                reply_starts=[r.t_start for r in replies], reply_ends=[r.t_end for r in replies],
+                reply_starts=[r.t_start for r in replies] + list(unfinished),
+                reply_ends=[r.t_end for r in replies],
             ))
         # A complete B frame that never reached the combined bus still counts
         # as peer traffic. Within a combined frame the direction is tested above.
         gaps = list(zip([peer_start] + [f.t_end for f in frames],
                         [f.t_start for f in frames] + [w_end_ns]))
         for start, end in gaps:
-            peer_frames, _ = _decode_can_frames(
+            peer_frames, _, unfinished = _decode_can_frames(
                 peer, start, end, peer_tail=peer,
                 capture_end=capture_end_ns if end == w_end_ns else None,
             )
@@ -833,6 +864,17 @@ def decode_slot_exchanges_from_signals(
                         ["0x" + bytes(frame.data).hex()] if frame.data else [],
                         ["peer_frame_missing_from_bus"], "wrong",
                         reply_starts=[frame.t_start], reply_ends=[frame.t_end],
+                    ))
+            # A B SOF already seen on the combined bus was logged above.
+            # For an unfinished A request, a B edge after its SOF may be
+            # that request's ACK. Still check for full peer frames in gaps.
+            if end == w_end_ns and not incomplete_replies:
+                for t in unfinished:
+                    if incomplete and t >= incomplete[0]:
+                        continue
+                    exchanges.append(exchange_record(
+                        seed, slot_idx, protocol, t, None, None, [],
+                        ["peer_frame_missing_from_bus", "incomplete_reply"], "wrong", reply_starts=[t],
                     ))
     else:
         raise ValueError(f"unsupported protocol {protocol!r}")

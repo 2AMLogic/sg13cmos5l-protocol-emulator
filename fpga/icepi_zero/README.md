@@ -364,12 +364,16 @@ A reply that starts before a marker belongs to the preceding request, even
 when it finishes in the next slot. Keep recording through the end of an
 in-flight reply at the closing marker. An otherwise valid reply cut off at A
 by a switch is recorded as `interrupted`. Its payload is still checked when
-the analyzer sees the rest of the frame. A quiet slot requires idle lanes
-after that frame drains.
+the analyzer sees the rest of the frame. If the recording ends before the
+reply finishes, the exchange is graded `wrong` with an `incomplete_reply`
+violation. Its start time is retained without inventing a payload or end
+time. A quiet slot requires idle lanes after that frame drains.
 
 A noise slot must show the firmware's repeating burst through the end of the
-slot, with no new peer activity. The first falling edge must follow the marker
-within the reload budget. The supervisor has 1.2 ms to dispatch and read its
+slot, with no new peer activity. A rising edge on the marker itself may be
+the previous mux releasing a dominant lane and is excluded from the noise
+pattern. The first falling edge must follow the marker within the reload
+budget. The supervisor has 1.2 ms to dispatch and read its
 256-word flash image. A live host-bridge run records elapsed time through the
 successful EXEC response, with 67 clocks allowed for the firmware lead-in.
 Older host schedules use a 150 µs bridge budget plus 5 ms of USB jitter.

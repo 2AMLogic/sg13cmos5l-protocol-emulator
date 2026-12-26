@@ -569,6 +569,129 @@ class BoardAHopperTests(unittest.TestCase):
                 if body is malformed:
                     self.assertEqual(ex["reply_values"], ["0x" + data.hex()])
 
+    def test_physical_capture_requires_tail_of_started_reply(self) -> None:
+        closing = 5_001_000
+        for protocol in ("uart", "can"):
+            for bad_reply in (False, True):
+                with self.subTest(protocol=protocol, bad_reply=bad_reply), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    cfg = hopper.HopScheduleConfig(
+                        seed=1, num_slots=1, protocols=(protocol,), include_silence=False,
+                        include_noise=False, mean_interval_s=0.005, jitter_pct=0,
+                    )
+                    sender, peer = Signal(1), Signal(1)
+                    if protocol == "uart":
+                        expected = 0x32 ^ hopper.UART_XOR_MASK
+                        reply_start = closing - 3_000
+                        for start, value in ((51_000, expected),
+                                             (reply_start, 0xee if bad_reply else expected)):
+                            encode_uart(0x32, hopper.UART_BAUD, sender, start - 11_000)
+                            reply_end = encode_uart(value, hopper.UART_BAUD, peer, start)
+                    else:
+                        expected = 0x33
+                        period = int(hopper.CAN_BIT_NS)
+                        reply_start = closing - period
+                        request_body, tail = encode_frame(hopper.CAN_REQ_ID, b"\x32")
+                        request_length = (len(request_body) + len(tail)) * period
+                        for start, value in ((600_000, expected),
+                                             (reply_start, 0xee if bad_reply else expected)):
+                            request_start = start - 3 * period - request_length
+                            reply_body, _ = encode_frame(hopper.CAN_REP_ID, bytes([value]))
+                            for t0, body, from_b in (
+                                (request_start, request_body, False), (start, reply_body, True),
+                            ):
+                                for i, bit in enumerate(body + [1, 0, 1] + [1] * 7):
+                                    t = t0 + i * period
+                                    sender.add(t, bit if t < closing else 1)
+                                    peer.add(t, bit if from_b and i < len(body)
+                                             else int(from_b or i != len(body) + 1))
+                            reply_end = start + (len(reply_body) + 10) * period
+                    trace = write_capture(root, cfg, sender, peer, end_ns=int(reply_end))
+                    complete = trace.read_text().splitlines()
+                    args = ["--bench", "hop", "--hop-trace", str(trace),
+                            "--evidence-out", str(root / "hop")]
+
+                    def grade(expected_rc: int) -> list[dict]:
+                        with redirect_stdout(io.StringIO()):
+                            rc = runner.main(args)
+                        rows = [json.loads(line) for line in (root / "hop.truth.jsonl").read_text().splitlines()]
+                        exchanges = [row for row in rows if row["type"] == "exchange"]
+                        self.assertEqual(rc, expected_rc, exchanges)
+                        self.assertEqual(len(exchanges), 2, exchanges)
+                        self.assertEqual(exchanges[0]["verdict"], "ok", exchanges)
+                        return exchanges
+
+                    complete_exchange = grade(int(bad_reply))[1]
+                    self.assertEqual(complete_exchange["verdict"], "wrong" if bad_reply else "interrupted")
+                    self.assertEqual(complete_exchange["reply_start_ns"], [reply_start])
+                    self.assertEqual(complete_exchange["reply_values"], [f"0x{0xee if bad_reply else expected:02x}"])
+                    self.assertEqual(complete_exchange["reply_end_ns"], [reply_end])
+
+                    # First stop at the closing marker's falling edge. Then
+                    # stop one bit before the nominal end, with the data
+                    # visible but the complete frame unavailable.
+                    bit_ns = hopper.UART_BIT_NS if protocol == "uart" else hopper.CAN_BIT_NS
+                    for end in (closing + 1280, int(reply_end - bit_ns)):
+                        trace.write_text("\n".join([row for row in complete
+                                                   if not row.startswith("#") and int(row.split()[0]) <= end]
+                                                   + [f"# SUMMARY end_ns={end}"]) + "\n")
+                        partial = grade(1)[1]
+                        self.assertEqual(partial["verdict"], "wrong")
+                        self.assertIn("incomplete_reply", partial["violations"])
+                        self.assertEqual(partial["reply_start_ns"], [reply_start])
+                        self.assertEqual(partial["reply_end_ns"], [])
+                        self.assertEqual(partial["reply_values"], [])
+
+    def test_noise_handoff_excludes_only_the_marker_release(self) -> None:
+        marker = 1_000
+        end = 1_000_000
+        for release, onset, spacing_error, early_stop, expected in (
+            (marker, marker + 139_680, 0, 0, True),
+            (marker + 20, marker + 139_680, 0, 0, False),
+            (marker, marker + 151_000, 0, 0, False),
+            (marker, marker + 139_680, 100, 0, False),
+            (marker, marker + 139_680, 0, 10_000, False),
+        ):
+            with self.subTest(release=release, onset=onset, spacing_error=spacing_error, early_stop=early_stop):
+                noise = Signal(0)
+                noise.add(release, 1)
+                noise.add(onset, 0)
+                t, index = onset, 0
+                while t < end - early_stop:
+                    t += hopper.NOISE_EDGE_CYCLES[index % len(hopper.NOISE_EDGE_CYCLES)] * 20
+                    if index == 0:
+                        t += spacing_error
+                    if t < end - early_stop:
+                        noise.add(t, 1 - noise.current())
+                    index += 1
+                accepted, count = hopper._check_noise(noise, marker, end, hopper.HOST_NOISE_ONSET_NS)
+                self.assertEqual(accepted, expected)
+                self.assertEqual(count, len(noise.transitions) - int(release == marker))
+
+    def test_can_partial_peer_sof_on_directional_lane(self) -> None:
+        # B can start just before the switch, before A's synchronizer and
+        # outgoing mux have had time to reflect its SOF on the combined bus.
+        bus, peer = Signal(1), Signal(1)
+        body, tail = encode_frame(hopper.CAN_REQ_ID, b"\x32")
+        period = hopper.CAN_BIT_NS
+        start = 40_000
+        tail[1] = 0
+        for i, bit in enumerate(body + tail):
+            bus.add(start + i * period, bit)
+            peer.add(start + i * period, int(i != len(body) + 1))
+        reply_start = start + (len(body) + len(tail) + 3) * period
+        peer.add(reply_start, 0)
+        marker = reply_start + 20
+        exchanges = hopper.decode_slot_exchanges_from_signals(
+            seed=1, slot_idx=0, slot_kind="protocol", protocol="can",
+            a2b={2: bus}, b2a={1: peer}, w_start_ns=0, w_end_ns=marker,
+            capture_end_ns=marker + 1280,
+        )
+        failure, = [e for e in exchanges if e["verdict"] == "wrong"]
+        self.assertIn("incomplete_reply", failure["violations"])
+        self.assertEqual(failure["reply_start_ns"], [reply_start])
+        self.assertEqual(failure["reply_end_ns"], [])
+
     def test_noise_burst_only_at_end_of_long_slot_fails(self) -> None:
         cfg = hopper.HopScheduleConfig(seed=0, num_slots=1)
         slot, = hopper.generate_hop_schedule(cfg)
@@ -786,6 +909,25 @@ class BoardAHopperTests(unittest.TestCase):
             response = bytes([0x5a, 0xa0, status]) + readback.to_bytes(2, "big") + b"\x00\x01"
             with self.subTest(status=status), self.assertRaisesRegex(RuntimeError, "Board A EXEC"):
                 codec.check_exec_started(response, board="A", expected_crc=expected)
+
+    def test_rehearsal_can_to_noise_handoff(self) -> None:
+        if not _has_iverilog() and ALLOW_NO_IVERILOG:
+            self.skipTest("iverilog not installed in this tool-light environment")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            stem = Path(tmp) / "hop"
+            with redirect_stdout(io.StringIO()) as output:
+                rc = runner.main(["--bench", "hop", "--sim-loopback", "--reload-mode", "host-bridge",
+                                  "--seed", "2", "--slots", "2", "--evidence-out", str(stem)])
+            evidence = json.loads(stem.with_suffix(".json").read_text())
+            self.assertEqual(rc, 0, output.getvalue())
+            self.assertEqual([slot["slot_label"] for slot in evidence["slots"]], ["can", "noise"])
+            self.assertEqual(evidence["slots"][1]["verdicts"], {"none_expected": 1})
+            # The CAN mux releases its dominant low lane on the noise marker.
+            la = hopper.parse_la_trace(stem.with_suffix(".la.txt"))
+            marker = la.marker_rising_ns[1]
+            edges = la.a2b[2].transitions
+            self.assertIn((marker, 1), edges)
 
     def test_rehearsal_rejects_board_b_crc_abort(self) -> None:
         if not _has_iverilog() and ALLOW_NO_IVERILOG:
