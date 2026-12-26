@@ -1,0 +1,2335 @@
+{
+  "ceiling": {
+    "input_information": "unlabelled_waveform_only",
+    "method": "large-unconstrained-ceiling",
+    "model_parameters": {
+      "param_bits": 41472,
+      "param_count": 648,
+      "unit": "parameters_and_bits"
+    },
+    "smaller_compressed_model_beats_ceiling_on_validation": true,
+    "tuning_max_trials": 2,
+    "tuning_trials_used": 2,
+    "validation_score": {
+      "correct": 11,
+      "rates": [
+        {
+          "k": 9,
+          "n": 20,
+          "name": "wrong name, all traces",
+          "value": 0.45,
+          "wilson_95": [
+            0.2581978582556243,
+            0.6579146575496577
+          ]
+        },
+        {
+          "k": 2,
+          "n": 2,
+          "name": "uart named correctly",
+          "value": 1.0,
+          "wilson_95": [
+            0.3423802275066531,
+            1.0
+          ]
+        },
+        {
+          "k": 0,
+          "n": 2,
+          "name": "uart answered unknown",
+          "value": 0.0,
+          "wilson_95": [
+            0.0,
+            0.6576197724933469
+          ]
+        },
+        {
+          "k": 1,
+          "n": 2,
+          "name": "can named correctly",
+          "value": 0.5,
+          "wilson_95": [
+            0.09453120573423074,
+            0.9054687942657693
+          ]
+        },
+        {
+          "k": 0,
+          "n": 2,
+          "name": "can answered unknown",
+          "value": 0.0,
+          "wilson_95": [
+            0.0,
+            0.6576197724933469
+          ]
+        },
+        {
+          "k": 2,
+          "n": 2,
+          "name": "i2c named correctly",
+          "value": 1.0,
+          "wilson_95": [
+            0.3423802275066531,
+            1.0
+          ]
+        },
+        {
+          "k": 0,
+          "n": 2,
+          "name": "i2c answered unknown",
+          "value": 0.0,
+          "wilson_95": [
+            0.0,
+            0.6576197724933469
+          ]
+        },
+        {
+          "k": 1,
+          "n": 2,
+          "name": "spi named correctly",
+          "value": 0.5,
+          "wilson_95": [
+            0.09453120573423074,
+            0.9054687942657693
+          ]
+        },
+        {
+          "k": 0,
+          "n": 2,
+          "name": "spi answered unknown",
+          "value": 0.0,
+          "wilson_95": [
+            0.0,
+            0.6576197724933469
+          ]
+        },
+        {
+          "k": 2,
+          "n": 2,
+          "name": "ws2812 named correctly",
+          "value": 1.0,
+          "wilson_95": [
+            0.3423802275066531,
+            1.0
+          ]
+        },
+        {
+          "k": 0,
+          "n": 2,
+          "name": "ws2812 answered unknown",
+          "value": 0.0,
+          "wilson_95": [
+            0.0,
+            0.6576197724933469
+          ]
+        },
+        {
+          "k": 8,
+          "n": 10,
+          "name": "known traffic named correctly",
+          "value": 0.8,
+          "wilson_95": [
+            0.49016247153664183,
+            0.9433178485456247
+          ]
+        },
+        {
+          "k": 0,
+          "n": 10,
+          "name": "known traffic answered unknown",
+          "value": 0.0,
+          "wilson_95": [
+            0.0,
+            0.2775327998628892
+          ]
+        },
+        {
+          "k": 2,
+          "n": 10,
+          "name": "known traffic named wrong",
+          "value": 0.2,
+          "wilson_95": [
+            0.05668215145437519,
+            0.5098375284633583
+          ]
+        },
+        {
+          "k": 7,
+          "n": 10,
+          "name": "unknown traffic named (wrong)",
+          "value": 0.7,
+          "wilson_95": [
+            0.39677814746114537,
+            0.8922087325936989
+          ]
+        },
+        {
+          "k": 3,
+          "n": 10,
+          "name": "unknown traffic answered unknown",
+          "value": 0.3,
+          "wilson_95": [
+            0.10779126740630099,
+            0.6032218525388546
+          ]
+        }
+      ],
+      "scorer": "verification/classifier/score.py",
+      "split": "validation",
+      "times": [
+        {
+          "median_bt": 15.458347236201408,
+          "median_ns": 177033.5,
+          "n": 2,
+          "name": "uart",
+          "p95_bt": 25.957134506266396,
+          "p95_ns": 223917
+        },
+        {
+          "median_bt": 5.993087517884433,
+          "median_ns": 23952,
+          "n": 1,
+          "name": "can",
+          "p95_bt": 5.993087517884433,
+          "p95_ns": 23952
+        },
+        {
+          "median_bt": 0.3461754914669047,
+          "median_ns": 4800.0,
+          "n": 2,
+          "name": "i2c",
+          "p95_bt": 0.4532019633873047,
+          "p95_ns": 4800
+        },
+        {
+          "median_bt": 0.004036657163835378,
+          "median_ns": 1,
+          "n": 1,
+          "name": "spi",
+          "p95_bt": 0.004036657163835378,
+          "p95_ns": 1
+        },
+        {
+          "median_bt": 6.320042631128514,
+          "median_ns": 7567.5,
+          "n": 2,
+          "name": "ws2812",
+          "p95_bt": 11.638873265384074,
+          "p95_ns": 13887
+        },
+        {
+          "median_bt": 2.9803859815046865,
+          "median_ns": 9343.5,
+          "n": 8,
+          "name": "all known",
+          "p95_bt": 25.957134506266396,
+          "p95_ns": 223917
+        }
+      ],
+      "total": 20,
+      "unknown": 0,
+      "wrong": 9
+    }
+  },
+  "commit": "4ce3ca24ee3949ca186d3b078a372fdf9699d541",
+  "controls": {
+    "direct_with_same_rules": {
+      "firmware_sha256": "2479703b61ce3428c8978b1c62565b90b1fe498b14616727344f640f5ab5ee30",
+      "isa_combinations_checked": 12647,
+      "isa_equivalence_passed": true,
+      "method": "direct-with-rules",
+      "model_sha256": "56a6b041fbfc77ab5c07e5544503c91b7c72c81b5895116b935b72d6deae84d6",
+      "rule_code_words": 29,
+      "rules_shared": [
+        "exact_const_uart_pulse_band0_multi_wire0",
+        "i2c_sub350ns_pulse_penalty"
+      ],
+      "tuning_trials_used": 4,
+      "validation_score": {
+        "correct": 13,
+        "rates": [
+          {
+            "k": 7,
+            "n": 20,
+            "name": "wrong name, all traces",
+            "value": 0.35,
+            "wilson_95": [
+              0.18119182410108206,
+              0.5671457233147638
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "uart named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "uart answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "can named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "can answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "i2c named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "i2c answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "spi named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "spi answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "ws2812 named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "ws2812 answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 8,
+            "n": 10,
+            "name": "known traffic named correctly",
+            "value": 0.8,
+            "wilson_95": [
+              0.49016247153664183,
+              0.9433178485456247
+            ]
+          },
+          {
+            "k": 0,
+            "n": 10,
+            "name": "known traffic answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.2775327998628892
+            ]
+          },
+          {
+            "k": 2,
+            "n": 10,
+            "name": "known traffic named wrong",
+            "value": 0.2,
+            "wilson_95": [
+              0.05668215145437519,
+              0.5098375284633583
+            ]
+          },
+          {
+            "k": 5,
+            "n": 10,
+            "name": "unknown traffic named (wrong)",
+            "value": 0.5,
+            "wilson_95": [
+              0.236593090512564,
+              0.7634069094874361
+            ]
+          },
+          {
+            "k": 5,
+            "n": 10,
+            "name": "unknown traffic answered unknown",
+            "value": 0.5,
+            "wilson_95": [
+              0.236593090512564,
+              0.7634069094874361
+            ]
+          }
+        ],
+        "scorer": "verification/classifier/score.py",
+        "split": "validation",
+        "times": [
+          {
+            "median_bt": 6.883634214225131,
+            "median_ns": 162903.5,
+            "n": 2,
+            "name": "uart",
+            "p95_bt": 11.753337830159975,
+            "p95_ns": 308434
+          },
+          {
+            "median_bt": 4.950702639815522,
+            "median_ns": 19786,
+            "n": 1,
+            "name": "can",
+            "p95_bt": 4.950702639815522,
+            "p95_ns": 19786
+          },
+          {
+            "median_bt": 1.137474515301464,
+            "median_ns": 15942.5,
+            "n": 2,
+            "name": "i2c",
+            "p95_bt": 1.4531732121862513,
+            "p95_ns": 16494
+          },
+          {
+            "median_bt": 0.5045821454794224,
+            "median_ns": 125,
+            "n": 1,
+            "name": "spi",
+            "p95_bt": 0.5045821454794224,
+            "p95_ns": 125
+          },
+          {
+            "median_bt": 1.494607848565771,
+            "median_ns": 1810.0,
+            "n": 2,
+            "name": "ws2812",
+            "p95_bt": 1.9880037002585889,
+            "p95_ns": 2372
+          },
+          {
+            "median_bt": 1.72058845622242,
+            "median_ns": 15942.5,
+            "n": 8,
+            "name": "all known",
+            "p95_bt": 11.753337830159975,
+            "p95_ns": 308434
+          }
+        ],
+        "total": 20,
+        "unknown": 0,
+        "wrong": 7
+      },
+      "word_count": {
+        "budget_kind": "deployable",
+        "budget_words": 256,
+        "code_words": 168,
+        "count_kind": "measured",
+        "deployable": true,
+        "table_bytes": 165,
+        "table_words": 83,
+        "total_words": 251
+      }
+    },
+    "distilled_from_large": {
+      "firmware_sha256": "d07fef6b6989e0be6f006f95400eeee2c5acef77c4356293fb3b0c8542bd7ba4",
+      "isa_combinations_checked": 12647,
+      "isa_equivalence_passed": true,
+      "method": "distilled-score-table",
+      "model_sha256": "caa7a06625da48a06c6cae466ddca67042d44acc1d6cd385192f445ea14fb1ac",
+      "student_tuning_trials_used": 4,
+      "targets_source": "large_model_soft_outputs_on_train_split_only",
+      "teacher_train_split_sha256": "75c815fcc40a9e5fe6925c04f58401d4c8529ceb5e0b2ae811dbafb37a7d27e9",
+      "validation_score": {
+        "correct": 11,
+        "rates": [
+          {
+            "k": 8,
+            "n": 20,
+            "name": "wrong name, all traces",
+            "value": 0.4,
+            "wilson_95": [
+              0.21880653237281705,
+              0.6134184992377469
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "uart named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "uart answered unknown",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "can named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "can answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "i2c named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "i2c answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "spi named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "spi answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "ws2812 named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "ws2812 answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 9,
+            "n": 10,
+            "name": "known traffic named correctly",
+            "value": 0.9,
+            "wilson_95": [
+              0.5958499732047615,
+              0.9821237869049271
+            ]
+          },
+          {
+            "k": 1,
+            "n": 10,
+            "name": "known traffic answered unknown",
+            "value": 0.1,
+            "wilson_95": [
+              0.017876213095072896,
+              0.4041500267952385
+            ]
+          },
+          {
+            "k": 0,
+            "n": 10,
+            "name": "known traffic named wrong",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.2775327998628892
+            ]
+          },
+          {
+            "k": 8,
+            "n": 10,
+            "name": "unknown traffic named (wrong)",
+            "value": 0.8,
+            "wilson_95": [
+              0.49016247153664183,
+              0.9433178485456247
+            ]
+          },
+          {
+            "k": 2,
+            "n": 10,
+            "name": "unknown traffic answered unknown",
+            "value": 0.2,
+            "wilson_95": [
+              0.05668215145437519,
+              0.5098375284633583
+            ]
+          }
+        ],
+        "scorer": "verification/classifier/score.py",
+        "split": "validation",
+        "times": [
+          {
+            "median_bt": 4.95955996613642,
+            "median_ns": 130150,
+            "n": 1,
+            "name": "uart",
+            "p95_bt": 4.95955996613642,
+            "p95_ns": 130150
+          },
+          {
+            "median_bt": 4.002285625589552,
+            "median_ns": 16008.0,
+            "n": 2,
+            "name": "can",
+            "p95_bt": 4.950702639815522,
+            "p95_ns": 19786
+          },
+          {
+            "median_bt": 0.8893464403469147,
+            "median_ns": 13314.5,
+            "n": 2,
+            "name": "i2c",
+            "p95_bt": 0.9569170622771527,
+            "p95_ns": 16494
+          },
+          {
+            "median_bt": 0.2574022080598899,
+            "median_ns": 2495.0,
+            "n": 2,
+            "name": "spi",
+            "p95_bt": 0.4946211303006029,
+            "p95_ns": 4985
+          },
+          {
+            "median_bt": 0.9946735284965263,
+            "median_ns": 1213.5,
+            "n": 2,
+            "name": "ws2812",
+            "p95_bt": 1.0012119968729531,
+            "p95_ns": 1248
+          },
+          {
+            "median_bt": 0.9881350601200996,
+            "median_ns": 10135,
+            "n": 9,
+            "name": "all known",
+            "p95_bt": 4.95955996613642,
+            "p95_ns": 130150
+          }
+        ],
+        "total": 20,
+        "unknown": 1,
+        "wrong": 8
+      },
+      "word_count": {
+        "budget_kind": "deployable",
+        "budget_words": 256,
+        "code_words": 139,
+        "count_kind": "measured",
+        "deployable": true,
+        "table_bytes": 165,
+        "table_words": 83,
+        "total_words": 222
+      }
+    }
+  },
+  "format": "classifier-compression-step-log 1",
+  "git_dirty": false,
+  "pipeline_tuning_trials": {
+    "max": 4,
+    "used": 4
+  },
+  "settings": {
+    "compression_config": {
+      "apply_rules": true,
+      "exact_rules_only": false,
+      "max_extracted_exact_rules": 1,
+      "max_static_units": 24,
+      "prune_inputs": true,
+      "prune_units": true,
+      "quantise": true,
+      "repair": true,
+      "step_order": [
+        "prune_inputs",
+        "prune_units",
+        "apply_rules",
+        "quantise",
+        "repair"
+      ],
+      "target_active_inputs": 3
+    },
+    "config": "tiny",
+    "contest_test_set_touched": false,
+    "dataset_seed": 918001,
+    "evaluation_split": "validation",
+    "max_cpu_seconds": 45.0,
+    "max_trials": 4,
+    "seed": 918001,
+    "splits": {
+      "train": {
+        "count": 40,
+        "sha256": "75c815fcc40a9e5fe6925c04f58401d4c8529ceb5e0b2ae811dbafb37a7d27e9"
+      },
+      "validation": {
+        "count": 20,
+        "sha256": "6cc5186932beda234509613f306d0a0a252b7ea9c950bc90700fd76550b2d7f9"
+      }
+    },
+    "task": "protocols",
+    "tuning_trials_by_arm": {
+      "ceiling": 2,
+      "direct_with_rules": 4,
+      "distilled": 4,
+      "repair": 2
+    },
+    "word_budget": 256
+  },
+  "steps": [
+    {
+      "active_features": [
+        "pulse_band",
+        "multi_wire",
+        "asym_jump",
+        "wire_slot_lsb"
+      ],
+      "covered_table_cells": 0,
+      "enabled": true,
+      "firmware_sha256": null,
+      "firmware_words": {
+        "count_kind": null,
+        "exportable": false,
+        "measured_code_words": null,
+        "measured_rule_code_words": null,
+        "measured_table_words": null,
+        "measured_total_words": null,
+        "modelled_total_words": null,
+        "reason": "unquantised 64-bit floating-point parameters"
+      },
+      "improved": null,
+      "is_quantised": false,
+      "isa_equivalence": {
+        "checked": false,
+        "combinations_checked": null,
+        "passed": null,
+        "target": "verification/reference_models/isa.py::Machine (ISA model, not RTL)"
+      },
+      "model_parameters": {
+        "param_bits": 41472,
+        "param_count": 648,
+        "unit": "parameters_and_bits"
+      },
+      "model_sha256": "1ed37c0d089bb7c2eeb5c24cbc2add4ac7bdcedec2a2584fe6f2a5ea85c27f4e",
+      "num_rules": 0,
+      "num_units": 106,
+      "step_index": 0,
+      "step_name": "large_ceiling",
+      "tuning_trials_used": 2,
+      "validation_score": {
+        "correct": 11,
+        "rates": [
+          {
+            "k": 9,
+            "n": 20,
+            "name": "wrong name, all traces",
+            "value": 0.45,
+            "wilson_95": [
+              0.2581978582556243,
+              0.6579146575496577
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "uart named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "uart answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "can named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "can answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "i2c named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "i2c answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "spi named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "spi answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "ws2812 named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "ws2812 answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 8,
+            "n": 10,
+            "name": "known traffic named correctly",
+            "value": 0.8,
+            "wilson_95": [
+              0.49016247153664183,
+              0.9433178485456247
+            ]
+          },
+          {
+            "k": 0,
+            "n": 10,
+            "name": "known traffic answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.2775327998628892
+            ]
+          },
+          {
+            "k": 2,
+            "n": 10,
+            "name": "known traffic named wrong",
+            "value": 0.2,
+            "wilson_95": [
+              0.05668215145437519,
+              0.5098375284633583
+            ]
+          },
+          {
+            "k": 7,
+            "n": 10,
+            "name": "unknown traffic named (wrong)",
+            "value": 0.7,
+            "wilson_95": [
+              0.39677814746114537,
+              0.8922087325936989
+            ]
+          },
+          {
+            "k": 3,
+            "n": 10,
+            "name": "unknown traffic answered unknown",
+            "value": 0.3,
+            "wilson_95": [
+              0.10779126740630099,
+              0.6032218525388546
+            ]
+          }
+        ],
+        "scorer": "verification/classifier/score.py",
+        "split": "validation",
+        "times": [
+          {
+            "median_bt": 15.458347236201408,
+            "median_ns": 177033.5,
+            "n": 2,
+            "name": "uart",
+            "p95_bt": 25.957134506266396,
+            "p95_ns": 223917
+          },
+          {
+            "median_bt": 5.993087517884433,
+            "median_ns": 23952,
+            "n": 1,
+            "name": "can",
+            "p95_bt": 5.993087517884433,
+            "p95_ns": 23952
+          },
+          {
+            "median_bt": 0.3461754914669047,
+            "median_ns": 4800.0,
+            "n": 2,
+            "name": "i2c",
+            "p95_bt": 0.4532019633873047,
+            "p95_ns": 4800
+          },
+          {
+            "median_bt": 0.004036657163835378,
+            "median_ns": 1,
+            "n": 1,
+            "name": "spi",
+            "p95_bt": 0.004036657163835378,
+            "p95_ns": 1
+          },
+          {
+            "median_bt": 6.320042631128514,
+            "median_ns": 7567.5,
+            "n": 2,
+            "name": "ws2812",
+            "p95_bt": 11.638873265384074,
+            "p95_ns": 13887
+          },
+          {
+            "median_bt": 2.9803859815046865,
+            "median_ns": 9343.5,
+            "n": 8,
+            "name": "all known",
+            "p95_bt": 25.957134506266396,
+            "p95_ns": 223917
+          }
+        ],
+        "total": 20,
+        "unknown": 0,
+        "wrong": 9
+      }
+    },
+    {
+      "active_features": [
+        "pulse_band",
+        "multi_wire",
+        "asym_jump"
+      ],
+      "covered_table_cells": 0,
+      "enabled": true,
+      "firmware_sha256": null,
+      "firmware_words": {
+        "count_kind": null,
+        "exportable": false,
+        "measured_code_words": null,
+        "measured_rule_code_words": null,
+        "measured_table_words": null,
+        "measured_total_words": null,
+        "modelled_total_words": null,
+        "reason": "unquantised 64-bit floating-point parameters"
+      },
+      "improved": null,
+      "is_quantised": false,
+      "isa_equivalence": {
+        "checked": false,
+        "combinations_checked": null,
+        "passed": null,
+        "target": "verification/reference_models/isa.py::Machine (ISA model, not RTL)"
+      },
+      "model_parameters": {
+        "param_bits": 15232,
+        "param_count": 238,
+        "unit": "parameters_and_bits"
+      },
+      "model_sha256": "e2fd6229f657b34190728a9b6eb78d634935fab615eb4b69f16de1f3f78f0bce",
+      "num_rules": 0,
+      "num_units": 45,
+      "step_index": 1,
+      "step_name": "prune_inputs",
+      "tuning_trials_used": 0,
+      "validation_score": {
+        "correct": 14,
+        "rates": [
+          {
+            "k": 6,
+            "n": 20,
+            "name": "wrong name, all traces",
+            "value": 0.3,
+            "wilson_95": [
+              0.1454772448676043,
+              0.5189728183535235
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "uart named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "uart answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "can named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "can answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "i2c named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "i2c answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "spi named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "spi answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "ws2812 named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "ws2812 answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 9,
+            "n": 10,
+            "name": "known traffic named correctly",
+            "value": 0.9,
+            "wilson_95": [
+              0.5958499732047615,
+              0.9821237869049271
+            ]
+          },
+          {
+            "k": 0,
+            "n": 10,
+            "name": "known traffic answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.2775327998628892
+            ]
+          },
+          {
+            "k": 1,
+            "n": 10,
+            "name": "known traffic named wrong",
+            "value": 0.1,
+            "wilson_95": [
+              0.017876213095072896,
+              0.4041500267952385
+            ]
+          },
+          {
+            "k": 5,
+            "n": 10,
+            "name": "unknown traffic named (wrong)",
+            "value": 0.5,
+            "wilson_95": [
+              0.236593090512564,
+              0.7634069094874361
+            ]
+          },
+          {
+            "k": 5,
+            "n": 10,
+            "name": "unknown traffic answered unknown",
+            "value": 0.5,
+            "wilson_95": [
+              0.236593090512564,
+              0.7634069094874361
+            ]
+          }
+        ],
+        "scorer": "verification/classifier/score.py",
+        "split": "validation",
+        "times": [
+          {
+            "median_bt": 7.976870128861337,
+            "median_ns": 209331,
+            "n": 1,
+            "name": "uart",
+            "p95_bt": 7.976870128861337,
+            "p95_ns": 209331
+          },
+          {
+            "median_bt": 16.51615307340503,
+            "median_ns": 66106.5,
+            "n": 2,
+            "name": "can",
+            "p95_bt": 24.035668922651215,
+            "p95_ns": 96257
+          },
+          {
+            "median_bt": 1.0980288712574426,
+            "median_ns": 17503.0,
+            "n": 2,
+            "name": "i2c",
+            "p95_bt": 1.2391406802377327,
+            "p95_ns": 24871
+          },
+          {
+            "median_bt": 0.2574022080598899,
+            "median_ns": 2495.0,
+            "n": 2,
+            "name": "spi",
+            "p95_bt": 0.4946211303006029,
+            "p95_ns": 4985
+          },
+          {
+            "median_bt": 1.9895980745838897,
+            "median_ns": 2427.0,
+            "n": 2,
+            "name": "ws2812",
+            "p95_bt": 1.9911924489091906,
+            "p95_ns": 2482
+          },
+          {
+            "median_bt": 1.9880037002585889,
+            "median_ns": 10135,
+            "n": 9,
+            "name": "all known",
+            "p95_bt": 24.035668922651215,
+            "p95_ns": 209331
+          }
+        ],
+        "total": 20,
+        "unknown": 0,
+        "wrong": 6
+      }
+    },
+    {
+      "active_features": [
+        "pulse_band",
+        "multi_wire",
+        "asym_jump"
+      ],
+      "covered_table_cells": 0,
+      "enabled": true,
+      "firmware_sha256": null,
+      "firmware_words": {
+        "count_kind": null,
+        "exportable": false,
+        "measured_code_words": null,
+        "measured_rule_code_words": null,
+        "measured_table_words": null,
+        "measured_total_words": null,
+        "modelled_total_words": null,
+        "reason": "unquantised 64-bit floating-point parameters"
+      },
+      "improved": null,
+      "is_quantised": false,
+      "isa_equivalence": {
+        "checked": false,
+        "combinations_checked": null,
+        "passed": null,
+        "target": "verification/reference_models/isa.py::Machine (ISA model, not RTL)"
+      },
+      "model_parameters": {
+        "param_bits": 7232,
+        "param_count": 113,
+        "unit": "parameters_and_bits"
+      },
+      "model_sha256": "f9f2797d31a3fa2d020b98d986ea45b0295d6b9f565b47ba929879c4d6516c32",
+      "num_rules": 0,
+      "num_units": 20,
+      "step_index": 2,
+      "step_name": "prune_units",
+      "tuning_trials_used": 0,
+      "validation_score": {
+        "correct": 16,
+        "rates": [
+          {
+            "k": 4,
+            "n": 20,
+            "name": "wrong name, all traces",
+            "value": 0.2,
+            "wilson_95": [
+              0.08065766257979806,
+              0.41601743225189364
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "uart named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "uart answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "can named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "can answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "i2c named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "i2c answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "spi named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "spi answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "ws2812 named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "ws2812 answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 9,
+            "n": 10,
+            "name": "known traffic named correctly",
+            "value": 0.9,
+            "wilson_95": [
+              0.5958499732047615,
+              0.9821237869049271
+            ]
+          },
+          {
+            "k": 0,
+            "n": 10,
+            "name": "known traffic answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.2775327998628892
+            ]
+          },
+          {
+            "k": 1,
+            "n": 10,
+            "name": "known traffic named wrong",
+            "value": 0.1,
+            "wilson_95": [
+              0.017876213095072896,
+              0.4041500267952385
+            ]
+          },
+          {
+            "k": 3,
+            "n": 10,
+            "name": "unknown traffic named (wrong)",
+            "value": 0.3,
+            "wilson_95": [
+              0.10779126740630099,
+              0.6032218525388546
+            ]
+          },
+          {
+            "k": 7,
+            "n": 10,
+            "name": "unknown traffic answered unknown",
+            "value": 0.7,
+            "wilson_95": [
+              0.39677814746114537,
+              0.8922087325936989
+            ]
+          }
+        ],
+        "scorer": "verification/classifier/score.py",
+        "split": "validation",
+        "times": [
+          {
+            "median_bt": 17.75907343448548,
+            "median_ns": 466038,
+            "n": 1,
+            "name": "uart",
+            "p95_bt": 17.75907343448548,
+            "p95_ns": 466038
+          },
+          {
+            "median_bt": 26.484574261434297,
+            "median_ns": 105987.0,
+            "n": 2,
+            "name": "can",
+            "p95_bt": 34.01205589156448,
+            "p95_ns": 136210
+          },
+          {
+            "median_bt": 1.34740251402213,
+            "median_ns": 20156.0,
+            "n": 2,
+            "name": "i2c",
+            "p95_bt": 1.4531732121862513,
+            "p95_ns": 24921
+          },
+          {
+            "median_bt": 0.2574022080598899,
+            "median_ns": 2495.0,
+            "n": 2,
+            "name": "spi",
+            "p95_bt": 0.4946211303006029,
+            "p95_ns": 4985
+          },
+          {
+            "median_bt": 2.652096247151704,
+            "median_ns": 3226.0,
+            "n": 2,
+            "name": "ws2812",
+            "p95_bt": 2.9929010175478163,
+            "p95_ns": 3571
+          },
+          {
+            "median_bt": 2.3112914767555917,
+            "median_ns": 15391,
+            "n": 9,
+            "name": "all known",
+            "p95_bt": 34.01205589156448,
+            "p95_ns": 466038
+          }
+        ],
+        "total": 20,
+        "unknown": 0,
+        "wrong": 4
+      }
+    },
+    {
+      "active_features": [
+        "pulse_band",
+        "multi_wire",
+        "asym_jump"
+      ],
+      "covered_table_cells": 6,
+      "enabled": true,
+      "firmware_sha256": null,
+      "firmware_words": {
+        "count_kind": null,
+        "exportable": false,
+        "measured_code_words": null,
+        "measured_rule_code_words": null,
+        "measured_table_words": null,
+        "measured_total_words": null,
+        "modelled_total_words": null,
+        "reason": "unquantised 64-bit floating-point parameters"
+      },
+      "improved": null,
+      "is_quantised": false,
+      "isa_equivalence": {
+        "checked": false,
+        "combinations_checked": null,
+        "passed": null,
+        "target": "verification/reference_models/isa.py::Machine (ISA model, not RTL)"
+      },
+      "model_parameters": {
+        "param_bits": 7232,
+        "param_count": 113,
+        "unit": "parameters_and_bits"
+      },
+      "model_sha256": "142992553967db8050b23f860ced61550ae3162ddb927e2ac23c9cf16c1a9c59",
+      "num_rules": 2,
+      "num_units": 20,
+      "step_index": 3,
+      "step_name": "apply_rules",
+      "tuning_trials_used": 0,
+      "validation_score": {
+        "correct": 15,
+        "rates": [
+          {
+            "k": 5,
+            "n": 20,
+            "name": "wrong name, all traces",
+            "value": 0.25,
+            "wilson_95": [
+              0.11186170140766569,
+              0.468700877618744
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "uart named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "uart answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "can named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "can answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "i2c named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "i2c answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "spi named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "spi answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "ws2812 named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "ws2812 answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 8,
+            "n": 10,
+            "name": "known traffic named correctly",
+            "value": 0.8,
+            "wilson_95": [
+              0.49016247153664183,
+              0.9433178485456247
+            ]
+          },
+          {
+            "k": 0,
+            "n": 10,
+            "name": "known traffic answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.2775327998628892
+            ]
+          },
+          {
+            "k": 2,
+            "n": 10,
+            "name": "known traffic named wrong",
+            "value": 0.2,
+            "wilson_95": [
+              0.05668215145437519,
+              0.5098375284633583
+            ]
+          },
+          {
+            "k": 3,
+            "n": 10,
+            "name": "unknown traffic named (wrong)",
+            "value": 0.3,
+            "wilson_95": [
+              0.10779126740630099,
+              0.6032218525388546
+            ]
+          },
+          {
+            "k": 7,
+            "n": 10,
+            "name": "unknown traffic answered unknown",
+            "value": 0.7,
+            "wilson_95": [
+              0.39677814746114537,
+              0.8922087325936989
+            ]
+          }
+        ],
+        "scorer": "verification/classifier/score.py",
+        "split": "validation",
+        "times": [
+          {
+            "median_bt": 17.75907343448548,
+            "median_ns": 466038,
+            "n": 1,
+            "name": "uart",
+            "p95_bt": 17.75907343448548,
+            "p95_ns": 466038
+          },
+          {
+            "median_bt": 26.484574261434297,
+            "median_ns": 105987.0,
+            "n": 2,
+            "name": "can",
+            "p95_bt": 34.01205589156448,
+            "p95_ns": 136210
+          },
+          {
+            "median_bt": 2.821759139799133,
+            "median_ns": 56636,
+            "n": 1,
+            "name": "i2c",
+            "p95_bt": 2.821759139799133,
+            "p95_ns": 56636
+          },
+          {
+            "median_bt": 0.2574022080598899,
+            "median_ns": 2495.0,
+            "n": 2,
+            "name": "spi",
+            "p95_bt": 0.4946211303006029,
+            "p95_ns": 4985
+          },
+          {
+            "median_bt": 2.652096247151704,
+            "median_ns": 3226.0,
+            "n": 2,
+            "name": "ws2812",
+            "p95_bt": 2.9929010175478163,
+            "p95_ns": 3571
+          },
+          {
+            "median_bt": 2.907330078673475,
+            "median_ns": 30810.5,
+            "n": 8,
+            "name": "all known",
+            "p95_bt": 34.01205589156448,
+            "p95_ns": 466038
+          }
+        ],
+        "total": 20,
+        "unknown": 0,
+        "wrong": 5
+      }
+    },
+    {
+      "active_features": [
+        "pulse_band",
+        "multi_wire",
+        "asym_jump"
+      ],
+      "covered_table_cells": 6,
+      "enabled": true,
+      "firmware_sha256": "e80ad45ddde22f9fd742f9cb8396ba0a02a77c6ae1707732970edac1e2a0d6e9",
+      "firmware_words": {
+        "count_kind": "measured",
+        "exportable": true,
+        "measured_code_words": 168,
+        "measured_rule_code_words": 29,
+        "measured_table_words": 43,
+        "measured_total_words": 211,
+        "modelled_total_words": null,
+        "reason": null
+      },
+      "improved": null,
+      "is_quantised": true,
+      "isa_equivalence": {
+        "checked": true,
+        "combinations_checked": 7447,
+        "passed": true,
+        "target": "verification/reference_models/isa.py::Machine (ISA model, not RTL)"
+      },
+      "model_parameters": {
+        "param_bits": 516,
+        "param_count": 86,
+        "unit": "parameters_and_bits"
+      },
+      "model_sha256": "e740f6db34e54ac5faf26c7a87b28b31f048cacd0dd2ca44c7f18ad0a82f31dc",
+      "num_rules": 2,
+      "num_units": 20,
+      "step_index": 4,
+      "step_name": "quantise",
+      "tuning_trials_used": 0,
+      "validation_score": {
+        "correct": 16,
+        "rates": [
+          {
+            "k": 4,
+            "n": 20,
+            "name": "wrong name, all traces",
+            "value": 0.2,
+            "wilson_95": [
+              0.08065766257979806,
+              0.41601743225189364
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "uart named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "uart answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "can named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "can answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "i2c named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "i2c answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "spi named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "spi answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "ws2812 named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "ws2812 answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 8,
+            "n": 10,
+            "name": "known traffic named correctly",
+            "value": 0.8,
+            "wilson_95": [
+              0.49016247153664183,
+              0.9433178485456247
+            ]
+          },
+          {
+            "k": 0,
+            "n": 10,
+            "name": "known traffic answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.2775327998628892
+            ]
+          },
+          {
+            "k": 2,
+            "n": 10,
+            "name": "known traffic named wrong",
+            "value": 0.2,
+            "wilson_95": [
+              0.05668215145437519,
+              0.5098375284633583
+            ]
+          },
+          {
+            "k": 2,
+            "n": 10,
+            "name": "unknown traffic named (wrong)",
+            "value": 0.2,
+            "wilson_95": [
+              0.05668215145437519,
+              0.5098375284633583
+            ]
+          },
+          {
+            "k": 8,
+            "n": 10,
+            "name": "unknown traffic answered unknown",
+            "value": 0.8,
+            "wilson_95": [
+              0.49016247153664183,
+              0.9433178485456247
+            ]
+          }
+        ],
+        "scorer": "verification/classifier/score.py",
+        "split": "validation",
+        "times": [
+          {
+            "median_bt": 17.75907343448548,
+            "median_ns": 466038,
+            "n": 1,
+            "name": "uart",
+            "p95_bt": 17.75907343448548,
+            "p95_ns": 466038
+          },
+          {
+            "median_bt": 24.512573782447262,
+            "median_ns": 98093.5,
+            "n": 2,
+            "name": "can",
+            "p95_bt": 31.020363345959648,
+            "p95_ns": 124229
+          },
+          {
+            "median_bt": 1.2391406802377327,
+            "median_ns": 24871,
+            "n": 1,
+            "name": "i2c",
+            "p95_bt": 1.2391406802377327,
+            "p95_ns": 24871
+          },
+          {
+            "median_bt": 0.2574022080598899,
+            "median_ns": 2495.0,
+            "n": 2,
+            "name": "spi",
+            "p95_bt": 0.4946211303006029,
+            "p95_ns": 4985
+          },
+          {
+            "median_bt": 2.992251605063669,
+            "median_ns": 3650.0,
+            "n": 2,
+            "name": "ws2812",
+            "p95_bt": 2.9929010175478163,
+            "p95_ns": 3729
+          },
+          {
+            "median_bt": 2.992251605063669,
+            "median_ns": 14928.0,
+            "n": 8,
+            "name": "all known",
+            "p95_bt": 31.020363345959648,
+            "p95_ns": 466038
+          }
+        ],
+        "total": 20,
+        "unknown": 0,
+        "wrong": 4
+      }
+    },
+    {
+      "active_features": [
+        "pulse_band",
+        "multi_wire",
+        "asym_jump"
+      ],
+      "covered_table_cells": 6,
+      "enabled": true,
+      "firmware_sha256": "e80ad45ddde22f9fd742f9cb8396ba0a02a77c6ae1707732970edac1e2a0d6e9",
+      "firmware_words": {
+        "count_kind": "measured",
+        "exportable": true,
+        "measured_code_words": 168,
+        "measured_rule_code_words": 29,
+        "measured_table_words": 43,
+        "measured_total_words": 211,
+        "modelled_total_words": null,
+        "reason": null
+      },
+      "improved": false,
+      "is_quantised": true,
+      "isa_equivalence": {
+        "checked": true,
+        "combinations_checked": 7447,
+        "passed": true,
+        "target": "verification/reference_models/isa.py::Machine (ISA model, not RTL)"
+      },
+      "model_parameters": {
+        "param_bits": 516,
+        "param_count": 86,
+        "unit": "parameters_and_bits"
+      },
+      "model_sha256": "e740f6db34e54ac5faf26c7a87b28b31f048cacd0dd2ca44c7f18ad0a82f31dc",
+      "num_rules": 2,
+      "num_units": 20,
+      "step_index": 5,
+      "step_name": "repair",
+      "tuning_trials_used": 2,
+      "validation_score": {
+        "correct": 16,
+        "rates": [
+          {
+            "k": 4,
+            "n": 20,
+            "name": "wrong name, all traces",
+            "value": 0.2,
+            "wilson_95": [
+              0.08065766257979806,
+              0.41601743225189364
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "uart named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "uart answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "can named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "can answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 1,
+            "n": 2,
+            "name": "i2c named correctly",
+            "value": 0.5,
+            "wilson_95": [
+              0.09453120573423074,
+              0.9054687942657693
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "i2c answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "spi named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "spi answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 2,
+            "n": 2,
+            "name": "ws2812 named correctly",
+            "value": 1.0,
+            "wilson_95": [
+              0.3423802275066531,
+              1.0
+            ]
+          },
+          {
+            "k": 0,
+            "n": 2,
+            "name": "ws2812 answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.6576197724933469
+            ]
+          },
+          {
+            "k": 8,
+            "n": 10,
+            "name": "known traffic named correctly",
+            "value": 0.8,
+            "wilson_95": [
+              0.49016247153664183,
+              0.9433178485456247
+            ]
+          },
+          {
+            "k": 0,
+            "n": 10,
+            "name": "known traffic answered unknown",
+            "value": 0.0,
+            "wilson_95": [
+              0.0,
+              0.2775327998628892
+            ]
+          },
+          {
+            "k": 2,
+            "n": 10,
+            "name": "known traffic named wrong",
+            "value": 0.2,
+            "wilson_95": [
+              0.05668215145437519,
+              0.5098375284633583
+            ]
+          },
+          {
+            "k": 2,
+            "n": 10,
+            "name": "unknown traffic named (wrong)",
+            "value": 0.2,
+            "wilson_95": [
+              0.05668215145437519,
+              0.5098375284633583
+            ]
+          },
+          {
+            "k": 8,
+            "n": 10,
+            "name": "unknown traffic answered unknown",
+            "value": 0.8,
+            "wilson_95": [
+              0.49016247153664183,
+              0.9433178485456247
+            ]
+          }
+        ],
+        "scorer": "verification/classifier/score.py",
+        "split": "validation",
+        "times": [
+          {
+            "median_bt": 17.75907343448548,
+            "median_ns": 466038,
+            "n": 1,
+            "name": "uart",
+            "p95_bt": 17.75907343448548,
+            "p95_ns": 466038
+          },
+          {
+            "median_bt": 24.512573782447262,
+            "median_ns": 98093.5,
+            "n": 2,
+            "name": "can",
+            "p95_bt": 31.020363345959648,
+            "p95_ns": 124229
+          },
+          {
+            "median_bt": 1.2391406802377327,
+            "median_ns": 24871,
+            "n": 1,
+            "name": "i2c",
+            "p95_bt": 1.2391406802377327,
+            "p95_ns": 24871
+          },
+          {
+            "median_bt": 0.2574022080598899,
+            "median_ns": 2495.0,
+            "n": 2,
+            "name": "spi",
+            "p95_bt": 0.4946211303006029,
+            "p95_ns": 4985
+          },
+          {
+            "median_bt": 2.992251605063669,
+            "median_ns": 3650.0,
+            "n": 2,
+            "name": "ws2812",
+            "p95_bt": 2.9929010175478163,
+            "p95_ns": 3729
+          },
+          {
+            "median_bt": 2.992251605063669,
+            "median_ns": 14928.0,
+            "n": 8,
+            "name": "all known",
+            "p95_bt": 31.020363345959648,
+            "p95_ns": 466038
+          }
+        ],
+        "total": 20,
+        "unknown": 0,
+        "wrong": 4
+      }
+    }
+  ],
+  "steps_executed_in_order": [
+    "prune_inputs",
+    "prune_units",
+    "apply_rules",
+    "quantise",
+    "repair"
+  ]
+}

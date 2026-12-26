@@ -1,4 +1,4 @@
-"""Study harness for 'Compress or Train Small?' (issue #917, epic #909).
+"""Study harness and Phase 1 compression pipeline for 'Compress or Train Small?' (#917, #918, epic #909).
 
 Standard-library-only package providing:
 - `harness`: uniform method interface, study-only splits, contest test-set
@@ -9,7 +9,11 @@ Standard-library-only package providing:
   budgets);
 - `equivalence`: exhaustive update-step equivalence checking against
   `verification/reference_models/isa.py::Machine` across every quantised
-  input and state.
+  input and state;
+- `compress`: unconstrained large ceiling model, five independently toggleable
+  compression steps (`prune_inputs`, `prune_units`, `apply_rules`, `quantise`,
+  `repair`), enumeration-verified `"exact"` vs `"approximate"` rules shared
+  with the `DirectWithRulesMethod` control, and `DistilledScoreTableMethod`.
 """
 
 from __future__ import annotations

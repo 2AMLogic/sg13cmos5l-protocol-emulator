@@ -351,18 +351,26 @@ def read_second_task_split(path: Path) -> TaskSplit:
     )
 
 
-def load_second_task_dataset(split_dir: Path) -> StudyDataset:
+def load_second_task_train_splits(split_dir: Path) -> TrainSplits:
+    """Load the #920 training inputs without opening the held-out file."""
     split_dir = Path(split_dir)
     train = read_second_task_split(split_dir / "train.txt")
     validation = read_second_task_split(split_dir / "validation.txt")
-    test = read_second_task_split(split_dir / "test.txt")
-    if not (train.task == validation.task == test.task):
+    if train.task != validation.task:
+        raise ValueError("second-task splits disagree on task name")
+    return TrainSplits(task=train.task, train=train, validation=validation)
+
+
+def load_second_task_dataset(split_dir: Path) -> StudyDataset:
+    splits = load_second_task_train_splits(split_dir)
+    test = read_second_task_split(Path(split_dir) / "test.txt")
+    if splits.task != test.task:
         raise ValueError("second-task splits disagree on task name")
     return StudyDataset(
-        task=train.task,
-        seed=train.seed,
-        train=train,
-        validation=validation,
+        task=splits.task,
+        seed=splits.train.seed,
+        train=splits.train,
+        validation=splits.validation,
         test=test,
     )
 

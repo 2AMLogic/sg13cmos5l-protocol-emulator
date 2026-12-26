@@ -1,0 +1,134 @@
+{
+  "commit": "4ce3ca24ee3949ca186d3b078a372fdf9699d541",
+  "exact_definition": "enumerated across every possible quantised input token and class score state of the replaced sub-computation with zero disagreements",
+  "format": "classifier-compression-rules 1",
+  "git_dirty": false,
+  "rejected_rules": [],
+  "rules": [
+    {
+      "enumerated_combinations": 5120,
+      "enumerated_disagreements": 0,
+      "enumeration_status": "complete",
+      "exactness": "exact",
+      "matched_table_cells": 2,
+      "replaced_part": "score_delta_subtable[class=uart, pulse_band==0 & multi_wire==0]",
+      "resolved": {
+        "class_index": 0,
+        "delta_value": -7,
+        "kind": "override_delta",
+        "mask": 14,
+        "match": 0,
+        "target_token": 0
+      },
+      "rule": {
+        "class_name": "uart",
+        "delta_value": -7,
+        "description": "Class 'uart' has constant quantised delta -7 across all 2 tokens with pulse_band==0 & multi_wire==0.",
+        "feature_equals": [
+          [
+            "pulse_band",
+            0
+          ],
+          [
+            "multi_wire",
+            0
+          ]
+        ],
+        "kind": "override_delta",
+        "mask": null,
+        "match": null,
+        "name": "exact_const_uart_pulse_band0_multi_wire0",
+        "replaced_part": "score_delta_subtable[class=uart, pulse_band==0 & multi_wire==0]",
+        "source": "extracted",
+        "target_token": 0,
+        "token_layout": null
+      },
+      "validation_disagreement_rate": 0.0,
+      "validation_step_disagreements": 0,
+      "validation_steps_checked": 915
+    },
+    {
+      "enumerated_combinations": 5120,
+      "enumerated_disagreements": 231,
+      "enumeration_status": "complete",
+      "exactness": "approximate",
+      "matched_table_cells": 4,
+      "replaced_part": "score_delta_subtable[class=i2c, pulse_band==0]",
+      "resolved": {
+        "class_index": 2,
+        "delta_value": -15,
+        "kind": "override_delta",
+        "mask": 12,
+        "match": 0,
+        "target_token": 0
+      },
+      "rule": {
+        "class_name": "i2c",
+        "delta_value": -15,
+        "description": "Sub-350 ns pulse (pulse_band==0) is shorter than nominal I2C Fast-mode t_LOW (1,250 ns); penalise i2c score by -15 (approximate because channel glitches can trigger short pulses).",
+        "feature_equals": [
+          [
+            "pulse_band",
+            0
+          ]
+        ],
+        "kind": "override_delta",
+        "mask": null,
+        "match": null,
+        "name": "i2c_sub350ns_pulse_penalty",
+        "replaced_part": "score_delta_subtable[class=i2c, pulse_band==0]",
+        "source": "task",
+        "target_token": 0,
+        "token_layout": null
+      },
+      "validation_disagreement_rate": 0.13224,
+      "validation_step_disagreements": 121,
+      "validation_steps_checked": 915
+    }
+  ],
+  "settings": {
+    "compression_config": {
+      "apply_rules": true,
+      "exact_rules_only": false,
+      "max_extracted_exact_rules": 1,
+      "max_static_units": 24,
+      "prune_inputs": true,
+      "prune_units": true,
+      "quantise": true,
+      "repair": true,
+      "step_order": [
+        "prune_inputs",
+        "prune_units",
+        "apply_rules",
+        "quantise",
+        "repair"
+      ],
+      "target_active_inputs": 3
+    },
+    "config": "tiny",
+    "contest_test_set_touched": false,
+    "dataset_seed": 918001,
+    "evaluation_split": "validation",
+    "max_cpu_seconds": 45.0,
+    "max_trials": 4,
+    "seed": 918001,
+    "splits": {
+      "train": {
+        "count": 40,
+        "sha256": "75c815fcc40a9e5fe6925c04f58401d4c8529ceb5e0b2ae811dbafb37a7d27e9"
+      },
+      "validation": {
+        "count": 20,
+        "sha256": "6cc5186932beda234509613f306d0a0a252b7ea9c950bc90700fd76550b2d7f9"
+      }
+    },
+    "task": "protocols",
+    "tuning_trials_by_arm": {
+      "ceiling": 2,
+      "direct_with_rules": 4,
+      "distilled": 4,
+      "repair": 2
+    },
+    "word_budget": 256
+  }
+}

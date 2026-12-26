@@ -378,9 +378,21 @@ gates. The host-side loader is issue #118.
   all quantised inputs and states on `reference_models/isa.py::Machine`
   (against the ISA model, not the RTL; failing rather than sampling if a
   domain exceeds `max_combinations`). Includes `DirectScoreTableMethod` and
-  a `tiny` configuration finishing in a few seconds. Simulator-free
-  standard-library self-test: `python3 verification/test_study_harness.py`
-  (`npm run lint`).
+  a `tiny` configuration finishing in a few seconds. `compress.py` (issue
+  #918) adds the Phase 1 unconstrained large ceiling model
+  (`LargeModelMethod`), five independently toggleable compression steps
+  (`prune_inputs`, `prune_units`, `apply_rules`, `quantise`, `repair`)
+  logged strictly on the study `validation` split with pre-export parameter
+  counts/bits kept separate from measured `firmware/tools/asm.py` instruction
+  words, exhaustive enumeration for static rules and validation disagreement
+  rates for approximate rules (including temporal models), the shared-rule
+  control arm (`DirectWithRulesMethod` counting assembled rule code in its
+  `word_budget`), `DistilledScoreTableMethod` trained on the large model's
+  soft outputs on `splits.train` only, and the committed plain-data
+  `phase1_step_log.json` and `phase1_rules.json` manifests (no bulk weights
+  or traces, DR 0022). Simulator-free standard-library self-tests:
+  `python3 verification/test_study_harness.py` and
+  `python3 verification/test_classifier_compress.py` (both in `npm run lint`).
 - `reference_models/` — the §4 independent reference models (pure Python,
   sharing no code with `src/`/`rtl/`): `waveform.py` (piecewise-constant
   signal abstraction), `uart.py` (8N1 + per-frame drift measurement

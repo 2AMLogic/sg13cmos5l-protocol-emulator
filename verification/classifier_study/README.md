@@ -136,6 +136,125 @@ exported integer model:
   `EquivalenceFailure` naming the sub-step, input, state, expected value, and
   observed `isa.py` value.
 
+## Phase 1: Large model, modular compression, rules, and distillation (`compress.py`, issue #918)
+
+Reproduce the committed Phase 1 step-by-step log and rule manifest:
+
+```bash
+out_dir="$(mktemp -d)"
+python3 verification/classifier_study/compress.py \
+    --config tiny \
+    --seed 918001 \
+    --out "$out_dir"
+
+# Verify the committed plain-data step log and rule manifest reproduce identically:
+python3 verification/classifier_study/compress.py --check-committed
+```
+
+Running `compress.py` twice with the same `--seed` writes byte-identical
+`step_log.json`, `rules.json`, `compressed_model.json`, `distilled_model.json`,
+`direct_with_rules_model.json`, and `compressed_program.asm` (keeping
+non-deterministic CPU/wall clock times separate in `timing.json`).
+
+### Conventions settled for Phase 1
+
+1. **Pre-export size vs. firmware words (never mixed in one column):** models
+   that cannot yet be exported to single-engine DR 0001 ISA firmware (floating-point
+   parameters, active temporal hidden units, or `> 256` words) record
+   `model_parameters.param_count` and `model_parameters.param_bits` (`64` bits
+   per `float64` parameter and `6` bits per quantised integer parameter)
+   with `firmware_words.measured_total_words = null`. A temporal model retains
+   floating-point ReLU projections after quantisation. The hidden model counts
+   all readout and projection parameters. The dense table counts every stored
+   entry. Both include the initial score and class thresholds.
+   `covered_table_cells` counts unique unreachable or overridden cells in the
+   projected table. Per-rule `matched_table_cells` can overlap. A rule leaves
+   the hidden weights in place. `model_sha256` includes the predictive state,
+   including the hidden units, weights and thresholds before table export.
+   Starting from the first step that exports to `<= 256` words (`quantise`,
+   then `repair`), `firmware_words.measured_total_words` logs the real
+   `firmware/tools/asm.py` instruction count plus packed byte tables
+   (`count_kind = "measured"`), alongside `isa.py::Machine` exhaustive
+   equivalence results. A table that exceeds the requested budget remains
+   available for validation in `final_state_model`. The budgeted method raises
+   `WordBudgetExceededError` if firmware construction fails.
+2. **Validation-only step log:** every score in `step_log.json` is evaluated on
+   the study `validation` split (`TrainSplits`: `train` and `validation` only).
+   Neither the study `test` split nor the contest's held-out sets (`#869`) or
+   `final_exam_folders.txt` (`#878`) are ever read while choosing or logging
+   compression steps.
+3. **Ceiling model:** `LargeModelMethod` (`LargeClassifierModel`, 106 hidden
+   units for the protocol schema, spanning joint, marginal, pairwise, seeded ReLU, and temporal bigram /
+   horizon units) sees only the unlabelled `waveform` (wires or sequence
+   channels), records `trials_used` and `cpu_seconds`/`wall_seconds` through
+   `TuningTracker`, and flags explicitly in `step_log.json` whenever a smaller
+   compressed model beats the unconstrained model on validation.
+   The search budgets are **not equal**: the ceiling and `repair` share one
+   `max_trials` (up to 2 trials are reserved for `repair`), while the
+   direct-with-rules and distilled arms each get their own tracker.
+   Disabling repair leaves its reservation unused, so the ceiling and all
+   preceding steps use the same trials and produce the same results.
+   `ceiling.tuning_trials_used` / `tuning_max_trials` are the ceiling's own,
+   the shared total is `pipeline_tuning_trials`, and
+   `settings.tuning_trials_by_arm` lists every arm. Read the "beats the
+   ceiling" flag with that in mind: at `--config tiny` (`n = 20` validation
+   traces and `tuning_trials_used: 2`), the large arm is too noisy and
+   under-tuned to act as a strict upper bound, so a compressed step can
+   exceed its validation score. Each step entry records the trials it spent
+   (`tuning_trials_used`) and, when `repair` ran, whether it `improved`.
+4. **Independent step switches (`--disable-step`):** each of the five steps —
+   `prune_inputs`, `prune_units`, `apply_rules`, `quantise`, and `repair` —
+   can be switched on and off independently (`CompressionConfig` or repeatable
+   `--disable-step <step>`), and `step_log.json` records which steps ran and in
+   what order.
+5. **Enumeration-verified `"exact"` vs `"approximate"` rules:** every rule in
+   `rules.json` (`skip_step`, `remap_token`, or `override_delta`) names
+   `replaced_part`. For a static table, `verify_rule_by_enumeration` checks
+   **every** quantised `(input_token, class_index, score)` combination:
+   - `"exact"` requires `enumerated_disagreements == 0` across 100% of
+     combinations.
+   - Otherwise the rule is marked `"approximate"` and its empirical
+     `validation_disagreement_rate` on the validation split is recorded (for
+     example, a domain heuristic penalising sub-350 ns pulses in I²C is broken
+     by channel glitches and is therefore classified `"approximate"`, never
+     assumed `"exact"` from protocol datasheet folklore).
+   - With temporal units, `enumeration_status` is `unavailable_temporal_state`,
+     both enumeration counts are null and the rule is classified as
+     `"approximate"`. Validation compares the two updates at the same incoming
+     score on the quantised pre-rule trajectory, including the raw previous
+     observation and step index.
+   - Token rules run in order. Baking and repair use the final destinations
+     of all non-skipped inputs, so a remap can still reach a column whose own
+     raw token maps elsewhere.
+   - A rule that cites a pruned input is dropped, never given a substitute
+     condition. Every dropped candidate is listed with its reason under
+     `rejected_rules` in `rules.json`.
+6. **Shared rules for the direct control (`DirectWithRulesMethod`):**
+   `DirectWithRulesMethod(rules=...)` accepts the exact same `CompressionRule`
+   list as the compressed arm, compiles those rules into real DR 0001 / DR 0012
+   ISA instructions assembled by `asm.py`, counts `rule_code_words` inside its
+   `word_budget`, and verifies all rule + score sub-steps on
+   `isa.py::Machine`. Raw masks and remap destinations carry their originating
+   `token_layout` (ordered feature indices). The direct arm uses that layout
+   for these rules. Feature-named predicates alone can use any fitting layout
+   that retains every cited input.
+7. **Distillation (`DistilledScoreTableMethod`):** trains a budget-compliant
+   integer score table on `LargeClassifierModel.predict_soft_targets` queried
+   on `splits.train` **only** (enforcing matching `train_split_sha256`).
+8. **Task-agnostic second task (`#920`):** pass `--second-task-dir DIR` to run
+   the identical ceiling, compression, rule-verification, direct-with-rules,
+   and distillation pipeline on `second-task-split 1` time-series splits with
+   task-supplied rules. Phase 1 opens only `train.txt` and `validation.txt`.
+   The full study harness also loads `test.txt` for evaluation.
+9. **Plain-data repository hygiene (DR 0022):** `phase1_step_log.json` and
+   `phase1_rules.json` commit only summary metrics, SHA-256 digests, rule
+   specifications, git commit, and settings — never bulk weights or trace files.
+10. **Shared with `#868` contest hybrid:** `RuledIntegerScoreTableModel`
+    exposes the same `classify(waveform) -> (answer, commit_ns)` interface as
+    `verification/classifier/models.py`, so `#868`'s compressed-hybrid contest
+    candidate can import `run_compression_pipeline`, `CompressionRule`, and
+    `verify_rule_by_enumeration` directly.
+
 ## Files
 
 | File | Purpose |
@@ -143,5 +262,10 @@ exported integer model:
 | `harness.py` | Method/split interfaces, contest fence, tuning budget, `#864` scoring, reproducible CLI |
 | `export.py` | ISA firmware generation, packed byte tables, measured (`asm.py`) and modelled word counts |
 | `equivalence.py` | Exhaustive update-step checker on `verification/reference_models/isa.py::Machine` |
+| `compress.py` | Phase 1 large ceiling model, modular compression steps, rule enumerator, direct-with-rules control, and distillation (#918) |
+| `phase1_step_log.json` | Committed plain-data step-by-step size and validation-score log (`--seed 918001 --config tiny`) |
+| `phase1_rules.json` | Committed plain-data rule manifest with `replaced_part` and `"exact"`/`"approximate"` enumeration results |
+| `second_task/` | UCI HAR (`UCI 240`) second-task selection, `second-task-split 1` format, and importer (#920) |
 | `README.md` | One-command invocation and study rules |
-| `../test_study_harness.py` | Standard-library self-test (`npm run lint`) |
+| `../test_study_harness.py` | Standard-library harness self-test (`npm run lint`) |
+| `../test_classifier_compress.py` | Standard-library Phase 1 compression, rule-exactness, control, and distillation self-test (`npm run lint`) |
