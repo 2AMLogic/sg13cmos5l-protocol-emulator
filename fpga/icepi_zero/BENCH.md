@@ -15,20 +15,20 @@ two-board **Icepi Zero v1.3 (`LFE5U-25F-6BG256C`, 50.000 MHz)** hardware demo
 
 ---
 
-## 0. Existing Hardware Setup & CRITICAL Unstacking Warning
+## 0. Stacked Pi header contention and the USB-only setup
 
 Five **Icepi Zero v1.3** boards are already on hand (no FPGA boards need to be
 ordered). From an earlier project, each Icepi Zero is currently **stacked on a
 Raspberry Pi Zero 2 W** via the 40-pin GPIO header.
 
-### STOP — Unstack Before Loading This Bitstream
+### Unstack for the USB-only setup
 
 1. **Power off everything first:** Unplug USB power from both the Raspberry Pi
    Zero 2 W and the Icepi Zero. Wait until every LED on both boards is dark.
 2. **Gently unstack the Icepi Zero from the Raspberry Pi Zero 2 W** by rocking
    the 40-pin connector straight upward evenly from both ends so no header pins
    bend.
-3. **Why unstacking is mandatory before flashing:** Our FPGA wrapper drives 12
+3. **Why the default setup isolates the headers:** Our FPGA wrapper drives 12
    dedicated `LVCMOS33` (8 mA push-pull) outputs continuously onto the 40-pin
    header (`uo_out_pad[7:0]` on Pins `24, 21, 19, 23, 32, 33, 8, 10` and
    `probe_*` on Pins `18, 22, 37, 13`) plus bidirectional `uio_io[7:0]`. The
@@ -36,7 +36,7 @@ Raspberry Pi Zero 2 W** via the 40-pin GPIO header.
    **Header Pin 8 (BCM `GPIO14`, ECP5 ball `P1`)** is `uo_out_pad[6]` here and
    **UART0 `TXD` on the Raspberry Pi Zero 2 W** (driven to 3.3 V whenever the
    Pi UART is enabled), while Pi SPI0 (`GPIO8..11`, Pins `24, 21, 19, 23`)
-   collides with `uo_out_pad[0..3]`. Leaving the boards stacked connects
+   collides with `uo_out_pad[0..3]`. Stacking with those Pi functions active connects
    push-pull outputs directly to push-pull outputs (**output-to-output
    contention**), risking permanent pad damage.
 4. **Reconnect by USB ONLY to the Icepi Zero port marked `"Flash"`:**
@@ -51,6 +51,32 @@ Raspberry Pi Zero 2 W** via the 40-pin GPIO header.
      needs **zero** 40-pin header wires. As soon as **one** Icepi Zero is
      unstacked and connected via its **`Flash`** USB-C port, run the smoke test
      in Section 5.
+
+### Loading on a stacked Raspberry Pi Zero 2 W
+
+Remove PoE and USB power from all boards before changing a stacked harness.
+Use a stacked board only when its power-on FPGA configuration and Pi boot
+configuration can coexist, and the Pi will keep the shared pins as inputs for
+the entire run. Check the jumper harness too. Any Pi pin wired to a peer's
+output (including a peer driving a `ui_ext_in` pin) must already be an input.
+If the configuration at power-on or while rebooting is unknown, power down and
+use the unstacked setup above.
+
+For every load on a stacked board, use an SSH board endpoint from Section 5,
+or pass `--stacked-pi-guard` when running the loader locally on that Pi. The
+runner issues `pinctrl set 14 ip pn` (or `raspi-gpio set 14 ip pn`) to float
+UART TX on Pin 8. Just before programming, it reads **BCM GPIO8–27** and
+requires an explicit input mode for each of the eight `uo_out_pad`, eight
+`uio_io` and four `probe_*` pins in `icepi_zero.lpf`. An SPI0 alternate
+function, an output, a missing readback or an unavailable GPIO tool stops the
+load. Disable the conflicting peripheral before retrying. The Pi account needs
+permission to read and set GPIO and to access the FT231X.
+
+This is a point-in-time check on the Pi attached to that board. Stop services
+or overlays that could reclaim pins later. A Pi reboot can re-enable TXD while
+the FPGA is still driving Pin 8. With `--write-flash`, subsequent power-ons
+load the FPGA image before SSH or the guard can run. Keep to volatile SRAM
+unless the persistent power-up and reset sequence is safe independently.
 
 ---
 
@@ -213,7 +239,7 @@ PROBE_CAP  | 37  GPIO26 probe_cap  | 38  GPIO20 uio_io[4]  |
 >    before adding, moving, or removing wires** (except the deliberate 1-wire
 >    CAN unplug test in Step B.6, which pulls an input-side female jumper).
 
-Label the two unstacked Icepi Zero boards clearly with tape: **`BOARD A`** and
+For the USB-only setup, label the two unstacked Icepi Zero boards clearly with tape: **`BOARD A`** and
 **`BOARD B`**.
 
 ### Stage A — Single-Board Smoke Test Wiring (0 Header Wires)
@@ -265,7 +291,7 @@ Label the two unstacked Icepi Zero boards clearly with tape: **`BOARD A`** and
 
 ### Photo Checklist (Send Before Applying USB Power!)
 
-Before plugging any USB cable back in after wiring, take **two clear photos**
+For the unstacked setup, before plugging any USB cable back in after wiring, take **two clear photos**
 and verify every box:
 
 - [ ] **Photo 1 (Overhead, both boards in frame):** Both Icepi Zero boards are
@@ -338,7 +364,7 @@ ls /dev/cu.usbserial-*
 
 ### 4.2 Raspberry Pi OS Setup (Remote SSH Bench Host on Raspberry Pi Zero 2 W)
 
-Copy the built bitstream and repository checkout (or `fpga/`, `firmware/`,
+For the unstacked setup with a shell on the Pi, copy the built bitstream and repository checkout (or `fpga/`, `firmware/`,
 `verification/`) from your Mac to the Raspberry Pi Zero 2 W, then install the
 lightweight flashing and serial tools over SSH:
 
@@ -511,6 +537,54 @@ python3 fpga/icepi_zero/run_icepi_zero.py \
   --grade can_2a
 ```
 
+### Two wired pairs on four SSH hosts
+
+Use one Icepi Zero on the USB `Flash` port of each Pi. Each SSH host selects
+one programmer. The `/dev/…` part selects its UART. Use a stable
+`/dev/serial/by-id/…` path where available. Give each board a distinct
+endpoint and use a separate evidence stem for each session. Leave the fifth
+board available for logic-analyzer capture.
+
+Run from the Git checkout on a POSIX workstation with OpenSSH. Set up
+noninteractive SSH login and verify the host keys first. Each Pi needs
+`python3`, `openFPGALoader` and `pinctrl` or `raspi-gpio`. The controller
+sends the stdlib helper and bitstream over SSH and the Pi checks the received
+SHA-256 before programming. Firmware and reference-model grading stay on the
+workstation. The UART defaults to 1,000,000 baud.
+
+```bash
+# Program one Pi-attached FPGA into SRAM and check its UART.
+python3 fpga/icepi_zero/run_icepi_zero.py --flash --read-pins \
+  --port ssh://pi@rig-1a/dev/ttyUSB0
+
+# With Stage B wiring on both pairs, flash both ends once, then run ten handshakes per pair.
+python3 fpga/icepi_zero/run_icepi_zero.py --flash --bench can-handshake --repeat 10 \
+  --pair ssh://pi@rig-1a/dev/ttyUSB0,ssh://pi@rig-1b/dev/ttyUSB0 \
+  --pair ssh://pi@rig-2a/dev/ttyUSB0,ssh://pi@rig-2b/dev/ttyUSB0 \
+  --evidence-out fpga/icepi_zero/build/bench_evidence/dual_can
+
+# Rehearse the same coordinator with four simulated endpoints.
+python3 fpga/icepi_zero/run_icepi_zero.py --sim-loopback --bench can-handshake \
+  --pair a,b --pair c,d --evidence-out fpga/icepi_zero/build/bench_evidence/dual_sim
+python3 scripts/check_run_log.py fpga/icepi_zero/build/bench_evidence/dual_sim.jsonl
+```
+
+`--port` and `--port-b` also accept SSH endpoints for a single bench. Each
+`--pair A,B` runs one worker and receives `pair-1`, `pair-2`, etc., in command
+order. Omit `--flash` for already-programmed boards, including pairs of local
+serial devices. `smoke` exercises Board A. `can-handshake` and `identify`
+exercise both boards. Repeating these fixed benches re-arms their firmware
+each iteration. Their inputs are deterministic (run-log seed 0).
+
+The JSONL uses the [v1 run-log format](../../docs/run-log-format.md). Each
+completed phase reports Board A's graded transmitted bytes with its `pair_id`
+and iteration. Timestamps are workstation grade-receipt times. Classifier-window
+timing requires a separate timed hop capture. The final row
+and companion JSON and Markdown report per-pair verdicts, errors, verified
+frames, protocol changes and combined frames per wall-clock second, including
+setup. A failed iteration stops its pair and makes the command exit nonzero.
+Other workers finish, and the summary identifies the failed phase or load.
+
 ---
 
 ## 6. One-Page Fault List
@@ -518,7 +592,7 @@ python3 fpga/icepi_zero/run_icepi_zero.py \
 | Symptom | Fast Check (over SSH or at Bench) | Root Cause & Fix |
 |---|---|---|
 | **1. Board not found** (`openFPGALoader` fails or no `/dev/ttyUSB*` / `/dev/cu.usbserial-*`) | Run `lsusb` (Linux) or `system_profiler SPUSBDataType` (macOS) looking for FTDI `0403:6015` (FT231X). Check `LED0` power/heartbeat. | **a)** Cable plugged into the wrong USB-C port on the Icepi Zero — move it to the port silkscreened **`Flash`**. **b)** Charge-only USB cable — swap for a verified USB data cable. **c)** Permission denied on Linux — add user to `plugdev,dialout` (`sudo usermod -aG plugdev,dialout $USER`) and re-login. |
-| **2. `CMD_PING` timeout or `PM_CRC` / `STAGE_BANK` CRC mismatch** | Check onboard `LED0` (~1.5 Hz blink confirms our bitstream is loaded and `50 MHz` clock is running). Run `python3 fpga/icepi_zero/run_icepi_zero.py --flash` again. | **a)** Board power-cycled after a volatile SRAM `--flash` and booted an old factory image from config flash — re-run `--flash` (or `--flash --write-flash`). **b)** Wrong serial device (e.g. talking to another USB dongle) or baud != `1000000`. **c)** Board is still stacked on the Raspberry Pi! Unpower and unstack immediately. |
+| **2. `CMD_PING` timeout or `PM_CRC` / `STAGE_BANK` CRC mismatch** | Check onboard `LED0` (~1.5 Hz blink confirms our bitstream is loaded and `50 MHz` clock is running). Run `python3 fpga/icepi_zero/run_icepi_zero.py --flash` again. | **a)** Board power-cycled after a volatile SRAM `--flash` and booted an old factory image from config flash — re-run `--flash` (or `--flash --write-flash`). **b)** Wrong serial device (e.g. talking to another USB dongle) or baud != `1000000`. **c)** A stacked Pi may have reclaimed shared pins. Power down and check Section 0. |
 | **3. No CAN acknowledge (`0x61` instead of `0x41`, or Board B != `0xC1`)** | Run `python3 fpga/icepi_zero/run_icepi_zero.py --port /dev/ttyUSB0 --read-pins` and `--port /dev/ttyUSB1 --read-pins`. At idle, `ui_ext_sync` bit 2 (`0x04`, Pin 3) MUST read `1` on both boards! | **a)** Missing common ground (`Pin 25 <-> Pin 25`). **b)** Jumper landed on Pin 5 or Pin 27 instead of **Pin 3 (`GPIO2`)**, or Pin 22/26 instead of **Pin 24 (`GPIO8`)** — re-check against the Section 2 diagram. **c)** Forgot `--can-wired-and` / `--host-mask 0xFE` on manual `--port` runs (use `--bench can-handshake`). **d)** Board B already halted after receiving an earlier frame — `--bench can-handshake` re-arms Board B before Board A transmits. |
 | **4. Output contention / warm FPGA / sudden USB brown-out** | **UNPLUG BOTH USB CABLES IMMEDIATELY.** Do not debug while powered. | **a)** Board still stacked on Raspberry Pi Zero 2 W (e.g. Pin 8 `GPIO14` clash). **b)** Straight 40-pin ribbon cable used, or `Board A Pin 24` wired to `Board B Pin 24`. **c)** A wire touched **Pin 2 or Pin 4 (`+5 V`)**. Re-verify every item on the Photo Checklist before re-powering. |
 | **5. SPI flash boot (`strap = 01`) does nothing (`uo_out` stays `0x00`)** | Probe **Pin 36 (`uio_io[0]`, `/CS`)** on LA: boot makes one ~1.2 ms low pulse (`4,128` SCK clocks on Pin 35). | **a)** No `/CS` pulse: the release was not a flash boot (`--boot-rom --strap 1` on a `--port` run; `--bench identify` does it for Board B). **b)** `/CS` pulses, no MISO data: `/HOLD` or `/WP` floating low on `W25Q128JV` breakout (tie both to **Pin 1 `3V3`**), or `DI`/`DO` (`Pin 11`/`Pin 12`) swapped. **c)** `/CS` pulses with data, still `0x00`: the image at address `0` failed CRC or has `0x0000` signature. On the wrapper BRAM that is the `can_2a` boot image, which `run_icepi_zero.py` builds and checks itself. **On the module `uo_out = 0x00` is expected even after a good boot**: the supervisor of Section 4.3's layout drives no `uo_out` pin. By its firmware a good boot is followed by a second `/CS` pulse (`4,144` SCK clocks, the classifier-slot fetch); check the module's contents with the Section 4.3 readback. |
