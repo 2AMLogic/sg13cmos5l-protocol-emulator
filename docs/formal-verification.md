@@ -4,8 +4,8 @@
 
 "8-Layer" names the silicon-to-host hardware and toolchain chain (Layers 1 to 8, `109` theorems). [Layer 9](#layer-9-epic-880-phase-1--protocol-firmware-timing-tdtd--opposition--passive-listen-harmlessness-formalleanlayer9lean) (`58` theorems across 4 Lean modules) builds on Layers 1–8 to prove protocol-level properties of shipped firmware (10BASE-T frame-body Manchester timing, coupled 2-engine `TD+`/`TD-` differential opposition, and passive-listen unknown-bus harmlessness); no cross-layer hardware theorem (`S.1..S.6`) depends on Layer 9.
 
-Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`28/28` faults killed)**. A cold `python3 formal/verify_spine.py` run on `2026-12-26` passed in
-**`130.59 s`** on a 16-thread Intel Xeon Platinum 8488C worker with Ubuntu 24.04.5,
+Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`28/28` faults killed)**. A cold `python3 formal/verify_spine.py` run on the merged firmware tree (`e65377b6e`, `2026-12-26`) passed in
+**`200.59 s`** on a 16-thread Intel Xeon Platinum 8488C worker with Ubuntu 24.04.5,
 Python 3.12.3, Lean 4.37.1, Yosys 0.67+post, ABC 1.01 and Z3 4.16.0.
 For a concise one-page judge summary (quoted theorem, proof-chain diagram, and scope boundaries), see [`docs/formal-proofs.md`](formal-proofs.md).
 
