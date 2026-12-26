@@ -792,6 +792,12 @@ def detect_openfpgaloader_board(loader_bin: str) -> Optional[str]:
     return None
 
 
+def nonempty_ftdi_serial(value: str) -> str:
+    if value == "":
+        raise argparse.ArgumentTypeError("FTDI serial number must not be empty")
+    return value
+
+
 def build_openfpgaloader_cmd(
     loader_bin: str,
     bitstream: Path,
@@ -805,8 +811,8 @@ def build_openfpgaloader_cmd(
         # Older distro packages (e.g. Debian openfpgaloader 0.13.1) predate the
         # `icepi-zero` board table entry; use the manufacturer's FT231X JTAG pin map.
         cmd = [loader_bin, "-c", "ft231X", "--pins=7:3:5:6"]
-    if ftdi_serial:
-        cmd.extend(["--ftdi-serial", ftdi_serial])
+    if ftdi_serial is not None:
+        cmd.extend(["--ftdi-serial", nonempty_ftdi_serial(ftdi_serial)])
     cmd.append(str(bitstream))
     if write_flash:
         cmd.append("--write-flash")
@@ -2161,7 +2167,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     ap.add_argument(
         "--ftdi-serial",
-        default=None,
+        type=nonempty_ftdi_serial,
         help="optional FT231X USB serial number passed as --ftdi-serial to openFPGALoader when multiple boards are attached",
     )
     ap.add_argument(

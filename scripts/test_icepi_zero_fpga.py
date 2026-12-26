@@ -28,8 +28,10 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -594,6 +596,41 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             codec.encode_stage_flash(0x3D00, b"\xFF" * 1024)
         with self.assertRaises(ValueError):
             codec.encode_stage_flash(16384, b"\x00")
+
+    @unittest.skipUnless(os.name == "posix", "recording loader uses a POSIX shell")
+    def test_flash_cli_ftdi_serial_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            bitstream = directory / "icepi_zero.bit"
+            bitstream.write_bytes(b"test bitstream")
+            loader = directory / "openFPGALoader"
+            loader.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> "$0.log"\n', encoding="utf-8")
+            loader.chmod(0o755)
+            log = directory / "openFPGALoader.log"
+            cli = [
+                sys.executable, str(FPGA_DIR / "run_icepi_zero.py"),
+                "--flash", "--write-flash", "--bitstream", str(bitstream),
+            ]
+
+            for serial in (None, "BOARD-B", ""):
+                with self.subTest(serial=serial):
+                    log.write_text("", encoding="utf-8")
+                    selector = [] if serial is None else ["--ftdi-serial", serial]
+                    result = subprocess.run(
+                        cli + selector, env={**os.environ, "PATH": tmp}, capture_output=True, text=True,
+                    )
+                    recorded = log.read_text(encoding="utf-8").splitlines()
+                    if serial == "":
+                        self.assertEqual(recorded, [], "empty serial reached openFPGALoader")
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertRegex(result.stderr, r"--ftdi-serial[^\n]*empty")
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(
+                            recorded,
+                            ["--list-boards", "-c", "ft231X", "--pins=7:3:5:6",
+                             *selector, str(bitstream), "--write-flash"],
+                        )
 
     def test_openfpgaloader_board_and_legacy_ft231x_fallback(self) -> None:
         bit = Path("/tmp/fake_icepi.bit")
