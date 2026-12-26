@@ -98,7 +98,7 @@
     "passed_tracks": 6,
     "failed_tracks": 0,
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
-    "track1_all_firmware_image_corner_runs": "147/147 PASS",
+    "track1_all_firmware_image_corner_runs": "150/150 PASS",
     "track1_x_propagation_errors": 0,
     "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
@@ -126,10 +126,10 @@
       "canonical_protocol_suite_count": 16,
       "canonical_protocol_corner_runs": 48,
       "canonical_protocol_corner_passes": 48,
-      "firmware_image_count": 49,
-      "total_sdf_corner_runs": 147,
-      "passed_sdf_corner_runs": 147,
-      "total_rtl_reference_runs": 49,
+      "firmware_image_count": 50,
+      "total_sdf_corner_runs": 150,
+      "passed_sdf_corner_runs": 150,
+      "total_rtl_reference_runs": 50,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -1287,6 +1287,122 @@
           }
         },
         {
+          "image": "host_supervisor",
+          "hex_file": "firmware/build/host_supervisor.hex",
+          "hex_sha256": "707d8518b869848542a856bde8cd58a8bf5d1b71ed8632b19f5550feb201cec2",
+          "stdcell_verilog_sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+          "udp_verilog_sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055",
+          "protocol_suite": "host_supervisor",
+          "word_count": 248,
+          "run_cycles": 26000,
+          "expected_pm_crc_hex": "0x0133",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x0133",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 56,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 0.91,
+            "samples_digest_sha256": "671a4ab6b358d316667662e3f0b4abe1f684420d4f6c193c5c4b288f18102ed6",
+            "protocol_check": {
+              "decoder": "reference_models.uart.UartDecoder + host_link.parse_reply",
+              "violations": 0,
+              "replies_hex": [
+                "060110",
+                "0681ef",
+                "0681d7",
+                "1501e3"
+              ],
+              "max_bit_drift_pct": 0.0,
+              "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x0133",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 59,
+              "min_clk_to_out_ns": 2.441,
+              "max_clk_to_out_ns": 5.154,
+              "setup_margin_to_16ns_sample_ns": 10.846,
+              "elapsed_s": 125.51,
+              "samples_digest_sha256": "671a4ab6b358d316667662e3f0b4abe1f684420d4f6c193c5c4b288f18102ed6",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder + host_link.parse_reply",
+                "violations": 0,
+                "replies_hex": [
+                  "060110",
+                  "0681ef",
+                  "0681d7",
+                  "1501e3"
+                ],
+                "max_bit_drift_pct": 0.0019,
+                "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x0133",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 59,
+              "min_clk_to_out_ns": 1.561,
+              "max_clk_to_out_ns": 3.284,
+              "setup_margin_to_16ns_sample_ns": 12.716,
+              "elapsed_s": 126.98,
+              "samples_digest_sha256": "671a4ab6b358d316667662e3f0b4abe1f684420d4f6c193c5c4b288f18102ed6",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder + host_link.parse_reply",
+                "violations": 0,
+                "replies_hex": [
+                  "060110",
+                  "0681ef",
+                  "0681d7",
+                  "1501e3"
+                ],
+                "max_bit_drift_pct": 0.001,
+                "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "load_pm_crc_observed_hex": "0x0133",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 59,
+              "min_clk_to_out_ns": 1.032,
+              "max_clk_to_out_ns": 2.176,
+              "setup_margin_to_16ns_sample_ns": 13.824,
+              "elapsed_s": 124.8,
+              "samples_digest_sha256": "671a4ab6b358d316667662e3f0b4abe1f684420d4f6c193c5c4b288f18102ed6",
+              "protocol_check": {
+                "decoder": "reference_models.uart.UartDecoder + host_link.parse_reply",
+                "violations": 0,
+                "replies_hex": [
+                  "060110",
+                  "0681ef",
+                  "0681d7",
+                  "1501e3"
+                ],
+                "max_bit_drift_pct": 0.003,
+                "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
           "image": "i2c_fast",
           "hex_file": "firmware/build/i2c_fast.hex",
           "hex_sha256": "5bae92595d134da5490d0650526eed60fdb8b30841bb577ff5a254e33567742d",
@@ -2286,7 +2402,7 @@
             "min_clk_to_out_ns": 0.0,
             "max_clk_to_out_ns": 0.0,
             "setup_margin_to_16ns_sample_ns": 16.0,
-            "elapsed_s": 0.54,
+            "elapsed_s": 0.3,
             "samples_digest_sha256": "db3d07cd14e54382a032f250ab306e64929fcce97c4d244974924b0b176815bd",
             "protocol_check": {
               "decoder": "reference_models.i2s.encode_ideal + 1ps_one_hot_strobe_audit",
@@ -2320,7 +2436,7 @@
               "min_clk_to_out_ns": 2.261,
               "max_clk_to_out_ns": 5.154,
               "setup_margin_to_16ns_sample_ns": 10.846,
-              "elapsed_s": 177.09,
+              "elapsed_s": 106.31,
               "samples_digest_sha256": "db3d07cd14e54382a032f250ab306e64929fcce97c4d244974924b0b176815bd",
               "protocol_check": {
                 "decoder": "reference_models.i2s.encode_ideal + 1ps_one_hot_strobe_audit",
@@ -2354,7 +2470,7 @@
               "min_clk_to_out_ns": 1.451,
               "max_clk_to_out_ns": 3.284,
               "setup_margin_to_16ns_sample_ns": 12.716,
-              "elapsed_s": 176.17,
+              "elapsed_s": 106.57,
               "samples_digest_sha256": "db3d07cd14e54382a032f250ab306e64929fcce97c4d244974924b0b176815bd",
               "protocol_check": {
                 "decoder": "reference_models.i2s.encode_ideal + 1ps_one_hot_strobe_audit",
@@ -2388,7 +2504,7 @@
               "min_clk_to_out_ns": 0.974,
               "max_clk_to_out_ns": 2.176,
               "setup_margin_to_16ns_sample_ns": 13.824,
-              "elapsed_s": 98.0,
+              "elapsed_s": 108.72,
               "samples_digest_sha256": "db3d07cd14e54382a032f250ab306e64929fcce97c4d244974924b0b176815bd",
               "protocol_check": {
                 "decoder": "reference_models.i2s.encode_ideal + 1ps_one_hot_strobe_audit",
