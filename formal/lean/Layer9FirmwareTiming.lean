@@ -134,10 +134,8 @@ theorem head7 (mem : Mem256) (u r2 : BitVec 8) (w : BitVec 16) (c : BitVec 32) (
   have w42 : memRead8 mem 0x42#8 = 0x8400#16 := hcode _ (by decide)
   have w43 : memRead8 mem 0x43#8 = 0xA200#16 := hcode _ (by decide)
   have w44 : memRead8 mem 0x44#8 = 0x8000#16 := hcode _ (by decide)
-  have w45 : (decodeWord (memRead8 mem 0x45#8)).opcode = OP_NOP := by
-    rw [hcode _ (by decide)]
-    rfl -- proof-obligation: td-plus-halfbit
-  change (decodeWord (mem (69 : Fin 256))).opcode = OP_NOP at w45
+  have w45 := hcode 0x45#8 (by decide)
+  simp [eth10btPWord, -memRead8] at w45
   have w46 : memRead8 mem 0x46#8 = 0xA600#16 := hcode _ (by decide)
   have w47 : memRead8 mem 0x47#8 = 0xA013#16 := hcode _ (by decide)
   have w48 : memRead8 mem 0x48#8 = 0x8400#16 := hcode _ (by decide)
@@ -301,13 +299,16 @@ theorem head7 (mem : Mem256) (u r2 : BitVec 8) (w : BitVec 16) (c : BitVec 32) (
   simp [coreStep, coreNextAddr, coreExecWord, coreFetchRom, coreExecuting, coreRctlVal, RegFile.read, RegFile.write, decodeWord, coreResetState, OP_NOP, OP_LDI, OP_MOV, OP_ADD, OP_SUB, OP_AND, OP_OR, OP_XOR, OP_SHF, OP_IN, OP_OUT, OP_WAIT, OP_JMP, OP_BZ, OP_BNZ, OP_HALT, PORT_UI_IN, PORT_UIO_IN, PORT_UO_OUT, PORT_UIO_OUT, CTL_UIO_DIR, CTL_UIO_OD, CTL_PM_ADDR, CTL_PM_DATA_HI, CTL_PM_DATA_LO, CTL_RUN, CTL_PM_CRC_LO, CTL_PM_CRC_HI, CTL_BOOT_STATUS, CTL_HW_ID, CTL_CRC_CFG, CTL_CRC_POLY, CTL_CRC_STATE, CTL_CRC_BIT, CTL_CRC_BYTE, CTL_CRC_NEXT, CTL_LINE_CFG, CTL_LINE_PUT, CTL_LINE_OUT, CTL_LINE_STUF, BitVec.extractLsb'_append_eq_left, BitVec.extractLsb'_append_eq_right, p1Mask, getByte32, ff8_eq_allOnes] at c29
   generalize h30 : fwStep mem s29 = s30
   have c30 := h30
-  simp only [fwStep, asyncIdealStep] at c30
-  rw [← c29] at c30
-  simp only [coreStep, coreNextAddr, coreExecWord, coreFetchRom, coreResetState] at c30
-  simp [w45, coreExecuting, OP_NOP, OP_WAIT, OP_JMP, OP_BZ, OP_BNZ, OP_HALT, OP_OUT, OP_IN] at c30
+  simp [← c29, fwStep, asyncIdealStep, -memRead8, w45, coreStep, coreNextAddr, coreExecWord,
+    coreFetchRom, coreExecuting, decodeWord, OP_NOP, OP_WAIT, OP_LDI, OP_MOV, OP_ADD, OP_SUB,
+    OP_AND, OP_OR, OP_XOR, OP_SHF, OP_IN, OP_OUT] at c30
+  -- The next bit's first instruction is ready after one clock.
+  have nextPC : s30.pc = 0x46#8 := by
+    rewrite [← c30]
+    rfl -- proof-obligation: td-plus-halfbit
   generalize h31 : fwStep mem s30 = s31
   have c31 := h31
-  simp only [fwStep, asyncIdealStep] at c31
+  simp only [fwStep, asyncIdealStep, nextPC] at c31
   rw [← c30, w46] at c31
   simp [coreStep, coreNextAddr, coreExecWord, coreFetchRom, coreExecuting, coreRctlVal, RegFile.read, RegFile.write, decodeWord, coreResetState, OP_NOP, OP_LDI, OP_MOV, OP_ADD, OP_SUB, OP_AND, OP_OR, OP_XOR, OP_SHF, OP_IN, OP_OUT, OP_WAIT, OP_JMP, OP_BZ, OP_BNZ, OP_HALT, PORT_UI_IN, PORT_UIO_IN, PORT_UO_OUT, PORT_UIO_OUT, CTL_UIO_DIR, CTL_UIO_OD, CTL_PM_ADDR, CTL_PM_DATA_HI, CTL_PM_DATA_LO, CTL_RUN, CTL_PM_CRC_LO, CTL_PM_CRC_HI, CTL_BOOT_STATUS, CTL_HW_ID, CTL_CRC_CFG, CTL_CRC_POLY, CTL_CRC_STATE, CTL_CRC_BIT, CTL_CRC_BYTE, CTL_CRC_NEXT, CTL_LINE_CFG, CTL_LINE_PUT, CTL_LINE_OUT, CTL_LINE_STUF, BitVec.extractLsb'_append_eq_left, BitVec.extractLsb'_append_eq_right, p1Mask, getByte32, ff8_eq_allOnes] at c31
   generalize h32 : fwStep mem s31 = s32

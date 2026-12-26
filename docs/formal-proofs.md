@@ -133,7 +133,9 @@ including transitions driven by external pins, mailboxes and writable SRAM.
   arbitrary SPI inputs. Every instruction in `0x27..0xA5` preserves the target,
   run mask and output masks, including cycles that write classifier SRAM.
   If execution reaches the successful CRC exit at `0xA6`, the next 13 cycles
-  start Engine 1 with zero UIO output ownership.
+  start Engine 1 with zero UIO output ownership. The Engine 0 read mux selects
+  `ENG_CTRL`, `PIN_UO_MASK` or `PIN_UIO_MASK` by address. The proof allows
+  arbitrary mailbox and target CRC read values.
   `classifyRules_slot1_listening_bus_undriven` applies the DR 0027/0030
   crossbar to `classify_rules.hex`, the Slot-1 image proposed in DR 0033.
   The listening window assumes Engine 0 issues no supervisor control writes
@@ -148,11 +150,14 @@ including transitions driven by external pins, mailboxes and writable SRAM.
   mid-bit transition, flip TD− polarity, shift engine phase, or grant the
   classifier W2 output ownership during listening. The verifier requires a
   clean image compile, rebuilds every affected import of the target, and
-  scores the expected proof diagnostic. The regression suite checks that four
-  equivalent NOP, OUT and WAIT encodings survive at the same sites. A supervisor
-  `WCTL PIN_UIO_MASK,R1` at `0x9B` must fail the loader ownership proof. Missing imports,
-  signals and unexpected diagnostics fail verification. Stage 2b separately
-  checks the fidelity of the generated tables.
+  scores the expected proof diagnostic. At `0x45`, the timing proof checks
+  that one cycle advances to `0x46` while holding the pad level. `WAIT 0`
+  passes that check and `WAIT 1` fails it. The regression suite also checks
+  equivalent encodings at the two pad writes and the phase-alignment wait.
+  A supervisor `WCTL PIN_UIO_MASK,R1` at `0x9B` must fail the loader ownership
+  proof, and a read of `PIN_UIO_MASK` at `0xA6` must fail the start configuration
+  proof. Missing imports, signals and unexpected diagnostics fail verification.
+  Stage 2b separately checks the fidelity of the generated tables.
 
 ---
 

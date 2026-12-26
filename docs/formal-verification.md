@@ -203,7 +203,7 @@ pin, mailbox and SRAM behavior under the listening-window supervisor conditions.
 
 ## 4. Negative-Control Mutant-Kill Matrix (`28 / 28` Killed)
 
-For the 5 `lean_proof` mutants (`#23–#27`), `formal/verify_spine.py` requires the changed image table to compile, then rebuilds every module on an import path from the requested target to the image. A Lean error at the expected obligation counts as a kill. Missing imports, signals and unrelated diagnostics fail verification. The half-bit regression targets the complement module through the timing import, and changing the same word to an equivalent NOP passes the timing proof.
+For the 5 `lean_proof` mutants (`#23–#27`), `formal/verify_spine.py` requires the changed image table to compile, then rebuilds every module on an import path from the requested target to the image. A Lean error at the expected obligation counts as a kill. Missing imports, signals and unrelated diagnostics fail verification. The half-bit regression targets the complement module through the timing import. At the mutated address, the timing proof confirms that `WAIT 0` advances to the next instruction in one cycle without changing the pad level. `WAIT 1` fails that check.
 
 | # | Fault Name | Layer | Target | Injected Defect | Killing Proof / Check |
 |---|---|---|---|---|---|

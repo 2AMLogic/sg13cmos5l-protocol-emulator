@@ -704,7 +704,7 @@ class VerifySpineTests(unittest.TestCase):
     def test_waveform_proofs_accept_equivalent_encodings(self) -> None:
         lean, cache = self._mutation_toolchain()
         controls = {
-            "eth_10bt_p_halfbit_off_by_one": "0x0001#16 -- 0x45",
+            "eth_10bt_p_halfbit_off_by_one": "0xB000#16 -- 0x45",
             "eth_10bt_p_missing_midbit_transition": "0xA201#16 -- 0x2C",
             "eth_10bt_n_polarity_flip": "0xA701#16 -- 0x1C",
             "eth_10bt_align_wait_off_by_one": "0xB104#16 -- 0x0A",
@@ -724,6 +724,18 @@ class VerifySpineTests(unittest.TestCase):
             lean_proof_obligation="classifier-loader-ownership",
         )
         with self.assertRaisesRegex(verify_spine.SpineVerificationError, "classifier-loader-ownership"):
+            verify_spine.check_lean_proof_mutant(fault, lean, REPO_ROOT, cache)
+
+    def test_classifier_handoff_rejects_pin_mask_read(self) -> None:
+        lean, cache = self._mutation_toolchain()
+        fault = replace(
+            verify_spine.FAULT_BY_NAME["classifier_supervisor_grants_bus_pin"],
+            name="classifier_handoff_reads_pin_mask",
+            old_text="0x921A#16 -- supervisor 0xA6",
+            new_text="0x921C#16 -- supervisor 0xA6",
+            lean_proof_obligation="classifier-start-ownership",
+        )
+        with self.assertRaisesRegex(verify_spine.SpineVerificationError, "classifier-start-ownership"):
             verify_spine.check_lean_proof_mutant(fault, lean, REPO_ROOT, cache)
 
 
