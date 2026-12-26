@@ -16,7 +16,7 @@ receive pad and leaving `uio[0..3]` free for SPI flash):
      rising edge (well inside the `400`-cycle / `8 us` minimum MAB).
   2. Samples each 8N2 slot at `+99` cycles (start bit), `+299..+1,699` cycles
      (`D0..D7` at exact `200`-cycle spacing), `+1,899` cycles (stop bit 1),
-     and `+2,049` cycles (stop bit 2) from the start-edge-detecting `IN`.
+     and `+2,096` cycles (stop bit 2) from the start-edge-detecting `IN`.
   3. Checks the `0x00` dimmer start code (any non-zero start code publishes
      nothing and hunts the next BREAK), verifies both stop bits read high
      before publishing each channel (so truncated `< 3`-channel packets that
@@ -112,10 +112,10 @@ BREAK_ACCEPT_MIN_CYCLES = BREAK_THRESHOLD_NOMINAL_CYCLES + 4
 START_SAMPLE_OFFSET = 99
 DATA_SAMPLE_OFFSETS = tuple(299 + 200 * k for k in range(8))
 STOP1_SAMPLE_OFFSET = 1899
-STOP2_SAMPLE_OFFSET = 2049
-UO_PUBLISH_OFFSET = 2052
-STB_RISE_OFFSET = 2054
-STB_FALL_OFFSET = 2056
+STOP2_SAMPLE_OFFSET = 2096
+UO_PUBLISH_OFFSET = 2099
+STB_RISE_OFFSET = 2101
+STB_FALL_OFFSET = 2103
 
 SRC = REPO_ROOT / "firmware" / "asm" / "dmx512_rx.asm"
 HEX = REPO_ROOT / "firmware" / "build" / "dmx512_rx.hex"
@@ -291,6 +291,23 @@ def grade_packet_with_reference_model(
     assert [s.data for s in pkt.slots] == [start_code] + list(channels)
     for s in pkt.slots:
         assert Dmx512Receiver.check_slot(s, MAX_SLOT_DRIFT_PCT), f"slot out of drift bounds: {s}"
+
+
+#: Clocks from raising `ui_in[4]` to the DR 0027 stop clearing Engine 1's pins,
+#: chosen so that the pins clear one clock after CH1_STB rises.
+STOP_REQUEST_LEAD_CYCLES = 3
+
+
+#: Packet start for the mid-strobe stop, which fixes the slot's phase against
+#: the supervisor's 3-instruction poll loop.
+STOP_PACKET_T0_NS = 2080.0
+
+
+def _append_break(line: Signal, t0: float) -> float:
+    """Append a minimum BREAK + MAB with no slots; return the next slot's start."""
+    line.add(t0, 0)
+    line.add(t0 + BREAK_MIN_NS, 1)
+    return t0 + BREAK_MIN_NS + MAB_MIN_NS
 
 
 def _step_isa_slot_offsets(words: list[int], program: asm.Program) -> None:
@@ -543,6 +560,27 @@ async def test_model_encoded_packets_and_edge_cases(dut):
     t = encode_packet(0x00, ch_post_err, break_ns=88_000.0, mab_ns=8_000.0, line=line, t0=t)
     expected.extend([(1, 0x31), (2, 0x32), (3, 0x33)])
 
+    # 10. Second stop bit missing in each of the four slots, at nominal and at
+    #     the +-4.0% baud extremes, each paired with a valid back-to-back packet
+    #     at the same period: the next start bit lands on the missing stop bit,
+    #     so only the channels before the malformed slot are published.
+    for scale in (1.0, 0.96, 1.04):
+        period = MODEL_PERIOD_NS * scale
+        for bad_slot in range(4):
+            slots = [0x00, 0xE1, 0xE2, 0xE3]
+            if bad_slot:
+                t = encode_packet(0x00, slots[1:bad_slot], period_ns=period, line=line, t0=t + 8_000.0)
+            else:
+                t = _append_break(line, t + 8_000.0)
+            # `encode_one_stop_slot` starts one bit early, so offset `t0` by a
+            # period to leave the preceding slot intact. The trailing 0x99 start
+            # bit is what overwrites the tested slot's second stop bit.
+            t = encode_one_stop_slot(slots[bad_slot:] + [0x99], period_ns=period, line=line, t0=t + period)
+            expected.extend((ch, slots[ch]) for ch in range(1, bad_slot))
+            good = [0x41, 0x52, 0x63]
+            t = encode_packet(0x00, good, period_ns=period, line=line, t0=t + 8_000.0)
+            expected.extend(enumerate(good, start=1))
+
     got = await run_rx_stream(dut, line)
     assert got == expected, f"published sequence mismatch:\n  got:  {got}\n  want: {expected}"
     dut._log.info(f"model-encoded stream passed: {len(got)} strobed channel writes verified")
@@ -663,24 +701,43 @@ wait_lo:
     # Drive packet 1 ([0xA5, 0x3C, 0xF0]) and trigger DR 0027 stop right when
     # CH1_STB (0x20) rises with uo_out == 0xA5!
     pkt1 = Signal(1, name="stop_mid_strobe")
-    encode_packet(0x00, [0xA5, 0x3C, 0xF0], line=pkt1, t0=2_000.0)
+    encode_packet(0x00, [0xA5, 0x3C, 0xF0], line=pkt1, t0=STOP_PACKET_T0_NS)
     base_ns = float(get_sim_time("ns"))
     driver1 = cocotb.start_soon(drive_line(dut, pkt1, base_ns))
 
+    # The supervisor takes several clocks to act on ui_in[4], longer than the
+    # 2-cycle strobe, so the request is timed from the start of slot 1 (the
+    # second slot) to take effect while CH1_STB is high.
+    slot1_edge_ns = [t for t, v in pkt1.transitions if v == 0]
+    ch1_start_ns = STOP_PACKET_T0_NS + BREAK_MIN_NS + MAB_MIN_NS + 11 * MODEL_PERIOD_NS
+    assert any(abs(t - ch1_start_ns) < 1.0 for t in slot1_edge_ns), "slot 1 start edge not found"
+    await Timer(round((base_ns + ch1_start_ns) * 1000) - round(float(get_sim_time("ps"))), unit="ps")
+    await ClockCycles(dut.clk, STB_RISE_OFFSET - STOP_REQUEST_LEAD_CYCLES)
+    dut.ui_in.value = (1 << 4) | (int(dut.ui_in.value) & (1 << RX_BIT))
+
     saw_active_strobe = False
-    for _ in range(15_000):
+    for _ in range(40):
         await RisingEdge(dut.clk)
         await ReadOnly()
         uo = int(dut.uo_out.value)
-        uio_oe = int(dut.uio_oe.value)
-        uio_out = int(dut.uio_out.value)
+        stb = int(dut.uio_out.value) & int(dut.uio_oe.value)
         await Timer(1, unit="ps")
-        if uio_oe == 0xE0 and (uio_out & uio_oe) == CH1_STB_MASK and uo == 0xA5:
+        if stb == CH1_STB_MASK and uo == 0xA5:
             saw_active_strobe = True
             break
-    assert saw_active_strobe, "never observed active CH1_STB=0x20 with uo_out=0xA5 before stop"
-
-    # Assert ui_in[4] = 1 to command Engine 0 to stop Engine 1 mid-strobe!
+    assert saw_active_strobe, "stop took effect before CH1_STB rose"
+    # The very next clock must still be inside the 2-cycle pulse unless the
+    # stop cuts it: count how long it lasts.
+    width = 1
+    while width < 4:
+        await RisingEdge(dut.clk)
+        await ReadOnly()
+        stb = int(dut.uio_out.value) & int(dut.uio_oe.value)
+        await Timer(1, unit="ps")
+        if stb != CH1_STB_MASK:
+            break
+        width += 1
+    assert width == 1, f"stop did not interrupt the high CH1_STB pulse (lasted {width} cycles)"
     driver1.cancel()
     dut.ui_in.value = (1 << 4) | (1 << RX_BIT)
     await ClockCycles(dut.clk, 8)
@@ -740,15 +797,17 @@ wait_lo:
     for _ in range(15_000):
         await RisingEdge(dut.clk)
         await ReadOnly()
-        if int(dut.uo_out.value) == 0x7E and int(dut.uio_oe.value) == 0xE0:
+        stb = int(dut.uio_out.value) & int(dut.uio_oe.value)
+        if int(dut.uo_out.value) == 0x7E and stb == CH1_STB_MASK:
             saw_7e = True
             break
         await Timer(1, unit="ps")
     else:
         await Timer(1, unit="ps")
-    assert saw_7e, "Engine 0 did not reach active 0x7E publication"
+    assert saw_7e, "Engine 0 never drove CH1_STB with uo_out=0x7E"
     await Timer(1, unit="ps")
     driver3.cancel()
+    assert int(dut.uio_out.value) & int(dut.uio_oe.value) == CH1_STB_MASK, "CH1_STB not high at reset"
     dut.ui_in.value = 0x00
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 2)

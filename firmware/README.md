@@ -1182,7 +1182,8 @@ sharing the UART / MIDI / Modbus RS-485 transceiver `R` pad and leaving
   edge (`<< 400`-cycle / `8.0 us` minimum MAB). Each slot samples start bit at
   `+99`, `D0..D7` at `+299..+1,699` (`200` cycles/bit exact,
   `dmx512_rx_{sc,ch1,ch2,ch3}_bit`), Stop Bit 1 at `+1,899`, and Stop Bit 2 at
-  `+2,049` cycles from the start-edge-detecting `IN`.
+  `+2,096` cycles from the start-edge-detecting `IN` (after the second stop bit
+  starts and before a back-to-back start edge for bit periods within +-4%).
 - **Start code, framing & strobed publication:** A non-zero start code
   publishes nothing and returns to `break_hunt`. Channels `1..3` are published
   on `uo_out[7:0]` (`dmx512_rx_result`) **only after both stop bits read high**
