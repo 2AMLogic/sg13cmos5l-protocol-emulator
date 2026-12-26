@@ -312,6 +312,9 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         for demo_id, dentry in demos_by_id.items():
             expected_dr = "DR 0029" if demo_id == "multi_engine_eth_10bt" else "DR 0027"
             assert dentry["decision_record"] == expected_dr, (demo_id, dentry.get("decision_record"))
+            assert dentry["stdcell_verilog_sha256"] == expected_stdcell_sha
+            assert dentry["udp_verilog_sha256"] == expected_udp_sha
+            assert dentry["logger_resolution_ps"] == 1
             assert dentry["all_3_corners_pass"] is True, demo_id
             assert dentry["x_or_z_errors_total"] == 0, demo_id
             assert dentry["rtl_lockstep_mismatches_total"] == 0, demo_id
@@ -941,7 +944,7 @@ def test_partial_refresh_outputs() -> None:
             path.write_text(f"// {stem} fixture\n")
             digest = rsa.sha256_file(path)
             shas[f"{stem}_verilog_v"] = digest
-            for entry in entries.values():
+            for entry in [*entries.values(), *demos.values()]:
                 entry[f"{stem}_verilog_sha256"] = digest
         netlist = root / f"{rsa.HDL_TOPLEVEL}.v"
         netlist.write_text("module top; endmodule\n")
@@ -965,17 +968,34 @@ def test_partial_refresh_outputs() -> None:
                 return rsa.main()
 
         for flag, target in (("--refresh-multi-engine", ethernet), ("--refresh-images", single)):
-            output.write_text(json.dumps(doc))
+            stale_aggregates = deepcopy(doc)
+            t1 = stale_aggregates["tracks"]["track1_post_pnr_sdf_protocols"]
+            t1["total_rtl_reference_runs"] = 0
+            t1["passed_sdf_corner_runs"] = 0
+            t1["canonical_protocol_corner_passes"] = 0
+            t1["canonical_protocols"][0]["max_clk_to_out_ns_by_corner"] = {}
+            me = t1["multi_engine_sdf"]
+            me["passed_sdf_corner_runs"] = 0
+            me["total_rtl_reference_runs"] = 0
+            for demo in me["demos"]:
+                demo["max_clk_to_out_ns_by_corner"] = {}
+            output.write_text(json.dumps(stale_aggregates))
             assert refresh(flag, target) == 0
-            assert audit.read_text() == rsa.render_silicon_assurance_markdown(json.loads(output.read_text()))
+            refreshed = json.loads(output.read_text())
+            assert refreshed["tracks"]["track1_post_pnr_sdf_protocols"] == track
+            assert audit.read_text() == rsa.render_silicon_assurance_markdown(refreshed)
             audit.unlink()
 
         def rejected(changed, flag, target, error):
             before = json.dumps(changed)
             output.write_text(before)
+            audit.parent.mkdir(exist_ok=True)
+            audit.write_text("existing audit")
             with TestCase().assertRaisesRegex((ValueError, SystemExit), error):
                 refresh(flag, target)
-            assert output.read_text() == before and not audit.exists()
+            assert output.read_text() == before
+            assert audit.read_text() == "existing audit"
+            audit.unlink()
 
         stale = deepcopy(doc)
         t1 = stale["tracks"]["track1_post_pnr_sdf_protocols"]
@@ -998,6 +1018,122 @@ def test_partial_refresh_outputs() -> None:
             stale = deepcopy(doc)
             stale["signoff_provenance"]["artifacts_sha256"][model] = "0" * 64
             rejected(stale, "--refresh-multi-engine", ethernet, model)
+
+
+        def workload(changed, name, multi):
+            t1 = changed["tracks"]["track1_post_pnr_sdf_protocols"]
+            if multi:
+                return next(d for d in t1["multi_engine_sdf"]["demos"] if d["demo_id"] == name)
+            return next(e for e in t1["firmware_images"] if e["image"] == name)
+
+        fast = EXPECTED_CORNERS[-1]
+        # The Judge's incomplete host-supervisor and RTL-as-SDF substitution
+        # must fail even though the inventory and sample digests still match.
+        for name, multi, flag, target in (
+            ("host_supervisor", False, "--refresh-multi-engine", reload_demo),
+            (ethernet, True, "--refresh-images", single),
+        ):
+            stale = deepcopy(doc)
+            del workload(stale, name, multi)["rtl_reference"]
+            rejected(stale, flag, target, "rtl_reference")
+
+            stale = deepcopy(doc)
+            retained = workload(stale, name, multi)
+            retained["corners"][fast] = deepcopy(retained["rtl_reference"])
+            rejected(stale, flag, target, "sdf_annotated")
+
+            stale = deepcopy(doc)
+            del workload(stale, name, multi)["corners"][fast]
+            rejected(stale, flag, target, "corners")
+
+            stale = deepcopy(doc)
+            workload(stale, name, multi)["rtl_reference"]["pass"] = False
+            rejected(stale, flag, target, "rtl.pass")
+
+            stale = deepcopy(doc)
+            grade_field = "multi_engine_check" if multi else "protocol_check"
+            workload(stale, name, multi)["corners"][fast][grade_field]["violations"] = 1
+            rejected(stale, flag, target, grade_field)
+
+            for field, wrong in (
+                ("pass", False),
+                ("x_or_z_errors_run_phase", 1),
+                ("rtl_lockstep_mismatches", 1),
+                ("iss_lockstep_mismatches", 1),
+                ("samples_digest_sha256", "0" * 64),
+            ):
+                stale = deepcopy(doc)
+                workload(stale, name, multi)["corners"][fast][field] = wrong
+                rejected(stale, flag, target, field)
+
+        # Match provenance per retained workload, not the summary-wide
+        # hashes or the cycle sample digest (which cannot attest timing).
+        bridge = "multi_engine_bridge"
+        for field, wrong in (
+            ("stdcell_verilog_sha256", "0" * 64),
+            ("udp_verilog_sha256", "0" * 64),
+            ("logger_resolution_ps", 1000),
+        ):
+            for remove in (False, True):
+                stale = deepcopy(doc)
+                retained = workload(stale, bridge, True)
+                if remove:
+                    del retained[field]
+                else:
+                    retained[field] = wrong
+                rejected(stale, "--refresh-multi-engine", ethernet, field)
+
+        stale = deepcopy(doc)
+        retained = workload(stale, bridge, True)
+        for corner, delay in zip(EXPECTED_CORNERS, (5, 3, 2)):
+            retained["corners"][corner].update({
+                "min_clk_to_out_ns": 1.0,
+                "max_clk_to_out_ns": float(delay),
+                "setup_margin_to_16ns_sample_ns": float(16 - delay),
+            })
+        rejected(stale, "--refresh-multi-engine", ethernet, "whole-ns")
+
+        # Old DR 0027 results cannot be silently upgraded to new provenance.
+        legacy = deepcopy(doc)
+        for demo in legacy["tracks"]["track1_post_pnr_sdf_protocols"]["multi_engine_sdf"]["demos"]:
+            for field in ("stdcell_verilog_sha256", "udp_verilog_sha256", "logger_resolution_ps"):
+                del demo[field]
+        rejected(legacy, "--refresh-images", single, "stdcell_verilog_sha256")
+        output.write_text(json.dumps(legacy))
+        assert refresh("--refresh-multi-engine", "all") == 0
+        assert json.loads(output.read_text())["tracks"]["track1_post_pnr_sdf_protocols"] == track
+
+
+def test_render_archived_pre_ethernet_summary() -> None:
+    """Render an archived DR 0027 summary without synthesizing Ethernet evidence."""
+    doc = _load_summary()
+    t1 = doc["tracks"]["track1_post_pnr_sdf_protocols"]
+    me = t1["multi_engine_sdf"]
+    me["demos"] = [d for d in me["demos"] if d["decision_record"] == "DR 0027"]
+    me.update({"demo_count": 3, "total_sdf_corner_runs": 9,
+               "passed_sdf_corner_runs": 9, "total_rtl_reference_runs": 3})
+    for key in ("decision_records", "dr0027_demo_count", "dr0029_demo_count", "covered_firmware_images"):
+        del me[key]
+    for demo in me["demos"]:
+        for key in ("decision_record", "clock_period_ns", "clock_freq_mhz", "sample_offset_ns",
+                    "stdcell_verilog_sha256", "udp_verilog_sha256", "logger_resolution_ps"):
+            del demo[key]
+    with tempfile.TemporaryDirectory() as temp:
+        summary = Path(temp) / "archive.json"
+        audit = Path(temp) / "archive.md"
+        before = json.dumps(doc)
+        summary.write_text(before)
+        argv = ["runner", "--render-doc-only", "--output", str(summary), "--doc-output", str(audit)]
+        with mock.patch.object(sys, "argv", argv), redirect_stderr(io.StringIO()):
+            assert rsa.main() == 0
+        assert summary.read_text() == before
+        rendered = audit.read_text()
+        assert "multi_engine_eth_10bt" not in rendered
+        assert "60 MHz" not in rendered
+        assert "**Not covered by Track 1:**" in rendered
+        assert "212/212" in rendered
+        for demo in me["demos"]:
+            assert f"| **`{demo['demo_id']}`** |" in rendered
 
 
 def test_generated_runner_testbenches_elaborate() -> None:
@@ -1485,6 +1621,7 @@ def main() -> int:
         fn(args.summary)
     test_runner_pure_helpers_and_negative_controls()
     test_partial_refresh_outputs()
+    test_render_archived_pre_ethernet_summary()
     test_generated_runner_testbenches_elaborate()
     test_track6_foundry_drc_and_klt_record_negative_controls()
     test_sub_ns_event_loggers_keep_edges_under_1ns_distinct()

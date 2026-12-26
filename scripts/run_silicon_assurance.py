@@ -4627,10 +4627,157 @@ def _run_single_multi_engine_sim(
     }
 
 
+def _validate_track1_runs(
+    entry: dict[str, Any],
+    name: str,
+    sample_offset_ns: float,
+    *,
+    grade_field: str,
+    crc_field: str,
+    expected_crc: Any,
+) -> None:
+    """Require complete, passing RTL and SDF evidence before aggregating a workload."""
+    def require(matches: bool, field: str) -> None:
+        if not matches:
+            raise ValueError(f"{name}: invalid {field}; refresh this workload")
+
+    rtl = entry.get("rtl_reference")
+    corners = entry.get("corners")
+    require(isinstance(rtl, dict), "rtl_reference")
+    require(isinstance(corners, dict) and set(corners) == {c.name for c in CORNER_SPECS}, "corners")
+    digest = rtl.get("samples_digest_sha256")
+    require(isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest) is not None, "RTL sample digest")
+    margin_key = (
+        "setup_margin_to_16ns_sample_ns" if sample_offset_ns == SAMPLE_OFFSET_NS
+        else "setup_margin_to_sample_ns"
+    )
+    for tag, result in [("rtl", rtl), *corners.items()]:
+        sdf = tag != "rtl"
+        require(isinstance(result, dict), tag)
+        require(result.get("pass") is True, f"{tag}.pass")
+        require(result.get("sdf_annotated") is sdf, f"{tag}.sdf_annotated")
+        for field in ("x_or_z_errors_run_phase", "iss_lockstep_mismatches"):
+            require(result.get(field) == 0, f"{tag}.{field}")
+        if sdf:
+            require(result.get("rtl_lockstep_mismatches") == 0, f"{tag}.rtl_lockstep_mismatches")
+        require(result.get("samples_digest_sha256") == digest, f"{tag}.samples_digest_sha256")
+        require(expected_crc is not None and result.get(crc_field) == expected_crc, f"{tag}.{crc_field}")
+        grade = result.get(grade_field)
+        require(isinstance(grade, dict) and grade.get("violations") == 0
+                and isinstance(grade.get("summary"), str), f"{tag}.{grade_field}")
+        min_delay = result.get("min_clk_to_out_ns")
+        max_delay = result.get("max_clk_to_out_ns")
+        require(isinstance(min_delay, (int, float)) and isinstance(max_delay, (int, float))
+                and 0 <= min_delay <= max_delay < sample_offset_ns, f"{tag}.clk_to_out_ns")
+        require(result.get(margin_key) == round(sample_offset_ns - max_delay, 4), f"{tag}.{margin_key}")
+        transitions = result.get("output_transitions")
+        require(isinstance(transitions, int) and transitions >= 0, f"{tag}.output_transitions")
+        if sdf:
+            require(transitions > 0 and max_delay > 0, f"{tag}.measured SDF timing")
+    delays = [corners[c.name]["max_clk_to_out_ns"] for c in CORNER_SPECS]
+    require(delays[0] >= delays[1] >= delays[2], "corner delay ordering")
+
+
+def _validate_single_engine_entry(entry: dict, stdcell_sha: str, udp_sha: str) -> None:
+    name = entry["image"]
+    hex_path = REPO_ROOT / "firmware" / "build" / f"{name}.hex"
+    words = parse_hex_image(hex_path)
+    expected_crc = f"0x{crc16_words_xmodem(words):04x}"
+    for field, expected in (
+        ("stdcell_verilog_sha256", stdcell_sha),
+        ("udp_verilog_sha256", udp_sha),
+        ("hex_file", f"firmware/build/{name}.hex"),
+        ("hex_sha256", sha256_file(hex_path)),
+        ("protocol_suite", IMAGE_TO_PROTOCOL_SUITE[name]),
+        ("word_count", len(words)),
+        ("expected_pm_crc_hex", expected_crc),
+    ):
+        if entry.get(field) != expected:
+            raise ValueError(f"cached {name} {field} mismatch; refresh this image")
+    if not isinstance(entry.get("run_cycles"), int) or entry["run_cycles"] <= 0:
+        raise ValueError(f"cached {name} invalid run_cycles; refresh this image")
+    _validate_track1_runs(
+        entry, name, SAMPLE_OFFSET_NS, grade_field="protocol_check",
+        crc_field="load_pm_crc_observed_hex", expected_crc=expected_crc,
+    )
+
+
+def _assemble_single_engine_entry(
+    plan: ProtocolSimPlan,
+    rtl: dict[str, Any],
+    corners: dict[str, dict[str, Any]],
+    stdcell_sha: str,
+    udp_sha: str,
+) -> dict[str, Any]:
+    entry = {
+        "image": plan.image_name,
+        "hex_file": f"firmware/build/{plan.image_name}.hex",
+        "hex_sha256": plan.hex_sha256,
+        "stdcell_verilog_sha256": stdcell_sha,
+        "udp_verilog_sha256": udp_sha,
+        "protocol_suite": plan.protocol_suite,
+        "word_count": len(plan.words),
+        "run_cycles": plan.num_cycles,
+        "expected_pm_crc_hex": f"0x{plan.pm_crc:04x}",
+        "rtl_reference": rtl,
+        "corners": {
+            name: {**result, "rtl_lockstep_mismatches": 0}
+            for name, result in corners.items()
+        },
+    }
+    _validate_single_engine_entry(entry, stdcell_sha, udp_sha)
+    return entry
+
+
+def _assemble_single_engine_summary(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """Derive the published counts and canonical rows from validated image records."""
+    by_image = {e["image"]: e for e in entries}
+    canonical = []
+    for proto_id, primary_img in CANONICAL_PROTOCOL_MAP.items():
+        if primary_img not in by_image:
+            continue
+        entry = by_image[primary_img]
+        corners = entry["corners"]
+        canonical.append({
+            "protocol_id": proto_id,
+            "primary_image": primary_img,
+            "verified_images": [e["image"] for e in entries if e["protocol_suite"] == proto_id],
+            "word_count": entry["word_count"],
+            "run_cycles": entry["run_cycles"],
+            "all_3_corners_pass": all(c["pass"] for c in corners.values()),
+            "x_or_z_errors_total": sum(c["x_or_z_errors_run_phase"] for c in corners.values()),
+            "max_clk_to_out_ns_by_corner": {name: c["max_clk_to_out_ns"] for name, c in corners.items()},
+            "protocol_check_summary": corners["nom_slow_1p08V_125C"]["protocol_check"]["summary"],
+        })
+    canonical_runs = [c for e in canonical for c in by_image[e["primary_image"]]["corners"].values()]
+    sdf_runs = [c for e in entries for c in e["corners"].values()]
+    rtl_runs = [e["rtl_reference"] for e in entries]
+    return {
+        "status": "PASS",
+        "corners": [c.name for c in CORNER_SPECS],
+        "sdf_triplet_flags": {c.name: c.iverilog_triplet_flag for c in CORNER_SPECS},
+        "shipped_protocol_count": 15,
+        "canonical_protocol_suite_count": len(canonical),
+        "canonical_protocol_corner_runs": len(canonical_runs),
+        "canonical_protocol_corner_passes": sum(c["pass"] for c in canonical_runs),
+        "firmware_image_count": len(entries),
+        "total_sdf_corner_runs": len(sdf_runs),
+        "passed_sdf_corner_runs": sum(c["pass"] for c in sdf_runs),
+        "total_rtl_reference_runs": len(rtl_runs),
+        "total_x_or_z_errors": sum(c["x_or_z_errors_run_phase"] for c in sdf_runs + rtl_runs),
+        "total_rtl_lockstep_mismatches": sum(c["rtl_lockstep_mismatches"] for c in sdf_runs),
+        "total_iss_lockstep_mismatches": sum(c["iss_lockstep_mismatches"] for c in sdf_runs + rtl_runs),
+        "canonical_protocols": canonical,
+        "firmware_images": entries,
+    }
+
+
 def _assemble_multi_engine_demo_entry(
     mplan: MultiEngineSimPlan,
     m_rtl: dict[str, Any],
     m_corners_raw: dict[str, dict[str, Any]],
+    stdcell_sha: str,
+    udp_sha: str,
 ) -> dict[str, Any]:
     iss_exp = mplan.iss_expected if mplan.iss_expected is not None else iss_simulate_multi_engine(mplan)
     iss_digest = sha256_bytes(bytes(itertools.chain.from_iterable(iss_exp)))
@@ -4638,7 +4785,6 @@ def _assemble_multi_engine_demo_entry(
     m_rtl_digest = m_rtl_out["samples_digest_sha256"]
     if m_rtl_digest != iss_digest:
         raise AssertionError(f"Multi-engine RTL-vs-ISS sample digest mismatch on {mplan.demo_id}")
-    m_rtl_out["iss_lockstep_mismatches"] = 0
 
     m_corners_out: dict[str, Any] = {}
     for cspec in CORNER_SPECS:
@@ -4648,17 +4794,7 @@ def _assemble_multi_engine_demo_entry(
                 f"Multi-engine RTL-vs-SDF sample digest mismatch on {mplan.demo_id} @ {cspec.name}"
             )
         mcres["rtl_lockstep_mismatches"] = 0
-        mcres["iss_lockstep_mismatches"] = 0
         m_corners_out[cspec.name] = mcres
-
-    md_fast = m_corners_out["nom_fast_1p32V_m40C"]["max_clk_to_out_ns"]
-    md_typ = m_corners_out["nom_typ_1p20V_25C"]["max_clk_to_out_ns"]
-    md_slow = m_corners_out["nom_slow_1p08V_125C"]["max_clk_to_out_ns"]
-    if not (md_fast <= md_typ <= md_slow):
-        raise AssertionError(
-            f"Non-monotonic clk->out delay on {mplan.demo_id}: "
-            f"fast={md_fast}, typ={md_typ}, slow={md_slow}"
-        )
 
     entry: dict[str, Any] = {
         "demo_id": mplan.demo_id,
@@ -4667,6 +4803,9 @@ def _assemble_multi_engine_demo_entry(
         "clock_period_ns": round(mplan.clk_period_ps / 1000.0, 4),
         "clock_freq_mhz": round(1_000_000.0 / mplan.clk_period_ps, 2),
         "sample_offset_ns": round(mplan.sample_offset_ps / 1000.0, 4),
+        "stdcell_verilog_sha256": stdcell_sha,
+        "udp_verilog_sha256": udp_sha,
+        "logger_resolution_ps": 1,
         "engines_exercised": mplan.engines_exercised,
     }
     if mplan.firmware_images:
@@ -4703,40 +4842,49 @@ def _assemble_multi_engine_demo_entry(
             "corners": m_corners_out,
         }
     )
+    _validate_multi_engine_runs(mplan, entry)
     return entry
 
 
-def _reuse_multi_engine_demo(plan: MultiEngineSimPlan, cached: dict, alignment: dict) -> dict:
-    """Verify the original run inputs before combining a cached demo with fresh results."""
-    def require(matches: bool, field: str) -> None:
-        if not matches:
-            raise ValueError(f"cached {plan.demo_id} {field} mismatch; refresh this demo")
-
-    # Before DR 0029 all demos used the single, summary-wide SDC alignment.
-    legacy = (
-        plan.decision_record == "DR 0027"
-        and not {"decision_record", "clock_period_ns", "sample_offset_ns"}.intersection(cached)
+def _validate_multi_engine_runs(plan: MultiEngineSimPlan, entry: dict) -> None:
+    _validate_track1_runs(
+        entry, plan.demo_id, plan.sample_offset_ps / 1000,
+        grade_field="multi_engine_check", crc_field="bank_pm_crcs_observed_hex",
+        expected_crc={str(k): f"0x{v:04x}" for k, v in sorted(plan.bank_crcs.items())},
     )
-    timing = alignment if legacy else cached
-    require(timing.get("clock_period_ns") == plan.clk_period_ps / 1000, "clock_period_ns")
-    require(timing.get("sample_offset_ns") == plan.sample_offset_ps / 1000, "sample_offset_ns")
-    for result in [cached["rtl_reference"], *cached["corners"].values()]:
-        require(result.get("pass") is True, "pass")
-        if plan.demo_id == "multi_engine_eth_10bt":
-            # An older cycle-grid decode cannot attest the physical pin timing.
-            error_ps = result["multi_engine_check"].get("max_pin_edge_error_ps")
-            require(isinstance(error_ps, int) and 0 <= error_ps <= EDGE_TOLERANCE_PS, "pin timing evidence")
+    if all(float(c[key]).is_integer() for c in entry["corners"].values()
+           for key in ("min_clk_to_out_ns", "max_clk_to_out_ns")):
+        raise ValueError(f"{plan.demo_id}: whole-ns corner timing; refresh this demo with the 1 ps logger")
+    if plan.demo_id == "multi_engine_eth_10bt":
+        for result in [entry["rtl_reference"], *entry["corners"].values()]:
+            check = result["multi_engine_check"]
+            error_ps = check.get("max_pin_edge_error_ps")
+            if (check.get("logger_resolution_ps") != 1
+                    or not isinstance(error_ps, int) or not 0 <= error_ps <= EDGE_TOLERANCE_PS):
+                raise ValueError(f"cached {plan.demo_id} missing valid pin timing evidence; refresh this demo")
 
-    # Verify the sample digests against today's ISS and compare the bank bindings
-    # (including anonymous auxiliary programs). Only legacy entries need upgrading.
-    verified = _assemble_multi_engine_demo_entry(plan, cached["rtl_reference"], cached["corners"])
-    for field in ("loaded_banks", "run_cycles", "engines_exercised"):
-        require(cached.get(field) == verified[field], field)
-    if legacy:
-        return verified
-    for field in ("clock_freq_mhz", "decision_record", "firmware_images"):
-        require(cached.get(field) == verified.get(field), field)
-    return cached
+
+def _reuse_multi_engine_demo(plan: MultiEngineSimPlan, cached: dict, stdcell_sha: str, udp_sha: str) -> dict:
+    """Accept retained measurements only with explicit, matching timing provenance."""
+    for field, expected in (
+        ("stdcell_verilog_sha256", stdcell_sha),
+        ("udp_verilog_sha256", udp_sha),
+        ("logger_resolution_ps", 1),
+        ("clock_period_ns", plan.clk_period_ps / 1000),
+        ("sample_offset_ns", plan.sample_offset_ps / 1000),
+    ):
+        if cached.get(field) != expected:
+            raise ValueError(f"cached {plan.demo_id} {field} missing or mismatched; refresh this demo")
+    _validate_multi_engine_runs(plan, cached)
+    # Rebuild derived fields from the validated runs, including the delay table.
+    verified = _assemble_multi_engine_demo_entry(
+        plan, cached["rtl_reference"], cached["corners"], stdcell_sha, udp_sha
+    )
+    for field in ("loaded_banks", "run_cycles", "engines_exercised", "clock_freq_mhz",
+                  "decision_record", "firmware_images"):
+        if cached.get(field) != verified.get(field):
+            raise ValueError(f"cached {plan.demo_id} {field} mismatch; refresh this demo")
+    return verified
 
 
 def _assemble_multi_engine_summary(demo_entries: list[dict[str, Any]]) -> dict[str, Any]:
@@ -4748,6 +4896,8 @@ def _assemble_multi_engine_summary(demo_entries: list[dict[str, Any]]) -> dict[s
         for d in demo_entries
         for img in d.get("firmware_images", [])
     )
+    sdf_runs = [c for d in demo_entries for c in d["corners"].values()]
+    rtl_runs = [d["rtl_reference"] for d in demo_entries]
     return {
         "status": "PASS",
         "decision_record": " / ".join(drs),
@@ -4757,12 +4907,12 @@ def _assemble_multi_engine_summary(demo_entries: list[dict[str, Any]]) -> dict[s
         "dr0027_demo_count": dr27_cnt,
         "dr0029_demo_count": dr29_cnt,
         "covered_firmware_images": covered_fw,
-        "total_sdf_corner_runs": len(demo_entries) * len(CORNER_SPECS),
-        "passed_sdf_corner_runs": len(demo_entries) * len(CORNER_SPECS),
-        "total_rtl_reference_runs": len(demo_entries),
-        "total_x_or_z_errors": 0,
-        "total_rtl_lockstep_mismatches": 0,
-        "total_iss_lockstep_mismatches": 0,
+        "total_sdf_corner_runs": len(sdf_runs),
+        "passed_sdf_corner_runs": sum(c["pass"] for c in sdf_runs),
+        "total_rtl_reference_runs": len(rtl_runs),
+        "total_x_or_z_errors": sum(c["x_or_z_errors_run_phase"] for c in sdf_runs + rtl_runs),
+        "total_rtl_lockstep_mismatches": sum(c["rtl_lockstep_mismatches"] for c in sdf_runs),
+        "total_iss_lockstep_mismatches": sum(c["iss_lockstep_mismatches"] for c in sdf_runs + rtl_runs),
         "demos": demo_entries,
     }
 
@@ -5748,22 +5898,8 @@ def whole_ns_timed_images(doc: dict[str, Any]) -> list[str]:
     ]
 
 
-def pending_coverage_note() -> str:
-    """Return the audit doc's notice naming the images Track 1 does not cover."""
-    if not PENDING_COVERAGE_IMAGES:
-        return ""
-    names = list(PENDING_COVERAGE_IMAGES)
-    listed = " and ".join([f"`firmware/build/{names[0]}.hex`", *(f"`{n}.hex`" for n in names[1:])])
-    issues = ", ".join(sorted(set(PENDING_COVERAGE_IMAGES.values())))
-    return (
-        f"\n\n**Not covered by Track 1:** {listed} (10BASE-T transmit, DR 0029) have no run in this "
-        f"audit, and the image counts here exclude them. Issue {issues} tracks the coverage."
-    )
-
-
 def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
-    pending_note = pending_coverage_note()
-    """Render `docs/silicon-assurance-audit.md` deterministically from `silicon_assurance_summary.json`."""
+    """Render the audit from its recorded workloads, including pre-DR 0029 archives."""
     prov = doc["signoff_provenance"]
     shas = prov["artifacts_sha256"]
     t1 = doc["tracks"]["track1_post_pnr_sdf_protocols"]
@@ -5779,10 +5915,10 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     fw_sdf_runs = t1["total_sdf_corner_runs"]
     fw_sdf_pass = t1["passed_sdf_corner_runs"]
     me = t1["multi_engine_sdf"]
-    me_demo_cnt = me["demo_count"]
-    me_sdf_runs = me["total_sdf_corner_runs"]
-    me_sdf_pass = me["passed_sdf_corner_runs"]
-    tot_rtl_runs = t1["total_rtl_reference_runs"] + me["total_rtl_reference_runs"]
+    me_demo_cnt = len(me["demos"])
+    me_sdf_runs = sum(len(d["corners"]) for d in me["demos"])
+    me_sdf_pass = sum(c["pass"] for d in me["demos"] for c in d["corners"].values())
+    tot_rtl_runs = t1["total_rtl_reference_runs"] + me_demo_cnt
     tot_sdf_runs = fw_sdf_runs + me_sdf_runs
     tot_t1_runs = tot_sdf_runs + tot_rtl_runs
     tot_t1_pass = fw_sdf_pass + me_sdf_pass + tot_rtl_runs
@@ -5836,7 +5972,7 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         + [
             d["corners"]["nom_slow_1p08V_125C"]["setup_margin_to_16ns_sample_ns"]
             for d in me["demos"]
-            if d["decision_record"] == "DR 0027"
+            if d.get("decision_record", "DR 0027") == "DR 0027"
         ]
     )
 
@@ -5894,43 +6030,155 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     }
     extra_imgs_txt = ", ".join(extra_desc_map.get(im, f"`{im}`") for im in extra_imgs)
     demos_by_id = {d["demo_id"]: d for d in me["demos"]}
-    d_bridge = demos_by_id["multi_engine_bridge"]
-    b_spreads = [
-        d_bridge["corners"][c.name]["multi_engine_check"]["sdf_sclk_period_spread_ps"]
-        for c in CORNER_SPECS
+    d_eth = demos_by_id.get("multi_engine_eth_10bt")
+    has_eth = d_eth is not None
+    dr27_ids = [
+        d["demo_id"] for d in me["demos"]
+        if d.get("decision_record", "DR 0027") == "DR 0027"
     ]
-    b_overlap = d_bridge["corners"]["nom_slow_1p08V_125C"]["multi_engine_check"][
-        "all_three_engines_simultaneous_cycles"
-    ]
-    b_spread_txt = (
-        f"`{max(b_spreads):.1f} ps` SDF SCLK period spread"
-        if min(b_spreads) == max(b_spreads)
-        else f"`{min(b_spreads):.1f} .. {max(b_spreads):.1f} ps` SDF SCLK period spread"
-    )
-    d_loop = demos_by_id["multi_engine_loopback"]
-    l_glitches = sum(
-        d_loop["corners"][c.name]["multi_engine_check"]["dr0020_1ps_high_drive_glitches"]
-        for c in CORNER_SPECS
-    )
-    d_sec = demos_by_id["multi_engine_sec_pm_reload_eng3"]
-    d_eth = demos_by_id["multi_engine_eth_10bt"]
-    eth_slow = d_eth["corners"]["nom_slow_1p08V_125C"]
-    eth_chk = eth_slow["multi_engine_check"]
-    eth_pin_timing = ""
-    if all("max_pin_edge_error_ps" in c["multi_engine_check"] for c in d_eth["corners"].values()):
-        worst_ps = max(c["multi_engine_check"]["max_pin_edge_error_ps"] for c in d_eth["corners"].values())
-        eth_pin_timing = (
-            f" The largest measured TD pin edge error across the three SDF corners was `{worst_ps:,} ps` "
-            f"from the 50 ns half-bit grid (receiver tolerance `{EDGE_TOLERANCE_PS:,} ps`)."
+    dr27_cnt = len(dr27_ids)
+    demo_names = ", ".join(f"`{name}`" for name in demos_by_id)
+    dr27_names = ", ".join(f"`{name}`" for name in dr27_ids[:-1])
+    if len(dr27_ids) > 1:
+        dr27_names += (", and " if len(dr27_ids) > 2 else " and ")
+    if dr27_ids:
+        dr27_names += f"`{dr27_ids[-1]}`"
+    dr27_label = " *(DR 0027, `50 MHz`)*" if has_eth else ""
+    dr27_description = f"({dr27_names})"
+    if dr27_cnt == 3:
+        dr27_description = (
+            f"({dr27_names}, exercising supervisor registers `0x1A..0x1F`, disjoint "
+            "`PIN_UO_MASK`/`PIN_UIO_MASK` crossbar routing, 1-cycle `MBOX_DATA`/`MBOX_STATUS` mailboxes, "
+            "and runtime Engine 3 SRAM boot/reload)"
         )
-    dr27_cnt = me["dr0027_demo_count"]
-    eth_fw_cnt = len(d_eth["firmware_images"])
 
     def _me_dly_cell(dentry: dict[str, Any]) -> str:
-        mc = dentry["max_clk_to_out_ns_by_corner"]
+        mc = {c: r["max_clk_to_out_ns"] for c, r in dentry["corners"].items()}
         return (
             f"`{mc['nom_slow_1p08V_125C']:.3f} / {mc['nom_typ_1p20V_25C']:.3f} / "
             f"{mc['nom_fast_1p32V_m40C']:.3f} ns`"
+        )
+
+    me_rows = []
+    if "multi_engine_bridge" in demos_by_id:
+        d_bridge = demos_by_id["multi_engine_bridge"]
+        b_spreads = [
+            d_bridge["corners"][c.name]["multi_engine_check"]["sdf_sclk_period_spread_ps"]
+            for c in CORNER_SPECS
+        ]
+        b_overlap = d_bridge["corners"]["nom_slow_1p08V_125C"]["multi_engine_check"][
+            "all_three_engines_simultaneous_cycles"
+        ]
+        b_spread_txt = (
+            f"`{max(b_spreads):.1f} ps` SDF SCLK period spread"
+            if min(b_spreads) == max(b_spreads)
+            else f"`{min(b_spreads):.1f} .. {max(b_spreads):.1f} ps` SDF SCLK period spread"
+        )
+        me_rows.append(f"""| **`multi_engine_bridge`**{dr27_label} | Engines `0, 1, 2` (`0x156A`, `0xC105`, `0xFBEB`) | `{d_bridge['run_cycles']:,}` | `spi.check_burst` + `ws2812.Ws2812Decoder`: concurrent `500 kbaud` UART RX (`ui_in[1]`) -> 1-cycle `0->1->2` `MBOX` -> `1.5625 MHz` SPI Mode-0 TX (`6` bytes `A5 3C 81 5A F0 0F`) -> `800 kHz` WS2812B TX (`2` GRB pixels); **`0.000 ns` cycle-grid cross-engine jitter**, {b_spread_txt} across **`{b_overlap}` 3-way simultaneous active cycles** | {_me_dly_cell(d_bridge)} | `{d_bridge['x_or_z_errors_total']}` | `{d_bridge['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
+    if "multi_engine_loopback" in demos_by_id:
+        d_loop = demos_by_id["multi_engine_loopback"]
+        l_glitches = sum(
+            d_loop["corners"][c.name]["multi_engine_check"]["dr0020_1ps_high_drive_glitches"]
+            for c in CORNER_SPECS
+        )
+        me_rows.append(f"""| **`multi_engine_loopback`**{dr27_label} | Engines `0, 1` (`0xB271`, `0xB380`) | `{d_loop['run_cycles']:,}` | `uart.UartDecoder` + `1 ps` DR 0020 pad audit: concurrent Controller (Engine 0 push-pull `1.25 Mbaud` UART on `uio[0]` + DR 0020 open-drain pulses on `uio[1]`) + Target (Engine 1 `uio_in[1:0]` RX + `1->0` `MBOX_DATA` echo); `4` frames (`A5 3C 96 0F`), `0x00..0x44` verification progression, **`{l_glitches}` `1 ps` DR 0020 high-drive glitches** | {_me_dly_cell(d_loop)} | `{d_loop['x_or_z_errors_total']}` | `{d_loop['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
+    if "multi_engine_sec_pm_reload_eng3" in demos_by_id:
+        d_sec = demos_by_id["multi_engine_sec_pm_reload_eng3"]
+        me_rows.append(f"""| **`multi_engine_sec_pm_reload_eng3`**{dr27_label} | Engines `0, 3` (`0xC3C8` + runtime `SEC_PM_LO` `0x1F`) | `{d_sec['run_cycles']:,}` | Supervisor Engine 0 writes Engine 3's `256×16` SRAM at runtime via `PM_ADDR`/`PM_DATA_HI`/`SEC_PM_LO` (`0x1F`), unmasks `uo_out[6]`, exchanges `0<->3` `MBOX` (`0x55`), halts Engine 3, overwrites SRAM with Program B, restarts Engine 3, and verifies `0<->3` `MBOX` reply (`0x33`) | {_me_dly_cell(d_sec)} | `{d_sec['x_or_z_errors_total']}` | `{d_sec['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
+
+    if d_eth is not None:
+        eth_slow = d_eth["corners"]["nom_slow_1p08V_125C"]
+        eth_chk = eth_slow["multi_engine_check"]
+        eth_pin_timing = ""
+        if all("max_pin_edge_error_ps" in c["multi_engine_check"] for c in d_eth["corners"].values()):
+            worst_ps = max(c["multi_engine_check"]["max_pin_edge_error_ps"] for c in d_eth["corners"].values())
+            eth_pin_timing = (
+                f" The largest measured TD pin edge error across the three SDF corners was `{worst_ps:,} ps` "
+                f"from the 50 ns half-bit grid (receiver tolerance `{EDGE_TOLERANCE_PS:,} ps`)."
+            )
+        me_rows.append(f"""| **`multi_engine_eth_10bt`** *(DR 0029, `60 MHz`)* | Engines `0, 1` (`eth_10bt_p.hex` `0x0D81`, `eth_10bt_n.hex` `0x3DE6`) | `{d_eth['run_cycles']:,}` | `ethernet_10bt.decode` + `udp_payload` (`MultiEngineEmulator` ISS lockstep): 2-engine lockstep `10BASE-T` TX (`TD+` on `uo_out[0]`, `TD-` on `uio[0]`); decoded `{eth_chk['frame_octets']}`-octet Ethernet/IPv4/UDP frame (`{eth_chk['udp_payload_ascii']}` on UDP port `{eth_chk['udp_port']}`, CRC-32 FCS & `>= 250 ns` `TP_IDL`, `{eth_chk['differential_pair_changes']:,}` differential pair changes ending at cycle `{eth_chk['burst_end_cycle']:,}`, `{eth_chk['violations']}` violations).{eth_pin_timing} | {_me_dly_cell(d_eth)} | `{d_eth['x_or_z_errors_total']}` | `{d_eth['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
+        eth_fw_cnt = len(d_eth["firmware_images"])
+        coverage_note = (
+            f"**Full `firmware/build/*.hex` Track 1 coverage (`{fw_count + eth_fw_cnt}/{fw_count + eth_fw_cnt}` committed images):** "
+            f"`{fw_count}` single-engine images run in the `50 MHz` per-image matrix, and the remaining `{eth_fw_cnt}` "
+            "(`firmware/build/eth_10bt_p.hex`, Engine 0 `TD+` on `uo_out[0]`, and `firmware/build/eth_10bt_n.hex`, "
+            "Engine 1 `TD-` on `uio[0]`, [`spec/decision-records/0029-10base-t-transmit-in-firmware.md`](../spec/decision-records/0029-10base-t-transmit-in-firmware.md)) "
+            "run together in lockstep at `60 MHz` (`16.666 ns`) in `multi_engine_eth_10bt`, bound by hex SHA-256 in "
+            "[`docs/data/silicon_assurance_summary.json`](data/silicon_assurance_summary.json)."
+        )
+        me_scope = (f"multi-engine workloads: `{dr27_cnt}` DR 0027 `50 MHz` workloads plus the DR 0029 "
+                    "`60 MHz` two-engine lockstep `10BASE-T` pair `eth_10bt_p.hex` / `eth_10bt_n.hex`")
+        single_scope = f"15 `50 MHz` shipped protocols (`16` canonical protocol suites, all `{fw_count}` `firmware/build/*.hex` images in the single-engine matrix)"
+        concurrent_scope = "DR 0027 (`50 MHz`) & DR 0029 (`60 MHz` `10BASE-T`)"
+        lockstep_model = "`isa.py` / `MultiEngineEmulator` lockstep"
+        iss_scope = f", plus `MultiEngineEmulator` for all `{me_demo_cnt}` multi-engine workloads"
+        section_scope = "All Single-Engine Protocols & DR 0027 / DR 0029 Multi-Engine Workloads"
+        single_inventory = "every single-engine committed firmware image"
+        protocol_scope = "`15` `50 MHz` shipped protocols"
+        matrix_title = "DR 0027 & DR 0029 Quad-Engine Concurrent Matrix"
+        matrix_workloads = (
+            f"`{me_demo_cnt}` concurrent multi-engine workloads: `{dr27_cnt}` DR 0027 `50 MHz` (`20.0 ns`) workloads "
+            f"{dr27_description} plus one DR 0029 `60 MHz` (`16.666 ns`, `12.666 ns` SDC output strobe) "
+            "two-engine lockstep `10BASE-T` transmit workload (`multi_engine_eth_10bt`),"
+        )
+        sample_point = "clock cycle's SDC output sample point (`T - 4.0 ns`: `16.0 ns` at `50 MHz`, `12.666 ns` at `60 MHz`)"
+        margin_suffix = (f" `50 MHz` SDC output strobe (`>= {eth_slow['setup_margin_to_sample_ns']:.3f} ns` ahead of "
+                         "the `60 MHz` `12.666 ns` strobe)")
+        me_heading = "DR 0027 & DR 0029 Concurrent Multi-Engine Matrix"
+        rtl_heading = "RTL / ISS Lockstep"
+        settle_note = (
+            " (`50 MHz` workloads). The `60 MHz` workload shortens the per-byte `PM_CRC` probe settle from "
+            "`7.0 ns` to `5.5 ns` to keep the `4.0 ns` input setup margin; that leaves little head-room at "
+            "the `slow` corner, and an unsettled byte fails the run as a `PM_CRC` mismatch."
+        )
+        replay_scope = f" + {me_demo_cnt} multi-engine workloads"
+        replay_drs = "DR 0027/DR 0029"
+        replay_partial = (
+            "# 2b. Track 1 multi-engine refresh against the frozen sign-off netlist & 3-corner SDFs:\n"
+            "python3 scripts/run_silicon_assurance.py \\\n"
+            '  --signoff-dir "$PE_SIGNOFF_DIR" \\\n'
+            '  --pdk-root "$PDK_ROOT" \\\n'
+            "  --refresh-multi-engine all\n\n"
+        )
+    else:
+        # Archived summaries predate per-demo DR metadata and the Ethernet pair.
+        coverage_note = (
+            "**Not covered by Track 1:** `firmware/build/eth_10bt_p.hex` and `eth_10bt_n.hex` "
+            "(10BASE-T transmit, DR 0029) have no run in this audit, and the image counts here exclude them. "
+            "Issue #980 tracks the coverage."
+        )
+        me_scope = "DR 0027 multi-engine workloads"
+        single_scope = f"15 shipped protocols (`16` canonical protocol suites, all `{fw_count}` `firmware/build/*.hex` images)"
+        concurrent_scope = "DR 0027"
+        lockstep_model = "`isa.py` lockstep"
+        iss_scope = ""
+        section_scope = "All 15 Protocols & DR 0027 Concurrent Multi-Engine Workloads"
+        single_inventory = "every single committed firmware image"
+        protocol_scope = "`15` shipped protocols"
+        matrix_title = "DR 0027 Quad-Engine Concurrent Matrix"
+        count_text = "three" if dr27_cnt == 3 else f"`{me_demo_cnt}`"
+        matrix_workloads = f"{count_text} concurrent multi-engine workloads {dr27_description}"
+        sample_point = "`20.0 ns` clock cycle's `16.0 ns` SDC output sample point (`T - 4.0 ns`)"
+        margin_suffix = " SDC output strobe"
+        me_heading = "DR 0027 Concurrent Quad-Engine Matrix"
+        rtl_heading = "RTL Lockstep"
+        settle_note = "."
+        replay_scope = ""
+        replay_drs = "DR 0027"
+        replay_partial = ""
+
+    me_provenance_note = ""
+    if me["demos"] and all(
+        d.get("logger_resolution_ps") == 1
+        and d.get("stdcell_verilog_sha256") == shas.get("stdcell_verilog_v")
+        and d.get("udp_verilog_sha256") == shas.get("udp_verilog_v")
+        and "stdcell_verilog_sha256" in d and "udp_verilog_sha256" in d
+        for d in me["demos"]
+    ):
+        me_provenance_note = (
+            "\n\nEach multi-engine workload records the standard-cell and UDP Verilog SHA-256 "
+            "digests and the `1 ps` logger resolution that produced its timing measurements. "
+            "A partial refresh requires these bindings to match for every retained multi-engine workload."
         )
 
     t4_rows: list[str] = []
@@ -5996,7 +6244,7 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
 
 This report records the pre-tapeout **S.2 Six-Track Silicon Assurance Audit** executed on the `8x4`-tile (`{die_w:,.2f} µm × {die_h:,.2f} µm`) quad-engine ([`spec/decision-records/0027-multi-engine-8x4-architecture.md`](../spec/decision-records/0027-multi-engine-8x4-architecture.md)) post-placement-and-route LibreLane sign-off artifacts for `tt_um_2amlogic_protocol_emulator` targeting Tiny Tapeout IHP SG13CMOS5L (`ttihp27a`). Every machine-readable measurement, SHA-256 provenance digest, and per-corner verdict is archived in [`docs/data/silicon_assurance_summary.json`](data/silicon_assurance_summary.json) and rendered into this document by [`scripts/run_silicon_assurance.py`](../scripts/run_silicon_assurance.py) (regression-tested in CI by [`scripts/test_silicon_assurance.py`](../scripts/test_silicon_assurance.py)).
 
-- **No silicon yet.** {evidence_scope} `1 ps`-logged 4-state (`0/1/X/Z`) IEEE-1497 SDF-annotated post-PnR gate-level simulations (both single-engine across all `{fw_count}` firmware images and concurrent multi-engine across all `{me_demo_cnt}` multi-engine workloads: `{dr27_cnt}` DR 0027 `50 MHz` workloads plus the DR 0029 `60 MHz` two-engine lockstep `10BASE-T` pair `eth_10bt_p.hex` / `eth_10bt_n.hex`), 3-corner transistor-level `ngspice-47` PSP103/R3/junCAP2 simulations, multi-corner OpenSTA parasitic timing analysis, OpenROAD PSM IR-drop analysis, Netgen LVS, and KLayout IHP SG13CMOS5L foundry DRC (`{fdrc_rep['artifact']}`) on the final `8x4` sign-off database.
+- **No silicon yet.** {evidence_scope} `1 ps`-logged 4-state (`0/1/X/Z`) IEEE-1497 SDF-annotated post-PnR gate-level simulations (both single-engine across all `{fw_count}` firmware images and concurrent multi-engine across all `{me_demo_cnt}` {me_scope}), 3-corner transistor-level `ngspice-47` PSP103/R3/junCAP2 simulations, multi-corner OpenSTA parasitic timing analysis, OpenROAD PSM IR-drop analysis, Netgen LVS, and KLayout IHP SG13CMOS5L foundry DRC (`{fdrc_rep['artifact']}`) on the final `8x4` sign-off database.
 
 ---
 
@@ -6004,14 +6252,14 @@ This report records the pre-tapeout **S.2 Six-Track Silicon Assurance Audit** ex
 
 | Track | Scope | Flow & Models | Headline Verdict & Margins | Status |
 |---|---|---|---|---|
-| **Track 1** | 4-state (`0/1/X/Z`) 3-corner `1 ps`-logged post-PnR SDF GLS across all 15 `50 MHz` shipped protocols (`16` canonical protocol suites, all `{fw_count}` `firmware/build/*.hex` images in the single-engine matrix) **plus DR 0027 (`50 MHz`) & DR 0029 (`60 MHz` `10BASE-T`) concurrent multi-engine SDF GLS** (`multi_engine_bridge`, `multi_engine_loopback`, `multi_engine_sec_pm_reload_eng3`, `multi_engine_eth_10bt`) | Icarus Verilog `13.0` (`-g2012 -gspecify -ginterconnect`, `-Tmax`/`-Ttyp`/`-Tmin`, `$realtime` `1 ps` event logger) + `isa.py` / `MultiEngineEmulator` lockstep + independent `verification/reference_models/*.py` decoders | **`{canon_pass}/{canon_runs}` canonical (`{fw_sdf_pass}/{fw_sdf_runs}` total `.hex`) + `{me_sdf_pass}/{me_sdf_runs}` multi-engine SDF corner runs PASS** (`+ {tot_rtl_runs}/{tot_rtl_runs}` 4-state RTL runs = **`{tot_t1_pass}/{tot_t1_runs}` PASS**); **`{t1['total_x_or_z_errors']}` `X`/`Z` errors** on driven outputs in `run_phase`; **`{t1['total_rtl_lockstep_mismatches'] + t1['total_iss_lockstep_mismatches']}` RTL/ISS lockstep mismatches**; **`0` protocol decoder violations** | **{t1['status']}** |
+| **Track 1** | 4-state (`0/1/X/Z`) 3-corner `1 ps`-logged post-PnR SDF GLS across all {single_scope} **plus {concurrent_scope} concurrent multi-engine SDF GLS** ({demo_names}) | Icarus Verilog `13.0` (`-g2012 -gspecify -ginterconnect`, `-Tmax`/`-Ttyp`/`-Tmin`, `$realtime` `1 ps` event logger) + {lockstep_model} + independent `verification/reference_models/*.py` decoders | **`{canon_pass}/{canon_runs}` canonical (`{fw_sdf_pass}/{fw_sdf_runs}` total `.hex`) + `{me_sdf_pass}/{me_sdf_runs}` multi-engine SDF corner runs PASS** (`+ {tot_rtl_runs}/{tot_rtl_runs}` 4-state RTL runs = **`{tot_t1_pass}/{tot_t1_runs}` PASS**); **`{t1['total_x_or_z_errors']}` `X`/`Z` errors** on driven outputs in `run_phase`; **`{t1['total_rtl_lockstep_mismatches'] + t1['total_iss_lockstep_mismatches']}` RTL/ISS lockstep mismatches**; **`0` protocol decoder violations** | **{t1['status']}** |
 | **Track 2** | All 4 boot straps (`MODE=1` serial + `PM_CRC`; `MODE=0` `2'b00` UART, `2'b01` SPI flash `0x03`, `2'b10` warm start + `2'b11` fallback) & 10 swept async `rst_n` release offsets | 4-state 3-corner `1 ps`-logged post-PnR SDF GLS (`slow`, `typ`, `fast`) + `UartDecoder`, `SpiFlashModel`, & `binascii.crc_hqx` | **`27/27` boot-case corner runs PASS** (including bad-complement/bad-CRC UART `0x15` NAKs and corrupt SPI/warm-start rejections); **`{t2['passed_offset_corner_runs']}/{t2['total_offset_corner_runs']}` async `rst_n` offset runs (`0.0 .. 19.8 ns`) PASS** with **`{t2['persistent_x_lockups']}` persistent `X`-lockups** | **{t2['status']}** |
 | **Track 3** | Transistor-level SG13CMOS5L `3.3 V` I/O padring & external Pmod RC transient audit (issue #304) | `ngspice-47` + foundry `sg13cmos5l_io.spice` (PSP103, `rhigh`/`rppd`, `cparasitic`) across `slow`/`typ`/`fast` (`156` runs, [`spice_pad_audit.json`](data/spice_pad_audit.json)) | **I2C 400 kHz `70/55`: `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}` valid UM10204 RC loads PASS** (vs `{t3['i2c_fast_mode_400khz_um10204']['legacy_62_63_fail_ratio_on_valid_loads']}` failing under legacy `62/63`); **DR 0020 `{t3['dr0020_open_drain_glitch_audit']['dr0020_pmos_contention_current_ma']:.1f} mA` PMOS contention** (vs `{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_peak_current_ma']:.2f} mA` naive skew); **SPI `12.5 MHz` `{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_passed']}/{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_total']}` PASS**; **USB-LS `30 mA` `33 Ω` `V_CRS` `{t3['usb_low_speed_1p5mbps_tx']['rs33_vcrs_pass_count']}/{t3['usb_low_speed_1p5mbps_tx']['rs33_runs_total']}` PASS (`{vcrs_lo:.3f} .. {vcrs_hi:.3f} V`)** | **{t3['status']}** |
 | **Track 4** | Whole-die quad-SRAM macro pin capacitance, input slew & `A_DOUT` buffering audit (issues #173, #201, #208, #261, #490; DR 0027) | OpenSTA (`OpenROAD`) on routed `.v` + `.nom.spef` across `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C`, `nom_fast_1p32V_m40C` | **`{nb['input_driver_count']}` input (`{sram_n} × 27`) + `{nb['output_isolation_count']}` `A_DOUT` (`{sram_n} × 16`) explicit buffers (`{nb['total_explicit_sram_buffers']}` total across `{sram_n}` SRAM macros)**; **`{t4['total_max_cap_violations_all_corners']}` `max_cap`, `{t4['total_max_slew_violations_all_corners']}` `max_slew`, `{t4['total_max_fanout_violations_all_corners']}` `max_fanout` violations** across all 3 corners; worst `A_DOUT` load **`{worst_dout_lo:.2f} .. {worst_dout_hi:.2f} fF <= 64.00 fF`** (`64/64` pins at fanout `1`, `>= +{min_dout_slack:.2f} fF` margin) | **{t4['status']}** |
 | **Track 5** | Multi-corner `50 MHz` (`20.0 ns`) setup & fast-corner hold endpoint classification (issues #522, #677; DR 0007) | LibreLane post-PnR OpenSTA (`0.25 ns` clock uncertainty, `0.95`/`1.05` early/late derate, `4.0 ns` I/O delay) + live OpenSTA re-verification | **Setup WS `{c5_slow['setup_ws_ns']:+.4f} ns` slow / `{c5_typ['setup_ws_ns']:+.4f} ns` typ / `{c5_fast['setup_ws_ns']:+.4f} ns` fast** (`fmax` **`{c5_slow['fmax_mhz']:.2f} / {c5_typ['fmax_mhz']:.2f} / {c5_fast['fmax_mhz']:.2f} MHz`**); **Hold WS `{c5_slow['hold_ws_ns']:+.4f} ns` slow / `{c5_typ['hold_ws_ns']:+.4f} ns` typ / `{c5_fast['hold_ws_ns']:+.4f} ns` fast**; **`{t5['total_setup_violations_all_corners']}` setup & `{t5['total_hold_violations_all_corners']}` hold violations** across all path classes | **{t5['status']}** |
 | **Track 6** | Whole-die `Metal4` PDN IR-drop, Netgen LVS & foundry KLayout SG13CMOS5L DRC sign-off (issues #60, #329, #350, #360, #365; DR 0023) | OpenROAD PSM (`nom_typ_1p20V_25C`), Netgen LVS, TritonRoute antenna/DRC, parsed `{fdrc_rep['artifact']}` & `klt drc` report ([`{klt_rec_id}`](../{klt_rec_rel})) | **`{ir['vpwr_worst_drop_mv']:.2f} mV` worst `VPWR` IR drop (`{ir['vpwr_worst_drop_pct']:.2f}%` of `1.20 V`), `{ir['vpwr_avg_drop_mv']:.2f} mV` avg** across **`{pgeom['total_vertical_strap_columns']}` `Metal4` strap columns** (`{pgeom['core_grid_2p10um_columns']}` core + `{pgeom['sram_bridge_2p81um_columns']}` SRAM bridge columns / `{pgeom['sram_bridge_2p81um_segments']}` bridge segments); **`{lvs['netgen_lvs_errors']}` LVS, `{lvs['route_antenna_violations']}` antenna, `{drc['klayout_pdk_sg13cmos5l_drc_violations']}` KLayout SG13CMOS5L DRC violations** | **{t6['status']}** |
 
-**Full `firmware/build/*.hex` Track 1 coverage (`{fw_count + eth_fw_cnt}/{fw_count + eth_fw_cnt}` committed images):** `{fw_count}` single-engine images run in the `50 MHz` per-image matrix, and the remaining `{eth_fw_cnt}` (`firmware/build/eth_10bt_p.hex`, Engine 0 `TD+` on `uo_out[0]`, and `firmware/build/eth_10bt_n.hex`, Engine 1 `TD-` on `uio[0]`, [`spec/decision-records/0029-10base-t-transmit-in-firmware.md`](../spec/decision-records/0029-10base-t-transmit-in-firmware.md)) run together in lockstep at `60 MHz` (`16.666 ns`) in `multi_engine_eth_10bt`, bound by hex SHA-256 in [`docs/data/silicon_assurance_summary.json`](data/silicon_assurance_summary.json).{pending_note}
+{coverage_note}
 
 ---
 
@@ -6053,19 +6301,19 @@ Consistent with `flow/run-post-layout-sdf.sh`, `scripts/run_silicon_assurance.py
 
 ---
 
-## 2. Track 1 — 4-State (`0/1/X/Z`) 3-Corner `1 ps`-Logged Post-PnR SDF Gate-Level Simulation Across All Single-Engine Protocols & DR 0027 / DR 0029 Multi-Engine Workloads
+## 2. Track 1 — 4-State (`0/1/X/Z`) 3-Corner `1 ps`-Logged Post-PnR SDF Gate-Level Simulation Across {section_scope}
 
 Every protocol supported by `tt_um_2amlogic_protocol_emulator` is implemented as firmware executing on the deterministic 16-opcode `protocol_core` ([`spec/decision-records/0001-isa.md`](../spec/decision-records/0001-isa.md)), instantiated four times (`u_core` + `u_eng1_core`..`u_eng3_core`) with four independent `256×16` SRAM banks (`1,024` instruction words total) under DR 0027 ([`spec/decision-records/0027-multi-engine-8x4-architecture.md`](../spec/decision-records/0027-multi-engine-8x4-architecture.md)). All three Verilog event loggers (single-image, boot, and multi-engine) record output transitions at `1 ps` resolution using `$realtime` under `$timeformat(-12, 0, "", 0)`.{stale_note}
 
 Track 1 executes:
-- **Single-Engine Full-Inventory Matrix (`{fw_count * 4}` 4-state runs)**: loads **every single-engine committed firmware image** in `firmware/build/*.hex` (`{fw_count}` `.hex` images spanning all `15` `50 MHz` shipped protocols / all `16` canonical protocol suites including `usb_ls_tx` and `ws2812_rx`, plus {extra_imgs_txt}, and all multi-rate/mode/clock-stretching variants) serially via `MODE = 1` at `+4.0 ns` after `posedge clk`, verifies `PM_CRC[15:8]` and `PM_CRC[7:0]` on `uo_out`, and runs the complete transaction across **4-state RTL** and **all 3 post-PnR SDF corners** (`{fw_count} × 3 = {fw_sdf_runs}` post-PnR SDF runs + `{fw_count}` RTL runs).
-- **DR 0027 & DR 0029 Quad-Engine Concurrent Matrix (`{me_demo_cnt * 4}` 4-state runs)**: loads multiple SRAM banks via `MODE = 1` `ui_in[3:2]` bank select, verifies each bank's combinational `PM_CRC` via `load_crc_bank`, and runs `{me_demo_cnt}` concurrent multi-engine workloads: `{dr27_cnt}` DR 0027 `50 MHz` (`20.0 ns`) workloads (`multi_engine_bridge`, `multi_engine_loopback`, and `multi_engine_sec_pm_reload_eng3`, exercising supervisor registers `0x1A..0x1F`, disjoint `PIN_UO_MASK`/`PIN_UIO_MASK` crossbar routing, 1-cycle `MBOX_DATA`/`MBOX_STATUS` mailboxes, and runtime Engine 3 SRAM boot/reload) plus one DR 0029 `60 MHz` (`16.666 ns`, `12.666 ns` SDC output strobe) two-engine lockstep `10BASE-T` transmit workload (`multi_engine_eth_10bt`), across **4-state RTL** and **all 3 post-PnR SDF corners** (`{me_demo_cnt} × 3 = {me_sdf_runs}` post-PnR SDF runs + `{me_demo_cnt}` RTL runs).
+- **Single-Engine Full-Inventory Matrix (`{fw_count * 4}` 4-state runs)**: loads **{single_inventory}** in `firmware/build/*.hex` (`{fw_count}` `.hex` images spanning all {protocol_scope} / all `16` canonical protocol suites including `usb_ls_tx` and `ws2812_rx`, plus {extra_imgs_txt}, and all multi-rate/mode/clock-stretching variants) serially via `MODE = 1` at `+4.0 ns` after `posedge clk`, verifies `PM_CRC[15:8]` and `PM_CRC[7:0]` on `uo_out`, and runs the complete transaction across **4-state RTL** and **all 3 post-PnR SDF corners** (`{fw_count} × 3 = {fw_sdf_runs}` post-PnR SDF runs + `{fw_count}` RTL runs).
+- **{matrix_title} (`{me_demo_cnt * 4}` 4-state runs)**: loads multiple SRAM banks via `MODE = 1` `ui_in[3:2]` bank select, verifies each bank's combinational `PM_CRC` via `load_crc_bank`, and runs {matrix_workloads} across **4-state RTL** and **all 3 post-PnR SDF corners** (`{me_demo_cnt} × 3 = {me_sdf_runs}` post-PnR SDF runs + `{me_demo_cnt}` RTL runs).
 
 Every simulation enforces four independent checks simultaneously:
 
-1. **Zero `X`/`Z` propagation (`0` errors across all `{tot_sdf_runs}` SDF runs)**: at every clock cycle's SDC output sample point (`T - 4.0 ns`: `16.0 ns` at `50 MHz`, `12.666 ns` at `60 MHz`), all 8 bits of `uo_out`, all 8 bits of `uio_oe`, and every actively driven bidirectional pin (`uio_out[i]` where `uio_oe[i] == 1'b1`) resolve cleanly to `0` or `1`.
-2. **100% cycle-exact RTL & Python ISS lockstep (`0` mismatches)**: the sampled `(uo_out, uio_out, uio_oe)` triple on every run-phase clock cycle matches the 4-state RTL simulation (and `verification/reference_models/isa.py` for all `{fw_count}` single-engine images, plus `MultiEngineEmulator` for all `{me_demo_cnt}` multi-engine workloads) bit-for-bit across all 3 PVT corners.
-3. **Sub-nanosecond (`1 ps`) physical `clk -> out` delay & SDC setup margin**: every output transition timestamp relative to `posedge clk` satisfies `fast (<= {worst_dly_by_corner['nom_fast_1p32V_m40C']:.3f} ns) <= typ (<= {worst_dly_by_corner['nom_typ_1p20V_25C']:.3f} ns) <= slow (<= {worst_dly_by_corner['nom_slow_1p08V_125C']:.3f} ns)` and settles `>= {min_setup_margin_slow:.3f} ns` ahead of the `16.0 ns` `50 MHz` SDC output strobe (`>= {eth_slow['setup_margin_to_sample_ns']:.3f} ns` ahead of the `60 MHz` `12.666 ns` strobe) even at `nom_slow_1p08V_125C`.
+1. **Zero `X`/`Z` propagation (`0` errors across all `{tot_sdf_runs}` SDF runs)**: at every {sample_point}, all 8 bits of `uo_out`, all 8 bits of `uio_oe`, and every actively driven bidirectional pin (`uio_out[i]` where `uio_oe[i] == 1'b1`) resolve cleanly to `0` or `1`.
+2. **100% cycle-exact RTL & Python ISS lockstep (`0` mismatches)**: the sampled `(uo_out, uio_out, uio_oe)` triple on every run-phase clock cycle matches the 4-state RTL simulation (and `verification/reference_models/isa.py` for all `{fw_count}` single-engine images{iss_scope}) bit-for-bit across all 3 PVT corners.
+3. **Sub-nanosecond (`1 ps`) physical `clk -> out` delay & SDC setup margin**: every output transition timestamp relative to `posedge clk` satisfies `fast (<= {worst_dly_by_corner['nom_fast_1p32V_m40C']:.3f} ns) <= typ (<= {worst_dly_by_corner['nom_typ_1p20V_25C']:.3f} ns) <= slow (<= {worst_dly_by_corner['nom_slow_1p08V_125C']:.3f} ns)` and settles `>= {min_setup_margin_slow:.3f} ns` ahead of the `16.0 ns`{margin_suffix} even at `nom_slow_1p08V_125C`.
 4. **Independent protocol reference-model conformance (`0` violations)**: `1 ps`-resolved pin waveforms reconstructed from the SDF gate-level trace are decoded by `verification/reference_models/*.py` (with `1 ps` continuous-time DR 0020 high-drive audits on every open-drain pin and `1 ps` one-hot strobe checks on `ws2812_rx`).
 
 ### Canonical 16-Suite Protocol Matrix (Post-PnR 3-Corner `1 ps` SDF GLS)
@@ -6076,16 +6324,13 @@ Every simulation enforces four independent checks simultaneously:
 
 *(Additional committed images verified across all 3 SDF corners in `docs/data/silicon_assurance_summary.json`: {extra_imgs_txt}.)*
 
-### DR 0027 & DR 0029 Concurrent Multi-Engine Matrix (Post-PnR 3-Corner `1 ps` SDF GLS)
+### {me_heading} (Post-PnR 3-Corner `1 ps` SDF GLS)
 
-| Multi-Engine Workload | Engines & Banked `PM_CRC`s | Run Cycles | Reference Decoder & Cross-Engine Conformance | Max `clk -> out` (`slow` / `typ` / `fast`) | `X`/`Z` Errors | RTL / ISS Lockstep | All 3 Corners |
+| Multi-Engine Workload | Engines & Banked `PM_CRC`s | Run Cycles | Reference Decoder & Cross-Engine Conformance | Max `clk -> out` (`slow` / `typ` / `fast`) | `X`/`Z` Errors | {rtl_heading} | All 3 Corners |
 |---|---|---:|---|---|---:|---|---|
-| **`multi_engine_bridge`** *(DR 0027, `50 MHz`)* | Engines `0, 1, 2` (`0x156A`, `0xC105`, `0xFBEB`) | `{d_bridge['run_cycles']:,}` | `spi.check_burst` + `ws2812.Ws2812Decoder`: concurrent `500 kbaud` UART RX (`ui_in[1]`) -> 1-cycle `0->1->2` `MBOX` -> `1.5625 MHz` SPI Mode-0 TX (`6` bytes `A5 3C 81 5A F0 0F`) -> `800 kHz` WS2812B TX (`2` GRB pixels); **`0.000 ns` cycle-grid cross-engine jitter**, {b_spread_txt} across **`{b_overlap}` 3-way simultaneous active cycles** | {_me_dly_cell(d_bridge)} | `{d_bridge['x_or_z_errors_total']}` | `{d_bridge['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |
-| **`multi_engine_loopback`** *(DR 0027, `50 MHz`)* | Engines `0, 1` (`0xB271`, `0xB380`) | `{d_loop['run_cycles']:,}` | `uart.UartDecoder` + `1 ps` DR 0020 pad audit: concurrent Controller (Engine 0 push-pull `1.25 Mbaud` UART on `uio[0]` + DR 0020 open-drain pulses on `uio[1]`) + Target (Engine 1 `uio_in[1:0]` RX + `1->0` `MBOX_DATA` echo); `4` frames (`A5 3C 96 0F`), `0x00..0x44` verification progression, **`{l_glitches}` `1 ps` DR 0020 high-drive glitches** | {_me_dly_cell(d_loop)} | `{d_loop['x_or_z_errors_total']}` | `{d_loop['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |
-| **`multi_engine_sec_pm_reload_eng3`** *(DR 0027, `50 MHz`)* | Engines `0, 3` (`0xC3C8` + runtime `SEC_PM_LO` `0x1F`) | `{d_sec['run_cycles']:,}` | Supervisor Engine 0 writes Engine 3's `256×16` SRAM at runtime via `PM_ADDR`/`PM_DATA_HI`/`SEC_PM_LO` (`0x1F`), unmasks `uo_out[6]`, exchanges `0<->3` `MBOX` (`0x55`), halts Engine 3, overwrites SRAM with Program B, restarts Engine 3, and verifies `0<->3` `MBOX` reply (`0x33`) | {_me_dly_cell(d_sec)} | `{d_sec['x_or_z_errors_total']}` | `{d_sec['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |
-| **`multi_engine_eth_10bt`** *(DR 0029, `60 MHz`)* | Engines `0, 1` (`eth_10bt_p.hex` `0x0D81`, `eth_10bt_n.hex` `0x3DE6`) | `{d_eth['run_cycles']:,}` | `ethernet_10bt.decode` + `udp_payload` (`MultiEngineEmulator` ISS lockstep): 2-engine lockstep `10BASE-T` TX (`TD+` on `uo_out[0]`, `TD-` on `uio[0]`); decoded `{eth_chk['frame_octets']}`-octet Ethernet/IPv4/UDP frame (`{eth_chk['udp_payload_ascii']}` on UDP port `{eth_chk['udp_port']}`, CRC-32 FCS & `>= 250 ns` `TP_IDL`, `{eth_chk['differential_pair_changes']:,}` differential pair changes ending at cycle `{eth_chk['burst_end_cycle']:,}`, `{eth_chk['violations']}` violations).{eth_pin_timing} | {_me_dly_cell(d_eth)} | `{d_eth['x_or_z_errors_total']}` | `{d_eth['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |
+{chr(10).join(me_rows)}{me_provenance_note}
 
-**Physical Edge-0 `PM_CRC -> run_phase` Mux Settling Observation:** During `MODE = 1` serial loading, `uo_out[7:0]` combinationally outputs the active bank's `PM_CRC` ([`spec/decision-records/0013-program-loading.md`](../spec/decision-records/0013-program-loading.md), DR 0027 `load_crc_bank`). On the `posedge clk` where `MODE` drops low (`edge 0`), `run_phase` transitions `0 -> 1` and switches the `uo_out` mux to the `uo_mask_*` crossbar (`8'h00` at reset) within `<= {worst_dly_by_corner['nom_fast_1p32V_m40C']:.3f} ns` (`fast`), `<= {worst_dly_by_corner['nom_typ_1p20V_25C']:.3f} ns` (`typ`), or `<= {worst_dly_by_corner['nom_slow_1p08V_125C']:.3f} ns` (`slow`) of physical `clk -> Q -> uo_out` propagation, settling `>= {min_setup_margin_slow:.3f} ns` before cycle 0's `16.0 ns` SDC output strobe (`50 MHz` workloads). The `60 MHz` workload shortens the per-byte `PM_CRC` probe settle from `7.0 ns` to `5.5 ns` to keep the `4.0 ns` input setup margin; that leaves little head-room at the `slow` corner, and an unsettled byte fails the run as a `PM_CRC` mismatch.
+**Physical Edge-0 `PM_CRC -> run_phase` Mux Settling Observation:** During `MODE = 1` serial loading, `uo_out[7:0]` combinationally outputs the active bank's `PM_CRC` ([`spec/decision-records/0013-program-loading.md`](../spec/decision-records/0013-program-loading.md), DR 0027 `load_crc_bank`). On the `posedge clk` where `MODE` drops low (`edge 0`), `run_phase` transitions `0 -> 1` and switches the `uo_out` mux to the `uo_mask_*` crossbar (`8'h00` at reset) within `<= {worst_dly_by_corner['nom_fast_1p32V_m40C']:.3f} ns` (`fast`), `<= {worst_dly_by_corner['nom_typ_1p20V_25C']:.3f} ns` (`typ`), or `<= {worst_dly_by_corner['nom_slow_1p08V_125C']:.3f} ns` (`slow`) of physical `clk -> Q -> uo_out` propagation, settling `>= {min_setup_margin_slow:.3f} ns` before cycle 0's `16.0 ns` SDC output strobe{settle_note}
 
 ---
 
@@ -6218,23 +6463,17 @@ Because Tiny Tapeout tile projects restrict active routing below `TopMetal1`/`To
 ## 8. Reproducing the Audit
 
 ```bash
-# 1. Fast offline pure-Python ISS + reference-decoder co-simulation across all {fw_count} firmware images + {me_demo_cnt} multi-engine workloads (~19 s):
+# 1. Fast offline pure-Python ISS + reference-decoder co-simulation across all {fw_count} firmware images{replay_scope} (~19 s):
 python3 scripts/run_silicon_assurance.py --dry-iss
 
-# 2. Full 6-track post-PnR 3-corner 1 ps SDF GLS ({fw_count} single-engine + {me_demo_cnt} DR 0027/DR 0029 multi-engine workloads) + live OpenSTA + SPICE/PDN/LVS/DRC regeneration (including docs/silicon-assurance-audit.md):
+# 2. Full 6-track post-PnR 3-corner 1 ps SDF GLS ({fw_count} single-engine + {me_demo_cnt} {replay_drs} multi-engine workloads) + live OpenSTA + SPICE/PDN/LVS/DRC regeneration (including docs/silicon-assurance-audit.md):
 python3 scripts/run_silicon_assurance.py \\
   --signoff-dir "$PE_SIGNOFF_DIR" \\
   --pdk-root "$PDK_ROOT" \\
   --openroad-bin "$(command -v openroad)" \\
   --jobs "$(nproc)"
 
-# 2b. Partial Track 1 multi-engine refresh against the frozen sign-off netlist & 3-corner SDFs:
-python3 scripts/run_silicon_assurance.py \\
-  --signoff-dir "$PE_SIGNOFF_DIR" \\
-  --pdk-root "$PDK_ROOT" \\
-  --refresh-multi-engine multi_engine_eth_10bt
-
-# 3. CI unit test & schema/provenance/hygiene gate (< 1 s, stdlib-only):
+{replay_partial}# 3. CI unit test & schema/provenance/hygiene gate (< 1 s, stdlib-only):
 python3 scripts/test_silicon_assurance.py
 ```
 """
@@ -6603,28 +6842,32 @@ def main() -> int:
             provenance = existing_doc["signoff_provenance"]
             _check_refresh_inputs(provenance, stdcell_sha256, udp_sha256)
             previous_track = existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]
-            # Single-image runs record the model hashes individually. A global
-            # digest cannot override a conflicting binding on a retained result.
-            for entry in previous_track["firmware_images"]:
-                if refresh_set and entry["image"] in refresh_set:
-                    continue
-                for field, actual in (
-                    ("stdcell_verilog_sha256", stdcell_sha256),
-                    ("udp_verilog_sha256", udp_sha256),
-                ):
-                    if entry.get(field, actual) != actual:
-                        raise ValueError(f"cached {entry['image']} {field} mismatch; refresh this image")
-            previous_demos = {
-                demo["demo_id"]: demo for demo in (previous_track.get("multi_engine_sdf") or {}).get("demos", [])
-            }
+            previous_entries = previous_track["firmware_images"]
+            existing_fw = {e["image"]: e for e in previous_entries}
+            if len(existing_fw) != len(previous_entries):
+                raise ValueError("existing summary contains duplicate firmware_images entries")
+            retained_images = set(existing_fw) - (refresh_set or set())
+            expected_retained = set(all_images) - (refresh_set or set())
+            if retained_images != expected_retained:
+                raise ValueError(f"single-engine measurements differ from inventory: "
+                                 f"{sorted(retained_images ^ expected_retained)}")
+            for name in sorted(retained_images):
+                _validate_single_engine_entry(existing_fw[name], stdcell_sha256, udp_sha256)
+            demo_list = (previous_track.get("multi_engine_sdf") or {}).get("demos", [])
+            previous_demos = {demo["demo_id"]: demo for demo in demo_list}
+            if len(previous_demos) != len(demo_list):
+                raise ValueError("existing summary contains duplicate multi-engine demos")
             assert all_multi_plans is not None
+            unknown_demos = set(previous_demos) - {p.demo_id for p in all_multi_plans}
+            if unknown_demos:
+                raise ValueError(f"unexpected multi-engine demos: {sorted(unknown_demos)}")
             for plan in all_multi_plans:
                 if refresh_multi_set is not None and plan.demo_id in refresh_multi_set:
                     continue
                 if plan.demo_id not in previous_demos:
                     raise ValueError(f"existing summary missing {plan.demo_id}; refresh this demo")
                 cached_demos[plan.demo_id] = _reuse_multi_engine_demo(
-                    plan, previous_demos[plan.demo_id], provenance["sdc_alignment"]
+                    plan, previous_demos[plan.demo_id], stdcell_sha256, udp_sha256
                 )
             if refresh_multi_set is not None and not has_multi_engine:
                 raise SystemExit("FATAL: --refresh-multi-engine requires a 4-engine routed sign-off netlist")
@@ -6798,88 +7041,13 @@ def main() -> int:
                         flush=True,
                     )
 
-            existing_fw = {
-                e["image"]: e
-                for e in existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"]
-            }
-            if len(existing_fw) != len(previous_track["firmware_images"]):
-                raise ValueError("existing summary contains duplicate firmware_images entries")
             for img in ordered_refresh:
-                plan = plans[img]
-                rtl_res = proto_results_ref[(img, "rtl")]
-                rtl_digest = rtl_res["samples_digest_sha256"]
-                per_corner_out: dict[str, Any] = {}
-                for cspec in CORNER_SPECS:
-                    cres = dict(proto_results_ref[(img, cspec.name)])
-                    if cres["samples_digest_sha256"] != rtl_digest:
-                        raise AssertionError(
-                            f"Track 1 RTL-vs-SDF sample digest mismatch on {img} @ {cspec.name}"
-                        )
-                    cres["rtl_lockstep_mismatches"] = 0
-                    per_corner_out[cspec.name] = cres
-                d_fast = per_corner_out["nom_fast_1p32V_m40C"]["max_clk_to_out_ns"]
-                d_typ = per_corner_out["nom_typ_1p20V_25C"]["max_clk_to_out_ns"]
-                d_slow = per_corner_out["nom_slow_1p08V_125C"]["max_clk_to_out_ns"]
-                if not (d_fast <= d_typ <= d_slow):
-                    raise AssertionError(
-                        f"Non-monotonic clk->out delay on {img}: fast={d_fast}, typ={d_typ}, slow={d_slow}"
-                    )
-                existing_fw[img] = {
-                    "image": img,
-                    "hex_file": f"firmware/build/{img}.hex",
-                    "hex_sha256": plan.hex_sha256,
-                    "stdcell_verilog_sha256": stdcell_sha256,
-                    "udp_verilog_sha256": udp_sha256,
-                    "protocol_suite": plan.protocol_suite,
-                    "word_count": len(plan.words),
-                    "run_cycles": plan.num_cycles,
-                    "expected_pm_crc_hex": f"0x{plan.pm_crc:04x}",
-                    "rtl_reference": rtl_res,
-                    "corners": per_corner_out,
-                }
-
-            missing_images = set(all_images) - existing_fw.keys()
-            if missing_images:
-                raise ValueError(f"missing single-engine measurements: {sorted(missing_images)}")
-            firmware_entries_ref = [existing_fw[img] for img in sorted(existing_fw)]
-            canonical_entries_ref: list[dict[str, Any]] = []
-            for proto_id, primary_img in CANONICAL_PROTOCOL_MAP.items():
-                e = existing_fw[primary_img]
-                related_imgs = [x["image"] for x in firmware_entries_ref if x["protocol_suite"] == proto_id]
-                canonical_entries_ref.append(
-                    {
-                        "protocol_id": proto_id,
-                        "primary_image": primary_img,
-                        "verified_images": related_imgs,
-                        "word_count": e["word_count"],
-                        "run_cycles": e["run_cycles"],
-                        "all_3_corners_pass": all(
-                            e["corners"][c.name]["pass"] for c in CORNER_SPECS
-                        ),
-                        "x_or_z_errors_total": sum(
-                            e["corners"][c.name]["x_or_z_errors_run_phase"] for c in CORNER_SPECS
-                        ),
-                        "max_clk_to_out_ns_by_corner": {
-                            c.name: e["corners"][c.name]["max_clk_to_out_ns"] for c in CORNER_SPECS
-                        },
-                        "protocol_check_summary": e["corners"]["nom_slow_1p08V_125C"]["protocol_check"]["summary"],
-                    }
+                existing_fw[img] = _assemble_single_engine_entry(
+                    plans[img], proto_results_ref[(img, "rtl")],
+                    {c.name: proto_results_ref[(img, c.name)] for c in CORNER_SPECS},
+                    stdcell_sha256, udp_sha256,
                 )
-            t1_ref = existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]
-            t1_ref["firmware_images"] = firmware_entries_ref
-            t1_ref["canonical_protocols"] = canonical_entries_ref
-            t1_ref["firmware_image_count"] = len(firmware_entries_ref)
-            t1_ref["total_sdf_corner_runs"] = len(firmware_entries_ref) * len(CORNER_SPECS)
-            t1_ref["passed_sdf_corner_runs"] = sum(
-                1
-                for fe in firmware_entries_ref
-                for c in CORNER_SPECS
-                if fe["corners"][c.name]["pass"]
-            )
-            t1_ref["total_rtl_reference_runs"] = len(firmware_entries_ref)
-            existing_doc["headline_summary"]["track1_all_firmware_image_corner_runs"] = (
-                f"{t1_ref['passed_sdf_corner_runs']}/{t1_ref['total_sdf_corner_runs']} PASS"
-            )
+
             existing_doc["tracks"]["track3_spice_pad_audit"] = build_track3_summary(SPICE_AUDIT_PATH)
         if refresh_multi_set is not None:
             assert existing_doc is not None and all_multi_plans is not None
@@ -6939,28 +7107,35 @@ def main() -> int:
                         flush=True,
                     )
 
-            t1_ref = existing_doc["tracks"]["track1_post_pnr_sdf_protocols"]
-            demo_entries_ref: list[dict[str, Any]] = []
+        if is_partial_refresh:
+            assert existing_doc is not None and all_multi_plans is not None
+            firmware_entries_ref = [existing_fw[img] for img in sorted(existing_fw)]
+            t1_ref = _assemble_single_engine_summary(firmware_entries_ref)
+            demo_entries_ref = []
             for mplan in all_multi_plans:
-                if mplan.demo_id in refresh_multi_set:
+                if refresh_multi_set is not None and mplan.demo_id in refresh_multi_set:
                     demo_entries_ref.append(
                         _assemble_multi_engine_demo_entry(
                             mplan,
                             multi_results_ref[(mplan.demo_id, "rtl")],
                             {c.name: multi_results_ref[(mplan.demo_id, c.name)] for c in CORNER_SPECS},
+                            stdcell_sha256, udp_sha256,
                         )
                     )
                 else:
                     demo_entries_ref.append(cached_demos[mplan.demo_id])
-
             me_summary_ref = _assemble_multi_engine_summary(demo_entries_ref)
             t1_ref["multi_engine_sdf"] = me_summary_ref
-            existing_doc["headline_summary"]["track1b_multi_engine_sdf"] = _format_track1b_headline(
-                me_summary_ref
+            existing_doc["tracks"]["track1_post_pnr_sdf_protocols"] = t1_ref
+            headline = existing_doc["headline_summary"]
+            headline["track1_canonical_protocol_corner_runs"] = (
+                f"{t1_ref['canonical_protocol_corner_passes']}/{t1_ref['canonical_protocol_corner_runs']} PASS"
             )
-
-        if is_partial_refresh:
-            assert existing_doc is not None
+            headline["track1_all_firmware_image_corner_runs"] = (
+                f"{t1_ref['passed_sdf_corner_runs']}/{t1_ref['total_sdf_corner_runs']} PASS"
+            )
+            headline["track1_x_propagation_errors"] = t1_ref["total_x_or_z_errors"]
+            headline["track1b_multi_engine_sdf"] = _format_track1b_headline(me_summary_ref)
             write_assurance_outputs(existing_doc, args.output, doc_out_path, check_coverage=True)
             print(f"Refresh finished in {time.time() - t_start:.1f}s", file=sys.stderr)
             return 0
@@ -7081,72 +7256,15 @@ def main() -> int:
                         flush=True,
                     )
 
-        # Cross-check RTL vs all 3 SDF corners sample-digest equality for every image!
-        firmware_entries: list[dict[str, Any]] = []
-        for img in selected_images:
-            plan = plans[img]
-            rtl_res = proto_results[(img, "rtl")]
-            rtl_digest = rtl_res["samples_digest_sha256"]
-            per_corner_out: dict[str, Any] = {}
-            for cspec in CORNER_SPECS:
-                cres = dict(proto_results[(img, cspec.name)])
-                lockstep_ok = cres["samples_digest_sha256"] == rtl_digest
-                if not lockstep_ok:
-                    raise AssertionError(f"Track 1 RTL-vs-SDF sample digest mismatch on {img} @ {cspec.name}")
-                cres["rtl_lockstep_mismatches"] = 0
-                per_corner_out[cspec.name] = cres
-
-            # Verify physical delay ordering fast <= typ <= slow when transitions > 0
-            d_fast = per_corner_out["nom_fast_1p32V_m40C"]["max_clk_to_out_ns"]
-            d_typ = per_corner_out["nom_typ_1p20V_25C"]["max_clk_to_out_ns"]
-            d_slow = per_corner_out["nom_slow_1p08V_125C"]["max_clk_to_out_ns"]
-            if not (d_fast <= d_typ <= d_slow):
-                raise AssertionError(
-                    f"Non-monotonic clk->out delay on {img}: fast={d_fast}, typ={d_typ}, slow={d_slow}"
-                )
-
-            firmware_entries.append(
-                {
-                    "image": img,
-                    "hex_file": f"firmware/build/{img}.hex",
-                    "hex_sha256": plan.hex_sha256,
-                    "stdcell_verilog_sha256": stdcell_sha256,
-                    "udp_verilog_sha256": udp_sha256,
-                    "protocol_suite": plan.protocol_suite,
-                    "word_count": len(plan.words),
-                    "run_cycles": plan.num_cycles,
-                    "expected_pm_crc_hex": f"0x{plan.pm_crc:04x}",
-                    "rtl_reference": rtl_res,
-                    "corners": per_corner_out,
-                }
+        firmware_entries = [
+            _assemble_single_engine_entry(
+                plans[img], proto_results[(img, "rtl")],
+                {c.name: proto_results[(img, c.name)] for c in CORNER_SPECS},
+                stdcell_sha256, udp_sha256,
             )
-
-        by_image_entry = {e["image"]: e for e in firmware_entries}
-        canonical_protocol_entries: list[dict[str, Any]] = []
-        for proto_id, primary_img in CANONICAL_PROTOCOL_MAP.items():
-            if primary_img not in by_image_entry:
-                continue
-            e = by_image_entry[primary_img]
-            related_imgs = [x["image"] for x in firmware_entries if x["protocol_suite"] == proto_id]
-            canonical_protocol_entries.append(
-                {
-                    "protocol_id": proto_id,
-                    "primary_image": primary_img,
-                    "verified_images": related_imgs,
-                    "word_count": e["word_count"],
-                    "run_cycles": e["run_cycles"],
-                    "all_3_corners_pass": all(
-                        e["corners"][c.name]["pass"] for c in CORNER_SPECS
-                    ),
-                    "x_or_z_errors_total": sum(
-                        e["corners"][c.name]["x_or_z_errors_run_phase"] for c in CORNER_SPECS
-                    ),
-                    "max_clk_to_out_ns_by_corner": {
-                        c.name: e["corners"][c.name]["max_clk_to_out_ns"] for c in CORNER_SPECS
-                    },
-                    "protocol_check_summary": e["corners"]["nom_slow_1p08V_125C"]["protocol_check"]["summary"],
-                }
-            )
+            for img in selected_images
+        ]
+        track1_payload = _assemble_single_engine_summary(firmware_entries)
 
         multi_engine_summary: dict[str, Any] | None = None
         if multi_plans:
@@ -7155,6 +7273,7 @@ def main() -> int:
                     mplan,
                     multi_results[(mplan.demo_id, "rtl")],
                     {c.name: multi_results[(mplan.demo_id, c.name)] for c in CORNER_SPECS},
+                    stdcell_sha256, udp_sha256,
                 )
                 for mplan in multi_plans
             ]
@@ -7338,8 +7457,8 @@ def main() -> int:
 
         track3_summary = build_track3_summary(SPICE_AUDIT_PATH)
 
-        total_sdf_proto_runs = len(firmware_entries) * len(CORNER_SPECS)
-        canonical_sdf_runs = len(canonical_protocol_entries) * len(CORNER_SPECS)
+        total_sdf_proto_runs = track1_payload["total_sdf_corner_runs"]
+        canonical_sdf_runs = track1_payload["canonical_protocol_corner_runs"]
         track4_status = (
             "PASS"
             if (tot_max_cap_vios == 0 and tot_max_slew_vios == 0 and tot_max_fan_vios == 0)
@@ -7405,24 +7524,6 @@ def main() -> int:
             }
         )
 
-        track1_payload: dict[str, Any] = {
-            "status": "PASS",
-            "corners": [c.name for c in CORNER_SPECS],
-            "sdf_triplet_flags": {c.name: c.iverilog_triplet_flag for c in CORNER_SPECS},
-            "shipped_protocol_count": 15,
-            "canonical_protocol_suite_count": len(canonical_protocol_entries),
-            "canonical_protocol_corner_runs": canonical_sdf_runs,
-            "canonical_protocol_corner_passes": canonical_sdf_runs,
-            "firmware_image_count": len(firmware_entries),
-            "total_sdf_corner_runs": total_sdf_proto_runs,
-            "passed_sdf_corner_runs": total_sdf_proto_runs,
-            "total_rtl_reference_runs": len(firmware_entries),
-            "total_x_or_z_errors": 0,
-            "total_rtl_lockstep_mismatches": 0,
-            "total_iss_lockstep_mismatches": 0,
-            "canonical_protocols": canonical_protocol_entries,
-            "firmware_images": firmware_entries,
-        }
         if multi_engine_summary is not None:
             track1_payload["multi_engine_sdf"] = multi_engine_summary
 

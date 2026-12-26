@@ -108,6 +108,8 @@ Every simulation enforces four independent checks simultaneously:
 | **`multi_engine_sec_pm_reload_eng3`** *(DR 0027, `50 MHz`)* | Engines `0, 3` (`0xC3C8` + runtime `SEC_PM_LO` `0x1F`) | `600` | Supervisor Engine 0 writes Engine 3's `256×16` SRAM at runtime via `PM_ADDR`/`PM_DATA_HI`/`SEC_PM_LO` (`0x1F`), unmasks `uo_out[6]`, exchanges `0<->3` `MBOX` (`0x55`), halts Engine 3, overwrites SRAM with Program B, restarts Engine 3, and verifies `0<->3` `MBOX` reply (`0x33`) | `5.056 / 3.206 / 2.138 ns` | `0` | `0` mismatches | **3/3 PASS** |
 | **`multi_engine_eth_10bt`** *(DR 0029, `60 MHz`)* | Engines `0, 1` (`eth_10bt_p.hex` `0x0D81`, `eth_10bt_n.hex` `0x3DE6`) | `3,600` | `ethernet_10bt.decode` + `udp_payload` (`MultiEngineEmulator` ISS lockstep): 2-engine lockstep `10BASE-T` TX (`TD+` on `uo_out[0]`, `TD-` on `uio[0]`); decoded `64`-octet Ethernet/IPv4/UDP frame (`HELLO JANE STREET!` on UDP port `4660`, CRC-32 FCS & `>= 250 ns` `TP_IDL`, `927` differential pair changes ending at cycle `3,526`, `0` violations). The largest measured TD pin edge error across the three SDF corners was `2,685 ps` from the 50 ns half-bit grid (receiver tolerance `5,000 ps`). | `5.101 / 3.241 / 2.153 ns` | `0` | `0` mismatches | **3/3 PASS** |
 
+Each multi-engine workload records the standard-cell and UDP Verilog SHA-256 digests and the `1 ps` logger resolution that produced its timing measurements. A partial refresh requires these bindings to match for every retained multi-engine workload.
+
 **Physical Edge-0 `PM_CRC -> run_phase` Mux Settling Observation:** During `MODE = 1` serial loading, `uo_out[7:0]` combinationally outputs the active bank's `PM_CRC` ([`spec/decision-records/0013-program-loading.md`](../spec/decision-records/0013-program-loading.md), DR 0027 `load_crc_bank`). On the `posedge clk` where `MODE` drops low (`edge 0`), `run_phase` transitions `0 -> 1` and switches the `uo_out` mux to the `uo_mask_*` crossbar (`8'h00` at reset) within `<= 2.176 ns` (`fast`), `<= 3.284 ns` (`typ`), or `<= 5.154 ns` (`slow`) of physical `clk -> Q -> uo_out` propagation, settling `>= 10.846 ns` before cycle 0's `16.0 ns` SDC output strobe (`50 MHz` workloads). The `60 MHz` workload shortens the per-byte `PM_CRC` probe settle from `7.0 ns` to `5.5 ns` to keep the `4.0 ns` input setup margin; that leaves little head-room at the `slow` corner, and an unsettled byte fails the run as a `PM_CRC` mismatch.
 
 ---
@@ -253,11 +255,11 @@ python3 scripts/run_silicon_assurance.py \
   --openroad-bin "$(command -v openroad)" \
   --jobs "$(nproc)"
 
-# 2b. Partial Track 1 multi-engine refresh against the frozen sign-off netlist & 3-corner SDFs:
+# 2b. Track 1 multi-engine refresh against the frozen sign-off netlist & 3-corner SDFs:
 python3 scripts/run_silicon_assurance.py \
   --signoff-dir "$PE_SIGNOFF_DIR" \
   --pdk-root "$PDK_ROOT" \
-  --refresh-multi-engine multi_engine_eth_10bt
+  --refresh-multi-engine all
 
 # 3. CI unit test & schema/provenance/hygiene gate (< 1 s, stdlib-only):
 python3 scripts/test_silicon_assurance.py
