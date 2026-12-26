@@ -896,6 +896,11 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             layout_bytes, _ = runner.mkflash.build_layout(REPO_ROOT / "firmware" / "flash_layout.json")
             with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, {"serial": None}):
                 install_local_ssh(Path(tmp))
+                by_path = Path(tmp) / "pci-0000:00:14.0-usb-0:4:1.0-port0"
+                by_path.symlink_to(slave_name)
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(runner.main(["--port", str(by_path), "--read-pins", "--baud", str(baud)]), 0)
+                self.assertEqual(json.loads(output.getvalue())["uo_out"], "0xa5")
                 with mock.patch.dict(os.environ, PATH=tmp):
                     for port in (slave_name, f"ssh://pi@bench{slave_name}"):
                         pins = runner.read_pins_on_serial_hardware(port, baud=baud)
@@ -1065,18 +1070,25 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                 ):
                     ser.read(2)
 
+    def local_uart(self) -> str:
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        return os.ttyname(slave)
+
     def test_failed_pair_preserves_concurrent_peer(self) -> None:
         barrier = threading.Barrier(2, timeout=5)
+        bad_port, b, good_port, d = (self.local_uart() for _ in range(4))
 
         def bench(args, port_a, port_b, *, publish, on_first_phase):
             barrier.wait()
-            if port_a == "bad":
+            if port_a == bad_port:
                 raise EOFError("short SSH serial reply")
             return {"bench": "smoke", "pm_crc": "0x1234", "grade": {"protocol": "uart_tx", "frames": ["0x5a", "0xa5"]}}
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(runner, "run_bench", side_effect=bench):
             stem = Path(tmp) / "pairs"
-            rc = runner.main(["--bench", "smoke", "--pair", "bad,b", "--pair", "good,d",
+            rc = runner.main(["--bench", "smoke", "--pair", f"{bad_port},{b}", "--pair", f"{good_port},{d}",
                               "--evidence-out", str(stem)])
             self.assertEqual(rc, 1)
             summary = json.loads(stem.with_suffix(".json").read_text())
@@ -1087,6 +1099,21 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             self.assertFalse(bad["pass"])
             self.assertIn("short SSH", bad["failure"]["message"])
             self.assertTrue(good["pass"])
+
+    def test_missing_local_endpoint_never_selects_default_programmer(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(runner, "flash_bitstream") as program,
+            mock.patch.object(runner, "read_pins_on_serial_hardware") as read_pins,
+            redirect_stderr(io.StringIO()),
+        ):
+            for port in ("rig-1a/dev/ttyUSB0", tmp, ""):
+                for extra in ([], ["--read-pins"]):
+                    with self.subTest(port=port, extra=extra), self.assertRaises(SystemExit) as failure:
+                        runner.main(["--flash", "--write-flash", "--port", port, *extra])
+                    self.assertEqual(failure.exception.code, 2)
+                    program.assert_not_called()
+                    read_pins.assert_not_called()
 
     def test_single_bench_validates_board_targets_before_programming(self) -> None:
         board_a = "ssh://pi@board-a/dev/ttyUSB0"
@@ -1105,6 +1132,8 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             (["--bench", "smoke", "--sim-loopback", "--port", board_a], "--flash cannot be combined"),
             (["--bench", "identify", "--port", board_a, "--port-b", "ssh://broken"], "invalid board endpoint"),
             (["--bench", "identify", "--port", board_a, "--port-b", board_a], "separate boards"),
+            (["--bench", "identify", "--port", board_a, "--port-b", "ssh://pi@board-a/dev/ttyUSB1"],
+             "one Icepi per SSH host"),
             (["--bench", "identify", "--port", "/dev/ttyUSB0", "--port-b", "/dev/ttyUSB1"], "one Icepi per SSH host"),
         )
         for options, message in invalid:
@@ -1112,6 +1141,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                 self.subTest(options=options),
                 mock.patch.object(runner, "flash_bitstream") as program,
                 mock.patch.object(runner, "run_bench"),
+                mock.patch.object(runner, "ssh_target", side_effect=lambda host: (host, 22)),
                 mock.patch.object(runner, "read_pins_on_serial_hardware"),
                 redirect_stderr(io.StringIO()) as errors,
             ):
@@ -1155,8 +1185,39 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             ):
                 runner.main(["--flash", "--write-flash", "--bench", "can-handshake", *options])
             self.assertEqual(failure.exception.code, 2)
-            self.assertIn("one Icepi per SSH host", errors.getvalue())
+            self.assertIn("separate boards", errors.getvalue())
             program.assert_not_called()
+
+    def test_serial_only_checks_effective_uart_before_dispatch(self) -> None:
+        a = "ssh://pi@rig/dev/ttyUSB0"
+        alias = "ssh://other@alias/dev/ttyUSB0"
+        b = "ssh://b/dev/ttyUSB0"
+        c = "ssh://c/dev/ttyUSB0"
+
+        def config(command, **kwargs):
+            host = command[-1].split("@")[-1]
+            name = "RIG." if host in ("alias", "alternate") else host
+            port = 22 if host == "alternate" else 2222
+            return f"hostname {name}\nport {port}\n"
+
+        with (
+            mock.patch("icepi_ssh.subprocess.check_output", side_effect=config),
+            mock.patch.object(runner, "run_bench") as bench,
+            mock.patch("icepi_pairs.run_pairs") as pairs,
+            redirect_stderr(io.StringIO()) as errors,
+        ):
+            for options in (["--bench", "identify", "--port", a, "--port-b", alias],
+                            ["--bench", "smoke", "--pair", f"{a},{b}", "--pair", f"{c},{alias}"]):
+                with self.subTest(options=options), self.assertRaises(SystemExit) as failure:
+                    runner.main(options)
+                self.assertEqual(failure.exception.code, 2)
+                self.assertIn("separate boards", errors.getvalue())
+                bench.assert_not_called()
+                pairs.assert_not_called()
+
+            for other in (alias.replace("USB0", "USB1"), "ssh://pi@alternate/dev/ttyUSB0"):
+                self.assertEqual(runner.main(["--bench", "identify", "--port", a, "--port-b", other]), 0)
+                self.assertEqual(bench.call_args.args[1:], (a, other))
 
     def test_missing_ssh_config_prevents_programming(self) -> None:
         with (
@@ -1168,7 +1229,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             runner.main(["--flash", "--bench", "can-handshake", "--pair",
                          "ssh://a/dev/ttyUSB0,ssh://b/dev/ttyUSB0"])
         self.assertEqual(failure.exception.code, 2)
-        self.assertIn("cannot resolve SSH programmer", errors.getvalue())
+        self.assertIn("cannot resolve SSH target", errors.getvalue())
         program.assert_not_called()
 
     def test_failed_second_phase_keeps_verified_first_phase(self) -> None:
@@ -1187,7 +1248,8 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                 mock.patch.object(runner, "read_pins_on_serial_hardware", return_value={"uo_out": 0xa5, "uio_out": 0}),
             ):
                 stem = Path(tmp) / "partial"
-                self.assertEqual(runner.main(["--bench", bench, "--pair", "a,b", "--repeat", "2",
+                pair_ports = f"{self.local_uart()},{self.local_uart()}"
+                self.assertEqual(runner.main(["--bench", bench, "--pair", pair_ports, "--repeat", "2",
                                               "--evidence-out", str(stem)]), 1)
                 _, transfer, summary = map(json.loads, stem.with_suffix(".jsonl").read_text().splitlines())
                 self.assertFalse(summary["pass"])
@@ -1204,7 +1266,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(runner, "flash_bitstream") as program,
-            mock.patch.object(runner, "programming_target", side_effect=lambda host: (host.lower(), 22)),
+            mock.patch.object(runner, "ssh_target", side_effect=lambda host: (host.split("@")[-1].lower(), 22)),
             mock.patch.object(runner, "run_bench", return_value=evidence),
         ):
             args = ["--flash", "--bench", "smoke", "--repeat", "2",

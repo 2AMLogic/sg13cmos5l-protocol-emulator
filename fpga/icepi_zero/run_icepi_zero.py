@@ -38,6 +38,7 @@ import hashlib
 import importlib
 import json
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -49,7 +50,7 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 import icepi_board
 from icepi_board import _PosixTermiosSerial, nonempty_ftdi_serial
-from icepi_ssh import SshSerial, flash_over_ssh, programming_target, split_endpoint
+from icepi_ssh import SshSerial, flash_over_ssh, split_endpoint, ssh_target
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
@@ -780,6 +781,14 @@ def compute_bitstream_sha256(bitstream: Path) -> Dict[str, object]:
     }
 
 
+def local_device(device: str) -> Path:
+    """Resolve symlinks before selecting a local programmer or comparing UARTs."""
+    path = Path(device).resolve(strict=True)
+    if not stat.S_ISCHR(path.stat().st_mode):
+        raise ValueError(f"not a local serial device: {device!r}")
+    return path
+
+
 def flash_bitstream(
     bitstream: Path,
     write_flash: bool = False,
@@ -788,9 +797,13 @@ def flash_bitstream(
     endpoint: str | None = None,
     stacked_pi_guard: bool = False,
 ) -> Dict[str, object]:
+    host = None
+    if endpoint is not None:
+        host, device = split_endpoint(endpoint)
+        if host is None:
+            local_device(device)
     info = compute_bitstream_sha256(bitstream)
     print(f"==> Bitstream SHA-256: {info['sha256']} ({info['size_bytes']} bytes)", flush=True)
-    host, _ = split_endpoint(endpoint or "")
     if host is not None:
         flash_over_ssh(host, bitstream, str(info["sha256"]), write_flash, ftdi_serial)
     else:
@@ -1989,30 +2002,39 @@ def parse_pair(raw: str) -> tuple[str, str]:
     endpoints = raw.split(",")
     if len(endpoints) != 2 or not all(endpoints):
         raise argparse.ArgumentTypeError("expected two board endpoints separated by a comma")
-    try:
-        for endpoint in endpoints:
-            split_endpoint(endpoint)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(str(exc)) from exc
     return endpoints[0], endpoints[1]
 
 
-def endpoint_key(endpoint: str) -> tuple[str | None, str]:
-    host, device = split_endpoint(endpoint)
-    if host is None:
-        return None, str(Path(device).resolve())
-    return host.rsplit("@", 1)[-1].lower(), str(Path(device))
-
-
-def validate_remote_programmers(parser: argparse.ArgumentParser, endpoints: Sequence[str]) -> None:
-    hosts = [split_endpoint(port)[0] for port in endpoints]
+def validate_endpoints(
+    parser: argparse.ArgumentParser, endpoints: Sequence[str], *, simulate: bool, flash: bool
+) -> None:
+    """Check all boards before any worker can program or open a UART."""
+    multiple = len(endpoints) > 1
+    programmers = set()
+    uarts = set()
     try:
-        targets = {programming_target(host) for host in hosts if host is not None}
-    except ValueError as exc:
+        for endpoint in endpoints:
+            if not endpoint:
+                parser.error("board endpoints must not be empty")
+            host, device = split_endpoint(endpoint)
+            # Rehearsal labels need no local devices or SSH configuration.
+            target = None
+            if host is not None and multiple:
+                target = host.rsplit("@", 1)[-1].lower() if simulate else ssh_target(host)
+            if flash and multiple and target is None:
+                parser.error("programming multiple boards requires one Icepi per SSH host; "
+                             "program locally attached boards individually with --ftdi-serial")
+            path = local_device(device) if host is None and not simulate else Path(device)
+            uart = (target, path)
+            if uart in uarts:
+                parser.error("board endpoints must name separate boards")
+            uarts.add(uart)
+            if flash and multiple:
+                if target in programmers:
+                    parser.error("programming multiple boards requires one Icepi per SSH host")
+                programmers.add(target)
+    except (OSError, RuntimeError, ValueError) as exc:
         parser.error(str(exc))
-    if len(targets) != len(hosts):
-        parser.error("programming multiple boards requires one Icepi per SSH host; "
-                     "program locally attached boards individually with --ftdi-serial")
 
 
 def program_endpoint(args: argparse.Namespace, port: str | None) -> None:
@@ -2194,12 +2216,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.repeat < 1:
             ap.error("--repeat must be positive")
         endpoints = [port for pair in args.pair for port in pair]
-        if len(endpoints) != len({endpoint_key(port) for port in endpoints}):
-            ap.error("each --pair endpoint must name a separate board")
         if args.flash and args.sim_loopback:
             ap.error("--flash cannot be combined with a --pair rehearsal")
-        if args.flash:
-            validate_remote_programmers(ap, endpoints)
+        validate_endpoints(ap, endpoints, simulate=args.sim_loopback, flash=args.flash)
         from icepi_pairs import run_pairs
 
         json_path, md_path = _resolve_evidence_paths(f"{args.bench}-pairs", args.evidence_out)
@@ -2225,13 +2244,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ap.error("--flash cannot be combined with a bench rehearsal")
 
     ports = [port for port in (args.port, args.port_b) if port is not None]
-    try:
-        if any(not port for port in ports):
-            ap.error("board endpoints must not be empty")
-        if len({endpoint_key(port) for port in ports}) != len(ports):
-            ap.error("--port and --port-b must name separate boards")
-    except ValueError as exc:
-        ap.error(str(exc))
+    rehearsal = args.sim_loopback and not (args.flash or args.read_pins)
+    validate_endpoints(ap, ports, simulate=rehearsal, flash=args.flash)
 
     bank_map = {bank: path for bank, path in enumerate((args.program, args.bank1, args.bank2, args.bank3))
                 if path is not None}
@@ -2243,8 +2257,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ap.error("--port requires --program <firmware.hex> (or --boot-rom)")
 
     if args.flash:
-        if two_board_bench:
-            validate_remote_programmers(ap, ports)
         try:
             for port in ports or [None]:  # no endpoint selects the local FTDI programmer
                 program_endpoint(args, port)

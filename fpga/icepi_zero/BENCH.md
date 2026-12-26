@@ -540,8 +540,10 @@ python3 fpga/icepi_zero/run_icepi_zero.py \
 ### Two wired pairs on four SSH hosts
 
 Use one Icepi Zero on the USB `Flash` port of each Pi. Each SSH host selects
-one programmer. Before multi-board programming the runner checks the effective
-OpenSSH hostname and port with `ssh -G`. Give each Pi one canonical hostname
+one programmer. Before a hardware run with multiple boards, the runner checks
+the effective OpenSSH hostname and port with `ssh -G`. Each UART path must be
+unique on that host and port. Serial-only runs can use different UARTs on one
+host. Give each Pi one canonical hostname
 and port. Different DNS names or forwarded ports can hide a shared programmer.
 The `/dev/…` part selects its UART. Use a stable
 `/dev/serial/by-id/…` path where available. Give each board a distinct
@@ -577,8 +579,9 @@ python3 scripts/check_run_log.py fpga/icepi_zero/build/bench_evidence/dual_sim.j
 `can-handshake` or `identify` bench requires both ports. To load multiple boards
 in one command, use one SSH host per board. For locally attached boards,
 load each board separately with `--flash --ftdi-serial SERIAL`, then run the
-bench without `--flash`. Use the Section 0 guard when loading locally on a
-stacked Pi.
+bench without `--flash`. An explicit local port must resolve to a character
+device before programming. The local FTDI selector still chooses the programmer.
+Use the Section 0 guard when loading locally on a stacked Pi.
 
 Each `--pair A,B` runs one worker and receives `pair-1`, `pair-2`, etc., in
 command order. Repeating these fixed benches re-arms their firmware each

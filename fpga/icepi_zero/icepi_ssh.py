@@ -14,9 +14,10 @@ import icepi_board
 
 
 def split_endpoint(endpoint: str) -> tuple[str | None, str]:
-    # Local rehearsal names and tty paths must not swallow a mistyped SSH
-    # destination: a local load selects the programmer independently of the tty.
-    if not any(marker in endpoint for marker in (":", "@", "//")):
+    # Linux serial by-path names contain colons. Only the first component
+    # can be an scp-style host prefix, as in pi@rig:/dev/ttyUSB0.
+    prefix = endpoint.partition("/")[0]
+    if "//" not in endpoint and ":" not in prefix and "@" not in prefix:
         return None, endpoint
     # Host aliases (including SSH config for ports and keys) and Linux devices.
     match = re.fullmatch(r"ssh://((?:[\w.][\w.-]*@)?[\w][\w.-]*)(/dev/[^\s,]+)", endpoint)
@@ -28,8 +29,8 @@ def split_endpoint(endpoint: str) -> tuple[str | None, str]:
 SSH_OPTIONS = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
 
 
-def programming_target(host: str) -> tuple[str, int]:
-    """Resolve SSH config aliases without connecting. Users share the Pi's programmer."""
+def ssh_target(host: str) -> tuple[str, int]:
+    """Resolve SSH config aliases without connecting. Users share the Pi's hardware."""
     try:
         config = subprocess.check_output(
             ["ssh", "-G", *SSH_OPTIONS, "--", host],
@@ -41,7 +42,7 @@ def programming_target(host: str) -> tuple[str, int]:
             raise ValueError("empty hostname")
         return hostname, int(settings["port"])
     except (OSError, subprocess.SubprocessError, KeyError, ValueError) as exc:
-        raise ValueError(f"cannot resolve SSH programmer {host}: {exc}") from exc
+        raise ValueError(f"cannot resolve SSH target {host}: {exc}") from exc
 
 
 def ssh_command(host: str, *args: str) -> list[str]:
