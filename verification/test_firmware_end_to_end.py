@@ -11,9 +11,9 @@ low, boot strap `ui_in[6:5] = 01`, an external SPI NOR flash
 pull-ups on the bus row `uio[7:4]` (`W0..W3`). Nothing is ever written into a
 program memory by the bench (`serial_loaded == 0` on all four banks).
 
-The flash holds the chain that DR 0030 section 5 places and DR 0033 names as
-its default, assembled here from the committed images because
-`firmware/flash_layout.json` does not name it yet:
+The flash is what `mkflash --layout firmware/flash_layout_end_to_end.json`
+builds, the committed layout of this chain (`firmware/flash_layout.json`, the
+emulator's full layout, does not name it: its slot 1 is still `pending`):
 
   slot 0  `build/supervisor.hex`      Engine 0, the SPI-flash runtime loader
   slot 1  `build/classify_rules.hex`  Engine 1, the rules classifier (#867)
@@ -50,11 +50,17 @@ What the chip has to do, and what is measured
     sees it. The reply the peer then sends is decoded by `can_2a.CanReceiver`
     on the chip's own wire and is acknowledged by the node.
 
-The time from the first bus edge the classifier sees to the first dominant
-level the chip drives is split where the chip itself splits: identifying
-(first edge -> classifier's mailbox byte), loading (mailbox byte -> Engine 2's
-first instruction) and joining (Engine 2's first instruction -> ACK). Every
-frame the node sent without an acknowledge before that is counted and stated.
+The time from the first physical edge on the bus to the first dominant level
+the chip drives is split where the chip itself splits: identifying (first edge
+-> classifier's mailbox byte; it includes the part of the boot still running
+when the node starts), loading (mailbox byte -> Engine 2's first valid fetch,
+PC 0) and joining (that fetch -> ACK). Every frame the node sent without an
+acknowledge before that is counted and stated. With `E2E_EVENT_LOG_DIR` set,
+each test writes its timestamped event log there.
+
+`uio_oe[7:4]` is monitored on every change from the assertion of reset on, not
+from its release; a negative control forces an early drive and requires the
+check to fail.
 
 Cross-checks
 ------------
@@ -78,6 +84,7 @@ Deterministic: fixed images, fixed node clock, fixed phase, no randomisation.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -92,6 +99,7 @@ from cocotb.triggers import (
     Timer,
     ValueChange,
 )
+from cocotb.handle import Force, Release
 from cocotb.utils import get_sim_time
 
 try:
@@ -126,11 +134,10 @@ FLASH_DRIVE_MASK = (1 << CS0) | (1 << MOSI) | (1 << SCK)  # 0x0B
 BUS_ROW_MASK = 0xF0
 PEER_DRIVE_MASK = 1 << TX_BIT     # 0x20: the only bus pin a peer may drive
 
-# The chain, at DR 0030's slot addresses.
-BOOT_SLOT, CLASSIFIER_SLOT, UART_SLOT, CAN_SLOT = 0, 1, 2, 4
+# The chain, at DR 0030's slot addresses, as the committed layout places it.
+LAYOUT = REPO_ROOT / "firmware" / "flash_layout_end_to_end.json"
+CAN_SLOT = 4
 BUILD = REPO_ROOT / "firmware" / "build"
-HEX = {name: BUILD / f"{name}.hex" for name in ("supervisor", "classify_rules", "uart_peer", "can_peer")}
-SLOT_OF = {CLASSIFIER_SLOT: "classify_rules", UART_SLOT: "uart_peer", CAN_SLOT: "can_peer"}
 # Measured on this chain by `test_firmware_supervisor.py` (#866).
 SUPERVISOR_LOAD_CYCLES = 52_495
 
@@ -182,16 +189,16 @@ def start_clock(dut) -> None:
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
 
 
-def build_chain_flash(can_image: str = "can_peer") -> bytes:
-    """Slot 0 (boot format) and image slots 1, 2 and 4; everything else erased."""
-    flash = bytearray([mkflash.ERASED]) * (5 * mkflash.SLOT_BYTES)
-    boot = mkflash.build(parse_hex_image(HEX["supervisor"]))
-    flash[0:len(boot)] = boot
-    for slot, name in SLOT_OF.items():
-        image = mkflash.build_image(parse_hex_image(HEX[can_image if slot == CAN_SLOT else name]))
-        at = slot * mkflash.SLOT_BYTES
-        flash[at:at + mkflash.SLOT_BYTES] = image
-    return bytes(flash)
+def build_chain_flash(can_image: str | None = None) -> bytes:
+    """What `mkflash --layout` builds from the committed layout. `can_image`
+    (negative control only) puts another committed image in the CAN slot."""
+    flash, _report = mkflash.build_layout(LAYOUT)
+    if can_image is None:
+        return flash
+    out = bytearray(flash)
+    at = CAN_SLOT * mkflash.SLOT_BYTES
+    out[at:at + mkflash.SLOT_BYTES] = mkflash.build_image(parse_hex_image(BUILD / f"{can_image}.hex"))
+    return bytes(out)
 
 
 def line_level(uio_out: int, uio_oe: int, pin: int, pulled_up: bool = True) -> int:
@@ -215,6 +222,9 @@ class Board:
         self.node = node
         self.events: list[dict] = []        # every change of uio_out / uio_oe
         self.marks: dict[str, int] = {}     # named edges (from the rig's edge 0)
+        self.mark_ns: dict[str, float] = {}  # the same, in ns from the rig's edge 0
+        self.enables: list[tuple[float, str]] = []  # every `uio_oe` value, from reset on
+        self._monitors: list = []
         self.verdict: int | None = None
         self.wire: list[tuple[float, int]] = []   # (t_ns, level) of W2, as driven
         self.t_edge0_ns = 0.0
@@ -229,26 +239,81 @@ class Board:
     def t_of_edge(self, edge: int) -> float:
         return self.t_edge0_ns + edge * CLK_PERIOD_NS
 
-    async def power_up(self) -> None:
+    async def power_up(self, fault: str | None = None) -> None:
         dut = self.dut
         await Timer(1, unit="ns")
         dut.ena.value = 1
         dut.ui_in.value = STRAP_SPI_UI_IN
         dut.rst_n.value = 0
-        await ClockCycles(dut.clk, 10)
+        await Timer(1, unit="ns")   # reset has taken effect; watch the enables from here
+        self.enables.append((float(get_sim_time("ns")), str(dut.uio_oe.value)))
+        self._monitors = [cocotb.start_soon(self._watch_enables())]
+        await ClockCycles(dut.clk, 5)
+        if fault == "during_reset":
+            self.chip.uio_dir.value = Force(1 << TX_BIT)
+            await Timer(CLK_PERIOD_NS, unit="ns")
+            self.chip.uio_dir.value = Release()
+        await ClockCycles(dut.clk, 5)
         self.pads.start()
         self.pads.drive(RX_BIT, 1)
         await RisingEdge(dut.clk)
         dut.rst_n.value = 1
+        if fault == "after_release":
+            self.chip.uio_dir.value = Force(1 << TX_BIT)
         await RisingEdge(dut.clk)  # edge 0: mode-sampling edge
+        if fault == "after_release":
+            self.chip.uio_dir.value = Release()
         await ReadOnly()
         self.t_edge0_ns = float(get_sim_time("ns"))
         await Timer(1, unit="ns")
         self._task = cocotb.start_soon(self._run())
+        self._monitors.append(cocotb.start_soon(self._watch_fetch()))
+
+    async def _watch_enables(self) -> None:
+        while True:
+            await ValueChange(self.dut.uio_oe)
+            self.enables.append((float(get_sim_time("ns")), str(self.dut.uio_oe.value)))
+
+    async def _watch_fetch(self) -> None:
+        """Stamp Engine 2's first valid fetch at the edge it happens."""
+        chip = self.chip
+        core = chip.u_eng2_core
+        while "peer_start" not in self.marks:
+            await First(ValueChange(core.fetch_valid), ValueChange(chip.eng2_active),
+                        ValueChange(chip.eng_run_mask))
+            await ReadOnly()
+            if (int(chip.eng_run_mask.value) & 0x4) and int(chip.eng2_active.value) == 1 \
+                    and int(core.fetch_valid.value) == 1:
+                assert int(core.pc.value) == 0, f"Engine 2's first fetch at PC {int(core.pc.value)}"
+                self._mark("peer_start", float(get_sim_time("ns")))
+
+    def bus_drives(self, until_ns: float | None = None) -> list[tuple[float, str]]:
+        """Monitored `uio_oe` values that drive (or leave unknown) a bus pin,
+        from reset up to `until_ns` (absolute; the whole run if None)."""
+        return [(t, v) for t, v in self.enables
+                if (until_ns is None or t < until_ns) and v[:4] != "0000"]
+
+    def assert_bus_undriven(self, until_ns: float | None = None) -> None:
+        assert self.enables, "the enables were never monitored"
+        bad = self.bus_drives(until_ns)
+        assert not bad, f"bus pin driven (time ns, uio_oe): {bad[:5]}"
+
+    def write_event_log(self, name: str) -> None:
+        out = os.environ.get("E2E_EVENT_LOG_DIR")
+        if not out:
+            return
+        rows = [(t, f"mark {k} edge={self.marks[k]}") for k, t in self.mark_ns.items()]
+        rows += [(t - self.t_edge0_ns, f"uio_oe={v}") for t, v in self.enables]
+        if self.node is not None:
+            rows += [(d.t_ns - self.t_edge0_ns, f"node {d.kind} {d.detail}") for d in self.node.log]
+        text = "# t in ns from the rig's edge 0 (20 ns clock)\n"
+        text += "".join(f"{t:.1f} {what}\n" for t, what in sorted(rows, key=lambda r: r[0]))
+        (Path(out) / f"events-{name}.log").write_text(text, encoding="utf-8")
 
     def _mark(self, name: str, t_ns: float) -> None:
         if name not in self.marks:
             self.marks[name] = self.edge_of(t_ns)
+            self.mark_ns[name] = t_ns - self.t_edge0_ns
             self.dut._log.info(f"E2E {name} edge={self.marks[name]} t={t_ns:.1f} ns")
 
     def chip_txd(self) -> int:
@@ -268,12 +333,13 @@ class Board:
             self.pads.drive(RX_BIT, bus)
 
     def note_wire(self, t_ns: float, level: int) -> None:
-        """Record a transition of W2 as the bench drove it; the first one the
-        running classifier could see is the start of the measured time."""
+        """Record a transition of W2 as the bench drove it. The first one is
+        the first physical edge on the bus; the first one the running
+        classifier could see is recorded as well."""
         self.wire.append((t_ns, level))
-        if "classifier_start" in self.marks and "first_edge" not in self.marks \
-                and t_ns >= self.t_of_edge(self.marks["classifier_start"]):
-            self._mark("first_edge", t_ns)
+        self._mark("first_edge", t_ns)
+        if "classifier_start" in self.marks and t_ns >= self.t_of_edge(self.marks["classifier_start"]):
+            self._mark("classifier_first_edge", t_ns)
 
     def _on_change(self) -> None:
         dut, chip = self.dut, self.chip
@@ -286,9 +352,6 @@ class Board:
         if (int(chip.mbox_valid.value) & 0x1) and self.verdict is None:
             self.verdict = int(chip.mbox_data_0.value)
             self._mark("verdict", t_ns)
-        if (int(chip.eng_run_mask.value) & 0x4) and int(chip.eng2_active.value) == 1 \
-                and int(chip.u_eng2_core.fetch_valid.value) == 1:
-            self._mark("peer_start", t_ns)
         if (oe_v & PEER_DRIVE_MASK) and not (out_v & PEER_DRIVE_MASK):
             self._mark("first_dominant", t_ns)
         # the flash
@@ -350,6 +413,9 @@ class Board:
         if self._task is not None:
             self._task.kill()
             self._task = None
+        for task in self._monitors:
+            task.kill()
+        self._monitors = []
         self.pads.stop()
 
     def stop(self) -> None:
@@ -431,19 +497,17 @@ def decode_chip_frames(board: Board, from_edge: int) -> tuple[list, list]:
 
 @cocotb.test()
 async def test_images_and_chain_flash(dut):
-    """The four committed images exist, fit their slots, and the chain flash
-    is sound: the boot image passes `mkflash.check`, every image slot passes
-    `check_image`, and the peers keep to the bus row (`UIO_DIR = 0x20`)."""
+    """The committed layout builds with `mkflash`, the result checks against
+    it, and every slot the chain reads holds a sound image."""
     start_clock(dut)
-    for name, path in HEX.items():
-        assert path.is_file(), f"missing {path}"
-        words = parse_hex_image(path)
-        cap = mkflash.BODY_WORDS if name == "supervisor" else mkflash.WORDS
-        assert len(words) <= cap, f"{name}: {len(words)} words > {cap}"
+    slots = mkflash.read_layout(LAYOUT)
+    assert [(s["name"], s["address"]) for s in slots] == [
+        ("boot", 0x000), ("classifier", 0x400), ("uart_peer", 0x800), ("can_peer", 0x1000)]
     flash = build_chain_flash()
+    assert mkflash.check_layout(LAYOUT, flash) == []
     assert mkflash.check(flash[:512]) == []
-    for slot in SLOT_OF:
-        at = slot * mkflash.SLOT_BYTES
+    for slot in slots[1:]:
+        at = slot["address"]
         assert mkflash.check_image(flash[at:at + mkflash.SLOT_BYTES]) == []
     assert flash[3 * mkflash.SLOT_BYTES:4 * mkflash.SLOT_BYTES] == bytes([mkflash.ERASED]) * mkflash.SLOT_BYTES
     await ClockCycles(dut.clk, 2)
@@ -483,7 +547,7 @@ async def test_hear_can_load_can_and_acknowledge_a_retried_frame(dut):
         # Loading: exactly one flash transaction, for slot 4, then Engine 2 runs.
         await board.run_until(lambda: "peer_start" in board.marks, 60_000)
         load_cycles = board.marks["peer_start"] - board.marks["verdict"]
-        assert SUPERVISOR_LOAD_CYCLES <= load_cycles <= SUPERVISOR_LOAD_CYCLES + 8, (
+        assert load_cycles == SUPERVISOR_LOAD_CYCLES, (
             f"load took {load_cycles} cycles; the supervisor bench measured {SUPERVISOR_LOAD_CYCLES}")
 
         # Joining: the node's next unacknowledged attempt gets its ACK.
@@ -491,12 +555,17 @@ async def test_hear_can_load_can_and_acknowledge_a_retried_frame(dut):
         await board.run_until(lambda: len(node.received) > 0, 120 * 400)   # the reply, acknowledged by the node
         await ClockCycles(dut.clk, 200)
 
-        # The split, in core cycles, from the first edge the classifier saw.
-        m = board.marks
+        # The split, in core cycles, from the first physical edge on the bus.
+        m, ns = board.marks, board.mark_ns
         assert m["first_edge"] <= m["verdict"] < m["peer_start"] < m["first_dominant"], m
-        identifying = m["verdict"] - m["first_edge"]
-        joining = m["first_dominant"] - m["peer_start"]
-        total = m["first_dominant"] - m["first_edge"]
+        assert ns["first_edge"] <= ns["classifier_first_edge"], ns
+
+        def cycles(a: str, b: str) -> float:
+            return (ns[b] - ns[a]) / CLK_PERIOD_NS
+
+        identifying = cycles("first_edge", "verdict")
+        joining = cycles("peer_start", "first_dominant")
+        total = cycles("first_edge", "first_dominant")
         missed = sum(1 for d in node.log if d.kind == "ack_error")
         acked = [d for d in node.log if d.kind == "ack_ok"]
         assert len(acked) == 1 and missed >= 1, f"ack_ok={len(acked)}, ack_error={missed}"
@@ -513,7 +582,9 @@ async def test_hear_can_load_can_and_acknowledge_a_retried_frame(dut):
         assert first_dom_ns <= ok.t_ns - 0.5 * NODE_BIT_NS, (
             "the chip's dominant level came too late for the node's ACK sample")
 
-        # The chip drove nothing on the bus row before Engine 2 ran, and only W1 after.
+        # The chip drove nothing on the bus row from reset until Engine 2 ran,
+        # and only W1 after.
+        board.assert_bus_undriven(until_ns=board.t_of_edge(m["peer_start"]))
         for ev in board.events:
             if ev["edge"] < m["peer_start"]:
                 assert (ev["uio_oe"] & BUS_ROW_MASK) == 0, f"bus driven before the peer ran: {ev}"
@@ -529,6 +600,7 @@ async def test_hear_can_load_can_and_acknowledge_a_retried_frame(dut):
         assert node.received == [(REPLY_CAN_ID, [(NODE_DATA + 1) & 0xFF])], node.received
 
     board.stop()
+    board.write_event_log("can")
     assert board.flash_transactions() == [
         (0x03, 0x000000, 512), (0x03, 0x000400, 514), (0x03, 0x001000, 514)], board.flash_transactions()
     # The chip's own wire: one dominant ACK pulse, then the reply frame, well formed.
@@ -549,13 +621,13 @@ async def test_hear_can_load_can_and_acknowledge_a_retried_frame(dut):
     assert got == [(NODE_CAN_ID, [NODE_DATA], True, 0), (REPLY_CAN_ID, [(NODE_DATA + 1) & 0xFF], True, 0)], got
     assert bus_frames.violations == [], f"CanReceiver violations on the bus: {bus_frames.violations}"
     dut._log.info(
-        f"E2E CAN (klt-flow Icarus RTL, 20 ns clock): first edge {m['first_edge']}, verdict {m['verdict']}, "
-        f"peer start {m['peer_start']}, first dominant {m['first_dominant']}; identifying {identifying} cycles "
-        f"({identifying / 400:.2f} bit times), loading {load_cycles} cycles ({load_cycles / 400:.2f} bit times), "
-        f"joining {joining} cycles ({joining / 400:.2f} bit times); edge to acknowledge {total} cycles = "
-        f"{total * CLK_PERIOD_NS / 1e6:.6f} ms at 50 MHz; node clock {NODE_CLOCK_OFFSET:+.1%}; "
-        f"frames the node sent unacknowledged: {missed} (attempt {missed} was the last missed, "
-        f"attempt {missed + 1} was acknowledged); node phase {phase_bits:.2f} bits")
+        f"E2E CAN (klt-flow Icarus RTL, 20 ns clock): first physical edge {ns['first_edge']:.0f} ns, "
+        f"first edge the classifier saw {ns['classifier_first_edge']:.0f} ns, verdict edge {m['verdict']}, "
+        f"Engine 2 first fetch edge {m['peer_start']}, first dominant edge {m['first_dominant']}; "
+        f"identifying {identifying} cycles, loading {load_cycles} cycles, joining {joining} cycles; "
+        f"first edge to ACK drive {total} cycles = {total * CLK_PERIOD_NS / 1e6:.6f} ms at 50 MHz; "
+        f"node clock {NODE_CLOCK_OFFSET:+.1%}; frames the node sent unacknowledged: {missed} "
+        f"(attempt {missed + 1} was acknowledged); node phase {phase_bits:.2f} bits")
 
 
 def node_start_ns(node: CanNode, board: Board) -> float:
@@ -589,17 +661,18 @@ async def test_error_active_retry_traffic_is_unknown_and_loads_nothing(dut):
         await ClockCycles(dut.clk, 100)
         assert node.acknowledged == 0 and node.unacknowledged >= node.attempts - 1 and node.attempts >= 7, (
             f"attempts={node.attempts} acked={node.acknowledged} unacked={node.unacknowledged}")
+        board.assert_bus_undriven()      # from reset to the end of the run
         for ev in board.events:
-            assert (ev["uio_oe"] & BUS_ROW_MASK) == 0, f"bus pin driven on unknown traffic: {ev}"
             assert ev["uo_out"] == 0, ev
         chip = board.chip
         assert int(chip.eng_run_mask.value) == 0b011 and int(chip.uio_mask_2.value) == 0x00
         board.assert_zero_serial_loads()
     board.stop()
+    board.write_event_log("unknown")
     assert board.flash_transactions() == [(0x03, 0x000000, 512), (0x03, 0x000400, 514)], board.flash_transactions()
     dut._log.info(f"E2E UNKNOWN: verdict {board.verdict:#04x} at edge {board.marks['verdict']}; "
                   f"{node.attempts} attempts, {node.unacknowledged} unacknowledged, TEC {node.tec}; "
-                  f"uio_oe[7:4] == 0 on all {len(board.events)} recorded changes of uio_out/uio_oe")
+                  f"uio_oe[7:4] == 0 on all {len(board.enables)} monitored values of uio_oe from reset on")
 
 
 @cocotb.test()
@@ -643,10 +716,11 @@ async def test_uart_traffic_loads_the_uart_program_instead(dut):
         chip = board.chip
         load_cycles = board.marks["peer_start"] - board.marks["verdict"]
         # the supervisor's mailbox poll is 5 cycles long: where the verdict
-        # lands in it adds 0..5 cycles (the CAN run measures 52,498)
+        # lands in it adds 0..5 cycles (the CAN run measures 52,495)
         assert SUPERVISOR_LOAD_CYCLES <= load_cycles <= SUPERVISOR_LOAD_CYCLES + 8, load_cycles
         assert int(chip.uio_mask_2.value) == BUS_ROW_MASK and int(chip.uio_mask_1.value) == 0x00
         assert int(chip.eng_run_mask.value) == 0b0111
+        board.assert_bus_undriven(until_ns=board.t_of_edge(board.marks["peer_start"]))
         for ev in board.events:
             if ev["edge"] < board.marks["peer_start"]:
                 assert (ev["uio_oe"] & BUS_ROW_MASK) == 0, ev
@@ -658,6 +732,7 @@ async def test_uart_traffic_loads_the_uart_program_instead(dut):
         assert int(dut.uio_oe.value) == PEER_DRIVE_MASK and (int(dut.uio_out.value) & PEER_DRIVE_MASK)
         board.assert_zero_serial_loads()
     board.stop()
+    board.write_event_log("uart")
     assert board.flash_transactions() == [
         (0x03, 0x000000, 512), (0x03, 0x000400, 514), (0x03, 0x000800, 514)], board.flash_transactions()
     dut._log.info(f"E2E UART: verdict {board.verdict:#04x} at edge {board.marks['verdict']}; "
@@ -688,3 +763,26 @@ async def test_negative_control_a_uart_image_in_the_can_slot_is_never_acknowledg
     dut._log.info(f"E2E negative control: UART image in slot 4 -> verdict {board.verdict:#04x}, "
                   f"{node.attempts} attempts, none acknowledged; "
                   f"{[d.kind for d in node.log if 'error' in d.kind and d.kind != 'error_flag']}")
+
+
+@cocotb.test()
+async def test_negative_control_an_early_bus_drive_is_caught(dut):
+    """The undriven-pins check can fail: W1's output enable forced high for one
+    clock period during reset, or from reset release to the next rising edge,
+    must make it fail."""
+    start_clock(dut)
+    for fault in ("during_reset", "after_release"):
+        board = Board(dut, build_chain_flash())
+        try:
+            await board.power_up(fault=fault)
+            await ClockCycles(dut.clk, 20)
+        finally:
+            board.abort()
+        bad = board.bus_drives()
+        assert bad, f"{fault}: the forced drive went unseen: {board.enables}"
+        try:
+            board.assert_bus_undriven()
+        except AssertionError as exc:
+            dut._log.info(f"E2E negative control ({fault}): caught: {exc}")
+        else:
+            raise AssertionError(f"{fault}: assert_bus_undriven passed with a driven bus pin")
