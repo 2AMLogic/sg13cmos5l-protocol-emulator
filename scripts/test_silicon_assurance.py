@@ -8,13 +8,16 @@ Verifies:
      and zero leaked home/temp paths or hostnames.
   2. Track 1: 4-state (`0/1/X/Z`) 3-corner (`slow`, `typ`, `fast`) post-PnR SDF
      gate-level simulation coverage across all 16 canonical protocol suites
-     (`48/48` PASS) and every audited `firmware/build/*.hex` image
-     (three SDF corners and one 4-state RTL run per image), plus DR 0027 4-engine
-     concurrent `multi_engine_sdf` (`multi_engine_bridge`, `multi_engine_loopback`,
-     and `multi_engine_sec_pm_reload_eng3`) on 4-engine `S.2` summaries, zero
-     X/Z output errors, zero RTL/ISS lockstep mismatches, monotonic
-     `fast <= typ <= slow` `clk -> out` pin delays, and zero reference-decoder
-     violations.
+     (`48/48` PASS) and every committed `firmware/build/*.hex` image (three SDF corners
+     and one 4-state RTL reference run per single-engine image,
+     plus `2` DR 0029 60 MHz 10BASE-T lockstep images `eth_10bt_{p,n}.hex`
+     bound by SHA-256 in `multi_engine_sdf`), covering all `4` concurrent
+     multi-engine workloads (`3` DR 0027 50 MHz demos `multi_engine_bridge`,
+     `multi_engine_loopback`, `multi_engine_sec_pm_reload_eng3` + `1` DR 0029
+     60 MHz 2-engine lockstep `multi_engine_eth_10bt` -> `12/12` SDF PASS +
+     `4/4` RTL PASS), zero X/Z output errors, zero RTL/ISS lockstep mismatches,
+     monotonic `fast <= typ <= slow` `clk -> out` pin delays, and zero
+     reference-decoder violations.
   3. Track 2: All 4 boot straps (`MODE=1` serial + `PM_CRC`, `MODE=0` `2'b00`
      UART loader NAK/ACK, `2'b01` SPI-flash `0x03` READ + corrupt `HALT`,
      `2'b10` warm-start signed SRAM + corrupt `HALT` + `2'b11` fallback) and
@@ -39,6 +42,9 @@ Standard library only; registered in `scripts/lint-manifest.txt`.
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stderr
+from copy import deepcopy
+import io
 import json
 from pathlib import Path
 import re
@@ -46,6 +52,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest import TestCase, mock
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
@@ -196,6 +203,9 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         ), (pid, dlys)
 
     build_hex = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
+    assert rsa.PENDING_COVERAGE_IMAGES == {}, (
+        f"expected zero pending Track 1 images, got {rsa.PENDING_COVERAGE_IMAGES}"
+    )
     audited = set(rsa.audited_images({p.stem for p in build_hex}))
     disk_hex_files = [p for p in build_hex if p.stem in audited]
     expected_sdf_runs = len(audited) * len(EXPECTED_CORNERS)
@@ -203,6 +213,9 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
     assert t1["total_sdf_corner_runs"] == expected_sdf_runs
     assert t1["passed_sdf_corner_runs"] == expected_sdf_runs
     assert t1["total_rtl_reference_runs"] == len(audited)
+    if doc["milestone"] == "S.2" or "multi_engine_sdf" in t1:
+        errors = rsa.track1_coverage_errors(t1, REPO_ROOT / "firmware/build", set())
+        assert not errors, errors
 
     expected_stdcell_sha = doc["signoff_provenance"]["artifacts_sha256"]["stdcell_verilog_v"]
     expected_udp_sha = doc["signoff_provenance"]["artifacts_sha256"]["udp_verilog_v"]
@@ -275,40 +288,66 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         assert "multi_engine_sdf" in t1, "S.2 4-engine summary missing multi_engine_sdf"
         me = t1["multi_engine_sdf"]
         assert me["status"] == "PASS"
-        assert me["decision_record"] == "DR 0027"
+        assert me["decision_record"] == "DR 0027 / DR 0029"
+        assert me["decision_records"] == ["DR 0027", "DR 0029"]
         assert me["engine_count"] == 4
-        assert me["demo_count"] >= 2
-        assert me["total_sdf_corner_runs"] == me["demo_count"] * 3
-        assert me["passed_sdf_corner_runs"] == me["total_sdf_corner_runs"]
-        assert me["total_rtl_reference_runs"] == me["demo_count"]
+        assert me["demo_count"] == 4
+        assert me["dr0027_demo_count"] == 3
+        assert me["dr0029_demo_count"] == 1
+        assert me["covered_firmware_images"] == ["eth_10bt_n", "eth_10bt_p"]
+        assert me["total_sdf_corner_runs"] == me["demo_count"] * 3 == 12
+        assert me["passed_sdf_corner_runs"] == me["total_sdf_corner_runs"] == 12
+        assert me["total_rtl_reference_runs"] == me["demo_count"] == 4
         assert me["total_x_or_z_errors"] == 0
         assert me["total_rtl_lockstep_mismatches"] == 0
+        assert me["total_iss_lockstep_mismatches"] == 0
 
         demos_by_id = {d["demo_id"]: d for d in me["demos"]}
-        assert {"multi_engine_bridge", "multi_engine_loopback"}.issubset(set(demos_by_id))
+        assert set(demos_by_id) == {
+            "multi_engine_bridge",
+            "multi_engine_loopback",
+            "multi_engine_sec_pm_reload_eng3",
+            "multi_engine_eth_10bt",
+        }
         for demo_id, dentry in demos_by_id.items():
+            expected_dr = "DR 0029" if demo_id == "multi_engine_eth_10bt" else "DR 0027"
+            assert dentry["decision_record"] == expected_dr, (demo_id, dentry.get("decision_record"))
+            assert dentry["stdcell_verilog_sha256"] == expected_stdcell_sha
+            assert dentry["udp_verilog_sha256"] == expected_udp_sha
+            assert dentry["logger_resolution_ps"] == 1
             assert dentry["all_3_corners_pass"] is True, demo_id
             assert dentry["x_or_z_errors_total"] == 0, demo_id
             assert dentry["rtl_lockstep_mismatches_total"] == 0, demo_id
+            assert dentry["iss_lockstep_mismatches_total"] == 0, demo_id
             m_rtl = dentry["rtl_reference"]
             assert m_rtl["pass"] is True
             assert m_rtl["sdf_annotated"] is False
             assert m_rtl["x_or_z_errors_run_phase"] == 0
+            assert m_rtl["iss_lockstep_mismatches"] == 0
             m_rtl_digest = m_rtl["samples_digest_sha256"]
             assert SHA64_RE.fullmatch(m_rtl_digest)
 
             mcorners = dentry["corners"]
             assert set(mcorners) == set(EXPECTED_CORNERS)
+            sample_ns = dentry.get("sample_offset_ns", 16.0)
+            min_expected_margin_ns = float(int(sample_ns)) - 8.0
             for cname in EXPECTED_CORNERS:
                 mc = mcorners[cname]
                 assert mc["pass"] is True, (demo_id, cname)
                 assert mc["sdf_annotated"] is True
                 assert mc["x_or_z_errors_run_phase"] == 0
                 assert mc["rtl_lockstep_mismatches"] == 0
+                assert mc["iss_lockstep_mismatches"] == 0
                 assert mc["samples_digest_sha256"] == m_rtl_digest
                 assert mc["output_transitions"] > 0
                 assert 0.2 <= mc["max_clk_to_out_ns"] <= 8.0
-                assert mc["setup_margin_to_16ns_sample_ns"] >= 8.0
+                margin_ns = mc.get("setup_margin_to_sample_ns", mc.get("setup_margin_to_16ns_sample_ns"))
+                assert margin_ns is not None and margin_ns >= min_expected_margin_ns, (
+                    demo_id,
+                    cname,
+                    margin_ns,
+                    min_expected_margin_ns,
+                )
                 assert mc["multi_engine_check"]["violations"] == 0
 
             assert (
@@ -326,6 +365,30 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
         assert l_chk["uart_frames_hex"] == ["0xa5", "0x3c", "0x96", "0x0f"]
         assert l_chk["dr0020_1ps_high_drive_glitches"] == 0
         assert l_chk["eng0_verified_progress_hex"][-1] == "0x44"
+
+        eth_demo = demos_by_id["multi_engine_eth_10bt"]
+        assert eth_demo["clock_freq_mhz"] == 60.0
+        assert eth_demo["clock_period_ns"] == 16.666
+        assert eth_demo["sample_offset_ns"] == 12.666
+        assert eth_demo["engines_exercised"] == [0, 1]
+        assert eth_demo["firmware_images"] == ["eth_10bt_p", "eth_10bt_n"]
+        p_hex = REPO_ROOT / "firmware" / "build" / "eth_10bt_p.hex"
+        n_hex = REPO_ROOT / "firmware" / "build" / "eth_10bt_n.hex"
+        assert eth_demo["loaded_banks"]["0"]["image"] == "eth_10bt_p"
+        assert eth_demo["loaded_banks"]["0"]["sha256"] == rsa.sha256_file(p_hex)
+        assert eth_demo["loaded_banks"]["1"]["image"] == "eth_10bt_n"
+        assert eth_demo["loaded_banks"]["1"]["sha256"] == rsa.sha256_file(n_hex)
+        for tgt_rec in [eth_demo["rtl_reference"], *eth_demo["corners"].values()]:
+            # 1 ps logger (#982): no TD+/TD- skew figure is derived from this check
+            echk = tgt_rec["multi_engine_check"]
+            assert echk["violations"] == 0
+            assert echk["frame_octets"] == 64
+            assert echk["udp_port"] == 4660
+            assert echk["udp_payload_ascii"] == "HELLO JANE STREET!"
+            assert echk["logger_resolution_ps"] == 1
+            assert 0 <= echk["max_pin_edge_error_ps"] <= rsa.EDGE_TOLERANCE_PS
+            for k in echk:
+                assert "skew" not in k, f"unexpected skew field {k!r}"
 
 
 def test_track2_boot_straps_and_async_reset_offsets_3corner_sdf(summary_path: Path = SUMMARY_JSON) -> None:
@@ -606,22 +669,39 @@ def test_track6_pdn_irdrop_lvs_and_foundry_drc(summary_path: Path = SUMMARY_JSON
 
 
 def test_runner_pure_helpers_and_negative_controls() -> None:
-    # 0. Image inventory: every image is audited or recorded as pending
+    # 0. Image inventory: every firmware/build/*.hex is covered in single-engine or multi-engine leg (0 pending)
     covered = set(rsa.IMAGE_TO_PROTOCOL_SUITE)
+    multi_covered = set(rsa.MULTI_ENGINE_FIRMWARE_IMAGES)
     pending = set(rsa.PENDING_COVERAGE_IMAGES)
-    assert pending == {"eth_10bt_p", "eth_10bt_n"}
-    assert rsa.audited_images(covered | pending) == sorted(covered)
+    assert pending == set()
+    assert multi_covered == {"eth_10bt_p", "eth_10bt_n"}
+    all_expected_stems = covered | multi_covered | pending
+    assert rsa.audited_images(all_expected_stems) == sorted(covered)
     for bad in (
-        covered | pending | {"unlisted_image"},  # unknown image
-        covered,  # stale pending entry
-        (covered | pending) - {"uart_tx"},  # audited image gone
+        all_expected_stems | {"unlisted_image"},  # uncovered image on disk
+        all_expected_stems - {"eth_10bt_p"},  # multi-engine image missing from disk
+        all_expected_stems - {"uart_tx"},  # single-engine image missing from disk
     ):
         try:
             rsa.audited_images(bad)
         except RuntimeError as exc:
             assert "inventory drift" in str(exc)
         else:
-            raise AssertionError("image inventory drift was accepted")
+            raise AssertionError(f"image inventory drift was accepted: {bad}")
+
+    # Double-counting guard: an image listed in BOTH single-engine and multi-engine maps must fail
+    orig_multi = dict(rsa.MULTI_ENGINE_FIRMWARE_IMAGES)
+    try:
+        rsa.MULTI_ENGINE_FIRMWARE_IMAGES["uart_tx"] = "multi_engine_bridge"
+        try:
+            rsa.audited_images(all_expected_stems)
+        except RuntimeError as exc:
+            assert "inventory drift" in str(exc) and "uart_tx" in str(exc)
+        else:
+            raise AssertionError("double-counted firmware image was accepted")
+    finally:
+        rsa.MULTI_ENGINE_FIRMWARE_IMAGES.clear()
+        rsa.MULTI_ENGINE_FIRMWARE_IMAGES.update(orig_multi)
 
     # 1. Netlist preparation prunes 0-port physical filler/decap cells, keeps owl artwork,
     #    & renames escaped dotted instances across all SRAM macro hierarchies
@@ -730,6 +810,22 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     _, x_errs_bad, _ = rsa.reconstruct_cycle_samples_from_events(x_on_driven_events, 2)
     assert x_errs_bad == 2
 
+    # 3b. 60 MHz (16,666 ps period, 12,666 ps sample strobe) with 1 ps event timestamps
+    events_60mhz = [
+        (0, "00000000", "00000000", "00000000"),
+        (18666, "00000001", "00000000", "00000001"),  # cycle 1 edge (16.666 ns) + 2.0 ns
+        (36332, "00000000", "00000001", "00000001"),  # cycle 2 edge (33.332 ns) + 3.0 ns
+    ]
+    samples_60, x_60, dlys_60 = rsa.reconstruct_cycle_samples_from_events(
+        events_60mhz,
+        2,
+        clk_period_ps=16_666,
+        sample_offset_ps=12_666,
+    )
+    assert x_60 == 0
+    assert dlys_60 == [2000, 3000]
+    assert samples_60 == [(0x01, 0x00, 0x01), (0x00, 0x01, 0x01)]
+
     # 4. STA endpoint path classifier (multi-SRAM aware) & DEF PDN strap counter
     fake_rpt = (
         "Startpoint: \\u_eng2_pm.u_sram (rising edge-triggered flip-flop clocked by clk)\n"
@@ -755,17 +851,58 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     assert pdn["core_grid_2p10um_columns"] == 2
     assert pdn["sram_bridge_2p81um_columns"] == 2
 
-    # 5. DR 0027 Multi-Engine plan builder
+    # 5. DR 0027 + DR 0029 Multi-Engine plan builder & 60 MHz 10BASE-T ISS co-simulation
     me_plans = {p.demo_id: p for p in rsa.build_multi_engine_plans()}
     assert set(me_plans) == {
         "multi_engine_bridge",
         "multi_engine_loopback",
         "multi_engine_sec_pm_reload_eng3",
+        "multi_engine_eth_10bt",
     }
     assert set(me_plans["multi_engine_bridge"].bank_programs) == {0, 1, 2}
+    assert me_plans["multi_engine_bridge"].decision_record == "DR 0027"
     assert set(me_plans["multi_engine_loopback"].bank_programs) == {0, 1}
     assert me_plans["multi_engine_loopback"].loopback_pads is True
     assert set(me_plans["multi_engine_sec_pm_reload_eng3"].bank_programs) == {0}
+    eth_plan = me_plans["multi_engine_eth_10bt"]
+    assert eth_plan.decision_record == "DR 0029"
+    assert eth_plan.clk_period_ps == 16_666
+    assert eth_plan.sample_offset_ps == 12_666
+    assert set(eth_plan.bank_programs) == {0, 1}
+    assert eth_plan.firmware_images == {0: "eth_10bt_p", 1: "eth_10bt_n"}
+    assert eth_plan.iss_expected is not None and len(eth_plan.iss_expected) == eth_plan.num_cycles
+    # Skew the two measured pin arrivals on opposite sides of each transition.
+    # Each mutant below still produces exactly the same 3,600 lockstep samples.
+    events = [(0, "00000000", "00000000", "00000000")]
+    previous = (0, 0, 0)
+    for cycle, triple in enumerate(eth_plan.iss_expected, 1):
+        if triple == previous:
+            continue
+        edge = cycle * eth_plan.clk_period_ps
+        if triple[0] != previous[0] and triple[1] != previous[1]:
+            events.append((edge + 1000, f"{triple[0]:08b}", f"{previous[1]:08b}", f"{triple[2]:08b}"))
+        events.append((edge + 1400, *(f"{v:08b}" for v in triple)))
+        previous = triple
+    eth_grade = rsa.grade_multi_engine_waveform(eth_plan, events, eth_plan.iss_expected)
+    assert eth_grade["violations"] == 0
+    assert eth_grade["frame_octets"] == 64
+    assert eth_grade["udp_payload_ascii"] == "HELLO JANE STREET!"
+
+    # Delay the first differential reversal, on both pins or only the later pin.
+    reversal = next(i for i in range(1, len(events))
+                    if events[i][0] // eth_plan.clk_period_ps == events[i-1][0] // eth_plan.clk_period_ps)
+    for indices in ([reversal - 1, reversal], [reversal]):
+        mutated = events.copy()
+        for i in indices:
+            t, *values = mutated[i]
+            mutated[i] = (t + 6500, *values)
+        samples, x_errors, _ = rsa.reconstruct_cycle_samples_from_events(
+            mutated, eth_plan.num_cycles, clk_period_ps=eth_plan.clk_period_ps,
+            sample_offset_ps=eth_plan.sample_offset_ps,
+        )
+        assert x_errors == 0 and samples == eth_plan.iss_expected
+        with TestCase().assertRaisesRegex(ValueError, "edge"):
+            rsa.grade_multi_engine_waveform(eth_plan, mutated, samples)
 
     # 6. Public hygiene negative controls
     for bad_payload in (
@@ -780,40 +917,254 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
         else:
             raise AssertionError(f"assert_public_hygiene failed to reject {bad_payload!r}")
 
-    # 7. Standard-cell Verilog library provenance reconciliation (uniform vs mixed/missing)
-    sha_a = "1" * 64
-    sha_b = "2" * 64
-    udp_a = "3" * 64
-    shas_map: dict[str, str] = {}
-    rsa.reconcile_stdcell_provenance(
-        shas_map,
-        [
-            {"image": "uart_tx", "stdcell_verilog_sha256": sha_a, "udp_verilog_sha256": udp_a},
-            {"image": "spi_mode0", "stdcell_verilog_sha256": sha_a, "udp_verilog_sha256": udp_a},
-        ],
-    )
-    assert shas_map == {"stdcell_verilog_v": sha_a, "udp_verilog_v": udp_a}
 
-    # Mixed library across images must clear top-level single-library provenance keys
-    rsa.reconcile_stdcell_provenance(
-        shas_map,
-        [
-            {"image": "uart_tx", "stdcell_verilog_sha256": sha_a, "udp_verilog_sha256": udp_a},
-            {"image": "spi_mode0", "stdcell_verilog_sha256": sha_b, "udp_verilog_sha256": udp_a},
-        ],
-    )
-    assert "stdcell_verilog_v" not in shas_map and "udp_verilog_v" not in shas_map
+def test_partial_refresh_outputs() -> None:
+    """Exercise both CLI refresh paths, replaying simulation results at the Icarus boundary."""
+    doc = _load_summary()
+    track = doc["tracks"]["track1_post_pnr_sdf_protocols"]
+    entries = {e["image"]: e for e in track["firmware_images"]}
+    demos = {d["demo_id"]: d for d in track["multi_engine_sdf"]["demos"]}
+    ethernet = "multi_engine_eth_10bt"
+    single = "demo_roundtrip"
+    reload_demo = "multi_engine_sec_pm_reload_eng3"
 
-    # Missing hash on an unrefreshed legacy entry must also clear top-level single-library keys
-    shas_map = {"stdcell_verilog_v": sha_a, "udp_verilog_v": udp_a}
-    rsa.reconcile_stdcell_provenance(
-        shas_map,
-        [
-            {"image": "uart_tx", "stdcell_verilog_sha256": sha_a, "udp_verilog_sha256": udp_a},
-            {"image": "spi_mode0"},
-        ],
-    )
-    assert "stdcell_verilog_v" not in shas_map and "udp_verilog_v" not in shas_map
+    def replay(binary, plan, programs, stimulus, work_dir, target):
+        entry = demos[plan.demo_id] if isinstance(plan, rsa.MultiEngineSimPlan) else entries[plan.image_name]
+        return entry["rtl_reference"] if target == "rtl" else entry["corners"][target]
+
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        models = root / "ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog"
+        models.mkdir(parents=True)
+        output = root / "summary.json"
+        audit = root / "doc" / "audit.md"
+        shas = doc["signoff_provenance"]["artifacts_sha256"]
+        for stem in ("stdcell", "udp"):
+            path = models / f"sg13cmos5l_{stem}.v"
+            path.write_text(f"// {stem} fixture\n")
+            digest = rsa.sha256_file(path)
+            shas[f"{stem}_verilog_v"] = digest
+            for entry in [*entries.values(), *demos.values()]:
+                entry[f"{stem}_verilog_sha256"] = digest
+        netlist = root / f"{rsa.HDL_TOPLEVEL}.v"
+        netlist.write_text("module top; endmodule\n")
+        shas["netlist_v"] = rsa.sha256_file(netlist)
+        for corner in rsa.CORNER_SPECS:
+            sdf = root / f"{corner.name}.sdf"
+            sdf.write_text("(DELAYFILE)\n")
+            shas["sdf_raw"][corner.name] = shas["sdf_normalized"][corner.name] = rsa.sha256_file(sdf)
+
+        def refresh(flag, target):
+            argv = ["runner", "--output", str(output), "--doc-output", str(audit),
+                    "--signoff-dir", str(root), "--pdk-root", str(root), flag, target]
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(rsa, "_audit_sram_buffers_in_netlist", return_value={"sram_macro_count": 4}),
+                mock.patch.object(rsa, "_compile_iverilog"),
+                mock.patch.object(rsa, "_run_single_multi_engine_sim", side_effect=replay),
+                mock.patch.object(rsa, "_run_single_protocol_sim", side_effect=replay),
+                redirect_stderr(io.StringIO()),
+            ):
+                return rsa.main()
+
+        for flag, target in (("--refresh-multi-engine", ethernet), ("--refresh-images", single)):
+            stale_aggregates = deepcopy(doc)
+            t1 = stale_aggregates["tracks"]["track1_post_pnr_sdf_protocols"]
+            t1["total_rtl_reference_runs"] = 0
+            t1["passed_sdf_corner_runs"] = 0
+            t1["canonical_protocol_corner_passes"] = 0
+            t1["canonical_protocols"][0]["max_clk_to_out_ns_by_corner"] = {}
+            me = t1["multi_engine_sdf"]
+            me["passed_sdf_corner_runs"] = 0
+            me["total_rtl_reference_runs"] = 0
+            for demo in me["demos"]:
+                demo["max_clk_to_out_ns_by_corner"] = {}
+            output.write_text(json.dumps(stale_aggregates))
+            assert refresh(flag, target) == 0
+            refreshed = json.loads(output.read_text())
+            assert refreshed["tracks"]["track1_post_pnr_sdf_protocols"] == track
+            assert audit.read_text() == rsa.render_silicon_assurance_markdown(refreshed)
+            audit.unlink()
+
+        def rejected(changed, flag, target, error):
+            before = json.dumps(changed)
+            output.write_text(before)
+            audit.parent.mkdir(exist_ok=True)
+            audit.write_text("existing audit")
+            with TestCase().assertRaisesRegex((ValueError, SystemExit), error):
+                refresh(flag, target)
+            assert output.read_text() == before
+            assert audit.read_text() == "existing audit"
+            audit.unlink()
+
+        stale = deepcopy(doc)
+        t1 = stale["tracks"]["track1_post_pnr_sdf_protocols"]
+        t1["firmware_images"] = [e for e in t1["firmware_images"] if e["image"] != "i2s_rx"]
+        t1["firmware_image_count"] -= 1
+        rejected(stale, "--refresh-multi-engine", ethernet, "i2s_rx")
+
+        stale = deepcopy(doc)
+        del stale["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"][0]["hex_sha256"]
+        rejected(stale, "--refresh-images", single, "hex_sha256")
+
+        for field, wrong in (("clock_period_ns", 20), ("sample_offset_ns", 16)):
+            stale = deepcopy(doc)
+            eth = next(d for d in stale["tracks"]["track1_post_pnr_sdf_protocols"]["multi_engine_sdf"]["demos"]
+                       if d["demo_id"] == ethernet)
+            eth[field] = wrong
+            rejected(stale, "--refresh-multi-engine", reload_demo, field)
+
+        for model in ("stdcell_verilog_v", "udp_verilog_v", "netlist_v"):
+            stale = deepcopy(doc)
+            stale["signoff_provenance"]["artifacts_sha256"][model] = "0" * 64
+            rejected(stale, "--refresh-multi-engine", ethernet, model)
+
+
+        def workload(changed, name, multi):
+            t1 = changed["tracks"]["track1_post_pnr_sdf_protocols"]
+            if multi:
+                return next(d for d in t1["multi_engine_sdf"]["demos"] if d["demo_id"] == name)
+            return next(e for e in t1["firmware_images"] if e["image"] == name)
+
+        fast = EXPECTED_CORNERS[-1]
+        # The Judge's incomplete host-supervisor and RTL-as-SDF substitution
+        # must fail even though the inventory and sample digests still match.
+        for name, multi, flag, target in (
+            ("host_supervisor", False, "--refresh-multi-engine", reload_demo),
+            (ethernet, True, "--refresh-images", single),
+        ):
+            stale = deepcopy(doc)
+            del workload(stale, name, multi)["rtl_reference"]
+            rejected(stale, flag, target, "rtl_reference")
+
+            stale = deepcopy(doc)
+            retained = workload(stale, name, multi)
+            retained["corners"][fast] = deepcopy(retained["rtl_reference"])
+            rejected(stale, flag, target, "sdf_annotated")
+
+            stale = deepcopy(doc)
+            del workload(stale, name, multi)["corners"][fast]
+            rejected(stale, flag, target, "corners")
+
+            stale = deepcopy(doc)
+            workload(stale, name, multi)["rtl_reference"]["pass"] = False
+            rejected(stale, flag, target, "rtl.pass")
+
+            stale = deepcopy(doc)
+            grade_field = "multi_engine_check" if multi else "protocol_check"
+            workload(stale, name, multi)["corners"][fast][grade_field]["violations"] = 1
+            rejected(stale, flag, target, grade_field)
+
+            for field, wrong in (
+                ("pass", False),
+                ("x_or_z_errors_run_phase", 1),
+                ("rtl_lockstep_mismatches", 1),
+                ("iss_lockstep_mismatches", 1),
+                ("samples_digest_sha256", "0" * 64),
+            ):
+                stale = deepcopy(doc)
+                workload(stale, name, multi)["corners"][fast][field] = wrong
+                rejected(stale, flag, target, field)
+
+        # Match provenance per retained workload, not the summary-wide
+        # hashes or the cycle sample digest (which cannot attest timing).
+        bridge = "multi_engine_bridge"
+        for field, wrong in (
+            ("stdcell_verilog_sha256", "0" * 64),
+            ("udp_verilog_sha256", "0" * 64),
+            ("logger_resolution_ps", 1000),
+        ):
+            for remove in (False, True):
+                stale = deepcopy(doc)
+                retained = workload(stale, bridge, True)
+                if remove:
+                    del retained[field]
+                else:
+                    retained[field] = wrong
+                rejected(stale, "--refresh-multi-engine", ethernet, field)
+
+        stale = deepcopy(doc)
+        retained = workload(stale, bridge, True)
+        for corner, delay in zip(EXPECTED_CORNERS, (5, 3, 2)):
+            retained["corners"][corner].update({
+                "min_clk_to_out_ns": 1.0,
+                "max_clk_to_out_ns": float(delay),
+                "setup_margin_to_16ns_sample_ns": float(16 - delay),
+            })
+        rejected(stale, "--refresh-multi-engine", ethernet, "whole-ns")
+
+        # Old DR 0027 results cannot be silently upgraded to new provenance.
+        legacy = deepcopy(doc)
+        for demo in legacy["tracks"]["track1_post_pnr_sdf_protocols"]["multi_engine_sdf"]["demos"]:
+            for field in ("stdcell_verilog_sha256", "udp_verilog_sha256", "logger_resolution_ps"):
+                del demo[field]
+        rejected(legacy, "--refresh-images", single, "stdcell_verilog_sha256")
+        output.write_text(json.dumps(legacy))
+        assert refresh("--refresh-multi-engine", "all") == 0
+        assert json.loads(output.read_text())["tracks"]["track1_post_pnr_sdf_protocols"] == track
+
+
+def test_render_archived_pre_ethernet_summary() -> None:
+    """Render an archived DR 0027 summary without synthesizing Ethernet evidence."""
+    doc = _load_summary()
+    t1 = doc["tracks"]["track1_post_pnr_sdf_protocols"]
+    me = t1["multi_engine_sdf"]
+    me["demos"] = [d for d in me["demos"] if d["decision_record"] == "DR 0027"]
+    me.update({"demo_count": 3, "total_sdf_corner_runs": 9,
+               "passed_sdf_corner_runs": 9, "total_rtl_reference_runs": 3})
+    for key in ("decision_records", "dr0027_demo_count", "dr0029_demo_count", "covered_firmware_images"):
+        del me[key]
+    for demo in me["demos"]:
+        for key in ("decision_record", "clock_period_ns", "clock_freq_mhz", "sample_offset_ns",
+                    "stdcell_verilog_sha256", "udp_verilog_sha256", "logger_resolution_ps"):
+            del demo[key]
+    with tempfile.TemporaryDirectory() as temp:
+        summary = Path(temp) / "archive.json"
+        audit = Path(temp) / "archive.md"
+        before = json.dumps(doc)
+        summary.write_text(before)
+        argv = ["runner", "--render-doc-only", "--output", str(summary), "--doc-output", str(audit)]
+        with mock.patch.object(sys, "argv", argv), redirect_stderr(io.StringIO()):
+            assert rsa.main() == 0
+        assert summary.read_text() == before
+        rendered = audit.read_text()
+        assert "multi_engine_eth_10bt" not in rendered
+        assert "60 MHz" not in rendered
+        assert "**Not covered by Track 1:**" in rendered
+        assert "212/212" in rendered
+        for demo in me["demos"]:
+            assert f"| **`{demo['demo_id']}`** |" in rendered
+
+
+def test_generated_runner_testbenches_elaborate() -> None:
+    """Both generated Icarus TBs elaborate against a port-matched DUT stub (no PDK/SDF needed)."""
+    if shutil.which("iverilog") is None:
+        print("SKIP: testbench elaboration smoke test (iverilog not on PATH)")
+        return
+    stub = """`timescale 1ns/1ps
+module tt_um_2amlogic_protocol_emulator (
+  input wire clk, input wire ena, input wire rst_n,
+  input wire [7:0] ui_in, input wire [7:0] uio_in,
+  output wire [7:0] uio_oe, output wire [7:0] uio_out, output wire [7:0] uo_out
+);
+endmodule
+"""
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        stub_v = work / "stub.v"
+        stub_v.write_text(stub, encoding="utf-8")
+        for writer in (rsa._write_protocol_runner_tb, rsa._write_multi_engine_runner_tb):
+            for sdf_path in (None, work / "dummy.sdf"):
+                tb = work / "tb.sv"
+                writer(tb, sdf_path=sdf_path)
+                if writer is rsa._write_multi_engine_runner_tb:
+                    assert "PM_CRC probe leaves < 4.0 ns" in tb.read_text(encoding="utf-8")
+                proc = subprocess.run(
+                    ["iverilog", "-g2012", "-t", "null", str(tb), str(stub_v)],
+                    capture_output=True,
+                    text=True,
+                )
+                assert proc.returncode == 0, f"{writer.__name__} (sdf={sdf_path}):\n{proc.stderr}"
 
 
 def test_track6_foundry_drc_and_klt_record_negative_controls() -> None:
@@ -1269,10 +1620,13 @@ def main() -> int:
     for fn in summary_tests:
         fn(args.summary)
     test_runner_pure_helpers_and_negative_controls()
+    test_partial_refresh_outputs()
+    test_render_archived_pre_ethernet_summary()
+    test_generated_runner_testbenches_elaborate()
     test_track6_foundry_drc_and_klt_record_negative_controls()
     test_sub_ns_event_loggers_keep_edges_under_1ns_distinct()
     test_whole_ns_timings_are_disclosed_as_pending_refresh()
-    total = len(summary_tests) + 4
+    total = len(summary_tests) + 6
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 

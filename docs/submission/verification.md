@@ -227,9 +227,10 @@ header of `flow/run-post-layout-sdf.sh`:
   `scripts/run_silicon_assurance.py`, summary
   [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)).
 
-  - **Track 1** covers the 50 loadable images in `firmware/build/*.hex`
-    across 15 protocols (`150/150` corner runs) and all 3 multi-engine workloads
-    (`9/9`). At the 16 ns strobe in each cycle, every sampled driven output
+  - **Track 1** covers all 52 loadable images in `firmware/build/*.hex`:
+    50 single-engine images across 15 protocols (`150/150` corner runs) and the
+    10BASE-T pair inside one of 4 multi-engine workloads (`12/12`). At the SDC
+    output strobe in each cycle (16 ns at 50 MHz, 12.666 ns at 60 MHz), every sampled driven output
     was known and matched the 4-state RTL reference. Each workload passed its
     reference-model checks. The single-engine images also matched the ISS.
   - **Track 2** runs only at the three SDF corners. Nine cases across four
@@ -399,9 +400,9 @@ added four complementary verification layers:
    `21/21` synthetic mutant kills.
 2. **6-Track Silicon Assurance ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md), `python3 scripts/run_silicon_assurance.py`)**:
    4-state (`0/1/X/Z`) 3-corner post-route SDF GLS across all 15 protocol
-   families, all 3 multi-engine concurrent workloads, all 4 boot modes, and 10
-   asynchronous `rst_n` release offsets (`212/212` Track 1 runs PASS: `159`
-   SDF corner runs and `53` 4-state RTL reference runs; Track 2 `27/27`
+   families, all 4 multi-engine concurrent workloads, all 4 boot modes, and 10
+   asynchronous `rst_n` release offsets (`216/216` Track 1 runs PASS: `162`
+   SDF corner runs and `54` 4-state RTL reference runs; Track 2 `27/27`
    boot-case and `30/30` offset corner runs PASS), plus `ngspice-47`
    PSP103 transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits
    (`docs/data/spice_pad_audit.json`).

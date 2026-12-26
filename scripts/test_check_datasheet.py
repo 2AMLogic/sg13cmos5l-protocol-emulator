@@ -3,6 +3,7 @@
 
     python3 scripts/test_check_datasheet.py
 """
+import ast
 import json
 import shutil
 import sys
@@ -310,8 +311,11 @@ class AssuranceCountDrift(TreeTestCase):
     def _write_pending_map(self, mapping: dict) -> None:
         scripts_dir = self.root / "scripts"
         scripts_dir.mkdir(exist_ok=True)
-        (scripts_dir / "run_silicon_assurance.py").write_text(
-            f"PENDING_COVERAGE_IMAGES: dict[str, str] = {mapping!r}\n",
+        runner = scripts_dir / "run_silicon_assurance.py"
+        # Keep the docstring: the checker grades the run counts quoted in it.
+        docstring = ast.get_docstring(ast.parse(runner.read_text(encoding="utf-8")), clean=False)
+        runner.write_text(
+            f'''"""{docstring}"""\nPENDING_COVERAGE_IMAGES: dict[str, str] = {mapping!r}\n''',
             encoding="utf-8",
         )
 
@@ -330,8 +334,8 @@ class AssuranceCountDrift(TreeTestCase):
     def test_submission_counts_left_at_pre_merge_totals_fail(self):
         n = self.image_count()
         total = self.total_runs()
-        self.edit("docs/submission/row13-ps2.md", f"{n} audited firmware images",
-                  f"{n - 1} audited firmware images")
+        self.edit("docs/submission/row13-ps2.md", f"{n} single-engine images",
+                  f"{n - 1} single-engine images")
         self.edit("docs/submission/verification.md", f"`{total}/{total}` Track 1 runs PASS",
                   f"`{total - 4}/{total - 4}` Track 1 runs PASS")
         errs = check_datasheet.check_assurance_counts(self.root)
@@ -344,16 +348,17 @@ class AssuranceCountDrift(TreeTestCase):
         errs = check_datasheet.check(self.root)
         self.assertTrue(any("README.md" in e and f"[{c - 1}]" in e for e in errs), errs)
 
-    def test_pending_coverage_images_count_in_readme_but_not_audit(self):
-        pending, errs = check_datasheet._load_pending_coverage_images(self.root)
-        self.assertEqual(errs, [])
-        built = {p.stem for p in (self.root / "firmware/build").glob("*.hex")}
-        self.assertEqual(self.committed_image_count() - self.image_count(), len(built & set(pending)))
+    def test_multi_engine_and_pending_images_count_in_readme_but_not_single_engine_audit(self):
+        pending, pending_errs = check_datasheet._load_pending_coverage_images(self.root)
+        self.assertEqual(pending_errs, [])
+        multi_stems = set(self._track1()["multi_engine_sdf"]["covered_firmware_images"])
+        self.assertIn("eth_10bt_p", multi_stems)
+        self.assertIn("eth_10bt_n", multi_stems)
+        self.assertEqual(
+            self.committed_image_count() - self.image_count(),
+            len(multi_stems | set(pending)),
+        )
         self.assertEqual(check_datasheet.check_assurance_counts(self.root), [])
-        # once nothing is declared pending, the uncovered images are drift
-        self.edit("scripts/run_silicon_assurance.py", '    "eth_10bt_p": "#980",\n', "")
-        errs = check_datasheet.check_assurance_counts(self.root)
-        self.assertTrue(any("summary.json covers" in e for e in errs), errs)
 
     def test_missing_pending_list_is_an_error(self):
         (self.root / "scripts/run_silicon_assurance.py").unlink()
@@ -367,6 +372,33 @@ class AssuranceCountDrift(TreeTestCase):
         self.assertTrue(any(f"summary.json covers {n} images" in e for e in errs), errs)
         self.assertTrue(any("new_proto" in e for e in errs), errs)
 
+    def test_missing_single_engine_inventory_fails(self):
+        summary_path = self.root / "docs/data/silicon_assurance_summary.json"
+        doc = json.loads(summary_path.read_text(encoding="utf-8"))
+        del doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"]
+        summary_path.write_text(json.dumps(doc), encoding="utf-8")
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any("no usable firmware_images" in e for e in errs), errs)
+
+    def test_missing_single_engine_hash_fails(self):
+        summary_path = self.root / "docs/data/silicon_assurance_summary.json"
+        doc = json.loads(summary_path.read_text())
+        entry = doc["tracks"]["track1_post_pnr_sdf_protocols"]["firmware_images"][0]
+        del entry["hex_sha256"]
+        summary_path.write_text(json.dumps(doc))
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any(entry["image"] in e and "hex_sha256" in e for e in errs), errs)
+
+    def test_multi_engine_sha256_mismatch_fails(self):
+        summary_path = self.root / "docs/data/silicon_assurance_summary.json"
+        doc = json.loads(summary_path.read_text(encoding="utf-8"))
+        demos = doc["tracks"]["track1_post_pnr_sdf_protocols"]["multi_engine_sdf"]["demos"]
+        eth_demo = next(d for d in demos if d["demo_id"] == "multi_engine_eth_10bt")
+        eth_demo["loaded_banks"]["0"]["sha256"] = "0" * 64
+        summary_path.write_text(json.dumps(doc), encoding="utf-8")
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any("eth_10bt_p" in e for e in errs), errs)
+
     def test_pending_coverage_image_must_be_explicitly_recorded(self):
         base_pending, pending_errs = check_datasheet._load_pending_coverage_images(self.root)
         self.assertEqual(pending_errs, [])
@@ -374,12 +406,10 @@ class AssuranceCountDrift(TreeTestCase):
         (self.root / "firmware/build/pending_proto.hex").write_text("F000\n")
         self.edit("README.md", f"suite to `{n}` images", f"suite to `{n + 1}` images")
 
-        # Neither audited nor in PENDING_COVERAGE_IMAGES -> must fail.
         self._write_pending_map(base_pending)
         errs = check_datasheet.check_assurance_counts(self.root)
         self.assertTrue(any("pending_proto" in e for e in errs), errs)
 
-        # Explicitly recorded with an owning issue in PENDING_COVERAGE_IMAGES -> passes.
         updated = dict(base_pending)
         updated["pending_proto"] = "#9999"
         self._write_pending_map(updated)
@@ -398,23 +428,44 @@ class AssuranceCountDrift(TreeTestCase):
         doc = json.loads(summary_path.read_text(encoding="utf-8"))
         demos = doc["tracks"]["track1_post_pnr_sdf_protocols"]["multi_engine_sdf"]["demos"]
         stems_to_bind = sorted(set(base_pending) | {"lockstep_demo"})
+        self.edit("docs/submission/verification.md",
+                  f"covers all {n - len(base_pending)} loadable images", f"covers all {n + 1} loadable images")
         banks = {}
         for idx, stem in enumerate(stems_to_bind):
             hpath = self.root / "firmware/build" / f"{stem}.hex"
             banks[str(idx)] = {
+                "image": stem,
                 "sha256": hashlib.sha256(hpath.read_bytes()).hexdigest(),
             }
         demos[0]["loaded_banks"].update({f"extra_{k}": v for k, v in banks.items()})
         summary_path.write_text(json.dumps(doc), encoding="utf-8")
 
-        # Emptying PENDING_COVERAGE_IMAGES passes once those images are in multi_engine_sdf.
         self._write_pending_map({})
         self.assertEqual(check_datasheet.check_assurance_counts(self.root), [])
 
-        # Leaving a covered image in PENDING_COVERAGE_IMAGES is flagged as stale.
         self._write_pending_map({"lockstep_demo": "#980"})
         errs = check_datasheet.check_assurance_counts(self.root)
         self.assertTrue(any("lockstep_demo" in e and "PENDING_COVERAGE_IMAGES" in e for e in errs), errs)
+
+    def test_submission_single_engine_count_cannot_include_the_ethernet_pair(self):
+        singles = self.image_count()
+        self.edit(
+            "docs/submission/verification.md",
+            f"{singles} single-engine images",
+            f"{self.committed_image_count()} single-engine images",
+        )
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any("docs/submission/verification.md" in err for err in errs), errs)
+
+    def test_stale_runner_docstring_count_fails(self):
+        sdf = self._track1()["total_sdf_corner_runs"]
+        self.edit(
+            "scripts/run_silicon_assurance.py",
+            f"= {sdf} post-PnR SDF GLS runs",
+            f"= {sdf - 3} post-PnR SDF GLS runs",
+        )
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any("run_silicon_assurance.py" in e and str(sdf - 3) in e for e in errs), errs)
 
     def test_removed_claim_fails(self):
         sdf = self.all_sdf_runs()

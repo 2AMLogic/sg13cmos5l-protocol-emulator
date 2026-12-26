@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 515/515 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 521/521 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 515,
-    "passed_count": 515,
+    "check_count": 521,
+    "passed_count": 521,
     "checks": [
       {
         "check": "present",
@@ -162,6 +162,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "scripts/assurance_coverage.py",
+        "passed": true,
+        "content_hash": "sha256:22fd83f2546497c3a6cfe4b8a0a6a858c15d8d8a2abeb356bfebd391e2f0c95f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "scripts/check_evidence_inventories.py",
         "passed": true,
         "content_hash": "sha256:23601f7131b3ac5a1bbf2ec63e2d0782edc9e93e1df98e0df3166d47d5a6b087"
@@ -192,7 +199,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:dd7700abfd4e7b46fd289ec8d2ca25a9a4e89a375c6e000d2b7e318a78c75d8b"
+        "content_hash": "sha256:2d12377b4a7793fa7dd7bf8b533ec55f6173231ec24f132b8f7b785d4d7f66dc"
       },
       {
         "check": "present",
@@ -262,7 +269,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:7d516fbbe0a5f0a70f17ac446e2b0290859e3b5833fe27bab88e8cd737b3f5e3"
+        "content_hash": "sha256:ea35df82a62cd80beaf908fefc97da3584eba9c6fc12d9deefa390267f7cd910"
       },
       {
         "check": "present",
@@ -627,6 +634,13 @@
         "path": "verification/reference_models/dmx512.py",
         "passed": true,
         "content_hash": "sha256:292672074ffec683d3133c26b620bb0ba51d2eb5fde3d8066e3f0dc14e2bc651"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/reference_models/ethernet_10bt.py",
+        "passed": true,
+        "content_hash": "sha256:4d998da7fd0625c02dda269a097fdfb3fcca74aa613303c8e56846d5fd9a5007"
       },
       {
         "check": "present",
@@ -1180,6 +1194,13 @@
         "path": "verification/sdf_rx_samples.py",
         "passed": true,
         "content_hash": "sha256:134cd2324fb3b52c56c966574c3842aa5e8147117989ba8a0c9a8cf8b7cf7d26"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/sdf_td_skew.py",
+        "passed": true,
+        "content_hash": "sha256:38bc80ed005cca1577da95c6da1c5caf721616329402ef94553d0c1a11c4116f"
       },
       {
         "check": "present",
@@ -1965,6 +1986,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "scripts/assurance_coverage.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/check_evidence_inventories.py",
         "declared": 0,
         "passed": true
@@ -2428,6 +2456,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/reference_models/dmx512.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/reference_models/ethernet_10bt.py",
         "declared": 0,
         "passed": true
       },
@@ -2981,6 +3016,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/sdf_rx_samples.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/sdf_td_skew.py",
         "declared": 0,
         "passed": true
       },
@@ -3642,7 +3684,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:d55b106b2d104dd5cc2f3911f6fb24555375f3a64bb44157718f3774a406e5da"
+      "content_hash": "sha256:a0295e94cf1f2b995963e9e5fc836956883466ebb75beaee97c541ec2acc727f"
     }
   }
 }

@@ -37,14 +37,17 @@ with the repository.
      protocol catalog.
 
 Only the catalog table is read; other `.asm` mentions in the README are not.
-`docs/silicon-assurance-audit.md` and `README.md` image / run counts:
+`docs/silicon-assurance-audit.md`, `README.md` and
+`scripts/run_silicon_assurance.py` docstring image / run counts:
 
   8. every `firmware/build/*.hex` must be accounted for in
      `docs/data/silicon_assurance_summary.json` (single-engine or multi-engine
-     leg) or explicitly listed as pending coverage in
-     `scripts/run_silicon_assurance.py`, and each image / run / `.cycles.txt`
-     count quoted in the audit report and the README must equal the value
-     derived from the summary and `firmware/build/`.
+     leg, bound by SHA-256) or explicitly listed as pending coverage in
+     `scripts/run_silicon_assurance.py`, and each image / run count quoted in
+     the audit report, the README and the runner docstring (and the README's `.cycles.txt`
+     report count), as well as the submission guide's Track 1 run totals,
+     must equal the value derived from that summary and
+     `firmware/build/`.
 
 It never rewrites anything. Stdlib only. Same style as the other scripts/
 checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
@@ -54,12 +57,14 @@ checkers (exit 0 clean, 1 on drift, messages on stderr/stdout).
 import argparse
 import ast
 import csv
-import hashlib
 import importlib.util
 import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from assurance_coverage import track1_coverage_errors  # noqa: E402
 
 BEGIN = "<!-- firmware-images:begin -->"
 END = "<!-- firmware-images:end -->"
@@ -604,22 +609,8 @@ def _load_pending_coverage_images(root: Path) -> tuple[dict[str, str], list[str]
     return {}, []
 
 
-def _multi_engine_covered_stems(multi: dict, hex_sha_by_stem: dict[str, str]) -> set[str]:
-    """Return firmware/build/*.hex stems loaded by a multi_engine_sdf demo.
-
-    A demo's `loaded_banks[*].sha256` is the SHA-256 of the file it loaded, so a
-    bank covers a committed image exactly when the two hashes agree.
-    """
-    bank_shas = {
-        bank["sha256"]
-        for demo in multi["demos"]
-        for bank in demo["loaded_banks"].values()
-    }
-    return {stem for stem, sha in hex_sha_by_stem.items() if sha in bank_shas}
-
-
 def check_assurance_counts(root: Path) -> list:
-    """Drift errors in the image / run counts quoted by the audit report and README."""
+    """Check published Track 1 image and run counts against the recorded evidence."""
     summary = root / "docs" / "data" / "silicon_assurance_summary.json"
     if not summary.is_file():
         return [f"{summary.relative_to(root)}: missing"]
@@ -628,70 +619,11 @@ def check_assurance_counts(root: Path) -> list:
     multi = t1["multi_engine_sdf"]
 
     build_dir = root / "firmware" / "build"
-    hex_files = sorted(build_dir.glob("*.hex"))
-    hex_sha_by_stem = {
-        p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in hex_files
-    }
-    disk_stems = set(hex_sha_by_stem)
-    committed_images = len(hex_files)
+    committed = len(list(build_dir.glob("*.hex")))
     cycle_reports = len(list(build_dir.rglob("*.cycles.txt")))
-
-    audited_images = t1["firmware_image_count"]
-    fw_entries = t1.get("firmware_images")
-    errs = []
-    if isinstance(fw_entries, list):
-        single_stems = {
-            e["image"]
-            for e in fw_entries
-            if isinstance(e, dict) and isinstance(e.get("image"), str)
-        }
-        if len(single_stems) != audited_images:
-            errs.append(
-                f"silicon_assurance_summary.json firmware_image_count={audited_images} "
-                f"!= {len(single_stems)} firmware_images entries"
-            )
-    else:
-        single_stems = set()
-
-    multi_stems = _multi_engine_covered_stems(multi, hex_sha_by_stem)
-    pending_map, pending_errs = _load_pending_coverage_images(root)
-    errs.extend(pending_errs)
-    pending_stems = set(pending_map)
-    covered_stems = single_stems | multi_stems
-
-    if single_stems:
-        unaccounted = sorted(disk_stems - (covered_stems | pending_stems))
-        if unaccounted:
-            errs.append(
-                f"silicon_assurance_summary.json covers {audited_images} images "
-                f"(+ {len(multi_stems)} multi-engine, {len(pending_stems)} pending), "
-                f"firmware/build has {committed_images} `.hex` files "
-                f"(unaccounted: {', '.join(unaccounted)})"
-            )
-        missing_single = sorted(single_stems - disk_stems)
-        if missing_single:
-            errs.append(
-                "silicon_assurance_summary.json lists missing firmware/build/*.hex: "
-                + ", ".join(missing_single)
-            )
-        missing_pending = sorted(pending_stems - disk_stems)
-        if missing_pending:
-            errs.append(
-                "PENDING_COVERAGE_IMAGES lists missing firmware/build/*.hex: "
-                + ", ".join(missing_pending)
-            )
-        stale_pending = sorted(covered_stems & pending_stems)
-        if stale_pending:
-            errs.append(
-                "PENDING_COVERAGE_IMAGES still lists covered image(s): "
-                + ", ".join(stale_pending)
-            )
-    elif audited_images + len(multi_stems) + len(pending_stems) != committed_images:
-        errs.append(
-            f"silicon_assurance_summary.json covers {audited_images} images, "
-            f"firmware/build has {committed_images} `.hex` files"
-        )
-
+    pending, errs = _load_pending_coverage_images(root)
+    errs.extend(track1_coverage_errors(t1, build_dir, set(pending)))
+    images = t1["firmware_image_count"]
     sdf = t1["total_sdf_corner_runs"]
     rtl = t1["total_rtl_reference_runs"]
     all_sdf = sdf + multi["total_sdf_corner_runs"]
@@ -699,26 +631,45 @@ def check_assurance_counts(root: Path) -> list:
 
     # (file, pattern with one group per count, expected values)
     audit = "docs/silicon-assurance-audit.md"
+    runner = "scripts/run_silicon_assurance.py"
     verification = "docs/submission/verification.md"
     claims = [
-        (audit, r"all `?(\d+)`? firmware images", [audited_images]),
-        (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", [audited_images]),
+        (
+            runner,
+            r"(\d+) single-engine\s+images x 3 SDF corners = (\d+) post-PnR SDF GLS runs"
+            r" \+ (\d+) 4-state RTL\s+runs = (\d+) single-engine runs",
+            [images, sdf, rtl, sdf + rtl],
+        ),
+        (runner, r"plus (\d+) multi-engine workloads", [multi["total_rtl_reference_runs"]]),
+        (
+            runner,
+            r"= (\d+)\s+multi-engine SDF GLS runs \+ (\d+) RTL runs",
+            [multi["total_sdf_corner_runs"], multi["total_rtl_reference_runs"]],
+        ),
+        (
+            verification,
+            r"`(\d+)/(\d+)` Track 1 runs PASS: `(\d+)`\s+SDF corner runs and `(\d+)` 4-state RTL",
+            [all_sdf + all_rtl, all_sdf + all_rtl, all_sdf, all_rtl],
+        ),
+        (audit, r"all `?(\d+)`? firmware images", [images]),
+        (audit, r"all `(\d+)` `firmware/build/\*\.hex` images", [images]),
         (audit, r"`(\d+)/(\d+)` total `\.hex`", [sdf, sdf]),
         (audit, r"`\+ (\d+)/(\d+)` 4-state RTL runs", [all_rtl, all_rtl]),
         (audit, r"4-state RTL runs = \*\*`(\d+)/(\d+)` PASS", [all_sdf + all_rtl] * 2),
         (audit, r"Single-Engine Full-Inventory Matrix \(`(\d+)` 4-state runs\)", [sdf + rtl]),
-        (audit, r"\(`(\d+)` `\.hex` images", [audited_images]),
-        (audit, r"`(\d{2,}) × 3 = (\d+)` post-PnR SDF runs \+ `(\d+)` RTL runs", [audited_images, sdf, rtl]),
+        (audit, r"\(`(\d+)` `\.hex` images", [images]),
+        (audit, r"`(\d{2,}) × 3 = (\d+)` post-PnR SDF runs \+ `(\d+)` RTL runs", [images, sdf, rtl]),
         (audit, r"across all `(\d+)` SDF runs", [all_sdf]),
-        (audit, r"for all `(\d+)` single-engine images", [audited_images]),
-        (audit, r"\((\d+) single-engine \+", [audited_images]),
+        (audit, r"for all `(\d+)` single-engine images", [images]),
+        (audit, r"\((\d+) single-engine \+", [images]),
         ("README.md", r"`\+ (\d+)` `\.cycles\.txt` reports", [cycle_reports]),
-        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [committed_images]),
-        ("docs/submission/row13-ps2.md", r"runs all (\d+) audited firmware images", [audited_images]),
-        (verification, r"Track 1\*\* covers the (\d+) loadable images", [audited_images]),
-        (verification, r"`(\d+)/(\d+)` corner runs\) and all", [sdf, sdf]),
-        (verification, r"`(\d+)/(\d+)` Track 1 runs PASS", [all_sdf + all_rtl] * 2),
-        (verification, r"`(\d+)`\s+SDF corner runs and `(\d+)` 4-state RTL reference runs", [all_sdf, all_rtl]),
+        ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [committed]),
+        ("docs/submission/row13-ps2.md", r"runs all (\d+) single-engine images", [images]),
+        (verification, r"Track 1\*\* covers all (\d+) loadable images", [committed - len(pending)]),
+        (verification, r"(\d+) single-engine images across \d+ protocols \(`(\d+)/(\d+)` corner runs\)",
+         [images, sdf, sdf]),
+        (verification, r"one of (\d+) multi-engine workloads \(`(\d+)/(\d+)`\)",
+         [multi["total_rtl_reference_runs"], multi["total_sdf_corner_runs"], multi["total_sdf_corner_runs"]]),
     ]
     for rel, pattern, expected in claims:
         path = root / rel

@@ -100,7 +100,7 @@
     "track1_canonical_protocol_corner_runs": "48/48 PASS",
     "track1_all_firmware_image_corner_runs": "150/150 PASS",
     "track1_x_propagation_errors": 0,
-    "track1b_multi_engine_sdf": "9/9 multi-engine SDF corner runs PASS (3 DR 0027 demos x 3 corners + RTL lockstep, 0 X/Z)",
+    "track1b_multi_engine_sdf": "12/12 multi-engine SDF corner runs PASS (3 DR 0027 50 MHz demos + 1 DR 0029 60 MHz 10BASE-T demo x 3 corners + 4/4 RTL & ISS lockstep, 0 X/Z)",
     "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
     "track2_async_reset_offsets_3corner": "30/30 PASS (10 offsets x 3 corners, 0 X-lockups)",
     "track3_spice_pad_audit": "9/9 I2C 400 kHz 70/55 PASS (vs 6/9 fail on 62/63), 0 mA DR 0020 PMOS spike (vs 21.69 mA), 18/18 SPI 12.5 MHz PASS, 9/9 USB-LS V_CRS PASS",
@@ -6161,18 +6161,36 @@
       ],
       "multi_engine_sdf": {
         "status": "PASS",
-        "decision_record": "DR 0027",
+        "decision_record": "DR 0027 / DR 0029",
+        "decision_records": [
+          "DR 0027",
+          "DR 0029"
+        ],
         "engine_count": 4,
-        "demo_count": 3,
-        "total_sdf_corner_runs": 9,
-        "passed_sdf_corner_runs": 9,
-        "total_rtl_reference_runs": 3,
+        "demo_count": 4,
+        "dr0027_demo_count": 3,
+        "dr0029_demo_count": 1,
+        "covered_firmware_images": [
+          "eth_10bt_n",
+          "eth_10bt_p"
+        ],
+        "total_sdf_corner_runs": 12,
+        "passed_sdf_corner_runs": 12,
+        "total_rtl_reference_runs": 4,
         "total_x_or_z_errors": 0,
         "total_rtl_lockstep_mismatches": 0,
+        "total_iss_lockstep_mismatches": 0,
         "demos": [
           {
             "demo_id": "multi_engine_bridge",
+            "decision_record": "DR 0027",
             "description": "Concurrent 3-engine UART RX (Engine 0, 500 kbaud) -> 1-cycle MBOX -> SPI Mode 0 TX (Engine 1, 1.5625 MHz) -> WS2812B 800 kHz TX (Engine 2)",
+            "clock_period_ns": 20.0,
+            "clock_freq_mhz": 50.0,
+            "sample_offset_ns": 16.0,
+            "stdcell_verilog_sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+            "udp_verilog_sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055",
+            "logger_resolution_ps": 1,
             "engines_exercised": [
               0,
               1,
@@ -6199,6 +6217,7 @@
             "all_3_corners_pass": true,
             "x_or_z_errors_total": 0,
             "rtl_lockstep_mismatches_total": 0,
+            "iss_lockstep_mismatches_total": 0,
             "max_clk_to_out_ns_by_corner": {
               "nom_slow_1p08V_125C": 5.154,
               "nom_typ_1p20V_25C": 3.284,
@@ -6213,11 +6232,12 @@
                 "2": "0xfbeb"
               },
               "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
               "output_transitions": 212,
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_16ns_sample_ns": 16.0,
-              "elapsed_s": 0.44,
+              "elapsed_s": 0.38,
               "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
               "multi_engine_check": {
                 "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6259,11 +6279,12 @@
                   "2": "0xfbeb"
                 },
                 "x_or_z_errors_run_phase": 0,
+                "iss_lockstep_mismatches": 0,
                 "output_transitions": 242,
-                "min_clk_to_out_ns": 2.33,
+                "min_clk_to_out_ns": 2.441,
                 "max_clk_to_out_ns": 5.154,
                 "setup_margin_to_16ns_sample_ns": 10.846,
-                "elapsed_s": 115.68,
+                "elapsed_s": 137.32,
                 "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
                 "multi_engine_check": {
                   "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6305,11 +6326,12 @@
                   "2": "0xfbeb"
                 },
                 "x_or_z_errors_run_phase": 0,
+                "iss_lockstep_mismatches": 0,
                 "output_transitions": 242,
-                "min_clk_to_out_ns": 1.481,
+                "min_clk_to_out_ns": 1.561,
                 "max_clk_to_out_ns": 3.284,
                 "setup_margin_to_16ns_sample_ns": 12.716,
-                "elapsed_s": 115.6,
+                "elapsed_s": 138.81,
                 "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
                 "multi_engine_check": {
                   "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6351,11 +6373,12 @@
                   "2": "0xfbeb"
                 },
                 "x_or_z_errors_run_phase": 0,
+                "iss_lockstep_mismatches": 0,
                 "output_transitions": 241,
-                "min_clk_to_out_ns": 0.992,
+                "min_clk_to_out_ns": 1.032,
                 "max_clk_to_out_ns": 2.176,
                 "setup_margin_to_16ns_sample_ns": 13.824,
-                "elapsed_s": 116.09,
+                "elapsed_s": 134.83,
                 "samples_digest_sha256": "94224136eab113499b41e4102416cfe1c419849467e3ccd326563e22f2479e72",
                 "multi_engine_check": {
                   "decoder": "reference_models.spi.check_burst + ws2812.Ws2812Decoder",
@@ -6392,7 +6415,14 @@
           },
           {
             "demo_id": "multi_engine_loopback",
+            "decision_record": "DR 0027",
             "description": "On-die concurrent Controller (Engine 0 push-pull uio[0] 1.25 Mbaud + DR 0020 open-drain uio[1]) + Target (Engine 1 uio_in[1:0] RX + 1->0 MBOX_DATA echo)",
+            "clock_period_ns": 20.0,
+            "clock_freq_mhz": 50.0,
+            "sample_offset_ns": 16.0,
+            "stdcell_verilog_sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+            "udp_verilog_sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055",
+            "logger_resolution_ps": 1,
             "engines_exercised": [
               0,
               1
@@ -6413,6 +6443,7 @@
             "all_3_corners_pass": true,
             "x_or_z_errors_total": 0,
             "rtl_lockstep_mismatches_total": 0,
+            "iss_lockstep_mismatches_total": 0,
             "max_clk_to_out_ns_by_corner": {
               "nom_slow_1p08V_125C": 5.056,
               "nom_typ_1p20V_25C": 3.206,
@@ -6426,11 +6457,12 @@
                 "1": "0xb380"
               },
               "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
               "output_transitions": 43,
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_16ns_sample_ns": 16.0,
-              "elapsed_s": 0.09,
+              "elapsed_s": 0.07,
               "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
               "multi_engine_check": {
                 "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -6464,11 +6496,12 @@
                   "1": "0xb380"
                 },
                 "x_or_z_errors_run_phase": 0,
+                "iss_lockstep_mismatches": 0,
                 "output_transitions": 47,
-                "min_clk_to_out_ns": 2.24,
+                "min_clk_to_out_ns": 2.36,
                 "max_clk_to_out_ns": 5.056,
                 "setup_margin_to_16ns_sample_ns": 10.944,
-                "elapsed_s": 34.2,
+                "elapsed_s": 32.2,
                 "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
                 "multi_engine_check": {
                   "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -6502,11 +6535,12 @@
                   "1": "0xb380"
                 },
                 "x_or_z_errors_run_phase": 0,
-                "output_transitions": 47,
-                "min_clk_to_out_ns": 1.421,
+                "iss_lockstep_mismatches": 0,
+                "output_transitions": 43,
+                "min_clk_to_out_ns": 1.491,
                 "max_clk_to_out_ns": 3.206,
                 "setup_margin_to_16ns_sample_ns": 12.794,
-                "elapsed_s": 33.23,
+                "elapsed_s": 32.49,
                 "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
                 "multi_engine_check": {
                   "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -6540,11 +6574,12 @@
                   "1": "0xb380"
                 },
                 "x_or_z_errors_run_phase": 0,
+                "iss_lockstep_mismatches": 0,
                 "output_transitions": 47,
-                "min_clk_to_out_ns": 0.954,
+                "min_clk_to_out_ns": 0.994,
                 "max_clk_to_out_ns": 2.138,
                 "setup_margin_to_16ns_sample_ns": 13.862,
-                "elapsed_s": 32.6,
+                "elapsed_s": 36.97,
                 "samples_digest_sha256": "faa873667505175250da86baf81704434df7c9bd751c512e566474a50cdce6e9",
                 "multi_engine_check": {
                   "decoder": "reference_models.uart.UartDecoder + DR 0020 1ps pad audit",
@@ -6574,7 +6609,14 @@
           },
           {
             "demo_id": "multi_engine_sec_pm_reload_eng3",
+            "decision_record": "DR 0027",
             "description": "Supervisor Engine 0 runtime SEC_PM_LO (0x1F) software SRAM boot, 0<->3 MBOX exchange, stop, SRAM overwrite, and restart of Engine 3",
+            "clock_period_ns": 20.0,
+            "clock_freq_mhz": 50.0,
+            "sample_offset_ns": 16.0,
+            "stdcell_verilog_sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+            "udp_verilog_sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055",
+            "logger_resolution_ps": 1,
             "engines_exercised": [
               0,
               3
@@ -6590,6 +6632,7 @@
             "all_3_corners_pass": true,
             "x_or_z_errors_total": 0,
             "rtl_lockstep_mismatches_total": 0,
+            "iss_lockstep_mismatches_total": 0,
             "max_clk_to_out_ns_by_corner": {
               "nom_slow_1p08V_125C": 5.056,
               "nom_typ_1p20V_25C": 3.206,
@@ -6602,11 +6645,12 @@
                 "0": "0xc3c8"
               },
               "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
               "output_transitions": 5,
               "min_clk_to_out_ns": 0.0,
               "max_clk_to_out_ns": 0.0,
               "setup_margin_to_16ns_sample_ns": 16.0,
-              "elapsed_s": 0.07,
+              "elapsed_s": 0.06,
               "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
               "multi_engine_check": {
                 "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -6629,11 +6673,12 @@
                   "0": "0xc3c8"
                 },
                 "x_or_z_errors_run_phase": 0,
+                "iss_lockstep_mismatches": 0,
                 "output_transitions": 11,
-                "min_clk_to_out_ns": 2.331,
+                "min_clk_to_out_ns": 2.441,
                 "max_clk_to_out_ns": 5.056,
                 "setup_margin_to_16ns_sample_ns": 10.944,
-                "elapsed_s": 27.3,
+                "elapsed_s": 32.26,
                 "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
                 "multi_engine_check": {
                   "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -6656,11 +6701,12 @@
                   "0": "0xc3c8"
                 },
                 "x_or_z_errors_run_phase": 0,
+                "iss_lockstep_mismatches": 0,
                 "output_transitions": 11,
-                "min_clk_to_out_ns": 1.501,
+                "min_clk_to_out_ns": 1.571,
                 "max_clk_to_out_ns": 3.206,
                 "setup_margin_to_16ns_sample_ns": 12.794,
-                "elapsed_s": 27.03,
+                "elapsed_s": 36.26,
                 "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
                 "multi_engine_check": {
                   "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -6683,11 +6729,12 @@
                   "0": "0xc3c8"
                 },
                 "x_or_z_errors_run_phase": 0,
+                "iss_lockstep_mismatches": 0,
                 "output_transitions": 11,
-                "min_clk_to_out_ns": 0.992,
+                "min_clk_to_out_ns": 1.032,
                 "max_clk_to_out_ns": 2.138,
                 "setup_margin_to_16ns_sample_ns": 13.862,
-                "elapsed_s": 26.86,
+                "elapsed_s": 37.09,
                 "samples_digest_sha256": "731ce0e41ef4f42f095c3cb5a66fb10be9757adf99d9749a6ab9b7daf0ce78eb",
                 "multi_engine_check": {
                   "decoder": "dr0027_sec_pm_lo_boot_and_reload_oracle",
@@ -6700,6 +6747,168 @@
                     "0x33"
                   ],
                   "summary": "Engine 0 runtime SEC_PM_LO (0x1F) software-loaded Engine 3 SRAM (0x55), halted, reloaded Program B, and verified 0<->3 MBOX reply (0x33)"
+                },
+                "rtl_lockstep_mismatches": 0
+              }
+            }
+          },
+          {
+            "demo_id": "multi_engine_eth_10bt",
+            "decision_record": "DR 0029",
+            "description": "DR 0029 60 MHz (16.666 ns) 2-engine lockstep 10BASE-T Ethernet TX (Engine 0 eth_10bt_p.hex TD+ on uo_out[0], Engine 1 eth_10bt_n.hex TD- on uio[0], live P1 CRC-32 FCS & TP_IDL)",
+            "clock_period_ns": 16.666,
+            "clock_freq_mhz": 60.0,
+            "sample_offset_ns": 12.666,
+            "stdcell_verilog_sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+            "udp_verilog_sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055",
+            "logger_resolution_ps": 1,
+            "engines_exercised": [
+              0,
+              1
+            ],
+            "firmware_images": [
+              "eth_10bt_p",
+              "eth_10bt_n"
+            ],
+            "loaded_banks": {
+              "0": {
+                "image": "eth_10bt_p",
+                "hex_file": "firmware/build/eth_10bt_p.hex",
+                "word_count": 216,
+                "sha256": "f86a97a58fc1f70b4c70d52b367eefdeef1d2168dd081b54d4455cc63e1802af",
+                "expected_pm_crc_hex": "0x0d81"
+              },
+              "1": {
+                "image": "eth_10bt_n",
+                "hex_file": "firmware/build/eth_10bt_n.hex",
+                "word_count": 209,
+                "sha256": "26858ebf2b279f67a69963dd2038b088ece31687e07a516f6f34533a5ce22064",
+                "expected_pm_crc_hex": "0x3de6"
+              }
+            },
+            "run_cycles": 3600,
+            "all_3_corners_pass": true,
+            "x_or_z_errors_total": 0,
+            "rtl_lockstep_mismatches_total": 0,
+            "iss_lockstep_mismatches_total": 0,
+            "max_clk_to_out_ns_by_corner": {
+              "nom_slow_1p08V_125C": 5.101,
+              "nom_typ_1p20V_25C": 3.241,
+              "nom_fast_1p32V_m40C": 2.153
+            },
+            "rtl_reference": {
+              "pass": true,
+              "sdf_annotated": false,
+              "bank_pm_crcs_observed_hex": {
+                "0": "0x0d81",
+                "1": "0x3de6"
+              },
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 929,
+              "min_clk_to_out_ns": 0.0,
+              "max_clk_to_out_ns": 0.0,
+              "setup_margin_to_sample_ns": 12.666,
+              "elapsed_s": 0.16,
+              "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
+              "multi_engine_check": {
+                "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
+                "violations": 0,
+                "frame_octets": 64,
+                "udp_port": 4660,
+                "udp_payload_ascii": "HELLO JANE STREET!",
+                "differential_pair_changes": 927,
+                "burst_end_cycle": 3526,
+                "max_pin_edge_error_ps": 2324,
+                "logger_resolution_ps": 1,
+                "summary": "60 MHz 2-engine lockstep 10BASE-T TX decoded 64-octet Ethernet/IPv4/UDP frame ('HELLO JANE STREET!' on port 4660, valid IEEE 802.3 FCS & >=250 ns TP_IDL, 0 violations)"
+              }
+            },
+            "corners": {
+              "nom_slow_1p08V_125C": {
+                "pass": true,
+                "sdf_annotated": true,
+                "bank_pm_crcs_observed_hex": {
+                  "0": "0x0d81",
+                  "1": "0x3de6"
+                },
+                "x_or_z_errors_run_phase": 0,
+                "iss_lockstep_mismatches": 0,
+                "output_transitions": 1858,
+                "min_clk_to_out_ns": 2.441,
+                "max_clk_to_out_ns": 5.101,
+                "setup_margin_to_sample_ns": 7.565,
+                "elapsed_s": 62.82,
+                "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
+                "multi_engine_check": {
+                  "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
+                  "violations": 0,
+                  "frame_octets": 64,
+                  "udp_port": 4660,
+                  "udp_payload_ascii": "HELLO JANE STREET!",
+                  "differential_pair_changes": 927,
+                  "burst_end_cycle": 3526,
+                  "max_pin_edge_error_ps": 2685,
+                  "logger_resolution_ps": 1,
+                  "summary": "60 MHz 2-engine lockstep 10BASE-T TX decoded 64-octet Ethernet/IPv4/UDP frame ('HELLO JANE STREET!' on port 4660, valid IEEE 802.3 FCS & >=250 ns TP_IDL, 0 violations)"
+                },
+                "rtl_lockstep_mismatches": 0
+              },
+              "nom_typ_1p20V_25C": {
+                "pass": true,
+                "sdf_annotated": true,
+                "bank_pm_crcs_observed_hex": {
+                  "0": "0x0d81",
+                  "1": "0x3de6"
+                },
+                "x_or_z_errors_run_phase": 0,
+                "iss_lockstep_mismatches": 0,
+                "output_transitions": 1858,
+                "min_clk_to_out_ns": 1.561,
+                "max_clk_to_out_ns": 3.241,
+                "setup_margin_to_sample_ns": 9.425,
+                "elapsed_s": 63.48,
+                "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
+                "multi_engine_check": {
+                  "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
+                  "violations": 0,
+                  "frame_octets": 64,
+                  "udp_port": 4660,
+                  "udp_payload_ascii": "HELLO JANE STREET!",
+                  "differential_pair_changes": 927,
+                  "burst_end_cycle": 3526,
+                  "max_pin_edge_error_ps": 2554,
+                  "logger_resolution_ps": 1,
+                  "summary": "60 MHz 2-engine lockstep 10BASE-T TX decoded 64-octet Ethernet/IPv4/UDP frame ('HELLO JANE STREET!' on port 4660, valid IEEE 802.3 FCS & >=250 ns TP_IDL, 0 violations)"
+                },
+                "rtl_lockstep_mismatches": 0
+              },
+              "nom_fast_1p32V_m40C": {
+                "pass": true,
+                "sdf_annotated": true,
+                "bank_pm_crcs_observed_hex": {
+                  "0": "0x0d81",
+                  "1": "0x3de6"
+                },
+                "x_or_z_errors_run_phase": 0,
+                "iss_lockstep_mismatches": 0,
+                "output_transitions": 1857,
+                "min_clk_to_out_ns": 1.032,
+                "max_clk_to_out_ns": 2.153,
+                "setup_margin_to_sample_ns": 10.513,
+                "elapsed_s": 67.59,
+                "samples_digest_sha256": "be20ea73e64b5e83506d65663b0c75f6d7328b73560a39560d8653c7793b3293",
+                "multi_engine_check": {
+                  "decoder": "reference_models.ethernet_10bt.decode + udp_payload",
+                  "violations": 0,
+                  "frame_octets": 64,
+                  "udp_port": 4660,
+                  "udp_payload_ascii": "HELLO JANE STREET!",
+                  "differential_pair_changes": 927,
+                  "burst_end_cycle": 3526,
+                  "max_pin_edge_error_ps": 2455,
+                  "logger_resolution_ps": 1,
+                  "summary": "60 MHz 2-engine lockstep 10BASE-T TX decoded 64-octet Ethernet/IPv4/UDP frame ('HELLO JANE STREET!' on port 4660, valid IEEE 802.3 FCS & >=250 ns TP_IDL, 0 violations)"
                 },
                 "rtl_lockstep_mismatches": 0
               }
