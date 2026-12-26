@@ -2518,7 +2518,7 @@ pending until issue #869 runs the held-out contest between `#867` and `#868`.
 ### End to end from cold power-up: hear a protocol, load its program, join the bus (issue #870, epic #862 phase 3)
 
 `verification/test_firmware_end_to_end.py` (`request-firmware-end-to-end.json`,
-record [`firmware-end-to-end/20261226-184845-3326a6b`](../verification/records/firmware-end-to-end/records/20261226-184845-3326a6b.md))
+record [`firmware-end-to-end/20261226-222743-0e98092`](../verification/records/firmware-end-to-end/records/20261226-222743-0e98092.md))
 boots `supervisor.hex` from an SPI flash model, lets it load `classify_rules.hex`
 into Engine 1 (DR 0033 is *Proposed*: used, not ratified), and puts the
 bus-row peers of #885 in the slots the verdict bytes name (`uart_peer.hex` in
@@ -2533,7 +2533,9 @@ is still `pending`). No `rtl/`, `src/` or `firmware/asm/` file changes.
   (`+0.2 %` here) that samples the ACK slot itself and follows the standard's
   fault confinement (ACK error: error flag, error delimiter, intermission,
   retransmit; error passive at TEC 128, then suspend transmission as well).
-  Self-test: `verification/test_can_node_model.py`.
+  Self-test: `verification/test_can_node_model.py` covers idle synchronization
+  on either side of a sample, a stuff bit after the final CRC bit, and the
+  TEC increase when a dominant bit overrides a passive ACK error flag.
 - **Hear CAN, load CAN, acknowledge (RTL, 20 ns clock)**: the chip, told
   nothing, names an error-passive node retrying `0x321 [0xFE]` at 125 kbit/s
   `0x04`, loads Slot 4, and acknowledges the fifth frame the node sent (frames
@@ -2552,6 +2554,8 @@ is still `pending`). No `rtl/`, `src/` or `firmware/asm/` file changes.
   start of the next (launch phases 28..40 of the node's 71-bit attempt), and
   names an *error-active* node's retry traffic (eleven-bit gaps) `0xC0` at
   every phase -- that is the bench's unknown-traffic case, with nothing
-  loaded and `uio_oe[7:4] == 0` throughout. `can_peer` could not join that
+  loaded and `uio_oe[7:4] == 0` throughout. The monitor starts at reset
+  assertion and catches a 500 ps W1 enable pulse 250 ps later in the negative
+  control. `can_peer` could not join that
   spacing either (twelve-bit idle window), curator note 6 on #870. The
   routed-netlist run at three corners is not part of this record.
