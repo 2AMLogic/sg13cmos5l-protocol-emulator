@@ -37,6 +37,7 @@ python3 verification/test_nec_ir_model.py
 python3 verification/test_ps2_model.py
 python3 verification/test_dali_model.py
 python3 verification/test_swd_model.py
+python3 verification/test_jtag_model.py
 python3 verification/test_modbus_rtu_model.py
 python3 verification/test_can_2a_model.py
 python3 verification/test_bus_devices.py
@@ -65,6 +66,7 @@ python3 firmware/tools/gen_classify_learned.py --check
 python3 firmware/tools/gen_can_peer.py --check
 python3 firmware/tools/check_firmware.py
 python3 firmware/tools/gen_eth_10bt.py --check
+python3 formal/tools/gen_lean_eth10bt.py --check
 python3 scripts/test_check_test_results.py
 python3 scripts/test_check_ratification_gate.py
 python3 scripts/test_check_datasheet.py
