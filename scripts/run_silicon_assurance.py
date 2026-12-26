@@ -4911,18 +4911,27 @@ def _load_metrics_csv(metrics_csv_path: Path) -> dict[str, Any]:
     return out
 
 
-def _resolve_signoff_sdfs(signoff_dir: Path, final_sdf_dirs: list[Path]) -> dict[str, Path]:
-    """Find a complete corner set, preferring flat files in the selected directory."""
+def _resolve_signoff_sdfs(
+    signoff_dir: Path,
+    final_sdf_dirs: list[Path],
+    *,
+    include_nested_flat: bool,
+) -> dict[str, Path]:
+    """Find a complete input set, with recursive flat discovery for image refreshes."""
     corners = {c.name for c in CORNER_SPECS}
     root_sdfs = {corner: signoff_dir / f"{corner}.sdf" for corner in corners}
     if all(path.is_file() for path in root_sdfs.values()):
         return root_sdfs
 
-    flat_by_dir: dict[Path, dict[str, Path]] = {}
-    for path in signoff_dir.rglob("*.sdf"):
-        if path.stem in corners and path.is_file():
-            flat_by_dir.setdefault(path.parent, {})[path.stem] = path
-    complete_sets = [(directory, paths) for directory, paths in flat_by_dir.items() if paths.keys() == corners]
+    complete_sets: list[tuple[Path, dict[str, Path]]] = []
+    if include_nested_flat:
+        flat_by_dir: dict[Path, dict[str, Path]] = {}
+        for path in signoff_dir.rglob("*.sdf"):
+            if path.stem in corners and path.is_file():
+                flat_by_dir.setdefault(path.parent, {})[path.stem] = path
+        complete_sets.extend(
+            (directory, paths) for directory, paths in flat_by_dir.items() if paths.keys() == corners
+        )
 
     for directory in final_sdf_dirs:
         matches = {
@@ -4984,7 +4993,7 @@ def _resolve_signoff_files(
     commit_jsons = sorted(signoff_dir.rglob("commit_id.json"))
     pdk_jsons = sorted(signoff_dir.rglob("pdk.json"))
     stapostpnr_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "57-openroad-stapostpnr")
-    final_sdf_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "sdf" and "final" in p.parts)
+    final_sdf_dirs = _find_in_roots(lambda p: p.is_dir() and p.name == "sdf" and p.parent.name == "final")
     foundry_drc_xmls = _find_in_roots(lambda p: p.is_file() and p.name == "drc_sg13cmos5l.xml")
 
     return {
@@ -4998,7 +5007,9 @@ def _resolve_signoff_files(
         "pdk_json": pdk_jsons[0] if pdk_jsons else None,
         "stapostpnr": stapostpnr_dirs[0] if stapostpnr_dirs else None,
         "foundry_drc_xml": foundry_drc_xmls[0] if foundry_drc_xmls else None,
-        "sdf_by_corner": _resolve_signoff_sdfs(signoff_dir, final_sdf_dirs),
+        "sdf_by_corner": _resolve_signoff_sdfs(
+            signoff_dir, final_sdf_dirs, include_nested_flat=not require_sta_inputs
+        ),
     }
 
 
@@ -6287,8 +6298,8 @@ def main() -> int:
                 "FATAL: --refresh-images requires signoff final/sdf/<corner>/*.sdf or flat <corner>.sdf files"
             )
 
-        # Normalize all 3 SDFs (preferring sign-off final/sdf/*.sdf or flat <corner>.sdf bytes if present,
-        # while verifying SHA-256 provenance against existing_doc on --refresh-images!)
+        # Use explicit signoff inputs or this rebuild's OpenSTA outputs. Image
+        # refreshes can discover nested flat sets and verify the recorded hashes.
         norm_sdfs: dict[str, Path] = {}
         raw_sdf_shas: dict[str, str] = {}
         norm_sdf_shas: dict[str, str] = {}

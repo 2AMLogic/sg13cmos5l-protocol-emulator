@@ -38,6 +38,8 @@ Standard library only; registered in `scripts/lint-manifest.txt`.
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stderr
+import io
 import json
 from pathlib import Path
 import re
@@ -45,6 +47,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
@@ -1392,6 +1395,79 @@ def test_signoff_sdf_set_resolution() -> None:
         assert rsa._resolve_signoff_files(root, require_sta_inputs=False)["sdf_by_corner"] == paths
 
 
+def test_full_rebuild_sdf_inputs() -> None:
+    class StopBeforeSimulation(Exception):
+        pass
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        signoff = root / "signoff"
+        archived = signoff / "archived"
+        archived.mkdir(parents=True)
+        netlist = signoff / f"{rsa.HDL_TOPLEVEL}.v"
+        netlist.touch()
+        spef = signoff / f"{rsa.HDL_TOPLEVEL}.nom.spef"
+        spef.touch()
+        (signoff / "metrics.csv").write_text("Metric,Value\n", encoding="utf-8")
+
+        pdk = root / "pdk"
+        models = pdk / "ihp-sg13cmos5l" / "libs.ref" / "sg13cmos5l_stdcell" / "verilog"
+        models.mkdir(parents=True)
+        for name in ("stdcell", "udp"):
+            (models / f"sg13cmos5l_{name}.v").touch()
+
+        def sdf_text(source: str, corner: str) -> str:
+            return f'(DELAYFILE (DESIGN "{source}:{corner}"))\n'
+
+        def extract(corner, _openroad, _pdk, sta_netlist, sta_spef, _sdc, work_dir, _prefixes):
+            assert sta_netlist == netlist and sta_spef == spef
+            path = work_dir / f"{corner.name}.sdf"
+            path.write_text(sdf_text("OpenSTA", corner.name), encoding="utf-8")
+            return {"sdf_path": path, "setup_ws_ns": 0.0, "hold_ws_ns": 0.0}
+
+        argv = [
+            "run_silicon_assurance.py", "--only-images", "jtag_probe",
+            "--signoff-dir", str(signoff), "--pdk-root", str(pdk),
+            "--openroad-bin", str(root / "openroad"),
+        ]
+
+        def check_normalization(expected_source: str) -> None:
+            with (
+                patch.object(sys, "argv", argv),
+                patch.object(
+                    rsa, "_audit_sram_buffers_in_netlist",
+                    return_value={"sram_macro_count": 0, "sram_prefixes": []},
+                ),
+                patch.object(rsa, "_run_openroad_corner_sta_and_sdf", side_effect=extract),
+                patch.object(rsa, "normalize_sdf_text", wraps=rsa.normalize_sdf_text) as normalize,
+                patch.object(rsa, "_write_protocol_runner_tb", side_effect=StopBeforeSimulation),
+                redirect_stderr(io.StringIO()),
+            ):
+                try:
+                    rsa.main()
+                except StopBeforeSimulation:
+                    pass
+                else:
+                    raise AssertionError("full rebuild did not reach simulation setup")
+            actual = [call.args[0] for call in normalize.call_args_list]
+            expected = [sdf_text(expected_source, corner) for corner in EXPECTED_CORNERS]
+            assert actual == expected, actual
+
+        for corner in EXPECTED_CORNERS:
+            (archived / f"{corner}.sdf").write_text(sdf_text("archived", corner), encoding="utf-8")
+        check_normalization("OpenSTA")
+
+        for corner in EXPECTED_CORNERS:
+            directory = signoff / "final" / "sdf" / corner
+            directory.mkdir(parents=True)
+            (directory / f"{rsa.HDL_TOPLEVEL}.sdf").write_text(sdf_text("final", corner), encoding="utf-8")
+        check_normalization("final")
+
+        for corner in EXPECTED_CORNERS:
+            (signoff / f"{corner}.sdf").write_text(sdf_text("root", corner), encoding="utf-8")
+        check_normalization("root")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1420,7 +1496,8 @@ def main() -> int:
     test_jtag_pin_event_grading()
     test_jtag_shift_ir_report_between_strobes()
     test_signoff_sdf_set_resolution()
-    total = len(summary_tests) + 7
+    test_full_rebuild_sdf_inputs()
+    total = len(summary_tests) + 8
     print(f"PASS: {total}/{total} silicon assurance unit test suites passed ({args.summary.name})")
     return 0
 
