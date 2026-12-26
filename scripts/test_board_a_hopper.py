@@ -348,6 +348,35 @@ class BoardAHopperTests(unittest.TestCase):
         self.assertEqual(exchange["reply_values"], [])
         self.assertEqual(exchange["verdict"], "wrong")
 
+    def test_uart_start_bit_must_be_low_at_its_center(self) -> None:
+        # A full START followed by idle encodes 0xff. A one-sample pulse
+        # has identical DATA and STOP samples but cannot start a frame.
+        for direction in ("request", "reply"):
+            for width in (20, 1000):
+                with self.subTest(direction=direction, width=width):
+                    sender, peer = Signal(1), Signal(1)
+                    if direction == "reply":
+                        encode_uart(0xa5, hopper.UART_BAUD, sender, 40_000)
+                        pulse, start = peer, 51_000
+                    else:
+                        pulse, start = sender, 40_000
+                        encode_uart(0xa5, hopper.UART_BAUD, peer, 51_000)
+                    pulse.add(start, 0)
+                    pulse.add(start + width, 1)
+                    rows = hopper.decode_slot_exchanges_from_signals(
+                        seed=1, slot_idx=0, slot_kind="protocol", protocol="uart",
+                        a2b={2: sender}, b2a={1: peer}, w_start_ns=0, w_end_ns=100_000,
+                    )
+                    if width == 1000:
+                        self.assertEqual([row["verdict"] for row in rows], ["ok"])
+                    else:
+                        self.assertFalse(any(row["verdict"] == "ok" for row in rows))
+                        violation = "sender_framing_error" if direction == "request" else "framing_error"
+                        error, = [row for row in rows if violation in row["violations"]]
+                        if direction == "reply":
+                            self.assertEqual(error["reply_values"], [])
+                            self.assertEqual(error["reply_end_ns"], [start + width])
+
     def test_unsolicited_uart_before_first_request_is_recorded(self) -> None:
         a, b = Signal(1), Signal(1)
         encode_uart(0xee, hopper.UART_BAUD, b, 100_000)
@@ -571,9 +600,12 @@ class BoardAHopperTests(unittest.TestCase):
 
     def test_physical_capture_requires_tail_of_started_reply(self) -> None:
         closing = 5_001_000
-        for protocol in ("uart", "can"):
+        for protocol, propagation_ns in (("uart", 0), ("can", 0), ("can", 40)):
             for bad_reply in (False, True):
-                with self.subTest(protocol=protocol, bad_reply=bad_reply), tempfile.TemporaryDirectory() as tmp:
+                with (
+                    self.subTest(protocol=protocol, bad_reply=bad_reply, propagation_ns=propagation_ns),
+                    tempfile.TemporaryDirectory() as tmp,
+                ):
                     root = Path(tmp)
                     cfg = hopper.HopScheduleConfig(
                         seed=1, num_slots=1, protocols=(protocol,), include_silence=False,
@@ -590,7 +622,7 @@ class BoardAHopperTests(unittest.TestCase):
                     else:
                         expected = 0x33
                         period = int(hopper.CAN_BIT_NS)
-                        reply_start = closing - period
+                        reply_start = closing - (20 if propagation_ns else period)
                         request_body, tail = encode_frame(hopper.CAN_REQ_ID, b"\x32")
                         request_length = (len(request_body) + len(tail)) * period
                         for start, value in ((600_000, expected),
@@ -602,7 +634,8 @@ class BoardAHopperTests(unittest.TestCase):
                             ):
                                 for i, bit in enumerate(body + [1, 0, 1] + [1] * 7):
                                     t = t0 + i * period
-                                    sender.add(t, bit if t < closing else 1)
+                                    bus_time = t + (propagation_ns if from_b else 0)
+                                    sender.add(bus_time, bit if bus_time < closing else 1)
                                     peer.add(t, bit if from_b and i < len(body)
                                              else int(from_b or i != len(body) + 1))
                             reply_end = start + (len(reply_body) + 10) * period
@@ -681,16 +714,20 @@ class BoardAHopperTests(unittest.TestCase):
             peer.add(start + i * period, int(i != len(body) + 1))
         reply_start = start + (len(body) + len(tail) + 3) * period
         peer.add(reply_start, 0)
-        marker = reply_start + 20
-        exchanges = hopper.decode_slot_exchanges_from_signals(
-            seed=1, slot_idx=0, slot_kind="protocol", protocol="can",
-            a2b={2: bus}, b2a={1: peer}, w_start_ns=0, w_end_ns=marker,
-            capture_end_ns=marker + 1280,
-        )
-        failure, = [e for e in exchanges if e["verdict"] == "wrong"]
-        self.assertIn("incomplete_reply", failure["violations"])
-        self.assertEqual(failure["reply_start_ns"], [reply_start])
-        self.assertEqual(failure["reply_end_ns"], [])
+        for lead_ns in (20, 40, 60):
+            with self.subTest(lead_ns=lead_ns):
+                marker = reply_start + lead_ns
+                exchanges = hopper.decode_slot_exchanges_from_signals(
+                    seed=1, slot_idx=0, slot_kind="protocol", protocol="can",
+                    a2b={2: bus}, b2a={1: peer}, w_start_ns=0, w_end_ns=marker,
+                    capture_end_ns=marker + 1280,
+                )
+                failure, = [e for e in exchanges if e["verdict"] == "wrong"]
+                self.assertIn("incomplete_reply", failure["violations"])
+                self.assertEqual(failure["reply_start_ns"], [reply_start])
+                self.assertEqual(failure["reply_end_ns"], [])
+                self.assertEqual("peer_frame_missing_from_bus" in failure["violations"], lead_ns > 40)
+                self.assertEqual(failure["sent_value"], None if lead_ns > 40 else "0x32")
 
     def test_noise_burst_only_at_end_of_long_slot_fails(self) -> None:
         cfg = hopper.HopScheduleConfig(seed=0, num_slots=1)
@@ -892,6 +929,86 @@ class BoardAHopperTests(unittest.TestCase):
             self.assertEqual([s.slot_label for s in live], ["silence", "can", "noise", "uart"])
             for slot in payload["slots"]:
                 self.assertEqual(slot["observed_window_ns"], slot["planned_duration_ns"])
+
+    def test_live_hop_checks_both_lane_capabilities_before_setup(self) -> None:
+        codec = runner.HostBridgeCodec
+        for legacy in ("A", "B"):
+            with self.subTest(legacy=legacy), tempfile.TemporaryDirectory() as tmp:
+                ports = {board: mock.MagicMock() for board in ("A", "B")}
+                for board, ser in ports.items():
+                    ser.__enter__.return_value = ser
+                    # Both identify as ICP2 v3. The old wrapper's five
+                    # runtime status bits can all be set independently.
+                    ser.read.return_value = b"\x5a\x81ICP2\x03" + bytes([0x1f if board == legacy else 0x20])
+                schedule = Path(tmp) / "hop.schedule.json"
+                with mock.patch.object(runner, "open_serial_port", side_effect=lambda port, **kw: ports[port]):
+                    with self.assertRaisesRegex(RuntimeError, f"Board {legacy}.*one-way"):
+                        hopper.run_hardware_board_a_hopper(
+                            port_a="A", port_b="B", baud=1_000_000, seed=3, num_slots=1,
+                            mean_interval_s=0.005, jitter_pct=0, reload_mode="host-bridge", schedule_path=schedule,
+                        )
+                for ser in ports.values():
+                    self.assertTrue(all(call.args == (codec.encode_ping(),) for call in ser.write.call_args_list))
+                self.assertEqual(json.loads(schedule.read_text())["control_status"], "pending")
+
+    def test_live_deadline_stops_and_mutes_before_disconnect(self) -> None:
+        if not _has_iverilog() and ALLOW_NO_IVERILOG:
+            self.skipTest("iverilog not installed in this tool-light environment")
+
+        codec = runner.HostBridgeCodec
+        words = runner.parse_hex_words(REPO_ROOT / "firmware/build/uart_sender.hex")
+        crc = runner.compute_pm_crc(words)
+        start = hopper.BENCH_ONEWAY_LANES | hopper.BENCH_LANE_MUX_UART_CROSS | hopper.MARKER_HOLD_RESET
+        stop = hopper.BENCH_ONEWAY_LANES | hopper.BENCH_LANE_MUX_MUTE | hopper.MARKER_HOLD_RESET
+        packets = {
+            "B": [(codec.encode_ping(), 8), (codec.encode_set_bench(hopper.BOARD_B_FIXED_BENCH_CFG), 3)],
+            "A": [(codec.encode_ping(), 8), (codec.encode_stage_prog(words), 6),
+                  (hopper.encode_pulse_marker(start), 4), (codec.encode_exec(crc, 64), 7),
+                  (hopper.encode_pulse_marker(stop), 4)],
+        }
+        # Run the wire commands through the real bridges. Leave time to see
+        # UART traffic before the abort, and to observe the idle lanes after.
+        script = ["W 3c"]
+        for board, commands in packets.items():
+            for command, count in commands:
+                script.extend(f"{board} {byte:02x}" for byte in command)
+                script.append(f"{board.lower()} {count}")
+                if command[1] == runner.CMD_EXEC:
+                    script.append("D 10000")
+        script.extend(["D 10000", "A a5", "A 04", "a 8"])
+        cur_a, cur_b, la, _ = hopper._run_twoboard_sim_with_la(script)
+        started, stopped = la.marker_rising_ns
+        self.assertGreater(len(hopper._slice_signal(la.a2b[2], started, stopped).transitions), 10)
+        for lane in la.a2b.values():
+            self.assertEqual(hopper._wire_activity(lane, stopped, la.end_ns), (True, 0))
+        replies = {b: [cur.take(count) for _, count in packets[b]] for b, cur in (("A", cur_a), ("B", cur_b))}
+        pins = codec.decode_read_pins(cur_a.take(8))
+        self.assertEqual(pins["bench_flags"], stop & 0x3f)
+        self.assertEqual(pins["uio_oe"] & 0xf0, 0)
+        cur_a.assert_done()
+        cur_b.assert_done()
+
+        for lose_stop_ack in (False, True):
+            with self.subTest(lose_stop_ack=lose_stop_ack), tempfile.TemporaryDirectory() as tmp:
+                schedule = Path(tmp) / "hop.schedule.json"
+                ports = {b: mock.MagicMock() for b in packets}
+                for b, ser in ports.items():
+                    ser.__enter__.return_value = ser
+                    ser.read.side_effect = list(replies[b])
+                if lose_stop_ack:
+                    ports["A"].read.side_effect = [*replies["A"][:-1], OSError("USB disconnected")]
+                with (mock.patch.object(runner, "open_serial_port", side_effect=lambda port, **kw: ports[port]),
+                      mock.patch.object(hopper.time, "monotonic_ns", side_effect=[0, 1000, 1000, 11_001_000]),
+                      mock.patch.object(hopper.time, "sleep")):
+                    with self.assertRaisesRegex(RuntimeError, "missed the scheduled marker deadline"):
+                        hopper.run_hardware_board_a_hopper(
+                            port_a="A", port_b="B", baud=1_000_000, seed=3, num_slots=1,
+                            mean_interval_s=0.005, jitter_pct=0, reload_mode="host-bridge", schedule_path=schedule,
+                        )
+                for board, commands in packets.items():
+                    self.assertEqual(ports[board].write.call_args_list, [mock.call(cmd) for cmd, _ in commands])
+                with self.assertRaisesRegex(ValueError, "completed physical hop"):
+                    hopper.decode_hardware_hop_capture(schedule, Path(tmp) / "trace", Path(tmp) / "truth")
 
     def test_hopper_checks_each_program_start_acknowledgement(self) -> None:
         codec = runner.HostBridgeCodec

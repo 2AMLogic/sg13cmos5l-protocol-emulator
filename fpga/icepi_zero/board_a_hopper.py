@@ -27,6 +27,7 @@ import json
 from array import array
 from bisect import bisect_left, bisect_right
 from collections import Counter
+from contextlib import contextmanager, suppress
 import subprocess
 import sys
 import tempfile
@@ -65,6 +66,7 @@ CAN_BIT_NS = 8_000.0  # 400 cycles * 20 ns (125 kbit/s)
 # uart_sender's first IN is at the end of STOP, then 199 more every 5 clocks.
 # The physical B lane passes through two flip-flops before that last IN.
 UART_REPLY_DEADLINE_NS = 10 * UART_BIT_NS + (199 * 5 - 2) * CLK_PERIOD_NS
+CAN_LANE_SYNC_NS = 2 * CLK_PERIOD_NS  # ui_ext_meta -> ui_ext_sync on A
 # can_sender's first rx_sof IN is 813 clocks after EOF (two intermission
 # bits plus rx_arm setup). The last of 250 polls is 249 * 20 clocks later.
 # SOF here is measured on the already synchronized combined CAN bus.
@@ -84,6 +86,7 @@ BAD_ECHO_REQUEST = 0xCA  # reached well after the old 0.6 ms sampling window
 SYNC_REQ = 0xA5
 SYNC_RSP = 0x5A
 CMD_PULSE_MARKER = 0x05
+PING_CAP_ONEWAY_LANES = 0x20
 
 BENCH_ONEWAY_LANES = 0x08
 BENCH_LANE_MUX_DIRECT = 0x00      # Board B fixed mapping; Board A I2C/SPI/PS2/1-Wire/SWD
@@ -95,6 +98,7 @@ BOARD_B_FIXED_BENCH_CFG = BENCH_ONEWAY_LANES | BENCH_LANE_MUX_DIRECT  # 0x08
 JUMPER_UNPLUGGED = 0x00
 JUMPER_ONEWAY_ALL4 = 0x3C  # bits 5:2 = 4'b1111 (all 4 A->B and 4 B->A lanes plugged)
 MARKER_HOLD_RESET = 0x40  # CMD_PULSE_MARKER request flag for host-bridge reloads
+STOP_MARKER_FLAGS = BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE | MARKER_HOLD_RESET
 MARKER_SUPERVISOR = 0x80  # dispatch low three bits as the supervisor flash slot
 
 # Board A SPI flash slot assignments for `supervisor.asm` self-reload
@@ -505,11 +509,11 @@ def _slice_signal(sig: Signal, t0: float, t1: float) -> Signal:
 
 def _decode_uart_frames_resilient(
     sig: Signal, t0: float, t1: float, *, capture_end: Optional[float] = None,
-) -> Tuple[List[Any], List[float], List[float]]:
+) -> Tuple[List[Any], List[Tuple[float, float]], List[float]]:
     """Decode bounded frames, retaining framing errors and unfinished starts."""
     dec = UartDecoder(UART_BAUD)
     good_frames: List[Any] = []
-    framing_errors: List[float] = []
+    framing_errors: List[Tuple[float, float]] = []
     incomplete: List[float] = []
     cursor = t0
     start = bisect_left(sig.transitions, t0, key=lambda edge: edge[0])
@@ -520,6 +524,13 @@ def _decode_uart_frames_resilient(
             break
         if level != 0 or t_ns < cursor:
             continue
+        center = t_ns + 0.5 * UART_BIT_NS
+        if center < available and _level_at(sig, center):
+            # A receiver re-arms when a candidate START is high at its
+            # center. The pulse owns no subsequent DATA or STOP interval.
+            framing_errors.append((t_ns, sig.transitions[idx + 1][0]))
+            cursor = center
+            continue
         if t_ns + 10 * UART_BIT_NS > available:
             incomplete.append(t_ns)
             break
@@ -527,7 +538,7 @@ def _decode_uart_frames_resilient(
         try:
             good_frames.extend(dec.decode(frame, t_ns - 1, max_frames=1))
         except UartFrameError:
-            framing_errors.append(t_ns)
+            framing_errors.append((t_ns, t_ns + 10 * UART_BIT_NS))
         cursor = t_ns + 9.5 * UART_BIT_NS
     return good_frames, framing_errors, incomplete
 
@@ -729,18 +740,18 @@ def decode_slot_exchanges_from_signals(
                 ["unsolicited_peer_frame"], "wrong", reply_starts=[rep.t_start],
                 reply_ends=[rep.t_start + 10 * UART_BIT_NS],
             ))
-        for error in _events_between(rep_errors, peer_start, first_req, lambda t: t):
+        for error, end in _events_between(rep_errors, peer_start, first_req, lambda pair: pair[0]):
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, error, None, None, [],
                 ["unsolicited_peer_framing_error"], "wrong", reply_starts=[error],
-                reply_ends=[error + 10 * UART_BIT_NS],
+                reply_ends=[end],
             ))
         for start in _events_between(incomplete, peer_start, first_req, lambda t: t):
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, start, None, None, [],
                 ["incomplete_reply"], "wrong", reply_starts=[start],
             ))
-        for error in req_errors:
+        for error, _ in req_errors:
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, error, None, None, [], ["sender_framing_error"], "wrong",
             ))
@@ -748,11 +759,12 @@ def decode_slot_exchanges_from_signals(
             next_ns = reqs[idx + 1].t_start if idx + 1 < len(reqs) else w_end_ns
             reply_start = req.t_start + 9.5 * UART_BIT_NS
             candidates = _events_between(reps, req.t_start, next_ns, lambda r: r.t_start)
-            framing = _events_between(rep_errors, req.t_start, next_ns, lambda t: t)
+            framing = _events_between(rep_errors, req.t_start, next_ns, lambda pair: pair[0])
             unfinished = _events_between(incomplete, req.t_start, next_ns, lambda t: t)
             errors = ["framing_error"] * len(framing) + ["incomplete_reply"] * len(unfinished)
             deadline = req.t_start + UART_REPLY_DEADLINE_NS
-            starts = sorted([r.t_start for r in candidates] + list(framing))
+            timings = sorted([(r.t_start, r.t_start + 10 * UART_BIT_NS) for r in candidates] + list(framing))
+            starts = [start for start, _ in timings]
             if any(t > deadline for t in starts + list(unfinished)):
                 errors.append("late_reply")
             expected = req.data ^ UART_XOR_MASK
@@ -771,7 +783,7 @@ def decode_slot_exchanges_from_signals(
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, req.t_start, req.data, expected, values,
                 errors, verdict, reply_starts=starts + list(unfinished),
-                reply_ends=[t + 10 * UART_BIT_NS for t in starts],
+                reply_ends=[end for _, end in timings],
             ))
     elif protocol == "can":
         frames, violations, incomplete = _decode_can_frames(
@@ -780,6 +792,46 @@ def decode_slot_exchanges_from_signals(
         # An unfinished A transmission may end at its switch. B is still
         # transmitting on its own lane, so an unfinished B SOF is a failure.
         incomplete_replies = [t for t in incomplete if not _level_at(peer, t)]
+        # Inspect idle gaps on the combined bus for traffic on B alone.
+        # Reconcile the two sources before matching replies to requests.
+        gaps = list(zip([peer_start] + [f.t_end for f in frames],
+                        [f.t_start for f in frames] + [w_end_ns]))
+        for start, end in gaps:
+            peer_frames, peer_violations, unfinished = _decode_can_frames(
+                peer, start, end, peer_tail=peer,
+                capture_end=capture_end_ns if end == w_end_ns else None,
+            )
+            for frame in peer_frames:
+                # A can mute before its two input flip-flops forward B's
+                # SOF. Feed that last directional frame into the same request
+                # matcher, including its protocol violations and payload.
+                if end == w_end_ns and frame.t_start >= end - CAN_LANE_SYNC_NS and not incomplete:
+                    frames.append(frame)
+                    violations.extend(_events_between(
+                        peer_violations, frame.t_start, frame.t_end, lambda v: v.t_ns,
+                    ))
+                elif frame.crc_ok:
+                    exchanges.append(exchange_record(
+                        seed, slot_idx, protocol, frame.t_start, None, None,
+                        ["0x" + bytes(frame.data).hex()] if frame.data else [],
+                        ["peer_frame_missing_from_bus"], "wrong",
+                        reply_starts=[frame.t_start], reply_ends=[frame.t_end],
+                    ))
+            # The combined-bus decode already retained any unfinished B SOF.
+            # For an unfinished A request, a B edge after its SOF may be
+            # that request's ACK. Still check for full peer frames in gaps.
+            if end == w_end_ns and not incomplete_replies:
+                for t in unfinished:
+                    if incomplete and t >= incomplete[0]:
+                        continue
+                    if t >= end - CAN_LANE_SYNC_NS:
+                        incomplete_replies.append(t)
+                        continue
+                    exchanges.append(exchange_record(
+                        seed, slot_idx, protocol, t, None, None, [],
+                        ["peer_frame_missing_from_bus", "incomplete_reply"], "wrong", reply_starts=[t],
+                    ))
+
         reqs = [f for f in frames if f.can_id == CAN_REQ_ID and not f.rtr and f.dlc == 1
                 and _level_at(peer, f.t_start + 0.5 * CAN_BIT_NS)]
         first_req = reqs[0].t_start if reqs else w_end_ns
@@ -805,7 +857,8 @@ def decode_slot_exchanges_from_signals(
             # EOF. The half-open interval admits SOF exactly at the boundary.
             intermission_end = min(req.t_end + IFS_BITS * CAN_BIT_NS, w_end_ns)
             idle, edges = _wire_activity(a2b[2], req.t_end, intermission_end)
-            if not idle or edges:
+            starts = [r.t_start for r in replies] + list(unfinished)
+            if not idle or edges or any(t < intermission_end for t in starts):
                 errors.append("can_intermission")
             req_ack = _can_ack_sample(req)
             b_ack = not _level_at(peer, req_ack)
@@ -845,37 +898,9 @@ def decode_slot_exchanges_from_signals(
                 verdict = "interrupted" if interrupted else "timeout"
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, req.t_start, req.data[0], expected, values, errors, verdict,
-                reply_starts=[r.t_start for r in replies] + list(unfinished),
+                reply_starts=starts,
                 reply_ends=[r.t_end for r in replies],
             ))
-        # A complete B frame that never reached the combined bus still counts
-        # as peer traffic. Within a combined frame the direction is tested above.
-        gaps = list(zip([peer_start] + [f.t_end for f in frames],
-                        [f.t_start for f in frames] + [w_end_ns]))
-        for start, end in gaps:
-            peer_frames, _, unfinished = _decode_can_frames(
-                peer, start, end, peer_tail=peer,
-                capture_end=capture_end_ns if end == w_end_ns else None,
-            )
-            for frame in peer_frames:
-                if frame.crc_ok:
-                    exchanges.append(exchange_record(
-                        seed, slot_idx, protocol, frame.t_start, None, None,
-                        ["0x" + bytes(frame.data).hex()] if frame.data else [],
-                        ["peer_frame_missing_from_bus"], "wrong",
-                        reply_starts=[frame.t_start], reply_ends=[frame.t_end],
-                    ))
-            # A B SOF already seen on the combined bus was logged above.
-            # For an unfinished A request, a B edge after its SOF may be
-            # that request's ACK. Still check for full peer frames in gaps.
-            if end == w_end_ns and not incomplete_replies:
-                for t in unfinished:
-                    if incomplete and t >= incomplete[0]:
-                        continue
-                    exchanges.append(exchange_record(
-                        seed, slot_idx, protocol, t, None, None, [],
-                        ["peer_frame_missing_from_bus", "incomplete_reply"], "wrong", reply_starts=[t],
-                    ))
     else:
         raise ValueError(f"unsupported protocol {protocol!r}")
 
@@ -1363,7 +1388,7 @@ def run_twoboard_seeded_hop_simulation(
 
         previous_cycles = slot.duration_cycles
 
-    marker(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE | MARKER_HOLD_RESET, previous_cycles, len(schedule) + 1)
+    marker(STOP_MARKER_FLAGS, previous_cycles, len(schedule) + 1)
     work_dir = Path(out_dir) if out_dir is not None else Path(tempfile.mkdtemp(prefix="board_a_hop_out_"))
     work_dir.mkdir(parents=True, exist_ok=True)
     la_path = work_dir / "la_trace.txt"
@@ -1384,6 +1409,39 @@ def run_twoboard_seeded_hop_simulation(
 # ===========================================================================
 # 5. Live Hardware USB-UART Board A Hopper (`--port`)
 # ===========================================================================
+
+
+@contextmanager
+def _open_hop_controller(port_a: str, port_b: str, baud: int) -> Iterator[Any]:
+    """Verify both lane wrappers, set B's fixed mapping and guard A until close."""
+    import run_icepi_zero as runner
+
+    with (
+        runner.open_serial_port(port=port_a, baud=baud, timeout=5.0) as ser,
+        runner.open_serial_port(port=port_b, baud=baud, timeout=5.0) as peer,
+    ):
+        for board, port in (("A", ser), ("B", peer)):
+            port.reset_input_buffer()
+            port.write(runner.HostBridgeCodec.encode_ping())
+            _, version, status = runner.HostBridgeCodec.decode_ping(port.read(8))
+            if not status & PING_CAP_ONEWAY_LANES:
+                raise RuntimeError(f"Board {board} ICP2 v{version} lacks the one-way lane capability")
+
+        # Configure the fixed lane mapping once, preserving B's running image.
+        peer.write(runner.HostBridgeCodec.encode_set_bench(BOARD_B_FIXED_BENCH_CFG))
+        if runner.HostBridgeCodec.decode_set_bench(peer.read(3)) != BOARD_B_FIXED_BENCH_CFG:
+            raise RuntimeError("Board B did not acknowledge its fixed lane mapping")
+
+        try:
+            yield ser
+        except BaseException:
+            # The bridge may already be transmitting even if its ACK was
+            # lost. Bypass scheduling and try the atomic reset + mute while
+            # A's port is open, retaining the acquisition's original error.
+            with suppress(Exception):
+                ser.write(encode_pulse_marker(STOP_MARKER_FLAGS))
+                ser.read(4)
+            raise
 
 
 def run_hardware_board_a_hopper(
@@ -1425,18 +1483,7 @@ def run_hardware_board_a_hopper(
         "noise": runner.parse_hex_words(SCRIPT_DIR / "firmware" / "board_a_noise.hex"),
     } if reload_mode == "host-bridge" else {}
 
-    # Configure the fixed lane mapping exactly once, preserving B's running image.
-    with runner.open_serial_port(port=port_b, baud=baud, timeout=5.0) as peer:
-        peer.reset_input_buffer()
-        peer.write(codec.encode_set_bench(BOARD_B_FIXED_BENCH_CFG))
-        if codec.decode_set_bench(peer.read(3)) != BOARD_B_FIXED_BENCH_CFG:
-            raise RuntimeError("Board B did not acknowledge its fixed lane mapping")
-
-    with runner.open_serial_port(port=port_a, baud=baud, timeout=5.0) as ser:
-        ser.reset_input_buffer()
-        ser.write(codec.encode_ping())
-        codec.decode_ping(ser.read(8))
-
+    with _open_hop_controller(port_a, port_b, baud) as ser:
         def send(command: bytes, count: int) -> bytes:
             ser.write(command)
             return ser.read(count)
@@ -1463,26 +1510,26 @@ def run_hardware_board_a_hopper(
 
         origin_ns, first_seq = 0, None
         for slot in schedule:
-            if reload_mode == "host-bridge":
-                # Stage while the preceding image runs. EXEC switches the
-                # program only after the marker, so USB upload time is off the deadline.
-                if slot.slot_kind != "silence":
-                    words = images[slot.slot_label]
-                    codec.check_stage_prog(send(codec.encode_stage_prog(words), 6), board="A", words=words)
+            load_image = reload_mode == "host-bridge" and slot.slot_kind != "silence"
+            if load_image:
+                # Stage while the preceding image runs. EXEC after the marker
+                # keeps USB upload time off the switch deadline.
+                words = images[slot.slot_label]
+                codec.check_stage_prog(send(codec.encode_stage_prog(words), 6), board="A", words=words)
 
             deadline = origin_ns + slot.start_t_ns if first_seq is not None else 0
             sent_ns, seq = pulse(_slot_marker_flags(slot, reload_mode), deadline,
                                  first_seq + slot.slot if first_seq is not None else None)
             if first_seq is None:
                 origin_ns, first_seq = sent_ns, seq
-            if reload_mode == "host-bridge" and slot.slot_kind != "silence":
+            if load_image:
                 crc = runner.compute_pm_crc(words)
                 exec_cmd = codec.encode_exec(crc, 64, hold_reset_after=False)
                 codec.check_exec_started(send(exec_cmd, 7), board="A", expected_crc=crc)
                 if slot.slot_kind == "noise":
                     header.setdefault("host_reload_elapsed_ns", {})[str(slot.slot)] = time.monotonic_ns() - sent_ns
 
-        pulse(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE | MARKER_HOLD_RESET,
+        pulse(STOP_MARKER_FLAGS,
               origin_ns + schedule[-1].start_t_ns + schedule[-1].duration_ns,
               first_seq + len(schedule))
 

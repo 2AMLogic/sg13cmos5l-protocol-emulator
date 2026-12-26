@@ -669,7 +669,9 @@ module host_bridge #(
                 rsp_buf[5] <= "2";
                 // ICP2 v3 guarantees 16 KiB staging. Legacy v2 has 4 KiB.
                 rsp_buf[6] <= (FLASH_ADDR_W == 14) ? 8'h03 : 8'h02;
-                rsp_buf[7] <= bridge_status_byte;
+                // PING status[5] advertises the one-way lane mux and
+                // atomic switch marker independently of flash capacity.
+                rsp_buf[7] <= bridge_status_byte | 8'h20;
                 rsp_len    <= 4'd8;
                 rsp_idx    <= 4'd0;
                 state      <= ST_TX_BUF;

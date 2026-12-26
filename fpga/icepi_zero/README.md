@@ -319,12 +319,17 @@ python3 fpga/icepi_zero/run_icepi_zero.py \
 ```
 
 For a live run, start Board B's intended detector/responder image
-independently. The runner selects Board B's fixed `0x08` lane mapping once via
+independently. Before configuring either board, the runner checks bit 5
+(`0x20`) of each bridge's `PING` status byte for one-way lane support.
+It then selects Board B's fixed `0x08` lane mapping once via
 `--port-b`, leaving its program running throughout the hop. Board A owns the
 entire schedule. A laptop reload pre-stages the next image and holds A's DUT
 in reset on the marker edge until the new image starts. A pulsed marker at
-the end closes the final slot and puts A's lanes in idle. The next ordinary
-capture explicitly configures its bench flags and RLE format.
+the end closes the final slot and puts A's lanes in idle. If a deadline or
+bridge command fails during the schedule, the runner attempts the same reset
+and mute before closing A's serial port. Only a completed schedule can be
+graded. The next ordinary capture explicitly configures its bench flags and
+RLE format.
 
 1. Arm a continuously recording analyzer at 50 MHz or faster on all eight
    one-way lanes and A's Header Pin 23. Start before the first pulse and stop
@@ -350,8 +355,9 @@ capture explicitly configures its bench flags and RLE format.
 The decoder writes `board-a-truth-log/v1` JSONL and grades the entire
 marker-to-marker window using the UART and CAN reference receivers. Each
 exchange records sent data, reply start and end times, payloads, and receiver
-violations. A reply that starts after the sender's final receive poll is
-recorded as `wrong` with a `late_reply` violation. At 50 MHz the last UART
+violations. In either UART direction, the start bit must be low at its
+midpoint to qualify a byte. A reply that starts after the sender's final
+receive poll is recorded as `wrong` with a `late_reply` violation. At 50 MHz the last UART
 start on B's lane is 29.86 µs after A's start bit, including the two input
 synchronizer clocks. On the combined CAN bus, the first three bit periods
 after request EOF must be recessive. At 125 kbit/s the earliest valid reply
@@ -363,8 +369,10 @@ the reply body and B's ACK to A's request.
 A reply that starts before a marker belongs to the preceding request, even
 when it finishes in the next slot. Keep recording through the end of an
 in-flight reply at the closing marker. An otherwise valid reply cut off at A
-by a switch is recorded as `interrupted`. Its payload is still checked when
-the analyzer sees the rest of the frame. If the recording ends before the
+by a switch is recorded as `interrupted`. For CAN this includes a start
+seen only on B's transmit lane during the last two A clocks (40 ns), while
+the start is still passing through A's input synchronizer. The grader checks
+the payload when the analyzer sees the rest of the frame. If the recording ends before the
 reply finishes, the exchange is graded `wrong` with an `incomplete_reply`
 violation. Its start time is retained without inventing a payload or end
 time. A quiet slot requires idle lanes after that frame drains.
