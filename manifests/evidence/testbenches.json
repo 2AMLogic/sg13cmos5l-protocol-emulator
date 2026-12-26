@@ -220,7 +220,7 @@
         "role": "testbench",
         "path": "scripts/test_board_a_hopper.py",
         "passed": true,
-        "content_hash": "sha256:01e93d06383c9f21b299fa9ca7246dc46cbe3323c826d5a1d77c9e4072678dca"
+        "content_hash": "sha256:cbbbb80a3d78ea74fa876fd16099bae8b18879ce35fd0c57513db00eb7ed9345"
       },
       {
         "check": "present",
@@ -241,7 +241,7 @@
         "role": "testbench",
         "path": "scripts/test_icepi_zero_fpga.py",
         "passed": true,
-        "content_hash": "sha256:bf72efd15907be6d58c487648171d457622954b9452e6f864ad5a39217ca1e19"
+        "content_hash": "sha256:e8dd6cccb949c0cc7d500b9c547e80af342292d1ef90c2eb359eec1f5b8c167a"
       },
       {
         "check": "present",

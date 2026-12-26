@@ -16,7 +16,7 @@ import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -1108,6 +1108,17 @@ class BoardAHopperTests(unittest.TestCase):
             response = bytes([0x5a, 0xa0, status]) + readback.to_bytes(2, "big") + b"\x00\x01"
             with self.subTest(status=status), self.assertRaisesRegex(RuntimeError, "Board A EXEC"):
                 codec.check_exec_started(response, board="A", expected_crc=expected)
+
+    def test_cli_rejects_unsupported_hop_endpoints(self) -> None:
+        cases = (
+            (["--bench", "hop", "--pair", "a,b", "--sim-loopback"], "--pair does not support --bench hop"),
+            (["--bench", "hop", "--port", "a"], "requires --port <boardA> and --port-b <boardB>"),
+        )
+        for argv, message in cases:
+            with self.subTest(argv=argv), redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit):
+                    runner.main(argv)
+                self.assertIn(message, err.getvalue())
 
     def test_rehearsal_can_to_noise_handoff(self) -> None:
         if not _has_iverilog() and ALLOW_NO_IVERILOG:

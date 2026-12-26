@@ -37,17 +37,22 @@ import binascii
 import hashlib
 import importlib
 import json
-import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from uuid import uuid4
 from typing import Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
+
+import icepi_board
+from icepi_board import _PosixTermiosSerial, nonempty_ftdi_serial
+from icepi_ssh import SshSerial, flash_over_ssh, split_endpoint, ssh_target
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
@@ -63,6 +68,11 @@ from reference_models.usb_ls import UsbLsReceiver  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
 from reference_models.ws2812 import Ws2812Decoder  # noqa: E402
 from spi_mosi_timing import grade_mosi_timing, min_setup_hold_cycles  # noqa: E402
+
+
+# Keep the board-selection helpers available to existing runner callers.
+detect_openfpgaloader_board = icepi_board.detect_openfpgaloader_board
+build_openfpgaloader_cmd = icepi_board.build_openfpgaloader_cmd
 
 
 class CapturedPin:
@@ -797,207 +807,40 @@ def compute_bitstream_sha256(bitstream: Path) -> Dict[str, object]:
     }
 
 
-def detect_openfpgaloader_board(loader_bin: str) -> Optional[str]:
-    proc = subprocess.run(
-        [loader_bin, "--list-boards"], capture_output=True, text=True, check=False
-    )
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout or "").strip().splitlines()
-        detail = f" ({err[0]})" if err else ""
-        print(
-            f"warning: '{loader_bin} --list-boards' exited with status {proc.returncode}{detail}; "
-            "falling back to raw FT231X JTAG pin map (-c ft231X --pins=7:3:5:6)",
-            file=sys.stderr,
-        )
-        return None
-    tokens = set(re.findall(r"[A-Za-z0-9_-]+", proc.stdout or ""))
-    if "icepi-zero" in tokens:
-        return "icepi-zero"
-    if "icepi_zero" in tokens:
-        return "icepi_zero"
-    return None
-
-
-def nonempty_ftdi_serial(value: str) -> str:
-    if value == "":
-        raise argparse.ArgumentTypeError("FTDI serial number must not be empty")
-    return value
-
-
-def build_openfpgaloader_cmd(
-    loader_bin: str,
-    bitstream: Path,
-    write_flash: bool = False,
-    ftdi_serial: Optional[str] = None,
-) -> List[str]:
-    board = detect_openfpgaloader_board(loader_bin)
-    if board is not None:
-        cmd = [loader_bin, "-b", board]
-    else:
-        # Older distro packages (e.g. Debian openfpgaloader 0.13.1) predate the
-        # `icepi-zero` board table entry; use the manufacturer's FT231X JTAG pin map.
-        cmd = [loader_bin, "-c", "ft231X", "--pins=7:3:5:6"]
-    if ftdi_serial is not None:
-        cmd.extend(["--ftdi-serial", nonempty_ftdi_serial(ftdi_serial)])
-    cmd.append(str(bitstream))
-    if write_flash:
-        cmd.append("--write-flash")
-    return cmd
+def local_device(device: str) -> Path:
+    """Resolve symlinks before selecting a local programmer or comparing UARTs."""
+    path = Path(device).resolve(strict=True)
+    if not stat.S_ISCHR(path.stat().st_mode):
+        raise ValueError(f"not a local serial device: {device!r}")
+    return path
 
 
 def flash_bitstream(
     bitstream: Path,
     write_flash: bool = False,
     ftdi_serial: Optional[str] = None,
+    *,
+    endpoint: str | None = None,
+    stacked_pi_guard: bool = False,
 ) -> Dict[str, object]:
+    host = None
+    if endpoint is not None:
+        host, device = split_endpoint(endpoint)
+        if host is None:
+            local_device(device)
     info = compute_bitstream_sha256(bitstream)
-    loader = shutil.which("openFPGALoader")
-    if loader is None:
-        for candidate in ("/opt/homebrew/bin/openFPGALoader", "/usr/bin/openFPGALoader"):
-            if Path(candidate).exists():
-                loader = candidate
-                break
-    if loader is None or not Path(loader).exists():
-        raise FileNotFoundError("openFPGALoader not found on PATH")
-    cmd = build_openfpgaloader_cmd(loader, bitstream, write_flash=write_flash, ftdi_serial=ftdi_serial)
     print(f"==> Bitstream SHA-256: {info['sha256']} ({info['size_bytes']} bytes)", flush=True)
-    print(f"==> Running: {' '.join(cmd)}", flush=True)
-    subprocess.run(cmd, check=True)
+    if host is not None:
+        flash_over_ssh(host, bitstream, str(info["sha256"]), write_flash, ftdi_serial)
+    else:
+        icepi_board.program_bitstream(bitstream, write_flash, ftdi_serial, stacked_pi_guard)
     return info
 
 
-class _PosixTermiosSerial:
-    """Zero-dependency POSIX `termios` + `select` 8N1 raw serial port fallback
-    used when `pyserial` is not installed (e.g. PEP 668 externally-managed Linux hosts)."""
-
-    def __init__(self, port: str, baudrate: int, timeout: float) -> None:
-        import os
-        import termios
-
-        self._os = os
-        self._termios = termios
-        self.port = port
-        self.baudrate = baudrate
-        self.timeout = float(timeout)
-        flags = os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK
-        self._fd = os.open(port, flags)
-        try:
-            self._configure()
-        except Exception:
-            os.close(self._fd)
-            self._fd = -1
-            raise
-
-    def _configure(self) -> None:
-        t = self._termios
-        attrs = t.tcgetattr(self._fd)
-        # Linux speeds are encoded tokens (e.g. B115200 == 4098).
-        speed = getattr(t, f"B{self.baudrate}", None)
-        custom_speed = speed is None
-        if self.baudrate <= 0 or (custom_speed and sys.platform != "darwin"):
-            raise ValueError(f"unsupported baud rate {self.baudrate} on {self.port}")
-        if custom_speed:
-            speed = t.B115200  # configure raw mode before applying IOSSIOSPEED
-        attrs[0] = 0  # iflag: raw, no IXON/IXOFF/ICRNL/BRKINT/PARMRK
-        attrs[1] = 0  # oflag: raw, no OPOST
-        cflag = t.CS8 | t.CREAD | t.CLOCAL
-        if hasattr(t, "CRTSCTS"):
-            cflag &= ~t.CRTSCTS
-        attrs[2] = cflag
-        attrs[3] = 0  # lflag: non-canonical, no ECHO/ICANON/ISIG/IEXTEN
-        attrs[6][t.VMIN] = 0
-        attrs[6][t.VTIME] = 0
-        attrs[4] = speed
-        attrs[5] = speed
-        try:
-            t.tcsetattr(self._fd, t.TCSANOW, attrs)
-        except t.error as exc:
-            raise RuntimeError(
-                f"failed to set {self.baudrate} baud on {self.port} via termios: {exc}"
-            ) from exc
-
-        if custom_speed:
-            import fcntl
-            import struct
-
-            iossiospeed = 0x80085402 if struct.calcsize("P") == 8 else 0x80045402
-            try:
-                fcntl.ioctl(self._fd, iossiospeed, struct.pack("N", self.baudrate))
-            except OSError as exc:
-                raise RuntimeError(
-                    f"failed to set {self.baudrate} baud on {self.port} via macOS IOSSIOSPEED: {exc}"
-                ) from exc
-            return
-
-        readback = t.tcgetattr(self._fd)
-        if readback[4] != speed or readback[5] != speed:
-            raise RuntimeError(
-                f"termios baud mismatch on {self.port}: requested {self.baudrate} "
-                f"(speed token {speed}), achieved ispeed={readback[4]} ospeed={readback[5]}"
-            )
-
-    def __enter__(self) -> "_PosixTermiosSerial":
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        self.close()
-
-    def close(self) -> None:
-        if self._fd >= 0:
-            self._os.close(self._fd)
-            self._fd = -1
-
-    def reset_input_buffer(self) -> None:
-        self._termios.tcflush(self._fd, self._termios.TCIFLUSH)
-
-    def reset_output_buffer(self) -> None:
-        self._termios.tcflush(self._fd, self._termios.TCOFLUSH)
-
-    def write(self, data: bytes) -> int:
-        import select
-        import time
-
-        mv = memoryview(data)
-        sent = 0
-        deadline = time.monotonic() + max(self.timeout, 1.0)
-        while sent < len(mv):
-            rem = deadline - time.monotonic()
-            if rem <= 0:
-                raise TimeoutError(f"serial write timeout on {self.port} after {sent}/{len(mv)} bytes")
-            _, wlist, _ = select.select([], [self._fd], [], rem)
-            if not wlist:
-                raise TimeoutError(f"serial write timeout on {self.port} after {sent}/{len(mv)} bytes")
-            n = self._os.write(self._fd, mv[sent:])
-            sent += n
-        return sent
-
-    def read(self, n: int) -> bytes:
-        import errno
-        import select
-        import time
-
-        out = bytearray()
-        deadline = time.monotonic() + self.timeout
-        while len(out) < n:
-            rem = deadline - time.monotonic()
-            if rem <= 0:
-                break
-            rlist, _, _ = select.select([self._fd], [], [], rem)
-            if not rlist:
-                break
-            try:
-                chunk = self._os.read(self._fd, n - len(out))
-            except OSError as exc:
-                if exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
-                    continue
-                raise
-            if not chunk:
-                break
-            out.extend(chunk)
-        return bytes(out)
-
-
 def open_serial_port(port: str, baud: int, timeout: float):
+    host, device = split_endpoint(port)
+    if host is not None:
+        return SshSerial(host, device, baud, timeout)
     try:
         import serial  # type: ignore
     except ImportError:
@@ -1124,6 +967,8 @@ def run_on_serial_hardware(
         if len(hdr) != 4:
             raise RuntimeError("timeout reading READ_TRACE header")
         eff_cnt = (hdr[2] << 8) | hdr[3]
+        if eff_cnt != rle_cnt:
+            raise ValueError(f"READ_TRACE returned {eff_cnt} of {rle_cnt} records")
         body = ser.read(5 * eff_cnt + 1)
         records = HostBridgeCodec.decode_read_trace(hdr + body)
 
@@ -1580,7 +1425,7 @@ def _resolve_evidence_paths(bench_mode: str, evidence_out: Optional[Path]) -> Tu
     else:
         parent = evidence_out.parent
         parent.mkdir(parents=True, exist_ok=True)
-        if evidence_out.suffix in (".json", ".md"):
+        if evidence_out.suffix in (".json", ".md", ".jsonl"):
             stem = evidence_out.with_suffix("")
         else:
             stem = evidence_out
@@ -1622,6 +1467,7 @@ def run_turnkey_smoke(
     port: Optional[str],
     baud: int,
     evidence_out: Optional[Path],
+    publish: bool = True,
 ) -> Dict[str, object]:
     hex_path = REPO_ROOT / "firmware" / "build" / "uart_tx.hex"
     cap_cycles = DEFAULT_CAPTURE_CYCLES["uart_tx"]
@@ -1668,6 +1514,8 @@ def run_turnkey_smoke(
             "the Icepi Zero 'Flash' USB-C port; zero header wires; `src/` and `rtl/` unmodified."
         ),
     }
+    if not publish:
+        return evidence
     json_path, md_path = _write_bench_evidence("smoke", evidence, evidence_out)
     print(
         f"PASS [smoke] platform={evidence['platform']} program={evidence['program']} "
@@ -1683,11 +1531,27 @@ def run_turnkey_can_handshake(
     port_b: Optional[str],
     baud: int,
     evidence_out: Optional[Path],
+    on_first_phase=None,
+    publish: bool = True,
 ) -> Dict[str, object]:
     can_hex = REPO_ROOT / "firmware" / "build" / "can_2a.hex"
     can_words = parse_hex_words(can_hex)
     can_crc = compute_pm_crc(can_words)
     cap_cycles = DEFAULT_CAPTURE_CYCLES["can_2a"]
+
+    def verify_solo_no_ack(solo_grade):
+        solo_status = solo_grade["uo_status"]
+        if solo_status != "0x61":
+            raise AssertionError(
+                f"FAIL [can-handshake] expected solo/unplugged Board A status 0x61 (STAT_TX_NOACK), got {solo_status}"
+            )
+        result = {
+            "board_a_status": solo_status,
+            "grade": solo_grade,
+        }
+        if on_first_phase is not None:
+            on_first_phase(result)
+        return result
 
     if sim_loopback:
         lines: List[str] = []
@@ -1746,6 +1610,7 @@ def run_turnkey_can_handshake(
         recs_solo = cur_a.take_trace()
         solo_exec = ExecResult("can_2a.hex", len(can_words), can_crc, can_crc, hwcrc_solo, st_solo, recs_solo)
         solo_grade = grade_trace("can_2a", solo_exec)
+        solo_no_ack = verify_solo_no_ack(solo_grade)
 
         st_conn, hwcrc_conn, _ = HostBridgeCodec.decode_exec(cur_a.take(7))
         recs_conn = cur_a.take_trace()
@@ -1765,7 +1630,6 @@ def run_turnkey_can_handshake(
         b_pins = HostBridgeCodec.decode_read_pins(cur_b.take(8))
         cur_b.assert_done()
 
-        solo_status = solo_grade["uo_status"]
         conn_a_status = conn_grade["uo_status"]
         conn_b_status = f"0x{b_pins['uo_out']:02x}"
     else:
@@ -1783,7 +1647,7 @@ def run_turnkey_can_handshake(
             bench_flags=BENCH_CAN_WIRED_AND,
         )
         solo_grade = grade_trace("can_2a", solo_exec)
-        solo_status = solo_grade["uo_status"]
+        solo_no_ack = verify_solo_no_ack(solo_grade)
 
         if port_b is None:
             raise RuntimeError(
@@ -1815,10 +1679,6 @@ def run_turnkey_can_handshake(
         conn_a_status = conn_grade["uo_status"]
         conn_b_status = f"0x{b_pins['uo_out']:02x}"
 
-    if solo_status != "0x61":
-        raise AssertionError(
-            f"FAIL [can-handshake] expected solo/unplugged Board A status 0x61 (STAT_TX_NOACK), got {solo_status}"
-        )
     if conn_a_status != "0x41" or conn_b_status != "0xc1":
         raise AssertionError(
             f"FAIL [can-handshake] expected connected statuses A=0x41 (STAT_TX_ACK) & B=0xc1 (STAT_RX_OK), "
@@ -1847,10 +1707,7 @@ def run_turnkey_can_handshake(
             "a_to_b": "Board A Header Pin 24 (uo_out_pad[0] CAN_TXD) -> Board B Header Pin 3 (ui_ext_in[2] PULLMODE=UP)",
             "b_to_a": "Board B Header Pin 24 (uo_out_pad[0] CAN_TXD) -> Board A Header Pin 3 (ui_ext_in[2] PULLMODE=UP)",
         },
-        "solo_no_ack": {
-            "board_a_status": solo_status,
-            "grade": solo_grade,
-        },
+        "solo_no_ack": solo_no_ack,
         "connected_ack": {
             "board_a_status": conn_a_status,
             "board_b_status": conn_b_status,
@@ -1863,9 +1720,11 @@ def run_turnkey_can_handshake(
             "transceivers and a shared wired-AND bus while `src/` and `rtl/` remain 100% unmodified."
         ),
     }
+    if not publish:
+        return evidence
     json_path, md_path = _write_bench_evidence("can-handshake", evidence, evidence_out)
     print(
-        f"PASS [can-handshake] platform={evidence['platform']} solo={solo_status} "
+        f"PASS [can-handshake] platform={evidence['platform']} solo={solo_no_ack['board_a_status']} "
         f"connected_A={conn_a_status} connected_B={conn_b_status} "
         f"evidence={repo_rel(json_path)} ({repo_rel(md_path)})"
     )
@@ -1881,6 +1740,8 @@ def run_turnkey_identify(
     flash_image_path: Optional[Path],
     external_flash: bool,
     evidence_out: Optional[Path],
+    on_first_phase=None,
+    publish: bool = True,
 ) -> Dict[str, object]:
     """Slot 1 is a crossed UART hop, slot 2 a CAN handshake with Board B
     booted (`strap = 01`) from the wrapper's flash BRAM at address 0.
@@ -1917,6 +1778,27 @@ def run_turnkey_identify(
 
     flash_crc = compute_bytes_crc16(flash_bytes)
     flash_boot_listen_cycles = 95_000  # 58,793 SPI boot cycles + ~28,500 initial TX -> waiting in rx_sof
+
+    def verify_uart_slot(uart_grade, b_uart_pins):
+        b_rx_byte = f"0x{b_uart_pins['uo_out']:02x}"
+        b_frame_err = bool(b_uart_pins["uio_out"] & 0x04)
+        if b_rx_byte != "0xa5" or b_frame_err:
+            raise AssertionError(
+                f"FAIL [identify] Board B UART RX expected 0xa5 with frame_err=False, "
+                f"got {b_rx_byte} (frame_err={b_frame_err})"
+            )
+
+        result = {
+            "board_a_program": repo_rel(uart_tx_hex),
+            "board_b_program": repo_rel(uart_rx_hex),
+            "board_b_host_mask": "0xfd",
+            "board_b_rx_byte": b_rx_byte,
+            "board_b_framing_error": b_frame_err,
+            "grade": uart_grade,
+        }
+        if on_first_phase is not None:
+            on_first_phase(result)
+        return result
 
     if sim_loopback:
         lines: List[str] = []
@@ -2002,6 +1884,15 @@ def run_turnkey_identify(
         )
         uart_grade = grade_trace("uart_tx", uart_exec_a)
 
+        # Decode Board B responses
+        HostBridgeCodec.decode_ping(cur_b.take(8))
+        HostBridgeCodec.decode_set_cfg(cur_b.take(5))
+        HostBridgeCodec.decode_set_bench(cur_b.take(3))
+        HostBridgeCodec.decode_stage_prog(cur_b.take(6))
+        HostBridgeCodec.decode_exec(cur_b.take(7))
+        b_uart_pins = HostBridgeCodec.decode_read_pins(cur_b.take(8))
+        uart_slot = verify_uart_slot(uart_grade, b_uart_pins)
+
         HostBridgeCodec.decode_set_cfg(cur_a.take(5))
         HostBridgeCodec.decode_set_bench(cur_a.take(3))
         HostBridgeCodec.decode_stage_prog(cur_a.take(6))
@@ -2012,14 +1903,6 @@ def run_turnkey_identify(
         )
         can_grade = grade_trace("can_2a", can_exec_a)
         cur_a.assert_done()
-
-        # Decode Board B responses
-        HostBridgeCodec.decode_ping(cur_b.take(8))
-        HostBridgeCodec.decode_set_cfg(cur_b.take(5))
-        HostBridgeCodec.decode_set_bench(cur_b.take(3))
-        HostBridgeCodec.decode_stage_prog(cur_b.take(6))
-        HostBridgeCodec.decode_exec(cur_b.take(7))
-        b_uart_pins = HostBridgeCodec.decode_read_pins(cur_b.take(8))
 
         HostBridgeCodec.decode_set_cfg(cur_b.take(5))
         HostBridgeCodec.decode_set_bench(cur_b.take(3))
@@ -2058,6 +1941,7 @@ def run_turnkey_identify(
         )
         uart_grade = grade_trace("uart_tx", uart_exec_a)
         b_uart_pins = read_pins_on_serial_hardware(port_b, baud)
+        uart_slot = verify_uart_slot(uart_grade, b_uart_pins)
 
         run_on_serial_hardware(
             port=port_b,
@@ -2084,14 +1968,6 @@ def run_turnkey_identify(
         )
         can_grade = grade_trace("can_2a", can_exec_a)
         b_can_pins = read_pins_on_serial_hardware(port_b, baud)
-
-    b_rx_byte = f"0x{b_uart_pins['uo_out']:02x}"
-    b_frame_err = bool(b_uart_pins["uio_out"] & 0x04)
-    if b_rx_byte != "0xa5" or b_frame_err:
-        raise AssertionError(
-            f"FAIL [identify] Board B UART RX expected 0xa5 with frame_err=False, "
-            f"got {b_rx_byte} (frame_err={b_frame_err})"
-        )
 
     can_a_status = can_grade["uo_status"]
     can_b_status = f"0x{b_can_pins['uo_out']:02x}"
@@ -2120,14 +1996,7 @@ def run_turnkey_identify(
             "crc16_xmodem": f"0x{flash_crc:04x}",
         },
         "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "uart_slot": {
-            "board_a_program": repo_rel(uart_tx_hex),
-            "board_b_program": repo_rel(uart_rx_hex),
-            "board_b_host_mask": "0xfd",
-            "board_b_rx_byte": b_rx_byte,
-            "board_b_framing_error": b_frame_err,
-            "grade": uart_grade,
-        },
+        "uart_slot": uart_slot,
         "can_flash_boot_slot": {
             "board_a_program": repo_rel(can_hex),
             "board_b_boot_strap": "01 (SPI Mode 0 0x03 READ from address 0x000000)",
@@ -2141,9 +2010,11 @@ def run_turnkey_identify(
             "`src/` and `rtl/` are 100% unmodified."
         ),
     }
+    if not publish:
+        return evidence
     json_path, md_path = _write_bench_evidence("identify", evidence, evidence_out)
     print(
-        f"PASS [identify] platform={evidence['platform']} uart_rx={b_rx_byte} "
+        f"PASS [identify] platform={evidence['platform']} uart_rx={uart_slot['board_b_rx_byte']} "
         f"flash_can_A={can_a_status} flash_can_B={can_b_status} "
         f"evidence={repo_rel(json_path)} ({repo_rel(md_path)})"
     )
@@ -2303,6 +2174,70 @@ def run_turnkey_hop(
 # ===========================================================================
 
 
+def parse_pair(raw: str) -> tuple[str, str]:
+    endpoints = raw.split(",")
+    if len(endpoints) != 2 or not all(endpoints):
+        raise argparse.ArgumentTypeError("expected two board endpoints separated by a comma")
+    return endpoints[0], endpoints[1]
+
+
+def validate_endpoints(
+    parser: argparse.ArgumentParser, endpoints: Sequence[str], *, simulate: bool, flash: bool
+) -> None:
+    """Check all boards before any worker can program or open a UART."""
+    multiple = len(endpoints) > 1
+    programmers = set()
+    uarts = set()
+    try:
+        for endpoint in endpoints:
+            if not endpoint:
+                parser.error("board endpoints must not be empty")
+            host, device = split_endpoint(endpoint)
+            # Rehearsal labels need no local devices or SSH configuration.
+            target = None
+            if host is not None and multiple:
+                target = host.rsplit("@", 1)[-1].lower() if simulate else ssh_target(host)
+            if flash and multiple and target is None:
+                parser.error("programming multiple boards requires one Icepi per SSH host; "
+                             "program locally attached boards individually with --ftdi-serial")
+            path = local_device(device) if host is None and not simulate else Path(device)
+            uart = (target, path)
+            if uart in uarts:
+                parser.error("board endpoints must name separate boards")
+            uarts.add(uart)
+            if flash and multiple:
+                if target in programmers:
+                    parser.error("programming multiple boards requires one Icepi per SSH host")
+                programmers.add(target)
+    except (OSError, RuntimeError, ValueError) as exc:
+        parser.error(str(exc))
+
+
+def program_endpoint(args: argparse.Namespace, port: str | None) -> None:
+    flash_bitstream(args.bitstream, write_flash=args.write_flash, ftdi_serial=args.ftdi_serial,
+                    endpoint=port, stacked_pi_guard=args.stacked_pi_guard)
+
+
+def run_bench(args: argparse.Namespace, port_a: str | None, port_b: str | None, *, publish: bool = True, on_first_phase=None) -> dict:
+    options = {"sim_loopback": args.sim_loopback, "baud": args.baud, "evidence_out": args.evidence_out,
+               "publish": publish}
+    if args.bench == "smoke":
+        return run_turnkey_smoke(port=port_a, **options)
+    if args.bench == "hop":
+        return run_turnkey_hop(
+            sim_loopback=args.sim_loopback, port_a=port_a, port_b=port_b, hop_trace=args.hop_trace,
+            baud=args.baud, seed=args.seed, num_slots=args.slots, mean_interval_s=args.mean_interval_s,
+            reload_mode=args.reload_mode, evidence_out=args.evidence_out,
+        )
+    options["on_first_phase"] = on_first_phase
+    if args.bench == "can-handshake":
+        return run_turnkey_can_handshake(port_a=port_a, port_b=port_b, **options)
+    if args.bench == "identify":
+        return run_turnkey_identify(port_a=port_a, port_b=port_b, flash_image_path=args.flash_image,
+                                   external_flash=args.external_flash, **options)
+    raise ValueError(f"unknown bench {args.bench!r}")
+
+
 def parse_u8_int(raw: str) -> int:
     try:
         val = int(raw, 0)
@@ -2343,7 +2278,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     ap.add_argument(
         "--port",
-        help="serial device for Board A USB-UART ('Flash' USB-C port, e.g. /dev/ttyUSB0 or /dev/cu.usbserial-*)",
+        help="serial device for Board A USB-UART ('Flash' USB-C port, local device or ssh://[user@]pi/dev/ttyUSB0)",
     )
     ap.add_argument(
         "--port-b",
@@ -2466,6 +2401,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         action="store_true",
         help="run full end-to-end iverilog UART loopback + reference-model grading",
     )
+    ap.add_argument("--pair", action="append", type=parse_pair, metavar="A,B",
+                    help="run a bench worker for this pair of endpoints (repeatable)")
+    ap.add_argument("--repeat", type=int, default=1, help="bench iterations per --pair")
+    ap.add_argument("--stacked-pi-guard", action="store_true",
+                    help="check GPIO8..27 on a local Pi before programming (automatic for SSH)")
     args = ap.parse_args(argv)
 
     if not (
@@ -2496,77 +2436,86 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.verify_bitstream:
         print(json.dumps(compute_bitstream_sha256(args.bitstream), indent=2))
 
-    if args.flash:
-        flash_bitstream(args.bitstream, write_flash=args.write_flash, ftdi_serial=args.ftdi_serial)
+    if args.external_flash and args.bench == "identify":
+        print(f"FAIL [identify] {EXTERNAL_FLASH_REFUSED}")
+        return 1
 
-    if args.read_pins:
-        if not args.port:
-            ap.error("--read-pins requires --port <dev>")
-        pins = read_pins_on_serial_hardware(args.port, args.baud)
-        print(json.dumps({k: f"0x{v:02x}" for k, v in pins.items()}, indent=2))
-        if not (args.program or args.boot_rom or args.bench):
-            return 0
+    if args.pair:
+        if not args.bench or args.port or args.port_b or args.read_pins or args.program or args.boot_rom:
+            ap.error("--pair requires --bench and supplies both board endpoints")
+        if args.repeat < 1:
+            ap.error("--repeat must be positive")
+        if args.bench == "hop":
+            ap.error("--pair does not support --bench hop")
+        endpoints = [port for pair in args.pair for port in pair]
+        if args.flash and args.sim_loopback:
+            ap.error("--flash cannot be combined with a --pair rehearsal")
+        validate_endpoints(ap, endpoints, simulate=args.sim_loopback, flash=args.flash)
+        from icepi_pairs import run_pairs
 
+        json_path, md_path = _resolve_evidence_paths(f"{args.bench}-pairs", args.evidence_out)
+        return run_pairs(
+            args.pair, bench=args.bench, repeat=args.repeat, simulate=args.sim_loopback,
+            program=partial(program_endpoint, args) if args.flash else None,
+            run_bench=partial(run_bench, args, publish=False), json_path=json_path, md_path=md_path,
+        )
+    if args.repeat != 1:
+        ap.error("--repeat requires --pair")
+
+    # Resolve the board list for the selected operation before touching hardware.
     if args.hop_trace and args.bench != "hop":
         ap.error("--hop-trace requires --bench hop")
-    if args.bench:
-        if not (args.sim_loopback or args.port or args.hop_trace):
-            ap.error(f"--bench {args.bench} requires a rehearsal, hardware port, or hop trace")
+    two_board_bench = (args.bench in ("can-handshake", "identify", "hop")
+                       and not (args.sim_loopback or args.hop_trace))
+    if args.port_b is not None and not two_board_bench:
+        ap.error("--port-b requires a hardware --bench can-handshake, identify or hop run")
+    if args.read_pins and not args.port:
+        ap.error("--read-pins requires --port <dev>")
+    if two_board_bench and not (args.port and args.port_b):
+        ap.error(f"--bench {args.bench} requires --port <boardA> and --port-b <boardB>")
+    if args.bench and not (args.sim_loopback or args.port or args.hop_trace):
+        ap.error(f"--bench {args.bench} requires either --sim-loopback (rehearsal) or --port <dev> (hardware)")
+    if args.flash and args.bench and args.sim_loopback:
+        ap.error("--flash cannot be combined with a bench rehearsal")
+
+    ports = [port for port in (args.port, args.port_b) if port is not None]
+    rehearsal = args.sim_loopback and not (args.flash or args.read_pins)
+    validate_endpoints(ap, ports, simulate=rehearsal, flash=args.flash)
+
+    bank_map = {bank: path for bank, path in enumerate((args.program, args.bank1, args.bank2, args.bank3))
+                if path is not None}
+    capture = bool(bank_map) or args.boot_rom
+    flash_only = args.flash and not (args.bench or capture or args.read_pins or args.sim_loopback)
+    if capture and not (args.bench or args.sim_loopback or args.port):
+        ap.error("a hardware capture requires --port <dev>")
+    if args.port and not (flash_only or args.read_pins or args.bench or capture):
+        ap.error("--port requires --program <firmware.hex> (or --boot-rom)")
+
+    if args.flash:
         try:
-            if args.bench == "smoke":
-                run_turnkey_smoke(
-                    sim_loopback=args.sim_loopback,
-                    port=args.port,
-                    baud=args.baud,
-                    evidence_out=args.evidence_out,
-                )
-            elif args.bench == "can-handshake":
-                run_turnkey_can_handshake(
-                    sim_loopback=args.sim_loopback,
-                    port_a=args.port,
-                    port_b=args.port_b,
-                    baud=args.baud,
-                    evidence_out=args.evidence_out,
-                )
-            elif args.bench == "identify":
-                run_turnkey_identify(
-                    sim_loopback=args.sim_loopback,
-                    port_a=args.port,
-                    port_b=args.port_b,
-                    baud=args.baud,
-                    flash_image_path=args.flash_image,
-                    external_flash=args.external_flash,
-                    evidence_out=args.evidence_out,
-                )
-            elif args.bench == "hop":
-                hop_result = run_turnkey_hop(
-                    sim_loopback=args.sim_loopback,
-                    port_a=args.port,
-                    port_b=args.port_b,
-                    hop_trace=args.hop_trace,
-                    baud=args.baud,
-                    seed=args.seed,
-                    num_slots=args.slots,
-                    mean_interval_s=args.mean_interval_s,
-                    reload_mode=args.reload_mode,
-                    evidence_out=args.evidence_out,
-                )
-                if hop_result["pass"] is False:
-                    return 1
+            for port in ports or [None]:  # no endpoint selects the local FTDI programmer
+                program_endpoint(args, port)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+            print(f"FAIL [flash] {exc}", file=sys.stderr)
+            return 1
+        if flash_only:
+            return 0
+
+    if args.read_pins:
+        pins = read_pins_on_serial_hardware(args.port, args.baud)
+        print(json.dumps({k: f"0x{v:02x}" for k, v in pins.items()}, indent=2))
+        if not (capture or args.bench):
+            return 0
+
+    if args.bench:
+        try:
+            result = run_bench(args, args.port, args.port_b)
+            if args.bench == "hop" and result["pass"] is False:
+                return 1
         except Exception as exc:
             print(f"FAIL [{args.bench}] {exc}")
             return 1
         return 0
-
-    bank_map: Dict[int, Path] = {}
-    if args.program:
-        bank_map[0] = args.program
-    if args.bank1:
-        bank_map[1] = args.bank1
-    if args.bank2:
-        bank_map[2] = args.bank2
-    if args.bank3:
-        bank_map[3] = args.bank3
 
     if args.sim_loopback:
         if bank_map:
@@ -2585,8 +2534,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(json.dumps(summary, indent=2))
 
     if args.port:
-        if not bank_map and not args.boot_rom:
-            ap.error("--port requires --program <firmware.hex> (or --boot-rom)")
         cap = args.cycles or (
             DEFAULT_CAPTURE_CYCLES[args.grade] if args.grade else 4096
         )
@@ -2631,4 +2578,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (OSError, EOFError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        sys.exit(f"FAIL {exc}")
