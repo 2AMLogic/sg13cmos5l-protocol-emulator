@@ -2205,48 +2205,62 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.repeat != 1:
         ap.error("--repeat requires --pair")
 
+    # Resolve the board list for the selected operation before touching hardware.
+    two_board_bench = args.bench in ("can-handshake", "identify") and not args.sim_loopback
+    if args.port_b is not None and not two_board_bench:
+        ap.error("--port-b requires a hardware --bench can-handshake or identify run")
+    if args.read_pins and not args.port:
+        ap.error("--read-pins requires --port <dev>")
+    if two_board_bench and not (args.port and args.port_b):
+        ap.error(f"--bench {args.bench} requires --port <boardA> and --port-b <boardB>")
+    if args.bench and not (args.sim_loopback or args.port):
+        ap.error(f"--bench {args.bench} requires either --sim-loopback (rehearsal) or --port <dev> (hardware)")
+    if args.flash and args.bench and args.sim_loopback:
+        ap.error("--flash cannot be combined with a bench rehearsal")
+
+    ports = [port for port in (args.port, args.port_b) if port is not None]
+    try:
+        if any(not port for port in ports):
+            ap.error("board endpoints must not be empty")
+        if len({endpoint_key(port) for port in ports}) != len(ports):
+            ap.error("--port and --port-b must name separate boards")
+    except ValueError as exc:
+        ap.error(str(exc))
+
+    bank_map = {bank: path for bank, path in enumerate((args.program, args.bank1, args.bank2, args.bank3))
+                if path is not None}
+    capture = bool(bank_map) or args.boot_rom
+    flash_only = args.flash and not (args.bench or capture or args.read_pins or args.sim_loopback)
+    if capture and not (args.bench or args.sim_loopback or args.port):
+        ap.error("a hardware capture requires --port <dev>")
+    if args.port and not (flash_only or args.read_pins or args.bench or capture):
+        ap.error("--port requires --program <firmware.hex> (or --boot-rom)")
+
     if args.flash:
+        if two_board_bench:
+            validate_remote_programmers(ap, ports)
         try:
-            ports = [p for p in (args.port, args.port_b) if p]
-            if any(split_endpoint(p)[0] is not None for p in ports):
-                validate_remote_programmers(ap, ports)
-            else:
-                ports = [None]  # existing local --ftdi-serial programmer selection
-            for port in ports:
+            for port in ports or [None]:  # no endpoint selects the local FTDI programmer
                 program_endpoint(args, port)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
             print(f"FAIL [flash] {exc}", file=sys.stderr)
             return 1
-        if not (args.bench or args.program or args.boot_rom or args.read_pins or args.sim_loopback):
+        if flash_only:
             return 0
 
     if args.read_pins:
-        if not args.port:
-            ap.error("--read-pins requires --port <dev>")
         pins = read_pins_on_serial_hardware(args.port, args.baud)
         print(json.dumps({k: f"0x{v:02x}" for k, v in pins.items()}, indent=2))
-        if not (args.program or args.boot_rom or args.bench):
+        if not (capture or args.bench):
             return 0
 
     if args.bench:
-        if not (args.sim_loopback or args.port):
-            ap.error(f"--bench {args.bench} requires either --sim-loopback (rehearsal) or --port <dev> (hardware)")
         try:
             run_bench(args, args.port, args.port_b)
         except Exception as exc:
             print(f"FAIL [{args.bench}] {exc}")
             return 1
         return 0
-
-    bank_map: Dict[int, Path] = {}
-    if args.program:
-        bank_map[0] = args.program
-    if args.bank1:
-        bank_map[1] = args.bank1
-    if args.bank2:
-        bank_map[2] = args.bank2
-    if args.bank3:
-        bank_map[3] = args.bank3
 
     if args.sim_loopback:
         if bank_map:
@@ -2265,8 +2279,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(json.dumps(summary, indent=2))
 
     if args.port:
-        if not bank_map and not args.boot_rom:
-            ap.error("--port requires --program <firmware.hex> (or --boot-rom)")
         cap = args.cycles or (
             DEFAULT_CAPTURE_CYCLES[args.grade] if args.grade else 4096
         )

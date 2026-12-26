@@ -1053,6 +1053,52 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             self.assertIn("short SSH", bad["failure"]["message"])
             self.assertTrue(good["pass"])
 
+    def test_single_bench_validates_board_targets_before_programming(self) -> None:
+        board_a = "ssh://pi@board-a/dev/ttyUSB0"
+        board_b = "ssh://pi@board-b/dev/ttyUSB0"
+        invalid = (
+            (["--bench", "identify", "--port", board_a], "requires --port <boardA> and --port-b <boardB>"),
+            (["--bench", "can-handshake", "--port-b", board_b], "requires --port <boardA> and --port-b <boardB>"),
+            (["--bench", "smoke"], "--port <dev>"),
+            (["--read-pins"], "--read-pins requires --port"),
+            (["--boot-rom"], "hardware capture requires --port"),
+            (["--read-pins", "--port", board_a, "--port-b", board_b], "--port-b requires"),
+            (["--bench", "smoke", "--port", board_a, "--port-b", board_b], "--port-b requires"),
+            (["--bench", "smoke", "--sim-loopback", "--port", board_a], "--flash cannot be combined"),
+            (["--bench", "identify", "--port", board_a, "--port-b", "ssh://broken"], "invalid board endpoint"),
+            (["--bench", "identify", "--port", board_a, "--port-b", board_a], "separate boards"),
+            (["--bench", "identify", "--port", "/dev/ttyUSB0", "--port-b", "/dev/ttyUSB1"], "one Icepi per SSH host"),
+        )
+        for options, message in invalid:
+            with (
+                self.subTest(options=options),
+                mock.patch.object(runner, "flash_bitstream") as program,
+                mock.patch.object(runner, "run_bench"),
+                mock.patch.object(runner, "read_pins_on_serial_hardware"),
+                redirect_stderr(io.StringIO()) as errors,
+            ):
+                try:
+                    status = runner.main(["--flash", "--write-flash", *options])
+                except SystemExit as exc:
+                    status = exc.code
+                program.assert_not_called()
+                self.assertEqual(status, 2)
+                self.assertIn(message, errors.getvalue())
+
+        with (
+            mock.patch.object(runner, "flash_bitstream") as program,
+            mock.patch.object(runner, "read_pins_on_serial_hardware", return_value={}) as read_pins,
+            mock.patch.object(runner, "run_bench") as bench,
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(runner.main(["--flash", "--read-pins", "--port", board_a]), 0)
+            self.assertEqual([call.kwargs["endpoint"] for call in program.call_args_list], [board_a])
+            read_pins.assert_called_once_with(board_a, runner.DEFAULT_BAUD)
+            program.reset_mock()
+            self.assertEqual(runner.main(["--flash", "--bench", "identify", "--port", board_a, "--port-b", board_b]), 0)
+            self.assertEqual([call.kwargs["endpoint"] for call in program.call_args_list], [board_a, board_b])
+            self.assertEqual(bench.call_args.args[1:], (board_a, board_b))
+
     def test_pair_programming_once_per_board(self) -> None:
         endpoints = [f"ssh://pi@board{i}/dev/ttyUSB0" for i in range(4)]
         evidence = {"bench": "smoke", "pm_crc": "0x1234", "grade": {"protocol": "uart_tx", "frames": ["0xa5"]}}

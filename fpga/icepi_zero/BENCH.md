@@ -569,12 +569,17 @@ python3 fpga/icepi_zero/run_icepi_zero.py --sim-loopback --bench can-handshake \
 python3 scripts/check_run_log.py fpga/icepi_zero/build/bench_evidence/dual_sim.jsonl
 ```
 
-`--port` and `--port-b` also accept SSH endpoints for a single bench. Each
-`--pair A,B` runs one worker and receives `pair-1`, `pair-2`, etc., in command
-order. Omit `--flash` for already-programmed boards, including pairs of local
-serial devices. `smoke` exercises Board A. `can-handshake` and `identify`
-exercise both boards. Repeating these fixed benches re-arms their firmware
-each iteration. Their inputs are deterministic (run-log seed 0).
+`--port` and `--port-b` also accept SSH endpoints for a single bench. A single
+`smoke` or `--read-pins` command takes only `--port`. A hardware
+`can-handshake` or `identify` bench requires both ports. To load multiple boards
+in one command, use one SSH host per board. For locally attached boards,
+load each board separately with `--flash --ftdi-serial SERIAL`, then run the
+bench without `--flash`. Use the Section 0 guard when loading locally on a
+stacked Pi.
+
+Each `--pair A,B` runs one worker and receives `pair-1`, `pair-2`, etc., in
+command order. Repeating these fixed benches re-arms their firmware each
+iteration. Their inputs are deterministic (run-log seed 0).
 
 The JSONL uses the [v1 run-log format](../../docs/run-log-format.md). Each
 completed phase reports Board A's graded transmitted bytes with its `pair_id`
@@ -592,7 +597,7 @@ Other workers finish, and the summary identifies the failed phase or load.
 | Symptom | Fast Check (over SSH or at Bench) | Root Cause & Fix |
 |---|---|---|
 | **1. Board not found** (`openFPGALoader` fails or no `/dev/ttyUSB*` / `/dev/cu.usbserial-*`) | Run `lsusb` (Linux) or `system_profiler SPUSBDataType` (macOS) looking for FTDI `0403:6015` (FT231X). Check `LED0` power/heartbeat. | **a)** Cable plugged into the wrong USB-C port on the Icepi Zero — move it to the port silkscreened **`Flash`**. **b)** Charge-only USB cable — swap for a verified USB data cable. **c)** Permission denied on Linux — add user to `plugdev,dialout` (`sudo usermod -aG plugdev,dialout $USER`) and re-login. |
-| **2. `CMD_PING` timeout or `PM_CRC` / `STAGE_BANK` CRC mismatch** | Check onboard `LED0` (~1.5 Hz blink confirms our bitstream is loaded and `50 MHz` clock is running). Run `python3 fpga/icepi_zero/run_icepi_zero.py --flash` again. | **a)** Board power-cycled after a volatile SRAM `--flash` and booted an old factory image from config flash — re-run `--flash` (or `--flash --write-flash`). **b)** Wrong serial device (e.g. talking to another USB dongle) or baud != `1000000`. **c)** A stacked Pi may have reclaimed shared pins. Power down and check Section 0. |
+| **2. `CMD_PING` timeout or `PM_CRC` / `STAGE_BANK` CRC mismatch** | Check onboard `LED0` for the ~1.5 Hz heartbeat and verify the serial device and `1000000` baud. | **a)** A power cycle may have replaced the volatile bitstream with the old config-flash image. On an unstacked board, retry `python3 fpga/icepi_zero/run_icepi_zero.py --flash`. **b)** A stacked Pi may have reclaimed shared pins. Power down and follow [Section 0](#loading-on-a-stacked-raspberry-pi-zero-2-w) before retrying with `--flash --port ssh://[user@]host/dev/ttyUSB0` (substitute your endpoint) or `--flash --stacked-pi-guard` on that Pi. |
 | **3. No CAN acknowledge (`0x61` instead of `0x41`, or Board B != `0xC1`)** | Run `python3 fpga/icepi_zero/run_icepi_zero.py --port /dev/ttyUSB0 --read-pins` and `--port /dev/ttyUSB1 --read-pins`. At idle, `ui_ext_sync` bit 2 (`0x04`, Pin 3) MUST read `1` on both boards! | **a)** Missing common ground (`Pin 25 <-> Pin 25`). **b)** Jumper landed on Pin 5 or Pin 27 instead of **Pin 3 (`GPIO2`)**, or Pin 22/26 instead of **Pin 24 (`GPIO8`)** — re-check against the Section 2 diagram. **c)** Forgot `--can-wired-and` / `--host-mask 0xFE` on manual `--port` runs (use `--bench can-handshake`). **d)** Board B already halted after receiving an earlier frame — `--bench can-handshake` re-arms Board B before Board A transmits. |
 | **4. Output contention / warm FPGA / sudden USB brown-out** | **UNPLUG BOTH USB CABLES IMMEDIATELY.** Do not debug while powered. | **a)** Board still stacked on Raspberry Pi Zero 2 W (e.g. Pin 8 `GPIO14` clash). **b)** Straight 40-pin ribbon cable used, or `Board A Pin 24` wired to `Board B Pin 24`. **c)** A wire touched **Pin 2 or Pin 4 (`+5 V`)**. Re-verify every item on the Photo Checklist before re-powering. |
 | **5. SPI flash boot (`strap = 01`) does nothing (`uo_out` stays `0x00`)** | Probe **Pin 36 (`uio_io[0]`, `/CS`)** on LA: boot makes one ~1.2 ms low pulse (`4,128` SCK clocks on Pin 35). | **a)** No `/CS` pulse: the release was not a flash boot (`--boot-rom --strap 1` on a `--port` run; `--bench identify` does it for Board B). **b)** `/CS` pulses, no MISO data: `/HOLD` or `/WP` floating low on `W25Q128JV` breakout (tie both to **Pin 1 `3V3`**), or `DI`/`DO` (`Pin 11`/`Pin 12`) swapped. **c)** `/CS` pulses with data, still `0x00`: the image at address `0` failed CRC or has `0x0000` signature. On the wrapper BRAM that is the `can_2a` boot image, which `run_icepi_zero.py` builds and checks itself. **On the module `uo_out = 0x00` is expected even after a good boot**: the supervisor of Section 4.3's layout drives no `uo_out` pin. By its firmware a good boot is followed by a second `/CS` pulse (`4,144` SCK clocks, the classifier-slot fetch); check the module's contents with the Section 4.3 readback. |
