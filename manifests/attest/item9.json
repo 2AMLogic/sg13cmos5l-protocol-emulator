@@ -63,6 +63,7 @@
     "verification/control_space_mutants.py",
     "verification/duts/classifier_contest_top.v",
     "verification/duts/classify_rules_top.v",
+    "verification/duts/eth_10bt_crosscheck_top.v",
     "verification/duts/i2c_pair_top.v",
     "verification/duts/modbus_pair_top.v",
     "verification/duts/onewire_two_chip_top.v",
@@ -118,6 +119,7 @@
     "verification/request-boot-uart.json",
     "verification/request-classifier-contest.json",
     "verification/request-control-space.json",
+    "verification/request-eth-10bt-crosscheck.json",
     "verification/request-firmware-bus-devices-i2c-spi-ws2812.json",
     "verification/request-firmware-bus-devices.json",
     "verification/request-firmware-can-peer.json",
@@ -189,6 +191,7 @@
     "verification/test_control_space.py",
     "verification/test_dali_model.py",
     "verification/test_dmx512_model.py",
+    "verification/test_eth_10bt_crosscheck.py",
     "verification/test_firmware_artifacts.py",
     "verification/test_firmware_bus_devices.py",
     "verification/test_firmware_bus_devices_i2c_spi_ws2812.py",
@@ -265,7 +268,9 @@
     "verification/test_ws2812_model.py",
     "verification/uart_boot_host.py",
     "verification/uio_pad_mutants.py",
-    "verification/uio_pads.py"
+    "verification/uio_pads.py",
+    "verification/vendor/gf180-eth-10-100/README.md",
+    "verification/vendor/gf180-eth-10-100/eth_10baset.v"
   ],
   "cold_start": {
     "argv": [
