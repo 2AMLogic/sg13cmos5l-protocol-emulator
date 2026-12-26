@@ -13,6 +13,8 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -30,7 +32,7 @@ import board_a_hopper as hopper  # noqa: E402
 import run_icepi_zero as runner  # noqa: E402
 from classifier import rules as rules_classifier, traces as cls_traces  # noqa: E402
 from reference_models import isa  # noqa: E402
-from reference_models.can_2a import CanReceiver, encode_frame  # noqa: E402
+from reference_models.can_2a import CanReceiver, crc_sequence, encode_frame, frame_bits, stuff_bits
 from reference_models.uart import UartDecoder, UartFrameError, encode_frame as encode_uart  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
 
@@ -43,6 +45,28 @@ def _has_iverilog() -> bool:
         or Path("/opt/homebrew/bin/iverilog").exists()
         or (Path.home() / "pdks" / "tools" / "oss-cad-suite" / "bin" / "iverilog").exists()
     )
+
+
+def write_capture(directory: Path, cfg: hopper.HopScheduleConfig, sender: Signal, peer: Signal,
+                  *, reload_mode: str = "supervisor", name: str = "capture", end_ns: int = 0) -> Path:
+    """Write two directional wire signals and the scheduled marker pulses."""
+    slots = hopper.generate_hop_schedule(cfg)
+    origin = 1_000
+    closing = origin + slots[-1].start_t_ns + slots[-1].duration_ns
+    marker = Signal(0)
+    for t in [origin + slot.start_t_ns for slot in slots] + [closing]:
+        marker.add(t, 1)
+        marker.add(t + 1280, 0)
+    times = {0} | {int(t) for sig in (sender, peer, marker) for t, _ in sig.transitions}
+    rows = [f"{t} {0xb | sender.value_at(t) << 2:x} {0xd | peer.value_at(t) << 1:x} "
+            f"{marker.value_at(t)}" for t in sorted(times)]
+    path = directory / f"{name}.txt"
+    path.write_text("\n".join(rows + [f"# SUMMARY end_ns={max(end_ns, max(times))}"]) + "\n")
+    schedule = directory / "hop.schedule.json"
+    if not schedule.exists():
+        header = hopper._truth_header(cfg, reload_mode, "fpga")
+        schedule.write_text(json.dumps({**header, "control_status": "completed"}))
+    return path
 
 
 class BoardAHopperTests(unittest.TestCase):
@@ -428,6 +452,191 @@ class BoardAHopperTests(unittest.TestCase):
             self.assertFalse(result["pass"])
             self.assertEqual(result["exchanges"][0]["violations"], ["invalid_noise_stimulus"])
 
+    def test_uart_reply_deadline_and_marker_crossing(self) -> None:
+        cfg = hopper.HopScheduleConfig(seed=3, num_slots=2, mean_interval_s=0.002, jitter_pct=0)
+        self.assertEqual([s.slot_label for s in hopper.generate_hop_schedule(cfg)], ["uart", "silence"])
+        marker = 2_001_000
+        sender, peer = Signal(1), Signal(1)
+        for start, delay, byte, reply in (
+            (40_000, 11_000, 0x5a, 0x00),
+            (70_000, 29_800, 0x5a, 0x00),  # inside the last poll
+            (120_000, 30_218, 0x5a, 0x00),  # before the retry but outside A's poll
+            (marker - 16_000, 11_000, 0x5b, 0xee),
+        ):
+            encode_uart(byte, hopper.UART_BAUD, sender, start)
+            encode_uart(reply, hopper.UART_BAUD, peer, start + delay)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            trace = write_capture(root, cfg, sender, peer)
+            self.assertEqual(runner.main(["--bench", "hop", "--hop-trace", str(trace),
+                                          "--evidence-out", str(root / "hop")]), 1)
+            rows = [json.loads(line) for line in (root / "hop.truth.jsonl").read_text().splitlines()]
+            exchanges = [row for row in rows if row["type"] == "exchange"]
+            self.assertEqual([(r["verdict"], r["reply_value"]) for r in exchanges],
+                             [("ok", "0x00"), ("ok", "0x00"), ("wrong", "0x00"), ("wrong", "0xee"),
+                              ("none_expected", None)])
+            self.assertIn("late_reply", exchanges[2]["violations"])
+            self.assertEqual(exchanges[3]["reply_start_ns"], [marker - 5000])
+            audit_path = root / "audit.jsonl"
+            exchanges[3]["reply_end_ns"][0] += 1000
+            audit_path.write_text("\n".join(map(json.dumps, rows)) + "\n")
+            audit = hopper.verify_truth_log_against_la_trace(audit_path, trace)
+            self.assertFalse(audit["pass"])
+            self.assertIn("reply timestamps", audit["reason"])
+
+            # v1 logs without wire timestamps can still be audited. Their
+            # saved verdicts must meet the same sender deadlines.
+            rows[0].pop("reply_timing")
+            for ex in exchanges:
+                ex.pop("reply_start_ns", None)
+                ex.pop("reply_end_ns", None)
+            audit_path.write_text("\n".join(map(json.dumps, rows)) + "\n")
+            self.assertTrue(hopper.verify_truth_log_against_la_trace(audit_path, trace)["pass"])
+
+    def test_can_reply_deadline_shape_and_marker_crossing(self) -> None:
+        # Build DLC 9 on the wire. The conforming transmitter encoder refuses it.
+        bad_header = frame_bits(hopper.CAN_REP_ID, b"")[:15] + [1, 0, 0, 1]
+        data = bytes([0x33] * 9)
+        bits = bad_header + [(b >> k) & 1 for b in data for k in reversed(range(8))]
+        malformed = stuff_bits(bits + crc_sequence(bits))
+        request, tail = encode_frame(hopper.CAN_REQ_ID, b"\x32")
+        reply, _ = encode_frame(hopper.CAN_REP_ID, b"\x33")
+        period = int(hopper.CAN_BIT_NS)
+        req_start = 40_000
+        eof = req_start + (len(request) + len(tail)) * period
+        for body, offset, crosses, violation in (
+            (reply, 3 * period, False, None),
+            (reply, 115_800, False, None),  # last CAN poll is EOF + 115.86 us
+            (reply, 115_920, False, "late_reply"),
+            (reply, 1_000_000, False, "late_reply"),
+            (malformed, 3 * period, False, "invalid_can_dlc_9"),
+            (malformed, 3 * period, True, "invalid_can_dlc_9"),
+        ):
+            with self.subTest(violation=violation, crosses=crosses), tempfile.TemporaryDirectory() as tmp:
+                sender, peer = Signal(1), Signal(1)
+                reply_start = eof + offset
+                closing = reply_start + (20 if crosses else len(body) + 20) * period
+                for start, wire, from_b in ((req_start, request, False), (reply_start, body, True)):
+                    for i, bit in enumerate(wire + [1, 0, 1] + [1] * 7):
+                        t = start + i * period
+                        sender.add(t, bit if t < closing else 1)  # A mutes at closing
+                        peer.add(t, bit if from_b and i < len(wire) else int(from_b or i != len(wire) + 1))
+                cfg = hopper.HopScheduleConfig(
+                    seed=1, num_slots=1, protocols=("can",), include_silence=False,
+                    include_noise=False, mean_interval_s=(closing - 1000) / 1e9, jitter_pct=0,
+                )
+                root = Path(tmp)
+                trace = write_capture(root, cfg, sender, peer, end_ns=reply_start + (len(body) + 10) * period)
+                rc = runner.main(["--bench", "hop", "--hop-trace", str(trace),
+                                  "--evidence-out", str(root / "hop")])
+                self.assertEqual(rc, int(violation is not None))
+                ev = json.loads((root / "hop.json").read_text())
+                self.assertEqual(ev["status"], "completed")
+                records = [json.loads(line) for line in (root / "hop.truth.jsonl").read_text().splitlines()]
+                ex, = [r for r in records if r["type"] == "exchange"]
+                self.assertEqual(ex["reply_start_ns"], [reply_start])
+                if violation:
+                    self.assertIn(violation, ev["failure_reason"])
+                    self.assertIn(violation, ex["violations"])
+                    self.assertEqual(ex["verdict"], "wrong")
+                if body is malformed:
+                    self.assertEqual(ex["reply_values"], ["0x" + data.hex()])
+
+    def test_noise_burst_only_at_end_of_long_slot_fails(self) -> None:
+        cfg = hopper.HopScheduleConfig(seed=0, num_slots=1)
+        slot, = hopper.generate_hop_schedule(cfg)
+        self.assertEqual(slot.slot_label, "noise")
+        edges = tuple(hopper.NOISE_EDGE_CYCLES) * 2
+        end = 1000 + slot.duration_ns
+        start = end - (sum(edges) + 5) * 20
+        noise = Signal(1)
+        noise.add(start, 0)
+        for cycles in edges:
+            start += cycles * 20
+            noise.add(start, 1 - noise.current())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for mode in ("supervisor", "host-bridge"):
+                with self.subTest(mode=mode):
+                    schedule = root / "hop.schedule.json"
+                    schedule.unlink(missing_ok=True)
+                    trace = write_capture(root, cfg, noise, Signal(1), reload_mode=mode)
+                    result = hopper.decode_hardware_hop_capture(schedule, trace, root / "truth.jsonl")
+                    self.assertFalse(result["pass"])
+                    self.assertEqual(result["slots"][0]["verdicts"], {"wrong": 1})
+
+    def test_host_noise_onset_uses_recorded_reload_latency(self) -> None:
+        cfg = hopper.HopScheduleConfig(seed=0, num_slots=1, mean_interval_s=0.010, jitter_pct=0)
+        onset = 6_001_000
+        end = 10_001_000
+        noise = Signal(1)
+        noise.add(onset, 0)
+        t, index = onset, 0
+        while t < end:
+            t += hopper.NOISE_EDGE_CYCLES[index % len(hopper.NOISE_EDGE_CYCLES)] * 20
+            if t < end:
+                noise.add(t, 1 - noise.current())
+            index += 1
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            trace = write_capture(root, cfg, noise, Signal(1), reload_mode="host-bridge")
+            schedule = root / "hop.schedule.json"
+            header = json.loads(schedule.read_text())
+            for elapsed_ns, expected in [(6_050_000, True), (2_000_000, False)]:
+                header["host_reload_elapsed_ns"] = {"0": elapsed_ns}
+                schedule.write_text(json.dumps(header))
+                result = hopper.decode_hardware_hop_capture(schedule, trace, root / "truth.jsonl")
+                self.assertEqual(result["pass"], expected)
+
+    def test_concurrent_grades_publish_one_attempt_at_a_time(self) -> None:
+        cfg = hopper.HopScheduleConfig(
+            seed=1, num_slots=1, protocols=("uart",), include_noise=False,
+            include_silence=False, mean_interval_s=0.002, jitter_pct=0,
+        )
+        sender = Signal(1)
+        encode_uart(0x5a, hopper.UART_BAUD, sender, 50_000)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            captures = []
+            for byte in (0x00, 0xee):
+                peer = Signal(1)
+                encode_uart(byte, hopper.UART_BAUD, peer, 61_000)
+                captures.append(write_capture(root, cfg, sender, peer, name=f"reply-{byte}"))
+
+            paused, resume, second_started = threading.Event(), threading.Event(), threading.Event()
+            original = runner._write_bench_evidence
+
+            def publish(bench, evidence, path):
+                if evidence.get("pass") is True:
+                    paused.set()
+                    if not resume.wait(10):
+                        raise RuntimeError("first grade timed out")
+                return original(bench, evidence, path)
+
+            def grade(index):
+                if index:
+                    second_started.set()
+                return runner.main(["--bench", "hop", "--hop-trace", str(captures[index]),
+                                    "--evidence-out", str(root / "hop")])
+
+            with mock.patch.object(runner, "_write_bench_evidence", side_effect=publish), ThreadPoolExecutor(2) as pool:
+                first = pool.submit(grade, 0)
+                self.assertTrue(paused.wait(10))
+                second = pool.submit(grade, 1)
+                try:
+                    self.assertTrue(second_started.wait(10))
+                    with self.assertRaises(TimeoutError):
+                        second.result(timeout=0.25)
+                finally:
+                    resume.set()
+                self.assertEqual((first.result(timeout=10), second.result(timeout=10)), (0, 1))
+            ev = json.loads((root / "hop.json").read_text())
+            rows = [json.loads(line) for line in (root / "hop.truth.jsonl").read_text().splitlines()]
+            self.assertFalse(ev["pass"])
+            self.assertEqual(ev["attempt_id"], rows[0]["attempt_id"])
+            self.assertIn(ev["attempt_id"], (root / "hop.md").read_text())
+            self.assertEqual(rows[-1]["reply_value"], "0xee")
+
     def test_standard_spi_capture_after_hop_on_same_bridge(self) -> None:
         if not _has_iverilog() and ALLOW_NO_IVERILOG:
             self.skipTest("iverilog not installed in this tool-light environment")
@@ -496,7 +705,7 @@ class BoardAHopperTests(unittest.TestCase):
                     "hop",
                     "--sim-loopback",
                     "--seed",
-                    "88742",
+                    "29",
                     "--slots",
                     "4",
                     "--reload-mode",
@@ -516,7 +725,7 @@ class BoardAHopperTests(unittest.TestCase):
             payload = json.loads(ev_json.read_text(encoding="utf-8"))
             self.assertTrue(payload["pass"])
             self.assertFalse(payload["is_silicon"])
-            self.assertEqual(payload["seed"], 88742)
+            self.assertEqual(payload["seed"], 29)
             self.assertEqual(payload["prng"], "splitmix64-v1")
             self.assertEqual(payload["board_b_image"], "classify_rules")
             self.assertFalse(payload["replies_correct"])  # the classifier is passive
@@ -528,7 +737,9 @@ class BoardAHopperTests(unittest.TestCase):
                                  and row.get("slot") == uart["slot"])
             self.assertEqual(first_request["sent_value"], "0x5a")
             self.assertGreater(first_request["t_ns"] - uart["switch_t_ns"], 900_000)
-            self.assertEqual({slot["slot_label"] for slot in payload["slots"]}, {"uart", "can", "noise", "silence"})
+            live = hopper.generate_hop_schedule(hopper.HopScheduleConfig(seed=29, num_slots=4))
+            self.assertEqual([s["slot_label"] for s in payload["slots"]], [s.slot_label for s in live])
+            self.assertEqual([s.slot_label for s in live], ["silence", "can", "noise", "uart"])
             for slot in payload["slots"]:
                 self.assertEqual(slot["observed_window_ns"], slot["planned_duration_ns"])
 

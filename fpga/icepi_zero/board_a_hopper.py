@@ -34,7 +34,7 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 from uuid import uuid4
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -61,10 +61,22 @@ UART_BAUD = 1_000_000
 UART_BIT_NS = 1_000.0  # 50 cycles * 20 ns
 UART_XOR_MASK = 0x5A
 CAN_BIT_NS = 8_000.0  # 400 cycles * 20 ns (125 kbit/s)
+# uart_sender's first IN is at the end of STOP, then 199 more every 5 clocks.
+# The physical B lane passes through two flip-flops before that last IN.
+UART_REPLY_DEADLINE_NS = 10 * UART_BIT_NS + (199 * 5 - 2) * CLK_PERIOD_NS
+# can_sender's first rx_sof IN is 813 clocks after EOF (two intermission
+# bits plus rx_arm setup). The last of 250 polls is 249 * 20 clocks later.
+# SOF here is measured on the already synchronized combined CAN bus.
+CAN_REPLY_AFTER_EOF_NS = (813 + 249 * 20) * CLK_PERIOD_NS
 CAN_REQ_ID = 0x321
 CAN_REP_ID = 0x322
 # Consecutive edge spacings of one board_a_noise.asm burst, in 50 MHz clocks.
 NOISE_EDGE_CYCLES = (41, 42) * 5 + (140, 36) + (37,) * 7 + (265,)
+# supervisor.asm reads and CRC-checks 256 words in under 60,000 clocks.
+# Host reload uses a four-byte marker ACK, nine-byte EXEC at 1 Mbaud, then
+# shifts the pre-staged 27-word image and runs its 67-clock lead-in.
+SUPERVISOR_NOISE_ONSET_NS = 60_000 * CLK_PERIOD_NS
+HOST_NOISE_ONSET_NS = 150_000
 BAD_ECHO_REQUEST = 0xCA  # reached well after the old 0.6 ms sampling window
 
 # Host-bridge command & flag constants for Issue #887 one-way lane harness
@@ -399,6 +411,7 @@ class LaTraceCapture:
     contention_errors: int
     marker_reach_b_errors: int
     trace_sha256: str
+    end_ns: int
 
 
 def parse_la_trace(la_path: Path) -> LaTraceCapture:
@@ -475,7 +488,7 @@ def parse_la_trace(la_path: Path) -> LaTraceCapture:
 
     return LaTraceCapture(
         a2b, b2a, rising, len(rising), metadata.get("contention_errors", 0),
-        metadata.get("marker_reach_b_errors", 0), digest.hexdigest(),
+        metadata.get("marker_reach_b_errors", 0), digest.hexdigest(), metadata["end_ns"],
     )
 
 
@@ -489,16 +502,19 @@ def _slice_signal(sig: Signal, t0: float, t1: float) -> Signal:
     return sub
 
 
-def _decode_uart_frames_resilient(sig: Signal, t0: float, t1: float) -> Tuple[List[Any], List[float]]:
+def _decode_uart_frames_resilient(
+    sig: Signal, t0: float, t1: float, *, capture_end: Optional[float] = None,
+) -> Tuple[List[Any], List[float]]:
     """Decode each bounded frame independently, retaining in-window framing errors."""
     dec = UartDecoder(UART_BAUD)
     good_frames: List[Any] = []
     framing_errors: List[float] = []
     cursor = t0
     start = bisect_left(sig.transitions, t0, key=lambda edge: edge[0])
+    available = t1 if capture_end is None else capture_end
     for idx in range(start, len(sig.transitions)):
         t_ns, level = sig.transitions[idx]
-        if t_ns + 10 * UART_BIT_NS > t1:
+        if t_ns >= t1 or t_ns + 10 * UART_BIT_NS > available:
             break
         if level != 0 or t_ns < cursor:
             continue
@@ -511,7 +527,10 @@ def _decode_uart_frames_resilient(sig: Signal, t0: float, t1: float) -> Tuple[Li
     return good_frames, framing_errors
 
 
-def _decode_can_frames(sig: Signal, t0: float, t1: float) -> Tuple[List[Any], List[Any]]:
+def _decode_can_frames(
+    sig: Signal, t0: float, t1: float, *, peer_tail: Optional[Signal] = None,
+    capture_end: Optional[float] = None,
+) -> Tuple[List[Any], List[Any]]:
     """Bound each reference receiver call to one CAN frame's maximum wire length."""
     receiver = CanReceiver(CAN_BIT_NS)
     frames: List[Any] = []
@@ -520,18 +539,29 @@ def _decode_can_frames(sig: Signal, t0: float, t1: float) -> Tuple[List[Any], Li
     start = bisect_left(sig.transitions, t0, key=lambda edge: edge[0])
     for idx in range(start, len(sig.transitions)):
         t_ns, level = sig.transitions[idx]
-        if t_ns + 19 * CAN_BIT_NS > t1:
+        if t_ns >= t1:
             break
         if level or t_ns < cursor:
             continue
         end = min(t1, t_ns + 140 * CAN_BIT_NS)
         window = _slice_signal(sig, t_ns - 1, end)
+        # After a switch A's mux no longer represents the CAN bus. Only B's
+        # own in-flight transmission can continue on its fixed directional lane.
+        if (end == t1 and capture_end is not None and capture_end > end
+                and peer_tail is not None and not _level_at(peer_tail, t_ns)):
+            end = min(capture_end, t_ns + 140 * CAN_BIT_NS)
+            tail = _slice_signal(peer_tail, t1, end)
+            window.add(t1, tail.initial)
+            for edge, value in tail.transitions:
+                window.add(edge, value)
         result = receiver.decode(window, t_ns, end)
         if not result.frames:
             continue
         frame = result.frames[0]
+        if frame.t_start >= t1:
+            break
         cursor = frame.t_end
-        if frame.t_end > t1 + TRACE_TIME_TOLERANCE_NS or (
+        if frame.t_end > end + TRACE_TIME_TOLERANCE_NS or (
             frame.ack_slot_level is None and frame.stuff_error_at is None
         ):
             continue  # marker interrupted an unfinished frame
@@ -551,6 +581,8 @@ def _level_at(sig: Signal, t_ns: float) -> int:
 
 def _wire_activity(sig: Signal, start: float, end: float) -> Tuple[bool, int]:
     """Return the entry level and edge count without expanding packed transitions."""
+    if start >= end:
+        return True, 0
     edges = sig.transitions
     first = bisect_right(edges, start, key=lambda edge: edge[0])
     stop = bisect_left(edges, end, key=lambda edge: edge[0])
@@ -575,7 +607,9 @@ def _peer_drain_end(sig: Signal, protocol: Optional[str], start: float, end: flo
     return start
 
 
-def _check_noise(sig: Signal, start: float, end: float) -> Tuple[bool, int]:
+def _check_noise(
+    sig: Signal, start: float, end: float, onset_budget_ns: float = SUPERVISOR_NOISE_ONSET_NS,
+) -> Tuple[bool, int]:
     edges = sig.transitions
     first = bisect_left(edges, start, key=lambda edge: edge[0])
     stop = bisect_left(edges, end, key=lambda edge: edge[0])
@@ -583,6 +617,8 @@ def _check_noise(sig: Signal, start: float, end: float) -> Tuple[bool, int]:
     if count <= len(NOISE_EDGE_CYCLES) or edges[first][1] != 0:
         return False, count
     previous = edges[first][0]
+    if not 0 <= previous - start <= onset_budget_ns + TRACE_TIME_TOLERANCE_NS:
+        return False, count
     for index in range(first + 1, stop):
         edge = edges[index][0]
         cycles = NOISE_EDGE_CYCLES[(index - first - 1) % len(NOISE_EDGE_CYCLES)]
@@ -598,7 +634,7 @@ def _can_ack_sample(frame: Any) -> float:
 
 
 def _can_peer_body_matches(peer: Signal, frame: Any, *, recessive: bool = False) -> bool:
-    if not frame.crc_ok:
+    if not frame.crc_ok or not (0 <= frame.dlc <= 8 and len(frame.data) == frame.dlc):
         return False
     body, _ = encode_can_frame(frame.can_id, bytes(frame.data), rtr=bool(frame.rtr))
     window = _slice_signal(peer, frame.t_start - 1, _can_ack_sample(frame))
@@ -618,12 +654,16 @@ def decode_slot_exchanges_from_signals(
     w_start_ns: float,
     w_end_ns: float,
     previous_protocol: Optional[str] = None,
+    peer_start_ns: Optional[float] = None,
+    capture_end_ns: Optional[float] = None,
+    noise_onset_budget_ns: float = SUPERVISOR_NOISE_ONSET_NS,
 ) -> List[Dict[str, Any]]:
     """Independently decode one marker-delimited slot window `[w_start_ns, w_end_ns)`
     using `verification/reference_models/{uart,can_2a}.py`."""
     exchanges: List[Dict[str, Any]] = []
     peer = b2a[1]
-    peer_start = _peer_drain_end(peer, previous_protocol, w_start_ns, w_end_ns)
+    peer_start = (peer_start_ns if peer_start_ns is not None
+                  else _peer_drain_end(peer, previous_protocol, w_start_ns, w_end_ns))
 
     if slot_kind in ("silence", "noise"):
         stop = w_end_ns - TRACE_TIME_TOLERANCE_NS
@@ -640,7 +680,7 @@ def decode_slot_exchanges_from_signals(
             b_edges += count
         noise_ok, noise_edges = (True, 0)
         if slot_kind == "noise":
-            noise_ok, noise_edges = _check_noise(a2b[2], w_start_ns, stop)
+            noise_ok, noise_edges = _check_noise(a2b[2], w_start_ns, stop, noise_onset_budget_ns)
         violations = []
         if not a_idle:
             violations.append("unexpected_sender_activity")
@@ -667,17 +707,21 @@ def decode_slot_exchanges_from_signals(
     if protocol == "uart":
         dec = UartDecoder(UART_BAUD)
         reqs, req_errors = _decode_uart_frames_resilient(a2b[2], w_start_ns, w_end_ns)
-        reps, rep_errors = _decode_uart_frames_resilient(peer, peer_start, w_end_ns)
+        reps, rep_errors = _decode_uart_frames_resilient(
+            peer, peer_start, w_end_ns, capture_end=capture_end_ns,
+        )
         first_req = reqs[0].t_start if reqs else w_end_ns
         for rep in _events_between(reps, peer_start, first_req, lambda r: r.t_start):
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, rep.t_start, None, None, [f"0x{rep.data:02x}"],
-                ["unsolicited_peer_frame"], "wrong",
+                ["unsolicited_peer_frame"], "wrong", reply_starts=[rep.t_start],
+                reply_ends=[rep.t_start + 10 * UART_BIT_NS],
             ))
         for error in _events_between(rep_errors, peer_start, first_req, lambda t: t):
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, error, None, None, [],
-                ["unsolicited_peer_framing_error"], "wrong",
+                ["unsolicited_peer_framing_error"], "wrong", reply_starts=[error],
+                reply_ends=[error + 10 * UART_BIT_NS],
             ))
         for error in req_errors:
             exchanges.append(exchange_record(
@@ -687,7 +731,12 @@ def decode_slot_exchanges_from_signals(
             next_ns = reqs[idx + 1].t_start if idx + 1 < len(reqs) else w_end_ns
             reply_start = req.t_start + 9.5 * UART_BIT_NS
             candidates = _events_between(reps, req.t_start, next_ns, lambda r: r.t_start)
-            errors = _events_between(rep_errors, req.t_start, next_ns, lambda t: t)
+            framing = _events_between(rep_errors, req.t_start, next_ns, lambda t: t)
+            errors = ["framing_error"] * len(framing)
+            deadline = req.t_start + UART_REPLY_DEADLINE_NS
+            starts = sorted([r.t_start for r in candidates] + list(framing))
+            if any(t > deadline for t in starts):
+                errors.append("late_reply")
             expected = req.data ^ UART_XOR_MASK
             values = [f"0x{r.data:02x}" for r in candidates]
             if not dec.check_frame(req) or errors or len(candidates) > 1:
@@ -696,28 +745,33 @@ def decode_slot_exchanges_from_signals(
                 reply = candidates[0]
                 valid = reply.t_start >= reply_start and dec.check_frame(reply) and reply.data == expected
                 verdict = "ok" if valid else "wrong"
+                if valid and reply.t_start + 9.5 * UART_BIT_NS > w_end_ns:
+                    verdict = "interrupted"  # A switched before it could sample STOP
             else:
-                interrupted = idx + 1 == len(reqs) and req.t_start + 24 * UART_BIT_NS > w_end_ns
+                interrupted = idx + 1 == len(reqs) and deadline >= w_end_ns
                 verdict = "interrupted" if interrupted else "timeout"
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, req.t_start, req.data, expected, values,
-                ["framing_error"] * len(errors), verdict,
+                errors, verdict, reply_starts=starts, reply_ends=[t + 10 * UART_BIT_NS for t in starts],
             ))
     elif protocol == "can":
-        frames, violations = _decode_can_frames(a2b[2], w_start_ns, w_end_ns)
+        frames, violations = _decode_can_frames(
+            a2b[2], peer_start, w_end_ns, peer_tail=peer, capture_end=capture_end_ns,
+        )
         reqs = [f for f in frames if f.can_id == CAN_REQ_ID and not f.rtr and f.dlc == 1
                 and _level_at(peer, f.t_start + 0.5 * CAN_BIT_NS)]
         first_req = reqs[0].t_start if reqs else w_end_ns
         for frame in _events_between(frames, peer_start, first_req, lambda f: f.t_start):
-            values = [f"0x{frame.data[0]:02x}"] if frame.data else []
+            values = ["0x" + bytes(frame.data).hex()] if frame.data else []
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, frame.t_start, None, None, values,
-                ["unsolicited_can_frame"], "wrong",
+                ["unsolicited_can_frame"], "wrong", reply_starts=[frame.t_start], reply_ends=[frame.t_end],
             ))
         for idx, req in enumerate(reqs):
             next_ns = reqs[idx + 1].t_start if idx + 1 < len(reqs) else w_end_ns
             replies = _events_between(frames, req.t_end, next_ns, lambda f: f.t_start)
-            errors = [v.kind for v in _events_between(violations, req.t_start, next_ns, lambda v: v.t_ns)]
+            last_end = max(next_ns, replies[-1].t_end) if replies else next_ns
+            errors = [v.kind for v in _events_between(violations, req.t_start, last_end, lambda v: v.t_ns)]
             req_ack = _can_ack_sample(req)
             b_ack = not _level_at(peer, req_ack)
             if not _can_peer_body_matches(peer, req, recessive=True):
@@ -725,10 +779,17 @@ def decode_slot_exchanges_from_signals(
             if (req.ack_slot_level == 0) != b_ack:
                 errors.append("request_ack_direction")
             expected = (req.data[0] + 1) & 0xFF
-            values = [f"0x{r.data[0]:02x}" if r.data else "empty" for r in replies]
+            deadline = req.t_end + CAN_REPLY_AFTER_EOF_NS
+            values = ["0x" + bytes(r.data).hex() if r.data else "empty" for r in replies]
             for reply in replies:
                 reply_ack = _can_ack_sample(reply)
-                if not _can_peer_body_matches(peer, reply):
+                if reply.t_start > deadline:
+                    errors.append("late_reply")
+                if reply.dlc > 8:
+                    errors.append(f"invalid_can_dlc_{reply.dlc}")
+                elif reply.dlc != 1:
+                    errors.append(f"unexpected_reply_dlc_{reply.dlc}")
+                elif not _can_peer_body_matches(peer, reply):
                     errors.append("missing_peer_reply_body")
                 if not _level_at(peer, reply_ack):
                     errors.append("peer_drove_reply_ack")
@@ -736,27 +797,35 @@ def decode_slot_exchanges_from_signals(
                 verdict = "wrong"
             elif replies:
                 reply = replies[0]
-                valid = (b_ack and reply.ack_slot_level == 0 and not reply.rtr
+                ack_observed = _can_ack_sample(reply) < w_end_ns
+                valid = (b_ack and (not ack_observed or reply.ack_slot_level == 0) and not reply.rtr
                          and reply.can_id == CAN_REP_ID and reply.data == [expected])
                 verdict = "ok" if valid else "wrong"
+                if valid and reply.t_end > w_end_ns:
+                    verdict = "interrupted"
             else:
-                interrupted = idx + 1 == len(reqs) and b_ack and req.t_end + 65 * CAN_BIT_NS > w_end_ns
+                interrupted = idx + 1 == len(reqs) and b_ack and deadline >= w_end_ns
                 verdict = "interrupted" if interrupted else "timeout"
             exchanges.append(exchange_record(
                 seed, slot_idx, protocol, req.t_start, req.data[0], expected, values, errors, verdict,
+                reply_starts=[r.t_start for r in replies], reply_ends=[r.t_end for r in replies],
             ))
         # A complete B frame that never reached the combined bus still counts
         # as peer traffic. Within a combined frame the direction is tested above.
         gaps = list(zip([peer_start] + [f.t_end for f in frames],
                         [f.t_start for f in frames] + [w_end_ns]))
         for start, end in gaps:
-            peer_frames, _ = _decode_can_frames(peer, start, end)
+            peer_frames, _ = _decode_can_frames(
+                peer, start, end, peer_tail=peer,
+                capture_end=capture_end_ns if end == w_end_ns else None,
+            )
             for frame in peer_frames:
                 if frame.crc_ok:
                     exchanges.append(exchange_record(
                         seed, slot_idx, protocol, frame.t_start, None, None,
-                        [f"0x{frame.data[0]:02x}"] if frame.data else [],
+                        ["0x" + bytes(frame.data).hex()] if frame.data else [],
                         ["peer_frame_missing_from_bus"], "wrong",
+                        reply_starts=[frame.t_start], reply_ends=[frame.t_end],
                     ))
     else:
         raise ValueError(f"unsupported protocol {protocol!r}")
@@ -772,6 +841,7 @@ def decode_slot_exchanges_from_signals(
 def exchange_record(
     seed: int, slot: int, protocol: str, t_ns: float, sent: Optional[int],
     expected: Optional[int], replies: Sequence[str], errors: Sequence[str], verdict: str,
+    *, reply_starts: Sequence[float] = (), reply_ends: Sequence[float] = (),
 ) -> Dict[str, Any]:
     return {
         "type": "exchange",
@@ -785,6 +855,8 @@ def exchange_record(
         "expected_reply": f"0x{expected:02x}" if expected is not None else None,
         "reply_value": replies[0] if replies else (errors[0] if errors else None),
         "reply_values": list(replies),
+        "reply_start_ns": [round(t) for t in reply_starts],
+        "reply_end_ns": [round(t) for t in reply_ends],
         "violations": list(errors),
         "verdict": verdict,
     }
@@ -819,13 +891,10 @@ def verify_truth_log_against_la_trace(truth_jsonl_path: Path, la_trace_path: Pat
                 raise ValueError("missing truth_header on line 1")
             if hdr.get("trace_sha256", la.trace_sha256) != la.trace_sha256:
                 raise ValueError("analyzer recording differs from the one saved with the truth log")
-            seed = int(hdr["seed"])
-            schedule = generate_hop_schedule(HopScheduleConfig(**hdr["schedule_config"]))
-            windows = _trace_slot_windows(la, len(schedule))
             tolerance = (LIVE_MARKER_TOLERANCE_NS if hdr["platform"] == "fpga"
                          else TRACE_TIME_TOLERANCE_NS)
 
-            for slot, (start, end) in zip(schedule, windows):
+            for slot, start, end, exchanges in _decoded_slots(hdr, la):
                 sw = next(records, {})
                 if (sw.get("type"), sw.get("slot"), sw.get("slot_kind"), sw.get("protocol"),
                         sw.get("planned_duration_ns")) != (
@@ -838,14 +907,23 @@ def verify_truth_log_against_la_trace(truth_jsonl_path: Path, la_trace_path: Pat
                 if abs(end - start - slot.duration_ns) > tolerance:
                     raise ValueError(f"slot {slot.slot}: measured interval {end-start:.0f} ns "
                                      f"differs from scheduled {slot.duration_ns} ns")
-                previous_protocol = schedule[slot.slot - 1].protocol if slot.slot else None
-                for observed in _decode_slot(seed, slot, la, start, end, previous_protocol):
+                for observed in exchanges:
                     saved = next(records, {})
                     if saved.get("type") != "exchange":
                         raise ValueError(f"slot {slot.slot}: missing exchange in the truth log")
                     if not timestamp_matches(saved, "t_ns", "cycle", observed["t_ns"]):
                         raise ValueError(f"slot {slot.slot}: exchange timestamps disagree with the analyzer")
-                    if any(saved.get(k) != v for k, v in observed.items() if k not in ("t_ns", "cycle")):
+                    for field in ("reply_start_ns", "reply_end_ns"):
+                        # Older v1 logs did not store reply timestamps. Still
+                        # re-grade their values and deadlines from the recording.
+                        if field in observed and (field in saved or hdr.get("reply_timing")):
+                            times = saved[field]
+                            if (len(times) != len(observed[field]) or any(
+                                abs(s - t) > TRACE_TIME_TOLERANCE_NS for s, t in zip(times, observed[field])
+                            )):
+                                raise ValueError(f"slot {slot.slot}: reply timestamps disagree with the analyzer")
+                    time_fields = {"t_ns", "cycle", "reply_start_ns", "reply_end_ns"}
+                    if any(saved.get(k) != v for k, v in observed.items() if k not in time_fields):
                         raise ValueError(f"slot {slot.slot}: exchange disagrees with wire decode")
                     count += 1
                     missing_request |= observed["verdict"] == "missing_request"
@@ -859,9 +937,9 @@ def verify_truth_log_against_la_trace(truth_jsonl_path: Path, la_trace_path: Pat
 
     return {
         "pass": True,
-        "seed": seed,
+        "seed": hdr["seed"],
         "prng": hdr.get("prng"),
-        "slots_verified": len(schedule),
+        "slots_verified": len(la.marker_rising_ns) - 1,
         "marker_pulses": la.marker_pulses,
         "exchanges_verified": count,
         "contention_errors": la.contention_errors,
@@ -869,14 +947,37 @@ def verify_truth_log_against_la_trace(truth_jsonl_path: Path, la_trace_path: Pat
     }
 
 
-def _decode_slot(
-    seed: int, slot: HopSlot, la: LaTraceCapture, start: float, end: float,
-    previous_protocol: Optional[str],
-) -> List[Dict[str, Any]]:
-    return decode_slot_exchanges_from_signals(
-        seed=seed, slot_idx=slot.slot, slot_kind=slot.slot_kind, protocol=slot.protocol,
-        a2b=la.a2b, b2a=la.b2a, w_start_ns=start, w_end_ns=end, previous_protocol=previous_protocol,
-    )
+def _decoded_slots(
+    header: Mapping[str, Any], la: LaTraceCapture,
+) -> Iterator[Tuple[HopSlot, float, float, List[Dict[str, Any]]]]:
+    schedule = generate_hop_schedule(HopScheduleConfig(**header["schedule_config"]))
+    windows = _trace_slot_windows(la, len(schedule))
+    noise_budget = SUPERVISOR_NOISE_ONSET_NS
+    if header["reload_mode"] == "host-bridge":
+        noise_budget = HOST_NOISE_ONSET_NS
+        if header["platform"] == "fpga":
+            noise_budget += LIVE_MARKER_TOLERANCE_NS
+    busy_until = 0
+    for slot, (start, end) in zip(schedule, windows):
+        onset_budget = noise_budget
+        if slot.slot_kind == "noise" and header["reload_mode"] == "host-bridge":
+            # A completed EXEC has already released the sender. Its USB ACK
+            # follows 64 capture clocks; allow the noise image's 67-clock lead-in.
+            elapsed = header.get("host_reload_elapsed_ns", {}).get(str(slot.slot))
+            if elapsed is not None:
+                if type(elapsed) is not int or elapsed < 0:
+                    raise ValueError(f"slot {slot.slot}: invalid measured host reload time")
+                onset_budget = elapsed + 67 * CLK_PERIOD_NS
+        exchanges = decode_slot_exchanges_from_signals(
+            seed=header["seed"], slot_idx=slot.slot, slot_kind=slot.slot_kind, protocol=slot.protocol,
+            a2b=la.a2b, b2a=la.b2a, w_start_ns=start, w_end_ns=end,
+            peer_start_ns=max(start, busy_until), capture_end_ns=la.end_ns,
+            noise_onset_budget_ns=onset_budget,
+        )
+        # A frame belongs to the slot containing its start. Exempt only the
+        # portion of that same, already-logged observation after the next marker.
+        busy_until = max((t for e in exchanges for t in e.get("reply_end_ns", ())), default=busy_until)
+        yield slot, start, end, exchanges
 
 
 def _truth_header(cfg: HopScheduleConfig, reload_mode: str, platform: str) -> Dict[str, Any]:
@@ -899,19 +1000,21 @@ def _truth_header(cfg: HopScheduleConfig, reload_mode: str, platform: str) -> Di
 def _write_trace_truth(
     header: Dict[str, Any], la_path: Path, truth_path: Path,
 ) -> Dict[str, Any]:
-    schedule = generate_hop_schedule(HopScheduleConfig(**header["schedule_config"]))
     la = parse_la_trace(la_path)
-    windows = _trace_slot_windows(la, len(schedule))
-    header = {**header, "trace_sha256": la.trace_sha256}
+    header = {**header, "trace_sha256": la.trace_sha256, "reply_timing": "sender-poll-v1"}
     slots, exchanges = [], []
+    first_failure = None
+    correct = True
+    saw_bad_echo = False
     is_rehearsal = header["platform"] == "fpga_rtl_sim_rehearsal"
+    fixture = header.get("board_b_image") if is_rehearsal else None
     marker_pulses, contention, marker_leaks = la.marker_pulses, la.contention_errors, la.marker_reach_b_errors
     with truth_path.open("w", encoding="utf-8") as stream:
         def write(record: Dict[str, Any]) -> None:
             stream.write(json.dumps(record, separators=(",", ":")) + "\n")
 
         write(header)
-        for slot, (start, end) in zip(schedule, windows):
+        for slot, start, end, slot_exchanges in _decoded_slots(header, la):
             sw = {
                 "type": "slot_switch", "seed": header["seed"], "slot": slot.slot,
                 "slot_kind": slot.slot_kind, "protocol": slot.protocol,
@@ -920,10 +1023,20 @@ def _write_trace_truth(
                 "lane_mux": slot.lane_mux, "flash_slot": slot.flash_slot,
             }
             write(sw)
-            previous_protocol = schedule[slot.slot - 1].protocol if slot.slot else None
-            slot_exchanges = _decode_slot(header["seed"], slot, la, start, end, previous_protocol)
             for exchange in slot_exchanges:
                 write(exchange)
+                verdict = exchange["verdict"]
+                good = verdict in {"ok", "interrupted", "none_expected"}
+                correct &= good
+                if fixture == "classify_rules":
+                    good = verdict in ({"timeout", "interrupted"} if slot.protocol else {"none_expected"})
+                elif (fixture == "peer_fixture" and slot.protocol == "uart" and verdict == "wrong"
+                      and exchange["sent_value"] == f"0x{BAD_ECHO_REQUEST:02x}"
+                      and exchange["reply_values"] == [exchange["sent_value"]] and not exchange["violations"]):
+                    good = saw_bad_echo = True
+                if not good and first_failure is None:
+                    detail = ", ".join(exchange["violations"]) or verdict
+                    first_failure = f"slot {slot.slot} at {exchange['t_ns']} ns: {detail}"
             if is_rehearsal:
                 exchanges.extend(slot_exchanges)
             slots.append({**sw, "slot_label": slot.slot_label, "exchanges": len(slot_exchanges),
@@ -931,24 +1044,12 @@ def _write_trace_truth(
 
     del la
     audit = verify_truth_log_against_la_trace(truth_path, la_path)
-    correct = all(set(slot["verdicts"]) <= {"ok", "none_expected", "interrupted"} for slot in slots)
-    accepted = correct
-    if is_rehearsal and header.get("board_b_image") == "classify_rules":
-        accepted = all(
-            set(slot["verdicts"]) <= ({"timeout", "interrupted"} if slot["protocol"] else {"none_expected"})
-            for slot in slots
-        )
-    elif is_rehearsal and header.get("board_b_image") == "peer_fixture":
-        intentional = [
-            e for e in exchanges
-            if e["protocol"] == "uart" and e["verdict"] == "wrong"
-            and e["sent_value"] == f"0x{BAD_ECHO_REQUEST:02x}"
-            and e["reply_values"] == [e["sent_value"]] and not e["violations"]
-        ]
-        bad = sum(e["verdict"] not in {"ok", "none_expected", "interrupted"} for e in exchanges)
-        accepted = bool(intentional) and bad == len(intentional)
+    if not audit["pass"]:
+        first_failure = audit["reason"]
+    elif fixture == "peer_fixture" and not saw_bad_echo and first_failure is None:
+        first_failure = "the UART peer fixture did not produce its designated bad echo"
     return {
-        **header, "pass": audit["pass"] and accepted,
+        **header, "pass": first_failure is None, "failure_reason": first_failure,
         "replies_correct": correct, "slots": slots, "exchanges": exchanges,
         "exchange_count": sum(slot["exchanges"] for slot in slots),
         "marker_pulses": marker_pulses, "contention_errors": contention,
@@ -1150,7 +1251,6 @@ def run_twoboard_seeded_hop_simulation(
         seed=seed, num_slots=num_slots, mean_interval_s=0.008, jitter_pct=0.20,
         protocols=("uart",) if inject_wrong_uart_reply else ("uart", "can"),
         include_silence=not inject_wrong_uart_reply, include_noise=not inject_wrong_uart_reply,
-        ensure_all_kinds=not inject_wrong_uart_reply,
     )
     schedule = generate_hop_schedule(cfg)
     words_dir = REPO_ROOT / "firmware" / "build"
@@ -1329,6 +1429,8 @@ def run_hardware_board_a_hopper(
                 origin_ns, first_seq = sent_ns, seq
             if reload_mode == "host-bridge" and slot.slot_kind != "silence":
                 run(codec.encode_exec(runner.compute_pm_crc(words), 64, hold_reset_after=False))
+                if slot.slot_kind == "noise":
+                    header.setdefault("host_reload_elapsed_ns", {})[str(slot.slot)] = time.monotonic_ns() - sent_ns
 
         pulse(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE | MARKER_HOLD_RESET,
               origin_ns + schedule[-1].start_t_ns + schedule[-1].duration_ns,

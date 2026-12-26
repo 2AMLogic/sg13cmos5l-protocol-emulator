@@ -296,7 +296,8 @@ support both reload mechanisms permitted by `#887`:
    port while outgoing lanes stay gated to idle `1`.
 
 SplitMix64 (`splitmix64-v1`) picks protocol, silence and noise slots and
-their durations. The default span is 45–75 seconds (`--mean-interval-s 60`).
+their durations. A rehearsal uses the same protocol draw for a given seed and
+slot count, with intervals shortened for simulation. The default span is 45–75 seconds (`--mean-interval-s 60`).
 Use `--mean-interval-s 10` for 7.5–12.5 seconds. To rehearse both wrappers
 with asynchronous clocks and Board B's fixed passive `classify_rules` image:
 
@@ -336,17 +337,34 @@ capture explicitly configures its bench flags and RLE format.
 
 The decoder writes `board-a-truth-log/v1` JSONL and grades the entire
 marker-to-marker window using the UART and CAN reference receivers. Each
-exchange records sent data, all associated replies, and any receiver
-violations. CAN grading checks B's transmit lane for the reply body and B's
-ACK to A's request. A quiet slot allows a peer frame already in progress at the
-marker to finish. A noise slot must show the sender's repeating burst on
-A's transmit lane and no new peer activity. The audit checks time fields to one 50 MHz sample (20 ns) and
-checks each physical marker interval within 5 ms of its seeded duration for
-host/USB scheduling jitter. Missing marker boundaries or protocol slots
-without a gradeable request fail the observation. A complete request cut
-off before it could receive a full reply can be recorded as `interrupted`.
+exchange records sent data, reply start and end times, payloads, and receiver
+violations. A reply that starts after the sender's final receive poll is
+recorded as `wrong` with a `late_reply` violation. At 50 MHz the last UART
+start on B's lane is 29.86 µs after A's start bit, including the two input
+synchronizer clocks. On the combined CAN bus the last reply SOF is 115.86 µs
+after request EOF, including the intermission and receiver setup. CAN grading
+checks B's transmit lane for the reply body and B's ACK to A's request.
+
+A reply that starts before a marker belongs to the preceding request, even
+when it finishes in the next slot. Keep recording through the end of an
+in-flight reply at the closing marker. An otherwise valid reply cut off at A
+by a switch is recorded as `interrupted`. Its payload is still checked when
+the analyzer sees the rest of the frame. A quiet slot requires idle lanes
+after that frame drains.
+
+A noise slot must show the firmware's repeating burst through the end of the
+slot, with no new peer activity. The first falling edge must follow the marker
+within the reload budget. The supervisor has 1.2 ms to dispatch and read its
+256-word flash image. A live host-bridge run records elapsed time through the
+successful EXEC response, with 67 clocks allowed for the firmware lead-in.
+Older host schedules use a 150 µs bridge budget plus 5 ms of USB jitter.
+The audit checks timestamps to one 50 MHz sample (20 ns) and physical marker
+intervals within 5 ms of their seeded duration. Missing marker boundaries or
+a protocol slot without a gradeable request fail the observation.
 The passive rehearsal expects reply timeouts and fails on unexplained
 traffic or missing stimulus. Physical grading reports a failure for wrong
 replies or timeouts. The evidence and truth header name the acquisition,
 grading attempt and analyzer file digest. Retrying a grade at the same stem
 publishes the new attempt's status even if the new trace cannot be decoded.
+Acquisition and grading commands sharing a stem take turns under its
+`.lock` file so each completed summary refers to its own truth log.

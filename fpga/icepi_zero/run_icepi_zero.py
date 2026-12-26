@@ -41,11 +41,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
@@ -1851,6 +1852,33 @@ def run_turnkey_identify(
     return evidence
 
 
+@contextmanager
+def _hop_evidence_attempt(
+    evidence_json: Path, publish_status: Callable[..., Dict[str, object]], hop_trace: Optional[Path],
+) -> Iterator[None]:
+    """Serialize all status, schedule and truth writes for a shared evidence stem."""
+    # Close releases the OS lock, including on an exception or process exit.
+    # Unlinking the file could strand waiters on a different inode.
+    with evidence_json.with_suffix(".lock").open("a+b") as lock:
+        if sys.platform == "win32":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        publish_status("pending", None)
+        try:
+            yield
+        except Exception as exc:
+            diagnostic = str(exc) or type(exc).__name__
+            publish_status("failed", False, error=diagnostic,
+                           **({"analyzer_trace": repo_rel(hop_trace)} if hop_trace else {}))
+            if not str(exc):
+                raise RuntimeError(diagnostic) from exc
+            raise
+
+
 def run_turnkey_hop(
     *,
     sim_loopback: bool,
@@ -1893,8 +1921,7 @@ def run_turnkey_hop(
         }) + "\n", encoding="utf-8")
         return evidence
 
-    publish_status("pending", None)
-    try:
+    with _hop_evidence_attempt(json_path, publish_status, hop_trace):
         if sim_loopback:
             if hop_trace or port_a or port_b:
                 raise ValueError("--sim-loopback cannot be combined with physical hop options")
@@ -1936,44 +1963,41 @@ def run_turnkey_hop(
             return publish_status("capture_pending", None, acquisition_id=acquisition["acquisition_id"],
                                   schedule=repo_rel(schedule_path))
 
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-        publish_status("failed", False, error=str(exc),
-                       **({"analyzer_trace": repo_rel(hop_trace)} if hop_trace else {}))
-        raise
-
-    evidence: Dict[str, object] = {
-        **evidence_header,
-        "status": "completed",
-        "pass": bool(res_body["pass"]),
-        "acquisition_id": res_body["acquisition_id"],
-        "trace_sha256": res_body["trace_sha256"],
-        "prng": res_body["prng"],
-        "seed": res_body["seed"],
-        "reload_mode": res_body["reload_mode"],
-        "mean_interval_s": res_body["schedule_config"]["mean_interval_s"],
-        "board_b_image": res_body.get("board_b_image"),
-        "replies_correct": res_body["replies_correct"],
-        "verifier_audit": res_body["verifier_audit"],
-        "slots": res_body["slots"],
-        "exchange_count": res_body["exchange_count"],
-        "truth_log": repo_rel(truth_path),
-        "analyzer_trace": repo_rel(la_path),
-        "wrapper_disclosure": (
-            "Zero-contention 4+4 one-way inter-board lanes (`uo_out_pad[7:4] -> ui_ext_in[4:1]`, "
-            "`PULLMODE=UP`), Board B fixed protocol-blind lane combiner (`bench_cfg = 0x08`), and "
-            "Board A's logic-analyzer-only switch-marker pin (`uo_out_pad[3]`, Header Pin 23) live "
-            "strictly in `fpga/icepi_zero/` outside `tt_um_2amlogic_protocol_emulator`; "
-            "`src/` and `rtl/` are 100% unmodified."
-        ),
-    }
-    _write_bench_evidence("hop", evidence, evidence_out)
-    label = "PASS" if evidence["pass"] else "FAIL"
-    print(
-        f"{label} [hop] platform={evidence['platform']} seed={evidence['seed']} reload={evidence['reload_mode']} "
-        f"slots={len(res_body['slots'])} exchanges={res_body['exchange_count']} "
-        f"truth_log={repo_rel(truth_path)} evidence={repo_rel(json_path)}"
-    )
-    return evidence
+        evidence: Dict[str, object] = {
+            **evidence_header,
+            "status": "completed",
+            "pass": bool(res_body["pass"]),
+            "acquisition_id": res_body["acquisition_id"],
+            "trace_sha256": res_body["trace_sha256"],
+            "prng": res_body["prng"],
+            "seed": res_body["seed"],
+            "reload_mode": res_body["reload_mode"],
+            "mean_interval_s": res_body["schedule_config"]["mean_interval_s"],
+            "board_b_image": res_body.get("board_b_image"),
+            "replies_correct": res_body["replies_correct"],
+            "verifier_audit": res_body["verifier_audit"],
+            "failure_reason": res_body["failure_reason"],
+            "slots": res_body["slots"],
+            "exchange_count": res_body["exchange_count"],
+            "truth_log": repo_rel(truth_path),
+            "analyzer_trace": repo_rel(la_path),
+            "wrapper_disclosure": (
+                "Zero-contention 4+4 one-way inter-board lanes (`uo_out_pad[7:4] -> ui_ext_in[4:1]`, "
+                "`PULLMODE=UP`), Board B fixed protocol-blind lane combiner (`bench_cfg = 0x08`), and "
+                "Board A's logic-analyzer-only switch-marker pin (`uo_out_pad[3]`, Header Pin 23) live "
+                "strictly in `fpga/icepi_zero/` outside `tt_um_2amlogic_protocol_emulator`; "
+                "`src/` and `rtl/` are 100% unmodified."
+            ),
+        }
+        _write_bench_evidence("hop", evidence, evidence_out)
+        label = "PASS" if evidence["pass"] else "FAIL"
+        print(
+            f"{label} [hop] platform={evidence['platform']} seed={evidence['seed']} reload={evidence['reload_mode']} "
+            f"slots={len(res_body['slots'])} exchanges={res_body['exchange_count']} "
+            f"truth_log={repo_rel(truth_path)} evidence={repo_rel(json_path)}"
+            + (f" ({evidence['failure_reason']})" if evidence["failure_reason"] else "")
+        )
+        return evidence
 
 
 # ===========================================================================
