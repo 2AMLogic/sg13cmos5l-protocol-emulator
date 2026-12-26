@@ -278,7 +278,11 @@ support both reload mechanisms permitted by `#887`:
    python3 fpga/icepi_zero/run_icepi_zero.py \
      --build-board-a-flash /tmp/board_a_flash.bin
    ```
-   At each switch, Engine 1 (`board_a_director.hex`) forwards the requested
+   The marker command selects the lane mux and toggles the director's slot
+   request on the same FPGA clock. The wrapper keeps A's lanes idle until
+   the supervisor has selected and released the flash, which prevents the
+   previous sender from driving the new protocol window. Engine 1
+   (`board_a_director.hex`) forwards the requested
    slot index (`0` = stop/silence, `2` = UART, `3` = CAN, `4` = noise) over
    the DR 0027 mailbox to Engine 0's unmodified `supervisor.asm`, which stops
    Engine 2, streams and CRC-16-verifies the 256-word sender image over SPI,
@@ -303,7 +307,8 @@ independently. The runner selects Board B's fixed `0x08` lane mapping once via
 `--port-b`, leaving its program running throughout the hop. Board A owns the
 entire schedule. A laptop reload pre-stages the next image and holds A's DUT
 in reset on the marker edge until the new image starts. A pulsed marker at
-the end closes the final slot and puts A's lanes in idle.
+the end closes the final slot and puts A's lanes in idle. The next ordinary
+capture explicitly configures its bench flags and RLE format.
 
 1. Arm a continuously recording analyzer at 50 MHz or faster on all eight
    one-way lanes and A's Header Pin 23. Start before the first pulse and stop
@@ -329,10 +334,16 @@ the end closes the final slot and puts A's lanes in idle.
 The decoder writes `board-a-truth-log/v1` JSONL and grades the entire
 marker-to-marker window using the UART and CAN reference receivers. Each
 exchange records sent data, all associated replies, and any receiver
-violations. The audit checks time fields to one 50 MHz sample (20 ns) and
+violations. CAN grading checks B's transmit lane for the reply body and B's
+ACK to A's request. A quiet slot allows a peer frame already in progress at the
+marker to finish. A noise slot must show the sender's repeating burst on
+A's transmit lane and no new peer activity. The audit checks time fields to one 50 MHz sample (20 ns) and
 checks each physical marker interval within 5 ms of its seeded duration for
 host/USB scheduling jitter. Missing marker boundaries or protocol slots
 without a gradeable request fail the observation. A complete request cut
 off before it could receive a full reply can be recorded as `interrupted`.
-The passive simulation can pass the wire audit while recording reply
-timeouts. Physical grading reports a failure for wrong replies or timeouts.
+The passive rehearsal expects reply timeouts and fails on unexplained
+traffic or missing stimulus. Physical grading reports a failure for wrong
+replies or timeouts. The evidence and truth header name the acquisition,
+grading attempt and analyzer file digest. Retrying a grade at the same stem
+publishes the new attempt's status even if the new trace cannot be decoded.

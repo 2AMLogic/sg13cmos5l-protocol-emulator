@@ -16,6 +16,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FPGA_DIR = REPO_ROOT / "fpga" / "icepi_zero"
@@ -30,7 +31,7 @@ import run_icepi_zero as runner  # noqa: E402
 from classifier import rules as rules_classifier, traces as cls_traces  # noqa: E402
 from reference_models import isa  # noqa: E402
 from reference_models.can_2a import CanReceiver, encode_frame  # noqa: E402
-from reference_models.uart import UartDecoder, UartFrameError  # noqa: E402
+from reference_models.uart import UartDecoder, UartFrameError, encode_frame as encode_uart  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
 
 ALLOW_NO_IVERILOG = False
@@ -133,6 +134,11 @@ class BoardAHopperTests(unittest.TestCase):
                 cur_lvl = lvl
 
         self.assertGreaterEqual(len(edges), 24, "noise program must produce active wire edges")
+        packed = Signal(1)
+        packed.transitions = hopper.AnalyzerTransitions()
+        for t_ns, level in edges:
+            packed.add(t_ns, level)
+        self.assertEqual(hopper._check_noise(packed, 0, total_cycles * 20), (True, len(edges)))
         w2 = cls_traces.Wire(1, tuple(edges))
         sig = w2.signal()
 
@@ -193,6 +199,7 @@ class BoardAHopperTests(unittest.TestCase):
             out_dir = Path(tmp)
             res = hopper.run_twoboard_seeded_hop_simulation(
                 seed=887,
+                num_slots=1,
                 reload_mode="supervisor",
                 inject_wrong_uart_reply=True,
                 out_dir=out_dir,
@@ -215,14 +222,9 @@ class BoardAHopperTests(unittest.TestCase):
                 for e in uart_replies
             ))
 
-            protocols_run = [s["slot_label"] for s in res["slots"]]
-            for required in ("uart", "can", "silence", "noise"):
-                self.assertIn(required, protocols_run)
-
             verdicts = [e["verdict"] for e in res["exchanges"]]
             self.assertIn("ok", verdicts)
             self.assertIn("wrong", verdicts, "injected bad reply must be logged as wrong")
-            self.assertIn("none_expected", verdicts)
 
             # Verify independent reference-model grade against raw LA wire trace
             truth_path = Path(res["truth_log_path"])
@@ -263,11 +265,14 @@ class BoardAHopperTests(unittest.TestCase):
                 self.assertIn("timestamps", audit["reason"])
 
     def test_can_grades_form_violation_and_duplicate_replies(self) -> None:
-        for bad_form, duplicate, expected in (
-            (False, False, "ok"), (True, False, "wrong"), (False, True, "wrong"),
+        for bad_form, duplicate, peer_drives, expected in (
+            (False, False, True, "ok"),
+            (True, False, True, "wrong"),
+            (False, True, True, "wrong"),
+            (False, False, False, "wrong"),
         ):
-            with self.subTest(bad_form=bad_form, duplicate=duplicate):
-                bus = Signal(1)
+            with self.subTest(bad_form=bad_form, duplicate=duplicate, peer_drives=peer_drives):
+                bus, peer = Signal(1), Signal(1)
 
                 def frame(start: int, can_id: int, byte: int, bad_tail: bool = False) -> None:
                     body, tail = encode_frame(can_id, bytes([byte]))
@@ -275,7 +280,13 @@ class BoardAHopperTests(unittest.TestCase):
                     if bad_tail:
                         tail[2] = 0  # illegal dominant ACK delimiter
                     for i, bit in enumerate(body + tail):
-                        bus.add(start + i * hopper.CAN_BIT_NS, bit)
+                        t_ns = start + i * hopper.CAN_BIT_NS
+                        bus.add(t_ns, bit)
+                        if peer_drives:
+                            level = body[i] if can_id == hopper.CAN_REP_ID and i < len(body) else 1
+                            if can_id == hopper.CAN_REQ_ID and i == len(body) + 1:
+                                level = 0
+                            peer.add(t_ns, level)
 
                 frame(40_000, hopper.CAN_REQ_ID, 0x32)
                 frame(540_000, hopper.CAN_REP_ID, 0x33, bad_form)
@@ -283,12 +294,26 @@ class BoardAHopperTests(unittest.TestCase):
                     frame(1_040_000, hopper.CAN_REP_ID, 0x33)
                 result = hopper.decode_slot_exchanges_from_signals(
                     seed=1, slot_idx=0, slot_kind="protocol", protocol="can",
-                    a2b={2: bus}, b2a={}, w_start_ns=0, w_end_ns=2_000_000,
+                    a2b={2: bus}, b2a={1: peer}, w_start_ns=0, w_end_ns=2_000_000,
                 )
                 self.assertEqual(len(result), 1, result)
                 self.assertEqual(result[0]["verdict"], expected, result)
                 self.assertEqual(result[0]["reply_values"], ["0x33"] * (2 if duplicate else 1))
                 self.assertEqual("form" in result[0]["violations"], bad_form)
+                self.assertEqual("missing_peer_reply_body" in result[0]["violations"], not peer_drives)
+
+    def test_unsolicited_uart_before_first_request_is_recorded(self) -> None:
+        a, b = Signal(1), Signal(1)
+        encode_uart(0xee, hopper.UART_BAUD, b, 100_000)
+        encode_uart(0x62, hopper.UART_BAUD, a, 300_000)
+        encode_uart(0x38, hopper.UART_BAUD, b, 311_000)
+        observations = hopper.decode_slot_exchanges_from_signals(
+            seed=1, slot_idx=0, slot_kind="protocol", protocol="uart",
+            a2b={2: a}, b2a={1: b}, w_start_ns=0, w_end_ns=1_000_000,
+        )
+        self.assertEqual([(e["verdict"], e["reply_value"]) for e in observations],
+                         [("wrong", "0xee"), ("ok", "0x38")])
+        self.assertEqual(observations[0]["violations"], ["unsolicited_peer_frame"])
 
     def test_physical_trace_grades_late_reply_and_fails_incomplete_or_idle_capture(self) -> None:
         cfg = hopper.HopScheduleConfig(
@@ -325,6 +350,27 @@ class BoardAHopperTests(unittest.TestCase):
                 trace.write_text("\n".join(rows + [f"# SUMMARY end_ns={end_time}"]) + "\n")
 
             args = ["--bench", "hop", "--hop-trace", str(trace), "--evidence-out", str(stem)]
+            # Publish a clean acquisition, then fail a retry at the same stem.
+            export([t for t in events if t < 10_300_000 or t >= 20_001_000], 20_003_000)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(runner.main(args), 0)
+            truth_path = directory / "hop.truth.jsonl"
+            completed = json.loads(stem.with_suffix(".json").read_text())
+            truth_header = json.loads(truth_path.read_text().splitlines()[0])
+            for key in ("acquisition_id", "trace_sha256", "attempt_id"):
+                self.assertEqual(completed[key], truth_header[key])
+
+            export([t for t in events if t < 10_300_000], 500_000)
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(runner.main(args), 1)
+            self.assertIn("end marker", output.getvalue())
+            failed = json.loads(stem.with_suffix(".json").read_text())
+            self.assertEqual(failed["status"], "failed")
+            self.assertFalse(failed["pass"])
+            self.assertNotEqual(failed["attempt_id"], completed["attempt_id"])
+            self.assertIn("**FAIL**", stem.with_suffix(".md").read_text())
+            self.assertEqual(json.loads(truth_path.read_text())["attempt_id"], failed["attempt_id"])
+
             export(list(events), 20_003_000)
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(runner.main(args), 1)
@@ -337,27 +383,105 @@ class BoardAHopperTests(unittest.TestCase):
                 [(300_000, "ok", "0x38"), (10_300_000, "wrong", "0x63")],
             )
 
-            export([t for t in events if t < 20_001_000], 10_500_000)
-            with redirect_stdout(io.StringIO()) as output:
-                self.assertEqual(runner.main(args), 1)
-            self.assertIn("end marker", output.getvalue())
-
             export([0, 1000, 2280, 20_001_000, 20_002_280], 20_003_000)
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(runner.main(args), 1)
             evidence = json.loads(stem.with_suffix(".json").read_text())
             self.assertIn("no gradeable request", evidence["verifier_audit"]["reason"])
 
-    def test_silence_records_unexpected_peer_activity(self) -> None:
+    def test_quiet_slots_distinguish_carryover_and_require_noise_stimulus(self) -> None:
         a2b = {k: Signal(1) for k in range(4)}
         b2a = {k: Signal(1) for k in range(4)}
-        b2a[1].add(3_000_000, 0)
-        b2a[1].add(3_010_000, 1)
-        observations = hopper.decode_slot_exchanges_from_signals(
-            seed=1, slot_idx=0, slot_kind="silence", protocol=None, a2b=a2b, b2a=b2a,
-            w_start_ns=0, w_end_ns=5_000_000,
+
+        def grade(start: int = 0, kind: str = "silence", previous: str | None = None) -> dict:
+            return hopper.decode_slot_exchanges_from_signals(
+                seed=1, slot_idx=0, slot_kind=kind, protocol=None, a2b=a2b, b2a=b2a,
+                w_start_ns=start, w_end_ns=500_000, previous_protocol=previous,
+            )[0]
+
+        encode_uart(0xee, hopper.UART_BAUD, b2a[1], 100_000)
+        self.assertEqual(grade()["violations"], ["unexpected_peer_activity"])
+        self.assertEqual(grade(105_000, previous="uart")["verdict"], "none_expected")
+        encode_uart(0xab, hopper.UART_BAUD, b2a[1], 120_000)
+        self.assertEqual(grade(105_000, previous="uart")["verdict"], "wrong")
+
+        b2a[1] = Signal(1)
+        self.assertEqual(grade(kind="noise")["violations"], ["invalid_noise_stimulus"])
+        for start in (100_000, 120_000, 140_000):
+            encode_uart(0x55, hopper.UART_BAUD, a2b[2], start)
+        noise = grade(kind="noise")
+        self.assertEqual(noise["sent_value"], "noise_edges:30")
+        self.assertEqual(noise["violations"], ["invalid_noise_stimulus"])
+
+    def test_rehearsal_rejects_absent_noise_stimulus(self) -> None:
+        cfg = hopper.HopScheduleConfig(seed=0, num_slots=1, mean_interval_s=0.008, ensure_all_kinds=True)
+        slot, = hopper.generate_hop_schedule(cfg)
+        self.assertEqual(slot.slot_kind, "noise")
+        with tempfile.TemporaryDirectory() as tmp:
+            trace = Path(tmp) / "idle.txt"
+            end = 1000 + slot.duration_ns
+            trace.write_text(f"0 f f 0\n1000 f f 1\n2280 f f 0\n{end} f f 1\n"
+                             f"{end + 1280} f f 0\n# SUMMARY end_ns={end + 1280}\n")
+            header = hopper._truth_header(cfg, "host-bridge", "fpga_rtl_sim_rehearsal")
+            header["board_b_image"] = "classify_rules"
+            result = hopper._write_trace_truth(header, trace, Path(tmp) / "truth.jsonl")
+            self.assertFalse(result["pass"])
+            self.assertEqual(result["exchanges"][0]["violations"], ["invalid_noise_stimulus"])
+
+    def test_standard_spi_capture_after_hop_on_same_bridge(self) -> None:
+        if not _has_iverilog() and ALLOW_NO_IVERILOG:
+            self.skipTest("iverilog not installed in this tool-light environment")
+
+        image = REPO_ROOT / "firmware" / "build" / "spi_mode0.hex"
+        words = runner.parse_hex_words(image)
+        crc = runner.compute_pm_crc(words)
+        codec = runner.HostBridgeCodec
+        # Record the ordinary serial runner's packets, then replay them
+        # against Board A's real UART bridge after a hopper closing marker.
+        reply = io.BytesIO(
+            b"\x5a\x81ICP2\x02\x00\x5a\x82\x00\x00\xff\x5a\x83\x00"
+            + bytes([0x5a, 0x91, 0x00, 0x00, len(words), crc >> 8, crc & 0xff])
+            + bytes([0x5a, 0xa0, 0x03, crc >> 8, crc & 0xff, 0x00, 41])
+            + b"\x5a\xb0\x00\x00\x00"
         )
-        self.assertEqual(observations[0]["verdict"], "wrong")
+        serial = mock.MagicMock()
+        serial.__enter__.return_value = serial
+        # Key replies by command so missing SET_BENCH still reaches the RTL replay.
+        rsp_len = {runner.CMD_PING: 8, runner.CMD_SET_CFG: 5, runner.CMD_SET_BENCH: 3,
+                   runner.CMD_STAGE_BANK: 7, runner.CMD_EXEC: 7}
+        responses = {cmd: reply.read(n) for cmd, n in rsp_len.items()}
+        responses[runner.CMD_READ_TRACE] = reply.read()
+        pending = io.BytesIO()
+
+        def write(packet: bytes) -> None:
+            nonlocal pending
+            pending = io.BytesIO(responses[packet[1]])
+
+        serial.write.side_effect = write
+        serial.read.side_effect = lambda size: pending.read(size)
+        with mock.patch.object(runner, "_require_pyserial", return_value=mock.Mock(Serial=lambda **_: serial)):
+            runner.run_on_serial_hardware("sim", 1_000_000, {0: image}, runner.DEFAULT_CAPTURE_CYCLES["spi_mode0"])
+
+        flags = hopper.BENCH_ONEWAY_LANES | hopper.BENCH_LANE_MUX_MUTE | hopper.MARKER_HOLD_RESET
+        lines = [f"M {flags:02x} 0", "a 4"]
+        packets = [call.args[0] for call in serial.write.call_args_list]
+        for packet in packets:
+            lines.extend(f"A {byte:02x}" for byte in packet)
+            lines.append("X" if packet[1] == runner.CMD_READ_TRACE else f"a {rsp_len[packet[1]]}")
+        # Return Pin 23 to marker mode so the analyzer ends low even if
+        # the standard image uses that pin for ordinary DUT status.
+        lines.extend(f"A {byte:02x}" for byte in codec.encode_set_bench(hopper.BENCH_ONEWAY_LANES))
+        lines.extend(["a 3", "D 200"])
+        cur, _, _, _ = hopper._run_twoboard_sim_with_la(lines)
+        self.assertEqual(hopper.decode_pulse_marker(cur.take(4)), (flags, 1))
+        for packet in packets[:-2]:
+            cur.take(rsp_len[packet[1]])
+        status, hw_crc, count = codec.decode_exec(cur.take(7))
+        records = codec.decode_read_trace(cur.take(5 + 5 * count))
+        codec.decode_set_bench(cur.take(3))
+        cur.assert_done()
+        capture = runner.ExecResult(image.name, len(words), crc, crc, hw_crc, status, records)
+        self.assertTrue(runner.grade_trace("spi_mode0", capture)["pass"])
 
     def test_turnkey_cli_bench_hop_rehearsal(self) -> None:
         if not _has_iverilog() and ALLOW_NO_IVERILOG:
@@ -376,7 +500,7 @@ class BoardAHopperTests(unittest.TestCase):
                     "--slots",
                     "4",
                     "--reload-mode",
-                    "host-bridge",
+                    "supervisor",
                     "--evidence-out",
                     str(ev_stem),
                 ])
@@ -398,6 +522,15 @@ class BoardAHopperTests(unittest.TestCase):
             self.assertFalse(payload["replies_correct"])  # the classifier is passive
             self.assertEqual(payload["verifier_audit"]["marker_pulses"], 5)
             self.assertTrue(Path(f"{ev_stem}.la.txt").exists())
+            switches = [json.loads(line) for line in truth_jsonl.read_text().splitlines()]
+            uart = next(row for row in switches if row.get("protocol") == "uart")
+            first_request = next(row for row in switches if row.get("type") == "exchange"
+                                 and row.get("slot") == uart["slot"])
+            self.assertEqual(first_request["sent_value"], "0x5a")
+            self.assertGreater(first_request["t_ns"] - uart["switch_t_ns"], 900_000)
+            self.assertEqual({slot["slot_label"] for slot in payload["slots"]}, {"uart", "can", "noise", "silence"})
+            for slot in payload["slots"]:
+                self.assertEqual(slot["observed_window_ns"], slot["planned_duration_ns"])
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -44,6 +44,7 @@ import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -860,11 +861,10 @@ def run_on_serial_hardware(
         if cfg_echo != (0x00, run_ui & 0xFF, host_mask & 0xFF):
             raise RuntimeError(f"SET_CFG echo mismatch: {cfg_echo}")
 
-        if bench_flags != 0 or flash_image_bytes is not None:
-            ser.write(HostBridgeCodec.encode_set_bench(bench_flags))
-            eb = HostBridgeCodec.decode_set_bench(ser.read(3))
-            if eb != (bench_flags & 0xFF):
-                raise RuntimeError(f"SET_BENCH echo mismatch: 0x{eb:02x} != 0x{bench_flags & 0xFF:02x}")
+        ser.write(HostBridgeCodec.encode_set_bench(bench_flags))
+        eb = HostBridgeCodec.decode_set_bench(ser.read(3))
+        if eb != (bench_flags & 0xFF):
+            raise RuntimeError(f"SET_BENCH echo mismatch: 0x{eb:02x} != 0x{bench_flags & 0xFF:02x}")
 
         if flash_image_bytes is not None:
             exp_fcrc = compute_bytes_crc16(flash_image_bytes)
@@ -1296,7 +1296,7 @@ def _write_bench_evidence(
     json_path, md_path = _resolve_evidence_paths(bench_mode, evidence_out)
     json_path.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
 
-    verdict = "PASS" if evidence.get("pass") else "FAIL"
+    verdict = "PENDING" if evidence.get("pass") is None else ("PASS" if evidence["pass"] else "FAIL")
     platform = evidence.get("platform", "unknown")
     md_lines = [
         f"# Icepi Zero Bench Evidence: `{bench_mode}` — {verdict}",
@@ -1871,52 +1871,82 @@ def run_turnkey_hop(
     truth_path = json_path.with_suffix(".truth.jsonl")
     schedule_path = json_path.with_suffix(".schedule.json")
     la_path = json_path.with_suffix(".la.txt")
+    if hop_trace and hop_trace.resolve() in {p.resolve() for p in (json_path, md_path, truth_path, schedule_path)}:
+        raise ValueError("the analyzer input and hop evidence must use separate files")
 
-    if sim_loopback:
-        if hop_trace or port_a or port_b:
-            raise ValueError("--sim-loopback cannot be combined with physical hop options")
-        with tempfile.TemporaryDirectory(prefix="icepi_hop_bench_") as tmp:
-            sim_res = hopper.run_twoboard_seeded_hop_simulation(
-                seed=seed,
-                num_slots=num_slots,
-                reload_mode=reload_mode,
-                inject_wrong_uart_reply=False,
-                out_dir=Path(tmp),
-            )
-            shutil.copyfile(sim_res["truth_log_path"], truth_path)
-            shutil.copyfile(sim_res["la_trace_path"], la_path)
-        res_body = sim_res
-    elif hop_trace:
-        if port_a or port_b:
-            raise ValueError("--hop-trace decodes a completed capture without serial ports")
-        la_path = hop_trace
-        res_body = hopper.decode_hardware_hop_capture(schedule_path, hop_trace, truth_path)
-    else:
-        if port_a is None or port_b is None:
-            raise ValueError("a physical hop requires --port <boardA> and --port-b <boardB>")
-        hopper.run_hardware_board_a_hopper(
-            port_a=port_a,
-            port_b=port_b,
-            baud=baud,
-            seed=seed,
-            num_slots=num_slots,
-            mean_interval_s=mean_interval_s,
-            jitter_pct=0.25,
-            reload_mode=reload_mode,
-            schedule_path=schedule_path,
-        )
-        print(f"CAPTURE PENDING [hop] schedule={repo_rel(schedule_path)}. "
-              "Export the continuous analyzer recording and supply it with --hop-trace.")
-        return {"pass": None, "status": "capture_pending", "schedule": repo_rel(schedule_path)}
-
-    evidence: Dict[str, object] = {
+    attempt_id = uuid4().hex
+    evidence_header = {
         "schema": "icepi-zero-bench-evidence/v1",
         "bench": "hop",
-        "pass": bool(res_body["pass"]),
+        "attempt_id": attempt_id,
         "platform": "fpga_rtl_sim_rehearsal" if sim_loopback else "fpga",
         "is_silicon": False,
         "is_physical_fpga_run": not sim_loopback,
-        "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+    }
+
+    def publish_status(status: str, passed: Optional[bool], **details: object) -> Dict[str, object]:
+        evidence = {**evidence_header, **details, "status": status, "pass": passed}
+        _write_bench_evidence("hop", evidence, evidence_out)
+        truth_path.write_text(json.dumps({
+            **details, "type": "attempt_status", "status": status, "attempt_id": attempt_id,
+        }) + "\n", encoding="utf-8")
+        return evidence
+
+    publish_status("pending", None)
+    try:
+        if sim_loopback:
+            if hop_trace or port_a or port_b:
+                raise ValueError("--sim-loopback cannot be combined with physical hop options")
+            with tempfile.TemporaryDirectory(prefix="icepi_hop_bench_") as tmp:
+                sim_res = hopper.run_twoboard_seeded_hop_simulation(
+                    seed=seed,
+                    num_slots=num_slots,
+                    reload_mode=reload_mode,
+                    inject_wrong_uart_reply=False,
+                    out_dir=Path(tmp),
+                    attempt_id=attempt_id,
+                )
+                shutil.copyfile(sim_res["truth_log_path"], truth_path)
+                shutil.copyfile(sim_res["la_trace_path"], la_path)
+            res_body = sim_res
+        elif hop_trace:
+            if port_a or port_b:
+                raise ValueError("--hop-trace decodes a completed capture without serial ports")
+            la_path = hop_trace
+            res_body = hopper.decode_hardware_hop_capture(
+                schedule_path, hop_trace, truth_path, attempt_id=attempt_id,
+            )
+        else:
+            if port_a is None or port_b is None:
+                raise ValueError("a physical hop requires --port <boardA> and --port-b <boardB>")
+            acquisition = hopper.run_hardware_board_a_hopper(
+                port_a=port_a,
+                port_b=port_b,
+                baud=baud,
+                seed=seed,
+                num_slots=num_slots,
+                mean_interval_s=mean_interval_s,
+                jitter_pct=0.25,
+                reload_mode=reload_mode,
+                schedule_path=schedule_path,
+            )
+            print(f"CAPTURE PENDING [hop] schedule={repo_rel(schedule_path)}. "
+                  "Export the continuous analyzer recording and supply it with --hop-trace.")
+            return publish_status("capture_pending", None, acquisition_id=acquisition["acquisition_id"],
+                                  schedule=repo_rel(schedule_path))
+
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        publish_status("failed", False, error=str(exc),
+                       **({"analyzer_trace": repo_rel(hop_trace)} if hop_trace else {}))
+        raise
+
+    evidence: Dict[str, object] = {
+        **evidence_header,
+        "status": "completed",
+        "pass": bool(res_body["pass"]),
+        "acquisition_id": res_body["acquisition_id"],
+        "trace_sha256": res_body["trace_sha256"],
         "prng": res_body["prng"],
         "seed": res_body["seed"],
         "reload_mode": res_body["reload_mode"],

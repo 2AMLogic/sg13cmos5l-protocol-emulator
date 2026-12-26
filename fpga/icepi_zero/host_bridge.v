@@ -47,7 +47,9 @@
  *                            -> [5A 85 bench_flags marker_seq]
  *                            (atomically updates `bench_cfg` and pulses Board A's
  *                             dedicated switch-marker output pin once for 64 clocks;
- *                             request bit 6 also holds the DUT in reset)
+ *                             request bit 6 also holds the DUT in reset;
+ *                             bit 7 selects a supervisor handoff, with flash
+ *                             slot in bits [2:0] and lanes muted during reload)
  *     0x10 CMD_STAGE_PROG  : [A5 10 cnt_hi cnt_lo (word_hi word_lo)*cnt]
  *                            -> [5A 90 cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
  *     0x11 CMD_STAGE_BANK  : [A5 11 bank_flags cnt_hi cnt_lo (word_hi word_lo)*cnt]
@@ -94,6 +96,7 @@ module host_bridge #(
     input  wire [3:0]              lane_a2b_mon,
     input  wire [3:0]              lane_b2a_mon,
     output wire                    switch_marker_out,
+    output reg                     supervisor_lane_hold,
     output reg                     flash_wr_en,
     output reg  [FLASH_ADDR_W-1:0] flash_wr_addr,
     output reg  [7:0]              flash_wr_data,
@@ -424,6 +427,25 @@ module host_bridge #(
   reg [6:0]   marker_cnt;
   reg [7:0]   marker_seq;
   assign switch_marker_out = (marker_cnt != 7'd0);
+  reg supervisor_flash_seen;
+  wire supervisor_flash_selected = dut_uio_oe[0] && !dut_uio_out[0];
+
+  always @(posedge clk) begin
+    if (!sys_rst_n) begin
+      supervisor_lane_hold  <= 1'b0;
+      supervisor_flash_seen <= 1'b0;
+    end else if (rx_valid && state == ST_MARKER_RX) begin
+      supervisor_lane_hold  <= rx_byte[7] && (rx_byte[2:0] != 3'd0);
+      supervisor_flash_seen <= 1'b0;
+    end else if (supervisor_lane_hold) begin
+      // The supervisor stops the old sender before selecting flash and
+      // starts the new one only after deselecting it and verifying the CRC.
+      if (supervisor_flash_selected)
+        supervisor_flash_seen <= 1'b1;
+      else if (supervisor_flash_seen)
+        supervisor_lane_hold <= 1'b0;
+    end
+  end
 
   // RLE capture state: in default mode (`bench_cfg[3] == 0`), captures raw
   // `{dut_uio_oe, dut_uio_out, dut_uo_out}`. In 4-lane one-way inter-board mode
@@ -757,11 +779,12 @@ module host_bridge #(
         // -------------------------------------------------------------------
         ST_MARKER_RX: begin
           if (rx_valid) begin
-            bench_cfg  <= rx_byte & 8'hBF;
-            // The host-bridge hopper changes the mux and ends the preceding
-            // program on the same edge as the marker. Flash-supervisor mode
-            // omits this flag to keep the supervisor running.
-            if (rx_byte[6]) begin
+            bench_cfg <= rx_byte[7] ? (rx_byte & 8'h38) : (rx_byte & 8'h3F);
+            // Dispatch and mute the old sender on the marker edge. Bits
+            // [2:0] are a director slot only in supervisor mode.
+            if (rx_byte[7]) begin
+              run_ui_cfg[4:0] <= {~run_ui_cfg[4], 1'b0, rx_byte[2:0]};
+            end else if (rx_byte[6]) begin
               dut_rst_n  <= 1'b0;
               dut_in_run <= 1'b0;
             end

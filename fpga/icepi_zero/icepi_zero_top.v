@@ -116,6 +116,7 @@ module icepi_zero_top #(
   reg  [3:0]  own_lane_out;
   wire [3:0]  peer_lane_in;
   wire        switch_marker_out;
+  wire        supervisor_lane_hold;
   wire        flash_wr_en;
   wire [11:0] flash_wr_addr;
   wire [7:0]  flash_wr_data;
@@ -145,6 +146,7 @@ module icepi_zero_top #(
       .lane_a2b_mon     (own_lane_out),
       .lane_b2a_mon     (peer_lane_in),
       .switch_marker_out(switch_marker_out),
+      .supervisor_lane_hold(supervisor_lane_hold),
       .flash_wr_en      (flash_wr_en),
       .flash_wr_addr    (flash_wr_addr),
       .flash_wr_data    (flash_wr_data),
@@ -247,7 +249,7 @@ module icepi_zero_top #(
 
   // Outgoing lanes.
   always @(*) begin
-    if (!dut_active) begin
+    if (!dut_active || supervisor_lane_hold) begin
       own_lane_out = 4'hf;
     end else case (bench_lane_mux)
       2'b00:   own_lane_out = own_bus_drv;                                      // DIRECT
