@@ -5,7 +5,7 @@
   Layer 9 (Epic #880, Phase 1, Item 3): Passive-Listen Harmlessness Theorems.
   The DR 0027/0030 crossbar protects the unknown-bus nibble (uio[7:4])
   when the supervisor leaves the classifier's output mask clear. The Slot-1
-  instantiation checks the committed supervisor's release/start instructions
+  instantiation follows the committed supervisor through the Slot-1 load
   and applies the pad guarantee to the committed classify_rules image.
   Its proof allows arbitrary classifier transitions, including SRAM writes.
 
@@ -353,16 +353,17 @@ theorem passive_program_secondary_engine_never_drives_uio
 
 /-! ## Part C: Committed Slot-1 Classifier and Supervisor Handoff -/
 
-/-- Instruction-boundary step for the supervisor's register-control fragments.
+/-- One supervisor core cycle, fetching the committed word at the current PC.
     The shim uses the real Engine 0 ENG_CTRL readback, and extended writes go
     through the same supervisor transition used by the Layer 8 crossbar model. -/
-private def supervisorFirmwareStep (st : CoreState × SupervisorState) : CoreState × SupervisorState :=
+private def supervisorFirmwareStep (st : CoreState × SupervisorState)
+    (uio : BitVec 8 := 0#8) : CoreState × SupervisorState :=
   let (c, sup) := st
   let word := supervisorWord c.pc
   let d := decodeWord word
   let readback := sup.cfg_target_eng ++ 0#2 ++ sup.eng_run_mask
   let sh := Layer2LatencyLoad.timingProj c
-  let inp := shimWrappedCoreInputs sh c true true word 0#16 readback 0#8 0#8 0#16 true
+  let inp := shimWrappedCoreInputs sh c true true word 0#16 readback 0#8 uio 0#16 true
   let wctl := shimExtWctlValid sh true false word 0#16
   (coreStep c inp, supervisorStep sup true wctl d.imm8 (c.regs.read d.rd) [])
 
@@ -371,76 +372,10 @@ private def supervisorFirmwareRun :
   | 0, st => st
   | n + 1, st => supervisorFirmwareRun n (supervisorFirmwareStep st)
 
--- Start at the bootstrap selector (0x06), after CRC initialization. The first
--- fragment decodes the Slot-1 request and stops Engine 1 and releases its pins.
+-- Run from the first supervisor instruction through the release of Slot 1.
 private def classifierBeforeLoad : CoreState × SupervisorState :=
-  supervisorFirmwareRun 20
-    ({ coreResetState with fetch_valid := true, pc := 0x06#8 }, supervisorResetState)
-
--- After a successful Slot-1 load and CRC check, the supervisor resumes at
--- 0xA6. This fragment takes the classifier branch and starts Engine 1.
-private def classifierListeningSupervisor : SupervisorState :=
-  (supervisorFirmwareRun 13
-    ({ coreResetState with fetch_valid := true, pc := 0xA6#8 }, classifierBeforeLoad.2)).2
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-/-- L9.P8: The committed supervisor's boot request selects Slot 1 and Engine 1.
-    The load path stops that engine, and the successful start path enables it
-    while leaving all secondary UIO output masks clear. -/
-theorem classifyRules_slot1_supervisor_configuration :
-    classifierBeforeLoad.1.regs.read 0#2 = 1#8 ∧
-    classifierBeforeLoad.2.cfg_target_eng = 1#2 ∧
-    classifierBeforeLoad.2.eng_run_mask = 1#4 ∧
-    classifierListeningSupervisor.eng_run_mask = 3#4 ∧
-    classifierListeningSupervisor.uio_masks = resetPinMasks := by
-  have hmask : classifierListeningSupervisor.uio_masks = resetPinMasks := by
-    rfl -- proof-obligation: classifier-listen-mask
-  exact ⟨rfl, rfl, rfl, rfl, hmask⟩
-
-/-- Run an arbitrary classifier transition from the committed, zero-padded
-    Slot-1 image. The transition can change memory, latch, and all registers. -/
-private def classifyRulesRun (step : Nat → EngineExecState → EngineExecState)
-    (latch0 : BitVec 16) : Nat → EngineExecState
-  | 0 => { core := coreResetState, shim := shimResetState,
-           sram := fun a => classifyRulesWord (BitVec.ofNat 8 a.val), latch := latch0 }
-  | n + 1 => step n (classifyRulesRun step latch0 n)
-
-private def listeningSupervisorRun
-    (peerWrites : Nat → List (Bool × BitVec 8 × BitVec 8)) : Nat → SupervisorState
-  | 0 => classifierListeningSupervisor
-  | n + 1 => supervisorStep (listeningSupervisorRun peerWrites n) true false 0#8 0#8
-      (peerWrites n)
-
-/-- L9.P9: While the supervisor is listening (no Engine 0 writes to the
-    supervisor controls and Engine 0's own direction/open-drain bits clear
-    on the bus), the Slot-1 classifier cannot drive uio[7:4]. Its transition
-    and peer WCTL traces are unrestricted, including any SRAM writes. -/
-theorem classifyRules_slot1_listening_bus_undriven
-    (step : Nat → EngineExecState → EngineExecState)
-    (peerWrites : Nat → List (Bool × BitVec 8 × BitVec 8))
-    (latch0 : BitVec 16) (n : Nat) (e0 : CoreState)
-    (hdir0 : e0.uio_dir &&& BUS_UIO_MASK = 0#8)
-    (hod0 : e0.uio_od &&& BUS_UIO_MASK = 0#8) :
-    let sup := listeningSupervisorRun peerWrites n
-    let e1 := (classifyRulesRun step latch0 n).core
-    (multiUioOe sup.uio_masks e0.port_uio_out e1.port_uio_out 0#8 0#8
-      e0.uio_dir e1.uio_dir 0#8 0#8 e0.uio_od e1.uio_od 0#8 0#8) &&& BUS_UIO_MASK = 0#8 := by
-  have hsup : ∀ k, listeningSupervisorRun peerWrites k = classifierListeningSupervisor := by
-    intro k
-    induction k with
-    | zero => rfl
-    | succ k ih =>
-      simp only [listeningSupervisorRun, ih]
-      have hrun : classifierListeningSupervisor.eng_run_mask.getLsbD 0 = true := by
-        rw [classifyRules_slot1_supervisor_configuration.2.2.2.1]
-        rfl
-      exact (non_supervisor_isolation_and_eng0_always_enabled classifierListeningSupervisor
-        true false 0#8 0#8 (peerWrites k) [] hrun).1
-  dsimp only
-  rw [hsup, classifyRules_slot1_supervisor_configuration.2.2.2.2]
-  exact (dr0030_listening_phase_bus_pins_undriven resetPinMasks _ _ _ _ _ _ _ _ _ _ _ _
-    rfl rfl rfl hdir0 hod0).1
+  supervisorFirmwareRun 26
+    ({ coreResetState with fetch_valid := true }, supervisorResetState)
 
 /-- Depth-16 `16 x 16` exhaustive check over all 256 `BitVec 8` addresses. -/
 private theorem all_bv8_check (p : BitVec 8 → Bool)
@@ -460,6 +395,153 @@ private theorem all_bv8_check (p : BitVec 8 → Bool)
     apply BitVec.eq_of_toNat_eq
     rw [hdecomp, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
   simpa [heq] using h2
+
+-- Stop on either exit from the SPI/CRC loader: refusal at poll_mbox (0x08)
+-- or successful fallthrough to the ENG_CTRL read at 0xA6.
+private def inSlotLoader (pc : BitVec 8) : Bool :=
+  0x27#8 ≤ pc && pc < 0xA6#8
+
+/-- Supervisor state after at most the given number of loader cycles, stopping at the first exit. -/
+def classifierLoad (pins : Nat → BitVec 8) : Nat → CoreState × SupervisorState
+  | 0 => classifierBeforeLoad
+  | n + 1 =>
+    let st := classifierLoad pins n
+    if inSlotLoader st.1.pc then supervisorFirmwareStep st (pins n) else st
+
+private def ownershipAddress (addr : BitVec 8) : Bool :=
+  addr == CTL_ENG_CTRL || addr == CTL_PIN_UO_MASK || addr == CTL_PIN_UIO_MASK
+
+private def ownershipWrite (word : BitVec 16) : Bool :=
+  let d := decodeWord word
+  d.opcode == OP_OUT && d.rs == PORT_UI_IN && ownershipAddress d.imm8
+
+/-- Engine 1 is selected and stopped, and all secondary output masks are clear. -/
+def slot1Released (sup : SupervisorState) : Prop :=
+  sup.cfg_target_eng = 1#2 ∧ sup.eng_run_mask = 1#4 ∧
+  sup.uo_masks = resetPinMasks ∧ sup.uio_masks = resetPinMasks
+
+-- SEC_PM_LO writes during the load may set sec_sw_loaded_1. Only the
+-- ownership registers are invariant, independently of pin and register data.
+private theorem loader_step_preserves_release (c : CoreState) (sup : SupervisorState)
+    (uio : BitVec 8) (inside : inSlotLoader c.pc = true) (h : slot1Released sup) :
+    slot1Released (supervisorFirmwareStep (c, sup) uio).2 := by
+  have audit : ∀ a, (!inSlotLoader a || !ownershipWrite (supervisorWord a)) = true := by
+    apply all_bv8_check
+    rfl -- proof-obligation: classifier-loader-ownership
+  have safe := audit c.pc
+  simp only [inside, Bool.not_true, Bool.false_or, Bool.not_eq_true'] at safe
+  let w := supervisorWord c.pc
+  let sh := Layer2LatencyLoad.timingProj c
+  let addr := (decodeWord w).imm8
+  let valid := shimExtWctlValid sh true false w 0#16
+  change slot1Released (supervisorStep sup true valid addr _ [])
+  cases hv : valid with
+  | false => simpa [supervisorStep, slot1Released] using h
+  | true =>
+    have decoded : (decodeWord w).opcode = OP_OUT ∧ (decodeWord w).rs = PORT_UI_IN := by
+      simp [valid, shimExtWctlValid, shimRawExecWord] at hv
+      exact ⟨hv.1.1.2, hv.1.2⟩
+    change ownershipWrite w = false at safe
+    simp [ownershipWrite, decoded.1, decoded.2, ownershipAddress] at safe
+    simpa [supervisorStep, slot1Released, addr, safe] using h
+
+set_option maxRecDepth 4096 in
+private theorem classifier_load_released (pins : Nat → BitVec 8) (n : Nat) :
+    slot1Released (classifierLoad pins n).2 := by
+  induction n with
+  | zero =>
+    have hmask : classifierBeforeLoad.2.uio_masks = resetPinMasks := by
+      rfl -- proof-obligation: classifier-listen-mask
+    exact ⟨rfl, rfl, rfl, hmask⟩
+  | succ n ih =>
+    simp only [classifierLoad]
+    split
+    · exact loader_step_preserves_release _ _ _ (by assumption) ih
+    · exact ih
+
+-- Continue from the full machine state produced by the loader.
+private def classifierListeningSupervisor (pins : Nat → BitVec 8) (cycles : Nat) : SupervisorState :=
+  (supervisorFirmwareRun 13 (classifierLoad pins cycles)).2
+
+/-- The first post-CRC instruction is ready to execute. -/
+def atClassifierStart (c : CoreState) : Prop :=
+  c.pc = 0xA6#8 ∧ coreExecuting c true = true
+
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 4096 in
+private theorem classifier_start_configuration (c : CoreState) (sup : SupervisorState)
+    (success : atClassifierStart c) (released : slot1Released sup) :
+    let final := (supervisorFirmwareRun 13 (c, sup)).2
+    final.eng_run_mask = 3#4 ∧ final.uio_masks = resetPinMasks := by
+  obtain ⟨pc, active⟩ := success
+  simp [coreExecuting] at active
+  obtain ⟨⟨⟨fv, halt⟩, wait⟩, stall⟩ := active
+  cases sup with
+  | mk run target uo uio loaded1 loaded2 loaded3 =>
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := released
+    simp (config := { ground := true }) [supervisorFirmwareRun, supervisorFirmwareStep,
+      shimWrappedCoreInputs, shimCoreWords, shimExtRctlValid, shimExtWctlValid, supervisorStep,
+      coreStep, coreNextAddr, RegFile.read, RegFile.write, pc, fv, halt, wait, stall]
+
+set_option maxRecDepth 4096 in
+/-- L9.P8: Any successful committed Slot-1 load selects Engine 1, stops it
+    during the stream and starts it with the secondary UIO masks clear. -/
+theorem classifyRules_slot1_supervisor_configuration (pins : Nat → BitVec 8) (cycles : Nat)
+    (success : atClassifierStart (classifierLoad pins cycles).1) :
+    classifierBeforeLoad.1.pc = 0x27#8 ∧ classifierBeforeLoad.1.regs.read 0#2 = 1#8 ∧
+    slot1Released (classifierLoad pins cycles).2 ∧
+    (classifierListeningSupervisor pins cycles).eng_run_mask = 3#4 ∧
+    (classifierListeningSupervisor pins cycles).uio_masks = resetPinMasks := by
+  have released := classifier_load_released pins cycles
+  exact ⟨rfl, rfl, released, classifier_start_configuration _ _ success released⟩
+
+/-- Run an arbitrary classifier transition from the committed, zero-padded
+    Slot-1 image. The transition can change memory, latch, and all registers. -/
+private def classifyRulesRun (step : Nat → EngineExecState → EngineExecState)
+    (latch0 : BitVec 16) : Nat → EngineExecState
+  | 0 => { core := coreResetState, shim := shimResetState,
+           sram := fun a => classifyRulesWord (BitVec.ofNat 8 a.val), latch := latch0 }
+  | n + 1 => step n (classifyRulesRun step latch0 n)
+
+private def listeningSupervisorRun (start : SupervisorState)
+    (peerWrites : Nat → List (Bool × BitVec 8 × BitVec 8)) : Nat → SupervisorState
+  | 0 => start
+  | n + 1 => supervisorStep (listeningSupervisorRun start peerWrites n) true false 0#8 0#8
+      (peerWrites n)
+
+/-- L9.P9: While the supervisor is listening (no Engine 0 writes to the
+    supervisor controls and Engine 0's own direction/open-drain bits clear
+    on the bus), the Slot-1 classifier cannot drive uio[7:4]. Its transition
+    and peer WCTL traces are unrestricted, including any SRAM writes. -/
+theorem classifyRules_slot1_listening_bus_undriven
+    (pins : Nat → BitVec 8) (cycles : Nat) (success : atClassifierStart (classifierLoad pins cycles).1)
+    (step : Nat → EngineExecState → EngineExecState)
+    (peerWrites : Nat → List (Bool × BitVec 8 × BitVec 8))
+    (latch0 : BitVec 16) (n : Nat) (e0 : CoreState)
+    (hdir0 : e0.uio_dir &&& BUS_UIO_MASK = 0#8)
+    (hod0 : e0.uio_od &&& BUS_UIO_MASK = 0#8) :
+    let sup := listeningSupervisorRun (classifierListeningSupervisor pins cycles) peerWrites n
+    let e1 := (classifyRulesRun step latch0 n).core
+    (multiUioOe sup.uio_masks e0.port_uio_out e1.port_uio_out 0#8 0#8
+      e0.uio_dir e1.uio_dir 0#8 0#8 e0.uio_od e1.uio_od 0#8 0#8) &&& BUS_UIO_MASK = 0#8 := by
+  let start := classifierListeningSupervisor pins cycles
+  obtain ⟨_, _, _, hrunMask, hmask⟩ := classifyRules_slot1_supervisor_configuration pins cycles success
+  have hsup : ∀ k, listeningSupervisorRun start peerWrites k = start := by
+    intro k
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      simp only [listeningSupervisorRun, ih]
+      have hrun : start.eng_run_mask.getLsbD 0 = true := by
+        change (classifierListeningSupervisor pins cycles).eng_run_mask.getLsbD 0 = true
+        rw [hrunMask]
+        rfl
+      exact (non_supervisor_isolation_and_eng0_always_enabled start
+        true false 0#8 0#8 (peerWrites k) [] hrun).1
+  dsimp only
+  rw [hsup, hmask]
+  exact (dr0030_listening_phase_bus_pins_undriven resetPinMasks _ _ _ _ _ _ _ _ _ _ _ _
+    rfl rfl rfl hdir0 hod0).1
 
 private def classifierScratchWrite (addr : BitVec 8) : Bool :=
   corePmWe { coreResetState with fetch_valid := true }

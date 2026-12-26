@@ -108,9 +108,8 @@ theorem head7 (mem : Mem256) (u r2 : BitVec 8) (w : BitVec 16) (c : BitVec 32) (
   have w29 : memRead8 mem 0x29#8 = 0xA600#16 := hcode _ (by decide)
   have w2A : memRead8 mem 0x2A#8 = 0xA013#16 := hcode _ (by decide)
   have w2B : memRead8 mem 0x2B#8 = 0x8400#16 := hcode _ (by decide)
-  have w2C : memRead8 mem 0x2C#8 = 0xA200#16 := calc
-    memRead8 mem 0x2C#8 = eth10btPWord 0x2C#8 := hcode 0x2C#8 (by decide)
-    _ = 0xA200#16 := by rfl -- proof-obligation: td-plus-midbit
+  have w2C := hcode 0x2C#8 (by decide)
+  simp [eth10btPWord, -memRead8] at w2C
   have w2D : memRead8 mem 0x2D#8 = 0x9A03#16 := hcode _ (by decide)
   have w2E : memRead8 mem 0x2E#8 = 0xA600#16 := hcode _ (by decide)
   have w2F : memRead8 mem 0x2F#8 = 0x8000#16 := hcode _ (by decide)
@@ -173,6 +172,8 @@ theorem head7 (mem : Mem256) (u r2 : BitVec 8) (w : BitVec 16) (c : BitVec 32) (
   simp only [fwStep, asyncIdealStep] at c4
   rw [← c3, w2C] at c4
   simp [coreStep, coreNextAddr, coreExecWord, coreFetchRom, coreExecuting, coreRctlVal, RegFile.read, RegFile.write, decodeWord, coreResetState, OP_NOP, OP_LDI, OP_MOV, OP_ADD, OP_SUB, OP_AND, OP_OR, OP_XOR, OP_SHF, OP_IN, OP_OUT, OP_WAIT, OP_JMP, OP_BZ, OP_BNZ, OP_HALT, PORT_UI_IN, PORT_UIO_IN, PORT_UO_OUT, PORT_UIO_OUT, CTL_UIO_DIR, CTL_UIO_OD, CTL_PM_ADDR, CTL_PM_DATA_HI, CTL_PM_DATA_LO, CTL_RUN, CTL_PM_CRC_LO, CTL_PM_CRC_HI, CTL_BOOT_STATUS, CTL_HW_ID, CTL_CRC_CFG, CTL_CRC_POLY, CTL_CRC_STATE, CTL_CRC_BIT, CTL_CRC_BYTE, CTL_CRC_NEXT, CTL_LINE_CFG, CTL_LINE_PUT, CTL_LINE_OUT, CTL_LINE_STUF, BitVec.extractLsb'_append_eq_left, BitVec.extractLsb'_append_eq_right, p1Mask, getByte32, ff8_eq_allOnes] at c4
+  have midbit : s4.port_uo_out.getLsbD 0 = u.getLsbD 0 := by
+    exact congrArg (fun st : CoreState => st.port_uo_out.getLsbD 0) c4.symm -- proof-obligation: td-plus-midbit
   generalize h5 : fwStep mem s4 = s5
   have c5 := h5
   simp only [fwStep, asyncIdealStep] at c5
@@ -367,7 +368,7 @@ theorem head7 (mem : Mem256) (u r2 : BitVec 8) (w : BitVec 16) (c : BitVec 32) (
   refine ⟨?_, ?_⟩
   · rw [← c42]; subst hs; try rfl
   · simp only [fwLine, fwRun, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37, h38, h39, h40, h41, h42, List.range_eq_range', List.range'_succ, List.range'_zero, Nat.zero_add, Nat.reduceAdd, List.map_cons, List.map_nil]
-    rw [← c1, ← c2, ← c3, ← c4, ← c5, ← c6, ← c7, ← c8, ← c9, ← c10, ← c11, ← c12, ← c13, ← c14, ← c15, ← c16, ← c17, ← c18, ← c19, ← c20, ← c21, ← c22, ← c23, ← c24, ← c25, ← c26, ← c27, ← c28, ← c29, ← c30, ← c31, ← c32, ← c33, ← c34, ← c35, ← c36, ← c37, ← c38, ← c39, ← c40, ← c41, ← c42]
+    rw [← c1, ← c2, ← c3, midbit, ← c5, ← c6, ← c7, ← c8, ← c9, ← c10, ← c11, ← c12, ← c13, ← c14, ← c15, ← c16, ← c17, ← c18, ← c19, ← c20, ← c21, ← c22, ← c23, ← c24, ← c25, ← c26, ← c27, ← c28, ← c29, ← c30, ← c31, ← c32, ← c33, ← c34, ← c35, ← c36, ← c37, ← c38, ← c39, ← c40, ← c41, ← c42]
     try simp
 /-- `0x52..0x54`, 3 cycles: first half-bit of the frame's last bit and the first `CRC_NEXT`
 byte (`crc_ptr = 0`). -/
@@ -633,9 +634,8 @@ theorem prologue_sync15 (mem : Mem256)
   have w07 : memRead8 mem 0x07#8 = 0xA01B#16 := hcode _ (by decide)
   have w08 : memRead8 mem 0x08#8 = 0x1003#16 := hcode _ (by decide)
   have w09 : memRead8 mem 0x09#8 = 0xA01A#16 := hcode _ (by decide)
-  have w0A : memRead8 mem 0x0A#8 = 0xB004#16 := calc
-    memRead8 mem 0x0A#8 = eth10btPWord 0x0A#8 := hcode 0x0A#8 (by decide)
-    _ = 0xB004#16 := by rfl -- proof-obligation: engine-phase-lock
+  have w0A := hcode 0x0A#8 (by decide)
+  simp [eth10btPWord, -memRead8] at w0A
   simp only [fwRun]
   generalize h1 : fwStep mem s = s1; have c1 := h1; simp only [fwStep, asyncIdealStep, hs, coreResetState] at c1; rw [w00] at c1; simp_fw at c1
   generalize h2 : fwStep mem s1 = s2; have c2 := h2; simp only [fwStep, asyncIdealStep] at c2; rw [← c1, w01] at c2; simp_fw at c2
@@ -648,7 +648,10 @@ theorem prologue_sync15 (mem : Mem256)
   generalize h9 : fwStep mem s8 = s9; have c9 := h9; simp only [fwStep, asyncIdealStep] at c9; rw [← c8, w08] at c9; simp_fw at c9
   generalize h10 : fwStep mem s9 = s10; have c10 := h10; simp only [fwStep, asyncIdealStep] at c10; rw [← c9, w09] at c10; simp_fw at c10
   generalize h11 : fwStep mem s10 = s11; have c11 := h11; simp only [fwStep, asyncIdealStep] at c11; rw [← c10, w0A] at c11; simp_fw at c11
-  generalize h12 : fwStep mem s11 = s12; have c12 := h12; simp only [fwStep, asyncIdealStep] at c12; rw [← c11, w0A] at c12; simp_fw at c12
+  have enterWait : s11 = { s10 with waiting := true, wait_cnt := 4#8 } := by
+    rw [← c10]
+    exact c11.symm -- proof-obligation: engine-phase-lock
+  generalize h12 : fwStep mem s11 = s12; have c12 := h12; simp only [fwStep, asyncIdealStep] at c12; rw [enterWait, ← c10, w0A] at c12; simp_fw at c12
   generalize h13 : fwStep mem s12 = s13; have c13 := h13; simp only [fwStep, asyncIdealStep] at c13; rw [← c12, w0A] at c13; simp_fw at c13
   generalize h14 : fwStep mem s13 = s14; have c14 := h14; simp only [fwStep, asyncIdealStep] at c14; rw [← c13, w0A] at c14; simp_fw at c14
   generalize h15 : fwStep mem s14 = s15; have c15 := h15; simp only [fwStep, asyncIdealStep] at c15; rw [← c14, w0A] at c15; simp_fw at c15

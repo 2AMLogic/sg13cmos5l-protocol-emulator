@@ -258,9 +258,8 @@ theorem n_tail7 (mem : Mem256)
         flag_z := ((y ^^^ 0xFF#8) == 0#8)
         crc_state := p1Step c 0xEDB88320#32 0x1F#5 true (x.getLsbD 0) } ∧
     fwUioLine mem 6 s = manchesterBitBar (x.getLsbD 0) := by
-  have w1C : memRead8 mem 0x1C#8 = 0xA700#16 := calc
-    memRead8 mem 0x1C#8 = eth10btNWord 0x1C#8 := hcode 0x1C#8 (by decide)
-    _ = 0xA700#16 := by rfl -- proof-obligation: td-minus-polarity
+  have w1C := hcode 0x1C#8 (by decide)
+  simp [eth10btNWord, -memRead8] at w1C
   have w1D : memRead8 mem 0x1D#8 = 0xA413#16 := hcode _ (by decide)
   have w1E : memRead8 mem 0x1E#8 = 0x2600#16 := hcode _ (by decide)
   have w1F : memRead8 mem 0x1F#8 = 0xA300#16 := hcode _ (by decide)
@@ -268,6 +267,8 @@ theorem n_tail7 (mem : Mem256)
   have w21 : memRead8 mem 0x21#8 = 0x7300#16 := hcode _ (by decide)
   simp only [fwRun]
   generalize h1 : fwStep mem s = s1; have c1 := h1; simp only [fwStep, asyncIdealStep, hs, coreResetState] at c1; rw [w1C] at c1; simp_fwn at c1
+  have firstLevel : s1.port_uio_out.getLsbD 0 = x.getLsbD 0 := by
+    exact congrArg (fun st : CoreState => st.port_uio_out.getLsbD 0) c1.symm -- proof-obligation: td-minus-polarity
   generalize h2 : fwStep mem s1 = s2; have c2 := h2; simp only [fwStep, asyncIdealStep] at c2; rw [← c1, w1D] at c2; simp_fwn at c2
   generalize h3 : fwStep mem s2 = s3; have c3 := h3; simp only [fwStep, asyncIdealStep] at c3; rw [← c2, w1E] at c3; simp_fwn at c3
   generalize h4 : fwStep mem s3 = s4; have c4 := h4; simp only [fwStep, asyncIdealStep] at c4; rw [← c3, w1F] at c4; simp_fwn at c4
@@ -278,7 +279,7 @@ theorem n_tail7 (mem : Mem256)
   · simp only [fwUioLine, fwRun, h1, h2, h3, h4, h5, h6,
       List.range_eq_range', List.range'_succ, List.range'_zero, Nat.zero_add, Nat.reduceAdd,
       List.map_cons, List.map_nil]
-    rw [← c1, ← c2, ← c3, ← c4, ← c5, ← c6, hq]
+    rw [firstLevel, ← c2, ← c3, ← c4, ← c5, ← c6, hq]
     rfl
 
 /-- `octet_bit0` of `eth_10bt_n` (`0x22..0x4A`, 42 cycles): bits `0..6` of octet `u`. -/
@@ -1126,12 +1127,13 @@ theorem twoEngine_startup16_phase_lock
   have wP07 : memRead8 memP 0x07#8 = 0xA01B#16 := hcodeP _ (by decide)
   have wP08 : memRead8 memP 0x08#8 = 0x1003#16 := hcodeP _ (by decide)
   have wP09 : memRead8 memP 0x09#8 = 0xA01A#16 := hcodeP _ (by decide)
-  have wP0A : memRead8 memP 0x0A#8 = 0xB004#16 := hcodeP _ (by decide)
+  have wP0A := hcodeP 0x0A#8 (by decide)
+  simp [eth10btPWord] at wP0A
   have wN00 : memRead8 memN 0x00#8 = 0x1000#16 := hcodeN _ (by decide)
   have wN01 : memRead8 memN 0x01#8 = 0xA300#16 := hcodeN _ (by decide)
   have wN02 : memRead8 memN 0x02#8 = 0x1001#16 := hcodeN _ (by decide)
   have wN03 : memRead8 memN 0x03#8 = 0xA000#16 := hcodeN _ (by decide)
-  simp at wP00 wP01 wP02 wP03 wP04 wP05 wP06 wP07 wP08 wP09 wP0A wN00 wN01 wN02 wN03
+  simp at wP00 wP01 wP02 wP03 wP04 wP05 wP06 wP07 wP08 wP09 wN00 wN01 wN02 wN03
   let st0 := twoEngineReset memP memN latch0 latch1
   change (let st16 := twoEngineRun 16 st0; _)
   simp only [twoEngineRun]

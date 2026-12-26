@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import replace
+from functools import cache
 import hashlib
 import inspect
 import io
@@ -691,16 +692,39 @@ class VerifySpineTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Incomplete clean Lean cache.*Layer7OpenDrain"):
             evaluate()
 
-    def test_halfbit_proof_accepts_equivalent_nop_encoding(self) -> None:
+    @classmethod
+    @cache
+    def _mutation_toolchain(cls) -> tuple[Path, dict[str, bytes]]:
         lean = verify_spine._find_binary("lean", ())
         if lean is None:
-            self.skipTest("Lean is required to check the equivalent NOP encoding")
-        fault = verify_spine.FAULT_BY_NAME["eth_10bt_p_halfbit_off_by_one"]
-        equivalent = replace(
-            fault, name="eth_10bt_p_equivalent_nop", new_text="0x0001#16 -- 0x45",
-            lean_proof_modules=("lean.Layer9FirmwareTiming",),
+            raise unittest.SkipTest("Lean is required to compile the firmware mutation controls")
+        baseline = cls.lean_cache or verify_spine.verify_lean_spine(lean, run_exporter=False)
+        return lean, baseline["olean_cache"]
+
+    def test_waveform_proofs_accept_equivalent_encodings(self) -> None:
+        lean, cache = self._mutation_toolchain()
+        controls = {
+            "eth_10bt_p_halfbit_off_by_one": "0x0001#16 -- 0x45",
+            "eth_10bt_p_missing_midbit_transition": "0xA201#16 -- 0x2C",
+            "eth_10bt_n_polarity_flip": "0xA701#16 -- 0x1C",
+            "eth_10bt_align_wait_off_by_one": "0xB104#16 -- 0x0A",
+        }
+        for name, encoding in controls.items():
+            with self.subTest(fault=name, encoding=encoding):
+                equivalent = replace(verify_spine.FAULT_BY_NAME[name], new_text=encoding)
+                verify_spine.check_lean_proof_mutant(equivalent, lean, REPO_ROOT, cache)
+
+    def test_classifier_loader_rejects_mask_write_before_crc_verdict(self) -> None:
+        lean, cache = self._mutation_toolchain()
+        fault = replace(
+            verify_spine.FAULT_BY_NAME["classifier_supervisor_grants_bus_pin"],
+            name="classifier_loader_writes_pin_mask",
+            old_text="0x2800#16 -- supervisor 0x9B",
+            new_text="0xA41C#16 -- supervisor 0x9B",
+            lean_proof_obligation="classifier-loader-ownership",
         )
-        verify_spine.check_lean_proof_mutant(equivalent, lean, REPO_ROOT, clean_cache=None)
+        with self.assertRaisesRegex(verify_spine.SpineVerificationError, "classifier-loader-ownership"):
+            verify_spine.check_lean_proof_mutant(fault, lean, REPO_ROOT, cache)
 
 
 if __name__ == "__main__":
