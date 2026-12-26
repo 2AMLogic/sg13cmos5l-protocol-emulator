@@ -619,14 +619,14 @@
         "role": "testbench",
         "path": "verification/reference_models/can_2a.py",
         "passed": true,
-        "content_hash": "sha256:44d7777f24aa32ee4d2a478b2a2a10d8a1fe40373e7f4134c82dcb37bfd6e2a4"
+        "content_hash": "sha256:a33eeeb1ab21ccc8cf662378b7b6fe39b41fff349974f8d730cba33e0400265d"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/reference_models/can_node.py",
         "passed": true,
-        "content_hash": "sha256:de787c31045903b95c1232c6be683b6e9a3a6e4bd8aff97ea7e75938789da409"
+        "content_hash": "sha256:3f4bc8b8701187807bae0f162eb2d8845ef6c076f4a79a4da6ea0e401fa24651"
       },
       {
         "check": "present",
@@ -1284,7 +1284,7 @@
         "role": "testbench",
         "path": "verification/test_can_node_model.py",
         "passed": true,
-        "content_hash": "sha256:8e209338ef82f02b0b83ba954536e5c47f2457bd8a4b1cc7f065d5f6f9b37bcd"
+        "content_hash": "sha256:f7681ee63910145daf60343befce36436624d28fd81e7309e5b9b785e3452790"
       },
       {
         "check": "present",
@@ -1396,7 +1396,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_end_to_end.py",
         "passed": true,
-        "content_hash": "sha256:8bd4fb73d9678a13f8686e5b143afde838615436fc983f57abb6947216067e59"
+        "content_hash": "sha256:baa1d2cc55a629f6df8b3c6eb8df47ec7566d914e8478e664ef39a2d23950551"
       },
       {
         "check": "present",
