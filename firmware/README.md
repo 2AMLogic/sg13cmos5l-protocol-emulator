@@ -2441,7 +2441,14 @@ that polls the SCL line (`i2c_{fast,std}_sr_poll.asm`) simply waits.
   both grades are recorded under `verification/records/firmware-i2c-target/`.
 
 Evidence: `verification/test_firmware_i2c_target.py` against the
-independent, reactive controller `verification/reference_models/i2c_controller.py`.
+independent, reactive controller `verification/reference_models/i2c_controller.py`
+(`verification/records/firmware-i2c-target/`), and
+`verification/test_firmware_i2c_target_pair.py` (`verification/duts/i2c_pair_top.v`,
+`verification/records/firmware-i2c-target-pair/`, issue #986) running our
+committed `i2c_{fast,std}_sr_poll.hex` images (plus the bit-7 `0xDA` convert
+variant and non-polling `i2c_{fast,std}_sr` negative controls) against
+`i2c_target.hex` on two independent chip instances, backed by the committed
+ISA-model co-simulation `verification/i2c_target_cosim.py`.
 
 ### `classify_rules.asm` — Engine 1 passive rules-based bus classifier (issue #867, epic #862 phase 2)
 
