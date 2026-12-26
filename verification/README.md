@@ -1326,7 +1326,7 @@ negative controls. The simulator-free ISA-model co-simulation harness
 `verification/i2c_target_cosim.py` (`python3 verification/i2c_target_cosim.py`,
 self-test `verification/test_i2c_target_cosim.py` in `npm run lint`) runs both
 the two-chip `isa.Machine` matrix and the seeded jittered/clock-order
-`i2c_controller.py` co-simulation, and reproduces the three mechanisms behind
+`i2c_controller.py` co-simulation. It exercises three candidate causes of
 #876's first-attempt data-phase symptom (pre-fix simultaneous `(SCL fall, SDA
 change)` sampling before `i2c_target.asm`'s post-fall SCL re-check, sticky
 external `UioPads` coupling after the target's first 9th-clock ACK pull, and

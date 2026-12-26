@@ -31,18 +31,21 @@ What is verified on two independent RTL chip instances
      `check_transfer` rejects the waveform).
    - Foreign address `0x23` is NACKed on every byte (`acks == [False, False,
      False, False]`), `uo_out_ctl == 0xFF`, and `u_target` preserves its stored
-     register value (`0xDA -> 0x25` on a subsequent `0x50` read).
+     register value (`PM_ADDR == 0xDA` immediately after the foreign transaction).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import product
 import sys
 from pathlib import Path
 from typing import Optional
 
 import cocotb
 from cocotb.clock import Clock
+from cocotb.handle import Force, Release
+from cocotb.types import LogicArray
 from cocotb.triggers import ClockCycles, First, ReadOnly, RisingEdge, Timer, ValueChange
 from cocotb.utils import get_sim_time
 
@@ -63,7 +66,7 @@ import gen_i2c_sr  # noqa: E402
 import i2c_target_cosim as cosim  # noqa: E402
 from reference_models.i2c import I2cReport, check_transfer  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
-from uio_pads import _bits  # noqa: E402
+from uio_pads import _bits, resolve_pin  # noqa: E402
 
 CLK_PERIOD_NS = 20.0
 
@@ -105,6 +108,7 @@ class PadAudit:
     oe_seen: int = 0
     drove_low: int = 0
     drove_high: int = 0
+    drove_unknown: int = 0
     oe_unknown: int = 0
 
 
@@ -147,6 +151,8 @@ class PairBusMonitor:
                     audit.drove_low |= 1 << pin
                 elif v == "1":
                     audit.drove_high |= 1 << pin
+                else:
+                    audit.drove_unknown |= 1 << pin
             elif o != "0":
                 audit.oe_unknown |= 1 << pin
 
@@ -213,19 +219,19 @@ def assert_pair_open_drain(
     target_drove_sda: bool = True,
     target_stretched: bool = False,
 ) -> None:
+    for chip, pads in (("controller", mon.ctl_pads), ("target", mon.tgt_pads)):
+        assert pads.oe_unknown == 0, f"{tag}: {chip} uio_oe unknown 0x{pads.oe_unknown:02x}"
+        assert pads.drove_unknown == 0, f"{tag}: {chip} drove X/Z on 0x{pads.drove_unknown:02x}"
+        assert pads.drove_high == 0, f"{tag}: {chip} drove HIGH on 0x{pads.drove_high:02x}"
     assert not mon.contention_times, f"{tag}: bus contention at {mon.contention_times[:4]}"
     assert not mon.bad_bus_levels, f"{tag}: X/Z on I2C lines: {mon.bad_bus_levels[:4]}"
 
     c = mon.ctl_pads
-    assert c.oe_unknown == 0, f"{tag}: controller uio_oe unknown 0x{c.oe_unknown:02x}"
-    assert c.drove_high == 0, f"{tag}: controller drove HIGH on 0x{c.drove_high:02x}"
     assert c.oe_seen == CTL_MASK and c.drove_low == CTL_MASK, (
         f"{tag}: controller drove oe=0x{c.oe_seen:02x} low=0x{c.drove_low:02x}, want 0x{CTL_MASK:02x}"
     )
 
     t = mon.tgt_pads
-    assert t.oe_unknown == 0, f"{tag}: target uio_oe unknown 0x{t.oe_unknown:02x}"
-    assert t.drove_high == 0, f"{tag}: target drove HIGH on 0x{t.drove_high:02x}"
     assert (t.oe_seen & ~TGT_MASK) == 0, (
         f"{tag}: target enabled non-bus-row pins 0x{t.oe_seen:02x}"
     )
@@ -308,6 +314,38 @@ async def run_controller_transaction(
 # =======================================================================
 # Cocotb tests
 # =======================================================================
+
+
+@cocotb.test()
+async def test_four_state_pair_resolution(dut):
+    """Compare both wires and definite contention to the pad model from each side."""
+    ctl = (dut.uio_oe_ctl, dut.uio_out_ctl, CTL_MASK)
+    tgt = (dut.uio_oe_tgt, dut.uio_out_tgt, TGT_MASK)
+    try:
+        for chip, peer in ((ctl, tgt), (tgt, ctl)):
+            oe_bus, out_bus, mask = chip
+            peer_oe, peer_out, peer_mask = peer
+            for ext, oe, out in product((None, 0, 1), "01xz", "01xz"):
+                peer_oe.value = Force(peer_mask if ext is not None else 0)
+                peer_out.value = Force(peer_mask if ext == 1 else 0)
+                oe_bus.value = Force(LogicArray(format(mask, "08b").replace("1", oe)))
+                out_bus.value = Force(LogicArray(format(mask, "08b").replace("1", out)))
+                await Timer(1, unit="ns")
+
+                level, fight = resolve_pin(oe, out, ext, "up")
+                observed = (str(dut.scl_line.value).lower(), str(dut.sda_line.value).lower(),
+                            int(dut.bus_contention.value))
+                assert observed == (level, level, fight), (mask, oe, out, ext, observed)
+                if oe == "1" and out in "xz":
+                    monitor = PairBusMonitor(dut)
+                    monitor._sample()
+                    pads = monitor.ctl_pads if chip is ctl else monitor.tgt_pads
+                    assert pads.drove_unknown == mask
+    finally:
+        for oe_bus, out_bus, _ in (ctl, tgt):
+            oe_bus.value = Release()
+            out_bus.value = Release()
+        await Timer(1, unit="ns")
 
 
 @cocotb.test()
@@ -488,6 +526,7 @@ async def test_two_chip_negative_controls(dut):
         stretched=True,
     )
     assert err_seed is None and rep_seed is not None and rep_seed.ok and uo_seed == 0x25
+    assert int(dut.u_target.u_core.pm_addr_r.value) == CONVERT_PAYLOAD
     assert_pair_open_drain(mon_seed, "seed 0xDA before NACK check", target_stretched=True)
 
     mon_nack, uo_nack, rep_nack, err_nack = await run_controller_transaction(
@@ -506,16 +545,9 @@ async def test_two_chip_negative_controls(dut):
         mon_nack, "negative foreign address 0x23", target_drove_sda=False
     )
 
-    # Confirm u_target still holds 0xDA (and still stretches on the next read).
-    mon_keep, uo_keep, rep_keep, err_keep = await run_controller_transaction(
-        dut,
-        "fast",
-        cosim.controller_words("fast", poll=True, payload=CONVERT_PAYLOAD),
-        stretched=True,
-    )
-    assert err_keep is None and rep_keep is not None and rep_keep.ok
-    assert uo_keep == 0x25 and rep_keep.stretched_clocks == 1
-    assert_pair_open_drain(mon_keep, "post-NACK register preserved", target_stretched=True)
+    stored = int(dut.u_target.u_core.pm_addr_r.value)
+    assert stored == CONVERT_PAYLOAD, f"foreign write changed target PM_ADDR to 0x{stored:02X}"
+    dut._log.info(f"After foreign-address NACKs, target PM_ADDR=0x{stored:02X}")
 
     # 2a. Control for the stretch negative control: non-polling i2c_fast_sr passes unstretched.
     mon_ok, uo_ok, rep_ok, err_ok = await run_controller_transaction(

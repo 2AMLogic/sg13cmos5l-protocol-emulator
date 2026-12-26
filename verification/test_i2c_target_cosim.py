@@ -8,7 +8,7 @@ dependencies: exercises committed `i2c_{fast,std}_sr_poll.hex`,
 committed `i2c_target.hex` on a second `isa.Machine` over a shared open-drain
 I2C bus, plus the bit-7 stretching convert variant, jittered legal timing from
 `reference_models/i2c_controller.py`, negative controls, and deterministic
-reproductions of the first-attempt data-phase failure modes.
+tests of candidate causes of the first-attempt data-phase failure.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 VERIFICATION_DIR = Path(__file__).resolve().parent
 REPO_ROOT = VERIFICATION_DIR.parent
@@ -158,6 +159,23 @@ class I2cTargetCosimTests(unittest.TestCase):
             self.assertEqual(nack_res.uo_out, 0xFF)
             self.assertEqual(nack_res.target_register, 0x00)
 
+    def test_missing_non_polling_transactions_fail_suite(self) -> None:
+        controller_words = cosim.controller_words
+
+        def with_missing_transfer(mode, *, poll=True, payload=0x5A, address=0x50):
+            # Fast loses its unstretched positive control, Standard its stretch.
+            if not poll and (mode, payload) in (("fast", 0x5A), ("std", 0xDA)):
+                return [0xF000]  # HALT without driving a pin
+            return controller_words(mode, poll=poll, payload=payload, address=address)
+
+        with patch.object(cosim, "controller_words", with_missing_transfer):
+            result = cosim.run_suite()
+
+        negatives = {row["mode"]: row["failed_as_expected"] for row in result["two_chip"]
+                     if row["order"] == "negative_non_polling_sr"}
+        self.assertEqual(negatives, {"fast": False, "std": False})
+        self.assertFalse(result["all_passed"])
+
     def test_reactive_controller_jittered_both_grades_and_orders(self) -> None:
         for fast_mode in (True, False):
             for order in ("controller_first", "target_first"):
@@ -170,7 +188,7 @@ class I2cTargetCosimTests(unittest.TestCase):
                 self.assertEqual(summary["transfers_checked"], 4)
                 self.assertEqual(summary["stretched_transfers"], 1)
 
-    def test_first_attempt_root_cause_diagnostics(self) -> None:
+    def test_first_attempt_candidate_causes(self) -> None:
         diag = cosim.diagnose_first_attempt()
         # 1. Pre-fix target (without the 3rd IN post-fall SCL check) ACKs 0xA0,
         #    aborts 0x5A as a false STOP on the controller's simultaneous

@@ -11,8 +11,8 @@ open-drain I2C bus, and grades the resulting bus waveform with the independent
 UM10204 Table 10 checker `reference_models/i2c.py::check_transfer`.
 
 Also commits the jittered/clock-order `i2c_controller.py` <-> `i2c_target.hex`
-co-simulation harness from #876 and reproduces the first-attempt data-phase
-failure modes deterministically (`diagnose_first_attempt()`).
+co-simulation harness from #876 and exercises three candidate causes of the
+first-attempt data-phase failure (`diagnose_first_attempt()`).
 
 Cold-start CLI invocation from the repository root (stdlib Python 3 only):
 
@@ -523,7 +523,7 @@ def _target_without_post_scl_recheck() -> list[int]:
 
 
 def diagnose_first_attempt() -> dict:
-    """Reproduce the three mechanisms that yield #876's first-attempt symptom
+    """Exercise three candidate causes of #876's first-attempt symptom
     ('target address ACK reaches the controller copy, data phase fails to decode')."""
     # 1. Pre-fix target without the post-fall SCL re-check on simultaneous
     #    controller OUT (SCL 1->0 + SDA bit transition on the same edge).
@@ -612,6 +612,21 @@ def diagnose_first_attempt() -> dict:
     }
 
 
+def _completed_exchange(res: TwoChipResult) -> bool:
+    """Grade a write followed by a repeated-START complement read on the wire."""
+    report = res.report
+    expected_read = res.payload ^ 0xFF
+    stretched = bool(res.payload & 0x80)
+    return (
+        res.halted and report is not None and report.ok
+        and report.address == res.address and report.read_bit == 0
+        and report.data_bytes == [res.payload, (res.address << 1) | 1, expected_read]
+        and report.acks == [True, True, True, False]
+        and report.stretched_clocks == int(stretched)
+        and res.target_register == res.payload and res.uo_out == expected_read
+    )
+
+
 def run_suite() -> dict:
     """Execute the full ISA co-simulation matrix and return a JSON-serializable summary."""
     two_chip_rows = []
@@ -619,19 +634,9 @@ def run_suite() -> dict:
 
     for mode in ("fast", "std"):
         for order in ("simultaneous", "ctl_first", "tgt_first"):
-            for payload, want_uo, want_stretch in (
-                (DEFAULT_PAYLOAD, 0xA5, 0),
-                (CONVERT_PAYLOAD, 0x25, 1),
-            ):
+            for payload in (DEFAULT_PAYLOAD, CONVERT_PAYLOAD):
                 res = cosim_two_chip(mode, poll=True, payload=payload, update_order=order)
-                ok = (
-                    res.halted
-                    and res.report is not None
-                    and res.report.ok
-                    and res.uo_out == want_uo
-                    and res.target_register == payload
-                    and res.report.stretched_clocks == want_stretch
-                )
+                ok = _completed_exchange(res)
                 all_passed = all_passed and ok
                 two_chip_rows.append({
                     "mode": mode,
@@ -643,9 +648,15 @@ def run_suite() -> dict:
                     "ok": ok,
                 })
 
+        control = cosim_two_chip(mode, poll=False, payload=DEFAULT_PAYLOAD)
+        control_ok = _completed_exchange(control) and control.target_scl_low_edges == 0
         neg = cosim_two_chip(mode, poll=False, payload=CONVERT_PAYLOAD)
-        neg_failed_as_expected = neg.uo_out != 0x25 and (
+        wire_failed = (
             neg.report is None or not neg.report.ok or neg.report.data_bytes != [0xDA, 0xA1, 0x25]
+        )
+        neg_failed_as_expected = (
+            control_ok and neg.halted and neg.target_register == CONVERT_PAYLOAD
+            and neg.target_scl_low_edges >= 513 and neg.uo_out != 0x25 and wire_failed
         )
         all_passed = all_passed and neg_failed_as_expected
         two_chip_rows.append({
@@ -653,6 +664,8 @@ def run_suite() -> dict:
             "order": "negative_non_polling_sr",
             "payload": f"0x{CONVERT_PAYLOAD:02X}",
             "uo_out": f"0x{neg.uo_out:02X}",
+            "unstretched_control_ok": control_ok,
+            "target_scl_low_cycles": neg.target_scl_low_edges,
             "decode_error": neg.decode_error,
             "failed_as_expected": neg_failed_as_expected,
         })

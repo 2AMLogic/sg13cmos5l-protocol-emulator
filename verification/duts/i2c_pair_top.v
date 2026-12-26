@@ -48,39 +48,26 @@ module i2c_pair_top (
     output wire       bus_contention
 );
 
-  // Per-pin open-drain classification for controller (uio[2]=SCL, uio[3]=SDA)
-  // and target (uio[6]=SCL, uio[7]=SDA).
-  wire ctl_scl_low  = (uio_oe_ctl[2] === 1'b1) && (uio_out_ctl[2] === 1'b0);
-  wire ctl_scl_high = (uio_oe_ctl[2] === 1'b1) && (uio_out_ctl[2] === 1'b1);
-  wire ctl_scl_unk  = (uio_oe_ctl[2] !== 1'b0) && !ctl_scl_low && !ctl_scl_high;
+  // Match resolve_pin: track low and high drives separately in four-state
+  // logic. A possible high drive against a known low makes the line X.
+  // Contention requires *definite* drivers of both polarities.
+  function [1:0] resolve_line(input [1:0] oe, input [1:0] data);
+    reg low_drive, high_drive, level, fight;
+    begin
+      low_drive  = |(oe & ~data);
+      high_drive = |(oe &  data);
+      level = low_drive ? (high_drive ? 1'bx : 1'b0) : 1'b1;
+      fight = (low_drive === 1'b1) && (high_drive === 1'b1);
+      resolve_line = {fight, level};
+    end
+  endfunction
 
-  wire ctl_sda_low  = (uio_oe_ctl[3] === 1'b1) && (uio_out_ctl[3] === 1'b0);
-  wire ctl_sda_high = (uio_oe_ctl[3] === 1'b1) && (uio_out_ctl[3] === 1'b1);
-  wire ctl_sda_unk  = (uio_oe_ctl[3] !== 1'b0) && !ctl_sda_low && !ctl_sda_high;
-
-  wire tgt_scl_low  = (uio_oe_tgt[6] === 1'b1) && (uio_out_tgt[6] === 1'b0);
-  wire tgt_scl_high = (uio_oe_tgt[6] === 1'b1) && (uio_out_tgt[6] === 1'b1);
-  wire tgt_scl_unk  = (uio_oe_tgt[6] !== 1'b0) && !tgt_scl_low && !tgt_scl_high;
-
-  wire tgt_sda_low  = (uio_oe_tgt[7] === 1'b1) && (uio_out_tgt[7] === 1'b0);
-  wire tgt_sda_high = (uio_oe_tgt[7] === 1'b1) && (uio_out_tgt[7] === 1'b1);
-  wire tgt_sda_unk  = (uio_oe_tgt[7] !== 1'b0) && !tgt_sda_low && !tgt_sda_high;
-
-  wire scl_fight = (ctl_scl_high && tgt_scl_low) || (tgt_scl_high && ctl_scl_low);
-  wire sda_fight = (ctl_sda_high && tgt_sda_low) || (tgt_sda_high && ctl_sda_low);
+  wire scl_fight, sda_fight;
+  assign {scl_fight, scl_line} = resolve_line({uio_oe_ctl[2], uio_oe_tgt[6]},
+                                               {uio_out_ctl[2], uio_out_tgt[6]});
+  assign {sda_fight, sda_line} = resolve_line({uio_oe_ctl[3], uio_oe_tgt[7]},
+                                               {uio_out_ctl[3], uio_out_tgt[7]});
   assign bus_contention = scl_fight || sda_fight;
-
-  // An unknown oe/out yields 1'bx unless the peer is definitely pulling 0
-  // with zero high-drive fight; otherwise pulled-up open-drain wired-AND.
-  assign scl_line = scl_fight ? 1'bx :
-                    (ctl_scl_unk && !tgt_scl_low) ? 1'bx :
-                    (tgt_scl_unk && !ctl_scl_low) ? 1'bx :
-                    (ctl_scl_low || tgt_scl_low) ? 1'b0 : 1'b1;
-
-  assign sda_line = sda_fight ? 1'bx :
-                    (ctl_sda_unk && !tgt_sda_low) ? 1'bx :
-                    (tgt_sda_unk && !ctl_sda_low) ? 1'bx :
-                    (ctl_sda_low || tgt_sda_low) ? 1'b0 : 1'b1;
 
   wire [7:0] uio_in_ctl = {4'b0000, sda_line, scl_line, 2'b00};
   wire [7:0] uio_in_tgt = {sda_line, scl_line, 6'b000000};

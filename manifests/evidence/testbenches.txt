@@ -22,6 +22,12 @@
 # `scripts/test_render_classifier_contest.py` in `npm run lint`). The PDK
 # revision is unchanged.
 #
+# Refreshed 2026-12-24 for issue #944 (Engine 0 live UART host-command
+# supervisor firmware): a `firmware-host-supervisor` experiment line is added
+# (multi-engine Icarus cocotb run + `firmware/tools/test_host_link.py` unit
+# suite; 3-corner 4-state post-PnR SDF silicon assurance refreshed in
+# `docs/data/silicon_assurance_summary.json`). The PDK revision is unchanged.
+#
 # Refreshed 2026-12-25 for issue #885 (CAN 2.0A bus-row request/reply pair,
 # `firmware/asm/can_peer.asm` and `can_sender.asm`): a `firmware-can-peer`
 # experiment line is added. The PDK revision is unchanged.
@@ -416,6 +422,7 @@ experiment  firmware-modbus-client  verification/test_firmware_modbus_client.py 
 experiment  firmware-can  verification/test_firmware_can.py + reference_models/can_2a.py; `klt functional-verification verification/request-firmware-can.json --format json`; model self-test `python3 verification/test_can_2a_model.py`; generator gate `python3 firmware/tools/test_gen_can_2a.py` (CAN 2.0A node, issue #450)
 experiment  firmware-can-peer  verification/test_firmware_can_peer.py + reference_models/can_2a.py + firmware/tools/gen_can_peer.py; `klt functional-verification verification/request-firmware-can-peer.json --format json`; simulator-free generator gate `python3 firmware/tools/test_gen_can_peer.py` (in `npm run lint`); model-graded passive-silence / bad-frame recovery, two-chip mid-traffic startup conversation, sender timeout/error recovery, DR 0027 Engine 0 mid-reply stop, and mutated-firmware negative controls are tests in the bench; 3-corner post-PnR SDF coverage of both images is in `docs/data/silicon_assurance_summary.json` (issue #885)
 experiment  firmware-usb-ls  verification/test_firmware_usb_ls.py + reference_models/usb_ls.py; `klt functional-verification verification/request-firmware-usb-ls.json --format json`; model self-test `python3 verification/test_usb_ls_model.py` (in `npm run lint`); seven mutated firmware negative controls and the host-replaceable table check (trailing stuff bit + ZLP) are tests in the bench; no gate-level leg
+experiment  firmware-host-supervisor  verification/test_firmware_host_supervisor.py + firmware/tools/host_link.py + reference_models/{uart,spi,ws2812}.py; `klt functional-verification verification/request-firmware-host-supervisor.json --format json`; host-link self-test `python3 firmware/tools/test_host_link.py` (in `npm run lint`); corrupted-frame, bad-CRC hot-load, TX-pin-steal, running-target load refusal, and mutated-firmware P1 CRC-bypass negative controls are tests in the bench; 3-corner 4-state post-PnR SDF gate-level assurance in `scripts/run_silicon_assurance.py` (issue #944)
 experiment  firmware-i2s  verification/test_firmware_i2s.py + reference_models/i2s.py; `klt functional-verification verification/request-firmware-i2s.json --format json`; model self-test `python3 verification/test_i2s_model.py` (in `npm run lint`); mutant programs and the delayed-SD capture control are tests in the bench; no gate-level leg (issue #451)
 experiment  firmware-i2s-rx  verification/test_firmware_i2s_rx.py + reference_models/i2s.py; `klt functional-verification verification/request-firmware-i2s-rx.json --format json`; independent model phase/duty/mid-stream sweeps, 18-frame loopback from `i2s_tx.hex`, DR 0027 mid-strobe stop safety, and two rejected mutant programs are tests in the bench; 3-corner 4-state post-PnR SDF assurance in `scripts/run_silicon_assurance.py` (issue #907)
 experiment  firmware-uart-rx  verification/test_firmware_uart_rx.py; `klt functional-verification verification/request-firmware-uart-rx.json --format json`
