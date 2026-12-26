@@ -3,15 +3,22 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 503/503 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 509/509 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 503,
-    "passed_count": 503,
+    "check_count": 509,
+    "passed_count": 509,
     "checks": [
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "firmware/tools/test_host_link.py",
+        "passed": true,
+        "content_hash": "sha256:32e2cb8e4c0538da2bddef6e5ccf8689e289a063b9f35873c730beef56523317"
+      },
       {
         "check": "present",
         "role": "testbench",
@@ -185,7 +192,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:8475a89433d0def2cd3e0c1ab2468bb4a99a5f657ec2ca7bbc0b5fe51513c5b1"
+        "content_hash": "sha256:1545eae9186b0232dd65b6a02aba94e9522201ce18eaa53380d037f72c6d2f30"
       },
       {
         "check": "present",
@@ -255,7 +262,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:99451e14c5328805e1d960f827af82d0d0a1dea202bef8743761508540bdd571"
+        "content_hash": "sha256:cfe7f48437d9dbf36470f7022d4371d4cba4b603ca5d036a143909692816089e"
       },
       {
         "check": "present",
@@ -848,6 +855,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-host-supervisor.json",
+        "passed": true,
+        "content_hash": "sha256:04361bb46e2d1bdf265007ba4dd7d77d6a07f55978a35cd0eb0b24df85ab5958"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-i2c-ack.json",
         "passed": true,
         "content_hash": "sha256:e67b97c13f9f6876ba330ed13396ef72e645b44226d53bc6aba061d3984095e1"
@@ -1326,7 +1340,14 @@
         "role": "testbench",
         "path": "verification/test_firmware_dmx512_rx.py",
         "passed": true,
-        "content_hash": "sha256:64c8c6592c4564ce91e612d474020c11530596e353f10b0ae094e22115f8a8c1"
+        "content_hash": "sha256:7dfef5a43b7428da9aa2c84eff95eec71c3ac6a191eb35db0da79177cd4ed64d"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_host_supervisor.py",
+        "passed": true,
+        "content_hash": "sha256:cd2a08df1dc7db32fd00f43ea9d2dca4057729bf84fd38bfd2184e7528325a16"
       },
       {
         "check": "present",
@@ -1772,6 +1793,13 @@
         "exit_status": 0,
         "passed": true,
         "local_only": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "firmware/tools/test_host_link.py",
+        "declared": 0,
+        "passed": true
       },
       {
         "check": "dependency_binding",
@@ -2609,6 +2637,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-host-supervisor.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-i2c-ack.json",
         "declared": 0,
         "passed": true
@@ -3092,6 +3127,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_host_supervisor.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_i2c.py",
         "declared": 0,
         "passed": true
@@ -3558,7 +3600,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:21906f6d53b0b84ee614a123cdf0e1ca91db5eb8dabcf6ce051c2af8001c5380"
+      "content_hash": "sha256:d4e353d58c40b7b67aaae8cbe5a61e30c5b85318ff1e07a9bd89e17b23f444da"
     }
   }
 }

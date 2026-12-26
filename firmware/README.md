@@ -2186,6 +2186,60 @@ python3 verification/test_usb_ls_model.py
 klt functional-verification verification/request-firmware-usb-ls.json --format json
 ```
 
+### `host_supervisor.asm` — live Engine 0 UART host-command supervisor (issue #944)
+
+`host_supervisor.asm` (248 words, `0` `HALT` instructions; words `0x00..0xF7`
+with Engine 0 SRAM scratch at `0xFC..0xFE` and word `0xFF` = `255` left free for
+`mkflash.py` `CRC-16/XMODEM` signing) runs continuously on **Engine 0** under
+[DR 0027](../spec/decision-records/0027-multi-engine-8x4-architecture.md) so an
+external host can stop, hot-load, re-mask, message, and restart secondary
+**Engines 1..3** during run phase without pulsing `rst_n` and with `0` cycles
+of timing disturbance on concurrently running sibling engines.
+
+**Two-wire host UART link (Tiny Tapeout USB-UART Option B, DR 0010 / DR 0013 / DR 0030).**
+- **Pins**: `RX = ui_in[1]` (mask `0x02`, idle high, 8N1 LSB-first) and
+  `TX = uo_out[0]` (mask `0x01`, idle high, 8N1 LSB-first, owned by Engine 0).
+  Engine 0 writes neither `UIO_DIR` nor `UIO_OD` (`0x00`).
+- **Bit timing** is **50 core clock cycles per bit** for both RX and TX
+  (`1,000,000` baud at the unconfirmed 50 MHz target clock). The assembler
+  reports 50 cycles for the `uart_rx_bit` section and 148 cycles for the
+  `uart_tx_frame` section, which includes the start, data loop, and stop code.
+- **Stop-and-wait discipline**: the external host sends one framed command and
+  waits for Engine 0's 3-byte `[VERDICT, STATUS_BYTE, DATA_BYTE]` reply (`0x06`
+  `ACK` or `0x15` `NAK`) before sending the next command.
+
+**Framed wire protocol (host helper [`firmware/tools/host_link.py`](tools/host_link.py)).**
+- **Short command (7 bytes, opcodes `0x0..0x5`)**:
+  `0xA5 | CMD | ~CMD | ARG0 | ARG1 | CRC_HI | CRC_LO`
+- **Streamed secondary-SRAM hot-load (`7 + 2*N` bytes, opcode `0x6`, `N = 1..256` words)**:
+  `0xA5 | CMD | ~CMD | (N-1) | ~(N-1) | W0_HI | W0_LO | ... | W_{N-1}_LO | CRC_HI | CRC_LO`
+- `CMD = ((target & 0x3) << 4) | opcode` (`CMD[7:6]` must be `0`):
+  - `0x0` (`OP_PING`): returns live `[0x06, ENG_CTRL, MBOX_STATUS]`.
+  - `0x1` (`OP_STOP`, `target in 1..3`): clears `ENG_CTRL[target]` while preserving sibling run bits `[3:1]`.
+  - `0x2` (`OP_START`, `target in 1..3`): sets `ENG_CTRL[target]` while preserving sibling run bits `[3:1]`.
+  - `0x3` (`OP_SET_MASKS`, `target in 1..3`): writes disjoint `PIN_UO_MASK = ARG0` (`0x1B`) and `PIN_UIO_MASK = ARG1` (`0x1C`).
+  - `0x4` (`OP_MBOX_SEND`, `target in 1..3`): routes `MBOX_STATUS = target` (`0x1E`) and writes `ARG0` to `MBOX_DATA` (`0x1D`).
+  - `0x5` (`OP_MBOX_RECV`): pops Engine 0's inbox if `MBOX_STATUS[7] == 1`, returning `[0x06, pre_MBOX_STATUS, data]`.
+  - `0x6` (`OP_LOAD_WORDS`, stopped `target in 1..3`): streams `1..256` big-endian words via `PM_ADDR`, `PM_DATA_HI`, and `SEC_PM_LO` (`0x1F`, manually incrementing `PM_ADDR` per word), verifying full `CRC-16/XMODEM` (`poly = 0x1021`, `init = 0x0000`) in Engine 0 via DR 0015 P1 (`WCTL CRC_BYTE`) before enabling the engine or assigning pins. On a bad CRC, Engine 0 scrubs `PM_t[0] = 0xF000` (`HALT`), replies `NAK` (`0x15`, `ERR_BAD_CRC = 0xE3`), and leaves the target stopped with its pins undriven.
+
+**Pin-mask safety contract (DR 0027).** On-chip firmware rejects any
+`OP_SET_MASKS` with `PIN_UO_MASK[0] == 1` (`NAK`, `ERR_BAD_CMD = 0xE2`) so
+Engine 0 never loses its `uo_out[0]` TX reply pin. Because DR 0027's
+`RCTL PIN_UO_MASK` / `RCTL PIN_UIO_MASK` returns only the caller's own mask,
+`HostSupervisorClient` in `firmware/tools/host_link.py` tracks secondary
+engines' `(uo_mask, uio_mask, running)` state on the host to prevent stealing
+pins from an active sibling engine.
+A host that bypasses the helper can take a running sibling's pins. Use one
+client from reset and pass each reply to `client.observe(parse_reply(raw))`
+before issuing the next command. The client reads the run mask from the
+supervisor's status and updates pin ownership only after an acknowledged mask
+write. Hardware also gates each `SEC_PM_LO` write on a stopped target.
+
+```bash
+python3 firmware/tools/test_host_link.py
+klt functional-verification verification/request-firmware-host-supervisor.json --format json
+```
+
 ## Protocol-hopping roster (`firmware/roster.json`, issue #890)
 
 [`firmware/roster.json`](roster.json) is the machine-readable inventory read by

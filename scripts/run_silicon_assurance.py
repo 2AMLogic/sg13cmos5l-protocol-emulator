@@ -7,8 +7,8 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 15 shipped protocols (all 16 canonical protocol suites + MIDI +
-           every audited image in `firmware/build/*.hex`: 49 images x 3 SDF
-           corners = 147 post-PnR SDF GLS runs + 49 4-state RTL runs = 196 runs),
+           every audited image in `firmware/build/*.hex`, with three SDF corners
+           and one 4-state RTL reference run per image),
            checking 0 X/Z states on driven outputs in run phase, cycle-exact
            RTL/ISS lockstep at the 16.0 ns SDC sample strobe, physical clk->out
            pin delays, and independent protocol reference-model decoding.
@@ -65,6 +65,7 @@ sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 import asm  # noqa: E402
 import mkflash  # noqa: E402
 from firmware_artifacts import parse_hex_image  # noqa: E402
+import host_link  # noqa: E402
 from reference_models import (  # noqa: E402
     can_2a,
     dali,
@@ -263,6 +264,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "supervisor": "supervisor_loader",
     "classify_rules": "bus_classifier",
     "demo_roundtrip": "isa_roundtrip",
+    "host_supervisor": "host_supervisor",
 }
 
 I2C_TARGET_TRANSFERS: tuple[i2c_controller.Transfer, ...] = (
@@ -817,7 +819,35 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
         for cyc in range(3_652_000):
             _record_step(cyc, 0x00, 0x00)
 
-    # 2. UART RX & MIDI RX
+    # 2. UART RX & MIDI RX & Engine 0 Host Supervisor UART link
+    elif image_name == "host_supervisor":
+        bit_cyc = host_link.HOST_BIT_CYCLES  # 50 cyc/bit
+        bad_ping = bytearray(host_link.build_ping_frame(target=0))
+        bad_ping[-1] ^= 0x01
+        cmd_frames = [
+            host_link.build_ping_frame(target=0),
+            host_link.build_set_masks_frame(target=2, uo_mask=0x10, uio_mask=0x0B),
+            host_link.build_load_words_frame(target=2, words=[0x10A5, 0xA200]),
+            bytes(bad_ping),
+        ]
+        changes: dict[int, int] = {0: 0x02}
+        cur = 200
+        prev_lvl = 1
+        for frm in cmd_frames:
+            for byte_v in frm:
+                for b in [0] + [(byte_v >> k) & 1 for k in range(8)] + [1]:
+                    if b != prev_lvl:
+                        changes[cur] = b << 1
+                        prev_lvl = b
+                    cur += bit_cyc
+            cur += 2400  # wait for 3-byte 1,500-cycle ACK/NAK reply + turnaround
+        total_c = cur + 200
+        cur_ui = 0x02
+        for cyc in range(total_c):
+            if cyc in changes:
+                cur_ui = changes[cyc]
+            _record_step(cyc, cur_ui, 0x00)
+
     elif image_name in ("uart_rx", "uart_rx_115200", "uart_rx_9600"):
         bit_cyc = {"uart_rx": 50, "uart_rx_115200": 434, "uart_rx_9600": 5208}[image_name]
         start_c = bit_cyc * 2
@@ -2341,41 +2371,45 @@ def grade_protocol_waveform(
         }
 
     if name == "dmx512_rx":
-        # Publications are counted from the driven strobe edges in the event
-        # stream itself, so a pulse that falls between two cycle samples cannot
-        # hide. Data setup/hold and pulse width are checked at those edges.
-        for _, _, uio_oe in samples:
-            assert (uio_oe & ~0xE0) == 0, f"dmx512_rx drove unexpected uio_oe=0x{uio_oe:02x}"
+        # Grade the driven pins at event resolution. A whole pulse (or a data
+        # glitch inside a pulse) can fit between two lockstep samples.
         raw_strobes: list[tuple[int, int]] = []
         prev_stb = 0
         prev_uo = None
         uo_change_ps = 0
         rise_ps = 0
         for tps, uo_b, uio_b, oe_b in events:
-            if tps < SAMPLE_OFFSET_PS or "x" in uio_b.lower() or "x" in oe_b.lower():
+            if tps < SAMPLE_OFFSET_PS:
                 continue
-            stb = int(uio_b, 2) & int(oe_b, 2) & 0xE0
-            assert stb in (0, 0x20, 0x40, 0x80), (
-                f"dmx512_rx: non-one-hot strobe mask 0x{stb:02x} at t={tps} ps"
+            assert set(oe_b) <= {"0", "1"} and oe_b[3:] == "00000", (
+                f"dmx512_rx unexpected output enables {oe_b} at t={tps} ps"
             )
+            driven = "".join(bit if oe == "1" else "0" for bit, oe in zip(uio_b, oe_b))
+            assert set(driven) <= {"0", "1"}, f"dmx512_rx unknown driven strobe at t={tps} ps"
+            stb = int(driven, 2)
+            assert stb in (0, 0x20, 0x40, 0x80), f"dmx512_rx non-one-hot strobe {driven} at t={tps} ps"
+
             if uo_b != prev_uo:
-                assert not (prev_stb and stb), f"dmx512_rx uo_out changed during a strobe at t={tps} ps"
-                prev_uo = uo_b
+                assert not prev_stb, f"dmx512_rx uo_out changed during a strobe at t={tps} ps"
                 uo_change_ps = tps
-            if stb != prev_stb:
-                assert not (stb and prev_stb), f"dmx512_rx strobe did not return to zero at t={tps} ps"
-                if stb:
-                    assert tps - uo_change_ps >= CLK_PERIOD_PS, (
-                        f"dmx512_rx strobe 0x{stb:02x} lacked pre-settled uo_out setup at t={tps} ps"
-                    )
-                    rise_ps = tps
-                    raw_strobes.append((stb, int(uo_b, 2)))
-                else:
-                    width_ps = tps - rise_ps
-                    assert abs(width_ps - 2 * CLK_PERIOD_PS) < CLK_PERIOD_PS // 2, (
-                        f"dmx512_rx strobe 0x{prev_stb:02x} width {width_ps} ps != 2 cycles at t={tps} ps"
-                    )
-                prev_stb = stb
+                prev_uo = uo_b
+            if stb == prev_stb:
+                continue
+            if stb:
+                assert not prev_stb, f"dmx512_rx strobe did not return to zero at t={tps} ps"
+                assert set(uo_b) <= {"0", "1"}, f"dmx512_rx unknown published data at t={tps} ps"
+                assert tps - uo_change_ps >= CLK_PERIOD_PS, (
+                    f"dmx512_rx strobe 0x{stb:02x} lacked pre-settled uo_out setup at t={tps} ps"
+                )
+                rise_ps = tps
+                raw_strobes.append((stb, int(uo_b, 2)))
+            else:
+                width_ps = tps - rise_ps
+                # Allow edge propagation skew within half a clock of the two-cycle pulse.
+                assert abs(width_ps - 2 * CLK_PERIOD_PS) < CLK_PERIOD_PS // 2, (
+                    f"dmx512_rx strobe 0x{prev_stb:02x} width {width_ps} ps != 2 cycles at t={tps} ps"
+                )
+            prev_stb = stb
         assert prev_stb == 0, "dmx512_rx trace ended mid-strobe"
         assert len(raw_strobes) == 6, f"dmx512_rx expected 6 channel strobes, got {raw_strobes}"
         packets_out = []
@@ -2896,6 +2930,29 @@ def grade_protocol_waveform(
             "violations": 0,
             "packets": ["SETUP(addr=0x3f,endp=0,crc5=0x0e)", f"DATA0({p1.data.hex()},crc16=0xfbf4)"],
             "summary": "Decoded Low-Speed USB 1.1 SETUP + 8-byte DATA0 packets (NRZI + 6-ones stuffing + CRC-5/16 OK)",
+        }
+
+    if name == "host_supervisor":
+        baud = 50_000_000.0 / host_link.HOST_BIT_CYCLES
+        sig = signal_from_pin_events(events, "uo_out", 0)
+        frames = uart.UartDecoder(baud).decode(sig)
+        assert len(frames) == 12, f"host_supervisor: expected 12 reply bytes (4x3), got {len(frames)}"
+        assert all(f.stop_ok for f in frames), f"host_supervisor: stop bit error in {frames}"
+        max_drift = max(abs(f.drift_pct or 0.0) for f in frames)
+        assert max_drift < 2.0, f"host_supervisor: UART drift {max_drift}% >= 2%"
+        raw = bytes(f.data for f in frames)
+        reps = [host_link.parse_reply(raw[3 * k : 3 * k + 3]) for k in range(4)]
+        assert reps[0].ok and reps[0].eng_run_mask == 0x01, reps[0]
+        assert reps[1].ok and reps[1].cfg_target_eng == 2 and reps[1].data_byte == 0xEF, reps[1]
+        exp_crc_lo = crc16_words_xmodem([0x10A5, 0xA200]) & 0xFF
+        assert reps[2].ok and reps[2].cfg_target_eng == 2 and reps[2].data_byte == exp_crc_lo, reps[2]
+        assert (not reps[3].ok) and reps[3].verdict == host_link.NAK_BYTE and reps[3].data_byte == host_link.ERR_BAD_CRC, reps[3]
+        return {
+            "decoder": "reference_models.uart.UartDecoder + host_link.parse_reply",
+            "violations": 0,
+            "replies_hex": [raw[3 * k : 3 * k + 3].hex() for k in range(4)],
+            "max_bit_drift_pct": round(max_drift, 5),
+            "summary": "Decoded 4 stop-and-wait supervisor replies (PING, SET_MASKS, LOAD_WORDS ACK + bad-CRC NAK) at 50 cyc/bit",
         }
 
     raise ValueError(f"No protocol grader for {name!r}")
@@ -5974,7 +6031,7 @@ def main() -> int:
     parser.add_argument(
         "--dry-iss",
         action="store_true",
-        help="Run pure-Python ISS + reference-decoder co-simulation for all 32 firmware images and exit",
+        help="Run pure-Python ISS + reference-decoder co-simulation for the selected images and exit",
     )
     parser.add_argument(
         "--refresh-images",
@@ -5986,7 +6043,7 @@ def main() -> int:
         "--only-images",
         type=str,
         default=None,
-        help="Optional comma-separated firmware image stems for fast developer/trial subsets (default: all 32)",
+        help="Optional comma-separated firmware image stems for fast developer/trial subsets (default: all audited images)",
     )
     parser.add_argument(
         "--gds-run-id",

@@ -8,8 +8,8 @@ Verifies:
      and zero leaked home/temp paths or hostnames.
   2. Track 1: 4-state (`0/1/X/Z`) 3-corner (`slow`, `typ`, `fast`) post-PnR SDF
      gate-level simulation coverage across all 16 canonical protocol suites
-     (`48/48` PASS) and all 50 audited `firmware/build/*.hex` images
-     (`150/150` SDF GLS PASS + `50/50` 4-state RTL PASS), plus DR 0027 4-engine
+     (`48/48` PASS) and every audited `firmware/build/*.hex` image
+     (three SDF corners and one 4-state RTL run per image), plus DR 0027 4-engine
      concurrent `multi_engine_sdf` (`multi_engine_bridge`, `multi_engine_loopback`,
      and `multi_engine_sec_pm_reload_eng3`) on 4-engine `S.2` summaries, zero
      X/Z output errors, zero RTL/ISS lockstep mismatches, monotonic
@@ -45,7 +45,6 @@ import re
 import shutil
 import subprocess
 import sys
-from types import SimpleNamespace
 import tempfile
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -199,10 +198,11 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
     build_hex = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
     audited = set(rsa.audited_images({p.stem for p in build_hex}))
     disk_hex_files = [p for p in build_hex if p.stem in audited]
-    assert t1["firmware_image_count"] == len(disk_hex_files) == 50
-    assert t1["total_sdf_corner_runs"] == len(disk_hex_files) * 3 == 150
-    assert t1["passed_sdf_corner_runs"] == 150
-    assert t1["total_rtl_reference_runs"] == 50
+    expected_sdf_runs = len(audited) * len(EXPECTED_CORNERS)
+    assert t1["firmware_image_count"] == len(audited)
+    assert t1["total_sdf_corner_runs"] == expected_sdf_runs
+    assert t1["passed_sdf_corner_runs"] == expected_sdf_runs
+    assert t1["total_rtl_reference_runs"] == len(audited)
 
     expected_stdcell_sha = doc["signoff_provenance"]["artifacts_sha256"]["stdcell_verilog_v"]
     expected_udp_sha = doc["signoff_provenance"]["artifacts_sha256"]["udp_verilog_v"]
@@ -210,7 +210,8 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
     assert SHA64_RE.fullmatch(expected_udp_sha)
 
     fw_by_name = {e["image"]: e for e in t1["firmware_images"]}
-    assert set(fw_by_name) == {p.stem for p in disk_hex_files}
+    assert len(t1["firmware_images"]) == len(audited)
+    assert set(fw_by_name) == audited
     for hex_path in disk_hex_files:
         e = fw_by_name[hex_path.stem]
         assert e["hex_sha256"] == rsa.sha256_file(hex_path), f"stale hex hash for {hex_path.name}"
@@ -1247,33 +1248,39 @@ endmodule
 
 
 def test_dmx512_rx_grader_counts_every_strobe_edge() -> None:
-    """A strobe pulse that falls between two cycle samples must still fail."""
-    plan = SimpleNamespace(image_name="dmx512_rx")
-    events = [(0, "00000000", "00000000", "00000000"), (100_000, "00000000", "00000000", "11100000")]
-    values = (0x00, 0x05, 0x0A, 0xA5, 0x3C, 0xF0)
-    for k, value in enumerate(values):
-        t = 1_000_000 + k * 1_000_000
-        uo, stb = f"{value:08b}", f"{0x20 << (k % 3):08b}"
-        events += [
-            (t, uo, "00000000", "11100000"),
-            (t + 40_000, uo, stb, "11100000"),
-            (t + 80_000, uo, "00000000", "11100000"),
-        ]
-    samples = [(0, 0, 0xE0)]
+    """Regrade the real ISS trace with a sub-cycle pulse in the rejected RDM packet."""
+    plan = rsa.build_protocol_plan("dmx512_rx")
+    events = [(0, "00000000", "00000000", "00000000")]
+    for cycle, pins in enumerate(plan.iss_expected, start=1):
+        uo, out, oe = (f"{pin:08b}" for pin in pins)
+        if (uo, out, oe) != events[-1][1:]:
+            events.append((cycle * rsa.CLK_PERIOD_PS + 1000, uo, out, oe))
+    samples, x_errors, _ = rsa.reconstruct_cycle_samples_from_events(events, plan.num_cycles)
+    assert samples == plan.iss_expected and x_errors == 0
     assert rsa.grade_protocol_waveform(plan, events, samples)["violations"] == 0
-    # 4 ns CH1 pulse from +2 to +6 ns of a cycle, well clear of the +16 ns sample.
-    last_uo = f"{values[2]:08b}"
-    for width_ps, label in ((4_000, "narrow"), (40_000, "full-width")):
-        extra = [
-            (3_502_000, last_uo, "00100000", "11100000"),
-            (3_502_000 + width_ps, last_uo, "00000000", "11100000"),
-        ]
+
+    pulse = 24_000 * rsa.CLK_PERIOD_PS + 2000
+    _, data, out, oe = max(event for event in events if event[0] < pulse)
+    assert out == "00000000" and oe == "11100000"
+    ch1 = "00100000"
+    ch1_edge = next(t for t, _, o, e in events if o == ch1 and e == oe)
+    # Keep the first channel's real pulse; corrupt its setup or hold for 2 ns.
+    for extra, reason in (
+        ([(pulse, data, ch1, oe), (pulse + 4000, data, out, oe)], "width"),
+        ([(pulse, data, ch1, oe), (pulse + 40_000, data, out, oe)], "expected 6"),
+        ([(ch1_edge - 4000, "11111111", out, oe), (ch1_edge - 2000, "00000000", out, oe)], "setup"),
+        ([(ch1_edge + 2000, "11111111", ch1, oe), (ch1_edge + 4000, "00000000", ch1, oe)], "during"),
+    ):
+        mutated = sorted(events + extra)
+        altered_samples, _, _ = rsa.reconstruct_cycle_samples_from_events(mutated, plan.num_cycles)
+        if reason != "expected 6":  # only the full-width extra pulse crosses a sample
+            assert altered_samples == samples
         try:
-            rsa.grade_protocol_waveform(plan, sorted(events + extra), samples)
-        except AssertionError:
-            pass
+            rsa.grade_protocol_waveform(plan, mutated, altered_samples)
+        except AssertionError as exc:
+            assert reason in str(exc), exc
         else:
-            raise AssertionError(f"grader accepted an extra {label} CH1 publication")
+            raise AssertionError(f"DMX grader missed {reason} violation")
 
 
 def main() -> int:
