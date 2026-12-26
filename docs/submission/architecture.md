@@ -625,8 +625,8 @@ record.
   `klt` routed-SDF core and 4-protocol records cited above, the 6-track silicon
   assurance suite ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md))
   runs 3-corner 4-state (`0/1/X/Z`) SDF GLS across all 16 single-engine
-  protocols and all 3 multi-engine concurrent workloads (Track 1, `216/216`
-  PASS: `162` post-route SDF corner runs and `54` 4-state RTL runs), and the
+  protocols and all 3 multi-engine concurrent workloads (Track 1, `220/220`
+  PASS: `165` post-route SDF corner runs and `55` 4-state RTL runs), and the
   same SDF GLS across all 4 boot straps and 10 full-period (`0.0..19.8 ns`)
   reset-release offsets (Track 2, `27/27` boot-case and `30/30` offset runs
   PASS), plus `ngspice-47` PSP103
