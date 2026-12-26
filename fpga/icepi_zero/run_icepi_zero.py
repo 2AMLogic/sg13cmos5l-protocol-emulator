@@ -110,6 +110,9 @@ BENCH_CAN_WIRED_AND = 0x01
 BENCH_FLASH_EMU_EN = 0x02
 BENCH_GATE_UO0_IDLE = 0x04
 
+# PING feature bit: the bridge has the one-way inter-board lane wrapper.
+PING_CAP_ONEWAY_LANES = 0x20
+
 FLAG_SERIAL_LOAD = 0x01
 FLAG_CHECK_CRC = 0x02
 FLAG_RUN_CAPTURE = 0x04
@@ -1058,7 +1061,7 @@ def run_on_serial_hardware(
         ser.reset_output_buffer()
 
         ser.write(HostBridgeCodec.encode_ping())
-        _, version, _ = HostBridgeCodec.decode_ping(ser.read(8))
+        _, version, features = HostBridgeCodec.decode_ping(ser.read(8))
         # STAGE_FLASH acknowledges the incoming CRC even if the write address wraps.
         if (
             flash_image_bytes is not None
@@ -1075,10 +1078,13 @@ def run_on_serial_hardware(
         if cfg_echo != (0x00, run_ui & 0xFF, host_mask & 0xFF):
             raise RuntimeError(f"SET_CFG echo mismatch: {cfg_echo}")
 
-        ser.write(HostBridgeCodec.encode_set_bench(bench_flags))
-        eb = HostBridgeCodec.decode_set_bench(ser.read(3))
-        if eb != (bench_flags & 0xFF):
-            raise RuntimeError(f"SET_BENCH echo mismatch: 0x{eb:02x} != 0x{bench_flags & 0xFF:02x}")
+        # A lane-capable bridge may still be in hopper mode and needs a zero
+        # write. The original ICP2 v2 bridge has no SET_BENCH at all.
+        if bench_flags != 0 or flash_image_bytes is not None or features & PING_CAP_ONEWAY_LANES:
+            ser.write(HostBridgeCodec.encode_set_bench(bench_flags))
+            eb = HostBridgeCodec.decode_set_bench(ser.read(3))
+            if eb != (bench_flags & 0xFF):
+                raise RuntimeError(f"SET_BENCH echo mismatch: 0x{eb:02x} != 0x{bench_flags & 0xFF:02x}")
 
         if flash_image_bytes is not None:
             exp_fcrc = compute_bytes_crc16(flash_image_bytes)

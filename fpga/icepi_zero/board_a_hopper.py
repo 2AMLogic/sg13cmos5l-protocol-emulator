@@ -72,6 +72,13 @@ CAN_LANE_SYNC_NS = 2 * CLK_PERIOD_NS  # ui_ext_meta -> ui_ext_sync on A
 # SOF here is measured on the already synchronized combined CAN bus.
 CAN_REPLY_AFTER_EOF_NS = (813 + 249 * 20) * CLK_PERIOD_NS
 CAN_REQ_ID = 0x321
+# Longest stretch without a falling edge on the request lane while the sender
+# is alive. uart_sender: the reply deadline, a late reply's ten bits and the
+# ten-bit idle window after a framing error, plus 2 us. can_sender: up to 15
+# recessive bits closing a frame, the reply wait and the 12-bit idle window,
+# with slack (35 bit times in all beside the reply wait).
+UART_SENDER_QUIET_NS = UART_REPLY_DEADLINE_NS + 20 * UART_BIT_NS + 2_000
+CAN_SENDER_QUIET_NS = CAN_REPLY_AFTER_EOF_NS + 35 * CAN_BIT_NS
 CAN_REP_ID = 0x322
 # Consecutive edge spacings of one board_a_noise.asm burst, in 50 MHz clocks.
 NOISE_EDGE_CYCLES = (41, 42) * 5 + (140, 36) + (37,) * 7 + (265,)
@@ -86,7 +93,6 @@ BAD_ECHO_REQUEST = 0xCA  # reached well after the old 0.6 ms sampling window
 SYNC_REQ = 0xA5
 SYNC_RSP = 0x5A
 CMD_PULSE_MARKER = 0x05
-PING_CAP_ONEWAY_LANES = 0x20
 
 BENCH_ONEWAY_LANES = 0x08
 BENCH_LANE_MUX_DIRECT = 0x00      # Board B fixed mapping; Board A I2C/SPI/PS2/1-Wire/SWD
@@ -656,6 +662,27 @@ def _can_ack_sample(frame: Any) -> float:
     return frame.t_end - 8.5 * CAN_BIT_NS
 
 
+def _can_ack_receiver_sample(bus: Signal, frame: Any) -> float:
+    """When the reference receiver really read ACK, including resynchronisation."""
+    window = _slice_signal(bus, frame.t_start - 1, frame.t_end)
+    bits = CanReceiver(CAN_BIT_NS)._sample_bits(window, frame.t_start, frame.t_end - 0.5 * CAN_BIT_NS)
+    return bits[-9][0]  # ACK is followed by eight more tail bits.
+
+
+def _sender_gap(sig: Signal, start: float, end: float, startup_ns: float, quiet_ns: float) -> Optional[float]:
+    """Start of the first stretch in which a live sender would have retried."""
+    first = bisect_left(sig.transitions, start, key=lambda edge: edge[0])
+    stop = bisect_left(sig.transitions, end, key=lambda edge: edge[0])
+    previous, budget = start, startup_ns + quiet_ns
+    for t_ns, level in sig.transitions[first:stop]:
+        if level:
+            continue
+        if t_ns - previous > budget:
+            return previous
+        previous, budget = t_ns, quiet_ns
+    return previous if end - previous > budget else None
+
+
 def _can_peer_body_matches(peer: Signal, frame: Any, *, recessive: bool = False) -> bool:
     if not frame.crc_ok or not (0 <= frame.dlc <= 8 and len(frame.data) == frame.dlc):
         return False
@@ -887,7 +914,9 @@ def decode_slot_exchanges_from_signals(
                 verdict = "wrong"
             elif replies:
                 reply = replies[0]
-                ack_observed = _can_ack_sample(reply) < w_end_ns
+                # A mutes at the marker, so a later ACK sample cannot see it.
+                ack_observed = (reply.t_end <= w_end_ns
+                                or _can_ack_receiver_sample(a2b[2], reply) < w_end_ns)
                 valid = (b_ack and (not ack_observed or reply.ack_slot_level == 0) and not reply.rtr
                          and reply.can_id == CAN_REP_ID and reply.data == [expected])
                 verdict = "ok" if valid else "wrong"
@@ -909,6 +938,16 @@ def decode_slot_exchanges_from_signals(
         exchanges.append(exchange_record(
             seed, slot_idx, protocol, w_start_ns, None, None, [], [], "missing_request",
         ))
+    else:
+        # One completed exchange does not show the rest of the slot was observed.
+        gap = _sender_gap(
+            a2b[2], w_start_ns, w_end_ns, noise_onset_budget_ns,
+            UART_SENDER_QUIET_NS if protocol == "uart" else CAN_SENDER_QUIET_NS,
+        )
+        if gap is not None:
+            exchanges.append(exchange_record(
+                seed, slot_idx, protocol, gap, None, None, [], ["sender_gap"], "incomplete_observation",
+            ))
     return sorted(exchanges, key=lambda exchange: exchange["t_ns"])
 
 
@@ -957,7 +996,7 @@ def verify_truth_log_against_la_trace(truth_jsonl_path: Path, la_trace_path: Pat
         if la.contention_errors or la.marker_reach_b_errors:
             raise ValueError("analyzer recorded contention or a marker leak")
         count = 0
-        missing_request = False
+        missing_request = incomplete = False
         with truth_jsonl_path.open(encoding="utf-8") as stream:
             records = (json.loads(line) for line in stream if line.strip())
             hdr = next(records, {})
@@ -1001,11 +1040,14 @@ def verify_truth_log_against_la_trace(truth_jsonl_path: Path, la_trace_path: Pat
                         raise ValueError(f"slot {slot.slot}: exchange disagrees with wire decode")
                     count += 1
                     missing_request |= observed["verdict"] == "missing_request"
+                    incomplete |= observed["verdict"] == "incomplete_observation"
 
             if next(records, None) is not None:
                 raise ValueError("truth log contains records beyond the decoded capture")
         if missing_request:
             raise ValueError("at least one protocol slot has no gradeable request")
+        if incomplete:
+            raise ValueError("incomplete observation: the sender stopped during a protocol slot")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return {"pass": False, "reason": str(exc)}
 
@@ -1034,7 +1076,7 @@ def _decoded_slots(
     busy_until = 0
     for slot, (start, end) in zip(schedule, windows):
         onset_budget = noise_budget
-        if slot.slot_kind == "noise" and header["reload_mode"] == "host-bridge":
+        if header["reload_mode"] == "host-bridge":
             # A completed EXEC has already released the sender. Its USB ACK
             # follows 64 capture clocks; allow the noise image's 67-clock lead-in.
             elapsed = header.get("host_reload_elapsed_ns", {}).get(str(slot.slot))
@@ -1424,7 +1466,7 @@ def _open_hop_controller(port_a: str, port_b: str, baud: int) -> Iterator[Any]:
             port.reset_input_buffer()
             port.write(runner.HostBridgeCodec.encode_ping())
             _, version, status = runner.HostBridgeCodec.decode_ping(port.read(8))
-            if not status & PING_CAP_ONEWAY_LANES:
+            if not status & runner.PING_CAP_ONEWAY_LANES:
                 raise RuntimeError(f"Board {board} ICP2 v{version} lacks the one-way lane capability")
 
         # Configure the fixed lane mapping once, preserving B's running image.
@@ -1526,8 +1568,7 @@ def run_hardware_board_a_hopper(
                 crc = runner.compute_pm_crc(words)
                 exec_cmd = codec.encode_exec(crc, 64, hold_reset_after=False)
                 codec.check_exec_started(send(exec_cmd, 7), board="A", expected_crc=crc)
-                if slot.slot_kind == "noise":
-                    header.setdefault("host_reload_elapsed_ns", {})[str(slot.slot)] = time.monotonic_ns() - sent_ns
+                header.setdefault("host_reload_elapsed_ns", {})[str(slot.slot)] = time.monotonic_ns() - sent_ns
 
         pulse(STOP_MARKER_FLAGS,
               origin_ns + schedule[-1].start_t_ns + schedule[-1].duration_ns,

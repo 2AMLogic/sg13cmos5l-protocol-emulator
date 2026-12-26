@@ -38,6 +38,11 @@ from reference_models.waveform import Signal  # noqa: E402
 
 ALLOW_NO_IVERILOG = False
 
+# Hand-built captures with a few frames in a long window: they test how one
+# exchange is graded, so the sender-continuity check is switched off for them.
+sparse_sender = mock.patch.multiple(hopper, UART_SENDER_QUIET_NS=float("inf"),
+                                    CAN_SENDER_QUIET_NS=float("inf"))
+
 
 def _has_iverilog() -> bool:
     return bool(
@@ -288,6 +293,7 @@ class BoardAHopperTests(unittest.TestCase):
                 self.assertFalse(audit["pass"], audit)
                 self.assertIn("timestamps", audit["reason"])
 
+    @sparse_sender
     def test_can_grades_form_violation_and_duplicate_replies(self) -> None:
         for bad_form, duplicate, peer_drives, expected in (
             (False, False, True, "ok"),
@@ -348,6 +354,7 @@ class BoardAHopperTests(unittest.TestCase):
         self.assertEqual(exchange["reply_values"], [])
         self.assertEqual(exchange["verdict"], "wrong")
 
+    @sparse_sender
     def test_uart_start_bit_must_be_low_at_its_center(self) -> None:
         # A full START followed by idle encodes 0xff. A one-sample pulse
         # has identical DATA and STOP samples but cannot start a frame.
@@ -377,6 +384,7 @@ class BoardAHopperTests(unittest.TestCase):
                             self.assertEqual(error["reply_values"], [])
                             self.assertEqual(error["reply_end_ns"], [start + width])
 
+    @sparse_sender
     def test_unsolicited_uart_before_first_request_is_recorded(self) -> None:
         a, b = Signal(1), Signal(1)
         encode_uart(0xee, hopper.UART_BAUD, b, 100_000)
@@ -390,6 +398,7 @@ class BoardAHopperTests(unittest.TestCase):
                          [("wrong", "0xee"), ("ok", "0x38")])
         self.assertEqual(observations[0]["violations"], ["unsolicited_peer_frame"])
 
+    @sparse_sender
     def test_physical_trace_grades_late_reply_and_fails_incomplete_or_idle_capture(self) -> None:
         cfg = hopper.HopScheduleConfig(
             seed=1, num_slots=1, protocols=("uart",), include_silence=False,
@@ -503,6 +512,7 @@ class BoardAHopperTests(unittest.TestCase):
             self.assertFalse(result["pass"])
             self.assertEqual(result["exchanges"][0]["violations"], ["invalid_noise_stimulus"])
 
+    @sparse_sender
     def test_uart_reply_deadline_and_marker_crossing(self) -> None:
         cfg = hopper.HopScheduleConfig(seed=3, num_slots=2, mean_interval_s=0.002, jitter_pct=0)
         self.assertEqual([s.slot_label for s in hopper.generate_hop_schedule(cfg)], ["uart", "silence"])
@@ -544,6 +554,7 @@ class BoardAHopperTests(unittest.TestCase):
             audit_path.write_text("\n".join(map(json.dumps, rows)) + "\n")
             self.assertTrue(hopper.verify_truth_log_against_la_trace(audit_path, trace)["pass"])
 
+    @sparse_sender
     def test_can_reply_deadline_shape_and_marker_crossing(self) -> None:
         # Build DLC 9 on the wire. The conforming transmitter encoder refuses it.
         bad_header = frame_bits(hopper.CAN_REP_ID, b"")[:15] + [1, 0, 0, 1]
@@ -598,6 +609,67 @@ class BoardAHopperTests(unittest.TestCase):
                 if body is malformed:
                     self.assertEqual(ex["reply_values"], ["0x" + data.hex()])
 
+    def test_sender_that_stops_mid_slot_is_incomplete_observation(self) -> None:
+        cfg = hopper.HopScheduleConfig(
+            seed=1, num_slots=1, protocols=("uart",), include_silence=False,
+            include_noise=False, mean_interval_s=0.002, jitter_pct=0,
+        )
+        for stop_ns, resume_ns, expected_rc in (
+            (2_001_000, 2_001_000, 0),  # sender alive to the closing marker
+            (200_000, 2_001_000, 1),    # request lane lost for the rest of the slot
+            (200_000, 1_500_000, 1),    # lost, then reconnected
+        ):
+            with self.subTest(stop=stop_ns, resume=resume_ns), tempfile.TemporaryDirectory() as tmp:
+                sender, peer = Signal(1), Signal(1)
+                for start in range(40_000, 1_980_000, 31_000):
+                    if start < stop_ns or start >= resume_ns:
+                        encode_uart(0x32, hopper.UART_BAUD, sender, start)
+                        encode_uart(0x32 ^ hopper.UART_XOR_MASK, hopper.UART_BAUD, peer, start + 11_000)
+                root = Path(tmp)
+                trace = write_capture(root, cfg, sender, peer)
+                with redirect_stdout(io.StringIO()):
+                    rc = runner.main(["--bench", "hop", "--hop-trace", str(trace),
+                                      "--evidence-out", str(root / "hop")])
+                self.assertEqual(rc, expected_rc)
+                ev = json.loads((root / "hop.json").read_text())
+                self.assertEqual(ev["replies_correct"], not expected_rc)
+                rows = [json.loads(line) for line in (root / "hop.truth.jsonl").read_text().splitlines()]
+                gaps = [r for r in rows if r.get("verdict") == "incomplete_observation"]
+                self.assertEqual(len(gaps), expected_rc)
+                if gaps:
+                    self.assertIn("sender_gap", gaps[0]["violations"])
+
+    @sparse_sender
+    def test_can_ack_is_observable_only_at_the_receiver_sample_point(self) -> None:
+        period = int(hopper.CAN_BIT_NS)
+        request, tail = encode_frame(hopper.CAN_REQ_ID, b"\x32")
+        reply, _ = encode_frame(hopper.CAN_REP_ID, b"\x33")
+        req_start = 40_000
+        reply_start = req_start + (len(request) + len(tail) + 3) * period
+        # The marker falls after the ACK midpoint and before the 75% sample.
+        closing = reply_start + (len(reply) + 1) * period + int(0.6 * period)
+        sender, peer = Signal(1), Signal(1)
+        for start, wire, from_b in ((req_start, request, False), (reply_start, reply, True)):
+            for i, bit in enumerate(wire + [1, 0, 1] + [1] * 7):
+                t = start + i * period
+                sender.add(t, bit if t < closing else 1)
+                if t < closing < t + period:
+                    sender.add(closing, 1)  # A mutes part way through ACK
+                peer.add(t, bit if from_b and i < len(wire) else int(from_b or i != len(wire) + 1))
+        cfg = hopper.HopScheduleConfig(
+            seed=1, num_slots=1, protocols=("can",), include_silence=False,
+            include_noise=False, mean_interval_s=(closing - 1000) / 1e9, jitter_pct=0,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            trace = write_capture(root, cfg, sender, peer, end_ns=reply_start + (len(reply) + 20) * period)
+            with redirect_stdout(io.StringIO()):
+                runner.main(["--bench", "hop", "--hop-trace", str(trace), "--evidence-out", str(root / "hop")])
+            rows = [json.loads(line) for line in (root / "hop.truth.jsonl").read_text().splitlines()]
+            ex, = [r for r in rows if r.get("sent_value") is not None]
+            self.assertEqual((ex["verdict"], ex["reply_values"]), ("interrupted", ["0x33"]), ex)
+
+    @sparse_sender
     def test_physical_capture_requires_tail_of_started_reply(self) -> None:
         closing = 5_001_000
         for protocol, propagation_ns in (("uart", 0), ("can", 0), ("can", 40)):
@@ -775,6 +847,7 @@ class BoardAHopperTests(unittest.TestCase):
                 result = hopper.decode_hardware_hop_capture(schedule, trace, root / "truth.jsonl")
                 self.assertEqual(result["pass"], expected)
 
+    @sparse_sender
     def test_concurrent_grades_publish_one_attempt_at_a_time(self) -> None:
         cfg = hopper.HopScheduleConfig(
             seed=1, num_slots=1, protocols=("uart",), include_noise=False,
@@ -835,7 +908,7 @@ class BoardAHopperTests(unittest.TestCase):
         # Record the ordinary serial runner's packets, then replay them
         # against Board A's real UART bridge after a hopper closing marker.
         reply = io.BytesIO(
-            b"\x5a\x81ICP2\x02\x00\x5a\x82\x00\x00\xff\x5a\x83\x00"
+            b"\x5a\x81ICP2\x03\x20\x5a\x82\x00\x00\xff\x5a\x83\x00"
             + bytes([0x5a, 0x91, 0x00, 0x00, len(words), crc >> 8, crc & 0xff])
             + bytes([0x5a, 0xa0, 0x03, crc >> 8, crc & 0xff, 0x00, 41])
             + b"\x5a\xb0\x00\x00\x00"
@@ -857,10 +930,19 @@ class BoardAHopperTests(unittest.TestCase):
         serial.read.side_effect = lambda size: pending.read(size)
         with mock.patch.object(runner, "open_serial_port", return_value=serial):
             runner.run_on_serial_hardware("sim", 1_000_000, {0: image}, runner.DEFAULT_CAPTURE_CYCLES["spi_mode0"])
+        packets = [call.args[0] for call in serial.write.call_args_list]
+
+        # Original v2: same capture, and never the unknown SET_BENCH command.
+        responses[runner.CMD_PING] = b"\x5a\x81ICP2\x02\x00"
+        del responses[runner.CMD_SET_BENCH]
+        serial.write.reset_mock()
+        with mock.patch.object(runner, "open_serial_port", return_value=serial):
+            runner.run_on_serial_hardware("sim", 1_000_000, {0: image}, runner.DEFAULT_CAPTURE_CYCLES["spi_mode0"])
+        self.assertEqual([call.args[0] for call in serial.write.call_args_list],
+                         [p for p in packets if p[1] != runner.CMD_SET_BENCH])
 
         flags = hopper.BENCH_ONEWAY_LANES | hopper.BENCH_LANE_MUX_MUTE | hopper.MARKER_HOLD_RESET
         lines = [f"M {flags:02x} 0", "a 4"]
-        packets = [call.args[0] for call in serial.write.call_args_list]
         for packet in packets:
             lines.extend(f"A {byte:02x}" for byte in packet)
             lines.append("X" if packet[1] == runner.CMD_READ_TRACE else f"a {rsp_len[packet[1]]}")
@@ -998,7 +1080,7 @@ class BoardAHopperTests(unittest.TestCase):
                 if lose_stop_ack:
                     ports["A"].read.side_effect = [*replies["A"][:-1], OSError("USB disconnected")]
                 with (mock.patch.object(runner, "open_serial_port", side_effect=lambda port, **kw: ports[port]),
-                      mock.patch.object(hopper.time, "monotonic_ns", side_effect=[0, 1000, 1000, 11_001_000]),
+                      mock.patch.object(hopper.time, "monotonic_ns", side_effect=[0, 1000, 1000, 1000, 11_001_000]),
                       mock.patch.object(hopper.time, "sleep")):
                     with self.assertRaisesRegex(RuntimeError, "missed the scheduled marker deadline"):
                         hopper.run_hardware_board_a_hopper(
