@@ -1690,8 +1690,8 @@
         ],
         "speed_cycles_per_bit": 9,
         "speed_unit": "cycles_per_tck",
-        "speed_detail": "Steady-state TCK periods in core cycles: 9 for IDCODE and Shift-IR, 17 for BYPASS DR, 4 for Test-Logic-Reset. Across all 57 samples including scan entry and exit, TDO is sampled 4..6 cycles after TCK falls and 4..10 before it rises.",
-        "nominal_rate_at_50mhz": "~5.56 MHz TCK in IDCODE/Shift-IR (9 cycles/TCK) and ~2.94 MHz in BYPASS DR (17 cycles/TCK) at unconfirmed 50 MHz clock",
+        "speed_detail": "Navigation reaches a minimum period of 2 core cycles. Steady-state periods are 9 cycles for IDCODE and Shift-IR, 17 for BYPASS DR and 4 for Test-Logic-Reset. Across all 57 samples including scan entry and exit, TDO is sampled 4..6 cycles after TCK falls and 4..10 before it rises.",
+        "nominal_rate_at_50mhz": "Peak TCK is 25 MHz during navigation. Steady-state scans run at ~5.56 MHz for IDCODE/Shift-IR and ~2.94 MHz for BYPASS DR at the unconfirmed 50 MHz core clock.",
         "current_behavior": {
           "halts": true,
           "loops": false,

@@ -385,6 +385,7 @@ class TestProtocolHygieneViolations(unittest.TestCase):
         drv = TapDriver(tap)
         drv.reset_tms(5)
         drv.rise()
+        drv.t += NS / 2
         drv.tms = 0
         drv._apply()
         drv.tdi = 1
@@ -393,6 +394,29 @@ class TestProtocolHygieneViolations(unittest.TestCase):
         kinds = {v.kind for v in tap.violations}
         self.assertIn("tms-change-while-high", kinds)
         self.assertIn("tdi-change-while-high", kinds)
+
+    def test_zero_setup_at_a_rise_is_independent_of_event_order(self):
+        for pin, tms, tdi in (("tms", 1, 0), ("tdi", 0, 1)):
+            for order in ("together", "data-first", "clock-first"):
+                with self.subTest(pin=pin, order=order):
+                    tap = JtagTap()
+                    tap.on_pad(0, 0, 0, 0)
+                    if order == "data-first":
+                        tap.on_pad(10, 0, tms, tdi)
+                    elif order == "clock-first":
+                        tap.on_pad(10, 1, 0, 0)
+                    tap.on_pad(10, 1, tms, tdi)
+                    tap.on_pad(10, 1, tms, tdi)  # duplicate observation
+                    self.assertEqual([(v.t, v.kind) for v in tap.violations],
+                                     [(10, f"{pin}-zero-setup")])
+
+    def test_input_change_before_the_rise_has_positive_setup(self):
+        tap = JtagTap()
+        tap.on_pad(0, 0, 0, 0)
+        tap.on_pad(9.999, 0, 1, 1)
+        tap.on_pad(10, 0, 1, 1)  # observing stable pins does not restart setup
+        tap.on_pad(10, 1, 1, 1)
+        self.assertEqual(tap.violations, [])
 
     def test_controller_driving_tdo_is_flagged(self):
         tap = JtagTap(ir_length=5, idcode=0x4BA00477)

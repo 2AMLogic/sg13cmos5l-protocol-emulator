@@ -1260,6 +1260,32 @@ def test_jtag_pin_event_grading() -> None:
 
     assert grade(events)["tck_rising_edges"] == 77
 
+    # Cross-check the catalog's full period range against every rise, including navigation.
+    rises = [i for i in range(1, len(events))
+             if events[i - 1][2][-4] == "0" and events[i][2][-4] == "1"]
+    periods_ps = [events[b][0] - events[a][0] for a, b in zip(rises, rises[1:])]
+    catalog = json.loads((REPO_ROOT / "firmware/protocol_catalog.json").read_text())
+    limits = catalog["images"]["jtag_probe"]["cycles_per_unit"]
+    assert [min(periods_ps), max(periods_ps)] == [cycles * rsa.CLK_PERIOD_PS for cycles in limits]
+
+    # Release TMS to its pull-up just before the first navigation rise, then
+    # re-enable its low driver at the rise. The cycle strobes miss the glitch.
+    i = rises[5]
+    t, uo, uio, oe = events[i - 1]
+    rise = events[i][0]
+    assert uio.endswith("0000") and oe.endswith("1011") and t < rise - 1000
+    released = (rise - 1000, uo, uio, oe[:-1] + "0")
+    for setup_events in ([released], [released, (rise, uo, uio, oe)]):
+        late_tms = events[:i] + setup_events + events[i:]
+        samples, _, _ = rsa.reconstruct_cycle_samples_from_events(late_tms, plan.num_cycles)
+        assert samples == plan.iss_expected
+        try:
+            grade(late_tms)
+        except AssertionError as exc:
+            assert "tms-zero-setup" in str(exc), exc
+        else:
+            raise AssertionError("routed JTAG grader accepted zero TMS setup")
+
     # The first nine clocks reset and navigate. Just after the tenth falling
     # edge, insert a 3 ns TCK pulse inside the IDCODE scan, between ISS strobes.
     falls = [i for i in range(1, len(events))

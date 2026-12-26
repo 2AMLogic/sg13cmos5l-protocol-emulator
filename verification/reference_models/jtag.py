@@ -32,7 +32,8 @@ derivation from `rtl/`, `firmware/`, or any bench:
   final bit).
 * **Protocol hygiene grading**: records violations if a scan begins before
   `>= 5` consecutive `TMS = 1` reset clocks (`tms-reset-short`, when
-  `require_tms_reset=True`), if `TMS` or `TDI` transitions while `TCK` is high
+  `require_tms_reset=True`), if `TMS` or `TDI` changes at a rising edge
+  (`tms-zero-setup`, `tdi-zero-setup`) or later while `TCK` is high
   (`tms-change-while-high`, `tdi-change-while-high`), if the controller drives
   the target-owned `TDO` pad (`tdo-driven-by-controller`), or if `finish()` is
   called outside `Run-Test/Idle` (`not-in-run-test-idle`) or with `TCK` left
@@ -215,6 +216,7 @@ class JtagTap:
         self._last_tck: Optional[int] = None
         self._last_tms: Optional[int] = None
         self._last_tdi: Optional[int] = None
+        self._input_changed_at: Dict[str, float] = {}
         self._rise_t: Optional[float] = None
         self._fall_t: Optional[float] = None
         self._state_at_rise: Optional[str] = None
@@ -286,39 +288,38 @@ class JtagTap:
                 "controller enabled output driver on TDO (uio[2] is a TAP output)",
             )
 
-        if self._last_tck is not None:
-            if tck_b == 1 and self._last_tck == 1:
-                if self._last_tms is not None and tms_b != self._last_tms:
-                    self._v(
-                        t,
-                        "tms-change-while-high",
-                        "controller changed TMS while TCK was high",
-                    )
-                if self._last_tdi is not None and tdi_b != self._last_tdi:
-                    self._v(
-                        t,
-                        "tdi-change-while-high",
-                        "controller changed TDI while TCK was high",
-                    )
-            elif tck_b == 1 and self._last_tck == 0:
-                if not (tck_host_oe and tms_host_oe and tdi_host_oe) and not self._flagged_not_driven:
-                    self._flagged_not_driven = True
-                    self._v(
-                        t,
-                        "controller-outputs-not-driven",
-                        "TCK rose while one or more of TCK/TMS/TDI were not driven",
-                    )
-                if self._fall_t is not None and self._state_at_fall is not None:
-                    self._record_width(self._state_at_fall, t - self._fall_t, high=False)
-                self._rise_t = t
-                self._state_at_rise = self.state
-                self._on_rise(t, tms_b, tdi_b)
-            elif tck_b == 0 and self._last_tck == 1:
-                if self._rise_t is not None and self._state_at_rise is not None:
-                    self._record_width(self._state_at_rise, t - self._rise_t, high=True)
-                self._fall_t = t
-                self._state_at_fall = self.state
-                self._on_fall(t)
+        rising = tck_b == 1 and self._last_tck == 0
+        if rising:
+            self._rise_t = t
+            if not (tck_host_oe and tms_host_oe and tdi_host_oe) and not self._flagged_not_driven:
+                self._flagged_not_driven = True
+                self._v(
+                    t,
+                    "controller-outputs-not-driven",
+                    "TCK rose while one or more of TCK/TMS/TDI were not driven",
+                )
+            if self._fall_t is not None and self._state_at_fall is not None:
+                self._record_width(self._state_at_fall, t - self._fall_t, high=False)
+            self._state_at_rise = self.state
+            self._on_rise(t, tms_b, tdi_b)
+        elif tck_b == 0 and self._last_tck == 1:
+            if self._rise_t is not None and self._state_at_rise is not None:
+                self._record_width(self._state_at_rise, t - self._rise_t, high=True)
+            self._fall_t = t
+            self._state_at_fall = self.state
+            self._on_fall(t)
+
+        # The routed log can report data and clock in either order at one
+        # timestamp. Check on a rise and on an input change using pad times.
+        for pin, level, previous in (("tms", tms_b, self._last_tms), ("tdi", tdi_b, self._last_tdi)):
+            changed = previous is not None and level != previous
+            if changed:
+                self._input_changed_at[pin] = t
+            if tck_b and (rising or changed):
+                if self._input_changed_at.get(pin) == self._rise_t == t:
+                    self._v(t, f"{pin}-zero-setup", f"{pin.upper()} changed at the TCK rising edge")
+                elif changed:
+                    self._v(t, f"{pin}-change-while-high", f"{pin.upper()} changed while TCK was high")
 
         self._last_tck = tck_b
         self._last_tms = tms_b

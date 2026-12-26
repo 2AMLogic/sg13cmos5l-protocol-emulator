@@ -2214,6 +2214,10 @@ while `TCK = 0` (never on the same `OUT` that moves `TCK`) and samples `TDO`
 | BYPASS bits 1–7 | 1 | 16 | 17 | 6 | 10 |
 | BYPASS bit 8 (flush and exit) | 1 | 12 | 13 | 6 | 6 |
 
+At the assumed 50 MHz core clock, the target sees a **25 MHz peak TCK** during
+navigation (2 cycles between rising edges). Steady-state scan rates are
+5.56 MHz for IDCODE and Shift-IR (9 cycles) and 2.94 MHz for BYPASS DR (17 cycles).
+
 Verified at RTL across `ir_length` in `{4, 5, 8, 16}` and four 32-bit `IDCODE`
 values plus four negative controls (wrong `TMS` sequence, late `TDO` sample,
 MSB-first bit order, and a low final `BYPASS` instruction bit) in
@@ -2326,7 +2330,7 @@ conversation:
   matching what Board A sent, reported separately from conversation times.
 - **`excluded` (3 entries)**: `USB low-speed` (`usb_ls_tx.asm` is TX-only at
   33 cycles/bit; RX/turnaround waits on #858's feasibility go/no-go), `JTAG`
-  (`jtag_probe.asm` is controller-only at 9 / 17 cycles/TCK; joining hopping
+  (`jtag_probe.asm` is controller-only, with 9 / 17 cycles/TCK in steady-state scans and a 2-cycle navigation minimum; joining hopping
   waits on a follow-up TAP target responder image), and
   `10BASE-T` (two-engine TX firmware `eth_10bt_{p,n}.asm` is in
   `firmware/asm/` (#949, after #877's routed-netlist runs), with Proposed

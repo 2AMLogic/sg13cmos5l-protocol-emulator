@@ -442,6 +442,7 @@ async def test_negative_wrong_tms_sequence(dut):
         instead of `Select-IR-Scan`, so `BYPASS` is never loaded into `IR`.
     (b) Shortening `Test-Logic-Reset` from 5 clocks to 4 triggers
         `tms-reset-short`.
+    (c) Keeping TMS high at the first navigation preload drops it on the rise.
     """
     base = SRC.read_text(encoding="utf-8")
 
@@ -506,6 +507,22 @@ async def test_negative_wrong_tms_sequence(dut):
     except AssertionError:
         failed_b = True
     assert failed_b, "NEGATIVE CONTROL FAILED TO FAIL: 4-clock TMS reset passed grading"
+
+    # (c) Hold the reset image until the sixth rise. The TAP can decode the
+    # intended transition and all scan bits even though TMS has zero setup.
+    preload = "OUT   UIO_OUT, R2      ; set TMS=0 while TCK=0\n"
+    nav_rise = "        OUT   UIO_OUT, R3      ; rise 1 (TMS=0)"
+    late_tms = mutate(base, preload + nav_rise, preload.replace("R2", "R0") + nav_rise)
+    start_clock(dut)
+    model = JtagTap(ir_length=5, idcode=0x4BA00477, ir_capture=0b10101)
+    trace, model, pads, agent = await run_probe(dut, mutant_words("late-tms-preload", late_tms), model)
+    try:
+        grade_jtag_run(trace, model, pads, agent, expected_idcode=model.idcode,
+                       expected_ir_len=model.ir_length, expected_ir_capture=model.ir_capture)
+    except AssertionError as exc:
+        assert "tms-zero-setup" in str(exc), exc
+    else:
+        raise AssertionError("grader accepted TMS changing on the first navigation rise")
 
 
 @cocotb.test()
