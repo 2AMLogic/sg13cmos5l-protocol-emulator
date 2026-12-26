@@ -25,10 +25,11 @@
  *          `PULLMODE=UP` so an unplugged wire reads idle `1`), standing in for
  *          external CAN transceivers and the shared wired-AND bus without tying
  *          two push-pull `CAN_TXD` pads together.
- *       2. Optional `4,096`-byte `DP16KD` BRAM SPI Mode 0 `0x03`-READ flash
+ *       2. Optional `16,384`-byte `DP16KD` BRAM SPI Mode 0 `0x03`-READ flash
  *          responder (`bench_cfg[1]`, `spi_flash_bram.v`) for standalone Boot-ROM
- *          (`strap = 01`) testing when an external 3.3 V `W25Q128JV` module is
- *          not fitted to Header Pins `36 / 11 / 12 / 35`.
+ *          (`strap = 01`) and full 12-slot `DR 0030` (`12,288`-byte) layout testing
+ *          when an external 3.3 V `W25Q128JV` module is not fitted to Header Pins
+ *          `36 / 11 / 12 / 35`.
  *   - Simultaneously exposes all Tiny Tapeout signals (`ui_ext_in[7:0]`,
  *     `uo_out_pad[7:0]`, and true bidirectional open-drain/push-pull
  *     `uio_io[7:0]` via ECP5 `BBPU` I/O buffers) plus 4 oscilloscope trigger
@@ -114,7 +115,7 @@ module icepi_zero_top #(
 
   wire [7:0]  bench_cfg;
   wire        flash_wr_en;
-  wire [11:0] flash_wr_addr;
+  wire [13:0] flash_wr_addr;
   wire [7:0]  flash_wr_data;
 
   wire        bridge_busy;
@@ -124,7 +125,7 @@ module icepi_zero_top #(
 
   host_bridge #(
       .CLKS_PER_BIT(CLKS_PER_BIT),
-      .FLASH_ADDR_W(12)
+      .FLASH_ADDR_W(14)
   ) u_host_bridge (
       .clk            (clk_50mhz),
       .sys_rst_n      (sys_rst_n),
@@ -188,8 +189,8 @@ module icepi_zero_top #(
   wire flash_miso_oe;
 
   spi_flash_bram #(
-      .FLASH_BYTES(4096),
-      .ADDR_BITS  (12)
+      .FLASH_BYTES(16384),
+      .ADDR_BITS  (14)
   ) u_spi_flash_bram (
       .clk        (clk_50mhz),
       .rst_n      (sys_rst_n),

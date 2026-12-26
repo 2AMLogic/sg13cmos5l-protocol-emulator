@@ -15,9 +15,10 @@
  *     transactions driven by the DUT's unmodified Boot ROM (`strap = 01`) or
  *     multi-image supervisor firmware on `uio[0]` (`/CS`), `uio[1]` (`MOSI`),
  *     `uio[2]` (`MISO`), and `uio[3]` (`SCK`).
- *   - Stores up to `FLASH_BYTES` (default `4,096` bytes = `8 x 512`-byte images,
- *     mapped onto `2` ECP5 `DP16KD` EBR block RAMs with zero inferred latches),
- *     staged at runtime over USB-UART via `host_bridge` (`CMD_STAGE_FLASH`).
+ *   - Stores up to `FLASH_BYTES` (default `16,384` bytes = `32 x 512`-byte images,
+ *     covering the full `12,288`-byte 12-slot `DR 0030` `firmware/flash_layout.json`
+ *     layout and mapped onto `8` ECP5 `DP16KD` EBR block RAMs with zero inferred
+ *     latches), staged at runtime over USB-UART via `host_bridge` (`CMD_STAGE_FLASH`).
  *   - Muxes `spi_miso` onto `dut_uio_in[2]` inside the FPGA wrapper only while
  *     selected in the `0x03` data phase, never driving the external `uio_io[2]`
  *     header pad.
@@ -26,8 +27,8 @@
 `default_nettype none
 
 module spi_flash_bram #(
-    parameter integer FLASH_BYTES = 4096,
-    parameter integer ADDR_BITS   = 12
+    parameter integer FLASH_BYTES = 16384,
+    parameter integer ADDR_BITS   = 14
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
