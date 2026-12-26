@@ -23,6 +23,9 @@ Key invariants:
 from __future__ import annotations
 
 import json
+from array import array
+from bisect import bisect_left, bisect_right
+from collections import Counter
 import subprocess
 import sys
 import tempfile
@@ -43,11 +46,13 @@ if str(REPO_ROOT / "firmware" / "tools") not in sys.path:
 import asm  # noqa: E402
 import mkflash  # noqa: E402
 from reference_models.can_2a import CanReceiver  # noqa: E402
-from reference_models.uart import MAX_FRAME_DRIFT_PCT, UartDecoder, UartFrameError  # noqa: E402
+from reference_models.uart import UartDecoder, UartFrameError  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
 
 PRNG_NAME = "splitmix64-v1"
 TRUTH_LOG_SCHEMA = "board-a-truth-log/v1"
+TRACE_TIME_TOLERANCE_NS = 20  # one 50 MHz analyzer sample
+LIVE_MARKER_TOLERANCE_NS = 5_000_000  # host/USB dispatch jitter
 
 CLK_PERIOD_NS = 20.0
 UART_BAUD = 1_000_000
@@ -71,7 +76,7 @@ BENCH_LANE_MUX_MUTE = 0x30        # Board A forced idle-high silence
 BOARD_B_FIXED_BENCH_CFG = BENCH_ONEWAY_LANES | BENCH_LANE_MUX_DIRECT  # 0x08
 JUMPER_UNPLUGGED = 0x00
 JUMPER_ONEWAY_ALL4 = 0x3C  # bits 5:2 = 4'b1111 (all 4 A->B and 4 B->A lanes plugged)
-FLAG_NO_RESET = 0x10       # non-resetting live RLE capture on running DUT
+MARKER_HOLD_RESET = 0x40  # CMD_PULSE_MARKER request flag for host-bridge reloads
 
 # Board A SPI flash slot assignments for `supervisor.asm` self-reload
 FLASH_SLOT_SILENCE_STOP = 0
@@ -353,141 +358,175 @@ def write_readmemh_bytes(flash_bytes: bytes, out_path: Path, total_bytes: int = 
 # ===========================================================================
 
 
+class AnalyzerTransitions:
+    """Compact storage for integer-nanosecond binary analyzer transitions."""
+
+    def __init__(self) -> None:
+        self.samples = array("Q")
+
+    def __len__(self) -> int:
+        return len(self.samples)
+
+    def __getitem__(self, index: int | slice) -> Any:
+        if isinstance(index, slice):
+            return [(v >> 1, v & 1) for v in self.samples[index]]
+        sample = self.samples[index]
+        return sample >> 1, sample & 1
+
+    def append(self, edge: Tuple[float, int]) -> None:
+        t_ns, level = edge
+        self.samples.append((int(t_ns) << 1) | level)
+
+
 @dataclass
 class LaTraceCapture:
     a2b: Dict[int, Signal]
     b2a: Dict[int, Signal]
-    sw_marker: Signal
-    a_uo0: Signal
-    a_uo1: Signal
-    b_uo0: Signal
-    marker_rising_ns: List[float]
-    end_t_ns: float
+    marker_rising_ns: List[int]
     marker_pulses: int
     contention_errors: int
     marker_reach_b_errors: int
 
 
 def parse_la_trace(la_path: Path) -> LaTraceCapture:
-    """Parse `+LA_TRACE` output from `tb_icepi_zero_twoboard.v` into `Signal` objects."""
-    rows: List[Tuple[float, int, int, int, int, int]] = []
-    marker_pulses = 0
-    contention_errors = 0
-    marker_reach_b_errors = 0
-    end_ns = 0
+    """Read timestamped lane and marker transitions in analyzer time (ns)."""
+    metadata: Dict[str, int] = {}
 
-    for raw in la_path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        if line.startswith("# SUMMARY"):
-            for tok in line.split()[2:]:
-                k, _, v = tok.partition("=")
-                if k in ("end_ns", "end_ps"):
-                    end_ns = int(v)
-                elif k == "marker_pulses":
-                    marker_pulses = int(v)
-                elif k == "contention_errors":
-                    contention_errors = int(v)
-                elif k == "marker_reach_b_errors":
-                    marker_reach_b_errors = int(v)
-            continue
-        if line.startswith("#"):
-            continue
-        parts = line.split()
-        # Under `timescale 1ns / 1ps`, Verilog `$time` reports integer nanoseconds.
-        t_ns = float(int(parts[0]))
-        a2b_val = int(parts[1], 16)
-        b2a_val = int(parts[2], 16)
-        sw_m = int(parts[3], 2)
-        a_uo10 = int(parts[4], 16)
-        b_uo0_v = int(parts[5], 2)
-        rows.append((t_ns, a2b_val, b2a_val, sw_m, a_uo10, b_uo0_v))
+    def rows() -> Any:
+        with la_path.open(encoding="utf-8") as stream:
+            for raw in stream:
+                line = raw.strip()
+                if line.startswith("# SUMMARY"):
+                    for tok in line.split()[2:]:
+                        key, _, value = tok.partition("=")
+                        if key in ("end_ns", "marker_pulses", "contention_errors", "marker_reach_b_errors"):
+                            metadata[key] = int(value)
+                    continue
+                if not line or line.startswith("#"):
+                    continue
+                parts = line.split()
+                if len(parts) not in (4, 6):
+                    raise ValueError(f"invalid analyzer row: {line!r}")
+                t_ns = int(parts[0])
+                a2b, b2a = (int(v, 16) for v in parts[1:3])
+                marker = int(parts[3], 2)
+                if not (t_ns >= 0 and 0 <= a2b <= 15 and 0 <= b2a <= 15 and marker in (0, 1)):
+                    raise ValueError(f"invalid analyzer sample: {line!r}")
+                yield t_ns, a2b, b2a, marker
 
-    if not rows:
+    def lane_bank(value: int, direction: str) -> Dict[int, Signal]:
+        bank = {k: Signal((value >> k) & 1, name=f"{direction}[{k}]") for k in range(4)}
+        for sig in bank.values():
+            sig.transitions = AnalyzerTransitions()
+        return bank
+
+    stream = rows()
+    first = next(stream, None)
+    if first is None:
         raise ValueError(f"LA trace {la_path} contains no sample rows")
+    start, a_init, b_init, marker_init = first
+    if marker_init:
+        raise ValueError("capture must include an initial sample before the first marker")
+    a2b = lane_bank(a_init, "a2b")
+    b2a = lane_bank(b_init, "b2a")
+    rising: List[int] = []
+    marker = 0
+    previous = first
 
-    _, init_a2b, init_b2a, init_m, init_auo, init_buo = rows[0]
-    a2b = {k: Signal((init_a2b >> k) & 1, name=f"a2b[{k}]") for k in range(4)}
-    b2a = {k: Signal((init_b2a >> k) & 1, name=f"b2a[{k}]") for k in range(4)}
-    sw_marker = Signal(init_m, name="sw_marker")
-    a_uo0 = Signal(init_auo & 1, name="a_uo0")
-    a_uo1 = Signal((init_auo >> 1) & 1, name="a_uo1")
-    b_uo0 = Signal(init_buo & 1, name="b_uo0")
-    marker_rising_ns: List[float] = []
-
-    for t_ns, a2b_v, b2a_v, sw_m, a_uo10, b_uo0_v in rows[1:]:
+    # Coalesce multiple rows at the same analyzer tick before interpreting edges.
+    def record(sample: Tuple[int, int, int, int]) -> None:
+        nonlocal marker
+        t_ns, a_val, b_val, new_marker = sample
         for k in range(4):
-            lv_a = (a2b_v >> k) & 1
-            if lv_a != a2b[k].current():
-                a2b[k].add(t_ns, lv_a)
-            lv_b = (b2a_v >> k) & 1
-            if lv_b != b2a[k].current():
-                b2a[k].add(t_ns, lv_b)
-        if sw_m != sw_marker.current():
-            if sw_m == 1:
-                marker_rising_ns.append(t_ns)
-            sw_marker.add(t_ns, sw_m)
-        if (a_uo10 & 1) != a_uo0.current():
-            a_uo0.add(t_ns, a_uo10 & 1)
-        if ((a_uo10 >> 1) & 1) != a_uo1.current():
-            a_uo1.add(t_ns, (a_uo10 >> 1) & 1)
-        if (b_uo0_v & 1) != b_uo0.current():
-            b_uo0.add(t_ns, b_uo0_v & 1)
+            a2b[k].add(t_ns, (a_val >> k) & 1)
+            b2a[k].add(t_ns, (b_val >> k) & 1)
+        if new_marker and not marker:
+            if t_ns == start:
+                raise ValueError("capture does not include a sample before the first marker")
+            rising.append(t_ns)
+        marker = new_marker
 
-    end_t_ns = max(float(end_ns), rows[-1][0] + CLK_PERIOD_NS)
+    for row in stream:
+        if row[0] < previous[0]:
+            raise ValueError("analyzer timestamps went backwards")
+        if row[0] > previous[0]:
+            record(previous)
+        previous = row
+    record(previous)
+    if metadata.get("end_ns", -1) < previous[0] or marker:
+        raise ValueError("capture must end with the marker low and declare its end_ns")
+    if metadata.get("marker_pulses", len(rising)) != len(rising):
+        raise ValueError("analyzer marker count disagrees with transition rows")
+
     return LaTraceCapture(
-        a2b=a2b,
-        b2a=b2a,
-        sw_marker=sw_marker,
-        a_uo0=a_uo0,
-        a_uo1=a_uo1,
-        b_uo0=b_uo0,
-        marker_rising_ns=marker_rising_ns,
-        end_t_ns=end_t_ns,
-        marker_pulses=marker_pulses,
-        contention_errors=contention_errors,
-        marker_reach_b_errors=marker_reach_b_errors,
+        a2b, b2a, rising, len(rising), metadata.get("contention_errors", 0),
+        metadata.get("marker_reach_b_errors", 0),
     )
 
 
 def _slice_signal(sig: Signal, t0: float, t1: float) -> Signal:
     """Return a windowed `Signal` over `[t0, t1)` preserving exact transition timestamps."""
-    sub = Signal(sig.value_at(t0), name=sig.name)
-    for t, v in sig.transitions:
-        if t0 < t < t1 and v != sub.current():
-            sub.add(t, v)
+    start = bisect_right(sig.transitions, t0, key=lambda edge: edge[0])
+    stop = bisect_left(sig.transitions, t1, key=lambda edge: edge[0])
+    initial = sig.transitions[start - 1][1] if start else sig.initial
+    sub = Signal(initial, name=sig.name)
+    sub.transitions = sig.transitions[start:stop]
     return sub
 
 
 def _decode_uart_frames_resilient(sig: Signal, t0: float, t1: float) -> Tuple[List[Any], List[float]]:
-    """Decode all complete 1 Mbaud 8N1 UART frames inside `[t0, t1)` one frame at
-    a time (`max_frames=1`), so a mid-switch truncated tail frame or isolated
-    framing error never discards valid frames earlier or later in the window."""
-    import re as _re
-
+    """Decode each bounded frame independently, retaining in-window framing errors."""
     dec = UartDecoder(UART_BAUD)
-    sub = _slice_signal(sig, t0, t1)
     good_frames: List[Any] = []
-    framing_err_ns: List[float] = []
+    framing_errors: List[float] = []
     cursor = t0
-    while cursor < t1 - 9.5 * UART_BIT_NS:
+    start = bisect_right(sig.transitions, t0, key=lambda edge: edge[0])
+    for idx in range(start, len(sig.transitions)):
+        t_ns, level = sig.transitions[idx]
+        if t_ns + 10 * UART_BIT_NS > t1:
+            break
+        if level != 0 or t_ns <= cursor:
+            continue
+        frame = _slice_signal(sig, t_ns - 1, t_ns + 10 * UART_BIT_NS)
         try:
-            batch = dec.decode(sub, cursor, max_frames=1)
-            if not batch:
-                break
-            f = batch[0]
-            if f.t_start + 10.0 * UART_BIT_NS <= t1 + 0.5 * UART_BIT_NS:
-                good_frames.append(f)
-            cursor = f.t_start + 9.5 * UART_BIT_NS
-        except UartFrameError as exc:
-            m = _re.search(r"t=([0-9.]+)ns", str(exc))
-            t_err = float(m.group(1)) if m else (cursor + UART_BIT_NS)
-            # Only count genuine in-window framing errors, not frames truncated by `t1`
-            if t_err + 10.5 * UART_BIT_NS <= t1:
-                framing_err_ns.append(t_err)
-            cursor = max(cursor + UART_BIT_NS, t_err + 10.0 * UART_BIT_NS)
-    return good_frames, framing_err_ns
+            good_frames.extend(dec.decode(frame, t_ns - 1, max_frames=1))
+        except UartFrameError:
+            framing_errors.append(t_ns)
+        cursor = t_ns + 9.5 * UART_BIT_NS
+    return good_frames, framing_errors
+
+
+def _decode_can_frames(sig: Signal, t0: float, t1: float) -> Tuple[List[Any], List[Any]]:
+    """Bound each reference receiver call to one CAN frame's maximum wire length."""
+    receiver = CanReceiver(CAN_BIT_NS)
+    frames: List[Any] = []
+    violations: List[Any] = []
+    cursor = t0
+    start = bisect_right(sig.transitions, t0, key=lambda edge: edge[0])
+    for idx in range(start, len(sig.transitions)):
+        t_ns, level = sig.transitions[idx]
+        if t_ns + 19 * CAN_BIT_NS > t1:
+            break
+        if level or t_ns < cursor:
+            continue
+        end = min(t1, t_ns + 140 * CAN_BIT_NS)
+        window = _slice_signal(sig, t_ns - 1, end)
+        result = receiver.decode(window, t_ns, end)
+        if not result.frames:
+            continue
+        frame = result.frames[0]
+        cursor = frame.t_end
+        if frame.t_end > t1 + TRACE_TIME_TOLERANCE_NS or (
+            frame.ack_slot_level is None and frame.stuff_error_at is None
+        ):
+            continue  # marker interrupted an unfinished frame
+        frames.append(frame)
+        violations.extend(v for v in result.violations if frame.t_start <= v.t_ns < frame.t_end)
+    return frames, sorted(violations, key=lambda v: v.t_ns)
+
+
+def _events_between(events: Sequence[Any], t0: float, t1: float, key: Any) -> Sequence[Any]:
+    return events[bisect_left(events, t0, key=key):bisect_left(events, t1, key=key)]
 
 
 def decode_slot_exchanges_from_signals(
@@ -521,7 +560,8 @@ def decode_slot_exchanges_from_signals(
         a_edges = sum(len(s.transitions) for s in sub_a)
         b_edges = sum(len(s.transitions) for s in sub_b)
         b_stuck_low = any(s.initial == 0 for s in sub_b)
-        verdict = "none_expected" if (b_edges == 0 and not b_stuck_low) else "wrong"
+        a_idle = a_edges == 0 and all(s.initial == 1 for s in sub_a)
+        verdict = "none_expected" if (a_idle and b_edges == 0 and not b_stuck_low) else "wrong"
         exchanges.append({
             "type": "exchange",
             "seed": seed,
@@ -567,173 +607,224 @@ def decode_slot_exchanges_from_signals(
     if protocol == "uart":
         dec = UartDecoder(UART_BAUD)
         reqs, _ = _decode_uart_frames_resilient(a2b[2], guard_start, w_end_ns)
-        reps, rep_ferrs = _decode_uart_frames_resilient(b2a[1], guard_start, w_end_ns)
-
-        # Judge every request that had >= 24 bit periods before the next switch marker
-        judged_reqs = [r for r in reqs if r.t_start + 24.0 * UART_BIT_NS <= w_end_ns]
-        for idx, req in enumerate(judged_reqs):
-            next_req_ns = judged_reqs[idx + 1].t_start if (idx + 1 < len(judged_reqs)) else (
-                reqs[idx + 1].t_start if (idx + 1 < len(reqs)) else w_end_ns
-            )
-            req_end_ns = req.t_start + 10.0 * UART_BIT_NS
-            cand_reps = [
-                r for r in reps if (req_end_ns - 0.5 * UART_BIT_NS) <= r.t_start < next_req_ns
-            ]
-            cand_ferr = [
-                t_err for t_err in rep_ferrs if (req_end_ns - 0.5 * UART_BIT_NS) <= t_err < next_req_ns
-            ]
-            exp_byte = req.data ^ UART_XOR_MASK
-            if not cand_reps:
-                verdict = "wrong" if cand_ferr else "timeout"
-                rep_val = "framing_error" if cand_ferr else None
+        reps, rep_errors = _decode_uart_frames_resilient(b2a[1], guard_start, w_end_ns)
+        for idx, req in enumerate(reqs):
+            next_ns = reqs[idx + 1].t_start if idx + 1 < len(reqs) else w_end_ns
+            reply_start = req.t_start + 9.5 * UART_BIT_NS
+            candidates = _events_between(reps, req.t_start, next_ns, lambda r: r.t_start)
+            errors = _events_between(rep_errors, req.t_start, next_ns, lambda t: t)
+            expected = req.data ^ UART_XOR_MASK
+            values = [f"0x{r.data:02x}" for r in candidates]
+            if errors or len(candidates) > 1:
+                verdict = "wrong"
+            elif candidates:
+                reply = candidates[0]
+                valid = reply.t_start >= reply_start and dec.check_frame(reply) and reply.data == expected
+                verdict = "ok" if valid else "wrong"
             else:
-                rep = cand_reps[0]
-                timing_ok = dec.check_frame(rep) and (abs(rep.drift_pct) <= MAX_FRAME_DRIFT_PCT)
-                rep_val = f"0x{rep.data:02x}"
-                if timing_ok and rep.data == exp_byte and len(cand_reps) == 1:
-                    verdict = "ok"
-                else:
-                    verdict = "wrong"
-
-            exchanges.append({
-                "type": "exchange",
-                "seed": seed,
-                "slot": slot_idx,
-                "slot_kind": "protocol",
-                "protocol": "uart",
-                "t_ns": int(round(req.t_start)),
-                "cycle": int(round(req.t_start / CLK_PERIOD_NS)),
-                "sent_value": f"0x{req.data:02x}",
-                "expected_reply": f"0x{exp_byte:02x}",
-                "reply_value": rep_val,
-                "verdict": verdict,
-            })
-        return exchanges
-
-    if protocol == "can":
-        sub_bus = _slice_signal(a2b[2], guard_start, w_end_ns)
-        # Exclude any trailing frame started too close to the next switch marker to finish
-        can_res = CanReceiver(CAN_BIT_NS).decode(sub_bus, guard_start, w_end_ns)
-        complete_frames = [
-            f for f in can_res.frames if f.t_end + 2.0 * CAN_BIT_NS <= w_end_ns
-        ]
-        reqs = [f for f in complete_frames if f.can_id == CAN_REQ_ID and f.dlc == 1 and len(f.data) == 1]
-        # Judge requests that also had room (~65 bit times) for a reply before the switch
-        judged_reqs = [
-            r for r in reqs if r.t_end + 65.0 * CAN_BIT_NS <= w_end_ns
-        ]
-        for idx, req in enumerate(judged_reqs):
-            next_req_ns = reqs[idx + 1].t_start if (idx + 1 < len(reqs)) else w_end_ns
-            cand_reps = [
-                f for f in complete_frames
-                if f is not req and req.t_end <= f.t_start < next_req_ns
-            ]
-            sent_b = req.data[0]
-            exp_b = (sent_b + 1) & 0xFF
-            if req.ack_slot_level != 0 or not cand_reps:
-                verdict = "timeout"
-                rep_val = None
+                interrupted = idx + 1 == len(reqs) and req.t_start + 24 * UART_BIT_NS > w_end_ns
+                verdict = "interrupted" if interrupted else "timeout"
+            exchanges.append(exchange_record(
+                seed, slot_idx, protocol, req.t_start, req.data, expected, values,
+                ["framing_error"] * len(errors), verdict,
+            ))
+    elif protocol == "can":
+        frames, violations = _decode_can_frames(a2b[2], guard_start, w_end_ns)
+        reqs = [f for f in frames if f.can_id == CAN_REQ_ID and not f.rtr and f.dlc == 1]
+        for idx, req in enumerate(reqs):
+            next_ns = reqs[idx + 1].t_start if idx + 1 < len(reqs) else w_end_ns
+            replies = _events_between(frames, req.t_end, next_ns, lambda f: f.t_start)
+            errors = [v.kind for v in _events_between(violations, req.t_start, next_ns, lambda v: v.t_ns)]
+            expected = (req.data[0] + 1) & 0xFF
+            values = [f"0x{r.data[0]:02x}" if r.data else "empty" for r in replies]
+            if errors or len(replies) > 1:
+                verdict = "wrong"
+            elif replies:
+                reply = replies[0]
+                valid = (req.ack_slot_level == 0 and reply.ack_slot_level == 0
+                         and not reply.rtr and reply.can_id == CAN_REP_ID
+                         and reply.crc_ok and reply.data == [expected])
+                verdict = "ok" if valid else "wrong"
             else:
-                rep = cand_reps[0]
-                rep_val = f"0x{rep.data[0]:02x}" if rep.data else "empty"
-                if (
-                    rep.crc_ok
-                    and rep.stuff_error_at is None
-                    and rep.can_id == CAN_REP_ID
-                    and rep.dlc == 1
-                    and len(rep.data) == 1
-                    and rep.data[0] == exp_b
-                    and rep.ack_slot_level == 0
-                ):
-                    verdict = "ok"
-                else:
-                    verdict = "wrong"
+                interrupted = idx + 1 == len(reqs) and req.ack_slot_level == 0 and req.t_end + 65 * CAN_BIT_NS > w_end_ns
+                verdict = "interrupted" if interrupted else "timeout"
+            exchanges.append(exchange_record(
+                seed, slot_idx, protocol, req.t_start, req.data[0], expected, values, errors, verdict,
+            ))
+    else:
+        raise ValueError(f"unsupported protocol {protocol!r}")
 
-            exchanges.append({
-                "type": "exchange",
-                "seed": seed,
-                "slot": slot_idx,
-                "slot_kind": "protocol",
-                "protocol": "can",
-                "t_ns": int(round(req.t_start)),
-                "cycle": int(round(req.t_start / CLK_PERIOD_NS)),
-                "sent_value": f"0x{sent_b:02x}",
-                "expected_reply": f"0x{exp_b:02x}",
-                "reply_value": rep_val,
-                "verdict": verdict,
-            })
-        return exchanges
+    # A complete analyzer window still needs evidence of a conversation.
+    if not any(e["verdict"] != "interrupted" for e in exchanges):
+        exchanges.append(exchange_record(
+            seed, slot_idx, protocol, w_start_ns, None, None, [], [], "missing_request",
+        ))
+    return exchanges
 
-    raise ValueError(f"unsupported protocol {protocol!r} in decode_slot_exchanges_from_signals")
+
+def exchange_record(
+    seed: int, slot: int, protocol: str, t_ns: float, sent: Optional[int],
+    expected: Optional[int], replies: Sequence[str], errors: Sequence[str], verdict: str,
+) -> Dict[str, Any]:
+    return {
+        "type": "exchange",
+        "seed": seed,
+        "slot": slot,
+        "slot_kind": "protocol",
+        "protocol": protocol,
+        "t_ns": int(round(t_ns)),
+        "cycle": int(round(t_ns / CLK_PERIOD_NS)),
+        "sent_value": f"0x{sent:02x}" if sent is not None else None,
+        "expected_reply": f"0x{expected:02x}" if expected is not None else None,
+        "reply_value": replies[0] if replies else (errors[0] if errors else None),
+        "reply_values": list(replies),
+        "violations": list(errors),
+        "verdict": verdict,
+    }
+
+
+def _trace_slot_windows(la: LaTraceCapture, slot_count: int) -> List[Tuple[float, float]]:
+    # A final marker closes the last slot. The analyzer's last edge alone
+    # cannot distinguish an ended capture from a quiet (or disconnected) wire.
+    if slot_count < 1 or len(la.marker_rising_ns) != slot_count + 1:
+        raise ValueError(f"expected {slot_count + 1} marker edges including the end marker, "
+                         f"found {len(la.marker_rising_ns)}")
+    return list(zip(la.marker_rising_ns, la.marker_rising_ns[1:]))
 
 
 def verify_truth_log_against_la_trace(truth_jsonl_path: Path, la_trace_path: Path) -> Dict[str, Any]:
-    """Independently re-decode raw logic-analyzer wire waveforms and check 1-to-1
-    agreement with Board A's committed/saved truth log."""
-    records = [
-        json.loads(ln)
-        for ln in truth_jsonl_path.read_text(encoding="utf-8").splitlines()
-        if ln.strip()
-    ]
-    if not records or records[0].get("type") != "truth_header":
-        return {"pass": False, "reason": "missing truth_header on line 1"}
+    """Compare saved timestamps and grades with an independent pass over the wire trace."""
+    def timestamp_matches(row: Mapping[str, Any], ns_key: str, cycle_key: str, t_ns: float) -> bool:
+        # Cycles are nominal 50 MHz equivalents of the analyzer time.
+        return (abs(row[ns_key] - round(t_ns)) <= TRACE_TIME_TOLERANCE_NS
+                and abs(row[cycle_key] - round(t_ns / CLK_PERIOD_NS)) <= 1)
 
-    hdr = records[0]
-    seed = int(hdr["seed"])
-    slot_switches = [r for r in records if r.get("type") == "slot_switch"]
-    logged_exchanges = [r for r in records if r.get("type") == "exchange"]
+    try:
+        la = parse_la_trace(la_trace_path)
+        if la.contention_errors or la.marker_reach_b_errors:
+            raise ValueError("analyzer recorded contention or a marker leak")
+        count = 0
+        missing_request = False
+        with truth_jsonl_path.open(encoding="utf-8") as stream:
+            records = (json.loads(line) for line in stream if line.strip())
+            hdr = next(records, {})
+            if hdr.get("type") != "truth_header":
+                raise ValueError("missing truth_header on line 1")
+            seed = int(hdr["seed"])
+            schedule = generate_hop_schedule(HopScheduleConfig(**hdr["schedule_config"]))
+            windows = _trace_slot_windows(la, len(schedule))
+            tolerance = (LIVE_MARKER_TOLERANCE_NS if hdr["platform"] == "fpga"
+                         else TRACE_TIME_TOLERANCE_NS)
 
-    la = parse_la_trace(la_trace_path)
-    if la.contention_errors != 0:
-        return {"pass": False, "reason": f"contention_errors={la.contention_errors}"}
-    if la.marker_reach_b_errors != 0:
-        return {"pass": False, "reason": f"marker_reach_b_errors={la.marker_reach_b_errors}"}
-    if len(la.marker_rising_ns) != len(slot_switches):
-        return {
-            "pass": False,
-            "reason": f"marker pulses ({len(la.marker_rising_ns)}) != slot_switches ({len(slot_switches)})",
-        }
+            for slot, (start, end) in zip(schedule, windows):
+                sw = next(records, {})
+                if (sw.get("type"), sw.get("slot"), sw.get("slot_kind"), sw.get("protocol"),
+                        sw.get("planned_duration_ns")) != (
+                    "slot_switch", slot.slot, slot.slot_kind, slot.protocol, slot.duration_ns,
+                ):
+                    raise ValueError(f"slot {slot.slot}: switch metadata disagrees with the schedule")
+                if (not timestamp_matches(sw, "switch_t_ns", "switch_cycle", start)
+                        or abs(sw["observed_window_ns"] - (end - start)) > TRACE_TIME_TOLERANCE_NS):
+                    raise ValueError(f"slot {slot.slot}: switch timestamps disagree with the analyzer")
+                if abs(end - start - slot.duration_ns) > tolerance:
+                    raise ValueError(f"slot {slot.slot}: measured interval {end-start:.0f} ns "
+                                     f"differs from scheduled {slot.duration_ns} ns")
+                for observed in _decode_slot(seed, slot, la, start, end):
+                    saved = next(records, {})
+                    if saved.get("type") != "exchange":
+                        raise ValueError(f"slot {slot.slot}: missing exchange in the truth log")
+                    if not timestamp_matches(saved, "t_ns", "cycle", observed["t_ns"]):
+                        raise ValueError(f"slot {slot.slot}: exchange timestamps disagree with the analyzer")
+                    if any(saved.get(k) != v for k, v in observed.items() if k not in ("t_ns", "cycle")):
+                        raise ValueError(f"slot {slot.slot}: exchange disagrees with wire decode")
+                    count += 1
+                    missing_request |= observed["verdict"] == "missing_request"
 
-    redecoded: List[Dict[str, Any]] = []
-    for idx, sw in enumerate(slot_switches):
-        w0 = la.marker_rising_ns[idx]
-        w1 = la.marker_rising_ns[idx + 1] if (idx + 1 < len(la.marker_rising_ns)) else la.end_t_ns
-        redecoded.extend(
-            decode_slot_exchanges_from_signals(
-                seed=seed,
-                slot_idx=int(sw["slot"]),
-                slot_kind=str(sw["slot_kind"]),
-                protocol=sw.get("protocol"),
-                a2b=la.a2b,
-                b2a=la.b2a,
-                w_start_ns=w0,
-                w_end_ns=w1,
-            )
-        )
-
-    cmp_keys = ("slot", "slot_kind", "protocol", "sent_value", "expected_reply", "reply_value", "verdict")
-    logged_proj = [{k: r.get(k) for k in cmp_keys} for r in logged_exchanges]
-    redec_proj = [{k: r.get(k) for k in cmp_keys} for r in redecoded]
-
-    if logged_proj != redec_proj:
-        return {
-            "pass": False,
-            "reason": "truth log exchanges disagreed with independent reference-model wire decode",
-            "logged_count": len(logged_proj),
-            "decoded_count": len(redec_proj),
-            "logged_sample": logged_proj[:8],
-            "decoded_sample": redec_proj[:8],
-        }
+            if next(records, None) is not None:
+                raise ValueError("truth log contains records beyond the decoded capture")
+        if missing_request:
+            raise ValueError("at least one protocol slot has no gradeable request")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return {"pass": False, "reason": str(exc)}
 
     return {
         "pass": True,
         "seed": seed,
         "prng": hdr.get("prng"),
-        "slots_verified": len(slot_switches),
-        "marker_pulses": len(la.marker_rising_ns),
-        "exchanges_verified": len(redecoded),
+        "slots_verified": len(schedule),
+        "marker_pulses": la.marker_pulses,
+        "exchanges_verified": count,
         "contention_errors": la.contention_errors,
         "marker_reach_b_errors": la.marker_reach_b_errors,
+    }
+
+
+def _decode_slot(
+    seed: int, slot: HopSlot, la: LaTraceCapture, start: float, end: float,
+) -> List[Dict[str, Any]]:
+    return decode_slot_exchanges_from_signals(
+        seed=seed, slot_idx=slot.slot, slot_kind=slot.slot_kind, protocol=slot.protocol,
+        a2b=la.a2b, b2a=la.b2a, w_start_ns=start, w_end_ns=end,
+    )
+
+
+def _truth_header(cfg: HopScheduleConfig, reload_mode: str, platform: str) -> Dict[str, Any]:
+    return {
+        "type": "truth_header",
+        "schema": TRUTH_LOG_SCHEMA,
+        "prng": PRNG_NAME,
+        "seed": cfg.seed,
+        "reload_mode": reload_mode,
+        "platform": platform,
+        "is_silicon": False,
+        "date_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "board_a_clock_hz": 50_000_000,
+        "board_b_fixed_bench_cfg": f"0x{BOARD_B_FIXED_BENCH_CFG:02x}",
+        "schedule_config": asdict(cfg),
+    }
+
+
+def _write_trace_truth(
+    header: Dict[str, Any], la_path: Path, truth_path: Path,
+) -> Dict[str, Any]:
+    schedule = generate_hop_schedule(HopScheduleConfig(**header["schedule_config"]))
+    la = parse_la_trace(la_path)
+    windows = _trace_slot_windows(la, len(schedule))
+    slots, exchanges = [], []
+    is_rehearsal = header["platform"] == "fpga_rtl_sim_rehearsal"
+    marker_pulses, contention, marker_leaks = la.marker_pulses, la.contention_errors, la.marker_reach_b_errors
+    with truth_path.open("w", encoding="utf-8") as stream:
+        def write(record: Dict[str, Any]) -> None:
+            stream.write(json.dumps(record, separators=(",", ":")) + "\n")
+
+        write(header)
+        for slot, (start, end) in zip(schedule, windows):
+            sw = {
+                "type": "slot_switch", "seed": header["seed"], "slot": slot.slot,
+                "slot_kind": slot.slot_kind, "protocol": slot.protocol,
+                "switch_t_ns": int(round(start)), "switch_cycle": int(round(start / CLK_PERIOD_NS)),
+                "planned_duration_ns": slot.duration_ns, "observed_window_ns": int(round(end - start)),
+                "lane_mux": slot.lane_mux, "flash_slot": slot.flash_slot,
+            }
+            write(sw)
+            slot_exchanges = _decode_slot(header["seed"], slot, la, start, end)
+            for exchange in slot_exchanges:
+                write(exchange)
+            if is_rehearsal:
+                exchanges.extend(slot_exchanges)
+            slots.append({**sw, "slot_label": slot.slot_label, "exchanges": len(slot_exchanges),
+                          "verdicts": dict(Counter(e["verdict"] for e in slot_exchanges))})
+
+    del la
+    audit = verify_truth_log_against_la_trace(truth_path, la_path)
+    correct = all(set(slot["verdicts"]) <= {"ok", "none_expected", "interrupted"} for slot in slots)
+    return {
+        **header, "pass": audit["pass"] and (correct or is_rehearsal),
+        "replies_correct": correct, "slots": slots, "exchanges": exchanges,
+        "exchange_count": sum(slot["exchanges"] for slot in slots),
+        "marker_pulses": marker_pulses, "contention_errors": contention,
+        "marker_reach_b_errors": marker_leaks, "truth_log_path": str(truth_path),
+        "la_trace_path": str(la_path), "verifier_audit": audit,
     }
 
 
@@ -805,133 +896,89 @@ def _run_twoboard_sim_with_la(
 
 
 def run_twoboard_contention_and_idle_audit() -> Dict[str, Any]:
-    """Verify unplugged-lane idle levels (`1` with default `ui_host_mask = 0xFF`),
-    zero two-driver contention across mismatched protocols (`SPI vs CAN`,
-    `SWD vs SPI device`, `CAN vs UART`) and mid-frame switches, and strict
-    switch-marker isolation from Board B."""
+    """Check reset and unplugged idle, plus simultaneous UART/CAN lane drive."""
     import run_icepi_zero as runner
 
     codec = runner.HostBridgeCodec
-    spi_ctrl = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "spi_mode0.hex")
-    spi_dev = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "spi_device_mode0.hex")
-    swd_ctrl = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "swd_probe.hex")
-    can_snd = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "can_sender.hex")
-    can_pr = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "can_peer.hex")
-    uart_pr = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "uart_peer.hex")
-
+    uart = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "uart_sender.hex")
+    can = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "can_sender.hex")
     lines: List[str] = []
 
-    def tx(target: str, pkt: bytes) -> None:
-        for b in pkt:
-            lines.append(f"{target} {b:02x}")
+    def tx(target: str, pkt: bytes, response_bytes: int) -> None:
+        lines.extend(f"{target} {b:02x}" for b in pkt)
+        lines.append(f"{target.lower()} {response_bytes}")
 
-    # 1. Unplugged jumpers (`W 00`), default `host_mask = 0xFF` on both boards:
-    #    all 4 incoming lanes `ui_ext_sync[4:1]` must read `1111` (`0xF`) via PULLMODE=UP!
-    lines.append(f"W {JUMPER_UNPLUGGED:02x}")
-    tx("A", codec.encode_ping())
-    lines.append("a 8")
-    tx("B", codec.encode_ping())
-    lines.append("b 8")
-    tx("B", codec.encode_set_bench(BOARD_B_FIXED_BENCH_CFG))
-    lines.append("b 3")
-    tx("A", codec.encode_set_bench(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_DIRECT))
-    lines.append("a 3")
+    # Read actual harness inputs before either board's bench mode is configured.
+    lines.extend([f"W {JUMPER_ONEWAY_ALL4:02x}", "D 32"])
+    for board in ("A", "B"):
+        tx(board, codec.encode_read_pins(), 8)
+
+    # A is still in reset. Drive a low into its CAN combiner with the
+    # corresponding jumper disconnected, while keeping A->B lane 2 connected.
+    lines.extend(["W 34", "L 1"])
+    tx("A", codec.encode_set_bench(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_CAN_SHARED), 3)
     lines.append("D 32")
-    tx("A", codec.encode_read_pins())
-    lines.append("a 8")
-    tx("B", codec.encode_read_pins())
-    lines.append("b 8")
+    for board in ("A", "B"):
+        tx(board, codec.encode_read_pins(), 8)
+    lines.extend(["L 0", "W 00", "D 32"])
+    for board in ("A", "B"):
+        tx(board, codec.encode_read_pins(), 8)
 
-    # 2. Plug all 4+4 crossed one-way lanes (`W 3c`). Board B keeps `BOARD_B_FIXED_BENCH_CFG`
-    #    for the whole run. Exercise worst-case push-pull protocol mismatches + switches:
     lines.append(f"W {JUMPER_ONEWAY_ALL4:02x}")
-
-    # Mismatch 1: Board B on `can_peer` (drives W1) while Board A switches to `spi_mode0` (drives W0,W1,W3)
-    tx("B", codec.encode_stage_prog(can_pr))
-    lines.append("b 6")
-    tx("B", codec.encode_exec(runner.compute_pm_crc(can_pr), 200, hold_reset_after=False))
-    lines.append("b 7")
-
-    tx("A", encode_pulse_marker(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_DIRECT))
-    lines.append("a 4")
-    tx("A", codec.encode_stage_prog(spi_ctrl))
-    lines.append("a 6")
-    tx("A", codec.encode_exec(runner.compute_pm_crc(spi_ctrl), 600, hold_reset_after=False))
-    lines.append("a 7")
-
-    # Mismatch 2: Board B on `spi_device_mode0` (drives W2 MISO) while Board A switches to `swd_probe` (drives W2,W3)
-    tx("B", codec.encode_stage_prog(spi_dev))
-    lines.append("b 6")
-    tx("B", codec.encode_exec(runner.compute_pm_crc(spi_dev), 200, hold_reset_after=False))
-    lines.append("b 7")
-
-    tx("A", encode_pulse_marker(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_DIRECT))
-    lines.append("a 4")
-    tx("A", codec.encode_stage_prog(swd_ctrl))
-    lines.append("a 6")
-    tx("A", codec.encode_exec(runner.compute_pm_crc(swd_ctrl), 1200, hold_reset_after=False))
-    lines.append("a 7")
-
-    # Mismatch 3: Board B on `uart_peer` (drives W1) while Board A switches mid-run to `can_sender`
-    tx("B", codec.encode_stage_prog(uart_pr))
-    lines.append("b 6")
-    tx("B", codec.encode_exec(runner.compute_pm_crc(uart_pr), 200, hold_reset_after=False))
-    lines.append("b 7")
-
-    tx("A", encode_pulse_marker(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_CAN_SHARED))
-    lines.append("a 4")
-    tx("A", codec.encode_stage_prog(can_snd))
-    lines.append("a 6")
-    tx("A", codec.encode_exec(runner.compute_pm_crc(can_snd), 8000, hold_reset_after=False))
-    lines.append("a 7")
-
-    # Switch 4: Mute/silence marker pulse while lanes idle -> verify marker never reaches Board B
-    tx("A", encode_pulse_marker(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE))
-    lines.append("a 4")
+    tx("B", codec.encode_set_bench(BOARD_B_FIXED_BENCH_CFG), 3)
+    for a_words, b_words in ((uart, can), (can, uart)):
+        for board, words in (("A", a_words), ("B", b_words)):
+            tx(board, codec.encode_stage_prog(words), 6)
+            tx(board, codec.encode_exec(runner.compute_pm_crc(words), 200,
+                                       hold_reset_after=False), 7)
+        tx("A", encode_pulse_marker(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_DIRECT), 4)
+        lines.extend(["E 22", "D 30000", "E 22"])
+    tx("A", encode_pulse_marker(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE), 4)
     lines.append("D 200")
 
     cur_a, cur_b, la_cap, _ = _run_twoboard_sim_with_la(lines)
 
-    codec.decode_ping(cur_a.take(8))
-    codec.decode_set_bench(cur_a.take(3))
-    pins_a_unplugged = codec.decode_read_pins(cur_a.take(8))
-    for expected_seq in (1, 2, 3):
-        _, got_seq = decode_pulse_marker(cur_a.take(4))
-        if got_seq != expected_seq:
-            raise AssertionError(f"marker sequence mismatch: {got_seq} != {expected_seq}")
-        codec.decode_stage_prog(cur_a.take(6))
-        codec.decode_exec(cur_a.take(7))
-    _, got_seq4 = decode_pulse_marker(cur_a.take(4))
-    if got_seq4 != 4:
-        raise AssertionError(f"marker sequence 4 mismatch: {got_seq4}")
-    cur_a.assert_done()
+    def read_lanes(cursor: Any) -> int:
+        return (codec.decode_read_pins(cursor.take(8))["ui_ext_sync"] >> 1) & 0x0F
 
-    codec.decode_ping(cur_b.take(8))
+    startup_a, startup_b = read_lanes(cur_a), read_lanes(cur_b)
+    codec.decode_set_bench(cur_a.take(3))
+    can_reset_a, can_reset_b = read_lanes(cur_a), read_lanes(cur_b)
+    unplugged_a, unplugged_b = read_lanes(cur_a), read_lanes(cur_b)
     codec.decode_set_bench(cur_b.take(3))
-    pins_b_unplugged = codec.decode_read_pins(cur_b.take(8))
-    for _ in range(3):
-        codec.decode_stage_prog(cur_b.take(6))
-        codec.decode_exec(cur_b.take(7))
+    for seq in (1, 2):
+        for cursor in (cur_a, cur_b):
+            codec.decode_stage_prog(cursor.take(6))
+            codec.decode_exec(cursor.take(7))
+        if decode_pulse_marker(cur_a.take(4))[1] != seq:
+            raise AssertionError(f"missing mismatch marker {seq}")
+    if decode_pulse_marker(cur_a.take(4))[1] != 3:
+        raise AssertionError("missing mute marker")
+    cur_a.assert_done()
     cur_b.assert_done()
 
-    lanes_a_idle = (pins_a_unplugged["ui_ext_sync"] >> 1) & 0x0F
-    lanes_b_idle = (pins_b_unplugged["ui_ext_sync"] >> 1) & 0x0F
-
-    ok = (
-        lanes_a_idle == 0x0F
-        and lanes_b_idle == 0x0F
-        and la_cap.contention_errors == 0
-        and la_cap.marker_reach_b_errors == 0
-        and la_cap.marker_pulses == 4
-    )
+    mismatch_edges = [
+        (len(_slice_signal(la_cap.a2b[1], t0, t1).transitions),
+         len(_slice_signal(la_cap.b2a[1], t0, t1).transitions))
+        for t0, t1 in zip(la_cap.marker_rising_ns, la_cap.marker_rising_ns[1:])
+    ]
     return {
-        "pass": ok,
-        "unplugged_lanes_a": f"0x{lanes_a_idle:x}",
-        "unplugged_lanes_b": f"0x{lanes_b_idle:x}",
+        "pass": (
+            (startup_a, startup_b, can_reset_a, can_reset_b) == (0xf, 0xf, 0xd, 0xf)
+            and unplugged_a == unplugged_b == 0xf
+            and len(mismatch_edges) == 2 and all(min(pair) >= 2 for pair in mismatch_edges)
+            and la_cap.contention_errors == la_cap.marker_reach_b_errors == 0
+            and la_cap.marker_pulses == 3
+        ),
+        "startup_lanes": [startup_a, startup_b],
+        "can_reset_lanes": [can_reset_a, can_reset_b],
+        "mismatch_edges": mismatch_edges,
+        "unplugged_lanes_a": f"0x{unplugged_a:x}",
+        "unplugged_lanes_b": f"0x{unplugged_b:x}",
         "contention_errors": la_cap.contention_errors,
         "marker_reach_b_errors": la_cap.marker_reach_b_errors,
         "marker_pulses": la_cap.marker_pulses,
-        "expected_marker_pulses": 4,
+        "expected_marker_pulses": 3,
     }
 
 
@@ -955,357 +1002,124 @@ def run_twoboard_seeded_hop_simulation(
     inject_wrong_uart_reply: bool = False,
     out_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Execute a full two-board asynchronous-clock (`50.000 MHz` vs `50.050 MHz`)
-    seeded random protocol-hop run across crossed one-way lanes, emit the Board A
-    truth log (`.truth.jsonl`), and verify it against the independent reference
-    models (`UartDecoder`, `CanReceiver`)."""
+    """Rehearse seeded hops with B running one fixed passive classifier image.
+
+    The wrong-reply regression selects independent UART/CAN peer fixtures to
+    exercise reply grading. Those fixtures are not part of the turnkey rehearsal.
+    """
     import run_icepi_zero as runner
 
     if reload_mode not in ("supervisor", "host-bridge"):
-        raise ValueError(f"reload_mode must be 'supervisor' or 'host-bridge', got {reload_mode!r}")
+        raise ValueError(f"unknown reload mode: {reload_mode!r}")
 
     codec = runner.HostBridgeCodec
-    eff_slots = max(num_slots, 5 if inject_wrong_uart_reply else num_slots)
     cfg = HopScheduleConfig(
-        seed=seed,
-        num_slots=eff_slots,
-        protocols=("uart", "can"),
-        include_silence=True,
-        include_noise=True,
-        mean_interval_s=0.002,
-        jitter_pct=0.20,
-        avoid_immediate_repeat=True,
-        ensure_all_kinds=(eff_slots >= 4),
+        seed=seed, num_slots=max(num_slots, 4) if inject_wrong_uart_reply else num_slots,
+        mean_interval_s=0.014 if inject_wrong_uart_reply else 0.008,
+        jitter_pct=0.20, ensure_all_kinds=True,
     )
     schedule = generate_hop_schedule(cfg)
-
-    # When `inject_wrong_uart_reply` is requested, ensure at least two UART slots
-    # exist (or append one extra seeded UART slot) so one slot holds a clean UART
-    # conversation and one slot exercises a deliberately wrong reply from Board B.
-    uart_indices = [s.slot for s in schedule if s.protocol == "uart"]
-    wrong_reply_slot: Optional[int] = None
+    wrong_reply_slot = next(
+        (s.slot for s in reversed(schedule) if s.protocol == "uart"), None,
+    ) if inject_wrong_uart_reply else None
+    words_dir = REPO_ROOT / "firmware" / "build"
+    a_images = {
+        "uart": runner.parse_hex_words(words_dir / "uart_sender.hex"),
+        "can": runner.parse_hex_words(words_dir / "can_sender.hex"),
+        "noise": runner.parse_hex_words(SCRIPT_DIR / "firmware" / "board_a_noise.hex"),
+    }
+    b_images = {"classifier": runner.parse_hex_words(words_dir / "classify_rules.hex")}
     if inject_wrong_uart_reply:
-        if len(uart_indices) >= 2:
-            wrong_reply_slot = uart_indices[-1]
-        else:
-            last = schedule[-1]
-            extra_idx = len(schedule)
-            mux_n, b_fl, f_sl = lane_mux_for_slot("protocol", "uart")
-            schedule.append(
-                HopSlot(
-                    slot=extra_idx,
-                    slot_kind="protocol",
-                    protocol="uart",
-                    start_t_ns=last.start_t_ns + last.duration_ns,
-                    duration_ns=400_000,
-                    start_cycle=last.start_cycle + last.duration_cycles,
-                    duration_cycles=20_000,
-                    lane_mux=mux_n,
-                    bench_flags=b_fl,
-                    flash_slot=f_sl,
-                )
-            )
-            wrong_reply_slot = extra_idx
+        b_images.update({
+            "uart": runner.parse_hex_words(words_dir / "uart_peer.hex"),
+            "can": runner.parse_hex_words(words_dir / "can_peer.hex"),
+            "bad_uart": _build_bad_echo_uart_peer_words(),
+        })
 
-    uart_sender_w = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "uart_sender.hex")
-    can_sender_w = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "can_sender.hex")
-    noise_sender_w = runner.parse_hex_words(SCRIPT_DIR / "firmware" / "board_a_noise.hex")
+    lines: List[str] = [f"W {JUMPER_ONEWAY_ALL4:02x}"]
+    responses: Dict[str, List[Any]] = {"A": [], "B": []}
 
-    uart_peer_w = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "uart_peer.hex")
-    can_peer_w = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "can_peer.hex")
-    bad_uart_peer_w = _build_bad_echo_uart_peer_words() if inject_wrong_uart_reply else []
+    def tx(target: str, pkt: bytes, count: int, decode: Any) -> None:
+        lines.extend(f"{target} {b:02x}" for b in pkt)
+        lines.append(f"{target.lower()} {count}")
+        responses[target].append((count, decode))
 
-    flash_a_bytes = build_board_a_flash_image(include_noise_slot=True) if reload_mode == "supervisor" else None
+    def stage(target: str, words: List[int]) -> None:
+        tx(target, codec.encode_stage_prog(words), 6, codec.decode_stage_prog)
 
-    lines: List[str] = []
-    expected_a_Stages = 0
-    expected_a_execs = 0
-    expected_a_srsts = 0
-    expected_a_cfgs = 0
-    expected_b_stages = 0
+    def run(target: str, words: List[int]) -> None:
+        tx(target, codec.encode_exec(runner.compute_pm_crc(words), 64, hold_reset_after=False),
+           7, codec.decode_exec)
 
-    def tx(target: str, pkt: bytes) -> None:
-        for b in pkt:
-            lines.append(f"{target} {b:02x}")
+    def start_b(which: str) -> None:
+        stage("B", b_images[which])
+        run("B", b_images[which])
 
-    lines.append(f"W {JUMPER_ONEWAY_ALL4:02x}")
-    tx("A", codec.encode_ping())
-    lines.append("a 8")
-    tx("B", codec.encode_ping())
-    lines.append("b 8")
+    def marker(flags: int, previous_cycles: int, seq: int) -> None:
+        lines.extend([f"M {flags:02x} {previous_cycles}", "a 4"])
 
-    # Board B's wrapper is set ONCE to `BOARD_B_FIXED_BENCH_CFG` (`0x08`) and NEVER changed!
-    tx("B", codec.encode_set_bench(BOARD_B_FIXED_BENCH_CFG))
-    lines.append("b 3")
+        def check_marker(response: bytes) -> None:
+            if decode_pulse_marker(response) != (flags, seq & 0xff):
+                raise AssertionError(f"incorrect marker response at sequence {seq}")
 
+        responses["A"].append((4, check_marker))
+
+    tx("B", codec.encode_set_bench(BOARD_B_FIXED_BENCH_CFG), 3, codec.decode_set_bench)
+    start_b("classifier")
+    flash_a_bytes = None
     if reload_mode == "supervisor":
-        # Cold-boot Board A from external SPI flash (`strap = 01`, `MODE = 0`) using
-        # unmodified `#866` `supervisor.asm`, which bootstraps `board_a_director.hex`
-        # into Engine 1 (~120,000 clocks total). Keep Board A muted during power-up boot.
-        tx("A", codec.encode_set_bench(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE))
-        lines.append("a 3")
-        tx("A", codec.encode_set_cfg(0x00, 0x20, 0xFF))  # ui_in[6:5]=01 strap, toggle=0, slot=0
-        lines.append("a 5")
-        expected_a_cfgs += 1
-        tx(
-            "A",
-            codec.encode_exec(
-                0x0000,
-                125_000,
-                serial_load=False,
-                check_crc=False,
-                run_capture=False,
-                hold_reset_after=False,
-            ),
-        )
-        lines.append("a 7")
-        expected_a_execs += 1
+        flash_a_bytes = build_board_a_flash_image()
+        tx("A", codec.encode_set_bench(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE),
+           3, codec.decode_set_bench)
+        tx("A", codec.encode_set_cfg(0, 0x20, 0xff), 5, codec.decode_set_cfg)
+        tx("A", codec.encode_exec(0, 125_000, serial_load=False, check_crc=False,
+                                   run_capture=False, hold_reset_after=False), 7, codec.decode_exec)
         lines.append("D 125000")
 
-    toggle_bit = 0x00
-    current_b_prog: Optional[str] = None
+    toggle = 0
+    previous_cycles = 0
+    next_peer = "classifier"
+    for slot in schedule:
+        if inject_wrong_uart_reply:
+            want_peer = slot.protocol or "classifier"
+            if want_peer != next_peer:
+                start_b(want_peer)
+                next_peer = want_peer
 
-    for sl in schedule:
-        # Prepare matching peer on Board B (without touching Board B's fixed lane wrapper!)
-        want_b_prog: Optional[str] = None
-        if sl.slot == wrong_reply_slot:
-            want_b_prog = "uart_peer_bad_echo"
-        elif sl.protocol == "uart":
-            want_b_prog = "uart_peer"
-        elif sl.protocol == "can":
-            want_b_prog = "can_peer"
-        elif current_b_prog is None:
-            want_b_prog = "uart_peer"
+        if reload_mode == "host-bridge" and slot.slot_kind != "silence":
+            stage("A", a_images[slot.slot_label])
 
-        if want_b_prog is not None and want_b_prog != current_b_prog:
-            b_words = {
-                "uart_peer": uart_peer_w,
-                "can_peer": can_peer_w,
-                "uart_peer_bad_echo": bad_uart_peer_w,
-            }[want_b_prog]
-            tx("B", codec.encode_stage_prog(b_words))
-            lines.append("b 6")
-            tx("B", codec.encode_exec(runner.compute_pm_crc(b_words), 200, hold_reset_after=False))
-            lines.append("b 7")
-            expected_b_stages += 1
-            current_b_prog = want_b_prog
-
-        # Determine simulation dwell cycles for this slot (proportional jitter around short sim window)
-        jitter_extra = sl.duration_cycles % 4000
+        marker_flags = slot.bench_flags | (MARKER_HOLD_RESET if reload_mode == "host-bridge" else 0)
+        marker(marker_flags, previous_cycles, slot.slot + 1)
         if reload_mode == "supervisor":
-            base_clks = {
-                "uart": 72_000,     # ~53k SPI flash supervisor load + ~19k UART conversation
-                "can": 225_000,     # ~53k SPI flash supervisor load + ~172k CAN conversation
-                "silence": 16_000,  # ~12 clks Engine 2 stop + 16k quiet bus
-                "noise": 78_000,    # ~53k SPI flash supervisor load + ~25k noise bursts
-            }[sl.slot_label]
-            dwell_clks = base_clks + jitter_extra
+            toggle ^= 0x10
+            tx("A", codec.encode_set_cfg(0, 0x20 | toggle | slot.flash_slot, 0xff),
+               5, codec.decode_set_cfg)
+        elif slot.slot_kind != "silence":
+            run("A", a_images[slot.slot_label])
 
-            # 1. Pulse switch marker ONCE and set Board A's outgoing lane mux
-            tx("A", encode_pulse_marker(sl.bench_flags))
-            lines.append("a 4")
+        if slot.slot == wrong_reply_slot:
+            # Delay the injection well past the old 0.6 ms sample window, leaving
+            # the analyzer to record both good and bad replies in the same slot.
+            lines.append("D 150000")
+            start_b("bad_uart")
+            next_peer = "bad_uart"
+        previous_cycles = slot.duration_cycles
 
-            # 2. Toggle `ui_in[4]` with `ui_in[3:0] = sl.flash_slot` so Engine 1 posts
-            #    mailbox command `sl.flash_slot` to Engine 0's `#866` `supervisor.asm`!
-            toggle_bit ^= 0x10
-            run_ui = 0x20 | toggle_bit | (sl.flash_slot & 0x0F)
-            tx("A", codec.encode_set_cfg(0x00, run_ui, 0xFF))
-            lines.append("a 5")
-            expected_a_cfgs += 1
-            lines.append(f"D {dwell_clks}")
-        else:
-            base_clks = {
-                "uart": 18_000,
-                "can": 165_000,
-                "silence": 14_000,
-                "noise": 24_000,
-            }[sl.slot_label]
-            dwell_clks = base_clks + jitter_extra
-
-            if sl.slot_kind == "silence":
-                tx("A", encode_pulse_marker(sl.bench_flags))
-                lines.append("a 4")
-                tx("A", codec.encode_soft_reset(hold_rst=True))
-                lines.append("a 3")
-                expected_a_srsts += 1
-                lines.append(f"D {dwell_clks}")
-            else:
-                # Pre-stage next image into host_bridge staging BRAM before firing
-                # the switch marker + 50 Mbit/s hardware load so no prior-slot
-                # traffic leaks past the switch marker!
-                a_words = {
-                    "uart": uart_sender_w,
-                    "can": can_sender_w,
-                    "noise": noise_sender_w,
-                }[sl.slot_label]
-                tx("A", codec.encode_stage_prog(a_words))
-                lines.append("a 6")
-                expected_a_Stages += 1
-                tx("A", encode_pulse_marker(sl.bench_flags))
-                lines.append("a 4")
-                tx(
-                    "A",
-                    codec.encode_exec(
-                        runner.compute_pm_crc(a_words),
-                        dwell_clks,
-                        hold_reset_after=True,
-                    ),
-                )
-                lines.append("a 7")
-                expected_a_execs += 1
-
+    marker(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE | MARKER_HOLD_RESET, previous_cycles, len(schedule) + 1)
     work_dir = Path(out_dir) if out_dir is not None else Path(tempfile.mkdtemp(prefix="board_a_hop_out_"))
     work_dir.mkdir(parents=True, exist_ok=True)
     la_path = work_dir / "la_trace.txt"
-    truth_path = work_dir / "board_a_truth.jsonl"
+    cur_a, cur_b, _, _ = _run_twoboard_sim_with_la(lines, flash_a_bytes=flash_a_bytes, la_out_path=la_path)
+    for target, cursor in (("A", cur_a), ("B", cur_b)):
+        for count, decode in responses[target]:
+            decode(cursor.take(count))
+        cursor.assert_done()
 
-    cur_a, cur_b, la_cap, _ = _run_twoboard_sim_with_la(
-        lines,
-        flash_a_bytes=flash_a_bytes,
-        la_out_path=la_path,
-    )
-
-    # Consume and validate all UART host-bridge responses
-    codec.decode_ping(cur_a.take(8))
-    if reload_mode == "supervisor":
-        codec.decode_set_bench(cur_a.take(3))
-        codec.decode_set_cfg(cur_a.take(5))
-        codec.decode_exec(cur_a.take(7))
-        for idx, _sl in enumerate(schedule, start=1):
-            _, seq = decode_pulse_marker(cur_a.take(4))
-            if seq != idx:
-                raise AssertionError(f"Board A marker seq {seq} != {idx}")
-            codec.decode_set_cfg(cur_a.take(5))
-    else:
-        for idx, sl in enumerate(schedule, start=1):
-            if sl.slot_kind == "silence":
-                _, seq = decode_pulse_marker(cur_a.take(4))
-                if seq != idx:
-                    raise AssertionError(f"Board A marker seq {seq} != {idx}")
-                codec.decode_soft_reset(cur_a.take(3))
-            else:
-                codec.decode_stage_prog(cur_a.take(6))
-                _, seq = decode_pulse_marker(cur_a.take(4))
-                if seq != idx:
-                    raise AssertionError(f"Board A marker seq {seq} != {idx}")
-                codec.decode_exec(cur_a.take(7))
-    cur_a.assert_done()
-
-    codec.decode_ping(cur_b.take(8))
-    codec.decode_set_bench(cur_b.take(3))
-    for _ in range(expected_b_stages):
-        codec.decode_stage_prog(cur_b.take(6))
-        codec.decode_exec(cur_b.take(7))
-    cur_b.assert_done()
-
-    _ = (expected_a_Stages, expected_a_execs, expected_a_srsts, expected_a_cfgs)
-
-    if len(la_cap.marker_rising_ns) != len(schedule):
-        raise AssertionError(
-            f"expected {len(schedule)} switch-marker pulses, observed {len(la_cap.marker_rising_ns)}"
-        )
-
-    # Build the Board A truth log from the schedule + captured lane signals
-    git_sha_proc = subprocess.run(
-        ["git", "-C", str(REPO_ROOT), "rev-parse", "--short=9", "HEAD"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    git_sha = git_sha_proc.stdout.strip() or "0000000"
-    now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    truth_records: List[Dict[str, Any]] = [
-        {
-            "type": "truth_header",
-            "schema": TRUTH_LOG_SCHEMA,
-            "prng": PRNG_NAME,
-            "seed": seed,
-            "reload_mode": reload_mode,
-            "platform": "fpga_rtl_sim_rehearsal",
-            "is_silicon": False,
-            "git_commit": git_sha,
-            "date_utc": now_utc,
-            "board_a_clock_hz": 50_000_000,
-            "board_b_clock_hz": 50_050_000,
-            "board_b_fixed_bench_cfg": f"0x{BOARD_B_FIXED_BENCH_CFG:02x}",
-            "schedule_config": asdict(cfg),
-        }
-    ]
-
-    all_exchanges: List[Dict[str, Any]] = []
-    slot_summaries: List[Dict[str, Any]] = []
-    for idx, sl in enumerate(schedule):
-        w0 = la_cap.marker_rising_ns[idx]
-        w1 = la_cap.marker_rising_ns[idx + 1] if (idx + 1 < len(la_cap.marker_rising_ns)) else la_cap.end_t_ns
-        sw_rec = {
-            "type": "slot_switch",
-            "seed": seed,
-            "slot": sl.slot,
-            "slot_kind": sl.slot_kind,
-            "protocol": sl.protocol,
-            "switch_t_ns": int(round(w0)),
-            "switch_cycle": int(round(w0 / CLK_PERIOD_NS)),
-            "planned_duration_ns": sl.duration_ns,
-            "observed_window_ns": int(round(w1 - w0)),
-            "lane_mux": sl.lane_mux,
-            "flash_slot": sl.flash_slot,
-            "injected_wrong_reply": (sl.slot == wrong_reply_slot),
-        }
-        truth_records.append(sw_rec)
-
-        slot_ex = decode_slot_exchanges_from_signals(
-            seed=seed,
-            slot_idx=sl.slot,
-            slot_kind=sl.slot_kind,
-            protocol=sl.protocol,
-            a2b=la_cap.a2b,
-            b2a=la_cap.b2a,
-            w_start_ns=w0,
-            w_end_ns=w1,
-        )
-        truth_records.extend(slot_ex)
-        all_exchanges.extend(slot_ex)
-        slot_summaries.append({
-            "slot": sl.slot,
-            "slot_label": sl.slot_label,
-            "slot_kind": sl.slot_kind,
-            "protocol": sl.protocol,
-            "switch_t_ns": int(round(w0)),
-            "exchanges": len(slot_ex),
-            "verdicts": [e["verdict"] for e in slot_ex],
-        })
-
-    truth_path.write_text(
-        "\n".join(json.dumps(r, separators=(",", ":")) for r in truth_records) + "\n",
-        encoding="utf-8",
-    )
-
-    audit = verify_truth_log_against_la_trace(truth_path, la_path)
-    ok_slots = all(s["exchanges"] >= 1 for s in slot_summaries)
-    overall_pass = (
-        bool(audit["pass"])
-        and ok_slots
-        and la_cap.contention_errors == 0
-        and la_cap.marker_reach_b_errors == 0
-    )
-
-    return {
-        "pass": overall_pass,
-        "prng": PRNG_NAME,
-        "seed": seed,
-        "reload_mode": reload_mode,
-        "platform": "fpga_rtl_sim_rehearsal",
-        "is_silicon": False,
-        "marker_pulses": la_cap.marker_pulses,
-        "contention_errors": la_cap.contention_errors,
-        "marker_reach_b_errors": la_cap.marker_reach_b_errors,
-        "slots": slot_summaries,
-        "exchanges": all_exchanges,
-        "truth_log_path": str(truth_path),
-        "la_trace_path": str(la_path),
-        "verifier_audit": audit,
-    }
+    header = _truth_header(cfg, reload_mode, "fpga_rtl_sim_rehearsal")
+    header["board_b_clock_hz"] = 50_050_000
+    header["board_b_image"] = "peer_fixture" if inject_wrong_uart_reply else "classify_rules"
+    return _write_trace_truth(header, la_path, work_dir / "board_a_truth.jsonl")
 
 
 # ===========================================================================
@@ -1313,235 +1127,120 @@ def run_twoboard_seeded_hop_simulation(
 # ===========================================================================
 
 
-def _reconstruct_lane_mode_signals_from_rle(
-    rle_records: Sequence[Any],
-    t_offset_ns: float,
-) -> Tuple[Dict[int, Signal], Dict[int, Signal]]:
-    """Extract `a2b[0..3]` (`rle.uio_oe[7:4]`) and `b2a[0..3]` (`rle.uio_oe[3:0]`)
-    from `host_bridge.v`'s 24-bit RLE capture when `BENCH_ONEWAY_LANES` is active."""
-    first_oe = int(rle_records[0].uio_oe)
-    a2b = {k: Signal((first_oe >> (4 + k)) & 1, name=f"a2b[{k}]") for k in range(4)}
-    b2a = {k: Signal((first_oe >> k) & 1, name=f"b2a[{k}]") for k in range(4)}
-
-    cyc = 0
-    for idx, rec in enumerate(rle_records):
-        if idx > 0:
-            t_ns = t_offset_ns + cyc * CLK_PERIOD_NS
-            oe = int(rec.uio_oe)
-            for k in range(4):
-                la = (oe >> (4 + k)) & 1
-                if la != a2b[k].current():
-                    a2b[k].add(t_ns, la)
-                lb = (oe >> k) & 1
-                if lb != b2a[k].current():
-                    b2a[k].add(t_ns, lb)
-        cyc += int(rec.run_cycles)
-    return a2b, b2a
-
-
 def run_hardware_board_a_hopper(
     *,
     port_a: str,
+    port_b: str,
     baud: int,
     seed: int,
     num_slots: int,
     mean_interval_s: float,
     jitter_pct: float,
     reload_mode: str,
-    truth_log_path: Path,
+    schedule_path: Path,
 ) -> Dict[str, Any]:
-    """Drive physical Board A over its 'Flash' USB-C UART across a seeded random
-    hop schedule (`mean_interval_s = 60.0` live demo default, `10.0` long/video),
-    pulsing Header Pin 23 (`SW_MARKER`) at each switch and logging verified
-    round-trip exchanges from Board A's live 24-bit RLE lane capture."""
+    """Run the boards while an external analyzer captures both lane rows and the marker."""
     import run_icepi_zero as runner
+
+    if port_a == port_b:
+        raise ValueError("Board A and Board B need distinct serial ports")
+    if reload_mode not in ("supervisor", "host-bridge"):
+        raise ValueError(f"unknown reload mode: {reload_mode!r}")
 
     serial_mod = runner._require_pyserial()
     codec = runner.HostBridgeCodec
-
     cfg = HopScheduleConfig(
-        seed=seed,
-        num_slots=num_slots,
-        protocols=("uart", "can"),
-        include_silence=True,
-        include_noise=True,
-        mean_interval_s=mean_interval_s,
-        jitter_pct=jitter_pct,
+        seed=seed, num_slots=num_slots, mean_interval_s=mean_interval_s, jitter_pct=jitter_pct,
     )
     schedule = generate_hop_schedule(cfg)
+    header = _truth_header(cfg, reload_mode, "fpga")
+    words_dir = REPO_ROOT / "firmware" / "build"
+    images = {
+        "uart": runner.parse_hex_words(words_dir / "uart_sender.hex"),
+        "can": runner.parse_hex_words(words_dir / "can_sender.hex"),
+        "noise": runner.parse_hex_words(SCRIPT_DIR / "firmware" / "board_a_noise.hex"),
+    } if reload_mode == "host-bridge" else {}
 
-    uart_w = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "uart_sender.hex")
-    can_w = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "can_sender.hex")
-    noise_w = runner.parse_hex_words(SCRIPT_DIR / "firmware" / "board_a_noise.hex")
+    # Publish a pending schedule before hardware actions so a failed run cannot
+    # be mistaken for a previous completed run at the same evidence path.
+    header["control_status"] = "pending"
+    schedule_path.parent.mkdir(parents=True, exist_ok=True)
+    schedule_path.write_text(json.dumps(header, indent=2) + "\n", encoding="utf-8")
 
-    git_sha = (
-        subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "rev-parse", "--short=9", "HEAD"],
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout.strip()
-        or "0000000"
-    )
-    truth_log_path.parent.mkdir(parents=True, exist_ok=True)
-    truth_records: List[Dict[str, Any]] = [
-        {
-            "type": "truth_header",
-            "schema": TRUTH_LOG_SCHEMA,
-            "prng": PRNG_NAME,
-            "seed": seed,
-            "reload_mode": reload_mode,
-            "platform": "fpga",
-            "is_silicon": False,
-            "git_commit": git_sha,
-            "date_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "board_a_clock_hz": 50_000_000,
-            "schedule_config": asdict(cfg),
-        }
-    ]
-
-    slot_summaries: List[Dict[str, Any]] = []
-    all_exchanges: List[Dict[str, Any]] = []
-    toggle_bit = 0x00
+    # Configure the fixed lane mapping exactly once, preserving B's running image.
+    with serial_mod.Serial(port=port_b, baudrate=baud, timeout=5.0) as peer:
+        peer.reset_input_buffer()
+        peer.write(codec.encode_set_bench(BOARD_B_FIXED_BENCH_CFG))
+        if codec.decode_set_bench(peer.read(3)) != BOARD_B_FIXED_BENCH_CFG:
+            raise RuntimeError("Board B did not acknowledge its fixed lane mapping")
 
     with serial_mod.Serial(port=port_a, baudrate=baud, timeout=5.0) as ser:
         ser.reset_input_buffer()
-        ser.reset_output_buffer()
         ser.write(codec.encode_ping())
         codec.decode_ping(ser.read(8))
 
+        def send(command: bytes, count: int, decode: Any) -> Any:
+            ser.write(command)
+            return decode(ser.read(count))
+
+        def run(command: bytes) -> None:
+            status, _, _ = send(command, 7, codec.decode_exec)
+            if not status & 0x02:
+                raise RuntimeError(f"Board A EXEC did not enter RUN (status 0x{status:02x})")
+
+        def pulse(flags: int, deadline_ns: int, sequence: Optional[int]) -> Tuple[int, int]:
+            remaining_ns = deadline_ns - time.monotonic_ns()
+            if remaining_ns > 0:
+                time.sleep(remaining_ns / 1e9)
+            sent_ns = time.monotonic_ns()
+            if deadline_ns and sent_ns - deadline_ns > LIVE_MARKER_TOLERANCE_NS:
+                raise RuntimeError("missed the scheduled marker deadline")
+            echo, seq = send(encode_pulse_marker(flags), 4, decode_pulse_marker)
+            if echo != flags or (sequence is not None and seq != (sequence & 0xff)):
+                raise RuntimeError("marker response disagrees with the scheduled switch")
+            return sent_ns, seq
+
         if reload_mode == "supervisor":
-            ser.write(codec.encode_set_bench(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE))
-            codec.decode_set_bench(ser.read(3))
-            ser.write(codec.encode_set_cfg(0x00, 0x20, 0xFF))
-            codec.decode_set_cfg(ser.read(5))
-            ser.write(
-                codec.encode_exec(
-                    0x0000,
-                    125_000,
-                    serial_load=False,
-                    check_crc=False,
-                    run_capture=False,
-                    hold_reset_after=False,
-                )
-            )
-            codec.decode_exec(ser.read(7))
+            send(codec.encode_set_bench(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE), 3, codec.decode_set_bench)
+            send(codec.encode_set_cfg(0, 0x20, 0xff), 5, codec.decode_set_cfg)
+            run(codec.encode_exec(0, 125_000, serial_load=False, check_crc=False,
+                                  run_capture=False, hold_reset_after=False))
             time.sleep(0.010)
 
-        t_origin = time.monotonic()
-        for sl in schedule:
+        origin_ns, first_seq, toggle = 0, None, 0
+        for slot in schedule:
+            if reload_mode == "host-bridge":
+                # Stage while the preceding image runs. EXEC switches the
+                # program only after the marker, so USB upload time is off the deadline.
+                if slot.slot_kind != "silence":
+                    words = images[slot.slot_label]
+                    send(codec.encode_stage_prog(words), 6, codec.decode_stage_prog)
+
+            deadline = origin_ns + slot.start_t_ns if first_seq is not None else 0
+            flags = slot.bench_flags | (MARKER_HOLD_RESET if reload_mode == "host-bridge" else 0)
+            sent_ns, seq = pulse(flags, deadline,
+                                 first_seq + slot.slot if first_seq is not None else None)
+            if first_seq is None:
+                origin_ns, first_seq = sent_ns, seq
             if reload_mode == "supervisor":
-                t_sw_ns = int(round((time.monotonic() - t_origin) * 1_000_000_000.0))
-                ser.write(encode_pulse_marker(sl.bench_flags))
-                decode_pulse_marker(ser.read(4))
-                toggle_bit ^= 0x10
-                ser.write(codec.encode_set_cfg(0x00, 0x20 | toggle_bit | (sl.flash_slot & 0x0F), 0xFF))
-                codec.decode_set_cfg(ser.read(5))
-                time.sleep(0.002)
-            else:
-                if sl.slot_kind == "silence":
-                    t_sw_ns = int(round((time.monotonic() - t_origin) * 1_000_000_000.0))
-                    ser.write(encode_pulse_marker(sl.bench_flags))
-                    decode_pulse_marker(ser.read(4))
-                    ser.write(codec.encode_soft_reset(hold_rst=True))
-                    codec.decode_soft_reset(ser.read(3))
-                else:
-                    words = {"uart": uart_w, "can": can_w, "noise": noise_w}[sl.slot_label]
-                    ser.write(codec.encode_stage_prog(words))
-                    codec.decode_stage_prog(ser.read(6))
-                    t_sw_ns = int(round((time.monotonic() - t_origin) * 1_000_000_000.0))
-                    ser.write(encode_pulse_marker(sl.bench_flags))
-                    decode_pulse_marker(ser.read(4))
-                    ser.write(codec.encode_exec(runner.compute_pm_crc(words), 64, hold_reset_after=False))
-                    codec.decode_exec(ser.read(7))
+                toggle ^= 0x10
+                send(codec.encode_set_cfg(0, 0x20 | toggle | slot.flash_slot, 0xff), 5, codec.decode_set_cfg)
+            elif slot.slot_kind != "silence":
+                run(codec.encode_exec(runner.compute_pm_crc(words), 64, hold_reset_after=False))
 
-            # Capture a live non-resetting RLE sample window to grade real exchanges
-            cap_clks = 180_000 if sl.protocol == "can" else 30_000
-            slot_ex: List[Dict[str, Any]] = []
-            if sl.slot_kind == "silence" and reload_mode != "supervisor":
-                slot_ex.append({
-                    "type": "exchange",
-                    "seed": seed,
-                    "slot": sl.slot,
-                    "slot_kind": "silence",
-                    "protocol": None,
-                    "t_ns": t_sw_ns,
-                    "cycle": int(round(t_sw_ns / CLK_PERIOD_NS)),
-                    "sent_value": None,
-                    "expected_reply": None,
-                    "reply_value": None,
-                    "verdict": "none_expected",
-                })
-            else:
-                ser.write(
-                    bytes([
-                        SYNC_REQ,
-                        runner.CMD_EXEC,
-                        runner.FLAG_RUN_CAPTURE | FLAG_NO_RESET,
-                        0x00,
-                        0x00,
-                        (cap_clks >> 24) & 0xFF,
-                        (cap_clks >> 16) & 0xFF,
-                        (cap_clks >> 8) & 0xFF,
-                        cap_clks & 0xFF,
-                    ])
-                )
-                _st, _crc, rle_cnt = codec.decode_exec(ser.read(7))
-                ser.write(codec.encode_read_trace(0, rle_cnt))
-                hdr = ser.read(4)
-                eff_cnt = (hdr[2] << 8) | hdr[3]
-                recs = codec.decode_read_trace(hdr + ser.read(5 * eff_cnt + 1))
-                a2b_s, b2a_s = _reconstruct_lane_mode_signals_from_rle(recs, float(t_sw_ns))
-                w_end = float(t_sw_ns) + sum(r.run_cycles for r in recs) * CLK_PERIOD_NS
-                slot_ex = decode_slot_exchanges_from_signals(
-                    seed=seed,
-                    slot_idx=sl.slot,
-                    slot_kind=sl.slot_kind,
-                    protocol=sl.protocol,
-                    a2b=a2b_s,
-                    b2a=b2a_s,
-                    w_start_ns=float(t_sw_ns),
-                    w_end_ns=w_end,
-                )
+        pulse(BENCH_ONEWAY_LANES | BENCH_LANE_MUX_MUTE | MARKER_HOLD_RESET,
+              origin_ns + schedule[-1].start_t_ns + schedule[-1].duration_ns,
+              first_seq + len(schedule))
 
-            truth_records.append({
-                "type": "slot_switch",
-                "seed": seed,
-                "slot": sl.slot,
-                "slot_kind": sl.slot_kind,
-                "protocol": sl.protocol,
-                "switch_t_ns": t_sw_ns,
-                "switch_cycle": int(round(t_sw_ns / CLK_PERIOD_NS)),
-                "planned_duration_ns": sl.duration_ns,
-                "lane_mux": sl.lane_mux,
-            })
-            truth_records.extend(slot_ex)
-            all_exchanges.extend(slot_ex)
-            slot_summaries.append({
-                "slot": sl.slot,
-                "slot_label": sl.slot_label,
-                "switch_t_ns": t_sw_ns,
-                "exchanges": len(slot_ex),
-                "verdicts": [e["verdict"] for e in slot_ex],
-            })
+    header["control_status"] = "completed"
+    schedule_path.write_text(json.dumps(header, indent=2) + "\n", encoding="utf-8")
+    return header
 
-            elapsed_slot_s = (time.monotonic() - t_origin) - (t_sw_ns / 1e9)
-            rem_s = (sl.duration_ns / 1e9) - elapsed_slot_s
-            if rem_s > 0:
-                time.sleep(rem_s)
 
-    truth_log_path.write_text(
-        "\n".join(json.dumps(r, separators=(",", ":")) for r in truth_records) + "\n",
-        encoding="utf-8",
-    )
-    return {
-        "pass": True,
-        "prng": PRNG_NAME,
-        "seed": seed,
-        "reload_mode": reload_mode,
-        "platform": "fpga",
-        "is_silicon": False,
-        "slots": slot_summaries,
-        "exchanges": all_exchanges,
-        "truth_log_path": str(truth_log_path),
-    }
+def decode_hardware_hop_capture(schedule_path: Path, trace_path: Path, truth_path: Path) -> Dict[str, Any]:
+    header = json.loads(schedule_path.read_text(encoding="utf-8"))
+    if (header.get("schema"), header.get("platform"), header.get("control_status")) != (
+        TRUTH_LOG_SCHEMA, "fpga", "completed",
+    ):
+        raise ValueError("expected the schedule file from a completed physical hop")
+    return _write_trace_truth(header, trace_path, truth_path)

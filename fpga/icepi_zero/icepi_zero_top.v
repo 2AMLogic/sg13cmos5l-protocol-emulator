@@ -247,7 +247,9 @@ module icepi_zero_top #(
 
   // Outgoing lanes.
   always @(*) begin
-    case (bench_lane_mux)
+    if (!dut_active) begin
+      own_lane_out = 4'hf;
+    end else case (bench_lane_mux)
       2'b00:   own_lane_out = own_bus_drv;                                      // DIRECT
       2'b01:   own_lane_out = {1'b1, own_bus_drv[1], 1'b1, own_bus_drv[0]};     // UART_CROSS
       2'b10:   own_lane_out = {1'b1, can_shared_bus, 1'b1, 1'b1};               // CAN_SHARED
@@ -316,9 +318,13 @@ module icepi_zero_top #(
   // External 40-Pin Header Outputs, Trigger Probes, and Onboard User LEDs
   // -------------------------------------------------------------------------
   wire [2:0] lane_status_uo = dut_active ? dut_uo_out[2:0] : 3'b000;
-  assign uo_out_pad = bench_oneway_lanes
-                      ? {own_lane_out, switch_marker_out, lane_status_uo}
-                      : (bench_gate_uo0_idle ? {dut_uo_out[7:1], own_can_txd} : dut_uo_out);
+  // The upper dedicated outputs are also the physically wired lane pads.
+  // Keep them idle until RUN, even before the host selects the lane mode.
+  wire [3:0] pad_uo_hi = bench_oneway_lanes ? own_lane_out
+      : (dut_active ? dut_uo_out[7:4] : 4'hf);
+  wire [3:0] pad_uo_lo = bench_oneway_lanes ? {switch_marker_out, lane_status_uo}
+      : {dut_uo_out[3:1], bench_gate_uo0_idle ? own_can_txd : dut_uo_out[0]};
+  assign uo_out_pad = {pad_uo_hi, pad_uo_lo};
   assign probe_run_phase  = dut_in_run;
   assign probe_rst_n      = dut_rst_n;
   assign probe_cap_active = capture_active;

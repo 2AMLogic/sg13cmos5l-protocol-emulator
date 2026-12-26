@@ -46,7 +46,8 @@
  *     0x05 CMD_PULSE_MARKER: [A5 05 bench_flags]
  *                            -> [5A 85 bench_flags marker_seq]
  *                            (atomically updates `bench_cfg` and pulses Board A's
- *                             dedicated switch-marker output pin once for 64 clocks)
+ *                             dedicated switch-marker output pin once for 64 clocks;
+ *                             request bit 6 also holds the DUT in reset)
  *     0x10 CMD_STAGE_PROG  : [A5 10 cnt_hi cnt_lo (word_hi word_lo)*cnt]
  *                            -> [5A 90 cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
  *     0x11 CMD_STAGE_BANK  : [A5 11 bank_flags cnt_hi cnt_lo (word_hi word_lo)*cnt]
@@ -756,7 +757,14 @@ module host_bridge #(
         // -------------------------------------------------------------------
         ST_MARKER_RX: begin
           if (rx_valid) begin
-            bench_cfg  <= rx_byte;
+            bench_cfg  <= rx_byte & 8'hBF;
+            // The host-bridge hopper changes the mux and ends the preceding
+            // program on the same edge as the marker. Flash-supervisor mode
+            // omits this flag to keep the supervisor running.
+            if (rx_byte[6]) begin
+              dut_rst_n  <= 1'b0;
+              dut_in_run <= 1'b0;
+            end
             marker_cnt <= 7'd64;
             marker_seq <= marker_seq + 8'd1;
             rsp_buf[0] <= SYNC_RSP;

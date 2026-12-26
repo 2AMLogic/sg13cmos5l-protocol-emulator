@@ -52,7 +52,7 @@
         "role": "hygiene",
         "path": "README.md",
         "passed": true,
-        "content_hash": "sha256:fc60c4b9d6a009bc1f96709ae286f098fca0ff4706929d45f95fd0db47c1271f"
+        "content_hash": "sha256:e72c9e525b4a85251671a60c164841e73d5e2736d8141756c261c416734dd485"
       },
       {
         "check": "present",
@@ -80,7 +80,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/testbenches.txt",
         "passed": true,
-        "content_hash": "sha256:1e477b6d47092ccc1f0b2c5f7bc84b25ced16c9ca7be1519e6fad1d2696473a5"
+        "content_hash": "sha256:ae8b724f8ecd24bc76dbc7aaba7123d92f60a7d080de9654edddbe44404b80e2"
       },
       {
         "check": "present",

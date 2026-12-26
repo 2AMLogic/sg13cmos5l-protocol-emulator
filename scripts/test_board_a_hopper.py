@@ -29,7 +29,7 @@ import board_a_hopper as hopper  # noqa: E402
 import run_icepi_zero as runner  # noqa: E402
 from classifier import rules as rules_classifier, traces as cls_traces  # noqa: E402
 from reference_models import isa  # noqa: E402
-from reference_models.can_2a import CanReceiver  # noqa: E402
+from reference_models.can_2a import CanReceiver, encode_frame  # noqa: E402
 from reference_models.uart import UartDecoder, UartFrameError  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
 
@@ -201,7 +201,19 @@ class BoardAHopperTests(unittest.TestCase):
             self.assertEqual(res["reload_mode"], "supervisor")
             self.assertEqual(res["contention_errors"], 0)
             self.assertEqual(res["marker_reach_b_errors"], 0)
-            self.assertEqual(res["marker_pulses"], len(res["slots"]))
+            self.assertEqual(res["marker_pulses"], len(res["slots"]) + 1)
+            for slot in res["slots"]:
+                self.assertLessEqual(
+                    abs(slot["observed_window_ns"] - slot["planned_duration_ns"]),
+                    hopper.TRACE_TIME_TOLERANCE_NS,
+                )
+            uart_switch = next(s for s in res["slots"] if s["protocol"] == "uart")
+            uart_replies = [e for e in res["exchanges"] if e["slot"] == uart_switch["slot"]]
+            self.assertTrue(any(e["verdict"] == "ok" for e in uart_replies))
+            self.assertTrue(any(
+                e["verdict"] == "wrong" and e["t_ns"] > uart_switch["switch_t_ns"] + 3_000_000
+                for e in uart_replies
+            ))
 
             protocols_run = [s["slot_label"] for s in res["slots"]]
             for required in ("uart", "can", "silence", "noise"):
@@ -239,6 +251,114 @@ class BoardAHopperTests(unittest.TestCase):
             bad_audit = hopper.verify_truth_log_against_la_trace(tampered_path, la_path)
             self.assertFalse(bad_audit["pass"], "verifier must reject tampered wrong->ok verdict")
 
+            for fields in (("switch_t_ns", "switch_cycle"), ("t_ns", "cycle")):
+                tampered = [json.loads(line) for line in truth_path.read_text().splitlines()]
+                for record in tampered:
+                    for field in fields:
+                        if field in record:
+                            record[field] = 0
+                tampered_path.write_text("\n".join(map(json.dumps, tampered)) + "\n")
+                audit = hopper.verify_truth_log_against_la_trace(tampered_path, la_path)
+                self.assertFalse(audit["pass"], audit)
+                self.assertIn("timestamps", audit["reason"])
+
+    def test_can_grades_form_violation_and_duplicate_replies(self) -> None:
+        for bad_form, duplicate, expected in (
+            (False, False, "ok"), (True, False, "wrong"), (False, True, "wrong"),
+        ):
+            with self.subTest(bad_form=bad_form, duplicate=duplicate):
+                bus = Signal(1)
+
+                def frame(start: int, can_id: int, byte: int, bad_tail: bool = False) -> None:
+                    body, tail = encode_frame(can_id, bytes([byte]))
+                    tail[1] = 0  # ACK
+                    if bad_tail:
+                        tail[2] = 0  # illegal dominant ACK delimiter
+                    for i, bit in enumerate(body + tail):
+                        bus.add(start + i * hopper.CAN_BIT_NS, bit)
+
+                frame(40_000, hopper.CAN_REQ_ID, 0x32)
+                frame(540_000, hopper.CAN_REP_ID, 0x33, bad_form)
+                if duplicate:
+                    frame(1_040_000, hopper.CAN_REP_ID, 0x33)
+                result = hopper.decode_slot_exchanges_from_signals(
+                    seed=1, slot_idx=0, slot_kind="protocol", protocol="can",
+                    a2b={2: bus}, b2a={}, w_start_ns=0, w_end_ns=2_000_000,
+                )
+                self.assertEqual(len(result), 1, result)
+                self.assertEqual(result[0]["verdict"], expected, result)
+                self.assertEqual(result[0]["reply_values"], ["0x33"] * (2 if duplicate else 1))
+                self.assertEqual("form" in result[0]["violations"], bad_form)
+
+    def test_physical_trace_grades_late_reply_and_fails_incomplete_or_idle_capture(self) -> None:
+        cfg = hopper.HopScheduleConfig(
+            seed=1, num_slots=1, protocols=("uart",), include_silence=False,
+            include_noise=False, mean_interval_s=0.020, jitter_pct=0.0,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            stem = directory / "hop"
+            schedule = directory / "hop.schedule.json"
+            header = hopper._truth_header(cfg, "host-bridge", "fpga")
+            schedule.write_text(json.dumps({**header, "control_status": "completed"}))
+            trace = directory / "analyzer.txt"
+            events = {0: {}, 1000: {"marker": 1}, 2280: {"marker": 0},
+                      20_001_000: {"marker": 1}, 20_002_280: {"marker": 0}}
+
+            def uart(start: int, lane: str, data: int) -> None:
+                bits = [0] + [(data >> bit) & 1 for bit in range(8)] + [1]
+                for index, level in enumerate(bits):
+                    events.setdefault(start + index * 1000, {})[lane] = level
+
+            uart(300_000, "a", 0x62)
+            uart(311_000, "b", 0x38)
+            uart(10_300_000, "a", 0x63)
+            uart(10_311_000, "b", 0x63)
+
+            def export(sample_times: list[int], end_time: int) -> None:
+                levels = {"a": 1, "b": 1, "marker": 0}
+                rows = []
+                for tick in sorted(sample_times):
+                    levels.update(events[tick])
+                    rows.append(f"{tick} {0xb | levels['a'] << 2:x} "
+                                f"{0xd | levels['b'] << 1:x} {levels['marker']}")
+                trace.write_text("\n".join(rows + [f"# SUMMARY end_ns={end_time}"]) + "\n")
+
+            args = ["--bench", "hop", "--hop-trace", str(trace), "--evidence-out", str(stem)]
+            export(list(events), 20_003_000)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(runner.main(args), 1)
+            evidence = json.loads(stem.with_suffix(".json").read_text())
+            self.assertTrue(evidence["verifier_audit"]["pass"], evidence)
+            self.assertFalse(evidence["replies_correct"])
+            records = [json.loads(line) for line in (directory / "hop.truth.jsonl").read_text().splitlines()]
+            self.assertEqual(
+                [(e["t_ns"], e["verdict"], e["reply_value"]) for e in records if e["type"] == "exchange"],
+                [(300_000, "ok", "0x38"), (10_300_000, "wrong", "0x63")],
+            )
+
+            export([t for t in events if t < 20_001_000], 10_500_000)
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(runner.main(args), 1)
+            self.assertIn("end marker", output.getvalue())
+
+            export([0, 1000, 2280, 20_001_000, 20_002_280], 20_003_000)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(runner.main(args), 1)
+            evidence = json.loads(stem.with_suffix(".json").read_text())
+            self.assertIn("no gradeable request", evidence["verifier_audit"]["reason"])
+
+    def test_silence_records_unexpected_peer_activity(self) -> None:
+        a2b = {k: Signal(1) for k in range(4)}
+        b2a = {k: Signal(1) for k in range(4)}
+        b2a[1].add(3_000_000, 0)
+        b2a[1].add(3_010_000, 1)
+        observations = hopper.decode_slot_exchanges_from_signals(
+            seed=1, slot_idx=0, slot_kind="silence", protocol=None, a2b=a2b, b2a=b2a,
+            w_start_ns=0, w_end_ns=5_000_000,
+        )
+        self.assertEqual(observations[0]["verdict"], "wrong")
+
     def test_turnkey_cli_bench_hop_rehearsal(self) -> None:
         if not _has_iverilog() and ALLOW_NO_IVERILOG:
             self.skipTest("iverilog not installed in this tool-light environment")
@@ -274,6 +394,10 @@ class BoardAHopperTests(unittest.TestCase):
             self.assertFalse(payload["is_silicon"])
             self.assertEqual(payload["seed"], 88742)
             self.assertEqual(payload["prng"], "splitmix64-v1")
+            self.assertEqual(payload["board_b_image"], "classify_rules")
+            self.assertFalse(payload["replies_correct"])  # the classifier is passive
+            self.assertEqual(payload["verifier_audit"]["marker_pulses"], 5)
+            self.assertTrue(Path(f"{ev_stem}.la.txt").exists())
 
 
 def main(argv: list[str] | None = None) -> int:

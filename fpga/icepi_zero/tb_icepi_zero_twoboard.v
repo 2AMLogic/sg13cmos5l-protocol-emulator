@@ -73,6 +73,8 @@ module tb_icepi_zero_twoboard;
   //   `bit 1`   = legacy crossed UART jumper (`Pin 24 <-> Pin 28`)
   //   `bits 5:2`= Issue #887 one-way Lanes 0..3 (`Pins 32,33,8,10 -> Pins 28,3,5,7`)
   reg [7:0] jumper_mask = 8'h00;
+  reg return_lane_1_low = 1'b0;
+  assign ui_ext_in_a[2] = return_lane_1_low ? 1'b0 : 1'bz;
 
   // `ui_ext_in[0]` and `ui_ext_in[7:5]` have `PULLMODE=DOWN` in `icepi_zero.lpf`.
   assign ui_ext_in_a[0]   = 1'b0;
@@ -361,6 +363,10 @@ module tb_icepi_zero_twoboard;
   reg [2047:0] flash_b_path;
   reg [2047:0] la_trace_path;
   integer fd_in, fd_a, fd_b, code, arg_val, idx, dyn_total, fi;
+  time last_marker_cmd_ns;
+  time marker_deadline_ns;
+  integer marker_delay_clks;
+  integer lane_check_mask;
   reg [7:0] op_char, rx_b, cnt_hi_b;
 
   initial begin
@@ -422,6 +428,30 @@ module tb_icepi_zero_twoboard;
           code = $fscanf(fd_in, "%h", arg_val);
           jumper_mask = arg_val[7:0];
           repeat (8) @(posedge clk_a);
+        end else if (op_char == "M") begin
+          // All marker packets take the same number of Board A clocks.
+          // Schedule the first byte relative to the preceding marker packet.
+          code = $fscanf(fd_in, "%h %d", arg_val, marker_delay_clks);
+          if (marker_delay_clks != 0) begin
+            marker_deadline_ns = last_marker_cmd_ns + 64'd20 * marker_delay_clks;
+            if ($time > marker_deadline_ns)
+              $fatal(1, "missed marker deadline by %0d ns", $time - marker_deadline_ns);
+            repeat ((marker_deadline_ns - $time) / 20) @(posedge clk_a);
+          end
+          last_marker_cmd_ns = $time;
+          send_uart_a(8'hA5);
+          send_uart_a(8'h05);
+          send_uart_a(arg_val[7:0]);
+        end else if (op_char == "L") begin
+          code = $fscanf(fd_in, "%d", arg_val);
+          return_lane_1_low = arg_val[0];
+        end else if (op_char == "E") begin
+          // Both real DUTs must be driving the designated lane bits.
+          code = $fscanf(fd_in, "%h", lane_check_mask);
+          if ((u_board_a.dut_uio_oe[7:4] & lane_check_mask[7:4]) !== lane_check_mask[7:4] ||
+              (u_board_b.dut_uio_oe[7:4] & lane_check_mask[3:0]) !== lane_check_mask[3:0])
+            $fatal(1, "missing active lane drivers (expected %h, got %h/%h)",
+                   lane_check_mask[7:0], u_board_a.dut_uio_oe[7:4], u_board_b.dut_uio_oe[7:4]);
         end else if (op_char == "D") begin
           code = $fscanf(fd_in, "%d", arg_val);
           repeat (arg_val) @(posedge clk_a);

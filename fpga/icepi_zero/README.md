@@ -288,25 +288,51 @@ support both reload mechanisms permitted by `#887`:
    hardware-`PM_CRC`-verifies each sender image over Board A's `Flash` USB-C
    port while outgoing lanes stay gated to idle `1`.
 
-- **Seeded PRNG & randomized switch intervals:** Uses explicit 64-bit
-  `SplitMix64` (`prng = "splitmix64-v1"`), choosing across active protocols
-  plus `silence` and `noise` slots with uniform `±25%` switch-interval jitter
-  around `--mean-interval-s 60.0` (`45..75 s` for live demos) or
-  `--mean-interval-s 10.0` (`7.5..12.5 s` for long/video runs), and short
-  millisecond windows in simulation:
-  ```bash
-  # Two-board async-clock simulation rehearsal:
-  python3 fpga/icepi_zero/run_icepi_zero.py \
-    --bench hop --sim-loopback --seed 887001 --slots 6 --reload-mode supervisor
+SplitMix64 (`splitmix64-v1`) picks protocol, silence and noise slots and
+their durations. The default span is 45–75 seconds (`--mean-interval-s 60`).
+Use `--mean-interval-s 10` for 7.5–12.5 seconds. To rehearse both wrappers
+with asynchronous clocks and Board B's fixed passive `classify_rules` image:
 
-  # Live bench run (1-minute average, 45..75 s random intervals; use --mean-interval-s 10 for video/long runs):
-  python3 fpga/icepi_zero/run_icepi_zero.py \
-    --bench hop --port /dev/ttyUSB0 --seed 887001 --slots 20 --mean-interval-s 60
-  ```
-- **Truth log (`board-a-truth-log/v1`, `.truth.jsonl`):** Emitted from Board A's
-  live non-resetting 24-bit RLE lane capture (`FLAG_NO_RESET` in
-  `host_bridge.v`, capturing both `a2b[3:0]` and `b2a[3:0]` plus `SW_MARKER` at
-  `50 MHz`) or external logic-analyzer captures (`+LA_TRACE`), recording `prng`,
-  `seed`, `slot`, `protocol`/`silence`/`noise`, `switch_t_ns`, `sent_value`,
-  `expected_reply`, `reply_value`, and `verdict` (`ok` / `wrong` / `timeout` /
-  `none_expected`), graded by `verification/reference_models/{uart,can_2a}.py`.
+```bash
+python3 fpga/icepi_zero/run_icepi_zero.py \
+  --bench hop --sim-loopback --seed 887001 --slots 6 --reload-mode supervisor
+```
+
+For a live run, start Board B's intended detector/responder image
+independently. The runner selects Board B's fixed `0x08` lane mapping once via
+`--port-b`, leaving its program running throughout the hop. Board A owns the
+entire schedule. A laptop reload pre-stages the next image and holds A's DUT
+in reset on the marker edge until the new image starts. A pulsed marker at
+the end closes the final slot and puts A's lanes in idle.
+
+1. Arm a continuously recording analyzer at 50 MHz or faster on all eight
+   one-way lanes and A's Header Pin 23. Start before the first pulse and stop
+   after the final pulse has fallen. Keep all transitions in one timebase.
+2. Run the boards. The command writes a schedule file and reports
+   `CAPTURE PENDING`.
+   ```bash
+   python3 fpga/icepi_zero/run_icepi_zero.py --bench hop \
+     --port /dev/ttyUSB0 --port-b /dev/ttyUSB1 --seed 887001 --slots 20 \
+     --mean-interval-s 60 --evidence-out /tmp/live-hop
+   ```
+3. Export or normalize the analyzer's transition table to whitespace-separated
+   `t_ns a2b_hex b2a_hex marker` rows. Start with an initial sample with the
+   marker low, give each lane bank as a hex nibble with lane 0 in bit 0, and
+   finish the file with `# SUMMARY end_ns=<last captured ns>`. Include quiet
+   periods in the capture duration. The two-board simulation's `.la.txt`
+   export is also accepted.
+   ```bash
+   python3 fpga/icepi_zero/run_icepi_zero.py --bench hop \
+     --hop-trace /tmp/analyzer.txt --evidence-out /tmp/live-hop
+   ```
+
+The decoder writes `board-a-truth-log/v1` JSONL and grades the entire
+marker-to-marker window using the UART and CAN reference receivers. Each
+exchange records sent data, all associated replies, and any receiver
+violations. The audit checks time fields to one 50 MHz sample (20 ns) and
+checks each physical marker interval within 5 ms of its seeded duration for
+host/USB scheduling jitter. Missing marker boundaries or protocol slots
+without a gradeable request fail the observation. A complete request cut
+off before it could receive a full reply can be recorded as `interrupted`.
+The passive simulation can pass the wire audit while recording reply
+timeouts. Physical grading reports a failure for wrong replies or timeouts.
