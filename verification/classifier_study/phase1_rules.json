@@ -1,5 +1,5 @@
 {
-  "commit": "9f795d9ff68aed89f697a957c5a72a22cdb54573",
+  "commit": "4ce3ca24ee3949ca186d3b078a372fdf9699d541",
   "exact_definition": "enumerated across every possible quantised input token and class score state of the replaced sub-computation with zero disagreements",
   "format": "classifier-compression-rules 1",
   "git_dirty": false,
@@ -8,8 +8,9 @@
     {
       "enumerated_combinations": 5120,
       "enumerated_disagreements": 0,
+      "enumeration_status": "complete",
       "exactness": "exact",
-      "replaced_parameter_cells": 2,
+      "matched_table_cells": 2,
       "replaced_part": "score_delta_subtable[class=uart, pulse_band==0 & multi_wire==0]",
       "resolved": {
         "class_index": 0,
@@ -39,7 +40,8 @@
         "name": "exact_const_uart_pulse_band0_multi_wire0",
         "replaced_part": "score_delta_subtable[class=uart, pulse_band==0 & multi_wire==0]",
         "source": "extracted",
-        "target_token": 0
+        "target_token": 0,
+        "token_layout": null
       },
       "validation_disagreement_rate": 0.0,
       "validation_step_disagreements": 0,
@@ -48,8 +50,9 @@
     {
       "enumerated_combinations": 5120,
       "enumerated_disagreements": 231,
+      "enumeration_status": "complete",
       "exactness": "approximate",
-      "replaced_parameter_cells": 4,
+      "matched_table_cells": 4,
       "replaced_part": "score_delta_subtable[class=i2c, pulse_band==0]",
       "resolved": {
         "class_index": 2,
@@ -75,7 +78,8 @@
         "name": "i2c_sub350ns_pulse_penalty",
         "replaced_part": "score_delta_subtable[class=i2c, pulse_band==0]",
         "source": "task",
-        "target_token": 0
+        "target_token": 0,
+        "token_layout": null
       },
       "validation_disagreement_rate": 0.13224,
       "validation_step_disagreements": 121,
