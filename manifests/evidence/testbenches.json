@@ -1396,7 +1396,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_end_to_end.py",
         "passed": true,
-        "content_hash": "sha256:6b0f728d6a53c72949d35a942342d2615ebd78cf9c7b3c1dcc684028fd83d112"
+        "content_hash": "sha256:8bd4fb73d9678a13f8686e5b143afde838615436fc983f57abb6947216067e59"
       },
       {
         "check": "present",
