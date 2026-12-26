@@ -151,8 +151,8 @@ REPLY_CAN_ID = 0x322
 # Where the classifier's start falls in the node's attempt (bits after the
 # node's SOF). `rules.classify` names the traffic CAN for 28..40.
 NODE_PHASE_BITS = 34
-# Edge (from the rig's edge 0) on which Engine 1 is started on this chain;
-# `test_...` logs the edge it sees and asserts this value.
+# Edge (from the rig's edge 0) on which Engine 1 is started on this chain. It
+# sets the node's launch phase (`NODE_START_NS`); the CAN test asserts it.
 CLASSIFIER_LAUNCH_EDGE = 111_283
 NODE_START_NS = (CLASSIFIER_LAUNCH_EDGE * CLK_PERIOD_NS - NODE_PHASE_BITS * NODE_BIT_NS)
 # Rounded onto a mid-clock-phase node grid, relative to the rig's edge 0:
@@ -166,6 +166,15 @@ UART_BIT_NS = 1e9 / UART_BAUD
 UART_BIT_PS = 1_000_000_000_000 // UART_BAUD     # 52,083,333 ps: whole picoseconds
 UART_BYTES = [0x55] * 12
 UART_START_NS = 2_600_000          # relative to the rig's edge 0: after the classifier started
+
+# The published CAN latency split, in core cycles (loading is
+# `SUPERVISOR_LOAD_CYCLES`). The run is deterministic, so the tolerance only
+# absorbs float rounding of the ns stamps: a moved boundary fails the bench and
+# the record and `firmware/README.md` must be re-measured with it.
+CAN_IDENTIFYING_CYCLES = 43_148.5   # first physical edge on W2 -> verdict
+CAN_JOINING_CYCLES = 36_182.0       # Engine 2's first fetch -> first dominant
+CAN_TOTAL_CYCLES = 131_825.5        # first physical edge -> ACK drive
+SPLIT_TOLERANCE_CYCLES = 0.01
 
 
 class Running:
@@ -534,6 +543,10 @@ async def test_hear_can_load_can_and_acknowledge_a_retried_frame(dut):
             f"the classifier named the bus {board.verdict!r} ({board.verdict:#04x}); "
             f"expected CAN {answers.CAN_BYTE:#04x}")
 
+        assert board.marks["classifier_start"] == CLASSIFIER_LAUNCH_EDGE, (
+            f"Engine 1 started on edge {board.marks['classifier_start']}, not {CLASSIFIER_LAUNCH_EDGE}: "
+            "the node's launch phase has moved")
+
         # Cross-check the name and its edge against the host model of the classifier.
         wf = board.classifier_waveform()
         model_ans, model_commit_ns = rules.classify(wf)
@@ -566,6 +579,11 @@ async def test_hear_can_load_can_and_acknowledge_a_retried_frame(dut):
         identifying = cycles("first_edge", "verdict")
         joining = cycles("peer_start", "first_dominant")
         total = cycles("first_edge", "first_dominant")
+        for what, got, want in (("identifying", identifying, CAN_IDENTIFYING_CYCLES),
+                                ("joining", joining, CAN_JOINING_CYCLES),
+                                ("total", total, CAN_TOTAL_CYCLES)):
+            assert abs(got - want) <= SPLIT_TOLERANCE_CYCLES, (
+                f"{what} took {got} cycles; the published split says {want}")
         missed = sum(1 for d in node.log if d.kind == "ack_error")
         acked = [d for d in node.log if d.kind == "ack_ok"]
         assert len(acked) == 1 and missed >= 1, f"ack_ok={len(acked)}, ack_error={missed}"
