@@ -108,7 +108,9 @@ theorem head7 (mem : Mem256) (u r2 : BitVec 8) (w : BitVec 16) (c : BitVec 32) (
   have w29 : memRead8 mem 0x29#8 = 0xA600#16 := hcode _ (by decide)
   have w2A : memRead8 mem 0x2A#8 = 0xA013#16 := hcode _ (by decide)
   have w2B : memRead8 mem 0x2B#8 = 0x8400#16 := hcode _ (by decide)
-  have w2C : memRead8 mem 0x2C#8 = 0xA200#16 := hcode _ (by decide) -- proof-obligation: td-plus-midbit
+  have w2C : memRead8 mem 0x2C#8 = 0xA200#16 := calc
+    memRead8 mem 0x2C#8 = eth10btPWord 0x2C#8 := hcode 0x2C#8 (by decide)
+    _ = 0xA200#16 := by rfl -- proof-obligation: td-plus-midbit
   have w2D : memRead8 mem 0x2D#8 = 0x9A03#16 := hcode _ (by decide)
   have w2E : memRead8 mem 0x2E#8 = 0xA600#16 := hcode _ (by decide)
   have w2F : memRead8 mem 0x2F#8 = 0x8000#16 := hcode _ (by decide)
@@ -631,7 +633,9 @@ theorem prologue_sync15 (mem : Mem256)
   have w07 : memRead8 mem 0x07#8 = 0xA01B#16 := hcode _ (by decide)
   have w08 : memRead8 mem 0x08#8 = 0x1003#16 := hcode _ (by decide)
   have w09 : memRead8 mem 0x09#8 = 0xA01A#16 := hcode _ (by decide)
-  have w0A : memRead8 mem 0x0A#8 = 0xB004#16 := hcode _ (by decide)
+  have w0A : memRead8 mem 0x0A#8 = 0xB004#16 := calc
+    memRead8 mem 0x0A#8 = eth10btPWord 0x0A#8 := hcode 0x0A#8 (by decide)
+    _ = 0xB004#16 := by rfl -- proof-obligation: engine-phase-lock
   simp only [fwRun]
   generalize h1 : fwStep mem s = s1; have c1 := h1; simp only [fwStep, asyncIdealStep, hs, coreResetState] at c1; rw [w00] at c1; simp_fw at c1
   generalize h2 : fwStep mem s1 = s2; have c2 := h2; simp only [fwStep, asyncIdealStep] at c2; rw [← c1, w01] at c2; simp_fw at c2

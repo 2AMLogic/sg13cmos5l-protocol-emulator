@@ -23,21 +23,20 @@ state, pin inputs and other SRAM words cannot add or remove a clock cycle.
 
 | Check | Artifact checked | Result |
 |---|---|---|
-| **Lean 4 theorems** | Operational model & Layer 9 firmware proofs (`formal/lean/Layer1..9*.lean`, `formal/SpineProofs.lean`, `13` files) | **167 theorems**, `0 sorry`, `0` custom axioms, no Mathlib (cold compile + `#print axioms`, `264.37 s`) |
-| **Direct RTL unbounded checks** | Verilog RTL (`rtl/*.v`, `src/tt_um_2amlogic_protocol_emulator.v`) via Yosys + Z3 | **50 of 50** checks across `7` SMT suites (`114.48 s`) |
-| **Routed gate-level equivalence** | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`sha256:49f333b3…`, all 4 SRAMs) via `yosys-abc dsec` | **47 of 47** port bundles / **380** physical output bits (`272.79 s`) |
-| **Second-engine SVA / PDR checks** | Core & 4,097-edge serial-load monitors (`verification/formal/*.sv`) via `yosys-abc pdr` + Yosys `sim` | **27 of 27** assertions proved (`208.73 s`; optional `rIC3` not installed on run host, skipped) |
-| **Instruction timing, firmware-image & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `52` `.cycles.txt` reports, `boot_rom.hex`, `eth_10bt_{p,n}.hex` and RTL | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words + **both 256-word `eth_10bt` images** (`0.31 s` with the then-current 47 reports) |
-| **Planted bugs (negative controls)** | Synthetic faults across Layers 1–8 RTL/tables, Layer 9 Lean firmware timing/polarity/passive-listen proofs & `.hex` images, and the routed gate-level netlist | **28 of 28** caught (`177.25 s`; `20 of 20` active in `--quick`, `8` Lean-dependent mutants skipped) |
+| **Lean 4 theorems** | Operational model & Layer 9 firmware proofs (`formal/lean/Layer1..9*.lean`, `formal/SpineProofs.lean`, `13` files) | **167 theorems**, `0 sorry`, `0` custom axioms, no Mathlib (cold compile + `#print axioms`, `79.39 s`) |
+| **Direct RTL unbounded checks** | Verilog RTL (`rtl/*.v`, `src/tt_um_2amlogic_protocol_emulator.v`) via Yosys + Z3 | **50 of 50** checks across `7` SMT suites (`20.51 s`) |
+| **Routed gate-level equivalence** | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`sha256:49f333b3…`, all 4 SRAMs) via `yosys-abc dsec` | **47 of 47** port bundles / **380** physical output bits (`84.18 s`) |
+| **Second-engine SVA / PDR checks** | Core & 4,097-edge serial-load monitors (`verification/formal/*.sv`) via `yosys-abc pdr` + Yosys `sim` | **27 of 27** assertions proved (`46.38 s`; optional `rIC3` not installed on run host, skipped) |
+| **Instruction timing, firmware-image & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `52` `.cycles.txt` reports, Boot ROM, RTL and the four Layer 9 firmware images | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words + **four 256-word firmware images** (`0.33 s` for cycle reports and image checks) |
+| **Planted bugs (negative controls)** | Synthetic faults across Layers 1–8 RTL/tables, Layer 9 Lean firmware timing/polarity/passive-listen proofs & `.hex` images, and the routed gate-level netlist | **28 of 28** caught (`45.14 s`; `20 of 20` active in `--quick`, `8` Lean-dependent mutants skipped) |
 
 The stage timings come from a cold `python3 formal/verify_spine.py` run on
-`2026-12-25` at `835a9072e` (`PDK_ROOT` unset, pinned `sg13cmos5l_stdcell.v` verified in
-`$TMPDIR`): shared 16-thread Intel Xeon Platinum 8488C Linux worker (Ubuntu
-24.04.4), `Python 3.12.3`, `Lean 4.37.1`, `Yosys 0.67+post`, `ABC 1.01`,
-`Z3 5.5.0` (`rIC3` not installed, skipped), `RESULT: PASS` in **`451.37 s`**
-wall-clock (independent stages run concurrently, so stage timings include
-contention; `python3 formal/verify_spine.py --quick` completed in **`180.99 s`**
-with `RESULT: PARTIAL`). Timings depend strongly on the host and its load.
+`2026-12-26` with `PDK_ROOT` unset and the SHA-256-pinned standard-cell model
+fetched into `$TMPDIR`. The 16-thread Intel Xeon Platinum 8488C worker used
+Ubuntu 24.04.5, Python 3.12.3, Lean 4.37.1, Yosys 0.67+post, ABC 1.01 and Z3 4.16.0.
+The wall-clock result was **PASS in `130.59 s`**. Independent stages run
+concurrently and timings vary with host load.
+
 "8 layers" (`109` theorems in Layers 1–8 +
 `SpineProofs.lean`) names the silicon-to-host hardware/toolchain chain; Layer 9
 (`58` theorems across `Layer9Eth10btImage.lean`, `Layer9FirmwareTiming.lean`,
@@ -248,14 +247,8 @@ python3 formal/verify_spine.py
 python3 formal/verify_spine.py --quick
 ```
 
-**Measured run (`2026-12-25`, full Layer 1–9 spine, `PDK_ROOT` unset):**
-shared 16-thread Intel Xeon Platinum 8488C Linux worker (Ubuntu 24.04.4),
-`Python 3.12.3`, `Lean 4.37.1`, `Yosys 0.67+post`, `ABC 1.01`, `Z3 5.5.0`
-(`rIC3` not installed, skipped).
-Full cold run: **`451.37 s`** (`PASS`, `167` Lean theorems + `28/28` mutants,
-Stage 5 directly against
-`verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v`).
-That run matched 47 cycle reports. The current inventory also includes
-`classify_rules.asm` (#867), the CAN pair (#885), `i2c_target.asm` (#876),
-and `i2s_rx.asm` (#947).
-Quick partial run (`--quick`): **`180.99 s`** (`RESULT: PARTIAL (Lean rebuild skipped)`, `20/20` active mutants killed, `8` Lean mutants skipped).
+The full run matched `52` cycle reports and the four Layer 9 firmware tables.
+Stage 5 used the committed routed netlist
+`verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v`.
+The earlier `2026-12-25` quick run finished in `180.99 s` with `20/20` active
+mutants killed and `8` Lean-dependent mutants skipped.

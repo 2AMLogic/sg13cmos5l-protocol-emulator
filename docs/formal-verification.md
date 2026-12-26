@@ -4,7 +4,10 @@
 
 "8-Layer" names the silicon-to-host hardware and toolchain chain (Layers 1 to 8, `109` theorems). [Layer 9](#layer-9-epic-880-phase-1--protocol-firmware-timing-tdtd--opposition--passive-listen-harmlessness-formalleanlayer9lean) (`58` theorems across 4 Lean modules) builds on Layers 1–8 to prove protocol-level properties of shipped firmware (10BASE-T frame-body Manchester timing, coupled 2-engine `TD+`/`TD-` differential opposition, and passive-listen unknown-bus harmlessness); no cross-layer hardware theorem (`S.1..S.6`) depends on Layer 9.
 
-Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`28/28` faults killed)**. Verified in one fresh cold `python3 formal/verify_spine.py` run on `2026-12-25` (shared 16-thread Intel Xeon Platinum 8488C Linux worker, Ubuntu 24.04.4, `Python 3.12.3`, `Lean 4.37.1`, `Yosys 0.67+post`, `ABC 1.01`, `Z3 5.5.0`, `RESULT: PASS` in **`451.37 s`**). For a concise one-page judge summary (quoted theorem, proof-chain diagram, and scope boundaries), see [`docs/formal-proofs.md`](formal-proofs.md).
+Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`28/28` faults killed)**. A cold `python3 formal/verify_spine.py` run on `2026-12-26` passed in
+**`130.59 s`** on a 16-thread Intel Xeon Platinum 8488C worker with Ubuntu 24.04.5,
+Python 3.12.3, Lean 4.37.1, Yosys 0.67+post, ABC 1.01 and Z3 4.16.0.
+For a concise one-page judge summary (quoted theorem, proof-chain diagram, and scope boundaries), see [`docs/formal-proofs.md`](formal-proofs.md).
 
 ---
 
@@ -29,7 +32,7 @@ flowchart TD
 | Verification Tier | Engine(s) | Scope | Obligation Count |
 |---|---|---|---|
 | **Machine-Checked Proof Spine** | Lean 4 (`4.37.1`, standard kernel only) | `formal/SpineProofs.lean` + `formal/lean/Layer1..9*.lean` (`13` files) | **167 public theorems** (`0` `sorry`, `0` custom axioms) |
-| **Boot-ROM & Firmware Image Equivalence** | Lean 4 + Python + `asm.py` + `gen_lean_eth10bt.py --check` | Lean `bootRomWord` vs `boot_rom.hex`/RTL/`boot_rom.asm` + `eth10bt{P,N}Word` vs `eth_10bt_{p,n}.hex` | **256 / 256 Boot-ROM words** + **2 × 256 `eth_10bt` words** |
+| **Boot-ROM & Firmware Image Equivalence** | Lean 4 + Python + `asm.py` + `gen_lean_eth10bt.py --check` | Lean `bootRomWord` vs `boot_rom.hex`/RTL/`boot_rom.asm`, and Lean tables vs the two Ethernet images, classifier and supervisor hex files | **256 / 256 Boot-ROM words** + **4 × 256 Layer 9 image words** |
 | **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` (including `0x1A..0x1F`) + all `52` `.cycles.txt` reports | **65,536 / 65,536 words** + **52 firmware reports** |
 | **Direct RTL Unbounded Proofs** | Yosys `write_smt2 -wires` + Z3 | `formal/smt/*.smt2` across `protocol_core`, `protocol_engine_shim`, `protocol_program_memory`, `protocol_boot_rom`, 4-engine top | **50 unbounded SMT checks** (`7` suites) |
 | **4-SRAM Gate-Level Sequential LEC** | Yosys (`zinit -all`) + `yosys-abc` (`dsec`) | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`49f333b3…`, all 4 SRAMs; `--gl-netlist` overrides) | **47 unbounded sequential port-bundle assertions / 380 output bits** (`24` pad bits + `4 x 89` SRAM pins + CTS clock collapse) |
@@ -51,7 +54,7 @@ python3 formal/verify_spine.py
 # Partial check: skip the Lean 4 kernel rebuild, run all RTL/gate-level/PDR & 20 non-Lean mutant checks
 python3 formal/verify_spine.py --quick
 
-# Verify Layer 9 Lean image tables match committed eth_10bt_{p,n}.hex (also in npm run lint & Stage 2b)
+# Check that the Layer 9 Lean tables match the four committed firmware images
 python3 formal/tools/gen_lean_eth10bt.py --check
 
 # Force clean-machine pinned stdcell fetch (ignores any ambient local PDK install)
@@ -229,6 +232,6 @@ For the 5 `lean_proof` mutants (`#23–#27`), `formal/verify_spine.py` requires 
 | 23 | `eth_10bt_p_halfbit_off_by_one` | Layer 9 | Timing import of `Layer9Eth10btComplement.lean` | Replaces bit-4 `NOP` at `0x45` (`0x0000`) with `WAIT 1` (`0xB001`), slipping off the 3-cycle half-bit grid | Lean 4 kernel rejects `Layer9FirmwareTiming.lean` (`head7` / `eth10btP_frame_manchester_grid_and_midbit`) |
 | 24 | `eth_10bt_p_missing_midbit_transition` | Layer 9 | `Layer9Eth10btImage.lean -> Layer9FirmwareTiming.lean` | Replaces bit-0 mid-bit `OUT UO_OUT, R0` at `0x2C` (`0xA200`) with `OUT UO_OUT, R1` (`0xA600`), omitting mid-bit transition | Lean 4 kernel rejects `Layer9FirmwareTiming.lean` (`head7` / `eth10btP_frame_manchester_grid_and_midbit`) |
 | 25 | `eth_10bt_n_polarity_flip` | Layer 9 | `Layer9Eth10btImage.lean -> Layer9Eth10btComplement.lean` | Replaces `eth_10bt_n` `OUT UIO_OUT, R1` at `0x1C` (`0xA700`) with `OUT UIO_OUT, R0` (`0xA300`), breaking `TD+`/`TD-` opposition | Lean 4 kernel rejects `Layer9Eth10btComplement.lean` (`n_tail7` / `eth10bt_two_engine_complementary_all_payloads`) |
-| 26 | `eth_10bt_align_wait_off_by_one` | Layer 9 | `Layer9Eth10btImage.lean -> Layer9Eth10btComplement.lean` | Replaces post-`ENG_CTRL` `WAIT 4` at `0x0A` (`0xB004`) with `WAIT 3` (`0xB003`), desynchronizing `TD+` and `TD-` by 1 cycle | Lean 4 kernel rejects `Layer9Eth10btComplement.lean` (`twoEngine_startup16_phase_lock`) |
+| 26 | `eth_10bt_align_wait_off_by_one` | Layer 9 | `Layer9Eth10btImage.lean -> Layer9Eth10btComplement.lean` | Replaces post-`ENG_CTRL` `WAIT 4` at `0x0A` (`0xB004`) with `WAIT 3` (`0xB003`), desynchronizing `TD+` and `TD-` by 1 cycle | Lean rejects `prologue_sync15` in the timing import of the complement proof |
 | 27 | `classifier_supervisor_grants_bus_pin` | Layer 9 | `supervisor.hex` table → `Layer9PassiveListen.lean` | Changes the actual Slot-1 release command (`0x24: LDI R3, 0x00 → LDI R3, 0x40`) to give Engine 1 W2 | Lean rejects the listening-mask obligation of `classifyRules_slot1_supervisor_configuration` |
 | 28 | `gl_netlist_bit_flip` | Gate-Level | `4-SRAM gate-level netlist` | Inserts `sg13cmos5l_inv_1` inversion on `uo_out[0]` | Stage 5 `gate_level_equiv` (`47`-bundle / `380`-bit ABC `dsec`) |
