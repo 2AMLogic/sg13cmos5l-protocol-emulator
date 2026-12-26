@@ -2681,7 +2681,7 @@ on `RX` = `ui_in[1]` — the same dedicated input pad used by `uart_rx`,
 `midi_rx` and `modbus_rtu` (reusing the RS-485 transceiver's `R` output while
 leaving `uio[0..3]` free for a 4-wire SPI flash module and avoiding
 `ui_in[7]` `PROG_MODE`, `ui_in[6:5]` boot straps, `ui_in[3:2]` `BANK_ID`, and
-`ui_in[0]` `PROG_SER`). It qualifies a BREAK by requiring `250 x 12 = 3,000`
+`ui_in[0]` `PROG_SER`). While hunting from idle it qualifies a BREAK by requiring `250 x 12 = 3,000`
 cycles nominal (`60.0 us` at 50 MHz: rejects `<= 2,988` cycles, accepts `>=
 3,004` cycles — strictly above the `1,800`-cycle `0x00` data low and `<=
 4,400`-cycle `88 us` E1.11 receiver limit), arms start-code detection within
@@ -2691,7 +2691,10 @@ publishing each byte, and publishes channels `1..3` in slot order on
 `uo_out[7:0]` (`dmx512_rx_result`), qualified by 2-cycle pre-settled data
 setup and 2-cycle active-high one-hot push-pull strobes `CH1_STB` = `uio[5]`,
 `CH2_STB` = `uio[6]`, `CH3_STB` = `uio[7]` (`pin_modes.dmx512_rx`:
-`UIO_DIR = 0xE0`, `UIO_OD = 0x00`; `uio[4]` remains a pure input). Stopping
+`UIO_DIR = 0xE0`, `UIO_OD = 0x00`; `uio[4]` remains a pure input). After a low first stop, the receiver
+discards the byte and polls RX for 200 consecutive low samples at 12-cycle
+spacing. This fits within an 88 us BREAK even when it began at the slot start.
+A sampled high returns the receiver to the 250-poll hunt. Stopping
 the engine at any instant under DR 0027 (`WCTL ENG_CTRL`) or asserting chip
 `rst_n = 0` clears `uio_oe` to `0x00` and `uo_out` to `0x00`. The
 `dmx512_rx_mask`, `dmx512_rx_strobes` and `bench_dmx512_rx` patterns hold

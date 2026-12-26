@@ -1164,19 +1164,24 @@ klt functional-verification verification/request-firmware-dmx512.json --format j
 ### `dmx512_rx.asm` — DMX512 receiver (issue #906)
 
 The receiver counterpart to `dmx512_tx.asm` (split from #892 under epic #888;
-post-DR 0028 firmware addition on the frozen DR 0017 ISA, **163 words**, zero
+post-DR 0028 firmware addition on the frozen DR 0017 ISA, **158 words**, zero
 `HALT` instructions so it loops forever). It receives 250 kbaud 8N2 (`200` core
 cycles/bit) DMX512 universes on `RX = ui_in[1]` (DR 0010's `dmx512_rx` phase,
 sharing the UART / MIDI / Modbus RS-485 transceiver `R` pad and leaving
 `uio[0..3]` free for a 4-wire SPI flash module):
 
-- **BREAK threshold (`250 x 12 = 3,000` cycles nominal = `60.0 us` at 50 MHz):**
+- **Idle BREAK threshold (`250 x 12 = 3,000` cycles nominal = `60.0 us` at 50 MHz):**
   `break_hunt` polls `ui_in[1]` every 5 cycles while high and `break_loop`
   (`dmx512_rx_break_poll`, 12 cycles/pass) rejects every low `<= 2,988` cycles
   (`59.76 us`) while accepting every low `>= 3,004` cycles (`60.08 us`) —
   strictly above the `1,800`-cycle longest legal `0x00` data low (`1,890`
   cycles at `+5%` slow sender) and `<=` the `4,400`-cycle (`88.0 us`) E1.11
   receiver BREAK limit, so starting mid-packet is safe.
+  After a low first stop sample the receiver discards the byte and polls RX
+  low for a fresh 200 passes (2,400 cycles nominal). Any sampled high resets
+  the count. Even if BREAK began at the slot start, this finishes within
+  4,307 clocks. If the second stop alone fails, the high first stop bounds the
+  elapsed low time and the receiver uses the full 250 passes.
 - **Mark-after-break & 8N2 slot sampling:** `wait_mab` (3-cycle rising-edge
   poll) hands off to `sc_wait_start` within `4..6` cycles of the BREAK rising
   edge (`<< 400`-cycle / `8.0 us` minimum MAB). Each slot samples start bit at

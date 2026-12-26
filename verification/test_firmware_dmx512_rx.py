@@ -8,7 +8,7 @@ core, receives 250 kbaud 8N2 (`200` core cycles/bit) DMX512 packets on
 `RX = ui_in[1]` (DR 0010's `dmx512_rx` phase, sharing the UART/Modbus RS-485
 receive pad and leaving `uio[0..3]` free for SPI flash):
 
-  1. Synchronises on a DMX512 BREAK strictly longer than the `1,800`-cycle
+  1. From idle hunt, synchronises on a DMX512 BREAK strictly longer than the `1,800`-cycle
      longest legal `0x00` data low (`250 x 12 = 3,000` cycles nominal,
      rejecting any low `<= 2,988` cycles and accepting every low `>= 3,004`
      cycles, well within the `4,400`-cycle / `88 us` receiver recognition
@@ -402,8 +402,8 @@ async def test_committed_image_is_fresh(dut):
         assert cyc == want_cyc, f"{sec_name}: {cyc} cycles != {want_cyc}"
         assert branches == "true", f"{sec_name} must carry its loop branch"
 
-    assert len(program.warnings) == 20, (
-        f"expected 20 documented pin-handshake/framing warnings, got "
+    assert len(program.warnings) == 19, (
+        f"expected 19 documented pin-handshake/framing warnings, got "
         f"{len(program.warnings)}: {program.warnings}"
     )
     assert all("IN-sampled" in w for w in program.warnings), program.warnings
@@ -552,6 +552,39 @@ async def test_model_encoded_packets_and_edge_cases(dut):
     got = await run_rx_stream(dut, line)
     assert got == expected, f"published sequence mismatch:\n  got:  {got}\n  want: {expected}"
     dut._log.info(f"model-encoded stream passed: {len(got)} strobed channel writes verified")
+
+
+@cocotb.test()
+async def test_break_interrupts_channel_after_d0(dut):
+    """An 88 us BREAK starting at D1 must recover the very next universe."""
+    start_clock(dut)
+    for phase in range(5):
+        line = Signal(1, name="break_at_d1")
+        ch2 = encode_packet(0, [0x2A], line=line, t0=(200.5 + phase) * CLK_PERIOD_NS)
+        line.add(ch2, 0)  # start bit
+        line.add(ch2 + MODEL_PERIOD_NS, 1)  # D0 was already received high
+        channels = [0x51, 0x62, 0x73]
+        encode_packet(0, channels, break_ns=BREAK_MIN_NS, mab_ns=MAB_MIN_NS,
+                      line=line, t0=ch2 + 2 * MODEL_PERIOD_NS)
+        got = await run_rx_stream(dut, line)
+        assert got == [(1, 0x2A), *enumerate(channels, start=1)], (phase, got)
+
+
+@cocotb.test()
+async def test_short_stop_mark_separates_data_lows(dut):
+    """Two zero slots separated by a 50-clock mark cannot qualify as BREAK."""
+    start_clock(dut)
+    for phase in range(5):
+        line = Signal(1, name="short_stop_mark")
+        ch2 = encode_packet(0, [0x2A], line=line, t0=(200.5 + phase) * CLK_PERIOD_NS)
+        line.add(ch2, 0)  # start + eight zero bits = 1,800 clocks low
+        mark = ch2 + 9 * MODEL_PERIOD_NS
+        line.add(mark, 1)
+        end = append_raw_slots(line, [0, 0, 0xDE, 0xAD, 0xBE], mark + 50 * CLK_PERIOD_NS)
+        control = [0x84, 0x95, 0xA6]
+        encode_packet(0, control, line=line, t0=end)
+        got = await run_rx_stream(dut, line)
+        assert got == [(1, 0x2A), *enumerate(control, start=1)], (phase, got)
 
 
 @cocotb.test()

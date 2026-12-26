@@ -41,8 +41,8 @@
 ;      - Once RX falls low, `break_loop` samples `ui_in[1]` every 12 cycles
 ;        (240 ns << 200-cycle bit / 400-cycle minimum MAB); any high sample
 ;        restarts `break_hunt` from 250.
-;      - Every low pulse <= 2,988 cycles (59.76 us) is rejected; every low
-;        pulse >= 3,004 cycles (60.08 us) is accepted.
+;      - From idle hunt, lows <= 2,988 cycles (59.76 us) are rejected and
+;        lows >= 3,004 cycles (60.08 us) are accepted.
 ;      - Strictly above the longest legal data low (start + eight 0 bits =
 ;        1,800 cycles nominal, 1,890 cycles at +5% slow sender -> >1,098 cycles
 ;        margin) and <= the 4,400-cycle (88.0 us) E1.11 receiver BREAK limit
@@ -74,30 +74,28 @@
 ;        publishes nothing and returns to `break_hunt`.
 ;      - Slots 1..3 (channels 1..3): each channel is published ONLY after both
 ;        of its stop bits read 1 (`OUT UO_OUT` at +2,099, strobe high at
-;        +2,101, strobe low at +2,103). If a packet has < 3 channels and runs
-;        into the next BREAK, `stop1` at +1,899 reads 0 (`slot_framing_err`),
-;        publishes nothing for the missing channel, and -- when all 8 data
-;        bits also read 0 (1,900 cycles of continuous low already observed) --
-;        counts the remaining 92 x 12 = 1,104 low cycles (`~3,000` cycles
-;        total) in `break_loop` so even an immediate minimum-width 4,400-cycle
-;        BREAK after a truncated packet is recognised without dropping the
-;        following packet.
+;        +2,101, strobe low at +2,103). A failed first stop discards the byte
+;        and starts a fresh 200-pass low poll. The evidence spans 199 x 12 =
+;        2,388 cycles, longer than a slow sender's 1,890-cycle data low.
+;        Even a BREAK starting at the slot's start edge has time for this poll:
+;        2 cycles of detection skew + 1,899 to stop 1 + 6 to the first poll
+;        + 2,400 through the loop = 4,307 cycles (< 4,400). A failed second
+;        stop follows a known high at stop 1 and can use the full idle hunt.
 ;      - After channel 3 is published, jumps to `break_hunt`, ignoring slots
 ;        4..512 until the next >= 3,000-cycle BREAK.
 ;
 ; Registers:
 ;   R1 = 0x02 throughout (constant `ui_in[1]` RX bit mask AND the 2-step
 ;        decrement of the 8-iteration `LDI R3, 16; SUB R3, R1; BNZ` bit loops)
-;   R0 = BREAK pass counter (250 / 92) or 8-bit right-shift byte accumulator
+;   R0 = BREAK pass counter (250 / 200) or 8-bit right-shift byte accumulator
 ;   R2 = pin sample / strobe mask scratch
 ;   R3 = 1 during BREAK polling; 16..0 (step 2) during each 8-bit slot loop
 ;
 ; Lint:
-;   The assembler reports 20 data-dependent-branch warnings: `break_loop`'s
+;   The assembler reports 19 data-dependent-branch warnings: `break_loop`'s
 ;   high-reset branch, `wait_mab`, four per-slot handshake/framing branches
 ;   (`*_wait_start`, start-bit verify, stop-bit 1 verify, stop-bit 2 verify)
-;   across the 4 slots (16), Slot 0's `0x00` start-code check, and
-;   `slot_framing_err`'s all-zero BREAK-continuation check. Zero data-dependent
+;   across the 4 slots (16), and Slot 0's `0x00` start-code check. Zero data-dependent
 ;   branches exist inside any `.cyclesec` bit-sampling loop.
 
 ; ------------------------------------------------------------------ setup
@@ -157,11 +155,11 @@ sc_bit:
 .endcyclesec
         IN    R2, UI_IN        ; +1,899: Stop Bit 1 centre must read high
         AND   R2, R1
-        BZ    slot_framing_err
+        BZ    stop1_framing_err
         WAIT  193              ; 194 -> Stop Bit 2 check at +2,096
         IN    R2, UI_IN        ; +2,096: Stop Bit 2 must read high
         AND   R2, R1
-        BZ    stop2_framing_err
+        BZ    break_hunt
         OR    R0, R0           ; require DMX dimmer start code == 0x00
         BNZ   break_hunt       ; non-zero start code -> publish nothing
 
@@ -195,11 +193,11 @@ ch1_bit:
 .endcyclesec
         IN    R2, UI_IN        ; +1,899: Stop Bit 1
         AND   R2, R1
-        BZ    slot_framing_err
+        BZ    stop1_framing_err
         WAIT  193
         IN    R2, UI_IN        ; +2,096: Stop Bit 2
         AND   R2, R1
-        BZ    stop2_framing_err
+        BZ    break_hunt
         OUT   UO_OUT, R0       ; +2,099: publish Channel 1 byte (pre-settled)
         LDI   R2, 0x20         ; CH1_STB on uio[5]
         OUT   UIO_OUT, R2      ; +2,101: assert CH1_STB (2 cycles after uo_out)
@@ -236,11 +234,11 @@ ch2_bit:
 .endcyclesec
         IN    R2, UI_IN        ; +1,899: Stop Bit 1
         AND   R2, R1
-        BZ    slot_framing_err
+        BZ    stop1_framing_err
         WAIT  193
         IN    R2, UI_IN        ; +2,096: Stop Bit 2
         AND   R2, R1
-        BZ    stop2_framing_err
+        BZ    break_hunt
         OUT   UO_OUT, R0       ; +2,099: publish Channel 2 byte (pre-settled)
         LDI   R2, 0x40         ; CH2_STB on uio[6]
         OUT   UIO_OUT, R2      ; +2,101: assert CH2_STB
@@ -277,11 +275,11 @@ ch3_bit:
 .endcyclesec
         IN    R2, UI_IN        ; +1,899: Stop Bit 1
         AND   R2, R1
-        BZ    slot_framing_err
+        BZ    stop1_framing_err
         WAIT  193
         IN    R2, UI_IN        ; +2,096: Stop Bit 2
         AND   R2, R1
-        BZ    stop2_framing_err
+        BZ    break_hunt
         OUT   UO_OUT, R0       ; +2,099: publish Channel 3 byte (pre-settled)
         LDI   R2, 0x80         ; CH3_STB on uio[7]
         OUT   UIO_OUT, R2      ; +2,101: assert CH3_STB
@@ -290,14 +288,7 @@ ch3_bit:
         JMP   break_hunt       ; ignore channels 4..512 until next BREAK
 
 ; -------------------- framing-error / early-BREAK recovery --------------------
-slot_framing_err:
-        LDI   R3, 1            ; restore unit step for break_loop
-        OR    R0, R0           ; all 8 data bits 0 => low for ~1,900 cycles so far
-        BNZ   break_hunt       ; non-zero data => low started late, need full 3,000
-        LDI   R0, 92           ; ~1,900 + 92 x 12 = ~3,004 total low cycles
-        JMP   break_loop
-
-stop2_framing_err:
-        LDI   R3, 1            ; low started after Stop Bit 1 (+1,899)
-        LDI   R0, 250          ; require full 250 x 12 = 3,000 low cycles from here
-        JMP   break_loop
+stop1_framing_err:
+        LDI   R3, 1            ; discard the byte and count fresh RX samples
+        LDI   R0, 200          ; 2,400 cycles fit after stop 1 of an 88 us BREAK
+        JMP   break_loop       ; any sampled mark restores the full idle hunt
