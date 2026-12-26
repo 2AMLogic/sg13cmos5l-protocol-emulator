@@ -2518,14 +2518,15 @@ pending until issue #869 runs the held-out contest between `#867` and `#868`.
 ### End to end from cold power-up: hear a protocol, load its program, join the bus (issue #870, epic #862 phase 3)
 
 `verification/test_firmware_end_to_end.py` (`request-firmware-end-to-end.json`,
-record [`firmware-end-to-end/20261226-160903-ef4d1e3`](../verification/records/firmware-end-to-end/records/20261226-160903-ef4d1e3.md))
+record [`firmware-end-to-end/20261226-163328-7fd9c25`](../verification/records/firmware-end-to-end/records/20261226-163328-7fd9c25.md))
 boots `supervisor.hex` from an SPI flash model, lets it load `classify_rules.hex`
 into Engine 1 (DR 0033 is *Proposed*: used, not ratified), and puts the
 bus-row peers of #885 in the slots the verdict bytes name (`uart_peer.hex` in
-Slot 2, `can_peer.hex` in Slot 4). `firmware/flash_layout.json` does not name
-this chain yet (Slot 1 is still `pending`; Slots 2 and 4 still hold the
-DR 0010-pin images), so the bench assembles the flash from the committed
-images. No `rtl/`, `src/` or `firmware/asm/` file changes.
+Slot 2, `can_peer.hex` in Slot 4). The flash is built from the committed
+[`flash_layout_end_to_end.json`](flash_layout_end_to_end.json)
+(`python3 firmware/tools/mkflash.py --layout firmware/flash_layout_end_to_end.json -o e2e.flash.bin`).
+The full emulator layout, `flash_layout.json`, does not run this chain (Slot 1
+is still `pending`). No `rtl/`, `src/` or `firmware/asm/` file changes.
 
 - **The other end of the bus** is `verification/reference_models/can_node.py`:
   a classic CAN controller with automatic retransmission on its own clock
@@ -2537,9 +2538,10 @@ images. No `rtl/`, `src/` or `firmware/asm/` file changes.
   nothing, names an error-passive node retrying `0x321 [0xFE]` at 125 kbit/s
   `0x04`, loads Slot 4, and acknowledges the fifth frame the node sent (frames
   1..4 went unacknowledged while the chip was identifying and loading). From
-  the first edge the classifier saw (edge 112,485) to the chip's first
-  dominant level (edge 229,481): **116,996 cycles = 2.339920 ms**, split into
-  identifying 28,319, loading 52,498 and joining 36,179 cycles. The node's
+  the first physical edge on the bus (1,953,110 ns after reset release, before
+  the classifier is running) to the chip's first dominant level (edge
+  229,481): **131,825.5 cycles = 2.636510 ms**, split into identifying
+  43,148.5, loading 52,495 and joining 36,182 cycles. The node's
   reply `0x322 [0xFF]` decodes on `CanReceiver`, and the node acknowledges it.
 - **UART instead**: 19,200 baud 8N1 traffic on `W2` is named `0x02`, Slot 2
   is read and `uart_peer` holds `W1` at its idle mark. No conversation at one
