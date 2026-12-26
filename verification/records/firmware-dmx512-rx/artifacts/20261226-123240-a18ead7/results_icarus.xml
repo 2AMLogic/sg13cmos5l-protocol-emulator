@@ -1,0 +1,13 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_committed_image_is_fresh" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="373" time="0.450209379196167" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_break_poll_alignments" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="419" time="82.09346532821655" sim_time_ns="4659790.001" ratio_time="56762.00879533796" />
+    <testcase name="test_model_encoded_packets_and_edge_cases" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="446" time="122.04329586029053" sim_time_ns="14159580.001000002" ratio_time="116020.95716268782" />
+    <testcase name="test_break_interrupts_channel_after_d0" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="557" time="12.681919574737549" sim_time_ns="2634210.001000002" ratio_time="207713.8232486005" />
+    <testcase name="test_short_stop_mark_separates_data_lows" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="573" time="20.764432668685913" sim_time_ns="3859190.001000002" ratio_time="185855.78824023958" />
+    <testcase name="test_loopback_from_committed_dmx512_tx" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="590" time="280.6303858757019" sim_time_ns="71437210.00999999" ratio_time="254559.78256624457" />
+    <testcase name="test_stop_mid_packet_leaves_no_pin_driven" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="651" time="3.8441786766052246" sim_time_ns="954160.002000004" ratio_time="248209.06681752318" />
+    <testcase name="test_negative_mutants_rejected" classname="test_firmware_dmx512_rx" file="&lt;repo&gt;/verification/test_firmware_dmx512_rx.py" lineno="792" time="3.5848753452301025" sim_time_ns="1227200.001000002" ratio_time="342327.1056364253" />
+  </testsuite>
+</testsuites>

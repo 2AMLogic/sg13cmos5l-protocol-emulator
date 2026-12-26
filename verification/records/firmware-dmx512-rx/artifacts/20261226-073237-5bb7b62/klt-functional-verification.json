@@ -1,0 +1,77 @@
+{
+  "schema_version": 2,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_dmx512_rx",
+  "status": "pass",
+  "test_count": 6,
+  "passed_count": 6,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.027631044387817383
+    },
+    {
+      "name": "test_break_poll_alignments",
+      "status": "passed",
+      "sim_time_ns": 4683790.001,
+      "real_time_s": 7.93528938293457
+    },
+    {
+      "name": "test_model_encoded_packets_and_edge_cases",
+      "status": "passed",
+      "sim_time_ns": 14161180.001000002,
+      "real_time_s": 21.97192645072937
+    },
+    {
+      "name": "test_loopback_from_committed_dmx512_tx",
+      "status": "passed",
+      "sim_time_ns": 64971050.00600001,
+      "real_time_s": 114.01754832267761
+    },
+    {
+      "name": "test_stop_mid_packet_leaves_no_pin_driven",
+      "status": "passed",
+      "sim_time_ns": 957360.002000004,
+      "real_time_s": 2.1418769359588623
+    },
+    {
+      "name": "test_negative_mutants_rejected",
+      "status": "passed",
+      "sim_time_ns": 1233600.001000002,
+      "real_time_s": 1.9386138916015625
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.0.1",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:da2a6f9bf4dbf9390253bd692d29286893d358c674ada726614c6949b994c596"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:166ef0ca62b35051f58d726f5574d23462135a2087d70a03b9a9beadf60dfc3e"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": {},
+    "env": {},
+    "initial_state": null,
+    "sdf": null
+  }
+}
