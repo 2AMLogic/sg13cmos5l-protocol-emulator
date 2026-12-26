@@ -1266,6 +1266,8 @@ def test_dmx512_rx_grader_counts_every_strobe_edge() -> None:
     ch1_edge = next(t for t, _, o, e in events if o == ch1 and e == oe)
     # Keep the first channel's real pulse; corrupt its setup or hold for 2 ns.
     for extra, reason in (
+        # An OE glitch can drive a pulse before the first cycle sample.
+        ([(2000, "00000000", ch1, oe), (6000, "00000000", out, "00000000")], "setup"),
         ([(pulse, data, ch1, oe), (pulse + 4000, data, out, oe)], "width"),
         ([(pulse, data, ch1, oe), (pulse + 40_000, data, out, oe)], "expected 6"),
         ([(ch1_edge - 4000, "11111111", out, oe), (ch1_edge - 2000, "00000000", out, oe)], "setup"),
