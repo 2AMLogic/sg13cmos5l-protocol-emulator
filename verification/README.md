@@ -87,6 +87,12 @@ coverage.
   clk edge launched, measures their skew and each line's error from the 50 ns
   grid, and checks no transition inside a burst moves one line alone; the
   raw times are never fed to `decode()`.
+- `test_eth_10bt_crosscheck.py` — the 10BASE-T transmit frame checked by a
+  second, separately designed receiver (issue #928): the pinned, unmodified
+  `vendor/gf180-eth-10-100/eth_10baset.v` (see its `README.md` for commit,
+  sha256 and licence) on its own clock, fed from TD+ / TD- through the
+  adapter in `duts/eth_10bt_crosscheck_top.v`, which also checks the pair.
+  Driven by `request-eth-10bt-crosscheck.json`.
 - `test_control_space.py` — cocotb bench for DR 0012's control space
   (issue #135) on the top: reset values, readback, the `uio_oe` pin-mode
   rule, reserved-index behaviour, the fixed 2-cycle stall and its
@@ -1332,3 +1338,29 @@ change)` sampling before `i2c_target.asm`'s post-fall SCL re-check, sticky
 external `UioPads` coupling after the target's first 9th-clock ACK pull, and
 sequential `load_program(controller)` before `load_program(target)` overlapping
 the target's 2,940-cycle serial load with the write phase).
+
+## eth-10bt-crosscheck (issue #928)
+
+`verification/records/eth-10bt-crosscheck/`: the 10BASE-T transmit frame of
+DR 0029 (`firmware/asm/eth_10bt_{p,n}.asm` on the real top, loaded through the
+serial load path) recovered by a second receiver that was designed
+separately against its own model: `eth_10baset`, the 10BASE-T line side of
+[2AMLogic/gf180-eth-10-100](https://github.com/2AMLogic/gf180-eth-10-100),
+pinned by commit and unmodified under `vendor/gf180-eth-10-100/`. The bench
+shares nothing with that design. The receiver runs on its own clock at
+offsets of -100, 0 and +100 ppm and four starting phases, with its default
+timers, and must recover the 64 octets (FCS included, compared by the bench
+since the receiver does not check it), raise `rx_eop` once, `rx_error` never
+and `link_up` from the SFD. `duts/eth_10bt_crosscheck_top.v` holds the
+emulator, the adapter (a differential comparator with squelch, reduced to
+logic) and the receiver, and its pair checker sticks `pair_fault` on any
+non-complementary TD+ / TD- sample of a frame: a fault the receiver alone
+accepts, as the `TD- never driven` control shows. Negative controls: a
+corrupted bit (in both images: caught by the byte comparison; in TD+ only:
+caught by the pair checker and the receiver), the TP_IDL high removed (no
+end of frame), and the emulator at 20 ns (8.33 Mbit/s), which the receiver
+tracks but the bench's rate check rejects. Bench:
+`test_eth_10bt_crosscheck.py`, request `request-eth-10bt-crosscheck.json`.
+Not shown: that receiver has not been fabricated or proven against
+commercial equipment, no cable or analog behaviour is simulated, and no
+link pulses are sent.
