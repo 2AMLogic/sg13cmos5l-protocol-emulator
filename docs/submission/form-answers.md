@@ -219,6 +219,9 @@ format, and any unusual design techniques."*
 
 <!-- form-answer:Q17:begin -->
 ```text
+Start here (PDF):
+- Product brief, datasheet and programming guide: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/docs/product
+
 Architecture, 16-opcode ISA & 4-engine concurrency:
 - Architecture & ISA reference (CI-checked against firmware/tools/asm.py and verification/reference_models/isa.py by scripts/check_architecture.py): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/submission/architecture.md
 - Frozen ISA pin manifest (DR 0017): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/spec/isa-freeze.json and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/spec/decision-records/0017-submission-isa-freeze.md

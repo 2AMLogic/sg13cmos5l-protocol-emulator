@@ -1,0 +1,246 @@
+\documentclass{twoam}
+\renewcommand{\dockind}{Datasheet}\renewcommand{\docnum}{PE-DS}
+\begin{document}
+\cover{Four-Engine Protocol Emulator}{Programmable serial-interface chip with fixed-cycle timing}
+
+\begin{multicols}{2}\raggedcolumns
+\section{Features}
+\begin{itemize}
+\item Four independent 8-bit engines, one instruction per clock cycle, 50~MHz
+\item Every protocol is a program: UART, SPI, I²C, CAN, JTAG, SWD, 1-Wire, USB low-speed transmit and more
+\item Instruction timing never depends on data
+  \begin{itemize}\item 20~ns timing resolution\item Cycle counts reported by the assembler\item Formally proved\end{itemize}
+\item 256~$\times$~16-bit program memory per engine
+\item 24 digital signals: 8 in, 8 out, 8 bidirectional
+  \begin{itemize}\item Push-pull or open drain, set per pin by the program\item Each output belongs to one engine at a time\end{itemize}
+\item Neutral hardware assists: programmable CRC up to 32~bits, NRZI coding and bit stuffing
+\item Loads over UART, SPI flash or two pins; images are CRC-16 checked before the boot ROM runs them
+\item Programs can be swapped while other engines run
+\item Open design: RTL, tools and tests under Apache~2.0
+\end{itemize}
+\columnbreak
+\section{Applications}
+\begin{itemize}
+\item Board bring-up and debug instruments
+\item Protocol bridges and level-shifted adapters
+\item Test fixtures and device simulators
+\item Legacy or unusual interfaces with no off-the-shelf part
+\item LED, lighting and audio control
+\item Teaching digital interfaces
+\end{itemize}
+\section{Description}
+The protocol emulator is a serial-interface chip with no fixed peripherals. It has four small processors whose only job is to read and write pins at exact clock cycles. A protocol is a program of up to 256 words. Load another program and the same pins speak another protocol.
+
+Each instruction takes a fixed number of cycles, whatever the data. A designer can therefore read the time of every pin change from the source code, with no simulation and no logic analyzer.
+\end{multicols}
+
+\tabletitle{Device information}
+{\small\begin{tabularx}{\textwidth}{@{}llllY@{}}
+\hd\hc{Process}&\hc{Die size}&\hc{Clock}&\hc{I/O supply}&\hc{Status}\\
+IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Design complete, no silicon yet\\\bottomrule
+\end{tabularx}}
+
+\begin{center}\begin{tikzpicture}[font=\footnotesize,>={Latex[length=5pt]},b/.style={draw=ink,fill=white,minimum height=0.6cm,align=center},e/.style={b,fill=zebra,minimum width=3.05cm,minimum height=1.75cm}]
+\foreach \i in {0,...,3}{\node[e] (e\i) at (\i*3.35,0) {\textbf{Engine \i}\\[2pt]4 registers, 16 opcodes\\CRC and line coding\\[1pt]\textcolor{teal}{256 $\times$ 16 SRAM}};}
+\node[b,minimum width=13.1cm] (mb) at (5.025,-1.75) {Mailboxes (one byte per engine) and engine control};
+\foreach \i in {0,...,3}{\draw[<->] (e\i.south)--(e\i.south|-mb.north);}
+\node[b,minimum width=13.1cm,fill=orange!14] (xb) at (5.025,1.95) {Pin ownership and pin mode: each output pin follows exactly one engine};
+\foreach \i in {0,...,3}{\draw[<->] (e\i.north)--(e\i.north|-xb.south);}
+\node[b,minimum width=2.1cm] (rom) at (-3.1,0) {Boot ROM};\draw[->] (rom)--(e0);
+\node[b,minimum width=2.1cm] (ld) at (-3.1,-1.75) {Serial loader\\and CRC-16};\draw[->] (ld)--(mb);
+\foreach \x/\l in {0.6/{\sig{ui\_in[7:0]}},5.025/{\sig{uio[7:0]}},9.45/{\sig{uo\_out[7:0]}}}{\node (p\x) at (\x,3.15) {\l};}
+\draw[->] (0.6,2.95)--(0.6,2.25);\draw[<->] (5.025,2.95)--(5.025,2.25);\draw[<-] (9.45,2.95)--(9.45,2.25);
+\end{tikzpicture}\end{center}
+\figtitle{Figure 1. Functional block diagram}
+
+\begin{note}[Product preview]This part has not been manufactured. Electrical and timing values in this document come from simulation and static analysis of the routed design. They are design targets for evaluation, not guaranteed limits.\end{note}
+
+\begin{multicols}{2}\tableofcontents\end{multicols}
+
+\section{Pin configuration and functions}
+\begin{center}\begin{tikzpicture}[font=\footnotesize]
+\draw[thick,fill=zebra,rounded corners=2pt] (0,0) rectangle (5.4,7.4);
+\node[align=center] at (2.7,3.7) {\textbf{Protocol}\\\textbf{Emulator}\\[3pt]\textcolor{muted}{logical symbol}};
+\foreach \n/\i in {clk/0,rst\_n/1}{\draw (0,6.95-\i*0.42)--(-0.45,6.95-\i*0.42) node[left]{\sig{\n}};}
+\foreach \i in {0,...,7}{\draw (0,5.7-\i*0.42)--(-0.45,5.7-\i*0.42) node[left]{\sig{ui\_in[\i]}};
+ \draw (5.4,6.95-\i*0.4)--(5.85,6.95-\i*0.4) node[right]{\sig{uo\_out[\i]}};
+ \draw (5.4,3.35-\i*0.4)--(5.85,3.35-\i*0.4) node[right]{\sig{uio[\i]}};}
+\node[left,align=right] at (-0.45,1.75) {\sig{VDD}, \sig{VDDIO}, \sig{GND}};\draw (0,1.75)--(-0.45,1.75);
+\end{tikzpicture}\end{center}
+\figtitle{Figure 2. Logical symbol. Package and pad numbers are set by the shuttle carrier.}
+
+\tabletitle{Table 1. Pin functions}
+{\footnotesize\begin{tabularx}{\textwidth}{@{}lllY@{}}
+\hd\hc{Pin}&\hc{Type}&\hc{At reset}&\hc{Description}\\
+\sig{clk}&Input&--&System clock\\
+\rowcolor{zebra}\sig{rst\_n}&Input&--&Reset, active low\\
+\sig{ui\_in[7]}&Input&Sampled&MODE. High as \sig{rst\_n} is released: serial load. Low: run the boot ROM. An ordinary input afterwards\\
+\rowcolor{zebra}\sig{ui\_in[6:5]}&Input&Sampled&Boot source when MODE is low (Table 7). Hold for at least three clocks after reset\\
+\sig{ui\_in[4]}&Input&--&General input\\
+\rowcolor{zebra}\sig{ui\_in[3:2]}&Input&--&Engine memory selected during serial load; general input otherwise\\
+\sig{ui\_in[1]}&Input&--&UART boot receive; CRC byte select during serial load; general input otherwise\\
+\rowcolor{zebra}\sig{ui\_in[0]}&Input&--&Serial load data; general input otherwise\\
+\sig{uo\_out[7:0]}&Output&Low&Outputs driven by the owning engine. \sig{uo\_out[0]} is UART boot transmit. Shows the running CRC during serial load\\
+\rowcolor{zebra}\sig{uio[7:0]}&I/O&Input&Input, push-pull output or open drain, set per pin by the program\\
+\bottomrule\end{tabularx}}
+
+\section{Specifications}
+\subsection{Absolute maximum ratings}
+Not yet characterized. Follow the limits of the carrier board and the IHP SG13CMOS5L I/O library.
+
+\subsection{Conditions analyzed}
+The design was checked at these three combinations. They are analysis corners, not guaranteed operating limits.
+\tabletitle{Table 2. Analysis corners}
+{\small\begin{tabularx}{\textwidth}{@{}YZZZl@{}}
+\hd\hc{Parameter}&\hc{Slow}&\hc{Typical}&\hc{Fast}&\hc{Unit}\\
+Core supply&1.08&1.20&1.32&V\\
+\rowcolor{zebra}I/O supply&3.00&3.30&3.60&V\\
+Temperature&125&25&--40&°C\\
+\bottomrule\end{tabularx}}
+
+\subsection{Electrical characteristics}
+Transistor-level simulation of the I/O pads over the three corners in Table 2, unless noted.
+\tabletitle{Table 3. Electrical characteristics}
+{\small\begin{tabularx}{\textwidth}{@{}YYcccl@{}}
+\hd\hc{Parameter}&\hc{Conditions}&\hc{MIN}&\hc{TYP}&\hc{MAX}&\hc{Unit}\\
+$V_{OL}$, open-drain low level&400 kHz I²C, pull-up 1.5 to 4.7 k$\Omega$&&&0.123&V\\
+\rowcolor{zebra}Pad round trip, output plus input&SPI at 12.5 MHz, 15 to 50 pF&&&7.94&ns\\
+Clean half-period at the pad&SPI at 12.5 MHz, 15 to 50 pF&39.38&&&ns\\
+\rowcolor{zebra}$V_{CRS}$, USB crossover voltage&33 $\Omega$ series, 50 to 350 pF&1.47&&1.81&V\\
+Supply current&&&\tbd&&mA\\
+\rowcolor{zebra}Input thresholds, leakage, ESD&&&\tbd&&\\
+\bottomrule\end{tabularx}}
+
+\subsection{Timing characteristics}
+Cycle counts are exact properties of the design. Times assume a 50~MHz clock.
+\tabletitle{Table 4. Timing}
+{\small\begin{tabularx}{\textwidth}{@{}YZZl@{}}
+\hd\hc{Parameter}&\hc{Cycles}&\hc{At 50 MHz}&\hc{Unit}\\
+Instruction time, except those listed below&1&20&ns\\
+\rowcolor{zebra}\texttt{WAIT}~\textit{n}&\textit{n}\,+\,1&20 to 5120&ns\\
+Program-memory access, computed jump&2&40&ns\\
+\rowcolor{zebra}CRC of one byte&9&180&ns\\
+\texttt{OUT} to pin change&1&20&ns\\
+\rowcolor{zebra}Serial load, \textit{N} words&16\textit{N}\,+\,2&81.96 (\textit{N} = 256)&µs\\
+Warm start, first program instruction&2,325&46.5&µs\\
+\rowcolor{zebra}SPI-flash boot, first program instruction&58,793&1.18&ms\\
+UART boot bit period&434&115.2&kbaud\\
+\rowcolor{zebra}UART boot host rate error accepted&&--5 to +4&\%\\
+\bottomrule\end{tabularx}}
+
+\tabletitle{Table 5. Clock closure after routing (LibreLane flow, static timing analysis)}
+{\small\begin{tabularx}{\textwidth}{@{}YZZl@{}}
+\hd\hc{Parameter}&\hc{Worst corner}&\hc{Value}&\hc{Unit}\\
+Setup slack at 50 MHz&Slow&+6.706&ns\\
+\rowcolor{zebra}Hold slack&Fast&+0.069&ns\\
+\bottomrule\end{tabularx}}
+
+\begin{center}\begin{tikzpicture}[x=0.92cm,y=0.62cm,font=\footnotesize]
+\node[left] at (0,2.45) {\sig{clk}};
+\draw (0,2.1)\foreach \i in {0,...,9}{ -- ++(0.0,0.7) -- ++(0.5,0) -- ++(0,-0.7) -- ++(0.5,0)};
+\node[left] at (0,1.35) {Instruction};
+\foreach \x/\w/\l in {0/1/{\texttt{OUT}},1/4/{\texttt{WAIT 3}},5/1/{\texttt{LDI}},6/1/{\texttt{OUT}},7/3/{\dots}}{\draw[fill=zebra] (\x,1.05) rectangle ++(\w,0.62);\node at (\x+\w/2,1.36) {\l};}
+\node[left] at (0,0.25) {\sig{uo\_out}};
+\draw[thick,teal] (0,0)--(1,0)--(1,0.6)--(7,0.6)--(7,0)--(10,0);
+\foreach \x in {1,7}{\draw[densely dotted,muted] (\x,2.95)--(\x,-0.75);}
+\draw[<->] (1,-0.5)--(7,-0.5) node[midway,fill=white] {6 cycles = 120 ns, readable from the source};
+\end{tikzpicture}\end{center}
+\figtitle{Figure 3. Output timing. The pin changes on the clock edge that ends the \texttt{OUT} instruction.}
+
+\section{Detailed description}
+\subsection{Engines}
+Each engine has four 8-bit registers, a zero flag, a carry flag, an 8-bit program counter and its own 256-word memory. There are 16 instructions. No instruction waits for a pin, and there are no interrupts, so nothing can disturb a program's timing. After reset Engine~0 owns every pin and Engines~1 to~3 are stopped.
+
+\subsection{Fixed timing}
+A conditional branch takes one cycle whether or not it is taken. A memory access takes two cycles at any address. For a fixed instruction, no register, flag, pin or memory value adds or removes a cycle. The rule was proved in Lean~4, proved separately on the RTL, and carried to the routed netlist by equivalence checking.
+
+\subsection{Pin ownership and modes}
+Engine~0 assigns each output pin to one engine. Giving a pin to one engine takes it from the others in the same cycle, so two engines cannot drive one pin. Inputs are visible to all engines at all times.
+\tabletitle{Table 6. Bidirectional pin modes}
+{\small\begin{tabularx}{\textwidth}{@{}ccY@{}}
+\hd\hc{\texttt{UIO\_OD[n]}}&\hc{\texttt{UIO\_DIR[n]}}&\hc{Mode of \sig{uio[n]}}\\
+0&0&Input (reset state)\\ \rowcolor{zebra}0&1&Push-pull output\\ 1&0 or 1&Open drain: pulls low or releases, never drives high\\\bottomrule\end{tabularx}}
+
+\subsection{Mailboxes}
+Each engine has a one-byte inbox. A write takes one cycle and sets the receiver's valid flag. A second write before the first is read replaces it, so programs check the flag before sending.
+
+\subsection{CRC and line-coding assists}
+Two small units save cycles without knowing any protocol. The first computes a CRC with any polynomial from 1 to 32~bits. The second handles NRZI coding and bit stuffing. Programs build the frames.
+
+\subsection{Boot and program loading}
+\tabletitle{Table 7. Boot sources}
+{\small\begin{tabularx}{\textwidth}{@{}cclY@{}}
+\hd\hc{MODE}&\hc{\sig{ui\_in[6:5]}}&\hc{Source}&\hc{Behavior}\\
+1&--&Serial load&One bit per clock on \sig{ui\_in[0]}. The host reads the CRC from \sig{uo\_out} and decides whether to run\\
+\rowcolor{zebra}0&00 or 11&UART&115.2 kbaud, 8N1, framed image with CRC-16\\
+0&01&SPI flash&Reads 512 bytes from address 0 over \sig{uio[3:0]}\\
+\rowcolor{zebra}0&10&Warm start&Runs the image already in memory if its CRC matches; otherwise waits for UART\\
+\bottomrule\end{tabularx}}
+
+\smallskip
+The boot ROM runs an image only if its CRC-16 matches. With the supplied supervisor program, Engine~0 can load a new program from flash into a stopped engine while the others keep running.
+
+\clearpage
+\section{Program library}
+\tabletitle{Table 8. Supplied programs}
+{\input{gen/library}}
+Each program was run on the RTL against an independent model of its protocol. The library is built with the repository tools. The \textit{Programming Guide} explains how to change a program or write a new one.
+
+\section{Application information}
+\begin{center}\begin{tikzpicture}[font=\footnotesize,>={Latex[length=5pt]},b/.style={draw=ink,fill=white,align=center,minimum height=1cm,minimum width=2.5cm}]
+\node[b,fill=zebra,minimum width=3.4cm,minimum height=4.1cm] (c) at (0,0) {\textbf{Protocol}\\\textbf{Emulator}};
+\node[b] (f) at (-6.1,1.35) {SPI flash\\(programs)};\node[b] (o) at (-6.1,0) {50 MHz\\oscillator};\node[b] (u) at (-6.1,-1.35) {USB to UART\\bridge};
+\node[b] (t) at (6.6,0.45) {Target\\board};
+\draw[<->] (f)--(f-|c.west) node[midway,above]{\sig{uio[3:0]}};\draw[->] (o)--(o-|c.west) node[midway,above]{\sig{clk}};
+\draw[<->] (u)--(u-|c.west) node[midway,above]{\sig{ui\_in[1]}, \sig{uo\_out[0]}};
+\draw[<->] (c.east|-t)--(t) node[pos=0.26,above]{\sig{uio[7:4]}};
+\draw (3.9,0.45)--(3.9,1.05) node[draw,fill=white,minimum width=5pt,minimum height=12pt,inner sep=0,anchor=south]{};\draw (3.9,1.48)--(3.9,1.8) node[above]{3.3 V};\fill (3.9,0.45) circle (1.6pt);
+\node[right] at (3.97,1.28) {$R_{PU}$};
+\end{tikzpicture}\end{center}
+\figtitle{Figure 4. Typical application: programs in flash, target bus on the upper pins}
+
+\subsection{Open-drain pull-ups}
+An open-drain bus needs external pull-ups to 3.3~V. For 400~kHz I²C, choose a combination marked in Table~9.
+\tabletitle{Table 9. Pull-up and bus capacitance combinations that meet the I²C 300 ns rise time (simulated)}
+{\small\begin{tabularx}{\textwidth}{@{}lZZZZZ@{}}
+\hd\hc{Pull-up}&\hc{15 pF}&\hc{50 pF}&\hc{100 pF}&\hc{200 pF}&\hc{400 pF}\\
+1.5 k$\Omega$&\checkmark&\checkmark&\checkmark&\checkmark&--\\ \rowcolor{zebra}2.2 k$\Omega$&\checkmark&\checkmark&\checkmark&--&--\\ 4.7 k$\Omega$&\checkmark&\checkmark&--&--&--\\\bottomrule\end{tabularx}}
+\smallskip
+On a slow bus use \texttt{i2c\_fast}, \texttt{i2c\_fast\_sr\_poll} or \texttt{i2c\_std\_sr\_poll}. See Section~\ref{sec:limits}.
+
+\subsection{Asynchronous inputs}
+Inputs reach the registers without a synchronizer. A signal that changes near the clock edge can be read as either level. Sample away from expected edges, and confirm a level with a second read before you act on it.
+
+\subsection{Voltage levels}
+The I/O is 3.3~V. Use a level shifter for other voltages, a transceiver for CAN, RS-485 and DALI, and magnetics for Ethernet.
+
+\subsection{Layout}
+\begin{center}\includegraphics[width=0.82\textwidth]{img/die.jpg}\end{center}
+\figtitle{Figure 5. Routed die. The four large blocks are the program memories.}
+
+\section{Known limitations}\label{sec:limits}
+\begin{itemize}
+\item \textbf{No silicon.} No value here has been measured on a manufactured part.
+\item \textbf{I²C on slow buses.} \texttt{i2c\_std}, \texttt{i2c\_std\_sr} and \texttt{i2c\_fast\_sr} can miss minimum times when the lines rise slowly. Use the programs named in the pull-up section.
+\item \textbf{USB is transmit only.} The supplied program sends packets. It is not a complete USB device.
+\item \textbf{Ethernet is transmit only.} It needs a 60 MHz clock and leaves out link pulses. It has not been tried with a real link partner.
+\item \textbf{Pads and carrier.} The timing in Table~5 stops at the design boundary. It leaves out the shuttle's pin multiplexer and the board.
+\end{itemize}
+
+\section{Ordering and support}
+\tabletitle{Table 10. Availability}
+{\small\begin{tabularx}{\textwidth}{@{}YYY@{}}
+\hd\hc{Item}&\hc{Form}&\hc{Status}\\
+Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA (Lattice ECP5, Icepi Zero board)&Available\\ Packaged part&\tbd&Not available\\\bottomrule\end{tabularx}}
+
+\textbf{Related documents.} \textit{Protocol Emulator Programming Guide} (PE-PG). \textit{Protocol Emulator Product Brief} (PE-PB).\\
+\textbf{Design files, evidence and issues:} \url{https://github.com/2AMLogic/sg13cmos5l-protocol-emulator}
+
+\section{Revision history}
+\begin{tabularx}{\textwidth}{@{}YYY@{}}
+\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release, product preview\\\bottomrule\end{tabularx}
+
+\bigskip
+
+{\footnotesize\color{muted}Arm is a registered trademark of Arm Limited. Other names belong to their owners. This document is provided without warranty of any kind. Specifications may change without notice. © 2026 2AM Logic.\par}
+\end{document}

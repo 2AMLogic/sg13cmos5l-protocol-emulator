@@ -1,0 +1,193 @@
+\documentclass{twoam}
+\renewcommand{\dockind}{Programming guide}\renewcommand{\docnum}{PE-PG}
+\newcommand{\listing}[2][12]{\needspace{#1\baselineskip}\lstinputlisting[language=pe]{examples/#2.asm}}
+\begin{document}
+\cover{Programming Guide}{Writing protocols for the Four-Engine Protocol Emulator}
+
+\section*{About this guide}
+This guide shows how to write, check and load a program. It assumes you know what a register is and have used an assembly language. You need Python 3.9 or later and nothing else until you want to simulate.
+
+Every complete example here is a file in \texttt{docs/product/examples}. Each is assembled and run on the instruction-level model by the project's tests.
+
+\begin{multicols}{2}\tableofcontents\end{multicols}
+
+\newpage
+\section{Quick start}
+Clone the repository, then assemble a program:
+\begin{lstlisting}
+git clone https://github.com/2AMLogic/sg13cmos5l-protocol-emulator
+cd sg13cmos5l-protocol-emulator
+python3 firmware/tools/asm.py docs/product/examples/square.asm --out-dir build
+\end{lstlisting}
+The program makes a 1~MHz square wave:
+\listing{square}
+The assembler writes two files. \texttt{square.hex} is the image. \texttt{square.cycles.txt} is the timing report, and it says the section \texttt{half\_period} takes 25 cycles. At 50~MHz that is 500~ns, so the wave is 1~MHz. You now know the output frequency exactly, and nothing has been simulated.
+
+\section{Programming model}
+\tabletitle{Table 1. What each engine has}
+{\small\begin{tabularx}{\textwidth}{@{}lY@{}}
+\hd\hc{Resource}&\hc{Description}\\
+\texttt{R0} to \texttt{R3}&8-bit registers, zero after reset\\
+\rowcolor{zebra}\texttt{Z}&Set when the last arithmetic or logic result was zero. \texttt{BZ} and \texttt{BNZ} read it\\
+\texttt{C}&Carry, borrow or shifted-out bit. No instruction reads it\\
+\rowcolor{zebra}Program counter&8 bits, so a program is at most 256 words\\
+Program memory&256 words of 16 bits, private to the engine\\
+\rowcolor{zebra}Ports&\texttt{UI\_IN} and \texttt{UIO\_IN} can be read; \texttt{UO\_OUT} and \texttt{UIO\_OUT} can be written\\
+Control registers&Pin modes, memory access, CRC, line coding, engine control and mailboxes\\
+\bottomrule\end{tabularx}}
+
+\smallskip
+There is no data memory, stack, subroutine call or interrupt. A program is a loop over four registers. Constants and tables live in program memory.
+
+\section{Timing}
+\subsection{The rule}
+An instruction's time depends only on the instruction word. It never depends on a register, a flag, a pin or a memory value.
+\begin{itemize}
+\item Most instructions take 1 cycle. A branch takes 1 cycle, taken or not.
+\item \texttt{WAIT n} takes \textit{n}~+~1 cycles, so \texttt{WAIT 0} takes 1 and \texttt{WAIT 255} takes 256.
+\item \texttt{WCTL PM\_DATA\_LO}, \texttt{RCTL PM\_DATA\_HI} and \texttt{WCTL RUN} take 2.
+\item \texttt{WCTL CRC\_BYTE} takes 9.
+\end{itemize}
+\subsection{When pins are read and written}
+\texttt{IN} samples the port on the clock edge that ends the instruction. \texttt{OUT} changes the pin on the edge that ends the instruction. The time between two pin changes is therefore the sum of the cycles from one \texttt{OUT} up to the next.
+\subsection{Let the assembler count}
+Put \texttt{.cyclesec name} and \texttt{.endcyclesec} around code whose length matters. The report gives the exact count, and a later edit that changes it shows up in a diff.
+\subsection{Branches and timing}
+A branch takes a fixed time, but its two paths can have different lengths. If both paths must take the same time, pad the shorter one with \texttt{NOP} or \texttt{WAIT}. Avoid loops that wait for a pin inside timed code. The assembler warns when it finds one.
+
+\section{Pins}
+\subsection{Outputs}
+\texttt{OUT UO\_OUT, R0} sets all eight dedicated outputs at once. To change one pin, keep the port value in a register and change one bit with \texttt{OR}, \texttt{AND} or \texttt{XOR}.
+\subsection{Bidirectional pins}
+Every \sig{uio} pin starts as an input. Write 1 to its bit in \texttt{UIO\_DIR} for a push-pull output, or in \texttt{UIO\_OD} for open drain. Open drain wins if both are set.
+\subsection{Open drain}
+\begin{note}[Order matters]Write the released level to \texttt{UIO\_OUT} before you set \texttt{UIO\_OD}. The output register starts at zero, so setting the mode first pulls the line low.\end{note}
+\listing{open_drain}
+\subsection{Inputs are not synchronized}
+An external signal can change just as an \texttt{IN} samples it, and the bit can then read as either level. Sample in the middle of a bit. When a single read decides something, read it again to confirm.
+
+\clearpage
+\section{Writing a protocol}
+This is the bit loop of the supplied UART transmitter, \texttt{firmware/asm/uart\_tx.asm}:
+\begin{lstlisting}[language=pe]
+f1_bit:
+.cyclesec uart_bit_frame1
+        MOV   R2, R0           ; isolate next bit
+        AND   R2, R1           ; R1 holds 1: mask, idle level and decrement
+        OUT   UO_OUT, R2       ; drive data bit
+        SHF   R0, RIGHT        ; next bit into position
+        SUB   R3, R1           ; count down
+        WAIT  43               ; 44 cycles: pads the body to 50 cycles
+        BNZ   f1_bit
+.endcyclesec
+\end{lstlisting}
+The loop takes $1+1+1+1+1+44+1 = 50$ cycles, which is 1~Mbaud at 50~MHz. The same method works for any protocol:
+\begin{enumerate}
+\item Convert the protocol's times to cycles. One cycle is 20~ns.
+\item Write the shortest code that does the work of one bit.
+\item Subtract its cycles from the bit time and put the difference in a \texttt{WAIT}.
+\item Pad the code before the first bit and after the last bit so those gaps match too.
+\item Mark the loop with \texttt{.cyclesec} and read the report.
+\end{enumerate}
+\subsection{Useful patterns}
+\begin{itemize}
+\item \textbf{One register, several jobs.} A register holding 1 can be a mask, an idle level and a loop decrement.
+\item \textbf{Longer delays.} Nest a \texttt{WAIT} inside a counted loop. The total is still exact.
+\item \textbf{Speed limits.} A clock and data line can move every 2 cycles, which gives SPI writes at 12.5~MHz. Keeping the received bits takes 10 cycles per bit, or 5~MHz.
+\item \textbf{Tables.} Set \texttt{PM\_ADDR}, then read \texttt{PM\_DATA\_HI} and \texttt{PM\_DATA\_LO}. The address advances after each word.
+\end{itemize}
+
+\section{Instruction set}
+\tabletitle{Table 2. Instructions}
+{\input{gen/opcodes}}
+A dot means the flag does not change. In the encodings, \texttt{dd} is the destination, \texttt{ss} the source, \texttt{pp} the port, \texttt{r} the shift direction, \texttt{i} the immediate and \texttt{k} the control index. There is no immediate form of the arithmetic instructions; load the constant into a register first.
+
+\section{Control registers}
+\texttt{WCTL k, Rs} writes a control register and \texttt{RCTL Rd, k} reads one. No access changes a flag. The assembler rejects a register it does not know unless you pass \texttt{--allow-reserved}.
+\tabletitle{Table 3. Control registers}
+{\input{gen/control}}
+
+\section{CRC and line coding}
+\subsection{CRC}
+Set the width and options in \texttt{CRC\_CFG}, write the polynomial low byte first, then feed bits with \texttt{CRC\_BIT} or bytes with \texttt{CRC\_BYTE}. Writing \texttt{CRC\_CFG} rewinds the byte pointer that the polynomial, state and result share.
+\listing[21]{crc16}
+\subsection{NRZI and bit stuffing}
+Set the coding and the stuffing rule in \texttt{LINE\_CFG}. Send each data bit with \texttt{LINE\_PUT}, read the level for the pin from \texttt{LINE\_OUT}, and check \texttt{LINE\_STUF}. When it reads 1, the unit used that slot for a stuffed bit, so send the same data bit again. The USB and CAN programs are worked examples.
+
+\section{Using several engines}
+After reset, Engine~0 runs and owns every pin. Engines~1 to~3 are stopped. To start another engine, Engine~0:
+\begin{enumerate}
+\item selects the target in \texttt{ENG\_CTRL} with its run bit clear;
+\item writes the program through \texttt{PM\_ADDR}, \texttt{PM\_DATA\_HI} and \texttt{SEC\_PM\_LO};
+\item gives it pins with \texttt{PIN\_UO\_MASK} and \texttt{PIN\_UIO\_MASK};
+\item sets its run bit.
+\end{enumerate}
+\listing[28]{start_engine}
+\begin{note}[Watch the address]\texttt{SEC\_PM\_LO} does not advance \texttt{PM\_ADDR}. Set the address for every word. \texttt{PM\_DATA\_LO}, which writes Engine~0's own memory, does advance it.\end{note}
+\begin{note}[Keep the others running]A write to \texttt{ENG\_CTRL} sets all three run bits. To change one engine, read the register first and keep the other run bits.\end{note}
+\subsection{Mailboxes}
+Write the destination engine number to \texttt{MBOX\_STATUS}, then the byte to \texttt{MBOX\_DATA}. The receiver polls bit~7 of its own \texttt{MBOX\_STATUS} and reads \texttt{MBOX\_DATA}, which also clears the flag. A second byte sent too early replaces the first, so check the receiver's bit in \texttt{MBOX\_STATUS[3:0]} before sending.
+
+\section{Loading a program}
+\subsection{UART}
+Hold \sig{ui\_in[7:5]} low and release reset. The chip listens on \sig{ui\_in[1]} and answers on \sig{uo\_out[0]} at 115,200 baud, 8N1.
+\tabletitle{Table 4. UART boot frame}
+{\small\begin{tabularx}{\textwidth}{@{}lllY@{}}
+\hd\hc{Order}&\hc{Bytes}&\hc{Value}&\hc{Meaning}\\
+1&1&\texttt{0xA5}&Start of frame\\
+\rowcolor{zebra}2&1&\textit{N} $-$ 1&Number of words, less one (\textit{N} is 1 to 256)\\
+3&1&\texttt{0xFF} $-$ (\textit{N} $-$ 1)&Complement of the count\\
+\rowcolor{zebra}4&2\textit{N}&Image&High byte of each word first\\
+5&2&CRC-16/XMODEM&Of the image bytes only, high byte first\\
+\bottomrule\end{tabularx}}
+\smallskip
+The chip answers \texttt{0x06} and its CRC, then runs the image. If the CRC is wrong it answers \texttt{0x15} and its CRC, and waits for another frame. If the count check fails it answers \texttt{0x15 00 00} at once, while you may still be sending. Reset the chip before sending again. To build the frame:
+\begin{lstlisting}
+python3 firmware/tools/loadseq.py square.hex --uart -o square.frame
+\end{lstlisting}
+\subsection{SPI flash}
+Set \sig{ui\_in[7:5]} to \texttt{001} and release reset. The chip reads 512 bytes from address 0 over \sig{uio[0]} (CS), \sig{uio[1]} (MOSI), \sig{uio[2]} (MISO) and \sig{uio[3]} (SCK). Word 255 holds the image's CRC, so a flash program has 255 usable words. To build the image:
+\begin{lstlisting}
+python3 firmware/tools/mkflash.py square.hex -o square.flash.bin
+\end{lstlisting}
+\begin{note}[Protect the flash]Your program shares these four pins with the flash. An SPI program that sends a write-enable and an erase command can erase its own boot image.\end{note}
+\subsection{Serial load}
+Hold \sig{ui\_in[7]} high while you release reset, clock one edge, then send each word on \sig{ui\_in[0]}, most significant bit first, one bit per clock. Read the CRC from \sig{uo\_out}: the low byte with \sig{ui\_in[1]} low, the high byte with it high. If it matches, take \sig{ui\_in[7]} low to run. If not, reset and load again. This path needs no working program or ROM, so it always works. Pins \sig{ui\_in[3:2]} select which engine's memory is written.
+\subsection{Changing programs while running}
+Load \texttt{firmware/asm/supervisor.asm} into Engine~0. It reads programs from numbered flash slots, checks them and starts them in Engines~1 to~3 while the other engines keep running.
+
+\section{Tools}
+\tabletitle{Table 5. Tools}
+{\small\begin{tabularx}{\textwidth}{@{}lY@{}}
+\hd\hc{Tool}&\hc{Purpose}\\
+\texttt{firmware/tools/asm.py}&Assembler and timing report\\
+\rowcolor{zebra}\texttt{firmware/tools/proto\_dsl.py}&Write a protocol in Python. It allocates registers, balances branches and pads to an exact period\\
+\texttt{firmware/tools/loadseq.py}&UART boot frames and serial load sequences\\
+\rowcolor{zebra}\texttt{firmware/tools/mkflash.py}&SPI flash images\\
+\texttt{verification/reference\_models/isa.py}&Instruction-level model of all four engines\\
+\rowcolor{zebra}\texttt{verification/reference\_models/}&Independent protocol models that check a program's pins\\
+\bottomrule\end{tabularx}}
+
+\clearpage
+\section{Program library}
+Start from the closest supplied program. The sources are in \texttt{firmware/asm}.
+\tabletitle{Table 6. Supplied programs}
+{\input{gen/library}}
+
+\section{Checklist}
+\begin{itemize}
+\item Open-drain pins: released level written before the mode is set.
+\item Timed sections: marked with \texttt{.cyclesec}, and the report read.
+\item Both paths of every branch in timed code take the same time.
+\item Gaps before the first bit and after the last bit are correct.
+\item Single reads that decide something are confirmed by a second read.
+\item Pull-up values suit the bus. See the datasheet.
+\item The program fits: 256 words, or 255 from flash.
+\item The program passes against a protocol model you did not write from the program itself.
+\end{itemize}
+
+\section{Revision history}
+{\small\begin{tabularx}{\textwidth}{@{}YYY@{}}\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release\\\bottomrule\end{tabularx}}
+
+\medskip{\footnotesize\color{muted}Provided without warranty of any kind. © 2026 2AM Logic. \url{https://github.com/2AMLogic/sg13cmos5l-protocol-emulator}\par}
+\end{document}
