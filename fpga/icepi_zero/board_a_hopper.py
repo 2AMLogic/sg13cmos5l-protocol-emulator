@@ -662,11 +662,27 @@ def _can_ack_sample(frame: Any) -> float:
     return frame.t_end - 8.5 * CAN_BIT_NS
 
 
-def _can_ack_receiver_sample(bus: Signal, frame: Any) -> float:
-    """When the reference receiver really read ACK, including resynchronisation."""
+def _can_receiver_samples(bus: Signal, frame: Any) -> List[Tuple[float, int, float]]:
+    """Where the reference receiver really read each wire bit, including resynchronisation."""
     window = _slice_signal(bus, frame.t_start - 1, frame.t_end)
-    bits = CanReceiver(CAN_BIT_NS)._sample_bits(window, frame.t_start, frame.t_end - 0.5 * CAN_BIT_NS)
-    return bits[-9][0]  # ACK is followed by eight more tail bits.
+    return CanReceiver(CAN_BIT_NS)._sample_bits(window, frame.t_start, frame.t_end - 0.5 * CAN_BIT_NS)
+
+
+def _can_attribution_bus(bus: Signal, peer: Signal, frame: Any, mute_ns: float) -> Signal:
+    """The bus as received, following B's own lane once A mutes at the marker."""
+    if frame.t_end <= mute_ns:
+        return bus
+    window = _slice_signal(bus, frame.t_start - 1, mute_ns)
+    tail = _slice_signal(peer, mute_ns, frame.t_end)
+    window.add(mute_ns, tail.initial)
+    for edge, value in tail.transitions:
+        window.add(edge, value)
+    return window
+
+
+def _can_ack_receiver_sample(bus: Signal, frame: Any) -> float:
+    """Receiver ACK sample of a frame whose ACK slot was actually observed."""
+    return _can_receiver_samples(bus, frame)[-9][0]  # ACK is followed by eight more tail bits.
 
 
 def _sender_gap(sig: Signal, start: float, end: float, startup_ns: float, quiet_ns: float) -> Optional[float]:
@@ -683,14 +699,16 @@ def _sender_gap(sig: Signal, start: float, end: float, startup_ns: float, quiet_
     return previous if end - previous > budget else None
 
 
-def _can_peer_body_matches(peer: Signal, frame: Any, *, recessive: bool = False) -> bool:
+def _can_peer_body_matches(bus: Signal, peer: Signal, frame: Any, *, recessive: bool = False) -> bool:
+    """Check B's lane at each body bit's midpoint and where the receiver read it."""
     if not frame.crc_ok or not (0 <= frame.dlc <= 8 and len(frame.data) == frame.dlc):
         return False
     body, _ = encode_can_frame(frame.can_id, bytes(frame.data), rtr=bool(frame.rtr))
-    window = _slice_signal(peer, frame.t_start - 1, _can_ack_sample(frame))
-    return all(window.value_at(frame.t_start + (i + 0.5) * CAN_BIT_NS) == (1 if recessive else bit)
-               for i, bit in enumerate(body))
-
+    samples = _can_receiver_samples(bus, frame)
+    return len(samples) >= len(body) and all(
+        _level_at(peer, t) == (1 if recessive else bit)
+        for i, (bit, (sample_t, _, _)) in enumerate(zip(body, samples))
+        for t in (frame.t_start + (i + 0.5) * CAN_BIT_NS, sample_t))
 
 
 def decode_slot_exchanges_from_signals(
@@ -887,9 +905,9 @@ def decode_slot_exchanges_from_signals(
             starts = [r.t_start for r in replies] + list(unfinished)
             if not idle or edges or any(t < intermission_end for t in starts):
                 errors.append("can_intermission")
-            req_ack = _can_ack_sample(req)
-            b_ack = not _level_at(peer, req_ack)
-            if not _can_peer_body_matches(peer, req, recessive=True):
+            req_bus = _can_attribution_bus(a2b[2], peer, req, w_end_ns)
+            b_ack = not _level_at(peer, _can_ack_receiver_sample(req_bus, req))
+            if not _can_peer_body_matches(req_bus, peer, req, recessive=True):
                 errors.append("peer_on_request_body")
             if (req.ack_slot_level == 0) != b_ack:
                 errors.append("request_ack_direction")
@@ -897,18 +915,24 @@ def decode_slot_exchanges_from_signals(
             deadline = req.t_end + CAN_REPLY_AFTER_EOF_NS
             if any(t > deadline for t in unfinished):
                 errors.append("late_reply")
-            values = ["0x" + bytes(r.data).hex() if r.data else "empty" for r in replies]
+            # A stuff error ends a frame before its payload or ACK is known.
+            values = ["0x" + bytes(r.data).hex() if r.data else "empty"
+                      for r in replies if r.stuff_error_at is None]
             for reply in replies:
-                reply_ack = _can_ack_sample(reply)
                 if reply.t_start > deadline:
                     errors.append("late_reply")
+                if reply.stuff_error_at is not None:
+                    continue  # its "stuff" violation is already recorded
+                reply_bus = _can_attribution_bus(a2b[2], peer, reply, w_end_ns)
+                # B must release ACK both mid-bit and where the receiver reads it.
+                reply_acks = (_can_ack_sample(reply), _can_ack_receiver_sample(reply_bus, reply))
                 if reply.dlc > 8:
                     errors.append(f"invalid_can_dlc_{reply.dlc}")
                 elif reply.dlc != 1:
                     errors.append(f"unexpected_reply_dlc_{reply.dlc}")
-                elif not _can_peer_body_matches(peer, reply):
+                elif not _can_peer_body_matches(reply_bus, peer, reply):
                     errors.append("missing_peer_reply_body")
-                if not _level_at(peer, reply_ack):
+                if not all(_level_at(peer, t) for t in reply_acks):
                     errors.append("peer_drove_reply_ack")
             if errors or len(replies) > 1:
                 verdict = "wrong"

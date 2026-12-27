@@ -1,0 +1,7 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_receiver_accepts_the_frame_at_every_clock_offset_and_phase" classname="test_eth_10bt_crosscheck" file="&lt;repo&gt;/verification/test_eth_10bt_crosscheck.py" lineno="219" time="17.144413709640503" sim_time_ns="2074417.032" ratio_time="120996.67373481143" />
+    <testcase name="test_negative_controls_are_caught" classname="test_eth_10bt_crosscheck" file="&lt;repo&gt;/verification/test_eth_10bt_crosscheck.py" lineno="261" time="7.604815483093262" sim_time_ns="893565.879" ratio_time="117500.00785509417" />
+  </testsuite>
+</testsuites>
