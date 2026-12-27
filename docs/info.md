@@ -768,6 +768,21 @@ exist. Any claim of a maximum toggle rate at the pins, including the SPI SCLK
 ceiling of f_clk/4 (12.5 MHz at 50 MHz), holds for the core's cycle timing
 only, not at the pad.
 
+### An instrument built around this chip (concept, 2026-12-27)
+
+[workbench-io](https://github.com/2AMLogic/workbench-io) is a separate
+open-hardware project that uses this design as its engine. It is planned as an
+instrument that talks to a circuit board over I2C, SPI, SWD, JTAG and UART at
+the board's own voltage, and adds slow analog output. Changing the program
+changes the protocol on the same pins. The emulator sits on a small
+daughterboard, so the first version can run this design unmodified on an FPGA,
+and a packaged chip can replace it later.
+
+**It is a concept: nothing in it has been designed in detail, built or
+tested.** The [concept document](https://github.com/2AMLogic/workbench-io/blob/main/docs/concept.md)
+lists the open questions. It is not part of this submission's evidence, and no
+claim here depends on it.
+
 ### One device on the `uio` header at a time (decided in #196, 2026-10-09)
 
 The QSPI flash/PSRAM Pmod uses the whole `uio` header: `uio[0]` CS0 (flash),
