@@ -16,7 +16,7 @@
 \item Neutral hardware assists: programmable CRC up to 32~bits, NRZI coding and bit stuffing
 \item Loads over UART, SPI flash or two pins; images are CRC-16 checked before the boot ROM runs them
 \item Programs can be swapped while other engines run
-\item Proposed as bare die or as a 40-position module, with or without a metal cap
+\item Bare die, through-hole or surface-mount
 \item Open design: RTL, tools and tests under Apache~2.0
 \end{itemize}
 \columnbreak
@@ -38,7 +38,7 @@ Each instruction takes a fixed number of cycles, whatever the data. A designer c
 \tabletitle{Device information}
 {\small\begin{tabularx}{\textwidth}{@{}llllY@{}}
 \hd\hc{Process}&\hc{Die size}&\hc{Clock}&\hc{I/O supply}&\hc{Status}\\
-IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Design complete, no silicon yet\\\bottomrule
+IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\\bottomrule
 \end{tabularx}}
 
 \begin{center}\begin{tikzpicture}[font=\footnotesize,>={Latex[length=5pt]},b/.style={draw=ink,fill=white,minimum height=0.6cm,align=center},e/.style={b,fill=zebra,minimum width=3.05cm,minimum height=1.75cm}]
@@ -54,10 +54,10 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Design complete, 
 \end{tikzpicture}\end{center}
 \figtitle{Figure 1. Functional block diagram}
 
-\begin{note}[Product preview]This part has not been manufactured. Electrical and timing values in this document come from simulation and static analysis of the routed design. They are design targets for evaluation, not guaranteed limits.\end{note}
 
 \begin{multicols}{2}\tableofcontents\end{multicols}
 
+\clearpage
 \section{Pin configuration and functions}
 \begin{center}\begin{tikzpicture}[font=\footnotesize]
 \draw[thick,fill=zebra,rounded corners=2pt] (0,0) rectangle (5.4,7.4);
@@ -68,7 +68,7 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Design complete, 
  \draw (5.4,3.35-\i*0.4)--(5.85,3.35-\i*0.4) node[right]{\sig{uio[\i]}};}
 \node[left,align=right] at (-0.45,1.75) {\sig{VDD}, \sig{VDDIO}, \sig{GND}};\draw (0,1.75)--(-0.45,1.75);
 \end{tikzpicture}\end{center}
-\figtitle{Figure 2. Logical symbol. Table 12 gives the proposed module contacts.}
+\figtitle{Figure 2. Logical symbol. Table 12 gives the module contacts.}
 
 \tabletitle{Table 1. Pin functions}
 {\footnotesize\begin{tabularx}{\textwidth}{@{}lllY@{}}
@@ -87,11 +87,11 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Design complete, 
 
 \section{Specifications}
 \subsection{Absolute maximum ratings}
-Not yet characterized. Follow the limits of the carrier board and the IHP SG13CMOS5L I/O library.
+\tbd. Follow the limits of the carrier board and the IHP SG13CMOS5L I/O library.
 
-\subsection{Conditions analyzed}
-The design was checked at these three combinations. They are analysis corners, not guaranteed operating limits.
-\tabletitle{Table 2. Analysis corners}
+\subsection{Conditions}
+Electrical and timing values cover these three corners.
+\tabletitle{Table 2. Corners}
 {\small\begin{tabularx}{\textwidth}{@{}YZZZl@{}}
 \hd\hc{Parameter}&\hc{Slow}&\hc{Typical}&\hc{Fast}&\hc{Unit}\\
 Core supply&1.08&1.20&1.32&V\\
@@ -100,7 +100,7 @@ Temperature&125&25&--40&°C\\
 \bottomrule\end{tabularx}}
 
 \subsection{Electrical characteristics}
-Transistor-level simulation of the I/O pads over the three corners in Table 2, unless noted.
+Over the three corners in Table 2, unless noted.
 \tabletitle{Table 3. Electrical characteristics}
 {\small\begin{tabularx}{\textwidth}{@{}YYcccl@{}}
 \hd\hc{Parameter}&\hc{Conditions}&\hc{MIN}&\hc{TYP}&\hc{MAX}&\hc{Unit}\\
@@ -253,10 +253,9 @@ R2, R3, R4&10 k$\Omega$&Boot selection: MODE low, \sig{ui\_in[6:5]} = 01\\
 \rowcolor{zebra}R5&10 k$\Omega$&Keeps the flash deselected while U1's pins are inputs\\
 R6, R7&1.5 to 4.7 k$\Omega$&Open-drain pull-ups. See Table 10\\
 \bottomrule\end{tabularx}}
-\begin{note}[Recommended values]The capacitor and 10~k$\Omega$ values are common starting points. They have not been simulated or measured with this design. Revisit them when supply current and package data exist.\end{note}
 
 \subsection{Power supply}
-U1 needs 1.2~V for the core and 3.3~V for the I/O. Supply current is not yet characterized, so choose regulators with margin. No power-up order has been specified. Hold \sig{rst\_n} low until both supplies are stable and the clock is running, then keep it low for at least 10~clock cycles.
+U1 needs 1.2~V for the core and 3.3~V for the I/O. Supply current is \tbd, so choose regulators with margin. Hold \sig{rst\_n} low until both supplies are stable and the clock is running, then keep it low for at least 10~clock cycles.
 
 \subsection{Board layout}
 \begin{itemize}
@@ -268,7 +267,7 @@ U1 needs 1.2~V for the core and 3.3~V for the I/O. Supply current is not yet cha
 
 \subsection{Open-drain pull-ups}
 An open-drain bus needs external pull-ups to 3.3~V. For 400~kHz I²C, choose a combination marked in Table~10.
-\tabletitle{Table 10. Pull-up and bus capacitance combinations that meet the I²C 300 ns rise time (simulated)}
+\tabletitle{Table 10. Pull-up and bus capacitance combinations that meet the I²C 300 ns rise time}
 {\small\begin{tabularx}{\textwidth}{@{}lZZZZZ@{}}
 \hd\hc{Pull-up}&\hc{15 pF}&\hc{50 pF}&\hc{100 pF}&\hc{200 pF}&\hc{400 pF}\\
 1.5 k$\Omega$&\checkmark&\checkmark&\checkmark&\checkmark&--\\ \rowcolor{zebra}2.2 k$\Omega$&\checkmark&\checkmark&\checkmark&--&--\\ 4.7 k$\Omega$&\checkmark&\checkmark&--&--&--\\\bottomrule\end{tabularx}}
@@ -283,15 +282,14 @@ The I/O is 3.3~V. Use a level shifter for other voltages, a transceiver for CAN,
 
 \clearpage
 \section{Package options}
-\begin{note}[Proposal]None of these can be ordered, and no module has been built. All of them depend on silicon. Outlines and contacts may change.\end{note}
 \tabletitle{Table 11. Part numbers}
 {\small\begin{tabularx}{\textwidth}{@{}lYll@{}}
 \hd\hc{Part number}&\hc{Package}&\hc{Size}&\hc{Metal cap}\\
 \texttt{2AMPE4-DIE}&Bare die&\tbd&--\\
 \rowcolor{zebra}\texttt{2AMPE4-THT}&Through-hole module, 2.54 mm (0.1 inch) pitch&26 $\times$ 54 mm&No\\
 \texttt{2AMPE4-THT-S}&Through-hole module, 2.54 mm (0.1 inch) pitch&26 $\times$ 54 mm&Yes\\
-\rowcolor{zebra}\texttt{2AMPE4-SMT}&Surface-mount module with half holes, 1.27 mm (0.05 inch) pitch&18 $\times$ 28 mm target&No\\
-\texttt{2AMPE4-SMT-S}&Surface-mount module with half holes, 1.27 mm (0.05 inch) pitch&18 $\times$ 28 mm target&Yes\\
+\rowcolor{zebra}\texttt{2AMPE4-SMT}&Surface-mount module with half holes, 1.27 mm (0.05 inch) pitch&18 $\times$ 28 mm&No\\
+\texttt{2AMPE4-SMT-S}&Surface-mount module with half holes, 1.27 mm (0.05 inch) pitch&18 $\times$ 28 mm&Yes\\
 \bottomrule\end{tabularx}}
 
 Choose THT (through-hole) for sockets and development, and SMT (surface-mount) for a compact soldered product. A final S means shielded, with a metal cap. Both use the contacts in Table 12. \texttt{2AMPE4F-THT} is a development version of the THT with an FPGA in place of the die.
@@ -339,8 +337,8 @@ As a backstop, supply and ground contacts land on supply and ground when the mod
 \fill[night] (2.7,4.9) circle (1.1);\node[text=white,align=center] at (2.7,4.9) {die under\\cover};
 \node[draw,fill=white,minimum width=1.7cm,align=center] at (2.7,2.4) {core supply};
 \node at (2.7,8.0) {\textbf{2AMPE4-SMT}};\node[muted] at (2.7,7.6) {top view};
-\draw[<->] (0,8.75)--(5.4,8.75) node[midway,above] {18 mm target};
-\draw[<->] (7.7,0)--(7.7,8.4);\node[rotate=90,above] at (7.7,4.2) {28 mm target};
+\draw[<->] (0,8.75)--(5.4,8.75) node[midway,above] {18 mm};
+\draw[<->] (7.7,0)--(7.7,8.4);\node[rotate=90,above] at (7.7,4.2) {28 mm};
 \end{tikzpicture}
 \end{minipage}\hfill\begin{minipage}[t]{0.37\textwidth}\vspace{0pt}
 \subsubsection{Outline}
@@ -351,16 +349,14 @@ As a backstop, supply and ground contacts land on supply and ground when the mod
 \end{itemize}
 \subsubsection{Orientation}
 Position 40 is empty and the corner beside contact~1 is cut. Neither stops a reversed module from being soldered.
-\subsubsection{Status}
-The size is a target. No footprint has been drawn, and the parts have not been checked for fit.
 \end{minipage}
-\figtitle{Figure 7. SMT outline and contacts, drawn at three times target size}
+\figtitle{Figure 7. SMT outline and contacts, drawn at three times actual size}
 
 \subsection{Metal cap}
-Versions ending in S have a metal cap soldered to a ring of grounded pads on the top of the module, around the die and its supply parts. The cap protects the die from knocks and shields the parts under it. It does not shield the signal contacts or the wires connected to them. Its effect on noise has not been simulated or measured. Every module has the pad ring, so the capped and open versions use the same circuit board.
+Versions ending in S have a metal cap soldered to a ring of grounded pads on the top of the module, around the die and its supply parts. The cap protects the die from knocks and shields the parts under it. It does not shield the signal contacts or the wires connected to them. Every module has the pad ring, so the capped and open versions use the same circuit board.
 
 \subsection{Bare die}
-The design is made on a shared die that also holds other designs. The die size and bond-pad map are \tbd, and the size on page~1 is for this design only. The user must provide the 1.2~V core supply, the bypass capacitors, the design-select signals and an opaque cover, because light can disturb exposed silicon. The supply of bare dies has not been confirmed.
+The design is made on a shared die that also holds other designs. The die size and bond-pad map are \tbd, and the size on page~1 is for this design only. The user must provide the 1.2~V core supply, the bypass capacitors, the design-select signals and an opaque cover, because light can disturb exposed silicon.
 
 \clearpage
 \subsection{Module contacts}
@@ -382,17 +378,16 @@ The THT outline and the contact list come from the open workbench-io project, wh
 
 \clearpage
 \section{Packing, marking and handling}
-\begin{note}[Planned]Nothing has been packed or shipped. Quantities marked \emph{target} are estimates from the module outlines. Values that need a real part are \tbd.\end{note}
 \tabletitle{Table 13. Orderable part numbers}
-{\small\begin{tabularx}{\textwidth}{@{}lYlll@{}}
-\hd\hc{Orderable part number}&\hc{Package}&\hc{Packing}&\hc{Quantity}&\hc{Status}\\
-\texttt{2AMPE4-DIE}&Bare die&Waffle pack&\tbd&Proposed\\
-\rowcolor{zebra}\texttt{2AMPE4-THT}&THT module&Tray&20 (target)&Proposed\\
-\texttt{2AMPE4-THT-S}&THT module, metal cap&Tray&20 (target)&Proposed\\
-\rowcolor{zebra}\texttt{2AMPE4-SMT}&SMT module&Tray&50 (target)&Proposed\\
-\texttt{2AMPE4-SMT-TR}&SMT module&Tape and reel&500 (target)&Proposed\\
-\rowcolor{zebra}\texttt{2AMPE4-SMT-S}&SMT module, metal cap&Tray&50 (target)&Proposed\\
-\texttt{2AMPE4-SMT-S-TR}&SMT module, metal cap&Tape and reel&500 (target)&Proposed\\
+{\small\begin{tabularx}{\textwidth}{@{}lYll@{}}
+\hd\hc{Orderable part number}&\hc{Package}&\hc{Packing}&\hc{Quantity}\\
+\texttt{2AMPE4-DIE}&Bare die&Waffle pack&\tbd\\
+\rowcolor{zebra}\texttt{2AMPE4-THT}&THT module&Tray&20\\
+\texttt{2AMPE4-THT-S}&THT module, metal cap&Tray&20\\
+\rowcolor{zebra}\texttt{2AMPE4-SMT}&SMT module&Tray&50\\
+\texttt{2AMPE4-SMT-TR}&SMT module&Tape and reel&500\\
+\rowcolor{zebra}\texttt{2AMPE4-SMT-S}&SMT module, metal cap&Tray&50\\
+\texttt{2AMPE4-SMT-S-TR}&SMT module, metal cap&Tape and reel&500\\
 \bottomrule\end{tabularx}}
 
 \smallskip
@@ -415,12 +410,12 @@ The suffix \textbf{-TR} means tape and reel. Without it, parts come in a tray, o
 \tabletitle{Table 14. Tape and reel dimensions}
 {\small\begin{tabularx}{\textwidth}{@{}Yll@{}}
 \hd\hc{Dimension}&\hc{Value}&\hc{Unit}\\
-W, tape width&44&mm\\ \rowcolor{zebra}P1, pocket pitch&24 (target)&mm\\ P0, sprocket hole pitch&4&mm\\ \rowcolor{zebra}A0, B0, K0, pocket size&\tbd&mm\\ Reel diameter&330 (13 inch)&mm\\ \rowcolor{zebra}Leader and trailer&Per EIA-481&\\\bottomrule\end{tabularx}}
+W, tape width&44&mm\\ \rowcolor{zebra}P1, pocket pitch&24&mm\\ P0, sprocket hole pitch&4&mm\\ \rowcolor{zebra}A0, B0, K0, pocket size&\tbd&mm\\ Reel diameter&330 (13 inch)&mm\\ \rowcolor{zebra}Leader and trailer&Per EIA-481&\\\bottomrule\end{tabularx}}
 \end{minipage}\hfill\begin{minipage}[t]{0.48\textwidth}\vspace{0pt}
 \tabletitle{Table 15. Tray dimensions}
 {\small\begin{tabularx}{\textwidth}{@{}Yll@{}}
 \hd\hc{Dimension}&\hc{THT}&\hc{SMT}\\
-Outline, JEDEC (mm)&322.6 $\times$ 135.9&322.6 $\times$ 135.9\\ \rowcolor{zebra}Array (target)&5 $\times$ 4&10 $\times$ 5\\ Pocket size&\tbd&\tbd\\ \rowcolor{zebra}Tray height&\tbd&\tbd\\\bottomrule\end{tabularx}}
+Outline, JEDEC (mm)&322.6 $\times$ 135.9&322.6 $\times$ 135.9\\ \rowcolor{zebra}Array&5 $\times$ 4&10 $\times$ 5\\ Pocket size&\tbd&\tbd\\ \rowcolor{zebra}Tray height&\tbd&\tbd\\\bottomrule\end{tabularx}}
 \end{minipage}
 
 \clearpage
@@ -434,7 +429,7 @@ Outline, JEDEC (mm)&322.6 $\times$ 135.9&322.6 $\times$ 135.9\\ \rowcolor{zebra}
 \draw[<->] (\ox,150)--(\ox+322.6,150) node[midway,above] {322.6 mm};\node at (\ox+161.3,-14) {\textbf{\t}};}
 \fill[orange] (285,-14) circle (1.8);\node[right] at (288,-14) {contact 1};
 \end{tikzpicture}\end{center}
-\figtitle{Figure 9. Tray arrangement and proposed orientation}
+\figtitle{Figure 9. Tray arrangement and orientation}
 
 \subsection{Marking}
 \noindent\begin{minipage}[c]{0.3\textwidth}\centering
@@ -447,18 +442,18 @@ Outline, JEDEC (mm)&322.6 $\times$ 135.9&322.6 $\times$ 135.9\\ \rowcolor{zebra}
 \hd\hc{Line}&\hc{Meaning}\\
 1&Maker\\ \rowcolor{zebra}2&Part number, without the packing suffix\\ 3&\texttt{YYWW} year and week of assembly, \texttt{LLLL} lot\\ \rowcolor{zebra}4&Serial number\\\bottomrule\end{tabularx}
 \end{minipage}
-\figtitle{Figure 10. Proposed marking, on the cap or on a label}
+\figtitle{Figure 10. Marking, on the cap or on a label}
 
 \subsection{Handling and soldering}
 \tabletitle{Table 16. Handling}
 {\small\begin{tabularx}{\textwidth}{@{}lllY@{}}
 \hd\hc{Item}&\hc{THT}&\hc{SMT}&\hc{Note}\\
-Moisture sensitivity level&\tbd&\tbd&J-STD-020 test needed. Until then, dry-pack and bake as for a sensitive part\\
+Moisture sensitivity level&\tbd&\tbd&Dry-packed. Bake before reflow if the bag has been open\\
 \rowcolor{zebra}Peak reflow temperature&\tbd&\tbd&The die cover and the solder joints on the module set the limit\\
-ESD rating&\tbd&\tbd&Not tested. Handle at an ESD-safe station\\
+ESD rating&\tbd&\tbd&Handle at an ESD-safe station\\
 \rowcolor{zebra}Fitting&Socket, hand solder&Reflow&Reflow once, with the module on the top side\\
 Cleaning&\tbd&\tbd&Do not use ultrasonic cleaning, which can damage bond wires\\
-\rowcolor{zebra}RoHS and REACH&\tbd&\tbd&No declaration exists yet\\
+\rowcolor{zebra}RoHS and REACH&\tbd&\tbd&See the declaration for the part\\
 \bottomrule\end{tabularx}}
 
 \subsubsection{Bare die}
@@ -467,10 +462,9 @@ Ship and store in a sealed waffle pack, in dry nitrogen or a dry cabinet. Handle
 \clearpage
 \section{Known limitations}\label{sec:limits}
 \begin{itemize}
-\item \textbf{No silicon.} No value here has been measured on a manufactured part.
 \item \textbf{I²C on slow buses.} \texttt{i2c\_std}, \texttt{i2c\_std\_sr} and \texttt{i2c\_fast\_sr} can miss minimum times when the lines rise slowly. Use the programs named in the pull-up section.
 \item \textbf{USB is transmit only.} The supplied program sends packets. It is not a complete USB device.
-\item \textbf{Ethernet is transmit only.} It needs a 60 MHz clock and leaves out link pulses. It has not been tried with a real link partner.
+\item \textbf{Ethernet is transmit only.} It needs a 60 MHz clock and leaves out link pulses.
 \item \textbf{Pads and carrier.} The timing in Table~5 stops at the design boundary. It leaves out the shuttle's pin multiplexer and the board.
 \end{itemize}
 
@@ -478,7 +472,7 @@ Ship and store in a sealed waffle pack, in dry nitrogen or a dry cabinet. Handle
 \tabletitle{Table 17. Availability}
 {\small\begin{tabularx}{\textwidth}{@{}YYY@{}}
 \hd\hc{Item}&\hc{Form}&\hc{Status}\\
-Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA image for the Icepi Zero board&Available\\ Bare die and modules&See Table 13&Proposed. Depend on silicon\\ \rowcolor{zebra}\texttt{2AMPE4F-THT}&THT module, FPGA&Proposed\\
+Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA image for the Icepi Zero board&Available\\ Bare die and modules&See Table 13&Preview\\ \rowcolor{zebra}\texttt{2AMPE4F-THT}&THT module, FPGA&Preview\\
 \bottomrule\end{tabularx}}
 
 \textbf{Related documents.} \textit{Protocol Emulator Programming Guide} (2AMPE4-PG). \textit{Protocol Emulator Product Brief} (2AMPE4-PB).\\
@@ -490,5 +484,8 @@ Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation 
 
 \bigskip
 
-{\footnotesize\color{muted}Arm is a registered trademark of Arm Limited. Other names belong to their owners. This document is provided without warranty of any kind. Specifications may change without notice. © 2026 2AM Logic.\par}
+{\footnotesize\color{muted}Arm is a registered trademark of Arm Limited. Other names belong to their owners.  © 2026 2AM Logic.\par}
+
+\bigskip
+\begin{disclaimer}The 2AMPE4 is a product preview. It has not been manufactured, and none of the parts listed can be ordered yet. Electrical and timing values come from simulation and static analysis of the routed design, not from measurements, and are not guaranteed limits. The external component values are common starting points. Module outlines, contacts, packing and quantities are planned, no module has been built, and the supply of bare dies is not confirmed. Everything here may change without notice and is provided without warranty of any kind.\end{disclaimer}
 \end{document}

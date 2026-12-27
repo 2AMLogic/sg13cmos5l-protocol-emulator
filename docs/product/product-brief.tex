@@ -1,6 +1,5 @@
 \documentclass{twoam}
 \renewcommand{\dockind}{Product brief}\renewcommand{\docnum}{2AMPE4-PB}
-\fancyfoot[L]{\footnotesize\color{muted}Design complete; no silicon yet. Figures come from simulation, proof and analysis of the routed design.}
 \begin{document}
 \cover{One chip. You pick the protocol.}{2AMPE4 four-engine protocol emulator}
 
@@ -30,7 +29,7 @@ We froze the hardware first, then chose WS2812, PS/2 and Arm SWD to test it. All
 
 \begin{minipage}[t]{0.55\textwidth}\vspace{0pt}
 \includegraphics[width=\linewidth]{img/die.jpg}\par\smallskip
-{\footnotesize\color{muted}The routed die, 1.72 mm $\times$ 0.71 mm. The owl is drawn in the chip's metal layers.}
+{\footnotesize\color{muted}The routed die, 1.72 mm $\times$ 0.71 mm. Owl drawn in metal.}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.41\textwidth}\vspace{0pt}
 {\bfseries Speaks today}\par\smallskip{\small UART, SPI, I²C, CAN, JTAG, SWD, 1-Wire, Modbus RTU, DMX512, DALI, MIDI, I²S, WS2812, PS/2 and infrared, plus USB low-speed and 10BASE-T transmit.}\par\medskip
@@ -38,18 +37,20 @@ We froze the hardware first, then chose WS2812, PS/2 and Arm SWD to test it. All
 {\small\begin{itemize}\item Board bring-up and debug tools\item Bridges between mismatched parts\item Test fixtures that act like the real device\item Interfaces nobody makes a chip for\end{itemize}}
 \end{minipage}
 
-\vspace{0.9em}
+\vspace{0.45em}
 {\small\begin{tabularx}{\textwidth}{@{}lYlY@{}}
 \hd\hc{At a glance}&&&\\
 Clock&50 MHz&Pins&8 in, 8 out, 8 bidirectional\\
 \rowcolor{zebra}Program memory&256 words per engine&Pin modes&Push-pull, open drain or input, per pin\\
 Hardware assists&CRC to 32 bits, NRZI, bit stuffing&Boot&UART, SPI flash or two-pin serial\\
-\rowcolor{zebra}Process&IHP SG13CMOS5L, 130 nm&Package&Bare die or module (proposed)\\\bottomrule
+\rowcolor{zebra}Process&IHP SG13CMOS5L, 130 nm&Package&Bare die, THT or SMT module\\\bottomrule
 \end{tabularx}}
-\vspace{0.9em}
+\vspace{0.45em}
 
-\begin{tcolorbox}[enhanced,colback=night,frame hidden,boxrule=0pt,sharp corners,left=14pt,right=14pt,top=9pt,bottom=9pt]
+\begin{tcolorbox}[enhanced,colback=night,frame hidden,boxrule=0pt,sharp corners,left=14pt,right=14pt,top=6pt,bottom=6pt]
 \color{white}{\large\bfseries Try it now.} The design, tools and tests are open source. Write a program with nothing but Python, then run the same design on an FPGA board.\par\smallskip
 \href{https://github.com/2AMLogic/sg13cmos5l-protocol-emulator}{\textcolor{cyan}{github.com/2AMLogic/sg13cmos5l-protocol-emulator}}
 \end{tcolorbox}
+\vfill
+\begin{disclaimer}The 2AMPE4 is a product preview. It has not been manufactured and cannot be ordered yet. Figures come from simulation, formal proof and analysis of the routed design. Packages are planned. Everything here may change without notice.\end{disclaimer}
 \end{document}

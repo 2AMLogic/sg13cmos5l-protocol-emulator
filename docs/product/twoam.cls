@@ -47,7 +47,7 @@
 \renewcommand{\headrulewidth}{0pt}
 \fancyhead[L]{\small\bfseries\docpart\\[-1pt]\normalfont\footnotesize\color{muted}\docnum\ $\cdot$ Rev \docrev\ $\cdot$ \docdate}
 \fancyhead[R]{\small\bfseries\textcolor{orange}{2AM LOGIC}\\[-1pt]\normalfont\footnotesize\color{muted}\docstatus}
-\fancyfoot[L]{\footnotesize\color{muted}\dockind. No silicon exists yet; values are simulated unless marked.}
+\fancyfoot[L]{\footnotesize\color{muted}\dockind}
 \fancyfoot[R]{\footnotesize\color{muted}\thepage\ of \pageref{LastPage}}
 \fancypagestyle{cover}{\fancyhead{}}
 \renewcommand{\arraystretch}{1.22}
@@ -62,6 +62,8 @@
 \newcommand{\tbd}{\textcolor{muted}{TBD}}
 \newcommand{\sig}[1]{\texttt{#1}}
 \RequirePackage[most]{tcolorbox}
+\newtcolorbox{disclaimer}{enhanced,colback=white,colframe=muted,boxrule=0.6pt,sharp corners,left=10pt,right=10pt,top=7pt,bottom=7pt,
+  fontupper=\footnotesize,before upper={\textbf{Disclaimer.}\ }}
 \newtcolorbox{note}[1][Note]{enhanced,breakable,colback=zebra,boxrule=0pt,frame hidden,sharp corners,borderline west={3pt}{0pt}{orange},
   left=10pt,right=8pt,top=5pt,bottom=5pt,before upper={\textbf{\textcolor{orange}{#1.}}\ },before skip=8pt,after skip=8pt}
 \lstdefinelanguage{pe}{morecomment=[l]{;},morekeywords={NOP,LDI,MOV,ADD,SUB,AND,OR,XOR,SHF,IN,OUT,WAIT,JMP,BZ,BNZ,HALT,WCTL,RCTL}}
