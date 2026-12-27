@@ -182,7 +182,7 @@ class I2cRequest:
                 f"0x{I2C_ADDR_MIN:02X}..0x{I2C_ADDR_MAX:02X}" if isinstance(self.address, int)
                 else f"I2C address {self.address!r} is not an integer"
             )
-        if not self.write and self.write != ():
+        if not isinstance(self.write, (list, tuple, bytes, bytearray)):
             raise RequestError("write bytes must be a sequence of integers")
         for i, b in enumerate(self.write):
             if not isinstance(b, int) or isinstance(b, bool) or not (0 <= b <= 0xFF):

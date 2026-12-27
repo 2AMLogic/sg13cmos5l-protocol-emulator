@@ -67,6 +67,12 @@ class TestI2cRequest(unittest.TestCase):
                 with self.assertRaises(ht.RequestError):
                     req.build_image()
 
+    def test_empty_write_phase_in_any_sequence_type(self):
+        want = ht.I2cRequest(0x50, (), 0).build_image()
+        for empty in ([], b"", bytearray()):
+            with self.subTest(empty=empty):
+                self.assertEqual(ht.I2cRequest(0x50, empty, 0).build_image(), want)
+
     def test_refusal_writes_nothing(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "img.hex"
