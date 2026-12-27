@@ -282,6 +282,32 @@ class GradeTests(unittest.TestCase):
         entry = self.pass_entry(reference=other)
         self.assertTrue(any("no 'can' figures" in r for r in entry["reasons"]), entry["reasons"])
 
+    def test_incomplete_or_invalid_rtl_figures_fail_closed(self):
+        row = dict(case="can", corner="rtl", verdict="pass", timing_cycles=dict(CAN_FIGURES))
+        ref = {"mode": "rtl", "pass": True, "entries": [row]}
+        for bad in ([], {}, dict(ref, mode="routed"), {**ref, "pass": False},
+                    dict(ref, entries=[dict(row, verdict="fail")]), dict(ref, entries=[dict(row, corner="typ")])):
+            with self.subTest(reference=bad):
+                self.assertEqual(self.pass_entry(reference=bad)["verdict"], "fail")
+        for bad in ({}, [], None, False, "52419", float("nan"), float("inf")):
+            with self.subTest(value=bad):
+                row["timing_cycles"] = {} if bad == {} else dict(CAN_FIGURES, slot_read=bad)
+                entry = self.pass_entry(reference=ref)
+                self.assertEqual(entry["verdict"], "fail")
+                self.assertTrue(any("slot_read" in r for r in entry["reasons"]), entry["reasons"])
+
+    def test_routed_controls_require_a_capture_and_pin_activity(self):
+        for case in ("negative_control_uart_in_can_slot", "counterexample_noise"):
+            def grade(report):
+                return e2e.grade(case, "corner_a", envelope(test=e2e.CASES[case]["test"]), 0, report)
+            report = case_report(case)
+            self.assertEqual(grade(report)["verdict"], "pass")
+            report["captures"] = 0
+            self.assertIn("no pin-delay capture in the report", grade(report)["reasons"])
+            report["captures"] = 1
+            report["pin_events"] = {}
+            self.assertIn("no output transition observed at the pins", grade(report)["reasons"])
+
     def test_a_passed_run_without_its_published_report_is_a_failure(self):
         entry = self.pass_entry(publish_rc=1)
         self.assertTrue(any("not published" in r for r in entry["reasons"]), entry["reasons"])
@@ -355,6 +381,30 @@ class AggregateTests(unittest.TestCase):
 
 
 class PublishTests(unittest.TestCase):
+    def test_archived_runs_resolve_and_regrade(self):
+        archive = FROZEN_SDC.parent.parent / "20261227-114824-6b30f10"
+        results = json.loads((archive / "results.json").read_text())
+        reference = json.loads((archive / "rtl/results.json").read_text())
+        self.assertEqual(len(results["entries"]), 9)
+        self.assertIn("16788", " ".join(results["limits"]))
+        for saved in results["entries"]:
+            case, corner = saved["case"], saved["corner"]
+            cell = archive / f"{corner}-{case}"
+            with self.subTest(cell=cell.name):
+                doc = json.loads((cell / "klt-functional-verification.published.json").read_text())
+                xml = doc["environment"]["results_xml"]
+                report = results_report.resolve_results_xml(xml)
+                self.assertEqual(report, cell / "results_icarus.xml")
+                self.assertEqual(results_report.digest(report.read_bytes()), xml["sha256"])
+                entry = e2e.grade(case, corner, doc, saved["run_rc"],
+                                  json.loads((cell / "protocol-report.json").read_text()),
+                                  saved["elapsed_s"], reference)
+                self.assertEqual(entry["verdict"], "pass", entry["reasons"])
+                self.assertTrue(entry["sdf_partial"])
+                self.assertEqual(entry["sdf_dropped"]["iopath_cond_expression"], 16788)
+                self.assertEqual(entry["sdf_dropped"]["iopath_cond_unsupported"], 378)
+                self.assertEqual(entry, saved)
+
     def test_an_anchored_report_klt_named_external_is_published_with_the_hostname_blanked(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
@@ -377,6 +427,13 @@ class PublishTests(unittest.TestCase):
             self.assertEqual(doc["environment"]["results_xml"]["path"], "flow/scratch/run/results_icarus.xml")
             self.assertEqual(doc["environment"]["results_xml"]["scope"], "repo")
             self.assertEqual(doc["environment"]["results_xml"]["sha256"], results_report.digest(dst.read_bytes()))
+            archive = repo / "verification" / "records" / "cell"
+            saved = archive / dst.name
+            published = archive / out.name
+            self.assertEqual(e2e.publish(out, saved, published, repo, results_report), 0)
+            frozen = json.loads(published.read_text())["environment"]["results_xml"]
+            self.assertEqual(frozen["path"], saved.relative_to(repo).as_posix())
+            self.assertEqual(frozen["sha256"], results_report.digest(saved.read_bytes()))
             env.write_text(json.dumps({"environment": {"results_xml": {
                 "path": None, "scope": "external", "sha256": "sha256:" + "0" * 64}}}), encoding="utf-8")
             self.assertEqual(e2e.publish(env, run / "o.xml", run / "o.json", repo, results_report), 1)

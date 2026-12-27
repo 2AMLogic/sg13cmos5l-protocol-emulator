@@ -47,6 +47,12 @@
   },
   "captures": 0,
   "not_run": null,
+  "sdf_partial": true,
+  "sdf_dropped": {
+    "iopath_cond_expression": 16788,
+    "iopath_cond_unsupported": 378,
+    "timingcheck": 1172
+  },
   "reasons": [],
   "verdict": "pass"
 }

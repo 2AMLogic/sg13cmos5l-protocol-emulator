@@ -54,16 +54,17 @@ with cocotb 2.1.0), so the routed runs do not select that control.
 
 Reading the pins under SDF
 --------------------------
-The board is event-driven: it steps the flash model, the CAN bus and its own
-record on every change of `uio_out` / `uio_oe` / `uo_out`. Under SDF the
+The board steps the flash model, the CAN bus and its own record on settled
+changes of `uio_out` / `uio_oe` / `uo_out`. Under SDF the
 pins a cocotb handle reads are klt's wrapper ports, which follow the DUT's
 output INTERCONNECT delay: a read in the change's own time step returned all
 zeros (observed for 100-200 ps at the typ corner; klayout-tools#11484), so
 the unmodified board stepped the flash model on levels the pins never held
-while the chip ran on. Every read here therefore waits `SETTLE_NS` after the
-change and stamps the change's own instant; the pin-delay monitor does the
-same (`SettledPinMonitor`). The zero-delay pad model still resolves in the
-change's own time step, so `uio_in` carries that transient reading for a
+while the chip ran on. The flash model therefore waits `SETTLE_NS`
+before reading. The delay and drive monitors use the raw wrapper events
+independently so that even a short pulse counts. The zero-delay pad model
+still resolves in the change's own time step, so `uio_in` carries that
+transient reading for a
 fraction of a ns after each output transition; no clock edge falls inside
 it (an output reaches its pin within a few ns of its edge).
 
@@ -73,10 +74,8 @@ With `PE_ALIGN_*` set (the SDC period, input delay and `period - output
 delay`), the bench module's `RisingEdge` / `ClockCycles` return at the SDC
 drive point, so the board's `rst_n` release and its `uio_in` drive happen
 `input delay` after a clk pin edge, never in the clock tree's latency, and
-edge 0 is stamped at the clk pin edge itself. Every pin read in this module
-is made on the pin's own change (the board is event-driven), so no sample
-point is owed to the bench; what is owed and checked is that every output
-transition reaches its pin before the SDC sample point (`PinDelayMonitor`,
+edge 0 is stamped at the clk pin edge itself. The monitor checks each
+output change against the SDC sample point (`PinDelayMonitor`,
 observe point = sample point, as the 10BASE-T wrapper does). The SRAM macro
 is the zero-delay FUNCTIONAL model (`flow/run-post-layout-sdf-end-to-end.sh`)
 and the uio pad model is zero-delay, as for every protocol in this suite.
@@ -123,13 +122,12 @@ BOOT_FLASH_TRANSACTIONS = [(0x03, 0x000000, 512), (0x03, 0x000400, 514)]
 #: it; the pin-visible cycle figures are held to the RTL ones within this.
 SPLIT_TOLERANCE_CYCLES = 0.25
 
-#: Every read of an output pin waits this long after the change that
+#: The board waits this long after the change that
 #: prompted it. Under SDF the `uio_out` / `uio_oe` / `uo_out` a cocotb handle
 #: reads are klt's wrapper ports, which take the DUT's output INTERCONNECT
 #: delay to follow the DUT: a read in the change's own time step returned
 #: all zeros (observed for 100-200 ps at the typ corner), which would step
-#: the flash model on a level the pin never held. At zero delay the wait is
-#: a no-op (the RTL has no such window).
+#: the flash model on a level the pin never held. The RTL has no such window.
 SETTLE_NS = 1.0
 
 NOT_MADE = (
@@ -164,27 +162,6 @@ def start_clock(dut) -> None:
     cocotb.start_soon(Clock(dut.clk, bench.CLK_PERIOD_NS, unit="ns").start())
 
 
-class SettledPinMonitor(_align.PinDelayMonitor):
-    """`sdf_protocol_alignment.PinDelayMonitor` reading each output only
-    after `SETTLE_NS` (see there), the change's own instant kept as its
-    timestamp. Two changes closer than the settle are recorded as one."""
-
-    async def _watch(self):
-        dut = self.dut
-        previous = {name: str(getattr(dut, name).value) for name in _align.MONITORED_OUTPUTS}
-        while True:
-            await First(*(ValueChange(getattr(dut, name)) for name in _align.MONITORED_OUTPUTS))
-            changed_at = round(get_sim_time("ps"))
-            await Timer(SETTLE_NS, unit="ns")
-            if self._stopped:
-                return
-            for name in _align.MONITORED_OUTPUTS:
-                value = str(getattr(dut, name).value)
-                if value != previous[name]:
-                    previous[name] = value
-                    self._record(name, changed_at, value)
-
-
 def read_pins(dut) -> tuple:
     """(uio_out, uio_oe, uo_out, uio_in) as MSB-first strings, read once."""
     return tuple(str(getattr(dut, n).value) for n in ("uio_out", "uio_oe", "uo_out", "uio_in"))
@@ -192,21 +169,22 @@ def read_pins(dut) -> tuple:
 
 def start_pin_monitor(dut):
     """Timestamp every output change against its clk pin edge until
-    `file_pin_monitor`; None when unaligned (no sample point to owe)."""
+    `finish_pin_monitor`. Unaligned runs have no deadline."""
     if _align.ALIGNMENT is None:
         return None
     sample = _align.ALIGNMENT[2]
-    return SettledPinMonitor(dut, sample, sample).start()
+    return _align.PinDelayMonitor(dut, sample, sample).start()
 
 
-def file_pin_monitor(monitor, cycles: int):
-    """File a monitor's transitions into the report and return its
-    violations (a monitor that saw one fails the case on them)."""
+def finish_pin_monitor(board: PinBoard, monitor) -> None:
+    """File the capture even when a deadline violation fails the case."""
     if monitor is None:
-        return []
+        return
     monitor.stop()
+    cycles = max(board.edge_of(float(get_sim_time("ns"))), 1)
     REPORT.add_capture(cycles, monitor)
-    return list(monitor.violations)
+    violations = monitor.violations
+    assert not violations, f"{len(violations)} output transition(s) not before the SDC sample point: {violations[:5]}"
 
 
 def _known(bits: str) -> bool:
@@ -231,8 +209,8 @@ class PinBoard(bench.Board):
     `power_up` is the bench's own sequence (reset held for ten cycles, pads
     and the bus started, `rst_n` released, edge 0 the mode-sampling edge),
     with edge 0 stamped at the clk pin edge. The board loop steps the flash,
-    the node and the bus on every change of `uio_out` / `uio_oe` / `uo_out`
-    exactly as the bench's. The bench's forced-drive faults are not applied
+    the node and the bus on changes of `uio_out` / `uio_oe` / `uo_out`
+    after settling. The bench's forced-drive faults are not applied
     here: they force the internal `uio_dir`, and forcing `uio_oe` at the pin
     instead, under the monitor's value-change callback, crashes Icarus 13.0
     (vvp -11, observed); that control stays the RTL bench's.
@@ -310,7 +288,6 @@ class PinBoard(bench.Board):
         while True:
             await ValueChange(self.dut.uio_oe)
             changed_at = float(get_sim_time("ns"))
-            await Timer(SETTLE_NS, unit="ns")
             self.enables.append((changed_at, str(self.dut.uio_oe.value)))
 
     def bus_drives(self, until_ns: float | None = None) -> list[tuple[float, str]]:
@@ -324,7 +301,7 @@ class PinBoard(bench.Board):
         Before `rst_n` rises the routed flops may still be unknown (the reset
         tree takes time); after it, that is a finding."""
         return [(t, v) for t, v in self.enables
-                if (until_ns is None or t < until_ns) and "x" in v[:4]]
+                if (until_ns is None or t < until_ns) and not _known(v[:4])]
 
     def assert_bus_undriven(self, until_ns: float | None = None) -> None:
         assert self.enables, "the enables were never monitored"
@@ -502,11 +479,11 @@ def assert_outputs_known(board: PinBoard) -> None:
         f"{board.unknown_sample}")
 
 
-def check_pin_contract(board: PinBoard, monitor, load_end_ns: float, idle_high: bool) -> list:
+def check_pin_contract(board: PinBoard, monitor, load_end_ns: float, idle_high: bool) -> None:
     """From reset to the end of the named slot's read (`load_end_ns`), no bus
     pin is driven and nothing but the flash pins is; from the peer's first
     drive of W1 on, `uio_oe` is `0x00` or `0x20` (W1 at the idle mark when
-    `idle_high`). Then file the monitor and return its violations."""
+    `idle_high`). Then file the monitor and check its violations."""
     assert_outputs_known(board)
     board.assert_bus_undriven(until_ns=load_end_ns)
     for ev in board.events:
@@ -519,7 +496,7 @@ def check_pin_contract(board: PinBoard, monitor, load_end_ns: float, idle_high: 
             assert ev["uio_oe"] in (0x00, bench.PEER_DRIVE_MASK), f"peer drove {ev['uio_oe']:#04x}: {ev}"
             if idle_high and (ev["uio_oe"] & bench.PEER_DRIVE_MASK):
                 assert ev["uio_out"] & bench.PEER_DRIVE_MASK, f"uart_peer drove W1 low: {ev}"
-    return file_pin_monitor(monitor, max(board.edge_of(float(get_sim_time("ns"))), 1))
+    finish_pin_monitor(board, monitor)
 
 
 # ---------------------------------------------------------------------------
@@ -580,8 +557,7 @@ async def test_can_retried_frame_is_acknowledged_at_the_pins(dut):
         assert first_dom_ns <= ok.t_ns - 0.5 * bench.NODE_BIT_NS, (
             "the chip's dominant level came too late for the node's ACK sample")
         assert node.received == [(bench.REPLY_CAN_ID, [(bench.NODE_DATA + 1) & 0xFF])], node.received
-        violations = check_pin_contract(board, monitor, rise_ns, idle_high=False)
-        assert not violations, f"{len(violations)} output transition(s) not before the SDC sample point: {violations[:5]}"
+        check_pin_contract(board, monitor, rise_ns, idle_high=False)
 
     board.stop()
     board.write_event_log("can")
@@ -662,8 +638,7 @@ async def test_uart_traffic_loads_the_uart_slot_at_the_pins(dut):
         m = board.marks
         assert m["first_edge"] < board.edge_of(slot["t_cs_fall"]) < board.edge_of(rise_ns) <= m["first_tx_drive"], m
         assert "first_dominant" not in m, "uart_peer drove W1 low"
-        violations = check_pin_contract(board, monitor, rise_ns, idle_high=True)
-        assert not violations, f"{len(violations)} output transition(s) not before the SDC sample point: {violations[:5]}"
+        check_pin_contract(board, monitor, rise_ns, idle_high=True)
         assert int(dut.uio_oe.value) == bench.PEER_DRIVE_MASK, str(dut.uio_oe.value)
         assert int(dut.uio_out.value) & bench.PEER_DRIVE_MASK, "W1 is not at the idle mark"
 
@@ -707,8 +682,7 @@ async def test_unknown_retry_traffic_loads_nothing_at_the_pins(dut):
         for ev in board.events:
             assert ev["uo_out_s"] == "00000000", ev
         assert_outputs_known(board)
-        violations = file_pin_monitor(monitor, max(board.edge_of(float(get_sim_time("ns"))), 1))
-        assert not violations, f"{len(violations)} output transition(s) not before the SDC sample point: {violations[:5]}"
+        finish_pin_monitor(board, monitor)
     board.stop()
     board.write_event_log("unknown")
     read = board.flash_transactions()
@@ -734,7 +708,7 @@ async def test_negative_control_uart_image_in_the_can_slot_is_never_acknowledged
     node.queue.append((bench.NODE_CAN_ID, bytes([bench.NODE_DATA])))
     board.node = node
     async with bench.Running(board):
-        start_pin_monitor(dut)
+        monitor = start_pin_monitor(dut)
         node.start(board.t_edge0_ns + bench.NODE_START_NS)
         slot = await await_slot(board, SLOT_ADDRESS["can"], "the CAN program",
                                 111_300 + 40_000 + 60_000 + 2_000)
@@ -742,6 +716,7 @@ async def test_negative_control_uart_image_in_the_can_slot_is_never_acknowledged
         n_attempts = node.attempts
         await board.run_until(lambda: node.attempts >= n_attempts + 3, 3 * 71 * 400 + 10_000)
         await bench.ClockCycles(dut.clk, 100)
+        finish_pin_monitor(board, monitor)
     board.stop()
     assert node.acknowledged == 0, (
         f"negative control: the node was acknowledged with the UART image in the CAN slot: {node.log}")
@@ -765,7 +740,7 @@ async def test_counterexample_unknown_noise_drives_w1_at_the_pins(dut):
     assert trace.label == "unknown" and len(trace.wires) == 1, (trace.label, len(trace.wires))
     board = PinBoard(dut, bench.build_chain_flash())
     async with bench.Running(board):
-        start_pin_monitor(dut)
+        monitor = start_pin_monitor(dut)
 
         async def source():
             base_ps = round((board.t_of_edge(bench.CLASSIFIER_LAUNCH_EDGE) - 0.5) * 1000)
@@ -784,6 +759,7 @@ async def test_counterexample_unknown_noise_drives_w1_at_the_pins(dut):
         src.kill()
         assert int(dut.uio_oe.value) == bench.PEER_DRIVE_MASK, str(dut.uio_oe.value)
         assert board.bus_drives(), "the counterexample no longer drives the bus"
+        finish_pin_monitor(board, monitor)
     board.stop()
     board.write_event_log("noise")
     read = board.flash_transactions()

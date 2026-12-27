@@ -86,13 +86,14 @@ coverage.
   through `PinBoard` and states its claims at the pins only: the name is the
   slot the supervisor reads (the 24-bit address on MOSI), loading ends at
   that transaction's CS rise, joining at the first dominant level on W1, and
-  the node's own ACK sample decides. Every read of an output waits 1 ns
+  the node's own ACK sample decides. The flash model waits 1 ns
   after its change (under SDF the wrapper port a handle reads takes the
   DUT's output INTERCONNECT delay to follow it; a read in the change's own
-  time step returned all zeros), `rst_n` is released at the SDC input delay
-  and every output transition must reach its pin before the SDC sample
-  point. With `PE_ALIGN_*` unset it runs on the RTL unchanged (the reference
-  figures). What is not made at the pins is listed in every case's report.
+  time step returned all zeros). Independent watchers record output
+  transitions and bus enables at their own timestamps. `rst_n` is released
+  at the SDC input delay. The SDC sample point bounds each output delay.
+  With `PE_ALIGN_*` unset it runs on the RTL for the reference figures. Each
+  report lists the checks that require internal signals.
 - `sdf_protocol_eth_10bt.py` with `sdf_td_skew.py` — the post-layout entry
   point for the 10BASE-T transmit bench (issue #877), used only by
   `flow/run-post-layout-sdf-eth-10bt.sh`. The bench file is unchanged; the

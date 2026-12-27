@@ -218,7 +218,14 @@ recorded rather than silently resolved.
   output transition before the SDC sample point). Writes
   `flow/post-layout-sdf/end-to-end/{routed,rtl}/results.json` (gitignored).
   Self-test without a routed run: `python3 flow/test_post_layout_end_to_end.py`
-  (in `npm run lint`).
+  (in `npm run lint`). Run the short-pulse and deadline test with Icarus
+  and cocotb 2.1 using `python3 verification/test_end_to_end_pins.py`.
+  When archiving a routed cell, use `python3 flow/post_layout_end_to_end.py
+  publish --envelope "$cell/klt-functional-verification.published.json"
+  --dst "$archive/results_icarus.xml" --output-envelope
+  "$archive/klt-functional-verification.published.json" --repo-root "$PWD"`
+  from the repository root. Run this after copying the other artifacts
+  so the envelope names and hashes the final XML.
 - `run-reset-power-up-gate-level.sh` — target-spec row 14 /
   `spec/verification-plan.md` section 8 (issue #131): reset, power-up and
   reselect on the **LibreLane gate-level netlist** (default: the frozen

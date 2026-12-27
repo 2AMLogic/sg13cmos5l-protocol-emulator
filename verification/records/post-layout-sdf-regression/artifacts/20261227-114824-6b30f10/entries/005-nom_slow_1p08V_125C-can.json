@@ -124,6 +124,12 @@
   },
   "captures": 1,
   "not_run": null,
+  "sdf_partial": true,
+  "sdf_dropped": {
+    "iopath_cond_expression": 16788,
+    "iopath_cond_unsupported": 378,
+    "timingcheck": 1172
+  },
   "row_unknown_before_reset": 0,
   "reasons": [],
   "verdict": "pass"

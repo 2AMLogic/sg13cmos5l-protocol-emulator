@@ -104,13 +104,16 @@
     }
   },
   "limits": [
-    "The SRAM macro runs as the zero-delay FUNCTIONAL vendor model: its SDF CELL block is removed (Icarus 13.0 cannot bind it), so SRAM timing is not annotated; every standard cell and net is.",
+    "The SRAM macro runs as the zero-delay FUNCTIONAL vendor model: its SDF CELL block is removed (Icarus 13.0 cannot bind it), so SRAM timing is not annotated.",
     "The uio pad model (verification/uio_pads.py) is zero-delay; the stop is the tt_um_* boundary (no Tiny Tapeout mux, pads, package or board).",
     "Icarus implements SDF IOPATH/INTERCONNECT and drops TIMINGCHECK sections: a setup or hold violation is not reported, it can only appear as a changed pin behaviour.",
     "Claims are made at the pins only. Not made on the routed netlist: the classifier's verdict byte (mailbox), Engine 1's start edge, Engine 2's first fetch, eng_run_mask, the pin masks, serial_loaded == 0, and the rules.classify cross-check. The RTL record's identifying / loading / joining split is therefore not reproduced; the pin-visible split (first edge -> the named slot's CS fall -> its CS rise -> the peer's first W1 drive -> its first dominant level) is held to the RTL figures of the same wrapper.",
     "The forced-drive control of the undriven-pins monitor forces the internal uio_dir and is RTL only: forcing uio_oe at the pin under the monitor's value-change callback crashes Icarus 13.0 (vvp -11, cocotb 2.1.0).",
     "The CAN result covers one node, one frame shape and one clock offset (+0.2 %); the UART leg shows the right program is loaded and holds the line at its idle mark, not a conversation at one rate.",
-    "Unknown traffic: a 0xC0 verdict loads nothing and drives nothing; the ground-truth unknown trace test-noise-ind-00065 is named CAN and drives W1 (pinned, not accepted). 'Unknown traffic loads nothing' is not claimed."
+    "Unknown traffic: a 0xC0 verdict loads nothing and drives nothing; the ground-truth unknown trace test-noise-ind-00065 is named CAN and drives W1 (pinned, not accepted). 'Unknown traffic loads nothing' is not claimed.",
+    "Partial SDF annotation in 9 cells. Icarus uses unconditional delays on affected standard-cell arcs. Conditional IOPATH expressions removed before annotation and unsupported conditional entries left unapplied lose state-dependent timing.",
+    "Dropped per partially annotated cell: iopath_cond_expression=16788, iopath_cond_unsupported=378, timingcheck=1172",
+    "The original board and pin monitors waited 1 ns after a change. They could miss short enables and group changes on different ports under the earliest timestamp. The delay figures describe observed groups only. Pulse freedom and compliance of every transition with the 16 ns sample point remain unverified."
   ],
   "matrix": [
     {
@@ -227,6 +230,12 @@
       },
       "captures": 0,
       "not_run": null,
+      "sdf_partial": true,
+      "sdf_dropped": {
+        "iopath_cond_expression": 16788,
+        "iopath_cond_unsupported": 378,
+        "timingcheck": 1172
+      },
       "reasons": [],
       "verdict": "pass"
     },
@@ -279,6 +288,12 @@
       },
       "captures": 0,
       "not_run": null,
+      "sdf_partial": true,
+      "sdf_dropped": {
+        "iopath_cond_expression": 16788,
+        "iopath_cond_unsupported": 378,
+        "timingcheck": 1172
+      },
       "reasons": [],
       "verdict": "pass"
     },
@@ -331,6 +346,12 @@
       },
       "captures": 0,
       "not_run": null,
+      "sdf_partial": true,
+      "sdf_dropped": {
+        "iopath_cond_expression": 16788,
+        "iopath_cond_unsupported": 378,
+        "timingcheck": 1172
+      },
       "reasons": [],
       "verdict": "pass"
     },
@@ -460,6 +481,12 @@
       },
       "captures": 1,
       "not_run": null,
+      "sdf_partial": true,
+      "sdf_dropped": {
+        "iopath_cond_expression": 16788,
+        "iopath_cond_unsupported": 378,
+        "timingcheck": 1172
+      },
       "row_unknown_before_reset": 0,
       "reasons": [],
       "verdict": "pass"
@@ -590,6 +617,12 @@
       },
       "captures": 1,
       "not_run": null,
+      "sdf_partial": true,
+      "sdf_dropped": {
+        "iopath_cond_expression": 16788,
+        "iopath_cond_unsupported": 378,
+        "timingcheck": 1172
+      },
       "row_unknown_before_reset": 0,
       "reasons": [],
       "verdict": "pass"
@@ -720,6 +753,12 @@
       },
       "captures": 1,
       "not_run": null,
+      "sdf_partial": true,
+      "sdf_dropped": {
+        "iopath_cond_expression": 16788,
+        "iopath_cond_unsupported": 378,
+        "timingcheck": 1172
+      },
       "row_unknown_before_reset": 0,
       "reasons": [],
       "verdict": "pass"
@@ -815,6 +854,12 @@
       },
       "captures": 1,
       "not_run": null,
+      "sdf_partial": true,
+      "sdf_dropped": {
+        "iopath_cond_expression": 16788,
+        "iopath_cond_unsupported": 378,
+        "timingcheck": 1172
+      },
       "row_unknown_before_reset": 0,
       "reasons": [],
       "verdict": "pass"
@@ -910,6 +955,12 @@
       },
       "captures": 1,
       "not_run": null,
+      "sdf_partial": true,
+      "sdf_dropped": {
+        "iopath_cond_expression": 16788,
+        "iopath_cond_unsupported": 378,
+        "timingcheck": 1172
+      },
       "row_unknown_before_reset": 0,
       "reasons": [],
       "verdict": "pass"
@@ -1005,6 +1056,12 @@
       },
       "captures": 1,
       "not_run": null,
+      "sdf_partial": true,
+      "sdf_dropped": {
+        "iopath_cond_expression": 16788,
+        "iopath_cond_unsupported": 378,
+        "timingcheck": 1172
+      },
       "row_unknown_before_reset": 0,
       "reasons": [],
       "verdict": "pass"

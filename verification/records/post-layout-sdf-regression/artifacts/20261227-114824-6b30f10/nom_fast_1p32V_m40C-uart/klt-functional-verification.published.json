@@ -24,9 +24,9 @@
     "tools": [],
     "cocotb_version": "2.1.0",
     "results_xml": {
-      "path": "flow/post-layout-sdf/end-to-end/routed/nom_fast_1p32V_m40C-uart/results_icarus.xml",
+      "path": "verification/records/post-layout-sdf-regression/artifacts/20261227-114824-6b30f10/nom_fast_1p32V_m40C-uart/results_icarus.xml",
       "scope": "repo",
-      "sha256": "sha256:b2fd67e7b81f8d4ea11f79af908d69a2d4867f780e33f5bedd8aae9c7195b996"
+      "sha256": "sha256:96d20a3c4e799965e1fd757bed7d28dfd57cec3c9eccfd9fd63c125a2a3326be"
     },
     "test_log": {
       "path": null,

@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -161,8 +162,7 @@ FLOW = (
 
 LIMITS = [
     "The SRAM macro runs as the zero-delay FUNCTIONAL vendor model: its SDF CELL block is "
-    "removed (Icarus 13.0 cannot bind it), so SRAM timing is not annotated; every standard "
-    "cell and net is.",
+    "removed (Icarus 13.0 cannot bind it), so SRAM timing is not annotated.",
     "The uio pad model (verification/uio_pads.py) is zero-delay; the stop is the tt_um_* "
     "boundary (no Tiny Tapeout mux, pads, package or board).",
     "Icarus implements SDF IOPATH/INTERCONNECT and drops TIMINGCHECK sections: a setup or "
@@ -237,7 +237,7 @@ def _load_json(path):
 
 
 def _is_number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _tx_list(measurement) -> list:
@@ -304,7 +304,9 @@ def _grade_case(name: str, spec: dict, measurement, reasons: list, routed: bool)
         late = [v for v in values if "1" in v[:4] and v[4:] != "0000"]
         if name != "unknown" and late:
             reasons.append(f"{tag}: a bus pin driven together with a flash pin: {sorted(set(late))}")
-    timing = measurement.get("timing_cycles") or {}
+    timing = measurement.get("timing_cycles")
+    if not isinstance(timing, dict):
+        timing = {}
     for key in spec["timing"]:
         if not _is_number(timing.get(key)):
             reasons.append(f"{tag}: no figure {key}")
@@ -357,6 +359,12 @@ def grade(case: str, corner: str, envelope, run_rc: int, report, elapsed_s=None,
         reasons.append("missing result: no parsable klt functional-verification response")
     else:
         sdf = (envelope.get("environment") or {}).get("sdf")
+        if routed and isinstance(sdf, dict) and sdf.get("partial") is True:
+            entry["sdf_partial"] = True
+            dropped = sdf.get("dropped")
+            if isinstance(dropped, dict):
+                entry["sdf_dropped"] = {name: info.get("count") for name, info in dropped.items()
+                                        if isinstance(info, dict)}
         entry["sdf_annotated"] = bool(isinstance(sdf, dict) and sdf.get("annotated") is True)
         if routed and not entry["sdf_annotated"]:
             reasons.append("environment.sdf.annotated is not true (absent or false): the run may have fallen back to zero delay")
@@ -434,15 +442,21 @@ def grade(case: str, corner: str, envelope, run_rc: int, report, elapsed_s=None,
             entry["not_made"] = measurement.get("not_made")
             entry["timing_cycles"] = measurement.get("timing_cycles")
             entry["row_unknown_before_reset"] = len(measurement.get("row_unknown_before_reset") or [])
-            if isinstance(reference, dict) and spec["timing"]:
+            if reference is not None and spec["timing"]:
                 ref = _reference_figure(reference, case)
                 if ref is None:
-                    reasons.append(f"the RTL reference has no {case!r} figures")
+                    reasons.append(f"the RTL reference has no {case!r} figures from a passing RTL run")
                 else:
                     deltas = {}
+                    timing = entry["timing_cycles"]
+                    if not isinstance(timing, dict):
+                        timing = {}
                     for key in spec["timing"]:
-                        got, want = entry["timing_cycles"].get(key), ref.get(key)
-                        if _is_number(got) and _is_number(want):
+                        got = timing.get(key)
+                        want = ref.get(key)
+                        if not _is_number(want):
+                            reasons.append(f"{case}: missing or invalid RTL reference figure {key}")
+                        elif _is_number(got):
                             deltas[key] = got - want
                             if abs(got - want) > SPLIT_TOLERANCE_CYCLES:
                                 reasons.append(f"{case}: {key} took {got} cycles; the RTL run of this "
@@ -456,10 +470,20 @@ def grade(case: str, corner: str, envelope, run_rc: int, report, elapsed_s=None,
 
 
 def _reference_figure(reference: dict, case: str):
-    for entry in reference.get("entries") or []:
-        if isinstance(entry, dict) and entry.get("case") == case and entry.get("verdict") == "pass":
-            return entry.get("timing_cycles")
-    return None
+    if (not isinstance(reference, dict) or reference.get("mode") != "rtl"
+            or reference.get("pass") is not True):
+        return None
+    entries = reference.get("entries")
+    if not isinstance(entries, list):
+        return None
+    matches = [entry for entry in entries if isinstance(entry, dict) and entry.get("case") == case]
+    if len(matches) != 1:
+        return None
+    entry = matches[0]
+    if entry.get("corner") != "rtl" or entry.get("verdict") != "pass":
+        return None
+    figures = entry.get("timing_cycles")
+    return figures if isinstance(figures, dict) else None
 
 
 def aggregate(entries, corners, cases, sdc_alignment, mode: str, prepared=None, reference=None) -> dict:
@@ -499,11 +523,21 @@ def aggregate(entries, corners, cases, sdc_alignment, mode: str, prepared=None, 
                                                "output_delay_ns")},
         "split_tolerance_cycles": SPLIT_TOLERANCE_CYCLES,
         "prepared": prepared,
-        "limits": LIMITS if routed else [],
+        "limits": list(LIMITS) if routed else [],
         "matrix": matrix,
         "entries": entries,
         "pass": passed,
     }
+    partial = [entry for entry in entries if entry.get("sdf_partial")]
+    if routed and partial:
+        doc["limits"].append(
+            f"Partial SDF annotation in {len(partial)} cells. Icarus uses unconditional "
+            "delays on affected standard-cell arcs. Conditional IOPATH expressions removed before "
+            "annotation and unsupported conditional entries left unapplied lose state-dependent timing.")
+        counts = [entry.get("sdf_dropped", {}) for entry in partial]
+        if counts[0] and all(value == counts[0] for value in counts):
+            doc["limits"].append("Dropped per partially annotated cell: " +
+                                 ", ".join(f"{key}={value}" for key, value in counts[0].items()))
     if isinstance(reference, dict):
         doc["reference"] = {"mode": reference.get("mode"), "pass": reference.get("pass")}
     return doc
@@ -550,10 +584,11 @@ def publish(envelope_path: Path, dst: Path, output_envelope: Path, repo_root: Pa
             raise ValueError("output paths must differ from the source report and envelope")
         if report_target == envelope_target:
             raise ValueError("the published report and envelope must have distinct paths")
-        results.update(path=report_target.relative_to(repo_root.resolve()).as_posix(),
-                       scope="repo", sha256=publisher.digest(data))
+        report_path = report_target.relative_to(repo_root.resolve()).as_posix()
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(data)
+        results.update(path=report_path,
+                       scope="repo", sha256=publisher.digest(dst.read_bytes()))
         output_envelope.parent.mkdir(parents=True, exist_ok=True)
         output_envelope.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         return 0
