@@ -1,0 +1,46 @@
+{
+  "corner": "rtl",
+  "case": "negative_control_early_drive",
+  "test": "test_negative_control_an_early_bus_drive_is_caught",
+  "testbench_module": "sdf_protocol_end_to_end",
+  "bench_module": "test_firmware_end_to_end",
+  "run_rc": 0,
+  "elapsed_s": 2.0,
+  "sdf_annotated": false,
+  "status": "pass",
+  "tests": {
+    "test_negative_control_an_early_bus_drive_is_caught": "passed"
+  },
+  "sim_time_ns": 1920.0,
+  "flash_transactions": null,
+  "node": null,
+  "timing_cycles": null,
+  "reference_timing_cycles": null,
+  "timing_delta_cycles": null,
+  "uio_oe_values": null,
+  "not_made": null,
+  "pin_delay_ps": {
+    "uo_out": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    },
+    "uio_out": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    },
+    "uio_oe": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    }
+  },
+  "captures": 0,
+  "not_run": null,
+  "reasons": [],
+  "verdict": "pass"
+}
