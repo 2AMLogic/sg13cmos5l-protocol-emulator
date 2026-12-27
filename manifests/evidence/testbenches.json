@@ -31,7 +31,7 @@
         "role": "testbench",
         "path": "firmware/tools/test_host_txn.py",
         "passed": true,
-        "content_hash": "sha256:0b5eb5fa874ca90f2df738a3500417d704a4b483b7aa1d496506cd18dc1be533"
+        "content_hash": "sha256:3ba99ff2c552745230a87e14ee903b78d9b4f11aa7c25dba5d2aed285e13dec0"
       },
       {
         "check": "present",
@@ -213,7 +213,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:db1b6152756d232bf9f3f62b9b802549769750f960be4218c304961c8348cea9"
+        "content_hash": "sha256:e77e34238157b70aaccedf2f32a8836974de555d4339be3d9a5fbef14098cefc"
       },
       {
         "check": "present",
@@ -1487,7 +1487,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_host_txn.py",
         "passed": true,
-        "content_hash": "sha256:83814957af46d1e151b5a4402155f778fd3decb3039ba91d6756f571ab0ba096"
+        "content_hash": "sha256:867263d2174174d2be59acb761049973c781b2b05b4aa5884d26f4f15707b4d2"
       },
       {
         "check": "present",
