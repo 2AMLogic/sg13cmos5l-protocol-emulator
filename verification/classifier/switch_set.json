@@ -1,0 +1,46 @@
+{
+  "decision_record": "spec/decision-records/0034-protocol-switch-rejection.md",
+  "load_ns": 1049900,
+  "schema": "classifier.switch_set/1",
+  "steady": {
+    "channel": "none (clean)",
+    "rates": {
+      "can": [
+        125000,
+        500000,
+        1000000
+      ],
+      "uart": [
+        9600,
+        19200,
+        38400
+      ]
+    },
+    "seconds_per_trace": 60,
+    "seed": 886002,
+    "traces_per_rate": 2
+  },
+  "switch": {
+    "halves": "generate.one(TEST) from both sources, spliced by generate.splice",
+    "pairs": [
+      [
+        "uart",
+        "can"
+      ],
+      [
+        "can",
+        "uart"
+      ],
+      [
+        "uart",
+        "uart"
+      ],
+      [
+        "can",
+        "can"
+      ]
+    ],
+    "per_pair": 120,
+    "seed": 886001
+  }
+}

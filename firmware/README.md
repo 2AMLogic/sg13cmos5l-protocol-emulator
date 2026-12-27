@@ -2662,3 +2662,59 @@ is still `pending`). No `rtl/`, `src/` or `firmware/asm/` file changes.
   ground-truth unknown trace `test-noise-ind-00065`, replayed on `W2`, is
   named `0x04`; the chip loads Slot 4 and drives `W1`. A test pins that
   counterexample.
+
+### Protocol switching: the classifier that keeps watching and the supervisor that judges (issue #886, epic #862 phase 3)
+
+A second image pair for the emulator, in a second layout,
+[`flash_layout_watch.json`](flash_layout_watch.json) (Slot 0
+`supervisor_watch.hex`, Slot 1 `classify_watch.hex`, Slot 2 `uart_peer.hex`,
+Slot 4 `can_peer.hex`). The sources live in [`asm/watch/`](asm/watch/), built
+into `firmware/watch/` (outside the signed-off `firmware/build/` image counts); they are outside the pin-role checker's
+inventory (DR 0034 section 6 says why). The frozen `classify_rules.asm` and
+`supervisor.asm` and their records are untouched; DR
+[`0034`](../spec/decision-records/0034-protocol-switch-rejection.md) decides
+what the pair does and records the readings and the results.
+
+- **`classify_watch.asm`** (236 words) is `classify_rules.asm` with two
+  instructions changed and nothing else (`firmware/tools/gen_classify_watch.py`,
+  `--check` in lint): `commit_ans` ends in `JMP start`, so after posting a
+  verdict the classifier starts a next burst, and a burst that ends by the
+  silence timeout with fewer than eight edges branches to `start` instead of
+  posting `unknown`. Every verdict on a burst of eight edges or more is the
+  frozen classifier's, on the same edge and with the same byte. Silence
+  posts nothing; a line stuck low still posts `0xC0`.
+- **`supervisor_watch.asm`** (255 words, the Slot-0 ceiling) is
+  `supervisor.asm` with its loader unchanged from `handle_cmd` on and a
+  judge in front of it. The judge's state is `LINE_CFG[6:0]`: the held name
+  code (`uart 2`, `can 4`, `i2c 5`, `spi 6`, `ws2812 7`), a one-burst
+  contrary flag, and a latch for the chip's own transmit wire `W1`. With
+  `uart` or `can` held, the same name again clears the flag, `0xC0` changes
+  nothing, and a burst **named as another protocol** sets it; the second one
+  rejects: status `0x80` on `uo_out`, Engine 2 stopped, its pin masks
+  cleared, nothing held. The rejecting verdict loads nothing; the next name
+  is accepted (`0x40 | code` on `uo_out`) and loaded by the frozen loader.
+  `i2c`, `spi` and `ws2812` are accepted and held, never rejected or
+  replaced. `W1` is sampled in the mailbox poll; an `i2c` or `spi` verdict
+  read while it was seen low is dropped, since a burst with `W1` in it has
+  two wires and can be called nothing else.
+- **Measured** (`verification/test_firmware_protocol_switch.py`,
+  `request-firmware-protocol-switch.json`, record
+  [`firmware-protocol-switch/RECORD_ID`](../verification/records/firmware-protocol-switch/records/RECORD_ID.md)):
+  one cold power-up with only a flash. An error-passive CAN node is accepted
+  `0x44`, Slot 4 is loaded, and the node is acknowledged and answered while the
+  chip's own acknowledge and reply frames are on the bus (no rejection); 4.5 ms
+  of silence and one corrupted frame (a 200 µs dominant pulse) leave the status
+  at `0x44` with Engine 2 running; UART traffic is rejected (`0x80`, Engine 2
+  stopped, `uio_oe[7:4] == 0`, `W1` never dominant while stopping and
+  reloading) and accepted `0x42`. The firmware's status events match the host
+  model (`verification/classifier/watch.py`) on the same wire.
+- **Findings**, recorded in DR 0034: the frozen classifier's per-burst
+  verdicts are noisy on continuous traffic (about one burst in three is
+  `0xC0` on slow UART; recall on CAN depends on the frame shape), so
+  rejection and acceptance both take a few bursts and most of the short
+  test-like switch traces end before either; wrong names are 45 of 341
+  committed names on the switch set; and **a switch from UART to CAN is not
+  detected with the committed `uart_peer`**: still loaded, it answers the CAN
+  edges on `W1` (which feeds the CAN transceiver), every classifier burst has
+  two wires, and there is no single-wire verdict to judge. The bench pins
+  that with its evidence.

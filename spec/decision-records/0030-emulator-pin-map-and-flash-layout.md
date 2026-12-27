@@ -301,6 +301,20 @@ wherever the program consumes received data (as opposed to discarding an
 unextracted pin read like `spi_mode0_burst3` and the SPI ceiling bursts) —
 on a received byte, with the pass recorded in an append-only evidence record.
 
+**Note 2026-12-27 (issue #886, DR [`0034`](0034-protocol-switch-rejection.md)).**
+The switching chain's second image pair, `firmware/asm/watch/supervisor_watch.asm`
+and `firmware/asm/watch/classify_watch.asm`, lives in its own layout,
+`firmware/flash_layout_watch.json`, and is **not in the inventory above**: this
+record's `supervisor` profile has no role for a status byte on `uo_out` or a
+sample of `W1`, and the checker that enforces it (`scripts/check_protocol_pin_roles.py`)
+and DR 0010's table are pinned by evidence records, so the profile is a
+follow-up (DR 0034 section 6). The pair is held to section 4 by its bench:
+Engine 0 writes no pin mask the frozen loader does not, the classifier writes
+neither `UIO_DIR` nor `UIO_OD`, the bus row stays undriven until an acceptance
+and after a rejection, and Engine 0's one new output is the status byte on
+`uo_out[7:0]` (section 2's Engine 0 bits; rejected `0x80`, accepted
+`0x40 | code`).
+
 ### 7. DR 0010 is not changed
 
 DR 0010 describes the single-engine images and stays ratified as written.
