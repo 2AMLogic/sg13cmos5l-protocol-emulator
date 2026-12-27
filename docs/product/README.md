@@ -26,6 +26,6 @@ The instruction, register and program tables are generated into `gen/` from
 | 2, 3 and 10 | [Silicon assurance audit, section 4](../silicon-assurance-audit.md) (pad simulation) |
 | 4 | [Architecture](../submission/architecture.md) and [boot and load sections of `info.md`](../info.md) |
 | 5 | [Post-route timing record](../../verification/records/librelane-corner-timing/records/20261212-021620-420f513.md) (LibreLane flow) |
-| 11 and 12 | [`cm40_contacts.json`](cm40_contacts.json), a proposal; other boards can read this file |
+| 11 and Figure 6 | [`cm40_contacts.csv`](cm40_contacts.csv), copied from [workbench-io at `e511ea9`](https://github.com/2AMLogic/workbench-io/blob/e511ea938dc1e29d7f9261d2feec76d22661f6f1/hardware/daughterboard/contacts.csv). That repo owns the contact list: change it there first |
 | 9 | Common engineering practice. Not simulated or measured, and the datasheet says so |
 | 8 | `firmware/build/*.cycles.txt` for words; [`info.md`](../info.md) and the root README for rates |

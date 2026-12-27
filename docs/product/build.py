@@ -9,7 +9,7 @@ The instruction and register tables come from docs/submission/architecture.md, w
 scripts/check_architecture.py compares with the assembler and the ISA model. Word
 counts come from firmware/build/*.cycles.txt. The PDFs need XeLaTeX.
 """
-import json
+import csv
 import re
 import subprocess
 import sys
@@ -88,15 +88,21 @@ def tables():
     for proto, role, images, rate in LIBRARY:
         n = [words(i) for i in images.split()]
         lib.append([tex(proto), role, r"\raggedright " + ", ".join(tex(f"`{i}`") for i in images.split()), str(n[0]) if min(n) == max(n) else f"{min(n)}--{max(n)}", tex(rate)])
-    cm = {c["pin"]: c for c in json.loads((HERE / "cm40_contacts.json").read_text())["contacts"]}
+    kinds = {"power_in": "Power", "input": "Input", "output": "Output", "bidirectional": "I/O", "no_connect": "Empty"}
+    cm = {}
+    for c in csv.DictReader((HERE / "cm40_contacts.csv").open()):
+        cm[int(c["contact"])] = (c["signal"], "Ground" if c["signal"] == "GND" else kinds[c["type"]])
     draw = []
-    for n, c in cm.items():
+    for n, (name, kind) in cm.items():
         left = n <= 20
-        y = round(9.926 - 0.508 * (n - 1 if left else 40 - n), 3)
-        x, side = (0, "left") if left else (4.2, "right")
-        colour = {"Power": "orange", "Ground": "muted"}.get(c["type"], "teal")
-        draw.append(rf"\contact{{{x}}}{{{y}}}{{{side}}}{{{n}}}{{{tex(c['name'])}}}{{{colour}}}")
-    rows = [[*(f(cm[n + k]) for k in (0, 20) for f in (lambda c: str(c["pin"]), lambda c: tex("`" + c["name"] + "`"), lambda c: c["type"]))] for n in range(1, 21)]
+        y = round(10.226 - 0.508 * (n - 1 if left else 40 - n), 3)
+        if kind == "Empty":
+            draw.append(rf"\node[anchor=west,inner sep=0,text=muted] at (5.42,{y}) {{{n}}};\node[anchor=west,inner sep=0] at (5.92,{y}) {{KEY (empty)}};")
+            continue
+        colour = {"Power": "orange", "Ground": "muted"}.get(kind, "teal")
+        x, side = (0, "left") if left else (5.2, "right")
+        draw.append(rf"\contact{{{x}}}{{{y}}}{{{side}}}{{{n}}}{{{tex(name)}}}{{{colour}}}")
+    rows = [[v for m in (n, n + 20) for v in (str(m), tex("`" + cm[m][0] + "`"), cm[m][1])] for n in range(1, 21)]
     ragged = r">{\raggedright\arraybackslash}"
     return {
         "opcodes": small + r"\setlength{\tabcolsep}{3.5pt}" + "\n" + table(rf"@{{}}l{ragged}p{{1.45in}}l{ragged}p{{0.72in}}ll{ragged}p{{1.92in}}@{{}}", ["Mnemonic", "Operands", "Encoding", "Cycles", "Z", "C", "Effect"], ins),

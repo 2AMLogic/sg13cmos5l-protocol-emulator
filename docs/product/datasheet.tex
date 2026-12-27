@@ -16,7 +16,7 @@
 \item Neutral hardware assists: programmable CRC up to 32~bits, NRZI coding and bit stuffing
 \item Loads over UART, SPI flash or two pins; images are CRC-16 checked before the boot ROM runs them
 \item Programs can be swapped while other engines run
-\item Proposed 40-contact castellated module, 51 mm $\times$ 21 mm
+\item Proposed castellated module, 26 mm $\times$ 54 mm
 \item Open design: RTL, tools and tests under Apache~2.0
 \end{itemize}
 \columnbreak
@@ -283,55 +283,53 @@ The I/O is 3.3~V. Use a level shifter for other voltages, a transceiver for CAN,
 
 \clearpage
 \section{Package option: CM40 castellated module}
-\begin{note}[Proposal]No module has been designed in detail or built. The contact list and outline are proposed so that boards such as workbench-io can be planned around them. Both may change.\end{note}
-The CM40 is a small circuit board with 20 contacts on each long side. The bare die is bonded to the board and covered with epoxy. The module contains the 1.2~V regulator and the bypass capacitors for the chip, so the main board supplies only 3.3~V.
+\begin{note}[Proposal]No module has been built. The contacts and outline come from the open workbench-io project, which holds the KiCad footprints and the full mechanical details. Both may change.\end{note}
+The CM40 is a small circuit board with contact positions along both long sides. The bare die is bonded to the board and covered. The module makes its own core supply and carries the chip's bypass capacitors, so the main board supplies only 3.3~V. If only packaged chips are available, the same module can carry one.
 
-\noindent\begin{minipage}[t]{0.58\textwidth}\vspace{0pt}\centering
-\newcommand{\contact}[6]{\fill[#6!55] (#1,#2) circle (0.13);\draw[ink] (#1,#2) circle (0.13);
- \ifdim#1pt=0pt \fill[#6!55] (0.322,#2) circle (0.12);\draw (0.322,#2) circle (0.12);\fill[white] (0.322,#2) circle (0.06);\node[anchor=east,inner sep=0] at (-0.72,#2) {\texttt{#5}};\node[anchor=east,inner sep=0,text=muted] at (-0.22,#2) {#4};
- \else \fill[#6!55] (3.878,#2) circle (0.12);\draw (3.878,#2) circle (0.12);\fill[white] (3.878,#2) circle (0.06);\node[anchor=west,inner sep=0] at (4.92,#2) {\texttt{#5}};\node[anchor=west,inner sep=0,text=muted] at (4.42,#2) {#4};\fi}
+\noindent\begin{minipage}[t]{0.6\textwidth}\vspace{0pt}\centering
+\newcommand{\contact}[6]{\fill[#6!55] (#1,#2) circle (0.12);\draw[ink] (#1,#2) circle (0.12);
+ \ifdim#1pt=0pt \fill[#6!55] (0.314,#2) circle (0.15);\draw (0.314,#2) circle (0.15);\fill[white] (0.314,#2) circle (0.09);\node[anchor=east,inner sep=0] at (-0.72,#2) {\texttt{#5}};\node[anchor=east,inner sep=0,text=muted] at (-0.22,#2) {#4};
+ \else \fill[#6!55] (4.886,#2) circle (0.15);\draw (4.886,#2) circle (0.15);\fill[white] (4.886,#2) circle (0.09);\node[anchor=west,inner sep=0] at (5.92,#2) {\texttt{#5}};\node[anchor=west,inner sep=0,text=muted] at (5.42,#2) {#4};\fi}
 \begin{tikzpicture}[font=\scriptsize]
-\draw[thick,fill=zebra] (0,0) rectangle (4.2,10.2);
+\draw[thick,fill=zebra] (0,0)--(5.2,0)--(5.2,10.8)--(0.28,10.8)--(0,10.52)--cycle;
 \input{gen/cm40-drawing}
-\fill[night] (2.1,6.1) circle (0.95);\node[text=white,align=center] at (2.1,6.1) {die under\\epoxy};
-\node[draw,fill=white,minimum width=1.5cm,align=center] at (2.1,3.4) {1.2 V\\regulator};\node[draw,fill=white,minimum width=1.5cm,align=center] at (2.1,2.0) {design\\select};
-\node at (2.1,8.9) {\textbf{2AMPE4-CM40}};\node[muted] at (2.1,8.5) {top view};
-\draw[<->] (0,10.6)--(4.2,10.6) node[midway,above] {21.0 mm};\draw[<->] (0.322,-0.35)--(3.878,-0.35) node[midway,below] {17.78 mm between hole rows};
-\draw[<->] (6.55,0)--(6.55,10.2) node[midway,above,rotate=90] {51.0 mm};
+\fill[night] (2.6,6.4) circle (0.95);\node[text=white,align=center] at (2.6,6.4) {die under\\cover};
+\node[draw,fill=white,minimum width=1.7cm,align=center] at (2.6,3.6) {core supply};
+\node at (2.6,9.5) {\textbf{2AMPE4-CM40}};\node[muted] at (2.6,9.1) {top view};
+\draw[<->] (0,11.15)--(5.2,11.15) node[midway,above] {26.0 mm};\draw[<->] (0.314,-0.35)--(4.886,-0.35) node[midway,below] {22.86 mm between hole rows};
+\draw[<->] (7.7,0)--(7.7,10.8);\node[rotate=90,above] at (7.7,5.4) {54.0 mm};
 \end{tikzpicture}
-\end{minipage}\hfill\begin{minipage}[t]{0.38\textwidth}\vspace{0pt}
+\end{minipage}\hfill\begin{minipage}[t]{0.37\textwidth}\vspace{0pt}
 \subsubsection{Outline}
 \begin{itemize}
-\item 40 contacts at 2.54 mm (0.1 inch) pitch
-\item Half holes on the edge for soldering flat, with a full hole behind each for pin headers
-\item No parts on the underside
+\item 39 contacts in two rows of 20 positions, 2.54 mm (0.1 inch) pitch
+\item Half holes on the edge for soldering flat, with a full hole behind each for pins
+\item 1.6 mm thick, no parts on the underside
 \end{itemize}
-The outline and hole pattern match a Raspberry Pi Pico board, so common sockets and footprints fit. \textbf{The signals do not match.} Never fit one in place of the other.
-\subsubsection{Reversed module}
-Contact \textit{n} and contact \textit{n}~+~20 swap places when the module is turned around. Every supply and ground contact is paired this way, so a reversed module still receives the correct supply. Signal outputs can still drive each other, so mark the orientation clearly.
+\subsubsection{Orientation}
+Position 40 is empty. On pins, plug that position in the socket and a reversed module will not go in. Soldered flat, nothing blocks it: match the cut corner beside contact~1 to the outline on the main board.
+\smallskip
+
+As a backstop, supply and ground contacts land on supply and ground when the module is reversed. Signals do not.
 \subsubsection{Selecting the design}
-A shuttle die holds many designs. A circuit on the module selects this one at power-up. \sig{READY} goes high when that is done. Keep the main board's output drivers off until then.
+A shuttle die holds many designs. The main board uses \sig{SEL\_RST\_N}, \sig{SEL\_INC} and \sig{ENA} to pick this one. The FPGA version may ignore them.
 \end{minipage}
 \figtitle{Figure 6. CM40 outline and contacts, drawn at twice actual size}
 
 \clearpage
 \tabletitle{Table 11. CM40 contacts}
 {\input{gen/cm40-contacts}}
-
-\tabletitle{Table 12. Module identification}
-{\small\begin{tabularx}{\textwidth}{@{}cclY@{}}
-\hd\hc{\sig{ID1}}&\hc{\sig{ID0}}&\hc{Part number}&\hc{Module}\\
-0&0&--&Reserved\\ \rowcolor{zebra}0&1&\texttt{2AMPE4-CM40}&Bare die, chip on board\\ 1&0&\texttt{2AMPE4F-CM40}&FPGA running the same design, for use before silicon\\ \rowcolor{zebra}1&1&--&No module fitted (main board pull-ups)\\\bottomrule\end{tabularx}}
+Direction is seen from the module. \sig{UI}, \sig{UO} and \sig{UIO} are the chip's \sig{ui\_in}, \sig{uo\_out} and \sig{uio} pins.
 
 \subsubsection{Main board requirements}
 \begin{itemize}
-\item Supply 3.3~V to both \sig{3V3} contacts, with 10~µF and 100~nF beside each. The current is \tbd.
-\item Pull \sig{EN} low and \sig{ID0}, \sig{ID1} high with 10~k$\Omega$ each.
-\item Drive \sig{CLK}, \sig{RST\_N} and the \sig{ui\_in} contacts at 3.3~V.
-\item Provide output drivers that are off by default. The module does not protect a target board.
+\item Supply 3.3~V to both \sig{3V3} contacts. The current is \tbd.
+\item Pull \sig{RST\_N}, \sig{ENA} and \sig{SEL\_RST\_N} low, so that the chip stays in reset until the board is ready.
+\item Drive every module input at 3.3~V.
+\item Provide output drivers that are off by default. \sig{UO0} to \sig{UO7} are always driven, and the module does not protect a target board.
 \end{itemize}
 \subsubsection{Open items}
-Bare-die supply, bond-pad map, supply current, thermal limits, and the design-select circuit.
+Bare-die supply, bond-pad map, supply current and thermal limits.
 
 \clearpage
 \section{Known limitations}\label{sec:limits}
@@ -344,7 +342,7 @@ Bare-die supply, bond-pad map, supply current, thermal limits, and the design-se
 \end{itemize}
 
 \section{Ordering and support}
-\tabletitle{Table 13. Availability}
+\tabletitle{Table 12. Availability}
 {\small\begin{tabularx}{\textwidth}{@{}YYY@{}}
 \hd\hc{Item}&\hc{Form}&\hc{Status}\\
 Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA image for the Icepi Zero board&Available\\ \texttt{2AMPE4-CM40}&Castellated module, chip on board&Proposed. Depends on silicon\\ \rowcolor{zebra}\texttt{2AMPE4F-CM40}&Castellated module, FPGA&Proposed. Same contacts\\\bottomrule\end{tabularx}}
