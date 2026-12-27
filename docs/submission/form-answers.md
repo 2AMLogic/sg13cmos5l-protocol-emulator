@@ -23,8 +23,8 @@ Every fenced block inside `<!-- form-answer:Q<n>:begin -->` /
   that deviates from `TinyTapeout/ttihp-verilog-template` (`cmos5l` branch) is
   disclosed in `Q28`/`Q31`, and `Q29` discloses [`LICENSE`](../../LICENSE),
   [`site/vendor/three/LICENSE`](../../site/vendor/three/LICENSE), and the
-  non-Apache `tt_2am_owl_emblem` reservation in [`art/owl/NOTICE`](../../art/owl/NOTICE)
-  tracked by operator issue #992.
+  Apache-2.0 `tt_2am_owl_emblem` files with a trademark reservation in
+  [`art/owl/NOTICE`](../../art/owl/NOTICE) (operator decision #992).
 
 The `Q<n>` numbers below match the live Google Form's 37 item positions
 (section headers `Q1`, `Q7`, `Q11`, `Q18`, `Q20`, `Q22`, `Q25`, `Q27`, and `Q32`
@@ -38,11 +38,11 @@ included). Conditional sections `Q22`–`Q26` apply only when `Q19` is not
 A committed file cannot contain its own commit SHA (`Q10`) or that commit's
 GitHub Actions run URL (`Q21`). At submission time:
 
-1. **Resolve operator licensing decision `#992` before checking `Q37`.**
-   Confirm how `tt_2am_owl_emblem` ([`art/owl/NOTICE`](../../art/owl/NOTICE),
-   [`art/README.md`](../../art/README.md)) is handled under Tiny Tapeout Terms
-   §4.1 (<https://tinytapeout.com/terms/>), and update `Q29` if `#992` changes
-   the repository's license files or submitted GDS.
+1. **Confirm the `#992` licensing decision before checking `Q37`.**
+   The `tt_2am_owl_emblem` files are Apache-2.0 with the trademark reserved
+   ([`art/owl/NOTICE`](../../art/owl/NOTICE), [`art/README.md`](../../art/README.md)),
+   for Tiny Tapeout Terms §4.1 (<https://tinytapeout.com/terms/>). Check `Q29`
+   again if the organizers' reply asks for anything different.
 2. **Pick the judged `main` commit SHA or release tag (`Q10`) and verify its
    passing `.github/workflows/gds.yaml` run (`Q21`).**
    - Baseline verified `main` reference as of `2026-12-24`: commit
@@ -291,7 +291,7 @@ and [`librelane-pdn-bridge 20261212-021625-420f513`](../../verification/records/
 Yes — all flow customizations in src/config.json, src/pdn_cfg.tcl, and .github/workflows/gds.yaml are self-documented and precheck-clean:
 
 1) Hard macros & SRAM power connections (src/config.json):
-- MACROS: places 4 instances of IHP's RM_IHPSG13_1P_256x16_c2_bm_bist 256x16 single-port SRAM (u_prog_mem.u_sram, u_eng1_pm.u_sram, u_eng2_pm.u_sram, u_eng3_pm.u_sram) plus 1 passive portless Metal2/Metal3 artwork macro (tt_2am_owl_emblem, instance u_owl_art; subject to operator license decision #992 in Q29).
+- MACROS: places 4 instances of IHP's RM_IHPSG13_1P_256x16_c2_bm_bist 256x16 single-port SRAM (u_prog_mem.u_sram, u_eng1_pm.u_sram, u_eng2_pm.u_sram, u_eng3_pm.u_sram) plus 1 passive portless Metal2/Metal3 artwork macro (tt_2am_owl_emblem, instance u_owl_art; Apache-2.0 with trademark reserved, see Q29).
 - IGNORE_DISCONNECTED_MODULES: ["tt_2am_owl_emblem"] for the portless passive emblem.
 - PDN_MACRO_CONNECTIONS: 8 entries tying both VDD! and the bit-array supply VDDARRAY! (plus VSS!) on each of the 4 SRAM macros to VPWR/VGND.
 
@@ -316,11 +316,9 @@ Help text: *"Link to the license files in your repo. To go on the shuttle, both
 must be compatible with Apache 2.0 under Tiny Tapeout's terms (§4.1):
 https://tinytapeout.com/terms/"*
 
-> **Operator note (`#992`):** Do not submit a claim that the entire GDS is
-> Apache-2.0 while [`art/owl/NOTICE`](../../art/owl/NOTICE) remains as written
-> and `tt_2am_owl_emblem` remains in `src/config.json`. Update the third item
-> below if operator issue `#992` resolves by relicensing or removing the emblem
-> before submission.
+> **Operator note (`#992`):** the emblem files are Apache-2.0 and the owl mark
+> stays a trademark. This answer must agree with
+> [`art/owl/NOTICE`](../../art/owl/NOTICE).
 
 <!-- form-answer:Q29:begin -->
 ```text
@@ -328,7 +326,7 @@ https://tinytapeout.com/terms/"*
 
 2) Vendored Three.js r185 in the static web run-log viewer (site/, website only, not part of the die or chip documentation): MIT License (Apache-2.0 compatible) — site/vendor/three/LICENSE (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/site/vendor/three/LICENSE).
 
-3) Disclosure on passive silicon artwork macro currently in the GDS (tt_2am_owl_emblem, instance u_owl_art): art/owl/NOTICE (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/art/owl/NOTICE) and art/README.md (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/art/README.md) currently reserve copyright and trademark rights to Two AM Logic Inc. on the owl mark and generated layouts derived from it ("NOT licensed under the Apache License 2.0"). Operator issue #992 (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/992) tracks resolving this before shuttle sign-off (via written organizer/Tiny Tapeout confirmation, Apache-2.0 copyright licensing of the GDS-included emblem files with trademark reservation under Apache-2.0 Section 6, or removing tt_2am_owl_emblem and re-hardening).
+3) Passive silicon artwork macro in the GDS (tt_2am_owl_emblem, instance u_owl_art) and its source files: Apache License 2.0, with the owl mark reserved as a trademark of Two AM Logic Inc. under Apache-2.0 Section 6 — art/owl/NOTICE (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/art/owl/NOTICE) and art/README.md (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/art/README.md). Decision recorded in #992 (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/992).
 ```
 <!-- form-answer:Q29:end -->
 
@@ -419,11 +417,11 @@ need to submit it to the March 2027 shuttle by Tiny Tapeout's deadline. That
 deadline won't be extended, and if I miss it, my design won't be manufactured"*
 
 > **Stop condition:** Only the human rights-holder / submitter may check `I agree`
-> on the live form, after reading <https://tinytapeout.com/terms/> and resolving
+> on the live form, after reading <https://tinytapeout.com/terms/> and confirming
 > `#992` (§4.1 Apache-2.0 compatibility of `tt_2am_owl_emblem`).
 
 <!-- form-answer:Q37:begin -->
 ```text
-<OPERATOR_CHECKBOX: I agree — check only after reviewing https://tinytapeout.com/terms/ and resolving #992>
+<OPERATOR_CHECKBOX: I agree — check only after reviewing https://tinytapeout.com/terms/ and confirming #992>
 ```
 <!-- form-answer:Q37:end -->
