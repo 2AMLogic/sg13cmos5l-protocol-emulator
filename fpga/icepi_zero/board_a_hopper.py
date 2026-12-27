@@ -669,6 +669,18 @@ def _can_ack_receiver_sample(bus: Signal, frame: Any) -> float:
     return bits[-9][0]  # ACK is followed by eight more tail bits.
 
 
+def _can_ack_attribution_sample(bus: Signal, peer: Signal, frame: Any, mute_ns: float) -> float:
+    """Receiver ACK sample, following B's own lane once A mutes at the marker."""
+    if frame.t_end > mute_ns:
+        window = _slice_signal(bus, frame.t_start - 1, mute_ns)
+        tail = _slice_signal(peer, mute_ns, frame.t_end)
+        window.add(mute_ns, tail.initial)
+        for edge, value in tail.transitions:
+            window.add(edge, value)
+        bus = window
+    return _can_ack_receiver_sample(bus, frame)
+
+
 def _sender_gap(sig: Signal, start: float, end: float, startup_ns: float, quiet_ns: float) -> Optional[float]:
     """Start of the first stretch in which a live sender would have retried."""
     first = bisect_left(sig.transitions, start, key=lambda edge: edge[0])
@@ -887,7 +899,7 @@ def decode_slot_exchanges_from_signals(
             starts = [r.t_start for r in replies] + list(unfinished)
             if not idle or edges or any(t < intermission_end for t in starts):
                 errors.append("can_intermission")
-            req_ack = _can_ack_sample(req)
+            req_ack = _can_ack_attribution_sample(a2b[2], peer, req, w_end_ns)
             b_ack = not _level_at(peer, req_ack)
             if not _can_peer_body_matches(peer, req, recessive=True):
                 errors.append("peer_on_request_body")
@@ -899,7 +911,9 @@ def decode_slot_exchanges_from_signals(
                 errors.append("late_reply")
             values = ["0x" + bytes(r.data).hex() if r.data else "empty" for r in replies]
             for reply in replies:
-                reply_ack = _can_ack_sample(reply)
+                # B must release ACK both mid-bit and where the receiver reads it.
+                reply_acks = (_can_ack_sample(reply),
+                              _can_ack_attribution_sample(a2b[2], peer, reply, w_end_ns))
                 if reply.t_start > deadline:
                     errors.append("late_reply")
                 if reply.dlc > 8:
@@ -908,7 +922,7 @@ def decode_slot_exchanges_from_signals(
                     errors.append(f"unexpected_reply_dlc_{reply.dlc}")
                 elif not _can_peer_body_matches(peer, reply):
                     errors.append("missing_peer_reply_body")
-                if not _level_at(peer, reply_ack):
+                if not all(_level_at(peer, t) for t in reply_acks):
                     errors.append("peer_drove_reply_ack")
             if errors or len(replies) > 1:
                 verdict = "wrong"

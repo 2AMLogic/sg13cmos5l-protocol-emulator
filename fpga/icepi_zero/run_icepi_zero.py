@@ -2408,6 +2408,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     help="check GPIO8..27 on a local Pi before programming (automatic for SSH)")
     args = ap.parse_args(argv)
 
+    # Reject impossible hop combinations before anything is written, programmed or opened.
+    if args.hop_trace:
+        if args.bench != "hop":
+            ap.error("--hop-trace requires --bench hop")
+        if (args.sim_loopback or args.flash or args.write_flash or args.read_pins
+                or args.port is not None or args.port_b is not None):
+            ap.error("--hop-trace decodes a completed capture offline; it cannot be combined with "
+                     "--sim-loopback, serial ports or programming options")
+    if args.bench == "hop" and args.sim_loopback and (args.port is not None or args.port_b is not None):
+        ap.error("--sim-loopback cannot be combined with physical hop options")
+
     if not (
         args.flash
         or args.verify_bitstream
@@ -2463,8 +2474,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ap.error("--repeat requires --pair")
 
     # Resolve the board list for the selected operation before touching hardware.
-    if args.hop_trace and args.bench != "hop":
-        ap.error("--hop-trace requires --bench hop")
     two_board_bench = (args.bench in ("can-handshake", "identify", "hop")
                        and not (args.sim_loopback or args.hop_trace))
     if args.port_b is not None and not two_board_bench:

@@ -1121,6 +1121,59 @@ class BoardAHopperTests(unittest.TestCase):
                     runner.main(argv)
                 self.assertIn(message, err.getvalue())
 
+    def test_can_reply_ack_driven_by_peer_at_receiver_sample_fails(self) -> None:
+        period = int(hopper.CAN_BIT_NS)
+        request, tail = encode_frame(hopper.CAN_REQ_ID, b"\x32")
+        reply, _ = encode_frame(hopper.CAN_REP_ID, b"\x33")
+        req_start = 40_000
+        reply_start = req_start + (len(request) + len(tail) + 3) * period
+        closing = reply_start + (len(reply) + 20) * period
+        sender, peer = Signal(1), Signal(1)
+        for start, wire, from_b in ((req_start, request, False), (reply_start, reply, True)):
+            for i, bit in enumerate(wire + [1, 0, 1] + [1] * 7):
+                t = start + i * period
+                sender.add(t, bit)  # the combined ACK stays dominant throughout
+                peer.add(t, bit if from_b and i < len(wire) else int(from_b or i != len(wire) + 1))
+        # B stays recessive at the reply ACK midpoint, then drives across the 75% sample.
+        ack = reply_start + (len(reply) + 1) * period
+        peer.add(ack + 5000, 0)
+        peer.add(ack + 7000, 1)
+        peer.transitions = sorted(peer.transitions)
+        cfg = hopper.HopScheduleConfig(
+            seed=1, num_slots=1, protocols=("can",), include_silence=False,
+            include_noise=False, mean_interval_s=(closing - 1000) / 1e9, jitter_pct=0,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            trace = write_capture(root, cfg, sender, peer, end_ns=closing + 10 * period)
+            with redirect_stdout(io.StringIO()):
+                rc = runner.main(["--bench", "hop", "--hop-trace", str(trace),
+                                  "--evidence-out", str(root / "hop")])
+            self.assertEqual(rc, 1)
+            rows = [json.loads(line) for line in (root / "hop.truth.jsonl").read_text().splitlines()]
+            ex, = [r for r in rows if r.get("sent_value") is not None]
+            self.assertEqual(ex["verdict"], "wrong", ex)
+            self.assertIn("peer_drove_reply_ack", ex["violations"])
+
+    def test_cli_rejects_offline_grading_options_before_hardware(self) -> None:
+        trace = ["--bench", "hop", "--hop-trace", "capture.txt"]
+        cases = [trace + extra for extra in (
+            ["--port", "a", "--flash", "--write-flash"],
+            ["--flash"],
+            ["--port", "a"],
+            ["--port", "a", "--read-pins"],
+            ["--sim-loopback"],
+        )]
+        cases.append(["--bench", "hop", "--sim-loopback", "--port", "a", "--read-pins"])
+        for argv in cases:
+            with self.subTest(argv=argv), redirect_stderr(io.StringIO()), \
+                    mock.patch.object(runner, "program_endpoint") as program, \
+                    mock.patch.object(runner, "read_pins_on_serial_hardware") as read_pins:
+                with self.assertRaises(SystemExit):
+                    runner.main(argv)
+                program.assert_not_called()
+                read_pins.assert_not_called()
+
     def test_rehearsal_can_to_noise_handoff(self) -> None:
         if not _has_iverilog() and ALLOW_NO_IVERILOG:
             self.skipTest("iverilog not installed in this tool-light environment")
