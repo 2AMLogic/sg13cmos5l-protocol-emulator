@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from reference_models.can_2a import CanReceiver, encode_frame  # noqa: E402
+from reference_models.can_2a import CanReceiver, destuff_bits, encode_frame  # noqa: E402
 from reference_models.can_node import ERROR_PASSIVE_AT, CanNode, run_alone  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
 
@@ -113,7 +113,9 @@ class LoneNode(unittest.TestCase):
         self.assertTrue(all(d.detail["passive"] for d in node.log if d.kind == "error_flag"))
 
     def test_passive_ack_error_counts_only_if_flag_is_overridden(self):
-        for dominant_at in (None, 0, 5):
+        # recessive bits after the sixth sample until the next SOF: the flag
+        # ends only after six equal levels, so a late dominant stretches it
+        for dominant_at, quiet in ((None, 19), (0, 20), (5, 25)):
             with self.subTest(dominant_at=dominant_at):
                 node = lone(128)
                 self.assertEqual(bits_of(node, 46)[-2:], "11")  # CRC delimiter, ACK
@@ -122,9 +124,28 @@ class LoneNode(unittest.TestCase):
                     node.fire("start", None)
                     self.assertEqual(node.txd, 1)
                     node.fire("sample", int(bit != dominant_at))
-                self.assertEqual(bits_of(node, 20), "1" * 19 + "0")
+                self.assertEqual(bits_of(node, quiet + 1), "1" * quiet + "0")
                 self.assertEqual(node.attempts, 2)
                 self.assertEqual(node.tec, 128 if dominant_at is None else 136)
+
+    def test_suspend_is_judged_at_the_end_of_intermission(self):
+        # the sixteenth unanswered frame takes TEC 120 to 128: its own retry
+        # is already suspended (44 + CRC del + ACK + flag 6 + 8 + 3 + 8 = 71)
+        node = lone(120)
+        self.assertEqual(bits_of(node, 72)[71], "0")
+        self.assertEqual(node.attempts, 2)
+
+    def test_passive_sender_suspends_after_a_successful_frame(self):
+        for tec, gap in ((100, 0), (130, 8)):
+            with self.subTest(tec=tec):
+                a = lone(tec)
+                a.queue.append((0x321, b"\xfe"))
+                b = CanNode(PER_NS)
+                b.start(0.0)
+                talk([a, b], 200 * PER_NS)
+                first, second = [d.t_ns for d in a.log if d.kind == "attempt"]
+                # 44 stuffed + 10 tail + 3 intermission = 57 bits
+                self.assertAlmostEqual((second - first) / PER_NS, 57 + gap, delta=0.5)
 
     def test_run_alone_matches_the_bit_view(self):
         node = lone(128)
@@ -187,6 +208,67 @@ class TwoNodes(unittest.TestCase):
                     self.assertEqual(listener.received, [])
                     self.assertIn("stuff_error", [d.kind for d in listener.log])
                     self.assertEqual(result.frames[0].stuff_error_at, len(body))
+
+    def test_dominant_in_first_two_intermission_bits_is_not_a_sof(self):
+        # 0x321 [0xFE] is 44 stuffed bits + 10 tail: intermission is bits 54..56
+        for bit, overload in ((54, True), (55, True), (56, False), (57, False)):
+            with self.subTest(bit=bit):
+                a = CanNode(PER_NS)
+                a.queue.append((0x321, b"\xfe"))
+                b = CanNode(PER_NS)
+                a.start(0.0)
+                b.start(0.0)
+                talk([a, b], bit * PER_NS - 1)
+                early = CanNode(PER_NS)
+                early.queue.append((0x322, b"\xff"))
+                early.start(bit * PER_NS)
+                talk([a, b, early], (bit + 60) * PER_NS)
+                for listener in (a, b):
+                    kinds = [d.kind for d in listener.log]
+                    self.assertEqual("overload_flag" in kinds, overload, listener.log)
+                    if overload:
+                        self.assertNotIn((0x322, [0xFF]), listener.received)
+                    else:
+                        self.assertIn((0x322, [0xFF]), listener.received)
+                if overload:
+                    self.assertEqual(early.log[2].kind, "bit_error", early.log)
+
+    @staticmethod
+    def _hear(wire: list[int]) -> tuple[CanNode, str]:
+        """Feed a lone listener `wire` then idle; return it and what it drove."""
+        listener = CanNode(PER_NS)
+        listener.start(0.0)
+        driven = []
+        for bit in wire + [1] * 40:
+            listener.fire("start", None)
+            driven.append(str(listener.txd))
+            listener.fire("sample", bit & listener.txd)
+        return listener, "".join(driven)
+
+    def test_remote_header_with_a_payload_is_not_acknowledged(self):
+        for rtr in (0, 1):
+            with self.subTest(rtr=rtr):
+                wire, tail = encode_frame(0x322, b"\xff", rtr=rtr)
+                node, driven = self._hear(wire + tail)
+                if rtr:
+                    self.assertEqual(node.received, [], node.log)
+                    self.assertNotIn("ack", [d.kind for d in node.log])
+                    self.assertEqual(driven[len(wire) + 1], "1")
+                else:
+                    self.assertEqual(node.received, [(0x322, [0xFF])])
+                    self.assertEqual(driven[len(wire) + 1], "0")
+
+    def test_crc_error_is_not_acknowledged_and_flags_after_the_ack_delimiter(self):
+        wire, tail = encode_frame(0x322, b"\xff")
+        bad = wire[:-2] + [1 - wire[-2]] + wire[-1:]
+        self.assertEqual(destuff_bits(bad)[1], None, "the corrupted vector is still well stuffed")
+        node, driven = self._hear(bad + tail)
+        self.assertIn("crc_error", [d.kind for d in node.log], node.log)
+        self.assertEqual(node.received, [])
+        flag_at = len(bad) + 3          # CRC delimiter, ACK slot, ACK delimiter
+        self.assertEqual(driven[:flag_at], "1" * flag_at)
+        self.assertEqual(driven[flag_at:flag_at + 7], "0000001")
+        self.assertEqual(node.rec, 1)
 
     def test_listener_acknowledges_and_transmitter_sees_it(self):
         a = CanNode(PER_NS, tec=127)

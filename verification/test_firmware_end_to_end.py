@@ -79,6 +79,11 @@ never names the error-active retry traffic (eleven-bit gaps) at all: that is
 recorded here as the unknown-traffic case, not hidden. The node's frame shape
 is the one `can_peer` accepts (identifier `0x321`, one data byte).
 
+It also does **not** claim that unknown traffic in general loads nothing. Only
+traffic the classifier answers `0xC0` leaves the supervisor passive; the
+ground-truth unknown trace `test-noise-ind-00065` is named CAN and ends with
+the chip driving W1. A test pins that counterexample (open on #870).
+
 Deterministic: fixed images, fixed node clock, fixed phase, no randomisation.
 """
 
@@ -115,7 +120,7 @@ for p in (VERIFICATION_DIR, REPO_ROOT / "firmware" / "tools"):
         sys.path.insert(0, str(p))
 
 import mkflash
-from classifier import answers, rules, traces
+from classifier import answers, generate, rules, traces
 from firmware_artifacts import parse_hex_image
 from reference_models.can_2a import CanReceiver
 from reference_models.can_node import CanNode
@@ -166,6 +171,12 @@ UART_BIT_NS = 1e9 / UART_BAUD
 UART_BIT_PS = 1_000_000_000_000 // UART_BAUD     # 52,083,333 ps: whole picoseconds
 UART_BYTES = [0x55] * 12
 UART_START_NS = 2_600_000          # relative to the rig's edge 0: after the classifier started
+
+# A ground-truth *unknown* trace of the frozen test set that the frozen
+# classifier names CAN (a known counterexample, recorded, not accepted).
+NOISE_TRACE_ID = "test-noise-ind-00065"
+NOISE_VERDICT_EDGE = 113_600
+NOISE_PEER_START_EDGE = 166_095
 
 # The published CAN latency split, in core cycles (loading is
 # `SUPERVISOR_LOAD_CYCLES`). The run is deterministic, so the tolerance only
@@ -594,8 +605,10 @@ async def test_hear_can_load_can_and_acknowledge_a_retried_frame(dut):
         missed = sum(1 for d in node.log if d.kind == "ack_error")
         acked = [d for d in node.log if d.kind == "ack_ok"]
         assert len(acked) == 1 and missed >= 1, f"ack_ok={len(acked)}, ack_error={missed}"
-        assert not [d for d in node.log if d.kind in ("bit_error", "form_error", "stuff_error", "crc_error")], (
-            f"the node saw errors on the bus: {[d for d in node.log if 'error' in d.kind]}")
+        bad_kinds = ("bit_error", "form_error", "stuff_error", "crc_error", "overload_flag",
+                     "remote_received", "unsupported_format")
+        assert not [d for d in node.log if d.kind in bad_kinds], (
+            f"the node saw errors on the bus: {[d for d in node.log if d.kind in bad_kinds]}")
         assert node.tec == 127, f"TEC after one acknowledged frame: {node.tec}"
         # Every attempt that failed ended before the peer was running; the one
         # that succeeded started after it.
@@ -632,6 +645,7 @@ async def test_hear_can_load_can_and_acknowledge_a_retried_frame(dut):
     frames, violations = decode_chip_frames(board, m["peer_start"])
     assert frames and frames[0] == "ack", f"first thing the chip drove was not an ACK pulse: {frames}"
     reply = frames[1]
+    assert reply.rtr == 0, vars(reply)
     assert reply.can_id == REPLY_CAN_ID and reply.data == [(NODE_DATA + 1) & 0xFF], vars(reply)
     # On the chip's own wire the ACK slot of its reply is recessive: the
     # node's acknowledge is on the bus (W2), where `CanReceiver` must see it.
@@ -642,8 +656,9 @@ async def test_hear_can_load_can_and_acknowledge_a_retried_frame(dut):
         bus.add(t_ns, lvl)
     bus_frames = CanReceiver(CAN_BIT_NS).decode(bus, sof_of[ok.detail["number"]] - 0.5 * NODE_BIT_NS,
                                                 board.t_end_ns)
-    got = [(f.can_id, f.data, f.crc_ok, f.ack_slot_level) for f in bus_frames.frames]
-    assert got == [(NODE_CAN_ID, [NODE_DATA], True, 0), (REPLY_CAN_ID, [(NODE_DATA + 1) & 0xFF], True, 0)], got
+    got = [(f.can_id, f.rtr, f.data, f.crc_ok, f.ack_slot_level) for f in bus_frames.frames]
+    assert got == [(NODE_CAN_ID, 0, [NODE_DATA], True, 0),
+                   (REPLY_CAN_ID, 0, [(NODE_DATA + 1) & 0xFF], True, 0)], got
     assert bus_frames.violations == [], f"CanReceiver violations on the bus: {bus_frames.violations}"
     dut._log.info(
         f"E2E CAN (klt-flow Icarus RTL, 20 ns clock): first physical edge {ns['first_edge']:.0f} ns, "
@@ -698,6 +713,50 @@ async def test_error_active_retry_traffic_is_unknown_and_loads_nothing(dut):
     dut._log.info(f"E2E UNKNOWN: verdict {board.verdict:#04x} at edge {board.marks['verdict']}; "
                   f"{node.attempts} attempts, {node.unacknowledged} unacknowledged, TEC {node.tec}; "
                   f"uio_oe[7:4] == 0 on all {len(board.enables)} monitored values of uio_oe from reset on")
+
+
+@cocotb.test()
+async def test_known_counterexample_unknown_noise_is_named_can_and_drives_w1(dut):
+    """A limit of the frozen classifier, pinned as evidence: "unknown traffic
+    loads nothing" is **not** true in general. Replaying the ground-truth
+    unknown trace `NOISE_TRACE_ID` on W2 from Engine 1's start edge, the chip
+    names it CAN, loads Slot 4 and drives W1 -- a bus pin -- on traffic that
+    is not CAN. A classifier that fixes this fails this test, which must then
+    be turned into a passive-supervisor assertion."""
+    start_clock(dut)
+    (trace,) = [t for t in generate.set_for("test") if t.trace_id == NOISE_TRACE_ID]
+    assert trace.label == "unknown" and len(trace.wires) == 1, (trace.label, len(trace.wires))
+    board = Board(dut, build_chain_flash())
+    async with Running(board):
+        async def source():
+            base_ps = round((board.t_of_edge(CLASSIFIER_LAUNCH_EDGE) - 0.5) * 1000)
+            board.pads.drive(RX_BIT, trace.wires[0].initial)
+            for t_ns, level in trace.wires[0].edges:
+                t_ps = base_ps + t_ns * 1000
+                await Timer(t_ps - round(float(get_sim_time("ps"))), unit="ps")
+                board.note_wire(t_ps / 1000, level)
+                board.pads.drive(RX_BIT, level)
+
+        src = cocotb.start_soon(source())
+        await board.run_until(lambda: board.verdict is not None, 111_300 + 40_000)
+        assert board.verdict == answers.CAN_BYTE, f"verdict {board.verdict:#04x}"
+        assert board.marks["classifier_start"] == CLASSIFIER_LAUNCH_EDGE, board.marks
+        assert board.marks["verdict"] == NOISE_VERDICT_EDGE, board.marks
+        model_ans, _ = rules.classify(board.classifier_waveform())
+        assert model_ans == "can", model_ans
+        await board.run_until(lambda: "peer_start" in board.marks, 60_000)
+        await ClockCycles(dut.clk, 2_000)
+        src.kill()
+        assert board.marks["peer_start"] == NOISE_PEER_START_EDGE, board.marks
+        assert int(dut.uio_oe.value) == PEER_DRIVE_MASK, str(dut.uio_oe.value)
+        assert board.bus_drives(), "the counterexample no longer drives the bus"
+        board.assert_zero_serial_loads()
+    board.stop()
+    board.write_event_log("noise")
+    assert board.flash_transactions() == [
+        (0x03, 0x000000, 512), (0x03, 0x000400, 514), (0x03, 0x001000, 514)], board.flash_transactions()
+    dut._log.info(f"E2E COUNTEREXAMPLE {NOISE_TRACE_ID} (ground truth unknown): verdict {board.verdict:#04x} at edge "
+                  f"{board.marks['verdict']}, Engine 2 first fetch edge {board.marks['peer_start']}, uio_oe = 0x20")
 
 
 @cocotb.test()

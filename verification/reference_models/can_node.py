@@ -29,7 +29,9 @@ confinement)
 * An error-passive node (TEC >= 128) sends a *passive error flag* (six
   recessive bits) instead and, when it was the transmitter, adds *suspend
   transmission*: eight more recessive bits after the intermission before it
-  may start again. A node that is alone on the bus therefore reaches this
+  may start again (judged at the end of the intermission, after a successful
+  transmission too). The passive flag is complete only once six consecutive
+  equal levels have been sampled. A node that is alone on the bus therefore reaches this
   state after sixteen unacknowledged frames and stays there: the standard
   leaves the counter unchanged for an error-passive transmitter whose passive
   error flag nobody overrules, and a frame that is acknowledged lowers it by
@@ -38,7 +40,11 @@ confinement)
   SOF, it receives the frame with the same destuffing and CRC-15 check as
   `can_2a.CanReceiver`, and it acknowledges a good frame by driving the ACK
   slot dominant -- that is what every CAN controller does for every valid
-  frame, whoever sent it.
+  frame, whoever sent it. Only standard frames: a remote frame has no data
+  field and delivers none, an extended frame is not acknowledged. A bad CRC
+  is not acknowledged and is flagged after the ACK delimiter.
+* A dominant level in the first or second intermission bit is an overload
+  condition, not a SOF: it answers with an overload flag.
 
 Its clock
 ---------
@@ -95,7 +101,8 @@ class NodeDecision:
     """One line of the node's own record: what it decided, and when."""
     t_ns: float
     kind: str          # attempt | ack_ok | ack_error | bit_error | form_error | stuff_error | crc_error
-                       # | error_flag | frame_sent | frame_received | started
+                       # | error_flag | overload_flag | remote_received | unsupported_format
+                       # | frame_sent | frame_received | started
     detail: dict = field(default_factory=dict)
 
     def __repr__(self) -> str:
@@ -238,22 +245,14 @@ class CanNode:
         if ack == 1:
             self._log("ack_error", number=self.attempts)
             return "ack"
-        for i in range(1 + EOF_BITS + IFS_BITS):
-            seen = yield 1             # ACK delimiter, EOF, intermission
-            if seen == 0:
-                if i >= 1 + EOF_BITS:
-                    # a dominant bit in the intermission is somebody's SOF
-                    self._log("ack_ok", number=self.attempts, can_id=can_id, data=list(data))
-                    self.tec = max(self.tec - 1, 0)
-                    self.sent.append((can_id, list(data)))
-                    yield from self._receive()
-                    return "ok"
+        for _ in range(1 + EOF_BITS):
+            if (yield 1) == 0:         # ACK delimiter, EOF
                 self._log("form_error", number=self.attempts, where="ack_delimiter_eof")
                 return "form"
-        self._log("ack_ok", number=self.attempts, can_id=can_id, data=list(data),
-                  tec=max(self.tec - 1, 0))
         self.tec = max(self.tec - 1, 0)
+        self._log("ack_ok", number=self.attempts, can_id=can_id, data=list(data), tec=self.tec)
         self.sent.append((can_id, list(data)))
+        yield from self._after_transmit()
         return "ok"
 
     def _recover(self, why: str):
@@ -263,23 +262,68 @@ class CanNode:
         if not passive_ack_error:
             self.tec += 8
         self._log("error_flag", passive=passive, why=why, tec=self.tec)
-        overridden = False
-        for _ in range(FLAG_BITS):
-            seen = yield 1 if passive else 0
-            overridden |= seen == 0
-        # The ACK-error exception applies only if all six samples were recessive.
+        overridden = yield from self._error_flag(passive)
+        # The ACK-error exception applies only if the passive flag was unopposed.
         if passive_ack_error and overridden:
             self.tec += 8
+        yield from self._delimiter()
+        yield from self._after_transmit()
+
+    def _error_flag(self, passive: bool):
+        """Send an error flag and return whether a dominant level was seen.
+        An active flag is six dominant bits. A passive flag is recessive and
+        is complete only once six consecutive equal levels have been sampled
+        on the bus."""
+        if not passive:
+            for _ in range(FLAG_BITS):
+                yield 0
+            return True
+        run, last, dominant = 0, None, False
+        while run < FLAG_BITS:
+            seen = yield 1
+            dominant |= seen == 0
+            run = run + 1 if seen == last else 1
+            last = seen
+        return dominant
+
+    def _delimiter(self):
         run = 0
-        while run < DELIM_BITS:       # error delimiter: eight recessive bits
+        while run < DELIM_BITS:       # eight recessive bits
             run = run + 1 if (yield 1) == 1 else 0
-        for _ in range(IFS_BITS):
-            if (yield 1) == 0:
+
+    def _intermission(self):
+        """Three recessive bits. A dominant level at the third is a SOF (the
+        frame is received; returns True). At the first or second it is an
+        overload condition: overload flag, delimiter, intermission again."""
+        bit = 0
+        while bit < IFS_BITS:
+            self.idle = bit == IFS_BITS - 1      # hard sync on an early SOF
+            seen = yield 1
+            self.idle = False
+            if seen == 1:
+                bit += 1
+            elif bit == IFS_BITS - 1:
                 yield from self._receive()
-                return
-        if passive:
-            for _ in range(SUSPEND_BITS):   # suspend transmission
-                if (yield 1) == 0:
+                return True
+            else:
+                self._log("overload_flag", intermission_bit=bit + 1)
+                for _ in range(FLAG_BITS):
+                    yield 0
+                yield from self._delimiter()
+                bit = 0
+        return False
+
+    def _after_transmit(self):
+        """Intermission, then suspend transmission if this node is error
+        passive now, at the end of it."""
+        if (yield from self._intermission()):
+            return
+        if self.error_passive:
+            for _ in range(SUSPEND_BITS):
+                self.idle = True
+                seen = yield 1
+                self.idle = False
+                if seen == 0:
                     yield from self._receive()
                     return
 
@@ -299,6 +343,7 @@ class CanNode:
         body = [0]
         run, last = 1, 0
         need = 1 + ID_BITS + 3 + DLC_BITS + CRC_BITS
+        rtr = 0
         while len(body) < need or run == 5:  # include any stuff bit after the CRC
             b = yield 1
             if run == 5:
@@ -312,16 +357,33 @@ class CanNode:
             run = run + 1 if b == last else 1
             last = b
             if len(body) == 1 + ID_BITS + 3 + DLC_BITS:
-                dlc = (body[15] << 3) | (body[16] << 2) | (body[17] << 1) | body[18]
+                rtr = body[12]
+                # a remote frame carries no data field, whatever its DLC says
+                dlc = 0 if rtr else _data_length(body)
                 need = 1 + ID_BITS + 3 + DLC_BITS + 8 * dlc + CRC_BITS
         can_id = 0
         for k in range(ID_BITS):
             can_id = (can_id << 1) | body[1 + k]
-        dlc = (body[15] << 3) | (body[16] << 2) | (body[17] << 1) | body[18]
+        if body[13]:
+            # IDE recessive: an extended frame, which this model does not
+            # decode. It takes no part and waits for the bus to go idle.
+            self._log("unsupported_format", can_id=can_id)
+            run = 0
+            while run < 1 + EOF_BITS + IFS_BITS:
+                run = run + 1 if (yield 1) == 1 else 0
+            return
+        dlc = 0 if rtr else _data_length(body)
         data = [sum(body[19 + 8 * m + k] << (7 - k) for k in range(8)) for m in range(dlc)]
         crc_ok = _crc15_is_zero(body)
-        if (yield 1) != 1 or not crc_ok:   # CRC delimiter
-            self._log("crc_error" if not crc_ok else "form_error", can_id=can_id)
+        if (yield 1) != 1:                   # CRC delimiter
+            self._log("form_error", where="crc_delimiter", can_id=can_id)
+            yield from self._flag_after_rx()
+            return
+        if not crc_ok:
+            # no acknowledge; the error flag starts after the ACK delimiter
+            self._log("crc_error", can_id=can_id)
+            yield 1
+            yield 1
             yield from self._flag_after_rx()
             return
         yield 0                              # the ACK slot: acknowledge
@@ -330,28 +392,32 @@ class CanNode:
                 self._log("form_error", where="ack_delimiter_eof", can_id=can_id)
                 yield from self._flag_after_rx()
                 return
-        for _ in range(IFS_BITS):
-            if (yield 1) == 0:
-                self._log("frame_received", can_id=can_id, data=data)
-                self.received.append((can_id, list(data)))
-                self.rec = max(self.rec - 1, 0)
-                yield from self._receive()
-                return
-        self._log("frame_received", can_id=can_id, data=data, acked=True)
-        self.received.append((can_id, list(data)))
         self.rec = max(self.rec - 1, 0)
+        if rtr:
+            self._log("remote_received", can_id=can_id)
+        else:
+            self._log("frame_received", can_id=can_id, data=data)
+            self.received.append((can_id, list(data)))
+        yield from self._intermission()
 
     def _flag_after_rx(self):
         passive = self.error_passive
-        self.rec += 8
+        self.rec += 1
         self._log("error_flag", passive=passive, why="receive")
-        for _ in range(FLAG_BITS):
-            yield 1 if passive else 0
-        run = 0
+        yield from self._error_flag(passive)
+        # a dominant first bit after the flag costs the receiver eight more
+        seen = yield 1
+        if seen == 0:
+            self.rec += 8
+        run = int(seen == 1)
         while run < DELIM_BITS:
             run = run + 1 if (yield 1) == 1 else 0
-        for _ in range(IFS_BITS):
-            yield 1
+        yield from self._intermission()
+
+
+def _data_length(body: list[int]) -> int:
+    """Data bytes a data frame's DLC announces (9..15 mean eight)."""
+    return min((body[15] << 3) | (body[16] << 2) | (body[17] << 1) | body[18], 8)
 
 
 def _crc15_is_zero(body: list[int]) -> bool:

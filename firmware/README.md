@@ -2629,8 +2629,11 @@ is still `pending`). No `rtl/`, `src/` or `firmware/asm/` file changes.
   fault confinement (ACK error: error flag, error delimiter, intermission,
   retransmit; error passive at TEC 128, then suspend transmission as well).
   Self-test: `verification/test_can_node_model.py` covers idle synchronization
-  on either side of a sample, a stuff bit after the final CRC bit, and the
-  TEC increase when a dominant bit overrides a passive ACK error flag.
+  on either side of a sample, a stuff bit after the final CRC bit, a passive
+  ACK error flag a dominant bit overrides (it is stretched, and TEC rises),
+  suspension judged at the end of intermission, a dominant level in the first
+  two intermission bits (overload, not SOF), and no acknowledge for a bad CRC
+  or a remote header followed by a payload.
 - **Hear CAN, load CAN, acknowledge (RTL, 20 ns clock)**: the chip, told
   nothing, names an error-passive node retrying `0x321 [0xFE]` at 125 kbit/s
   `0x04`, loads Slot 4, and acknowledges the fifth frame the node sent (frames
@@ -2648,9 +2651,14 @@ is still `pending`). No `rtl/`, `src/` or `firmware/asm/` file changes.
   only when its eighteen-edge window spans the end of one attempt and the
   start of the next (launch phases 28..40 of the node's 71-bit attempt), and
   names an *error-active* node's retry traffic (eleven-bit gaps) `0xC0` at
-  every phase -- that is the bench's unknown-traffic case, with nothing
+  every phase -- that is the bench's unknown-verdict case, with nothing
   loaded and `uio_oe[7:4] == 0` throughout. The monitor starts at reset
   assertion and catches a 500 ps W1 enable pulse 250 ps later in the negative
   control. `can_peer` could not join that
   spacing either (twelve-bit idle window), curator note 6 on #870. The
   routed-netlist run at three corners is not part of this record.
+- **Unknown traffic can still drive the bus** (open on #870): the bench shows
+  only that a `0xC0` verdict loads nothing. The frozen test set's
+  ground-truth unknown trace `test-noise-ind-00065`, replayed on `W2`, is
+  named `0x04`; the chip loads Slot 4 and drives `W1`. A test pins that
+  counterexample.
