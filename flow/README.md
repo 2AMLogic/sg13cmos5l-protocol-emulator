@@ -197,6 +197,28 @@ recorded rather than silently resolved.
   the mutants rejected, and the TD+/TD- skew of every clk-edge-launched pair
   of pin transitions held to the corner's STA bound (`PE_SDF_CORNER`). Writes
   `flow/post-layout-sdf-eth-10bt-results.json` (gitignored).
+- `run-post-layout-sdf-end-to-end.sh` — the cold power-up end-to-end chain
+  (`verification/test_firmware_end_to_end.py` through its pin-only wrapper
+  `verification/sdf_protocol_end_to_end.py`: hear CAN, load the CAN program,
+  acknowledge a retried frame; hear UART, load the UART program) on the
+  post-route netlist and SDFs, per corner, at the SDC's own period (issue
+  #870). It does not go through `run-post-layout-sdf.sh`: that runner's
+  rename guard refuses on today's tree (`test_firmware_classify_learned.py`
+  reads `u_eng1_pm.u_sram`), and it is a provenance input of live records,
+  so this runner reuses the preparation transforms
+  `scripts/run_silicon_assurance.py` already carries (`prepare_sim_netlist`,
+  `normalize_sdf_text`, which mirror the pinned runner's) and writes the
+  same klt request shape. One klt run per (corner, case); `--rtl` runs the
+  wrapper on the RTL for the reference figures every corner's pin-visible
+  split is held to (`--reference`, `post_layout_end_to_end.py`, tolerance a
+  quarter cycle); `--jobs 2` runs two cells at once. Graded by
+  `post_layout_end_to_end.py`: the klt envelope annotated and passed, the
+  one expected test, and the wrapper's report saying what the case requires
+  at the pins (the slots read, the bus row, the node's own record, every
+  output transition before the SDC sample point). Writes
+  `flow/post-layout-sdf/end-to-end/{routed,rtl}/results.json` (gitignored).
+  Self-test without a routed run: `python3 flow/test_post_layout_end_to_end.py`
+  (in `npm run lint`).
 - `run-reset-power-up-gate-level.sh` — target-spec row 14 /
   `spec/verification-plan.md` section 8 (issue #131): reset, power-up and
   reselect on the **LibreLane gate-level netlist** (default: the frozen
