@@ -44,6 +44,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -219,7 +220,7 @@ class SwdRequest:
 
     op: str
     address: int
-    value: int = 0
+    value: int | None = None
 
     def validate(self) -> "SwdRequest":
         if self.op not in ("read", "write"):
@@ -229,6 +230,8 @@ class SwdRequest:
             raise RequestError(f"SWD address {self.address!r} is not a 32-bit word address")
         if self.address & 3:
             raise RequestError(f"SWD address 0x{self.address:08X} is not word aligned")
+        if self.op == "write" and self.value is None:
+            raise RequestError("an SWD write needs a value")
         if self.op == "write" and (not isinstance(self.value, int) or isinstance(self.value, bool)
                                    or not (0 <= self.value <= 0xFFFFFFFF)):
             raise RequestError(f"SWD write value {self.value!r} is not a 32-bit word")
@@ -297,14 +300,16 @@ class Result:
 
 
 def parse_bytes(text: str) -> bytes:
-    """Hex bytes from `01 b4 02 00` style text (any non-hex separator)."""
-    cleaned = "".join(ch for ch in text if ch in "0123456789abcdefABCDEF")
-    if len(cleaned) % 2:
-        raise ValueError("an odd number of hex digits in the reply bytes")
+    """Hex pairs, compact or separated by whitespace, commas, colons or dashes."""
     try:
-        return bytes.fromhex(cleaned)
+        # Keep byte boundaries when accepting common hex-dump separators.
+        # fromhex rejects unknown digits and whitespace inside a byte.
+        groups = re.split(r"[,:-]", text)
+        if len(groups) > 1 and any(not group.strip() for group in groups):
+            raise ValueError("empty byte group")
+        return b"".join(bytes.fromhex(group) for group in groups)
     except ValueError as exc:
-        raise ValueError(f"bad reply bytes: {exc}") from exc
+        raise _frame_error("hex", "malformed", str(exc), b"") from exc
 
 
 def decode_result(reply: Sequence[int], protocol: str, expect_data: int) -> Result:
@@ -456,9 +461,7 @@ def main(argv: List[str] | None = None) -> int:
         if args.cmd == "i2c":
             image = I2cRequest(args.address, tuple(args.write), args.read).build_image()
         elif args.cmd == "swd":
-            if args.op == "write" and args.value is None:
-                raise RequestError("an SWD write needs --value")
-            image = SwdRequest(args.op, args.address, args.value or 0).build_image()
+            image = SwdRequest(args.op, args.address, args.value).build_image()
         else:
             reply = _reply_bytes(args)
             if args.protocol == "i2c":

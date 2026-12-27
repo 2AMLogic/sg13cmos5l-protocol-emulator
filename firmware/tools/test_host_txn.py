@@ -117,10 +117,17 @@ class TestSwdRequest(unittest.TestCase):
         self.assertEqual(words[table - 1], 0xF000, "the table follows HALT")
         self.assertLessEqual(len(words), asm.WORD_COUNT)
 
+    def test_explicit_zero_write(self):
+        req = ht.SwdRequest("write", 0x20000008, 0)
+        code, image, err = run_main(["swd", "write", "--address", "0x20000008", "--value", "0"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(image, req.build_image().render())
+
     def test_refusals(self):
         cases = [
             ht.SwdRequest("read", 0x20000006),
             ht.SwdRequest("write", 0x20000002, 1),
+            ht.SwdRequest("write", 0x20000008),
             ht.SwdRequest("write", 0x20000004, 1 << 32),
             ht.SwdRequest("write", 0x20000004, -1),
             ht.SwdRequest("erase", 0x20000004),
@@ -190,6 +197,18 @@ class TestDecode(unittest.TestCase):
                 with self.assertRaises(ht.ResultError) as ctx:
                     ht.decode_result(frame, "i2c", expect)
                 self.assertEqual(ctx.exception.kind, kind)
+
+    def test_hex_input_requires_complete_bytes(self):
+        for text in ("01b4\n02 00", "01:b4:02:00", "01-b4, 02-00"):
+            self.assertEqual(ht.parse_bytes(text), bytes.fromhex("01 B4 02 00"))
+        for text in ("01 Bx x4 02 00", "01 B 4 02 00", "01b4020", "01 b-4 02 00", "0200??", "0200,"):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "reply.txt"
+                path.write_text(text)
+                for source in (["--bytes", text], ["--input", str(path)]):
+                    code, out, err = run_main(["decode", "i2c", "--read", "1", *source])
+                    self.assertEqual((code, out), (1, ""))
+                    self.assertIn("malformed", err)
 
     def test_cli_decode(self):
         code, out, _e = run_main(["decode", "i2c", "--read", "1", "--bytes", "01 b4 02 00"])

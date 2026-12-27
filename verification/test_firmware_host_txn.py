@@ -47,6 +47,7 @@ from reference_models.swd import (
     ACK_OK,
     ACK_WAIT,
     TRAILING_IDLE_MIN,
+    WRITE_BITS,
     MemAp,
     SwdTarget,
 )
@@ -203,16 +204,17 @@ def i2c_run_cycles(req):
     return 256 + clocks * (I2C_T_LOW + I2C_T_HIGH + 40) + 200 + 600
 
 
-async def run_i2c(dut, req, *, nack_at=None, read_bytes=b"", tag=""):
+async def run_i2c(dut, req, *, nack_at=None, read_bytes=b"", stretches=None, tag=""):
     image = req.build_image()
+    stretches = stretches or {}
     trace = await run_words(
-        dut, image.words, i2c_run_cycles(req), pads=board(dut, f"i2c{tag}"),
-        driver_factory=lambda pads: drive_peripheral_sr(dut, pads, *i2c_script(req, nack_at, read_bytes), {}),
+        dut, image.words, i2c_run_cycles(req) + sum(stretches.values()), pads=board(dut, f"i2c{tag}"),
+        driver_factory=lambda pads: drive_peripheral_sr(dut, pads, *i2c_script(req, nack_at, read_bytes), stretches),
     )
     return trace, image
 
 
-def grade_i2c(trace, req, read_bytes, tag, nack_at=None):
+def grade_i2c(trace, req, read_bytes, tag, nack_at=None, stretched_clocks=0):
     scl, sda = line_signal(trace, "scl"), line_signal(trace, "sda")
     report = check_transfer(scl, sda, fast_mode=I2C_FAST)
     assert report.violations == [], f"{tag}: {[v for v in report.violations]}"
@@ -233,7 +235,7 @@ def grade_i2c(trace, req, read_bytes, tag, nack_at=None):
     if read_phase:
         want_acks += [nack_at != "addr_r"] + ([] if nack_at == "addr_r" else [True] * (req.read - 1) + [False])
     assert report.acks == want_acks, f"{tag}: ACKs {report.acks!r}, wanted {want_acks!r}"
-    assert report.stretched_clocks == 0, f"{tag}: {report.stretched_clocks} stretched clocks"
+    assert report.stretched_clocks == stretched_clocks, f"{tag}: {report.stretched_clocks} stretched clocks"
     m = report.measurements
     assert m["t_LOW(min)"] >= I2C_T_LOW * CLK_PERIOD_NS - 1e-6, (tag, m["t_LOW(min)"])
     assert m["t_HIGH(min)"] >= I2C_T_HIGH * CLK_PERIOD_NS - 1e-6, (tag, m["t_HIGH(min)"])
@@ -258,32 +260,31 @@ def swd_mem():
             0x2000000C: 0x00000001, 0x20000010: 0xFFFFFFFE, 0x20000014: 0x80000000}
 
 
-class ParityFlipTarget(SwdTarget):
-    """The model with one read's parity bit inverted on the wire (the bench's
-    bad-parity target); everything else is the model's own."""
+class ScriptedTarget(SwdTarget):
+    """Use the independent target's protocol state, overriding only the wire fault."""
 
-    def __init__(self, flip_at=None, **kw):
+    def __init__(self, *, flip_at=None, bad_bits=None, **kw):
         super().__init__(**kw)
         self.flip_at = flip_at
+        self.bad_bits = bad_bits
 
     def _launch_ap_response(self, t, f, n):
         super()._launch_ap_response(t, f, n)
-        if n == self.flip_at and len(self._resp_bits) == 36:
+        if self.bad_bits is not None and self.ack_log[-1] == ACK_BAD:
+            self._resp_bits = list(self.bad_bits)
+        if n == self.flip_at:
+            assert len(self._resp_bits) == 36
             self._resp_bits[35] ^= 1
 
 
-def swd_target(req, *, acks=None, flip_at=None, mem=None):
-    memory = swd_mem() if mem is None else mem
-    return ParityFlipTarget(
-        flip_at=flip_at, ap=MemAp(mem=memory), acks=acks)
+SWD_RUN_CYCLES = 4500
 
 
-SWD_RUN_CYCLES = 4200
-
-
-async def run_swd(dut, req, *, acks=None, flip_at=None, mem=None, tag=""):
+async def run_swd(dut, req, *, acks=None, flip_at=None, bad_bits=None, mem=None, tag=""):
     image = req.build_image()
-    model = swd_target(req, acks=acks, flip_at=flip_at, mem=mem)
+    model = ScriptedTarget(
+        ap=MemAp(mem=swd_mem() if mem is None else mem, posted_initial=0x80000000),
+        acks=acks, flip_at=flip_at, bad_bits=bad_bits)
     pads = board(dut, f"swd{tag}")
 
     async def agent_factory(pads):
@@ -315,7 +316,7 @@ def grade_swd(trace, model, tag):
     assert len(rises) == len(model.wire), (tag, len(rises), len(model.wire))
     for e, (phase, _bit) in zip(rises, model.wire):
         oe_bit = (trace[e]["oe"] >> SDA_BIT) & 1
-        if phase in ("response", "await-turnaround"):
+        if phase in ("response", "await-turnaround", "ack-backoff"):
             assert oe_bit == 0, f"{tag}: SWDIO driven at {phase} rise {e}"
         elif phase in ("request", "write-data"):
             assert oe_bit == 1, f"{tag}: SWDIO not driven at {phase} rise {e}"
@@ -407,6 +408,27 @@ async def test_i2c_errors_are_errors_never_data(dut):
             assert exc.kind == "truncated"
 
 
+@cocotb.test()
+async def test_i2c_stretch_waits_for_resolved_clock(dut):
+    """A stretch across the old ACK sample cannot turn a NACK into success."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    probe = ht.I2cRequest(0x50)
+    trace, image = await run_i2c(dut, probe, nack_at="addr_w", stretches={9: 110})
+    tag = f"{ht.describe(probe)} stretched address NACK"
+    grade_i2c(trace, probe, b"", tag, nack_at="addr_w")
+    reply = strobed_bytes(trace)
+    assert reply == [ht.TAG_STATUS, ht.I2C_ADDR_NACK]
+    dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
+
+    # Hold SCL through each kind of high phase, including Sr and STOP.
+    req = ht.I2cRequest(0x50, (0x5A,), 1)
+    stretches = dict.fromkeys((1, 9, 18, 19, 28, 29, 37, 38), 180)
+    trace, image = await run_i2c(dut, req, read_bytes=b"\xb4", stretches=stretches)
+    tag = f"{ht.describe(req)} stretched write/read"
+    grade_i2c(trace, req, b"\xb4", tag, stretched_clocks=6)
+    reply = strobed_bytes(trace)
+    assert ht.decode_result(reply, "i2c", 1).data == b"\xb4"
+    dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
 
 
 def swclk_cycles(info):
@@ -471,6 +493,8 @@ async def test_swd_errors_are_errors_never_data(dut):
         tag = f"{ht.describe(req)} {ack} at request {n}"
         trace, image, model = await run_swd(dut, req, acks={n: ack})
         grade_swd(trace, model, tag)
+        if ack in (ACK_BAD, ACK_NONE):
+            assert sum(phase == "ack-backoff" for phase, _ in model.wire) == WRITE_BITS
         assert model.acks[-1] == ack and len(model.acks) == n, (tag, model.acks)
         assert model.ap.mem == swd_mem(), f"{tag}: memory changed"
         reply = strobed_bytes(trace)
@@ -482,16 +506,35 @@ async def test_swd_errors_are_errors_never_data(dut):
             assert exc.status == status, (tag, exc.status)
         dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
 
-    tag = f"{ht.describe(read)} bad parity"
-    trace, image, model = await run_swd(dut, read, flip_at=4)
-    grade_swd(trace, model, tag)
-    reply = strobed_bytes(trace)
-    try:
-        ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS)
-        raise AssertionError(f"{tag}: decoded as a success")
-    except ht.TransactionError as exc:
-        assert exc.status == ht.SWD_PARITY, (tag, exc.status)
-    dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
+    # ACK_NONE (111 via pull-up) and ACK_BAD (101) above, plus the
+    # other three invalid encodings on the write whose data could collide.
+    for bits in ((0, 0, 0), (0, 1, 1), (1, 1, 0)):
+        tag = f"{ht.describe(write)} invalid ACK {bits} at request 3"
+        trace, image, model = await run_swd(dut, write, acks={3: ACK_BAD}, bad_bits=bits)
+        grade_swd(trace, model, tag)
+        received = [bit for phase, bit in model.wire if phase == "response"]
+        assert received[-3:] == list(bits)
+        assert sum(phase == "ack-backoff" for phase, _ in model.wire) == WRITE_BITS
+        assert model.ap.mem == swd_mem()
+        reply = strobed_bytes(trace)
+        assert reply == [ht.TAG_STATUS, ht.SWD_NO_ACK]
+        dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
+
+    for n in (3, 4):
+        tag = f"{ht.describe(read)} bad parity at request {n}"
+        trace, image, model = await run_swd(dut, read, flip_at=n)
+        grade_swd(trace, model, tag)
+        assert model.acks == [ACK_OK] * n
+        reply = strobed_bytes(trace)
+        assert reply[-2:] == [ht.TAG_STATUS, ht.SWD_PARITY]
+        if n == 3:
+            assert len(reply) == 2
+        try:
+            ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS)
+            raise AssertionError(f"{tag}: decoded as a success")
+        except ht.TransactionError as exc:
+            assert exc.status == ht.SWD_PARITY, (tag, exc.status)
+        dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
     # a cut reply
     for cut in ([], reply[:20], reply[:-2], reply[:-1]):
         try:

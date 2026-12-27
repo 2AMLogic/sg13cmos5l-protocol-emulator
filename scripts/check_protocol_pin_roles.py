@@ -127,6 +127,8 @@ PIN_MODE_PROFILES = {
     "uart": ("uart_tx", "uart_rx"),
     "spi": ("spi_transfer",),
     "i2c": ("i2c_transfer",),
+    "i2c_txn": ("i2c_txn",),
+    "swd_txn": ("swd_txn",),
     "ps2": ("ps2",),
     "dali": ("dali",),
     "swd": ("swd",),
@@ -159,7 +161,7 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
             "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM", "TD+", "TD-",
              "CH1_STB", "CH2_STB", "CH3_STB", "L_HI_STB", "L_LO_STB", "R_HI_STB", "R_LO_STB",
-             "G_STB", "R_STB", "B_STB", "TMS", "TDI", "TCK"} | {f"RESULT[{i}]" for i in range(8)}
+             "G_STB", "R_STB", "B_STB", "RESULT_STB", "TMS", "TDI", "TCK"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
@@ -175,6 +177,8 @@ PHASE_VOCAB = {
     "spi_transfer": {"CS", "SCLK", "MOSI", "MISO"},
     "spi_result": {f"RESULT[{i}]" for i in range(8)},
     "i2c_transfer": {"SCL", "SDA"},
+    "i2c_txn": {"SCL", "SDA", "RESULT_STB"} | {f"RESULT[{i}]" for i in range(8)},
+    "swd_txn": {"SWCLK", "SWDIO", "RESULT_STB"} | {f"RESULT[{i}]" for i in range(8)},
     "i2c_result": {f"RESULT[{i}]" for i in range(8)},
     # Row 13 (DR 0018, issue #141): the WS2812 data line, an output only.
     "ws2812": {"DIN"},
@@ -2550,38 +2554,49 @@ class Checker:
         sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{dio:02X}, the SWDIO mask")
 
     # -------------------------------------- profiles: host transactions (#1045)
-    def check_txn(self, rel, text, phase, clk_role, dat_role, open_drain):
-        """The host-supplied transaction controllers (issue #1045): the two
-        protocol pins of the table's `phase`, plus the push-pull result
-        strobe on uio[7]. Checks port directions, every literal UIO_DIR /
-        UIO_OD value and nothing about individual pin images, which the RTL
-        bench grades on the pads."""
+    def check_txn(self, rel, text, phase, inputs):
+        """Check every transaction-template mode write against the phase's roles."""
         c = self.concrete
         ins = self.asm_instrs(text)
-        clk, dat = self.mask_of(phase, clk_role), self.mask_of(phase, dat_role)
-        if not clk or not dat:
-            c.err(f"{rel}: the table's {phase} phase has no {clk_role} / {dat_role} pin")
-            return
-        self.check_ports(rel, ins,
-                         self.phase_ports(phase, [clk_role, dat_role], "out"),
-                         self.phase_ports(phase, [dat_role], "in"), extra_out={"UO_OUT"})
-        strobe = 0x80
-        driven = clk | dat | strobe
-        allowed = {"UIO_DIR": {driven} if open_drain else {driven, clk | strobe},
-                   "UIO_OD": {clk | dat} if open_drain else set()}
-        for a, b in adjacent_pairs(ins):
-            if a["m"] == "LDI" and b["m"] == "WCTL" and b["ops"][1] == a["ops"][0]:
-                reg = ctl_reg_name(b["ops"][0])
-                if reg in allowed:
-                    c.sites += 1
-                    if self.imm(a["ops"][1]) not in allowed[reg]:
-                        c.err(f"{rel}:{a['no']}: WCTL {reg} writes {a['raw_ops'][1]}")
+        self.check_ports(rel, ins, self.phase_ports(phase, PHASE_VOCAB[phase], "out"),
+                         self.phase_ports(phase, inputs, "in"))
+        modes = self.pin_modes[phase]
+        required = {"UIO_DIR": {modes["uio_dir"]}, "UIO_OD": set()}
+        if modes["uio_od"]:
+            required["UIO_OD"].add(modes["uio_od"])
+        if phase == "swd_txn":
+            required["UIO_DIR"].add(modes["uio_dir"] & ~self.mask_of(phase, "SWDIO"))
+        seen = {"UIO_DIR": set(), "UIO_OD": set()}
+        lines = text.splitlines()
+        for idx, inst in enumerate(ins):
+            if inst["m"] != "WCTL":
+                continue
+            reg = ctl_reg_name(inst["ops"][0])
+            if reg not in required:
+                continue
+            c.sites += 1
+            _, writer = self.prev_write(ins, idx, inst["ops"][1])
+            value = None
+            if writer and writer["m"] == "LDI":
+                # Only a straight-line literal reaches this write. OUT may
+                # preload the pad latch between the LDI and the mode change.
+                span = lines[writer["no"]:inst["no"]]
+                if not any(":" in line.split(";", 1)[0] for line in span):
+                    value = self.imm(writer["ops"][1])
+            if value not in required[reg]:
+                c.err(f"{rel}:{inst['no']}: WCTL {reg} needs a literal mode from "
+                      f"{sorted(required[reg])}, got {value}")
+            else:
+                seen[reg].add(value)
+        for reg, values in required.items():
+            for missing in sorted(values - seen[reg]):
+                c.err(f"{rel}: missing WCTL {reg} mode 0x{missing:02X}")
 
     def prof_i2c_txn(self, rel, ent, text):
-        self.check_txn(rel, text, "i2c_transfer", "SCL", "SDA", True)
+        self.check_txn(rel, text, "i2c_txn", ["SCL", "SDA"])
 
     def prof_swd_txn(self, rel, ent, text):
-        self.check_txn(rel, text, "swd", "SWCLK", "SWDIO", False)
+        self.check_txn(rel, text, "swd_txn", ["SWDIO"])
 
     # ------------------------------------------------------- profile: jtag
     def prof_jtag(self, rel, ent, text):
@@ -4170,6 +4185,10 @@ class Checker:
             m = re.fullmatch(r"((?:[A-Za-z0-9_.-]+/)*)build/([A-Za-z0-9_-]+)\.hex", image)
             src = posixpath.normpath(posixpath.join(posixpath.dirname(rel), m.group(1), "asm", f"{m.group(2)}.asm")) \
                 if m else None
+            if src and src not in self.inv:
+                template = src.replace("/asm/", "/templates/")
+                if template in self.inv:
+                    src = template
             ent = self.inv.get(src) if src else None
             barred = sorted(self.emu_standalone_phases().intersection(
                 PIN_MODE_PROFILES.get(ent["profile"], ()))) if ent else []

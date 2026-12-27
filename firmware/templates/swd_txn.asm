@@ -16,7 +16,7 @@
 ; 0015 primitive and no hardware assist of any kind.
 ;
 ; The role. The chip is the probe (host) and generates SWCLK; the target
-; clocks its responses back on SWDIO. Pins (DR 0010's swd phase): SWCLK =
+; clocks its responses back on SWDIO. Pins (DR 0010's swd_txn phase): SWCLK =
 ; uio[2] (0x04), SWDIO = uio[3] (0x08), push-pull while driven; SWDIO is
 ; released (its UIO_DIR bit cleared) for the turnaround cycles and every
 ; target-driven response phase, as ADIv5 requires; the board supplies a
@@ -40,12 +40,12 @@
 ;   0x01 b   one response slot of a reported read, 0x00 or 0x01, in wire
 ;            order: 32 data bits LSB first, then the parity bit (33 pairs)
 ;   0x02 s   the status, always the last pair: 0x00 OK, 0x10 WAIT, 0x11
-;            FAULT, 0x12 no valid ACK (a silent target's 1,1,1 or the invalid
-;            1,0,1 / 1,1,0).
+;            FAULT, 0x12 no valid ACK (any encoding other than OK, WAIT or FAULT),
+;            0x13 parity error on either read response.
 ; On a WAIT, FAULT or bad ACK the probe drives no write data, issues no
 ; further request and reports no data byte. The host tool assembles the
-; word, checks the read parity and refuses a mismatch as an error (the
-; four 8-bit registers leave the probe no room for a parity accumulator).
+; word and checks its reported parity. The probe checks even parity over
+; all 33 slots of both the posted read and the final RDBUFF read.
 ; A run that stops before the status pair is truncated.
 ;
 ; The table. Every table word is an LDI the program never executes, read
@@ -56,7 +56,7 @@
 ;   LDI R1, n    0x14nn  the ACK was OK: n = 0 a write (nothing follows from
 ;                         the target); n = 0x21 a read whose 33 response slots
 ;                         (32 data + parity) are each reported as a data byte
-;                         0x00 / 0x01; n = 0xA1 the slots are clocked but not
+;                         0x00 / 0x01; n = 0xA1 the slots are checked for even parity but not
 ;                         reported (the posted DRW read's stale buffer)
 ;   LDI R2, d    0x18dd  send the byte d LSB first (write data, the switch)
 ;   LDI R3, 0x04 / 0x0C  0x1C04 / 0x1C0C  send one bit: the write parity
@@ -71,21 +71,14 @@
 ; changes only while SWCLK is low, on the OUT that lowers it, and is stable
 ; across every rising edge. The response is sampled in the SWCLK-low phase
 ; BEFORE the rise the target may advance SWDIO on (IHI 0031 B4.3.1). The
-; byte loop's SWCLK high is 7 cycles and its low 8; the receive loop samples
-; 12 cycles into a 17-cycle low phase. ADIv5 sets no minimum for a
-; host-generated clock, and the model records the widths.
+; independent model records high/low widths throughout the transfer.
 ;
-; Registers. R0 = 0x08, the SWDIO mask and the SWCLK-low / SWDIO-high image
-; (the byte loop flips it to 0x04 for one SWCLK-high image and back); R1 =
-; the bit counter, the byte counter, and the SWCLK-high image 0x0C between
-; transactions; R2 = the table operand / the byte being sent / the received
-; byte; R3 = scratch. Only bits 2, 3 and 7 of an image reach a pad.
+; R0 normally holds the SWDIO mask (0x08). The transmit loop uses it for
+; bit extraction, and the receive loop uses it to strobe data and mask its
+; counter. R1 accumulates the ACK or the running read parity. R2 holds the
+; table operand or slot count; R3 is scratch.
 ;
-; Lint. The assembler's data-dependent-latency lint reports the ACK branches
-; (the documented handshake case) and the branches on table bytes read from
-; program memory (the program's own constant table).
-
-; ------------------------------------------------------------ setup (5)
+; ------------------------------------------------------------ setup
         LDI   R0, 0x08         ; SWCLK-low / SWDIO-high image; the SWDIO mask
         LDI   R1, 0x0C         ; SWCLK-high / SWDIO-high image
         OUT   UIO_OUT, R0      ; SWDIO high while SWCLK is low; strobe low
@@ -93,39 +86,39 @@
         WCTL  UIO_DIR, R3      ; push-pull on SWCLK, SWDIO and the strobe pin
         LDI   R2, 50
 
-; ------------------------- line reset 1: >= 50 cycles, SWDIO high (5)
+; ------------------------- line reset 1: >= 50 cycles, SWDIO high
         LDI   R3, 1
 lr1:
         OUT   UIO_OUT, R1      ; SWCLK rises
         OUT   UIO_OUT, R0      ; SWCLK falls
         SUB   R2, R3
         BNZ   lr1
-        LDI   R3, 0xCE         ; TABLE: the address of the first table word
+        LDI   R3, 0xBF         ; TABLE: the address of the first table word
         WCTL  PM_ADDR, R3
 
-; ================= the engine: one table word per step (18)
+; ================= the engine: one table word per step
 step:
         RCTL  R3, PM_DATA_HI   ; the kind (latches the low byte)
-        RCTL  R2, PM_DATA_LO   ; the operand
         MOV   R1, R3           ; keep the kind
         AND   R3, R0           ; kind bit 3: 0 request / response, 1 byte / bit
         BNZ   step_hi
         LDI   R3, 0x04
         AND   R1, R3           ; kind bit 2
         BNZ   do_response      ; 0x14
-        LDI   R1, 8            ; 0x10: a request byte in R2
-        LDI   R0, 0x01         ; the bit mask for the byte loop
-        JMP   txq
+        JMP   tx_byte          ; 0x10: request
 step_hi:
         LDI   R3, 0x04
         AND   R1, R3
         BNZ   do_bit           ; 0x1C
-        LDI   R1, 8            ; 0x18: a raw byte in R2
+tx_byte:
+        RCTL  R2, PM_DATA_LO   ; request or raw data
+        LDI   R1, 8
         LDI   R0, 0x01         ; the bit mask for the byte loop
         JMP   txq
 
-; ---------------- a one-bit word: parity bit, the reset macro, or the end (15)
+; ---------------- a one-bit word: parity bit, the reset macro, or the end
 do_bit:
+        RCTL  R2, PM_DATA_LO
         MOV   R1, R2
         LDI   R3, 0x80
         AND   R1, R3
@@ -139,7 +132,7 @@ do_bit:
         OUT   UIO_OUT, R1      ; SWCLK falls
         JMP   step
 
-; ---------- the second line reset (SWDIO high) and two idle clocks (17)
+; ---------- the second line reset (SWDIO high) and two idle clocks
 reset2:
         OUT   UIO_OUT, R0      ; SWDIO high, SWCLK low
         LDI   R1, 0x0C
@@ -162,7 +155,7 @@ lr2:
         OUT   UIO_OUT, R3      ; SWCLK and SWDIO low
         JMP   step
 
-; ---- the transmit byte loop: 8 bits LSB first, R2, count R1 (15)
+; ---- the transmit byte loop: 8 bits LSB first, R2, count R1
 ; R0 is 0x01 here (the bit mask) and is flipped to 0x04 for the SWCLK-high
 ; image; the call sites load it and the exit restores the 0x08 mask.
 txq:
@@ -185,133 +178,119 @@ txq:
         LDI   R0, 0x08         ; the SWDIO mask again
         JMP   step
 
-; ------ after a request: turnaround, ACK; R2 = the response slot count (22)
-do_response:                    ; SWCLK is high on the park bit
-        OUT   UIO_OUT, R0      ; the park bit's fall (SWDIO still driven high)
+; ------ after a request: turnaround, then sample all three ACK slots
+do_response:
+        OUT   UIO_OUT, R0      ; park bit falls while SWDIO is still driven high
         LDI   R3, 0x84
-        WCTL  UIO_DIR, R3      ; release SWDIO while SWCLK is low
-        LDI   R1, 0x0C         ; the SWCLK-high image (SWDIO released)
-        OUT   UIO_OUT, R1      ; the clocked turnaround cycle
-        OUT   UIO_OUT, R0      ; SWCLK low for sampling
-        IN    R3, UIO_IN       ; ACK slot 0: a 1 is OK's first bit
-        AND   R3, R0
-        BZ    ack_wf           ; WAIT or FAULT
-        OUT   UIO_OUT, R1
-        OUT   UIO_OUT, R0
-        IN    R3, UIO_IN       ; ACK slot 1: OK is 1,0,0
-        AND   R3, R0
-        BNZ   ack_bad
-        OUT   UIO_OUT, R1
-        OUT   UIO_OUT, R0
-        IN    R3, UIO_IN       ; ACK slot 2
-        AND   R3, R0
-        BNZ   ack_bad
-        OUT   UIO_OUT, R1
-        OUT   UIO_OUT, R0
-        OR    R2, R2
-        BZ    wr_ret           ; a write: no data phase
-        JMP   do_read
-
- ;-------- a read: 33 response slots (32 data + parity), each reported (31)
-do_read:                        ; R2 = 0x21 (report the slots) or 0xA1 (discard)
-        MOV   R1, R2
-        LDI   R3, 0x80
-        AND   R1, R3
-        LDI   R2, 33
-        LDI   R1, 0x04          ; the quiet loop's SWCLK-high image
-        BNZ   rx_slot           ; quiet: no report
-rx_rep:
-        IN    R3, UIO_IN        ; sample while SWCLK is low
-        AND   R3, R0            ; 0x08 or 0
-        SHF   R3, RIGHT         ; the bit -> bit 0
-        SHF   R3, RIGHT
-        SHF   R3, RIGHT
-        MOV   R1, R3            ; the bit
+        WCTL  UIO_DIR, R3      ; release SWDIO before the turnaround rise
         LDI   R3, 0x04
-        OUT   UIO_OUT, R3       ; SWCLK rises
-        OUT   UIO_OUT, R0       ; SWCLK falls
-        LDI   R3, 0x01          ; the slot's pair [0x01][bit]
-        OUT   UO_OUT, R3
-        LDI   R3, 0x88
         OUT   UIO_OUT, R3
-        LDI   R3, 0x08
+        OUT   UIO_OUT, R0
+        LDI   R1, 0            ; shift the ACK in from SWDIO (pin 3), LSB first
+        LDI   R2, 3
+ack_slot:
+        SHF   R1, RIGHT
+        IN    R3, UIO_IN
+        AND   R3, R0
+        OR    R1, R3
+        LDI   R3, 0x04
         OUT   UIO_OUT, R3
-        OUT   UO_OUT, R1
-        LDI   R3, 0x88
-        OUT   UIO_OUT, R3
-        LDI   R3, 0x08
-        OUT   UIO_OUT, R3
-        LDI   R3, 0x01
+        OUT   UIO_OUT, R0
+        LDI   R3, 1
         SUB   R2, R3
-        BNZ   rx_rep
-        JMP   rx_done
+        BNZ   ack_slot
+        SHF   R1, RIGHT        ; the three samples now occupy bits 2..0
+        SUB   R1, R3           ; ACK - 1: OK
+        BZ    ack_ok
+        SUB   R1, R3           ; ACK - 2: WAIT
+        BZ    ack_wait
+        LDI   R3, 2
+        SUB   R1, R3           ; ACK - 4: FAULT
+        BZ    ack_fault
+
+        ; Invalid ACK: one turnaround plus 33 possible data/parity clocks.
+        ; Keep SWDIO released throughout, including on a rejected write.
+        LDI   R2, 34
+backoff:
+        LDI   R3, 0x04
+        OUT   UIO_OUT, R3
+        OUT   UIO_OUT, R0
+        LDI   R3, 1
+        SUB   R2, R3
+        BNZ   backoff
+        LDI   R2, 0x12         ; STATUS_NO_ACK
+        JMP   error_reclaim
+
+ack_ok:
+        RCTL  R2, PM_DATA_LO   ; 0 = write, 0x21 = report, 0xA1 = posted read
+        OR    R2, R2
+        BZ    return_turn
+        LDI   R1, 0            ; running XOR of all 33 masked SWDIO samples
 rx_slot:
         IN    R3, UIO_IN
-        OUT   UIO_OUT, R1       ; rise
-        OUT   UIO_OUT, R0       ; fall
-        LDI   R3, 0x01
-        SUB   R2, R3
-        BNZ   rx_slot
-rx_done:
-        LDI   R3, 0x04
-        OUT   UIO_OUT, R3       ; the return turnaround cycle, SWDIO released
-        OUT   UIO_OUT, R0
-        LDI   R3, 0x8C
-        WCTL  UIO_DIR, R3       ; re-drive SWDIO (its image is high)
-        JMP   step
-
-; -------- a write's OK ACK: the return turnaround, re-drive, then its data (6)
-wr_ret:
-        OUT   UIO_OUT, R1      ; the return turnaround cycle
-        OUT   UIO_OUT, R0
-        LDI   R3, 0x8C
-        WCTL  UIO_DIR, R3
-        JMP   step
-
-; ------ WAIT / FAULT: two ACK slots + the turnaround released, end (22)
-ack_wf:
-        OUT   UIO_OUT, R1
-        OUT   UIO_OUT, R0
-        IN    R3, UIO_IN       ; ACK slot 1: 1 for WAIT, 0 for FAULT
         AND   R3, R0
-        MOV   R2, R3
-        OUT   UIO_OUT, R1
+        XOR   R1, R3
+        LDI   R0, 0x04
+        OUT   UIO_OUT, R0      ; clock this sample
+        LDI   R0, 0x08
         OUT   UIO_OUT, R0
-        OUT   UIO_OUT, R1      ; ACK slot 2's rise
+        LDI   R0, 0x80
+        AND   R0, R2           ; bit 7 suppresses the stale DRW data
+        BNZ   rx_next
+        SHF   R3, RIGHT
+        SHF   R3, RIGHT
+        SHF   R3, RIGHT        ; RDBUFF sample -> reported bit
+        LDI   R0, 0x01
+        OUT   UO_OUT, R0
+        LDI   R0, 0x88
         OUT   UIO_OUT, R0
-        OUT   UIO_OUT, R1      ; the return turnaround cycle, SWDIO released
+        LDI   R0, 0x08
         OUT   UIO_OUT, R0
-        LDI   R3, 0x8C
-        WCTL  UIO_DIR, R3
-        OR    R2, R2
-        BZ    fault
-        LDI   R0, 0x10         ; STATUS_WAIT
-        JMP   tail
-fault:
-        LDI   R0, 0x11         ; STATUS_FAULT
-        JMP   tail
+        OUT   UO_OUT, R3
+        LDI   R0, 0x88
+        OUT   UIO_OUT, R0
+        LDI   R0, 0x08
+        OUT   UIO_OUT, R0
+rx_next:
+        LDI   R0, 1
+        SUB   R2, R0
+        LDI   R0, 0x7F
+        AND   R0, R2           ; remaining slots, excluding the posted-read flag
+        LDI   R0, 0x08
+        BNZ   rx_slot
+        OR    R1, R1
+        BNZ   parity_error
 
-; ------ no valid ACK: back off 35 slots released, then the turnaround (14)
-ack_bad:
-        LDI   R2, 35
-erl:
-        IN    R3, UIO_IN
-        OUT   UIO_OUT, R1
-        OUT   UIO_OUT, R0
-        LDI   R3, 0x01
-        SUB   R2, R3
-        BNZ   erl
-        OUT   UIO_OUT, R1
+return_turn:
+        LDI   R3, 0x04
+        OUT   UIO_OUT, R3
         OUT   UIO_OUT, R0
         LDI   R3, 0x8C
         WCTL  UIO_DIR, R3
-        LDI   R0, 0x12         ; STATUS_NO_ACK
+        JMP   step
+
+ack_wait:
+        LDI   R2, 0x10         ; STATUS_WAIT
+        JMP   error_turn
+ack_fault:
+        LDI   R2, 0x11         ; STATUS_FAULT
+        JMP   error_turn
+parity_error:
+        LDI   R2, 0x13         ; STATUS_PARITY
+error_turn:
+        LDI   R3, 0x04
+        OUT   UIO_OUT, R3      ; return turnaround with SWDIO released
+        OUT   UIO_OUT, R0
+error_reclaim:
+        LDI   R3, 0x8C
+        WCTL  UIO_DIR, R3
+        MOV   R0, R2
         JMP   tail
 
 done:
         LDI   R0, 0x00         ; STATUS_OK
 
-; --------------- trailing idle x8, SWDIO low before SWCLK stops (11)
+; --------------- trailing idle x8, SWDIO low before SWCLK stops
 tail:
         LDI   R3, 0x00
         OUT   UIO_OUT, R3      ; SWDIO low
@@ -326,7 +305,7 @@ idle:
         SUB   R2, R3
         BNZ   idle
 
-; ---------------- the status pair [0x02][R0]; SWCLK and SWDIO low (13)
+; ---------------- the status pair [0x02][R0]; SWCLK and SWDIO low
         LDI   R3, 0x02         ; tag STATUS
         OUT   UO_OUT, R3
         LDI   R3, 0x80
@@ -365,7 +344,7 @@ idle:
         LDI   R3, 0x04         ; parity bit 0
 ; ---- AP DRW read (posted) 0x9F, then DP RDBUFF read 0xBD
         LDI   R0, 0x9F
-        LDI   R1, 0xA1         ; the posted read's stale buffer: clocked, not reported
+        LDI   R1, 0xA1         ; the posted read: check parity, suppress the stale word
         LDI   R0, 0xBD
         LDI   R1, 0x21         ; the result: 33 slots reported
         LDI   R3, 0x00         ; the end of the table
