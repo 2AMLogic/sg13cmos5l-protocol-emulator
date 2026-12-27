@@ -338,9 +338,13 @@ Load the generated image through the serial load-phase interface. Each byte
 of the reply appears on `uo_out[7:0]` with a rising strobe on `uio[7]`.
 `0x01` precedes a data byte or SWD read bit, and `0x02` precedes the final
 status byte. The decoder returns data only after a complete successful reply.
+I2C waits for SCL to rise after a stretch. A peripheral holding SCL low
+indefinitely leaves the reply incomplete. SWD reports a parity error
+(`0x13`) on either the posted read or RDBUFF. A write requires an explicit
+32-bit value, including for a write of zero.
 The [RTL bench](../verification/test_firmware_host_txn.py) checks the bus,
 reply and image digests against the protocol models. The
-[RTL evidence record](../verification/records/firmware-host-txn/records/20261227-163222-18b6a8f.md)
+[RTL evidence record](../verification/records/firmware-host-txn/records/20261227-184334-0b88fea.md)
 lists the image digest and result of every request.
 
 Notes, all from the cited records:
