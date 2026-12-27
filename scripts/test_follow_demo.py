@@ -82,6 +82,14 @@ class AnalysisTest(unittest.TestCase):
         r = F.analyse("spi", F.decode_log(reply([record(0, 8, 0xC)])), self.COUNTS, 0x3)
         self.assertEqual(r["between"], ["ws2812", "can"])
 
+    def test_only_short_status_excursions_count_as_damaged(self):
+        ev = F.decode_log(reply([record(0, 8, 0xC), record(20, 4, 0xC), record(9000, 0, 7), record(14000, 0, 0xC), record(900000, 0, 0),
+                                 record(1300000, 0, 0xC)]))
+        fixed, damaged = F.split_damaged(ev)
+        self.assertEqual(damaged, [(9000, 7, 0xC)])
+        r = F.analyse("can", fixed, self.COUNTS)
+        self.assertEqual((r["wrong"], [n for _, n in r["names"]]), ([], [None, "can"]))
+
     def test_clock_wrap(self):
         top = (1 << 32) * 20
         ev = F.decode_log(reply([record(top - 40, 8, 0), record(60, 4, 0)]))

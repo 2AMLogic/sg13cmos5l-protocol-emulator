@@ -137,6 +137,26 @@ def decode_log(raw):
     return ev
 
 
+def split_damaged(ev, limit_ns=20_000):
+    """Take out status readings that go back to the status before them within 20 us.
+
+    Board B cannot do that: a name is taken only after four classifier answers, some
+    85 us each. It is a damaged status frame that passed the parity bit, put right by
+    the next refresh. Returns (events, [(time, damaged, true status)]).
+    """
+    runs = []
+    for i, e in enumerate(ev):
+        if not runs or e[2] != runs[-1][1]:
+            runs.append([i, e[2]])
+    out, damaged = list(ev), []
+    for a, b, c in zip(runs, runs[1:], runs[2:]):
+        if a[1] == c[1] and ev[c[0]][0] - ev[b[0]][0] <= limit_ns:
+            damaged.append((ev[b[0]][0], b[1], a[1]))
+            for i in range(b[0], c[0]):
+                out[i] = (ev[i][0], ev[i][1], a[1])
+    return out, damaged
+
+
 def analyse(kind, ev, counts, prev_status=None):
     """One slot. `prev_status` is Board B's status at the end of the slot before;
     a change between that read and this marker is reported in `between`.
@@ -372,9 +392,10 @@ def report(paths):
             x = 0
             for b in body:
                 x ^= b
-            a = analyse(r["kind"], decode_log(b"\x5a\xb0" + body + bytes([x])), {k: r[k] for k in ("good", "bad", "link_errors")}, status)
+            ev, damaged = split_damaged(decode_log(b"\x5a\xb0" + body + bytes([x])))
+            a = analyse(r["kind"], ev, {k: r[k] for k in ("good", "bad", "link_errors")}, status)
             status = a["last_status"]
-            a.update(good2=r["good_second_half"], bad2=r["bad_second_half"], length_s=r["length_s"])
+            a.update(damaged=[(p.name, r["slot"], round((t - ev[0][0]) / 1e6, 3), bad, true) for t, bad, true in damaged], good2=r["good_second_half"], bad2=r["bad_second_half"], length_s=r["length_s"])
             rows.append(a)
     ms = lambda v: "-" if v is None else f"{v / 1e6:.2f}"  # noqa: E731
     known = [k for k, v in SENDERS.items() if v[2] is not None]
@@ -397,6 +418,7 @@ def report(paths):
     for k in ("noise", "silence"):
         q = [r for r in rows if r["kind"] == k]
         out.append(f"{k}: {len(q)} slots, {sum(bool(r['wrong']) for r in q)} with a name accepted, {sum(any(n is None for _, n in r['names']) for r in q)} where the held name was dropped")
+    out += [f"Damaged status readings (back to the same status within 20 us; not counted above), as (file, slot, ms, read, true): {[d for r in rows for d in r['damaged']]}", ""]
     out += [f"Changes between two slots, outside the logs: {[r['between'] for r in rows if r['between']]}", "",
             "| From / to | " + " | ".join(known) + " |", "|---|" + "---|" * len(known)]
     for a in known + [None]:
