@@ -190,6 +190,16 @@ class HopSlot:
     def slot_label(self) -> str:
         return self.protocol if self.slot_kind == "protocol" and self.protocol else self.slot_kind
 
+    def truth_switch(self, seed: int, start: float, end: float) -> dict[str, Any]:
+        """Serialize this slot with the two marker times observed by the analyzer."""
+        return {
+            "type": "slot_switch", "seed": seed, "slot": self.slot,
+            "slot_kind": self.slot_kind, "protocol": self.protocol,
+            "switch_t_ns": int(round(start)), "switch_cycle": int(round(start / CLK_PERIOD_NS)),
+            "planned_duration_ns": self.duration_ns, "observed_window_ns": int(round(end - start)),
+            "lane_mux": self.lane_mux, "flash_slot": self.flash_slot,
+        }
+
 
 def lane_mux_for_slot(slot_kind: str, protocol: Optional[str]) -> Tuple[str, int, int]:
     """Return `(lane_mux_name, bench_flags, flash_slot)` for a Board A slot."""
@@ -423,6 +433,7 @@ class LaTraceCapture:
     marker_reach_b_errors: int
     trace_sha256: str
     end_ns: int
+    marker: Signal
 
 
 def parse_la_trace(la_path: Path) -> LaTraceCapture:
@@ -469,21 +480,20 @@ def parse_la_trace(la_path: Path) -> LaTraceCapture:
     a2b = lane_bank(a_init, "a2b")
     b2a = lane_bank(b_init, "b2a")
     rising: List[int] = []
-    marker = 0
+    marker = Signal(0, name="SW_MARKER")
     previous = first
 
     # Coalesce multiple rows at the same analyzer tick before interpreting edges.
     def record(sample: Tuple[int, int, int, int]) -> None:
-        nonlocal marker
         t_ns, a_val, b_val, new_marker = sample
         for k in range(4):
             a2b[k].add(t_ns, (a_val >> k) & 1)
             b2a[k].add(t_ns, (b_val >> k) & 1)
-        if new_marker and not marker:
+        if new_marker and not marker.current():
             if t_ns == start:
                 raise ValueError("capture does not include a sample before the first marker")
             rising.append(t_ns)
-        marker = new_marker
+        marker.add(t_ns, new_marker)
 
     for row in stream:
         if row[0] < previous[0]:
@@ -492,14 +502,14 @@ def parse_la_trace(la_path: Path) -> LaTraceCapture:
             record(previous)
         previous = row
     record(previous)
-    if metadata.get("end_ns", -1) < previous[0] or marker:
+    if metadata.get("end_ns", -1) < previous[0] or marker.current():
         raise ValueError("capture must end with the marker low and declare its end_ns")
     if metadata.get("marker_pulses", len(rising)) != len(rising):
         raise ValueError("analyzer marker count disagrees with transition rows")
 
     return LaTraceCapture(
         a2b, b2a, rising, len(rising), metadata.get("contention_errors", 0),
-        metadata.get("marker_reach_b_errors", 0), digest.hexdigest(), metadata["end_ns"],
+        metadata.get("marker_reach_b_errors", 0), digest.hexdigest(), metadata["end_ns"], marker,
     )
 
 
@@ -1031,7 +1041,7 @@ def verify_truth_log_against_la_trace(truth_jsonl_path: Path, la_trace_path: Pat
             tolerance = (LIVE_MARKER_TOLERANCE_NS if hdr["platform"] == "fpga"
                          else TRACE_TIME_TOLERANCE_NS)
 
-            for slot, start, end, exchanges in _decoded_slots(hdr, la):
+            for slot, start, end, exchanges in decode_trace_slots(hdr, la):
                 sw = next(records, {})
                 if (sw.get("type"), sw.get("slot"), sw.get("slot_kind"), sw.get("protocol"),
                         sw.get("planned_duration_ns")) != (
@@ -1087,7 +1097,7 @@ def verify_truth_log_against_la_trace(truth_jsonl_path: Path, la_trace_path: Pat
     }
 
 
-def _decoded_slots(
+def decode_trace_slots(
     header: Mapping[str, Any], la: LaTraceCapture,
 ) -> Iterator[Tuple[HopSlot, float, float, List[Dict[str, Any]]]]:
     schedule = generate_hop_schedule(HopScheduleConfig(**header["schedule_config"]))
@@ -1154,14 +1164,8 @@ def _write_trace_truth(
             stream.write(json.dumps(record, separators=(",", ":")) + "\n")
 
         write(header)
-        for slot, start, end, slot_exchanges in _decoded_slots(header, la):
-            sw = {
-                "type": "slot_switch", "seed": header["seed"], "slot": slot.slot,
-                "slot_kind": slot.slot_kind, "protocol": slot.protocol,
-                "switch_t_ns": int(round(start)), "switch_cycle": int(round(start / CLK_PERIOD_NS)),
-                "planned_duration_ns": slot.duration_ns, "observed_window_ns": int(round(end - start)),
-                "lane_mux": slot.lane_mux, "flash_slot": slot.flash_slot,
-            }
+        for slot, start, end, slot_exchanges in decode_trace_slots(header, la):
+            sw = slot.truth_switch(header["seed"], start, end)
             write(sw)
             for exchange in slot_exchanges:
                 write(exchange)

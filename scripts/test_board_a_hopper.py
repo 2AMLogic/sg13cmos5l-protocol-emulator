@@ -24,12 +24,16 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 FPGA_DIR = REPO_ROOT / "fpga" / "icepi_zero"
 
 sys.path.insert(0, str(FPGA_DIR))
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "verification"))
 sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 
 import asm  # noqa: E402
 import board_a_hopper as hopper  # noqa: E402
+import check_run_log
+import export_board_a_run_log as exporter
 import run_icepi_zero as runner  # noqa: E402
+import run_log
 from classifier import rules as rules_classifier, traces as cls_traces  # noqa: E402
 from reference_models import isa  # noqa: E402
 from reference_models.can_2a import CanReceiver, crc_sequence, encode_frame, frame_bits, stuff_bits
@@ -75,6 +79,105 @@ def write_capture(directory: Path, cfg: hopper.HopScheduleConfig, sender: Signal
 
 
 class BoardAHopperTests(unittest.TestCase):
+    def test_export_board_a_run_log(self) -> None:
+        cfg = hopper.HopScheduleConfig(seed=896, num_slots=3, protocols=("uart",),
+                                      mean_interval_s=0.00015, jitter_pct=0, ensure_all_kinds=True)
+        uart = next(s for s in hopper.generate_hop_schedule(cfg) if s.protocol == "uart")
+        start = 1000 + uart.start_t_ns  # write_capture's first marker is at 1000 ns
+        sender, peer = Signal(1), Signal(1)
+        for offset in (0, 40_000, 80_000, 134_000):
+            encode_uart(0x62, hopper.UART_BAUD, sender, start + offset)
+        for offset, value in ((11_000, 0x38), (51_000, 0xee), (145_000, 0x38)):
+            encode_uart(value, hopper.UART_BAUD, peer, start + offset)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            capture = write_capture(root, cfg, sender, peer, end_ns=start + 155_000)
+            truth, output = root / "hop.truth.jsonl", root / "run.jsonl"
+            for platform, source in (("fpga", "fpga_hardware"), ("fpga_rtl_sim_rehearsal", "simulation")):
+                with self.subTest(platform=platform):
+                    header = hopper._truth_header(cfg, "supervisor", platform)
+                    header["attempt_id"] = "test-grade"
+                    hopper._write_trace_truth(header, capture, truth)
+                    argv = [str(truth), str(capture), "--git-commit", "abc1234", "-o", str(output)]
+                    self.assertEqual(exporter.main(argv), 0)
+                    records = run_log.read_run_log(output)
+                    check = check_run_log.check_log(records, publish=True)
+                    self.assertTrue(check.ok, check.errors)
+                    self.assertEqual((records[0]["source_kind"], records[0]["git_commit"],
+                                      records[0]["seed"], records[0]["date_utc"]),
+                                     (source, "abc1234", cfg.seed, header["date_utc"]))
+                    raw = run_log.read_run_log(truth)
+                    self.assertEqual(records[0]["board_a_truth"], raw[0])
+                    switches = [r for r in records if r["type"] == "protocol_switch"]
+                    self.assertEqual([(r["slot"], r["slot_kind"], r["protocol"], r["t_ns"]) for r in switches],
+                                     [(r["slot"], r["slot_kind"], r["protocol"], r["switch_t_ns"])
+                                      for r in raw if r["type"] == "slot_switch"])
+                    self.assertEqual([r["t_ns"] for r in records if r["type"] == "marker_pulse"],
+                                     [r["t_ns"] for r in switches])
+                    marker_starts = [r["t_ns"] for r in switches] + [1000 + 3 * 150_000]
+                    self.assertEqual([(r["t_ns"], r["level"]) for r in records
+                                      if r["type"] == "wire_edge" and r["lane"] == "sw_marker"],
+                                     [edge for t in marker_starts for edge in ((t, 1), (t + 1280, 0))])
+                    self.assertFalse(any(r["type"] in {"status_accepted", "status_rejected", "engine_load"}
+                                         for r in records))
+                    for lane, signal in (("a_to_b_2", sender), ("b_to_a_1", peer)):
+                        self.assertEqual([(r["t_ns"], r["level"]) for r in records
+                                          if r["type"] == "wire_edge" and r["lane"] == lane],
+                                         signal.transitions)
+                    self.assertEqual(check.windows[uart.slot].first_edge_t_ns, start)
+                    self.assertEqual(check.windows[uart.slot].conversation_ns, 21_000)
+                    self.assertEqual([(r["t_ns"] - start, r["verdict"], r["sent_bytes"], r["reply_bytes"])
+                                      for r in records if r["type"] == "round_trip"],
+                                     [(21_000, "ok", [0x62], [0x38]), (61_000, "wrong_reply", [0x62], [0xee]),
+                                      (80_000, "timeout", [0x62], None)])
+                    self.assertEqual([(r["t_ns"] - start, r["direction"], r["bytes"])
+                                      for r in records if r["type"] == "byte_transfer"],
+                                     [(0, "tx", [0x62]), (21_000, "rx", [0x38]), (40_000, "tx", [0x62]),
+                                      (61_000, "rx", [0xee]), (80_000, "tx", [0x62]), (134_000, "tx", [0x62])])
+                    interrupted = next(r for r in raw if r.get("verdict") == "interrupted")
+                    self.assertIn(interrupted, switches[uart.slot]["unmapped_exchanges"])
+                    for sw in switches:
+                        if sw["slot_kind"] != "protocol":
+                            self.assertEqual(sw["unmapped_exchanges"],
+                                             [r for r in raw if r["type"] == "exchange" and r["slot"] == sw["slot"]])
+
+            # A digest-bound early v1 log can recover missing reply times from its wire trace.
+            del raw[0]["reply_timing"]
+            for record in raw[1:]:
+                record.pop("reply_start_ns", None)
+                record.pop("reply_end_ns", None)
+            run_log.write_run_log(truth, raw)
+            recovered = list(exporter.export_run(truth, capture, git_commit="abc1234"))
+            self.assertEqual(recovered[1:], records[1:])
+
+    def test_export_board_a_run_log_rejects_mismatched_inputs(self) -> None:
+        cfg = hopper.HopScheduleConfig(seed=0, num_slots=1, mean_interval_s=0.008)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            capture = write_capture(root, cfg, Signal(1), Signal(1))
+            truth = root / "truth.jsonl"
+            hopper._write_trace_truth(hopper._truth_header(cfg, "supervisor", "fpga"), capture, truth)
+            raw = run_log.read_run_log(truth)
+            for index, field, value in ((0, "schema", "board-a-truth-log/v2"), (0, "platform", "unknown"),
+                                        (0, "trace_sha256", "0" * 64), (1, "switch_t_ns", 0),
+                                        (2, "verdict", "ok")):
+                with self.subTest(field=field):
+                    edited = [dict(r) for r in raw]
+                    edited[index][field] = value
+                    run_log.write_run_log(truth, edited)
+                    with self.assertRaisesRegex(ValueError, field):
+                        list(exporter.export_run(truth, capture, git_commit="abc1234"))
+
+            # A late failure while streaming must leave the previous export intact.
+            run_log.write_run_log(truth, raw[:-1])
+            output = root / "run.jsonl"
+            output.write_text("previous export\n")
+            with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as status:
+                exporter.main([str(truth), str(capture), "-o", str(output), "--git-commit", "abc1234"])
+            self.assertEqual(status.exception.code, 1)
+            self.assertIn("ended before", err.getvalue())
+            self.assertEqual(output.read_text(), "previous export\n")
+
     def test_seeded_prng_reproducibility_and_seed_divergence(self) -> None:
         cfg_a1 = hopper.HopScheduleConfig(
             seed=887001,
