@@ -2613,7 +2613,7 @@ pending until issue #869 runs the held-out contest between `#867` and `#868`.
 ### End to end from cold power-up: hear a protocol, load its program, join the bus (issue #870, epic #862 phase 3)
 
 `verification/test_firmware_end_to_end.py` (`request-firmware-end-to-end.json`,
-record [`firmware-end-to-end/20261226-222743-0e98092`](../verification/records/firmware-end-to-end/records/20261226-222743-0e98092.md))
+record [`firmware-end-to-end/20261227-052925-a7cf316`](../verification/records/firmware-end-to-end/records/20261227-052925-a7cf316.md))
 boots `supervisor.hex` from an SPI flash model, lets it load `classify_rules.hex`
 into Engine 1 (DR 0033 is *Proposed*: used, not ratified), and puts the
 bus-row peers of #885 in the slots the verdict bytes name (`uart_peer.hex` in
