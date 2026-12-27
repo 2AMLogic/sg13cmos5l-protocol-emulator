@@ -266,7 +266,23 @@ def setup_b(port):
     print(json.dumps(dict(board_b="running", pins=pins)))
 
 
-def run_a(port, seed, count, mean_s, kinds, out, meta):
+def live_line(kind, row, status):
+    name = NAMES.get(status & 7, "?") or "-"
+    ms = lambda v: "      -" if v is None else f"{v / 1e6:7.2f}"  # noqa: E731
+    return (f"A sends {kind:8}| B thinks {name:7}| dropped {ms(row['reject_ns'])}  named {ms(row['accept_ns'])}  "
+            f"first reply {ms(row['talk_ns'])} ms | round trips {row['good']:7}")
+
+
+def wait_until(link, t, kind, live):
+    """Wait; with `live`, show the running slot from Board A's log about four times a second."""
+    while live and time.monotonic() < t - 0.3:
+        ev, counts = decode_log(link.log()), decode_status(link.all(SLOT_END)[0])
+        print("\r" + live_line(kind, analyse(kind, ev, counts), ev[-1][2]), end="", flush=True)
+        time.sleep(0.2)
+    time.sleep(max(0, t - time.monotonic()))
+
+
+def run_a(port, seed, count, mean_s, kinds, out, meta, live=False):
     link = Link(port)
     link.all(a_setup())
     rng = random.Random(f"{seed}/interval")
@@ -284,12 +300,12 @@ def run_a(port, seed, count, mean_s, kinds, out, meta):
             if SENDERS[kind][0] is not None:
                 runner.HostBridgeCodec.check_exec_started(rsp[-1], board="A", expected_crc=int.from_bytes(switch[-1][0][3:5], "big"))
             length = mean_s * rng.uniform(0.75, 1.25)
-            time.sleep(max(0, t0 + length / 2 - time.monotonic()))
+            wait_until(link, t0 + length / 2, kind, live)
             half = decode_status(link.all(SLOT_END)[0])
             if i + 1 < count:                          # upload the next program while this one still runs
                 before, switch = slot_start(order[i + 1], first[i + 1])
                 link.all(before)
-            time.sleep(max(0, t0 + length - time.monotonic()))
+            wait_until(link, t0 + length, kind, live)
             raw = link.log()
             counts = decode_status(link.all(SLOT_END)[0])
             row = analyse(kind, decode_log(raw), counts, status)
@@ -298,7 +314,7 @@ def run_a(port, seed, count, mean_s, kinds, out, meta):
                        good_second_half=counts["good"] - half["good"], bad_second_half=counts["bad"] - half["bad"], log=raw[4:-1].hex())
             f.write(json.dumps(row) + "\n")
             f.flush()
-            print(i, show(row), flush=True)
+            print("\r" + live_line(kind, row, status) if live else f"{i} {show(row)}", flush=True)
         link.all([(bytes([0xA5, CMD_MARKER, LANES | MUTE | HOLD_RESET]), 4)])
         f.write(json.dumps(dict(type="end", slots=count, ended=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))) + "\n")
 
@@ -378,6 +394,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--count", type=int, default=20)
     ap.add_argument("--slot-s", type=float, default=2.0)
+    ap.add_argument("--live", action="store_true", help="two-column display: what A sends, what B thinks it is")
     ap.add_argument("--meta", type=json.loads, default={}, help="JSON object copied into the run header")
     ap.add_argument("--report", nargs="+", type=Path)
     ap.add_argument("--out", type=Path)
@@ -388,7 +405,7 @@ def main():
         rsp = Link(a.status_b).xfer(*SLOT_END[0])
         print(json.dumps(dict(board_b_link_errors=decode_status(rsp)["link_errors"])))
     elif a.run_a:
-        run_a(a.run_a, a.seed, a.count, a.slot_s, a.kinds.split(","), a.out, a.meta)
+        run_a(a.run_a, a.seed, a.count, a.slot_s, a.kinds.split(","), a.out, a.meta, a.live)
     elif a.report:
         text = report(a.report)
         print(text)
