@@ -10,6 +10,7 @@ on:
       - 'src/**'
       - 'firmware/build/**'
       - 'scripts/test_icepi_zero_fpga.py'
+      - 'scripts/test_board_a_hopper.py'
       - '.github/workflows/fpga.yaml'
   workflow_dispatch:
 
@@ -56,6 +57,7 @@ jobs:
         run: |
           python3 fpga/icepi_zero/run_icepi_zero.py --sim-loopback
           python3 scripts/test_icepi_zero_fpga.py
+          python3 scripts/test_board_a_hopper.py
 
       - name: Upload Icepi Zero ECP5 bitstream & timing reports
         uses: actions/upload-artifact@v4

@@ -42,11 +42,13 @@ import stat
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from uuid import uuid4
+from typing import Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import icepi_board
 from icepi_board import _PosixTermiosSerial, nonempty_ftdi_serial
@@ -117,6 +119,9 @@ CMD_SOFT_RESET = 0x40
 BENCH_CAN_WIRED_AND = 0x01
 BENCH_FLASH_EMU_EN = 0x02
 BENCH_GATE_UO0_IDLE = 0x04
+
+# PING feature bit: the bridge has the one-way inter-board lane wrapper.
+PING_CAP_ONEWAY_LANES = 0x20
 
 FLAG_SERIAL_LOAD = 0x01
 FLAG_CHECK_CRC = 0x02
@@ -331,6 +336,16 @@ class HostBridgeCodec:
         crc = (rsp[4] << 8) | rsp[5]
         return count, crc
 
+    @classmethod
+    def check_stage_prog(cls, rsp: bytes, *, board: str, words: Sequence[int]) -> None:
+        count, crc = cls.decode_stage_prog(rsp)
+        expected_crc = compute_pm_crc(words)
+        if (count, crc) != (len(words), expected_crc):
+            raise RuntimeError(
+                f"Board {board} STAGE_PROG reported {count} words, CRC 0x{crc:04x}; "
+                f"expected {len(words)} words, CRC 0x{expected_crc:04x}"
+            )
+
     @staticmethod
     def encode_stage_bank(bank_id: int, words: Sequence[int], *, clear_others: bool = False) -> bytes:
         if not 0 <= bank_id <= 3:
@@ -416,6 +431,17 @@ class HostBridgeCodec:
         hw_crc = (rsp[3] << 8) | rsp[4]
         rle_count = (rsp[5] << 8) | rsp[6]
         return status, hw_crc, rle_count
+
+    @classmethod
+    def check_exec_started(cls, rsp: bytes, *, board: str, expected_crc: Optional[int]) -> None:
+        """Check RUN and, for a serial load, the bridge and DUT CRC results."""
+        status, hw_crc, _ = cls.decode_exec(rsp)
+        if status & 0x08 or not status & 0x02:
+            raise RuntimeError(f"Board {board} EXEC did not enter RUN (status 0x{status:02x}, "
+                               f"hardware CRC 0x{hw_crc:04x})")
+        if expected_crc is not None and (not status & 0x01 or hw_crc != expected_crc):
+            raise RuntimeError(f"Board {board} EXEC CRC check failed (status 0x{status:02x}, "
+                               f"hardware CRC 0x{hw_crc:04x}, expected 0x{expected_crc:04x})")
 
     @staticmethod
     def encode_read_trace(start: int = 0, count: int = 2048) -> bytes:
@@ -878,7 +904,7 @@ def run_on_serial_hardware(
         ser.reset_output_buffer()
 
         ser.write(HostBridgeCodec.encode_ping())
-        _, version, _ = HostBridgeCodec.decode_ping(ser.read(8))
+        _, version, features = HostBridgeCodec.decode_ping(ser.read(8))
         # STAGE_FLASH acknowledges the incoming CRC even if the write address wraps.
         if (
             flash_image_bytes is not None
@@ -895,7 +921,9 @@ def run_on_serial_hardware(
         if cfg_echo != (0x00, run_ui & 0xFF, host_mask & 0xFF):
             raise RuntimeError(f"SET_CFG echo mismatch: {cfg_echo}")
 
-        if bench_flags != 0 or flash_image_bytes is not None:
+        # A lane-capable bridge may still be in hopper mode and needs a zero
+        # write. The original ICP2 v2 bridge has no SET_BENCH at all.
+        if bench_flags != 0 or flash_image_bytes is not None or features & PING_CAP_ONEWAY_LANES:
             ser.write(HostBridgeCodec.encode_set_bench(bench_flags))
             eb = HostBridgeCodec.decode_set_bench(ser.read(3))
             if eb != (bench_flags & 0xFF):
@@ -1412,7 +1440,7 @@ def _write_bench_evidence(
     json_path, md_path = _resolve_evidence_paths(bench_mode, evidence_out)
     json_path.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
 
-    verdict = "PASS" if evidence.get("pass") else "FAIL"
+    verdict = "PENDING" if evidence.get("pass") is None else ("PASS" if evidence["pass"] else "FAIL")
     platform = evidence.get("platform", "unknown")
     md_lines = [
         f"# Icepi Zero Bench Evidence: `{bench_mode}` — {verdict}",
@@ -1993,6 +2021,154 @@ def run_turnkey_identify(
     return evidence
 
 
+@contextmanager
+def _hop_evidence_attempt(
+    evidence_json: Path, publish_status: Callable[..., Dict[str, object]], hop_trace: Optional[Path],
+) -> Iterator[None]:
+    """Serialize all status, schedule and truth writes for a shared evidence stem."""
+    # Close releases the OS lock, including on an exception or process exit.
+    # Unlinking the file could strand waiters on a different inode.
+    with evidence_json.with_suffix(".lock").open("a+b") as lock:
+        if sys.platform == "win32":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        publish_status("pending", None)
+        try:
+            yield
+        except Exception as exc:
+            diagnostic = str(exc) or type(exc).__name__
+            publish_status("failed", False, error=diagnostic,
+                           **({"analyzer_trace": repo_rel(hop_trace)} if hop_trace else {}))
+            if not str(exc):
+                raise RuntimeError(diagnostic) from exc
+            raise
+
+
+def run_turnkey_hop(
+    *,
+    sim_loopback: bool,
+    port_a: Optional[str],
+    port_b: Optional[str],
+    hop_trace: Optional[Path],
+    baud: int,
+    seed: int,
+    num_slots: int,
+    mean_interval_s: float,
+    reload_mode: str,
+    evidence_out: Optional[Path],
+) -> Dict[str, object]:
+    """Turnkey Board A seeded random protocol-hopping run (`--bench hop`, Issue #887)."""
+    import board_a_hopper as hopper
+
+    json_path, md_path = _resolve_evidence_paths("hop", evidence_out)
+    truth_path = json_path.with_suffix(".truth.jsonl")
+    schedule_path = json_path.with_suffix(".schedule.json")
+    la_path = json_path.with_suffix(".la.txt")
+    if hop_trace and hop_trace.resolve() in {p.resolve() for p in (json_path, md_path, truth_path, schedule_path)}:
+        raise ValueError("the analyzer input and hop evidence must use separate files")
+
+    attempt_id = uuid4().hex
+    evidence_header = {
+        "schema": "icepi-zero-bench-evidence/v1",
+        "bench": "hop",
+        "attempt_id": attempt_id,
+        "platform": "fpga_rtl_sim_rehearsal" if sim_loopback else "fpga",
+        "is_silicon": False,
+        "is_physical_fpga_run": not sim_loopback,
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+    }
+
+    def publish_status(status: str, passed: Optional[bool], **details: object) -> Dict[str, object]:
+        evidence = {**evidence_header, **details, "status": status, "pass": passed}
+        _write_bench_evidence("hop", evidence, evidence_out)
+        truth_path.write_text(json.dumps({
+            **details, "type": "attempt_status", "status": status, "attempt_id": attempt_id,
+        }) + "\n", encoding="utf-8")
+        return evidence
+
+    with _hop_evidence_attempt(json_path, publish_status, hop_trace):
+        if sim_loopback:
+            if hop_trace or port_a or port_b:
+                raise ValueError("--sim-loopback cannot be combined with physical hop options")
+            with tempfile.TemporaryDirectory(prefix="icepi_hop_bench_") as tmp:
+                sim_res = hopper.run_twoboard_seeded_hop_simulation(
+                    seed=seed,
+                    num_slots=num_slots,
+                    reload_mode=reload_mode,
+                    inject_wrong_uart_reply=False,
+                    out_dir=Path(tmp),
+                    attempt_id=attempt_id,
+                )
+                shutil.copyfile(sim_res["truth_log_path"], truth_path)
+                shutil.copyfile(sim_res["la_trace_path"], la_path)
+            res_body = sim_res
+        elif hop_trace:
+            if port_a or port_b:
+                raise ValueError("--hop-trace decodes a completed capture without serial ports")
+            la_path = hop_trace
+            res_body = hopper.decode_hardware_hop_capture(
+                schedule_path, hop_trace, truth_path, attempt_id=attempt_id,
+            )
+        else:
+            if port_a is None or port_b is None:
+                raise ValueError("a physical hop requires --port <boardA> and --port-b <boardB>")
+            acquisition = hopper.run_hardware_board_a_hopper(
+                port_a=port_a,
+                port_b=port_b,
+                baud=baud,
+                seed=seed,
+                num_slots=num_slots,
+                mean_interval_s=mean_interval_s,
+                jitter_pct=0.25,
+                reload_mode=reload_mode,
+                schedule_path=schedule_path,
+            )
+            print(f"CAPTURE PENDING [hop] schedule={repo_rel(schedule_path)}. "
+                  "Export the continuous analyzer recording and supply it with --hop-trace.")
+            return publish_status("capture_pending", None, acquisition_id=acquisition["acquisition_id"],
+                                  schedule=repo_rel(schedule_path))
+
+        evidence: Dict[str, object] = {
+            **evidence_header,
+            "status": "completed",
+            "pass": bool(res_body["pass"]),
+            "acquisition_id": res_body["acquisition_id"],
+            "trace_sha256": res_body["trace_sha256"],
+            "prng": res_body["prng"],
+            "seed": res_body["seed"],
+            "reload_mode": res_body["reload_mode"],
+            "mean_interval_s": res_body["schedule_config"]["mean_interval_s"],
+            "board_b_image": res_body.get("board_b_image"),
+            "replies_correct": res_body["replies_correct"],
+            "verifier_audit": res_body["verifier_audit"],
+            "failure_reason": res_body["failure_reason"],
+            "slots": res_body["slots"],
+            "exchange_count": res_body["exchange_count"],
+            "truth_log": repo_rel(truth_path),
+            "analyzer_trace": repo_rel(la_path),
+            "wrapper_disclosure": (
+                "Zero-contention 4+4 one-way inter-board lanes (`uo_out_pad[7:4] -> ui_ext_in[4:1]`, "
+                "`PULLMODE=UP`), Board B fixed protocol-blind lane combiner (`bench_cfg = 0x08`), and "
+                "Board A's logic-analyzer-only switch-marker pin (`uo_out_pad[3]`, Header Pin 23) live "
+                "strictly in `fpga/icepi_zero/` outside `tt_um_2amlogic_protocol_emulator`; "
+                "`src/` and `rtl/` are 100% unmodified."
+            ),
+        }
+        _write_bench_evidence("hop", evidence, evidence_out)
+        label = "PASS" if evidence["pass"] else "FAIL"
+        print(
+            f"{label} [hop] platform={evidence['platform']} seed={evidence['seed']} reload={evidence['reload_mode']} "
+            f"slots={len(res_body['slots'])} exchanges={res_body['exchange_count']} "
+            f"truth_log={repo_rel(truth_path)} evidence={repo_rel(json_path)}"
+            + (f" ({evidence['failure_reason']})" if evidence["failure_reason"] else "")
+        )
+        return evidence
+
+
 # ===========================================================================
 # CLI Entrypoint
 # ===========================================================================
@@ -2047,6 +2223,12 @@ def run_bench(args: argparse.Namespace, port_a: str | None, port_b: str | None, 
                "publish": publish}
     if args.bench == "smoke":
         return run_turnkey_smoke(port=port_a, **options)
+    if args.bench == "hop":
+        return run_turnkey_hop(
+            sim_loopback=args.sim_loopback, port_a=port_a, port_b=port_b, hop_trace=args.hop_trace,
+            baud=args.baud, seed=args.seed, num_slots=args.slots, mean_interval_s=args.mean_interval_s,
+            reload_mode=args.reload_mode, evidence_out=args.evidence_out,
+        )
     options["on_first_phase"] = on_first_phase
     if args.bench == "can-handshake":
         return run_turnkey_can_handshake(port_a=port_a, port_b=port_b, **options)
@@ -2170,9 +2352,43 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     ap.add_argument(
         "--bench",
-        choices=("smoke", "can-handshake", "identify"),
+        choices=("smoke", "can-handshake", "identify", "hop"),
         default=None,
         help="run one-command turnkey bench verification (prints PASS/FAIL and saves .json + .md evidence)",
+    )
+    ap.add_argument(
+        "--seed",
+        type=int,
+        default=887001,
+        help="non-negative integer PRNG seed for --bench hop (default: 887001)",
+    )
+    ap.add_argument(
+        "--slots",
+        type=int,
+        default=8,
+        help="number of protocol/silence/noise hop slots for --bench hop (default: 8)",
+    )
+    ap.add_argument(
+        "--mean-interval-s",
+        type=float,
+        default=60.0,
+        help="mean seconds between switches for live --bench hop (default: 60.0; use 10.0 for long/video runs)",
+    )
+    ap.add_argument(
+        "--reload-mode",
+        choices=("supervisor", "host-bridge"),
+        default="supervisor",
+        help="Board A reload mechanism for --bench hop: 'supervisor' (#866 SPI flash) or 'host-bridge' (USB-UART)",
+    )
+    ap.add_argument(
+        "--hop-trace", type=Path,
+        help="grade a physical hop from the complete analyzer transition file and saved schedule",
+    )
+    ap.add_argument(
+        "--build-board-a-flash",
+        type=Path,
+        default=None,
+        help="write Board A's 5-slot SPI flash image (supervisor + director + uart_sender + can_sender + noise) to PATH",
     )
     ap.add_argument(
         "--evidence-out",
@@ -2192,16 +2408,44 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     help="check GPIO8..27 on a local Pi before programming (automatic for SSH)")
     args = ap.parse_args(argv)
 
+    # Reject impossible hop combinations before anything is written, programmed or opened.
+    if args.hop_trace:
+        if args.bench != "hop":
+            ap.error("--hop-trace requires --bench hop")
+        if (args.sim_loopback or args.flash or args.write_flash or args.read_pins
+                or args.port is not None or args.port_b is not None):
+            ap.error("--hop-trace decodes a completed capture offline; it cannot be combined with "
+                     "--sim-loopback, serial ports or programming options")
+    if args.bench == "hop" and args.sim_loopback and (args.port is not None or args.port_b is not None):
+        ap.error("--sim-loopback cannot be combined with physical hop options")
+    if args.bench == "hop" and args.flash:
+        ap.error("--bench hop cannot be combined with --flash: reconfiguring Board B leaves its "
+                 "detector in reset; program the boards and start B's image before the hop")
+
     if not (
         args.flash
         or args.verify_bitstream
         or args.port
         or args.sim_loopback
         or args.bench
+        or args.build_board_a_flash
     ):
         ap.error(
-            "specify at least one action: --bench <mode>, --sim-loopback, --flash, --verify-bitstream, or --port <dev>"
+            "specify at least one action: --bench <mode>, --sim-loopback, --flash, --verify-bitstream, "
+            "--build-board-a-flash, or --port <dev>"
         )
+
+    if args.build_board_a_flash:
+        import board_a_hopper as hopper
+
+        flash_img = hopper.build_board_a_flash_image(include_noise_slot=True)
+        args.build_board_a_flash.parent.mkdir(parents=True, exist_ok=True)
+        args.build_board_a_flash.write_bytes(flash_img)
+        print(
+            f"OK: wrote {len(flash_img)}-byte Board A supervisor flash image to {args.build_board_a_flash}"
+        )
+        if not (args.flash or args.verify_bitstream or args.port or args.sim_loopback or args.bench):
+            return 0
 
     if args.verify_bitstream:
         print(json.dumps(compute_bitstream_sha256(args.bitstream), indent=2))
@@ -2215,6 +2459,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ap.error("--pair requires --bench and supplies both board endpoints")
         if args.repeat < 1:
             ap.error("--repeat must be positive")
+        if args.bench == "hop":
+            ap.error("--pair does not support --bench hop")
         endpoints = [port for pair in args.pair for port in pair]
         if args.flash and args.sim_loopback:
             ap.error("--flash cannot be combined with a --pair rehearsal")
@@ -2231,14 +2477,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ap.error("--repeat requires --pair")
 
     # Resolve the board list for the selected operation before touching hardware.
-    two_board_bench = args.bench in ("can-handshake", "identify") and not args.sim_loopback
+    two_board_bench = (args.bench in ("can-handshake", "identify", "hop")
+                       and not (args.sim_loopback or args.hop_trace))
     if args.port_b is not None and not two_board_bench:
-        ap.error("--port-b requires a hardware --bench can-handshake or identify run")
+        ap.error("--port-b requires a hardware --bench can-handshake, identify or hop run")
     if args.read_pins and not args.port:
         ap.error("--read-pins requires --port <dev>")
     if two_board_bench and not (args.port and args.port_b):
         ap.error(f"--bench {args.bench} requires --port <boardA> and --port-b <boardB>")
-    if args.bench and not (args.sim_loopback or args.port):
+    if args.bench and not (args.sim_loopback or args.port or args.hop_trace):
         ap.error(f"--bench {args.bench} requires either --sim-loopback (rehearsal) or --port <dev> (hardware)")
     if args.flash and args.bench and args.sim_loopback:
         ap.error("--flash cannot be combined with a bench rehearsal")
@@ -2274,7 +2521,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.bench:
         try:
-            run_bench(args, args.port, args.port_b)
+            result = run_bench(args, args.port, args.port_b)
+            if args.bench == "hop" and result["pass"] is False:
+                return 1
         except Exception as exc:
             print(f"FAIL [{args.bench}] {exc}")
             return 1
