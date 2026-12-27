@@ -41,7 +41,7 @@ Each instruction takes a fixed number of cycles, whatever the data. A designer c
 IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\\bottomrule
 \end{tabularx}}
 
-\begin{center}\begin{tikzpicture}[font=\footnotesize,>={Latex[length=5pt]},b/.style={draw=ink,fill=white,minimum height=0.6cm,align=center},e/.style={b,fill=zebra,minimum width=3.05cm,minimum height=1.75cm}]
+\begin{figblock}\begin{center}\begin{tikzpicture}[font=\footnotesize,>={Latex[length=5pt]},b/.style={draw=ink,fill=white,minimum height=0.6cm,align=center},e/.style={b,fill=zebra,minimum width=3.05cm,minimum height=1.75cm}]
 \foreach \i in {0,...,3}{\node[e] (e\i) at (\i*3.35,0) {\textbf{Engine \i}\\[2pt]4 registers, 16 opcodes\\CRC and line coding\\[1pt]\textcolor{teal}{256 $\times$ 16 SRAM}};}
 \node[b,minimum width=13.1cm] (mb) at (5.025,-1.75) {Mailboxes (one byte per engine) and engine control};
 \foreach \i in {0,...,3}{\draw[<->] (e\i.south)--(e\i.south|-mb.north);}
@@ -52,14 +52,18 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\
 \foreach \x/\l in {0.6/{\sig{ui\_in[7:0]}},5.025/{\sig{uio[7:0]}},9.45/{\sig{uo\_out[7:0]}}}{\node (p\x) at (\x,3.15) {\l};}
 \draw[->] (0.6,2.95)--(0.6,2.25);\draw[<->] (5.025,2.95)--(5.025,2.25);\draw[<-] (9.45,2.95)--(9.45,2.25);
 \end{tikzpicture}\end{center}
-\figtitle{Figure 1. Functional block diagram}
+\figtitle{Figure 1. Functional block diagram}\end{figblock}
 
 
 \begin{multicols}{2}\tableofcontents\end{multicols}
 
+\section{Revision history}
+\begin{tabularx}{\textwidth}{@{}YYY@{}}
+\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release, product preview\\\bottomrule\end{tabularx}
+
 \clearpage
 \section{Pin configuration and functions}
-\begin{center}\begin{tikzpicture}[font=\footnotesize]
+\begin{figblock}\begin{center}\begin{tikzpicture}[font=\footnotesize]
 \draw[thick,fill=zebra,rounded corners=2pt] (0,0) rectangle (5.4,7.4);
 \node[align=center] at (2.7,3.7) {\textbf{2AMPE4}\\[3pt]\textcolor{muted}{logical symbol}};
 \foreach \n/\i in {clk/0,rst\_n/1}{\draw (0,6.95-\i*0.42)--(-0.45,6.95-\i*0.42) node[left]{\sig{\n}};}
@@ -68,7 +72,7 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\
  \draw (5.4,3.35-\i*0.4)--(5.85,3.35-\i*0.4) node[right]{\sig{uio[\i]}};}
 \node[left,align=right] at (-0.45,1.75) {\sig{VDD}, \sig{VDDIO}, \sig{GND}};\draw (0,1.75)--(-0.45,1.75);
 \end{tikzpicture}\end{center}
-\figtitle{Figure 2. Logical symbol. Table 12 gives the module contacts.}
+\figtitle{Figure 2. Logical symbol. Table 14 gives the module contacts.}\end{figblock}
 
 \tabletitle{Table 1. Pin functions}
 {\footnotesize\begin{tabularx}{\textwidth}{@{}lllY@{}}
@@ -76,7 +80,7 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\
 \sig{clk}&Input&--&System clock\\
 \rowcolor{zebra}\sig{rst\_n}&Input&--&Reset, active low\\
 \sig{ui\_in[7]}&Input&Sampled&MODE. High as \sig{rst\_n} is released: serial load. Low: run the boot ROM. An ordinary input afterwards\\
-\rowcolor{zebra}\sig{ui\_in[6:5]}&Input&Sampled&Boot source when MODE is low (Table 7). Hold for at least three clocks after reset\\
+\rowcolor{zebra}\sig{ui\_in[6:5]}&Input&Sampled&Boot source when MODE is low (Table 9). Hold for at least three clocks after reset\\
 \sig{ui\_in[4]}&Input&--&General input\\
 \rowcolor{zebra}\sig{ui\_in[3:2]}&Input&--&Engine memory selected during serial load; general input otherwise\\
 \sig{ui\_in[1]}&Input&--&UART boot receive; CRC byte select during serial load; general input otherwise\\
@@ -87,21 +91,32 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\
 
 \section{Specifications}
 \subsection{Absolute maximum ratings}
-\tbd. Follow the limits of the carrier board and the IHP SG13CMOS5L I/O library.
+Stresses beyond these limits can damage the part permanently. They are not operating conditions.
+\tabletitle{Table 2. Absolute maximum ratings}
+{\small\begin{tabularx}{\textwidth}{@{}Yccl@{}}
+\hd\hc{Parameter}&\hc{MIN}&\hc{MAX}&\hc{Unit}\\
+Core supply, \sig{VDD}&--0.3&1.65&V\\
+\rowcolor{zebra}I/O supply, \sig{VDDIO}, and module supply, \sig{3V3}&--0.3&3.6&V\\
+Voltage on any signal pin&--0.3&\sig{VDDIO}\,+\,0.3, up to 3.6&V\\
+\rowcolor{zebra}Junction temperature&--40&125&°C\\
+Output current per pin, storage temperature, ESD&&\tbd&\\
+\bottomrule\end{tabularx}}
+\smallskip
+The pins are not 5~V tolerant.
 
-\subsection{Conditions}
-Electrical and timing values cover these three corners.
-\tabletitle{Table 2. Corners}
+\subsection{Recommended operating conditions}
+\tabletitle{Table 3. Recommended operating conditions}
 {\small\begin{tabularx}{\textwidth}{@{}YZZZl@{}}
-\hd\hc{Parameter}&\hc{Slow}&\hc{Typical}&\hc{Fast}&\hc{Unit}\\
-Core supply&1.08&1.20&1.32&V\\
-\rowcolor{zebra}I/O supply&3.00&3.30&3.60&V\\
-Temperature&125&25&--40&°C\\
+\hd\hc{Parameter}&\hc{MIN}&\hc{TYP}&\hc{MAX}&\hc{Unit}\\
+Core supply, \sig{VDD}&1.08&1.20&1.32&V\\
+\rowcolor{zebra}I/O supply, \sig{VDDIO}&3.00&3.30&3.60&V\\
+Junction temperature&--40&25&125&°C\\
+\rowcolor{zebra}Clock frequency&&50&&MHz\\
 \bottomrule\end{tabularx}}
 
 \subsection{Electrical characteristics}
-Over the three corners in Table 2, unless noted.
-\tabletitle{Table 3. Electrical characteristics}
+Over the recommended operating conditions, unless noted.
+\tabletitle{Table 4. Electrical characteristics}
 {\small\begin{tabularx}{\textwidth}{@{}YYcccl@{}}
 \hd\hc{Parameter}&\hc{Conditions}&\hc{MIN}&\hc{TYP}&\hc{MAX}&\hc{Unit}\\
 $V_{OL}$, open-drain low level&400 kHz I²C, pull-up 1.5 to 4.7 k$\Omega$&&&0.123&V\\
@@ -109,12 +124,12 @@ $V_{OL}$, open-drain low level&400 kHz I²C, pull-up 1.5 to 4.7 k$\Omega$&&&0.12
 Clean half-period at the pad&SPI at 12.5 MHz, 15 to 50 pF&39.38&&&ns\\
 \rowcolor{zebra}$V_{CRS}$, USB crossover voltage&33 $\Omega$ series, 50 to 350 pF&1.47&&1.81&V\\
 Supply current&&&\tbd&&mA\\
-\rowcolor{zebra}Input thresholds, leakage, ESD&&&\tbd&&\\
+\rowcolor{zebra}Input thresholds, leakage&&&\tbd&&\\
 \bottomrule\end{tabularx}}
 
 \subsection{Timing characteristics}
 Cycle counts are exact properties of the design. Times assume a 50~MHz clock.
-\tabletitle{Table 4. Timing}
+\tabletitle{Table 5. Timing}
 {\small\begin{tabularx}{\textwidth}{@{}YZZl@{}}
 \hd\hc{Parameter}&\hc{Cycles}&\hc{At 50 MHz}&\hc{Unit}\\
 Instruction time, except those listed below&1&20&ns\\
@@ -122,21 +137,18 @@ Instruction time, except those listed below&1&20&ns\\
 Program-memory access, computed jump&2&40&ns\\
 \rowcolor{zebra}CRC of one byte&9&180&ns\\
 \texttt{OUT} to pin change&1&20&ns\\
-\rowcolor{zebra}Serial load, \textit{N} words&16\textit{N}\,+\,2&81.96 (\textit{N} = 256)&µs\\
-Warm start, first program instruction&2,325&46.5&µs\\
-\rowcolor{zebra}SPI-flash boot, first program instruction&58,793&1.18&ms\\
-UART boot bit period&434&115.2&kbaud\\
-\rowcolor{zebra}UART boot host rate error accepted&&--5 to +4&\%\\
+\rowcolor{zebra}UART boot bit period&434&115.2&kbaud\\
+UART boot host rate error accepted&&--5 to +4&\%\\
 \bottomrule\end{tabularx}}
 
-\tabletitle{Table 5. Clock closure after routing (LibreLane flow, static timing analysis)}
+\tabletitle{Table 6. Clock closure after routing (LibreLane flow, static timing analysis)}
 {\small\begin{tabularx}{\textwidth}{@{}YZZl@{}}
 \hd\hc{Parameter}&\hc{Worst corner}&\hc{Value}&\hc{Unit}\\
 Setup slack at 50 MHz&Slow&+6.706&ns\\
 \rowcolor{zebra}Hold slack&Fast&+0.069&ns\\
 \bottomrule\end{tabularx}}
 
-\begin{center}\begin{tikzpicture}[x=0.92cm,y=0.62cm,font=\footnotesize]
+\begin{figblock}\begin{center}\begin{tikzpicture}[x=0.92cm,y=0.62cm,font=\footnotesize]
 \node[left] at (0,2.45) {\sig{clk}};
 \draw (0,2.1)\foreach \i in {0,...,9}{ -- ++(0.0,0.7) -- ++(0.5,0) -- ++(0,-0.7) -- ++(0.5,0)};
 \node[left] at (0,1.35) {Instruction};
@@ -146,7 +158,34 @@ Setup slack at 50 MHz&Slow&+6.706&ns\\
 \foreach \x in {1,7}{\draw[densely dotted,muted] (\x,2.95)--(\x,-0.75);}
 \draw[<->] (1,-0.5)--(7,-0.5) node[midway,fill=white] {6 cycles = 120 ns, readable from the source};
 \end{tikzpicture}\end{center}
-\figtitle{Figure 3. Output timing. The pin changes on the clock edge that ends the \texttt{OUT} instruction.}
+\figtitle{Figure 3. Output timing. The pin changes on the clock edge that ends the \texttt{OUT} instruction.}\end{figblock}
+
+\subsection{Power-up and reset timing}
+The chip has no internal power-on reset. Hold \sig{rst\_n} low through power-up. While it is low, \sig{uo\_out} drives low and every \sig{uio} pin is an input.
+\begin{figblock}\begin{center}\begin{tikzpicture}[x=0.98cm,y=0.62cm,font=\footnotesize]
+\foreach \y/\n in {5/{\sig{VDD}, \sig{VDDIO}},4/\sig{clk},3/\sig{rst\_n},2/{\sig{ui\_in[7:5]}},1/{Engine 0}}{\node[left] at (0,\y+0.25) {\n};}
+\draw[thick] (0,5)--(0.4,5)--(1.6,5.6)--(12,5.6);
+\draw[thick] (0,4)--(2.0,4);\foreach \i in {0,...,49}{\draw (2+0.2*\i,4)--++(0,0.5)--++(0.1,0)--++(0,-0.5)--++(0.1,0);}
+\draw[thick,teal] (0,3)--(4.4,3)--(4.4,3.55)--(12,3.55);
+\draw[dashed,muted] (2.0,5.6)--(2.0,0.1) (4.4,3.55)--(4.4,0.1) (5.6,2)--(5.6,0.1) (9.0,1)--(9.0,-0.6);
+\draw[fill=muted!25] (0,2) rectangle (3.4,2.5);\draw[fill=white] (3.4,2) rectangle (5.6,2.5);\node at (4.5,2.25) {\scriptsize boot select};\draw[fill=muted!25] (5.6,2) rectangle (12,2.5);
+\draw[fill=white] (0,1) rectangle (4.4,1.5);\node at (2.2,1.25) {\scriptsize in reset};\draw[fill=zebra] (4.4,1) rectangle (9.0,1.5);\node at (6.7,1.25) {\scriptsize boot ROM};\draw[fill=orange!25] (9.0,1) rectangle (12,1.5);\node at (10.5,1.25) {\scriptsize program};
+\draw[<->] (2.0,0.25)--(4.4,0.25) node[midway,below] {$t_{RST}$};\draw[<->] (4.4,0.25)--(5.6,0.25) node[midway,below] {$t_{H}$};\draw[<->] (4.4,-0.55)--(9.0,-0.55) node[midway,below] {$t_{BOOT}$};\draw[dashed,muted] (4.4,0.1)--(4.4,-0.6);
+\end{tikzpicture}\end{center}
+\figtitle{Figure 4. Power-up sequence (not to scale)}\end{figblock}
+\tabletitle{Table 7. Power-up and reset timing}
+{\small\begin{tabularx}{\textwidth}{@{}lYcrrl@{}}
+\hd\hc{Symbol}&\hc{Parameter}&\hc{}&\hc{Cycles}&\hc{At 50 MHz}&\hc{Unit}\\
+$t_{RST}$&\sig{rst\_n} low after supplies and clock are stable&MIN&10&0.2&µs\\
+\rowcolor{zebra}$t_{H}$&\sig{ui\_in[7:5]} held after \sig{rst\_n} rises&MIN&3&0.06&µs\\
+$t_{BOOT}$&Warm start&TYP&2,325&46.5&µs\\
+\rowcolor{zebra}$t_{BOOT}$&SPI-flash boot&TYP&58,793&1.18&ms\\
+$t_{BOOT}$&UART boot, 256 words at 115.2 kbaud&TYP&2,243,780&44.9&ms\\
+\rowcolor{zebra}&Serial load, 256 words (16\textit{N}\,+\,2 cycles)&TYP&4,098&81.96&µs\\
+&Supply ramp time and order&&&\tbd&\\
+\bottomrule\end{tabularx}}
+\smallskip
+Release \sig{rst\_n} in step with \sig{clk} if the first cycle must be exact. Otherwise the start can move by one cycle.
 
 \section{Detailed description}
 \subsection{Engines}
@@ -157,7 +196,7 @@ A conditional branch takes one cycle whether or not it is taken. A memory access
 
 \subsection{Pin ownership and modes}
 Engine~0 assigns each output pin to one engine. Giving a pin to one engine takes it from the others in the same cycle, so two engines cannot drive one pin. Inputs are visible to all engines at all times.
-\tabletitle{Table 6. Bidirectional pin modes}
+\tabletitle{Table 8. Bidirectional pin modes}
 {\small\begin{tabularx}{\textwidth}{@{}ccY@{}}
 \hd\hc{\texttt{UIO\_OD[n]}}&\hc{\texttt{UIO\_DIR[n]}}&\hc{Mode of \sig{uio[n]}}\\
 0&0&Input (reset state)\\ \rowcolor{zebra}0&1&Push-pull output\\ 1&0 or 1&Open drain: pulls low or releases, never drives high\\\bottomrule\end{tabularx}}
@@ -169,7 +208,7 @@ Each engine has a one-byte inbox. A write takes one cycle and sets the receiver'
 Two small units save cycles without knowing any protocol. The first computes a CRC with any polynomial from 1 to 32~bits. The second handles NRZI coding and bit stuffing. Programs build the frames.
 
 \subsection{Boot and program loading}
-\tabletitle{Table 7. Boot sources}
+\tabletitle{Table 9. Boot sources}
 {\small\begin{tabularx}{\textwidth}{@{}cclY@{}}
 \hd\hc{MODE}&\hc{\sig{ui\_in[6:5]}}&\hc{Source}&\hc{Behavior}\\
 1&--&Serial load&One bit per clock on \sig{ui\_in[0]}. The host reads the CRC from \sig{uo\_out} and decides whether to run\\
@@ -181,17 +220,32 @@ Two small units save cycles without knowing any protocol. The first computes a C
 \smallskip
 The boot ROM runs an image only if its CRC-16 matches. With the supplied supervisor program, Engine~0 can load a new program from flash into a stopped engine while the others keep running.
 
-\clearpage
 \section{Program library}
-\tabletitle{Table 8. Supplied programs}
+\tabletitle{Table 10. Supplied programs}
 {\input{gen/library}}
 Each program was run on the RTL against an independent model of its protocol. The library is built with the repository tools. The \textit{Programming Guide} explains how to change a program or write a new one.
 
-\clearpage
 \section{Application information}
+\subsection{Power supply}
+U1 needs 1.2~V for the core and 3.3~V for the I/O. Supply current is \tbd, so choose regulators with margin. Follow the power-up sequence in Figure~4.
+\begin{figblock}\begin{center}\begin{tikzpicture}[font=\scriptsize,b/.style={draw,thick,fill=zebra}]
+\draw[b] (13.2,-3.9) rectangle (15.4,0.6);\node[align=center] at (14.65,-1.9) {\textbf{U1}\\2AMPE4};
+\foreach \y/\n in {0/VDDIO,-2.3/VDD,-3.5/GND}{\node[right] at (13.2,\y) {\sig{\n}};}
+\draw (13.2,-3.5)--(12.7,-3.5);\gnd{12.7}{-3.5}
+\draw[b] (2.2,-0.4) rectangle (4.2,0.4);\node[align=center] at (3.2,0) {\textbf{U2}\\3.3 V regulator};\draw (3.2,-0.4)--(3.2,-0.6);\gnd{3.2}{-0.6}
+\draw (0,0)--(2.2,0) (4.2,0)--(13.2,0);\node[left] at (0,0) {5 V in};\draw[fill=white] (0,0) circle (1.6pt);
+\caps{0.8}{0}{C1\\1 µF}\caps{5.2}{0}{C2\\10 µF}\caps{9.3}{0}{C3\\1 µF}\caps{11.2}{0}{C4\\100 nF\\per pin}\node[above] at (7.4,0) {\textbf{3.3 V}};
+\foreach \x in {0.8,5.2,9.3,11.2}{\fill (\x,0) circle (1.5pt);\fill (\x,-2.3) circle (0pt);}
+\draw[b] (2.2,-2.7) rectangle (4.2,-1.9);\node[align=center] at (3.2,-2.3) {\textbf{U3}\\1.2 V regulator};\draw (3.2,-2.7)--(3.2,-2.9);\gnd{3.2}{-2.9}
+\draw (0,-2.3)--(2.2,-2.3) (4.2,-2.3)--(13.2,-2.3);\node[left] at (0,-2.3) {3.3 V};\draw[thick] (0,-2.5)--++(0,0.4);
+\caps{0.8}{-2.3}{C5\\1 µF}\caps{5.2}{-2.3}{C6\\10 µF}\caps{9.3}{-2.3}{C7\\1 µF}\caps{11.2}{-2.3}{C8\\100 nF\\per pin}\node[above] at (7.4,-2.3) {\textbf{1.2 V}};
+\foreach \x in {0.8,5.2,9.3,11.2}{\fill (\x,-2.3) circle (1.5pt);}
+\end{tikzpicture}\end{center}
+\figtitle{Figure 5. Typical application: supplies and bypass capacitors}\end{figblock}
+
 \subsection{Typical application}
-Figures 4 and 5 show a complete circuit that boots from SPI flash and talks to a target board. The target bus is on \sig{uio[7:4]}.
-\begin{center}\begin{tikzpicture}[font=\scriptsize,b/.style={draw,thick,fill=zebra}]
+Figures 5 and 6 show a complete circuit. It boots from SPI flash and talks to a target board on \sig{uio[7:4]}.
+\begin{figblock}\begin{center}\begin{tikzpicture}[font=\scriptsize,b/.style={draw,thick,fill=zebra}]
 % U1
 \draw[b] (0,0) rectangle (4,8.4);\node[align=center] at (2,4.3) {\textbf{U1}\\\textbf{2AMPE4}};
 \newcommand{\lp}[2]{\node[right] at (0.02,#1) {\sig{#2}};}\newcommand{\rp}[2]{\node[left] at (3.98,#1) {\sig{#2}};}
@@ -223,24 +277,10 @@ Figures 4 and 5 show a complete circuit that boots from SPI flash and talks to a
 \draw (5.4,1.9)--(5.4,3.5) (6.7,1.3)--(6.7,3.5);\resv{5.4}{3.5}{R6}\resv{6.7}{3.5}{R7}
 \foreach \x in {5.4,6.7}{\draw[thick] (\x-0.2,4.4)--++(0.4,0);\node[above,inner sep=2pt] at (\x,4.4) {3.3 V};}
 \end{tikzpicture}\end{center}
-\figtitle{Figure 4. Typical application: signals. R2 to R4 select SPI-flash boot. Fit R6 and R7 for open-drain buses only.}
+\figtitle{Figure 6. Typical application: signals. R2 to R4 select SPI-flash boot. Fit R6 and R7 for open-drain buses only.}\end{figblock}
 
-\begin{center}\begin{tikzpicture}[font=\scriptsize,b/.style={draw,thick,fill=zebra}]
-\draw[b] (13.2,-3.9) rectangle (15.4,0.6);\node[align=center] at (14.65,-1.9) {\textbf{U1}\\2AMPE4};
-\foreach \y/\n in {0/VDDIO,-2.3/VDD,-3.5/GND}{\node[right] at (13.2,\y) {\sig{\n}};}
-\draw (13.2,-3.5)--(12.7,-3.5);\gnd{12.7}{-3.5}
-\draw[b] (2.2,-0.4) rectangle (4.2,0.4);\node[align=center] at (3.2,0) {\textbf{U2}\\3.3 V regulator};\draw (3.2,-0.4)--(3.2,-0.6);\gnd{3.2}{-0.6}
-\draw (0,0)--(2.2,0) (4.2,0)--(13.2,0);\node[left] at (0,0) {5 V in};\draw[fill=white] (0,0) circle (1.6pt);
-\caps{0.8}{0}{C1\\1 µF}\caps{5.2}{0}{C2\\10 µF}\caps{9.3}{0}{C3\\1 µF}\caps{11.2}{0}{C4\\100 nF\\per pin}\node[above] at (7.4,0) {\textbf{3.3 V}};
-\foreach \x in {0.8,5.2,9.3,11.2}{\fill (\x,0) circle (1.5pt);\fill (\x,-2.3) circle (0pt);}
-\draw[b] (2.2,-2.7) rectangle (4.2,-1.9);\node[align=center] at (3.2,-2.3) {\textbf{U3}\\1.2 V regulator};\draw (3.2,-2.7)--(3.2,-2.9);\gnd{3.2}{-2.9}
-\draw (0,-2.3)--(2.2,-2.3) (4.2,-2.3)--(13.2,-2.3);\node[left] at (0,-2.3) {3.3 V};\draw[thick] (0,-2.5)--++(0,0.4);
-\caps{0.8}{-2.3}{C5\\1 µF}\caps{5.2}{-2.3}{C6\\10 µF}\caps{9.3}{-2.3}{C7\\1 µF}\caps{11.2}{-2.3}{C8\\100 nF\\per pin}\node[above] at (7.4,-2.3) {\textbf{1.2 V}};
-\foreach \x in {0.8,5.2,9.3,11.2}{\fill (\x,-2.3) circle (1.5pt);}
-\end{tikzpicture}\end{center}
-\figtitle{Figure 5. Typical application: supplies and bypass capacitors}
 
-\tabletitle{Table 9. External components}
+\tabletitle{Table 11. External components}
 {\footnotesize\begin{tabularx}{\textwidth}{@{}llY@{}}
 \hd\hc{Reference}&\hc{Value}&\hc{Purpose}\\
 C4, C8&100 nF, X7R, one per supply pin&High-frequency bypass. Place these first, closest to the pins\\
@@ -251,11 +291,8 @@ C9, C10&100 nF each (not drawn)&Bypass at the supply pins of U4 and Y1\\
 \rowcolor{zebra}R1&10 k$\Omega$&Pull-up for a supervisor with an open-drain output\\
 R2, R3, R4&10 k$\Omega$&Boot selection: MODE low, \sig{ui\_in[6:5]} = 01\\
 \rowcolor{zebra}R5&10 k$\Omega$&Keeps the flash deselected while U1's pins are inputs\\
-R6, R7&1.5 to 4.7 k$\Omega$&Open-drain pull-ups. See Table 10\\
+R6, R7&1.5 to 4.7 k$\Omega$&Open-drain pull-ups. See Table 12\\
 \bottomrule\end{tabularx}}
-
-\subsection{Power supply}
-U1 needs 1.2~V for the core and 3.3~V for the I/O. Supply current is \tbd, so choose regulators with margin. Hold \sig{rst\_n} low until both supplies are stable and the clock is running, then keep it low for at least 10~clock cycles.
 
 \subsection{Board layout}
 \begin{itemize}
@@ -266,8 +303,8 @@ U1 needs 1.2~V for the core and 3.3~V for the I/O. Supply current is \tbd, so ch
 \end{itemize}
 
 \subsection{Open-drain pull-ups}
-An open-drain bus needs external pull-ups to 3.3~V. For 400~kHz I²C, choose a combination marked in Table~10.
-\tabletitle{Table 10. Pull-up and bus capacitance combinations that meet the I²C 300 ns rise time}
+An open-drain bus needs external pull-ups to 3.3~V. For 400~kHz I²C, choose a combination marked in Table~12.
+\tabletitle{Table 12. Pull-up and bus capacitance combinations that meet the I²C 300 ns rise time}
 {\small\begin{tabularx}{\textwidth}{@{}lZZZZZ@{}}
 \hd\hc{Pull-up}&\hc{15 pF}&\hc{50 pF}&\hc{100 pF}&\hc{200 pF}&\hc{400 pF}\\
 1.5 k$\Omega$&\checkmark&\checkmark&\checkmark&\checkmark&--\\ \rowcolor{zebra}2.2 k$\Omega$&\checkmark&\checkmark&\checkmark&--&--\\ 4.7 k$\Omega$&\checkmark&\checkmark&--&--&--\\\bottomrule\end{tabularx}}
@@ -280,9 +317,8 @@ Inputs reach the registers without a synchronizer. A signal that changes near th
 \subsection{Voltage levels}
 The I/O is 3.3~V. Use a level shifter for other voltages, a transceiver for CAN, RS-485 and DALI, and magnetics for Ethernet.
 
-\clearpage
 \section{Package options}
-\tabletitle{Table 11. Part numbers}
+\tabletitle{Table 13. Part numbers}
 {\small\begin{tabularx}{\textwidth}{@{}lYll@{}}
 \hd\hc{Part number}&\hc{Package}&\hc{Size}&\hc{Metal cap}\\
 \texttt{2AMPE4-DIE}&Bare die&\tbd&--\\
@@ -292,10 +328,10 @@ The I/O is 3.3~V. Use a level shifter for other voltages, a transceiver for CAN,
 \texttt{2AMPE4-SMT-S}&Surface-mount module with half holes, 1.27 mm (0.05 inch) pitch&18 $\times$ 28 mm&Yes\\
 \bottomrule\end{tabularx}}
 
-Choose THT (through-hole) for sockets and development, and SMT (surface-mount) for a compact soldered product. A final S means shielded, with a metal cap. Both use the contacts in Table 12. \texttt{2AMPE4F-THT} is a development version of the THT with an FPGA in place of the die.
+Choose THT (through-hole) for sockets and development, and SMT (surface-mount) for a compact soldered product. A final S means shielded, with a metal cap. Both use the contacts in Table 14. \texttt{2AMPE4F-THT} is a development version of the THT with an FPGA in place of the die.
 
 \subsection{THT module}
-\noindent\begin{minipage}[t]{0.6\textwidth}\vspace{0pt}\centering
+\begin{figblock}\noindent\begin{minipage}[t]{0.6\textwidth}\vspace{0pt}\centering
 \newcommand{\contact}[6]{\fill[#6!55] (#1,#2) circle (0.12);\draw[ink] (#1,#2) circle (0.12);
  \ifdim#1pt=0pt \fill[#6!55] (0.314,#2) circle (0.15);\draw (0.314,#2) circle (0.15);\fill[white] (0.314,#2) circle (0.09);\node[anchor=east,inner sep=0] at (-0.72,#2) {\texttt{#5}};\node[anchor=east,inner sep=0,text=muted] at (-0.22,#2) {#4};
  \else \fill[#6!55] (4.886,#2) circle (0.15);\draw (4.886,#2) circle (0.15);\fill[white] (4.886,#2) circle (0.09);\node[anchor=west,inner sep=0] at (5.92,#2) {\texttt{#5}};\node[anchor=west,inner sep=0,text=muted] at (5.42,#2) {#4};\fi}
@@ -322,11 +358,10 @@ Position 40 is empty. On pins, plug that position in the socket and a reversed m
 
 As a backstop, supply and ground contacts land on supply and ground when the module is reversed. Signals do not.
 \end{minipage}
-\figtitle{Figure 6. THT outline and contacts, drawn at twice actual size}
+\figtitle{Figure 7. THT outline and contacts, drawn at twice actual size}\end{figblock}
 
-\clearpage
 \subsection{SMT module}
-\noindent\begin{minipage}[t]{0.6\textwidth}\vspace{0pt}\centering
+\begin{figblock}\noindent\begin{minipage}[t]{0.6\textwidth}\vspace{0pt}\centering
 \newcommand{\half}[5]{\fill[#5!55] (#1,#2) circle (0.09);\draw[ink] (#1,#2) circle (0.09);
  \ifdim#1pt=0pt \node[anchor=east,inner sep=0] at (-0.65,#2) {\texttt{#4}};\node[anchor=east,inner sep=0,text=muted] at (-0.2,#2) {#3};
  \else \node[anchor=west,inner sep=0] at (6.05,#2) {\texttt{#4}};\node[anchor=west,inner sep=0,text=muted] at (5.6,#2) {#3};\fi}
@@ -350,7 +385,7 @@ As a backstop, supply and ground contacts land on supply and ground when the mod
 \subsubsection{Orientation}
 Position 40 is empty and the corner beside contact~1 is cut. Neither stops a reversed module from being soldered.
 \end{minipage}
-\figtitle{Figure 7. SMT outline and contacts, drawn at three times actual size}
+\figtitle{Figure 8. SMT outline and contacts, drawn at three times actual size}\end{figblock}
 
 \subsection{Metal cap}
 Versions ending in S have a metal cap soldered to a ring of grounded pads on the top of the module, around the die and its supply parts. The cap protects the die from knocks and shields the parts under it. It does not shield the signal contacts or the wires connected to them. Every module has the pad ring, so the capped and open versions use the same circuit board.
@@ -358,9 +393,8 @@ Versions ending in S have a metal cap soldered to a ring of grounded pads on the
 \subsection{Bare die}
 The design is made on a shared die that also holds other designs. The die size and bond-pad map are \tbd, and the size on page~1 is for this design only. The user must provide the 1.2~V core supply, the bypass capacitors, the design-select signals and an opaque cover, because light can disturb exposed silicon.
 
-\clearpage
 \subsection{Module contacts}
-\tabletitle{Table 12. THT and SMT contacts}
+\tabletitle{Table 14. THT and SMT contacts}
 {\input{gen/module-contacts}}
 Direction is seen from the module. \sig{UI}, \sig{UO} and \sig{UIO} are the chip's \sig{ui\_in}, \sig{uo\_out} and \sig{uio} pins.
 
@@ -376,9 +410,8 @@ A shuttle die holds many designs. The main board uses \sig{SEL\_RST\_N}, \sig{SE
 \subsubsection{Source}
 The THT outline and the contact list come from the open workbench-io project, which also holds the THT KiCad footprints.
 
-\clearpage
 \section{Packing, marking and handling}
-\tabletitle{Table 13. Orderable part numbers}
+\tabletitle{Table 15. Orderable part numbers}
 {\small\begin{tabularx}{\textwidth}{@{}lYll@{}}
 \hd\hc{Orderable part number}&\hc{Package}&\hc{Packing}&\hc{Quantity}\\
 \texttt{2AMPE4-DIE}&Bare die&Waffle pack&\tbd\\
@@ -394,7 +427,7 @@ The THT outline and the contact list come from the open workbench-io project, wh
 The suffix \textbf{-TR} means tape and reel. Without it, parts come in a tray, or in a waffle pack for bare die. The THT module is not offered on tape because it is fitted by hand or into sockets.
 
 \subsection{Tape and reel}
-\begin{center}\begin{tikzpicture}[font=\scriptsize,x=0.075cm,y=0.075cm]
+\begin{figblock}\begin{center}\begin{tikzpicture}[font=\scriptsize,x=0.075cm,y=0.075cm]
 \draw[thick,fill=zebra] (0,0) rectangle (128,44);
 \foreach \i in {0,...,31}{\fill[white] (2+4*\i,42.25) circle (0.75);\draw (2+4*\i,42.25) circle (0.75);\fill[white] (2+4*\i,1.75) circle (0.75);\draw (2+4*\i,1.75) circle (0.75);}
 \foreach \i in {0,...,4}{\draw[thick,fill=white] (6+24*\i,7.5) rectangle ++(20,29);\draw[fill=muted!25] (7+24*\i,8)--++(18,0)--++(0,28)--++(-16.6,0)--++(-1.4,-1.4)--cycle;\fill[orange] (9.2+24*\i,33.6) circle (0.9);}
@@ -404,23 +437,22 @@ The suffix \textbf{-TR} means tape and reel. Without it, parts come in a tray, o
 \draw[->,thick] (92,-5)--(122,-5) node[midway,below] {direction of feed};
 \fill[orange] (56,-5) circle (0.9);\node[right] at (57,-5) {contact 1};
 \end{tikzpicture}\end{center}
-\figtitle{Figure 8. SMT module in carrier tape, seen from above}
+\figtitle{Figure 9. SMT module in carrier tape, seen from above}\end{figblock}
 
 \noindent\begin{minipage}[t]{0.48\textwidth}\vspace{0pt}
-\tabletitle{Table 14. Tape and reel dimensions}
+\tabletitle{Table 16. Tape and reel dimensions}
 {\small\begin{tabularx}{\textwidth}{@{}Yll@{}}
 \hd\hc{Dimension}&\hc{Value}&\hc{Unit}\\
 W, tape width&44&mm\\ \rowcolor{zebra}P1, pocket pitch&24&mm\\ P0, sprocket hole pitch&4&mm\\ \rowcolor{zebra}A0, B0, K0, pocket size&\tbd&mm\\ Reel diameter&330 (13 inch)&mm\\ \rowcolor{zebra}Leader and trailer&Per EIA-481&\\\bottomrule\end{tabularx}}
 \end{minipage}\hfill\begin{minipage}[t]{0.48\textwidth}\vspace{0pt}
-\tabletitle{Table 15. Tray dimensions}
+\tabletitle{Table 17. Tray dimensions}
 {\small\begin{tabularx}{\textwidth}{@{}Yll@{}}
 \hd\hc{Dimension}&\hc{THT}&\hc{SMT}\\
 Outline, JEDEC (mm)&322.6 $\times$ 135.9&322.6 $\times$ 135.9\\ \rowcolor{zebra}Array&5 $\times$ 4&10 $\times$ 5\\ Pocket size&\tbd&\tbd\\ \rowcolor{zebra}Tray height&\tbd&\tbd\\\bottomrule\end{tabularx}}
 \end{minipage}
 
-\clearpage
 \subsection{Trays}
-\begin{center}\begin{tikzpicture}[font=\scriptsize,x=0.0235cm,y=0.0235cm]
+\begin{figblock}\begin{center}\begin{tikzpicture}[font=\scriptsize,x=0.0235cm,y=0.0235cm]
 \foreach \ox/\nx/\ny/\px/\py/\w/\h/\t in {0/5/4/61/31/54/26/THT,350/10/5/31/25.5/28/18/SMT}{
 \draw[thick,fill=zebra] (\ox+8,0)--(\ox+322.6,0)--(\ox+322.6,135.9)--(\ox,135.9)--(\ox,8)--cycle;
 \foreach \i in {1,...,\nx}{\foreach \j in {1,...,\ny}{
@@ -429,10 +461,10 @@ Outline, JEDEC (mm)&322.6 $\times$ 135.9&322.6 $\times$ 135.9\\ \rowcolor{zebra}
 \draw[<->] (\ox,150)--(\ox+322.6,150) node[midway,above] {322.6 mm};\node at (\ox+161.3,-14) {\textbf{\t}};}
 \fill[orange] (285,-14) circle (1.8);\node[right] at (288,-14) {contact 1};
 \end{tikzpicture}\end{center}
-\figtitle{Figure 9. Tray arrangement and orientation}
+\figtitle{Figure 10. Tray arrangement and orientation}\end{figblock}
 
 \subsection{Marking}
-\noindent\begin{minipage}[c]{0.3\textwidth}\centering
+\begin{figblock}\noindent\begin{minipage}[c]{0.3\textwidth}\centering
 \begin{tikzpicture}[font=\scriptsize]
 \draw[thick,fill=zebra] (0,0) rectangle (3.6,2.3);\fill (0.25,2.05) circle (0.07);
 \node[font=\bfseries\small] at (1.8,1.75) {2AM LOGIC};\node at (1.8,1.25) {\texttt{2AMPE4-SMT-S}};\node at (1.8,0.8) {\texttt{YYWW LLLL}};\node at (1.8,0.35) {\texttt{SN 000000}};
@@ -442,10 +474,10 @@ Outline, JEDEC (mm)&322.6 $\times$ 135.9&322.6 $\times$ 135.9\\ \rowcolor{zebra}
 \hd\hc{Line}&\hc{Meaning}\\
 1&Maker\\ \rowcolor{zebra}2&Part number, without the packing suffix\\ 3&\texttt{YYWW} year and week of assembly, \texttt{LLLL} lot\\ \rowcolor{zebra}4&Serial number\\\bottomrule\end{tabularx}
 \end{minipage}
-\figtitle{Figure 10. Marking, on the cap or on a label}
+\figtitle{Figure 11. Marking, on the cap or on a label}\end{figblock}
 
 \subsection{Handling and soldering}
-\tabletitle{Table 16. Handling}
+\tabletitle{Table 18. Handling}
 {\small\begin{tabularx}{\textwidth}{@{}lllY@{}}
 \hd\hc{Item}&\hc{THT}&\hc{SMT}&\hc{Note}\\
 Moisture sensitivity level&\tbd&\tbd&Dry-packed. Bake before reflow if the bag has been open\\
@@ -459,28 +491,23 @@ Cleaning&\tbd&\tbd&Do not use ultrasonic cleaning, which can damage bond wires\\
 \subsubsection{Bare die}
 Ship and store in a sealed waffle pack, in dry nitrogen or a dry cabinet. Handle only in a clean area with a vacuum tool. Storage life is \tbd.
 
-\clearpage
 \section{Known limitations}\label{sec:limits}
 \begin{itemize}
 \item \textbf{I²C on slow buses.} \texttt{i2c\_std}, \texttt{i2c\_std\_sr} and \texttt{i2c\_fast\_sr} can miss minimum times when the lines rise slowly. Use the programs named in the pull-up section.
 \item \textbf{USB is transmit only.} The supplied program sends packets. It is not a complete USB device.
 \item \textbf{Ethernet is transmit only.} It needs a 60 MHz clock and leaves out link pulses.
-\item \textbf{Pads and carrier.} The timing in Table~5 stops at the design boundary. It leaves out the shuttle's pin multiplexer and the board.
+\item \textbf{Pads and carrier.} The timing in Table~6 stops at the design boundary. It leaves out the shuttle's pin multiplexer and the board.
 \end{itemize}
 
 \section{Ordering and support}
-\tabletitle{Table 17. Availability}
+\tabletitle{Table 19. Availability}
 {\small\begin{tabularx}{\textwidth}{@{}YYY@{}}
 \hd\hc{Item}&\hc{Form}&\hc{Status}\\
-Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA image for the Icepi Zero board&Available\\ Bare die and modules&See Table 13&Preview\\ \rowcolor{zebra}\texttt{2AMPE4F-THT}&THT module, FPGA&Preview\\
+Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA image for the Icepi Zero board&Available\\ Bare die and modules&See Table 15&Preview\\ \rowcolor{zebra}\texttt{2AMPE4F-THT}&THT module, FPGA&Preview\\
 \bottomrule\end{tabularx}}
 
 \textbf{Related documents.} \textit{Protocol Emulator Programming Guide} (2AMPE4-PG). \textit{Protocol Emulator Product Brief} (2AMPE4-PB).\\
 \textbf{Design files, evidence and issues:} \url{https://github.com/2AMLogic/sg13cmos5l-protocol-emulator}
-
-\section{Revision history}
-\begin{tabularx}{\textwidth}{@{}YYY@{}}
-\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release, product preview\\\bottomrule\end{tabularx}
 
 \bigskip
 

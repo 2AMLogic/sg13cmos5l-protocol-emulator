@@ -37,8 +37,8 @@
 \newcommand{\docdate}{December 2026}
 \newcommand{\docstatus}{PRODUCT PREVIEW}
 \RequirePackage{titlesec}
-\titleformat{\section}{\needspace{9\baselineskip}\Large\bfseries\color{ink}}{\textcolor{orange}{\thesection}}{0.6em}{}[\vspace{-0.55em}{\color{orange}\rule{\linewidth}{1.2pt}}]
-\titleformat{\subsection}{\needspace{5\baselineskip}\large\bfseries\color{ink}}{\textcolor{orange}{\thesubsection}}{0.6em}{}
+\titleformat{\section}{\Needspace{9\baselineskip}\Large\bfseries\color{ink}}{\textcolor{orange}{\thesection}}{0.6em}{}[\vspace{-0.55em}{\color{orange}\rule{\linewidth}{1.2pt}}]
+\titleformat{\subsection}{\Needspace{5\baselineskip}\large\bfseries\color{ink}}{\textcolor{orange}{\thesubsection}}{0.6em}{}
 \titleformat{\subsubsection}{\normalsize\bfseries\color{teal}}{}{0em}{}
 \titlespacing*{\section}{0pt}{1.3em}{0.5em}
 \titlespacing*{\subsection}{0pt}{1em}{0.25em}
@@ -58,6 +58,9 @@
 \newcommand{\hd}{\rowcolor{panel}}
 \newcommand{\hc}[1]{\textcolor{white}{\bfseries\footnotesize #1}}
 \newcommand{\tabletitle}[1]{\par\medskip\noindent{\small\bfseries\color{ink}#1}\par\nopagebreak\smallskip}
+% a figure and its caption in one unbreakable block
+\newenvironment{figblock}{\par\medskip\noindent\begin{minipage}{\textwidth}\setlength{\parskip}{0pt}}{\end{minipage}\par\medskip}
+\setcounter{tocdepth}{2}
 \newcommand{\figtitle}[1]{\par\smallskip{\centering\small\bfseries\color{ink}#1\par}\medskip}
 \newcommand{\tbd}{\textcolor{muted}{TBD}}
 \newcommand{\sig}[1]{\texttt{#1}}

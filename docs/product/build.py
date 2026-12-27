@@ -65,10 +65,10 @@ def arch(name):
 
 def table(cols, heads, rows):
     head = r"\hd " + " & ".join(rf"\hc{{{h}}}" for h in heads) + r"\\"
-    lines = [rf"\begin{{longtable}}{{{cols}}}", head, r"\endfirsthead", head, r"\endhead"]
+    lines = [r"\noindent\makebox[\textwidth][c]{%", rf"\begin{{tabular}}{{{cols}}}", head]
     for i, r in enumerate(rows):
         lines.append((r"\rowcolor{zebra} " if i % 2 else "") + " & ".join(r) + r"\\")
-    return "\n".join(lines + [r"\bottomrule", r"\end{longtable}", ""])
+    return "\n".join(lines + [r"\bottomrule", r"\end{tabular}}\par\medskip", ""])
 
 
 def clean(s):
@@ -117,6 +117,30 @@ def tables():
     }
 
 
+def layout(pdf):
+    """Return (errors, short pages): captions or headings cut off from their content, and pages under 60% full."""
+    html = subprocess.run(["pdftotext", "-bbox-layout", str(pdf), "-"], capture_output=True, text=True, check=True).stdout
+    errors, short = [], []
+    pages = re.findall(r'<page width="[\d.]+" height="([\d.]+)">(.*?)</page>', html, re.S)
+    for n, (height, body) in enumerate(pages, 1):
+        height, lines = float(height), []
+        for y0, y1, words_ in re.findall(r'<line xMin="[\d.]+" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">(.*?)</line>', body, re.S):
+            if (n == 1 or float(y0) > 0.075 * height) and float(y1) < 0.945 * height:
+                lines.append((float(y0), float(y1), " ".join(re.findall(r">([^<]+)</word>", words_))))
+        if not lines:
+            errors.append(f"page {n} is empty")
+            continue
+        first, last = min(lines)[2], max(lines, key=lambda x: x[1])
+        if re.match(r"Figure \d+\.", first):
+            errors.append(f"page {n} starts with the caption '{first}'")
+        if re.match(r"(Table \d+\.|\d+(\.\d+)* [A-Z])", last[2]):
+            errors.append(f"page {n} ends with the heading '{last[2]}'")
+        full = (last[1] / height - 0.075) / 0.87
+        if n < len(pages) and full < 0.6:
+            short.append(f"page {n} is {full:.0%} full")
+    return errors, short
+
+
 def main(argv):
     gen, bad = HERE / "gen", []
     for name, text in tables().items():
@@ -130,6 +154,7 @@ def main(argv):
     if "--check" in argv:
         print("FAIL: run docs/product/build.py; stale: " + ", ".join(bad) if bad else "PASS: product tables match their sources")
         return bool(bad)
+    failed = False
     if "--tables" not in argv:
         for doc in DOCS:
             with tempfile.TemporaryDirectory() as tmp:
@@ -141,7 +166,10 @@ def main(argv):
                 over = re.findall(r"Overfull \\hbox \((\d+\.\d+)pt[^\n]*lines? ([\d-]+)", r.stdout)
                 (HERE / f"{doc}.pdf").write_bytes((Path(tmp) / f"{doc}.pdf").read_bytes())
                 print(doc, re.search(r"\((\d+) pages?", r.stdout.replace("\n", "")).group(1), "pages;", "overfull:", [o for o in over if float(o[0]) > 3])
-    return 0
+                errors, short = layout(HERE / f"{doc}.pdf")
+                print("  layout:", "; ".join(errors + short) or "ok")
+                failed = failed or bool(errors)
+    return int(failed)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 \documentclass{twoam}
 \renewcommand{\dockind}{Programming guide}\renewcommand{\docnum}{2AMPE4-PG}
-\newcommand{\listing}[2][12]{\needspace{#1\baselineskip}\lstinputlisting[language=pe]{examples/#2.asm}}
+\newcommand{\listing}[2][12]{\Needspace{#1\baselineskip}\lstinputlisting[language=pe]{examples/#2.asm}}
 \begin{document}
 \cover{2AMPE4 Programming Guide}{Writing protocols for the four-engine protocol emulator}
 
@@ -11,7 +11,7 @@ Every complete example here is a file in \texttt{docs/product/examples}. Each is
 
 \begin{multicols}{2}\tableofcontents\end{multicols}
 
-\newpage
+\bigskip
 \section{Quick start}
 Clone the repository, then assemble a program:
 \begin{lstlisting}
@@ -19,6 +19,7 @@ git clone https://github.com/2AMLogic/sg13cmos5l-protocol-emulator
 cd sg13cmos5l-protocol-emulator
 python3 firmware/tools/asm.py docs/product/examples/square.asm --out-dir build
 \end{lstlisting}
+\Needspace{14\baselineskip}
 The program makes a 1~MHz square wave:
 \listing{square}
 The assembler writes two files. \texttt{square.hex} is the image. \texttt{square.cycles.txt} is the timing report, and it says the section \texttt{half\_period} takes 25 cycles. At 50~MHz that is 500~ns, so the wave is 1~MHz. You now know the output frequency exactly, and nothing has been simulated.
@@ -66,7 +67,6 @@ Every \sig{uio} pin starts as an input. Write 1 to its bit in \texttt{UIO\_DIR} 
 \subsection{Inputs are not synchronized}
 An external signal can change just as an \texttt{IN} samples it, and the bit can then read as either level. Sample in the middle of a bit. When a single read decides something, read it again to confirm.
 
-\clearpage
 \section{Writing a protocol}
 This is the bit loop of the supplied UART transmitter, \texttt{firmware/asm/uart\_tx.asm}:
 \begin{lstlisting}[language=pe]
@@ -81,6 +81,7 @@ f1_bit:
         BNZ   f1_bit
 .endcyclesec
 \end{lstlisting}
+\Needspace{9\baselineskip}
 The loop takes $1+1+1+1+1+44+1 = 50$ cycles, which is 1~Mbaud at 50~MHz. The same method works for any protocol:
 \begin{enumerate}
 \item Convert the protocol's times to cycles. One cycle is 20~ns.
@@ -168,13 +169,11 @@ Load \texttt{firmware/asm/supervisor.asm} into Engine~0. It reads programs from 
 \rowcolor{zebra}\texttt{verification/reference\_models/}&Independent protocol models that check a program's pins\\
 \bottomrule\end{tabularx}}
 
-\clearpage
 \section{Program library}
 Start from the closest supplied program. The sources are in \texttt{firmware/asm}.
 \tabletitle{Table 6. Supplied programs}
 {\input{gen/library}}
 
-\clearpage
 \section{Checklist}
 \begin{itemize}
 \item Open-drain pins: released level written before the mode is set.
