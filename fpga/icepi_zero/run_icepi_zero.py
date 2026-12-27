@@ -1010,6 +1010,7 @@ def _common_verilog_sources() -> List[Path]:
         SCRIPT_DIR / "icepi_zero_top.v",
         SCRIPT_DIR / "host_bridge.v",
         SCRIPT_DIR / "spi_flash_bram.v",
+        SCRIPT_DIR / "lane_link.v",
         SCRIPT_DIR / "sram_256x16_ecp5.v",
         REPO_ROOT / "rtl" / "protocol_boot_rom.v",
         REPO_ROOT / "rtl" / "protocol_core.v",

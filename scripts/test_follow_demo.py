@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Two-board follow demo over the CAN jumpers: link, firmware, controller (#874, #886)."""
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FPGA = ROOT / "fpga" / "icepi_zero"
+sys.path.insert(0, str(FPGA))
+import follow_demo as F  # noqa: E402
+import run_icepi_zero as runner  # noqa: E402
+
+
+def record(t, flags, status):
+    return (t // 20).to_bytes(4, "big") + bytes([flags << 4 | status])
+
+
+def reply(records):
+    body = len(records).to_bytes(2, "big") + b"".join(records)
+    x = 0
+    for b in body:
+        x ^= b
+    return b"\x5a\xb0" + body + bytes([x])
+
+
+class LinkTest(unittest.TestCase):
+    def test_link_across_clock_offsets(self):
+        iverilog, vvp = runner.find_sim_tool("iverilog"), runner.find_sim_tool("vvp")
+
+        def one(half_period):
+            with tempfile.TemporaryDirectory() as tmp:
+                out = f"{tmp}/link.vvp"
+                subprocess.run([iverilog, "-g2012", f"-Ptb_lane_link.HB={half_period}", "-o", out,
+                                str(FPGA / "tb_lane_link.v"), str(FPGA / "lane_link.v")], check=True)
+                return subprocess.run([vvp, out], capture_output=True, text=True).stdout
+
+        with ThreadPoolExecutor(4) as ex:
+            for text in ex.map(one, (9.995, 9.999, 10.001, 10.005)):
+                self.assertIn("PASS", text)
+
+
+class FirmwareTest(unittest.TestCase):
+    def test_generated_files_are_current(self):
+        subprocess.run([sys.executable, str(FPGA / "firmware" / "gen_follow.py"), "--check"], check=True)
+
+    def test_flash_image(self):
+        img = F.flash_image()
+        self.assertEqual(len(img), 8192)
+        for slot in F.FLASH_SLOTS:
+            self.assertNotEqual(img[1024 * slot:1024 * slot + 4], b"\xff" * 4, slot)
+
+
+class AnalysisTest(unittest.TestCase):
+    COUNTS = dict(good=1, bad=0, link_errors=0)
+
+    def test_times_start_at_the_first_edge(self):
+        ev = F.decode_log(reply([record(1000, 8, 0xD), record(5000, 4, 0xD), record(205000, 0, 0),
+                                 record(405000, 0, 6), record(505000, 0, 0xE), record(905000, 2, 0xE)]))
+        r = F.analyse("spi", ev, self.COUNTS, 0xD)
+        self.assertEqual((r["held"], r["reject_ns"], r["accept_ns"], r["talk_ns"]),
+                         ("i2c", 200000 - F.LINK_NS, 400000 - F.LINK_NS, 900000))
+        self.assertEqual((r["wrong"], r["dropped"], r["between"]), ([], 0, None))
+
+    def test_wrong_name_missed_switch_and_later_drop_are_counted(self):
+        r = F.analyse("can", F.decode_log(reply([record(0, 8, 0), record(20, 4, 0), record(9000, 0, 2)])), self.COUNTS)
+        self.assertEqual((r["wrong"], r["accept_ns"]), (["uart"], None))
+        r = F.analyse("can", F.decode_log(reply([record(0, 8, 0), record(20, 4, 0), record(9000, 0, 4), record(99000, 0, 0)])), self.COUNTS)
+        self.assertEqual(r["dropped"], 1)
+
+    def test_change_outside_the_log_is_reported(self):
+        r = F.analyse("spi", F.decode_log(reply([record(0, 8, 0xC)])), self.COUNTS, 0x3)
+        self.assertEqual(r["between"], ["ws2812", "can"])
+
+    def test_clock_wrap(self):
+        top = (1 << 32) * 20
+        ev = F.decode_log(reply([record(top - 40, 8, 0), record(60, 4, 0)]))
+        self.assertEqual(ev[1][0] - ev[0][0], 100)
+
+    def test_damaged_log_is_refused(self):
+        raw = bytearray(reply([record(0, 8, 0)]))
+        raw[6] ^= 1
+        with self.assertRaises(RuntimeError):
+            F.decode_log(bytes(raw))
+
+
+class TwoBoardTest(unittest.TestCase):
+    #: each sequence once failed: a stale program restarted after ws2812, SDA left low, SPI taken for I2C
+    CASES = ((("can", "ws2812", "can"), 12), (("i2c", "spi", "i2c", "spi"), 6.37), (("i2c", "silence", "spi", "ws2812"), 7),
+             (("uart", "i2c", "noise"), 14))
+
+    def test_follow_and_converse(self):
+        with ThreadPoolExecutor(4) as ex:
+            for (kinds, ms), rows in zip(self.CASES, ex.map(lambda c: F.run_sim(*c), self.CASES)):
+                for r in rows:
+                    with self.subTest(kinds=kinds, kind=r["kind"], row=r):
+                        self.assertEqual((r["wrong"], r["dropped"], r["between"], r["link_errors"]), ([], 0, None, 0))
+                        has_reply = F.SENDERS[r["kind"]][2]
+                        if has_reply is not None:
+                            self.assertTrue(r["held"] == r["kind"] or r["accept_ns"] is not None)
+                        if has_reply:
+                            self.assertGreater(r["good"], 0)
+                        if has_reply is None:
+                            self.assertEqual(r["names"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
