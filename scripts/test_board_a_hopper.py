@@ -1155,6 +1155,71 @@ class BoardAHopperTests(unittest.TestCase):
             self.assertEqual(ex["verdict"], "wrong", ex)
             self.assertIn("peer_drove_reply_ack", ex["violations"])
 
+    def _grade_one_can_exchange(self, peer_edits=(), stuck_from=None) -> tuple:
+        """Grade one 0x321 [fe] / 0x322 [ff] slot with B's reply lane disturbed."""
+        period = int(hopper.CAN_BIT_NS)
+        request, tail = encode_frame(hopper.CAN_REQ_ID, b"\xfe")
+        reply, _ = encode_frame(hopper.CAN_REP_ID, b"\xff")
+        req_start = 40_000
+        reply_start = req_start + (len(request) + len(tail) + 3) * period
+        closing = reply_start + (len(reply) + 20) * period
+        sender, peer = Signal(1), Signal(1)
+        for start, wire, from_b in ((req_start, request, False), (reply_start, reply, True)):
+            for i, bit in enumerate(wire + [1, 0, 1] + [1] * 7):
+                t = start + i * period
+                if from_b and stuck_from is not None:
+                    bit = int(not stuck_from <= i < stuck_from + 6)
+                    sender.add(t, bit)
+                    peer.add(t, bit)
+                else:
+                    sender.add(t, bit)
+                    peer.add(t, bit if from_b and i < len(wire) else int(from_b or i != len(wire) + 1))
+        for bit, offset, level in peer_edits:
+            # Signal.add ignores a level the lane already ends on.
+            peer.transitions.append((float(reply_start + bit * period + offset), level))
+        peer.transitions.sort(key=lambda edge: edge[0])
+        cfg = hopper.HopScheduleConfig(
+            seed=1, num_slots=1, protocols=("can",), include_silence=False,
+            include_noise=False, mean_interval_s=(closing - 1000) / 1e9, jitter_pct=0,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            trace = write_capture(root, cfg, sender, peer, end_ns=closing + 10 * period)
+            with redirect_stdout(io.StringIO()):
+                rc = runner.main(["--bench", "hop", "--hop-trace", str(trace),
+                                  "--evidence-out", str(root / "hop")])
+            rows = [json.loads(line) for line in (root / "hop.truth.jsonl").read_text().splitlines()]
+        ex, = [r for r in rows if r.get("sent_value") is not None]
+        return rc, ex, reply_start
+
+    def test_can_reply_body_released_before_receiver_sample_fails(self) -> None:
+        rc, ex, _ = self._grade_one_can_exchange()
+        self.assertEqual((rc, ex["verdict"], ex["violations"]), (0, "ok", []), ex)
+        reply, _ = encode_frame(hopper.CAN_REP_ID, b"\xff")
+        self.assertEqual(reply[24], 0)
+        # Dominant at B's bit midpoint, released before the 75% receiver sample.
+        rc, ex, _ = self._grade_one_can_exchange(peer_edits=((24, 5000, 1), (25, 0, reply[25])))
+        self.assertEqual((rc, ex["verdict"]), (1, "wrong"), ex)
+        self.assertIn("missing_peer_reply_body", ex["violations"])
+
+    def test_can_early_stuff_error_keeps_the_exchange(self) -> None:
+        rc, ex, reply_start = self._grade_one_can_exchange(stuck_from=0)
+        self.assertEqual((rc, ex["verdict"], ex["sent_value"]), (1, "wrong", "0xfe"), ex)
+        self.assertEqual(ex["violations"], ["stuff"])
+        self.assertEqual((ex["reply_values"], ex["reply_start_ns"]), ([], [reply_start]))
+
+    def test_cli_rejects_flashing_during_a_live_hop_before_hardware(self) -> None:
+        # Configuration leaves B in reset, and the hop controller never loads it.
+        argv = ["--bench", "hop", "--port", "a", "--port-b", "b", "--flash"]
+        with redirect_stderr(io.StringIO()) as err, \
+                mock.patch.object(runner, "program_endpoint") as program, \
+                mock.patch.object(runner, "open_serial_port") as open_port:
+            with self.assertRaises(SystemExit):
+                runner.main(argv)
+        self.assertIn("--bench hop cannot be combined with --flash", err.getvalue())
+        program.assert_not_called()
+        open_port.assert_not_called()
+
     def test_cli_rejects_offline_grading_options_before_hardware(self) -> None:
         trace = ["--bench", "hop", "--hop-trace", "capture.txt"]
         cases = [trace + extra for extra in (

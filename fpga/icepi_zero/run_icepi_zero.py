@@ -2418,6 +2418,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                      "--sim-loopback, serial ports or programming options")
     if args.bench == "hop" and args.sim_loopback and (args.port is not None or args.port_b is not None):
         ap.error("--sim-loopback cannot be combined with physical hop options")
+    if args.bench == "hop" and args.flash:
+        ap.error("--bench hop cannot be combined with --flash: reconfiguring Board B leaves its "
+                 "detector in reset; program the boards and start B's image before the hop")
 
     if not (
         args.flash

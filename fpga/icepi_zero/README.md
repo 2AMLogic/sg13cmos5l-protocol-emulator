@@ -319,7 +319,9 @@ python3 fpga/icepi_zero/run_icepi_zero.py \
 ```
 
 For a live run, start Board B's intended detector/responder image
-independently. Before configuring either board, the runner checks bit 5
+independently. `--bench hop` refuses `--flash`: reconfiguring a board leaves its
+DUT in reset, so program both bitstreams and then start B's image before the
+hop. Before configuring either board, the runner checks bit 5
 (`0x20`) of each bridge's `PING` status byte for one-way lane support.
 It then selects Board B's fixed `0x08` lane mapping once via
 `--port-b`, leaving its program running throughout the hop. Board A owns the
