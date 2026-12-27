@@ -35,6 +35,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import threading
 import unittest
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -90,6 +91,14 @@ EXPECTED_OFFICIAL_BALLS = {
     "probe_cap_active": "D4",
     "probe_clk_div2": "P3",
 }
+
+
+def install_local_ssh(directory: Path) -> None:
+    """Use a local shell for the quoted remote command, preserving binary stdin/out."""
+    ssh = directory / "ssh"
+    ssh.write_text('#!/bin/sh\nfor command do :; done\nexec /bin/sh -c "$command"\n', encoding="utf-8")
+    ssh.chmod(0o755)
+    (directory / "python3").symlink_to(sys.executable)
 
 
 def expand_top_ports(top_v_text: str) -> set[str]:
@@ -154,6 +163,10 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             site_to_port[site] = port
 
         self.assertEqual(port_to_site, EXPECTED_OFFICIAL_BALLS)
+        driven_pins = re.findall(
+            r'^LOCATE COMP "(?:uo_out_pad|uio_io|probe_)[^"]*".*# BCM GPIO(\d+)', text, re.MULTILINE
+        )
+        self.assertEqual(set(map(int, driven_pins)), set(runner.icepi_board.FPGA_HEADER_GPIOS))
 
         iobufs = dict(iobuf_re.findall(text))
         self.assertEqual(set(iobufs.keys()), set(port_to_site.keys()))
@@ -428,12 +441,13 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         fake_serial_mod = type("FakeSerialModule", (), {"Serial": FakeSerial})
         hex_path = REPO_ROOT / "firmware" / "build" / "demo_roundtrip.hex"
 
+        port = self.local_uart()
         with mock.patch.dict(sys.modules, {"serial": fake_serial_mod}):
             # 1. Default `--host-mask` must stay 0xFF
             tx_log.clear()
             buf = io.StringIO()
             with redirect_stdout(buf):
-                rc = runner.main(["--port", "/dev/fake0", "--program", str(hex_path), "--cycles", "16"])
+                rc = runner.main(["--port", port, "--program", str(hex_path), "--cycles", "16"])
             self.assertEqual(rc, 0)
             set_cfg_pkts = [p for p in tx_log if p[:2] == bytes([0xA5, runner.CMD_SET_CFG])]
             self.assertEqual(len(set_cfg_pkts), 1)
@@ -445,7 +459,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             with redirect_stdout(buf):
                 rc = runner.main([
                     "--port",
-                    "/dev/fake0",
+                    port,
                     "--program",
                     str(hex_path),
                     "--host-mask",
@@ -461,7 +475,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
             self.assertEqual(payload_json["host_mask"], "0xfe")
 
         with self.assertRaises(SystemExit):
-            runner.main(["--port", "/dev/fake0", "--program", str(hex_path), "--host-mask", "0x100"])
+            runner.main(["--port", port, "--program", str(hex_path), "--host-mask", "0x100"])
 
     def test_host_bridge_bench_and_flash_staging_codec(self) -> None:
         codec = runner.HostBridgeCodec
@@ -787,8 +801,6 @@ class IcepiZeroFpgaTests(unittest.TestCase):
     def test_posix_termios_serial_fallback_over_pty_without_pyserial(self) -> None:
         """Exercise stdlib POSIX `termios` + `select` fallback over a real OS pty pair
         when `pyserial` (`import serial`) is unavailable."""
-        import os
-        import threading
 
         if os.name != "posix":
             self.skipTest("POSIX pty test")
@@ -883,22 +895,30 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         try:
             hex_path = REPO_ROOT / "firmware" / "build" / "demo_roundtrip.hex"
             layout_bytes, _ = runner.mkflash.build_layout(REPO_ROOT / "firmware" / "flash_layout.json")
-            with mock.patch.dict(sys.modules, {"serial": None}):
-                pins = runner.read_pins_on_serial_hardware(slave_name, baud=baud)
-                self.assertEqual(pins["uo_out"], 0xA5)
-                runner.soft_reset_serial_hardware(slave_name, baud, hold_rst=True, bench_flags=0x02)
-                for bridge_version, image in ((2, layout_bytes[:4096]), (3, layout_bytes)):
-                    with self.subTest(bridge_version=bridge_version):
-                        exec_res = runner.run_on_serial_hardware(
-                            port=slave_name,
-                            baud=baud,
-                            bank_hex_paths={0: hex_path},
-                            capture_cycles=16,
-                            bench_flags=runner.BENCH_FLASH_EMU_EN,
-                            flash_image_bytes=image,
-                        )
-                        self.assertEqual(exec_res.hw_crc, exec_res.expected_crc)
-                        self.assertEqual(len(exec_res.rle_records), 1)
+            with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, {"serial": None}):
+                install_local_ssh(Path(tmp))
+                by_path = Path(tmp) / "pci-0000:00:14.0-usb-0:4:1.0-port0"
+                by_path.symlink_to(slave_name)
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(runner.main(["--port", str(by_path), "--read-pins", "--baud", str(baud)]), 0)
+                self.assertEqual(json.loads(output.getvalue())["uo_out"], "0xa5")
+                with mock.patch.dict(os.environ, PATH=tmp):
+                    for port in (slave_name, f"ssh://pi@bench{slave_name}"):
+                        pins = runner.read_pins_on_serial_hardware(port, baud=baud)
+                        self.assertEqual(pins["uo_out"], 0xA5)
+                        runner.soft_reset_serial_hardware(port, baud, hold_rst=True, bench_flags=0x02)
+                        for bridge_version, image in ((2, layout_bytes[:4096]), (3, layout_bytes)):
+                            with self.subTest(bridge_version=bridge_version):
+                                exec_res = runner.run_on_serial_hardware(
+                                    port=port,
+                                    baud=baud,
+                                    bank_hex_paths={0: hex_path},
+                                    capture_cycles=16,
+                                    bench_flags=runner.BENCH_FLASH_EMU_EN,
+                                    flash_image_bytes=image,
+                                )
+                                self.assertEqual(exec_res.hw_crc, exec_res.expected_crc)
+                                self.assertEqual(len(exec_res.rle_records), 1)
         finally:
             stop_evt.set()
             os.close(slave_fd)
@@ -960,6 +980,333 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         # Write the low address last so an aliased high read returns 0x3C.
         chunks = [(0x2C00, b"\xA7"), (0x0C00, b"\x3C")]
         self.assertEqual(self._spi_readback(chunks, 0x2C00, 1), b"\xA7")
+
+    @unittest.skipUnless(os.name == "posix", "SSH subprocess stand-in uses a POSIX shell")
+    def test_remote_programming_checks_gpio_before_sram_and_flash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            install_local_ssh(directory)
+            bitstream = directory / "input.bit"
+            bitstream.write_bytes(bytes(range(256)))
+            log = directory / "calls"
+            loader = directory / "openFPGALoader"
+            # Record the received bytes and destination; the remote temp file is removed on exit.
+            loader.write_text(f"#!{sys.executable}\n" + textwrap.dedent("""
+                import os, sys
+                from pathlib import Path
+                if sys.argv[1:] == ["--list-boards"]:
+                    print("icepi-zero")
+                else:
+                    bit = next(Path(x) for x in sys.argv[1:] if x.endswith(".bit"))
+                    assert bit.read_bytes() == bytes(range(256))
+                    with open(os.environ["CALLS"], "a") as out:
+                        print("program", "flash" if "--write-flash" in sys.argv else "sram", file=out)
+            """))
+            loader.chmod(0o755)
+            cli = [sys.executable, str(FPGA_DIR / "run_icepi_zero.py"), "--flash",
+                   "--port", "ssh://pi@board/dev/ttyUSB0", "--bitstream", str(bitstream)]
+            env = {**os.environ, "PATH": tmp, "CALLS": str(log)}
+            for tool_name in ("pinctrl", "raspi-gpio"):
+                tool = directory / tool_name
+                tool.write_text(f"#!{sys.executable}\n" + textwrap.dedent("""
+                    import os, sys
+                    from pathlib import Path
+                    with open(os.environ["CALLS"], "a") as out:
+                        print(*sys.argv[1:], file=out)
+                    if sys.argv[1] == "get":
+                        print(os.environ["READBACK"])
+                """))
+                tool.chmod(0o755)
+                for problem in ("", "output14", "alt10", "missing27", "unknown", "duplicate"):
+                    with self.subTest(tool=tool_name, problem=problem):
+                        states = []
+                        for pin in range(8, 28):
+                            if pin == 27 and problem == "missing27":
+                                continue
+                            if tool_name == "pinctrl":
+                                mode = "op dh" if pin == 14 and problem == "output14" else "ip"
+                                if pin == 10 and problem == "alt10":
+                                    mode = "a0"
+                                states.append(f"{pin:2}: {mode}    -- | hi // GPIO{pin}")
+                            else:
+                                mode = "OUTPUT" if pin == 14 and problem == "output14" else "INPUT"
+                                if pin == 10 and problem == "alt10":
+                                    mode = "SPI0_MOSI"
+                                states.append(f"GPIO {pin}: level=1 func={mode}")
+                        if problem == "unknown":
+                            states[0] = "state unavailable"
+                        if problem == "duplicate":
+                            states.append(states[-1])
+                        destination = "flash" if tool_name == "raspi-gpio" else "sram"
+                        options = ["--write-flash"] if destination == "flash" else []
+                        log.write_text("")
+                        result = subprocess.run(cli + options, env={**env, "READBACK": "\n".join(states)},
+                                                capture_output=True, text=True, timeout=10, check=False)
+                        self.assertEqual(result.returncode == 0, not problem, result.stderr)
+                        calls = ["set 14 ip pn", "get 8-27"]
+                        if not problem:
+                            calls.append(f"program {destination}")
+                        self.assertEqual(log.read_text().splitlines(), calls)
+                tool.unlink()
+            log.write_text("")
+            result = subprocess.run(cli, env=env, capture_output=True, text=True, timeout=10, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("requires pinctrl or raspi-gpio", result.stderr)
+            self.assertFalse(log.read_text())
+
+    def test_ssh_timeout_eof_and_nonzero_exit(self) -> None:
+        import icepi_ssh
+
+        for response, error in (
+            ("os.write(1, b'x')", EOFError),
+            ("time.sleep(30)", TimeoutError),
+            ("os.write(1, b'xy'); sys.exit(9)", RuntimeError),
+        ):
+            with self.subTest(response=response):
+                child = [sys.executable, "-c", "import os, sys, time; os.read(0, 5); " + response]
+                with (
+                    mock.patch.object(icepi_ssh, "ssh_command", return_value=child),
+                    self.assertRaises(error),
+                    icepi_ssh.SshSerial("pi", "/dev/ttyUSB0", 1_000_000, 0.5) as ser,
+                ):
+                    ser.read(2)
+
+    def local_uart(self) -> str:
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        return os.ttyname(slave)
+
+    def test_failed_pair_preserves_concurrent_peer(self) -> None:
+        barrier = threading.Barrier(2, timeout=5)
+        bad_port, b, good_port, d = (self.local_uart() for _ in range(4))
+
+        def bench(args, port_a, port_b, *, publish, on_first_phase):
+            barrier.wait()
+            if port_a == bad_port:
+                raise EOFError("short SSH serial reply")
+            return {"bench": "smoke", "pm_crc": "0x1234", "grade": {"protocol": "uart_tx", "frames": ["0x5a", "0xa5"]}}
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(runner, "run_bench", side_effect=bench):
+            stem = Path(tmp) / "pairs"
+            rc = runner.main(["--bench", "smoke", "--pair", f"{bad_port},{b}", "--pair", f"{good_port},{d}",
+                              "--evidence-out", str(stem)])
+            self.assertEqual(rc, 1)
+            summary = json.loads(stem.with_suffix(".json").read_text())
+            self.assertEqual(summary["platform"], "fpga")
+            self.assertEqual(summary["error_count"], 1)
+            self.assertEqual(summary["verified_frames"], 2)
+            bad, good = summary["pairs"]
+            self.assertFalse(bad["pass"])
+            self.assertIn("short SSH", bad["failure"]["message"])
+            self.assertTrue(good["pass"])
+
+    def test_missing_local_endpoint_never_selects_default_programmer(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(runner, "flash_bitstream") as program,
+            mock.patch.object(runner, "read_pins_on_serial_hardware") as read_pins,
+            redirect_stderr(io.StringIO()),
+        ):
+            for port in ("rig-1a/dev/ttyUSB0", tmp, ""):
+                for extra in ([], ["--read-pins"]):
+                    with self.subTest(port=port, extra=extra), self.assertRaises(SystemExit) as failure:
+                        runner.main(["--flash", "--write-flash", "--port", port, *extra])
+                    self.assertEqual(failure.exception.code, 2)
+                    program.assert_not_called()
+                    read_pins.assert_not_called()
+
+    def test_single_bench_validates_board_targets_before_programming(self) -> None:
+        board_a = "ssh://pi@board-a/dev/ttyUSB0"
+        board_b = "ssh://pi@board-b/dev/ttyUSB0"
+        invalid = (
+            (["--port", "pi@rig-1a:/dev/ttyUSB0"], "invalid board endpoint"),
+            (["--port", "rig-1a:/dev/ttyUSB0"], "invalid board endpoint"),
+            (["--port", "ssh//rig-1a/dev/ttyUSB0"], "invalid board endpoint"),
+            (["--bench", "identify", "--port", board_a], "requires --port <boardA> and --port-b <boardB>"),
+            (["--bench", "can-handshake", "--port-b", board_b], "requires --port <boardA> and --port-b <boardB>"),
+            (["--bench", "smoke"], "--port <dev>"),
+            (["--read-pins"], "--read-pins requires --port"),
+            (["--boot-rom"], "hardware capture requires --port"),
+            (["--read-pins", "--port", board_a, "--port-b", board_b], "--port-b requires"),
+            (["--bench", "smoke", "--port", board_a, "--port-b", board_b], "--port-b requires"),
+            (["--bench", "smoke", "--sim-loopback", "--port", board_a], "--flash cannot be combined"),
+            (["--bench", "identify", "--port", board_a, "--port-b", "ssh://broken"], "invalid board endpoint"),
+            (["--bench", "identify", "--port", board_a, "--port-b", board_a], "separate boards"),
+            (["--bench", "identify", "--port", board_a, "--port-b", "ssh://pi@board-a/dev/ttyUSB1"],
+             "one Icepi per SSH host"),
+            (["--bench", "identify", "--port", "/dev/ttyUSB0", "--port-b", "/dev/ttyUSB1"], "one Icepi per SSH host"),
+        )
+        for options, message in invalid:
+            with (
+                self.subTest(options=options),
+                mock.patch.object(runner, "flash_bitstream") as program,
+                mock.patch.object(runner, "run_bench"),
+                mock.patch.object(runner, "ssh_target", side_effect=lambda host: (host, 22)),
+                mock.patch.object(runner, "read_pins_on_serial_hardware"),
+                redirect_stderr(io.StringIO()) as errors,
+            ):
+                try:
+                    status = runner.main(["--flash", "--write-flash", *options])
+                except SystemExit as exc:
+                    status = exc.code
+                program.assert_not_called()
+                self.assertEqual(status, 2)
+                self.assertIn(message, errors.getvalue())
+
+        with (
+            mock.patch.object(runner, "flash_bitstream") as program,
+            mock.patch.object(runner, "read_pins_on_serial_hardware", return_value={}) as read_pins,
+            mock.patch.object(runner, "run_bench") as bench,
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(runner.main(["--flash", "--read-pins", "--port", board_a]), 0)
+            self.assertEqual([call.kwargs["endpoint"] for call in program.call_args_list], [board_a])
+            read_pins.assert_called_once_with(board_a, runner.DEFAULT_BAUD)
+            program.reset_mock()
+            self.assertEqual(runner.main(["--flash", "--bench", "identify", "--port", board_a, "--port-b", board_b]), 0)
+            self.assertEqual([call.kwargs["endpoint"] for call in program.call_args_list], [board_a, board_b])
+            self.assertEqual(bench.call_args.args[1:], (board_a, board_b))
+
+    def test_ssh_programmer_aliases_rejected_before_any_write(self) -> None:
+        a, b, c, alias = [f"ssh://pi@{host}/dev/ttyUSB0" for host in ("rig", "b", "c", "alias")]
+
+        def config(command, **kwargs):
+            self.assertEqual(command[:2], ["ssh", "-G"])
+            host = command[-1].split("@")[-1]
+            return f"hostname {'rig' if host == 'alias' else host}\nport 2222\n"
+
+        for options in (["--port", a, "--port-b", alias], ["--pair", f"{a},{b}", "--pair", f"{c},{alias}"]):
+            with (
+                self.subTest(options=options),
+                mock.patch("icepi_ssh.subprocess.check_output", side_effect=config),
+                mock.patch.object(runner, "flash_bitstream") as program,
+                redirect_stderr(io.StringIO()) as errors,
+                self.assertRaises(SystemExit) as failure,
+            ):
+                runner.main(["--flash", "--write-flash", "--bench", "can-handshake", *options])
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn("separate boards", errors.getvalue())
+            program.assert_not_called()
+
+    def test_serial_only_checks_effective_uart_before_dispatch(self) -> None:
+        a = "ssh://pi@rig/dev/ttyUSB0"
+        alias = "ssh://other@alias/dev/ttyUSB0"
+        b = "ssh://b/dev/ttyUSB0"
+        c = "ssh://c/dev/ttyUSB0"
+
+        def config(command, **kwargs):
+            host = command[-1].split("@")[-1]
+            name = "RIG." if host in ("alias", "alternate") else host
+            port = 22 if host == "alternate" else 2222
+            return f"hostname {name}\nport {port}\n"
+
+        with (
+            mock.patch("icepi_ssh.subprocess.check_output", side_effect=config),
+            mock.patch.object(runner, "run_bench") as bench,
+            mock.patch("icepi_pairs.run_pairs") as pairs,
+            redirect_stderr(io.StringIO()) as errors,
+        ):
+            for options in (["--bench", "identify", "--port", a, "--port-b", alias],
+                            ["--bench", "smoke", "--pair", f"{a},{b}", "--pair", f"{c},{alias}"]):
+                with self.subTest(options=options), self.assertRaises(SystemExit) as failure:
+                    runner.main(options)
+                self.assertEqual(failure.exception.code, 2)
+                self.assertIn("separate boards", errors.getvalue())
+                bench.assert_not_called()
+                pairs.assert_not_called()
+
+            for other in (alias.replace("USB0", "USB1"), "ssh://pi@alternate/dev/ttyUSB0"):
+                self.assertEqual(runner.main(["--bench", "identify", "--port", a, "--port-b", other]), 0)
+                self.assertEqual(bench.call_args.args[1:], (a, other))
+
+    def test_missing_ssh_config_prevents_programming(self) -> None:
+        with (
+            mock.patch("icepi_ssh.subprocess.check_output", return_value="port 22\n"),
+            mock.patch.object(runner, "flash_bitstream") as program,
+            redirect_stderr(io.StringIO()) as errors,
+            self.assertRaises(SystemExit) as failure,
+        ):
+            runner.main(["--flash", "--bench", "can-handshake", "--pair",
+                         "ssh://a/dev/ttyUSB0,ssh://b/dev/ttyUSB0"])
+        self.assertEqual(failure.exception.code, 2)
+        self.assertIn("cannot resolve SSH target", errors.getvalue())
+        program.assert_not_called()
+
+    def test_failed_second_phase_keeps_verified_first_phase(self) -> None:
+        for bench, first, second, grade, calls in (
+            ("can-handshake", "solo_no_ack", "connected_ack",
+             {"protocol": "can_2a", "uo_status": "0x61", "data": ["0x11", "0x1f", "0x22"]}, 1),
+            ("identify", "uart_slot", "can_flash_boot_slot",
+             {"protocol": "uart_tx", "frames": ["0x5a", "0xa5"]}, 2),
+        ):
+            with (
+                self.subTest(bench=bench),
+                tempfile.TemporaryDirectory() as tmp,
+                mock.patch.object(runner, "soft_reset_serial_hardware"),
+                mock.patch.object(runner, "run_on_serial_hardware", side_effect=[None] * calls + [EOFError("arming B")]),
+                mock.patch.object(runner, "grade_trace", return_value=grade),
+                mock.patch.object(runner, "read_pins_on_serial_hardware", return_value={"uo_out": 0xa5, "uio_out": 0}),
+            ):
+                stem = Path(tmp) / "partial"
+                pair_ports = f"{self.local_uart()},{self.local_uart()}"
+                self.assertEqual(runner.main(["--bench", bench, "--pair", pair_ports, "--repeat", "2",
+                                              "--evidence-out", str(stem)]), 1)
+                _, transfer, summary = map(json.loads, stem.with_suffix(".jsonl").read_text().splitlines())
+                self.assertFalse(summary["pass"])
+                self.assertEqual(transfer["phase"], first)
+                self.assertEqual(transfer["evidence"]["grade"], grade)
+                self.assertEqual(summary["verified_frames"], calls)
+                pair = summary["pairs"][0]
+                self.assertEqual(pair["completed"], 0)
+                self.assertEqual(pair["failure"], {"iteration": 1, "phase": second, "message": "arming B"})
+
+    def test_pair_programming_once_per_board(self) -> None:
+        endpoints = [f"ssh://pi@board{i}/dev/ttyUSB0" for i in range(4)]
+        evidence = {"bench": "smoke", "pm_crc": "0x1234", "grade": {"protocol": "uart_tx", "frames": ["0xa5"]}}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(runner, "flash_bitstream") as program,
+            mock.patch.object(runner, "ssh_target", side_effect=lambda host: (host.split("@")[-1].lower(), 22)),
+            mock.patch.object(runner, "run_bench", return_value=evidence),
+        ):
+            args = ["--flash", "--bench", "smoke", "--repeat", "2",
+                    "--pair", ",".join(endpoints[:2]), "--pair", ",".join(endpoints[2:]),
+                    "--evidence-out", str(Path(tmp) / "pairs")]
+            self.assertEqual(runner.main(args), 0)
+            self.assertCountEqual([call.kwargs["endpoint"] for call in program.call_args_list], endpoints)
+            program.reset_mock()
+            with self.assertRaises(SystemExit):
+                runner.main(args + ["--sim-loopback"])
+            with self.assertRaises(SystemExit):
+                runner.main(args + ["--pair", "ssh://other@BOARD0/dev/ttyUSB0,ssh://pi@x/dev/ttyUSB0"])
+            program.assert_not_called()
+
+    def test_parallel_pair_rehearsal(self) -> None:
+        if ALLOW_NO_IVERILOG and not shutil.which("iverilog"):
+            self.skipTest("iverilog not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            stem = Path(tmp) / "pairs"
+            rc = runner.main([
+                "--bench", "smoke", "--sim-loopback", "--repeat", "2",
+                "--pair", "a,b", "--pair", "c,d", "--evidence-out", str(stem),
+            ])
+            self.assertEqual(rc, 0)
+            records = [json.loads(line) for line in stem.with_suffix(".jsonl").read_text().splitlines()]
+            summary = json.loads(stem.with_suffix(".json").read_text())
+            import check_run_log
+
+            validated = check_run_log.check_log(records, publish=True)
+            self.assertTrue(validated.ok, validated.errors)
+            self.assertEqual(records[-1], summary)
+            self.assertEqual(summary["verified_frames"], 8)
+            self.assertEqual(summary["error_count"], 0)
+            self.assertGreater(summary["frames_per_second"], 0)
+            for pair_id in ("pair-1", "pair-2"):
+                runs = [r for r in records if r.get("pair_id") == pair_id]
+                self.assertEqual([r["iteration"] for r in runs], [1, 2])
+                self.assertTrue(all(r["pass"] and r["platform"] == "fpga_rtl_sim_rehearsal" for r in runs))
+                self.assertIn(pair_id, stem.with_suffix(".md").read_text())
 
     def test_turnkey_bench_commands_rehearsed_in_iverilog(self) -> None:
         has_iverilog = bool(
