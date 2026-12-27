@@ -19,8 +19,9 @@ import json
 import math
 import re
 import sys
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence, TextIO
+from typing import Any, TextIO
 
 FORMAT_NAME = "2am-protocol-run-log"
 SCHEMA_VERSION = 1
@@ -138,8 +139,12 @@ def parse_jsonl(text: str) -> list[dict[str, Any]]:
     """Parse strict UTF-8 JSON Lines into a list of record dicts."""
     if not text or not text.strip():
         raise RunLogFormatError("run log is empty")
-    records: list[dict[str, Any]] = []
-    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+    return list(iter_jsonl(text.splitlines()))
+
+
+def iter_jsonl(lines: Iterable[str]) -> Iterator[dict[str, Any]]:
+    """Read JSON Lines records without buffering an entire capture."""
+    for line_no, raw_line in enumerate(lines, start=1):
         if not raw_line.strip():
             raise RunLogFormatError(f"line {line_no}: blank lines are not permitted in JSON Lines")
         try:
@@ -148,8 +153,7 @@ def parse_jsonl(text: str) -> list[dict[str, Any]]:
             raise RunLogFormatError(f"line {line_no}: invalid JSON: {exc}") from exc
         if not isinstance(obj, dict):
             raise RunLogFormatError(f"line {line_no}: JSON record must be an object")
-        records.append(obj)
-    return records
+        yield obj
 
 
 def read_run_log(path: Path | str) -> list[dict[str, Any]]:
@@ -831,6 +835,13 @@ class RunLogBuilder:
             out.append(win_by_slot[current_slot].to_summary_record(last_t_ns))
         out.append(summary.to_summary_record(last_t_ns))
         return out
+
+    def drain_events(self) -> list[dict[str, Any]]:
+        """Take the accumulated events in timestamp order for incremental export."""
+        self._events.sort(key=lambda item: (item[0], item[1]))
+        events = [event for _, _, event in self._events]
+        self._events.clear()
+        return events
 
 
 # ===========================================================================
