@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 537/537 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 543/543 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 537,
-    "passed_count": 537,
+    "check_count": 543,
+    "passed_count": 543,
     "checks": [
       {
         "check": "present",
@@ -169,6 +169,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "scripts/assurance_coverage.py",
+        "passed": true,
+        "content_hash": "sha256:22fd83f2546497c3a6cfe4b8a0a6a858c15d8d8a2abeb356bfebd391e2f0c95f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "scripts/check_evidence_inventories.py",
         "passed": true,
         "content_hash": "sha256:23601f7131b3ac5a1bbf2ec63e2d0782edc9e93e1df98e0df3166d47d5a6b087"
@@ -199,7 +206,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:b8d0e86b4608e1e2361329c929061d659f09d04e7351c086ba8e0274e5c9e232"
+        "content_hash": "sha256:e77e34238157b70aaccedf2f32a8836974de555d4339be3d9a5fbef14098cefc"
       },
       {
         "check": "present",
@@ -241,7 +248,7 @@
         "role": "testbench",
         "path": "scripts/test_icepi_zero_fpga.py",
         "passed": true,
-        "content_hash": "sha256:bf72efd15907be6d58c487648171d457622954b9452e6f864ad5a39217ca1e19"
+        "content_hash": "sha256:e8dd6cccb949c0cc7d500b9c547e80af342292d1ef90c2eb359eec1f5b8c167a"
       },
       {
         "check": "present",
@@ -269,7 +276,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:c3b7c7d81a39cef3f18730ff3813b98e8cff171d8f3b8582810037be82706769"
+        "content_hash": "sha256:706ee3baf590160a194b17c41fdbf8fc23e44a28aaa647b155b5e4f6e4a68bec"
       },
       {
         "check": "present",
@@ -641,6 +648,13 @@
         "path": "verification/reference_models/dmx512.py",
         "passed": true,
         "content_hash": "sha256:292672074ffec683d3133c26b620bb0ba51d2eb5fde3d8066e3f0dc14e2bc651"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/reference_models/ethernet_10bt.py",
+        "passed": true,
+        "content_hash": "sha256:4d998da7fd0625c02dda269a097fdfb3fcca74aa613303c8e56846d5fd9a5007"
       },
       {
         "check": "present",
@@ -1222,6 +1236,13 @@
         "path": "verification/sdf_rx_samples.py",
         "passed": true,
         "content_hash": "sha256:134cd2324fb3b52c56c966574c3842aa5e8147117989ba8a0c9a8cf8b7cf7d26"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/sdf_td_skew.py",
+        "passed": true,
+        "content_hash": "sha256:38bc80ed005cca1577da95c6da1c5caf721616329402ef94553d0c1a11c4116f"
       },
       {
         "check": "present",
@@ -2049,6 +2070,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "scripts/assurance_coverage.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/check_evidence_inventories.py",
         "declared": 0,
         "passed": true
@@ -2519,6 +2547,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/reference_models/dmx512.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/reference_models/ethernet_10bt.py",
         "declared": 0,
         "passed": true
       },
@@ -3100,6 +3135,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/sdf_rx_samples.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/sdf_td_skew.py",
         "declared": 0,
         "passed": true
       },
@@ -3796,7 +3838,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:9d32f4cc2f795e0e63614cdaf2e6f67ca68bcfc27870e54d41ba21308fda88f9"
+      "content_hash": "sha256:d96d9b2293b064e9a8d1b6641106d08cd085161382c129af515ef89c12316701"
     }
   }
 }
