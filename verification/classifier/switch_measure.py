@@ -115,20 +115,45 @@ def spec() -> dict:
     }
 
 
+def drops(trace, result, since_ns: int = 0) -> tuple[int, int]:
+    """`(drops, corrections)` from `since_ns` on: every change away from the
+    trace's own protocol while it was held, and every rejection of a name
+    that was wrong. `score.false_rejections` counts at most one per trace and
+    only after a right first answer; this counts each transition."""
+    dropped = corrected = 0
+    previous = None
+    for t_ns, answer in score._timeline(result):
+        if t_ns >= since_ns:
+            if previous == trace.label and answer != trace.label:
+                dropped += 1
+            elif answer == traces.UNKNOWN and previous not in (None, trace.label):
+                corrected += 1
+        previous = answer
+    return dropped, corrected
+
+
+def steady_drops(trace_set, results) -> tuple[int, float]:
+    by_id = {r.trace_id: r for r in results}
+    count = sum(drops(t, by_id[t.trace_id])[0] for t in trace_set)
+    return count, sum(t.duration_ns for t in trace_set) / 3.6e12
+
+
 def measure_switches() -> tuple[list, dict]:
     switched = switch_set()
     results = [watch.result(t, watch.chain(t.waveform(), load_ns=LOAD_NS)) for t in switched]
     report = score.score_switches(switched, results)
     # the same-protocol pairs: score_switches has no rejection to time, so count them
     same = [(t, r) for t, r in zip(switched, results) if t.switches[0][1] == t.label]
-    same_rejected = sum(1 for t, r in same
-                        if any(a == traces.UNKNOWN for _, a in score._timeline(r)))
+    after = [drops(t, r, t.switches[0][0]) for t, r in same]
+    same_rejected = sum(d for d, _ in after)
+    same_corrected = sum(c for _, c in after)
     return switched, {
         "switch_traces": len(switched),
         "pairs": {p.name: {"n": p.n, "defined": p.defined, "median_ns": p.median_ns, "p95_ns": p.p95_ns}
                   for p in report.pairs},
         "wrong_names": report.wrong, "committed_names": report.committed,
         "same_protocol_rejections": same_rejected, "same_protocol_traces": len(same),
+        "same_protocol_corrections": same_corrected,
     }
 
 
@@ -136,11 +161,11 @@ def measure() -> tuple[str, dict]:
     _switched, numbers = measure_switches()
     steady = steady_set()
     steady_results = [watch.result(t, watch.chain(t.waveform(), load_ns=LOAD_NS)) for t in steady]
-    false_count, hours = score.false_rejections(steady, steady_results)
+    false_count, hours = steady_drops(steady, steady_results)
     per_rate = {}
     for t, r in zip(steady, steady_results):
         key = t.trace_id.rsplit("-", 1)[0]
-        n, h = score.false_rejections([t], [r])
+        n, h = steady_drops([t], [r])
         d = per_rate.setdefault(key, {"traces": 0, "false_rejections": 0, "hours": 0.0})
         d["traces"] += 1
         d["false_rejections"] += n
@@ -162,7 +187,8 @@ def format(numbers: dict, steady) -> str:
     out += ["",
             f"Wrong names on the switched traces: {numbers['wrong_names']} of {numbers['committed_names']} committed names, "
             f"over {numbers['switch_traces']} traces.",
-            f"Same protocol at a new rate ({numbers['same_protocol_traces']} traces): {numbers['same_protocol_rejections']} rejections.",
+            f"Same protocol at a new rate ({numbers['same_protocol_traces']} traces): {numbers['same_protocol_rejections']} drops of a correctly held name "
+            f"after the switch, {numbers['same_protocol_corrections']} rejections correcting an earlier wrong name.",
             "", "| steady traffic | traces | false rejections | simulated hours |", "|---|---|---|---|"]
     for key in sorted(numbers["steady_per_rate"]):
         d = numbers["steady_per_rate"][key]
@@ -193,7 +219,8 @@ def main(argv=None) -> int:
         _, got = measure_switches()
         want = json.loads(NUMBERS.read_text(encoding="utf-8"))
         keys = ("switch_traces", "pairs", "wrong_names", "committed_names",
-                "same_protocol_rejections", "same_protocol_traces")
+                "same_protocol_rejections", "same_protocol_traces",
+                "same_protocol_corrections")
         bad = [k for k in keys if got[k] != want.get(k)]
         if json.loads(HERE.read_text(encoding="utf-8")) != spec():
             bad.append(str(HERE))

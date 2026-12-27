@@ -13,8 +13,8 @@ model (`rules.py`, unchanged):
   the same edge as the frozen image; the re-entry `JMP start` puts PC 0 three
   edges after a post, and the silence `BZ start` one edge after its branch.
 * `Judge` is the supervisor: held name, contrary flag, own-traffic latch and
-  the status byte on `uo_out`; `uart`, `can` and `spi` are judged, `i2c` and
-  `ws2812` are held and never rejected (DR 0034 section 2.3). The latch vetoes only `i2c` and `spi` names:
+  the status byte on `uo_out`; `uart`, `can` and `spi` are judged, a held
+  `i2c` or `ws2812` is replaced by the next name (DR 0034 section 2.3). The latch vetoes only `i2c` and `spi` names:
   a burst that contains the chip's own `W1` has two wires and can be called
   nothing else, while a single-wire name or `unknown` is evidence as usual.
 * `chain` runs both over a waveform and returns the judge, whose status
@@ -210,7 +210,7 @@ def posts(waveform: traces.Waveform, own_low: Optional[Callable[[int, int], bool
 class Judge:
     """`supervisor_watch.asm`'s judge (DR 0034 section 2.3), one `read` per
     verdict. `held` is a name code (0: nothing), `contrary` the one-burst
-    memory, `status` the byte on `uo_out`, `events` every status write as
+    memory, `status` the byte on `uo_out`, `events` every status change as
     `(t_ns, status)`, and `log` every verdict with what was done."""
 
     def __init__(self) -> None:
@@ -227,12 +227,10 @@ class Judge:
         own_seen = self.own or own
         self.own = False
         action = "none"
-        if self.held == 0:
+        if self.held == 0 or CODE_TO_NAME[self.held] not in JUDGED:
             if code is not None:
                 self._accept(t_ns, code)
                 action = "accept"
-        elif CODE_TO_NAME[self.held] not in JUDGED:
-            action = "held-without-image"
         elif code == self.held:
             self.contrary = False
             action = "consistent"
@@ -253,8 +251,10 @@ class Judge:
 
     def _accept(self, t_ns: int, code: int) -> None:
         self.held, self.contrary = code, False
-        self.status = STATUS_ACCEPTED | code
-        self.events.append((t_ns, self.status))
+        status = STATUS_ACCEPTED | code
+        if status != self.status:     # the pins do not change on a repeat
+            self.status = status
+            self.events.append((t_ns, self.status))
 
     @property
     def timeline(self) -> list[tuple[int, str]]:

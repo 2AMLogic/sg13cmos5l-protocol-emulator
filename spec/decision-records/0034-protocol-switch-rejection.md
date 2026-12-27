@@ -100,6 +100,11 @@ The accepted byte is written when the verdict is read, before the load; the
 load itself is the frozen loader's (52,495 cycles, record
 `firmware-supervisor 20261224-191558-732e32e`).
 
+**Note 2026-12-27 (review of #886).** The first image wrote `0x80` before
+stopping the engine, so the status said "rejected" while the old peer still
+drove `W1`. `0x80` is now written after Engine 2 is stopped and its pins are
+released; the loader differs from `supervisor.asm` in that one exit branch.
+
 #### 2.3 The judge
 
 Let `held` be the accepted name (none after reset and after a rejection) and
@@ -136,6 +141,13 @@ frozen classifier; they were never meant to be read one after another.
 switch to traffic the classifier cannot name is not detected, and the old
 peer stays loaded (passive, by DR 0033's rule, until a valid frame comes).
 
+**Note 2026-12-27 (amends rule 1, review of #886).** "Held and never
+rejected" let one wrong `i2c` or `ws2812` name disable switching until reset.
+The watch layout has no image for either (so no `i2c` master clocks the listen
+wire here). A held `i2c` or `ws2812` is now treated as rule 1 treats nothing
+held: the next protocol name is accepted and replaces it, with no `0x80`
+(nothing was running), and `0xC0` changes nothing.
+
 #### 2.4 The chip's own traffic is not evidence
 
 With separate receive and transmit wires (UART) the peer's replies on `W1`
@@ -158,6 +170,11 @@ undetectable: `uart_peer`, still loaded, takes the CAN edges for start bits
 and answers on `W1`, so the latch was set for every `can` verdict and none
 was judged. The veto is therefore limited to the two names our own wire can
 produce.
+
+**Note 2026-12-27 (defect, review of #886).** The first image latched on the
+wrong level: it set the latch when `W1` read high (idle) and not when it read
+low, so it vetoed every `i2c` and `spi` verdict while idle. The branch is
+corrected and `test_classifier_watch.py` drives both levels.
 
 The supervisor does **not** hold `W1` high itself. DR 0030 section 4 keeps
 the bus row undriven until a protocol engine owns it, and a released `W1`
@@ -223,6 +240,14 @@ Everything in this section was measured after sections 2 and 3 were committed
 model of section 1 and 2 (`watch.py`, at the 20 ns clock) and by
 `verification/test_firmware_protocol_switch.py` on the RTL. Nothing above was
 edited to fit them; where a reading was not met, a dated note under it says so.
+
+**Note 2026-12-27 (after review).** Sections 5.1 to 5.3 are regenerated with
+the corrected images (notes under 2.2 to 2.4) and with a corrected scorer:
+every drop of a correctly held name after the switch is counted, a rejection
+of an earlier wrong name is counted separately as a correction, and steady
+traffic counts every drop, not at most one per trace. The first version
+attributed `switch-uart-to-uart-00003` to a `can` to `can` rate change; it was
+a correction of a wrong `can` name on a `uart` to `uart` trace.
 
 ### 5.1 Switches (host model, 120 per pair, seeds in `classifier/switch_set.json`)
 

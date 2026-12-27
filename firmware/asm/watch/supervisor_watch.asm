@@ -15,15 +15,15 @@
 ;   * State is LINE_CFG[6:0], which the loader never writes: [3:0] the held
 ;     name code (0 none; 2 uart, 4 can, 5 i2c, 6 spi, 7 ws2812), [5] one burst
 ;     of contrary evidence seen, [6] the chip's own transmit wire W1 read low.
-;   * Nothing held, or i2c or ws2812 held: a name is accepted (status, then
-;     the frozen load); 0xC0 changes nothing. i2c and ws2812 are held and never
-;     rejected (DR 0034 section 2.3).
+;   * Nothing held, or i2c or ws2812 held (no image behind either in the watch
+;     layout): a name is accepted (status, then the frozen load), replacing
+;     what was held; 0xC0 changes nothing (DR 0034 section 2.3).
 ;   * uart, can or spi held: the same name again clears the contrary flag, and
 ;     unknown (0xC0) is no evidence either way. A burst NAMED as another
 ;     protocol is contrary evidence; the second one, with no verdict naming
-;     the held protocol in between, rejects: status 0x80, Engine 2 stopped,
-;     its pin masks cleared, nothing held. The rejecting verdict loads
-;     nothing; the next name does.
+;     the held protocol in between, rejects: Engine 2 stopped,
+;     its pin masks cleared, nothing held, and only then status 0x80. The
+;     rejecting verdict loads nothing; the next name does.
 ;   * Our own transmit wire makes a second wire in the classifier's burst, and
 ;     a burst with two wires can only be called i2c or spi. W1 (uio[5],
 ;     CAN_TXD / TXD of both conversation images, driven only by the chip) is
@@ -53,7 +53,7 @@ poll_mbox:
         IN    R1, UIO_IN            ; W1 low = the chip itself is transmitting
         LDI   R2, 0x20
         AND   R1, R2
-        BZ    poll_own_done
+        BNZ   poll_own_done         ; idle high: nothing to latch
         LDI   R2, 0x40
         RCTL  R1, LINE_CFG          ; latch it (bit 6) until the next verdict is read
         OR    R1, R2
@@ -78,7 +78,7 @@ judge:
         BZ    judge_identify        ; nothing held: a name is accepted
         LDI   R2, 0x01
         AND   R2, R1                ; i2c (5) or ws2812 (7) held: the code's bit 0 is set
-        BNZ   poll_mbox             ; never rejected, never replaced (DR 0034 2.3)
+        BNZ   judge_identify        ; no image behind it: the next name replaces it
         LDI   R2, 0x0F
         AND   R2, R1                ; R2 = held (uart 2 or can 4)
         SUB   R2, R0                ; Z iff the verdict names the held protocol
@@ -104,18 +104,21 @@ judge_foreign:
         JMP   poll_mbox
 
 judge_consistent:
-        LDI   R2, 0xDF
-        AND   R1, R2                ; the held protocol is still there
-        WCTL  LINE_CFG, R1
+        WCTL  LINE_CFG, R0          ; verdict == held code (2, 4, 6): contrary clear
         JMP   poll_mbox
 
 judge_reject:
-        LDI   R1, 0x00
-        WCTL  LINE_CFG, R1          ; nothing held
-        LDI   R1, 0x80
-        OUT   UO_OUT, R1            ; status: rejected
         LDI   R0, 0x00              ; slot 0 for Engine 2: stop it and release its pins
+        WCTL  LINE_CFG, R0          ; nothing held; `released` publishes it
         JMP   handle_cmd
+
+released:                           ; Engine 2 is stopped and its pins are released
+        RCTL  R1, LINE_CFG
+        OR    R1, R1
+        BNZ   poll_mbox             ; ws2812 (cmd 0x80, slot 0): status already says so
+        LDI   R1, 0x80
+        OUT   UO_OUT, R1            ; status: rejected, only after the release
+        JMP   poll_mbox
 
 judge_identify:
         LDI   R1, 0xC0
@@ -123,7 +126,6 @@ judge_identify:
         BZ    poll_mbox             ; unknown: nothing to accept
         LDI   R2, 0x0F
         AND   R2, R0                ; name code: the byte itself, except ws2812
-        OR    R2, R2
         BNZ   judge_named
         LDI   R2, 0x07              ; ws2812 (0x80) -> code 7
 judge_named:
@@ -166,7 +168,7 @@ stop_target:
         WCTL  PIN_UIO_MASK, R3      ; release target uio pins while stopped/loading
         WCTL  PIN_UO_MASK, R3       ; release target uo_out pins
         OR    R0, R0                ; slot == 0 -> stop/release complete
-        BZ    poll_mbox
+        BZ    released
 
         ; Reset Engine 0 CRC-16 accumulator to 0x0000 and target PM_ADDR to 0.
         LDI   R1, 0x0F

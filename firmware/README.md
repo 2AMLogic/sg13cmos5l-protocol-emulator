@@ -2683,17 +2683,18 @@ what the pair does and records the readings and the results.
   posting `unknown`. Every verdict on a burst of eight edges or more is the
   frozen classifier's, on the same edge and with the same byte. Silence
   posts nothing; a line stuck low still posts `0xC0`.
-- **`supervisor_watch.asm`** (255 words, the Slot-0 ceiling) is
-  `supervisor.asm` with its loader unchanged from `handle_cmd` on and a
-  judge in front of it. The judge's state is `LINE_CFG[6:0]`: the held name
+- **`supervisor_watch.asm`** (254 of 255 words) is
+  `supervisor.asm` with a judge in front of its loader, which differs in one
+  exit branch (a rejection is published after the release). The judge's state is `LINE_CFG[6:0]`: the held name
   code (`uart 2`, `can 4`, `i2c 5`, `spi 6`, `ws2812 7`), a one-burst
   contrary flag, and a latch for the chip's own transmit wire `W1`. With
   `uart` or `can` held, the same name again clears the flag, `0xC0` changes
   nothing, and a burst **named as another protocol** sets it; the second one
-  rejects: status `0x80` on `uo_out`, Engine 2 stopped, its pin masks
-  cleared, nothing held. The rejecting verdict loads nothing; the next name
+  rejects: Engine 2 stopped, its pin masks cleared, nothing held, then
+  status `0x80` on `uo_out`. The rejecting verdict loads nothing; the next name
   is accepted (`0x40 | code` on `uo_out`) and loaded by the frozen loader.
-  `i2c` and `ws2812` are accepted and held, never rejected or replaced. `W1` is sampled in the mailbox poll; an `i2c` or `spi` verdict
+  A held `i2c` or `ws2812` (no image in this layout) is replaced by the next
+  name. `W1` is sampled in the mailbox poll; an `i2c` or `spi` verdict
   read while it was seen low is dropped, since a burst with `W1` in it has
   two wires and can be called nothing else.
 - **Measured** (`verification/test_firmware_protocol_switch.py`,
@@ -2702,7 +2703,7 @@ what the pair does and records the readings and the results.
   one cold power-up with only a flash. An error-passive CAN node is accepted
   `0x44`, Slot 4 is loaded, and the node is acknowledged and answered while the
   chip's own acknowledge and reply frames are on the bus (no rejection); 4.5 ms
-  of silence and one corrupted frame (a 200 µs dominant pulse) leave the status
+  of silence and one corrupted frame (a CAN frame with one bit inverted) leave the status
   at `0x44` with Engine 2 running; UART traffic is rejected (`0x80`, Engine 2
   stopped, `uio_oe[7:4] == 0`, `W1` never dominant while stopping and
   reloading) and accepted `0x42`. The firmware's status events match the host
