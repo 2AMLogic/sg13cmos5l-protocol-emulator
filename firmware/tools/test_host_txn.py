@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Unit tests for host_txn.py (issue #1045): refusal before anything is
+built, table patching, image identity, and reply decoding. Python 3 stdlib
+only; run with `python3 firmware/tools/test_host_txn.py`."""
+
+import hashlib
+import io
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import asm  # noqa: E402
+import host_txn as ht  # noqa: E402
+
+
+def run_main(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = ht.main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+class TestI2cRequest(unittest.TestCase):
+    def test_default_request_is_the_committed_image(self):
+        image = ht.I2C_DEFAULT_REQUEST.build_image()
+        committed = [int(l, 16) for l in ht.I2C_HEX.read_text().split()]
+        self.assertEqual(image.words, committed)
+        self.assertEqual(image.sha256, ht.image_digest(committed))
+        self.assertEqual(len(image.words), 225)
+
+    def test_table_layout_and_code_unchanged(self):
+        req = ht.I2cRequest(0x23, (0x01, 0x02, 0x03), 2)
+        words = req.build_image().words
+        base = ht.I2C_DEFAULT_REQUEST.build_image().words
+        self.assertEqual(words[:ht.I2C_TABLE], base[:ht.I2C_TABLE], "the code never changes")
+        self.assertEqual(words[ht.I2C_TABLE:], [
+            0x1046,              # address W: 0x23 << 1
+            0x1401, 0x1402, 0x1403,
+            0x1802,              # end of the write data; M = 2
+            0x1047,              # address R
+            0x1C01, 0x1C00,      # ACK the first byte, NACK the last
+        ])
+        self.assertEqual(words[ht.I2C_TABLE - 1], 0xF000, "the table follows HALT")
+        # the committed source says the same table address
+        self.assertIn(f"LDI   R3, 0x{ht.I2C_TABLE:02X}", ht.I2C_SRC.read_text())
+
+    def test_maximum_lengths_fit_the_store(self):
+        req = ht.I2cRequest(0x77, tuple(range(ht.I2C_WRITE_MAX)), ht.I2C_READ_MAX)
+        self.assertLessEqual(len(req.build_image().words), asm.WORD_COUNT)
+
+    def test_refusals(self):
+        cases = [
+            ht.I2cRequest(0x07, (), 0),                 # reserved address
+            ht.I2cRequest(0x78, (), 0),                 # above the static range
+            ht.I2cRequest(0x50, tuple(range(17)), 0),   # one over the maximum
+            ht.I2cRequest(0x50, (), 17),                # one over the maximum
+            ht.I2cRequest(0x50, (), -1),
+            ht.I2cRequest(0x50, (0x100,), 0),
+            ht.I2cRequest(0x50, (), "1"),
+            ht.I2cRequest(0x50, (), True),
+        ]
+        for req in cases:
+            with self.subTest(req=req):
+                with self.assertRaises(ht.RequestError):
+                    req.build_image()
+
+    def test_refusal_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "img.hex"
+            code, _o, err = run_main([
+                "i2c", "--address", "0x50", "--write", "5A", "--read", "17", "--out", str(out)])
+            self.assertEqual(code, 2)
+            self.assertIn("refused", err)
+            self.assertFalse(out.exists(), "a refused request must produce no image")
+
+    def test_build_is_deterministic_and_identified(self):
+        a = ht.I2cRequest(0x3A, (0x00, 0xFF), 4).build_image()
+        b = ht.I2cRequest(0x3A, (0x00, 0xFF), 4).build_image()
+        self.assertEqual(a.words, b.words)
+        self.assertEqual(a.sha256, b.sha256)
+        self.assertEqual(a.sha256, hashlib.sha256(
+            b"".join(w.to_bytes(2, "big") for w in a.words)).hexdigest())
+        self.assertNotEqual(a.sha256, ht.I2cRequest(0x3B, (0x00, 0xFF), 4).build_image().sha256)
+
+
+class TestSwdRequest(unittest.TestCase):
+    def test_default_request_is_the_committed_image(self):
+        image = ht.SWD_DEFAULT_REQUEST.build_image()
+        committed = [int(l, 16) for l in ht.SWD_HEX.read_text().split()]
+        self.assertEqual(image.words, committed)
+        self.assertEqual(len(image.words), 225)
+
+    def test_write_table(self):
+        req = ht.SwdRequest("write", 0x20000008, 0xDEADBEEF)
+        words = req.build_image().words
+        base = ht.SWD_DEFAULT_REQUEST.build_image().words
+        self.assertEqual(words[:ht.SWD_TABLE], base[:ht.SWD_TABLE])
+        # the switch, the reset macro, SELECT and TAR are the read request's
+        # first 17 words with TAR's data replaced; then the DRW write and the end
+        ldi = ht._ldi
+        want = base[ht.SWD_TABLE:ht.SWD_TABLE + 10] + [
+            ldi(0, 0x8B), ldi(1, 0x00),                               # AP TAR write
+            ldi(2, 0x08), ldi(2, 0x00), ldi(2, 0x00), ldi(2, 0x20),   # 0x20000008 LSB first
+            ldi(3, 0x04),                                             # even parity (2 ones)
+            ldi(0, 0xBB), ldi(1, 0x00),                               # AP DRW write, no read phase
+            ldi(2, 0xEF), ldi(2, 0xBE), ldi(2, 0xAD), ldi(2, 0xDE),   # 0xDEADBEEF LSB first
+            ldi(3, 0x04),                                             # even parity (24 ones)
+            ldi(3, 0x00),                                             # the end
+        ]
+        self.assertEqual(words[ht.SWD_TABLE:], want)
+        self.assertEqual(words[ht.SWD_TABLE - 1], 0xF000, "the table follows HALT")
+        self.assertIn(f"LDI   R3, 0x{ht.SWD_TABLE:02X}", ht.SWD_SRC.read_text())
+        self.assertLessEqual(len(words), asm.WORD_COUNT)
+
+    def test_refusals(self):
+        cases = [
+            ht.SwdRequest("read", 0x20000006),
+            ht.SwdRequest("write", 0x20000002, 1),
+            ht.SwdRequest("write", 0x20000004, 1 << 32),
+            ht.SwdRequest("write", 0x20000004, -1),
+            ht.SwdRequest("erase", 0x20000004),
+            ht.SwdRequest("read", -4),
+        ]
+        for req in cases:
+            with self.subTest(req=req):
+                with self.assertRaises(ht.RequestError):
+                    req.build_image()
+
+
+class TestDecode(unittest.TestCase):
+    def test_i2c_success(self):
+        r = ht.decode_result([1, 0xB4, 2, 0], "i2c", 1)
+        self.assertEqual((r.status, r.data), (0, b"\xb4"))
+
+    def test_write_only_success_has_no_data(self):
+        r = ht.decode_result([2, 0], "i2c", 0)
+        self.assertEqual(r.data, b"")
+
+    def test_swd_read_success_msb_first(self):
+        r = ht.decode_result([1, 0xCA, 1, 0xFE, 1, 0xF0, 1, 0x0D, 2, 0], "swd", 4)
+        self.assertEqual(r.word, 0xCAFEF00D)
+
+    def test_statuses_are_errors_never_data(self):
+        for protocol, expect, frame, status in [
+            ("i2c", 1, [2, 0x01], ht.I2C_ADDR_NACK),
+            ("i2c", 1, [2, 0x02], ht.I2C_DATA_NACK),
+            ("swd", 4, [2, 0x10], ht.SWD_WAIT),
+            ("swd", 4, [2, 0x11], ht.SWD_FAULT),
+            ("swd", 4, [2, 0x12], ht.SWD_NO_ACK),
+            # a parity error: the bytes arrive, the status refuses them
+            ("swd", 4, [1, 0xCA, 1, 0xFE, 1, 0xF0, 1, 0x0D, 2, 0x13], ht.SWD_PARITY),
+            ("swd", 0, [2, 0x99], 0x99),
+        ]:
+            with self.subTest(protocol=protocol, frame=frame):
+                with self.assertRaises(ht.TransactionError) as ctx:
+                    ht.decode_result(frame, protocol, expect)
+                self.assertEqual(ctx.exception.status, status)
+                self.assertEqual(ctx.exception.kind, "status")
+                self.assertFalse(hasattr(ctx.exception, "data"))
+
+    def test_truncated_and_malformed(self):
+        # (frame, data bytes the request asks for, error kind)
+        cases = [
+            ([], 1, "truncated"),                      # nothing came back
+            ([1, 0xB4], 1, "truncated"),               # data but no status
+            ([1], 1, "truncated"),                     # a tag without its byte
+            ([2], 1, "truncated"),
+            ([1, 0xB4, 2, 0x00], 2, "truncated"),      # OK but a data byte short of 2
+            ([2, 0x00, 1, 0xB4, 2, 0x00], 0, "malformed"),  # bytes after the status
+            ([3, 0x00, 2, 0x00], 0, "malformed"),      # unknown tag
+            ([1, 0xB4, 2, 0x00], 0, "malformed"),      # a write-only request: no data expected
+            ([1, 0xB4, 1, 0x00, 2, 0x00], 1, "malformed"),  # a data byte over the request
+        ]
+        for frame, expect, kind in cases:
+            with self.subTest(frame=frame, expect=expect):
+                with self.assertRaises(ht.ResultError) as ctx:
+                    ht.decode_result(frame, "i2c", expect)
+                self.assertEqual(ctx.exception.kind, kind)
+
+    def test_cli_decode(self):
+        code, out, _e = run_main(["decode", "i2c", "--read", "1", "--bytes", "01 b4 02 00"])
+        self.assertEqual((code, out.strip()), (0, "i2c: status 0x00 data=B4"))
+        code, out, err = run_main(["decode", "swd", "--op", "read", "--bytes", "02 10"])
+        self.assertEqual(code, 1)
+        self.assertIn("WAIT", err)
+
+
+class TestCheck(unittest.TestCase):
+    def test_cli_write_without_value_is_refused(self):
+        code, _o, err = run_main(["swd", "write", "--address", "0x20000004"])
+        self.assertEqual(code, 2)
+        self.assertIn("refused", err)
+
+    def test_cli_build_matches_the_api(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "img.hex"
+            code, _o, err = run_main([
+                "i2c", "--address", "0x50", "--write", "5A", "3C", "--read", "2", "--out", str(out)])
+            self.assertEqual(code, 0, err)
+            image = ht.I2cRequest(0x50, (0x5A, 0x3C), 2).build_image()
+            self.assertEqual(out.read_text(), image.render())
+            self.assertIn(image.sha256, err)
+
+    def test_check_passes(self):
+        code = ht.main(["--check"])
+        self.assertEqual(code, 0)
+
+    def test_stale_table_is_reported(self):
+        original = ht.I2C_HEX.read_text()
+        try:
+            ht.I2C_HEX.write_text("".join(f"{w:04X}\n" for w in
+                                          ht.I2C_DEFAULT_REQUEST.build_image().words[:-1] + [0x0000]))
+            self.assertEqual(ht.main(["--check"]), 3)
+        finally:
+            ht.I2C_HEX.write_text(original)
+
+
+if __name__ == "__main__":
+    unittest.main()
