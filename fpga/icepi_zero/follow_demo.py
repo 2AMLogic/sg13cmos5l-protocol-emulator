@@ -33,12 +33,12 @@ CMD_MARKER, CMD_SET_LINK, CMD_LOG_STATUS = 0x05, 0x06, 0x07
 LANES, FLASH = 0x08, 0x02
 DIRECT, UART_CROSS, CAN_SHARED, MUTE = 0x00, 0x10, 0x20, 0x30
 HOLD_RESET = 0x40
-LINK_NS = 473                 # lane_link.v: fixed delay, +-10 ns (tb_lane_link.v)
+LINK_NS = 533                 # lane_link.v: fixed delay, +-10 ns (tb_lane_link.v)
 NAMES = {0: None, 2: "uart", 3: "ws2812", 4: "can", 5: "i2c", 6: "spi"}
 #: what Board A plays: program, lane mapping, whether the protocol has a reply
 SENDERS = {
     "uart": (FW / "uart_sender_38400.hex", UART_CROSS, True),
-    "can": (BUILD / "can_sender.hex", CAN_SHARED, True),
+    "can": (FW / "can_sender_step.hex", CAN_SHARED, True),
     "i2c": (FW / "i2c_sender.hex", DIRECT, True),
     "spi": (FW / "spi_sender.hex", DIRECT, True),
     "ws2812": (FW / "ws2812_sender.hex", DIRECT, False),
@@ -51,7 +51,7 @@ FLASH_SLOTS = {
     1: BUILD / "classify_rules.hex",
     2: FW / "uart_peer_38400.hex",
     4: BUILD / "can_peer.hex",
-    5: BUILD / "i2c_target.hex",
+    5: FW / "i2c_target_one_byte.hex",
     6: BUILD / "spi_device_mode0.hex",
     7: FW / "classify_rules_no_w1.hex",
 }
@@ -69,7 +69,7 @@ def flash_image() -> bytes:
 def b_setup():
     """(command, reply length) pairs; the last one starts Board B's cold boot."""
     img = flash_image()
-    cmds = [(C.encode_ping(), 8), (C.encode_soft_reset(True), 3), (bytes([0xA5, CMD_SET_LINK, 1]), 3),
+    cmds = [(C.encode_ping(), 8), (C.encode_soft_reset(True), 3), (bytes([0xA5, CMD_SET_LINK, 3]), 3),
             (C.encode_set_bench(LANES | FLASH | DIRECT), 3), (C.encode_set_cfg(0, 0x20, 0xFF), 5)]
     for a in range(0, len(img), 1024):
         cmds.append((C.encode_stage_flash(a, img[a:a + 1024]), 6))
@@ -82,13 +82,27 @@ def a_setup():
             (bytes([0xA5, CMD_SET_LINK, 3]), 3)]
 
 
-def slot_start(kind):
+def program(kind, value):
+    """Board A's program with `value` as the first byte of the conversation."""
+    words = list(runner.parse_hex_words(SENDERS[kind][0]))
+    if kind == "can":              # header chunks and value where can_sender.asm keeps them
+        if len(words) > 250:
+            raise RuntimeError("can_sender_step overlaps its data")
+        words += [0] * (256 - len(words))
+        words[0xFA], words[0xFB], words[0xFF] = 0x1008, 0x2003, value << 8
+    elif kind in ("uart", "i2c", "spi"):
+        k = words.index(0x1000)    # LDI R0, 0x00: the first value
+        words[k] |= value if kind == "uart" else value & 0x7F
+    return words
+
+
+def slot_start(kind, value):
     """(before the switch, the switch): staging the program first keeps the gap short."""
     path, mux, _ = SENDERS[kind]
     marker = (bytes([0xA5, CMD_MARKER, LANES | mux | HOLD_RESET]), 4)
     if path is None:
         return [], [marker]
-    words = runner.parse_hex_words(path)
+    words = program(kind, value)
     crc = runner.compute_pm_crc(words)
     return [(C.encode_stage_prog(words), 6)], [marker, (C.encode_exec(crc, 0, hold_reset_after=False), 7)]
 
@@ -166,7 +180,12 @@ def choose(seed, count, kinds):
     return out
 
 
-def run_sim(kinds, slot_ms):
+def values(seed, count):
+    rng = random.Random(f"{seed}/value")
+    return [rng.randrange(256) for _ in range(count)]
+
+
+def run_sim(kinds, slot_ms, seed=1):
     lines = ["W 01"]
     expect = {"a": [], "b": []}
 
@@ -179,8 +198,9 @@ def run_sim(kinds, slot_ms):
     send("a", a_setup())
     send("b", b_setup())
     lines.append("D 200000")                                     # Board B's cold boot
-    for k in kinds:
-        before, switch = slot_start(k)
+    first = values(seed, len(kinds))
+    for k, v in zip(kinds, first):
+        before, switch = slot_start(k, v)
         send("a", before + switch)
         lines.append(f"D {int(slot_ms * 50_000)}")
         send("a", SLOT_END)
@@ -196,8 +216,8 @@ def run_sim(kinds, slot_ms):
         else:
             replies.append(cur_a.take(n))
     it = iter(replies[len(a_setup()):])
-    for k in kinds:
-        before, switch = slot_start(k)
+    for k, v in zip(kinds, first):
+        before, switch = slot_start(k, v)
         for _ in before + switch:
             next(it)
         counts = decode_status(next(it))
@@ -250,13 +270,13 @@ def run_a(port, seed, count, mean_s, kinds, out, meta):
     link = Link(port)
     link.all(a_setup())
     rng = random.Random(f"{seed}/interval")
-    order = choose(seed, count, kinds)
+    order, first = choose(seed, count, kinds), values(seed, count)
     status = None
     with open(out, "w", encoding="utf-8") as f:
         head = dict(type="header", seed=seed, count=count, mean_slot_s=mean_s, kinds=kinds, platform="fpga",
                     is_silicon=False, clock_ns=20, link_ns=LINK_NS, started=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **meta)
         f.write(json.dumps(head) + "\n")
-        before, switch = slot_start(order[0])
+        before, switch = slot_start(order[0], first[0])
         link.all(before)
         for i, kind in enumerate(order):
             t0 = time.monotonic()
@@ -267,14 +287,14 @@ def run_a(port, seed, count, mean_s, kinds, out, meta):
             time.sleep(max(0, t0 + length / 2 - time.monotonic()))
             half = decode_status(link.all(SLOT_END)[0])
             if i + 1 < count:                          # upload the next program while this one still runs
-                before, switch = slot_start(order[i + 1])
+                before, switch = slot_start(order[i + 1], first[i + 1])
                 link.all(before)
             time.sleep(max(0, t0 + length - time.monotonic()))
             raw = link.log()
             counts = decode_status(link.all(SLOT_END)[0])
             row = analyse(kind, decode_log(raw), counts, status)
             status = row["last_status"]
-            row.update(type="slot", slot=i, length_s=round(length, 3),
+            row.update(type="slot", slot=i, first_value=first[i], length_s=round(length, 3),
                        good_second_half=counts["good"] - half["good"], bad_second_half=counts["bad"] - half["bad"], log=raw[4:-1].hex())
             f.write(json.dumps(row) + "\n")
             f.flush()
@@ -352,6 +372,7 @@ def main():
     ap.add_argument("--slots", help="comma-separated protocols instead of a random sequence")
     ap.add_argument("--slot-ms", type=float, default=8)
     ap.add_argument("--setup-b", metavar="PORT")
+    ap.add_argument("--status-b", metavar="PORT", help="damaged frames Board B has seen since its setup (stops at 255)")
     ap.add_argument("--run-a", metavar="PORT")
     ap.add_argument("--kinds", default=",".join(SENDERS))
     ap.add_argument("--seed", type=int, default=1)
@@ -363,6 +384,9 @@ def main():
     a = ap.parse_args()
     if a.setup_b:
         setup_b(a.setup_b)
+    elif a.status_b:
+        rsp = Link(a.status_b).xfer(*SLOT_END[0])
+        print(json.dumps(dict(board_b_link_errors=decode_status(rsp)["link_errors"])))
     elif a.run_a:
         run_a(a.run_a, a.seed, a.count, a.slot_s, a.kinds.split(","), a.out, a.meta)
     elif a.report:
@@ -371,7 +395,7 @@ def main():
         if a.out:
             a.out.write_text(text)
     elif a.sim:
-        rows = run_sim(a.slots.split(",") if a.slots else choose(a.seed, a.count, a.kinds.split(",")), a.slot_ms)
+        rows = run_sim(a.slots.split(",") if a.slots else choose(a.seed, a.count, a.kinds.split(",")), a.slot_ms, a.seed)
         for r in rows:
             print(show(r))
         if a.out:

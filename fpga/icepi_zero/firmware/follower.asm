@@ -55,12 +55,10 @@ look:                               ; restart one classifier, leave Engine 2 alo
         LDI   R0, 0x05
         SUB   R0, R3
         BNZ   go
-        IN    R0, UIO_IN            ; i2c: SCL high and SDA low at 8 looks in a row is
-        LDI   R3, 0xC0              ; not traffic, it is our target left waiting for a
-        AND   R0, R3                ; clock with SDA held low
-        LDI   R3, 0x40
-        SUB   R0, R3
-        BNZ   lively
+        IN    R0, UIO_IN            ; i2c: SDA low at 16 looks in a row is not
+        LDI   R3, 0x80              ; traffic, it is our target cut off in a byte
+        AND   R0, R3                ; and holding SDA; SCL may be busy with the
+        BNZ   lively                ; next protocol
         RCTL  R3, PM_ADDR
         LDI   R0, 0x10
         ADD   R3, R0
@@ -69,7 +67,7 @@ look:                               ; restart one classifier, leave Engine 2 alo
         BNZ   count
         LDI   R1, 0x00              ; restart the target: it lets go of SDA
 lively:
-        LDI   R3, 0x85
+        LDI   R3, 0x05
 count:
         WCTL  PM_ADDR, R3
 go:

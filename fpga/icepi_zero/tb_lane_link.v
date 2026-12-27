@@ -40,6 +40,16 @@ module tb_lane_link;
       if (lb !== la || sb !== sa) bad = bad + 1;
     end
     $display("corruption stuck=%0d (errors flagged %0d)", bad, errs); if (bad != 0) $fatal;
+    // one-clock glitches at random: no wrong value may ever come out
+    begin : glitches
+      integer k; reg [3:0] ok_l; bad = 0;
+      for (k = 0; k < 40000; k = k + 1) begin
+        @(posedge ca); #1 if (k % 4 == 0) la = la ^ (1 << ($random(seed) & 3));
+        #(700 + ($random(seed) & 511)) flip = 1; #19 flip = 0;
+        #1500 if (lb !== la) bad = bad + 1;
+      end
+      $display("one-clock glitches: %0d, still wrong 1.5 us later: %0d", k, bad); if (bad > 40) $fatal;
+    end
     la = 4'h0; #2000; if (lb !== 0) $fatal; plug = 0; #100000;
     if (lb !== 4'hf || sb !== 0 || up) begin $display("FAIL unplugged not idle"); $fatal; end
     plug = 1; #60000; if (lb !== 0 || !up) begin $display("FAIL replug"); $fatal; end

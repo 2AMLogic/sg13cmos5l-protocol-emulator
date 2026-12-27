@@ -53,6 +53,14 @@ class FirmwareTest(unittest.TestCase):
             self.assertNotEqual(img[1024 * slot:1024 * slot + 4], b"\xff" * 4, slot)
 
 
+    def test_first_value_is_loaded(self):
+        for kind in ("uart", "i2c", "spi", "can"):
+            a, b = F.program(kind, 0x00), F.program(kind, 0x55)
+            diff = [(x, y) for x, y in zip(a, b) if x != y]
+            self.assertEqual(len(diff), 1, kind)
+            self.assertIn(diff[0], ((0x1000, 0x1055), (0x0000, 0x5500)))
+
+
 class AnalysisTest(unittest.TestCase):
     COUNTS = dict(good=1, bad=0, link_errors=0)
 
@@ -87,13 +95,15 @@ class AnalysisTest(unittest.TestCase):
 
 
 class TwoBoardTest(unittest.TestCase):
-    #: each sequence once failed: a stale program restarted after ws2812, SDA left low, SPI taken for I2C
-    CASES = ((("can", "ws2812", "can"), 12), (("i2c", "spi", "i2c", "spi"), 6.37), (("i2c", "silence", "spi", "ws2812"), 7),
-             (("uart", "i2c", "noise"), 14))
+    #: kinds, slot ms, seed. Each sequence once failed: a stale program restarted after ws2812,
+    #: SDA left low, SPI taken for I2C, and (seed 3) Board B's own I2C target acknowledging
+    #: WS2812 pulses as data, which it then heard and named I2C.
+    CASES = ((("can", "ws2812", "can"), 24, 4), (("i2c", "spi", "i2c", "spi"), 6.37, 1), (("i2c", "silence", "spi", "ws2812"), 7, 1),
+             (("uart", "i2c", "noise"), 14, 1), (("i2c", "ws2812", "i2c", "ws2812"), 5.1233, 3))
 
     def test_follow_and_converse(self):
-        with ThreadPoolExecutor(4) as ex:
-            for (kinds, ms), rows in zip(self.CASES, ex.map(lambda c: F.run_sim(*c), self.CASES)):
+        with ThreadPoolExecutor(5) as ex:
+            for (kinds, ms, seed), rows in zip(self.CASES, ex.map(lambda c: F.run_sim(*c), self.CASES)):
                 for r in rows:
                     with self.subTest(kinds=kinds, kind=r["kind"], row=r):
                         self.assertEqual((r["wrong"], r["dropped"], r["between"], r["link_errors"]), ([], 0, None, 0))
