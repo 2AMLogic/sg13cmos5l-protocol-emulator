@@ -2943,7 +2943,7 @@ def _(fx):
         "prof_usb_ls_tx", "prof_bench_usb_ls",
         "prof_host_supervisor", "prof_bench_host_supervisor",
         "prof_i2s_rx", "prof_bench_i2s_rx",
-        "prof_jtag", "prof_bench_jtag",
+        "prof_jtag", "prof_bench_jtag", "prof_i2c_txn", "prof_swd_txn",
         "prof_eth_10bt_p", "prof_eth_10bt_n", "prof_bench_eth_10bt",
     }
 

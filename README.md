@@ -68,7 +68,7 @@ Simulation tests finite frames and concrete pin traces.
 | Lean 4 theorems (operational model + Layer 9 firmware proofs, zero `sorry`, zero custom axioms) | `167` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
 | Equivalence against the committed 8×4 routed gate-level netlist (`4` SRAMs) | `47 of 47` port bundles (`380` bits) |
-| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 55` `.cycles.txt` reports, incl. boot ROM) |
+| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 57` `.cycles.txt` reports, incl. boot ROM) |
 | Planted hardware, firmware-proof, table and gate-level bugs caught | `28 of 28` |
 
 With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
@@ -168,7 +168,9 @@ SPI-flash loader `supervisor.asm` (`188` words), the live UART host-command
 supervisor `host_supervisor.asm` (`248` words), the passive multi-protocol bus
 classifiers `classify_rules.asm` (rules-based, `236` words) and
 `classify_learned.asm` (learned, `243` words) and the 16-opcode coverage image
-`demo_roundtrip.asm` (`27` words) bring the committed suite to `54` images (full per-image table in
+`demo_roundtrip.asm` (`27` words) and the host-supplied transaction programs
+`i2c_txn.asm` and `swd_txn.asm` (#1045, not yet in the silicon-assurance audit)
+bring the committed suite to `56` images (full per-image table in
 [`docs/info.md`](docs/info.md); machine-readable rate and framing specs in
 [`firmware/protocol_catalog.json`](firmware/protocol_catalog.json)).
 

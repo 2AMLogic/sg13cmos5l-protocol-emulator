@@ -2549,6 +2549,40 @@ class Checker:
         # with the mask register that holds the SWDIO-high image (R0)
         sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{dio:02X}, the SWDIO mask")
 
+    # -------------------------------------- profiles: host transactions (#1045)
+    def check_txn(self, rel, text, phase, clk_role, dat_role, open_drain):
+        """The host-supplied transaction controllers (issue #1045): the two
+        protocol pins of the table's `phase`, plus the push-pull result
+        strobe on uio[7]. Checks port directions, every literal UIO_DIR /
+        UIO_OD value and nothing about individual pin images, which the RTL
+        bench grades on the pads."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        clk, dat = self.mask_of(phase, clk_role), self.mask_of(phase, dat_role)
+        if not clk or not dat:
+            c.err(f"{rel}: the table's {phase} phase has no {clk_role} / {dat_role} pin")
+            return
+        self.check_ports(rel, ins,
+                         self.phase_ports(phase, [clk_role, dat_role], "out"),
+                         self.phase_ports(phase, [dat_role], "in"), extra_out={"UO_OUT"})
+        strobe = 0x80
+        driven = clk | dat | strobe
+        allowed = {"UIO_DIR": {driven} if open_drain else {driven, clk | strobe},
+                   "UIO_OD": {clk | dat} if open_drain else set()}
+        for a, b in adjacent_pairs(ins):
+            if a["m"] == "LDI" and b["m"] == "WCTL" and b["ops"][1] == a["ops"][0]:
+                reg = ctl_reg_name(b["ops"][0])
+                if reg in allowed:
+                    c.sites += 1
+                    if self.imm(a["ops"][1]) not in allowed[reg]:
+                        c.err(f"{rel}:{a['no']}: WCTL {reg} writes {a['raw_ops'][1]}")
+
+    def prof_i2c_txn(self, rel, ent, text):
+        self.check_txn(rel, text, "i2c_transfer", "SCL", "SDA", True)
+
+    def prof_swd_txn(self, rel, ent, text):
+        self.check_txn(rel, text, "swd", "SWCLK", "SWDIO", False)
+
     # ------------------------------------------------------- profile: jtag
     def prof_jtag(self, rel, ent, text):
         """IEEE 1149.1 JTAG controller (issue #859): TMS, TDI and TCK driven

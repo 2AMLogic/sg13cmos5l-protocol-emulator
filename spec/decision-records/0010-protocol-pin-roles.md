@@ -1954,6 +1954,20 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/i2c_txn.asm",
+      "profile": "i2c_txn",
+      "patterns": [
+        "asm_ports"
+      ]
+    },
+    {
+      "file": "firmware/asm/swd_txn.asm",
+      "profile": "swd_txn",
+      "patterns": [
+        "asm_ports"
+      ]
+    },
+    {
       "file": "firmware/asm/swd_probe.asm",
       "profile": "swd",
       "patterns": [

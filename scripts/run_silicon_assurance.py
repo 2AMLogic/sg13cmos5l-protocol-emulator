@@ -335,7 +335,10 @@ I2C_TARGET_EXPECTED: tuple[tuple[int, int, list[int], list[bool], int], ...] = (
 # Images in firmware/build/ that Track 1 does not cover yet, each with the
 # issue that owns the coverage. They carry no audit result. Remove an entry
 # when the audit covers its image.
-PENDING_COVERAGE_IMAGES: dict[str, str] = {}
+PENDING_COVERAGE_IMAGES: dict[str, str] = {
+    "i2c_txn": "issue #1045 (host-supplied I2C transactions): RTL-verified only; post-PnR SDF coverage not yet run",
+    "swd_txn": "issue #1045 (host-supplied SWD transactions): RTL-verified only; post-PnR SDF coverage not yet run",
+}
 
 
 def firmware_inventory() -> set[str]:
