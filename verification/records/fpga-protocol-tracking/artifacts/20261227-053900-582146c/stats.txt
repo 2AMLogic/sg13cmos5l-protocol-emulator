@@ -1,0 +1,11 @@
+runs 8 segments 1040
+protocol  switches  already-held  accepted  missed  accept ms median/95%/worst   wrong names  drops after acceptance
+i2c         155         11         144       0       0.40     2.06     2.86         0         0
+spi         146          7         139       0       0.20     1.23     1.94         0         0
+ws2812      145          8         137       0       0.65     2.04     2.90         0         1
+can         154          6         148       0       9.58    48.25    82.83         0         5
+uart        152         12         119      21      43.40   129.26   174.34         0         2
+all accept ms 0.91 65.01 174.34 n 687
+all reject ms 0.64 49.14 168.61 n 681
+noise 146 silence 142 names accepted there: [('noise', 'ws2812', [[115.5675, 'uart']]), ('noise', 'can', [[86.00133, 'uart']]), ('noise', 'spi', [[81.66152, 'uart']]), ('noise', 'spi', [[9.57156, 'uart']]), ('noise', 'i2c', [[66.5508, 'uart']]), ('noise', 'spi', [[23.94734, 'uart']]), ('noise', 'ws2812', [[133.15104, 'uart']]), ('noise', 'uart', [[1.15572, 'spi']]), ('noise', 'uart', [[71.69098, 'spi']]), ('noise', 'ws2812', [[87.65038, 'uart']]), ('noise', 'i2c', [[77.85496, 'uart']])]
+steady seconds after acceptance 113.1
