@@ -741,7 +741,7 @@ def score_roster(trace_set, results) -> RosterReport:
 
 
 def _matrices(report):
-    columns = ANSWER_NAMES + (traces.UNKNOWN, "no answer")
+    columns = ANSWER_NAMES + ("no answer",)               # ANSWER_NAMES already holds "unknown"
     for label in LABELS:
         report.member_matrix[label] = {c: 0 for c in columns}
     rows = FAMILIES + (traces.UNKNOWN,)
@@ -837,7 +837,7 @@ def _num(x) -> str:
 
 def format_report(report: RosterReport, title: str = "roster set") -> str:
     """The report as Markdown tables: member and family confusion, rates, times."""
-    columns = ANSWER_NAMES + (traces.UNKNOWN, "no answer")
+    columns = ANSWER_NAMES + ("no answer",)
     out = [f"### {title}: member x answer", "",
            "| label \\ answer | " + " | ".join(columns) + " |", "|---|" + "---|" * len(columns)]
     for label in LABELS:

@@ -213,7 +213,13 @@ firmware/
                          writes, classifies uart (0x02), can (0x04), i2c (0x05),
                          spi (0x06), ws2812 (0x80), or unknown (0xC0), posts the
                          verdict to Engine 0 via WCTL MBOX_DATA (mirrored on
-                         UO_OUT), and executes HALT
+                         UO_OUT), and executes HALT. On the full #890 roster
+                         (#891, DR 0034) the same image answers `uart` on MIDI,
+                         DMX512 and Modbus RTU, `i2c` on PS/2, SWD and on every
+                         USB low-speed trace, `spi` on I2S and JTAG, and never
+                         names 1-Wire, NEC or DALI: one classifier cannot name
+                         sixteen members, so identification is two steps, the
+                         family first (verification/classifier/roster.py)
 
     classify_learned.asm Engine 1 passive learned bus classifier (243 words,
                          issue #868, epic #862 phase 2; DR 0030): generated

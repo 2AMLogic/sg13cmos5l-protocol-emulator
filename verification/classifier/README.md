@@ -296,3 +296,71 @@ python3 verification/classifier/sigrok_import.py --dumps-dir "$TMPDIR/sigrok-dum
   only, and commit the thresholds or weights before touching test traces.
 * **#869:** `score()` on the test set, with `--check` so the set's digest
   is known to match the frozen one.
+
+## The full-roster set (#891, epic #888)
+
+`roster.py` extends the data and the labels to the roster of #890
+(`firmware/roster.json`, the authority) and leaves everything above as it
+is: #864's test-set hash, scorer and recorded results do not change.  The
+readings that judge a classifier on this set are fixed in
+`roster_protocol.json`, committed before any classifier was scored on it.
+
+* **Labels are members, not families.** The 16 roster entries that shipped on
+  main are labels of their own (`MEMBERS`): MIDI, DMX512 and Modbus RTU stop
+  counting as `uart`.  `10base_t` is not admitted (the roster excludes it from
+  the demo) and is unknown traffic here.  Each member's **family** is the
+  roster's `classifier_group`; the five names the committed firmware can
+  emit map onto the same families (`ANSWER_FAMILY`), so step one of a
+  two-step classifier names the family and step two the member.
+* **Unknown traffic** is #864's channel faults (`noise`, `idle`, `stuck`,
+  built by #864's generator) plus two protocols outside the admitted roster,
+  `eth_10bt` (10BASE-T Manchester) and `usb_fs` (USB full-speed).
+* **A trace is a `RosterTrace`**, a `traces.Trace` whose label may name a
+  member; `Trace` validates every other field unchanged, and the canonical
+  bytes and digest are #864's.
+* **One generator source, no independent second source.** Members #864
+  already generated (CAN, I2C, SPI, WS2812, DALI, 1-Wire) are built by #864's
+  own builders at #864's test ranges; the rest are built on the reference
+  models' encoders (`uart.encode_frame`, `dmx512.encode_packet`,
+  `modbus_rtu.encode_frame`, `i2s.encode_ideal`, `usb_ls.*`) or, where no
+  encoder exists (PS/2, SWD, JTAG, 10BASE-T), on the protocol definition and
+  checked against it in `../test_classifier_roster.py`.  The set is held out
+  for `classify_rules.asm` (fitted on #864's `train` split only); a
+  classifier *trained* on this set needs an independent source before it is
+  scored on it.
+* **The channel** is #864's (`channel.finish`) at #864's test probabilities.
+
+```
+python3 verification/classifier/roster.py --print-hash
+python3 verification/classifier/roster.py --check                 # exit 1 on a difference
+python3 verification/classifier/roster.py --score rules           # host model, Markdown report
+python3 verification/classifier/roster.py --results run.jsonl     # an RTL run's answers
+```
+
+`roster_set.json` pins seed `891001`, `1,000` traces (`50` per member, `40`
+per unknown kind) and the SHA-256.  **Do not re-pin (`--pin`) after a
+classifier has been scored on the set**: that is tuning on the test set.
+
+### The roster scorer
+
+`score_roster` judges each trace three ways, as `roster_protocol.json` fixed
+before any result existed:
+
+| verdict | when |
+|---|---|
+| member | the answer is the trace's own member name |
+| family | the answer names a member of the trace's family but not the member (`uart` on MIDI, `i2c` on PS/2): the signal was named, the member was not |
+| wrong | the answer names a member of another family |
+
+Under #869's rule every family answer is a wrong name too; the strict rate
+(`score.judge`, unchanged) is reported beside the family-aware one.  Times
+to a correct answer run from the first edge, at member level and at family
+level, in µs and in bit times.
+
+| file | what |
+|---|---|
+| `roster.py` | the vocabulary, the generator, the scorer and the command line |
+| `roster_protocol.json` | the readings, committed before scoring |
+| `roster_set.json` | seed, composition and SHA-256 of the frozen set |
+| `../test_classifier_roster.py` | vocabulary, format, pinned hash, encoders against the reference models, scorer hand cases |
+| `../test_firmware_classify_roster.py` | every roster trace replayed on the RTL against `rules.classify` (`request-firmware-classify-roster.json`) |
