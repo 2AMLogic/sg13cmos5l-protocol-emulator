@@ -694,9 +694,9 @@ class SwdTarget:
             self._v(t, "write-parity",
                     f"write data {value:#010x} carried parity {bits[32]}, "
                     f"expected {read_value_parity(value)}; the write is discarded")
-            # Modeled for AP writes only: a discarded DP SELECT write shows
-            # up here as the later `ap-not-selected` violation instead.
-            if self.ap is not None and f.apn_dp == 1:
+            # Modeled for the memory write (AP DRW) only: a discarded SELECT
+            # or TAR write shows up as a later `ap-not-selected` / `tar-unset`.
+            if self.ap is not None and f.apn_dp == 1 and ((f.a3 << 1) | f.a2) == AP_DRW:
                 self.ap.sticky_error = True
             return
         self._ap_write(t, f, value)
