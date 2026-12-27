@@ -3,4 +3,6 @@ reference_models._tree: sha256:a33eeeb1ab21ccc8cf662378b7b6fe39b41fff349974f8d73
 stuffed SOF..CRC: identical, 60 bits, last five [1, 0, 0, 1, 0]
 ack slot 1: identical decode, crc_ok, no violations
 ack slot 0: identical decode, crc_ok, no violations
-PASS
+connected r0=0 and r0=1: both bench-model grades match all six saved connected grades
+connected r0=1: current grader rejects dominant tail bit 0
+PASS (synthetic comparison)
