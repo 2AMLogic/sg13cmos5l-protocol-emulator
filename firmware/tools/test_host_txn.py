@@ -111,6 +111,7 @@ class TestSwdRequest(unittest.TestCase):
             ldi(0, 0xBB), ldi(1, 0x00),                               # AP DRW write, no read phase
             ldi(2, 0xEF), ldi(2, 0xBE), ldi(2, 0xAD), ldi(2, 0xDE),   # 0xDEADBEEF LSB first
             ldi(3, 0x04),                                             # even parity (24 ones)
+            ldi(0, 0xBD), ldi(1, 0xA1),                               # RDBUFF: the write completed
             ldi(3, 0x00),                                             # the end
         ]
         self.assertEqual(words[table:], want)
@@ -165,11 +166,11 @@ class TestDecode(unittest.TestCase):
         for protocol, expect, frame, status in [
             ("i2c", 1, [2, 0x01], ht.I2C_ADDR_NACK),
             ("i2c", 1, [2, 0x02], ht.I2C_DATA_NACK),
-            ("swd", 4, [2, 0x10], ht.SWD_WAIT),
-            ("swd", 4, [2, 0x11], ht.SWD_FAULT),
-            ("swd", 4, [2, 0x12], ht.SWD_NO_ACK),
+            ("swd", 33, [2, 0x10], ht.SWD_WAIT),
+            ("swd", 33, [2, 0x11], ht.SWD_FAULT),
+            ("swd", 33, [2, 0x12], ht.SWD_NO_ACK),
             # a parity error: the bytes arrive, the status refuses them
-            ("swd", 4, [1, 0xCA, 1, 0xFE, 1, 0xF0, 1, 0x0D, 2, 0x13], ht.SWD_PARITY),
+            ("swd", 33, [1, 0xCA, 1, 0xFE, 1, 0xF0, 1, 0x0D, 2, 0x13], ht.SWD_PARITY),
             ("swd", 0, [2, 0x99], 0x99),
         ]:
             with self.subTest(protocol=protocol, frame=frame):
@@ -178,6 +179,12 @@ class TestDecode(unittest.TestCase):
                 self.assertEqual(ctx.exception.status, status)
                 self.assertEqual(ctx.exception.kind, "status")
                 self.assertFalse(hasattr(ctx.exception, "data"))
+
+    def test_swd_slot_count_is_zero_or_33(self):
+        frame = [x for _ in range(32) for x in (ht.TAG_DATA, 1)] + [ht.TAG_STATUS, 0]
+        for expect in (1, 32, 34):
+            with self.subTest(expect=expect), self.assertRaises(ValueError):
+                ht.decode_result(frame, "swd", expect)
 
     def test_truncated_and_malformed(self):
         # (frame, data bytes the request asks for, error kind)

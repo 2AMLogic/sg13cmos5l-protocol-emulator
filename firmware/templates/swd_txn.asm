@@ -34,7 +34,10 @@
 ;   AP DRW read       0x9F  (POSTED: returns the previous read-buffer value)
 ;   DP RDBUFF read    0xBD  (returns the addressed word)
 ; A write request replaces the last two with AP DRW write 0xBB, data = the
-; value.
+; value, then DP RDBUFF read 0xBD (checked, not reported). The DRW ACK comes
+; before the payload, so only this read shows that the write completed: a
+; target that discarded it answers FAULT, one still busy answers WAIT. WAIT
+; is reported and not retried, so the write is then unconfirmed.
 ;
 ; The result frame, as tagged pairs [tag][value], each byte strobed:
 ;   0x01 b   one response slot of a reported read, 0x00 or 0x01, in wire

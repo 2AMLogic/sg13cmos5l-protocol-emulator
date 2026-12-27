@@ -65,11 +65,12 @@ TAG_STATUS = 0x02
 I2C_SRC = TEMPLATES_DIR / "i2c_txn.asm"
 I2C_ADDR_MIN, I2C_ADDR_MAX = 0x08, 0x77      # UM10204 static addresses
 I2C_WRITE_MAX, I2C_READ_MAX = 16, 16          # the table must fit the 256-word store
-I2C_OK, I2C_ADDR_NACK, I2C_DATA_NACK = 0x00, 0x01, 0x02
+I2C_OK, I2C_ADDR_NACK, I2C_DATA_NACK, I2C_BUS_HELD = 0x00, 0x01, 0x02, 0x03
 I2C_STATUS = {
     I2C_OK: "OK",
     I2C_ADDR_NACK: "no acknowledge on the address",
     I2C_DATA_NACK: "no acknowledge on a write data byte",
+    I2C_BUS_HELD: "the bus was held low: no START or no STOP on the wire",
 }
 
 # ---- SWD ----------------------------------------------------------------
@@ -246,6 +247,9 @@ class SwdRequest:
             words += [_ldi(0, SWD_REQ_DRW_R), _ldi(1, 0xA1), _ldi(0, SWD_REQ_RDBUFF_R), _ldi(1, 0x21)]
         else:
             words += self._write(SWD_REQ_DRW_W, self.value)
+            # The write's ACK precedes its payload. A RDBUFF read is not
+            # accepted (WAIT / FAULT) until the write completed cleanly.
+            words += [_ldi(0, SWD_REQ_RDBUFF_R), _ldi(1, 0xA1)]
         words.append(_ldi(3, 0x00))                                     # the end
         return words
 
@@ -323,6 +327,9 @@ def decode_result(reply: Sequence[int], protocol: str, expect_data: int) -> Resu
     frame; a success is returned only with exactly ``expect_data`` data
     bytes and status 0.
     """
+    if protocol == "swd" and expect_data not in (0, SWD_READ_SLOTS):
+        raise ValueError(
+            f"an SWD reply has 0 (write) or {SWD_READ_SLOTS} (read) data slots, not {expect_data}")
     status_names = I2C_STATUS if protocol == "i2c" else SWD_STATUS
     frame = bytes(reply)
     data: List[int] = []

@@ -1170,6 +1170,19 @@ concrete_mutation_case(
     "firmware/templates/swd_txn.asm", "LDI   R3, 0x84", "LDI   R3, 0x8C",
     "missing WCTL UIO_DIR mode 0x84",
 )
+def _swap_roles(phase: str, pin_a: str, pin_b: str):
+    def swap(t: dict) -> None:
+        a, b = pin(t, pin_a)["protocol_roles"], pin(t, pin_b)["protocol_roles"]
+        a[phase], b[phase] = b[phase], a[phase]
+    return swap
+
+
+table_mutation_case("I2C transaction SCL and SDA swapped in the table",
+                    _swap_roles("i2c_txn", "uio[2]", "uio[3]"),
+                    "SCL poll needs the literal mask", layer="concrete-firmware-bench")
+table_mutation_case("SWD transaction SWCLK and SWDIO swapped in the table",
+                    _swap_roles("swd_txn", "uio[2]", "uio[3]"),
+                    "preloaded images", layer="concrete-firmware-bench")
 table_move_case("SWD transaction strobe moved in the table", "swd_txn", "uio[7]", "uio[0]",
                 "RESULT_STB", "firmware/templates/swd_txn.asm", pin_mode=("uio_dir", "0x0D"))
 
@@ -3343,6 +3356,21 @@ def _(fx):
             expect_fail(fx, f"slots[{i}]: firmware/asm/{stem}.asm is a {stem} image, which "
                         "`bus.standalone_phases` lets drive the bus row", EMU)
             fx.reset()
+
+
+@case("emulator-map: generated transaction bytes under a chosen name fail in boot and classifier slots")
+def _(fx):
+    # the generated image is just bytes; its name carries no source
+    hexfile = "firmware/build/i2c-request.hex"
+    fx.path(hexfile).parent.mkdir(parents=True, exist_ok=True)
+    fx.path(hexfile).write_text("1300\nF000\n")
+    for i, role in ((0, "boot"), (1, "classifier")):
+        def put(doc, i=i):
+            doc["slots"][i]["image"] = "build/i2c-request.hex"
+            doc["slots"][i].pop("pending", None)
+        fx.mutate_json(LAYOUT, put)
+        expect_fail(fx, f"a {role} slot needs an image positively identified", EMU)
+        fx.reset()
 
 
 emu_table_mutation_case(

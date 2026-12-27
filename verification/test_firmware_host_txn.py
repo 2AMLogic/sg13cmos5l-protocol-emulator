@@ -46,6 +46,7 @@ from reference_models.swd import (
     ACK_NONE,
     ACK_OK,
     ACK_WAIT,
+    AP_DRW,
     TRAILING_IDLE_MIN,
     WRITE_BITS,
     MemAp,
@@ -263,8 +264,10 @@ def swd_mem():
 class ScriptedTarget(SwdTarget):
     """Use the independent target's protocol state, overriding only the wire fault."""
 
-    def __init__(self, *, flip_at=None, bad_bits=None, **kw):
+    def __init__(self, *, flip_at=None, bad_bits=None, flip_wdata=False, bus_error=False, **kw):
         super().__init__(**kw)
+        self.flip_wdata = flip_wdata
+        self.bus_error = bus_error
         self.flip_at = flip_at
         self.bad_bits = bad_bits
 
@@ -276,15 +279,28 @@ class ScriptedTarget(SwdTarget):
             assert len(self._resp_bits) == 36
             self._resp_bits[35] ^= 1
 
+    def _wdata_rise(self, t, swdio, host_oe):
+        # the third write (DRW) is the one a fault is injected into
+        drw = self._wreq.apn_dp == 1 and self._wreq.a3 == 1
+        if drw and self.flip_wdata and len(self._wbits) == WRITE_BITS - 1:
+            swdio ^= 1
+        super()._wdata_rise(t, swdio, host_oe)
+
+    def _ap_write(self, t, f, value):
+        if self.bus_error and f.apn_dp == 1 and ((f.a3 << 1) | f.a2) == AP_DRW:
+            self.ap.sticky_error = True  # accepted, then the memory access faulted
+            return
+        super()._ap_write(t, f, value)
+
 
 SWD_RUN_CYCLES = 4500
 
 
-async def run_swd(dut, req, *, acks=None, flip_at=None, bad_bits=None, mem=None, tag=""):
+async def run_swd(dut, req, *, acks=None, flip_at=None, bad_bits=None, mem=None, tag="", **faults):
     image = req.build_image()
     model = ScriptedTarget(
         ap=MemAp(mem=swd_mem() if mem is None else mem, posted_initial=0x80000000),
-        acks=acks, flip_at=flip_at, bad_bits=bad_bits)
+        acks=acks, flip_at=flip_at, bad_bits=bad_bits, **faults)
     pads = board(dut, f"swd{tag}")
 
     async def agent_factory(pads):
@@ -431,6 +447,51 @@ async def test_i2c_stretch_waits_for_resolved_clock(dut):
     dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
 
 
+async def hold_sda(dut, pads, *, from_start, ack_fall=9):
+    """A stuck line: SDA low from the start with nothing answering, or an
+    ACK on the address that is then never released."""
+    if from_start:
+        pads.set_open_drain(SDA_BIT, 0)
+        return
+    falls, last = 0, "1"
+    while True:
+        await RisingEdge(dut.clk)
+        await ReadOnly()
+        level = pads.levels[SCL_BIT]
+        if last == "1" and level == "0":
+            falls += 1
+        last = level
+        # the START's fall is the first; the ACK slot follows the eighth bit
+        if falls == ack_fall:
+            await Timer(1, unit="ns")
+            pads.set_open_drain(SDA_BIT, 0)
+            return
+
+
+@cocotb.test()
+async def test_i2c_held_sda_is_never_success(dut):
+    """SDA held low: no START can be issued, or no STOP appears. Neither is
+    reported as success or as data."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    for req, from_start in ((ht.I2cRequest(0x50, (0x5A,), 1), True),
+                            (ht.I2cRequest(0x50), False)):
+        tag = f"{ht.describe(req)} SDA held {'from start' if from_start else 'at STOP'}"
+        image = req.build_image()
+        trace = await run_words(
+            dut, image.words, i2c_run_cycles(req), pads=board(dut, f"held{int(from_start)}"),
+            driver_factory=lambda pads: hold_sda(dut, pads, from_start=from_start))
+        # the independent checker finds no such condition on the wire
+        missing = "no START" if from_start else "no STOP"
+        try:
+            check_transfer(line_signal(trace, "scl"), line_signal(trace, "sda"), fast_mode=I2C_FAST)
+            raise AssertionError(f"{tag}: the checker accepted the transfer")
+        except ValueError as exc:
+            assert missing in str(exc), (tag, str(exc))
+        reply = strobed_bytes(trace)
+        assert reply == [ht.TAG_STATUS, ht.I2C_BUS_HELD], (tag, reply)
+        dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
+
+
 def swclk_cycles(info):
     """(shortest SWCLK high, shortest SWCLK low) over every phase, in cycles."""
     return (min(lo for lo, _ in info["swclk_high_cycles"].values()),
@@ -462,7 +523,7 @@ async def test_swd_host_requests_pass_on_rtl(dut):
         expect = ht.SWD_READ_SLOTS if req.op == "read" else 0
         result = ht.decode_result(reply, "swd", expect)
         assert result.status == ht.SWD_OK
-        assert model.acks == [ACK_OK] * (4 if req.op == "read" else 3), (tag, model.acks)
+        assert model.acks == [ACK_OK] * 4, (tag, model.acks)
         if req.op == "read":
             assert result.word == before[req.address], (tag, result.word)
             assert model.ap.mem == before, f"{tag}: a read changed memory"
@@ -486,7 +547,7 @@ async def test_swd_errors_are_errors_never_data(dut):
     statuses = [(ACK_WAIT, ht.SWD_WAIT), (ACK_FAULT, ht.SWD_FAULT),
                 (ACK_NONE, ht.SWD_NO_ACK), (ACK_BAD, ht.SWD_NO_ACK)]
     cases = [(req, n, ack, status)
-             for req, count in ((read, 4), (write, 3))
+             for req, count in ((read, 4), (write, 4))
              for n in range(1, count + 1)
              for ack, status in statuses]
     for req, n, ack, status in cases:
@@ -496,7 +557,9 @@ async def test_swd_errors_are_errors_never_data(dut):
         if ack in (ACK_BAD, ACK_NONE):
             assert sum(phase == "ack-backoff" for phase, _ in model.wire) == WRITE_BITS
         assert model.acks[-1] == ack and len(model.acks) == n, (tag, model.acks)
-        assert model.ap.mem == swd_mem(), f"{tag}: memory changed"
+        # the RDBUFF read after a write (request 4) runs once memory has changed
+        want_mem = {**swd_mem(), req.address: req.value} if req.op == "write" and n == 4 else swd_mem()
+        assert model.ap.mem == want_mem, f"{tag}: memory {model.ap.mem}"
         reply = strobed_bytes(trace)
         assert reply == [ht.TAG_STATUS, status], (tag, reply)
         try:
@@ -535,6 +598,19 @@ async def test_swd_errors_are_errors_never_data(dut):
         except ht.TransactionError as exc:
             assert exc.status == ht.SWD_PARITY, (tag, exc.status)
         dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
+    reply_read = reply
+    # a write the target ACKed and then discarded, or could not complete
+    for fault in ("flip_wdata", "bus_error"):
+        tag = f"{ht.describe(write)} {fault}"
+        trace, image, model = await run_swd(dut, write, **{fault: True})
+        kinds = [v.kind for v in model.violations]
+        assert kinds == (["write-parity"] if fault == "flip_wdata" else []), (tag, kinds)
+        assert model.acks == [ACK_OK] * 3 + [ACK_FAULT], (tag, model.acks)
+        assert model.ap.mem == swd_mem(), f"{tag}: memory changed"
+        reply = strobed_bytes(trace)
+        assert reply == [ht.TAG_STATUS, ht.SWD_FAULT], (tag, reply)
+        dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
+    reply = reply_read
     # a cut reply
     for cut in ([], reply[:20], reply[:-2], reply[:-1]):
         try:

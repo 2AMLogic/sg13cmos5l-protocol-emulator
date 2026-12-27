@@ -24,7 +24,8 @@
 ; The result frame, as tagged pairs [tag][value], each byte strobed:
 ;   0x01 b   a read data byte, in bus order (first byte first)
 ;   0x02 s   the status, always the last pair: 0x00 OK, 0x01 NACK on the
-;            address (write or read phase), 0x02 NACK on a write data byte.
+;            address (write or read phase), 0x02 NACK on a write data byte,
+;            0x03 the bus was held low: no START, or no STOP, on the wire.
 ; A run that stops before the status pair is a truncated result.
 ;
 ; The table. Every table word is an LDI the program never executes (the NEC
@@ -61,7 +62,7 @@
         LDI   R3, 0x80
         WCTL  UIO_DIR, R3      ; push-pull only on the strobe pin
         WAIT  255              ; bus free before the START
-        LDI   R3, 0xC8         ; TABLE: the address of the first table word
+        LDI   R3, 0xDA         ; TABLE: the address of the first table word
         WCTL  PM_ADDR, R3
 
 ; --------------------------------------- START, address (write phase)
@@ -70,6 +71,10 @@ start_wait_scl:
         IN    R3, UIO_IN
         AND   R3, R2
         BZ    start_wait_scl
+        LDI   R2, 0x08         ; a START needs SDA high first: a held line
+        IN    R3, UIO_IN       ; would turn every later ACK and bit into 0
+        AND   R3, R2
+        BZ    bus_fault
         LDI   R3, 0x04         ; SCL high, SDA low
         OUT   UIO_OUT, R3      ; START: SDA falls while SCL high
         WAIT  62               ; t_HD;STA = 65 to the SCL fall
@@ -165,7 +170,11 @@ restart_wait_scl:
         IN    R3, UIO_IN
         AND   R3, R2
         BZ    restart_wait_scl
-        WAIT  28               ; t_SU;STA >= 30
+        WAIT  25               ; t_SU;STA >= 30
+        LDI   R2, 0x08         ; SDA must be high for a repeated START
+        IN    R3, UIO_IN
+        AND   R3, R2
+        BZ    bus_fault
         LDI   R3, 0x04
         OUT   UIO_OUT, R3      ; repeated START: SDA falls while SCL high
         WAIT  59               ; t_HD;STA = 65 to the SCL fall
@@ -272,6 +281,13 @@ rd_ack_wait_scl:
         BZ    ok_stop
         JMP   next_word        ; consume the next byte's marker
 
+; --------------- SDA held low where a (repeated) START must begin
+bus_fault:
+        LDI   R0, 0x03         ; STATUS_BUS_HELD
+        LDI   R3, 0x0C
+        OUT   UIO_OUT, R3      ; release both lines
+        JMP   status_report
+
 ; ------------------------------------------------------------- STOP
 ok_stop:
         LDI   R0, 0x00         ; STATUS_OK
@@ -290,6 +306,12 @@ stop_wait_scl:
         WAIT  58               ; t_SU;STO >= 60
         LDI   R3, 0x0C
         OUT   UIO_OUT, R3      ; STOP
+        WAIT  30               ; SDA rise time, then confirm the STOP
+        IN    R2, UIO_IN
+        AND   R2, R3
+        XOR   R2, R3           ; Z: SCL and SDA both resolved high
+        BZ    status_report
+        LDI   R0, 0x03         ; STATUS_BUS_HELD: no STOP on the wire
 
 ; ---------------- the status pair [0x02][R0]; the bus is idle
 status_report:

@@ -742,6 +742,16 @@ class TestMemAp(unittest.TestCase):
         self.assertEqual(kinds_of(target), ["write-parity"])
         self.assertEqual(target.ap.mem, MEM)
 
+    def test_discarded_write_makes_rdbuff_answer_fault(self):
+        target, host = self.connected()
+        write_transaction(host, REQ_SELECT, 0)
+        write_transaction(host, REQ_TAR, TAR)
+        wrong = 1 - read_value_parity(0xDEADBEEF)
+        write_transaction(host, REQ_DRW_W, 0xDEADBEEF, parity=wrong)
+        self.assertTrue(target.ap.sticky_error)
+        read_transaction(host, 0xBD)  # DP RDBUFF read
+        self.assertEqual(target.acks[-1], ACK_FAULT)
+
     def test_write_data_must_be_driven(self):
         target, host = self.connected()
         read_transaction(host, REQ_DPIDR)

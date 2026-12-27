@@ -2592,11 +2592,73 @@ class Checker:
             for missing in sorted(values - seen[reg]):
                 c.err(f"{rel}: missing WCTL {reg} mode 0x{missing:02X}")
 
+    def check_txn_i2c_masks(self, rel, text):
+        """Bind each line mask to its role: a poll loop (`BZ` back to its own
+        `IN`) waits for SCL, every other sample reads SDA, or both lines when
+        an `XOR` compares them."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        scl, sda = self.mask_of("i2c_txn", "SCL"), self.mask_of("i2c_txn", "SDA")
+        lines = text.splitlines()
+        polls = samples = 0
+        for idx, inst in enumerate(ins[:-1]):
+            if inst["m"] != "IN" or inst["ops"][1] != "UIO_IN":
+                continue
+            c.sites += 1
+            test = ins[idx + 1]
+            # `parse_lines` omits branches: read the one after the test.
+            after = [code.split() for code in (line.split(";", 1)[0] for line in lines[test["no"]:])
+                     if code.strip()]
+            branch = after[0] if after else [""]
+            value = None
+            if test["m"] == "AND" and test["ops"][0] == inst["ops"][0]:
+                _, writer = self.prev_write(ins, idx + 1, test["ops"][1])
+                if writer and writer["m"] == "LDI":
+                    value = self.imm(writer["ops"][1])
+            poll = False
+            if branch[0].upper() == "BZ":
+                label = branch[1] + ":"
+                for line in reversed(lines[:inst["no"] - 1]):
+                    code = line.split(";", 1)[0].strip()
+                    if code:
+                        poll = code.upper() == label.upper()
+                        break
+            if poll:
+                polls += 1
+                want = scl
+            elif branch[0].upper() == "XOR":
+                want = scl | sda
+            else:
+                samples += 1
+                want = sda
+            if value != want:
+                c.err(f"{rel}:{inst['no']}: this {'SCL poll' if poll else 'line sample'} "
+                      f"needs the literal mask 0x{want:02X}, got {value}")
+        if not polls or not samples:
+            c.err(f"{rel}: expected both SCL polls and SDA samples")
+
+    def check_txn_swd_masks(self, rel, text):
+        """The preloaded images and the sample mask name SWDIO and SWCLK."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        clk, dio = self.mask_of("swd_txn", "SWCLK"), self.mask_of("swd_txn", "SWDIO")
+        first = {"R0": None, "R1": None}
+        for inst in ins:
+            if inst["m"] == "LDI" and inst["ops"][0] in first and first[inst["ops"][0]] is None:
+                first[inst["ops"][0]] = self.imm(inst["ops"][1])
+        c.sites += 2
+        if first != {"R0": dio, "R1": clk | dio}:
+            c.err(f"{rel}: preloaded images {first}; want R0=0x{dio:02X} (SWDIO) "
+                  f"and R1=0x{clk | dio:02X} (SWCLK|SWDIO)")
+        sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{dio:02X}, the SWDIO mask")
+
     def prof_i2c_txn(self, rel, ent, text):
         self.check_txn(rel, text, "i2c_txn", ["SCL", "SDA"])
+        self.check_txn_i2c_masks(rel, text)
 
     def prof_swd_txn(self, rel, ent, text):
         self.check_txn(rel, text, "swd_txn", ["SWDIO"])
+        self.check_txn_swd_masks(rel, text)
 
     # ------------------------------------------------------- profile: jtag
     def prof_jtag(self, rel, ent, text):
@@ -4197,6 +4259,11 @@ class Checker:
                       "the bus row; the emulator must never load one")
                 continue
             if role != "protocol":
+                # Boot and classifier slots load unattended: an image that
+                # cannot be traced to a program could be any generated one.
+                if ent is None:
+                    e.err(f"{where}: {image} is not an assembled, inventoried program; a {role} slot "
+                          "needs an image positively identified as eligible")
                 continue
             if ent is None or proto not in protos:
                 if ent is None:
