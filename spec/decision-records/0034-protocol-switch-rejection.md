@@ -273,10 +273,14 @@ bound above is what six minutes per protocol buy.
 
 ### 5.3 RTL (`klt functional-verification`, Icarus Verilog 13.0, 20 ns clock)
 
-See `verification/records/firmware-protocol-switch/` (record
-`RECORD_ID`). One cold power-up, only a flash:
+Record [`firmware-protocol-switch/20261227-182430-c2fd64b`](../../verification/records/firmware-protocol-switch/records/20261227-182430-c2fd64b.md),
+`verification/request-firmware-protocol-switch.json`: **PASS, 3/3**, one cold
+power-up, only a flash. from reset release: the classifier started at edge 111,283; an error-passive CAN node (`0x321 [0xFE + i]`, 125 kbit/s, +0.2 % clock) was accepted `0x44` at **3.400260 ms**, Slot 4 read, the node acknowledged 3 frames and received 2 replies, and the chip's own acknowledge and reply frames (28 W1-low intervals) did not reject CAN (judge: 23 verdicts vetoed as two-wire, 23 no evidence, 6 consistent); 4.5 ms of silence and one corrupted frame (a 200 µs dominant pulse) left the status at `0x44` with Engine 2 running; UART traffic (19,200 baud, `0x55`) was **rejected `0x80` at 17.408260 ms** (Engine 2 stopped, `uio_oe[7:4] == 0`, `uio_mask_2 == 0x00`, W1 never dominant to the new peer's first fetch) and **accepted `0x42` at 17.980260 ms**, Slot 2 read. Flash transactions exactly Slot 0 (512 bytes), Slot 1, Slot 4, Slot 2.
 
-RTL_RESULTS
+The firmware's status events match the host model's on the same wire (order,
+bytes, and times within 2 µs). The negative control removes, moves and
+mislabels a rejection in the firmware's events and the comparison fails on
+each.
 
 ### 5.4 Findings
 
@@ -284,11 +288,17 @@ RTL_RESULTS
    steady 19,200 baud UART about one burst in three or four is `0xC0`, with
    runs of five; counting them as contrary rejected a protocol that had not
    changed every few milliseconds.
-2. **Our own transmit wire** (note under section 2.4): `uart_peer`, still
-   loaded after a switch to CAN, takes the CAN edges for start bits and
-   answers on `W1`, which feeds the CAN transceiver, until the rejection.
-   The veto had to be limited to the two-wire names; the chatter itself is
-   a finding for #885 and #874, not addressed here.
+2. **A switch from UART to CAN is not detected with the committed
+   `uart_peer`.** Still loaded, it takes the CAN edges for start bits and
+   answers on `W1`, which feeds the CAN transceiver; every classifier burst
+   then has two wires, so the verdicts are `i2c` (vetoed as the chip's own
+   traffic) or `0xC0`, and no single-wire verdict reaches the judge. On the
+   RTL, in 12 ms of CAN traffic the chip transmitted 126 more W1-low intervals and the classifier posted only `0x05` (vetoed as its own two-wire traffic) and `0xC0`; the status stayed `0x42`. The veto of section 2.4 is
+   necessary (without it those `i2c` verdicts reject the held protocol at
+   once) but not sufficient. The fix is a UART peer that stays silent on
+   traffic that is not UART (#885), or a classifier that watches `W2` only
+   while a peer runs; neither is done here. A switch in the other direction
+   works because `can_peer` is silent on UART traffic (DR 0033's rule).
 3. **A switch to traffic the classifier cannot name is not detected.** The
    old peer stays loaded; by DR 0033's rule it is passive until a valid
    frame comes.

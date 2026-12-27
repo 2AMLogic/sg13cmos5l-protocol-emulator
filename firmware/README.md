@@ -2698,7 +2698,7 @@ what the pair does and records the readings and the results.
   two wires and can be called nothing else.
 - **Measured** (`verification/test_firmware_protocol_switch.py`,
   `request-firmware-protocol-switch.json`, record
-  [`firmware-protocol-switch/RECORD_ID`](../verification/records/firmware-protocol-switch/records/RECORD_ID.md)):
+  [`firmware-protocol-switch/20261227-182430-c2fd64b`](../verification/records/firmware-protocol-switch/records/20261227-182430-c2fd64b.md)):
   one cold power-up with only a flash. An error-passive CAN node is accepted
   `0x44`, Slot 4 is loaded, and the node is acknowledged and answered while the
   chip's own acknowledge and reply frames are on the bus (no rejection); 4.5 ms
