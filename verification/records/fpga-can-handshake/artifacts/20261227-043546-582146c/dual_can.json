@@ -1,0 +1,49 @@
+{
+  "type": "run_summary",
+  "t_ns": 69152480208,
+  "window_count": 0,
+  "protocol_window_count": 0,
+  "silence_window_count": 0,
+  "noise_window_count": 0,
+  "missing_rejection_count": 0,
+  "missing_acceptance_count": 0,
+  "missing_conversation_count": 0,
+  "wrong_name_count": 0,
+  "missed_switch_count": 0,
+  "false_rejection_count": 0,
+  "round_trips_ok": 0,
+  "round_trips_failed": 0,
+  "one_way_decodes_ok": 0,
+  "one_way_decodes_failed": 0,
+  "bench": "can-handshake",
+  "platform": "fpga",
+  "is_silicon": false,
+  "is_physical_fpga_run": true,
+  "pass": true,
+  "repeat": 3,
+  "verified_frames": 12,
+  "verified_hops": 0,
+  "error_count": 0,
+  "elapsed_seconds": 69.152480208,
+  "frames_per_second": 0.1735295677596212,
+  "pairs": [
+    {
+      "pair_id": "pair-1",
+      "completed": 3,
+      "verified_frames": 6,
+      "verified_hops": 0,
+      "error_count": 0,
+      "pass": true,
+      "elapsed_seconds": 69.15210562502034
+    },
+    {
+      "pair_id": "pair-2",
+      "completed": 3,
+      "verified_frames": 6,
+      "verified_hops": 0,
+      "error_count": 0,
+      "pass": true,
+      "elapsed_seconds": 69.11537041701376
+    }
+  ]
+}
