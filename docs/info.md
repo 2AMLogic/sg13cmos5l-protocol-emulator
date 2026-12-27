@@ -339,7 +339,9 @@ of the reply appears on `uo_out[7:0]` with a rising strobe on `uio[7]`.
 `0x01` precedes a data byte or SWD read bit, and `0x02` precedes the final
 status byte. The decoder returns data only after a complete successful reply.
 The [RTL bench](../verification/test_firmware_host_txn.py) checks the bus,
-reply and image digests against the protocol models.
+reply and image digests against the protocol models. The
+[RTL evidence record](../verification/records/firmware-host-txn/records/20261227-163222-18b6a8f.md)
+lists the image digest and result of every request.
 
 Notes, all from the cited records:
 
