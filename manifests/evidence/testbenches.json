@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 527/527 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 533/533 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 527,
-    "passed_count": 527,
+    "check_count": 533,
+    "passed_count": 533,
     "checks": [
       {
         "check": "present",
@@ -162,6 +162,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "scripts/assurance_coverage.py",
+        "passed": true,
+        "content_hash": "sha256:22fd83f2546497c3a6cfe4b8a0a6a858c15d8d8a2abeb356bfebd391e2f0c95f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "scripts/check_evidence_inventories.py",
         "passed": true,
         "content_hash": "sha256:23601f7131b3ac5a1bbf2ec63e2d0782edc9e93e1df98e0df3166d47d5a6b087"
@@ -192,7 +199,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:b8d0e86b4608e1e2361329c929061d659f09d04e7351c086ba8e0274e5c9e232"
+        "content_hash": "sha256:e77e34238157b70aaccedf2f32a8836974de555d4339be3d9a5fbef14098cefc"
       },
       {
         "check": "present",
@@ -262,7 +269,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:c3b7c7d81a39cef3f18730ff3813b98e8cff171d8f3b8582810037be82706769"
+        "content_hash": "sha256:706ee3baf590160a194b17c41fdbf8fc23e44a28aaa647b155b5e4f6e4a68bec"
       },
       {
         "check": "present",
@@ -627,6 +634,13 @@
         "path": "verification/reference_models/dmx512.py",
         "passed": true,
         "content_hash": "sha256:292672074ffec683d3133c26b620bb0ba51d2eb5fde3d8066e3f0dc14e2bc651"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/reference_models/ethernet_10bt.py",
+        "passed": true,
+        "content_hash": "sha256:4d998da7fd0625c02dda269a097fdfb3fcca74aa613303c8e56846d5fd9a5007"
       },
       {
         "check": "present",
@@ -1201,6 +1215,13 @@
         "path": "verification/sdf_rx_samples.py",
         "passed": true,
         "content_hash": "sha256:134cd2324fb3b52c56c966574c3842aa5e8147117989ba8a0c9a8cf8b7cf7d26"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/sdf_td_skew.py",
+        "passed": true,
+        "content_hash": "sha256:38bc80ed005cca1577da95c6da1c5caf721616329402ef94553d0c1a11c4116f"
       },
       {
         "check": "present",
@@ -2007,6 +2028,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "scripts/assurance_coverage.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/check_evidence_inventories.py",
         "declared": 0,
         "passed": true
@@ -2470,6 +2498,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/reference_models/dmx512.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/reference_models/ethernet_10bt.py",
         "declared": 0,
         "passed": true
       },
@@ -3044,6 +3079,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/sdf_rx_samples.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/sdf_td_skew.py",
         "declared": 0,
         "passed": true
       },
@@ -3715,9 +3757,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.13.dev218+g7cb163f75861",
-    "klt_git_commit": "7cb163f75861a1c68aaff3d378b4a3ee2b10b12c",
-    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7cb163f75861a1c68aaff3d378b4a3ee2b10b12c",
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -3726,7 +3768,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:24c33e699809005adde81392e0f5280cf70b8d283199da144c38cba08ff1ea0f"
+      "content_hash": "sha256:bd5068e5984bdb434836d63e0094d127b3e26cce13a555dae020c4337190cf7a"
     }
   }
 }
