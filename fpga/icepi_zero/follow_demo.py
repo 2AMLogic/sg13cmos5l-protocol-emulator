@@ -158,9 +158,10 @@ def split_damaged(ev, limit_ns=20_000):
 
 
 def analyse(kind, ev, counts, prev_status=None):
-    """One slot. `prev_status` is Board B's status at the end of the slot before;
-    a change between that read and this marker is reported in `between`.
- Times in ns from the first edge of the new protocol on the wire.
+    """One slot. Times in ns from the first edge of the new protocol on the wire.
+
+    `prev_status` is Board B's status at the end of the slot before; a change
+    between that read and this marker is reported in `between`.
 
     `held` is the name Board B already had. `reject` is when that name is
     dropped; `accept` the first correct name; `talk` the first correct reply.
