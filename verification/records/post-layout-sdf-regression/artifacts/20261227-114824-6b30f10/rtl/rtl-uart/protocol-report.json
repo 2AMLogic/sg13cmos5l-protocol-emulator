@@ -1,0 +1,109 @@
+{
+  "schema": "pe.sdf_protocol_report/1",
+  "protocol": "end_to_end",
+  "bench_module": "test_firmware_end_to_end",
+  "alignment_ps": null,
+  "captures": 0,
+  "captured_cycles": 0,
+  "pin_events": {
+    "uo_out": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    },
+    "uio_out": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    },
+    "uio_oe": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    }
+  },
+  "contract_violation_count": 0,
+  "contract_violations": [],
+  "timing_controls": {},
+  "measurements": {
+    "uart": {
+      "case": "uart",
+      "aligned": false,
+      "clock_period_ns": 20,
+      "marks_edges": {
+        "first_edge": 130000,
+        "first_tx_drive": 228788
+      },
+      "marks_ns_from_edge0": {
+        "first_edge": 2600000.0,
+        "first_tx_drive": 4575760.0
+      },
+      "flash_transactions": [
+        {
+          "opcode": 3,
+          "address": 0,
+          "bytes_read": 512,
+          "cs_fall_edge": 18,
+          "cs_fall_ns": 360.0,
+          "cs_rise_edge": 58772,
+          "cs_rise_ns": 1175440.0
+        },
+        {
+          "opcode": 3,
+          "address": 1024,
+          "bytes_read": 514,
+          "cs_fall_edge": 58835,
+          "cs_fall_ns": 1176700.0,
+          "cs_rise_edge": 111254,
+          "cs_rise_ns": 2225080.0
+        },
+        {
+          "opcode": 3,
+          "address": 2048,
+          "bytes_read": 514,
+          "cs_fall_edge": 176329,
+          "cs_fall_ns": 3526580.0,
+          "cs_rise_edge": 228748,
+          "cs_rise_ns": 4574960.0
+        }
+      ],
+      "uio_oe_values": [
+        "00000000",
+        "00001011",
+        "00100000"
+      ],
+      "bus_drives": [
+        [
+          4576000.0,
+          "00100000"
+        ]
+      ],
+      "row_unknown_before_reset": [],
+      "events": 24861,
+      "driven_events": 1,
+      "uo_out_nonzero_events": 0,
+      "first_unknown": null,
+      "flash_violations": [],
+      "pad_contention": [],
+      "not_made": [
+        "the classifier's verdict byte: it reaches the bench only through the mailbox (mbox_valid / mbox_data_0), an internal signal a flattened netlist does not have",
+        "Engine 1's start edge and Engine 2's first valid fetch (PC 0)",
+        "eng_run_mask and the uio_mask registers",
+        "serial_loaded == 0 on the four program memories",
+        "the bench's cross-check of the name and its edge against classifier.rules.classify (it needs Engine 1's start edge)"
+      ],
+      "timing_cycles": {
+        "first_edge_to_slot_cs_fall": 46329.0,
+        "slot_cs_fall_edge": 176329,
+        "slot_read": 52419.0,
+        "slot_cs_rise_edge": 228748,
+        "slot_cs_rise_to_first_tx_drive": 40.0,
+        "first_tx_drive_edge": 228788,
+        "first_edge_to_first_tx_drive": 98788.0
+      }
+    }
+  }
+}
