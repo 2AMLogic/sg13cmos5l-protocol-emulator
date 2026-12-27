@@ -1,0 +1,52 @@
+{
+  "corner": "nom_slow_1p08V_125C",
+  "case": "images",
+  "test": "test_images_and_chain_flash",
+  "testbench_module": "sdf_protocol_end_to_end",
+  "bench_module": "test_firmware_end_to_end",
+  "run_rc": 0,
+  "elapsed_s": 38.0,
+  "sdf_annotated": true,
+  "status": "pass",
+  "tests": {
+    "test_images_and_chain_flash": "passed"
+  },
+  "sim_time_ns": 24.0,
+  "flash_transactions": null,
+  "node": null,
+  "timing_cycles": null,
+  "reference_timing_cycles": null,
+  "timing_delta_cycles": null,
+  "uio_oe_values": null,
+  "not_made": [
+    "the classifier's verdict byte (mailbox)",
+    "Engine 1's start edge and Engine 2's first valid fetch",
+    "eng_run_mask and the uio_mask registers",
+    "serial_loaded == 0 on the four program memories",
+    "the rules.classify cross-check"
+  ],
+  "pin_delay_ps": {
+    "uo_out": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    },
+    "uio_out": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    },
+    "uio_oe": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    }
+  },
+  "captures": 0,
+  "not_run": null,
+  "reasons": [],
+  "verdict": "pass"
+}

@@ -58,11 +58,11 @@ The board is event-driven: it steps the flash model, the CAN bus and its own
 record on every change of `uio_out` / `uio_oe` / `uo_out`. Under SDF the
 pins a cocotb handle reads are klt's wrapper ports, which follow the DUT's
 output INTERCONNECT delay: a read in the change's own time step returned all
-zeros (observed for 100-200 ps at the typ corner), so the flash model would
-have been stepped on levels the pins never held and the boot never left its
-first bytes. Every read here therefore waits `SETTLE_NS` after the change
-and stamps the change's own instant; the pin-delay monitor does the same
-(`SettledPinMonitor`). The zero-delay pad model still resolves in the
+zeros (observed for 100-200 ps at the typ corner; klayout-tools#11484), so
+the unmodified board stepped the flash model on levels the pins never held
+while the chip ran on. Every read here therefore waits `SETTLE_NS` after the
+change and stamps the change's own instant; the pin-delay monitor does the
+same (`SettledPinMonitor`). The zero-delay pad model still resolves in the
 change's own time step, so `uio_in` carries that transient reading for a
 fraction of a ns after each output transition; no clock edge falls inside
 it (an output reaches its pin within a few ns of its edge).

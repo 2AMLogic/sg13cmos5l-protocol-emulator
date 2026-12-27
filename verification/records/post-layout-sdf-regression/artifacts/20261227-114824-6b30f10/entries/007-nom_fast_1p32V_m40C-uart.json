@@ -1,0 +1,95 @@
+{
+  "corner": "nom_fast_1p32V_m40C",
+  "case": "uart",
+  "test": "test_uart_traffic_loads_the_uart_slot_at_the_pins",
+  "testbench_module": "sdf_protocol_end_to_end",
+  "bench_module": "test_firmware_end_to_end",
+  "run_rc": 0,
+  "elapsed_s": 1185.0,
+  "sdf_annotated": true,
+  "status": "pass",
+  "tests": {
+    "test_uart_traffic_loads_the_uart_slot_at_the_pins": "passed"
+  },
+  "sim_time_ns": 5241244.0,
+  "flash_transactions": [
+    [
+      3,
+      0,
+      512
+    ],
+    [
+      3,
+      1024,
+      514
+    ],
+    [
+      3,
+      2048,
+      514
+    ]
+  ],
+  "node": null,
+  "timing_cycles": {
+    "first_edge_to_slot_cs_fall": 46329.05149999999,
+    "slot_cs_fall_edge": 176329,
+    "slot_read": 52418.99650000001,
+    "slot_cs_rise_edge": 228748,
+    "slot_cs_rise_to_first_tx_drive": 40.006000000005585,
+    "first_tx_drive_edge": 228788,
+    "first_edge_to_first_tx_drive": 98788.054
+  },
+  "reference_timing_cycles": {
+    "first_edge_to_slot_cs_fall": 46329.0,
+    "slot_cs_fall_edge": 176329,
+    "slot_read": 52419.0,
+    "slot_cs_rise_edge": 228748,
+    "slot_cs_rise_to_first_tx_drive": 40.0,
+    "first_tx_drive_edge": 228788,
+    "first_edge_to_first_tx_drive": 98788.0
+  },
+  "timing_delta_cycles": {
+    "first_edge_to_slot_cs_fall": 0.05149999998684507,
+    "slot_read": -0.003499999991618097,
+    "slot_cs_rise_to_first_tx_drive": 0.006000000005585093,
+    "first_edge_to_first_tx_drive": 0.05400000000372529
+  },
+  "uio_oe_values": [
+    "00000000",
+    "00001011",
+    "00100000",
+    "XXXXXXXX"
+  ],
+  "not_made": [
+    "the classifier's verdict byte: it reaches the bench only through the mailbox (mbox_valid / mbox_data_0), an internal signal a flattened netlist does not have",
+    "Engine 1's start edge and Engine 2's first valid fetch (PC 0)",
+    "eng_run_mask and the uio_mask registers",
+    "serial_loaded == 0 on the four program memories",
+    "the bench's cross-check of the name and its edge against classifier.rules.classify (it needs Engine 1's start edge)"
+  ],
+  "pin_delay_ps": {
+    "uo_out": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    },
+    "uio_out": {
+      "count": 24854,
+      "zero_delay": 0,
+      "min_delay_ps": 960,
+      "max_delay_ps": 1110
+    },
+    "uio_oe": {
+      "count": 7,
+      "zero_delay": 0,
+      "min_delay_ps": 990,
+      "max_delay_ps": 1080
+    }
+  },
+  "captures": 1,
+  "not_run": null,
+  "row_unknown_before_reset": 0,
+  "reasons": [],
+  "verdict": "pass"
+}

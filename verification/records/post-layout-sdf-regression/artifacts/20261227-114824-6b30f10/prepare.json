@@ -1,0 +1,66 @@
+{
+  "netlist": {
+    "source": "flow/post-layout-sdf/frozen-gds-48902157729/tt_submission/tt_um_2amlogic_protocol_emulator.v",
+    "source_sha256": "sha256:49f333b305d3345c903000c84d627b6e1cc2d7d3b801c7d67822abb9d8c27bdf",
+    "sim_netlist": "<repo>/flow/post-layout-sdf/end-to-end/routed/netlist/tt_um_2amlogic_protocol_emulator.sim.v",
+    "sim_sha256": "sha256:26a009a671e6dc8593f58e95e61ab083af2c5522ee02185e810f9b374b162816",
+    "physical_only_cells_pruned": 67632,
+    "instance_renames": 428,
+    "renames_by_kind": {
+      "antenna_diode": 4,
+      "macro": 4,
+      "stdcell": 420
+    }
+  },
+  "macro_models": [
+    "<repo>/rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+    "<repo>/rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+    "<repo>/flow/post-layout-sdf/end-to-end/routed/netlist/macro-models.sim.v"
+  ],
+  "macro_types": [
+    "RM_IHPSG13_1P_256x16_c2_bm_bist"
+  ],
+  "sdc": {
+    "source": "flow/post-layout-sdf/frozen-gds-48902157729/GDS_logs/runs/tt_um_2amlogic_protocol_emulator/final/sdc/tt_um_2amlogic_protocol_emulator.sdc",
+    "sha256": "sha256:b1eebe0bdede7bfba2f181eae451cc80ea7ab71e41ade10ba138782cc0cab4c2"
+  },
+  "transforms": "scripts/run_silicon_assurance.py prepare_sim_netlist / normalize_sdf_text (mirror flow/run-post-layout-sdf.sh)",
+  "sdf": {
+    "nom_fast_1p32V_m40C": {
+      "source": "flow/post-layout-sdf/frozen-gds-48902157729/GDS_logs/runs/tt_um_2amlogic_protocol_emulator/final/sdf/nom_fast_1p32V_m40C/tt_um_2amlogic_protocol_emulator.sdf",
+      "source_sha256": "sha256:8eeb221d5317610125b0f471ee75009a54b8f1fd444eb3b742fc66a04f66c4f5",
+      "normalized": "<repo>/flow/post-layout-sdf/end-to-end/routed/sdf/nom_fast_1p32V_m40C.normalized.sdf",
+      "normalized_sha256": "sha256:4dad2b70dd3c73c309cd949b889d01a11c4539a70553fdba7588bf83130f1833",
+      "header_triplets_typ_filled": 3,
+      "zero_delay_interconnects_dropped": 9287,
+      "antenna_diode_interconnects_dropped": 4,
+      "antenna_diode_cell_blocks_dropped": 0,
+      "macro_cell_blocks_dropped": 4,
+      "renamed_instances_in_sdf": 177
+    },
+    "nom_slow_1p08V_125C": {
+      "source": "flow/post-layout-sdf/frozen-gds-48902157729/GDS_logs/runs/tt_um_2amlogic_protocol_emulator/final/sdf/nom_slow_1p08V_125C/tt_um_2amlogic_protocol_emulator.sdf",
+      "source_sha256": "sha256:c226f89a3ba5fbb40d7b89a3cd1b8ae23160ad8e311d1b2771677e01c46e9921",
+      "normalized": "<repo>/flow/post-layout-sdf/end-to-end/routed/sdf/nom_slow_1p08V_125C.normalized.sdf",
+      "normalized_sha256": "sha256:676a67b25d7274215e9d0b067da63d11c6f19ace56746a890a96f57358578cc5",
+      "header_triplets_typ_filled": 3,
+      "zero_delay_interconnects_dropped": 9839,
+      "antenna_diode_interconnects_dropped": 4,
+      "antenna_diode_cell_blocks_dropped": 0,
+      "macro_cell_blocks_dropped": 4,
+      "renamed_instances_in_sdf": 178
+    },
+    "nom_typ_1p20V_25C": {
+      "source": "flow/post-layout-sdf/frozen-gds-48902157729/GDS_logs/runs/tt_um_2amlogic_protocol_emulator/final/sdf/nom_typ_1p20V_25C/tt_um_2amlogic_protocol_emulator.sdf",
+      "source_sha256": "sha256:dbd04253f92019b135a386f7e52df7ad02a51e7816db83a5cb0fbdd196e5c930",
+      "normalized": "<repo>/flow/post-layout-sdf/end-to-end/routed/sdf/nom_typ_1p20V_25C.normalized.sdf",
+      "normalized_sha256": "sha256:e770f98f1fd4d3732311716f0d38f3ca790a5ad51471c0e6ccb4599a1ea6dfaf",
+      "header_triplets_typ_filled": 3,
+      "zero_delay_interconnects_dropped": 9567,
+      "antenna_diode_interconnects_dropped": 4,
+      "antenna_diode_cell_blocks_dropped": 0,
+      "macro_cell_blocks_dropped": 4,
+      "renamed_instances_in_sdf": 177
+    }
+  }
+}

@@ -1,0 +1,130 @@
+{
+  "corner": "nom_slow_1p08V_125C",
+  "case": "can",
+  "test": "test_can_retried_frame_is_acknowledged_at_the_pins",
+  "testbench_module": "sdf_protocol_end_to_end",
+  "bench_module": "test_firmware_end_to_end",
+  "run_rc": 0,
+  "elapsed_s": 1084.0,
+  "sdf_annotated": true,
+  "status": "pass",
+  "tests": {
+    "test_can_retried_frame_is_acknowledged_at_the_pins": "passed"
+  },
+  "sim_time_ns": 5140244.0,
+  "flash_transactions": [
+    [
+      3,
+      0,
+      512
+    ],
+    [
+      3,
+      1024,
+      514
+    ],
+    [
+      3,
+      4096,
+      514
+    ]
+  ],
+  "node": {
+    "bit_ns": 8016.0,
+    "clock_offset": 0.002,
+    "sample_pct": 75.0,
+    "attempts": 5,
+    "acknowledged": 1,
+    "unacknowledged": 4,
+    "tec": 127,
+    "received": [
+      [
+        802,
+        [
+          255
+        ]
+      ]
+    ],
+    "log_kinds": [
+      "ack_error",
+      "ack_ok",
+      "attempt",
+      "error_flag",
+      "frame_received",
+      "started"
+    ],
+    "acknowledged_attempt": 5,
+    "ack_sample_ns_from_edge0": 4660514.0
+  },
+  "timing_cycles": {
+    "first_edge_to_slot_cs_fall": 43189.6155,
+    "slot_cs_fall_edge": 140845,
+    "slot_read": 52418.99250000001,
+    "slot_cs_rise_edge": 193264,
+    "slot_cs_rise_to_first_tx_drive": 39.015500000002795,
+    "first_tx_drive_edge": 193303,
+    "first_edge_to_first_tx_drive": 95647.62350000002,
+    "first_tx_drive_to_first_dominant": 36177.9845,
+    "slot_cs_rise_to_first_dominant": 36217.0,
+    "first_dominant_edge": 229481,
+    "first_edge_to_first_dominant": 131825.608
+  },
+  "reference_timing_cycles": {
+    "first_edge_to_slot_cs_fall": 43189.5,
+    "slot_cs_fall_edge": 140845,
+    "slot_read": 52419.0,
+    "slot_cs_rise_edge": 193264,
+    "slot_cs_rise_to_first_tx_drive": 39.0,
+    "first_tx_drive_edge": 193303,
+    "first_edge_to_first_tx_drive": 95647.5,
+    "first_tx_drive_to_first_dominant": 36178.0,
+    "slot_cs_rise_to_first_dominant": 36217.0,
+    "first_dominant_edge": 229481,
+    "first_edge_to_first_dominant": 131825.5
+  },
+  "timing_delta_cycles": {
+    "first_edge_to_slot_cs_fall": 0.11549999999988358,
+    "slot_read": -0.007499999992433004,
+    "slot_cs_rise_to_first_tx_drive": 0.015500000002795389,
+    "first_tx_drive_to_first_dominant": -0.015500000001338776,
+    "first_edge_to_first_dominant": 0.10800000000745058
+  },
+  "uio_oe_values": [
+    "00000000",
+    "00001011",
+    "00100000",
+    "XXXXXXXX"
+  ],
+  "not_made": [
+    "the classifier's verdict byte: it reaches the bench only through the mailbox (mbox_valid / mbox_data_0), an internal signal a flattened netlist does not have",
+    "Engine 1's start edge and Engine 2's first valid fetch (PC 0)",
+    "eng_run_mask and the uio_mask registers",
+    "serial_loaded == 0 on the four program memories",
+    "the bench's cross-check of the name and its edge against classifier.rules.classify (it needs Engine 1's start edge)"
+  ],
+  "pin_delay_ps": {
+    "uo_out": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    },
+    "uio_out": {
+      "count": 24874,
+      "zero_delay": 0,
+      "min_delay_ps": 2160,
+      "max_delay_ps": 2550
+    },
+    "uio_oe": {
+      "count": 7,
+      "zero_delay": 0,
+      "min_delay_ps": 2210,
+      "max_delay_ps": 2470
+    }
+  },
+  "captures": 1,
+  "not_run": null,
+  "row_unknown_before_reset": 0,
+  "reasons": [],
+  "verdict": "pass"
+}
