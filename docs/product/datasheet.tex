@@ -1,7 +1,7 @@
 \documentclass{twoam}
-\renewcommand{\dockind}{Datasheet}\renewcommand{\docnum}{PE-DS}
+\renewcommand{\dockind}{Datasheet}\renewcommand{\docnum}{2AMPE4-DS}
 \begin{document}
-\cover{Four-Engine Protocol Emulator}{Programmable serial-interface chip with fixed-cycle timing}
+\cover{2AMPE4}{Four-engine protocol emulator with fixed-cycle timing}
 
 \begin{multicols}{2}\raggedcolumns
 \section{Features}
@@ -16,6 +16,7 @@
 \item Neutral hardware assists: programmable CRC up to 32~bits, NRZI coding and bit stuffing
 \item Loads over UART, SPI flash or two pins; images are CRC-16 checked before the boot ROM runs them
 \item Programs can be swapped while other engines run
+\item Proposed 40-contact castellated module, 51 mm $\times$ 21 mm
 \item Open design: RTL, tools and tests under Apache~2.0
 \end{itemize}
 \columnbreak
@@ -29,7 +30,7 @@
 \item Teaching digital interfaces
 \end{itemize}
 \section{Description}
-The protocol emulator is a serial-interface chip with no fixed peripherals. It has four small processors whose only job is to read and write pins at exact clock cycles. A protocol is a program of up to 256 words. Load another program and the same pins speak another protocol.
+The 2AMPE4 is a serial-interface chip with no fixed peripherals. It has four small processors whose only job is to read and write pins at exact clock cycles. A protocol is a program of up to 256 words. Load another program and the same pins speak another protocol.
 
 Each instruction takes a fixed number of cycles, whatever the data. A designer can therefore read the time of every pin change from the source code, with no simulation and no logic analyzer.
 \end{multicols}
@@ -60,14 +61,14 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Design complete, 
 \section{Pin configuration and functions}
 \begin{center}\begin{tikzpicture}[font=\footnotesize]
 \draw[thick,fill=zebra,rounded corners=2pt] (0,0) rectangle (5.4,7.4);
-\node[align=center] at (2.7,3.7) {\textbf{Protocol}\\\textbf{Emulator}\\[3pt]\textcolor{muted}{logical symbol}};
+\node[align=center] at (2.7,3.7) {\textbf{2AMPE4}\\[3pt]\textcolor{muted}{logical symbol}};
 \foreach \n/\i in {clk/0,rst\_n/1}{\draw (0,6.95-\i*0.42)--(-0.45,6.95-\i*0.42) node[left]{\sig{\n}};}
 \foreach \i in {0,...,7}{\draw (0,5.7-\i*0.42)--(-0.45,5.7-\i*0.42) node[left]{\sig{ui\_in[\i]}};
  \draw (5.4,6.95-\i*0.4)--(5.85,6.95-\i*0.4) node[right]{\sig{uo\_out[\i]}};
  \draw (5.4,3.35-\i*0.4)--(5.85,3.35-\i*0.4) node[right]{\sig{uio[\i]}};}
 \node[left,align=right] at (-0.45,1.75) {\sig{VDD}, \sig{VDDIO}, \sig{GND}};\draw (0,1.75)--(-0.45,1.75);
 \end{tikzpicture}\end{center}
-\figtitle{Figure 2. Logical symbol. Package and pad numbers are set by the shuttle carrier.}
+\figtitle{Figure 2. Logical symbol. Section 9 gives the proposed module contacts.}
 
 \tabletitle{Table 1. Pin functions}
 {\footnotesize\begin{tabularx}{\textwidth}{@{}lllY@{}}
@@ -192,7 +193,7 @@ Each program was run on the RTL against an independent model of its protocol. Th
 Figures 4 and 5 show a complete circuit that boots from SPI flash and talks to a target board. The target bus is on \sig{uio[7:4]}.
 \begin{center}\begin{tikzpicture}[font=\scriptsize,b/.style={draw,thick,fill=zebra}]
 % U1
-\draw[b] (0,0) rectangle (4,8.4);\node[align=center] at (2,4.3) {\textbf{U1}\\\textbf{Protocol}\\\textbf{Emulator}};
+\draw[b] (0,0) rectangle (4,8.4);\node[align=center] at (2,4.3) {\textbf{U1}\\\textbf{2AMPE4}};
 \newcommand{\lp}[2]{\node[right] at (0.02,#1) {\sig{#2}};}\newcommand{\rp}[2]{\node[left] at (3.98,#1) {\sig{#2}};}
 \lp{7.9}{clk}\lp{6.6}{rst\_n}\lp{5.1}{ui\_in[7]}\lp{4.3}{ui\_in[6]}\lp{3.5}{ui\_in[5]}\lp{2.5}{ui\_in[1]}\lp{1.8}{uo\_out[0]}\lp{0.8}{ui\_in[4:2], [0]}
 \rp{7.6}{uio[0]}\rp{7.0}{uio[1]}\rp{6.4}{uio[2]}\rp{5.8}{uio[3]}\rp{3.1}{uio[4]}\rp{2.5}{uio[5]}\rp{1.9}{uio[6]}\rp{1.3}{uio[7]}
@@ -225,7 +226,7 @@ Figures 4 and 5 show a complete circuit that boots from SPI flash and talks to a
 \figtitle{Figure 4. Typical application: signals. R2 to R4 select SPI-flash boot. Fit R6 and R7 for open-drain buses only.}
 
 \begin{center}\begin{tikzpicture}[font=\scriptsize,b/.style={draw,thick,fill=zebra}]
-\draw[b] (13.2,-3.9) rectangle (15.4,0.6);\node[align=center] at (14.65,-1.9) {\textbf{U1}\\Protocol\\Emulator};
+\draw[b] (13.2,-3.9) rectangle (15.4,0.6);\node[align=center] at (14.65,-1.9) {\textbf{U1}\\2AMPE4};
 \foreach \y/\n in {0/VDDIO,-2.3/VDD,-3.5/GND}{\node[right] at (13.2,\y) {\sig{\n}};}
 \draw (13.2,-3.5)--(12.7,-3.5);\gnd{12.7}{-3.5}
 \draw[b] (2.2,-0.4) rectangle (4.2,0.4);\node[align=center] at (3.2,0) {\textbf{U2}\\3.3 V regulator};\draw (3.2,-0.4)--(3.2,-0.6);\gnd{3.2}{-0.6}
@@ -280,10 +281,59 @@ Inputs reach the registers without a synchronizer. A signal that changes near th
 \subsection{Voltage levels}
 The I/O is 3.3~V. Use a level shifter for other voltages, a transceiver for CAN, RS-485 and DALI, and magnetics for Ethernet.
 
-\subsection{Die layout}
-\begin{center}\includegraphics[width=0.82\textwidth]{img/die.jpg}\end{center}
-\figtitle{Figure 6. Routed die. The four large blocks are the program memories.}
+\clearpage
+\section{Package option: CM40 castellated module}
+\begin{note}[Proposal]No module has been designed in detail or built. The contact list and outline are proposed so that boards such as workbench-io can be planned around them. Both may change.\end{note}
+The CM40 is a small circuit board with 20 contacts on each long side. The bare die is bonded to the board and covered with epoxy. The module contains the 1.2~V regulator and the bypass capacitors for the chip, so the main board supplies only 3.3~V.
 
+\noindent\begin{minipage}[t]{0.58\textwidth}\vspace{0pt}\centering
+\newcommand{\contact}[6]{\fill[#6!55] (#1,#2) circle (0.13);\draw[ink] (#1,#2) circle (0.13);
+ \ifdim#1pt=0pt \fill[#6!55] (0.322,#2) circle (0.12);\draw (0.322,#2) circle (0.12);\fill[white] (0.322,#2) circle (0.06);\node[anchor=east,inner sep=0] at (-0.72,#2) {\texttt{#5}};\node[anchor=east,inner sep=0,text=muted] at (-0.22,#2) {#4};
+ \else \fill[#6!55] (3.878,#2) circle (0.12);\draw (3.878,#2) circle (0.12);\fill[white] (3.878,#2) circle (0.06);\node[anchor=west,inner sep=0] at (4.92,#2) {\texttt{#5}};\node[anchor=west,inner sep=0,text=muted] at (4.42,#2) {#4};\fi}
+\begin{tikzpicture}[font=\scriptsize]
+\draw[thick,fill=zebra] (0,0) rectangle (4.2,10.2);
+\input{gen/cm40-drawing}
+\fill[night] (2.1,6.1) circle (0.95);\node[text=white,align=center] at (2.1,6.1) {die under\\epoxy};
+\node[draw,fill=white,minimum width=1.5cm,align=center] at (2.1,3.4) {1.2 V\\regulator};\node[draw,fill=white,minimum width=1.5cm,align=center] at (2.1,2.0) {design\\select};
+\node at (2.1,8.9) {\textbf{2AMPE4-CM40}};\node[muted] at (2.1,8.5) {top view};
+\draw[<->] (0,10.6)--(4.2,10.6) node[midway,above] {21.0 mm};\draw[<->] (0.322,-0.35)--(3.878,-0.35) node[midway,below] {17.78 mm between hole rows};
+\draw[<->] (6.55,0)--(6.55,10.2) node[midway,above,rotate=90] {51.0 mm};
+\end{tikzpicture}
+\end{minipage}\hfill\begin{minipage}[t]{0.38\textwidth}\vspace{0pt}
+\subsubsection{Outline}
+\begin{itemize}
+\item 40 contacts at 2.54 mm (0.1 inch) pitch
+\item Half holes on the edge for soldering flat, with a full hole behind each for pin headers
+\item No parts on the underside
+\end{itemize}
+The outline and hole pattern match a Raspberry Pi Pico board, so common sockets and footprints fit. \textbf{The signals do not match.} Never fit one in place of the other.
+\subsubsection{Reversed module}
+Contact \textit{n} and contact \textit{n}~+~20 swap places when the module is turned around. Every supply and ground contact is paired this way, so a reversed module still receives the correct supply. Signal outputs can still drive each other, so mark the orientation clearly.
+\subsubsection{Selecting the design}
+A shuttle die holds many designs. A circuit on the module selects this one at power-up. \sig{READY} goes high when that is done. Keep the main board's output drivers off until then.
+\end{minipage}
+\figtitle{Figure 6. CM40 outline and contacts, drawn at twice actual size}
+
+\clearpage
+\tabletitle{Table 11. CM40 contacts}
+{\input{gen/cm40-contacts}}
+
+\tabletitle{Table 12. Module identification}
+{\small\begin{tabularx}{\textwidth}{@{}cclY@{}}
+\hd\hc{\sig{ID1}}&\hc{\sig{ID0}}&\hc{Part number}&\hc{Module}\\
+0&0&--&Reserved\\ \rowcolor{zebra}0&1&\texttt{2AMPE4-CM40}&Bare die, chip on board\\ 1&0&\texttt{2AMPE4F-CM40}&FPGA running the same design, for use before silicon\\ \rowcolor{zebra}1&1&--&No module fitted (main board pull-ups)\\\bottomrule\end{tabularx}}
+
+\subsubsection{Main board requirements}
+\begin{itemize}
+\item Supply 3.3~V to both \sig{3V3} contacts, with 10~µF and 100~nF beside each. The current is \tbd.
+\item Pull \sig{EN} low and \sig{ID0}, \sig{ID1} high with 10~k$\Omega$ each.
+\item Drive \sig{CLK}, \sig{RST\_N} and the \sig{ui\_in} contacts at 3.3~V.
+\item Provide output drivers that are off by default. The module does not protect a target board.
+\end{itemize}
+\subsubsection{Open items}
+Bare-die supply, bond-pad map, supply current, thermal limits, and the design-select circuit.
+
+\clearpage
 \section{Known limitations}\label{sec:limits}
 \begin{itemize}
 \item \textbf{No silicon.} No value here has been measured on a manufactured part.
@@ -294,12 +344,12 @@ The I/O is 3.3~V. Use a level shifter for other voltages, a transceiver for CAN,
 \end{itemize}
 
 \section{Ordering and support}
-\tabletitle{Table 11. Availability}
+\tabletitle{Table 13. Availability}
 {\small\begin{tabularx}{\textwidth}{@{}YYY@{}}
 \hd\hc{Item}&\hc{Form}&\hc{Status}\\
-Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA (Lattice ECP5, Icepi Zero board)&Available\\ Packaged part&\tbd&Not available\\\bottomrule\end{tabularx}}
+Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA image for the Icepi Zero board&Available\\ \texttt{2AMPE4-CM40}&Castellated module, chip on board&Proposed. Depends on silicon\\ \rowcolor{zebra}\texttt{2AMPE4F-CM40}&Castellated module, FPGA&Proposed. Same contacts\\\bottomrule\end{tabularx}}
 
-\textbf{Related documents.} \textit{Protocol Emulator Programming Guide} (PE-PG). \textit{Protocol Emulator Product Brief} (PE-PB).\\
+\textbf{Related documents.} \textit{Protocol Emulator Programming Guide} (2AMPE4-PG). \textit{Protocol Emulator Product Brief} (2AMPE4-PB).\\
 \textbf{Design files, evidence and issues:} \url{https://github.com/2AMLogic/sg13cmos5l-protocol-emulator}
 
 \section{Revision history}

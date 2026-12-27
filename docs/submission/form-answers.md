@@ -220,7 +220,7 @@ format, and any unusual design techniques."*
 <!-- form-answer:Q17:begin -->
 ```text
 Start here (PDF):
-- Product brief, datasheet and programming guide: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/docs/product
+- 2AMPE4 product brief, datasheet and programming guide: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/docs/product
 
 Architecture, 16-opcode ISA & 4-engine concurrency:
 - Architecture & ISA reference (CI-checked against firmware/tools/asm.py and verification/reference_models/isa.py by scripts/check_architecture.py): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/submission/architecture.md

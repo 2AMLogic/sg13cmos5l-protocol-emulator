@@ -1,0 +1,252 @@
+{
+ "package": "CM40",
+ "status": "proposed",
+ "outline_mm": [
+  51,
+  21
+ ],
+ "pitch_mm": 2.54,
+ "hole_row_spacing_mm": 17.78,
+ "contacts": [
+  {
+   "pin": 1,
+   "name": "3V3",
+   "type": "Power",
+   "note": "3.3 V supply"
+  },
+  {
+   "pin": 2,
+   "name": "GND",
+   "type": "Ground",
+   "note": ""
+  },
+  {
+   "pin": 3,
+   "name": "CLK",
+   "type": "Input",
+   "note": "50 MHz clock"
+  },
+  {
+   "pin": 4,
+   "name": "RST_N",
+   "type": "Input",
+   "note": "Reset, active low"
+  },
+  {
+   "pin": 5,
+   "name": "EN",
+   "type": "Input",
+   "note": "Low holds the module's outputs off and the emulator in reset"
+  },
+  {
+   "pin": 6,
+   "name": "READY",
+   "type": "Output",
+   "note": "High when the core supply is good and the design is selected"
+  },
+  {
+   "pin": 7,
+   "name": "GND",
+   "type": "Ground",
+   "note": ""
+  },
+  {
+   "pin": 8,
+   "name": "ui_in[0]",
+   "type": "Input",
+   "note": ""
+  },
+  {
+   "pin": 9,
+   "name": "ui_in[1]",
+   "type": "Input",
+   "note": ""
+  },
+  {
+   "pin": 10,
+   "name": "ui_in[2]",
+   "type": "Input",
+   "note": ""
+  },
+  {
+   "pin": 11,
+   "name": "ui_in[3]",
+   "type": "Input",
+   "note": ""
+  },
+  {
+   "pin": 12,
+   "name": "GND",
+   "type": "Ground",
+   "note": ""
+  },
+  {
+   "pin": 13,
+   "name": "ui_in[4]",
+   "type": "Input",
+   "note": ""
+  },
+  {
+   "pin": 14,
+   "name": "ui_in[5]",
+   "type": "Input",
+   "note": ""
+  },
+  {
+   "pin": 15,
+   "name": "ui_in[6]",
+   "type": "Input",
+   "note": ""
+  },
+  {
+   "pin": 16,
+   "name": "ui_in[7]",
+   "type": "Input",
+   "note": ""
+  },
+  {
+   "pin": 17,
+   "name": "ID0",
+   "type": "Output",
+   "note": "Module type (Table 12)"
+  },
+  {
+   "pin": 18,
+   "name": "ID1",
+   "type": "Output",
+   "note": "Module type (Table 12)"
+  },
+  {
+   "pin": 19,
+   "name": "RSV",
+   "type": "Reserved",
+   "note": "Leave open"
+  },
+  {
+   "pin": 20,
+   "name": "RSV",
+   "type": "Reserved",
+   "note": "Leave open"
+  },
+  {
+   "pin": 21,
+   "name": "3V3",
+   "type": "Power",
+   "note": "3.3 V supply"
+  },
+  {
+   "pin": 22,
+   "name": "GND",
+   "type": "Ground",
+   "note": ""
+  },
+  {
+   "pin": 23,
+   "name": "uio[0]",
+   "type": "I/O",
+   "note": ""
+  },
+  {
+   "pin": 24,
+   "name": "uio[1]",
+   "type": "I/O",
+   "note": ""
+  },
+  {
+   "pin": 25,
+   "name": "uio[2]",
+   "type": "I/O",
+   "note": ""
+  },
+  {
+   "pin": 26,
+   "name": "uio[3]",
+   "type": "I/O",
+   "note": ""
+  },
+  {
+   "pin": 27,
+   "name": "GND",
+   "type": "Ground",
+   "note": ""
+  },
+  {
+   "pin": 28,
+   "name": "uio[4]",
+   "type": "I/O",
+   "note": ""
+  },
+  {
+   "pin": 29,
+   "name": "uio[5]",
+   "type": "I/O",
+   "note": ""
+  },
+  {
+   "pin": 30,
+   "name": "uio[6]",
+   "type": "I/O",
+   "note": ""
+  },
+  {
+   "pin": 31,
+   "name": "uio[7]",
+   "type": "I/O",
+   "note": ""
+  },
+  {
+   "pin": 32,
+   "name": "GND",
+   "type": "Ground",
+   "note": ""
+  },
+  {
+   "pin": 33,
+   "name": "uo_out[0]",
+   "type": "Output",
+   "note": ""
+  },
+  {
+   "pin": 34,
+   "name": "uo_out[1]",
+   "type": "Output",
+   "note": ""
+  },
+  {
+   "pin": 35,
+   "name": "uo_out[2]",
+   "type": "Output",
+   "note": ""
+  },
+  {
+   "pin": 36,
+   "name": "uo_out[3]",
+   "type": "Output",
+   "note": ""
+  },
+  {
+   "pin": 37,
+   "name": "uo_out[4]",
+   "type": "Output",
+   "note": ""
+  },
+  {
+   "pin": 38,
+   "name": "uo_out[5]",
+   "type": "Output",
+   "note": ""
+  },
+  {
+   "pin": 39,
+   "name": "uo_out[6]",
+   "type": "Output",
+   "note": ""
+  },
+  {
+   "pin": 40,
+   "name": "uo_out[7]",
+   "type": "Output",
+   "note": ""
+  }
+ ]
+}

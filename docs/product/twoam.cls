@@ -30,7 +30,7 @@
 \definecolor{zebra}{HTML}{F4F6F8}
 \definecolor{hair}{HTML}{CBD2DA}
 \color{ink}
-\newcommand{\docpart}{Protocol Emulator}
+\newcommand{\docpart}{2AMPE4}
 \newcommand{\dockind}{Datasheet}
 \newcommand{\docnum}{}
 \newcommand{\docrev}{0.1}

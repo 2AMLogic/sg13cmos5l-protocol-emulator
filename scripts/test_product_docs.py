@@ -2,6 +2,7 @@
 """The programming guide's example programs do what the guide says, and the
 generated tables in docs/product/gen/ match their sources."""
 import binascii
+import json
 import subprocess
 import sys
 import tempfile
@@ -59,6 +60,15 @@ class Examples(unittest.TestCase):
 
 
 class Tables(unittest.TestCase):
+    def test_cm40_contacts_are_complete_and_safe_when_reversed(self):
+        pins = {c["pin"]: c["name"] for c in json.loads((ROOT / "docs/product/cm40_contacts.json").read_text())["contacts"]}
+        self.assertEqual(sorted(pins), list(range(1, 41)))
+        signals = [f"{p}[{i}]" for p in ("ui_in", "uo_out", "uio") for i in range(8)] + ["CLK", "RST_N"]
+        self.assertEqual({s: list(pins.values()).count(s) for s in signals}, dict.fromkeys(signals, 1))
+        for n in range(1, 21):
+            for power in ("3V3", "GND"):
+                self.assertEqual(pins[n] == power, pins[n + 20] == power, f"contacts {n} and {n + 20}")
+
     def test_generated_tables_are_current(self):
         r = subprocess.run([sys.executable, ROOT / "docs/product/build.py", "--check"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
