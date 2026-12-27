@@ -233,18 +233,50 @@ class Link:
     def __init__(self, port):
         self.ser = runner.open_serial_port(port=port, baud=runner.DEFAULT_BAUD, timeout=3.0).__enter__()
         self.ser.reset_input_buffer()
+        self.retries = 0
+
+    def resync(self):
+        """After lost USB bytes the bridge still waits for the rest of a command: fill it up, then ping."""
+        self.retries += 1
+        self.ser.write(bytes(600))
+        time.sleep(0.05)
+        self.ser.reset_input_buffer()
+        self.xfer(C.encode_ping(), 8)
 
     def xfer(self, cmd, n):
+        if cmd[1] in (runner.CMD_STAGE_PROG, CMD_LOG_STATUS):      # safe to repeat
+            for _ in range(2):
+                try:
+                    return self.once(cmd, n)
+                except RuntimeError:
+                    self.resync()
+        return self.once(cmd, n)
+
+    def once(self, cmd, n):
         self.ser.write(cmd)
         rsp = self.ser.read(n)
         if len(rsp) != n or rsp[0] != 0x5A or rsp[1] != (cmd[1] | 0x80):
             raise RuntimeError(f"command {cmd[:4].hex()}: reply {rsp[:8].hex() or 'none'}")
+        if cmd[1] == runner.CMD_STAGE_PROG:
+            words = [int.from_bytes(cmd[i:i + 2], "big") for i in range(4, len(cmd), 2)]
+            if int.from_bytes(rsp[4:6], "big") != runner.compute_pm_crc(words):
+                raise RuntimeError("program damaged on the way to Board A")
         return rsp
 
     def all(self, cmds):
         return [self.xfer(c, n) for c, n in cmds]
 
     def log(self):
+        for _ in range(2):
+            try:
+                raw = self.read_log()
+                decode_log(raw)
+                return raw
+            except RuntimeError:
+                self.resync()
+        return self.read_log()
+
+    def read_log(self):
         self.ser.write(C.encode_read_trace(0, 2048))
         head = self.ser.read(4)
         if len(head) != 4:
@@ -310,7 +342,7 @@ def run_a(port, seed, count, mean_s, kinds, out, meta, live=False):
             counts = decode_status(link.all(SLOT_END)[0])
             row = analyse(kind, decode_log(raw), counts, status)
             status = row["last_status"]
-            row.update(type="slot", slot=i, first_value=first[i], length_s=round(length, 3),
+            row.update(type="slot", slot=i, host_retries=link.retries, first_value=first[i], length_s=round(length, 3),
                        good_second_half=counts["good"] - half["good"], bad_second_half=counts["bad"] - half["bad"], log=raw[4:-1].hex())
             f.write(json.dumps(row) + "\n")
             f.flush()
