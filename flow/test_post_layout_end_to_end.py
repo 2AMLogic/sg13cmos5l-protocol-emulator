@@ -106,9 +106,13 @@ def case_report(case, alignment_ps=ALIGNED):
     return report
 
 
+SDF_DIGESTS = {"corner_a": "sha256:" + "a" * 64, "corner_b": "sha256:" + "b" * 64}
+PREPARED = {"sdf": {c: {"normalized_sha256": d} for c, d in SDF_DIGESTS.items()}}
+
+
 def envelope(status="pass", test_status="passed", annotated=True, module=e2e.TESTBENCH_MODULE,
              test=e2e.CASES["can"]["test"]):
-    env = {"sdf": {"annotated": annotated}}
+    env = {"sdf": {"annotated": annotated, "file": {"sha256": SDF_DIGESTS["corner_a"]}}}
     return {"status": status, "test_count": 1, "passed_count": 1, "failed_count": 0, "skipped_count": 0,
             "testbench": module, "environment": env,
             "tests": [{"name": test, "status": test_status, "sim_time_ns": 5140240.0, "real_time_s": 1.0}]}
@@ -164,7 +168,7 @@ class SelectTests(unittest.TestCase):
 class GradeTests(unittest.TestCase):
     def pass_entry(self, **kwargs):
         base = dict(case="can", corner="corner_a", envelope=envelope(), run_rc=0, report=can_report(ALIGNED),
-                    elapsed_s=1.0, routed=True)
+                    elapsed_s=1.0, routed=True, prepared=PREPARED)
         base.update(kwargs)
         return e2e.grade(**base)
 
@@ -194,6 +198,16 @@ class GradeTests(unittest.TestCase):
         skipped = envelope()
         skipped["skipped_count"] = 1
         self.assertTrue(any("skipped_count" in r for r in self.pass_entry(envelope=skipped)["reasons"]))
+
+    def test_a_cell_is_bound_to_the_sdf_it_annotated(self):
+        swapped = self.pass_entry(corner="corner_b")
+        self.assertEqual(swapped["verdict"], "fail")
+        self.assertTrue(any("annotated SDF" in r for r in swapped["reasons"]), swapped["reasons"])
+        self.assertEqual(self.pass_entry(prepared=None)["verdict"], "fail")
+        relabelled = dict(self.pass_entry(), corner="corner_b")   # graded as a, filed as b
+        doc = e2e.aggregate([relabelled], ["corner_b"], ["can"], ALIGNMENT, "routed", prepared=PREPARED)
+        self.assertEqual(doc["matrix"][0]["verdict"], "fail")
+        self.assertFalse(doc["pass"])
 
     def test_the_rtl_reference_is_not_asked_for_annotation_or_alignment(self):
         entry = e2e.grade("can", "rtl", envelope(), 0, can_report(None), routed=False)
@@ -242,24 +256,24 @@ class GradeTests(unittest.TestCase):
 
     def test_unknown_traffic_loads_nothing_and_drives_nothing(self):
         report = case_report("unknown")
-        entry = e2e.grade("unknown", "corner_a", envelope(test=e2e.CASES["unknown"]["test"]), 0, report)
+        entry = e2e.grade("unknown", "corner_a", envelope(test=e2e.CASES["unknown"]["test"]), 0, report, prepared=PREPARED)
         self.assertEqual(entry["verdict"], "pass", entry["reasons"])
         report["measurements"]["unknown"]["bus_drives"] = [[10.0, "00100000"]]
         report["measurements"]["unknown"]["uo_out_nonzero_events"] = 1
-        entry = e2e.grade("unknown", "corner_a", envelope(test=e2e.CASES["unknown"]["test"]), 0, report)
+        entry = e2e.grade("unknown", "corner_a", envelope(test=e2e.CASES["unknown"]["test"]), 0, report, prepared=PREPARED)
         self.assertTrue(any("bus pin driven" in r for r in entry["reasons"]), entry["reasons"])
         self.assertTrue(any("uo_out left 0" in r for r in entry["reasons"]), entry["reasons"])
 
     def test_the_uart_case_reads_slot_2_and_never_slot_4(self):
         report = case_report("uart")
-        entry = e2e.grade("uart", "corner_a", envelope(test=e2e.CASES["uart"]["test"]), 0, report)
+        entry = e2e.grade("uart", "corner_a", envelope(test=e2e.CASES["uart"]["test"]), 0, report, prepared=PREPARED)
         self.assertEqual(entry["verdict"], "pass", entry["reasons"])
         report["measurements"]["uart"]["flash_transactions"][2]["address"] = 0x001000
-        entry = e2e.grade("uart", "corner_a", envelope(test=e2e.CASES["uart"]["test"]), 0, report)
+        entry = e2e.grade("uart", "corner_a", envelope(test=e2e.CASES["uart"]["test"]), 0, report, prepared=PREPARED)
         self.assertTrue(any("flash transactions" in r for r in entry["reasons"]), entry["reasons"])
         report = case_report("negative_control_uart_in_can_slot")
         entry = e2e.grade("negative_control_uart_in_can_slot", "corner_a",
-                          envelope(test=e2e.CASES["negative_control_uart_in_can_slot"]["test"]), 0, report)
+                          envelope(test=e2e.CASES["negative_control_uart_in_can_slot"]["test"]), 0, report, prepared=PREPARED)
         self.assertEqual(entry["verdict"], "pass", entry["reasons"])
 
     def test_pin_visible_figures_are_held_to_the_rtl_reference(self):
@@ -299,7 +313,8 @@ class GradeTests(unittest.TestCase):
     def test_routed_controls_require_a_capture_and_pin_activity(self):
         for case in ("negative_control_uart_in_can_slot", "counterexample_noise"):
             def grade(report):
-                return e2e.grade(case, "corner_a", envelope(test=e2e.CASES[case]["test"]), 0, report)
+                return e2e.grade(case, "corner_a", envelope(test=e2e.CASES[case]["test"]), 0, report,
+                                 prepared=PREPARED)
             report = case_report(case)
             self.assertEqual(grade(report)["verdict"], "pass")
             report["captures"] = 0
@@ -323,7 +338,8 @@ class GradeTests(unittest.TestCase):
                           test=e2e.CASES["negative_control_early_drive"]["test"]), 0, report, routed=False)
         self.assertEqual(entry["verdict"], "fail")
         report = {"protocol": "end_to_end", "alignment_ps": ALIGNED, "captures": 0, "pin_events": {}}
-        entry = e2e.grade("images", "corner_a", envelope(test=e2e.CASES["images"]["test"]), 0, report)
+        entry = e2e.grade("images", "corner_a", envelope(test=e2e.CASES["images"]["test"]), 0, report,
+                          prepared=PREPARED)
         self.assertEqual(entry["verdict"], "pass", entry["reasons"])   # two clock cycles: no pin to time
         self.assertEqual(entry["not_made"], e2e.NOT_MADE)
 
@@ -348,12 +364,14 @@ class AggregateTests(unittest.TestCase):
         rows = []
         for corner in CORNERS:
             for case in e2e.ROUTED_ORDER:
-                rows.append(e2e.grade(case, corner, envelope(test=e2e.CASES[case]["test"]), 0, case_report(case)))
+                env = envelope(test=e2e.CASES[case]["test"])
+                env["environment"]["sdf"]["file"]["sha256"] = SDF_DIGESTS[corner]
+                rows.append(e2e.grade(case, corner, env, 0, case_report(case), prepared=PREPARED))
         return rows
 
     def test_all_pass(self):
         doc = e2e.aggregate(self.entries(), CORNERS, list(e2e.ROUTED_ORDER), ALIGNMENT, "routed",
-                            prepared={"netlist": {}}, reference={"mode": "rtl", "pass": True})
+                            prepared=PREPARED, reference={"mode": "rtl", "pass": True})
         self.assertTrue(doc["pass"], [c for c in doc["matrix"] if c["verdict"] != "pass"])
         self.assertEqual(len(doc["matrix"]), 2 * len(e2e.ROUTED_ORDER))
         self.assertEqual(doc["alignment"]["sample_offset_ns"], 16.0)
@@ -366,7 +384,7 @@ class AggregateTests(unittest.TestCase):
         rows[0]["verdict"] = "fail"
         rows[0]["reasons"] = ["klt exited 1"]
         rows = [r for r in rows if (r["corner"], r["case"]) != (CORNERS[1], "uart")]
-        doc = e2e.aggregate(rows, CORNERS, list(e2e.ROUTED_ORDER), ALIGNMENT, "routed")
+        doc = e2e.aggregate(rows, CORNERS, list(e2e.ROUTED_ORDER), ALIGNMENT, "routed", prepared=PREPARED)
         self.assertFalse(doc["pass"])
         not_run = [c for c in doc["matrix"] if c["verdict"] == "not_run"]
         self.assertEqual([(c["corner"], c["case"]) for c in not_run], [(CORNERS[1], "uart")])
@@ -398,11 +416,14 @@ class PublishTests(unittest.TestCase):
                 self.assertEqual(results_report.digest(report.read_bytes()), xml["sha256"])
                 entry = e2e.grade(case, corner, doc, saved["run_rc"],
                                   json.loads((cell / "protocol-report.json").read_text()),
-                                  saved["elapsed_s"], reference)
+                                  saved["elapsed_s"], reference, prepared=results["prepared"])
                 self.assertEqual(entry["verdict"], "pass", entry["reasons"])
                 self.assertTrue(entry["sdf_partial"])
                 self.assertEqual(entry["sdf_dropped"]["iopath_cond_expression"], 16788)
                 self.assertEqual(entry["sdf_dropped"]["iopath_cond_unsupported"], 378)
+                # the archived entries predate the recorded SDF digest
+                self.assertEqual(entry.pop("sdf_sha256").removeprefix("sha256:"),
+                                 results["prepared"]["sdf"][corner]["normalized_sha256"].removeprefix("sha256:"))
                 self.assertEqual(entry, saved)
 
     def test_an_anchored_report_klt_named_external_is_published_with_the_hostname_blanked(self):
@@ -437,6 +458,10 @@ class PublishTests(unittest.TestCase):
             env.write_text(json.dumps({"environment": {"results_xml": {
                 "path": None, "scope": "external", "sha256": "sha256:" + "0" * 64}}}), encoding="utf-8")
             self.assertEqual(e2e.publish(env, run / "o.xml", run / "o.json", repo, results_report), 1)
+            env.write_text(json.dumps({"environment": {"results_xml": {
+                "path": None, "scope": "external"}}}), encoding="utf-8")
+            self.assertEqual(e2e.publish(env, run / "o.xml", run / "o.json", repo, results_report), 1)
+            self.assertFalse((run / "o.xml").exists())
 
     def test_a_repo_scope_resolves_against_the_repo_root(self):
         with tempfile.TemporaryDirectory() as tmp:

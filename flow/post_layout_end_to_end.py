@@ -32,7 +32,7 @@ Subcommands:
     test --case C                             the cocotb test of case C, one line
     select [--case NAME ...] [--rtl]         ordered case list, one per line
     grade --case C --corner K --envelope F --rc N --report F [--elapsed S]
-          [--reference F] [--rtl] [--publish-rc N] --out F
+          [--reference F] [--prepare F] [--rtl] [--publish-rc N] --out F
                                              one entry; exit 1 if it failed
     publish --envelope F --dst DST.xml --output-envelope F --repo-root R
                                              the JUnit report, hostname blanked
@@ -317,7 +317,7 @@ def _grade_case(name: str, spec: dict, measurement, reasons: list, routed: bool)
 
 
 def grade(case: str, corner: str, envelope, run_rc: int, report, elapsed_s=None,
-          reference=None, routed: bool = True, publish_rc: int = 0) -> dict:
+          reference=None, routed: bool = True, publish_rc: int = 0, prepared=None) -> dict:
     """Grade one (corner, case) run. `envelope` and `report` are the parsed
     klt response and wrapper report (None when missing), `reference` the
     parsed RTL results document (None when none). Returns the entry;
@@ -339,6 +339,7 @@ def grade(case: str, corner: str, envelope, run_rc: int, report, elapsed_s=None,
         "status": None,
         "tests": None,
         "sim_time_ns": None,
+        "sdf_sha256": None,
         "flash_transactions": None,
         "node": None,
         "timing_cycles": None,
@@ -368,6 +369,12 @@ def grade(case: str, corner: str, envelope, run_rc: int, report, elapsed_s=None,
         entry["sdf_annotated"] = bool(isinstance(sdf, dict) and sdf.get("annotated") is True)
         if routed and not entry["sdf_annotated"]:
             reasons.append("environment.sdf.annotated is not true (absent or false): the run may have fallen back to zero delay")
+        if routed:
+            annotated_file = sdf.get("file") if isinstance(sdf, dict) else None
+            entry["sdf_sha256"] = annotated_file.get("sha256") if isinstance(annotated_file, dict) else None
+            binding = _sdf_binding_reason(corner, entry["sdf_sha256"], prepared)
+            if binding:
+                reasons.append(binding)
         entry["status"] = envelope.get("status")
         if entry["status"] != "pass":
             reasons.append(f"klt status {entry['status']!r}, not 'pass'")
@@ -486,6 +493,24 @@ def _reference_figure(reference: dict, case: str):
     return figures if isinstance(figures, dict) else None
 
 
+def _bare_digest(value):
+    return value.removeprefix("sha256:") if isinstance(value, str) and value else None
+
+
+def _sdf_binding_reason(corner: str, annotated_sha256, prepared):
+    """Why a routed cell is not bound to its corner's prepared SDF, or None."""
+    try:
+        expected = _bare_digest(prepared["sdf"][corner]["normalized_sha256"])
+    except (KeyError, TypeError):
+        expected = None
+    if expected is None:
+        return f"no prepared SDF digest for corner {corner!r} to bind the run to"
+    if _bare_digest(annotated_sha256) != expected:
+        return (f"the run annotated SDF {annotated_sha256!r} (environment.sdf.file.sha256), "
+                f"not corner {corner!r}'s prepared sha256:{expected}")
+    return None
+
+
 def aggregate(entries, corners, cases, sdc_alignment, mode: str, prepared=None, reference=None) -> dict:
     """The results document: the per-case, per-corner matrix (complete or
     the suite fails), the preparation and alignment, the limits, and every
@@ -504,9 +529,13 @@ def aggregate(entries, corners, cases, sdc_alignment, mode: str, prepared=None, 
                                "reasons": ["not run"]})
                 passed = False
             else:
-                matrix.append({"corner": corner, "case": case, "verdict": entry["verdict"],
-                               "elapsed_s": entry.get("elapsed_s"), "reasons": entry["reasons"]})
-                passed = passed and entry["verdict"] == "pass"
+                verdict, reasons = entry["verdict"], entry["reasons"]
+                binding = _sdf_binding_reason(corner, entry.get("sdf_sha256"), prepared) if routed else None
+                if binding and binding not in reasons:
+                    verdict, reasons = "fail", [*reasons, binding]
+                matrix.append({"corner": corner, "case": case, "verdict": verdict,
+                               "elapsed_s": entry.get("elapsed_s"), "reasons": reasons})
+                passed = passed and verdict == "pass"
     doc = {
         "schema": "pe.post_layout_end_to_end/1",
         "protocol": PROTOCOL,
@@ -569,6 +598,8 @@ def publish(envelope_path: Path, dst: Path, output_envelope: Path, repo_root: Pa
             if not src.is_relative_to(Path(repo_root).resolve()):
                 raise RuntimeError(f"results_xml: 'repo' scope path escapes the repo root: {results!r}")
         elif scope == "external" and rel is None:
+            if not results.get("sha256"):
+                raise RuntimeError("results_xml: a pathless 'external' report needs the envelope's sha256")
             src = Path(envelope_path).resolve().parent / ".klt" / "functional-verification" / "results_icarus.xml"
         else:
             src = publisher.resolve_results_xml(results)
@@ -625,6 +656,7 @@ def main(argv=None) -> int:
     p_grade.add_argument("--report", required=True)
     p_grade.add_argument("--elapsed", type=float, default=None)
     p_grade.add_argument("--reference", default=None)
+    p_grade.add_argument("--prepare", default=None)
     p_grade.add_argument("--rtl", action="store_true")
     p_grade.add_argument("--publish-rc", type=int, default=0)
     p_grade.add_argument("--out", required=True)
@@ -665,7 +697,8 @@ def main(argv=None) -> int:
                 raise UsageError(f"no parsable RTL reference at {args.reference}")
             entry = grade(args.case, args.corner, _load_json(args.envelope), args.rc,
                           _load_json(args.report), args.elapsed, reference, routed=not args.rtl,
-                          publish_rc=args.publish_rc)
+                          publish_rc=args.publish_rc,
+                          prepared=_load_json(args.prepare) if args.prepare else None)
             _write(args.out, entry)
             print(f"{args.corner} / {args.case}: {entry['verdict']}" +
                   ("" if entry["verdict"] == "pass" else " -- " + "; ".join(entry["reasons"][:5])))

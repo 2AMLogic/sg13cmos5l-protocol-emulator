@@ -33,6 +33,20 @@ async def close_transitions(dut):
     else:
         raise AssertionError("the sub-nanosecond bus drive went unseen")
     assert board.row_unknown() == [(4.5, "X0000000")]
+
+    # After the load: W1 enabled, then a 0.4 ns W2 pulse the settled board
+    # reads never see. The allowed-mask check reads the enable history.
+    board.enables[:] = [(20.0, "00000000")]
+    await Timer(12, unit="ns")
+    board.events = [{"t_ns": 25.0, "edge": 1, "uio_oe": 0x20, "uio_out": 0x20}]
+    board.marks["first_tx_drive"] = 1
+    assert [v for _, v in board.enables[1:]] == ["00100000", "01100000", "00100000"], board.enables
+    try:
+        wrapper.check_pin_contract(board, None, load_end_ns=22, idle_high=True)
+    except AssertionError as error:
+        assert "01100000" in str(error), error
+    else:
+        raise AssertionError("the post-load W2 pulse passed the pin contract")
     watcher.cancel()
 
 
@@ -53,6 +67,9 @@ module pins;
         #0.8 uio_oe = 8'bx0000000;
         #12.1 uio_out = 1;
         #0.7 uio_oe = 1;
+        #7.9 uio_oe = 32;   // t = 25 ns: W1 enabled after the load
+        #5 uio_oe = 96;     // W2 as well, for 0.4 ns
+        #0.4 uio_oe = 32;
     end
 endmodule
 """)

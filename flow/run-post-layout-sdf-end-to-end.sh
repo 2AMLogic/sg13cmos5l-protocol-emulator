@@ -111,6 +111,16 @@ mapfile -t CASES < <(python3 "$HELPER" select "${SELECT_ARGS[@]+"${SELECT_ARGS[@
 if [ "${#CASES[@]}" -eq 0 ]; then echo "FATAL: no case selected." >&2; exit 1; fi
 
 RUN_DIR="${SCRATCH_DIR}/${MODE}"
+# One run per mode and checkout: the lock is taken before the cleanup, so a
+# second invocation cannot delete or write into a live run's matrix. The cell
+# workers inherit fd 9, so it is held until the last of them exits.
+command -v flock >/dev/null || { echo "FATAL: flock (util-linux) is required to lock ${RUN_DIR}." >&2; exit 1; }
+mkdir -p "$SCRATCH_DIR"
+exec 9>"${SCRATCH_DIR}/.${MODE}.lock"
+if ! flock -n 9; then
+  echo "FATAL: another ${MODE} run holds ${SCRATCH_DIR}/.${MODE}.lock; ${RUN_DIR} is left untouched." >&2
+  exit 1
+fi
 rm -rf "$RUN_DIR"
 mkdir -p "$RUN_DIR/entries"
 echo "== mode ${MODE}; cases: ${CASES[*]}; jobs ${JOBS}" >&2
@@ -298,6 +308,7 @@ PYEOF
 GRADE_ARGS=()
 if [ -n "$REFERENCE" ]; then GRADE_ARGS+=(--reference "$REFERENCE"); fi
 if [ "$MODE" = "rtl" ]; then GRADE_ARGS+=(--rtl); fi
+if [ "$MODE" = "routed" ]; then GRADE_ARGS+=(--prepare "${RUN_DIR}/prepare.json"); fi
 AGGREGATE_ARGS=()
 if [ -n "$REFERENCE" ]; then AGGREGATE_ARGS+=(--reference "$REFERENCE"); fi
 

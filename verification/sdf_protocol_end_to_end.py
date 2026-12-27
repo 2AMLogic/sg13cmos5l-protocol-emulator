@@ -483,7 +483,9 @@ def check_pin_contract(board: PinBoard, monitor, load_end_ns: float, idle_high: 
     """From reset to the end of the named slot's read (`load_end_ns`), no bus
     pin is driven and nothing but the flash pins is; from the peer's first
     drive of W1 on, `uio_oe` is `0x00` or `0x20` (W1 at the idle mark when
-    `idle_high`). Then file the monitor and check its violations."""
+    `idle_high`). The mask is held on every monitored enable change to the end
+    of the case, so a pulse shorter than the board's settling delay counts.
+    Then file the monitor and check its violations."""
     assert_outputs_known(board)
     board.assert_bus_undriven(until_ns=load_end_ns)
     for ev in board.events:
@@ -496,6 +498,16 @@ def check_pin_contract(board: PinBoard, monitor, load_end_ns: float, idle_high: 
             assert ev["uio_oe"] in (0x00, bench.PEER_DRIVE_MASK), f"peer drove {ev['uio_oe']:#04x}: {ev}"
             if idle_high and (ev["uio_oe"] & bench.PEER_DRIVE_MASK):
                 assert ev["uio_out"] & bench.PEER_DRIVE_MASK, f"uart_peer drove W1 low: {ev}"
+    first_drive_ns = next((ev["t_ns"] for ev in board.events
+                           if ev.get("uio_oe", 0) & bench.PEER_DRIVE_MASK), float("inf"))
+    for t, v in board.enables:
+        if t < load_end_ns:
+            continue
+        assert _known(v), f"uio_oe unknown after the load (time ns, uio_oe): {(t, v)}"
+        if t < first_drive_ns:
+            assert (int(v, 2) & bench.BUS_ROW_MASK) == 0, f"bus driven before the peer ran (time ns, uio_oe): {(t, v)}"
+        else:
+            assert int(v, 2) in (0x00, bench.PEER_DRIVE_MASK), f"peer drove a pin it may not (time ns, uio_oe): {(t, v)}"
     finish_pin_monitor(board, monitor)
 
 
