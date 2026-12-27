@@ -1,0 +1,65 @@
+{
+  "admitted_members": [
+    "uart",
+    "can_2a",
+    "i2c",
+    "midi",
+    "dmx512",
+    "ws2812",
+    "i2s",
+    "modbus_rtu",
+    "ps2",
+    "spi",
+    "onewire",
+    "dali",
+    "swd",
+    "nec_ir",
+    "jtag",
+    "usb_ls"
+  ],
+  "epic": 888,
+  "issue": 891,
+  "not_admitted": {
+    "10base_t": "in the roster, excluded from the demo by the roster itself"
+  },
+  "protocol": "verification/classifier/roster_protocol.json",
+  "roster": "firmware/roster.json",
+  "schema": 1,
+  "sets": {
+    "roster": {
+      "composition": {
+        "can_2a": 50,
+        "dali": 50,
+        "dmx512": 50,
+        "eth_10bt": 40,
+        "i2c": 50,
+        "i2s": 50,
+        "idle": 40,
+        "jtag": 50,
+        "midi": 50,
+        "modbus_rtu": 50,
+        "nec_ir": 50,
+        "noise": 40,
+        "onewire": 50,
+        "ps2": 50,
+        "spi": 50,
+        "stuck": 40,
+        "swd": 50,
+        "uart": 50,
+        "usb_fs": 40,
+        "usb_ls": 50,
+        "ws2812": 50
+      },
+      "seed": 891001,
+      "sha256": "b587c6e7c4d51af3a7aa1494f739e1808bedc841dadea774276d83682f139499",
+      "traces": 1000
+    }
+  },
+  "unknown_kinds": [
+    "noise",
+    "idle",
+    "stuck",
+    "eth_10bt",
+    "usb_fs"
+  ]
+}
