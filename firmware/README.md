@@ -2609,3 +2609,56 @@ pending until issue #869 runs the held-out contest between `#867` and `#868`.
   target-spec row 4), `14` cycles/bit is `280 ns/bit` (`3.571 Mbit/s` NRZ).
   Verified with `1,400 / 1,400` cycle-exact answer and `commit_ns` parity
   against the quantised host `ScoreTable` on the frozen `test` split.
+
+### End to end from cold power-up: hear a protocol, load its program, join the bus (issue #870, epic #862 phase 3)
+
+`verification/test_firmware_end_to_end.py` (`request-firmware-end-to-end.json`,
+record [`firmware-end-to-end/20261227-052925-a7cf316`](../verification/records/firmware-end-to-end/records/20261227-052925-a7cf316.md))
+boots `supervisor.hex` from an SPI flash model, lets it load `classify_rules.hex`
+into Engine 1 (DR 0033 is *Proposed*: used, not ratified), and puts the
+bus-row peers of #885 in the slots the verdict bytes name (`uart_peer.hex` in
+Slot 2, `can_peer.hex` in Slot 4). The flash is built from the committed
+[`flash_layout_end_to_end.json`](flash_layout_end_to_end.json)
+(`python3 firmware/tools/mkflash.py --layout firmware/flash_layout_end_to_end.json -o e2e.flash.bin`).
+The full emulator layout, `flash_layout.json`, does not run this chain (Slot 1
+is still `pending`). No `rtl/`, `src/` or `firmware/asm/` file changes.
+
+- **The other end of the bus** is `verification/reference_models/can_node.py`:
+  a classic CAN controller with automatic retransmission on its own clock
+  (`+0.2 %` here) that samples the ACK slot itself and follows the standard's
+  fault confinement (ACK error: error flag, error delimiter, intermission,
+  retransmit; error passive at TEC 128, then suspend transmission as well).
+  Self-test: `verification/test_can_node_model.py` covers idle synchronization
+  on either side of a sample, a stuff bit after the final CRC bit, a passive
+  ACK error flag a dominant bit overrides (it is stretched, and TEC rises),
+  suspension judged at the end of intermission, a dominant level in the first
+  two intermission bits (overload, not SOF), and no acknowledge for a bad CRC
+  or a remote header followed by a payload.
+- **Hear CAN, load CAN, acknowledge (RTL, 20 ns clock)**: the chip, told
+  nothing, names an error-passive node retrying `0x321 [0xFE]` at 125 kbit/s
+  `0x04`, loads Slot 4, and acknowledges the fifth frame the node sent (frames
+  1..4 went unacknowledged while the chip was identifying and loading). From
+  the first physical edge on the bus (1,953,110 ns after reset release, before
+  the classifier is running) to the chip's first dominant level (edge
+  229,481): **131,825.5 cycles = 2.636510 ms**, split into identifying
+  43,148.5, loading 52,495 and joining 36,182 cycles. The node's
+  reply `0x322 [0xFF]` decodes on `CanReceiver`, and the node acknowledges it.
+- **UART instead**: 19,200 baud 8N1 traffic on `W2` is named `0x02`, Slot 2
+  is read and `uart_peer` holds `W1` at its idle mark. No conversation at one
+  rate is possible with these two images (`uart_peer` is 50 cycles per bit,
+  the classifier's UART floor is 108.5).
+- **What is not claimed**: the frozen classifier names the retry traffic CAN
+  only when its eighteen-edge window spans the end of one attempt and the
+  start of the next (launch phases 28..40 of the node's 71-bit attempt), and
+  names an *error-active* node's retry traffic (eleven-bit gaps) `0xC0` at
+  every phase -- that is the bench's unknown-verdict case, with nothing
+  loaded and `uio_oe[7:4] == 0` throughout. The monitor starts at reset
+  assertion and catches a 500 ps W1 enable pulse 250 ps later in the negative
+  control. `can_peer` could not join that
+  spacing either (twelve-bit idle window), curator note 6 on #870. The
+  routed-netlist run at three corners is not part of this record.
+- **Unknown traffic can still drive the bus** (open on #870): the bench shows
+  only that a `0xC0` verdict loads nothing. The frozen test set's
+  ground-truth unknown trace `test-noise-ind-00065`, replayed on `W2`, is
+  named `0x04`; the chip loads Slot 4 and drives `W1`. A test pins that
+  counterexample.

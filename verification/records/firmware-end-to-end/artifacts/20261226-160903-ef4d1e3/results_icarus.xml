@@ -1,0 +1,10 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_images_and_chain_flash" classname="test_firmware_end_to_end" file="&lt;repo&gt;/verification/test_firmware_end_to_end.py" lineno="432" time="0.0011887550354003906" sim_time_ns="20.0" ratio_time="16824.324107501005" />
+    <testcase name="test_hear_can_load_can_and_acknowledge_a_retried_frame" classname="test_firmware_end_to_end" file="&lt;repo&gt;/verification/test_firmware_end_to_end.py" lineno="452" time="22.990609884262085" sim_time_ns="5164240.0" ratio_time="224623.88018401858" />
+    <testcase name="test_error_active_retry_traffic_is_unknown_and_loads_nothing" classname="test_firmware_end_to_end" file="&lt;repo&gt;/verification/test_firmware_end_to_end.py" lineno="566" time="22.567747592926025" sim_time_ns="5490240.0" ratio_time="243278.1551367999" />
+    <testcase name="test_uart_traffic_loads_the_uart_program_instead" classname="test_firmware_end_to_end" file="&lt;repo&gt;/verification/test_firmware_end_to_end.py" lineno="605" time="22.2472562789917" sim_time_ns="5241240.0" ratio_time="235590.39974512966" />
+    <testcase name="test_negative_control_a_uart_image_in_the_can_slot_is_never_acknowledged" classname="test_firmware_end_to_end" file="&lt;repo&gt;/verification/test_firmware_end_to_end.py" lineno="667" time="22.415155172348022" sim_time_ns="5410240.0" ratio_time="241365.2708804009" />
+  </testsuite>
+</testsuites>
