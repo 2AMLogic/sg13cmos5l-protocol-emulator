@@ -10,6 +10,12 @@
 \RequirePackage{parskip,enumitem,multicol,xcolor,graphicx,array,booktabs,tabularx,longtable,colortbl,fancyhdr,lastpage,needspace,listings,amssymb}
 \RequirePackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc,fit}
+% schematic symbols: \caps{x}{y}{label} hangs a capacitor to ground, \resh{x}{y}{label} is a 1.2 cm horizontal resistor
+\newcommand{\gnd}[2]{\draw (#1,#2)--++(0,-0.12);\draw[thick] (#1-0.2,#2-0.12)--++(0.4,0) (#1-0.12,#2-0.2)--++(0.24,0) (#1-0.05,#2-0.28)--++(0.1,0);}
+\newcommand{\rail}[3]{\draw (#1,#2)--++(0,0.18);\draw[thick] (#1-0.2,#2+0.18)--++(0.4,0);\node[above,inner sep=2pt] at (#1,#2+0.18) {#3};}
+\newcommand{\caps}[3]{\draw (#1,#2)--++(0,-0.45);\draw[thick] (#1-0.22,#2-0.45)--++(0.44,0) (#1-0.22,#2-0.57)--++(0.44,0);\draw (#1,#2-0.57)--++(0,-0.4);\gnd{#1}{#2-0.97}\node[right,align=left,inner sep=1pt] at (#1+0.27,#2-0.51) {#3};}
+\newcommand{\resh}[3]{\draw (#1,#2)--++(0.3,0) (#1+0.9,#2)--++(0.3,0);\draw[fill=white] (#1+0.3,#2-0.1) rectangle ++(0.6,0.2);\node[above,inner sep=2pt] at (#1+0.6,#2+0.09) {#3};}
+\newcommand{\resv}[3]{\draw (#1,#2)--++(0,0.2) (#1,#2+0.75)--++(0,0.15);\draw[fill=white] (#1-0.1,#2+0.2) rectangle ++(0.2,0.55);\node[right,inner sep=1pt] at (#1+0.15,#2+0.47) {#3};}
 \setlist{nosep,leftmargin=1.3em,itemsep=2.5pt}
 \setlist[itemize,1]{label=\textcolor{orange}{\footnotesize$\blacksquare$}}
 \setlist[itemize,2]{label=\textcolor{muted}{--}}
