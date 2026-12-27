@@ -90,25 +90,29 @@ def tables():
         lib.append([tex(proto), role, r"\raggedright " + ", ".join(tex(f"`{i}`") for i in images.split()), str(n[0]) if min(n) == max(n) else f"{min(n)}--{max(n)}", tex(rate)])
     kinds = {"power_in": "Power", "input": "Input", "output": "Output", "bidirectional": "I/O", "no_connect": "Empty"}
     cm = {}
-    for c in csv.DictReader((HERE / "cm40_contacts.csv").open()):
+    for c in csv.DictReader((HERE / "module_contacts.csv").open()):
         cm[int(c["contact"])] = (c["signal"], "Ground" if c["signal"] == "GND" else kinds[c["type"]])
-    draw = []
+    draw, small_draw = [], []
     for n, (name, kind) in cm.items():
         left = n <= 20
         y = round(10.226 - 0.508 * (n - 1 if left else 40 - n), 3)
+        ys = round(7.821 - 0.381 * (n - 1 if left else 40 - n), 3)
         if kind == "Empty":
+            small_draw.append(rf"\node[anchor=west,inner sep=0,text=muted] at (5.6,{ys}) {{{n}}};\node[anchor=west,inner sep=0] at (6.05,{ys}) {{KEY (empty)}};")
             draw.append(rf"\node[anchor=west,inner sep=0,text=muted] at (5.42,{y}) {{{n}}};\node[anchor=west,inner sep=0] at (5.92,{y}) {{KEY (empty)}};")
             continue
         colour = {"Power": "orange", "Ground": "muted"}.get(kind, "teal")
         x, side = (0, "left") if left else (5.2, "right")
         draw.append(rf"\contact{{{x}}}{{{y}}}{{{side}}}{{{n}}}{{{tex(name)}}}{{{colour}}}")
+        small_draw.append(rf"\half{{{0 if left else 5.4}}}{{{ys}}}{{{n}}}{{{tex(name)}}}{{{colour}}}")
     rows = [[v for m in (n, n + 20) for v in (str(m), tex("`" + cm[m][0] + "`"), cm[m][1])] for n in range(1, 21)]
     ragged = r">{\raggedright\arraybackslash}"
     return {
         "opcodes": small + r"\setlength{\tabcolsep}{3.5pt}" + "\n" + table(rf"@{{}}l{ragged}p{{1.45in}}l{ragged}p{{0.72in}}ll{ragged}p{{1.92in}}@{{}}", ["Mnemonic", "Operands", "Encoding", "Cycles", "Z", "C", "Effect"], ins),
         "control": small + table(rf"@{{}}lllll{ragged}p{{0.45in}}{ragged}p{{3.55in}}@{{}}", ["Index", "Name", "W", "R", "W cyc", "R cyc", "Function"], ctl),
-        "cm40-drawing": "\n".join(draw) + "\n",
-        "cm40-contacts": small + table("@{}rll@{\\hspace{0.8in}}rll@{}", ["Contact", "Name", "Type"] * 2, rows),
+        "tht-drawing": "\n".join(draw) + "\n",
+        "smt-drawing": "\n".join(small_draw) + "\n",
+        "module-contacts": small + table("@{}rll@{\\hspace{0.8in}}rll@{}", ["Contact", "Name", "Type"] * 2, rows),
         "library": small + table(rf"@{{}}l{ragged}p{{0.85in}}p{{2.45in}}l{ragged}p{{1.45in}}@{{}}", ["Protocol", "Role", "Program", "Words", "Rate at 50 MHz"], lib),
     }
 

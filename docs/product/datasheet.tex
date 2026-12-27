@@ -16,7 +16,7 @@
 \item Neutral hardware assists: programmable CRC up to 32~bits, NRZI coding and bit stuffing
 \item Loads over UART, SPI flash or two pins; images are CRC-16 checked before the boot ROM runs them
 \item Programs can be swapped while other engines run
-\item Proposed castellated module, 26 mm $\times$ 54 mm
+\item Proposed as bare die or as a 40-position module, with or without a metal cap
 \item Open design: RTL, tools and tests under Apache~2.0
 \end{itemize}
 \columnbreak
@@ -68,7 +68,7 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Design complete, 
  \draw (5.4,3.35-\i*0.4)--(5.85,3.35-\i*0.4) node[right]{\sig{uio[\i]}};}
 \node[left,align=right] at (-0.45,1.75) {\sig{VDD}, \sig{VDDIO}, \sig{GND}};\draw (0,1.75)--(-0.45,1.75);
 \end{tikzpicture}\end{center}
-\figtitle{Figure 2. Logical symbol. Section 9 gives the proposed module contacts.}
+\figtitle{Figure 2. Logical symbol. Table 12 gives the proposed module contacts.}
 
 \tabletitle{Table 1. Pin functions}
 {\footnotesize\begin{tabularx}{\textwidth}{@{}lllY@{}}
@@ -282,20 +282,32 @@ Inputs reach the registers without a synchronizer. A signal that changes near th
 The I/O is 3.3~V. Use a level shifter for other voltages, a transceiver for CAN, RS-485 and DALI, and magnetics for Ethernet.
 
 \clearpage
-\section{Package option: CM40 castellated module}
-\begin{note}[Proposal]No module has been built. The contacts and outline come from the open workbench-io project, which holds the KiCad footprints and the full mechanical details. Both may change.\end{note}
-The CM40 is a small circuit board with contact positions along both long sides. The bare die is bonded to the board and covered. The module makes its own core supply and carries the chip's bypass capacitors, so the main board supplies only 3.3~V. If only packaged chips are available, the same module can carry one.
+\section{Package options}
+\begin{note}[Proposal]None of these can be ordered, and no module has been built. All of them depend on silicon. Outlines and contacts may change.\end{note}
+\tabletitle{Table 11. Part numbers}
+{\small\begin{tabularx}{\textwidth}{@{}lYll@{}}
+\hd\hc{Part number}&\hc{Package}&\hc{Size}&\hc{Metal cap}\\
+\texttt{2AMPE4-DIE}&Bare die&\tbd&--\\
+\rowcolor{zebra}\texttt{2AMPE4-THT}&Through-hole module, 2.54 mm (0.1 inch) pitch&26 $\times$ 54 mm&No\\
+\texttt{2AMPE4-THT-S}&Through-hole module, 2.54 mm (0.1 inch) pitch&26 $\times$ 54 mm&Yes\\
+\rowcolor{zebra}\texttt{2AMPE4-SMT}&Surface-mount module with half holes, 1.27 mm (0.05 inch) pitch&18 $\times$ 28 mm target&No\\
+\texttt{2AMPE4-SMT-S}&Surface-mount module with half holes, 1.27 mm (0.05 inch) pitch&18 $\times$ 28 mm target&Yes\\
+\bottomrule\end{tabularx}}
 
+Choose THT (through-hole) for sockets and development, and SMT (surface-mount) for a compact soldered product. A final S means shielded, with a metal cap. Both use the contacts in Table 12. \texttt{2AMPE4F-THT} is a development version of the THT with an FPGA in place of the die.
+
+\subsection{THT module}
 \noindent\begin{minipage}[t]{0.6\textwidth}\vspace{0pt}\centering
 \newcommand{\contact}[6]{\fill[#6!55] (#1,#2) circle (0.12);\draw[ink] (#1,#2) circle (0.12);
  \ifdim#1pt=0pt \fill[#6!55] (0.314,#2) circle (0.15);\draw (0.314,#2) circle (0.15);\fill[white] (0.314,#2) circle (0.09);\node[anchor=east,inner sep=0] at (-0.72,#2) {\texttt{#5}};\node[anchor=east,inner sep=0,text=muted] at (-0.22,#2) {#4};
  \else \fill[#6!55] (4.886,#2) circle (0.15);\draw (4.886,#2) circle (0.15);\fill[white] (4.886,#2) circle (0.09);\node[anchor=west,inner sep=0] at (5.92,#2) {\texttt{#5}};\node[anchor=west,inner sep=0,text=muted] at (5.42,#2) {#4};\fi}
 \begin{tikzpicture}[font=\scriptsize]
 \draw[thick,fill=zebra] (0,0)--(5.2,0)--(5.2,10.8)--(0.28,10.8)--(0,10.52)--cycle;
-\input{gen/cm40-drawing}
+\draw[dashed,teal] (0.8,1.3) rectangle (4.4,8.7);\node[teal,align=center] at (2.6,1.75) {optional cap};
+\input{gen/tht-drawing}
 \fill[night] (2.6,6.4) circle (0.95);\node[text=white,align=center] at (2.6,6.4) {die under\\cover};
 \node[draw,fill=white,minimum width=1.7cm,align=center] at (2.6,3.6) {core supply};
-\node at (2.6,9.5) {\textbf{2AMPE4-CM40}};\node[muted] at (2.6,9.1) {top view};
+\node at (2.6,9.5) {\textbf{2AMPE4-THT}};\node[muted] at (2.6,9.1) {top view};
 \draw[<->] (0,11.15)--(5.2,11.15) node[midway,above] {26.0 mm};\draw[<->] (0.314,-0.35)--(4.886,-0.35) node[midway,below] {22.86 mm between hole rows};
 \draw[<->] (7.7,0)--(7.7,10.8);\node[rotate=90,above] at (7.7,5.4) {54.0 mm};
 \end{tikzpicture}
@@ -303,7 +315,7 @@ The CM40 is a small circuit board with contact positions along both long sides. 
 \subsubsection{Outline}
 \begin{itemize}
 \item 39 contacts in two rows of 20 positions, 2.54 mm (0.1 inch) pitch
-\item Half holes on the edge for soldering flat, with a full hole behind each for pins
+\item 1.0 mm holes for pins. Half holes on the edge also allow it to be soldered flat
 \item 1.6 mm thick, no parts on the underside
 \end{itemize}
 \subsubsection{Orientation}
@@ -311,14 +323,49 @@ Position 40 is empty. On pins, plug that position in the socket and a reversed m
 \smallskip
 
 As a backstop, supply and ground contacts land on supply and ground when the module is reversed. Signals do not.
-\subsubsection{Selecting the design}
-A shuttle die holds many designs. The main board uses \sig{SEL\_RST\_N}, \sig{SEL\_INC} and \sig{ENA} to pick this one. The FPGA version may ignore them.
 \end{minipage}
-\figtitle{Figure 6. CM40 outline and contacts, drawn at twice actual size}
+\figtitle{Figure 6. THT outline and contacts, drawn at twice actual size}
 
 \clearpage
-\tabletitle{Table 11. CM40 contacts}
-{\input{gen/cm40-contacts}}
+\subsection{SMT module}
+\noindent\begin{minipage}[t]{0.6\textwidth}\vspace{0pt}\centering
+\newcommand{\half}[5]{\fill[#5!55] (#1,#2) circle (0.09);\draw[ink] (#1,#2) circle (0.09);
+ \ifdim#1pt=0pt \node[anchor=east,inner sep=0] at (-0.65,#2) {\texttt{#4}};\node[anchor=east,inner sep=0,text=muted] at (-0.2,#2) {#3};
+ \else \node[anchor=west,inner sep=0] at (6.05,#2) {\texttt{#4}};\node[anchor=west,inner sep=0,text=muted] at (5.6,#2) {#3};\fi}
+\begin{tikzpicture}[font=\scriptsize]
+\draw[thick,fill=zebra] (0,0)--(5.4,0)--(5.4,8.4)--(0.28,8.4)--(0,8.12)--cycle;
+\draw[dashed,teal] (0.6,0.6) rectangle (4.8,7.3);\node[teal] at (2.7,0.95) {optional cap};
+\input{gen/smt-drawing}
+\fill[night] (2.7,4.9) circle (1.1);\node[text=white,align=center] at (2.7,4.9) {die under\\cover};
+\node[draw,fill=white,minimum width=1.7cm,align=center] at (2.7,2.4) {core supply};
+\node at (2.7,8.0) {\textbf{2AMPE4-SMT}};\node[muted] at (2.7,7.6) {top view};
+\draw[<->] (0,8.75)--(5.4,8.75) node[midway,above] {18 mm target};
+\draw[<->] (7.7,0)--(7.7,8.4);\node[rotate=90,above] at (7.7,4.2) {28 mm target};
+\end{tikzpicture}
+\end{minipage}\hfill\begin{minipage}[t]{0.37\textwidth}\vspace{0pt}
+\subsubsection{Outline}
+\begin{itemize}
+\item 39 half holes in two rows of 20 positions, 1.27 mm (0.05 inch) pitch
+\item Solders flat like a common radio module. It cannot be fitted with pins
+\item No parts on the underside
+\end{itemize}
+\subsubsection{Orientation}
+Position 40 is empty and the corner beside contact~1 is cut. Neither stops a reversed module from being soldered.
+\subsubsection{Status}
+The size is a target. No footprint has been drawn, and the parts have not been checked for fit.
+\end{minipage}
+\figtitle{Figure 7. SMT outline and contacts, drawn at three times target size}
+
+\subsection{Metal cap}
+Versions ending in S have a metal cap soldered to a ring of grounded pads on the top of the module, around the die and its supply parts. The cap protects the die from knocks and shields the parts under it. It does not shield the signal contacts or the wires connected to them. Its effect on noise has not been simulated or measured. Every module has the pad ring, so the capped and open versions use the same circuit board.
+
+\subsection{Bare die}
+The design is made on a shared die that also holds other designs. The die size and bond-pad map are \tbd, and the size on page~1 is for this design only. The user must provide the 1.2~V core supply, the bypass capacitors, the design-select signals and an opaque cover, because light can disturb exposed silicon. The supply of bare dies has not been confirmed.
+
+\clearpage
+\subsection{Module contacts}
+\tabletitle{Table 12. THT and SMT contacts}
+{\input{gen/module-contacts}}
 Direction is seen from the module. \sig{UI}, \sig{UO} and \sig{UIO} are the chip's \sig{ui\_in}, \sig{uo\_out} and \sig{uio} pins.
 
 \subsubsection{Main board requirements}
@@ -328,8 +375,10 @@ Direction is seen from the module. \sig{UI}, \sig{UO} and \sig{UIO} are the chip
 \item Drive every module input at 3.3~V.
 \item Provide output drivers that are off by default. \sig{UO0} to \sig{UO7} are always driven, and the module does not protect a target board.
 \end{itemize}
-\subsubsection{Open items}
-Bare-die supply, bond-pad map, supply current and thermal limits.
+\subsubsection{Selecting the design}
+A shuttle die holds many designs. The main board uses \sig{SEL\_RST\_N}, \sig{SEL\_INC} and \sig{ENA} to pick this one. The FPGA version may ignore them.
+\subsubsection{Source}
+The THT outline and the contact list come from the open workbench-io project, which also holds the THT KiCad footprints.
 
 \clearpage
 \section{Known limitations}\label{sec:limits}
@@ -342,10 +391,11 @@ Bare-die supply, bond-pad map, supply current and thermal limits.
 \end{itemize}
 
 \section{Ordering and support}
-\tabletitle{Table 12. Availability}
+\tabletitle{Table 13. Availability}
 {\small\begin{tabularx}{\textwidth}{@{}YYY@{}}
 \hd\hc{Item}&\hc{Form}&\hc{Status}\\
-Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA image for the Icepi Zero board&Available\\ \texttt{2AMPE4-CM40}&Castellated module, chip on board&Proposed. Depends on silicon\\ \rowcolor{zebra}\texttt{2AMPE4F-CM40}&Castellated module, FPGA&Proposed. Same contacts\\\bottomrule\end{tabularx}}
+Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA image for the Icepi Zero board&Available\\ Bare die and modules&Five part numbers in Table 11&Proposed. Depend on silicon\\ \rowcolor{zebra}\texttt{2AMPE4F-THT}&THT module, FPGA&Proposed\\
+\bottomrule\end{tabularx}}
 
 \textbf{Related documents.} \textit{Protocol Emulator Programming Guide} (2AMPE4-PG). \textit{Protocol Emulator Product Brief} (2AMPE4-PB).\\
 \textbf{Design files, evidence and issues:} \url{https://github.com/2AMLogic/sg13cmos5l-protocol-emulator}

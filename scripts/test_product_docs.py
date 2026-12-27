@@ -60,8 +60,8 @@ class Examples(unittest.TestCase):
 
 
 class Tables(unittest.TestCase):
-    def test_cm40_carries_every_signal_and_is_safe_when_reversed(self):
-        with (ROOT / "docs/product/cm40_contacts.csv").open() as handle:
+    def test_module_contacts_carry_every_signal_and_is_safe_when_reversed(self):
+        with (ROOT / "docs/product/module_contacts.csv").open() as handle:
             pins = {int(row["contact"]): row["signal"] for row in csv.DictReader(handle)}
         self.assertEqual(sorted(pins), list(range(1, 41)))
         signals = [f"{p}{i}" for p in ("UI", "UO", "UIO") for i in range(8)] + ["CLK", "RST_N", "ENA"]
