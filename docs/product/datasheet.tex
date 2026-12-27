@@ -381,6 +381,90 @@ A shuttle die holds many designs. The main board uses \sig{SEL\_RST\_N}, \sig{SE
 The THT outline and the contact list come from the open workbench-io project, which also holds the THT KiCad footprints.
 
 \clearpage
+\section{Packing, marking and handling}
+\begin{note}[Planned]Nothing has been packed or shipped. Quantities marked \emph{target} are estimates from the module outlines. Values that need a real part are \tbd.\end{note}
+\tabletitle{Table 13. Orderable part numbers}
+{\small\begin{tabularx}{\textwidth}{@{}lYlll@{}}
+\hd\hc{Orderable part number}&\hc{Package}&\hc{Packing}&\hc{Quantity}&\hc{Status}\\
+\texttt{2AMPE4-DIE}&Bare die&Waffle pack&\tbd&Proposed\\
+\rowcolor{zebra}\texttt{2AMPE4-THT}&THT module&Tray&20 (target)&Proposed\\
+\texttt{2AMPE4-THT-S}&THT module, metal cap&Tray&20 (target)&Proposed\\
+\rowcolor{zebra}\texttt{2AMPE4-SMT}&SMT module&Tray&50 (target)&Proposed\\
+\texttt{2AMPE4-SMT-TR}&SMT module&Tape and reel&500 (target)&Proposed\\
+\rowcolor{zebra}\texttt{2AMPE4-SMT-S}&SMT module, metal cap&Tray&50 (target)&Proposed\\
+\texttt{2AMPE4-SMT-S-TR}&SMT module, metal cap&Tape and reel&500 (target)&Proposed\\
+\bottomrule\end{tabularx}}
+
+\smallskip
+The suffix \textbf{-TR} means tape and reel. Without it, parts come in a tray, or in a waffle pack for bare die. The THT module is not offered on tape because it is fitted by hand or into sockets.
+
+\subsection{Tape and reel}
+\begin{center}\begin{tikzpicture}[font=\scriptsize,x=0.075cm,y=0.075cm]
+\draw[thick,fill=zebra] (0,0) rectangle (128,44);
+\foreach \i in {0,...,31}{\fill[white] (2+4*\i,42.25) circle (0.75);\draw (2+4*\i,42.25) circle (0.75);\fill[white] (2+4*\i,1.75) circle (0.75);\draw (2+4*\i,1.75) circle (0.75);}
+\foreach \i in {0,...,4}{\draw[thick,fill=white] (6+24*\i,7.5) rectangle ++(20,29);\draw[fill=muted!25] (7+24*\i,8)--++(18,0)--++(0,28)--++(-16.6,0)--++(-1.4,-1.4)--cycle;\fill[orange] (9.2+24*\i,33.6) circle (0.9);}
+\draw[<->] (133,0)--(133,44) node[midway,right] {W};
+\draw (16,7)--(16,-6) (40,7)--(40,-6);\draw[<->] (16,-5)--(40,-5) node[midway,below] {P1};
+\draw (62,43)--(62,49) (66,43)--(66,49);\draw[<->] (62,48)--(66,48);\node[above] at (64,48) {P0};
+\draw[->,thick] (92,-5)--(122,-5) node[midway,below] {direction of feed};
+\fill[orange] (56,-5) circle (0.9);\node[right] at (57,-5) {contact 1};
+\end{tikzpicture}\end{center}
+\figtitle{Figure 8. SMT module in carrier tape, seen from above}
+
+\noindent\begin{minipage}[t]{0.48\textwidth}\vspace{0pt}
+\tabletitle{Table 14. Tape and reel dimensions}
+{\small\begin{tabularx}{\textwidth}{@{}Yll@{}}
+\hd\hc{Dimension}&\hc{Value}&\hc{Unit}\\
+W, tape width&44&mm\\ \rowcolor{zebra}P1, pocket pitch&24 (target)&mm\\ P0, sprocket hole pitch&4&mm\\ \rowcolor{zebra}A0, B0, K0, pocket size&\tbd&mm\\ Reel diameter&330 (13 inch)&mm\\ \rowcolor{zebra}Leader and trailer&Per EIA-481&\\\bottomrule\end{tabularx}}
+\end{minipage}\hfill\begin{minipage}[t]{0.48\textwidth}\vspace{0pt}
+\tabletitle{Table 15. Tray dimensions}
+{\small\begin{tabularx}{\textwidth}{@{}Yll@{}}
+\hd\hc{Dimension}&\hc{THT}&\hc{SMT}\\
+Outline, JEDEC (mm)&322.6 $\times$ 135.9&322.6 $\times$ 135.9\\ \rowcolor{zebra}Array (target)&5 $\times$ 4&10 $\times$ 5\\ Pocket size&\tbd&\tbd\\ \rowcolor{zebra}Tray height&\tbd&\tbd\\\bottomrule\end{tabularx}}
+\end{minipage}
+
+\clearpage
+\subsection{Trays}
+\begin{center}\begin{tikzpicture}[font=\scriptsize,x=0.0235cm,y=0.0235cm]
+\foreach \ox/\nx/\ny/\px/\py/\w/\h/\t in {0/5/4/61/31/54/26/THT,350/10/5/31/25.5/28/18/SMT}{
+\draw[thick,fill=zebra] (\ox+8,0)--(\ox+322.6,0)--(\ox+322.6,135.9)--(\ox,135.9)--(\ox,8)--cycle;
+\foreach \i in {1,...,\nx}{\foreach \j in {1,...,\ny}{
+\pgfmathsetmacro{\cx}{\ox+161.3+(\i-(\nx+1)/2)*\px}\pgfmathsetmacro{\cy}{67.95+(\j-(\ny+1)/2)*\py}
+\draw[fill=white] (\cx-\w/2,\cy-\h/2) rectangle (\cx+\w/2,\cy+\h/2);\fill[orange] (\cx-\w/2+3.5,\cy-\h/2+3.5) circle (1.8);}}
+\draw[<->] (\ox,150)--(\ox+322.6,150) node[midway,above] {322.6 mm};\node at (\ox+161.3,-14) {\textbf{\t}};}
+\fill[orange] (285,-14) circle (1.8);\node[right] at (288,-14) {contact 1};
+\end{tikzpicture}\end{center}
+\figtitle{Figure 9. Tray arrangement and proposed orientation}
+
+\subsection{Marking}
+\noindent\begin{minipage}[c]{0.3\textwidth}\centering
+\begin{tikzpicture}[font=\scriptsize]
+\draw[thick,fill=zebra] (0,0) rectangle (3.6,2.3);\fill (0.25,2.05) circle (0.07);
+\node[font=\bfseries\small] at (1.8,1.75) {2AM LOGIC};\node at (1.8,1.25) {\texttt{2AMPE4-SMT-S}};\node at (1.8,0.8) {\texttt{YYWW LLLL}};\node at (1.8,0.35) {\texttt{SN 000000}};
+\end{tikzpicture}
+\end{minipage}\hfill\begin{minipage}[c]{0.66\textwidth}
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\hd\hc{Line}&\hc{Meaning}\\
+1&Maker\\ \rowcolor{zebra}2&Part number, without the packing suffix\\ 3&\texttt{YYWW} year and week of assembly, \texttt{LLLL} lot\\ \rowcolor{zebra}4&Serial number\\\bottomrule\end{tabularx}
+\end{minipage}
+\figtitle{Figure 10. Proposed marking, on the cap or on a label}
+
+\subsection{Handling and soldering}
+\tabletitle{Table 16. Handling}
+{\small\begin{tabularx}{\textwidth}{@{}lllY@{}}
+\hd\hc{Item}&\hc{THT}&\hc{SMT}&\hc{Note}\\
+Moisture sensitivity level&\tbd&\tbd&J-STD-020 test needed. Until then, dry-pack and bake as for a sensitive part\\
+\rowcolor{zebra}Peak reflow temperature&\tbd&\tbd&The die cover and the solder joints on the module set the limit\\
+ESD rating&\tbd&\tbd&Not tested. Handle at an ESD-safe station\\
+\rowcolor{zebra}Fitting&Socket, hand solder&Reflow&Reflow once, with the module on the top side\\
+Cleaning&\tbd&\tbd&Do not use ultrasonic cleaning, which can damage bond wires\\
+\rowcolor{zebra}RoHS and REACH&\tbd&\tbd&No declaration exists yet\\
+\bottomrule\end{tabularx}}
+
+\subsubsection{Bare die}
+Ship and store in a sealed waffle pack, in dry nitrogen or a dry cabinet. Handle only in a clean area with a vacuum tool. Storage life is \tbd.
+
+\clearpage
 \section{Known limitations}\label{sec:limits}
 \begin{itemize}
 \item \textbf{No silicon.} No value here has been measured on a manufactured part.
@@ -391,10 +475,10 @@ The THT outline and the contact list come from the open workbench-io project, wh
 \end{itemize}
 
 \section{Ordering and support}
-\tabletitle{Table 13. Availability}
+\tabletitle{Table 17. Availability}
 {\small\begin{tabularx}{\textwidth}{@{}YYY@{}}
 \hd\hc{Item}&\hc{Form}&\hc{Status}\\
-Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA image for the Icepi Zero board&Available\\ Bare die and modules&Five part numbers in Table 11&Proposed. Depend on silicon\\ \rowcolor{zebra}\texttt{2AMPE4F-THT}&THT module, FPGA&Proposed\\
+Design source&Verilog, GDSII&Available, Apache 2.0\\ \rowcolor{zebra}Evaluation build&FPGA image for the Icepi Zero board&Available\\ Bare die and modules&See Table 13&Proposed. Depend on silicon\\ \rowcolor{zebra}\texttt{2AMPE4F-THT}&THT module, FPGA&Proposed\\
 \bottomrule\end{tabularx}}
 
 \textbf{Related documents.} \textit{Protocol Emulator Programming Guide} (2AMPE4-PG). \textit{Protocol Emulator Product Brief} (2AMPE4-PB).\\
