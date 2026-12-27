@@ -1,10 +1,10 @@
 {
-  "committed_names": 341,
+  "committed_names": 348,
   "false_rejections": 0,
   "pairs": {
     "can to can: accept": {
-      "defined": 26,
-      "median_ns": 162624.0,
+      "defined": 30,
+      "median_ns": 213877.0,
       "n": 120,
       "p95_ns": 2135863
     },
@@ -27,8 +27,8 @@
       "p95_ns": 26260029
     },
     "uart to can: accept": {
-      "defined": 36,
-      "median_ns": 270229.0,
+      "defined": 39,
+      "median_ns": 325450,
       "n": 120,
       "p95_ns": 4045032
     },
@@ -51,7 +51,8 @@
       "p95_ns": null
     }
   },
-  "same_protocol_rejections": 1,
+  "same_protocol_corrections": 1,
+  "same_protocol_rejections": 0,
   "same_protocol_traces": 240,
   "steady_hours": 0.20000333333333334,
   "steady_per_rate": {

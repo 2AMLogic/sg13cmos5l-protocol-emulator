@@ -249,6 +249,20 @@ traffic counts every drop, not at most one per trace. The first version
 attributed `switch-uart-to-uart-00003` to a `can` to `can` rate change; it was
 a correction of a wrong `can` name on a `uart` to `uart` trace.
 
+Regenerated switch-set numbers (supersede the 5.1 table and its discussion
+where they differ; 5.2 was **not** regenerated):
+
+| switch | traces | time to rejection: defined | median µs | 95th µs | time to acceptance: defined | median µs | 95th µs |
+|---|---|---|---|---|---|---|---|
+| can to can | 120 | 0 | n/a | n/a | 30 | 213.9 | 2135.9 |
+| can to uart | 120 | 8 | 9897.4 | 26260.0 | 29 | 5026.4 | 51001.0 |
+| uart to can | 120 | 10 | 809.8 | 1433.8 | 39 | 325.4 | 4045.0 |
+| uart to uart | 120 | 0 | n/a | n/a | 22 | 2606.3 | 63462.9 |
+
+Wrong names on the switched traces: 45 of 348 committed names, over 480 traces.
+Same protocol at a new rate (240 traces): 0 drops of a correctly held name after the switch, 1 rejections correcting an earlier wrong name.
+
+
 ### 5.1 Switches (host model, 120 per pair, seeds in `classifier/switch_set.json`)
 
 | switch | traces | time to rejection: defined | median µs | 95th µs | time to acceptance: defined | median µs | 95th µs |
@@ -298,9 +312,12 @@ bound above is what six minutes per protocol buy.
 
 ### 5.3 RTL (`klt functional-verification`, Icarus Verilog 13.0, 20 ns clock)
 
-Record [`firmware-protocol-switch/20261227-182430-c2fd64b`](../../verification/records/firmware-protocol-switch/records/20261227-182430-c2fd64b.md),
-`verification/request-firmware-protocol-switch.json`: **PASS, 3/3**, one cold
-power-up, only a flash. from reset release: the classifier started at edge 111,283; an error-passive CAN node (`0x321 [0xFE + i]`, 125 kbit/s, +0.2 % clock) was accepted `0x44` at **3.400260 ms**, Slot 4 read, the node acknowledged 3 frames and received 2 replies, and the chip's own acknowledge and reply frames (28 W1-low intervals) did not reject CAN (judge: 23 verdicts vetoed as two-wire, 23 no evidence, 6 consistent); 4.5 ms of silence and one corrupted frame (a 200 µs dominant pulse) left the status at `0x44` with Engine 2 running; UART traffic (19,200 baud, `0x55`) was **rejected `0x80` at 17.408260 ms** (Engine 2 stopped, `uio_oe[7:4] == 0`, `uio_mask_2 == 0x00`, W1 never dominant to the new peer's first fetch) and **accepted `0x42` at 17.980260 ms**, Slot 2 read. Flash transactions exactly Slot 0 (512 bytes), Slot 1, Slot 4, Slot 2.
+Record [`firmware-end-to-end/20261227-192319-560d128`](../../verification/records/firmware-end-to-end/records/20261227-192319-560d128.md),
+`verification/request-firmware-protocol-switch.json`: **PASS, 3/3**. CAN
+accepted `0x44` at 3.400260 ms; silence and one damaged CAN frame did not
+reject it; UART rejected `0x80` at 17.100760 ms with the bus row already
+released, and accepted `0x42` at 17.676260 ms. The switch back to CAN did not
+complete in 12 ms (finding 2): **#886's two-direction requirement is not met.**
 
 The firmware's status events match the host model's on the same wire (order,
 bytes, and times within 2 µs). The negative control removes, moves and
