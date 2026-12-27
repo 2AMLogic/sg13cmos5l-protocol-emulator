@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import asm  # noqa: E402
@@ -24,28 +25,24 @@ def run_main(argv):
 
 
 class TestI2cRequest(unittest.TestCase):
-    def test_default_request_is_the_committed_image(self):
+    def test_default_request_matches_assembled_template(self):
         image = ht.I2C_DEFAULT_REQUEST.build_image()
-        committed = [int(l, 16) for l in ht.I2C_HEX.read_text().split()]
-        self.assertEqual(image.words, committed)
-        self.assertEqual(image.sha256, ht.image_digest(committed))
-        self.assertEqual(len(image.words), ht.I2C_TABLE + len(ht.I2C_DEFAULT_TABLE))
+        self.assertEqual(image.words, asm.assemble_file(ht.I2C_SRC).words)
 
     def test_table_layout_and_code_unchanged(self):
         req = ht.I2cRequest(0x23, (0x01, 0x02, 0x03), 2)
         words = req.build_image().words
         base = ht.I2C_DEFAULT_REQUEST.build_image().words
-        self.assertEqual(words[:ht.I2C_TABLE], base[:ht.I2C_TABLE], "the code never changes")
-        self.assertEqual(words[ht.I2C_TABLE:], [
+        table = len(base) - len(ht.I2C_DEFAULT_TABLE)
+        self.assertEqual(words[:table], base[:table], "the code never changes")
+        self.assertEqual(words[table:], [
             0x1046,              # address W: 0x23 << 1
             0x1401, 0x1402, 0x1403,
             0x1802,              # end of the write data; M = 2
             0x1047,              # address R
             0x1C01, 0x1C00,      # ACK the first byte, NACK the last
         ])
-        self.assertEqual(words[ht.I2C_TABLE - 1], 0xF000, "the table follows HALT")
-        # the committed source says the same table address
-        self.assertIn(f"LDI   R3, 0x{ht.I2C_TABLE:02X}", ht.I2C_SRC.read_text())
+        self.assertEqual(words[table - 1], 0xF000, "the table follows HALT")
 
     def test_maximum_lengths_fit_the_store(self):
         req = ht.I2cRequest(0x77, tuple(range(ht.I2C_WRITE_MAX)), ht.I2C_READ_MAX)
@@ -64,8 +61,9 @@ class TestI2cRequest(unittest.TestCase):
         ]
         for req in cases:
             with self.subTest(req=req):
-                with self.assertRaises(ht.RequestError):
+                with patch.object(asm, "assemble_file") as assemble, self.assertRaises(ht.RequestError):
                     req.build_image()
+                assemble.assert_not_called()
 
     def test_empty_write_phase_in_any_sequence_type(self):
         want = ht.I2cRequest(0x50, (), 0).build_image()
@@ -93,21 +91,20 @@ class TestI2cRequest(unittest.TestCase):
 
 
 class TestSwdRequest(unittest.TestCase):
-    def test_default_request_is_the_committed_image(self):
+    def test_default_request_matches_assembled_template(self):
         image = ht.SWD_DEFAULT_REQUEST.build_image()
-        committed = [int(l, 16) for l in ht.SWD_HEX.read_text().split()]
-        self.assertEqual(image.words, committed)
-        self.assertEqual(len(image.words), ht.SWD_TABLE + len(ht.SWD_DEFAULT_TABLE))
+        self.assertEqual(image.words, asm.assemble_file(ht.SWD_SRC).words)
 
     def test_write_table(self):
         req = ht.SwdRequest("write", 0x20000008, 0xDEADBEEF)
         words = req.build_image().words
         base = ht.SWD_DEFAULT_REQUEST.build_image().words
-        self.assertEqual(words[:ht.SWD_TABLE], base[:ht.SWD_TABLE])
+        table = len(base) - len(ht.SWD_DEFAULT_TABLE)
+        self.assertEqual(words[:table], base[:table])
         # the switch, the reset macro, SELECT and TAR are the read request's
         # first 17 words with TAR's data replaced; then the DRW write and the end
         ldi = ht._ldi
-        want = base[ht.SWD_TABLE:ht.SWD_TABLE + 10] + [
+        want = base[table:table + 10] + [
             ldi(0, 0x8B), ldi(1, 0x00),                               # AP TAR write
             ldi(2, 0x08), ldi(2, 0x00), ldi(2, 0x00), ldi(2, 0x20),   # 0x20000008 LSB first
             ldi(3, 0x04),                                             # even parity (2 ones)
@@ -116,9 +113,8 @@ class TestSwdRequest(unittest.TestCase):
             ldi(3, 0x04),                                             # even parity (24 ones)
             ldi(3, 0x00),                                             # the end
         ]
-        self.assertEqual(words[ht.SWD_TABLE:], want)
-        self.assertEqual(words[ht.SWD_TABLE - 1], 0xF000, "the table follows HALT")
-        self.assertIn(f"LDI   R3, 0x{ht.SWD_TABLE:02X}", ht.SWD_SRC.read_text())
+        self.assertEqual(words[table:], want)
+        self.assertEqual(words[table - 1], 0xF000, "the table follows HALT")
         self.assertLessEqual(len(words), asm.WORD_COUNT)
 
     def test_refusals(self):
@@ -132,8 +128,9 @@ class TestSwdRequest(unittest.TestCase):
         ]
         for req in cases:
             with self.subTest(req=req):
-                with self.assertRaises(ht.RequestError):
+                with patch.object(asm, "assemble_file") as assemble, self.assertRaises(ht.RequestError):
                     req.build_image()
+                assemble.assert_not_called()
 
 
 class TestDecode(unittest.TestCase):
@@ -222,14 +219,22 @@ class TestCheck(unittest.TestCase):
         code = ht.main(["--check"])
         self.assertEqual(code, 0)
 
-    def test_stale_table_is_reported(self):
-        original = ht.I2C_HEX.read_text()
-        try:
-            ht.I2C_HEX.write_text("".join(f"{w:04X}\n" for w in
-                                          ht.I2C_DEFAULT_REQUEST.build_image().words[:-1] + [0x0000]))
-            self.assertEqual(ht.main(["--check"]), 3)
-        finally:
-            ht.I2C_HEX.write_text(original)
+    def test_shifted_table_is_reported_before_writing_an_image(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "i2c_txn.asm"
+            # Shift the table without moving the firmware's PM_ADDR literal.
+            original = ht.I2C_SRC.read_text(encoding="utf-8")
+            src.write_text(original.replace("        HALT\n", "        NOP\n        HALT\n"),
+                           encoding="utf-8")
+            out_path = Path(d) / "image.hex"
+            with patch.object(ht, "I2C_SRC", src):
+                code, out, _ = run_main(["--check"])
+                self.assertEqual(code, 3)
+                self.assertIn("PM_ADDR setup does not point to the table", out)
+                code, _, err = run_main(["i2c", "--address", "0x50", "--out", str(out_path)])
+                self.assertEqual(code, 3)
+                self.assertIn("PM_ADDR setup does not point to the table", err)
+                self.assertFalse(out_path.exists())
 
 
 if __name__ == "__main__":

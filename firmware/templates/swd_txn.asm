@@ -3,7 +3,7 @@
 ;
 ; One program serves every request. The request lives in a table at the end
 ; of the image, and the host tool firmware/tools/host_txn.py builds an image
-; for a request by replacing that table in this program's committed image
+; for a request by assembling this template and replacing its table
 ; (table patching: the code never changes). The table committed here is the
 ; default request: read the word at 0x20000004 -- the access of swd_probe.asm
 ; (issues #452, #500), whose table-driven shape this program keeps and

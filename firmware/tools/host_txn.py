@@ -2,13 +2,10 @@
 """Host tool for host-supplied I2C and SWD transactions (issue #1045).
 
 A request goes in, an image comes out; the chip's strobed reply goes in, a
-decoded result or an error comes out. The programs are the committed
-`firmware/asm/i2c_txn.asm` and `firmware/asm/swd_txn.asm`: one program per
-protocol whose request lives in a table at the end of the image. The tool
-never changes the code: an image for a request is the committed code plus a
-request table the tool writes deterministically, so every image is
-reproducible from committed source and is identified by the SHA-256 of its
-words (the evidence record names that digest for each request it ran).
+decoded result or an error comes out. The tool assembles the sources in
+`firmware/templates/` on demand and replaces the default request table at
+the end. Each image is reproducible from committed source and identified by
+the SHA-256 of its words (the evidence record names the digest for each run).
 
     I2C:  write N bytes (0..16) to a 7-bit address (0x08..0x77), then read
           M bytes (0..16); M = 0 is a write-only transfer, N = 0 an address
@@ -34,12 +31,12 @@ Usage:
     python3 firmware/tools/host_txn.py swd write --address 0x20000004 --value 0x12345678 [--out IMG]
     python3 firmware/tools/host_txn.py decode i2c --read 1 [--bytes "01 b4 02 00"] [--input FILE]
     python3 firmware/tools/host_txn.py decode swd --op read [--bytes ...] [--input FILE]
-    python3 firmware/tools/host_txn.py --check        # committed images match their tables
+    python3 firmware/tools/host_txn.py --check        # check both source templates
 
 ``--out`` writes the image (one hex word per line, ``$readmemh`` order);
 ``--bytes`` / ``--input`` name the strobed reply bytes. Exit codes: 0 success,
 1 a result error (status, truncated, malformed), 2 a refused request or usage
-error, 3 a stale committed image.
+error, 3 a firmware template or image output error.
 """
 
 from __future__ import annotations
@@ -55,17 +52,16 @@ from typing import List, Sequence
 TOOLS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TOOLS_DIR.parent.parent
 sys.path.insert(0, str(TOOLS_DIR))
-import asm  # noqa: E402  (the committed assembler: freshness check of the base image)
+import asm  # noqa: E402
+
+TEMPLATES_DIR = REPO_ROOT / "firmware" / "templates"
 
 # ---- the result frame (both protocols) --------------------------------
 TAG_DATA = 0x01
 TAG_STATUS = 0x02
 
 # ---- I2C ----------------------------------------------------------------
-I2C_SRC = REPO_ROOT / "firmware" / "asm" / "i2c_txn.asm"
-I2C_HEX = REPO_ROOT / "firmware" / "build" / "i2c_txn.hex"
-#: the first table word's address in the committed image (the word after HALT)
-I2C_TABLE = 0xBD
+I2C_SRC = TEMPLATES_DIR / "i2c_txn.asm"
 I2C_ADDR_MIN, I2C_ADDR_MAX = 0x08, 0x77      # UM10204 static addresses
 I2C_WRITE_MAX, I2C_READ_MAX = 16, 16          # the table must fit the 256-word store
 I2C_OK, I2C_ADDR_NACK, I2C_DATA_NACK = 0x00, 0x01, 0x02
@@ -76,9 +72,7 @@ I2C_STATUS = {
 }
 
 # ---- SWD ----------------------------------------------------------------
-SWD_SRC = REPO_ROOT / "firmware" / "asm" / "swd_txn.asm"
-SWD_HEX = REPO_ROOT / "firmware" / "build" / "swd_txn.hex"
-SWD_TABLE = 0xCE
+SWD_SRC = TEMPLATES_DIR / "swd_txn.asm"
 SWD_REQ_SELECT_W, SWD_REQ_TAR_W = 0xB1, 0x8B
 SWD_REQ_DRW_R, SWD_REQ_RDBUFF_R, SWD_REQ_DRW_W = 0x9F, 0xBD, 0xBB
 SWD_OK, SWD_WAIT, SWD_FAULT, SWD_NO_ACK, SWD_PARITY = 0x00, 0x10, 0x11, 0x12, 0x13
@@ -134,17 +128,18 @@ def _even_parity(value: int) -> int:
     return bin(value).count("1") & 1
 
 
-def _base_image(src: Path, hex_path: Path, table: int, default: Sequence[int], name: str) -> List[int]:
-    """The committed image, checked against its source and its default table."""
+def _template_code(src: Path, default: List[int]) -> List[int]:
+    """Assemble the template and verify the table before replacing it."""
     program = asm.assemble_file(src)
-    words = [int(line, 16) for line in hex_path.read_text(encoding="utf-8").split() if line.strip()]
-    if words != program.words:
-        raise RuntimeError(f"{name}: {hex_path.name} is stale against {src.name}; re-assemble it")
-    if len(words) != table + len(default) or words[table:] != list(default):
-        raise RuntimeError(
-            f"{name}: the committed table is not at word 0x{table:02X} or is not the default request"
-        )
-    return words
+    words = program.words
+    table = len(words) - len(default)
+    if table <= 0 or words[table:] != default or program.instructions[table - 1].mnemonic != "HALT":
+        raise RuntimeError(f"{src.name}: expected the default request table immediately after HALT")
+    code = program.instructions[:table]
+    if not any(load.word == _ldi(3, table) and store.text == "WCTL PM_ADDR, R3"
+               for load, store in zip(code, code[1:])):
+        raise RuntimeError(f"{src.name}: PM_ADDR setup does not point to the table at 0x{table:02X}")
+    return words[:table]
 
 
 @dataclass(frozen=True)
@@ -207,11 +202,11 @@ class I2cRequest:
         return words
 
     def build_image(self) -> Image:
-        words = _base_image(I2C_SRC, I2C_HEX, I2C_TABLE, I2C_DEFAULT_TABLE, "i2c_txn")
         table = self.table_words()
-        if I2C_TABLE + len(table) > asm.WORD_COUNT:
+        code = _template_code(I2C_SRC, I2C_DEFAULT_TABLE)
+        if len(code) + len(table) > asm.WORD_COUNT:
             raise RequestError("the request's table does not fit the 256-word store")
-        return Image("i2c", words[:I2C_TABLE] + table, describe(self))
+        return Image("i2c", code + table, describe(self))
 
 
 I2C_DEFAULT_REQUEST = I2cRequest(0x50, (0x5A,), 1)
@@ -259,11 +254,11 @@ class SwdRequest:
         return words
 
     def build_image(self) -> Image:
-        words = _base_image(SWD_SRC, SWD_HEX, SWD_TABLE, SWD_DEFAULT_TABLE, "swd_txn")
         table = self.table_words()
-        if SWD_TABLE + len(table) > asm.WORD_COUNT:
+        code = _template_code(SWD_SRC, SWD_DEFAULT_TABLE)
+        if len(code) + len(table) > asm.WORD_COUNT:
             raise RequestError("the request's table does not fit the 256-word store")
-        return Image("swd", words[:SWD_TABLE] + table, describe(self))
+        return Image("swd", code + table, describe(self))
 
 
 SWD_DEFAULT_REQUEST = SwdRequest("read", 0x20000004)
@@ -384,7 +379,7 @@ def _int(text: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--check", action="store_true", help="check the committed images and tables")
+    ap.add_argument("--check", action="store_true", help="assemble and check both firmware templates")
     sub = ap.add_subparsers(dest="cmd", required=False)
 
     i2c = sub.add_parser("i2c", help="build the image for an I2C write-then-read request")
@@ -432,17 +427,18 @@ def _reply_bytes(args) -> bytes:
     return parse_bytes(args.bytes)
 
 
-def check_committed() -> int:
+def check_templates() -> int:
     ok = True
-    for src, hex_path, table, default, name in (
-        (I2C_SRC, I2C_HEX, I2C_TABLE, I2C_DEFAULT_TABLE, "i2c_txn"),
-        (SWD_SRC, SWD_HEX, SWD_TABLE, SWD_DEFAULT_TABLE, "swd_txn"),
+    for src, default in (
+        (I2C_SRC, I2C_DEFAULT_TABLE),
+        (SWD_SRC, SWD_DEFAULT_TABLE),
     ):
         try:
-            words = _base_image(src, hex_path, table, default, name)
-            print(f"OK: {name}: {len(words)} words, table at 0x{table:02X}, "
+            code = _template_code(src, default)
+            words = code + default
+            print(f"OK: {src.stem}: {len(words)} words, table at 0x{len(code):02X}, "
                   f"image sha256 {image_digest(words)}")
-        except RuntimeError as exc:
+        except (asm.AsmError, OSError, RuntimeError) as exc:
             print(f"STALE: {exc}")
             ok = False
     return 0 if ok else 3
@@ -452,7 +448,7 @@ def main(argv: List[str] | None = None) -> int:
     ap = build_parser()
     args = ap.parse_args(argv)
     if args.check:
-        return check_committed()
+        return check_templates()
     if args.cmd is None:
         ap.print_help()
         return 2
@@ -475,13 +471,16 @@ def main(argv: List[str] | None = None) -> int:
                 result = decode_result(reply, "swd", SWD_READ_SLOTS if args.op == "read" else 0)
             print(result.summary() + (f" word={result.word:#010x}" if result.word is not None else ""))
             return 0
+        _write_image(image, args.out)
     except RequestError as exc:
         sys.stderr.write(f"refused: {exc}\n")
         return 2
     except ResultError as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 1
-    _write_image(image, args.out)
+    except (asm.AsmError, OSError, RuntimeError) as exc:
+        sys.stderr.write(f"error: {exc}\n")
+        return 3
     return 0
 
 

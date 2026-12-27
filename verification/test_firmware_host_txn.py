@@ -1,7 +1,7 @@
 """DUT-facing bench for host-supplied I2C and SWD transactions (issue #1045).
 
-The claim: the committed generic programs `firmware/asm/i2c_txn.asm` and
-`firmware/asm/swd_txn.asm`, with the request table the host tool
+The claim: the generic programs `firmware/templates/i2c_txn.asm` and
+`firmware/templates/swd_txn.asm`, with the request table the host tool
 `firmware/tools/host_txn.py` writes for a request, loaded over the real
 serial load-phase pins onto the real top and run by the ISA core, perform the
 host's transaction on the pads and report the result as a strobed, tagged byte
@@ -332,23 +332,16 @@ def swd_data_phases(model):
 
 
 @cocotb.test()
-async def test_committed_images_fresh(dut):
-    """Both committed images match their sources, their tables sit at the
-    documented word and hold the default request, and the host tool's own
-    freshness check passes."""
-    for src, hex_path, table, request in (
-        (ht.I2C_SRC, ht.I2C_HEX, ht.I2C_TABLE, ht.I2C_DEFAULT_REQUEST),
-        (ht.SWD_SRC, ht.SWD_HEX, ht.SWD_TABLE, ht.SWD_DEFAULT_REQUEST),
+async def test_default_images_match_templates(dut):
+    """The host builds both default requests byte for byte from source."""
+    for src, request in (
+        (ht.I2C_SRC, ht.I2C_DEFAULT_REQUEST),
+        (ht.SWD_SRC, ht.SWD_DEFAULT_REQUEST),
     ):
         program = asm.assemble_file(src)
-        drift = asm.check_against(program, hex_path.parent)
-        assert not drift, f"committed firmware/build/ artifacts drifted: {drift}"
-        assert len(program.words) <= 256
-        assert program.words[table:] == request.table_words(), src
-        assert program.words[table - 1] == 0xF000, f"{src.name}: the table must follow HALT"
-        dut._log.info(f"{src.name}: {len(program.words)} words, table at 0x{table:02X}, "
-                      f"{len(program.warnings)} lint warnings")
-    assert ht.main(["--check"]) == 0
+        image = request.build_image()
+        assert image.words == program.words
+        dut._log.info(f"{src.name}: {len(image.words)} words, image {image.sha256}")
 
 
 @cocotb.test()
@@ -363,6 +356,7 @@ async def test_i2c_host_requests_pass_on_rtl(dut):
         (ht.I2cRequest(0x23, (0x01, 0x02, 0x03), 2), b"\x00\xFF"),
         (ht.I2cRequest(0x08, (), 16), bytes(range(0x10, 0x20))),
         (ht.I2cRequest(0x77, tuple(range(16)), 0), b""),
+        (ht.I2cRequest(0x51, tuple(range(16)), 16), bytes(range(0xF0, 0x100))),
         (ht.I2cRequest(0x3A, (), 0), b""),
         (ht.I2cRequest(0x12, (0xFF, 0x00), 3), b"\x5A\xA5\x7F"),
         (ht.I2cRequest(0x6B, (0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80), 5), b"\x01\x02\x03\x04\x05"),
@@ -375,7 +369,7 @@ async def test_i2c_host_requests_pass_on_rtl(dut):
         result = ht.decode_result(reply, "i2c", req.read)
         assert result.status == ht.I2C_OK
         assert result.data == read_bytes[: req.read], (tag, result.data)
-        dut._log.info(f"{tag}: image {image.sha256[:16]}.. reply {bytes(reply).hex(' ')} "
+        dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')} "
                       f"t_LOW {m['t_LOW(min)'] / CLK_PERIOD_NS:.0f} t_HIGH {m['t_HIGH(min)'] / CLK_PERIOD_NS:.0f} "
                       f"t_SCL {m['t_SCL(min)'] / CLK_PERIOD_NS:.0f} cycles")
 
@@ -403,7 +397,7 @@ async def test_i2c_errors_are_errors_never_data(dut):
         except ht.TransactionError as exc:
             assert exc.status == status, (tag, exc.status)
             assert reply == [ht.TAG_STATUS, status], (tag, reply)
-        dut._log.info(f"{tag}: image {image.sha256[:16]}.. reply {bytes(reply).hex(' ')}")
+        dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
     # a missing or cut result
     for cut in ([], reply[:1]):
         try:

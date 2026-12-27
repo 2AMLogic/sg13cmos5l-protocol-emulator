@@ -390,8 +390,6 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
-    "i2c_txn": {"is_protocol": true, "direction": "tx_rx", "cycles_per_unit": [126, 126], "unit": "bit", "uses_p1_crc": false, "uses_p2_line": false},
-    "swd_txn": {"is_protocol": true, "direction": "tx_rx", "cycles_per_unit": [2, 15], "unit": "swclk", "uses_p1_crc": false, "uses_p2_line": false},
     "uart_sender": {
       "is_protocol": true,
       "direction": "tx_rx",

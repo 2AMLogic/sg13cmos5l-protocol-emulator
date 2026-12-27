@@ -3,9 +3,8 @@
 ;
 ; One program serves every request. The request lives in a table at the end
 ; of the image, and the host tool firmware/tools/host_txn.py builds an
-; image for a request by replacing that table in this program's committed
-; image (table patching: the code never changes, so every request's image is
-; the committed code plus a request table the tool writes deterministically).
+; image for a request by assembling this template and replacing its table.
+; The code is identical across requests.
 ; The table committed here is the default request: address 0x50, write
 ; 0x5A, read one byte -- the transaction of the fixed programs
 ; i2c_{fast,std}_sr*.asm, which this program generalises.
