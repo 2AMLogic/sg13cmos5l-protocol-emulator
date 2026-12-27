@@ -100,7 +100,7 @@ lr1:
         OUT   UIO_OUT, R0      ; SWCLK falls
         SUB   R2, R3
         BNZ   lr1
-        LDI   R3, 0xCB         ; TABLE: the address of the first table word
+        LDI   R3, 0xCE         ; TABLE: the address of the first table word
         WCTL  PM_ADDR, R3
 
 ; ================= the engine: one table word per step (18)
@@ -212,12 +212,13 @@ do_response:                    ; SWCLK is high on the park bit
         BZ    wr_ret           ; a write: no data phase
         JMP   do_read
 
- ;-------- a read: 33 response slots (32 data + parity), each reported (30)
+ ;-------- a read: 33 response slots (32 data + parity), each reported (31)
 do_read:                        ; R2 = 0x21 (report the slots) or 0xA1 (discard)
         MOV   R1, R2
         LDI   R3, 0x80
         AND   R1, R3
         LDI   R2, 33
+        LDI   R1, 0x04          ; the quiet loop's SWCLK-high image
         BNZ   rx_slot           ; quiet: no report
 rx_rep:
         IN    R3, UIO_IN        ; sample while SWCLK is low
@@ -246,7 +247,7 @@ rx_rep:
         JMP   rx_done
 rx_slot:
         IN    R3, UIO_IN
-        OUT   UIO_OUT, R1       ; rise (R1 = 0x80 after the flag test: bit 3 clear)
+        OUT   UIO_OUT, R1       ; rise
         OUT   UIO_OUT, R0       ; fall
         LDI   R3, 0x01
         SUB   R2, R3
@@ -267,7 +268,7 @@ wr_ret:
         WCTL  UIO_DIR, R3
         JMP   step
 
-; ------ WAIT / FAULT: two ACK slots + the turnaround released, end (20)
+; ------ WAIT / FAULT: two ACK slots + the turnaround released, end (22)
 ack_wf:
         OUT   UIO_OUT, R1
         OUT   UIO_OUT, R0
@@ -275,6 +276,8 @@ ack_wf:
         AND   R3, R0
         MOV   R2, R3
         OUT   UIO_OUT, R1
+        OUT   UIO_OUT, R0
+        OUT   UIO_OUT, R1      ; ACK slot 2's rise
         OUT   UIO_OUT, R0
         OUT   UIO_OUT, R1      ; the return turnaround cycle, SWDIO released
         OUT   UIO_OUT, R0

@@ -189,6 +189,7 @@ def i2c_script(req, nack_at=None, read_bytes=b""):
         byte_falls()
         ack(("data", k))
     if req.read:
+        falls += 1                      # the low before the repeated START
         byte_falls()                    # the repeated START's SCL fall is bit 1's fall
         ack("addr_r")
         for j in range(req.read):
@@ -228,7 +229,8 @@ def grade_i2c(trace, req, read_bytes, tag, nack_at=None):
             want += list(read_bytes[: req.read])
     assert report.data_bytes == want, f"{tag}: decoded {report.data_bytes!r}, wanted {want!r}"
     want_acks = ([nack_at != "addr_w"] + [nack_at != ("data", k) for k in range(n)])[:n_acks]
-    if req.read and n_acks == n + 1:
+    read_phase = req.read and nack_at != "addr_w" and not isinstance(nack_at, tuple)
+    if read_phase:
         want_acks += [nack_at != "addr_r"] + ([] if nack_at == "addr_r" else [True] * (req.read - 1) + [False])
     assert report.acks == want_acks, f"{tag}: ACKs {report.acks!r}, wanted {want_acks!r}"
     assert report.stretched_clocks == 0, f"{tag}: {report.stretched_clocks} stretched clocks"
@@ -298,7 +300,10 @@ def grade_swd(trace, model, tag):
     assert model.connected, f"{tag}: the target never connected"
     info = model.report()
     assert info["trailing_idle_low"] >= TRAILING_IDLE_MIN, (tag, info["trailing_idle_low"])
-    oes = oe_masks(trace)
+    # nothing enabled until the program's UIO_DIR write; from then on the
+    # pins are only ever "all three driven" or "SWDIO released"
+    first = next(i for i, row in enumerate(trace) if row["oe"])
+    oes = oe_masks(trace[first:])
     assert oes <= {SWD_OE_MASK, SWD_RELEASED_OE}, f"{tag}: uio_oe masks {oes}"
     # SWDIO ownership from the trace: released on every response-phase rise
     rises = []
@@ -408,3 +413,95 @@ async def test_i2c_errors_are_errors_never_data(dut):
             assert exc.kind == "truncated"
 
 
+
+
+def swclk_cycles(info):
+    """(shortest SWCLK high, shortest SWCLK low) over every phase, in cycles."""
+    return (min(lo for lo, _ in info["swclk_high_cycles"].values()),
+            min(lo for lo, _ in info["swclk_low_cycles"].values()))
+
+
+@cocotb.test()
+async def test_swd_host_requests_pass_on_rtl(dut):
+    """A word read and a word write at several host-chosen addresses and
+    values: the model decodes every request with no violation, a read returns
+    the model's addressed word, a write changes that word and no other."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    cases = [
+        (ht.SwdRequest("read", 0x20000004), None),
+        (ht.SwdRequest("read", 0x20000014), None),
+        (ht.SwdRequest("read", 0xE000ED00), {0xE000ED00: 0x410CC601}),
+        (ht.SwdRequest("read", 0x00000000), {0x00000000: 0x00000000}),
+        (ht.SwdRequest("write", 0x20000004, 0x12345678), None),
+        (ht.SwdRequest("write", 0x20000010, 0x00000001), None),
+        (ht.SwdRequest("write", 0xFFFFFFFC, 0xFFFFFFFF), None),
+        (ht.SwdRequest("write", 0x20000000, 0x00000000), None),
+    ]
+    for req, mem in cases:
+        tag = ht.describe(req)
+        before = dict(swd_mem() if mem is None else mem)
+        trace, image, model = await run_swd(dut, req, mem=dict(before))
+        info = grade_swd(trace, model, tag)
+        reply = strobed_bytes(trace)
+        expect = ht.SWD_READ_SLOTS if req.op == "read" else 0
+        result = ht.decode_result(reply, "swd", expect)
+        assert result.status == ht.SWD_OK
+        assert model.acks == [ACK_OK] * (4 if req.op == "read" else 3), (tag, model.acks)
+        if req.op == "read":
+            assert result.word == before[req.address], (tag, result.word)
+            assert model.ap.mem == before, f"{tag}: a read changed memory"
+        else:
+            assert result.data == b""
+            assert model.ap.mem == {**before, req.address: req.value}, (tag, model.ap.mem)
+            assert swd_data_phases(model) > 0, tag
+        high, low = swclk_cycles(info)
+        dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')} "
+                      f"SWCLK high >= {high} low >= {low} cycles")
+
+
+@cocotb.test()
+async def test_swd_errors_are_errors_never_data(dut):
+    """WAIT, FAULT, no ACK and an invalid ACK on each transaction of a read
+    and of a write, and a bad read parity: each is its own error, no data is
+    reported, and a rejected write leaves memory unchanged."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    read = ht.SwdRequest("read", 0x20000008)
+    write = ht.SwdRequest("write", 0x20000008, 0xA5A50001)
+    statuses = [(ACK_WAIT, ht.SWD_WAIT), (ACK_FAULT, ht.SWD_FAULT),
+                (ACK_NONE, ht.SWD_NO_ACK), (ACK_BAD, ht.SWD_NO_ACK)]
+    cases = [(req, n, ack, status)
+             for req, count in ((read, 4), (write, 3))
+             for n in range(1, count + 1)
+             for ack, status in statuses]
+    for req, n, ack, status in cases:
+        tag = f"{ht.describe(req)} {ack} at request {n}"
+        trace, image, model = await run_swd(dut, req, acks={n: ack})
+        grade_swd(trace, model, tag)
+        assert model.acks[-1] == ack and len(model.acks) == n, (tag, model.acks)
+        assert model.ap.mem == swd_mem(), f"{tag}: memory changed"
+        reply = strobed_bytes(trace)
+        assert reply == [ht.TAG_STATUS, status], (tag, reply)
+        try:
+            ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS if req.op == "read" else 0)
+            raise AssertionError(f"{tag}: decoded as a success")
+        except ht.TransactionError as exc:
+            assert exc.status == status, (tag, exc.status)
+        dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
+
+    tag = f"{ht.describe(read)} bad parity"
+    trace, image, model = await run_swd(dut, read, flip_at=4)
+    grade_swd(trace, model, tag)
+    reply = strobed_bytes(trace)
+    try:
+        ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS)
+        raise AssertionError(f"{tag}: decoded as a success")
+    except ht.TransactionError as exc:
+        assert exc.status == ht.SWD_PARITY, (tag, exc.status)
+    dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
+    # a cut reply
+    for cut in ([], reply[:20], reply[:-2], reply[:-1]):
+        try:
+            ht.decode_result(cut, "swd", ht.SWD_READ_SLOTS)
+            raise AssertionError(f"a {len(cut)}-byte reply decoded")
+        except ht.ResultError as exc:
+            assert exc.kind == "truncated", (len(cut), exc.kind)

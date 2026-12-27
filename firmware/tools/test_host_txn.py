@@ -29,7 +29,7 @@ class TestI2cRequest(unittest.TestCase):
         committed = [int(l, 16) for l in ht.I2C_HEX.read_text().split()]
         self.assertEqual(image.words, committed)
         self.assertEqual(image.sha256, ht.image_digest(committed))
-        self.assertEqual(len(image.words), 225)
+        self.assertEqual(len(image.words), ht.I2C_TABLE + len(ht.I2C_DEFAULT_TABLE))
 
     def test_table_layout_and_code_unchanged(self):
         req = ht.I2cRequest(0x23, (0x01, 0x02, 0x03), 2)
@@ -91,7 +91,7 @@ class TestSwdRequest(unittest.TestCase):
         image = ht.SWD_DEFAULT_REQUEST.build_image()
         committed = [int(l, 16) for l in ht.SWD_HEX.read_text().split()]
         self.assertEqual(image.words, committed)
-        self.assertEqual(len(image.words), 225)
+        self.assertEqual(len(image.words), ht.SWD_TABLE + len(ht.SWD_DEFAULT_TABLE))
 
     def test_write_table(self):
         req = ht.SwdRequest("write", 0x20000008, 0xDEADBEEF)
@@ -139,9 +139,17 @@ class TestDecode(unittest.TestCase):
         r = ht.decode_result([2, 0], "i2c", 0)
         self.assertEqual(r.data, b"")
 
-    def test_swd_read_success_msb_first(self):
-        r = ht.decode_result([1, 0xCA, 1, 0xFE, 1, 0xF0, 1, 0x0D, 2, 0], "swd", 4)
-        self.assertEqual(r.word, 0xCAFEF00D)
+    def test_swd_read_success_assembles_the_slots_lsb_first(self):
+        word = 0xCAFEF00D
+        bits = [(word >> k) & 1 for k in range(32)]
+        bits.append(bin(word).count("1") & 1)
+        frame = [x for bit in bits for x in (ht.TAG_DATA, bit)] + [ht.TAG_STATUS, 0]
+        r = ht.decode_result(frame, "swd", ht.SWD_READ_SLOTS)
+        self.assertEqual(r.word, word)
+        frame[-3] ^= 1  # the parity slot
+        with self.assertRaises(ht.TransactionError) as ctx:
+            ht.decode_result(frame, "swd", ht.SWD_READ_SLOTS)
+        self.assertEqual(ctx.exception.status, ht.SWD_PARITY)
 
     def test_statuses_are_errors_never_data(self):
         for protocol, expect, frame, status in [

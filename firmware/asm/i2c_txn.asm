@@ -59,7 +59,7 @@
 ; released for the ACK slot without a branch.
 ;
 ; Lint: the assembler's data-dependent-latency lint reports the ACK branches
-; (BZ nak_a / nak_d, the #258 sanctioned handshake) and the branches on
+; (BZ nak_a, the #258 sanctioned handshake) and the branches on
 ; table bytes read from program memory (the program's own constant table).
 
 ; ------------------------------------------------------------ setup (8)
@@ -69,7 +69,7 @@
         LDI   R3, 0x8C
         WCTL  UIO_DIR, R3      ; enable SCL, SDA and the strobe pin
         WAIT  255              ; bus free before the START
-        LDI   R3, 0xC4         ; TABLE: the address of the first table word
+        LDI   R3, 0xBD         ; TABLE: the address of the first table word
         WCTL  PM_ADDR, R3
 
 ; --------------------------------------- START, address (write phase) (7)
@@ -165,40 +165,31 @@ have_reads:
         OUT   UIO_OUT, R3      ; SCL falls
         JMP   send_byte
 
-; ------------------------ the data ACK slot (same shape as ack_a) (13)
-ack_d:
-        WAIT  66
-        LDI   R2, 0x04
-        OR    R3, R2
-        OUT   UIO_OUT, R3
-        WAIT  28
-        IN    R2, UIO_IN
-        AND   R2, R3
-        XOR   R2, R3
-        BZ    nak_d
-        WAIT  20
-        LDI   R3, 0x08
-        OUT   UIO_OUT, R3      ; SCL falls, SDA released
-        JMP   next_word
-
+; One ACK slot (ack_a) serves every byte the controller sends. On a NACK
+; the status is told apart by the kind of the table word that supplied the
+; byte (the word before the pointer): LDI R0 (0x10) an address, LDI R1
+; (0x14) a write data byte.
 nak_a:
         WAIT  20
         LDI   R3, 0x08
         OUT   UIO_OUT, R3      ; SCL falls
+        RCTL  R2, PM_ADDR
+        LDI   R3, 0x01
+        SUB   R2, R3
+        WCTL  PM_ADDR, R2      ; back to the sent byte's word
+        RCTL  R2, PM_DATA_HI   ; its kind
         LDI   R0, 0x01         ; STATUS_ADDR_NACK
-        JMP   stop_seq
-
-nak_d:
-        WAIT  20
-        LDI   R3, 0x08
-        OUT   UIO_OUT, R3
+        LDI   R3, 0x04
+        AND   R3, R2           ; kind bit 2: 1 a write data byte
+        BZ    stop_seq
         LDI   R0, 0x02         ; STATUS_DATA_NACK
         JMP   stop_seq
 
-; ------------------------------- receive a byte: SCL low, SDA released (4)
+; ------------------------------- receive a byte: SCL low, SDA released (5)
 read_loop:
         LDI   R1, 8
         LDI   R0, 0x00         ; the accumulator (inverted sense)
+        LDI   R3, 0x08         ; SCL low (next_word leaves the kind bit in R3)
 
 ; --------------------------- the receive bit loop: t_LOW 70, t_HIGH 56 (18)
 rx_bit:
@@ -222,7 +213,7 @@ rx_bit:
         BNZ   rx_bit
         OUT   UIO_OUT, R3      ; the eighth bit's fall, SDA released (t_HIGH = 56)
 
-; ---------------- the controller's ACK / NACK slot + the byte's report (35)
+; ---------------- the controller's ACK / NACK slot + the byte's report (36)
 rd_slot:
         LDI   R2, 0xFF
         XOR   R0, R2           ; the byte
@@ -253,15 +244,16 @@ rd_report:
         OUT   UIO_OUT, R3
         XOR   R3, R2
         OUT   UIO_OUT, R3
+        LDI   R2, 0x04
+        OR    R3, R2           ; SCL high, SDA held: low = ACK, released = NACK
         OR    R1, R1           ; Z = the last byte
-        WAIT  41               ; the low phase to 70
-        LDI   R3, 0x0C
+        WAIT  40               ; the low phase to 70
         OUT   UIO_OUT, R3      ; SCL rises: the ACK / NACK clock
         WAIT  53
         LDI   R3, 0x08
         OUT   UIO_OUT, R3      ; SCL falls, SDA released            (t_HIGH = 55)
         BZ    rd_last
-        JMP   read_loop
+        JMP   next_word        ; consume the next byte's marker
 
 ; ------------------------------------------------------------- STOP (9)
 rd_last:

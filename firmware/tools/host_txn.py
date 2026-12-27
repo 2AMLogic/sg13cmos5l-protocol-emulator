@@ -65,7 +65,7 @@ TAG_STATUS = 0x02
 I2C_SRC = REPO_ROOT / "firmware" / "asm" / "i2c_txn.asm"
 I2C_HEX = REPO_ROOT / "firmware" / "build" / "i2c_txn.hex"
 #: the first table word's address in the committed image (the word after HALT)
-I2C_TABLE = 0xC4
+I2C_TABLE = 0xBD
 I2C_ADDR_MIN, I2C_ADDR_MAX = 0x08, 0x77      # UM10204 static addresses
 I2C_WRITE_MAX, I2C_READ_MAX = 16, 16          # the table must fit the 256-word store
 I2C_OK, I2C_ADDR_NACK, I2C_DATA_NACK = 0x00, 0x01, 0x02
@@ -78,7 +78,7 @@ I2C_STATUS = {
 # ---- SWD ----------------------------------------------------------------
 SWD_SRC = REPO_ROOT / "firmware" / "asm" / "swd_txn.asm"
 SWD_HEX = REPO_ROOT / "firmware" / "build" / "swd_txn.hex"
-SWD_TABLE = 0xCB
+SWD_TABLE = 0xCE
 SWD_REQ_SELECT_W, SWD_REQ_TAR_W = 0xB1, 0x8B
 SWD_REQ_DRW_R, SWD_REQ_RDBUFF_R, SWD_REQ_DRW_W = 0x9F, 0xBD, 0xBB
 SWD_OK, SWD_WAIT, SWD_FAULT, SWD_NO_ACK, SWD_PARITY = 0x00, 0x10, 0x11, 0x12, 0x13
@@ -291,9 +291,11 @@ class Result:
     image_sha256: str | None = None
 
     @property
-    def word(self) -> int:
+    def word(self) -> int | None:
         """The SWD read's word from its reported slots (LSB first on the wire)."""
-        return int.from_bytes(self.data[:32], "little") if len(self.data) == 32 else None
+        if self.protocol != "swd" or len(self.data) != 32:
+            return None  # an I2C read of 32 bytes would not be a word either
+        return sum(bit << k for k, bit in enumerate(self.data))
 
     def summary(self) -> str:
         return f"{self.protocol}: status 0x{self.status:02X} data={' '.join(f'{b:02X}' for b in self.data)}"
@@ -359,7 +361,7 @@ def decode_result(reply: Sequence[int], protocol: str, expect_data: int) -> Resu
                 if bits[32] != _even_parity(word):
                     raise TransactionError(
                         protocol, SWD_PARITY, SWD_STATUS[SWD_PARITY], frame)
-                return Result(protocol, bits[:32], status)
+                return Result(protocol, bytes(bits[:32]), status)
             return Result(protocol, bytes(data), status)
         else:
             raise _frame_error(protocol, "malformed", f"unknown tag 0x{tag:02X}", frame)
