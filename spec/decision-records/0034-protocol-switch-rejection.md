@@ -105,18 +105,20 @@ load itself is the frozen loader's (52,495 cycles, record
 Let `held` be the accepted name (none after reset and after a rejection) and
 `contrary` a one-bit count. For each byte `v` read from the mailbox:
 
-1. **Nothing held, or a name without a conversation image held** (`i2c`,
-   `spi`, `ws2812`): a protocol name is accepted (status, then the frozen
-   load); `0xC0` changes nothing.
-2. **`uart` or `can` held**, and `v` equals the held name: `contrary` is
-   cleared. The protocol is still there.
-3. **`uart` or `can` held**, and `v` is **another protocol's name**: that is
+1. **Nothing held, or `i2c` or `ws2812` held**: a protocol name is accepted
+   (status, then the frozen load); `0xC0` changes nothing. `i2c` (the chip
+   is the master and clocks the listen wire itself) and `ws2812` (output
+   only) are held and never rejected: the judge skips them, which the code
+   states as "the name code's bit 0 is set" (`i2c 5`, `ws2812 7`).
+2. **`uart`, `can` or `spi` held**, and `v` equals the held name: `contrary`
+   is cleared. The protocol is still there.
+3. **`uart`, `can` or `spi` held**, and `v` is **another protocol's name**: that is
    one burst of **contrary evidence**. The first only sets `contrary`. The
    second, with no verdict naming the held protocol in between, **rejects**:
    status `0x80`, Engine 2 stopped, its `PIN_UIO_MASK` / `PIN_UO_MASK`
    cleared, `held` = none. The verdict that triggered the rejection never
    loads anything; the next name does.
-4. **`uart` or `can` held**, and `v` is `0xC0`: no evidence either way. The
+4. **`uart`, `can` or `spi` held**, and `v` is `0xC0`: no evidence either way. The
    contrary flag is neither set nor cleared.
 
 So rejection needs the new protocol to be **named**, in two separate bursts,
@@ -147,9 +149,8 @@ or `spi` and nothing else, so only those two names can be the chip's own
 doing; a single-wire name or `0xC0` cannot come from such a burst and is
 evidence as usual. The latch is cleared with every read. A dominant bit
 lasts 50 cycles at the UART peer's rate and 400 at the CAN peer's; the poll
-is 8 to 11 cycles, so no bit is missed. The rule applies to `uart` and `can`
-held only; the other three names never drive `W1` low and are never
-rejected.
+is 8 to 11 cycles, so no bit is missed. The rule applies while `uart`, `can`
+or `spi` is held; `i2c` and `ws2812` are never rejected.
 
 **Note 2026-12-27.** The first version of this rule dropped every verdict
 read while the latch was set. On the RTL that made a switch from UART to CAN
@@ -177,7 +178,7 @@ counted, which delays a rejection by one burst and never causes one.
 
 | Open point | Reading |
 |---|---|
-| "Supported protocols" | The two with a conversation image: `uart` and `can`, so two ordered pairs. `i2c`, `spi` and `ws2812` are still named and loaded by their first verdict, but the chip does not switch away from them: nothing rejects them (section 2.3, rule 1). That is a limit of this record, stated, not a feature. |
+| "Supported protocols" | The two with a conversation image: `uart` and `can`, so two ordered pairs. `i2c` and `ws2812` are still named and loaded by their first verdict, but the chip does not switch away from them: nothing rejects them (section 2.3, rule 1). That is a limit of this record, stated, not a feature. `spi` is judged like `uart` and `can` (rule 3) but has no conversation image and is not measured. |
 | "Corrupted frame" against "one impossible pulse width can be enough" | A single corrupted frame may contain an impossible pulse, and the frozen classifier answers `0xC0` to it. **Contrary evidence is a burst named as another protocol, from two separate bursts** (section 2.3; amended by the note there, before any measurement of section 5). An `0xC0` never counts. Rejection and identification are reported separately; with this classifier they are nearly the same act, and the two times are expected to be close. |
 | Start of both times | The first edge of the new protocol on the wire: the switch time of the trace, as `score_switches` defines it and as #874 measures. |
 | Same protocol at a new bit rate | **Not rejected.** A rate the classifier still names is consistent evidence. The peer images run at fixed rates, so nothing else follows. Measured as two extra pairs, `uart` to `uart` and `can` to `can` at a new rate, in which the rejection count must be zero. |

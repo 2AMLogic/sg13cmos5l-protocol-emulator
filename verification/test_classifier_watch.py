@@ -79,6 +79,45 @@ class Images(unittest.TestCase):
         self.assertNotIn("UO_OUT", loader)
 
 
+class FirmwareJudge(unittest.TestCase):
+    """`supervisor_watch.asm` itself, on the ISA model, fed verdicts while the
+    mailbox is otherwise idle: the judge of DR 0034 section 2.3 in silicon's
+    own instructions (the first run of the RTL bench found a judge that never
+    set its flag; this is the check that would have caught it)."""
+
+    def test_supervisor_watch_judge_on_the_isa_model(self):
+        from firmware_artifacts import parse_hex_image
+        from reference_models import isa
+        emu = isa.MultiEngineEmulator({0: parse_hex_image(Path(__file__).resolve().parent.parent / "firmware" / "watch" / "supervisor_watch.hex")})
+        for _ in range(60_000):                 # the Slot-1 bootstrap fails (no flash): poll_mbox
+            emu.step(0x20, 0)
+        e = emu.engines[0]
+
+        accepted = []
+
+        def feed(byte, own=False, cycles=400):
+            """One verdict, then `cycles` cycles; after an acceptance the frozen
+            loader runs (52,495 cycles with a dead flash) before polling resumes,
+            and the next verdict must wait for it."""
+            emu.mbox_data[0] = byte
+            emu.mbox_valid |= 1
+            for k in range(cycles):               # W1 low for the first 100 cycles, then released
+                emu.step(0x20, 0x20 if own and k < 100 else 0)
+            status = emu.row.uo_out
+            if status & 0x40 and status not in accepted:
+                accepted.append(status)
+                for _ in range(60_000):
+                    emu.step(0x20, 0x20 if own else 0)
+            return emu.row.uo_out, e.line_cfg
+
+        self.assertEqual(feed(answers.CAN_BYTE), (0x44, 0x04))
+        self.assertEqual(feed(answers.CAN_BYTE), (0x44, 0x04))        # consistent
+        self.assertEqual(feed(answers.UNKNOWN_BYTE), (0x44, 0x04))    # no evidence
+        self.assertEqual(feed(answers.I2C_BYTE), (0x44, 0x24))        # contrary, once
+        self.assertEqual(feed(answers.UART_BYTE), (0x80, 0x00))       # the second rejects
+        self.assertEqual(feed(answers.UART_BYTE), (0x42, 0x02))       # the next name is accepted
+
+
 class Posts(unittest.TestCase):
     def test_posts_match_the_frozen_first_answer(self):
         """On every test trace: a frozen protocol name is the watch image's
@@ -151,7 +190,7 @@ class Judge(unittest.TestCase):
         acts, j = self.read([(0, answers.UART_BYTE, False), (10, answers.UART_BYTE, True)])
         self.assertEqual(acts, ["accept", "consistent"])
 
-    def test_a_name_without_a_conversation_image_is_held_and_never_rejected(self):
+    def test_i2c_and_ws2812_are_held_and_never_rejected_but_spi_is_judged(self):
         acts, j = self.read([(0, answers.WS2812_BYTE, False), (10, answers.CAN_BYTE, False),
                              (20, answers.CAN_BYTE, False), (30, answers.UNKNOWN_BYTE, False)])
         self.assertEqual(acts, ["accept"] + ["held-without-image"] * 3)
@@ -159,6 +198,10 @@ class Judge(unittest.TestCase):
         acts, j = self.read([(0, answers.I2C_BYTE, False), (10, answers.UART_BYTE, False)])
         self.assertEqual(j.events, [(0, 0x45)])
         self.assertEqual(acts[1], "held-without-image")
+        acts, j = self.read([(0, answers.SPI_BYTE, False), (10, answers.UART_BYTE, False),
+                             (20, answers.UNKNOWN_BYTE, False), (30, answers.UART_BYTE, False)])
+        self.assertEqual(acts, ["accept", "contrary", "no-evidence", "reject"])
+        self.assertEqual(j.events, [(0, 0x46), (30, 0x80)])
 
     def test_unknown_with_nothing_held_changes_nothing(self):
         acts, j = self.read([(0, answers.UNKNOWN_BYTE, False), (10, answers.UNKNOWN_BYTE, False)])

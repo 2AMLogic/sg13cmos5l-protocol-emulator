@@ -325,13 +325,18 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
             try:
                 await board.run_until(lambda: int(dut.uo_out.value) == status, cycles)
             except AssertionError as exc:
-                md, judge = model_events(board, base_ns)
-                from classifier import watch as _w
-                mposts, _ = _w.posts(wire_waveform(board, base_ns))
-                raise AssertionError(f"{what}: {exc}; {so_far()}; model on the same wire "
-                                     f"{[(round(tt / 1000), f'{s:#04x}') for tt, s in md]}; "
-                                     f"RTL posts {[(round((tt - base_ns) / 1000), f'{b:#04x}') for tt, b in posts]}; "
-                                     f"model posts {[(round(e * 20 / 1000), f'{b:#04x}') for e, b in mposts]}") from None
+                msg = f"{what}: {exc}; {so_far()}; RTL posts (us, byte) " \
+                      f"{[(round((tt - base_ns) / 1000), f'{b:#04x}') for tt, b in posts][-60:]}; " \
+                      f"status now {int(dut.uo_out.value):#04x}; W2 edges {len(board.wire)}"
+                try:
+                    md, judge = model_events(board, base_ns)
+                    from classifier import watch as _w
+                    mposts, _ = _w.posts(wire_waveform(board, base_ns))
+                    msg += (f"; model {[(round(tt / 1000), f'{s:#04x}') for tt, s in md]}; "
+                            f"model posts {[(round(e * 20 / 1000), f'{b:#04x}') for e, b in mposts][-60:]}")
+                except Exception as inner:  # the diagnostic must not hide the failure
+                    msg += f"; model could not be run: {inner!r}; W2 near {[(round(t - base_ns), l) for t, l in board.wire if abs(t - base_ns - 302310) < 60]}"
+                raise AssertionError(msg) from None
 
         # 1. CAN: accepted, loaded, and the chip's own traffic on the bus.
         can = cocotb.start_soon(traffic.can_bus(float(get_sim_time("ns")) + 300_000, 3))

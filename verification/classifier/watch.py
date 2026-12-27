@@ -13,7 +13,8 @@ model (`rules.py`, unchanged):
   the same edge as the frozen image; the re-entry `JMP start` puts PC 0 three
   edges after a post, and the silence `BZ start` one edge after its branch.
 * `Judge` is the supervisor: held name, contrary flag, own-traffic latch and
-  the status byte on `uo_out`. The latch vetoes only `i2c` and `spi` names:
+  the status byte on `uo_out`; `uart`, `can` and `spi` are judged, `i2c` and
+  `ws2812` are held and never rejected (DR 0034 section 2.3). The latch vetoes only `i2c` and `spi` names:
   a burst that contains the chip's own `W1` has two wires and can be called
   nothing else, while a single-wire name or `unknown` is evidence as usual.
 * `chain` runs both over a waveform and returns the judge, whose status
@@ -48,7 +49,7 @@ STATUS_ACCEPTED = 0x40
 NAME_CODES = {"uart": answers.UART_BYTE, "can": answers.CAN_BYTE,
               "i2c": answers.I2C_BYTE, "spi": answers.SPI_BYTE, "ws2812": 0x07}
 CODE_TO_NAME = {v: k for k, v in NAME_CODES.items()}
-CONVERSATION = ("uart", "can")   # the two with a conversation image (#885)
+JUDGED = ("uart", "can", "spi")   # held names a different name can reject (DR 0034 2.3)
 
 
 def code_of(byte: int) -> Optional[int]:
@@ -230,7 +231,7 @@ class Judge:
             if code is not None:
                 self._accept(t_ns, code)
                 action = "accept"
-        elif CODE_TO_NAME[self.held] not in CONVERSATION:
+        elif CODE_TO_NAME[self.held] not in JUDGED:
             action = "held-without-image"
         elif code == self.held:
             self.contrary = False

@@ -2693,8 +2693,7 @@ what the pair does and records the readings and the results.
   rejects: status `0x80` on `uo_out`, Engine 2 stopped, its pin masks
   cleared, nothing held. The rejecting verdict loads nothing; the next name
   is accepted (`0x40 | code` on `uo_out`) and loaded by the frozen loader.
-  `i2c`, `spi` and `ws2812` are accepted and held, never rejected or
-  replaced. `W1` is sampled in the mailbox poll; an `i2c` or `spi` verdict
+  `i2c` and `ws2812` are accepted and held, never rejected or replaced. `W1` is sampled in the mailbox poll; an `i2c` or `spi` verdict
   read while it was seen low is dropped, since a burst with `W1` in it has
   two wires and can be called nothing else.
 - **Measured** (`verification/test_firmware_protocol_switch.py`,

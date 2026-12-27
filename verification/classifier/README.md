@@ -165,9 +165,9 @@ confirms those two readings as written and adds the chain they score:
   words to the frozen image) and of `firmware/asm/watch/supervisor_watch.asm`
   (`supervisor.asm` with a judge in front of its loader). `posts` gives
   every byte the classifier posts with its edge; `Judge` holds a name,
-  drops it on a second burst naming another protocol, ignores `unknown`
-  and vetoes only `i2c`/`spi` names read while the chip's own `W1` was
-  low; `chain` runs both and `result` turns the status timeline on
+  drops it on a second burst naming another protocol (while `uart`, `can`
+  or `spi` is held), ignores `unknown`, and vetoes only `i2c`/`spi` names
+  read while the chip's own `W1` was low; `chain` runs both and `result` turns the status timeline on
   `uo_out` into a `Result`.
 * `switch_measure.py` scores the chain on seeded switch traces (both
   ordered pairs of `uart` and `can`, and each at a new rate) and on long

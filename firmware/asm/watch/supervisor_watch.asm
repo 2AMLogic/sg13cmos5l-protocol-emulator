@@ -15,10 +15,10 @@
 ;   * State is LINE_CFG[6:0], which the loader never writes: [3:0] the held
 ;     name code (0 none; 2 uart, 4 can, 5 i2c, 6 spi, 7 ws2812), [5] one burst
 ;     of contrary evidence seen, [6] the chip's own transmit wire W1 read low.
-;   * Nothing held, or a name without a conversation image held: a name is
-;     accepted (status, then the frozen load); 0xC0 changes nothing. i2c, spi
-;     and ws2812 are held and never rejected (DR 0034 section 2.3).
-;   * uart or can held: the same name again clears the contrary flag, and
+;   * Nothing held, or i2c or ws2812 held: a name is accepted (status, then
+;     the frozen load); 0xC0 changes nothing. i2c and ws2812 are held and never
+;     rejected (DR 0034 section 2.3).
+;   * uart, can or spi held: the same name again clears the contrary flag, and
 ;     unknown (0xC0) is no evidence either way. A burst NAMED as another
 ;     protocol is contrary evidence; the second one, with no verdict naming
 ;     the held protocol in between, rejects: status 0x80, Engine 2 stopped,
@@ -45,9 +45,8 @@ init:
         WCTL  CRC_POLY, R0
         LDI   R0, 0x10              ; CRC-16/XMODEM poly high byte
         WCTL  CRC_POLY, R0
-        LDI   R0, 0x00
-        WCTL  LINE_CFG, R0         ; judge state: nothing held, no evidence
         LDI   R0, 0x41              ; power-up bootstrap: target=Engine 1, slot=1
+                                    ; (LINE_CFG resets to 0: nothing held, no evidence)
         JMP   handle_cmd
 
 poll_mbox:
@@ -77,8 +76,8 @@ judge:
         LDI   R2, 0x0F
         AND   R2, R1                ; R2 = held name code
         BZ    judge_identify        ; nothing held: a name is accepted
-        LDI   R2, 0x0D
-        AND   R2, R1                ; i2c, spi or ws2812 held (code has bit 0 or 3)?
+        LDI   R2, 0x01
+        AND   R2, R1                ; i2c (5) or ws2812 (7) held: the code's bit 0 is set
         BNZ   poll_mbox             ; never rejected, never replaced (DR 0034 2.3)
         LDI   R2, 0x0F
         AND   R2, R1                ; R2 = held (uart 2 or can 4)
@@ -97,7 +96,8 @@ judge:
         BZ    poll_mbox
 judge_foreign:
         LDI   R2, 0x20
-        AND   R2, R1                ; a first contrary burst already seen?
+        MOV   R3, R1                ; R3 (own) is spent: reuse it for the flag
+        AND   R3, R2                ; a first contrary burst already seen?
         BNZ   judge_reject
         OR    R1, R2                ; first contrary burst: remember it
         WCTL  LINE_CFG, R1
