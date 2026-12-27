@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 555/555 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 561/561 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 555,
-    "passed_count": 555,
+    "check_count": 561,
+    "passed_count": 561,
     "checks": [
       {
         "check": "present",
@@ -25,6 +25,13 @@
         "path": "firmware/tools/test_host_link.py",
         "passed": true,
         "content_hash": "sha256:32e2cb8e4c0538da2bddef6e5ccf8689e289a063b9f35873c730beef56523317"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "firmware/tools/test_host_txn.py",
+        "passed": true,
+        "content_hash": "sha256:997e3508e578cefea6c73e82f14d4b39a32260ddaa67b3ff166a8684fbd98c71"
       },
       {
         "check": "present",
@@ -773,7 +780,7 @@
         "role": "testbench",
         "path": "verification/reference_models/swd.py",
         "passed": true,
-        "content_hash": "sha256:a5778afae2c5ecf32444f2976f5fe7951ffd4d7b832c8cf6350c794f51c218a8"
+        "content_hash": "sha256:7203f20f250e4fbc4a6fa9fa00d752fe835cead0f20d9b41d46c4af37383e0b9"
       },
       {
         "check": "present",
@@ -935,6 +942,13 @@
         "path": "verification/request-firmware-host-supervisor.json",
         "passed": true,
         "content_hash": "sha256:04361bb46e2d1bdf265007ba4dd7d77d6a07f55978a35cd0eb0b24df85ab5958"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-host-txn.json",
+        "passed": true,
+        "content_hash": "sha256:ed09cef5852238b4041306ee747a1c514d226ef174ebb4911a28e3be8fabbaae"
       },
       {
         "check": "present",
@@ -1471,6 +1485,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_host_txn.py",
+        "passed": true,
+        "content_hash": "sha256:83814957af46d1e151b5a4402155f778fd3decb3039ba91d6756f571ab0ba096"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_i2c.py",
         "passed": true,
         "content_hash": "sha256:c13990f72f3d62c71f50d833eeaba45987c3b1c68b7309149b5eea36c295afe1"
@@ -1872,7 +1893,7 @@
         "role": "testbench",
         "path": "verification/test_swd_model.py",
         "passed": true,
-        "content_hash": "sha256:8821648114dba5effbb7d7cb42bc95d5fede8c10c68dcbfe71309c50a0b64d26"
+        "content_hash": "sha256:ed392c0e478b576a5639bcc5cc32c603459471f1d599d09de41b9509b9238d95"
       },
       {
         "check": "present",
@@ -1966,6 +1987,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "firmware/tools/test_host_link.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "firmware/tools/test_host_txn.py",
         "declared": 0,
         "passed": true
       },
@@ -2882,6 +2910,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-host-txn.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-i2c-ack.json",
         "declared": 0,
         "passed": true
@@ -3414,6 +3449,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_host_txn.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_i2c.py",
         "declared": 0,
         "passed": true
@@ -3911,9 +3953,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.12",
-    "klt_git_commit": "90e4f507240470a13a6659009ea7a649153c6a65",
-    "klt_reinstall_spec": "klayout-tools==0.10.12",
+    "klt_version": "0.10.14.dev890+g7f510ae0cc2a",
+    "klt_git_commit": "7f510ae0cc2a12e3ebf0d8e7bf0e272eac5e2bd1",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7f510ae0cc2a12e3ebf0d8e7bf0e272eac5e2bd1",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -3922,7 +3964,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:c3cbbb3f044e0c4b7326ddc6f6210bd0d69f4b37acb80a8604055fa5d7853cfa"
+      "content_hash": "sha256:16e7fd87efb1c3e6e68e0165146bd4f22dd8b534b1e9e25e623b0d06ec284bae"
     }
   }
 }

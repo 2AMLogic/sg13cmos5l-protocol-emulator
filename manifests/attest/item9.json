@@ -6,6 +6,7 @@
   "testbenches": [
     "firmware/flash_layout_end_to_end.json",
     "firmware/tools/test_host_link.py",
+    "firmware/tools/test_host_txn.py",
     "firmware/tools/test_loadseq.py",
     "flow/_gate_level_run.sh",
     "flow/erc-librelane-gds.json",
@@ -136,6 +137,7 @@
     "verification/request-firmware-dmx512.json",
     "verification/request-firmware-end-to-end.json",
     "verification/request-firmware-host-supervisor.json",
+    "verification/request-firmware-host-txn.json",
     "verification/request-firmware-i2c-ack.json",
     "verification/request-firmware-i2c-sr.json",
     "verification/request-firmware-i2c-target.json",
@@ -212,6 +214,7 @@
     "verification/test_firmware_dmx512_rx.py",
     "verification/test_firmware_end_to_end.py",
     "verification/test_firmware_host_supervisor.py",
+    "verification/test_firmware_host_txn.py",
     "verification/test_firmware_i2c.py",
     "verification/test_firmware_i2c_ack.py",
     "verification/test_firmware_i2c_sr.py",
