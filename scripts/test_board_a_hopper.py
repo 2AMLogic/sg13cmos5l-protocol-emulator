@@ -911,7 +911,8 @@ class BoardAHopperTests(unittest.TestCase):
             b"\x5a\x81ICP2\x03\x20\x5a\x82\x00\x00\xff\x5a\x83\x00"
             + bytes([0x5a, 0x91, 0x00, 0x00, len(words), crc >> 8, crc & 0xff])
             + bytes([0x5a, 0xa0, 0x03, crc >> 8, crc & 0xff, 0x00, 41])
-            + b"\x5a\xb0\x00\x00\x00"
+            # As many records as EXEC announced; the runner rejects a short trace.
+            + b"\x5a\xb0\x00\x29" + bytes(5 * 41) + b"\x29"
         )
         serial = mock.MagicMock()
         serial.__enter__.return_value = serial
