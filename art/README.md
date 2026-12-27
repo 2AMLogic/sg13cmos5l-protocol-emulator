@@ -23,7 +23,7 @@ Passive, decorative hard macro (`tt_2am_owl_emblem`) combining the **Two AM Logi
 
 ## Files
 
-- `owl/NOTICE` — Two AM Logic Inc. copyright and trademark reservation covering the owl mark (`owl/owl_mark.json`) and generated layouts derived from it (**not** Apache-2.0).
+- `owl/NOTICE` — Apache-2.0 license notice for the owl artwork files, with the Two AM Logic Inc. trademark reserved.
 - `owl/owl_mark.json` — Deterministic multi-channel scanline geometry extracted from `2AMLogic/gf180-chip-art`'s `art/owl/source/owl.png`.
 - `gen_cmos5l_artwork.py` — Deterministic generator producing byte-reproducible `tt_2am_owl_emblem.{gds,lef,v}` and `tt_2am_owl_emblem_preview.png` (Apache-2.0).
 - `tt_2am_owl_emblem.gds` — Committed GDSII hard macro (`gds2_write_timestamps = False`).
@@ -44,4 +44,4 @@ PDK_ROOT=/path/to/pdk-root python3 scripts/test_cmos5l_artwork.py --require-pdk
 ## License
 
 `gen_cmos5l_artwork.py` is licensed under the Apache License 2.0 (see root `LICENSE`).
-The Two AM Logic owl mark (`owl/owl_mark.json`) and the generated owl emblem files (`tt_2am_owl_emblem.gds`, `tt_2am_owl_emblem.lef`, `tt_2am_owl_emblem_preview.png`) are trademarks and copyrighted works of Two AM Logic Inc. — see [`owl/NOTICE`](owl/NOTICE).
+The owl artwork files (`owl/owl_mark.json` and `tt_2am_owl_emblem.{gds,lef,lib,v}` with its preview PNG) are also licensed under the Apache License 2.0. The owl mark remains a trademark of Two AM Logic Inc., and the license does not grant trademark rights — see [`owl/NOTICE`](owl/NOTICE).

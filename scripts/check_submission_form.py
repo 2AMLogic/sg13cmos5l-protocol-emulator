@@ -21,8 +21,8 @@ Checks (offline, Python 3 standard library only):
      `src/pdn_cfg.tcl`, and the pinned `TinyTapeout/tt-gds-action` SHA in
      `.github/workflows/gds.yaml`.
   5. Q29 discloses root `LICENSE` (Apache-2.0), `site/vendor/three/LICENSE`
-     (MIT), and the non-Apache `tt_2am_owl_emblem` reservation in
-     `art/owl/NOTICE` tracked by operator decision #992.
+     (MIT), and the `tt_2am_owl_emblem` license and trademark notice in
+     `art/owl/NOTICE` (operator decision #992).
   6. `docs/submission/README.md` links to `form-answers.md`.
 
 Usage:
@@ -470,7 +470,7 @@ def check_submission_form(
     if "site/vendor/three/LICENSE" not in q29 or not re.search(r"\bMIT\b", q29):
         errors.append("Q29: `site/vendor/three/LICENSE` (MIT) is not disclosed")
     if "tt_2am_owl_emblem" not in q29:
-        errors.append("Q29: non-Apache `tt_2am_owl_emblem` macro is not named")
+        errors.append("Q29: `tt_2am_owl_emblem` macro is not named")
     if "art/owl/NOTICE" not in q29:
         errors.append("Q29: `art/owl/NOTICE` is not linked/cited")
     if "#992" not in q29:

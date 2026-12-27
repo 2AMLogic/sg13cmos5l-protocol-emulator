@@ -23,10 +23,9 @@ Emblem hard macro for the IHP SG13CMOS5L open PDK:
     `LayoutView` render using the PDK's `sg13cmos5l.lyp` layer properties.
 
 Licensing note:
-  This generator script is Apache-2.0. The Two AM Logic owl mark encoded in
-  `art/owl/owl_mark.json` and the generated owl emblem layouts derived from
-  it are trademarks and copyrighted works of Two AM Logic Inc., governed by
-  `art/owl/NOTICE` (NOT Apache-2.0).
+  This generator script, `art/owl/owl_mark.json` and the generated owl emblem
+  files are Apache-2.0. The owl mark remains a trademark of Two AM Logic
+  Inc.; see `art/owl/NOTICE`.
 """
 
 from __future__ import annotations
