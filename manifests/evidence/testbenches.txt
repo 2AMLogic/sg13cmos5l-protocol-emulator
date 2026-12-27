@@ -524,3 +524,4 @@ experiment  uio-pad-model  verification/test_uio_pads.py + verification/uio_pads
 # legs (sta-corner-sweep, die-area-baseline). Not re-run: the mutant runners
 # and the formal properties, whose records' hashed inputs did not change.
 # Tools as in the #208 section above.
+experiment  firmware-end-to-end  verification/test_firmware_end_to_end.py + reference_models/{can_node,can_2a,spi_flash}.py + firmware/flash_layout_end_to_end.json; `klt functional-verification verification/request-firmware-end-to-end.json --format json`; node-model self-test `python3 verification/test_can_node_model.py` (in `npm run lint`); cold power-up, hear CAN or UART, load the named program, ACK a retried CAN frame; wrong-image and early-bus-drive negative controls and the unknown-noise-named-CAN counterexample are tests in the bench (issue #870, epic #862 phase 3)

@@ -1,0 +1,31 @@
+# t in ns from the rig's edge 0 (20 ns clock)
+-239.0 uio_oe=00000000
+280.0 uio_oe=00001011
+1175480.0 uio_oe=00000000
+1176640.0 uio_oe=00001011
+1953110.0 mark first_edge edge=97656
+1953110.0 node started {'tec': 128, 'rec': 0, 'bit_ns': 8016.0, 'error_passive': True}
+1953110.0 node attempt {'number': 1, 'can_id': 801, 'data': [254], 'tec': 128, 'error_passive': True}
+2225120.0 uio_oe=00000000
+2225660.0 mark classifier_start edge=111283
+2249702.0 mark classifier_first_edge edge=112485
+2319842.0 node ack_error {'number': 1}
+2319842.0 node error_flag {'passive': True, 'why': 'ack', 'tec': 128}
+2520242.0 node attempt {'number': 2, 'can_id': 801, 'data': [254], 'tec': 128, 'error_passive': True}
+2816080.0 mark verdict edge=140804
+2816840.0 uio_oe=00001011
+2888978.0 node ack_error {'number': 2}
+2888978.0 node error_flag {'passive': True, 'why': 'ack', 'tec': 128}
+3089378.0 node attempt {'number': 3, 'can_id': 801, 'data': [254], 'tec': 128, 'error_passive': True}
+3458114.0 node ack_error {'number': 3}
+3458114.0 node error_flag {'passive': True, 'why': 'ack', 'tec': 128}
+3658514.0 node attempt {'number': 4, 'can_id': 801, 'data': [254], 'tec': 128, 'error_passive': True}
+3865320.0 uio_oe=00000000
+3865980.0 mark peer_start edge=193299
+3866060.0 uio_oe=00100000
+4027250.0 node ack_error {'number': 4}
+4027250.0 node error_flag {'passive': True, 'why': 'ack', 'tec': 128}
+4227650.0 node attempt {'number': 5, 'can_id': 801, 'data': [254], 'tec': 128, 'error_passive': True}
+4589620.0 mark first_dominant edge=229481
+4660514.0 node ack_ok {'number': 5, 'can_id': 801, 'data': [254], 'tec': 127}
+5133313.0 node frame_received {'can_id': 802, 'data': [255]}

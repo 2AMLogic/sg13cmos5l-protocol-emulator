@@ -1,0 +1,14 @@
+# t in ns from the rig's edge 0 (20 ns clock)
+-239.0 uio_oe=00000000
+280.0 uio_oe=00001011
+1175480.0 uio_oe=00000000
+1176640.0 uio_oe=00001011
+2225120.0 uio_oe=00000000
+2225660.0 mark classifier_start edge=111283
+2600000.0 mark first_edge edge=130000
+2600000.0 mark classifier_first_edge edge=130000
+3525700.0 mark verdict edge=176285
+3526520.0 uio_oe=00001011
+4575000.0 uio_oe=00000000
+4575660.0 mark peer_start edge=228783
+4575760.0 uio_oe=00100000

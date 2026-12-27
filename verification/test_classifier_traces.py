@@ -89,7 +89,8 @@ def check_can(raw):
         expected = raw.params.get("first_frames")
         if expected and frames < len(expected):
             assert [can_id, data] == expected[frames][:2], (can_id, data, expected[frames])
-        stuffed = len(can_2a.stuff_bits(body))
+        # Both frozen sources use the #864 wire format.
+        stuffed = len(can_2a.stuff_bits(body, terminal_stuff=False))
         tail = levels[index + stuffed:index + stuffed + 10]
         assert tail[0] == 1 and tail[2:] == [1] * 8, tail
         index += stuffed + 13
@@ -646,7 +647,8 @@ class IndependentSourceTest(unittest.TestCase):
         for seed in range(50):
             rng = random.Random(100 + seed)
             message = [rng.randrange(2) for _ in range(rng.randint(1, 60))]
-            self.assertEqual(independent_source._stuff(message), can_2a.stuff_bits(message))
+            self.assertEqual(independent_source._stuff(message),
+                             can_2a.stuff_bits(message, terminal_stuff=False))
 
 
 if __name__ == "__main__":
