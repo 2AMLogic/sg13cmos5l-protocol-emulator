@@ -36,7 +36,8 @@ MIX = generate.COMPOSITION[generate.TEST]
 FIT = (("small-fit", 10, False), ("small-fit-i", 6, True))
 CALIBRATE = (("small-cal", 6, True),)
 SHAPES = {"single": (12, 5, on_chip.SINGLE_CLASSES), "multi": (9, 4, on_chip.MULTI_CLASSES)}
-WRONG = {"single": 0.35, "multi": 0.2}    # percent of all calibration signals
+IGNORED = {"single": [12], "multi": []}    # low pulses of the longest class: training did better without
+WRONG = {"single": 0.25, "multi": 0.2}    # percent of all calibration signals
 
 
 UNANSWERED = 50     # signals per unit of the mixture
@@ -104,7 +105,7 @@ def fit(kind, data):
                 y.append(classes.index(label) if label in classes else len(classes) - 1)
                 w.append(len(looks) ** -0.5)
     model = CatBoostClassifier(iterations=n, depth=depth, learning_rate=min(0.5, 6 / n), l2_leaf_reg=3, loss_function="MultiClass",
-                               border_count=64, random_seed=1, thread_count=4, verbose=False, allow_writing_files=False)
+                               border_count=64, ignored_features=IGNORED[kind], random_seed=1, thread_count=4, verbose=False, allow_writing_files=False)
     model.fit(Pool(np.array(x, int), np.array(y), weight=np.array(w)))
     with tempfile.TemporaryDirectory() as d:
         model.save_model(os.path.join(d, "m.json"), format="json")

@@ -43,17 +43,17 @@ begin:  LDI   R3, DONE
         RCTL  R3, PM_DATA_HI
         OR    R3, R3
         BNZ   resume
-        LDI   R1, ROW+1
+        LDI   R1, MA
         WCTL  PM_ADDR, R1
-        WCTL  PM_DATA_HI, R3
-clear:  WCTL  PM_DATA_LO, R3
-        RCTL  R1, PM_ADDR
-        LDI   R2, MA
-        SUB   R1, R2
-        BNZ   clear
         LDI   R1, 126
         WCTL  PM_DATA_HI, R1
         WCTL  PM_DATA_LO, R1
+        WCTL  PM_DATA_HI, R3
+clear:  WCTL  PM_DATA_LO, R3
+        RCTL  R1, PM_ADDR
+        LDI   R2, M
+        SUB   R1, R2
+        BNZ   clear
 resume: LDI   R1, LISTA
         ADD   R3, R1
         OR    R0, R0
@@ -125,7 +125,7 @@ islow:  LDI   R1, ROW+3
         WCTL  PM_ADDR, R1
         WCTL  PM_DATA_HI, R0
         WCTL  PM_DATA_LO, R0
-        LDI   R3, ROW+23
+        LDI   R3, ROW+24
         JMP   send
 
 ; ---- several wires, last word of the row: how many moved -----------------------

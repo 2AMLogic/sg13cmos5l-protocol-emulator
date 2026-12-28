@@ -16,13 +16,13 @@
 ; Data page 2: the row to send, variables, the list. Data page 3: tables. The
 ; tables and starting values come from firmware/tools/gen_classifier.py. Gaps
 ; are kept as log8 - 28, so that every difference fits a signed byte.
-.equ ROW     0      ; high bytes: the measurements, in on_chip.py's order
-.equ TMP     22
-.equ GAP     23     ; several wires: longest gap since wire a last moved
-.equ LO      24     ; longest low pulse of a,
-.equ HI      25     ; longest high one
-.equ MA      26     ; and its shortest
-.equ M       27     ; the shortest gap
+.equ MA      0      ; several wires: shortest pulse of wire a
+.equ LO      1      ; its longest low pulse,
+.equ HI      2      ; its longest high one
+.equ TMP     3
+.equ GAP     4      ; longest gap since a last moved
+.equ ROW     5      ; high bytes: the measurements, in on_chip.py's order
+.equ M       27     ; the shortest gap: also the last measurement for one wire
 .equ DONE    28     ; list entries already counted in the row
 .equ WRAPS   29     ; counter wraps since the last kept edge
 .equ NEXT    30     ; list length at which the next look is due
@@ -274,13 +274,13 @@ store:  RCTL  R1, CRC_CFG
         JMP   due
 
 ; ---- several wires, last step: a's longest pulses over its shortest ---------
-finish: LDI   R0, LO
+finish: LDI   R0, MA                ; MA, LO, HI
         WCTL  PM_ADDR, R0
+        RCTL  R2, PM_DATA_HI
+        RCTL  R1, PM_DATA_LO
         RCTL  R0, PM_DATA_HI
         RCTL  R1, PM_DATA_LO
         RCTL  R3, PM_DATA_HI
-        RCTL  R1, PM_DATA_LO
-        RCTL  R2, PM_DATA_HI
         LDI   R1, ROW+4
         WCTL  PM_ADDR, R1
         LDI   R1, 0x80

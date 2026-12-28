@@ -117,7 +117,7 @@ def row_single(kept):
         hist[was_high][BIN[r if 0 <= r < 32 else 31]] += 1
         longest[was_high] = max(longest[was_high], r)
     high_now = 1 if kept[-1][2] & kept[-1][3] else 0
-    return [min(kept[-1][0], 127), *longest, high_now, *hist[0], *hist[1]]
+    return [min(kept[-1][0], 127), *longest, high_now, *hist[0], *hist[1], m - SHORTEST]
 
 
 def row_multi(kept):

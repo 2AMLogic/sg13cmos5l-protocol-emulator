@@ -29,7 +29,7 @@ get:    RCTL  R0, MBOX_STATUS
         WCTL  PM_ADDR, R0
         RCTL  R2, MBOX_DATA
         LDI   R1, SEVERAL
-        LDI   R0, 0x10              ; 23 values for one wire, 8 for several
+        LDI   R0, 0x10              ; 24 values for one wire, 8 for several
         AND   R0, R2
         BZ    which
         LDI   R1, ONE

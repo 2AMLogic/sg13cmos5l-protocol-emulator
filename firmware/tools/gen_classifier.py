@@ -22,7 +22,7 @@ import pages  # noqa: E402
 
 ASM, BUILD = ROOT / "firmware/asm/classifier", ROOT / "firmware/build"
 TABLES = ROOT / "verification/classifier/on_chip_tables.json"
-ROW1, ROW3, END = 234, 249, 222
+ROW1, ROW3, END = 233, 249, 222
 CODES = {"uart": 0x02, "can": 0x04, "i2c": 0x05, "spi": 0x06, "ws2812": 0x80, "unknown": 0xC0}
 BASE = on_chip.SHORTEST
 
