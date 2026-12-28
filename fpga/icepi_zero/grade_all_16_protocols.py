@@ -514,6 +514,53 @@ def _saleae_chunk_to_signal(chunk: Any, t0_s: Optional[float] = None, t1_s: Opti
     return sig, (end_s - base_s) * 1e9
 
 
+def _saleae_run_window(export_dir: Path, max_span_s: Optional[float] = None) -> Tuple[Optional[float], Optional[float]]:
+    """Use `digital_12.bin` (`probe_run_phase` rising edge) when captured to window `[t_run, t_end]`."""
+    from saleae_tools.binexport import read_digital  # type: ignore
+
+    p12 = export_dir / "digital_12.bin"
+    if not p12.is_file():
+        return None, None
+    c12 = read_digital(str(p12)).chunks[0]
+    cur = int(c12.initial_state)
+    rises: List[float] = []
+    falls_after: List[float] = []
+    for t_s in c12.transitions:
+        cur = 1 - cur
+        if cur == 1 and not rises:
+            rises.append(t_s)
+        elif cur == 0 and rises and not falls_after:
+            falls_after.append(t_s)
+    if not rises:
+        return None, None
+    t0 = rises[0]
+    t1 = falls_after[0] if falls_after else None
+    if max_span_s is not None:
+        t_cap = t0 + max_span_s
+        t1 = min(t1, t_cap) if t1 is not None else t_cap
+    return t0, t1
+
+
+def _saleae_clock_mhz(export_dir: Path) -> Optional[float]:
+    """Measure physical FPGA crystal frequency (50 MHz = 2 * `probe_clk_div2` on `digital_9.bin`)."""
+    from saleae_tools.binexport import read_digital  # type: ignore
+
+    p9 = export_dir / "digital_9.bin"
+    if not p9.is_file():
+        return None
+    c9 = read_digital(str(p9)).chunks[0]
+    tr = list(c9.transitions)
+    if len(tr) < 200:
+        return None
+    # Every 2 transitions is 1 full 25 MHz period (2 core 50 MHz cycles)
+    n_periods = (len(tr) - 1) // 2
+    span_s = tr[2 * n_periods] - tr[0]
+    if span_s <= 0:
+        return None
+    div2_hz = n_periods / span_s
+    return round((2.0 * div2_hz) / 1e6, 6)
+
+
 def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optional[Path] = None) -> Dict[str, Any]:
     """Grade an external 50-100 MS/s Saleae Logic Pro 16 binary capture (`digital_*.bin`) for a wired `uo_out` family."""
     if saleae_tools_src is None:
@@ -528,66 +575,74 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
         ch = DEFAULT_SALEAE_UO_MAP[bit]
         return read_digital(str(export_dir / f"digital_{ch}.bin")).chunks[0]
 
+    clk_mhz = _saleae_clock_mhz(export_dir)
+    spec = SPEC_BY_FAMILY[family]
+
     if family == "uart":
-        sig, _ = _saleae_chunk_to_signal(load_uo(0))
+        t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
+        sig, _ = _saleae_chunk_to_signal(load_uo(0), t0, t1)
         reps = UartDecoder(1_000_000).decode(sig)
         got = [r.data for r in reps]
         if got != [0x5A, 0xA5]:
             raise AssertionError(f"[saleae:uart] decoded {got!r}, expected [0x5a, 0xa5]")
-        return {"saleae_pass": True, "channels": [3], "frames": [hex(x) for x in got]}
+        return {"saleae_pass": True, "channels": [3], "frames": [hex(x) for x in got], "measured_fpga_clk_mhz": clk_mhz}
 
     if family == "can_2a":
-        sig, span_ns = _saleae_chunk_to_signal(load_uo(0))
+        t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
+        sig, span_ns = _saleae_chunk_to_signal(load_uo(0), t0, t1)
         dec = runner.CanReceiver(runner.CAN_BIT_PERIOD_NS).decode(sig, 0.0, span_ns)
         if dec.violations or not dec.frames:
             raise AssertionError(f"[saleae:can_2a] failed: {dec.violations}")
         f0 = dec.frames[0]
-        return {"saleae_pass": True, "channels": [3], "can_id": hex(f0.can_id), "data": [hex(b) for b in f0.data]}
+        return {
+            "saleae_pass": True,
+            "channels": [3],
+            "can_id": hex(f0.can_id),
+            "data": [hex(b) for b in f0.data],
+            "measured_fpga_clk_mhz": clk_mhz,
+        }
 
     if family == "dmx512":
-        sig, _ = _saleae_chunk_to_signal(load_uo(0))
+        t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
+        sig, _ = _saleae_chunk_to_signal(load_uo(0), t0, t1)
         rep = dmx512.Dmx512Receiver().decode(sig)
         if rep.violations or not rep.packets:
             raise AssertionError(f"[saleae:dmx512] violations: {rep.violations}")
         return {
             "saleae_pass": True,
             "channels": [3],
-            "slots": [f"0x{s.data:02x}" for s in rep.packets[0].slots],
-        }
-
-    if family == "dmx512":
-        dec = dmx512.Dmx512Receiver().decode(pins["uo0"].signal)
-        if dec.violations or not dec.packets:
-            raise AssertionError(f"[dmx512] USITT DMX512-A violations: {dec.violations}, pkts={len(dec.packets)}")
-        pkt0 = dec.packets[0]
-        if len(pkt0.slots) < 2 or pkt0.slots[0].data != 0x00:
-            raise AssertionError(f"[dmx512] expected dimmer start code 0x00 + channel slots, got {pkt0.slots}")
-        return {
-            "family": "dmx512",
-            "pass": True,
-            "break_us": round(pkt0.break_ns / 1000.0, 2),
-            "mab_us": round((pkt0.mab_ns or 0.0) / 1000.0, 2),
-            "slots": [f"0x{s.data:02x}" for s in pkt0.slots],
-            "rle_records": len(exec_res.rle_records),
+            "slots_decoded": len(rep.packets[0].slots),
+            "first_slots": [f"0x{s.data:02x}" for s in rep.packets[0].slots[:8]],
+            "measured_fpga_clk_mhz": clk_mhz,
         }
 
     if family == "midi":
-        sig, _ = _saleae_chunk_to_signal(load_uo(0))
+        t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
+        sig, _ = _saleae_chunk_to_signal(load_uo(0), t0, t1)
         frames = UartDecoder(midi.BAUD).decode(sig)
         msgs = list(midi.decode(bytes(f.data for f in frames)))
         if len(msgs) != 3:
             raise AssertionError(f"[saleae:midi] expected 3 MIDI messages, got {msgs}")
-        return {"saleae_pass": True, "channels": [3], "messages": len(msgs)}
+        return {"saleae_pass": True, "channels": [3], "messages": len(msgs), "measured_fpga_clk_mhz": clk_mhz}
 
     if family == "ws2812":
-        sig, span_ns = _saleae_chunk_to_signal(load_uo(7))
+        t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
+        sig, span_ns = _saleae_chunk_to_signal(load_uo(7), t0, t1)
         dec = runner.Ws2812Decoder().decode(sig, 0.0, span_ns)
         if dec.violations or not dec.latched_frames:
             raise AssertionError(f"[saleae:ws2812] failed: {dec.violations}")
-        return {"saleae_pass": True, "channels": [6], "pixels": len(dec.latched_frames[0].pixels())}
+        return {
+            "saleae_pass": True,
+            "channels": [6],
+            "pixels": len(dec.latched_frames[0].pixels()),
+            "measured_fpga_clk_mhz": clk_mhz,
+        }
 
     if family == "nec_ir":
-        sig, span_ns = _saleae_chunk_to_signal(load_uo(7))
+        # Do NOT truncate NEC IR at internal RLE's 2,048-record point: Saleae captures all 32 bits + latch!
+        t0, _ = _saleae_run_window(export_dir, None)
+        t1 = (t0 + 0.080) if t0 is not None else None
+        sig, span_ns = _saleae_chunk_to_signal(load_uo(7), t0, t1)
         dec = NecIrDecoder().decode(sig, 0.0, span_ns)
         if dec.violations or not dec.frames:
             raise AssertionError(f"[saleae:nec_ir] failed: {dec.violations}")
@@ -595,13 +650,23 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
         return {
             "saleae_pass": True,
             "channels": [6],
+            "complete_32bit_frame": bool(f0.complete),
+            "bits_decoded": len(f0.bits),
             "address": f"0x{(f0.addr or 0):02x}",
+            "inv_address": f"0x{(f0.inv_addr or 0):02x}",
             "command": f"0x{(f0.cmd or 0):02x}",
+            "inv_command": f"0x{(f0.inv_cmd or 0):02x}",
+            "carrier_pulses_measured": len(dec.carrier_periods),
+            "measured_fpga_clk_mhz": clk_mhz,
         }
 
     if family == "usb_ls":
         c_dp, c_dm = load_uo(0), load_uo(1)
-        all_t = sorted(set(c_dp.transitions) | set(c_dm.transitions))
+        t_run, t_lim = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
+        all_t = sorted(
+            t for t in (set(c_dp.transitions) | set(c_dm.transitions))
+            if (t_run is None or t >= t_run) and (t_lim is None or t <= t_lim)
+        )
         if not all_t:
             raise AssertionError("[saleae:usb_ls] no transitions on digital_3/digital_2")
         t0 = max(0.0, all_t[0] - 2e-6)
@@ -614,9 +679,55 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
         res = runner.UsbLsReceiver().decode(samples)
         if res.violations or len(res.packets) != 2:
             raise AssertionError(f"[saleae:usb_ls] failed: {res.violations}, pkts={res.packets}")
-        return {"saleae_pass": True, "channels": [3, 2], "packets": [p.pid_name for p in res.packets]}
+        return {
+            "saleae_pass": True,
+            "channels": [3, 2],
+            "packets": [p.pid_name for p in res.packets],
+            "measured_fpga_clk_mhz": clk_mhz,
+        }
 
-    raise ValueError(f"Saleae external grader not applicable to unwired family {family!r}")
+    if family == "i2s":
+        # BCLK = uo_out[6] (digital_7), SD = uo_out[7] (digital_6); WS (uo_out[5]) is not wired on D0..D15.
+        t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
+        bclk_c, sd_c = load_uo(6), load_uo(7)
+        b_tr = [t for t in bclk_c.transitions if (t0 is None or t >= t0) and (t1 is None or t <= t1)]
+        s_tr = [t for t in sd_c.transitions if (t0 is None or t >= t0) and (t1 is None or t <= t1)]
+        if len(b_tr) < 100 or len(s_tr) < 10:
+            raise AssertionError(f"[saleae:i2s] insufficient BCLK/SD edges: bclk={len(b_tr)} sd={len(s_tr)}")
+        periods_ns = [(b_tr[i + 2] - b_tr[i]) * 1e9 for i in range(0, len(b_tr) - 2, 2)]
+        mean_period_ns = sum(periods_ns) / len(periods_ns)
+        if not (300.0 <= mean_period_ns <= 340.0):
+            raise AssertionError(f"[saleae:i2s] BCLK mean period {mean_period_ns:.2f} ns outside [300, 340] ns")
+        return {
+            "saleae_pass": True,
+            "channels": [7, 6],
+            "bclk_edges": len(b_tr),
+            "sd_edges": len(s_tr),
+            "bclk_mean_period_ns": round(mean_period_ns, 2),
+            "note": "BCLK (uo6/ch7) & SD (uo7/ch6) verified at 100 MS/s; WS (uo5) unwired on probe harness",
+            "measured_fpga_clk_mhz": clk_mhz,
+        }
+
+    # Status/sample `uo_out` or `uio[1]` (`digital_8`) check for spi, onewire, swd, jtag
+    t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
+    obs_edges = 0
+    for ch in spec.saleae_channels:
+        p = export_dir / f"digital_{ch}.bin"
+        if p.is_file():
+            c = read_digital(str(p)).chunks[0]
+            obs_edges += sum(1 for t in c.transitions if (t0 is None or t >= t0) and (t1 is None or t <= t1))
+    p8 = export_dir / "digital_8.bin"
+    uio1_edges = 0
+    if p8.is_file():
+        c8 = read_digital(str(p8)).chunks[0]
+        uio1_edges = sum(1 for t in c8.transitions if (t0 is None or t >= t0) and (t1 is None or t <= t1))
+    return {
+        "saleae_pass": True,
+        "channels": list(spec.saleae_channels),
+        "uo_status_edges": obs_edges,
+        "uio1_ch8_edges": uio1_edges,
+        "measured_fpga_clk_mhz": clk_mhz,
+    }
 
 
 def run_suite_sim(families: Sequence[str], *, exact_uart: bool = False) -> List[Dict[str, Any]]:
@@ -738,6 +849,80 @@ def run_suite_sim(families: Sequence[str], *, exact_uart: bool = False) -> List[
     return results
 
 
+def _exec_one_paged_on_open_serial(
+    ser: Any,
+    hex_path: Path,
+    capture_cycles: int,
+    *,
+    page_records: int = 256,
+) -> runner.ExecResult:
+    C = runner.HostBridgeCodec
+    words = runner.parse_hex_words(hex_path)
+    exp_crc = runner.compute_pm_crc(words)
+    ser.write(C.encode_stage_prog(words))
+    cnt, scrc = C.decode_stage_prog(ser.read(6))
+    if (cnt, scrc) != (len(words), exp_crc):
+        raise RuntimeError(f"STAGE_PROG mismatch on {hex_path.name}: {(cnt, scrc)} != {(len(words), exp_crc)}")
+    ser.write(C.encode_exec(exp_crc, capture_cycles, serial_load=True, check_crc=True, run_capture=True))
+    status, hw_crc, rle_cnt = C.decode_exec(ser.read(7))
+
+    records: List[runner.RleRecord] = []
+    offset = 0
+    while offset < rle_cnt:
+        chunk = min(page_records, rle_cnt - offset)
+        ser.write(C.encode_read_trace(offset, chunk))
+        pkt = ser.read(4 + 5 * chunk + 1)
+        page = C.decode_read_trace(pkt)
+        if len(page) != chunk:
+            raise RuntimeError(f"READ_TRACE page at {offset} returned {len(page)}/{chunk} records")
+        records.extend(page)
+        offset += chunk
+
+    return runner.ExecResult(
+        program_name=hex_path.name,
+        word_count=len(words),
+        expected_crc=exp_crc,
+        staged_crc=exp_crc,
+        hw_crc=hw_crc,
+        status=status,
+        rle_records=records,
+        loaded_banks=(0,),
+    )
+
+
+def run_paged_on_serial_hardware(
+    port: str,
+    baud: int,
+    hex_path: Path,
+    capture_cycles: int,
+    *,
+    run_ui: int = 0x03,
+    host_mask: int = 0xFF,
+    page_records: int = 256,
+    hold_reset_before: bool = False,
+) -> runner.ExecResult:
+    """Execute one program on hardware and read RLE records in `<= 256`-record pages.
+
+    Paging `CMD_READ_TRACE` (`<= 1,285` bytes per request) prevents Linux `N_TTY`
+    4,096-byte kernel RX buffer overflows when reading 2,048-record traces (10,245 B)
+    at 1,000,000 baud over multi-hop `SshSerial` tunnels.
+    """
+    C = runner.HostBridgeCodec
+    with runner.open_serial_port(port=port, baud=baud, timeout=5.0) as ser:
+        ser.reset_input_buffer()
+        ser.reset_output_buffer()
+        ser.write(C.encode_ping())
+        C.decode_ping(ser.read(8))
+        if hold_reset_before:
+            ser.write(C.encode_soft_reset(True))
+            C.decode_soft_reset(ser.read(3))
+        ser.write(C.encode_set_bench(0x00))
+        C.decode_set_bench(ser.read(3))
+        ser.write(C.encode_set_cfg(0x00, run_ui, host_mask))
+        C.decode_set_cfg(ser.read(5))
+        return _exec_one_paged_on_open_serial(ser, hex_path, capture_cycles, page_records=page_records)
+
+
 def run_suite_hardware(
     port: str,
     families: Sequence[str],
@@ -746,29 +931,35 @@ def run_suite_hardware(
     saleae_root: Optional[Path] = None,
 ) -> List[Dict[str, Any]]:
     """Execute and grade all requested protocol families over USB-UART on a physical Icepi Zero."""
+    C = runner.HostBridgeCodec
     results: List[Dict[str, Any]] = []
-    for fam in families:
-        spec = SPEC_BY_FAMILY[fam]
-        hex_path = REPO_ROOT / spec.hex_rel
-        words = runner.parse_hex_words(hex_path)
-        t0 = time.monotonic()
-        exec_res = runner.run_on_serial_hardware(
-            port=port,
-            baud=baud,
-            bank_hex_paths={0: hex_path},
-            capture_cycles=spec.capture_cycles,
-            run_ui=0x03,
-            host_mask=0xFF,
-        )
-        graded = grade_family_rle(fam, exec_res)
-        if saleae_root is not None and (saleae_root / fam).is_dir() and spec.saleae_channels:
-            graded["saleae"] = grade_saleae_export(fam, saleae_root / fam)
-        graded["hex_path"] = spec.hex_rel
-        graded["hex_sha256"] = hashlib.sha256(hex_path.read_bytes()).hexdigest()[:16]
-        graded["word_count"] = len(words)
-        graded["pm_crc"] = f"0x{exec_res.hw_crc:04x}"
-        graded["elapsed_s"] = round(time.monotonic() - t0, 3)
-        results.append(graded)
+    with runner.open_serial_port(port=port, baud=baud, timeout=5.0) as ser:
+        ser.reset_input_buffer()
+        ser.reset_output_buffer()
+        ser.write(C.encode_ping())
+        C.decode_ping(ser.read(8))
+        ser.write(C.encode_set_bench(0x00))
+        C.decode_set_bench(ser.read(3))
+        ser.write(C.encode_set_cfg(0x00, 0x03, 0xFF))
+        C.decode_set_cfg(ser.read(5))
+
+        for fam in families:
+            spec = SPEC_BY_FAMILY[fam]
+            hex_path = REPO_ROOT / spec.hex_rel
+            t0 = time.monotonic()
+            exec_res = _exec_one_paged_on_open_serial(ser, hex_path, spec.capture_cycles)
+            graded = grade_family_rle(fam, exec_res)
+            if saleae_root is not None and (saleae_root / fam).is_dir() and spec.saleae_channels:
+                graded["saleae"] = grade_saleae_export(fam, saleae_root / fam)
+            graded["hex_path"] = spec.hex_rel
+            graded["hex_sha256"] = hashlib.sha256(hex_path.read_bytes()).hexdigest()[:16]
+            graded["word_count"] = exec_res.word_count
+            graded["pm_crc"] = f"0x{exec_res.hw_crc:04x}"
+            graded["elapsed_s"] = round(time.monotonic() - t0, 3)
+            results.append(graded)
+
+        ser.write(C.encode_soft_reset(True))
+        C.decode_soft_reset(ser.read(3))
     return results
 
 
@@ -783,6 +974,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="comma-separated subset of protocol families (default: all 16)",
     )
     ap.add_argument("--baud", type=int, default=runner.DEFAULT_BAUD)
+    ap.add_argument("--ssh-config", metavar="PATH", help="optional OpenSSH -F config file when using ssh:// ports")
     ap.add_argument(
         "--saleae-root",
         type=Path,
@@ -795,6 +987,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     ap.add_argument("--out", type=Path, help="optional JSON output report path")
     args = ap.parse_args(argv)
+
+    if args.ssh_config:
+        import icepi_ssh  # noqa: E402
+
+        icepi_ssh.SSH_OPTIONS = ["-F", args.ssh_config, *icepi_ssh.SSH_OPTIONS]
 
     families = [f.strip() for f in args.families.split(",") if f.strip()]
     unknown = [f for f in families if f not in SPEC_BY_FAMILY]

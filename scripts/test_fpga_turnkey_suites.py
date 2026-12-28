@@ -104,6 +104,46 @@ class RunFpgaHostTxnUnitTest(unittest.TestCase):
         self.assertTrue(out["ok"])
         self.assertEqual(out["data_hex"], ["0x5a"])
 
+    def test_read_trace_paged_chunks_large_traces(self) -> None:
+        C = runner.HostBridgeCodec
+        full = [
+            runner.RleRecord(uo_out=i & 0xFF, uio_oe=0x80, uio_out=(i >> 2) & 0xFF, run_cycles=10 + (i % 7))
+            for i in range(600)
+        ]
+
+        class FakePagedSerial:
+            def __init__(self) -> None:
+                self.rx = bytearray()
+                self.requests: list[tuple[int, int]] = []
+
+            def write(self, data: bytes) -> None:
+                self.assert_cmd(data)
+
+            def assert_cmd(self, data: bytes) -> None:
+                assert len(data) == 6 and data[0] == runner.SYNC_REQ and data[1] == runner.CMD_READ_TRACE
+                off = (data[2] << 8) | data[3]
+                cnt = (data[4] << 8) | data[5]
+                self.requests.append((off, cnt))
+                sl = full[off : off + cnt]
+                body = bytearray([runner.SYNC_RSP, 0xB0, (len(sl) >> 8) & 0xFF, len(sl) & 0xFF])
+                for r in sl:
+                    body.extend([(r.run_cycles >> 8) & 0xFF, r.run_cycles & 0xFF, r.uio_oe, r.uio_out, r.uo_out])
+                chk = 0
+                for b in body[2:]:
+                    chk ^= b
+                body.append(chk)
+                self.rx.extend(body)
+
+            def read(self, n: int) -> bytes:
+                out_b = bytes(self.rx[:n])
+                del self.rx[:n]
+                return out_b
+
+        fake = FakePagedSerial()
+        got = fpga_txn._read_trace_paged(fake, 600, page_records=256)
+        self.assertEqual(fake.requests, [(0, 256), (256, 256), (512, 88)])
+        self.assertEqual(got, full)
+
 
 class ExportFollowDemoRunLogUnitTest(unittest.TestCase):
     def test_committed_live_pair2_exports_exact_nanosecond_publishable_log(self) -> None:

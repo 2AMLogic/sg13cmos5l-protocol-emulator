@@ -599,54 +599,81 @@ def run_stock_jobs_sim(jobs: Sequence[Tuple[str, Any]], *, exact_uart: bool = Fa
     return results
 
 
+def _read_trace_paged(ser: Any, rle_cnt: int, *, page_records: int = 256) -> List[runner.RleRecord]:
+    """Read RLE trace records in `<= 256`-record pages (`<= 1,285` B/page) so Linux `N_TTY` 4,096 B RX buffers never overflow over SSH."""
+    C = runner.HostBridgeCodec
+    records: List[runner.RleRecord] = []
+    offset = 0
+    while offset < rle_cnt:
+        chunk = min(page_records, rle_cnt - offset)
+        ser.write(C.encode_read_trace(offset, chunk))
+        pkt = ser.read(4 + 5 * chunk + 1)
+        page = C.decode_read_trace(pkt)
+        if len(page) != chunk:
+            raise RuntimeError(f"READ_TRACE page at {offset} returned {len(page)}/{chunk} records")
+        records.extend(page)
+        offset += chunk
+    return records
+
+
 def run_stock_jobs_hardware(
     port: str,
     jobs: Sequence[Tuple[str, Any]],
     *,
     baud: int = runner.DEFAULT_BAUD,
+    page_records: int = 256,
 ) -> List[Dict[str, Any]]:
     """Run one or more unmodified `host_txn.py` requests on a physical Icepi Zero board."""
-    import tempfile
-
+    C = runner.HostBridgeCodec
     results: List[Dict[str, Any]] = []
-    with tempfile.TemporaryDirectory(prefix="icepi_host_txn_hw_") as tmp:
-        tmp_dir = Path(tmp)
-        for idx, (label, req) in enumerate(jobs):
+    with runner.open_serial_port(port=port, baud=baud, timeout=5.0) as ser:
+        ser.reset_input_buffer()
+        ser.reset_output_buffer()
+        ser.write(C.encode_ping())
+        C.decode_ping(ser.read(8))
+        ser.write(C.encode_set_bench(0x00))
+        C.decode_set_bench(ser.read(3))
+        ser.write(C.encode_set_cfg(0x00, 0x00, 0xFF))
+        C.decode_set_cfg(ser.read(5))
+
+        for label, req in jobs:
             img = req.build_image()
-            hex_p = tmp_dir / f"job_{idx}.hex"
-            hex_p.write_text(img.render(), encoding="utf-8")
+            words = list(img.words)
+            exp_crc = runner.compute_pm_crc(words)
             cap = _stock_capture_cycles(req)
             expect_data = req.read if isinstance(req, host_txn.I2cRequest) else (
                 host_txn.SWD_READ_SLOTS if req.op == "read" else 0
             )
             t0 = time.monotonic()
-            exec_res = runner.run_on_serial_hardware(
-                port=port,
-                baud=baud,
-                bank_hex_paths={0: hex_p},
-                capture_cycles=cap,
-                run_ui=0x00,
-                host_mask=0xFF,
-                bench_flags=0x00,
-            )
-            reply = extract_stock_strobed_reply(exec_res.rle_records)
+            ser.write(C.encode_stage_prog(words))
+            cnt, scrc = C.decode_stage_prog(ser.read(6))
+            if (cnt, scrc) != (len(words), exp_crc):
+                raise RuntimeError(f"[{label}] STAGE_PROG mismatch: {(cnt, scrc)} != {(len(words), exp_crc)}")
+            ser.write(C.encode_exec(exp_crc, cap, serial_load=True, check_crc=True, run_capture=True))
+            status, hw_crc, rle_cnt = C.decode_exec(ser.read(7))
+            if hw_crc != exp_crc or not (status & 0x03):
+                raise RuntimeError(f"[{label}] EXEC failed: status=0x{status:02x} hw_crc=0x{hw_crc:04x}")
+            records = _read_trace_paged(ser, rle_cnt, page_records=page_records)
+            reply = extract_stock_strobed_reply(records)
             decoded = decode_host_txn_outcome(img.protocol, expect_data, reply)
-            wf = grade_stock_waveform(img.protocol, exec_res.rle_records)
+            wf = grade_stock_waveform(img.protocol, records)
             results.append(
                 {
                     "label": label,
                     "mode": "stock_single_board",
                     "pin_mapping": "uio[2:3] + uio[7] strobe (unmodified host_txn.py)",
                     "request": img.request,
-                    "image_words": len(img.words),
+                    "image_words": len(words),
                     "image_sha256": img.sha256,
-                    "pm_crc": f"0x{exec_res.hw_crc:04x}",
-                    "rle_records": len(exec_res.rle_records),
+                    "pm_crc": f"0x{hw_crc:04x}",
+                    "rle_records": len(records),
                     "decoded": decoded,
                     "waveform_grade": wf,
                     "elapsed_s": round(time.monotonic() - t0, 3),
                 }
             )
+        ser.write(C.encode_soft_reset(True))
+        C.decode_soft_reset(ser.read(3))
     return results
 
 
@@ -829,15 +856,7 @@ def run_twoboard_lanelink_hardware(
             )
             if hcrc_a != crc or not (st_a & 0x03):
                 raise RuntimeError(f"[{label}] Board A exec failed: status=0x{st_a:02x}")
-            ser_a.write(C.encode_read_trace(0, 2048))
-            hdr = ser_a.read(4)
-            if len(hdr) != 4:
-                raise RuntimeError(f"[{label}] short trace header")
-            eff = (hdr[2] << 8) | hdr[3]
-            body = ser_a.read(5 * eff + 1)
-            records = C.decode_read_trace(hdr + body)
-            if len(records) != rle_cnt:
-                raise RuntimeError(f"[{label}] trace record count mismatch")
+            records = _read_trace_paged(ser_a, rle_cnt)
             reply = extract_lanelink_strobed_reply(records)
             decoded = decode_host_txn_outcome("i2c", req.read, reply)
             wf = grade_lanelink_i2c_waveform(records)
@@ -886,6 +905,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     target.add_argument("--port-a", metavar="PORT_A", help="Board A serial port for two-board jumper-linked host_txn (requires --port-b)")
     ap.add_argument("--port-b", metavar="PORT_B", help="Board B serial port for two-board jumper-linked host_txn")
     ap.add_argument("--baud", type=int, default=runner.DEFAULT_BAUD)
+    ap.add_argument("--ssh-config", metavar="PATH", help="optional OpenSSH -F config file when using ssh:// ports")
     ap.add_argument("--out", type=Path, help="optional JSON report output path")
 
     sub = ap.add_subparsers(dest="cmd", required=False)
@@ -900,6 +920,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_swd.add_argument("--value", type=host_txn._int, default=None)
 
     args = ap.parse_args(argv)
+
+    if args.ssh_config:
+        import icepi_ssh  # noqa: E402
+
+        icepi_ssh.SSH_OPTIONS = ["-F", args.ssh_config, *icepi_ssh.SSH_OPTIONS]
 
     if args.port_a and not args.port_b:
         ap.error("--port-a requires --port-b")
