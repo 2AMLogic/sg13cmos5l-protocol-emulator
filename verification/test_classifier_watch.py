@@ -49,8 +49,33 @@ def uart_then_can_waveform(seed: int = 1, n_uart: int = 40, n_can: int = 40) -> 
     return traces.Waveform((traces.Wire(1, edges),), int(t + 500_000))
 
 
+def drive_uart_peer(machine, levels, *, can_bus=False):
+    """Drive one RXD level per clock and return the TXD edges (clock, level).
+    On the CAN transceiver, RXD sees the wired AND of both transmitters.
+    """
+    def txd():
+        return (machine.uio >> 5) & 1 if machine.uio_dir & 0x20 else 1
+
+    changes = []
+    last = txd()
+    for clock, level in enumerate(levels):
+        rxd = level & last if can_bus else level
+        machine.step(0, rxd << 6)
+        current = txd()
+        if current != last:
+            changes.append((clock, current))
+        last = current
+    return changes
+
+
+def uart_request(byte):
+    """One 1-Mbaud request, including idle before it and time for its reply."""
+    cells = [1] * 12 + [0] + [(byte >> i) & 1 for i in range(8)] + [1] * 16
+    return [level for level in cells for _ in range(50)]
+
+
 class Images(unittest.TestCase):
-    """The two watch images on the tree are what their sources build to, and
+    """The three watch images on the tree are what their sources build to, and
     the watch supervisor shares the frozen SPI data and CRC loops."""
 
     def test_watch_images_match_their_sources(self):
@@ -78,22 +103,11 @@ class Images(unittest.TestCase):
         frozen = parse_hex_image(root / "build" / "uart_peer.hex")
         watched = parse_hex_image(root / "watch" / "uart_peer_watch.hex")
 
-        def txd_changes(image, byte):
-            machine = isa.Machine(image)
-            changes, last = [], None
-            levels = [1] * 12 + [0] + [(byte >> i) & 1 for i in range(8)] + [1] * 16
-            for edge in range(len(levels) * 50):
-                machine.step(0, levels[edge // 50] << 6)
-                txd = (machine.uio >> 5) & 1 if machine.uio_dir & 0x20 else 1
-                if last is not None and txd != last:
-                    changes.append((edge, txd))
-                last = txd
-            return changes
-
         for byte in range(256):
-            reference = txd_changes(frozen, byte)
+            request = uart_request(byte)
+            reference = drive_uart_peer(isa.Machine(frozen), request)
             self.assertTrue(reference, f"{byte:#04x}: uart_peer did not answer")
-            self.assertEqual(txd_changes(watched, byte), reference, f"{byte:#04x}")
+            self.assertEqual(drive_uart_peer(isa.Machine(watched), request), reference, f"{byte:#04x}")
 
     def test_shipped_sender_passes_all_256_values_through_the_watch_peer(self):
         """The unchanged `uart_sender.asm` wired to the watch peer, with every
@@ -105,7 +119,7 @@ class Images(unittest.TestCase):
             self.assertLessEqual(failed, 3)
 
     def test_watch_uart_peer_falls_silent_on_can_traffic(self):
-        """125 kbit/s CAN on the peer's RXD: at most one reply per trace."""
+        """On a 125 kbit/s CAN transceiver, abort the first UART start bit."""
         from firmware_artifacts import parse_hex_image
         from reference_models import can_2a, isa
         image = parse_hex_image(Path(__file__).resolve().parent.parent / "firmware/watch/uart_peer_watch.hex")
@@ -118,13 +132,26 @@ class Images(unittest.TestCase):
                 for bit in bits + tail[:1] + [0] + tail[2:] + [1, 1, 1]:
                     levels += [bit] * 400
                 levels += [1] * int(rng.uniform(3, 20) * 400)
-            machine, last, falls = isa.Machine(image), 1, 0
-            for level in levels:
-                machine.step(0, level << 6)
-                txd = (machine.uio >> 5) & 1 if machine.uio_dir & 0x20 else 1
-                falls += last == 1 and txd == 0
-                last = txd
-            self.assertLessEqual(falls, 5, f"seed {seed}: more than one reply byte")
+            changes = drive_uart_peer(isa.Machine(image), levels, can_bus=True)
+            self.assertEqual([value for _, value in changes], [0, 1], f"seed {seed}")
+            self.assertLess(changes[1][0] - changes[0][0], 50, f"seed {seed}: completed a start bit")
+
+    def test_watch_uart_peer_recovers_after_a_collision_and_idle(self):
+        from firmware_artifacts import parse_hex_image
+        from reference_models import isa, uart
+        from reference_models.waveform import Signal
+        image = parse_hex_image(Path(__file__).resolve().parent.parent / "firmware/watch/uart_peer_watch.hex")
+        peer = isa.Machine(image)
+        collision = drive_uart_peer(peer, uart_request(0x80), can_bus=True)
+        self.assertEqual([value for _, value in collision], [0, 1])
+        # Leave a few ordinary UART frame times of idle, less than the CAN
+        # quiet window. A second attempt here must keep TXD recessive.
+        self.assertEqual(drive_uart_peer(peer, uart_request(0xFC)), [])
+        self.assertEqual(drive_uart_peer(peer, [1] * 15_000), [])  # 300 us
+        reply = Signal(1)
+        for clock, level in drive_uart_peer(peer, uart_request(0x80)):
+            reply.add(clock * watch.CLK_PERIOD_NS, level)
+        self.assertEqual([frame.data for frame in uart.UartDecoder(1_000_000).decode(reply)], [0xDA])
 
     def test_supervisor_stream_and_crc_check_match_the_frozen_loader(self):
         root = Path(__file__).resolve().parent.parent / "firmware" / "asm"

@@ -73,7 +73,8 @@ TOLERANCE_NS = CLK_PERIOD_NS
 UART_BIT_PS = 50 * CLK_PERIOD_NS * 1000    # uart_peer.asm: 50 clocks per bit
 UART_BAUD = 1_000_000_000_000 // UART_BIT_PS
 SEED = 886_011
-UART_REQUESTS = (0xA6, 0x00, 0x80, 0x55, 0xE7)   # two lone-pulse bytes among them
+# Dropping the 0xFC replies after 0x80 made the supervisor falsely accept CAN.
+UART_REQUESTS = (0x80,) + (0xFC,) * 48 + (0xA6, 0x00, 0x55, 0xE7)
 
 
 def build_switch_flash() -> bytes:
@@ -406,7 +407,7 @@ async def test_hear_can_talk_switch_to_uart_and_back(dut):
         request_start = float(get_sim_time("ns")) + 100
         for index, request in enumerate(UART_REQUESTS):
             # one exchange at a time: a 10 us request, a 10 us reply, idle
-            await traffic.uart(request_start + index * 40_000, 10e-6, byte=request)
+            await traffic.uart(request_start + index * 50_000, 10e-6, byte=request)
         await ClockCycles(dut.clk, 2_000)
         reply = Signal(1)
         for ev in board.events:
@@ -414,7 +415,8 @@ async def test_hear_can_talk_switch_to_uart_and_back(dut):
                 reply.add(ev["t_ns"], line_level(ev["uio_out"], ev["uio_oe"], TX_BIT))
         replies = [frame.data for frame in uart.UartDecoder(UART_BAUD).decode(reply)]
         assert replies == [b ^ 0x5A for b in UART_REQUESTS], replies
-        assert int(dut.uo_out.value) == 0x42, "the chip's own UART replies rejected UART"
+        assert all(ev["uo_out"] == 0x42 for ev in board.events if ev["t_ns"] >= request_start), (
+            "UART status changed while only the UART sender was connected")
         # 5. CAN again while the UART peer is loaded.
         acked_before, received_before = node.acknowledged, len(node.received)
         traffic.can_connected = True
