@@ -257,7 +257,16 @@ on altered events.
 The order is CAN first so that the bench exercises a successful handoff
 before measuring the reverse direction with `uart_peer` installed.
 
+**Note 2026-12-28 (section 7).** Step 5 is now the reverse handoff itself:
+rejection with the bus row released, CAN acceptance and the CAN-peer load,
+with `uart_peer_watch` installed. Step 4 also sends five requests to that
+peer.
+
 ## 5. Results
+
+**Note 2026-12-28.** Sections 5.1 to 5.4 report the images before section 7.
+Sections 5.5 and 5.6 supersede 5.2 to 5.4; the switch table of 5.1 is
+unchanged.
 
 ### 5.1 Switches (2026-12-28)
 
@@ -313,6 +322,59 @@ status pins. Issue #886's two-direction requirement remains open.
 The short switch corpus also ends before many identifications and
 rejections. Its measured wrong-name rate exceeds the DR 0033 1% gate.
 
+### 5.5 Final images: switches and steady traffic (2026-12-28)
+
+Classifier, supervisor and host model are those of commit `612753fde`; the
+model has no conversation peer in it, so section 7 does not change it.
+Word counts: `classify_watch` 236 of 256, `supervisor_watch` 254 of 255,
+`uart_peer_watch` 100.
+
+**Host model**, 120 seeded switches per ordered pair. "Held" counts the
+switches at which the old name was on the pins, the only ones a rejection
+can be timed on. Every miss is a trace that ended, or never produced the
+event, within its recorded length.
+
+| Switch | Rejections seen / held (missed) | Median, 95th µs | Acceptances seen / switches (missed) | Median, 95th µs |
+|---|---|---|---|---|
+| UART to CAN | 10 / 38 (28) | 810.6, 1434.5 | 42 / 120 (78) | 262.5, 2733.1 |
+| CAN to UART | 8 / 55 (47) | 9898.1, 26260.8 | 29 / 120 (91) | 5026.8, 51001.2 |
+
+Wrong names: 45 of 357 committed names over 480 traces (including the 240
+rate-change traces, with no drop of a correctly held name). The misses are
+large. The seeded traces are milliseconds long, so these counts do not say
+how often a switch is detected on traffic that keeps running.
+
+**Steady traffic**, seed 886002, clean channel, 10 traces of 60 s per rate:
+
+| Protocol | Rates (baud) | Simulated hours | Drops of a correctly held name |
+|---|---|---:|---:|
+| UART | 9,600; 19,200; 38,400 | 0.5 | 0 |
+| CAN | 125,000; 500,000; 1,000,000 | 0.5 | 0 |
+
+No false rejection in 1.0 simulated hour: the 95 % upper bound is about 3.0
+per hour (about 6 per hour for either protocol alone). The FPGA tracking run
+of #1055 saw CAN dropped on real boards; this clean-channel model does not
+contradict or explain that.
+
+### 5.6 Both directions on the RTL (2026-12-28)
+
+One observation per direction, from the first edge of the new protocol on
+W2, `klt functional-verification` with Icarus 13.0 at the 20 ns clock:
+
+| Switch | Rejection µs | Acceptance µs |
+|---|---:|---:|
+| CAN to UART | 197.9 | 373.6 |
+| UART to CAN | 1440.3 | 2009.1 |
+
+The pins showed `0x44, 0x80, 0x42, 0x80, 0x44`, each within one clock of
+the model on the captured wires.
+[Record](../../verification/records/firmware-end-to-end/records/20261228-185332-3eb780c.md)
+
+The CAN node sends three frames per step. A probe with twelve queued frames
+from cold boot, with no switch, ended in repeated node bit errors after
+`can_peer` had answered some of them. The cause (peer or node model) is not
+determined and nothing here claims back-to-back CAN traffic.
+
 ## 6. Where the pair lives, and the pin-role checker
 
 `firmware/asm/watch/classify_watch.asm` and `firmware/asm/watch/supervisor_watch.asm`
@@ -334,6 +396,28 @@ output is the status byte on `uo_out[7:0]`.
 The judge stores an installed peer's code and the contrary flag (bit 5) in
 `LINE_CFG`. R3 holds the W1-low latch between mailbox reads.
 `supervisor_watch.asm` uses 254 of the 255 boot-image words.
+
+## 7. The watch UART peer (`uart_peer_watch.asm`, added 2026-12-28)
+
+**Cause of the undetected switch (section 5.4).** One dominant bit of
+125 kbit/s CAN holds the wire low for 8 µs. At 1 Mbaud `uart_peer` reads
+that as a start bit, seven zeros, a one and a good stop bit: byte `0x80`.
+It replied on W1, the burst then had two wires, and the classifier could
+name it only I²C, SPI or unknown.
+
+**Decision (Proposed).** The watch layout's Slot 2 holds
+`firmware/asm/watch/uart_peer_watch.asm`: `uart_peer.asm` plus a check that
+drops a clean frame whose data is `0xFF << k` (`0x00, 0x80, 0xC0, 0xE0,
+0xF0, 0xF8, 0xFC, 0xFE, 0xFF`), a single low pulse with no further edge.
+Every other byte is answered on the same cycle as before
+(`test_classifier_watch.py` runs all 256 bytes through both images). The
+frozen `uart_peer.asm`, its layout and its records are untouched.
+
+**Price.** Those nine bytes are no longer echoed by the watch peer; a UART
+partner that needs them gets no reply. The check covers lone pulses only: it
+is not the frame-level framing or CRC that DR 0033 asks of a passive peer,
+and a slower bus whose low pulses are closer than one UART frame can still
+draw a reply. Only 125 kbit/s CAN is shown.
 
 ## Not decided here
 
