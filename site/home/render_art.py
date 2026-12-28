@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 import klayout.db as db
@@ -43,7 +44,8 @@ def svg(paths):
 def rectangles(region):
     path = []
     for polygon in region.each():
-        assert polygon.is_box()
+        if not polygon.is_box():
+            raise ValueError("The artwork metal holds a shape that is not a rectangle")
         box = polygon.bbox()
         path.append(
             f"M{box.left} {H - box.top}h{box.width()}v{box.height()}h{-box.width()}z"
@@ -56,14 +58,19 @@ def visible_metal(gds, groups):
     layout = db.Layout()
     layout.read(str(gds))
     top = layout.top_cell()
-    assert layout.dbu == 0.001 and top.bbox() == db.Box(0, 0, W, H)
+    if abs(layout.dbu - 0.001) > 1e-12 or top.bbox() != db.Box(0, 0, W, H):
+        raise ValueError(f"The artwork must be {W} x {H} nm on a 1 nm grid")
     above = db.Region()
     layers = []
     masks = {}
     for name, number, color in [("Metal3", 30, "#45cecd"), ("Metal2", 10, "#f2a943")]:
-        stored = db.Region(top.shapes(layout.layer(number, 0)))
-        assert (stored ^ sum(groups[name].values(), db.Region())).is_empty()
-        assert stored.area() == sum(r.area() for r in groups[name].values())
+        # Recursive, so metal in child cells is checked and drawn too.
+        stored = db.Region(top.begin_shapes_rec(layout.layer(number, 0)))
+        expected = sum(groups[name].values(), db.Region())
+        if not (stored ^ expected).is_empty() or stored.area() != sum(
+            r.area() for r in groups[name].values()
+        ):
+            raise ValueError(f"{name} in the GDS differs from the artwork generator")
         layers.append((color, rectangles(stored)))
         for ink, region in groups[name].items():
             masks[name, ink] = raster(region - above)
@@ -164,10 +171,14 @@ def main():
     OUTPUT.mkdir(exist_ok=True)
     owl = json.loads(art.DEFAULT_OWL_JSON.read_text(encoding="utf-8"))
     gds = args.art / f"{art.CELL_NAME}.gds"
-    render(visible_metal(gds, art.artwork_groups(owl)), art.LINES)
-    (OUTPUT / "layout.sha256").write_text(
-        hashlib.sha256(gds.read_bytes()).hexdigest() + "\n"
-    )
+    # Render and hash one snapshot, even if the input is replaced meanwhile.
+    data = gds.read_bytes()
+    with tempfile.TemporaryDirectory() as scratch:
+        snapshot = Path(scratch) / gds.name
+        snapshot.write_bytes(data)
+        masks = visible_metal(snapshot, art.artwork_groups(owl))
+    render(masks, art.LINES)
+    (OUTPUT / "layout.sha256").write_text(hashlib.sha256(data).hexdigest() + "\n")
 
 
 if __name__ == "__main__":
