@@ -221,6 +221,15 @@ class TrainSplits:
     train: TaskSplit
     validation: TaskSplit
 
+    def __post_init__(self):
+        # The training boundary: a held-out file renamed to `validation.txt`
+        # still declares its own role, and must not be tuned on.
+        for role, split in (("train", self.train), ("validation", self.validation)):
+            if split.split_name != role:
+                raise ContestFenceError(
+                    f"{role} slot holds a split declaring itself {split.split_name!r}"
+                )
+
 
 @dataclass(frozen=True)
 class StudyDataset:
@@ -262,23 +271,14 @@ def _generate_study_protocol_traces(
     return out
 
 
-def build_protocol_study_dataset(
-    *,
+def _build_protocol_splits(
     seed: int,
-    per_kind: Optional[Mapping[str, int]] = None,
-) -> StudyDataset:
-    """Build study-only `train`, `validation`, and `test` protocol trace splits.
-
-    Imports `#864`'s `classifier.generate` without copying any encoder or
-    channel logic, using seeds disjoint from the contest's frozen seeds.
-    """
+    per_kind: Optional[Mapping[str, int]],
+    roles: Sequence[Tuple[str, str]],
+) -> Dict[str, TaskSplit]:
     assert_not_contest_seed(seed)
     splits_out: Dict[str, TaskSplit] = {}
-    for split_name, regime in (
-        ("train", contest_generate.TRAIN),
-        ("validation", contest_generate.TRAIN),
-        ("test", contest_generate.TEST),
-    ):
+    for split_name, regime in roles:
         sub_seed = _derive_split_seed(seed, split_name)
         if per_kind is not None:
             n = int(per_kind[split_name])
@@ -293,6 +293,42 @@ def build_protocol_study_dataset(
         splits_out[split_name] = TaskSplit.from_protocol_traces(
             split_name, seed=sub_seed, trace_list=trace_list
         )
+    return splits_out
+
+
+def build_protocol_train_splits(
+    *,
+    seed: int,
+    per_kind: Optional[Mapping[str, int]] = None,
+) -> TrainSplits:
+    """The same `train`/`validation` splits, without ever generating `test`."""
+    splits = _build_protocol_splits(
+        seed,
+        per_kind,
+        (("train", contest_generate.TRAIN), ("validation", contest_generate.TRAIN)),
+    )
+    return TrainSplits(task=PROTOCOLS_TASK, train=splits["train"], validation=splits["validation"])
+
+
+def build_protocol_study_dataset(
+    *,
+    seed: int,
+    per_kind: Optional[Mapping[str, int]] = None,
+) -> StudyDataset:
+    """Build study-only `train`, `validation`, and `test` protocol trace splits.
+
+    Imports `#864`'s `classifier.generate` without copying any encoder or
+    channel logic, using seeds disjoint from the contest's frozen seeds.
+    """
+    splits_out = _build_protocol_splits(
+        seed,
+        per_kind,
+        (
+            ("train", contest_generate.TRAIN),
+            ("validation", contest_generate.TRAIN),
+            ("test", contest_generate.TEST),
+        ),
+    )
     return StudyDataset(
         task=PROTOCOLS_TASK,
         seed=seed,

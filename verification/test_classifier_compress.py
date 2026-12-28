@@ -34,6 +34,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 VERIFICATION_DIR = Path(__file__).resolve().parent
 REPO_ROOT = VERIFICATION_DIR.parent
@@ -279,6 +280,119 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
         self.assertEqual(proof.validation_steps_checked, sum(lengths))
         self.assertEqual(proof.validation_step_disagreements, expected)
         self.assertEqual(proof.validation_disagreement_rate, expected / sum(lengths))
+
+    def test_rule_ablation_leaves_pruning_unchanged(self):
+        for budget in (176, 184, 192, 208, 256):
+            kept = []
+            for flag in (True, False):
+                res = compress.run_compression_pipeline(
+                    self.ds.train_splits(), seed=918_001, word_budget=budget,
+                    config=compress.CompressionConfig(
+                        apply_rules=flag, max_extracted_exact_rules=0, custom_task_rules=()
+                    ),
+                )
+                kept.append([e.to_dict()["model_sha256"] for e in res.step_entries])
+            self.assertEqual(kept[0], kept[1], msg=f"budget {budget}")
+
+    def test_split_roles_are_enforced_at_the_training_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _write_second_task_fixture(Path(tmp))
+            (root / "validation.txt").write_bytes((root / "test.txt").read_bytes())
+            with self.assertRaises(harness.ContestFenceError):
+                harness.load_second_task_train_splits(root)
+
+    def test_protocol_paths_never_build_the_test_split(self):
+        original = harness._generate_study_protocol_traces
+
+        def guarded(split_name, **kwargs):
+            self.assertNotEqual(split_name, "test")
+            return original(split_name, **kwargs)
+
+        with mock.patch.object(harness, "_generate_study_protocol_traces", guarded):
+            self.assertEqual(compress.main(["--check-committed"]), 0)
+            with tempfile.TemporaryDirectory() as tmp:
+                self.assertEqual(compress.main(["--out", tmp]), 0)
+
+    def test_each_arm_times_only_its_own_training(self):
+        now = [0.0]
+        real_budget = harness.TuningBudget
+        original = compress.DirectWithRulesMethod.train
+
+        def slow_direct(method, *args, **kwargs):
+            out = original(method, *args, **kwargs)
+            now[0] += 5.0
+            return out
+
+        def fake_budget(**kwargs):
+            return real_budget(cpu_clock=lambda: now[0], wall_clock=lambda: now[0], **kwargs)
+
+        with mock.patch.object(compress.DirectWithRulesMethod, "train", slow_direct), \
+                mock.patch.object(harness, "TuningBudget", fake_budget):
+            _log, _rules, timing, *_ = compress.build_phase1_artifacts(
+                dataset=self.ds, seed=918_001, word_budget=256, max_trials=4,
+                max_cpu_seconds=45.0, config_name="tiny",
+                compression_config=compress.CompressionConfig(),
+            )
+        for clock in ("cpu", "wall"):
+            self.assertEqual(timing[f"direct_with_rules_{clock}_seconds"], 5.0)
+            self.assertEqual(timing[f"distilled_student_{clock}_seconds"], 0.0)
+            self.assertEqual(timing[f"ceiling_{clock}_seconds"], 0.0)
+
+    def test_truncated_table_gets_neither_proof_nor_firmware(self):
+        rule = compress.CompressionRule(
+            name="odd", kind="override_delta", description="d", replaced_part="p",
+            mask=1, match=1, class_name="e", delta_value=7,
+        )
+        kwargs = dict(
+            rule=rule, schema=compress.PROTOCOL_SCHEMA, active_indices=(1,),
+            classes=("a", "b", "c", "d", "e"), validation_split=self.ds.validation,
+        )
+        for table in (((0, 0),) * 4, ((0,),) * 5):
+            with self.assertRaises(ValueError):
+                compress.verify_rule_by_enumeration(before_quantised_weights=table, **kwargs)
+            with self.assertRaises(ValueError):
+                compress.generate_ruled_score_table_firmware(
+                    num_classes=5, num_tokens=2, init_score=16, max_score=63,
+                    thresholds=(32,) * 5, weights=table, word_budget=256,
+                    resolved_rules=(rule.resolve(
+                        compress.PROTOCOL_SCHEMA, (1,), ("a", "b", "c", "d", "e")),),
+                )
+
+    def test_rule_proof_is_incremental_over_accepted_rules(self):
+        classes = ("A", "B")
+        rules = [
+            compress.CompressionRule(
+                name=f"set_{v}", kind="override_delta", description="d", replaced_part="p",
+                mask=3, match=0, class_name="A", delta_value=v,
+            )
+            for v in (31, -7)
+        ]
+        first = rules[0].resolve(compress.PROTOCOL_SCHEMA, (0,), classes)
+        kwargs = dict(
+            rule=rules[1], schema=compress.PROTOCOL_SCHEMA, active_indices=(0,),
+            classes=classes, before_quantised_weights=((-7, 0, 0, 0), (0, 0, 0, 0)),
+            validation_split=self.ds.validation,
+        )
+        self.assertEqual(compress.verify_rule_by_enumeration(**kwargs).exactness, "exact")
+        composed = compress.verify_rule_by_enumeration(prior_rules=(first,), **kwargs)
+        self.assertEqual(composed.exactness, "approximate")
+        self.assertGreater(composed.enumerated_disagreements, 0)
+
+    def test_committed_check_replays_the_stored_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(compress, "COMMITTED_STEP_LOG_PATH", Path(tmp) / "l.json"), \
+                    mock.patch.object(compress, "COMMITTED_RULES_PATH", Path(tmp) / "r.json"):
+                self.assertEqual(compress.main(["--disable-step", "repair", "--write-committed"]), 0)
+                self.assertEqual(compress.main(["--check-committed"]), 0)
+
+    def test_step_orders_that_discard_a_built_table_are_refused(self):
+        for order in (
+            ("prune_inputs", "quantise", "prune_units", "apply_rules", "repair"),
+            ("quantise", "prune_inputs", "prune_units", "apply_rules", "repair"),
+            ("prune_inputs", "apply_rules", "prune_units", "quantise", "repair"),
+        ):
+            with self.assertRaises(ValueError):
+                compress.CompressionConfig(step_order=order)
 
     def test_ordered_remaps_preserve_reachable_columns_and_decisions(self):
         schema = compress.PROTOCOL_SCHEMA

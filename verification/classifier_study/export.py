@@ -480,6 +480,14 @@ def score_table_code_words(num_classes: int, num_tokens: int) -> int:
     return count_instruction_lines(probe)
 
 
+def check_score_table_shape(
+    num_classes: int, num_tokens: int, weights: Sequence[Sequence[float]]
+) -> None:
+    """Require one row per declared class and one cell per declared token."""
+    if len(weights) != num_classes or any(len(row) != num_tokens for row in weights):
+        raise ValueError("weights shape mismatch")
+
+
 def generate_score_table_firmware(
     *,
     num_classes: int,
@@ -501,8 +509,7 @@ def generate_score_table_firmware(
         raise ValueError(f"init_score must be in 0..{max_score}, got {init_score}")
     if len(thresholds) != num_classes:
         raise ValueError("thresholds length mismatch")
-    if len(weights) != num_classes or any(len(row) != num_tokens for row in weights):
-        raise ValueError("weights shape mismatch")
+    check_score_table_shape(num_classes, num_tokens, weights)
 
     table = bytearray()
     for t in thresholds:

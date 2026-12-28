@@ -206,7 +206,10 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    `prune_inputs`, `prune_units`, `apply_rules`, `quantise`, and `repair` —
    can be switched on and off independently (`CompressionConfig` or repeatable
    `--disable-step <step>`), and `step_log.json` records which steps ran and in
-   what order.
+   what order. Pruning reserves rule words whether or not `apply_rules` is on,
+   so that ablation starts from the same layout. Orders that would prune after
+   `apply_rules` or `quantise` are refused. Protocol runs generate only the
+   `train` and `validation` splits, and a split must declare the role it fills.
 5. **Enumeration-verified `"exact"` vs `"approximate"` rules:** every rule in
    `rules.json` (`skip_step`, `remap_token`, or `override_delta`) names
    `replaced_part`. For a static table, `verify_rule_by_enumeration` checks
@@ -218,6 +221,8 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
      example, a domain heuristic penalising sub-350 ns pulses in I²C is broken
      by channel glitches and is therefore classified `"approximate"`, never
      assumed `"exact"` from protocol datasheet folklore).
+   - The proof is incremental: each candidate is compared as the accepted
+     earlier rules alone against those rules followed by the candidate.
    - With temporal units, `enumeration_status` is `unavailable_temporal_state`,
      both enumeration counts are null and the rule is classified as
      `"approximate"`. Validation compares the two updates at the same incoming
@@ -229,6 +234,9 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    - A rule that cites a pruned input is dropped, never given a substitute
      condition. Every dropped candidate is listed with its reason under
      `rejected_rules` in `rules.json`.
+   - An override is stored twice in an exportable model: baked into the dense
+     table and again as instructions. The rule code words in a size comparison
+     include the cost of that duplicate encoding.
 6. **Shared rules for the direct control (`DirectWithRulesMethod`):**
    `DirectWithRulesMethod(rules=...)` accepts the exact same `CompressionRule`
    list as the compressed arm, compiles those rules into real DR 0001 / DR 0012

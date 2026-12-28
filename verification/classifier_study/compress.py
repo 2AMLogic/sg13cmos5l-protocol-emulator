@@ -798,6 +798,9 @@ def generate_ruled_score_table_firmware(
         raise ValueError("score-table firmware requires max_score == 63")
     if not 0 <= init_score <= max_score:
         raise ValueError(f"init_score must be in 0..{max_score}, got {init_score}")
+    if len(thresholds) != num_classes:
+        raise ValueError("thresholds length mismatch")
+    export.check_score_table_shape(num_classes, num_tokens, weights)
 
     table = bytearray()
     for t in thresholds:
@@ -1717,6 +1720,18 @@ class RuleVerification:
         }
 
 
+def _ruled_update(
+    table: Tuple[Tuple[int, ...], ...],
+    raw_tok: int,
+    rules: Sequence[ResolvedRule],
+) -> Tuple[int, ...]:
+    """Per-class deltas the ruled firmware applies for one raw token."""
+    skipped, dest = apply_token_rules(raw_tok, rules)
+    if skipped:
+        return (0,) * len(table)
+    return tuple(apply_delta_override_rules(dest, c, row[dest], rules) for c, row in enumerate(table))
+
+
 def verify_rule_by_enumeration(
     *,
     rule: CompressionRule,
@@ -1729,8 +1744,13 @@ def verify_rule_by_enumeration(
     has_unmodelled_temporal_state: bool = False,
     max_observations: int = 64,
     temporal_model: Optional[LargeClassifierModel] = None,
+    prior_rules: Sequence[ResolvedRule] = (),
 ) -> RuleVerification:
-    """Enumerate static updates or measure a temporal model on validation histories."""
+    """Enumerate static updates or measure a temporal model on validation histories.
+
+    The comparison is incremental: `prior_rules` alone against `prior_rules`
+    followed by `rule`, so the verdict describes what accepting `rule` changes.
+    """
     harness.assert_not_contest_split(validation_split)
     rule = rule.bind_layout(active_indices)
     if has_unmodelled_temporal_state and temporal_model is None:
@@ -1755,6 +1775,14 @@ def verify_rule_by_enumeration(
 
     num_classes = len(classes)
     num_tokens = schema.num_tokens(active_indices)
+    # No proof for a table that omits a declared class or token.
+    export.check_score_table_shape(
+        num_classes, num_tokens,
+        before_quantised_weights if temporal_model is None
+        else temporal_model.project_quantised_table(),
+    )
+    prior = tuple(prior_rules)
+    composed = prior + (resolved,)
 
     def clamp(score: float) -> float:
         return max(0, min(max_score, score))
@@ -1767,11 +1795,9 @@ def verify_rule_by_enumeration(
         combinations = disagreements = 0
         updates = []
         for tok in range(num_tokens):
-            skipped, dest = apply_token_rules(tok, (resolved,))
-            before = tuple(row[tok] for row in before_quantised_weights)
-            after = tuple(
-                0 if skipped else apply_delta_override_rules(dest, c, row[dest], (resolved,))
-                for c, row in enumerate(before_quantised_weights)
+            before, after = (
+                _ruled_update(before_quantised_weights, tok, active_rules)
+                for active_rules in (prior, composed)
             )
             updates.append((before, after))
             for base, changed in zip(before, after):
@@ -1781,9 +1807,10 @@ def verify_rule_by_enumeration(
                         disagreements += 1
     else:
         combinations = disagreements = None
-        ruled_model = replace(temporal_model, rules=(rule,), resolved_rules=(resolved,))
+        ruled_model = replace(temporal_model, resolved_rules=composed)
+        temporal_model = replace(temporal_model, resolved_rules=prior)
 
-    # Use the unruled trajectory's incoming score for both updates, so a
+    # Use the accepted-rules trajectory's incoming score for both updates, so a
     # single mismatch is counted only where it occurs.
     val_steps = 0
     val_disagree = 0
@@ -1797,6 +1824,8 @@ def verify_rule_by_enumeration(
             else:
                 before = temporal_model._hidden_deltas(features, previous, step)
                 after = ruled_model._hidden_deltas(features, previous, step)
+                if before is None:
+                    before = (0,) * num_classes
                 if after is None:
                     after = (0,) * num_classes
                 previous = features
@@ -1987,15 +2016,18 @@ class CompressionConfig:
             if s not in ALL_STEPS:
                 raise ValueError(f"unknown compression step {s!r}; expected one of {ALL_STEPS}")
         order = self.step_order
-        if (
-            self.prune_inputs
-            and self.apply_rules
-            and "prune_inputs" in order
-            and "apply_rules" in order
-            and order.index("apply_rules") < order.index("prune_inputs")
-        ):
-            # Rule masks and their proofs are bound to the token layout.
-            raise ValueError("apply_rules must run after prune_inputs")
+        # Rule masks and proofs are bound to the token layout and table, and
+        # both prune steps discard a table that `quantise` has already built.
+        for later in ("apply_rules", "quantise"):
+            for earlier in ("prune_inputs", "prune_units"):
+                if (
+                    getattr(self, earlier)
+                    and getattr(self, later)
+                    and earlier in order
+                    and later in order
+                    and order.index(later) < order.index(earlier)
+                ):
+                    raise ValueError(f"{later} must run after {earlier}")
 
     def is_enabled(self, step_name: str) -> bool:
         return bool(getattr(self, step_name))
@@ -2147,6 +2179,8 @@ class CompressionPipelineResult:
     repair_trials_used: int
     cpu_seconds: float
     wall_seconds: float
+    ceiling_cpu_seconds: float
+    ceiling_wall_seconds: float
 
     @property
     def final_num_active_inputs(self) -> int:
@@ -2305,7 +2339,9 @@ def _step_prune_inputs(
 
     scores_by_feat.sort(key=lambda item: (-item[0], item[1]))
     ranked = [f_idx for _sc, f_idx in scores_by_feat]
-    est_rule_words = 26 if config.apply_rules else 0
+    # Reserved whether or not `apply_rules` is on, so a paired ablation of
+    # that step starts from the same pruned layout.
+    est_rule_words = 26
     kept_indices = _choose_fitting_input_count(
         schema,
         ranked,
@@ -2450,6 +2486,7 @@ def _step_apply_rules(
             max_score=int(round(state.max_score)),
             temporal_model=state if state.has_temporal_units else None,
             max_observations=state.max_observations,
+            prior_rules=tuple(kept_resolved),
         )
         if config.exact_rules_only and rv.exactness != "exact":
             rejected.append(_dropped_rule(rule, "approximate rule with exact_rules_only set"))
@@ -2767,10 +2804,13 @@ def run_compression_pipeline(
     large_trainer = LargeModelMethod(max_observations=max_observations)
     # Mirror sub-tracker trials onto outer `tracker` so `TuningTracker` enforces one cap.
     trials_before = tracker.trials_used
+    cpu_before, wall_before = tracker.cpu_seconds, tracker.wall_seconds
     ceiling_model = _train_large_with_outer_tracker(
         large_trainer, splits, seed=seed, outer=tracker, max_sub_trials=large_trial_cap
     )
     ceiling_trials = tracker.trials_used - trials_before
+    ceiling_cpu = tracker.cpu_seconds - cpu_before
+    ceiling_wall = tracker.wall_seconds - wall_before
     repair_trials = 0
 
     entries: List[StepLogEntry] = []
@@ -2843,6 +2883,8 @@ def run_compression_pipeline(
         repair_trials_used=repair_trials,
         cpu_seconds=tracker.cpu_seconds,
         wall_seconds=tracker.wall_seconds,
+        ceiling_cpu_seconds=ceiling_cpu,
+        ceiling_wall_seconds=ceiling_wall,
     )
 
 
@@ -3366,6 +3408,7 @@ def build_phase1_artifacts(
     max_cpu_seconds: float,
     config_name: str,
     compression_config: CompressionConfig,
+    dataset_seed: Optional[int] = None,
 ) -> Tuple[dict, dict, dict, CompressionPipelineResult, harness.IntegerScoreTableModel, RuledIntegerScoreTableModel]:
     """Run ceiling + modular compression + distilled + direct-with-rules on `TrainSplits` only."""
     if isinstance(dataset, harness.StudyDataset):
@@ -3373,7 +3416,8 @@ def build_phase1_artifacts(
         dataset_seed = dataset.seed
     else:
         train_splits = dataset
-        dataset_seed = dataset.train.seed
+        if dataset_seed is None:
+            dataset_seed = dataset.train.seed
 
     comp_budget = harness.TuningBudget(max_trials=max_trials, max_cpu_seconds=max_cpu_seconds)
     comp_res = run_compression_pipeline(
@@ -3391,6 +3435,8 @@ def build_phase1_artifacts(
     distilled_model = DistilledScoreTableMethod(
         teacher=comp_res.large_ceiling_model
     ).train(train_splits, seed=seed, budget=distill_tracker, word_budget=word_budget)
+    # The trackers are live clocks: read each one as its arm's training ends.
+    distill_cpu, distill_wall = distill_tracker.cpu_seconds, distill_tracker.wall_seconds
     distilled_fw = distilled_model.build_firmware(word_budget=word_budget)
     distilled_eq = (
         equivalence.check_equivalence(distilled_fw) if distilled_fw.word_count.deployable else None
@@ -3404,6 +3450,7 @@ def build_phase1_artifacts(
     direct_ruled_model = DirectWithRulesMethod(rules=comp_res.applied_rules).train(
         train_splits, seed=seed, budget=direct_tracker, word_budget=word_budget
     )
+    direct_cpu, direct_wall = direct_tracker.cpu_seconds, direct_tracker.wall_seconds
     direct_fw = direct_ruled_model.build_firmware(word_budget=word_budget)
     direct_eq = (
         equivalence.check_equivalence(direct_fw) if direct_fw.word_count.deployable else None
@@ -3534,11 +3581,14 @@ def build_phase1_artifacts(
         "compression_pipeline_cpu_seconds": comp_res.cpu_seconds,
         "compression_pipeline_wall_seconds": comp_res.wall_seconds,
         "compression_trials_used": comp_res.trials_used,
-        "distilled_student_cpu_seconds": distill_tracker.cpu_seconds,
-        "distilled_student_wall_seconds": distill_tracker.wall_seconds,
+        "ceiling_cpu_seconds": comp_res.ceiling_cpu_seconds,
+        "ceiling_wall_seconds": comp_res.ceiling_wall_seconds,
+        "ceiling_trials_used": comp_res.ceiling_trials_used,
+        "distilled_student_cpu_seconds": distill_cpu,
+        "distilled_student_wall_seconds": distill_wall,
         "distilled_student_trials_used": distill_tracker.trials_used,
-        "direct_with_rules_cpu_seconds": direct_tracker.cpu_seconds,
-        "direct_with_rules_wall_seconds": direct_tracker.wall_seconds,
+        "direct_with_rules_cpu_seconds": direct_cpu,
+        "direct_with_rules_wall_seconds": direct_wall,
         "direct_with_rules_trials_used": direct_tracker.trials_used,
     }
 
@@ -3567,7 +3617,7 @@ def check_committed_manifests() -> None:
 
     settings = committed_log["settings"]
     seed = int(settings["seed"])
-    dataset = harness.build_protocol_study_dataset(
+    dataset = harness.build_protocol_train_splits(
         seed=seed,
         per_kind=harness.TINY_PER_KIND if settings["config"] == "tiny" else None,
     )
@@ -3578,7 +3628,13 @@ def check_committed_manifests() -> None:
         max_trials=int(settings["max_trials"]),
         max_cpu_seconds=float(settings["max_cpu_seconds"]),
         config_name=str(settings["config"]),
-        compression_config=CompressionConfig(),
+        compression_config=CompressionConfig(
+            **dict(
+                settings["compression_config"],
+                step_order=tuple(settings["compression_config"]["step_order"]),
+            )
+        ),
+        dataset_seed=int(settings["dataset_seed"]),
     )
     if _strip_volatile_commit_fields(regen_log) != _strip_volatile_commit_fields(committed_log):
         raise AssertionError("regenerated step_log.json disagrees with committed phase1_step_log.json")
@@ -3646,13 +3702,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error("pass --out DIR, --write-committed, or --check-committed")
 
     if args.second_task_dir is not None:
+        if args.write_committed:
+            parser.error("--write-committed records the protocol task only")
         dataset = harness.load_second_task_train_splits(args.second_task_dir)
-    elif args.config == "tiny":
-        dataset = harness.build_protocol_study_dataset(
-            seed=args.seed, per_kind=harness.TINY_PER_KIND
-        )
+        dataset_seed = None
     else:
-        dataset = harness.build_protocol_study_dataset(seed=args.seed, per_kind=None)
+        dataset = harness.build_protocol_train_splits(
+            seed=args.seed,
+            per_kind=harness.TINY_PER_KIND if args.config == "tiny" else None,
+        )
+        dataset_seed = args.seed
 
     disabled = set(args.disable_step)
     cfg = CompressionConfig(
@@ -3674,6 +3733,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 max_cpu_seconds=args.max_cpu_seconds,
                 config_name=args.config,
                 compression_config=cfg,
+                dataset_seed=dataset_seed,
             )
         )
     except export.WordBudgetExceededError as exc:
