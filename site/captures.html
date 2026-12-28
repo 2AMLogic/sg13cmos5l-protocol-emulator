@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Icepi Zero captures · 2AMPE4</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/captures.css">
+  <script type="application/json" id="archive"></script>
+  <script defer src="js/examples.js"></script>
+</head>
+<body>
+  <nav aria-label="Demos">
+    <strong><svg viewBox="0 0 43 24" aria-hidden="true"><path d="M0 18H7V5H17V18H26V5H35V18H43" stroke="currentColor" stroke-width="3" fill="none"/></svg>2AMPE4</strong>
+    <a href="index.html">Switching animation</a>
+    <a id="library" hidden>Program library ↗</a>
+  </nav>
+  <main>
+    <header>
+      <h1>FPGA captures</h1>
+      <p id="summary" aria-live="polite">Reading the Icepi Zero recordings…</p>
+    </header>
+    <div class="bench" hidden>
+      <aside>
+        <label for="search">Find a recording</label>
+        <input type="search" id="search" autocomplete="off" placeholder="Morse, SpaceWire, LIN…">
+        <p id="matches" role="status"></p>
+        <div id="list" aria-label="Test cases"></div>
+      </aside>
+      <article>
+        <div class="title"><h2 id="name"></h2><span id="rate"></span></div>
+        <p id="operation"></p>
+        <div class="scope">
+          <div class="toolbar">
+            <span id="window"></span>
+            <div>
+              <button id="zoom-out" aria-label="Zoom out">−</button>
+              <button id="zoom-in" aria-label="Zoom in">+</button>
+              <button id="fit">Fit trace</button>
+            </div>
+          </div>
+          <div id="plot"></div>
+          <div class="toolbar">
+            <button id="previous" aria-label="Previous pin change">←</button>
+            <input type="range" id="cursor" min="0" value="0" aria-label="Pin change">
+            <button id="next" aria-label="Next pin change">→</button>
+            <output id="step" for="cursor"></output>
+          </div>
+          <div id="readout" aria-live="polite"></div>
+        </div>
+        <p id="pins"></p>
+        <div id="stats"></div>
+        <p id="method"></p>
+        <label class="units">Recording <select id="unit"></select></label>
+        <div class="actions">
+          <a id="source" hidden>Assembly &amp; firmware ↗</a>
+          <button id="save">Download raw capture</button>
+        </div>
+        <details><summary>How to read the trace</summary>
+          <p>The FPGA recorded changes in the chip’s digital outputs every 20 ns. UO is the dedicated output port, IO the bidirectional output latch and OE its output enable. The plot shows lines that went high during the run. All three port values appear in hexadecimal below it.</p>
+          <p>Click a change or use the arrows to step through edges. Zoom around the selected edge to see short pulses. The download contains the bridge replies, firmware hash and all trace pages for this case on both boards.</p>
+          <p>These recordings test digital logic. They do not establish electrical compatibility with peripherals or performance on fabricated silicon.</p>
+          <p id="digest"></p>
+        </details>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

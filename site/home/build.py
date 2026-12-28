@@ -5,8 +5,8 @@
     python3 site/home/build.py --check      build in memory and check it (used by lint)
 
 Test results are counted here from the evidence, and the design facts are read from the
-README, the UART program and the candidate layout and timing records; neither is typed in. The page
-uses board pair 2 only, and says why: pair 1's link was faulty. Nothing is loaded
+README, the UART program and the candidate layout and timing records; neither is typed in. The switching results
+use board pair 2. The program library adds separate, single-board captures. Nothing is loaded
 from another server.
 
 DIR gets index.html, protocols.html, the interactive die art, the layout picture, a render of the workbench-io board (cropped
@@ -125,7 +125,7 @@ def entry() -> dict[str, str]:
     }
 
 
-def page() -> str:
+def page(measured) -> str:
     follow = RECORDS / "fpga-follow-demo"
     with tarfile.open(follow / "artifacts" / FOLLOW / "logs.tar.gz") as archive:
         slow, fast = (slots(archive, f) for f in ("formal-pair2.jsonl", "pairs-pair2.jsonl"))
@@ -162,6 +162,8 @@ def page() -> str:
         "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "CR": CAN, "TR": TRACK,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
+    fill["FPGAPROGS"] = str(len({name.split(".")[0] for name in measured}))
+    fill["FPGACASES"] = str(len(measured))
     fill.update(entry())
     home = Path(__file__).parent
     # The reference die image and the color study can be from different revisions.
@@ -188,7 +190,7 @@ def check(html: str) -> list[str]:
         if not (ROOT / path).is_file():
             bad.append(f"broken link to {path}")
     for name in re.findall(r'(?:href|src)="([^":#]+)"', html):
-        if name not in {*FILES, "demo/", "tinytapeout.gds", "protocols.html"}:
+        if name not in {*FILES, "demo/", "demo/captures.html", "tinytapeout.gds", "protocols.html"}:
             bad.append(f"link to a file the site does not have: {name}")
     for anchor in re.findall(r'href="#([^"]+)"', html):
         if f'id="{anchor}"' not in html:
@@ -213,8 +215,16 @@ def main() -> int:
     mode.add_argument("--out", type=Path)
     mode.add_argument("--check", action="store_true")
     args = ap.parse_args()
-    html = page()
-    programs = explorer.render(PROTOCOLS, REPO)
+    data = ROOT / "site/sample/icepi.json"
+    measured = explorer.regrade(data)
+    html = page(measured)
+    programs = explorer.render(PROTOCOLS, REPO, measured)
+    scope = (ROOT / "site/captures.html").read_text(encoding="utf-8")
+    # In the built site, this standalone scope works from disk too.
+    slot = '<script type="application/json" id="archive">'
+    if scope.count(slot + "</script>") != 1:
+        raise ValueError("missing scope archive slot")
+    scope = scope.replace(slot, slot + data.read_text(encoding="utf-8").replace("<", "\\u003c"))
     bad = check(html) + [f"missing {p}" for p in FILES.values() if not (ROOT / p).is_file()]
     for problem in bad:
         print(f"FAIL: {problem}", file=sys.stderr)
@@ -229,6 +239,7 @@ def main() -> int:
             shutil.copyfile(ROOT / source, args.out / name)
         shutil.copytree(ROOT / "site", args.out / "demo", dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("home", "tests", "README.md"))
+        (args.out / "demo/captures.html").write_text(scope, encoding="utf-8")
     print("PASS: home page built from the committed evidence")
     return 0
 

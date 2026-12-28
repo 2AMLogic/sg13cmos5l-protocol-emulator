@@ -100,7 +100,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div class="wide"><p>Each program passed against a separate model in simulations of the original design and its 256-word routed layout. WS2812, PS/2 and SWD were chosen after we froze the instruction set, and none of them needed a hardware change.</p></div>
 <div class="list">@@PROTO@@</div>
 <div class="wide" style="margin-top:28px"><h3>Beyond the contest suite</h3>
-<p>Watch a Morse key spell 2AM, read a Game Boy link or follow a SpaceWire startup sequence. The <a href="protocols.html">searchable protocol library</a> includes the programs above and more examples with pin captures from RTL simulation.</p></div>
+<p>Watch a Morse key spell 2AM, read a Game Boy link or follow a SpaceWire startup sequence. We ran @@FPGAPROGS@@ additional programs on two Icepi Zero boards independently. Step through <a href="demo/captures.html">@@FPGACASES@@ FPGA recordings</a> or download the firmware from the <a href="protocols.html">searchable protocol library</a>.</p></div>
 <div class="wide" style="margin-top:20px"><p class="dim">The fastest steady rate we tested, at the 50 MHz target clock. <a href="@@REPO@@#protocols">Full table with coverage</a></p></div></section>
 
 <section><div class="two"><div><h2>You can count the cycles yourself</h2>
@@ -152,6 +152,7 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <a href="@@REL@@"><b>Latest release</b><span>Layout, netlist, FPGA image and reports</span></a>
 <a href="@@VIEW@@"><b>Layout in 3D</b><span>Opens the Tiny Tapeout viewer</span></a>
 <a href="tinytapeout.gds"><b>Layout file</b><span>GDS, about 20 MB</span></a>
+<a href="demo/captures.html"><b>FPGA captures</b><span>Zoom in on measured output edges and download the raw trace</span></a>
 <a href="demo/"><b>Animated demo</b><span>How a protocol switch works. It plays a hand-made sample, not a test run</span></a>
 <a href="@@B@@docs/submission/verification.md"><b>Verification</b><span>Everything we checked, and what we did not</span></a>
 <a href="@@B@@firmware/README.md"><b>Firmware and tools</b><span>Protocol programs, assembler and quick start</span></a>
