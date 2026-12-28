@@ -129,7 +129,7 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <li>Our own firmware ran on both boards. We have not tested other makers' devices or real CAN transceivers.</li>
 <li>The link between the boards stretches the shortest WS2812 pulse from 400 to about 480 ns, so that signal was not at its true timing.</li>
 <li>In a harder test, one board tracked signals held back from development. It gave no wrong name while a known protocol played, but missed 21 of 140 changes to UART. <a href="@@V@@fpga-protocol-tracking/records/@@TR@@.md">Record</a></li>
-<li>Our first two recognition programs did not pass the test we set for them in advance. They named too few of the held-back signals, and got too many wrong. <a href="@@B@@docs/submission/classifier-contest.md">Results</a></li>
+<li>The recognition program in the demo knows our own signals at fixed speeds. On 1,400 varied signals held back from development, it failed the limit we had set in advance: 2.2 % wrong names, against 1 % allowed. A version that learned its rules from examples did worse. <a href="@@B@@docs/submission/classifier-contest.md">Results</a></li>
 </ul></section>
 <script>
 {
