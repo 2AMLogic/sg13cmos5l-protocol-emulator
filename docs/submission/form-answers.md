@@ -335,7 +335,7 @@ https://tinytapeout.com/terms/"*
 
 2) Vendored Three.js r185 in the static web run-log viewer (site/, website only, not part of the die or chip documentation): MIT License (Apache-2.0 compatible) — site/vendor/three/LICENSE (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/site/vendor/three/LICENSE).
 
-3) Passive silicon artwork macro in the GDS (tt_2am_owl_emblem, instance u_owl_art) and its source files: Apache License 2.0, with the owl mark reserved as a trademark of Two AM Logic Inc. under Apache-2.0 Section 6 — art/owl/NOTICE (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/art/owl/NOTICE) and art/README.md (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/art/README.md). Decision recorded in #992 (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/992).
+3) Passive silicon artwork macro in the GDS (tt_2am_owl_emblem, instance u_owl_art) and its source files: Apache License 2.0, with the owl mark reserved as a trademark of Two AM Logic, Inc. under Apache-2.0 Section 6 — art/owl/NOTICE (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/art/owl/NOTICE) and art/README.md (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/art/README.md). Decision recorded in #992 (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/992).
 ```
 <!-- form-answer:Q29:end -->
 
