@@ -112,6 +112,37 @@ async def test_data_pages_are_separate(dut):
     assert await markers(dut, 6) == [0xA3, 0x13, 0xA1, 0x11, 0xA2, 0x12]
 
 
+@cocotb.test()
+async def test_each_engine_has_its_own_data_page(dut):
+    """Four engines hold four different data pages at once; each reads its own memory."""
+    def word(eng, page): return (0x80 | eng << 4 | page) << 8 | 0x40 | page << 4 | eng
+    images = {}
+    for eng in range(4):
+        page = (eng + 1) % 4
+        code = [ldi(0, page), wctl(PM_PAGE, 0)]
+        code += [ldi(0, 0x0F), wctl(ENG_CTRL, 0)] if eng == 0 else []
+        # All four pages are set before anyone reads. CYC_LO ignores writes, so
+        # writing the values there shows them to the bench and changes nothing.
+        code += [wait(200), ldi(0, 0xC3), wctl(PM_ADDR, 0), rctl(1, PM_HI), rctl(2, PM_LO),
+                 wctl(CYC_LO, 1), wctl(CYC_LO, 2), HALT]
+        image = code + [HALT] * (1024 - len(code))
+        for p in range(4):
+            image[256 * p + 0xC3] = word(eng, p)
+        images[eng] = image
+    await load(dut, images)
+    seen = {eng: [] for eng in range(4)}
+    for _ in range(800):
+        await RisingEdge(dut.clk)
+        await ReadOnly()
+        for eng in range(4):  # an engine that has not run yet has unknown buses
+            byte = slice(8 * eng + 7, 8 * eng)
+            if (str(dut.u_ext.wctl.value[eng]) == "1"
+                    and int(dut.u_ext.addr.value[byte]) == CYC_LO):
+                seen[eng].append(int(dut.u_ext.wdata.value[byte]))
+    want = {eng: list(word(eng, (eng + 1) % 4).to_bytes(2, "big")) for eng in range(4)}
+    assert seen == want
+
+
 def writer(blocks, gap):
     """Engine 1: 256 * blocks words, high byte the block, low byte counting."""
     return [ldi(0, 0), ldi(1, 1), ldi(2, 1), ldi(3, blocks),
