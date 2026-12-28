@@ -5,7 +5,7 @@
     python3 site/home/build.py --check      build in memory and check it (used by lint)
 
 Test results are counted here from the evidence, and the design facts are read from the
-README, the UART program and the sign-off summary; neither is typed in. The page
+README, the UART program and the candidate layout and timing records; neither is typed in. The page
 uses board pair 2 only, and says why: pair 1's link was faulty. Nothing is loaded
 from another server.
 
@@ -75,7 +75,7 @@ def find(pattern: str, text: str) -> tuple[str, ...]:
 
 
 def entry() -> dict[str, str]:
-    """The contest sections: facts read from the README, the UART program and the sign-off summary."""
+    """The contest sections: facts read from the README, the UART program and the candidate layout and timing records."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8").replace("`", "")
     rows = {int(ln.split("|")[1]): ln for ln in readme.splitlines() if re.match(r"\| \d+ \| \*\*", ln)}
     assert set(rows) == {p[3] for p in PROTOCOLS} | {2}, "the README's protocol table changed"  # row 2 is UART receive
@@ -96,14 +96,27 @@ def entry() -> dict[str, str]:
         code.append(f'{op:<5}{args.strip():<13}<span class="dim">{cycles:>2}  {say[op]}</span>')
     assert total == 50, "the UART bit loop is no longer 50 cycles"
 
-    audit = json.loads((ROOT / "docs/data/silicon_assurance_summary.json").read_text(encoding="utf-8"))
-    signoff, head = audit["signoff_provenance"], audit["headline_summary"]
-    width, height = signoff["die_bbox_um"][2:]
+    # The older assurance summary belongs to the four-SRAM layout. Read
+    # the five-SRAM candidate from its actual flow and corner sweep instead.
+    timing = RECORDS / "librelane-corner-timing"
+    artifacts = timing / "artifacts/20261228-203000-222e0d4"
+    run = json.loads((artifacts / "gds-run-commit-id.json").read_text())
+    metrics = json.loads((artifacts / "final-metrics.json").read_text())
+    sweep = (timing / "records/20261228-203500-222e0d4.md").read_text()
+    if not run["commit"].startswith("222e0d44c") or metrics["design__instance__count__macros"] != 6:
+        raise ValueError("review candidate identity, memory count and owl macro")
+    for check in ("setup", "hold"):
+        margins = [float(v) for k, v in metrics.items() if k.startswith(f"timing__{check}__ws__corner:")]
+        if len(margins) != 3 or min(margins) <= 0:
+            raise ValueError(f"expected three positive {check} margins")
+    width, height = map(float, metrics["design__die__bbox"].split()[2:])
+    slow = find(r"^\| .slow_1p08V_125C. \| ([0-9.]+) \|", sweep)[0]
     return {
         "NP": str(len(PROTOCOLS)), "PROTO": proto, "CODE": "\n".join(code), "CYC": f"{total} cycles",
-        "RUN": f"{REPO}/actions/runs/{signoff['ci_run_id']}", "DIE": f"{width / 1000:.2f} × {height / 1000:.2f} mm",
-        "CELLS": f"{signoff['stdcell_instance_count']:,}",
-        "SLACK": f"{float(find(r'Setup WS [+]([0-9.]+) ns slow', head['track5_sta_timing'])[0]):.1f}",
+        "RUN": run["workflow_url"], "DIE": f"{width / 1000:.2f} × {height / 1000:.2f} mm",
+        "REV": run["commit"][:9], "CELLS": f"{metrics['design__instance__count__stdcell']:,}",
+        "USED": f"{metrics['design__instance__utilization']:.1%}",
+        "SLACK": slow, "MARGIN": f"{metrics['timing__setup__ws']:.4f}",
         "THM": find(r"^\| Lean 4 theorems .*\| (\d+) \|$", readme)[0],
         "LEC": find(r"^\| Equivalence against .*\| (\d+ of \d+) port bundles", readme)[0],
         "BUG": find(r"^\| Planted .*\| (\d+ of \d+) \|$", readme)[0],

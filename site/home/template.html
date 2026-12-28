@@ -42,12 +42,12 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>The 2AMPE4 has no UART, SPI or CAN block inside. It has four small processors that move pins at exactly the right clock cycle. Load a program and the pins speak your protocol.</p>
 <p class="dim">Our entry in the <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street Protocol Emulator ASIC Competition</a>, for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process. It comes with <a href="#product">workbench-io</a>, an instrument designed around it.</p>
 <div class="go"><a href="datasheet.pdf">Read the datasheet</a><a href="@@REL@@">Latest release</a><a href="@@REPO@@">Source on GitHub</a></div>
-</div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="755" alt="Routed layout of the chip: a wide rectangle of logic with four memory blocks and an owl drawn in metal at the right."></span><span class="die-label"><span>Layout · @@DIE@@ · Awaiting fabrication</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
+</div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="755" alt="Earlier layout with four memory blocks and an owl drawn in metal at the right."></span><span class="die-label"><span>Earlier layout · @@DIE@@ · Awaiting fabrication</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
 
 <section class="up" id="entry"><h2>The entry, item by item</h2>
 <div class="wide"><p>What the competition asks for, and where to find it.</p></div>
 <table><tbody>
-<tr><td>Layout that passes the Tiny Tapeout checks<td><a href="@@RUN@@">Build and precheck run</a> of the committed layout, and the <a href="@@VIEW@@">3D view</a>
+<tr><td>Layout that passes the Tiny Tapeout checks<td><a href="@@RUN@@">Build and precheck run</a> for @@REV@@, and the <a href="@@VIEW@@">3D view</a>
 <tr><td>Architecture and instruction set<td><a href="@@B@@docs/submission/architecture.md">Architecture</a> and the <a href="datasheet.pdf">datasheet</a>
 <tr><td>Assembler and example programs<td><a href="@@B@@firmware/README.md">Firmware guide</a> and the <a href="programming-guide.pdf">programming guide</a>
 <tr><td>How we verified it<td><a href="@@B@@docs/submission/verification.md">Verification report</a>, with its limits
@@ -56,13 +56,19 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <tr><td>Beyond the brief<td><a href="#product">workbench-io</a>, an open-hardware instrument designed around the chip
 </tbody></table></section>
 
-<section id="results"><h2>It recognized all @@N@@ random protocol switches</h2>
-<div class="wide"><p>Two FPGA boards ran the unmodified chip design. Board A switched protocol at random. Board B was told nothing: it had to notice, name the new protocol and load the matching program. Each dot is one switch, placed by how long the name took.</p></div>
+<section><div class="two"><div><h2>A word travels between two boards</h2>
+<p>One Icepi Zero wrote <code>0xCAFEBABE</code> to the other board’s shared memory and read it back. A 156.25 kHz SWD probe program sent the signals through a three-wire serial link. The test used the larger design with 1,024 words per engine.</p>
+<p><a href="@@V@@fpga-twoboard-host-txn/records/20261228-172516-cc21d40.md">See the four I²C and eight SWD tests</a></p></div>
+<div><h2>What reached the pins</h2><p>On a single board, all 16 internal traces passed their checks, including one partial capture. A separate logic analyzer recorded eight of those signals at 100 million samples per second. It caught all 32 bits of the infrared command when the internal trace memory filled after 30.</p>
+<p><a href="@@V@@fpga-16-protocol-saleae/records/20261228-144200-d676748.md">Inspect the board and analyzer traces</a></p></div></div></section>
+
+<section class="up" id="results"><h2>It recognized all @@N@@ random protocol switches</h2>
+<div class="wide"><p>Two FPGA boards ran the earlier design with 256 words per engine. Board A switched protocol at random. Board B was told nothing: it had to notice, name the new protocol and load the matching program. Each dot is one switch, placed by how long the name took.</p></div>
 <div id="plot"><svg id="svg" role="img" aria-label="Dot plot of the time to name each switch. The table below gives the same times."></svg><div id="tip"></div></div>
 <details><summary>Show the times as a table</summary><table><thead><tr><th>Protocol<th>Switches<th>Median, ms<th>95 %, ms<th>Worst, ms</thead><tbody>@@TBL@@</tbody></table></details>
-<div class="wide"><p class="dim">FPGA boards, not silicon, 27 December 2026. @@N10@@ switches came about 10 seconds apart and @@N1@@ about 1 second apart, unattended. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Full record and raw logs</a></p></div></section>
+<div class="wide"><p class="dim">FPGA run on 27 December 2026. @@N10@@ switches came about 10 seconds apart and @@N1@@ about 1 second apart, unattended. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Full record and raw logs</a></p></div></section>
 
-<section class="up"><h2>More test results</h2><div class="grid">
+<section><h2>More test results</h2><div class="grid">
 <div><b>0</b>wrong names, and none given in @@QUIET@@ stretches of noise or silence. <span class="dim">FPGA, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
 <div><b>@@CAN@@ of @@CAN@@</b>CAN frames acknowledged from one board to the other. <span class="dim">FPGA, <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">record</a></span></div>
 <div><b>@@HOLD@@ hour</b>of CAN traffic without once losing track of it. <span class="dim">FPGA, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
@@ -85,8 +91,8 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 </div>
 <p class="dim" style="margin-top:28px;max-width:62ch">Design stage: the schematics and layout pass their design checks, and the controller firmware passes its tests in simulation. No board has been built. Hardware and firmware are open source.</p></section>
 
-<section class="up" id="protocols"><h2>One chip, @@NP@@ protocols so far</h2>
-<div class="wide"><p>Each is a program, and each passes against a separate model of its protocol, in simulations of the design and of the routed layout. WS2812, PS/2 and SWD were chosen after we froze the instruction set, and none of them needed a hardware change.</p></div>
+<section class="up" id="protocols"><h2>@@NP@@ protocols in the original test suite</h2>
+<div class="wide"><p>Each program passed against a separate model in simulations of the original design and its 256-word routed layout. WS2812, PS/2 and SWD were chosen after we froze the instruction set, and none of them needed a hardware change.</p></div>
 <div class="list">@@PROTO@@</div>
 <div class="wide" style="margin-top:20px"><p class="dim">The fastest steady rate we tested, at the 50 MHz target clock. <a href="@@REPO@@#protocols">Full table with coverage</a></p></div></section>
 
@@ -100,27 +106,29 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 python3 firmware/tools/check_firmware.py</pre></div></div></section>
 
 <section class="up" id="design"><h2>How it works</h2><div class="grid">
-<div><h3>Protocols are programs</h3><p>Each protocol is a short program of up to 256 instruction words. Change the program and the same pins speak something else. <a href="@@B@@docs/submission/architecture.md">Architecture</a></p></div>
+<div><h3>Protocols are programs</h3><p>Each engine can run a program of up to 1,024 words in four 256-word pages. Change the program and the same pins speak something else. <a href="@@B@@docs/submission/architecture.md">Architecture</a></p></div>
 <div><h3>The timing is known in advance</h3><p>An instruction takes the same time whatever the data, so the assembler can tell you to the cycle when a pin moves. This is <a href="@@B@@docs/formal-proofs.md">formally proved</a>.</p></div>
-<div><h3>Four engines run at once</h3><p>Each has its own memory and its own pins. One can load a new protocol while the others keep talking.</p></div>
+<div><h3>Four engines run at once</h3><p>Each has dedicated program memory. A fifth memory lets engines pass data to one another. One can load a new protocol while the others keep talking.</p></div>
 </div>
 <h3 style="margin-top:36px">The chip in numbers</h3>
 <table><tbody>
 <tr><td>Size<td>@@DIE@@
-<tr><td>Engines<td>4, each with 256 words of program memory
+<tr><td>Engines<td>4, each with 1,024 words of program memory
 <tr><td>Instructions<td>16, frozen before the last protocols were written
-<tr><td>Logic cells<td>@@CELLS@@, plus 4 memory blocks
-<tr><td>Clock target<td>50 MHz, with @@SLACK@@ ns of the 20 ns cycle to spare in the worst case (Tiny Tapeout flow, after routing)
+<tr><td>Logic cells<td>@@CELLS@@ standard cells · @@USED@@ core utilization
+<tr><td>Memory<td>Five 1,024 × 16-bit SRAMs including the shared buffer
+<tr><td>Default clock<td>50 MHz · <a href="@@V@@librelane-corner-timing/records/20261228-203500-222e0d4.md">@@SLACK@@ ns worst setup margin</a>
+<tr><td>Layout @@REV@@<td><a href="@@V@@librelane-corner-timing/records/20261228-203000-222e0d4.md">60 MHz static timing</a> meets setup and hold at all three corners with @@MARGIN@@ ns worst setup margin
 </tbody></table></section>
 
 @@ART@@
 
 <section id="checks"><h2>How we checked it</h2><div class="grid">
 <div><b>@@THM@@</b>theorems, checked by the Lean proof assistant. They include the rule that data never changes an instruction's timing. <span class="dim"><a href="@@B@@docs/formal-proofs.md">Proofs</a></span></div>
-<div><b>@@LEC@@</b>groups of outputs and memory pins proved to behave the same in the routed layout as in the source design. <span class="dim"><a href="@@B@@docs/formal-verification.md">Method</a></span></div>
+<div><b>@@LEC@@</b>groups of outputs and memory pins matched the source design in equivalence checks of the earlier four-SRAM layout. <span class="dim"><a href="@@B@@docs/formal-verification.md">Method</a></span></div>
 <div><b>@@BUG@@</b>bugs we planted on purpose were caught by the proofs. <span class="dim"><a href="@@B@@docs/formal-verification.md">List</a></span></div>
-<div><b>3 corners</b>of voltage and temperature: every protocol above also ran on the routed layout with its real wire delays. <span class="dim"><a href="@@B@@docs/silicon-assurance-audit.md">Audit</a></span></div>
-</div><div class="wide" style="margin-top:28px"><p>Every result is a dated record that is never edited. A new one replaces it and says why, so the runs that failed are still there to read. <a href="@@REPO@@/tree/main/verification/records">All records</a></p></div></section>
+<div><b>3 corners</b>of voltage and temperature were used for delay simulation of the original @@NP@@ protocols on the 256-word layout. <span class="dim"><a href="@@B@@docs/silicon-assurance-audit.md">Audit</a></span></div>
+</div><div class="wide" style="margin-top:28px"><p>Each record identifies the tested revision. See the <a href="@@B@@docs/submission/verification.md">1,024-word verification report</a> for current timing, board tests and limits. <a href="@@REPO@@/tree/main/verification/records">All records</a></p></div></section>
 
 <section class="up" id="ai"><h2>AI agents designed it, and had to prove it</h2><div class="wide">
 <p>AI agents wrote the specification, the design, the programs, the proofs and the tests. A person set the direction and made the decisions reserved for them.</p>
