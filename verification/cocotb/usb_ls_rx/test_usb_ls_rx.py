@@ -40,7 +40,7 @@ from pathlib import Path
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ReadOnly, RisingEdge
+from cocotb.triggers import ReadOnly, RisingEdge, Timer
 from cocotb.utils import get_sim_time
 
 HERE = Path(__file__).resolve().parent
@@ -87,6 +87,30 @@ V_NAMES = {V_OK: "CRC_OK", V_CRC_BAD: "CRC_BAD", V_STUFF: "STUFF_ERR", V_TRUNC: 
 REPORT_STROBE = 0x10
 REPORT_STATUS = 0x08
 
+# Netlist knobs, set only by `verification/usb_ls_rx_pins.py` (the gate-level
+# and SDF entry point). The RTL request leaves every one at its default.
+#: True: a flattened netlist has no internal signals, so the RTL-only
+#: diagnostics (pin masks, run mask, E1/E2 inbox) are not read. Every test
+#: still runs and grades the pins.
+PINS_ONLY = False
+#: Stimulus and pin-read points after a `clk` pin edge (SDF alignment).
+DRIVE_OFFSET_NS = 0.0
+OBSERVE_OFFSET_NS = 0.0
+#: Settling time of each PM_CRC readback step on `ui_in` -> `uo_out`.
+CRC_SETTLE_NS = 1
+
+
+async def drive_edge(clk) -> None:
+    await RisingEdge(clk)
+    if DRIVE_OFFSET_NS:
+        await Timer(DRIVE_OFFSET_NS, unit="ns")
+
+
+async def observe_edge(clk) -> None:
+    await RisingEdge(clk)
+    if OBSERVE_OFFSET_NS:
+        await Timer(OBSERVE_OFFSET_NS, unit="ns")
+
 
 def _pid(t: int) -> int:
     return U.make_pid(t)
@@ -123,8 +147,6 @@ def bank_words(bank: int) -> list[int]:
 async def load_banks(dut) -> None:
     """Drive `loadseq.generate_multibank_steps` for the four banks and read
     each bank's PM_CRC back on `uo_out` as it commits."""
-    from cocotb.triggers import Timer
-
     banks = {b: bank_words(b) for b in range(4)}
     steps = loadseq.generate_multibank_steps(banks)
     crc_of = {}
@@ -138,16 +160,16 @@ async def load_banks(dut) -> None:
         dut.uio_in.value = uio_in
         dut.rst_n.value = rst_n
         dut.ena.value = ena
-        await RisingEdge(dut.clk)
+        await drive_edge(dut.clk)
         if idx in crc_of:
             bank, exp = crc_of[idx]
             sel = 0x80 | (bank & 3) << 2
             await Timer(1, unit="ns")
             dut.ui_in.value = sel
-            await Timer(1, unit="ns")
+            await Timer(CRC_SETTLE_NS, unit="ns")
             lo = int(dut.uo_out.value)
             dut.ui_in.value = sel | 0x02
-            await Timer(1, unit="ns")
+            await Timer(CRC_SETTLE_NS, unit="ns")
             hi = int(dut.uo_out.value)
             assert (hi << 8) | lo == exp, (
                 f"bank {bank} PM_CRC 0x{(hi << 8) | lo:04X} != 0x{exp:04X}")
@@ -178,12 +200,12 @@ class Report:
 
 
 async def monitor(dut, rep: Report, stop: dict, check_inbox: bool) -> None:
-    await RisingEdge(dut.clk)
+    await observe_edge(dut.clk)
     await ReadOnly()
     prev_strobe = (int(dut.uio_out.value) >> 4) & 1  # the strobe as it is now
     eop_write = None
     while not stop.get("done"):
-        await RisingEdge(dut.clk)
+        await observe_edge(dut.clk)
         rep.cycles += 1
         if check_inbox:
             # Sample the retiring read/write strobes and pre-edge valid flag.
@@ -206,6 +228,8 @@ async def monitor(dut, rep: Report, stop: dict, check_inbox: bool) -> None:
         uio = int(dut.uio_out.value)
         strobe = (uio >> 4) & 1
         if strobe != prev_strobe:
+            if oe & 0x18 != 0x18:  # a report on a pin that is not enabled
+                rep.oe_violations += 1
             rep.records.append((rep.cycles, int(dut.uo_out.value), (uio >> 3) & 1))
             prev_strobe = strobe
 
@@ -216,13 +240,14 @@ async def run_waveform(
     """Drive `wave` on `uio_in[1:0]` from `lead_cycles` after the call, until
     its end plus a margin, and collect the report."""
     rep = Report()
+    check_inbox = check_inbox and not PINS_ONLY
     stop = {"done": False}
     mon = cocotb.start_soon(monitor(dut, rep, stop, check_inbox))
     t0 = get_sim_time("ns") + lead_cycles * CLK_NS
     end = t0 + wave.end_ns + 4000.0
     while True:
-        await RisingEdge(dut.clk)
-        t = get_sim_time("ns")
+        await drive_edge(dut.clk)
+        t = get_sim_time("ns") - DRIVE_OFFSET_NS  # the edge's own time
         if t >= end:
             break
         dut.uio_in.value = wave.pin_byte_at(t + CLK_NS - SAMPLE_LEAD_NS - t0)
@@ -277,10 +302,11 @@ async def test_report_pins_and_no_drive_on_the_pair(dut):
     else owns a pin, and the D+/D- pair is never driven."""
     await start(dut)
     await ReadOnly()
-    assert int(dut.uo_mask_0.value) == 0x00 and int(dut.uo_mask_3.value) == 0xFF
-    assert int(dut.uio_mask_0.value) == 0xE7 and int(dut.uio_mask_3.value) == 0x18
-    assert int(dut.uio_mask_1.value) == 0x00 and int(dut.uio_mask_2.value) == 0x00
-    assert int(dut.eng_run_mask.value) == 0x0F
+    if not PINS_ONLY:
+        assert int(dut.uo_mask_0.value) == 0x00 and int(dut.uo_mask_3.value) == 0xFF
+        assert int(dut.uio_mask_0.value) == 0xE7 and int(dut.uio_mask_3.value) == 0x18
+        assert int(dut.uio_mask_1.value) == 0x00 and int(dut.uio_mask_2.value) == 0x00
+        assert int(dut.eng_run_mask.value) == 0x0F
     rep = await run_waveform(dut, U.render_ls_host_waveform([good_token()]))
     grade("pin check", rep, [(expected_bytes(good_token()), V_OK)])
     await ReadOnly()
@@ -391,6 +417,8 @@ async def test_shortest_eop_and_idle(dut):
     for name, pkts, exp, wave in _shortest_eop_cases():
         rep = await run_waveform(dut, wave, check_inbox=True)
         grade(name, rep, exp)
+        if PINS_ONLY:
+            continue
         assert len(rep.eop_pop_delays) == len(pkts), (name, rep.eop_pop_delays)
         assert max(rep.eop_pop_delays) <= 6, (name, rep.eop_pop_delays)
         dut._log.info("%s EOP write-to-pop clocks %s", name, rep.eop_pop_delays)
