@@ -425,6 +425,10 @@ added four complementary verification layers:
    | CAN 2.0A frames between two boards | 1,042 of 1,043 acknowledged | [fpga-can-handshake 20261227-190958](../../verification/records/fpga-can-handshake/records/20261227-190958-20bd873.md) |
    | One board tracks held-out signals, 1,040 segments | 0 wrong names on known protocols; 21 of 140 changes to UART missed | [fpga-protocol-tracking 20261227-053900](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md) |
 
+   In the two-board demo the link between the boards stretches pulses shorter
+   than its 480 ns frame, so the WS2812 "0" pulse (400 ns) arrives as about
+   480 ns: Board B did not see true WS2812 timing.
+
    Not covered: third-party devices, CAN transceivers, clock mismatch (the
    boards differ by under 0.5 ppm), and the ASIC's asynchronous inputs, because
    the wrapper adds an input synchroniser (DR 0021).

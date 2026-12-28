@@ -411,7 +411,7 @@ board's Pin 3, both ways, and ground), so no other wire is needed.
 
 | Piece | What it does |
 |---|---|
-| `lane_link.v` | Sends the four lane levels, and a 4-bit status, over one wire each way. It knows no protocol. A change is sent at once in a 480 ns frame; the delay from lane to lane is 533 ± 10 ns (`tb_lane_link.v`). Each bit is decided by 2 of 3 samples and each frame has a parity bit. |
+| `lane_link.v` | Sends the four lane levels, and a 4-bit status, over one wire each way. It knows no protocol. A change is sent at once in a 480 ns frame; the delay from lane to lane is 533 ± 10 ns (`tb_lane_link.v`). Each bit is decided by 2 of 3 samples and each frame has a parity bit. Pulses shorter than one frame are stretched: the WS2812 sender's 400 ns "0" pulse arrives as about 480 ns, so Board B does not see true WS2812 timing. |
 | `firmware/follower.asm` | Board B, Engine 0. Restarts the frozen classifier (`firmware/build/classify_rules.hex`) for as long as it runs. Drops the held name after 3 matching contrary answers, takes a name after 4 matching answers in a row, then loads that program from flash. "Unknown" counts for neither. |
 | `firmware/*_sender*.asm` | Board A's side of each conversation. Each exchange carries a new value, and a reply counts only if it fits that value. |
 | `follow_demo.py` | Runs the demo on boards or in simulation and writes one JSON line per slot, with the raw event log. `--report` recomputes every figure from those logs. |

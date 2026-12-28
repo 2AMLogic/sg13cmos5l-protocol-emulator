@@ -93,7 +93,9 @@ ECP5, 50 MHz). These are FPGA results, not silicon.
 One of the two board pairs is clearly noisier: in an added two-hour UART and CAN
 test it dropped CAN 16 times and the other pair never did. The cause was not
 separated from the boards themselves. There is no logic analyser capture of
-both boards together, and no video. Older notes below that say "no board"
+both boards together, and no video. The link between the boards stretches the
+WS2812 "0" pulse from 400 to about 480 ns, so Board B did not see true WS2812
+timing. Older notes below that say "no board"
 describe the state on their own dates.
 
 ### D4 dated update, 2026-12-24 (issue #924)
