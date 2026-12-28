@@ -1,0 +1,34 @@
+# Contest home page
+
+From the repository root, build the same static page as the Pages workflow.
+
+```sh
+python3 site/home/build.py --check
+python3 site/home/build.py --out site/home/preview
+node --test site/tests/*.test.mjs
+python3 -m http.server 8080 --bind 127.0.0.1 --directory site/home/preview
+```
+
+Open [the die art](http://127.0.0.1:8080/#die-art). The HTML and its controls also work from disk. The separate three.js demo uses ES modules and needs the server. The Tiny Tapeout workflow adds the downloadable routed design to the final deployment.
+
+## What visitors see
+
+The reference die image links to two views of a 288 × 264.6 µm artwork cell. The owl uses vertical gratings on Metal3 and the wordmark uses horizontal gratings on Metal2. The magnifier displays the GDS rectangles. The comparison dialog also offers a fixed, earlier waveform study from the original local viewer at 13.5°. Those traces are decorative.
+
+The model uses a camera looking down, a numerical aperture of 0.016 and one exposure for both directions across 31 tilts from 12° to 15°. It averages over nearby tracks to illustrate the color response. Bright field uses overhead illumination. The colors, brightness and fine detail await measurements on fabricated silicon. The optional Metal4 overlay comes from the reference route identified in `routing.json` and can change with routing.
+
+The home page compares the SHA-256 digest of `art/tt_2am_owl_emblem.gds` with `die-art/layout.sha256`. It describes a different cell as a proposed version. The comparison says nothing about full-chip signoff. The die photo and recorded results retain their original provenance.
+
+## Refresh the optical data
+
+The normal site build needs only the Python standard library. To recalculate the images, use the artwork generator from the color layout and an editable [chip-art checkout at eedfc67](https://github.com/2AMLogic/chip-art/tree/eedfc67619ed40338897bf78bf2c92883cad0cb3). Set `CHIP_ART_HOME` to that checkout.
+
+```sh
+scratch=$(mktemp -d)
+uv venv --python 3.12 "$scratch/venv"
+. "$scratch/venv/bin/activate"
+uv pip install -e "$CHIP_ART_HOME" klayout==0.30.12 numpy==2.5.5 scipy==1.18.1 pillow==13.0.0 pyyaml==6.0.5
+python site/home/render_art.py
+```
+
+Use `--art path/to/art` if the color layout lives on a separate branch. The renderer checks the two generated layers against the supplied GDS before computing visible areas. It refreshes the tilt frames, bright-field views, lens geometry, strap overlay and layout digest. The archived `trace-study.png` is separate. The 2AM Logic owl is a trademark of Two AM Logic, Inc. See [the artwork notice](../../art/owl/NOTICE).
