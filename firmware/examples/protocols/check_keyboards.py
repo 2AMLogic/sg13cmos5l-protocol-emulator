@@ -2,8 +2,24 @@
 from engine import Case
 
 
-def _open_drain(t, pins):
-    assert all(not (drive & level & pins) for _, _, level, drive in t.events)
+def _start(release, direction):
+    """After reset, preload while tri-stated, select open drain, then enable."""
+    return [(0, 0, 0, 0), (3, 0, release, 0), (4, 0, 0, 0), (6, 0, 0, direction)]
+
+
+def _check(t, expected):
+    """Require the complete pin state, including the idle lines, at every change.
+
+    A range allows for the phase of polling relative to an external edge.
+    Pulses from the host have fixed lengths even in those cases.
+    """
+    assert len(t.events) == len(expected)
+    for (edge, *actual), (when, *pins) in zip(t.events, expected):
+        assert actual == pins
+        if isinstance(when, range):
+            assert edge in when
+        else:
+            assert edge == when
 
 
 def _iec(eoi):
@@ -22,23 +38,20 @@ def _iec(eoi):
     inputs[end] = (0, 128)
 
     def check(t):
-        _open_drain(t, 128)
         handshake = t.edges(7, "oe")
         assert len(handshake) == (5 if eoi else 3)
-        assert handshake[0] == (8, 1)
-        ready = handshake[1][0]
+        ready, ack = handshake[1][0], handshake[-1][0]
         assert 1000 <= ready < 1070
-        if eoi:
-            confirm = handshake[2][0]
-            assert 10000 <= confirm - ready < 10020
-            assert handshake[3] == (confirm + 4000, 0)
-            assert t.edges(1, "uio") == [(confirm, 1)]
-        else:
-            assert not t.edges(1, "uio")
-        ack = handshake[-1][0]
         assert end <= ack < end + 75
-        assert t.edges(2, "uio") == [(ack, 1)]
-        assert t.at(ack) == (data, 6 if eoi else 4, 134)
+        expected = _start(128, 6) + [(8, 0, 0, 134), (ready, 0, 0, 6)]
+        if eoi:
+            # 200 us timeout plus three cycles to assert, then 80 us low.
+            confirm = ready + 10003
+            expected.extend([(confirm, 0, 2, 134), (confirm + 4000, 0, 2, 6)])
+        status = 2 if eoi else 0
+        expected.extend([(ack - 3, data, status, 6), (ack, data, status | 4, 134)])
+        _check(t, expected)
+
 
     return Case(end + 300, check, inputs)
 
@@ -53,12 +66,12 @@ def _xt(code):
     inputs[2200] = (0, 128)  # first start bit released after only 4 us
 
     def check(t):
-        assert not t.edges(0, "oe") and not t.edges(7, "oe")
-        assert not t.edges(2, "uio")
-        assert len(t.edges(1, "uio")) == 1
-        when = t.edges(1, "uio")[0][0]
+        valid = t.edges(1, "uio")
+        assert len(valid) == 1
+        when = valid[0][0]
         assert 40000 <= when < 40080
-        assert t.at(when) == (code, 2, 6)
+        _check(t, _start(129, 6) + [(when - 2, code, 0, 6), (when, code, 2, 6)])
+
 
     return Case(40200, check, inputs)
 
@@ -80,20 +93,26 @@ def _at(parity_ok):
         inputs[fall + 2000] = (0, 128 * bit + 1)
 
     def check(t):
-        _open_drain(t, 129)
-        assert t.edges(0, "oe") == [(9, 1), (6509, 0)]
-        assert t.edges(7, "oe")[0] == (6009, 1)
-        # Host drives only during request and data, sampled on rising edges.
-        levels = [1 - (t.at(11500 + i * 4000)[2] >> 7) for i in range(10)]
-        assert sum(b << i for i, b in enumerate(levels[:8])) == 0xF4
-        assert sum(levels[:9]) % 2 == 1 and levels[9] == 1
-        assert t.edges(7, "oe")[-1][0] < 47500
+        expected = _start(129, 6) + [
+            (9, 0, 0, 7), (6009, 0, 0, 135), (6509, 0, 0, 134)]
+        # F4, odd parity, stop. Host changes DATA 17 us after detecting
+        # a falling clock, well before the keyboard's rising-edge sample.
+        previous = 0
+        for i, bit in enumerate([0, 0, 1, 0, 1, 1, 1, 1, 0, 1]):
+            if bit != previous:
+                setup = 9500 + i * 4000 + 850
+                expected.append((range(setup, setup + 70), 0, 0, 6 if bit else 134))
+                previous = bit
         if parity_ok:
-            assert t.at(99000) == (0xFA, 2, 6)
-            assert t.at(97999)[1] == 0
+            valid = t.edges(1, "uio")
+            assert len(valid) == 1
+            when = valid[0][0]
+            assert 98000 <= when < 98080
+            expected.extend([(when - 2, 0xFA, 0, 6), (when, 0xFA, 2, 6)])
         else:
-            assert t.at(99000) == (0, 4, 6)
-            assert not t.edges(1, "uio")
+            expected.append((range(92000, 92080), 0, 4, 6))
+        _check(t, expected)
+
 
     return Case(99000, check, inputs)
 
@@ -107,31 +126,35 @@ def _sun():
 
     def check(t):
         # Inverted reset frame, start followed by the low bit of 01.
-        assert t.edges() == [(506, 1), (42173, 0), (83839, 1), (375506, 0)]
-        assert not t.edges(2)
-        events = t.edges(1)
-        assert len(events) == 4
+        expected = [(0, 0, 0, 0), (3, 0, 0, 255)]
+        for bit, level in [(0, 1), (1, 0), (2, 1), (9, 0)]:
+            edge = 506 + round(bit * 50_000_000 / 1200)
+            expected.append((edge, level, 0, 255))
+        pulses = t.edges(1)
+        assert len(pulses) == 4
         for i, (start, byte) in enumerate(replies):
-            valid = events[i * 2][0]
-            assert events[i * 2 + 1] == (valid + 100, 0)
+            valid = pulses[i * 2][0]
             assert 395833 <= valid - start < 395960
-            assert t.at(valid) == (2, byte, 255)
+            expected.extend([(valid - 2, 0, byte, 255), (valid, 2, byte, 255),
+                             (valid + 100, 0, byte, 255)])
+        _check(t, expected)
+
 
     return Case(1270000, check, inputs)
 
 
 def _lk201(mask):
     def check(t):
-        assert t.edges(1) == [(208841, 1)]
-        assert t.at(507)[0] == 1
-        for frame, expected in enumerate([0x13, 0x80 | mask]):
-            levels = [t.at(508 + round((frame * 10 + i + 0.5) * 50_000_000 / 4800))[0] & 1
-                      for i in range(10)]
-            assert levels[0] == 0 and levels[9] == 1
-            assert sum(b << bit for bit, b in enumerate(levels[1:9])) == expected
-        for edge, _ in t.edges()[1:]:
-            periods = round((edge - 508) * 4800 / 50_000_000)
-            assert abs((edge - 508) * 4800 - periods * 50_000_000) <= 2400
+        expected = [(0, 0, 0, 0), (8, 1, 0, 0)]
+        for frame, byte in enumerate([0x13, 0x80 | mask]):
+            bits = [0] + [byte >> n & 1 for n in range(8)] + [1]
+            for i, bit in enumerate(bits):
+                if bit != expected[-1][1]:
+                    edge = 508 + round((frame * 10 + i) * 50_000_000 / 4800)
+                    expected.append((edge, bit, 0, 0))
+        expected.append((508 + round(20 * 50_000_000 / 4800), 3, 0, 0))
+        _check(t, expected)
+
 
     return Case(209000, check, {1: (mask | 0xA0, 0), 1000: (0, 0)})
 
@@ -147,14 +170,15 @@ def _amiga(code):
     inputs[25500] = (0, 129)
 
     def check(t):
-        _open_drain(t, 1)
         pulse = t.edges(0, "oe")
         assert len(pulse) == 2
         when = pulse[0][0]
-        assert 25500 < when < 26100
-        assert pulse == [(when, 1), (when + 4500, 0)]
-        assert t.at(when) == (code, 2, 3)
-        assert t.at(when + 4500) == (code, 2, 2)
+        # Eight clocks complete at 24500. Allow one polling interval
+        # and decoding, then require a 30 us turnaround and a 90 us ACK.
+        assert 24500 <= when - 1502 < 24580
+        _check(t, _start(1, 2) + [(when - 1502, code, 0, 2),
+                                  (when, code, 2, 3), (when + 4500, code, 2, 2)])
+
 
     return Case(31000, check, inputs)
 
@@ -172,17 +196,25 @@ def _mac():
         inputs[fall + 8000] = (0, 128 | bit)
 
     def check(t):
-        _open_drain(t, 1)
-        assert t.edges(0, "oe")[0] == (107, 1)
-        command = 0
-        for i in range(8):
-            sample = 18000 + i * 20000
-            command = command * 2 + (1 - (t.at(sample)[2] & 1))
-        assert command == 0x14
-        release = t.edges(0, "oe")[-1]
-        assert 158000 < release[0] < 170000 and release[1] == 0
-        assert t.at(295499) == (0, 0, 2)
-        assert t.at(296000) == (9, 2, 2)
+        expected = _start(1, 2) + [(107, 0, 0, 3)]
+        # Model command 14, MSB first. Only drive zeros, and only
+        # transition inside one poll interval of the falling edge.
+        previous = 0
+        for i, bit in enumerate([0, 0, 0, 1, 0, 1, 0, 0]):
+            if bit != previous:
+                fall = 5000 + 20000 * i
+                expected.append((range(fall, fall + 255), 0, 0, 2 if bit else 3))
+                previous = bit
+        # Release 120 us after the last rise. Keep DATA released all
+        # the way through the response and export the model before valid.
+        expected.append((range(160000, 160255), 0, 0, 2))
+        valid = t.edges(1, "uio")
+        assert len(valid) == 1
+        when = valid[0][0]
+        assert 295500 <= when < 295765
+        expected.extend([(when - 2, 9, 0, 2), (when, 9, 2, 2)])
+        _check(t, expected)
+
 
     return Case(298000, check, inputs)
 

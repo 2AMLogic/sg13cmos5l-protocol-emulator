@@ -6,7 +6,7 @@ inputs on the chip. The digital pins are on the logic side of any transceiver.
 from engine import Example, delay, wave
 
 CLOCK = 50_000_000
-LIN_SPEC = "https://www.lin-cia.org/fileadmin/microsites/lin-cia.org/resources/documents/LIN_2.2A.pdf"
+LIN_SPEC = "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/16-bit/18786/3/LIN_Specification_Package_2.2A.pdf"
 WIEGAND_SPEC = "https://soyal.com/faq.php?act=view&id=732"
 
 
@@ -157,7 +157,7 @@ def _frames():
                       "UIO0 D0, UIO1 D1", wiegand(n), WIEGAND_SPEC)
     yield Example("iso7816", "ISO 7816-3", "9,600 baud",
                   "Card-side inverse convention ATR with TS, T0 and guard time",
-                  "UIO0 I/O, open drain", inverse_atr(), "https://cardwerk.com/iso-7816-part-3/")
+                  "UIO0 I/O, open drain", inverse_atr(), "https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ApplicationNotes/ApplicationNotes/01370A.pdf#page=5")
     yield Example("rc5", "RC-5 infrared", "36 kHz carrier",
                   "14-bit Manchester TX with 32-pulse bursts at one-third duty",
                   "UO0 TX", rc5(), "https://www.st.com/resource/en/application_note/an4834-implementation-of-transmitters-and-receivers-for-infrared-remote-control-protocols-with-stm32cube-stmicroelectronics.pdf")

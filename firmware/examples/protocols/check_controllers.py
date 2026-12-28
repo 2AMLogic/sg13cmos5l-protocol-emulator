@@ -6,6 +6,20 @@ decode returned reports and check the timing and direction of bus pins.
 from engine import Case, Trace
 
 
+def _enabled(mask=255):
+    """Output latches stay low at reset. Enable the result pins on edge 5."""
+    return [(0, 0, 0, 0), (5, 0, 0, mask)]
+
+
+def _check(t, expected):
+    """Compare all pins through idle periods as well as active bus phases."""
+    changes = []
+    for state in expected:
+        if not changes or state[1:] != changes[-1][1:]:
+            changes.append(state)
+    assert t.events == changes
+
+
 def _contacts(trace):
     assert trace.events == [
         (0, 0, 0, 0), (11, 9, 0, 0), (21, 16, 0, 0),
@@ -26,17 +40,15 @@ def _timers(initial, changes, readings):
         inputs[edge] = (levels, 0)
 
     def check(t):
-        assert t.edges(7) == [(7, 1), (257, 0)]
-        assert t.at(257) == (initial, 0, 255)
+        expected = _enabled() + [(7, 128, 0, 255), (257, initial, 0, 255)]
         # Sampled vector follows the new timestamp by exactly one cycle.
-        actual = [(edge, vector, tick) for edge, vector, tick, _ in t.events if edge > 257]
-        wanted = []
         old = initial
         for tick, vector in readings:
             sample = 257 + 500 * tick
-            wanted += [(sample + 5, old, tick), (sample + 6, vector, tick)]
+            expected += [(sample + 5, old, tick, 255), (sample + 6, vector, tick, 255)]
             old = vector
-        assert actual == wanted
+        _check(t, expected)
+
 
     return Case(6500, check, inputs)
 
@@ -47,18 +59,20 @@ def _banks(select, raw, pressed, mask, clear=False):
     inputs = {start + i * 250 + 50: (value | (255 ^ mask), 0) for i, value in enumerate(raw)}
 
     def check(t):
+        expected = _enabled(mask)
         if clear:
-            assert t.edges(1) == [(107, 1), (207, 0)]
-            assert t.at(107)[0] == 3
-        pulses = []
+            expected += [(7, 1, 0, mask), (107, 3, 0, mask)]
+        previous = 0
         for i, code in enumerate(select):
             slot = start + 250 * i
-            assert t.at(slot)[0] == code
-            assert t.at(slot + 103) == (code | 128, pressed[i], mask)
-            assert t.at(slot + 249)[0] == code
-            pulses.extend([(slot + 103, 1), (slot + 113, 0)])
-        assert t.edges(7) == pulses
-        assert t.at(start + len(select) * 250)[0] == 1
+            # Keep the previous report while the selector settles.
+            expected.extend([(slot, code, previous, mask), (slot + 101, code, pressed[i], mask),
+                             (slot + 103, code | 128, pressed[i], mask),
+                             (slot + 113, code, pressed[i], mask)])
+            previous = pressed[i]
+        expected.append((start + 250 * len(select), 1, previous, mask))
+        _check(t, expected)
+
 
     return Case(start + 250 * len(select) + 40, check, inputs)
 
@@ -75,14 +89,24 @@ def _shift_pad(report, chain=False):
               for i, value in enumerate(bits)}
 
     def check(t):
-        assert t.edges(1) == ([] if chain else [(7, 1), (607, 0)])
-        assert t.edges() == [(7, 1)] + [(start + n * half, n % 2) for n in range(2 * len(bits))]
-        pulses = []
+        expected = _enabled()
+        if chain:
+            expected.append((7, 1, 0, 255))
+        else:
+            expected += [(7, 3, 0, 255), (607, 1, 0, 255)]
+        last = 0
         for i, value in enumerate(report):
+            for n in range(16):
+                edge = start + (16 * i + n) * half
+                expected.append((edge, n % 2, last, 255))
+            # The byte is stable two cycles before VALID and held until
+            # the next byte. No extra pulse is allowed at the chain break.
             rising = start + (15 + 16 * i) * half
-            assert t.at(rising + 5) == (5, value, 255)
-            pulses.extend([(rising + 5, 1), (rising + 17, 0)])
-        assert t.edges(2) == pulses
+            expected += [(rising + 3, 1, value, 255), (rising + 5, 5, value, 255),
+                         (rising + 17, 1, value, 255)]
+            last = value
+        _check(t, expected)
+
 
     return Case(start + len(bits) * half * 2 + 10, check, inputs)
 
@@ -99,20 +123,24 @@ def _joybus(request, report):
         inputs[edge + (50 if level else 150)] = (0, 1)
 
     def check(t):
-        # A low on the open-drain bus requires output enable and a zero latch.
-        assert all(not (out & oe & 1) for _, _, out, oe in t.events)
-        drive = t.edges(0, "oe")
-        assert len(drive) == 2 * (1 + len(bits))
+        # Preload before enabling the strobe and switching the bus to
+        # open drain. The data latch then remains low, even on release.
+        expected = [(0, 0, 0, 0), (3, 0, 1, 0), (5, 0, 1, 2), (6, 0, 0, 2)]
         for i, bit in enumerate(bits + [1]):
             edge = 104 + 200 * i
-            assert drive[2*i:2*i + 2] == [(edge, 1), (edge + (50 if bit else 150), 0)]
+            expected += [(edge, 0, 0, 3), (edge + (50 if bit else 150), 0, 0, 2)]
         strobes = t.edges(1, "uio")
         assert len(strobes) == 2 * len(report)
         for i, byte in enumerate(report):
-            valid = strobes[2*i][0]
-            assert strobes[2*i:2*i + 2] == [(valid, 1), (valid + 1, 0)]
-            assert 100 < valid - (response + (8*i + 7) * 200) < 180
-            assert t.at(valid) == (byte, 2, 2)
+            valid = strobes[2 * i][0]
+            # Final bit 1 is already high at the midpoint. For a zero,
+            # wait for its late rising edge before reporting the byte.
+            final = response + (8 * i + 7) * 200
+            ready = final + (100 if byte & 1 else 150)
+            assert 5 <= valid - ready <= 16
+            expected += [(valid - 2, byte, 0, 2), (valid, byte, 2, 2), (valid + 1, byte, 0, 2)]
+        _check(t, expected)
+
 
     return Case(response + 1600 * len(report) + 300, check, inputs)
 
@@ -123,19 +151,25 @@ def _link(rate, sent, received):
     finish = 7 + round(400_000_000 / rate)
 
     def check(t):
-        edges = t.edges()
-        assert edges[0] == (7, 1) and len(edges) == 17
-        for n, (edge, state) in enumerate(edges[1:], 1):
-            assert abs((edge - 7) * rate - n * 25_000_000) <= rate // 2
-            assert state == (n + 1) % 2
-            assert t.at(edge)[0] >> 1 == _bits([sent])[(n - 1) // 2]
-        assert t.at(finish + 6)[1:] == (received, 255)
+        expected = _enabled() + [(7, 1, 0, 255)]
+        for n, level in enumerate(_bits([sent])):
+            for clk in (0, 1):
+                # The accumulated timing error is at most half of one 20 ns cycle.
+                half_cycles = 2 * n + 1 + clk
+                edge = 7 + round(half_cycles * 25_000_000 / rate)
+                expected.append((edge, 2 * level + clk, 0, 255))
+        expected.append((finish + 6, expected[-1][1], received, 255))
+        _check(t, expected)
+
 
     return Case(finish + 50, check, inputs)
 
 
 def _mouse(xb, yb):
     def check(t):
+        assert [row[0] for row in t.events] == [0] + [3 + i * 2500 for i in range(9)]
+        assert t.events[0] == (0, 0, 0, 0)
+        assert all(not (value & 192 or out or oe) for _, value, out, oe in t.events)
         assert t.edges(4) == [(3, 1), (2503, 0), (10003, 1)]
         assert t.edges(5) == [(3, 1), (12503, 0), (20003, 1)]
         gray = [0, 1, 3, 2]
@@ -164,7 +198,7 @@ def _maple(t: Trace):
     bits = []
     for i, (edge, clk, value) in enumerate(falls[6:-3]):
         assert clk == i % 2
-        assert edge == falls[6][0] + 25 * i
+        assert edge == 243 + 25 * i
         assert t.at(edge - 8)[0] == (1 << clk) | (value << (1 - clk))
         assert t.at(edge + 8)[0] == value << (1 - clk)
         bits.append(value)
@@ -172,6 +206,25 @@ def _maple(t: Trace):
         int("".join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits), 8))
     assert (length, sender, target, command) == (0, 0, 0x20, 1)
     assert checksum == length ^ sender ^ target ^ command
+
+    # Account for every rising edge as well. During sync, B pulses
+    # four times while A is held low. Data must be stable for the
+    # final eight cycles before each strobe and nine cycles after it.
+    expected = [(0, 0, 0, 0), (3, 3, 0, 0), (103, 2, 0, 0)]
+    for i in range(4):
+        expected += [(115 + i * 25, 0, 0, 0), (128 + i * 25, 2, 0, 0)]
+    expected.append((215, 3, 0, 0))
+    for edge, clk, value in falls[6:-3]:
+        line = value << (1 - clk)
+        expected.extend([(edge - 16, 1 << clk, 0, 0), (edge - 8, 1 << clk | line, 0, 0),
+                         (edge, line, 0, 0)])
+    # End of packet uses two A pulses with B held low, then both high.
+    end = 227 + 25 * 40
+    expected += [(end, 3, 0, 0), (end + 12, 1, 0, 0)]
+    for i in (1, 2):
+        expected += [(end + 25 * i, 0, 0, 0), (end + 25 * i + 12, 1, 0, 0)]
+    expected.append((end + 75, 3, 0, 0))
+    _check(t, expected)
 
 
 def _playstation(ack=True):
@@ -186,16 +239,22 @@ def _playstation(ack=True):
             inputs[start + 2000] = (129, 0)
 
     def check(t):
+        expected = _enabled() + [(7, 7, 0, 255), (107, 3, 0, 255)]
         count = 5 if ack else 1
-        assert t.edges(2) == [(7, 1), (107, 0), (12147 if ack else 3033, 1)]
-        assert t.edges(0) == [(7, 1)] + [(607 + 2500 * i + 100 * n, n % 2)
-                                        for i in range(count) for n in range(16)]
+        previous = 0
         for i in range(count):
-            rising = 707 + 2500 * i
-            sent = sum((t.at(rising + 200 * j)[0] >> 1 & 1) << j for j in range(8))
-            assert sent == command[i]
-            assert t.at(rising + 1407) == (11, report[i], 255)
-        assert len(t.edges(3)) == 2 * count
+            first = 607 + 2500 * i
+            for n in range(8):
+                fall = first + 200 * n
+                cmd = (command[i] >> n & 1) << 1
+                expected += [(fall, cmd, previous, 255), (fall + 100, cmd | 1, previous, 255)]
+            previous = report[i]
+            # Return CMD to idle, strobe the result, wait for ACK with CLK high.
+            expected += [(first + 1505, 1, previous, 255), (first + 1507, 11, previous, 255),
+                         (first + 1519, 3, previous, 255)]
+        expected.append((12147 if ack else 3033, 7, previous, 255))
+        _check(t, expected)
+
 
     return Case(12300, check, inputs)
 
@@ -210,19 +269,27 @@ def _nunchuk(ack=True):
         inputs[start + 4050] = (0, 3)
 
     def check(t):
-        # In open-drain mode, OE is the inverse of the driven line state.
-        assert all(not (uo & oe) for _, _, uo, oe in t.events)
-        clocks = 9 * (1 + len(report))
-        assert t.edges(1, "oe") == [(507 + i * 250, 1 - i % 2) for i in range(2 * clocks + 2)]
-        assert [(e, v) for e, v in t.edges(0, "oe") if not (t.at(e)[2] & 2)] == [
-            (257, 1), (1007 + 500 * clocks, 0)]
-        levels = [(t.at(757 + i * 500)[2] & 1) ^ 1 for i in range(clocks)]
-        assert levels[:9] == [1, 0, 1, 0, 0, 1, 0, 1, 1]  # 0x52, read, release
-        for i, byte in enumerate(report):
-            assert levels[9 + i * 9:18 + i * 9] == [1] * 8 + [int(i == 5)]
-            assert t.at(9008 + 4500 * i)[0] == byte
-        if not ack:
-            assert all(not value for _, value, _, _ in t.events)
+        # SDA and SCL are low only when the corresponding driver is
+        # enabled. The preloaded high levels must disappear before START.
+        expected = [(0, 0, 0, 0), (3, 0, 3, 0), (4, 0, 0, 0), (257, 0, 0, 1)]
+        # 0x52, read, release for peripheral ACK. Release for every
+        # received byte and ACK all but the final byte.
+        levels = [1, 0, 1, 0, 0, 1, 0, 1, 1]
+        for i in range(len(report)):
+            levels.extend([1] * 8 + [int(i == 5)])
+        value, sda_drive = 0, 1
+        for i, level in enumerate(levels + [0]):  # prepare SDA low for STOP
+            fall = 507 + 500 * i
+            expected.append((fall, value, 0, 2 | sda_drive))
+            if i >= 9 and i % 9 == 8:
+                value = report[i // 9 - 1]
+                expected.append((fall + 1, value, 0, 2 | sda_drive))
+            sda_drive = 1 - level
+            expected += [(fall + 10, value, 0, 2 | sda_drive),
+                         (fall + 250, value, 0, sda_drive)]
+        expected.append((1007 + 500 * len(levels), value, 0, 0))
+        _check(t, expected)
+
 
     return Case(33000 if ack else 5600, check, inputs)
 

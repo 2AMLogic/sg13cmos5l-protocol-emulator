@@ -101,6 +101,8 @@ def _mfm(period, jitter):
             rx[edge + 15] = (0x80, 0)
 
     def check(t):
+        assert t.events and t.at(2) == (0, 0, 0)
+        assert t.edges(0, "oe") == [(3, 1)]
         assert all(oe == (1 if e >= 3 else 0) and data < 2 for e, _, data, oe in t.events)
         strobes = t.edges(0, "uio")
         assert len(strobes) == 2 * len(expected)
@@ -161,6 +163,8 @@ def _ibutton(fault=None):
                 rx[start + 2400] = (0, 1)
 
     def check(t):
+        assert t.events and t.events[0] == (0, 0, 0, 0)
+        assert t.at(2) == (0, 0, 0)
         assert all(v == 0 and oe < 2 for _, _, v, oe in t.events)
         pulses = t.edges(0, "oe")
         assert pulses[:2] == [(5, 1), (25_005, 0)]

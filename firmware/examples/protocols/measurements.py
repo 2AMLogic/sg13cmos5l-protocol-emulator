@@ -179,7 +179,7 @@ def examples():
                "UIO0 trigger, UIO1 gate, UO0 sync", trigger(True))
     yield tool("lock_in", "Lock-in reference", "500 kHz", "Continuous 90° square-wave pair",
                "UO0/1 I and Q", periodic([1, 3, 2, 0], [25] * 4))
-    yield tool("spi_monitor", "SPI logic analyzer", "500 kHz", "Passively reconstruct one mode-0 MOSI byte at a time",
+    yield tool("spi_monitor", "SPI logic analyzer", "500 kHz", "Read back-to-back mode-0 MOSI bytes and discard a partial byte",
                "UIO0/1/2 SCK/MOSI/CS, UO bytes", spi_monitor())
     yield tool("manchester", "Manchester clock recovery", "50–100 kbit/s", "Measure a training pulse, recover four bits",
                "UIO0 signal, UO decoded prefix", manchester())
