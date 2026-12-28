@@ -1,8 +1,8 @@
 ; usb_ls_rx_e2_protocol.asm -- Low-Speed USB receive on the frozen four-engine
 ; ISA (issue #913, DR 0031 Step 2a): Engine 2, the protocol engine.
 ;
-; Engine 1 delivers one mailbox byte per wire bit (0x00 / 0x01) and two event
-; bytes (0x81 = SE0 seen, 0x80 = line back to idle). Engine 2:
+; Engine 1 delivers one mailbox byte per wire bit (0x00 / 0x01), or one
+; end event (0x81 = confirmed SE0, 0x80 = sustained SE1). Engine 2:
 ;   - removes stuffed 0s with its own P2 (LINE_CFG 0x64: NRZ mode, stuff
 ;     rule "after N ones", N = 6). Fed every wire bit, P2 raises LINE_STUF
 ;     exactly on the bit that follows six 1s, which inside a valid packet is
@@ -20,6 +20,7 @@
 ;       0xC1 EOP, on a byte boundary or after one dribble bit
 ;       0xC4 EOP with a byte half assembled (a truncated packet)
 ;       0xC8 EOP after a bit-stuffing error (the packet was being discarded)
+;       0xD0 sustained SE1 ended the packet
 ;
 ; No CRC here. DR 0031 s.5.2 planned the CRC on this engine with a field gate
 ; taken at every byte boundary; this issue puts the CRC on Engine 3, which
@@ -31,21 +32,21 @@
 ;           R2 = 0x80 (bit 7: set on event bytes), R3 = bits still to come.
 ;
 ; MBOX_DATA is read once per byte (DR 0031 s.5.4: the read pops). The bit
-; goes to P2 and into R1 before the event test, because AND destroys R0. An
-; event byte therefore also reaches P2 and R1: `init` rewrites LINE_CFG and
-; reloads R3, and R1[0] still tells 0x81 (1) from 0x80 (0) at `event`,
-; with the wire bit before it still in R1[1].
+; goes into R1 before the event test, because AND destroys R0. Only wire
+; bits reach P2. At an event R1[0] distinguishes SE0 from SE1, and R1[1]
+; holds the last de-stuffed bit. LINE_STUF still describes the last *wire*
+; bit. Reset all packet state in one place after reporting the event.
 ;
 ; Timing (the .cyclesec totals below): the mailbox poll is 3 cycles, an
 ; ordinary bit 13 from the popping RCTL back to the poll, a stuffed bit 14,
-; and the byte boundary 23 -- under the 27-cycle bound of DR 0031 s.5.4. The
-; event path waits before it reports, so Engine 3 has finished the last
-; byte of the packet before the EOP message arrives.
+; and the byte boundary 26. The event path reaches its write only after
+; Engine 3 has had time to pop the last byte's high nibble (DR 0035 s.3).
 
 .cyclesec e2_init
 init:
         LDI   R2, 0x80          ; event mask
         LDI   R3, 8             ; bits in the first byte
+        LDI   R1, 0             ; empty assembly register
         LDI   R0, 0x64          ; P2 as a receive de-stuffer (clears its run count)
         WCTL  LINE_CFG, R0
         JMP   poll
@@ -63,11 +64,11 @@ poll:
 .endcyclesec
 .cyclesec e2_bit
         RCTL   R0, MBOX_DATA    ; 1  the byte (pops it; the only read)
-        WCTL   LINE_PUT, R0     ; 1  P2 counts the run (bit 0; see `event`)
         SHF    R1, LEFT         ; 1
         OR     R1, R0           ; 1  bit 0 = the new bit
         AND    R0, R2           ; 1  Z iff a data bit (R0 is destroyed)
         BNZ    event            ; 1
+        WCTL   LINE_PUT, R1     ; 1  P2 counts the run from the new bit in R1[0]
         RCTL   R0, LINE_STUF    ; 1  overwrites R0 with the stuff flag
         AND    R0, R0           ; 1  Z iff the bit was not stuffed
         BNZ    stuffed          ; 1
@@ -103,9 +104,8 @@ stuffed:
 .endcyclesec
 
 ; ---------------------------------------------------------------------------
-; A stuff error. Discard the rest of the packet, up to its SE0 event byte.
-; The line-left-SE0 byte that follows it goes through the normal event
-; path, which only runs `init`.
+; A stuff error. Discard the rest of the packet up to the end event,
+; then report the first error and reset.
 ; ---------------------------------------------------------------------------
 .cyclesec e2_reject_poll
 reject:
@@ -117,46 +117,49 @@ reject:
         RCTL   R0, MBOX_DATA    ; 1  the byte (pops it)
         AND    R0, R2           ; 1  Z iff a data bit
         BZ     reject           ; 1  discard it
-        WAIT   7                ; 1..8   let Engine 3 take the last byte first
-        LDI    R0, 0xC8         ; EOP after a bit-stuffing error
-        WCTL   MBOX_DATA, R0
-        JMP    init
+        JMP    ev_stuff
 .endcyclesec
 
 ; ---------------------------------------------------------------------------
-; An event byte. Per-packet state is reset in `init`: its WCTL LINE_CFG is
-; the only thing that clears P2's run count, and R3 may hold a dribble bit.
-; Without it a count of 6 left by one packet drops a bit of the next.
-;
-; 0x80 (line left SE0) goes straight to `init`: the next packet's SYNC may be
-; only one bit time of idle away and the mailbox holds one byte.
-;
-; 0x81 (SE0) reports the packet end, after a WAIT so that Engine 3 has popped
-; the last byte's high nibble before the message lands. EOP is clean on a byte
-; boundary (R3 = 8) or after exactly one dribble bit (R3 = 7 and that bit, now
-; R1[1], is a 1); anything else is a truncated packet.
+; At a byte boundary, probe P2 with a dummy 0: a flagged slot means the
+; transmitter owed a stuffed 0 before EOP. One bit past the boundary is
+; dribble only if the last wire bit was an unstuffed 1. In that case the
+; dribble itself may take P2's run to six. That run ends with this packet.
 ; ---------------------------------------------------------------------------
 .cyclesec e2_event
-event:                          ; 7   the BNZ at cycle 6 of `e2_bit` was taken
+event:                          ; 5 clocks after the popping RCTL
         LDI    R0, 0x01
-        AND    R0, R1           ; Z iff R1[0] = 0: the line left SE0
-        BZ     init             ; nothing to report: the next SYNC is close
-        WAIT   7                ; let Engine 3 take the last byte first
+        AND    R0, R1
+        BZ     ev_se1           ; 0x80: sustained SE1
         LDI    R0, 0x08         ; on a byte boundary?
         XOR    R0, R3           ; Z iff R3 = 8
-        BZ     ev_clean
+        BZ     ev_aligned
         LDI    R0, 0x07         ; exactly one bit past it?
         XOR    R0, R3
         BNZ    ev_trunc
-        LDI    R0, 0x02         ; that bit, under the event byte: a dribble is
-        AND    R0, R1           ; the line held (a 1); a transition (0) is not
-        BZ     ev_trunc
+        RCTL   R0, LINE_STUF
+        AND    R0, R0
+        BNZ    ev_trunc         ; the last wire bit was a stuffed transition
+        LDI    R0, 0x02
+        AND    R0, R1
+        BZ     ev_trunc         ; the last wire bit was an ordinary transition
 ev_clean:
         LDI    R0, 0xC1         ; EOP
+ev_report:
         WCTL   MBOX_DATA, R0
         JMP    init
+ev_aligned:
+        WCTL   LINE_PUT, R0     ; R0 = 0; probes a pending stuff slot
+        RCTL   R0, LINE_STUF
+        AND    R0, R0
+        BZ     ev_clean
+ev_stuff:
+        LDI    R0, 0xC8
+        JMP    ev_report
 ev_trunc:
-        LDI    R0, 0xC4         ; EOP with a byte half assembled
-        WCTL   MBOX_DATA, R0
-        JMP    init
+        LDI    R0, 0xC4
+        JMP    ev_report
+ev_se1:
+        LDI    R0, 0xD0
+        JMP    ev_report
 .endcyclesec

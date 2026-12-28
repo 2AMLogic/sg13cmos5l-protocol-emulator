@@ -1,6 +1,6 @@
 """Low-Speed USB receive-only on the four-engine top (issue #913, DR 0031 Step 2a).
 
-The claim under test: the committed programs `firmware/asm/usb_ls_rx_e{0..3}_*.asm`
+The claim under test: the committed programs `usb_ls_rx_e{0..3}_*.asm` beside this bench
 (banks 0..3, loaded over the real banked `MODE=1` serial load pins, DR 0027
 path A), running on the real top `tt_um_2amlogic_protocol_emulator` with no
 RTL or ISA change, **decode and CRC-check 1.5 Mbit/s low-speed packets that an
@@ -79,9 +79,10 @@ V_NO_CRC = 0xA4
 V_INCOMPLETE = 0xA5
 V_BAD_PID = 0xA6
 V_FRAME = 0xA7
+V_SE1 = 0xA8
 V_NAMES = {V_OK: "CRC_OK", V_CRC_BAD: "CRC_BAD", V_STUFF: "STUFF_ERR", V_TRUNC: "TRUNCATED",
            V_NO_CRC: "NO_CRC_FIELD", V_INCOMPLETE: "INCOMPLETE", V_BAD_PID: "BAD_PID",
-           V_FRAME: "BAD_FRAME"}
+           V_FRAME: "BAD_FRAME", V_SE1: "SE1"}
 
 REPORT_STROBE = 0x10
 REPORT_STATUS = 0x08
@@ -161,6 +162,7 @@ class Report:
         self.records: list[tuple[int, int, int]] = []
         self.oe_violations = 0
         self.cycles = 0
+        self.eop_pop_delays: list[int] = []
 
     def packets(self) -> list[tuple[list[int], int | None]]:
         out, cur = [], []
@@ -175,14 +177,29 @@ class Report:
         return out
 
 
-async def monitor(dut, rep: Report, stop: dict) -> None:
+async def monitor(dut, rep: Report, stop: dict, check_inbox: bool) -> None:
     await RisingEdge(dut.clk)
     await ReadOnly()
     prev_strobe = (int(dut.uio_out.value) >> 4) & 1  # the strobe as it is now
+    eop_write = None
     while not stop.get("done"):
         await RisingEdge(dut.clk)
-        await ReadOnly()
         rep.cycles += 1
+        if check_inbox:
+            # Sample the retiring read/write strobes and pre-edge valid flag.
+            # Looking only at stored data misses an overwrite by the same value.
+            valid = int(dut.mbox_valid.value) & 0x04
+            if int(dut.mbox_w1.value):
+                msg = int(dut.eng1_wdata.value)
+                assert not valid, f"E1 overwrote E2's inbox with {msg:#04x} at clock {rep.cycles}"
+                if msg == 0x81:
+                    eop_write = rep.cycles
+            if int(dut.mbox_clr_2.value):
+                assert valid, f"E2 popped an empty inbox at clock {rep.cycles}"
+                if eop_write is not None:
+                    rep.eop_pop_delays.append(rep.cycles - eop_write)
+                    eop_write = None
+        await ReadOnly()
         oe = int(dut.uio_oe.value)
         if oe & 0x23:  # uio[1:0] (the pair) and uio[7:5] are never driven
             rep.oe_violations += 1
@@ -193,12 +210,14 @@ async def monitor(dut, rep: Report, stop: dict) -> None:
             prev_strobe = strobe
 
 
-async def run_waveform(dut, wave: U.LsHostWaveform, lead_cycles: int = 60) -> Report:
+async def run_waveform(
+    dut, wave: U.LsHostWaveform, lead_cycles: int = 60, *, check_inbox: bool = False,
+) -> Report:
     """Drive `wave` on `uio_in[1:0]` from `lead_cycles` after the call, until
     its end plus a margin, and collect the report."""
     rep = Report()
     stop = {"done": False}
-    mon = cocotb.start_soon(monitor(dut, rep, stop))
+    mon = cocotb.start_soon(monitor(dut, rep, stop, check_inbox))
     t0 = get_sim_time("ns") + lead_cycles * CLK_NS
     end = t0 + wave.end_ns + 4000.0
     while True:
@@ -353,6 +372,15 @@ def _shortest_eop_cases():
                    U.render_ls_host_waveform(
                        pkts, bit_period_ns=_period(off), idle_bits=1, t0_ns=100.0,
                        edge_jitter_ns=71.0, jitter_seed=seed))
+    # At the fast limit seed 0 samples the one-bit J interval as only 656 ns.
+    # Seed 7 places an EOP write while E2 is still draining the final byte.
+    out = replace(token(1, 5, 2), eop_se0_ns=U.LS_EOP_SE0_MIN_NS)
+    for count, offset, seed in ((2, 0.2, 0), (8, 70.0, 7)):
+        pkts = [out] * count
+        yield (f"shortest OUT train, seed {seed}", pkts, [(expected_bytes(out), V_OK)] * count,
+               U.render_ls_host_waveform(
+                   pkts, bit_period_ns=_period(0.015), idle_bits=1, t0_ns=offset,
+                   edge_jitter_ns=71.0, jitter_seed=seed))
 
 
 @cocotb.test()
@@ -360,16 +388,30 @@ async def test_shortest_eop_and_idle(dut):
     """Back-to-back packets at the stated limits -- 670 ns of EOP SE0 and one
     bit time of idle J -- lose nothing on either event path of Engine 2."""
     await start(dut)
-    for name, _pkts, exp, wave in _shortest_eop_cases():
-        rep = await run_waveform(dut, wave)
+    for name, pkts, exp, wave in _shortest_eop_cases():
+        rep = await run_waveform(dut, wave, check_inbox=True)
         grade(name, rep, exp)
+        assert len(rep.eop_pop_delays) == len(pkts), (name, rep.eop_pop_delays)
+        assert max(rep.eop_pop_delays) <= 17, (name, rep.eop_pop_delays)
+        dut._log.info("%s EOP write-to-pop clocks %s", name, rep.eop_pop_delays)
 
 
 def _trailing_cases():
-    for pkt in (good_token(), data(0x3, bytes([0xFF] * 8))):
+    for pkt, extra in [(good_token(), 0), (data(0x3, bytes([0xFF] * 8)), 0),
+                       *((pkt, 1) for pkt in _five_ones_packets())]:
         held = replace(pkt, dribble_bits=1)
-        moved = U.LsHostPacket(list(pkt.bits) + [0])
+        # With five trailing 1s, another data 1 forces a stuffed zero.
+        # After de-stuffing, the malformed tail looks like the legal held bit.
+        moved = U.LsHostPacket([*pkt.bits, extra])
         yield pkt, U.render_ls_host_waveform([held, moved, good_token()], t0_ns=200.0)
+
+
+def _missing_trailing_stuff_case():
+    pkt = data(0x3, bytes([0xF9]))
+    wire = pkt.wire_bits()
+    assert wire[-7:] == [1, 1, 1, 1, 1, 1, 0], wire[-7:]
+    cut = replace(pkt, cut_wire_bits=len(wire) - 1)
+    return pkt, U.render_ls_host_waveform([pkt, cut, good_token()], t0_ns=200.0)
 
 
 @cocotb.test()
@@ -380,6 +422,11 @@ async def test_trailing_transition_is_not_dribble(dut):
         rep = await run_waveform(dut, wave)
         grade("trailing bit", rep, [(expected_bytes(pkt), V_OK), (expected_bytes(pkt), V_TRUNC),
                                     (expected_bytes(good_token()), V_OK)])
+    pkt, wave = _missing_trailing_stuff_case()
+    rep = await run_waveform(dut, wave)
+    grade("missing final stuffed zero", rep,
+          [(expected_bytes(pkt), V_OK), (expected_bytes(pkt), V_STUFF),
+           (expected_bytes(good_token()), V_OK)])
 
 
 @cocotb.test()
@@ -396,23 +443,25 @@ async def test_supported_and_reserved_pids(dut):
     assert all(g[0] == expected_bytes(p) for g, p in list(zip(got, pkts))[1:]), got
 
 
-@cocotb.test()
-async def test_se0_glitch_filter(dut):
-    """An SE0 shorter than 210 ns at a crossover (USB 2.0 s.7.1.4) does not
-    end the packet: inside it, at its start, and on an idle line. An SE0 that
-    outlasts the filter is an EOP and truncates."""
-    await start(dut)
+def _short_se0_cases():
     g_mid = data(0x3, bytes(range(8)), glitch_after_wire_bit=(20, 80.0))
     g_sop = U.LsHostPacket(U.encode_token_bits(_pid(0xD), 5, 0), glitch_after_wire_bit=(0, 80.0))
-    wave = U.render_ls_host_waveform([g_mid, g_sop], t0_ns=200.0)
-    rep = await run_waveform(dut, wave)
-    grade("glitch mid-packet and at SOP", rep, [(expected_bytes(p), V_OK) for p in (g_mid, g_sop)])
+    pkts = [g_mid, g_sop]
+    yield "glitch mid-packet and at SOP", pkts, U.render_ls_host_waveform(pkts, t0_ns=200.0)
 
     wave = U.render_ls_host_waveform([good_token()], t0_ns=400.0)
     wave.levels[1:1] = [(100.0, 0, 0), (100.0 + 100.0, 0, 1)]  # 100 ns of SE0 on idle J
-    rep = await run_waveform(dut, wave)
-    grade("glitch on an idle line", rep, [(expected_bytes(good_token()), V_OK)])
+    yield "glitch on an idle line", [good_token()], wave
 
+
+@cocotb.test()
+async def test_se0_glitch_filter(dut):
+    """Short SE0 excursions at a crossover or on idle J preserve reception.
+    A longer SE0 inside the packet is taken for an EOP and truncates it."""
+    await start(dut)
+    for name, pkts, wave in _short_se0_cases():
+        rep = await run_waveform(dut, wave)
+        grade(name, rep, [(expected_bytes(p), V_OK) for p in pkts])
     long_se0 = data(0x3, bytes(range(8)), glitch_after_wire_bit=(20, 500.0))
     wave = U.render_ls_host_waveform([long_se0, good_token()], t0_ns=300.0)
     rep = await run_waveform(dut, wave)
@@ -420,6 +469,25 @@ async def test_se0_glitch_filter(dut):
     assert got[0][1] == V_TRUNC, (
         f"an SE0 of 500 ns inside the packet must truncate it: {[V_NAMES.get(g[1], g[1]) for g in got]}")
     assert got[-1] == (expected_bytes(good_token()), V_OK), "the packet behind a truncated one decodes"
+
+
+@cocotb.test()
+async def test_se1_aborts_packet_and_recovers(dut):
+    """A sustained SE1 in the body emits one error and drains through EOP."""
+    await start(dut)
+    pkt = good_token()
+    for crossover in (False, True):
+        wave = U.render_ls_host_waveform([pkt, pkt], idle_bits=1, t0_ns=200.0)
+        edge, dp, dm = wave.levels[11]
+        assert (dp, dm) == U.state_to_pins("K")
+        wave.levels[11:12] = ([(edge, 0, 0), (edge + 80.0, 1, 1)]
+                              if crossover else [(edge, 1, 1)])
+        ref = _device_receiver(0.0).decode(wave.samples_every_ns(1.0))
+        assert any(v.kind == "se1" for v in ref.violations), ref.violations
+        assert ref.packets[-1].crc_ok is True
+        rep = await run_waveform(dut, wave, check_inbox=True)
+        grade("SE1 after crossover" if crossover else "SE1",
+              rep, [(None, V_SE1), (expected_bytes(pkt), V_OK)])
 
 
 def _slipped(pkt: U.LsHostPacket, delay_ns: float = 600.0) -> U.LsHostPacket:
@@ -489,10 +557,11 @@ async def test_negative_controls(dut):
 
 def _device_receiver(jitter_ns: float) -> U.UsbLsReceiver:
     """`UsbLsReceiver` with a receiving device's rules: the edge jitter, the
-    670 ns EOP floor and one dribble bit, each given the 1 ns sampling step."""
+    670 ns EOP floor, one dribble bit and short SE0 crossover filtering."""
     return U.UsbLsReceiver(
         nominal_bit_period=U.LS_BIT_PERIOD_NS, edge_tolerance=jitter_ns + 1.0,
-        eop_se0_min=U.LS_EOP_SE0_MIN_NS - 1.0, accept_dribble=True)
+        eop_se0_min=U.LS_EOP_SE0_MIN_NS, accept_dribble=True,
+        se0_crossover_limit=U.LS_SE0_CROSSOVER_MAX_NS, sample_resolution=1.0)
 
 
 def _accepts(name: str, wave: U.LsHostWaveform, n: int, jitter_ns: float) -> None:
@@ -505,8 +574,8 @@ def _accepts(name: str, wave: U.LsHostWaveform, n: int, jitter_ns: float) -> Non
 @cocotb.test()
 async def test_independent_receiver_grades_the_same_lines(dut):
     """`UsbLsReceiver`, with a receiving device's rules, accepts every good
-    waveform the DUT is given (sweep, shortest EOP, dribble, held bit) and
-    flags the trailing transition and every broken control."""
+    waveform the DUT is given (sweep, shortest EOP and idle, dribble, short
+    SE0) and flags illegal trailing bits and the broken controls."""
     for name, pkts, _exp, off, jit in _sweep_cases():
         for lead in (0, 11):
             wave = U.render_ls_host_waveform(
@@ -517,9 +586,14 @@ async def test_independent_receiver_grades_the_same_lines(dut):
         _accepts(name, wave, len(pkts), 71.0)
     for name, pkts, wave in _dribble_cases():
         _accepts(name, wave, len(pkts), 71.0)
+    for name, pkts, wave in _short_se0_cases():
+        _accepts(name, wave, len(pkts), 0.0)
     for _pkt, wave in _trailing_cases():
         res = _device_receiver(0.0).decode(wave.samples_every_ns(1.0))
         assert [v.kind for v in res.violations] == ["framing"], res.violations
+    _pkt, wave = _missing_trailing_stuff_case()
+    res = _device_receiver(0.0).decode(wave.samples_every_ns(1.0))
+    assert [v.kind for v in res.violations] == ["stuff"], res.violations
     for name, pkt, verdict in _controls():
         if verdict is None:
             continue

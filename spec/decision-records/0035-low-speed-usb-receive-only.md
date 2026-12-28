@@ -18,7 +18,7 @@ the mailbox).
 *Decodes and CRC-checks 1.5 Mbit/s low-speed packets arriving on a modelled
 line, graded by an independent host model with clock offset, jitter and broken
 packets* — on the RTL top, under cocotb (`verification/test_usb_ls_rx.py`,
-ten tests, Icarus). **Nothing here ran on gates or with SDF** (§7). It is
+eleven tests, Icarus). **Nothing here ran on gates or with SDF** (§7). It is
 not a claim that the chip is a USB device on a cable: the pad circuit is
 deferred by name in §6.
 
@@ -27,9 +27,9 @@ deferred by name in §6.
 | Engine | Program | Words | Job |
 |---|---|---|---|
 | 0 | `usb_ls_rx_e0_supervisor.asm` | 9 | hands `uo_out[7:0]` and `uio[4:3]` to Engine 3, starts 1–3, halts |
-| 1 | `usb_ls_rx_e1_line.asm` | 120 | DR 0031 §5.1 as written, plus the SE0 glitch filter of its §8 |
-| 2 | `usb_ls_rx_e2_protocol.asm` | 67 | de-stuff with its own P2, bytes, EOP codes; **no CRC** |
-| 3 | `usb_ls_rx_e3_report.asm` | 248 | the CRC, taken a byte at a time; the SYNC, PID and field-length checks; the report pins |
+| 1 | `usb_ls_rx_e1_line.asm` | 135 | NRZI on the DR 0031 §5.1 schedule, SE0 crossover filter and sustained-SE1 rejection |
+| 2 | `usb_ls_rx_e2_protocol.asm` | 74 | de-stuff with its own P2, assemble bytes and report packet-end codes |
+| 3 | `usb_ls_rx_e3_report.asm` | 250 | CRC a byte at a time, SYNC, PID and field-length checks, and the report pins |
 
 DR 0031 §5.2 planned the CRC on Engine 2 with a verdict taken at every byte
 boundary and kept in the program counter, because a dribble bit would
@@ -39,13 +39,18 @@ byte, so it never reaches P1. That is the field gate, made structural rather
 than scheduled, and it is why Engine 2's byte boundary needs no gate at all.
 Engine 2 hands each byte on as two self-describing messages (the low nibble as
 `0x80 | n`, then the high nibble as `n`; bits [7:6] carry the type) and the
-packet end as `0xC0 | code` (`0xC1` EOP, `0xC4` EOP with a byte half
-assembled, `0xC8` EOP after a bit-stuffing error). Engine 1's event bytes are
-`0x81` (SE0) and `0x80` (line left SE0); bit 1 of each is 0, so Engine 2's OR
-leaves the last wire bit readable. A single bit past the byte boundary is
-dribble only if that bit is a 1 (the line held); a 0 is a transition and the
-packet is truncated. Every message is
-one mailbox byte; no pairing to lose.
+packet end as `0xC0 | code` (`0xC1` EOP, `0xC4` partial byte at EOP,
+`0xC8` bit-stuffing error, `0xD0` sustained SE1). Engine 1 sends one
+end event, `0x81` for confirmed SE0 or `0x80` for sustained SE1 inside
+the packet. It discards the rest of an SE1-aborted packet through the
+following SE0 and waits for idle J. Engine 2 resets its assembly state and
+P2 on the end event. Each message occupies one mailbox byte.
+
+At EOP on a byte boundary, Engine 2 probes P2 for a pending stuff slot.
+Six trailing ones require a stuffed zero even at the end of the packet.
+One de-stuffed bit past the boundary is dribble only if the last **wire**
+bit was an unstuffed one. A stuffed zero is a line transition even when
+the last bit left in the assembly register is a one.
 
 **Observable output** (the gap DR 0031 left to this issue): Engine 3 owns
 `uo_out[7:0]` = `RX_DATA`, `uio_out[4]` = `RX_STROBE` (one toggle per report)
@@ -57,7 +62,8 @@ bit-stuffing error, `0xA3` truncated, `0xA4` no CRC field (a handshake PID),
 check failed, or the type is not OUT, IN, SOF, SETUP, DATA0, DATA1, ACK, NAK
 or STALL),
 `0xA7` malformed frame (SYNC wrong, or the bytes after the PID do not fit the
-type: handshake 0, token 2, DATA 2 to 10). Engine 3 counts them in `R3[7:6]`
+type: handshake 0, token 2, DATA 2 to 10), and `0xA8` sustained SE1 in the
+packet body. Engine 3 counts bytes in `R3[7:6]`
 (saturating at 3) and, past three, in its own P2 (stuff after 7 ones), which
 flags the eleventh byte.
 The D+/D- pair is never driven: `uio_oe[1:0]` is 0 on every cycle the bench
@@ -75,37 +81,72 @@ yet cover these bench-local images.
 ## 3. Cycle counts, from the assembler's listings
 
 All [counted] from `verification/cocotb/usb_ls_rx/*.cycles.txt` (frozen
-assembler, `firmware/tools/asm.py`). Every DR 0031 §5.1 figure for the line
-engine is unchanged by the filter except the two SE0 paths.
+assembler, `firmware/tools/asm.py`). The filters and SE1 check keep the
+next-cell schedule from DR 0031 §5.1. They change when some writes arrive
+within that schedule.
 
 | Path | Cycles | DR 0031 |
 |---|---|---|
 | E1 `found`, the change path, entry to the next cell's first `IN` | 20 | 20 ✓ |
-| E1 `se0_chk`, the glitch exit (a crossover SE0 under 240 ns at a transition), `found` to the next cell's first `IN` | 20 | new; same exit as `found` |
+| E1 `single_ended`, crossover confirmed differential, `found` to the next cell's first `IN` | 20 | same exit as `found` |
 | E1 `idle_se0`, the glitch exit at a start of packet, first cell `IN` at I+21 | 21 from the idle `IN` | new; same exit as `sop` |
-| E1 `se0`, the real SE0: `0x81` written | 2 | was 2; entered 7 cycles later than the sketch from `found`, 11 from `idle` |
+| E1 confirmed SE0 / sustained SE1, from the cell poll that saw a change to the event write | 16 / 19 | counted from `found` and `single_ended` |
 | E1 cell A / cell B `1` bit | 33 / 34 | ✓ |
 | E2 ordinary bit, stuffed bit | 13 / 14 | 14 / 14 (no `CRC_BIT` here) |
 | **E2 byte boundary** (two nibble messages, 8 cycles apart) | **26** | ≤ 27 (§5.4) |
-| E2 idle event (`0x80`), pop to the next poll | 14 | — |
-| E2 SE0 event (`0x81`, `WAIT 7`), pop to the next poll | at most 34 | — |
+| E2 SE0 / SE1 event, pop to the next poll | at most 30 / 18 | includes the six-cycle reset in `e2_init` |
 
 `WAIT n` takes `n + 1` cycles.
 
-**The drain bound.** The mailbox holds one byte, so each message must be
-popped before the next is written. `0x81` follows the last bit byte by at
-least 21 cycles (14 in DR 0031 §5.4, plus the filter's 7), and Engine 2 pops
-it at most 8 cycles after the write. `0x80` is timed by polling the physical
-SE0-to-J edge, so the filter does **not** move it: with a 670 ns SE0 it
-follows `0x81` by at least 11 cycles. Engine 2 pops `0x80` at most 45 cycles
-after the `0x81` write (8 + 34 + the 3-cycle poll). With one bit time of idle,
-the next packet's first SYNC byte is written at least 46 cycles after a
-packet's `0x81`, and its second about 29 cycles later, by when Engine 2 is
-polling again (14 cycles after popping `0x80`). The tightest of these margins
-is one cycle, so the bench runs the shortest EOP and idle together. Engine 3
-must pop a message before the next arrives: the two nibbles are 8 cycles apart
-(an idle poller pops at most 6 cycles after a write) and the EOP message at
-least 20 cycles after the high nibble. **[counted]**
+**E1 to E2 during the packet.** An ordinary zero, a filtered crossover,
+and a one are written 13, 5, and 4–5 clocks before the next window opens.
+The first SYNC write is 15 clocks before that window (4 via the idle
+crossover path). Windows advance by at least 24 clocks and the earliest
+write in a window is 11 clocks after it opens. Thus writes `n` messages
+apart are separated by at least `24n − 9` clocks through the packet.
+A terminating SE0 is written at least 16 clocks into its window, lifting
+this bound to `24n − 4` for a span ending with SE0.
+
+An idle E2 pops within 6 clocks of a write (three clocks of polling phase
+and three from the status read to the pop). If a write arrives while E2
+is busy, the next pop is at most 17 clocks after the previous pop, or 29
+after a byte-ending pop. For ordinary bits the maximum backlog above the
+idle delay is 2 clocks, since `17n − (24n − 9)` is at most 2 for `n ≥ 1`.
+A byte-ending pop can therefore be 8 clocks after its write. For the
+`n`th pop after that byte boundary, the bound due to the byte handler is
+`8 + 29 + 17(n − 1)` clocks from the boundary write. The following
+write is at least `24(n + 1) − 9` clocks from the boundary write. The
+difference is `7n − 5`, at least two clocks. This backlog recovers
+within three messages while successive byte boundaries are at least
+eight wire bits apart.
+
+**End of packet and re-arm.** SE0 can be popped as late as 17 clocks
+after its write: if it immediately follows a byte-ending bit, the
+minimum separation is 20 clocks and E2 can take `8 + 29` clocks from the
+byte write to the next pop. For `n ≥ 2`, the larger `24n − 4` write
+separation lowers the maximum. The following SE0-to-J edge no longer
+writes to the inbox. Within a frame in the stated envelope, the first
+changed poll can lag the edge by at most 10 clocks. The longest gap
+between ordinary polls is 10. The 24-clock gap after a detected edge
+cannot increase that lag because successive legal edges are at least
+`(656.81 − 142) ns / 20 ns`, over 25 clocks apart. The EOP event is
+written within 26 clocks of the SE0 edge. At least 670 ns of SE0 and
+656.81 ns of idle follow that edge, and the next SOP write adds at
+least six clocks, for a separation of at least 47 clocks between the
+SE0 write and the first SYNC write. E2 can pop SE0 and return to polling
+within those 47 clocks (`17 + 30`). An SE1 abort returns to polling
+sooner and E1 waits through the remainder of the frame.
+
+**E2 to E3.** The low nibble is popped within 6 clocks and the high
+nibble arrives 8 clocks after it. E3 polls again 12 clocks after the
+low-nibble pop, so it pops the high nibble within 13 clocks of its
+write. Even the short SE1 handler writes its event at least 16 clocks
+after a preceding high nibble (`26 + 3 + 10 − 23` from the last bit
+pop). A following byte requires eight more wire bits. The bench samples
+the E1 write and E2 pop strobes and the pre-edge inbox-valid flag on
+every clock of the shortest-EOP and shortest-idle trains. It checks
+that E2 pops every EOP before the next write and within the derived
+delay. **[counted and tested]**
 
 ## 4. The input envelope, as the bench states it
 
@@ -121,20 +162,26 @@ start phases against the idle poll. **§7.1.15.1's paired-edge case (two
 successive edges each a quarter bit cell from nominal in opposite directions)
 is not decoded and not tested as a pass**: the negative control "an edge
 slipped past the window" moves one transition 600 ns late and is rejected by
-the CRC. The sweep's waveforms, jitter included, are also accepted by the
-committed `UsbLsReceiver` given an edge tolerance of the jitter plus its 1 ns
-sampling step, an EOP SE0 floor of 670 ns less that step, and one dribble bit
-ignored past a byte boundary. The same receiver accepts the shortest-EOP,
-dribble and held-bit waveforms the RTL is given, flags the trailing
-transition, and flags every broken control. All three rules are off by
-default, which is the unchanged transmitter grader.
+the CRC. The committed `UsbLsReceiver` grades the same positive waveforms
+with the host edge tolerance, a 670 ns EOP floor, one held dribble bit, and
+SE0 crossover filtering below 210 ns. The grader allows a 1 ns sampling
+step when comparing spans to the EOP and idle limits. At the fast rate, a
+physical one-bit idle of about 656.81 ns can appear as 656 ns after sampling.
+The receiving-device rules are opt-in. The transmitter bench still grades
+its outputs with the stricter defaults.
 
 Dribble: one held bit time before the EOP, on packets whose wire bits end in
 five `1`s and on ones that do not, at both clock offsets, is accepted
 (`0xA0`) and the packet behind it decodes; the five-`1` fixtures (OUT to
-address 31 endpoint 0, DATA0 `F0`) assert their last wire bits. A seventh `1` is rejected (`0xA2`)
-with no departure. An SE0 of 80 ns at a crossover, inside a packet and at its
-start, and of 100 ns on an idle line, changes nothing; one of 500 ns truncates.
+address 31 endpoint 0, DATA0 `F0`) assert their last wire bits. Appending a
+sixth data one and its stuffed zero to either fixture gives `0xA3`.
+The DATA0 `F9` fixture requires a final stuffed zero. The intact packet
+passes, and omitting that zero gives `0xA2`, as does a seventh one.
+The reference receiver flags both types of illegal tail. Both receivers
+accept an 80 ns SE0 at a crossover inside a packet or at its start and
+100 ns of SE0 on an idle line. The 500 ns mid-packet SE0 fixture truncates
+on the RTL. A sustained SE1 replacing a K span gives `0xA8` and the next
+token decodes, including when the SE1 is first seen as a short SE0.
 
 ## 5. The unresolved `IN` sample: costed, not bounded
 
@@ -144,13 +191,18 @@ is still metastable when it reaches the Z flag or the PC:
 
 1. **It resolves to the wrong level in a cell poll.** The poll enters `found`
    (a false `0` bit and a re-timed window) or misses a real change (a false
-   `1`). Either corrupts the de-stuffed bit stream and the packet fails its
-   CRC (`0xA1`) or its stuffer (`0xA2`); the bench's CRC and stuff controls
-   show both rejections. The false `0` also re-times the window from a false
-   edge, so later bits of that packet are likely wrong too — still rejected.
+   `1`). It can corrupt the de-stuffed bit stream. The false `0` can also
+   re-time the window from a false edge and affect later bits. The CRC and
+   stuffing checks detect the tested corruptions. Some erroneous streams
+   can still pass the packet checks.
 2. **It resolves to the wrong level in `found`'s re-read or in the glitch
-   filter.** A false SE0 ends the packet (`0xA3`, truncated); a false level
-   makes a false `0`. Both are rejected.
+   filter.** A false differential level can inject a spurious zero. A
+   false SE0 that passes the filter can end a packet early. If the
+   shortened frame has a legal length and a valid CRC residual, the
+   receiver can silently accept it. For example, placing EOP just after
+   the first two zero payload bytes of DATA0 `00 00 42` makes those bytes
+   look like a valid CRC-16 for an empty DATA0. The report is
+   `01 C3 00 00` with verdict `0xA0`.
 3. **It resolves to a wrong *instruction* (the PC or an operand).** This is
    the one the CRC does not contain: the line engine can jump anywhere in its
    256 words. It is also the rarest: the sample must be metastable for the
@@ -160,7 +212,7 @@ is still metastable when it reaches the Z flag or the PC:
    aperture (τ) and the sampling rate (E1: one `IN` every 4 cycles, 12.5 MHz);
    τ for the sg13cmos5l input path and the TT pad is not measured in this
    program, and DR 0031 §8 is right that restating DR 0021 is not a bound.
-   **The cost of case 3 is a lost packet *and* a line engine that may need a
+   **Case 3 can lose the packet and leave the line engine needing a
    reset** (its program has no watchdog); receive-only cannot reply, so the
    host retries and the loss is a dropped transaction. Enumeration (#914),
    which replies, must bound it before it claims a device.
@@ -175,15 +227,15 @@ is still metastable when it reaches the Z flag or the PC:
   spent whole on our own clock, §4). A reply (#914) tightens that to about
   +0.48 % / −1.5 % because the transmitter's 33-cycle slots are +1.01 % fast
   (DR 0031 §8).
-- **Reset timing** (DR 0031 §5.5): E2 reports an SE0 of any length as an EOP;
-  a bus reset is a keep-alive with no bytes and nothing is reported. The
-  2–8 ms threshold is #914's (it only matters to something that replies).
+- **Reset timing** (DR 0031 §5.5). Confirmed SE0 generates the same end
+  event at any duration. An idle bus reset produces no packet verdict.
+  The 2–8 ms reset threshold belongs to #914.
 
 ## 7. What is not done in this slice
 
 Landed: the four programs with their listings, the host model
 (`verification/reference_models/usb_ls.py`: `render_ls_host_waveform`,
-`expected_ls_bytes`), the RTL cocotb bench passing 10/10 under Icarus, this
+`expected_ls_bytes`), the RTL cocotb bench passing 11/11 under Icarus, this
 record. **Not landed, and required before the claim of §1 is a recorded
 result:** the `usb_ls_rx` profile in DR 0010's table and in
 `check_protocol_pin_roles.py`; the zero-delay gate-level leg
@@ -215,6 +267,6 @@ python3 firmware/tools/asm.py verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protoco
 klt functional-verification verification/request-usb-ls-rx.json --format json
 ```
 
-The first re-reads the `CYCLES` lines of §3 from the committed listings; the
-second runs the ten tests (`e2_byte_end` is 14 cycles from the `BZ`'s
-fall-through, 12 cycles after the pop, so the boundary is 26).
+The first re-reads the `CYCLES` lines of §3 from the committed listings.
+The second runs the eleven tests. For the byte boundary, `e2_byte_end`
+takes 14 cycles and starts 12 cycles after the mailbox pop.

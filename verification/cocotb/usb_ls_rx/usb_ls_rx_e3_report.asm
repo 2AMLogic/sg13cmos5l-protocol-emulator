@@ -3,8 +3,8 @@
 ;
 ; Engine 2 hands on every assembled byte as two self-describing messages --
 ; the low nibble as 0x80 | nibble, then the high nibble as the nibble -- and
-; the packet end as an event message 0xC0 | code (0xC1 EOP, 0xC2 idle again,
-; 0xC4 EOP with a byte half assembled, 0xC8 EOP after a bit-stuffing error).
+; the packet end as an event message 0xC0 | code (0xC1 EOP, 0xC4 EOP with
+; a byte half assembled, 0xC8 bit-stuffing error, 0xD0 sustained SE1).
 ; Nothing else reaches this engine, so there is no tag to tell from a byte:
 ; every message carries its type in bits [7:6].
 ;
@@ -21,6 +21,7 @@
 ;        of OUT IN SOF SETUP DATA0 DATA1 ACK NAK STALL (USB 2.0 s.8.3.1)
 ;   0xA7 malformed frame: SYNC is not 00000001, or the bytes after the PID
 ;        do not fit the packet type (handshake 0, token 2, DATA 2..10)
+;   0xA8 sustained SE1 in the packet body
 ;
 ; The CRC field gate (DR 0031 s.5.2) is structural here. P1 is stepped a
 ; whole byte at a time (`WCTL CRC_BYTE`, 9 cycles) from the bytes Engine 2
@@ -40,10 +41,9 @@
 ;           up to its EOP,
 ; [7:6] the bytes after the PID (saturating at 3).
 ;
-; Timing: nothing here is tight. Engine 2's two nibbles of a byte are five
-; cycles apart and nothing follows the second for at least 33 wire-bit times
-; (an EOP message follows the last byte by at least 26 cycles, after Engine
-; 2's WAIT), so this engine only has to pop each message before the next.
+; Timing: the two nibbles arrive eight cycles apart. The low nibble is
+; popped by then, and the high nibble is popped before the earliest end
+; event (DR 0035 s.3).
 
 .cyclesec e3_init
 init:
@@ -279,14 +279,14 @@ count_more:
 .cyclesec e3_msg_event
 msg_event:                       ; R0 = 0xC0 | code
         LDI    R2, 0x80          ; 1  the inbox mask again
-        LDI    R1, 0x0F          ; 1
+        LDI    R1, 0x1F          ; 1
         AND    R1, R0            ; 1  R1 = code
-        LDI    R0, 0x02          ; 1
-        AND    R0, R1            ; 1  Z unless code 2
-        BNZ    poll              ; 1  idle again: nothing to do
-        LDI    R0, 0x20          ; 1  any EOP code (1, 4, 8) on a packet that was
-        AND    R0, R3            ; 1  already rejected at its PID is silent
+        LDI    R0, 0x20          ; 1  an end event on a packet that already
+        AND    R0, R3            ; 1  reported an error is silent
         BNZ    eop_discard       ; 1
+        LDI    R0, 0x10          ; 1
+        AND    R0, R1            ; 1
+        BNZ    eop_se1           ; 1  code 16: SE1
         LDI    R0, 0x01          ; 1
         AND    R0, R1            ; 1  Z iff bit 0 clear
         BNZ    eop_clean         ; 1  code 1: EOP
@@ -368,6 +368,9 @@ eop_incomplete:
         JMP    verdict
 eop_trunc:
         LDI    R0, 0xA3
+        JMP    verdict
+eop_se1:
+        LDI    R0, 0xA8
         JMP    verdict
 eop_reject:
         LDI    R0, 0xA2

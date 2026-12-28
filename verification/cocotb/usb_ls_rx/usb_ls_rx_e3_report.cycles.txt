@@ -1,8 +1,8 @@
 cycle-accounting report (DR 0003 firmware toolchain)
 program: usb_ls_rx_e3_report
 source: verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.asm
-WORDS 248
-TOTAL-CYCLES 256
+WORDS 250
+TOTAL-CYCLES 258
 CYCLES name=e3_init start=0 end=6 cycles=7 branches=false
 CYCLES name=e3_poll start=7 end=16 cycles=10 branches=true
 CYCLES name=e3_msg_lo start=17 end=22 cycles=6 branches=true
@@ -13,13 +13,13 @@ CYCLES name=e3_ph_pid start=64 end=142 cycles=79 branches=true
 CYCLES name=e3_ph_body start=143 end=164 cycles=30 branches=true
 CYCLES name=e3_msg_event start=165 end=183 cycles=19 branches=true
 CYCLES name=e3_eop_clean start=184 end=209 cycles=26 branches=true
-CYCLES name=e3_res16 start=210 end=236 cycles=27 branches=true
-CYCLES name=e3_verdict start=237 end=247 cycles=11 branches=true
+CYCLES name=e3_res16 start=210 end=238 cycles=29 branches=true
+CYCLES name=e3_verdict start=239 end=249 cycles=11 branches=true
 WARNING line 69: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
 WARNING line 72: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
 WARNING line 128: BNZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
 WARNING line 272: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
-WARNING line 286: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 289: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
 WARNING line 292: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
 WARNING line 295: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
 WARNING line 331: BNZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
@@ -89,7 +89,7 @@ ADDR 0x3B WORD 0x1880 LDI R2, 0x80 cycles=1
 ADDR 0x3C WORD 0x1420 LDI R1, 0x20 cycles=1
 ADDR 0x3D WORD 0x6D00 OR R3, R1 cycles=1
 ADDR 0x3E WORD 0x10A7 LDI R0, 0xa7 cycles=1
-ADDR 0x3F WORD 0xC0ED JMP verdict cycles=1
+ADDR 0x3F WORD 0xC0EF JMP verdict cycles=1
 ADDR 0x40 WORD 0x2800 MOV R2, R0 cycles=1
 ADDR 0x41 WORD 0x1480 LDI R1, 0x80 cycles=1
 ADDR 0x42 WORD 0x5400 AND R1, R0 cycles=1
@@ -168,7 +168,7 @@ ADDR 0x8A WORD 0x1880 LDI R2, 0x80 cycles=1
 ADDR 0x8B WORD 0x1420 LDI R1, 0x20 cycles=1
 ADDR 0x8C WORD 0x6D00 OR R3, R1 cycles=1
 ADDR 0x8D WORD 0x10A6 LDI R0, 0xa6 cycles=1
-ADDR 0x8E WORD 0xC0ED JMP verdict cycles=1
+ADDR 0x8E WORD 0xC0EF JMP verdict cycles=1
 ADDR 0x8F WORD 0xA014 WCTL CRC_BYTE, R0 cycles=9
 ADDR 0x90 WORD 0xA200 OUT UO_OUT, R0 cycles=1
 ADDR 0x91 WORD 0x1008 LDI R0, 0x08 cycles=1
@@ -192,21 +192,21 @@ ADDR 0xA2 WORD 0x5000 AND R0, R0 cycles=1
 ADDR 0xA3 WORD 0xE03B BNZ bad_frame cycles=1
 ADDR 0xA4 WORD 0xC007 JMP poll cycles=1
 ADDR 0xA5 WORD 0x1880 LDI R2, 0x80 cycles=1
-ADDR 0xA6 WORD 0x140F LDI R1, 0x0f cycles=1
+ADDR 0xA6 WORD 0x141F LDI R1, 0x1f cycles=1
 ADDR 0xA7 WORD 0x5400 AND R1, R0 cycles=1
-ADDR 0xA8 WORD 0x1002 LDI R0, 0x02 cycles=1
-ADDR 0xA9 WORD 0x5100 AND R0, R1 cycles=1
-ADDR 0xAA WORD 0xE007 BNZ poll cycles=1
-ADDR 0xAB WORD 0x1020 LDI R0, 0x20 cycles=1
-ADDR 0xAC WORD 0x5300 AND R0, R3 cycles=1
-ADDR 0xAD WORD 0xE0B5 BNZ eop_discard cycles=1
+ADDR 0xA8 WORD 0x1020 LDI R0, 0x20 cycles=1
+ADDR 0xA9 WORD 0x5300 AND R0, R3 cycles=1
+ADDR 0xAA WORD 0xE0B5 BNZ eop_discard cycles=1
+ADDR 0xAB WORD 0x1010 LDI R0, 0x10 cycles=1
+ADDR 0xAC WORD 0x5100 AND R0, R1 cycles=1
+ADDR 0xAD WORD 0xE0EC BNZ eop_se1 cycles=1
 ADDR 0xAE WORD 0x1001 LDI R0, 0x01 cycles=1
 ADDR 0xAF WORD 0x5100 AND R0, R1 cycles=1
 ADDR 0xB0 WORD 0xE0B8 BNZ eop_clean cycles=1
 ADDR 0xB1 WORD 0x1004 LDI R0, 0x04 cycles=1
 ADDR 0xB2 WORD 0x5100 AND R0, R1 cycles=1
 ADDR 0xB3 WORD 0xE0EA BNZ eop_trunc cycles=1
-ADDR 0xB4 WORD 0xC0EC JMP eop_reject cycles=1
+ADDR 0xB4 WORD 0xC0EE JMP eop_reject cycles=1
 ADDR 0xB5 WORD 0x10DF LDI R0, 0xdf cycles=1
 ADDR 0xB6 WORD 0x5C00 AND R3, R0 cycles=1
 ADDR 0xB7 WORD 0xC007 JMP poll cycles=1
@@ -248,29 +248,31 @@ ADDR 0xDA WORD 0x1480 LDI R1, 0x80 cycles=1
 ADDR 0xDB WORD 0x7100 XOR R0, R1 cycles=1
 ADDR 0xDC WORD 0xE0DF BNZ crc_bad cycles=1
 ADDR 0xDD WORD 0x10A0 LDI R0, 0xa0 cycles=1
-ADDR 0xDE WORD 0xC0ED JMP verdict cycles=1
+ADDR 0xDE WORD 0xC0EF JMP verdict cycles=1
 ADDR 0xDF WORD 0x10A1 LDI R0, 0xa1 cycles=1
-ADDR 0xE0 WORD 0xC0ED JMP verdict cycles=1
+ADDR 0xE0 WORD 0xC0EF JMP verdict cycles=1
 ADDR 0xE1 WORD 0x10C0 LDI R0, 0xc0 cycles=1
 ADDR 0xE2 WORD 0x5300 AND R0, R3 cycles=1
 ADDR 0xE3 WORD 0xE0E6 BNZ bad_len cycles=1
 ADDR 0xE4 WORD 0x10A4 LDI R0, 0xa4 cycles=1
-ADDR 0xE5 WORD 0xC0ED JMP verdict cycles=1
+ADDR 0xE5 WORD 0xC0EF JMP verdict cycles=1
 ADDR 0xE6 WORD 0x10A7 LDI R0, 0xa7 cycles=1
-ADDR 0xE7 WORD 0xC0ED JMP verdict cycles=1
+ADDR 0xE7 WORD 0xC0EF JMP verdict cycles=1
 ADDR 0xE8 WORD 0x10A5 LDI R0, 0xa5 cycles=1
-ADDR 0xE9 WORD 0xC0ED JMP verdict cycles=1
+ADDR 0xE9 WORD 0xC0EF JMP verdict cycles=1
 ADDR 0xEA WORD 0x10A3 LDI R0, 0xa3 cycles=1
-ADDR 0xEB WORD 0xC0ED JMP verdict cycles=1
-ADDR 0xEC WORD 0x10A2 LDI R0, 0xa2 cycles=1
-ADDR 0xED WORD 0xA200 OUT UO_OUT, R0 cycles=1
-ADDR 0xEE WORD 0x1008 LDI R0, 0x08 cycles=1
-ADDR 0xEF WORD 0x7C00 XOR R3, R0 cycles=1
-ADDR 0xF0 WORD 0x2700 MOV R1, R3 cycles=1
-ADDR 0xF1 WORD 0x5400 AND R1, R0 cycles=1
-ADDR 0xF2 WORD 0x8500 SHF R1, LEFT cycles=1
-ADDR 0xF3 WORD 0x6400 OR R1, R0 cycles=1
-ADDR 0xF4 WORD 0xA700 OUT UIO_OUT, R1 cycles=1
-ADDR 0xF5 WORD 0x1028 LDI R0, 0x28 cycles=1
-ADDR 0xF6 WORD 0x5C00 AND R3, R0 cycles=1
-ADDR 0xF7 WORD 0xC007 JMP poll cycles=1
+ADDR 0xEB WORD 0xC0EF JMP verdict cycles=1
+ADDR 0xEC WORD 0x10A8 LDI R0, 0xa8 cycles=1
+ADDR 0xED WORD 0xC0EF JMP verdict cycles=1
+ADDR 0xEE WORD 0x10A2 LDI R0, 0xa2 cycles=1
+ADDR 0xEF WORD 0xA200 OUT UO_OUT, R0 cycles=1
+ADDR 0xF0 WORD 0x1008 LDI R0, 0x08 cycles=1
+ADDR 0xF1 WORD 0x7C00 XOR R3, R0 cycles=1
+ADDR 0xF2 WORD 0x2700 MOV R1, R3 cycles=1
+ADDR 0xF3 WORD 0x5400 AND R1, R0 cycles=1
+ADDR 0xF4 WORD 0x8500 SHF R1, LEFT cycles=1
+ADDR 0xF5 WORD 0x6400 OR R1, R0 cycles=1
+ADDR 0xF6 WORD 0xA700 OUT UIO_OUT, R1 cycles=1
+ADDR 0xF7 WORD 0x1028 LDI R0, 0x28 cycles=1
+ADDR 0xF8 WORD 0x5C00 AND R3, R0 cycles=1
+ADDR 0xF9 WORD 0xC007 JMP poll cycles=1

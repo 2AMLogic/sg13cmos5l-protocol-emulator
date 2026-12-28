@@ -315,6 +315,8 @@ def render_ls_waveform(
 #: hub with the low-speed device 45 ns, remaining hubs 12 ns). The note to
 #: the table makes a directly connected host meet the row by itself.
 LS_EDGE_JITTER_NS: float = 71.0
+# USB 2.0 s.7.1.4: receiver crossover SE0 excursions shorter than 210 ns.
+LS_SE0_CROSSOVER_MAX_NS: float = 210.0
 
 #: USB 2.0 s.7.1.11: a low-speed device's bit rate is 1.50 Mbit/s +-1.5 %.
 #: Modelled here as the host's bit period against the device's 50 MHz clock.
@@ -559,6 +561,23 @@ def _compress_spans(
     return spans
 
 
+def _filter_se0_crossovers(spans: List[_StateSpan], limit: float) -> List[_StateSpan]:
+    """Use the onset of a short differential crossover as its edge time."""
+    filtered: List[_StateSpan] = []
+    for i, span in enumerate(spans):
+        if (span.state == "SE0" and span.duration < limit and 0 < i < len(spans) - 1
+                and spans[i - 1].state in ("J", "K") and spans[i + 1].state in ("J", "K")):
+            continue
+        if filtered and filtered[-1].state == span.state:
+            # A short SE0 excursion returning to the same level is no edge.
+            filtered[-1] = _StateSpan(span.state, filtered[-1].t_start, span.t_end)
+        elif filtered and filtered[-1].t_end < span.t_start:
+            filtered.append(_StateSpan(span.state, filtered[-1].t_end, span.t_end))
+        else:
+            filtered.append(span)
+    return filtered
+
+
 class UsbLsReceiver:
     """Independent Low-Speed USB 1.1 waveform decoder and timing/protocol grader."""
 
@@ -571,6 +590,8 @@ class UsbLsReceiver:
         edge_tolerance: float = 0.0,
         eop_se0_min: Optional[float] = None,
         accept_dribble: bool = False,
+        se0_crossover_limit: float = 0.0,
+        sample_resolution: float = 0.0,
     ):
         #: Edge displacement (in sample time units) a *receiving* device must
         #: tolerate. 0, the default, is the transmitter grader.
@@ -581,6 +602,10 @@ class UsbLsReceiver:
         #: Receiving-device dribble rule (s.7.1.9.1): ignore one held bit
         #: past a byte boundary before the EOP.
         self.accept_dribble = bool(accept_dribble)
+        #: Receiving-device SE0 crossover limit and edge timestamp resolution
+        #: in sample time units. Zero keeps the transmitter's strict grading.
+        self.se0_crossover_limit = float(se0_crossover_limit)
+        self.sample_resolution = float(sample_resolution)
         self.nominal_bit_period = float(nominal_bit_period)
         self.rate_tolerance_pct = float(rate_tolerance_pct)
         self.max_data_payload_bytes = int(max_data_payload_bytes)
@@ -600,6 +625,8 @@ class UsbLsReceiver:
         spans = _compress_spans(samples, t_end=t_end)
         if not spans:
             return res
+        if self.se0_crossover_limit > 0:
+            spans = _filter_se0_crossovers(spans, self.se0_crossover_limit + self.sample_resolution)
 
         # 1. Zero illegal SE1 states anywhere on the waveform.
         for sp in spans:
@@ -628,7 +655,7 @@ class UsbLsReceiver:
                         sp.t_start,
                     )
                 )
-            elif prev_sp.duration < PRE_SYNC_IDLE_MIN_BITS * min_bit:
+            elif prev_sp.duration + self.sample_resolution < PRE_SYNC_IDLE_MIN_BITS * min_bit:
                 res.violations.append(
                     UsbViolation(
                         "idle",
@@ -677,7 +704,8 @@ class UsbLsReceiver:
             se0_bits = eop_sp.duration / self.nominal_bit_period
             se0_min_bits = (EOP_SE0_MIN_BITS if self.eop_se0_min is None
                             else self.eop_se0_min / self.nominal_bit_period)
-            if not (se0_min_bits <= se0_bits <= EOP_SE0_MAX_BITS):
+            resolution_bits = self.sample_resolution / self.nominal_bit_period
+            if not (se0_min_bits - resolution_bits <= se0_bits <= EOP_SE0_MAX_BITS + resolution_bits):
                 res.violations.append(
                     UsbViolation(
                         "eop",
@@ -697,7 +725,7 @@ class UsbLsReceiver:
                 )
             else:
                 pkt.post_eop_j_duration = post_sp.duration
-                if post_sp.duration < EOP_J_MIN_BITS * min_bit:
+                if post_sp.duration + self.sample_resolution < EOP_J_MIN_BITS * min_bit:
                     res.violations.append(
                         UsbViolation(
                             "eop",
