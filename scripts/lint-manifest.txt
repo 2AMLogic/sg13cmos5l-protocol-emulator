@@ -41,6 +41,7 @@ python3 verification/test_nec_ir_model.py
 python3 verification/test_ps2_model.py
 python3 verification/test_dali_model.py
 python3 verification/test_swd_model.py
+python3 verification/test_swd_host_model.py
 python3 verification/test_jtag_model.py
 python3 verification/test_modbus_rtu_model.py
 python3 verification/test_can_2a_model.py
@@ -67,6 +68,7 @@ python3 verification/test_firmware_artifacts.py
 python3 firmware/tools/test_gen_boot_rom.py
 python3 firmware/tools/test_asm.py
 python3 firmware/tools/test_pages.py
+python3 firmware/tools/pages.py firmware/build/swd_target.hex firmware/asm/swd_target/conn.asm firmware/asm/swd_target/dp_ap.asm firmware/asm/swd_target/wire_io.asm firmware/asm/swd_target/commit.asm --check
 python3 firmware/tools/gen_classifier.py --check
 python3 firmware/tools/test_proto_dsl.py
 python3 firmware/tools/test_gen_can_2a.py
@@ -134,5 +136,6 @@ python3 scripts/test_chip_classifier.py
 python3 scripts/test_logic_optimization_study.py
 python3 scripts/test_check_run_log.py
 python3 scripts/test_fpga_turnkey_suites.py
+python3 scripts/test_fpga_twoboard_txn.py
 python3 scripts/check_run_log.py docs/data/run_log_sample.jsonl --max-bytes 65536
 python3 scripts/check_ratification_gate.py --base-ref origin/main
