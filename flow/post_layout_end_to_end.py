@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import math
 import re
 import sys
@@ -205,7 +206,14 @@ def alignment(sdc_text: str) -> dict:
     out_vals = sorted({float(v) for v, _ in outs})
     if len(in_vals) != 1 or len(out_vals) != 1:
         raise UsageError(f"non-uniform IO delays: inputs {in_vals}, outputs {out_vals}")
-    drive, sample = in_vals[0], period - out_vals[0]
+    # PE_SDF_CLOCK_NS: as in flow/run-post-layout-sdf.sh, the clock to simulate,
+    # with the SDC's delays as the same share of the period.
+    clock = int(float(os.environ.get("PE_SDF_CLOCK_NS") or period) * 500 + 1e-6) * 2 / 1000
+    if clock != period:
+        in_vals = [round(in_vals[0] * clock / period, 3)]
+        out_vals = [round(out_vals[0] * clock / period, 3)]
+        period = clock
+    drive, sample = in_vals[0], round(period - out_vals[0], 3)
     if not 0 <= drive < sample < period:
         raise UsageError(f"derived alignment drive={drive}, sample={sample}, period={period} is not 0 <= drive < sample < period")
     return {"clock_period_ns": period, "drive_offset_ns": drive, "sample_offset_ns": sample,

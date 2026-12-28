@@ -334,6 +334,7 @@ cp "$SDC_FILE" "${SCRATCH_DIR}/sdc/${HDL_TOPLEVEL}.sdc"
 ALIGNMENT_JSON="${SCRATCH_DIR}/sdc/alignment.json"
 eval "$(python3 - "${SCRATCH_DIR}/sdc/${HDL_TOPLEVEL}.sdc" "$ALIGNMENT_JSON" <<'PYEOF'
 import json
+import os
 import re
 import sys
 
@@ -351,11 +352,24 @@ in_vals = sorted({float(v) for v, _ in ins})
 out_vals = sorted({float(v) for v, _ in outs})
 if len(in_vals) != 1 or len(out_vals) != 1:
     sys.exit(f"FATAL: non-uniform IO delays in {sdc_path}: inputs {in_vals}, outputs {out_vals}")
-drive, sample = in_vals[0], period - out_vals[0]
+# PE_SDF_CLOCK_NS: the clock to simulate, in ns (DR 0037; the layout is built
+# for 16.6667 ns, the firmware benches grade nanoseconds at 20). The SDC's
+# input and output delays keep their share of the period. Without it the clock
+# is the SDC's own, rounded down to a whole even number of ps so that both
+# half periods are whole; never slower than asked for.
+sdc = {"clock_period_ns": period, "input_delay_ns": in_vals[0], "output_delay_ns": out_vals[0]}
+wanted = float(os.environ.get("PE_SDF_CLOCK_NS") or period)
+clock = int(wanted * 500 + 1e-6) * 2 / 1000
+if clock != period:
+    in_vals = [round(in_vals[0] * clock / period, 3)]
+    out_vals = [round(out_vals[0] * clock / period, 3)]
+    period = clock
+drive, sample = in_vals[0], round(period - out_vals[0], 3)
 if not 0 <= drive < sample < period:
     sys.exit(f"FATAL: derived alignment drive={drive} sample={sample} period={period} is not 0 <= drive < sample < period")
 doc = {
     "source": "final/sdc/<top>.sdc of the gds run (frozen beside this file)",
+    "sdc": sdc,
     "clock_period_ns": period,
     "input_delay_ns": in_vals[0],
     "input_delay_ports": sorted(p for _, p in ins),
@@ -363,7 +377,7 @@ doc = {
     "output_delay_ports": sorted(p for _, p in outs),
     "drive_offset_ns": drive,
     "sample_offset_ns": sample,
-    "rule": "drive = input delay; sample = period - output delay; tests start the clock at the SDC period",
+    "rule": "drive = input delay; sample = period - output delay; tests start the clock at clock_period_ns, with the SDC's delays as the same share of the period",
 }
 with open(out_path, "w", encoding="utf-8") as handle:
     json.dump(doc, handle, indent=2)

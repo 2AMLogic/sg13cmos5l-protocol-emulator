@@ -390,6 +390,8 @@ class RunnerTests(unittest.TestCase):
         (self.root / "verification").mkdir()
         for name in ("results_report.py", "_repo_utils.py"):
             shutil.copy2(REPO / "verification" / name, self.root / "verification" / name)
+        (self.root / "verification" / "sdf_alignment.py").write_text("import test_bench\n")
+        (self.root / "verification" / "test_bench.py").write_text("# fake\n")
         (self.root / "rtl" / "vendor").mkdir(parents=True)
         (self.root / "rtl" / "vendor" / f"{MACRO}.v").write_text(f"module {MACRO}(); endmodule\n")
         cells = self.tmp / "pdk" / "ihp-sg13cmos5l" / "libs.ref" / "sg13cmos5l_stdcell" / "verilog"

@@ -689,6 +689,9 @@ class RunnerTests(unittest.TestCase):
         (self.root / "verification").mkdir()
         for name in ("results_report.py", "_repo_utils.py"):
             shutil.copy2(FLOW.parent / "verification" / name, self.root / "verification" / name)
+        # The runner reads the sdf_* benches and what they import for instance names.
+        (self.root / "verification" / "sdf_alignment.py").write_text("import test_bench\n")
+        (self.root / "verification" / "test_bench.py").write_text("# fake\n")
         (self.root / "rtl" / "vendor").mkdir(parents=True)
         (self.root / "rtl" / "vendor" / f"{MACRO}.v").write_text(f"module {MACRO}(); endmodule\n")
         cells = self.tmp / "pdk" / "ihp-sg13cmos5l" / "libs.ref" / "sg13cmos5l_stdcell" / "verilog"
@@ -786,6 +789,15 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(request["options"]["sdf"]["file"].endswith(".normalized.sdf"))
         self.assertEqual(len(request["sources"]), len(frozen["sources"]))
         self.assertTrue(request["sources"][-1].endswith("macro-models.sim.v"))
+
+    def test_the_clock_to_simulate_scales_the_sdcs_delays(self):
+        sdc = self.art / "GDS_logs" / "runs" / "r" / "final" / "sdc" / f"{TOP}.sdc"
+        sdc.write_text(sdc.read_text().replace("20.0", "16.6667").replace(" 4.0 ", " 3.3333 "))
+        for clock, want in (("", ["16.666", "3.333", "13.333"]), ("20", ["20.0", "4.0", "16.0"])):
+            (self.tmp / "klt.log").unlink(missing_ok=True)
+            proc = self.run_runner(PE_SDF_CLOCK_NS=clock)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual([c for c in self.calls() if c["event"] == "start"][0]["align"], want)
 
     def test_protocol_option_requires_protocol_suite(self):
         proc = self.run_runner("--protocol", "spi")
