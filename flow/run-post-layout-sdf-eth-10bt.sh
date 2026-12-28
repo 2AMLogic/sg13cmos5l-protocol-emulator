@@ -19,10 +19,10 @@
 # flow/post_layout_eth_10bt.py, which registers eth_10bt in the pinned
 # grader's registries for its own process only.
 #
-# Clock. This protocol does not run at the SDC's period. The gds run's SDC
-# says 20 ns; the shipped layout closes at 60 MHz in post-route STA without
-# re-routing (verification/records/librelane-corner-timing/records/
-# 20261224-075836-a6c2ee3.md), which makes a half-bit exactly 3 cycles. The
+# Clock. This protocol always runs at 60 MHz, whatever clock the core-suite
+# runs use (PE_SDF_CLOCK_NS, else the SDC's own period). The layout is built
+# and signed off at 60 MHz (verification/records/librelane-corner-timing/
+# records/20261228-203500-222e0d4.md), which makes a half-bit exactly 3 cycles. The
 # eth_10bt runs therefore get this protocol's own period (the bench's
 # even-picosecond 16,666 ps) with the SDC's input and output delays unchanged
 # -- `post_layout_eth_10bt.py alignment`, evaluated from the run's own

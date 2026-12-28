@@ -273,7 +273,7 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(doc["alignment"], self.ALIGN)
         self.assertIn("STA", doc["limitations"]["eth_10bt"]["sta_bound"])
         self.assertIn("no Tiny Tapeout mux", doc["limitations"]["eth_10bt"]["skew_scope"])
-        self.assertIn("not the SDC's 20 ns", doc["limitations"]["eth_10bt"]["clock"])
+        self.assertIn("the period the layout is signed off at", doc["limitations"]["eth_10bt"]["clock"])
         self.assertEqual({r["alignment_ps"]["clock_period"] for r in doc["runs"]}, {PERIOD_PS})
 
     def test_one_failing_corner_fails_and_a_missing_one_too(self):
@@ -319,14 +319,14 @@ class InventoryTests(unittest.TestCase):
 
     def test_wrapper_holds_the_records_sta_bounds_and_corner_variable(self):
         wrapper = REPO / "verification" / "sdf_protocol_eth_10bt.py"
-        # the "Largest possible skew" column of record 20261224-075836-a6c2ee3
+        # the "Largest possible skew" column of record 20261228-203500-222e0d4
         self.assertEqual(self.literal(wrapper, "STA_SKEW_BOUND_PS"),
-                         {"nom_slow_1p08V_125C": 4540, "nom_typ_1p20V_25C": 4310,
-                          "nom_fast_1p32V_m40C": 4160})
+                         {"nom_slow_1p08V_125C": 4570, "nom_typ_1p20V_25C": 3490,
+                          "nom_fast_1p32V_m40C": 3410})
         self.assertEqual(self.literal(wrapper, "ENV_CORNER"), "PE_SDF_CORNER")
-        record = REPO / "verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md"
-        self.assertIn("| `slow_1p08V_125C` | 2.22 to 6.86 | 2.32 to 4.49 | 4.54 |", record.read_text())
-        self.assertIn("| `fast_1p32V_m40C` | 0.97 to 5.17 | 1.01 to 1.92 | 4.16 |", record.read_text())
+        record = REPO / "verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md"
+        self.assertIn("| `slow_1p08V_125C` | 2.86 to 7.22 | 2.65 to 4.94 | 4.57 |", record.read_text())
+        self.assertIn("| `fast_1p32V_m40C` | 1.24 to 4.57 | 1.16 to 2.10 | 3.41 |", record.read_text())
 
     def test_runner_goes_through_the_pinned_runner_and_exports_the_corner(self):
         text = (FLOW / "run-post-layout-sdf-eth-10bt.sh").read_text(encoding="utf-8")
