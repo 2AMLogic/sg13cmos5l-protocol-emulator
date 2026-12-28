@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 2AMLogic
 # SPDX-License-Identifier: Apache-2.0
-"""DR 0034 on the RTL: program pages, the shared buffer and the cycle counter.
+"""DR 0037 on the RTL: program pages, the shared buffer and the cycle counter.
 
 Programs are built from raw words, so this bench does not depend on the
 assembler knowing the new indices. The buffer checks read what an engine's

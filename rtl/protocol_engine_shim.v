@@ -29,7 +29,7 @@
  *      (`run_phase && fetch_valid && !halted && !waiting && !ctl_stall`)
  *      cycle for cycle across every opcode, stall, reset, and phase edge.
  *
- * DR 0034 widens the served range to `0x1A..0x2F` with the same latencies and
+ * DR 0037 widens the served range to `0x1A..0x2F` with the same latencies and
  * adds `run_strobe`, which moves the fetch page on a `WCTL RUN`.
  */
 
@@ -48,7 +48,7 @@ module protocol_engine_shim (
     output wire        ext_wctl_valid,
     output wire        ext_rctl_valid,
     output wire [7:0]  ext_ctl_addr,
-    output wire        run_strobe,      // DR 0034: a WCTL RUN executes this cycle
+    output wire        run_strobe,      // DR 0037: a WCTL RUN executes this cycle
     output wire        shim_executing
 );
 

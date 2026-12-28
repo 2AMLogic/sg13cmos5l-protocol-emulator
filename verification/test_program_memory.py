@@ -164,7 +164,7 @@ async def test_single_word_bit_order_and_boundary_commit(dut):
 async def test_full_program_load_and_fetch(dut):
     """A full 1,024-word program loads at the auto-incrementing address
     sequence starting at 0, one bit per rising edge, and reads back
-    exactly through the fetch port at every address (DR 0034: 1,024
+    exactly through the fetch port at every address (DR 0037: 1,024
     x 16-bit words, four pages of the 8-bit PC). Also fixes the total load
     timing in simulated cycles: 1 sampling + 16384 bit + 1 exit edge --
     the cycle-exact number the evidence record cites."""

@@ -161,8 +161,8 @@ module protocol_program_memory (
     input  wire        mode_pin,    // ui_in[7] - MODE: high at reset release enters load phase; during load, high = shifting, low = enter run phase
     input  wire        serial_in,   // ui_in[0] - serial program bit, sampled MSB-first during load phase
     input  wire        load_en,     // DR 0027 banked load enable: 1 when ui_in[3:2] selects this SRAM bank
-    input  wire [1:0]  fetch_page,  // DR 0034: page the core is executing from
-    input  wire [1:0]  data_page,   // DR 0034: page a PM_DATA access uses
+    input  wire [1:0]  fetch_page,  // DR 0037: page the core is executing from
+    input  wire [1:0]  data_page,   // DR 0037: page a PM_DATA access uses
     input  wire [7:0]  fetch_addr,  // address of the instruction to execute NEXT cycle (fetch-ahead, DR 0005)
     input  wire        fetch_en,    // this cycle's fetch_addr is a program-memory fetch (0 while the core fetches from the boot ROM, DR 0013)
     output wire [15:0] instr_word,  // the word read at the address presented one cycle earlier

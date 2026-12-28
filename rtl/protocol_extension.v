@@ -2,7 +2,7 @@
  * Copyright (c) 2026 2AMLogic
  * SPDX-License-Identifier: Apache-2.0
  *
- * Control indices 0x20..0x29 (DR 0034): program pages, a 1,024-word buffer
+ * Control indices 0x20..0x29 (DR 0037): program pages, a 1,024-word buffer
  * shared by the engines, and a free-running cycle counter. Nothing here knows
  * about any protocol.
  *

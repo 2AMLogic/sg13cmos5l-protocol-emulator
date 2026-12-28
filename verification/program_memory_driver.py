@@ -48,7 +48,7 @@ async def reset_release(dut, mode, settle_cycles=0):
     dut.pm_wdata.value = 0
     dut.pm_crc_clr.value = 0
     dut.fetch_addr.value = 0
-    dut.fetch_page.value = 0  # DR 0034
+    dut.fetch_page.value = 0  # DR 0037
     dut.data_page.value = 0
     # DR 0013 (issue #138): the core lowers `fetch_en` while it fetches from
     # the boot ROM. The benches read the array through the fetch port, so

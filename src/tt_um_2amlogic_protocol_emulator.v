@@ -164,7 +164,7 @@ module tt_um_2amlogic_protocol_emulator (
   wire sec_pm_we_3 = sec_pm_write_cmd && (cfg_target_eng == 2'd3) && !eng_run_mask[3];
 
   // ------------------------------------------------------------------
-  // DR 0034: program pages, shared buffer and cycle counter (0x20..0x29).
+  // DR 0037: program pages, shared buffer and cycle counter (0x20..0x29).
   // ------------------------------------------------------------------
   wire [3:0]  ext_run_strobe;
   wire [31:0] ext_rdata;
