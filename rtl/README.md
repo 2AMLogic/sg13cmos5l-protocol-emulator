@@ -33,8 +33,8 @@ that are not themselves the Tiny Tapeout top:
   pages since DR 0037; 256x16 before it) and serial
   load-phase shift-in logic (target-spec row 6, issue #19, per DR 0001
   section "Program memory sizing and loading"), with its storage array
-  rebuilt on the PDK's `RM_IHPSG13_1P_256x16_c2_bm_bist` single-port SRAM
-  macro per DR 0005 — DR 0001's organisation and load protocol are unchanged;
+  rebuilt on the PDK's `RM_IHPSG13_1P_1024x16_c2_bm_bist` single-port SRAM
+  macro per DR 0005 — DR 0001's word format and load protocol are unchanged;
   only *what holds the bits* is. Verified by
   `verification/test_program_memory.py` (driven by
   `verification/request-program-memory.json`) against the module directly.

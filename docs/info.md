@@ -77,8 +77,14 @@ simulating anything. An `IN` samples its port on the edge that retires it;
 an `OUT`'s value appears on the pin exactly one cycle later, from a
 register rather than a combinational path.
 
-Programs live in a 256×16-bit SRAM macro and are loaded serially over two
-pins. Hold `ui_in[7]` (MODE) high across the release of `rst_n` to enter
+Each engine's programs live in its own 1,024×16-bit SRAM macro, in four pages
+of 256 words, and are loaded serially over two pins. A program stays inside
+one page unless it asks to change: it writes the page to `PM_PAGE` and then the
+address to `RUN`
+([DR 0037](../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md),
+Proposed). A fifth 1,024×16-bit macro is a buffer that one engine writes and
+one engine reads, and a free-running 16-bit cycle counter can be read by all
+four. Programs of up to 256 words need none of this. Hold `ui_in[7]` (MODE) high across the release of `rst_n` to enter
 **load phase**: each clock edge shifts one bit from `ui_in[0]`, MSB first,
 and every 16th bit commits one word at an auto-incrementing address from 0.
 Drop MODE to enter **run phase**, which resets the program counter to 0 and
@@ -103,8 +109,8 @@ boot ROM** (`spec/decision-records/0013-program-loading.md` layer 2,
 Proposed). After a power-up or a reselect the SRAM holds nothing a host put
 there, so the core fetches from a small on-chip ROM instead. The ROM is
 synthesized logic, 232 words (DR 0013 proposed a cap of 128; the UART
-load alone is 138 words and does not fit it, finding F4, so the cap is the
-256-word fetch address space until the record decides), and its contents
+load alone is 138 words and does not fit it, finding F4, so the cap is one
+256-word page until the record decides), and its contents
 are a program in this same instruction set
 ([`firmware/asm/boot/boot_rom.asm`](../firmware/asm/boot/boot_rom.asm));
 `rtl/protocol_boot_rom.v` is generated from the committed image. The boot
@@ -511,8 +517,8 @@ Icarus, provisioned by `./scripts/setup-env.sh` (see
    MODE-latching step (`rst_n` high, no bit), 16 steps per word (MSB first,
    `ui_in = 0x80 | bit`), one MODE-drop step (`ui_in = 0`); `uio_in = 0`,
    `ena = 1` throughout, 12 + 16N steps, never padded. The input must hold
-   1..256 words; blank lines are skipped and anything else that is not
-   exactly four hex digits, an empty file, or more than 256 words is
+   1..1,024 words; blank lines are skipped and anything else that is not
+   exactly four hex digits, an empty file, or more than 1,024 words is
    rejected (exit status 2, nothing emitted).
    [`firmware/tools/loadseq_playback.py`](../firmware/tools/loadseq_playback.py)
    (MicroPython-compatible, imports nothing) plays the steps on a board

@@ -46,8 +46,8 @@ from the program text alone, without simulating anything.
   combinations that were 1-cycle no-ops in the original ISA (`WCTL`, `RCTL`).
   It holds the runtime `uio` direction, program-memory access, a load CRC,
   status and two protocol-neutral primitives.
-- 256 × 16-bit program memory per engine (four dedicated
-  `RM_IHPSG13_1P_256x16_c2_bm_bist` foundry SRAM macros across four concurrent
+- 1,024 × 16-bit program memory per engine, in four pages of 256 words (four
+  dedicated `RM_IHPSG13_1P_1024x16_c2_bm_bist` foundry SRAM macros across four concurrent
   `protocol_core` instances on the `8×4` die,
   [DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md)),
   loaded by a serial path that needs no firmware (`ui_in[3:2]` selects bank
@@ -55,7 +55,11 @@ from the program text alone, without simulating anything.
   Engines 1–3), or by any running program through the control space. At reset,
   Engine 0 owns all pins (`0xFF`) and Engines 1–3 are halted with `0x00` masks,
   so every single-engine program executes bit- and cycle-identically.
-- No data memory, no stack, no calls, no interrupts.
+- One 1,024 × 16-bit buffer in a fifth macro, written by one engine and read by
+  one engine, and a free-running 16-bit cycle counter that every engine can read
+  ([DR 0037](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md),
+  Proposed).
+- No private data memory, no stack, no calls, no interrupts.
 
 ## Block diagram
 
@@ -71,7 +75,7 @@ from the program text alone, without simulating anything.
    |        v             fetch address (one cycle ahead)               |
    |  +--------------------------+        +-------------------------+   |
    |  | program memory           |<---+---| boot ROM (logic, a      |   |
-   |  | 256 x 16 SRAM, 1 port    |    |   | program in this ISA)    |   |
+   |  | 1024 x 16 SRAM, 1 port   |    |   | program in this ISA)    |   |
    |  | PM_CRC over every commit |    |   +------------+------------+   |
    |  +------------+-------------+    |                |                |
    |               | word             |                | word           |
@@ -101,7 +105,9 @@ across all four engine instances),
 [`rtl/protocol_engine_shim.v`](../../rtl/protocol_engine_shim.v) (zero-touch
 1-cycle `0x1A..0x1F` multi-engine control-space intercept shim),
 [`rtl/protocol_program_memory.v`](../../rtl/protocol_program_memory.v)
-(banked SRAM macro wrapper, port arbitration, serial load, `PM_CRC`),
+(paged SRAM macro wrapper, port arbitration, serial load, `PM_CRC`),
+[`rtl/protocol_extension.v`](../../rtl/protocol_extension.v) (page registers,
+shared buffer, cycle counter: control space `0x20..0x29`),
 [`rtl/protocol_boot_rom.v`](../../rtl/protocol_boot_rom.v) (generated from the
 committed 248-word boot image) and the Tiny Tapeout top
 [`src/tt_um_2amlogic_protocol_emulator.v`](../../src/tt_um_2amlogic_protocol_emulator.v)
@@ -429,7 +435,7 @@ a v2 respin:
      rule from cycle 1, and latching `MODE` (`ui_in[7]`) only at `rst_n` release
      (while gating `SEC_PM_LO` writes on `!eng_run_mask[t]`) avoids asynchronous
      `SCK`-to-`clk` CDC logic and cycle-stealing bus-arbitration jitter on the
-     four single-port `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAMs.
+     four single-port `RM_IHPSG13_1P_1024x16_c2_bm_bist` program SRAMs.
 2. **Quantified v1 runtime trade-offs (frozen DR 0027 hardware):** As of
    `2026-12-24`, the flash-slot loader (#866, `firmware/asm/supervisor.asm`) is
    committed; it takes commands from the inter-engine mailbox. The live
@@ -497,15 +503,16 @@ a v2 respin:
 - **No data-dependent latency.** No instruction waits for a pin, and no cost
   depends on a register. A blocking "wait for edge" was ruled out by DR 0015's
   admission test.
-- **No data memory, stack, subroutine call or interrupt.** Programs are flat
-  loops over four registers. `RUN` is the one computed jump.
+- **No private data memory, stack, subroutine call or interrupt.** Programs are
+  flat loops over four registers; the shared buffer moves words between engines. `RUN` is the one computed jump.
 - **No instruction reads `C`.** No branch-on-carry, no add-with-carry, no
   shift through carry.
 - **No immediate ALU form and no shift that merges a bit.** This is why a
   full-duplex SPI byte that keeps the received bits runs slower than
   f_clk/4 (DR 0001's 2026-10-10 note): transmit with the sample taken fits
   4 cycles per bit; assembling the received byte takes 10 on DR 0010's pins.
-- **No program memory beyond 256 words** and no wider PC.
+- **No wider PC.** Branches stay inside a 256-word page; a program reaches its
+  other three pages only through `PM_PAGE` and `RUN`.
 
 ## Logical timing and electrical evidence
 

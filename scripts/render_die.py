@@ -7,7 +7,7 @@ rendering convention adapted to IHP SG13CMOS5L (`ttihp27a`, 4-metal + TopMetal1
 stack, `8x4` Tiny Tapeout allocation = `1724.16 x 710.64 um`):
 
   1. Loads `tt_um_2amlogic_protocol_emulator.gds` (or `.oas`) into KLayout and
-     extracts exact physical macro coordinates (`RM_IHPSG13_1P_256x16*` SRAMs,
+     extracts exact physical macro coordinates (`RM_IHPSG13_1P_*` SRAMs,
      `tt_2am_owl_emblem*` silicon artwork, active non-filler standard-cell logic
      cluster, and `Metal4` PDN straps) before any decluttering.
   2. Performs in-memory showcase decluttering (never modifies the GDS on disk):
