@@ -12,6 +12,9 @@ built for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process.
 AI agents designed and verified it; [how that worked](docs/submission/ai-use.md)
 is part of the entry.
 
+**[Project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/)**: test results from FPGA boards, the datasheet, the
+programming guide and the 3D layout.
+
 <p align="center">
   <img src="https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/download/layout-latest/overview.png" alt="8x4 4-Engine IHP SG13CMOS5L Routed Die Layout" width="88%" />
 </p>

@@ -1,0 +1,10 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_committed_images_fresh" classname="test_firmware_host_txn" file="&lt;repo&gt;/verification/test_firmware_host_txn.py" lineno="334" time="0.007004261016845703" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_i2c_host_requests_pass_on_rtl" classname="test_firmware_host_txn" file="&lt;repo&gt;/verification/test_firmware_host_txn.py" lineno="354" time="12.655789613723755" sim_time_ns="2693321.0" ratio_time="212813.35121748562" />
+    <testcase name="test_i2c_errors_are_errors_never_data" classname="test_firmware_host_txn" file="&lt;repo&gt;/verification/test_firmware_host_txn.py" lineno="383" time="3.362581253051758" sim_time_ns="805661.0" ratio_time="239595.994674868" />
+    <testcase name="test_swd_host_requests_pass_on_rtl" classname="test_firmware_host_txn" file="&lt;repo&gt;/verification/test_firmware_host_txn.py" lineno="424" time="6.0805346965789795" sim_time_ns="1261440.9999999995" ratio_time="207455.60430889562" />
+    <testcase name="test_swd_errors_are_errors_never_data" classname="test_firmware_host_txn" file="&lt;repo&gt;/verification/test_firmware_host_txn.py" lineno="462" time="19.91590189933777" sim_time_ns="4570321.000000001" ratio_time="229480.99579421862" />
+  </testsuite>
+</testsuites>

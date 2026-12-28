@@ -1156,6 +1156,38 @@ unwired_mutation_case(
 
 
 concrete_mutation_case(
+    "I2C transaction OD write reads the wrong register across the pad preload",
+    "firmware/templates/i2c_txn.asm", "WCTL  UIO_OD, R3", "WCTL  UIO_OD, R0",
+    "WCTL UIO_OD needs a literal mode",
+)
+concrete_mutation_case(
+    "I2C transaction never enables open-drain mode",
+    "firmware/templates/i2c_txn.asm", "WCTL  UIO_OD, R3", "NOP",
+    "missing WCTL UIO_OD mode 0x0C",
+)
+concrete_mutation_case(
+    "SWD transaction never releases SWDIO",
+    "firmware/templates/swd_txn.asm", "LDI   R3, 0x84", "LDI   R3, 0x8C",
+    "missing WCTL UIO_DIR mode 0x84",
+)
+def _swap_roles(phase: str, pin_a: str, pin_b: str):
+    def swap(t: dict) -> None:
+        a, b = pin(t, pin_a)["protocol_roles"], pin(t, pin_b)["protocol_roles"]
+        a[phase], b[phase] = b[phase], a[phase]
+    return swap
+
+
+table_mutation_case("I2C transaction SCL and SDA swapped in the table",
+                    _swap_roles("i2c_txn", "uio[2]", "uio[3]"),
+                    "SCL poll needs the literal mask", layer="concrete-firmware-bench")
+table_mutation_case("SWD transaction SWCLK and SWDIO swapped in the table",
+                    _swap_roles("swd_txn", "uio[2]", "uio[3]"),
+                    "preloaded images", layer="concrete-firmware-bench")
+table_move_case("SWD transaction strobe moved in the table", "swd_txn", "uio[7]", "uio[0]",
+                "RESULT_STB", "firmware/templates/swd_txn.asm", pin_mode=("uio_dir", "0x0D"))
+
+
+concrete_mutation_case(
     "SWD preloaded image pair mutated",
     "firmware/asm/swd_probe.asm",
     "        LDI   R0, 0x08         ; image: SWCLK low, SWDIO high",
@@ -1398,18 +1430,15 @@ SPI_IMAGES = tuple(f"firmware/asm/spi_mode{n}.asm" for n in range(4)) + (
     "firmware/asm/spi_mode0_burst3.asm",)
 
 
+def move_spi_miso_to_ui_in(table):
+    pin(table, "uio[2]")["protocol_roles"]["spi_transfer"] = "unused"
+    pin(table, "ui_in[1]")["protocol_roles"]["spi_transfer"] = "MISO"
+    pin(table, "uio[2]")["shared_pin_rationale"] = "SWD and I2C set their pin modes per image."
+
+
 @case("SPI MISO moved to ui_in[1]: the UI_IN sample is checked against the table's mask")
 def _(fx):
-    def f(t):
-        pin(t, "uio[2]")["protocol_roles"]["spi_transfer"] = "unused"
-        pin(t, "uio[2]")["protocol_roles"]["swd"] = "unused"
-        pin(t, "uio[0]")["protocol_roles"]["swd"] = "SWCLK"
-        t["pin_modes"]["swd"]["uio_dir"] = "0x09"
-        pin(t, "uio[2]")["protocol_roles"]["jtag"] = "unused"
-        pin(t, "ui_in[2]")["protocol_roles"]["jtag"] = "TDO"
-        pin(t, "uio[2]")["shared_pin_rationale"] = ""
-        pin(t, "ui_in[1]")["protocol_roles"]["spi_transfer"] = "MISO"
-    fx.mutate_table(f)
+    fx.mutate_table(move_spi_miso_to_ui_in)
     # every image samples MISO on the input port the moved pin sits on
     for rel in SPI_IMAGES:
         fx.mutate(rel, "IN    R3, UIO_IN", "IN    R3, UI_IN", count=100)
@@ -2759,19 +2788,7 @@ def _(fx):
 
 @case("table moves SPI MISO to ui_in[1]: SPI asm and bench fail by file")
 def _(fx):
-    def f(t):
-        pin(t, "uio[2]")["protocol_roles"]["spi_transfer"] = "unused"
-        # the rationale is emptied below, so the push-pull swd.SWCLK role
-        # must move off uio[2] too (mixed drive kinds need the rationale,
-        # and the phase still needs its pin; #452)
-        pin(t, "uio[2]")["protocol_roles"]["swd"] = "unused"
-        pin(t, "uio[0]")["protocol_roles"]["swd"] = "SWCLK"
-        t["pin_modes"]["swd"]["uio_dir"] = "0x09"
-        pin(t, "uio[2]")["protocol_roles"]["jtag"] = "unused"
-        pin(t, "ui_in[2]")["protocol_roles"]["jtag"] = "TDO"
-        pin(t, "uio[2]")["shared_pin_rationale"] = ""
-        pin(t, "ui_in[1]")["protocol_roles"]["spi_transfer"] = "MISO"
-    fx.mutate_table(f)
+    fx.mutate_table(move_spi_miso_to_ui_in)
     code, out = fx.run()
     assert code == 1 and "[schema] PASS" in out, out
     assert "MISO" in out and "spi_mode3.asm" in out, out
@@ -2943,7 +2960,7 @@ def _(fx):
         "prof_usb_ls_tx", "prof_bench_usb_ls",
         "prof_host_supervisor", "prof_bench_host_supervisor",
         "prof_i2s_rx", "prof_bench_i2s_rx",
-        "prof_jtag", "prof_bench_jtag",
+        "prof_jtag", "prof_bench_jtag", "prof_i2c_txn", "prof_swd_txn",
         "prof_eth_10bt_p", "prof_eth_10bt_n", "prof_bench_eth_10bt",
     }
 
@@ -3313,6 +3330,18 @@ for _name, _phase, _why, _needle in (
         expect_fail(fx, f"emulator-map.bus.standalone_phases.{needle}", EMU)
 
 
+@case("emulator-map: host-generated transaction images cannot occupy the boot slot")
+def _(fx):
+    for stem in ("i2c_txn", "swd_txn"):
+        # Layout eligibility is checked by the source profile of a present image.
+        # The host tool tests exercise the content of the generated .hex file.
+        image = f"build/{stem}.hex"
+        fx.path(f"firmware/{image}").write_text("F000\n")
+        fx.mutate_json(LAYOUT, lambda doc: doc["slots"][0].update(image=image))
+        expect_fail(fx, f"firmware/templates/{stem}.asm is a {stem} image", EMU)
+        fx.reset()
+
+
 @case("emulator-map: a stand-alone image in any layout slot fails, boot and classifier included")
 def _(fx):
     for stem in ("ws2812_rx", "dmx512_rx", "i2s_rx"):
@@ -3327,6 +3356,21 @@ def _(fx):
             expect_fail(fx, f"slots[{i}]: firmware/asm/{stem}.asm is a {stem} image, which "
                         "`bus.standalone_phases` lets drive the bus row", EMU)
             fx.reset()
+
+
+@case("emulator-map: generated transaction bytes under a chosen name fail in boot and classifier slots")
+def _(fx):
+    # the generated image is just bytes; its name carries no source
+    hexfile = "firmware/build/i2c-request.hex"
+    fx.path(hexfile).parent.mkdir(parents=True, exist_ok=True)
+    fx.path(hexfile).write_text("1300\nF000\n")
+    for i, role in ((0, "boot"), (1, "classifier")):
+        def put(doc, i=i):
+            doc["slots"][i]["image"] = "build/i2c-request.hex"
+            doc["slots"][i].pop("pending", None)
+        fx.mutate_json(LAYOUT, put)
+        expect_fail(fx, f"a {role} slot needs an image positively identified", EMU)
+        fx.reset()
 
 
 emu_table_mutation_case(
