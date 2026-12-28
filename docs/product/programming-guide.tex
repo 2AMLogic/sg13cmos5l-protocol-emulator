@@ -1,5 +1,5 @@
 \documentclass{twoam}
-\renewcommand{\dockind}{Programming guide}\renewcommand{\docnum}{2AMPE4-PG}
+\renewcommand{\dockind}{Programming guide}\renewcommand{\docnum}{2AMPE4-PG}\renewcommand{\docrev}{0.2}
 \newcommand{\listing}[2][12]{\Needspace{#1\baselineskip}\lstinputlisting[language=pe]{examples/#2.asm}}
 \begin{document}
 \cover{2AMPE4 Programming Guide}{Writing protocols for the four-engine protocol emulator}
@@ -31,14 +31,14 @@ The assembler writes two files. \texttt{square.hex} is the image. \texttt{square
 \texttt{R0} to \texttt{R3}&8-bit registers, zero after reset\\
 \rowcolor{zebra}\texttt{Z}&Set when the last arithmetic or logic result was zero. \texttt{BZ} and \texttt{BNZ} read it\\
 \texttt{C}&Carry, borrow or shifted-out bit. No instruction reads it\\
-\rowcolor{zebra}Program counter&8 bits, so a program is at most 256 words\\
-Program memory&256 words of 16 bits, private to the engine\\
+\rowcolor{zebra}Program counter&8 bits within the current page\\
+Program memory&1,024 words of 16 bits per engine, in four pages of 256\\
 \rowcolor{zebra}Ports&\texttt{UI\_IN} and \texttt{UIO\_IN} can be read; \texttt{UO\_OUT} and \texttt{UIO\_OUT} can be written\\
 Control registers&Pin modes, memory access, CRC, line coding, engine control and mailboxes\\
 \bottomrule\end{tabularx}}
 
 \smallskip
-There is no data memory, stack, subroutine call or interrupt. A program is a loop over four registers. Constants and tables live in program memory.
+Use the four registers for local state and the shared buffer for larger transfers. There is no stack, subroutine call or interrupt.
 
 \section{Timing}
 \subsection{The rule}
@@ -108,6 +108,24 @@ A dot means the flag does not change. In the encodings, \texttt{dd} is the desti
 \tabletitle{Table 3. Control registers}
 {\input{gen/control}}
 
+\subsection{Switching pages}
+Each engine starts on page 0. Branches stay in the current page. For example, to jump to address 7 on page 2, set bits 5 and 4 of \texttt{PM\_PAGE} to binary 10. Bits 1 and 0 select the page used for data access, here page 0.
+\begin{lstlisting}
+LDI R0, 0x20
+WCTL PM_PAGE, R0
+LDI R0, 7
+WCTL RUN, R0
+\end{lstlisting}
+Reading bits 5 and 4 gives the page now executing. Link the pages in load order with \texttt{firmware/tools/pages.py}. It pads each page except the last with \texttt{HALT}.
+
+\subsection{Sharing words and timestamps}
+Engine~0 selects one writer and one reader with \texttt{BUF\_CFG}. The 1,024-word buffer gives the writer even cycles and the reader odd cycles. A register access takes one cycle.
+\begin{itemize}
+\item Store the high byte in \texttt{BUF\_HI}, then commit with \texttt{BUF\_LO}. Leave at least two cycles between commits.
+\item Wait at least four cycles after moving the read pointer. If waiting for a new word there, also allow two cycles after seeing the write pointer advance. Read \texttt{BUF\_HI} before \texttt{BUF\_LO}. Reading the low byte advances the pointer.
+\item To sample the shared 16-bit clock count, read \texttt{CYC\_LO} then \texttt{CYC\_HI}. Each engine holds its own snapshot of the high byte.
+\end{itemize}
+
 \section{CRC and line coding}
 \subsection{CRC}
 Set the width and options in \texttt{CRC\_CFG}, write the polynomial low byte first, then feed bits with \texttt{CRC\_BIT} or bytes with \texttt{CRC\_BYTE}. Writing \texttt{CRC\_CFG} rewinds the byte pointer that the polynomial, state and result share.
@@ -153,7 +171,7 @@ python3 firmware/tools/mkflash.py square.hex -o square.flash.bin
 \end{lstlisting}
 \begin{note}[Protect the flash]Your program shares these four pins with the flash. An SPI program that sends a write-enable and an erase command can erase its own boot image.\end{note}
 \subsection{Serial load}
-Hold \sig{ui\_in[7]} high while you release reset, clock one edge, then send each word on \sig{ui\_in[0]}, most significant bit first, one bit per clock. Read the CRC from \sig{uo\_out}: the low byte with \sig{ui\_in[1]} low, the high byte with it high. If it matches, take \sig{ui\_in[7]} low to run. If not, reset and load again. This path needs no working program or ROM, so it always works. Pins \sig{ui\_in[3:2]} select which engine's memory is written.
+Hold \sig{ui\_in[7]} high while you release reset, clock one edge, then send each word on \sig{ui\_in[0]}, most significant bit first, one bit per clock. Read the CRC from \sig{uo\_out}: the low byte with \sig{ui\_in[1]} low, the high byte with it high. If it matches, take \sig{ui\_in[7]} low to run. If not, reset and load again. This path bypasses the ROM and accepts up to 1,024 words per engine. Warm start checks only page 0. Pins \sig{ui\_in[3:2]} select which engine's memory is written.
 \subsection{Changing programs while running}
 Load \texttt{firmware/asm/supervisor.asm} into Engine~0. It reads programs from numbered flash slots, checks them and starts them in Engines~1 to~3 while the other engines keep running.
 
@@ -182,12 +200,12 @@ Start from the closest supplied program. The sources are in \texttt{firmware/asm
 \item Gaps before the first bit and after the last bit are correct.
 \item Single reads that decide something are confirmed by a second read.
 \item Pull-up values suit the bus. See the datasheet.
-\item The program fits: 256 words, or 255 from flash.
+\item The program fits the loader. Serial accepts 1,024 words, UART accepts 256 and SPI flash holds 255 plus the CRC.
 \item The program passes against a protocol model you did not write from the program itself.
 \end{itemize}
 
 \section{Revision history}
-{\small\begin{tabularx}{\textwidth}{@{}YYY@{}}\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release\\\bottomrule\end{tabularx}}
+{\small\begin{tabularx}{\textwidth}{@{}YYY@{}}\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release\\ \rowcolor{zebra}0.2&December 2026&Pages, buffer and counter\\\bottomrule\end{tabularx}}
 
 \medskip{\footnotesize\color{muted}© 2026 2AM Logic. \url{https://github.com/2AMLogic/sg13cmos5l-protocol-emulator}\par}
 

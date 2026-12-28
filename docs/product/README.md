@@ -27,10 +27,10 @@ The instruction, register and program tables are generated into `gen/` from
 | 3, 4, 12 | [Silicon assurance audit, section 4](../silicon-assurance-audit.md) (pad simulation) |
 | 5 | [Architecture](../submission/architecture.md) |
 | 7 | [`info.md`](../info.md) and [`spi-flash-boot.md`](../spi-flash-boot.md). UART time is calculated: 517 bytes x 10 bits x 434 cycles. The 10-cycle reset is what the test benches use |
-| 6 | [Post-route timing record](../../verification/records/librelane-corner-timing/records/20261212-021620-420f513.md) (LibreLane flow) |
+| 6 | LibreLane post-route timing at [50 MHz default](../../verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md) and [60 MHz](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md) on layout `222e0d44c` |
 | 10 | `firmware/build/*.cycles.txt` for words; [`info.md`](../info.md) and the root README for rates |
 | 11 | Common engineering practice. Not simulated or measured |
 | 13 | A proposal. The SMT size is a target, not a design |
 | 14 | [`module_contacts.csv`](module_contacts.csv), copied from [workbench-io at `e511ea9`](https://github.com/2AMLogic/workbench-io/blob/e511ea938dc1e29d7f9261d2feec76d22661f6f1/hardware/daughterboard/contacts.csv). That repo owns the contact list: change it there first |
 | 15, 16, 17, 18 | A plan. Tray outline: [JEDEC](https://en.wikichip.org/wiki/jedec_tray). Tape width, pitch and reel: as [Espressif uses for modules of similar size](https://docs.espressif.com/projects/esp-packaging/en/latest/esp32/03-tape-and-reel/index_module.html). Quantities are estimates |
-| 19 | Board records: [two-board demo](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md) and [CAN between boards](../../verification/records/fpga-can-handshake/records/20261227-190958-20bd873.md) |
+| 19 | The 1,024-word design has [protocol traces](../../verification/records/fpga-16-protocol-saleae/records/20261228-144200-d676748.md) and [two-board transactions](../../verification/records/fpga-twoboard-host-txn/records/20261228-172516-cc21d40.md). Earlier design results cover the [two-board demo](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md) and [CAN between boards](../../verification/records/fpga-can-handshake/records/20261227-190958-20bd873.md) |

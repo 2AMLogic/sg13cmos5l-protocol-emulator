@@ -1,5 +1,5 @@
 \documentclass{twoam}
-\renewcommand{\dockind}{Datasheet}\renewcommand{\docrev}{0.2}\renewcommand{\docnum}{2AMPE4-DS}
+\renewcommand{\dockind}{Datasheet}\renewcommand{\docrev}{0.3}\renewcommand{\docnum}{2AMPE4-DS}
 \begin{document}
 \cover{2AMPE4}{Four-engine protocol emulator with fixed-cycle timing}
 
@@ -10,7 +10,7 @@
 \item Every protocol is a program: UART, SPI, I²C, CAN, JTAG, SWD, 1-Wire, USB low-speed transmit and more
 \item Instruction timing never depends on data
   \begin{itemize}\item 20~ns timing resolution\item Cycle counts reported by the assembler\item Formally proved\end{itemize}
-\item 256~$\times$~16-bit program memory per engine
+\item 1,024~$\times$~16-bit program memory per engine
 \item 24 digital signals: 8 in, 8 out, 8 bidirectional
   \begin{itemize}\item Push-pull or open drain, set per pin by the program\item Each output belongs to one engine at a time\end{itemize}
 \item Neutral hardware assists: programmable CRC up to 32~bits, NRZI coding and bit stuffing
@@ -30,7 +30,7 @@
 \item Teaching digital interfaces
 \end{itemize}
 \section{Description}
-The 2AMPE4 is a serial-interface chip with no fixed peripherals. It has four small processors whose only job is to read and write pins at exact clock cycles. A protocol is a program of up to 256 words. Load another program and the same pins speak another protocol.
+The 2AMPE4 is a serial-interface chip with no fixed peripherals. It has four small processors whose only job is to read and write pins at exact clock cycles. A protocol is a program of up to 1,024 words. Load another program and the same pins speak another protocol.
 
 Each instruction takes a fixed number of cycles, whatever the data. A designer can therefore read the time of every pin change from the source code, with no simulation and no logic analyzer.
 \end{multicols}
@@ -42,8 +42,8 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\
 \end{tabularx}}
 
 \begin{figblock}\begin{center}\begin{tikzpicture}[font=\footnotesize,>={Latex[length=5pt]},b/.style={draw=ink,fill=white,minimum height=0.6cm,align=center},e/.style={b,fill=zebra,minimum width=3.05cm,minimum height=1.75cm}]
-\foreach \i in {0,...,3}{\node[e] (e\i) at (\i*3.35,0) {\textbf{Engine \i}\\[2pt]4 registers, 16 opcodes\\CRC and line coding\\[1pt]\textcolor{teal}{256 $\times$ 16 SRAM}};}
-\node[b,minimum width=13.1cm] (mb) at (5.025,-1.75) {Mailboxes (one byte per engine) and engine control};
+\foreach \i in {0,...,3}{\node[e] (e\i) at (\i*3.35,0) {\textbf{Engine \i}\\[2pt]4 registers, 16 opcodes\\CRC and line coding\\[1pt]\textcolor{teal}{1,024 $\times$ 16 SRAM}};}
+\node[b,minimum width=13.1cm] (mb) at (5.025,-1.75) {Engine control, mailboxes, 1,024-word shared buffer and cycle counter};
 \foreach \i in {0,...,3}{\draw[<->] (e\i.south)--(e\i.south|-mb.north);}
 \node[b,minimum width=13.1cm,fill=orange!14] (xb) at (5.025,1.95) {Pin ownership and pin mode: each output pin follows exactly one engine};
 \foreach \i in {0,...,3}{\draw[<->] (e\i.north)--(e\i.north|-xb.south);}
@@ -59,7 +59,7 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\
 
 \section{Revision history}
 \begin{tabularx}{\textwidth}{@{}YYY@{}}
-\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release, product preview\\ \rowcolor{zebra}0.2&December 2026&Added FPGA evaluation results (Table 19)\\\bottomrule\end{tabularx}
+\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release, product preview\\ \rowcolor{zebra}0.2&December 2026&Added FPGA evaluation results (Table 19)\\ 0.3&December 2026&Paged memory, shared buffer, timing and FPGA tests\\\bottomrule\end{tabularx}
 
 \clearpage
 \section{Pin configuration and functions}
@@ -144,8 +144,9 @@ UART boot host rate error accepted&&--5 to +4&\%\\
 \tabletitle{Table 6. Clock closure after routing (LibreLane flow, static timing analysis)}
 {\small\begin{tabularx}{\textwidth}{@{}YZZl@{}}
 \hd\hc{Parameter}&\hc{Worst corner}&\hc{Value}&\hc{Unit}\\
-Setup slack at 50 MHz&Slow&+6.706&ns\\
-\rowcolor{zebra}Hold slack&Fast&+0.069&ns\\
+Setup slack at 50 MHz&Slow&+3.4288&ns\\
+\rowcolor{zebra}Setup slack at 60 MHz&Slow&+0.0955&ns\\
+Hold slack at both clocks&Fast&+0.1153&ns\\
 \bottomrule\end{tabularx}}
 
 \begin{figblock}\begin{center}\begin{tikzpicture}[x=0.92cm,y=0.62cm,font=\footnotesize]
@@ -181,7 +182,7 @@ $t_{RST}$&\sig{rst\_n} low after supplies and clock are stable&MIN&10&0.2&µs\\
 $t_{BOOT}$&Warm start&TYP&2,325&46.5&µs\\
 \rowcolor{zebra}$t_{BOOT}$&SPI-flash boot&TYP&58,793&1.18&ms\\
 $t_{BOOT}$&UART boot, 256 words at 115.2 kbaud&TYP&2,243,780&44.9&ms\\
-\rowcolor{zebra}&Serial load, 256 words (16\textit{N}\,+\,2 cycles)&TYP&4,098&81.96&µs\\
+\rowcolor{zebra}&Serial load, 1,024 words (16\textit{N}\,+\,2 cycles)&TYP&16,386&327.72&µs\\
 &Supply ramp time and order&&&\tbd&\\
 \bottomrule\end{tabularx}}
 \smallskip
@@ -189,10 +190,10 @@ Release \sig{rst\_n} in step with \sig{clk} if the first cycle must be exact. Ot
 
 \section{Detailed description}
 \subsection{Engines}
-Each engine has four 8-bit registers, a zero flag, a carry flag, an 8-bit program counter and its own 256-word memory. There are 16 instructions. No instruction waits for a pin, and there are no interrupts, so nothing can disturb a program's timing. After reset Engine~0 owns every pin and Engines~1 to~3 are stopped.
+Each engine has four 8-bit registers, zero and carry flags, and four pages of 256 instructions each. The 8-bit program counter addresses one page. Branches stay on that page. Set bits 5 and 4 of \texttt{PM\_PAGE} before \texttt{RUN} to enter another page. After reset Engine~0 owns all pins and the other engines are stopped.
 
 \subsection{Fixed timing}
-A conditional branch takes one cycle whether or not it is taken. A memory access takes two cycles at any address. For a fixed instruction, no register, flag, pin or memory value adds or removes a cycle. The rule was proved in Lean~4, proved separately on the RTL, and carried to the routed netlist by equivalence checking.
+Both outcomes of a branch take one cycle. A computed jump takes two. Each of the 16 opcodes has a cost determined by the instruction word. There are no interrupts or variable wait states.
 
 \subsection{Pin ownership and modes}
 Engine~0 assigns each output pin to one engine. Giving a pin to one engine takes it from the others in the same cycle, so two engines cannot drive one pin. Inputs are visible to all engines at all times.
@@ -201,8 +202,10 @@ Engine~0 assigns each output pin to one engine. Giving a pin to one engine takes
 \hd\hc{\texttt{UIO\_OD[n]}}&\hc{\texttt{UIO\_DIR[n]}}&\hc{Mode of \sig{uio[n]}}\\
 0&0&Input (reset state)\\ \rowcolor{zebra}0&1&Push-pull output\\ 1&0 or 1&Open drain: pulls low or releases, never drives high\\\bottomrule\end{tabularx}}
 
-\subsection{Mailboxes}
+\subsection{Sharing data}
 Each engine has a one-byte inbox. A write takes one cycle and sets the receiver's valid flag. A second write before the first is read replaces it, so programs check the flag before sending.
+
+Engine~0 selects a writer and a reader for a shared 1,024-word, 16-bit buffer. They use alternate cycles. All four engines can read the same free-running 16-bit cycle counter. See the programming guide for access timing.
 
 \subsection{CRC and line-coding assists}
 Two small units save cycles without knowing any protocol. The first computes a CRC with any polynomial from 1 to 32~bits. The second handles NRZI coding and bit stuffing. Programs build the frames.
@@ -212,9 +215,9 @@ Two small units save cycles without knowing any protocol. The first computes a C
 {\small\begin{tabularx}{\textwidth}{@{}cclY@{}}
 \hd\hc{MODE}&\hc{\sig{ui\_in[6:5]}}&\hc{Source}&\hc{Behavior}\\
 1&--&Serial load&One bit per clock on \sig{ui\_in[0]}. The host reads the CRC from \sig{uo\_out} and decides whether to run\\
-\rowcolor{zebra}0&00 or 11&UART&115.2 kbaud, 8N1, framed image with CRC-16\\
-0&01&SPI flash&Reads 512 bytes from address 0 over \sig{uio[3:0]}\\
-\rowcolor{zebra}0&10&Warm start&Runs the image already in memory if its CRC matches; otherwise waits for UART\\
+\rowcolor{zebra}0&00 or 11&UART&Up to 256 words at 115.2 kbaud, 8N1, with CRC-16\\
+0&01&SPI flash&Reads 255 words and a CRC from address 0 over \sig{uio[3:0]}\\
+\rowcolor{zebra}0&10&Warm start&Checks the CRC of page 0 and runs it on success. Falls back to UART on failure\\
 \bottomrule\end{tabularx}}
 
 \smallskip
@@ -492,11 +495,13 @@ Cleaning&\tbd&\tbd&Do not use ultrasonic cleaning, which can damage bond wires\\
 Ship and store in a sealed waffle pack, in dry nitrogen or a dry cabinet. Handle only in a clean area with a vacuum tool. Storage life is \tbd.
 
 \section{FPGA evaluation results}
-The same design was run on pairs of Icepi Zero FPGA boards at 50 MHz, joined by one data wire each way and ground.
+The first two rows cover the 1,024-word design at 50 MHz on Icepi Zero boards. The switch and CAN tests below them used the earlier 256-word design.
 
 \tabletitle{Table 19. Results on FPGA boards}
 {\small\begin{tabularx}{\textwidth}{@{}YlY@{}}
 \hd\hc{Test}&\hc{Result}&\hc{Conditions}\\
+Firmware traces&16 of 16 passed&8 checked on a 100 MS/s Saleae, including all 32 NEC IR bits (30 internally)\\
+\rowcolor{zebra}Two-board transactions&12 of 12 passed&4 I²C and 8 SWD, no contention\\
 Protocol recognition, random switches&1,024 of 1,024 named&UART, CAN, I²C, SPI and WS2812, about 10 s each\\
 \rowcolor{zebra}Protocol recognition, fast switches&3,000 of 3,000 named&About 1 s each\\
 Time to name UART or CAN&10 ms typical, 22 ms worst&From the first edge of the new protocol\\

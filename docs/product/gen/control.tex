@@ -29,5 +29,15 @@
 \rowcolor{zebra} \texttt{0x1D} & \texttt{MBOX\_DATA} & yes & yes & 1 & 1 & W: send byte to \texttt{mbox\_dest} inbox and set its valid bit. R: read own inbox byte and clear own valid bit\\
 \texttt{0x1E} & \texttt{MBOX\_STATUS} & yes & yes & 1 & 1 & W: \texttt{[1:0]} set outgoing \texttt{mbox\_dest}, \texttt{[7]} clear own inbox valid. R: \texttt{\{own\_valid, 0, mbox\_dest, mbox\_valid[3:0]\}}\\
 \rowcolor{zebra} \texttt{0x1F} & \texttt{SEC\_PM\_LO} & yes & yes & 1 & 1 & W (Engine 0): commit \texttt{\{PM\_DATA\_HI, Rs\}} to stopped target engine SRAM at \texttt{PM\_ADDR}. R: \texttt{pm\_crc[cfg\_target\_eng][7:0]}\\
+\texttt{0x20} & \texttt{PM\_PAGE} & yes & yes & 1 & 1 & \texttt{[1:0]} data page. \texttt{[5:4]} next \texttt{RUN} page on write, current page on read\\
+\rowcolor{zebra} \texttt{0x21} & \texttt{BUF\_CFG} & yes & yes & 1 & 1 & Engine 0 selects writer \texttt{[1:0]} and reader \texttt{[5:4]}\\
+\texttt{0x22} & \texttt{BUF\_WLO} & yes & yes & 1 & 1 & writer sets write pointer low byte. Read latches high bits\\
+\rowcolor{zebra} \texttt{0x23} & \texttt{BUF\_WHI} & yes & yes & 1 & 1 & writer sets write pointer bits 9:8. Read returns latched bits\\
+\texttt{0x24} & \texttt{BUF\_RLO} & yes & yes & 1 & 1 & reader sets read pointer low byte. Read latches high bits\\
+\rowcolor{zebra} \texttt{0x25} & \texttt{BUF\_RHI} & yes & yes & 1 & 1 & reader sets read pointer bits 9:8. Read returns latched bits\\
+\texttt{0x26} & \texttt{BUF\_HI} & yes & yes & 1 & 1 & stage high byte for store or read high byte at read pointer\\
+\rowcolor{zebra} \texttt{0x27} & \texttt{BUF\_LO} & yes & yes & 1 & 1 & store word and advance write pointer or read low byte and advance reader\\
+\texttt{0x28} & \texttt{CYC\_LO} & no & yes & reserved & 1 & read cycle count low byte and latch high byte\\
+\rowcolor{zebra} \texttt{0x29} & \texttt{CYC\_HI} & no & yes & reserved & 1 & read latched high byte of cycle count\\
 \bottomrule
 \end{tabular}}\par\medskip

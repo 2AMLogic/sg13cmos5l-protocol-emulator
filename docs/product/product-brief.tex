@@ -1,10 +1,10 @@
 \documentclass{twoam}
-\renewcommand{\dockind}{Product brief}\renewcommand{\docnum}{2AMPE4-PB}\renewcommand{\docrev}{0.2}
+\renewcommand{\dockind}{Product brief}\renewcommand{\docnum}{2AMPE4-PB}\renewcommand{\docrev}{0.3}
 \begin{document}
 \cover{One chip. You pick the protocol.}{2AMPE4 four-engine protocol emulator}
 
 {\Large\bfseries Every board has one interface your tools don't speak.}\par\smallskip
-The usual answer is another adapter, or an FPGA project. The 2AMPE4 has no UART, SPI or CAN block inside. It has four small processors that do one thing well: move pins at exactly the right clock cycle. Load a program and the pins speak your protocol. Load another and they speak the next one.
+The 2AMPE4 has four small processors that move pins at exactly the right clock cycle. Load a program and the pins speak your protocol. Load another and they speak the next one.
 
 \begin{center}
 \begin{tikzpicture}
@@ -29,10 +29,10 @@ We froze the hardware first, then chose WS2812, PS/2 and Arm SWD to test it. All
 
 \begin{minipage}[t]{0.55\textwidth}\vspace{0pt}
 \includegraphics[width=\linewidth]{img/die.jpg}\par\smallskip
-{\footnotesize\color{muted}The routed die, 1.72 mm $\times$ 0.71 mm. Owl drawn in metal.}
+{\footnotesize\color{muted}Earlier die layout, before the shared buffer and color owl.}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.41\textwidth}\vspace{0pt}
-{\bfseries Speaks today}\par\smallskip{\small UART, SPI, I²C, CAN, JTAG, SWD, 1-Wire, Modbus RTU, DMX512, DALI, MIDI, I²S, WS2812, PS/2 and infrared, plus USB low-speed and 10BASE-T transmit.}\par\medskip
+{\bfseries Speaks today}\par\smallskip{\small UART, SPI, I²C, CAN, JTAG, SWD, 1-Wire, Modbus RTU, DMX512, DALI, MIDI, I²S, WS2812, PS/2 and infrared, plus USB low-speed transmit. Experimental 10BASE-T transmit uses 60 MHz.}\par\medskip
 {\bfseries Good for}\par\smallskip
 {\small\begin{itemize}\item Board bring-up and debug tools\item Bridges between mismatched parts\item Test fixtures that act like the real device\item Interfaces nobody makes a chip for\end{itemize}}
 \end{minipage}
@@ -41,14 +41,14 @@ We froze the hardware first, then chose WS2812, PS/2 and Arm SWD to test it. All
 {\small\begin{tabularx}{\textwidth}{@{}lYlY@{}}
 \hd\hc{At a glance}&&&\\
 Clock&50 MHz&Pins&8 in, 8 out, 8 bidirectional\\
-\rowcolor{zebra}Program memory&256 words per engine&Pin modes&Push-pull, open drain or input, per pin\\
+\rowcolor{zebra}Program memory&1,024 words per engine&Pin modes&Push-pull, open drain or input, per pin\\
 Hardware assists&CRC to 32 bits, NRZI, bit stuffing&Boot&UART, SPI flash or two-pin serial\\
 \rowcolor{zebra}Process&IHP SG13CMOS5L, 130 nm&Package&Bare die, THT or SMT module\\\bottomrule
 \end{tabularx}}
 \vspace{0.2em}
 
 \begin{tcolorbox}[enhanced,colback=night,frame hidden,boxrule=0pt,sharp corners,left=14pt,right=14pt,top=6pt,bottom=6pt]
-\color{white}{\large\bfseries Try it now.} The design, tools and tests are open source. Write a program with nothing but Python, then run it on an FPGA board. In our FPGA demo, one board switched protocol 1,024 times at random and the other recognized every one.\par\smallskip
+\color{white}{\large\bfseries Try it now.} Write a protocol in Python and run it on an FPGA. On two Icepi Zero boards, the design passed all 12 I²C and SWD transactions.\par\smallskip
 \href{https://github.com/2AMLogic/sg13cmos5l-protocol-emulator}{\textcolor{cyan}{github.com/2AMLogic/sg13cmos5l-protocol-emulator}}
 \end{tcolorbox}
 \vfill

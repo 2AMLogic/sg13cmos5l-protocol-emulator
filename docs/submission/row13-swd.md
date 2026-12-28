@@ -10,6 +10,16 @@ stretch column's first evidence is
 [`row13-ps2.md`](row13-ps2.md); its primary column is
 [`row13-ws2812.md`](row13-ws2812.md).
 
+## Update for the 1,024-word design
+
+The original probe still fits one 256-word page. The new
+[SWD target](../../verification/records/firmware-swd-target/records/20261228-164610-5ab103e.md)
+uses 1,009 words on four pages and stores data in the shared buffer.
+[Two-board testing](../../verification/records/fpga-twoboard-host-txn/records/20261228-172516-cc21d40.md)
+paired it with a separate probe image clocking SWD at 156.25 kHz over
+`lane_link`. All eight SWD cases passed, including WAIT and FAULT.
+The measurements below describe the original probe.
+
 ## What the probe role asks
 
 The catalog's SWD row asked for the chip as the **debug probe** (host): the
@@ -62,7 +72,7 @@ no RTL, assembler or ISA-model byte changed.
 | Bench | [`verification/test_firmware_swd.py`](../../verification/test_firmware_swd.py) |
 | Pad model | [`verification/uio_pads.py`](../../verification/uio_pads.py): pull-up on SWDIO (ADIv5 requires one), SWCLK pulled low, the other six `uio` pins tied low; contention is flagged, so a probe that keeps SWDIO driven into a response phase is caught electrically |
 | Pin roles | `swd` phase in [DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md): SWCLK `uio[2]`, SWDIO `uio[3]`, `pin_modes` UIO_DIR 0x0C / UIO_OD 0x00, held by the checker's `swd` profile |
-| RTL evidence | [`firmware-swd` 20261227-214102-a9a091e](../../verification/records/firmware-swd/records/20261227-214102-a9a091e.md) — no gate-level run is claimed for this leg |
+| RTL evidence | [`firmware-swd` 20261228-104442-5e6693b](../../verification/records/firmware-swd/records/20261228-104442-5e6693b.md) — no gate-level run is claimed for this leg |
 
 ## What was measured
 
@@ -72,7 +82,7 @@ Every figure is read off the pads by the model, in core cycles x 20 ns
 
 | Quantity | Measured | Held against |
 |---|---|---|
-| Stored words | 256 of 256 (116 code, 140 table) | DR 0001's program memory |
+| Stored words | One full 256-word page (116 code, 140 table) | DR 0001 page size |
 | SWCLK high / low, line resets | 1 / 3 cycles (2 low on the second reset's first clock) | >= 50 cycles with SWDIO high per reset |
 | SWCLK high / low, switch, requests, write data | 7 / 2 cycles | SWDIO changes only while SWCLK low; stable across every rising edge |
 | SWCLK high, response sample loop | 1 cycle (low 4..7) | samples taken in the SWCLK-low phase before the rise (IHI 0031 B4.3.1) |
