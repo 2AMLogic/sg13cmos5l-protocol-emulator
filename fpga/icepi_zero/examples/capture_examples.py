@@ -57,14 +57,24 @@ def exchange(ser, tx, n):
 
 
 def take(ser, words, payload, first, last):
-    expected = hw.compute_pm_crc(words)
+    multi = isinstance(words, dict)
+    expected = hw.compute_multibank_pm_crc(words) if multi else hw.compute_pm_crc(words)
     if payload:
         reply = exchange(ser, C.encode_stage_flash(0, payload), 6)
         if C.decode_stage_flash(reply) != (len(payload), hw.compute_bytes_crc16(payload)):
             raise ValueError("stimulus BRAM load failed")
-    stage = exchange(ser, C.encode_stage_prog(words), 6)
-    if C.decode_stage_prog(stage) != (len(words), expected):
-        raise ValueError("program BRAM load failed")
+    if multi:
+        stage = []
+        for i, bank in sorted(words.items()):
+            response = exchange(ser, C.encode_stage_bank(i, bank, clear_others=not stage), 7)
+            if C.decode_stage_bank(response) != (i, len(bank), hw.compute_pm_crc(bank)):
+                raise ValueError(f"bank {i} BRAM load failed")
+            stage.append(response.hex())
+    else:
+        response = exchange(ser, C.encode_stage_prog(words), 6)
+        if C.decode_stage_prog(response) != (len(words), expected):
+            raise ValueError("program BRAM load failed")
+        stage = response.hex()
     report = exchange(ser, C.encode_exec(expected, last, hold_reset_after=True), 7)
     status, actual, count = C.decode_exec(report)
     if status != 0x13 or actual != expected or not 1 <= count <= 2048:
@@ -76,20 +86,25 @@ def take(ser, words, payload, first, last):
         if len(C.decode_read_trace(raw)) != size:
             raise ValueError("truncated trace page")
         pages.append(raw.hex())
-    return dict(first=first, last=last, stage=stage.hex(), run=report.hex(), pages=pages,
+    return dict(first=first, last=last, stage=stage, run=report.hex(), pages=pages,
                 stimulus_reply=reply.hex() if payload else None,
                 stimulus_sha256=hashlib.sha256(payload).hexdigest() if payload else None)
 
 
 def unpack(part, words, payload):
-    expected = hw.compute_pm_crc(words)
+    multi = isinstance(words, dict)
+    expected = hw.compute_multibank_pm_crc(words) if multi else hw.compute_pm_crc(words)
     if payload:
         assert part["stimulus_sha256"] == hashlib.sha256(payload).hexdigest()
         assert C.decode_stage_flash(bytes.fromhex(part["stimulus_reply"])) == (
             len(payload), hw.compute_bytes_crc16(payload))
     else:
         assert part["stimulus_reply"] is None and part["stimulus_sha256"] is None
-    assert C.decode_stage_prog(bytes.fromhex(part["stage"])) == (len(words), expected)
+    if multi:
+        assert [C.decode_stage_bank(bytes.fromhex(stage)) for stage in part["stage"]] == [
+            (i, len(bank), hw.compute_pm_crc(bank)) for i, bank in sorted(words.items())]
+    else:
+        assert C.decode_stage_prog(bytes.fromhex(part["stage"])) == (len(words), expected)
     status, crc, count = C.decode_exec(bytes.fromhex(part["run"]))
     assert status == 0x13 and crc == expected and 0 < count <= 2048
     rows = [r for page in part["pages"] for r in C.decode_read_trace(bytes.fromhex(page))]
