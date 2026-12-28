@@ -300,16 +300,19 @@ and [`librelane-pdn-bridge 20261212-021625-420f513`](../../verification/records/
 Yes — all flow customizations in src/config.json, src/pdn_cfg.tcl, and .github/workflows/gds.yaml are self-documented and precheck-clean:
 
 1) Hard macros & SRAM power connections (src/config.json):
-- MACROS: places 4 instances of IHP's RM_IHPSG13_1P_256x16_c2_bm_bist 256x16 single-port SRAM (u_prog_mem.u_sram, u_eng1_pm.u_sram, u_eng2_pm.u_sram, u_eng3_pm.u_sram) plus 1 passive portless Metal2/Metal3 artwork macro (tt_2am_owl_emblem, instance u_owl_art; Apache-2.0 with trademark reserved, see Q29).
+- MACROS: places 5 instances of IHP's RM_IHPSG13_1P_1024x16_c2_bm_bist 1024x16 single-port SRAM (program memories u_prog_mem.u_sram, u_eng1_pm.u_sram, u_eng2_pm.u_sram, u_eng3_pm.u_sram and shared buffer u_ext.u_sram) plus 1 passive portless Metal2/Metal3 artwork macro (tt_2am_owl_emblem, instance u_owl_art; Apache-2.0 with trademark reserved, see Q29).
 - IGNORE_DISCONNECTED_MODULES: ["tt_2am_owl_emblem"] for the portless passive emblem.
-- PDN_MACRO_CONNECTIONS: 8 entries tying both VDD! and the bit-array supply VDDARRAY! (plus VSS!) on each of the 4 SRAM macros to VPWR/VGND.
+- PDN_MACRO_CONNECTIONS: 10 entries tying both VDD! and the bit-array supply VDDARRAY! (plus VSS!) on each of the 5 SRAM macros to VPWR/VGND.
 
 2) Custom Metal4 SRAM PDN bridge (src/pdn_cfg.tcl + src/config.json):
 - FP_PDN_CFG ("dir::pdn_cfg.tcl", i.e. src/pdn_cfg.tcl), FP_PDN_VPITCH (changed from template 50.0 to 44.96 um = 4 x 11.24 um macro stripe pitch), and FP_PDN_VOFFSET (added, 93.985 um).
 - Why: the SRAM macro's supply pins are Metal4-only vertical stripes and TopMetal1.drawing is disallowed on the ttihp27a CMOS5L precheck allowlist (FP_PDN_MULTILAYER stays 0), so LibreLane's default Metal4->TopMetal1 macro connect fails (PDN-0232/0233) and a 50.0 um core strap pitch would short opposite-net macro stripes. src/pdn_cfg.tcl draws edge-directed Metal4 bridge stripes aligned to the macro's 11.24 um stripe lattice plus full-die-height Metal4 VPWR/VGND block pins. OpenROAD PSM measures 6.95 mV worst VPWR IR drop (verification/records/librelane-pdn-bridge/records/20261212-021625-420f513.md).
 
 3) Post-CTS & post-GRT slow-corner timing/slew repair (src/config.json):
-- Added PL_RESIZER_SETUP_SLACK_MARGIN (8.0), RUN_POST_GRT_RESIZER_TIMING (1), GRT_RESIZER_SETUP_SLACK_MARGIN (8.0), RUN_POST_GRT_DESIGN_REPAIR (1), GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH (220), SYNTH_BUFFER_CELL ("sg13cmos5l_buf_2/A/X"), and EXTRA_EXCLUDED_CELLS (["sg13cmos5l_buf_1"]) so post-GRT repeaters never drive SRAM input pins with weak buf_1 cells (0 max_slew / max_cap / max_fanout violations across all 3 corners).
+- CLOCK_PERIOD is 16.6667 ns (60 MHz) instead of 20: the layout is built and checked for 60 MHz, while info.yaml clock_hz stays 50 MHz. GRT_RESIZER_HOLD_SLACK_MARGIN is 0.08 instead of 0.05.
+- PNR_SDC_FILE ("dir::pnr.sdc", i.e. src/pnr.sdc): LibreLane's base.sdc plus the removal of the delay buffers clock-tree synthesis puts in front of the SRAM clock. Final sign-off STA uses LibreLane's own SDC.
+- GRT_ADJUSTMENT (0.15, default 0.3) lets the global router use tracks it otherwise holds back.
+- Added PL_RESIZER_SETUP_SLACK_MARGIN (7.8), RUN_POST_GRT_RESIZER_TIMING (1), GRT_RESIZER_SETUP_SLACK_MARGIN (7.2), RUN_POST_GRT_DESIGN_REPAIR (1), GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH (220), SYNTH_BUFFER_CELL ("sg13cmos5l_buf_2/A/X"), and EXTRA_EXCLUDED_CELLS (["sg13cmos5l_buf_1"]) so post-GRT repeaters never drive SRAM input pins with weak buf_1 cells (0 max_slew / max_cap / max_fanout violations across all 3 corners).
 
 4) Magic DRC disabled in favor of foundry KLayout CMOS5L DRC & Netgen LVS (src/config.json):
 - Added RUN_MAGIC_DRC: 0 and ERROR_ON_MAGIC_DRC: 0. Magic lacks SG13CMOS5L rules (reporting 29,297 false violations inside the unmodified foundry SRAM GDS while taking over 2 hours to flatten 4 SRAMs single-threaded). Physical sign-off is enforced by hosted ttihp27a precheck's deep-mode foundry KLayout deck (ihp-sg13cmos5l.drc, 0 violations), in-flow Netgen LVS (0 errors), and independent klt DRC/LVS records (verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md).
