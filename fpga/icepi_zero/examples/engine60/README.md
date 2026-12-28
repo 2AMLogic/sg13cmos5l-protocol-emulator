@@ -54,7 +54,8 @@ capture includes over 300 µs of this reset interval.
 
 The trace measures clock counts. The nominal physical rate follows from
 the oscillator and PLL configuration. For a separate elapsed-time check,
-compare EXEC reply latency for 20,000 and 30,020,000 clocks with the same
-flags. Their nominal difference is 500 ms. Use repeated measurements to
-account for USB scheduling jitter. The longer run produces more low-level
-RLE records and must be separate from the 50-record waveform check.
+[measure.py](measure.py) compares EXEC reply latency for 18,000,000 and
+48,000,000 clocks with the same flags. Both requests last longer than the
+transport round trip. Their nominal difference is 500 ms. The median of
+five paired differences was 499.3 ms on board A and 500.9 ms on board B.
+These timed runs are separate from the 50-record waveform check.
