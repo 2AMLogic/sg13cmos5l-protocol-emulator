@@ -31,7 +31,7 @@
         "role": "hygiene",
         "path": ".github/workflows/gds.yaml",
         "passed": true,
-        "content_hash": "sha256:110cb2c84a774570c7c296394910ad84d9caf1122d9790865ac0d37c769ef0d2"
+        "content_hash": "sha256:2a843241b47deed8f91ef31a0ac5079f0c61f161a50d8d899a09b9f3df79d463"
       },
       {
         "check": "present",
@@ -52,7 +52,7 @@
         "role": "hygiene",
         "path": "README.md",
         "passed": true,
-        "content_hash": "sha256:23024086ffb235a4b3316da68df9b1ef0b2de2268a15a2d08fc451ef227f26d7"
+        "content_hash": "sha256:e6d09882676e79ce094de7882b59f15e8cf23a6a988f5e05c99511f561644bfb"
       },
       {
         "check": "present",
