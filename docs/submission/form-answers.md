@@ -242,7 +242,7 @@ Unusual techniques, verification, formal proofs, AI governance & interactive vie
 - External Pmod pinout & parts datasheet: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/info.md
 
 What it is for:
-- workbench-io, an open-hardware board-debug instrument planned around this chip (separate repository; concept stage, nothing built yet): https://github.com/2AMLogic/workbench-io
+- workbench-io, an open-hardware board-debug instrument designed around this chip: boards, housing, simulated firmware and a control software mockup (separate repository; nothing built yet): https://github.com/2AMLogic/workbench-io
 ```
 <!-- form-answer:Q17:end -->
 

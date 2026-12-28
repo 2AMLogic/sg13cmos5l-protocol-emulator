@@ -770,20 +770,26 @@ exist. Any claim of a maximum toggle rate at the pins, including the SPI SCLK
 ceiling of f_clk/4 (12.5 MHz at 50 MHz), holds for the core's cycle timing
 only, not at the pad.
 
-### An instrument built around this chip (concept, 2026-12-27)
+### An instrument built around this chip (design, 2026-12-27)
 
 [workbench-io](https://github.com/2AMLogic/workbench-io) is a separate
-open-hardware project that uses this design as its engine. It is planned as an
-instrument that talks to a circuit board over I2C, SPI, SWD, JTAG and UART at
-the board's own voltage, and adds slow analog output. Changing the program
-changes the protocol on the same pins. The emulator sits on a small
-daughterboard, so the first version can run this design unmodified on an FPGA,
-and a packaged chip can replace it later.
+open-hardware project that uses this design as its engine: an instrument that
+talks to a circuit board over I2C, SPI, SWD, JTAG and UART at the board's own
+voltage. Changing the program changes the protocol on the same pins. The
+emulator sits on a small daughterboard, so the first version can run this
+design unmodified on an FPGA, and a packaged chip can replace it later.
 
-**It is a concept: nothing in it has been designed in detail, built or
-tested.** The [concept document](https://github.com/2AMLogic/workbench-io/blob/main/docs/concept.md)
-lists the open questions. It is not part of this submission's evidence, and no
-claim here depends on it.
+The repository holds:
+
+| Part | State |
+|---|---|
+| [Main board and daughterboard adapter](https://github.com/2AMLogic/workbench-io/tree/main/hardware) | Schematics and routed boards in KiCad |
+| [Housing](https://github.com/2AMLogic/workbench-io/blob/main/docs/housing.md) | 3D model of a base, lid and slot cover, checked for fit against the board model |
+| [Controller firmware](https://github.com/2AMLogic/workbench-io/tree/main/firmware) | Runs on a simulated board. In that simulation this repository's RTL runs the images from `host_txn.py`, reading and writing simulated I2C and SWD targets |
+| [Control software](https://github.com/2AMLogic/workbench-io/tree/main/software/mockup) | Clickable mockup that replays recordings from that simulation |
+
+**Nothing has been built, printed or tried on a real target.** It is not part
+of this submission's evidence, and no claim here depends on it.
 
 ### One device on the `uio` header at a time (decided in #196, 2026-10-09)
 
