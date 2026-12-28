@@ -2,9 +2,11 @@
 """Low-speed USB receive on the routed netlist (issue #913): the zero-delay
 gate-level leg and the three-corner SDF leg.
 
-Both run `verification/usb_ls_rx_pins.py` (every test of the RTL receive
-bench, graded at the pins) through `klt functional-verification` on the frozen
-DR 0027 four-engine LibreLane netlist. The netlist and SDF preparation is
+Both run through `klt functional-verification` on the frozen DR 0027
+four-engine LibreLane netlist: `gates` runs `verification/usb_ls_rx_pins.py`
+(every test of the RTL receive bench, graded at the pins), `sdf` runs
+`verification/usb_ls_rx_envelope.py` (one case of each claimed behaviour with
+one program load, because the full bench is hours per annotated corner). The netlist and SDF preparation is
 `scripts/run_silicon_assurance.py`'s `prepare_sim_netlist` /
 `normalize_sdf_text`; nothing here edits another record's runner.
 
@@ -47,7 +49,13 @@ from post_layout_end_to_end import alignment  # noqa: E402
 FROZEN = REPO / "verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513"
 TOP = "tt_um_2amlogic_protocol_emulator"
 CORNERS = ("nom_typ_1p20V_25C", "nom_slow_1p08V_125C", "nom_fast_1p32V_m40C")
-MODULE = "usb_ls_rx_pins"
+MODULES = {"gates": "usb_ls_rx_pins", "control": "usb_ls_rx_pins", "sdf": "usb_ls_rx_envelope"}
+ENVELOPE_TESTS = (
+    "test_rate_limits_with_jitter",
+    "test_broken_packets_and_recovery",
+    "test_dribble_after_five_ones",
+    "test_shortest_eop_and_idle",
+)
 SCRATCH = REPO / "flow/post-layout-sdf/usb-ls-rx"
 CONTROL_TEST = "test_report_pins_and_no_drive_on_the_pair"
 EXPECTED_TESTS = (
@@ -145,7 +153,7 @@ def grade(kind: str, envelope: dict, rc: int, report: dict | None) -> list[str]:
         return reasons
     if rc != 0 or envelope.get("status") != "pass":
         reasons.append(f"klt exit {rc}, status {envelope.get('status')!r}")
-    for name in EXPECTED_TESTS:
+    for name in ENVELOPE_TESTS if kind == "sdf" else EXPECTED_TESTS:
         if tests.get(name) != "passed":
             reasons.append(f"{name}: {tests.get(name, 'missing')}")
     if envelope.get("skipped_count") != 0 or envelope.get("failed_count") != 0:
@@ -177,7 +185,7 @@ def run_one(name: str, kind: str, run_dir: Path, netlist: Path, prep: dict, corn
         "sources": [os.path.relpath(netlist, cell), str(prep["stdcell"]), str(prep["udp"]),
                     os.path.relpath(prep["wrapper"], cell)],
         "hdl_toplevel": TOP,
-        "testbench": {"module": MODULE, "search_path": str(REPO / "verification"),
+        "testbench": {"module": MODULES[kind], "search_path": str(REPO / "verification"),
                       "testcase": CONTROL_TEST if kind == "control" else None},
         "options": {"coverage": False, "timescale": ["1ns", "1ps"], "random_seed": 1},
     }
