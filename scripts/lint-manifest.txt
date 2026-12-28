@@ -52,6 +52,7 @@ python3 verification/test_usb_ls_model.py
 python3 verification/test_onewire_model.py
 python3 verification/test_second_task_import.py
 python3 verification/test_classifier_traces.py
+python3 verification/test_classifier_roster.py
 python3 verification/test_classifier_score.py
 python3 verification/test_classifier_rules.py
 python3 verification/test_classifier_learned.py

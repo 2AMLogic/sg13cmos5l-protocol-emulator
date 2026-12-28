@@ -28,10 +28,17 @@ def build_request(label: str):
     if match:
         address, write, read = match.groups()
         return ht.I2cRequest(int(address, 16), tuple(bytes.fromhex(write)) if write != "-" else (), int(read))
-    match = re.fullmatch(r"swd (read|write) address=(0x[\dA-F]+)(?: value=(0x[\dA-F]+))?(?: .+)?", label)
+    match = re.fullmatch(
+        r"swd (?:(read|write) address=(0x[0-9A-F]+)"
+        r"(?: value=(0x[0-9A-F]+))?(?: csw=(0x[0-9A-F]+))?|(status|connect))(?: (.+))?", label)
     if match:
-        op, address, value = match.groups()
-        return ht.SwdRequest(op, int(address, 16), int(value, 16) if value else None)
+        op, address, value, csw, power_op, case = match.groups()
+        if case and re.search(r"\b(?:address|value|csw)=", case, re.IGNORECASE):
+            raise ValueError(f"invalid SWD request field in case {label!r}")
+        if op is None:
+            return ht.SwdRequest(power_op)
+        return ht.SwdRequest(op, int(address, 16), int(value, 16) if value else None,
+                             int(csw, 16) if csw else ht.SWD_CSW_WORD)
     raise ValueError(f"unrecognised transaction: {label!r}")
 
 
