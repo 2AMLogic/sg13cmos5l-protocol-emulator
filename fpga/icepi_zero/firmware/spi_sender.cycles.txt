@@ -1,0 +1,64 @@
+cycle-accounting report (DR 0003 firmware toolchain)
+program: spi_sender
+source: fpga/icepi_zero/firmware/spi_sender.asm
+WORDS 56
+TOTAL-CYCLES 801
+WARNING line 19: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 31: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 48: BNZ branches on flags set by SUB over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+ADDR 0x00 WORD 0x1810 LDI R2, 0x10 cycles=1
+ADDR 0x01 WORD 0xAB00 OUT UIO_OUT, R2 cycles=1
+ADDR 0x02 WORD 0x18B0 LDI R2, 0xb0 cycles=1
+ADDR 0x03 WORD 0xA800 WCTL UIO_DIR, R2 cycles=1
+ADDR 0x04 WORD 0x1000 LDI R0, 0x00 cycles=1
+ADDR 0x05 WORD 0xA002 WCTL PM_ADDR, R0 cycles=1
+ADDR 0x06 WORD 0xA016 WCTL LINE_CFG, R0 cycles=1
+ADDR 0x07 WORD 0x9202 RCTL R0, PM_ADDR cycles=1
+ADDR 0x08 WORD 0x1408 LDI R1, 0x08 cycles=1
+ADDR 0x09 WORD 0x1800 LDI R2, 0x00 cycles=1
+ADDR 0x0A WORD 0x1C80 LDI R3, 0x80 cycles=1
+ADDR 0x0B WORD 0x5C00 AND R3, R0 cycles=1
+ADDR 0x0C WORD 0xD00E BZ m0 cycles=1
+ADDR 0x0D WORD 0x1820 LDI R2, 0x20 cycles=1
+ADDR 0x0E WORD 0xAB00 OUT UIO_OUT, R2 cycles=1
+ADDR 0x0F WORD 0x8100 SHF R0, LEFT cycles=1
+ADDR 0x10 WORD 0xB095 WAIT 149 cycles=150
+ADDR 0x11 WORD 0x1C80 LDI R3, 0x80 cycles=1
+ADDR 0x12 WORD 0x6B00 OR R2, R3 cycles=1
+ADDR 0x13 WORD 0xAB00 OUT UIO_OUT, R2 cycles=1
+ADDR 0x14 WORD 0x9D00 IN R3, UIO_IN cycles=1
+ADDR 0x15 WORD 0x1840 LDI R2, 0x40 cycles=1
+ADDR 0x16 WORD 0x5E00 AND R3, R2 cycles=1
+ADDR 0x17 WORD 0xD01A BZ m1 cycles=1
+ADDR 0x18 WORD 0x1C01 LDI R3, 0x01 cycles=1
+ADDR 0x19 WORD 0x6300 OR R0, R3 cycles=1
+ADDR 0x1A WORD 0xB095 WAIT 149 cycles=150
+ADDR 0x1B WORD 0x1C01 LDI R3, 0x01 cycles=1
+ADDR 0x1C WORD 0x4700 SUB R1, R3 cycles=1
+ADDR 0x1D WORD 0xE009 BNZ bit cycles=1
+ADDR 0x1E WORD 0x1800 LDI R2, 0x00 cycles=1
+ADDR 0x1F WORD 0xAB00 OUT UIO_OUT, R2 cycles=1
+ADDR 0x20 WORD 0xB095 WAIT 149 cycles=150
+ADDR 0x21 WORD 0x1810 LDI R2, 0x10 cycles=1
+ADDR 0x22 WORD 0xAB00 OUT UIO_OUT, R2 cycles=1
+ADDR 0x23 WORD 0x185A LDI R2, 0x5a cycles=1
+ADDR 0x24 WORD 0x7200 XOR R0, R2 cycles=1
+ADDR 0x25 WORD 0x9A16 RCTL R2, LINE_CFG cycles=1
+ADDR 0x26 WORD 0x4200 SUB R0, R2 cycles=1
+ADDR 0x27 WORD 0xE02A BNZ fail cycles=1
+ADDR 0x28 WORD 0x1802 LDI R2, 0x02 cycles=1
+ADDR 0x29 WORD 0xC02B JMP next cycles=1
+ADDR 0x2A WORD 0x1801 LDI R2, 0x01 cycles=1
+ADDR 0x2B WORD 0xAA00 OUT UO_OUT, R2 cycles=1
+ADDR 0x2C WORD 0x1800 LDI R2, 0x00 cycles=1
+ADDR 0x2D WORD 0xAA00 OUT UO_OUT, R2 cycles=1
+ADDR 0x2E WORD 0x9202 RCTL R0, PM_ADDR cycles=1
+ADDR 0x2F WORD 0xA016 WCTL LINE_CFG, R0 cycles=1
+ADDR 0x30 WORD 0x1835 LDI R2, 0x35 cycles=1
+ADDR 0x31 WORD 0x3200 ADD R0, R2 cycles=1
+ADDR 0x32 WORD 0x187F LDI R2, 0x7f cycles=1
+ADDR 0x33 WORD 0x5200 AND R0, R2 cycles=1
+ADDR 0x34 WORD 0xA002 WCTL PM_ADDR, R0 cycles=1
+ADDR 0x35 WORD 0xB0FF WAIT 255 cycles=256
+ADDR 0x36 WORD 0xB02B WAIT 43 cycles=44
+ADDR 0x37 WORD 0xC007 JMP send cycles=1

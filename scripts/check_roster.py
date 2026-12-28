@@ -93,13 +93,16 @@ PROFILE_TO_PHASE = {
     "dali": "dali",
     "onewire": "onewire",
     "dmx512": "dmx512",
+    "dmx512_rx": "dmx512_rx",
     "i2s": "i2s",
+    "i2s_rx": "i2s_rx",
     "nec_ir": "nec_ir_tx",
     "nec_ir_rx": "nec_ir_rx",
     "swd": "swd",
     "can": "can",
     "modbus": "modbus",
     "usb_ls_tx": "usb_ls_tx",
+    "jtag": "jtag",
 }
 
 TOP_KEYS = (

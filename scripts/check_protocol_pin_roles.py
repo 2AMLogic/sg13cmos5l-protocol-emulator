@@ -131,8 +131,10 @@ PIN_MODE_PROFILES = {
     "dali": ("dali",),
     "swd": ("swd",),
     "onewire": ("onewire",),
+    "dmx512_rx": ("dmx512_rx",),
     "i2s_rx": ("i2s_rx",),
     "ws2812_rx": ("ws2812_rx",),
+    "jtag": ("jtag",),
     # DR 0029 item 1 (issue #949): of the two 10BASE-T images only the TD-
     # image drives a runtime pin (`uio[0]`, push-pull); the TD+ image drives a
     # dedicated output and has no entry.
@@ -156,14 +158,14 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 # Role classes (what the role does electrically).
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
             "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM", "TD+", "TD-",
-             "L_HI_STB", "L_LO_STB", "R_HI_STB", "R_LO_STB",
-            "G_STB", "R_STB", "B_STB"} | {f"RESULT[{i}]" for i in range(8)}
+             "CH1_STB", "CH2_STB", "CH3_STB", "L_HI_STB", "L_LO_STB", "R_HI_STB", "R_LO_STB",
+             "G_STB", "R_STB", "B_STB", "TMS", "TDI", "TCK"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
 CAN_UIO_DIR_SETUP = 0x05
 
-SAMPLE = {"MISO", "RX", "IR_RX", "SWDIO", "CAN_RXD", "RX_WS", "RX_BCLK", "RX_SD"}
+SAMPLE = {"MISO", "RX", "IR_RX", "SWDIO", "CAN_RXD", "RX_WS", "RX_BCLK", "RX_SD", "TDO"}
 
 # Phase role vocabulary (the record's `phases` object must match exactly).
 PHASE_VOCAB = {
@@ -191,6 +193,11 @@ PHASE_VOCAB = {
     # Multi-protocol extra credit (issue #445): the DMX512 transmitter's
     # line, driven push-pull through an external RS-485 transceiver.
     "dmx512": {"TX"},
+    # Post-DR 0028 DMX512 receiver (issue #906): RS-485 R input on ui_in[1],
+    # one-hot push-pull channel 1..3 strobes on uio[5..7], and channel bytes
+    # on uo_out[7:0].
+    "dmx512_rx": {"RX", "CH1_STB", "CH2_STB", "CH3_STB"},
+    "dmx512_rx_result": {f"RESULT[{i}]" for i in range(8)},
     # Multi-protocol extra credit (issue #451): the I2S transmitter's three
     # lines, all driven push-pull on uo_out (no pin is read).
     "i2s": {"BCLK", "WS", "SD"},
@@ -231,6 +238,9 @@ PHASE_VOCAB = {
         "L_HI_STB", "L_LO_STB", "R_HI_STB", "R_LO_STB",
     },
     "i2s_rx_result": {f"RESULT[{i}]" for i in range(8)},
+    # Post-DR 0028 IEEE 1149.1 JTAG controller (issue #859) on the Digilent
+    # 6-pin upper uio row: TMS, TDI and TCK push-pull outputs; TDO input.
+    "jtag": {"TMS", "TDI", "TDO", "TCK"},
     # DR 0029 item 1 (issue #949): the 10BASE-T transmitter's differential
     # pair, two images in lockstep -- TD+ push-pull on a dedicated output
     # from Engine 0, TD- push-pull on a runtime uio pin from Engine 1.
@@ -265,6 +275,9 @@ PATTERNS = {
     "i2s_rx_strobes",       # i2s_rx.asm: OUT UIO_OUT writes 0 or one-hot (L_HI_STB, L_LO_STB, R_HI_STB, R_LO_STB) in order; >= 4 computed OUT UO_OUT byte writes
     "bench_i2s_rx",         # WS_PIN/BIT, BCLK_PIN/BIT, SD_PIN/BIT + L_HI_STB_BIT..R_LO_STB_BIT on uio
     "bench_uart_tx",        # TX_PIN, TX_BIT = "port", n
+    "bench_dmx512_rx",      # RX_PIN, RX_BIT = "port", n; CH1_STB_BIT, CH2_STB_BIT, CH3_STB_BIT = n, m, k
+    "dmx512_rx_mask",       # first `LDI R1, imm` == RX bit mask; IN/AND sample sites
+    "dmx512_rx_strobes",    # CH1_STB / CH2_STB / CH3_STB one-hot strobes on UIO_OUT + computed CH1..3 OUT UO_OUT
     "bench_nec_ir_rx",      # RX_PIN, RX_BIT = "port", n
     "bench_ws2812",         # DIN_PIN, DIN_BIT = "port", n
     "bench_ws2812_rx",      # RX_PIN, RX_BIT = "port", n; G_STB_BIT, R_STB_BIT, B_STB_BIT = n, m, k
@@ -286,6 +299,9 @@ PATTERNS = {
     "bench_can",            # TX_PIN/TX_BIT + RX_BIT = port, n, n
     "usb_ls_images",        # usb_ls_tx.asm: Low-Speed idle-J, LINE_OUT pair, SE0, LINE_CFG polarity
     "bench_usb_ls",         # DP_PIN/DP_BIT + DM_PIN/DM_BIT = "port", n
+    "jtag_images",          # jtag_probe.asm: idle TMS preload, UIO_DIR=TMS|TDI|TCK, no UIO_OD, output images within TMS|TDI|TCK
+    "jtag_sample",          # jtag_probe.asm: each IN UIO_IN masked immediately by AND Rx, R0 with R0 == TDO mask
+    "bench_jtag",           # TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT = n0, n1, n2, n3
     "host_supervisor_link", # host_supervisor.asm: TX idle/start/data/stop on TX mask, RX poll+shift on RX mask, TX pin guard, no UIO_DIR/UIO_OD
     "bench_host_supervisor",# RX_PIN/RX_BIT + TX_PIN/TX_BIT = "port", n
     "eth_10bt_p_images",    # eth_10bt_p.asm: every OUT UO_OUT from R0/R1; PIN_UO_MASK / PIN_UIO_MASK are the TD+ / TD- masks; no pin-mode register
@@ -2165,6 +2181,65 @@ class Checker:
         `prof_uart_tx`, against the table's own dmx512.TX pin."""
         self.check_tx_firmware(rel, text, "dmx512", "DMX512 TX")
 
+    def prof_dmx512_rx(self, rel, ent, text):
+        """Post-DR 0028 DMX512 receiver (issue #906): RX sampled on
+        dmx512_rx.RX (`ui_in[1]`), decoded channel 1..3 bytes emitted to
+        dmx512_rx_result (`uo_out[7:0]`), and one-hot push-pull channel strobes
+        `CH1_STB`, `CH2_STB`, `CH3_STB` emitted in slot order on `uio[5..7]`
+        (`UIO_DIR` checked by `runtime_pin_mode`)."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        rx_in = self.phase_ports("dmx512_rx", ["RX"], "in")
+        stb_out = self.phase_ports("dmx512_rx", ["CH1_STB", "CH2_STB", "CH3_STB"], "out")
+        res_out = self.phase_ports("dmx512_rx_result", PHASE_VOCAB["dmx512_rx_result"], "out")
+        self.check_ports(rel, ins, stb_out | res_out, rx_in)
+        self.check_first_ldi_mask(
+            rel, ins, "R1", "dmx512_rx", "RX", "RX bit-mask", "RX bit mask", "dmx512_rx_mask"
+        )
+        self.check_in_and_role(
+            rel, ins, "dmx512_rx", "RX", "dmx512_rx RX mask", "RX", pattern="dmx512_rx_mask"
+        )
+        ch1_stb = self.mask_of("dmx512_rx", "CH1_STB")
+        ch2_stb = self.mask_of("dmx512_rx", "CH2_STB")
+        ch3_stb = self.mask_of("dmx512_rx", "CH3_STB")
+        allowed_stb = {0, ch1_stb, ch2_stb, ch3_stb}
+        nonzero_strobes: list[int] = []
+        for idx, i in enumerate(ins):
+            if not (i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"):
+                continue
+            c.sites += 1
+            _j, w = self.prev_write(ins, idx, i["ops"][1])
+            val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+            if val not in allowed_stb:
+                c.err(
+                    f"{rel}:{i['no']}: {format_instr(i)} writes "
+                    f"{'unresolved' if val is None else f'0x{val:02X}'}; dmx512_rx allows only "
+                    f"0x00 and one-hot CH1_STB/CH2_STB/CH3_STB masks "
+                    f"(0x{ch1_stb:02X}, 0x{ch2_stb:02X}, 0x{ch3_stb:02X}; pattern dmx512_rx_strobes)"
+                )
+            elif val != 0:
+                nonzero_strobes.append(val)
+        c.sites += 1
+        if nonzero_strobes != [ch1_stb, ch2_stb, ch3_stb]:
+            c.err(
+                f"{rel}: non-zero UIO_OUT strobes {[f'0x{x:02X}' for x in nonzero_strobes]} "
+                f"!= expected [0x{ch1_stb:02X}, 0x{ch2_stb:02X}, 0x{ch3_stb:02X}] "
+                "(CH1_STB, CH2_STB, CH3_STB)"
+            )
+        for port in sorted(res_out):
+            c.sites += 1
+            computed_count = 0
+            for idx, i in enumerate(ins):
+                if i["m"] == "OUT" and i["ops"][0].upper() == port:
+                    _j, w = self.prev_write(ins, idx, i["ops"][1])
+                    if w is not None and w["m"] != "LDI":
+                        computed_count += 1
+            if computed_count < 3:
+                c.err(
+                    f"{rel}: expected 3 computed (CH1..CH3) `OUT {port}, Rx` sites, found "
+                    f"{computed_count} (pattern dmx512_rx_strobes)"
+                )
+
     # ------------------------------------------------------ profile: nec_ir
     def prof_nec_ir(self, rel, ent, text):
         """The NEC infrared transmitter (issue #448): IR_TX driven on the
@@ -2474,6 +2549,118 @@ class Checker:
         # with the mask register that holds the SWDIO-high image (R0)
         sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{dio:02X}, the SWDIO mask")
 
+    # ------------------------------------------------------- profile: jtag
+    def prof_jtag(self, rel, ent, text):
+        """IEEE 1149.1 JTAG controller (issue #859): TMS, TDI and TCK driven
+        push-pull on the table's `jtag` pins (UIO_DIR = TMS|TDI|TCK, UIO_OD = 0)
+        and TDO sampled on `jtag.TDO`, streaming masked TDO samples onto UO_OUT.
+        Checks: ports match, first LDI R0 is the idle TMS-high/TCK-low image
+        and first LDI R1 is the push-pull UIO_DIR mask, every UIO_OUT write uses
+        only TMS|TDI|TCK bits (and exercises all three), UIO_OD is never
+        written, and every IN UIO_IN is immediately masked by AND Rx, R0 whose
+        nearest LDI R0 equals the TDO mask."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        tms = self.mask_of("jtag", "TMS")
+        tdi = self.mask_of("jtag", "TDI")
+        tdo = self.mask_of("jtag", "TDO")
+        tck = self.mask_of("jtag", "TCK")
+        if not (tms and tdi and tdo and tck):
+            c.err(f"{rel}: the table's jtag phase is missing TMS / TDI / TDO / TCK")
+            return
+        out_mask = tms | tdi | tck
+        outs = self.phase_ports("jtag", ["TMS", "TDI", "TCK"], "out")
+        ins_p = self.phase_ports("jtag", ["TDO"], "in")
+        self.check_ports(rel, ins, outs, ins_p, extra_out={"UO_OUT"})
+
+        first: dict[str, int | None] = {"R0": None, "R1": None}
+        for i in ins:
+            if i["m"] == "LDI" and i["ops"][0] in first and first[i["ops"][0]] is None:
+                first[i["ops"][0]] = self.imm(i["ops"][1])
+        c.sites += 2
+        if first["R0"] != tms or first["R1"] != out_mask:
+            c.err(
+                f"{rel}: preloaded setup registers are R0={first['R0']} R1={first['R1']}; "
+                f"expected R0=0x{tms:02X} (idle TMS=1, TCK=0) and R1=0x{out_mask:02X} "
+                "(UIO_DIR = TMS|TDI|TCK)"
+            )
+
+        def possible_bits(idx, reg):
+            """Bound the local pin-image expression; pattern data may have any bit set."""
+            pos, w = self.prev_write(ins, idx, reg)
+            if w is None:
+                return 0xFF
+            op = w["m"]
+            lhs, rhs = w["ops"]
+            if op == "LDI":
+                value = self.imm(rhs)
+                return 0xFF if value is None else value
+            if op == "AND":
+                return possible_bits(pos, lhs) & possible_bits(pos, rhs)
+            if op == "OR":
+                return possible_bits(pos, lhs) | possible_bits(pos, rhs)
+            if op == "SHF" and rhs == "LEFT":
+                return (possible_bits(pos, lhs) << 1) & 0xFF
+            return 0xFF
+
+        driven_union = 0
+        for idx, i in enumerate(ins):
+            if i["m"] != "OUT" or i["ops"][0] != "UIO_OUT":
+                continue
+            c.sites += 1
+            reg = i["ops"][1]
+            pos, w = self.prev_write(ins, idx, reg)
+            bits = possible_bits(idx, reg)
+            if bits & ~out_mask:
+                c.err(f"{rel}:{i['no']}: pin image {format_instr(i)} sets bit(s) outside "
+                      f"TMS|TDI|TCK mask 0x{out_mask:02X} (possible bits 0x{bits:02X})")
+            elif w is None or w["m"] not in ("LDI", "SHF", "OR"):
+                c.err(f"{rel}:{i['no']}: unrecognised OUT UIO_OUT source {reg}")
+            elif w["m"] == "SHF" and bits != tdi:
+                c.err(f"{rel}:{i['no']}: shifted data mask 0x{bits:02X}, expected jtag.TDI 0x{tdi:02X}")
+            elif w["m"] == "OR":
+                # TCK must be high on every iteration, even when the pattern bit is zero.
+                _, clock = self.prev_write(ins, pos, reg)
+                fixed_clock = clock and clock["m"] == "LDI" and self.imm(clock["ops"][1]) == tck
+                if not fixed_clock or possible_bits(pos, w["ops"][1]) != tdi:
+                    c.err(f"{rel}:{i['no']}: computed OUT UIO_OUT must OR the fixed TCK mask "
+                          f"0x{tck:02X} with the shifted TDI bit")
+            driven_union |= bits
+        c.sites += 1
+        if driven_union != out_mask:
+            c.err(
+                f"{rel}: OUT UIO_OUT images cover mask 0x{driven_union:02X}, expected "
+                f"all of TMS|TDI|TCK = 0x{out_mask:02X}"
+            )
+
+        for idx, i in enumerate(ins):
+            if i["m"] == "WCTL":
+                reg_name = ctl_reg_name(i["ops"][0])
+                if reg_name == "UIO_DIR":
+                    c.sites += 1
+                    _k, w = self.prev_write(ins, idx, i["ops"][1])
+                    v = self.imm(w["ops"][1]) if (w and w["m"] == "LDI") else None
+                    if v != out_mask:
+                        c.err(
+                            f"{rel}:{i['no']}: WCTL UIO_DIR writes "
+                            f"{None if v is None else f'0x{v:02X}'}, expected 0x{out_mask:02X}"
+                        )
+                elif reg_name == "UIO_OD":
+                    c.sites += 1
+                    c.err(f"{rel}:{i['no']}: writes WCTL UIO_OD; the jtag profile drives push-pull only")
+
+        sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{tdo:02X}, the TDO mask")
+        for idx, i in enumerate(ins):
+            if i["m"] == "IN" and i["ops"][1] == "UIO_IN":
+                c.sites += 1
+                _k, w = self.prev_write(ins, idx, "R0")
+                v = self.imm(w["ops"][1]) if (w and w["m"] == "LDI") else None
+                if v != tdo:
+                    c.err(
+                        f"{rel}:{i['no']}: R0 holds {None if v is None else f'0x{v:02X}'} at IN UIO_IN, "
+                        f"expected TDO mask 0x{tdo:02X}"
+                    )
+
     # ------------------------------------------------------ profile: can
     def prof_can(self, rel, ent, text):
         """The CAN 2.0A node (issue #450 on DR 0010's pins; issue #885 bus-row
@@ -2601,6 +2788,13 @@ class Checker:
     def prof_bench_dmx512(self, rel, ent, text):
         self.check_bench_pin(rel, text, "dmx512")
 
+    def prof_bench_dmx512_rx(self, rel, ent, text):
+        self.check_bench_pin(rel, text, "dmx512_rx", "RX", "RX")
+        self.check_bench_bits(
+            rel, text, "uio", "dmx512_rx",
+            [(("CH1_STB", "CH2_STB", "CH3_STB"), ("CH1_STB", "CH2_STB", "CH3_STB"))],
+        )
+
     def prof_bench_i2s(self, rel, ent, text):
         for name in ("BCLK", "WS", "SD"):
             self.check_bench_pin(rel, text, "i2s", name, name)
@@ -2632,6 +2826,15 @@ class Checker:
 
     def prof_bench_ps2(self, rel, ent, text):
         self.check_bench_bits(rel, text, "uio", "ps2", [(("CLK", "DATA"), ("PS2_CLK", "PS2_DATA"))])
+
+    def prof_bench_jtag(self, rel, ent, text):
+        self.check_bench_bits(
+            rel,
+            text,
+            "uio",
+            "jtag",
+            [(("TMS", "TDI", "TDO", "TCK"), ("TMS", "TDI", "TDO", "TCK"))],
+        )
 
     def prof_bench_can(self, rel, ent, text):
         self.check_bench_pin(rel, text, "can", "CAN_TXD")

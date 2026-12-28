@@ -36,6 +36,7 @@ mkdir -p build
 VERILOG_SRCS=(
   "sram_256x16_ecp5.v"
   "spi_flash_bram.v"
+  "lane_link.v"
   "host_bridge.v"
   "icepi_zero_top.v"
   "../../rtl/protocol_boot_rom.v"
@@ -51,7 +52,8 @@ echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 with isolated wrapper A
 
 echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, East-wing wrapper EBR floorplan)"
 PNR_OK=0
-for PNR_SEED in 1 3 2 5 7 11 13 17 19 23; do
+# Seed 3 closes the Board A lane and marker build with the pinned OSS CAD Suite.
+for PNR_SEED in 3 1 23 2 5 7 11 13 17 19; do
   if "${NEXTPNR}" \
     --25k \
     --package CABGA256 \
@@ -82,8 +84,12 @@ echo "==> [3/4] ecppack compressed bitstream generation"
 "${ECPPACK}" --compress build/icepi_zero.config build/icepi_zero.bit
 
 echo "==> [4/4] Extracting timing & utilization summary -> fpga/icepi_zero/build_metrics.json"
-YOSYS_VER="$("${YOSYS}" -V | head -n 1)"
-NEXTPNR_VER="$("${NEXTPNR}" --version 2>&1 | head -n 1)"
+# Consume the complete version output before selecting a line. Closing the
+# pipe early can SIGPIPE the tool launcher when it emits diagnostics.
+YOSYS_VER="$("${YOSYS}" -V)"
+YOSYS_VER="${YOSYS_VER%%$'\n'*}"
+NEXTPNR_VER="$("${NEXTPNR}" --version 2>&1)"
+NEXTPNR_VER="${NEXTPNR_VER##*$'\n'}"
 
 python3 - "${SCRIPT_DIR}" "${REPO_ROOT}" "${YOSYS_VER}" "${NEXTPNR_VER}" <<'PY'
 import hashlib

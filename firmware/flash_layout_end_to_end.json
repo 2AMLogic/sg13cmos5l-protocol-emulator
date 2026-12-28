@@ -1,0 +1,14 @@
+{
+  "schema": "mkflash.layout/1",
+  "doc": "spec/decision-records/0030-emulator-pin-map-and-flash-layout.md",
+  "slots": [
+    {"name": "boot", "role": "boot", "address": 0,
+     "image": "build/supervisor.hex"},
+    {"name": "classifier", "role": "classifier", "address": 1024,
+     "image": "build/classify_rules.hex"},
+    {"name": "uart_peer", "role": "protocol", "protocol": "uart", "address": 2048,
+     "image": "build/uart_peer.hex"},
+    {"name": "can_peer", "role": "protocol", "protocol": "can", "address": 4096,
+     "image": "build/can_peer.hex"}
+  ]
+}

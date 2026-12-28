@@ -77,6 +77,23 @@ coverage.
   (every conformant DUT burst compressed to 0.9x the f_clk/4 ceiling must
   fail), and write a per-run report (`PE_SDF_PROTOCOL_REPORT`). With
   `PE_ALIGN_*` unset they patch nothing.
+- `sdf_protocol_end_to_end.py` — the post-layout entry point for the cold
+  power-up end-to-end bench (issue #870), used only by
+  `flow/run-post-layout-sdf-end-to-end.sh`. The bench
+  (`test_firmware_end_to_end.py`, record 20261227-052925-a7cf316) is
+  unchanged; its tests read internal RTL signals a flattened netlist does
+  not have, so the wrapper reuses its board, flash, CAN node and decoders
+  through `PinBoard` and states its claims at the pins only: the name is the
+  slot the supervisor reads (the 24-bit address on MOSI), loading ends at
+  that transaction's CS rise, joining at the first dominant level on W1, and
+  the node's own ACK sample decides. The flash model waits 1 ns
+  after its change (under SDF the wrapper port a handle reads takes the
+  DUT's output INTERCONNECT delay to follow it; a read in the change's own
+  time step returned all zeros). Independent watchers record output
+  transitions and bus enables at their own timestamps. `rst_n` is released
+  at the SDC input delay. The SDC sample point bounds each output delay.
+  With `PE_ALIGN_*` unset it runs on the RTL for the reference figures. Each
+  report lists the checks that require internal signals.
 - `sdf_protocol_eth_10bt.py` with `sdf_td_skew.py` — the post-layout entry
   point for the 10BASE-T transmit bench (issue #877), used only by
   `flow/run-post-layout-sdf-eth-10bt.sh`. The bench file is unchanged; the
@@ -87,6 +104,12 @@ coverage.
   clk edge launched, measures their skew and each line's error from the 50 ns
   grid, and checks no transition inside a burst moves one line alone; the
   raw times are never fed to `decode()`.
+- `test_eth_10bt_crosscheck.py` — the 10BASE-T transmit frame checked by a
+  second, separately designed receiver (issue #928): the pinned, unmodified
+  `vendor/gf180-eth-10-100/eth_10baset.v` (see its `README.md` for commit,
+  sha256 and licence) on its own clock, fed from TD+ / TD- through the
+  adapter in `duts/eth_10bt_crosscheck_top.v`, which also checks the pair.
+  Driven by `request-eth-10bt-crosscheck.json`.
 - `test_control_space.py` — cocotb bench for DR 0012's control space
   (issue #135) on the top: reset values, readback, the `uio_oe` pin-mode
   rule, reserved-index behaviour, the fixed 2-cycle stall and its
@@ -1332,3 +1355,29 @@ change)` sampling before `i2c_target.asm`'s post-fall SCL re-check, sticky
 external `UioPads` coupling after the target's first 9th-clock ACK pull, and
 sequential `load_program(controller)` before `load_program(target)` overlapping
 the target's 2,940-cycle serial load with the write phase).
+
+## eth-10bt-crosscheck (issue #928)
+
+`verification/records/eth-10bt-crosscheck/`: the 10BASE-T transmit frame of
+DR 0029 (`firmware/asm/eth_10bt_{p,n}.asm` on the real top, loaded through the
+serial load path) recovered by a second receiver that was designed
+separately against its own model: `eth_10baset`, the 10BASE-T line side of
+[2AMLogic/gf180-eth-10-100](https://github.com/2AMLogic/gf180-eth-10-100),
+pinned by commit and unmodified under `vendor/gf180-eth-10-100/`. The bench
+shares nothing with that design. The receiver runs on its own clock at
+offsets of -100, 0 and +100 ppm and four starting phases, with its default
+timers, and must recover the 64 octets (FCS included, compared by the bench
+since the receiver does not check it), raise `rx_eop` once, `rx_error` never
+and `link_up` from the SFD. `duts/eth_10bt_crosscheck_top.v` holds the
+emulator, the adapter (a differential comparator with squelch, reduced to
+logic) and the receiver, and its pair checker sticks `pair_fault` on any
+non-complementary TD+ / TD- sample of a frame: a fault the receiver alone
+accepts, as the `TD- never driven` control shows. Negative controls: a
+corrupted bit (in both images: caught by the byte comparison; in TD+ only:
+caught by the pair checker and the receiver), the TP_IDL high removed (no
+end of frame), and the emulator at 20 ns (8.33 Mbit/s), which the receiver
+tracks but the bench's rate check rejects. Bench:
+`test_eth_10bt_crosscheck.py`, request `request-eth-10bt-crosscheck.json`.
+Not shown: that receiver has not been fabricated or proven against
+commercial equipment, no cable or analog behaviour is simulated, and no
+link pulses are sent.
