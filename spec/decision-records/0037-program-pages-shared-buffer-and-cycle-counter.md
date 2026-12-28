@@ -1,0 +1,108 @@
+# 0037: Program Pages, a Shared Buffer and a Cycle Counter
+
+Status: **Proposed 2026-12-28.** Not ratified; that takes the two `RATIFY-KEY`
+reviews (`docs/ratification-gate.md`). It relaxes no ratified text and makes no
+target-spec row met.
+Date: 2026-12-28
+
+**Numbering note.** 0034 to 0036 are claimed by open pull requests, so this
+record is 0037.
+
+## Context
+
+- The routed four-engine layout uses about 30 % of its logic area, and its four
+  256-word memories are small next to the die.
+- The two classifier programs fill an engine: 236 and 243 of 256 words. Neither
+  met the 1 % limit on wrong names in DR 0033's contest.
+- A host that has to recognize an unknown signal loses what arrives while it
+  decides, because an engine has four registers and no data memory of its own.
+- Measuring an interval costs an engine a counting loop, which sets how short an
+  edge it can see.
+
+The operator asked for the larger version on 2026-12-28. The design on `main` at
+that date is the fallback and does not depend on this record.
+
+## Decision
+
+1. **Program memory is 1,024 words per engine**, in four pages of 256. The PC
+   stays 8 bits and `rtl/protocol_core.v` does not change. A program changes page
+   only through `RUN`: it writes the page to `PM_PAGE[5:4]`, then the address to
+   `RUN`. Branches stay inside a page.
+2. **A fifth 1,024 x 16 memory is a buffer the engines share.** One engine writes
+   it and one reads it. Engine 0 chooses both, and they may be the same engine.
+3. **A free-running 16-bit cycle counter** can be read by every engine.
+
+None of the three knows about a protocol, so this stays inside the rule that
+protocols are firmware.
+
+### Registers
+
+Every access takes one cycle. "Engine" registers exist once per engine.
+
+| Index | Name | Write | Read |
+|---|---|---|---|
+| `0x20` | `PM_PAGE` (engine) | `[1:0]` page for `PM_DATA_*`; `[5:4]` page the next `RUN` enters | `[1:0]` data page; `[5:4]` page now executing |
+| `0x21` | `BUF_CFG` | Engine 0 only: `[1:0]` writing engine, `[5:4]` reading engine | the same |
+| `0x22` | `BUF_WLO` | writing engine: write pointer low byte | low byte, and holds the high bits |
+| `0x23` | `BUF_WHI` | writing engine: write pointer bits 9:8 | the held bits |
+| `0x24` | `BUF_RLO` | reading engine: read pointer low byte | low byte, and holds the high bits |
+| `0x25` | `BUF_RHI` | reading engine: read pointer bits 9:8 | the held bits |
+| `0x26` | `BUF_HI` | writing engine: high byte of the next word | high byte at the read pointer |
+| `0x27` | `BUF_LO` | writing engine: stores the word, pointer + 1 | low byte; for the reading engine, pointer + 1 |
+| `0x28` | `CYC_LO` | none | counter low byte, and holds the high byte |
+| `0x29` | `CYC_HI` | none | the held byte |
+
+`0x2A` to `0x2F` stay unassigned: writes do nothing and reads return 0. All
+registers reset to 0. An engine reset clears that engine's page and held values.
+
+### Timing rules for programs
+
+The buffer has one port. The writer has it on even cycles and the reader on odd
+ones, so neither can delay the other and every latency is fixed.
+
+- Two `BUF_LO` writes are at least 2 cycles apart.
+- `BUF_HI` and `BUF_LO` are read at least 4 cycles after the read pointer moves.
+- The write pointer reads as moved only once the word is in the memory. A reader
+  whose pointer has been at that word for 4 cycles may read it 2 cycles after
+  seeing the move.
+
+A stored word keeps its address, so the write pointer may be moved in the very
+next cycle. A store that has executed completes even if its engine is stopped.
+
+### What a loaded program can still rely on
+
+Engine programs of up to 256 words behave as before, cycle for cycle: they start
+in page 0 and never leave it unless they write `PM_PAGE`. Two things do change:
+
+- A serial load saturates after 1,024 words, not 256.
+- `0x20` to `0x29` no longer read 0 or ignore writes.
+
+The boot ROM's warm-start check still covers page 0 only.
+
+## Alternatives considered
+
+- **A 10-bit PC with long branches.** It needs new instruction encodings, and the
+  16-opcode table is full. It would also change the core, which every proof and
+  record rests on.
+- **512-word memories.** They fit more easily, but leave no room for several
+  stored protocol programs beside a supervisor.
+- **A buffer with a request and grant.** Access time would depend on the other
+  engine, which breaks the fixed-latency rule.
+- **Keep 256 words.** This is the fallback design.
+
+## Consequences
+
+- The pinned files listed in `spec/isa-freeze.json` need amendments under DR 0017
+  with this number. They are written when the RTL stops changing.
+- Row 13's programs use none of these registers and stay inside page 0. Their
+  records still name the RTL they ran on, so they must be rerun on this design
+  before it can replace the fallback.
+- Every synthesis, layout, equivalence, gate-level and FPGA record belongs to the
+  fallback design. None of them may be quoted for this one.
+- Evidence so far is RTL simulation only: `verification/test_memory_expansion.py`
+  and the existing benches. A review on 2026-12-28 found four defects in the first
+  version (a write landing at a moved pointer, a read before any store returning
+  power-up contents, a stale high byte after an engine reset, a torn read pointer).
+  Each has a test.
+- This design replaces the fallback only if its layout passes the Tiny Tapeout
+  checks and its evidence is complete in time for 2027-01-18.

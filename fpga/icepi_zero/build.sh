@@ -53,14 +53,15 @@ echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 with isolated wrapper A
 
 echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, East-wing wrapper EBR floorplan)"
 PNR_OK=0
-# Seed 3 closes the Board A lane and marker build with the pinned OSS CAD Suite.
-for PNR_SEED in 3 1 23 2 5 7 11 13 17 19; do
+# seed:timing weight. 102:60 closes the DR 0037 build with the pinned OSS CAD Suite.
+for PNR_TRY in 102:60 104:60 106:60 101:60 104:40 3:40 1:40 7:40; do
+  PNR_SEED="${PNR_TRY%%:*}"
   if "${NEXTPNR}" \
     --25k \
     --package CABGA256 \
     --speed 6 \
     --seed "${PNR_SEED}" \
-    --placer-heap-timingweight 40 \
+    --placer-heap-timingweight "${PNR_TRY##*:}" \
     --pre-place pre_place.py \
     --json build/icepi_zero.json \
     --lpf icepi_zero.lpf \
@@ -159,7 +160,7 @@ metrics = {
     "speed_grade": 6,
     "top_module": "icepi_zero_top",
     "dut_module": "tt_um_2amlogic_protocol_emulator",
-    "architecture": "DR 0027 4-engine concurrent protocol emulator (4 x 256x16 SRAM)",
+    "architecture": "DR 0027 4-engine concurrent protocol emulator (5 x 1024x16 SRAM)",
     "engine_count": 4,
     "clock": {
         "port": "clk_50mhz",

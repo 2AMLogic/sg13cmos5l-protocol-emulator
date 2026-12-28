@@ -472,52 +472,58 @@ module tt_um_2amlogic_protocol_emulator (
                                 (cfg_target_eng == 2'd2) ? eng2_pm_crc[7:0] :
                                                            eng3_pm_crc[7:0];
 
+  // The shim uses these only for 0x1A..0x2F, so bit 5 and the low bits select the
+  // register. The value is on the path to the next fetch address: keep it short.
   always @(*) begin
-    case (eng0_ext_addr)
-      CTL_ENG_CTRL:     eng0_ext_rdata = {cfg_target_eng, 2'd0, eng_run_mask};
-      CTL_PIN_UO_MASK:  eng0_ext_rdata = uo_mask_0;
-      CTL_PIN_UIO_MASK: eng0_ext_rdata = uio_mask_0;
-      CTL_MBOX_DATA:    eng0_ext_rdata = mbox_data_0;
-      CTL_MBOX_STATUS:  eng0_ext_rdata = {mbox_valid[0], 1'b0, mbox_dest_0, mbox_valid};
-      CTL_SEC_PM_LO:    eng0_ext_rdata = target_pm_crc_lo;
-      default:          eng0_ext_rdata = ext_rdata[7:0];
+    case (eng0_ext_addr[2:0])
+      CTL_ENG_CTRL[2:0]:      eng0_ext_rdata = {cfg_target_eng, 2'd0, eng_run_mask};
+      CTL_PIN_UO_MASK[2:0]:   eng0_ext_rdata = uo_mask_0;
+      CTL_PIN_UIO_MASK[2:0]:  eng0_ext_rdata = uio_mask_0;
+      CTL_MBOX_DATA[2:0]:     eng0_ext_rdata = mbox_data_0;
+      CTL_MBOX_STATUS[2:0]:   eng0_ext_rdata = {mbox_valid[0], 1'b0, mbox_dest_0, mbox_valid};
+      CTL_SEC_PM_LO[2:0]:     eng0_ext_rdata = target_pm_crc_lo;
+      default:                eng0_ext_rdata = 8'h00;
     endcase
+    if (eng0_ext_addr[5]) eng0_ext_rdata = ext_rdata[7:0];
   end
 
   always @(*) begin
-    case (eng1_ext_addr)
-      CTL_ENG_CTRL:     eng1_ext_rdata = {cfg_target_eng, 2'd1, eng_run_mask};
-      CTL_PIN_UO_MASK:  eng1_ext_rdata = uo_mask_1;
-      CTL_PIN_UIO_MASK: eng1_ext_rdata = uio_mask_1;
-      CTL_MBOX_DATA:    eng1_ext_rdata = mbox_data_1;
-      CTL_MBOX_STATUS:  eng1_ext_rdata = {mbox_valid[1], 1'b0, mbox_dest_1, mbox_valid};
-      CTL_SEC_PM_LO:    eng1_ext_rdata = target_pm_crc_lo;
-      default:          eng1_ext_rdata = ext_rdata[15:8];
+    case (eng1_ext_addr[2:0])
+      CTL_ENG_CTRL[2:0]:      eng1_ext_rdata = {cfg_target_eng, 2'd1, eng_run_mask};
+      CTL_PIN_UO_MASK[2:0]:   eng1_ext_rdata = uo_mask_1;
+      CTL_PIN_UIO_MASK[2:0]:  eng1_ext_rdata = uio_mask_1;
+      CTL_MBOX_DATA[2:0]:     eng1_ext_rdata = mbox_data_1;
+      CTL_MBOX_STATUS[2:0]:   eng1_ext_rdata = {mbox_valid[1], 1'b0, mbox_dest_1, mbox_valid};
+      CTL_SEC_PM_LO[2:0]:     eng1_ext_rdata = target_pm_crc_lo;
+      default:                eng1_ext_rdata = 8'h00;
     endcase
+    if (eng1_ext_addr[5]) eng1_ext_rdata = ext_rdata[15:8];
   end
 
   always @(*) begin
-    case (eng2_ext_addr)
-      CTL_ENG_CTRL:     eng2_ext_rdata = {cfg_target_eng, 2'd2, eng_run_mask};
-      CTL_PIN_UO_MASK:  eng2_ext_rdata = uo_mask_2;
-      CTL_PIN_UIO_MASK: eng2_ext_rdata = uio_mask_2;
-      CTL_MBOX_DATA:    eng2_ext_rdata = mbox_data_2;
-      CTL_MBOX_STATUS:  eng2_ext_rdata = {mbox_valid[2], 1'b0, mbox_dest_2, mbox_valid};
-      CTL_SEC_PM_LO:    eng2_ext_rdata = target_pm_crc_lo;
-      default:          eng2_ext_rdata = ext_rdata[23:16];
+    case (eng2_ext_addr[2:0])
+      CTL_ENG_CTRL[2:0]:      eng2_ext_rdata = {cfg_target_eng, 2'd2, eng_run_mask};
+      CTL_PIN_UO_MASK[2:0]:   eng2_ext_rdata = uo_mask_2;
+      CTL_PIN_UIO_MASK[2:0]:  eng2_ext_rdata = uio_mask_2;
+      CTL_MBOX_DATA[2:0]:     eng2_ext_rdata = mbox_data_2;
+      CTL_MBOX_STATUS[2:0]:   eng2_ext_rdata = {mbox_valid[2], 1'b0, mbox_dest_2, mbox_valid};
+      CTL_SEC_PM_LO[2:0]:     eng2_ext_rdata = target_pm_crc_lo;
+      default:                eng2_ext_rdata = 8'h00;
     endcase
+    if (eng2_ext_addr[5]) eng2_ext_rdata = ext_rdata[23:16];
   end
 
   always @(*) begin
-    case (eng3_ext_addr)
-      CTL_ENG_CTRL:     eng3_ext_rdata = {cfg_target_eng, 2'd3, eng_run_mask};
-      CTL_PIN_UO_MASK:  eng3_ext_rdata = uo_mask_3;
-      CTL_PIN_UIO_MASK: eng3_ext_rdata = uio_mask_3;
-      CTL_MBOX_DATA:    eng3_ext_rdata = mbox_data_3;
-      CTL_MBOX_STATUS:  eng3_ext_rdata = {mbox_valid[3], 1'b0, mbox_dest_3, mbox_valid};
-      CTL_SEC_PM_LO:    eng3_ext_rdata = target_pm_crc_lo;
-      default:          eng3_ext_rdata = ext_rdata[31:24];
+    case (eng3_ext_addr[2:0])
+      CTL_ENG_CTRL[2:0]:      eng3_ext_rdata = {cfg_target_eng, 2'd3, eng_run_mask};
+      CTL_PIN_UO_MASK[2:0]:   eng3_ext_rdata = uo_mask_3;
+      CTL_PIN_UIO_MASK[2:0]:  eng3_ext_rdata = uio_mask_3;
+      CTL_MBOX_DATA[2:0]:     eng3_ext_rdata = mbox_data_3;
+      CTL_MBOX_STATUS[2:0]:   eng3_ext_rdata = {mbox_valid[3], 1'b0, mbox_dest_3, mbox_valid};
+      CTL_SEC_PM_LO[2:0]:     eng3_ext_rdata = target_pm_crc_lo;
+      default:                eng3_ext_rdata = 8'h00;
     endcase
+    if (eng3_ext_addr[5]) eng3_ext_rdata = ext_rdata[31:24];
   end
 
   // ------------------------------------------------------------------

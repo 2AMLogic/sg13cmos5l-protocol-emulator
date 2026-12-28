@@ -147,17 +147,17 @@ module protocol_extension (
         end
       end
       always @(*) begin
-        case (a)
-          PM_PAGE: q = {2'b00, pg_fetch, 2'b00, pg_data};
-          BUF_CFG: q = {2'b00, rd_eng, 2'b00, wr_eng};
-          BUF_WLO: q = wptr[7:0];
-          BUF_WHI: q = {6'd0, hold_whi};
-          BUF_RLO: q = rptr[7:0];
-          BUF_RHI: q = {6'd0, hold_rhi};
-          BUF_HI:  q = rd_word[15:8];
-          BUF_LO:  q = rd_word[7:0];
-          CYC_LO:  q = cyc[7:0];
-          CYC_HI:  q = hold_cyc;
+        case (a[3:0])  // used only for 0x20..0x2F
+          PM_PAGE[3:0]: q = {2'b00, pg_fetch, 2'b00, pg_data};
+          BUF_CFG[3:0]: q = {2'b00, rd_eng, 2'b00, wr_eng};
+          BUF_WLO[3:0]: q = wptr[7:0];
+          BUF_WHI[3:0]: q = {6'd0, hold_whi};
+          BUF_RLO[3:0]: q = rptr[7:0];
+          BUF_RHI[3:0]: q = {6'd0, hold_rhi};
+          BUF_HI[3:0]:  q = rd_word[15:8];
+          BUF_LO[3:0]:  q = rd_word[7:0];
+          CYC_LO[3:0]:  q = cyc[7:0];
+          CYC_HI[3:0]:  q = hold_cyc;
           default: q = 8'h00;
         endcase
       end
