@@ -1,0 +1,34 @@
+{
+  "schema": "klt.functional_verification.request/1",
+  "engine": "icarus",
+  "sources": [
+    "duts/can_pair_top.v",
+    "../src/tt_um_2amlogic_protocol_emulator.v",
+    "../rtl/protocol_core.v",
+    "../rtl/protocol_boot_rom.v",
+    "../rtl/protocol_program_memory.v",
+    "../rtl/protocol_engine_shim.v",
+    "../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+    "../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
+  ],
+  "hdl_toplevel": "can_pair_top",
+  "testbench": {
+    "module": "test_firmware_can_pair",
+    "testcase": "test_clock_mismatch_sweep"
+  },
+  "env": {
+    "CAN_PAIR_SWEEP": "1",
+    "CAN_PAIR_SWEEP_POINTS": "[[-15000.0, 0.0], [-8000.0, 0.0], [-3000.0, 0.0], [1900.0, 0.0], [1300.0, 0.0], [1300.0, 80.0], [1300.0, 160.0], [1400.0, 20.0], [1400.0, 100.0], [1400.0, 180.0], [1500.0, 40.0], [1500.0, 120.0], [1500.0, 200.0], [1600.0, 60.0], [1600.0, 140.0], [1700.0, 0.0], [1700.0, 80.0], [1700.0, 160.0], [1800.0, 20.0], [1800.0, 100.0], [1800.0, 180.0], [-6600.0, 40.0], [-6600.0, 120.0], [-6600.0, 200.0], [-6800.0, 60.0], [-6800.0, 140.0], [-7000.0, 0.0], [-7000.0, 80.0], [-7000.0, 160.0], [-7200.0, 20.0], [-7200.0, 100.0], [-7200.0, 180.0]]"
+  },
+  "options": {
+    "coverage": false,
+    "timescale": [
+      "1ns",
+      "1ps"
+    ],
+    "random_seed": 1,
+    "defines": {
+      "FUNCTIONAL": "1"
+    }
+  }
+}

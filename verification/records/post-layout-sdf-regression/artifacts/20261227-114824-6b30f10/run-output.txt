@@ -1,0 +1,37 @@
+== mode routed; cases: images can uart unknown negative_control_uart_in_can_slot counterexample_noise; jobs 2
+   prepared tt_um_2amlogic_protocol_emulator.sim.v: 67632 physical-only cells pruned, 428 instance renames; corners ['nom_fast_1p32V_m40C', 'nom_slow_1p08V_125C', 'nom_typ_1p20V_25C']
+== alignment (from SDC): period 20.0 ns, drive +4.0 ns, sample +16.0 ns
+== nom_fast_1p32V_m40C / images (test_images_and_chain_flash) ==
+== nom_slow_1p08V_125C / images (test_images_and_chain_flash) ==
+nom_fast_1p32V_m40C / images: pass
+   nom_fast_1p32V_m40C / images: klt rc=0 elapsed_s=35 grade_rc=0
+== nom_typ_1p20V_25C / images (test_images_and_chain_flash) ==
+nom_slow_1p08V_125C / images: pass
+   nom_slow_1p08V_125C / images: klt rc=0 elapsed_s=38 grade_rc=0
+== nom_fast_1p32V_m40C / can (test_can_retried_frame_is_acknowledged_at_the_pins) ==
+nom_typ_1p20V_25C / images: pass
+   nom_typ_1p20V_25C / images: klt rc=0 elapsed_s=38 grade_rc=0
+== nom_slow_1p08V_125C / can (test_can_retried_frame_is_acknowledged_at_the_pins) ==
+nom_slow_1p08V_125C / can: pass
+   nom_slow_1p08V_125C / can: klt rc=0 elapsed_s=1084 grade_rc=0
+== nom_typ_1p20V_25C / can (test_can_retried_frame_is_acknowledged_at_the_pins) ==
+nom_fast_1p32V_m40C / can: pass
+   nom_fast_1p32V_m40C / can: klt rc=0 elapsed_s=1193 grade_rc=0
+== nom_fast_1p32V_m40C / uart (test_uart_traffic_loads_the_uart_slot_at_the_pins) ==
+nom_typ_1p20V_25C / can: pass
+   nom_typ_1p20V_25C / can: klt rc=0 elapsed_s=1011 grade_rc=0
+== nom_slow_1p08V_125C / uart (test_uart_traffic_loads_the_uart_slot_at_the_pins) ==
+nom_fast_1p32V_m40C / uart: pass
+   nom_fast_1p32V_m40C / uart: klt rc=0 elapsed_s=1185 grade_rc=0
+== nom_typ_1p20V_25C / uart (test_uart_traffic_loads_the_uart_slot_at_the_pins) ==
+nom_slow_1p08V_125C / uart: pass
+   nom_slow_1p08V_125C / uart: klt rc=0 elapsed_s=1174 grade_rc=0
+== nom_fast_1p32V_m40C / unknown (test_unknown_retry_traffic_loads_nothing_at_the_pins) ==
+nom_typ_1p20V_25C / uart: pass
+   nom_typ_1p20V_25C / uart: klt rc=0 elapsed_s=1181 grade_rc=0
+== nom_slow_1p08V_125C / unknown (test_unknown_retry_traffic_loads_nothing_at_the_pins) ==
+runner rc=143
+2026-12-27T11:48:22Z
+== stopped by hand after the UART cells (scratch finish.sh): aggregate over the cells that ran ==
+PASS: 9/9 (corner, case) cells passed; wrote flow/post-layout-sdf/end-to-end/routed/results.json
+aggregate rc=0

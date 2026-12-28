@@ -99,17 +99,21 @@ def crc15_check(bits_with_crc: List[int]) -> bool:
 
 
 # ------------------------------------------------------------- stuffing
-def stuff_bits(bits: List[int]) -> List[int]:
-    """Insert the stuff bit after every run of five equal bits."""
+def stuff_bits(bits: List[int], *, terminal_stuff: bool = True) -> List[int]:
+    """Insert a complement after every five equal bits, including at the end.
+
+    Only the frozen classifier corpus uses the historical incomplete encoding.
+    """
     out, run, last = [], 0, None
     for b in bits:
         if run == 5:
-            s = 1 - last
-            out.append(s)
-            run, last = 1, s
+            run, last = 1, 1 - last
+            out.append(last)
         out.append(b)
         run = run + 1 if b == last else 1
         last = b
+    if terminal_stuff and run == 5:
+        out.append(1 - last)
     return out
 
 
@@ -150,7 +154,7 @@ def crc_sequence(bits: List[int]) -> List[int]:
     return [(crc >> i) & 1 for i in range(CRC_BITS - 1, -1, -1)]
 
 
-def encode_frame(can_id: int, data: bytes, rtr: int = 0):
+def encode_frame(can_id: int, data: bytes, rtr: int = 0, *, terminal_stuff: bool = True):
     """A standard frame as (stuffed wire bits SOF..CRC sequence, tail bits).
 
     The tail is the ten fixed bits after the CRC sequence -- CRC
@@ -159,7 +163,7 @@ def encode_frame(can_id: int, data: bytes, rtr: int = 0):
     left to the caller's idle time.
     """
     bits = frame_bits(can_id, data, rtr)
-    return stuff_bits(bits + crc_sequence(bits)), [1] * 10
+    return stuff_bits(bits + crc_sequence(bits), terminal_stuff=terminal_stuff), [1] * 10
 
 
 # ------------------------------------------------------------- decoding
@@ -272,15 +276,16 @@ class CanReceiver:
             if len(destuff) == 19 and need == 19:
                 dlc = (destuff[15] << 3) | (destuff[16] << 2) | (destuff[17] << 1) | destuff[18]
                 need = 19 + 8 * dlc + CRC_BITS
-            if len(destuff) == need:
-                tail_start = i
-                break
+            # A run ending on the last CRC bit still owes a stuff bit.
             if run == 5:
                 if b == last:
                     err_at = i
                     break
                 run, last = 1, b
                 continue
+            if len(destuff) == need:
+                tail_start = i
+                break
             destuff.append(b)
             run = run + 1 if b == last else 1
             last = b

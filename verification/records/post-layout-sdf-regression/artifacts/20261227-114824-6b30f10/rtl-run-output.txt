@@ -1,0 +1,24 @@
+== mode rtl; cases: images can uart unknown negative_control_uart_in_can_slot counterexample_noise negative_control_early_drive; jobs 2
+== rtl / images (test_images_and_chain_flash) ==
+== rtl / can (test_can_retried_frame_is_acknowledged_at_the_pins) ==
+rtl / images: pass
+   rtl / images: klt rc=0 elapsed_s=1 grade_rc=0
+== rtl / uart (test_uart_traffic_loads_the_uart_slot_at_the_pins) ==
+rtl / can: pass
+   rtl / can: klt rc=0 elapsed_s=19 grade_rc=0
+== rtl / unknown (test_unknown_retry_traffic_loads_nothing_at_the_pins) ==
+rtl / uart: pass
+   rtl / uart: klt rc=0 elapsed_s=20 grade_rc=0
+== rtl / negative_control_uart_in_can_slot (test_negative_control_uart_image_in_the_can_slot_is_never_acknowledged) ==
+rtl / unknown: pass
+   rtl / unknown: klt rc=0 elapsed_s=21 grade_rc=0
+== rtl / counterexample_noise (test_counterexample_unknown_noise_drives_w1_at_the_pins) ==
+rtl / negative_control_uart_in_can_slot: pass
+   rtl / negative_control_uart_in_can_slot: klt rc=0 elapsed_s=27 grade_rc=0
+== rtl / negative_control_early_drive (test_negative_control_an_early_bus_drive_is_caught) ==
+rtl / negative_control_early_drive: pass
+   rtl / negative_control_early_drive: klt rc=0 elapsed_s=2 grade_rc=0
+rtl / counterexample_noise: pass
+   rtl / counterexample_noise: klt rc=0 elapsed_s=19 grade_rc=0
+PASS: 7/7 (corner, case) cells passed; wrote <repo>/flow/post-layout-sdf/end-to-end/rtl/results.json
+runner rc=0
