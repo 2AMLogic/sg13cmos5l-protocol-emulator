@@ -50,6 +50,15 @@
  *                             request bit 6 also holds the DUT in reset;
  *                             bit 7 selects a supervisor handoff, with flash
  *                             slot in bits [2:0] and lanes muted during reload)
+ *     0x06 CMD_SET_LINK    : [A5 06 link_flags] -> [5A 86 link_flags]
+ *                            (`link_flags[0]` = carry the four lanes over the one
+ *                             existing wire each way, `lane_link.v`;
+ *                             `link_flags[1]` = event log in the trace memory)
+ *     0x07 CMD_LOG_STATUS  : [A5 07] -> [5A 87 good[23:0] bad[15:0] link_errors]
+ *                            (exchange results since the last marker)
+ *                            Log records, read with CMD_READ_TRACE while the chip
+ *                            runs: `{time[31:0], marker, first_edge, good, bad,
+ *                            peer_status[3:0]}`. A marker restarts the log.
  *     0x10 CMD_STAGE_PROG  : [A5 10 cnt_hi cnt_lo (word_hi word_lo)*cnt]
  *                            -> [5A 90 cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
  *     0x11 CMD_STAGE_BANK  : [A5 11 bank_flags cnt_hi cnt_lo (word_hi word_lo)*cnt]
@@ -95,6 +104,9 @@ module host_bridge #(
     output reg  [7:0]              bench_cfg,
     input  wire [3:0]              lane_a2b_mon,
     input  wire [3:0]              lane_b2a_mon,
+    output reg  [1:0]              link_cfg,
+    input  wire [3:0]              peer_status,
+    input  wire                    link_error,
     output wire                    switch_marker_out,
     output reg                     supervisor_lane_hold,
     output reg                     flash_wr_en,
@@ -342,6 +354,8 @@ module host_bridge #(
                    CMD_SET_BENCH    = 8'h03,
                    CMD_READ_PINS    = 8'h04,
                    CMD_PULSE_MARKER = 8'h05,
+                   CMD_SET_LINK     = 8'h06,
+                   CMD_LOG_STATUS   = 8'h07,
                    CMD_STAGE_PROG   = 8'h10,
                    CMD_STAGE_BANK   = 8'h11,
                    CMD_STAGE_FLASH  = 8'h12,
@@ -377,7 +391,8 @@ module host_bridge #(
       ST_BENCH_RX      = 5'd24,
       ST_FLASH_HDR     = 5'd25,
       ST_FLASH_BYTES   = 5'd26,
-      ST_MARKER_RX     = 5'd27;
+      ST_MARKER_RX     = 5'd27,
+      ST_LINK_RX       = 5'd28;
 
   reg [4:0]  state;
 
@@ -462,6 +477,69 @@ module host_bridge #(
   reg [15:0]  rle_run;
   reg [11:0]  trace_count;
   reg         trace_overflow;
+
+  // -------------------------------------------------------------------------
+  // Event log (`link_cfg[1]`): one clock for every time of a protocol switch
+  // -------------------------------------------------------------------------
+  wire        log_en = link_cfg[1];
+  reg  [31:0] log_time;
+  reg  [3:0]  log_lanes_q, log_status_q;
+  reg  [1:0]  log_uo_q;
+  reg         log_first_armed, log_good_armed, log_bad_armed, log_marker_q;
+  reg  [23:0] log_good_cnt;
+  reg  [15:0] log_bad_cnt;
+  reg  [7:0]  log_err_cnt;
+  wire log_marker = switch_marker_out && !log_marker_q;
+  wire log_first  = log_first_armed && dut_in_run && (lane_a2b_mon != log_lanes_q);
+  wire log_good_p = dut_in_run && dut_uo_out[1] && !log_uo_q[1];
+  wire log_bad_p  = dut_in_run && dut_uo_out[0] && !log_uo_q[0];
+  wire log_stat   = (peer_status != log_status_q);
+  wire log_event  = log_en && (log_marker || log_first || log_stat ||
+                               (log_good_p && log_good_armed) || (log_bad_p && log_bad_armed));
+
+  always @(posedge clk) begin
+    if (!sys_rst_n || !log_en) begin
+      log_time        <= 32'd0;
+      log_lanes_q     <= 4'hf;
+      log_status_q    <= 4'h0;
+      log_uo_q        <= 2'b00;
+      log_marker_q    <= 1'b0;
+      log_first_armed <= 1'b0;
+      log_good_armed  <= 1'b0;
+      log_bad_armed   <= 1'b0;
+      log_good_cnt    <= 24'd0;
+      log_bad_cnt     <= 16'd0;
+      log_err_cnt     <= 8'd0;
+    end else begin
+      log_time     <= log_time + 32'd1;
+      log_lanes_q  <= lane_a2b_mon;
+      log_status_q <= peer_status;
+      log_uo_q     <= dut_in_run ? dut_uo_out[1:0] : 2'b00;
+      log_marker_q <= switch_marker_out;
+      // Only the first result after a change is logged; all are counted.
+      if (log_first) log_first_armed <= 1'b0;
+      if (log_good_p) begin
+        log_good_armed <= 1'b0;
+        log_bad_armed  <= 1'b1;
+        if (!(&log_good_cnt)) log_good_cnt <= log_good_cnt + 24'd1;
+      end
+      if (log_bad_p) begin
+        log_bad_armed  <= 1'b0;
+        log_good_armed <= 1'b1;
+        if (!(&log_bad_cnt)) log_bad_cnt <= log_bad_cnt + 16'd1;
+      end
+      if (link_error && !(&log_err_cnt)) log_err_cnt <= log_err_cnt + 8'd1;
+      if (log_stat) log_good_armed <= 1'b1;
+      if (log_marker) begin
+        log_first_armed <= 1'b1;
+        log_good_armed  <= 1'b1;
+        log_bad_armed   <= 1'b1;
+        log_good_cnt    <= 24'd0;
+        log_bad_cnt     <= 16'd0;
+        log_err_cnt     <= 8'd0;
+      end
+    end
+  end
 
   // Read-trace streaming state
   reg [11:0]  tr_start;
@@ -574,6 +652,7 @@ module host_bridge #(
       run_ui_cfg        <= 8'h00;
       ui_host_mask      <= 8'hFF;
       bench_cfg         <= 8'h00;
+      link_cfg          <= 2'b00;
       marker_cnt        <= 7'd0;
       marker_seq        <= 8'd0;
       flash_wr_en       <= 1'b0;
@@ -646,6 +725,20 @@ module host_bridge #(
         marker_cnt <= marker_cnt - 7'd1;
       end
 
+      if (log_event) begin
+        if (log_marker) begin
+          trace_overflow <= 1'b0;
+        end
+        if (log_marker || trace_count < TRACE_DEPTH[11:0]) begin
+          trace_we      <= 1'b1;
+          trace_wr_addr <= log_marker ? 11'd0 : trace_count[10:0];
+          trace_wr_data <= {log_time, log_marker, log_first, log_good_p, log_bad_p, peer_status};
+          trace_count   <= log_marker ? 12'd1 : trace_count_inc;
+        end else begin
+          trace_overflow <= 1'b1;
+        end
+      end
+
       case (state)
         // -------------------------------------------------------------------
         // Idle & Command Dispatch
@@ -697,6 +790,22 @@ module host_bridge #(
               end
               CMD_PULSE_MARKER: begin
                 state <= ST_MARKER_RX;
+              end
+              CMD_SET_LINK: begin
+                state <= ST_LINK_RX;
+              end
+              CMD_LOG_STATUS: begin
+                rsp_buf[0] <= SYNC_RSP;
+                rsp_buf[1] <= 8'h87;
+                rsp_buf[2] <= log_good_cnt[23:16];
+                rsp_buf[3] <= log_good_cnt[15:8];
+                rsp_buf[4] <= log_good_cnt[7:0];
+                rsp_buf[5] <= log_bad_cnt[15:8];
+                rsp_buf[6] <= log_bad_cnt[7:0];
+                rsp_buf[7] <= log_err_cnt;
+                rsp_len    <= 4'd8;
+                rsp_idx    <= 4'd0;
+                state      <= ST_TX_BUF;
               end
               CMD_STAGE_PROG: begin
                 stage_is_bank_cmd <= 1'b0;
@@ -774,6 +883,22 @@ module host_bridge #(
             rsp_len    <= 4'd3;
             rsp_idx    <= 4'd0;
             state      <= ST_TX_BUF;
+          end
+        end
+
+        // -------------------------------------------------------------------
+        // CMD_SET_LINK (`0x06`): [link_flags]
+        // -------------------------------------------------------------------
+        ST_LINK_RX: begin
+          if (rx_valid) begin
+            link_cfg    <= rx_byte[1:0];
+            trace_count <= 12'd0;
+            rsp_buf[0]  <= SYNC_RSP;
+            rsp_buf[1]  <= 8'h86;
+            rsp_buf[2]  <= {6'd0, rx_byte[1:0]};
+            rsp_len     <= 4'd3;
+            rsp_idx     <= 4'd0;
+            state       <= ST_TX_BUF;
           end
         end
 
@@ -994,7 +1119,7 @@ module host_bridge #(
                 hw_crc               <= 16'h0000;
                 crc_match_flag       <= 1'b0;
                 crc_abort_flag       <= 1'b0;
-                trace_count          <= 12'd0;
+                if (!log_en) trace_count <= 12'd0;
                 trace_overflow       <= 1'b0;
                 if (exec_flags[4] && !exec_flags[0]) begin
                   // Non-resetting live capture on an already-running DUT (#887)
@@ -1046,7 +1171,7 @@ module host_bridge #(
             ran_flag       <= 1'b1;
             cap_first      <= 1'b1;
             cap_idx        <= 32'd0;
-            trace_count    <= 12'd0;
+            if (!log_en) trace_count <= 12'd0;
             trace_overflow <= 1'b0;
             state          <= ST_EXEC_CAPTURE;
           end else begin
@@ -1142,7 +1267,7 @@ module host_bridge #(
           ran_flag        <= 1'b1;
           cap_first       <= 1'b1;
           cap_idx         <= 32'd0;
-          trace_count     <= 12'd0;
+          if (!log_en) trace_count <= 12'd0;
           trace_overflow  <= 1'b0;
           state           <= ST_EXEC_CAPTURE;
         end
@@ -1162,7 +1287,9 @@ module host_bridge #(
             if ((dut_pins == rle_val) && (rle_run != 16'hFFFF)) begin
               rle_run <= rle_run + 16'd1;
             end else begin
-              if (trace_count < TRACE_DEPTH[11:0]) begin
+              if (log_en) begin
+                // the event log owns the trace memory
+              end else if (trace_count < TRACE_DEPTH[11:0]) begin
                 trace_we      <= 1'b1;
                 trace_wr_addr <= trace_count[10:0];
                 trace_wr_data <= {rle_run, rle_val};
@@ -1183,7 +1310,7 @@ module host_bridge #(
         end
 
         ST_EXEC_FLUSH: begin
-          if (ran_flag && exec_run_cap) begin
+          if (ran_flag && exec_run_cap && !log_en) begin
             if (trace_count < TRACE_DEPTH[11:0]) begin
               trace_we      <= 1'b1;
               trace_wr_addr <= trace_count[10:0];

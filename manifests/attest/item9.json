@@ -38,6 +38,7 @@
     "scripts/test_board_a_hopper.py",
     "scripts/test_cmos5l_artwork.py",
     "scripts/test_digital_twin_hil.py",
+    "scripts/test_follow_demo.py",
     "scripts/test_icepi_zero_fpga.py",
     "scripts/test_logic_optimization_study.py",
     "scripts/test_multi_engine_dr0027.py",
