@@ -417,7 +417,90 @@ def build_swd_lanelink_probe_image(req: host_txn.SwdRequest) -> SlowedSwdProbeIm
     )
 
 
-def grade_lanelink_swd_waveform(records: Sequence[runner.RleRecord]) -> Dict[str, Any]:
+SWD_LANELINK_OK_RISES = 310         # 118 SWJ connect + 4 * 46 transfers + 8 trailing idle
+SWD_LANELINK_EARLY_ACK_RISES = 231  # 118 SWJ connect + 2 * 46 setup writes + 13 WAIT/FAULT + 8 trailing idle
+
+_WIRE_TUPLE_TO_ACK = {
+    bits: name
+    for name, bits in swd_ref.ACK_WIRE.items()
+    if all(b is not None for b in bits) and name in (swd_ref.ACK_OK, swd_ref.ACK_WAIT, swd_ref.ACK_FAULT)
+}
+
+
+def verify_lanelink_i2c_wire_vs_strobes(
+    label: str,
+    req: host_txn.I2cRequest,
+    decoded: Dict[str, Any],
+    wf: Dict[str, Any],
+) -> None:
+    """Cross-check pin-decoded I2C wire bytes/ACKs (`reference_models.i2c`) against `req` and probe strobes."""
+    wire_addr = int(wf["address"], 16)
+    if wire_addr != req.address:
+        raise AssertionError(f"[{label}] wire I2C address 0x{wire_addr:02x} != request 0x{req.address:02x}")
+    status = int(decoded["status"], 16)
+    if status == 0x01:
+        if wf["acks"] != [False] or wf["data_bytes"] != []:
+            raise AssertionError(f"[{label}] expected bare address NACK on wire, got acks={wf['acks']} data={wf['data_bytes']}")
+        return
+    if status != 0x00:
+        raise AssertionError(f"[{label}] unexpected I2C status 0x{status:02x} during wire check")
+    exp_wire_bytes = [f"0x{b:02x}" for b in req.write]
+    exp_acks = [True] * (1 + len(req.write))
+    if req.read > 0:
+        exp_wire_bytes.append(f"0x{((req.address << 1) | 1):02x}")
+        exp_wire_bytes.extend(decoded["data_hex"])
+        exp_acks.extend([True] * (1 + (req.read - 1)) + [False])
+    if wf["data_bytes"] != exp_wire_bytes:
+        raise AssertionError(
+            f"[{label}] wire I2C bytes {wf['data_bytes']} != expected {exp_wire_bytes} (strobed={decoded['data_hex']})"
+        )
+    if wf["acks"] != exp_acks:
+        raise AssertionError(f"[{label}] wire I2C ACKs {wf['acks']} != expected {exp_acks}")
+
+
+def _decode_swd_wire_with_model(
+    records: Sequence[runner.RleRecord],
+    ack_overrides: Dict[int, str],
+) -> Tuple[swd_ref.SwdTarget, List[List[Tuple[int, bool]]]]:
+    """Feed resolved `SWCLK` + `SWDIO` (`host_dio` when `host_dio_oe` else `peer_dio`) into `SwdTarget(ap=MemAp())`."""
+    target = swd_ref.SwdTarget(ap=swd_ref.MemAp(), acks=ack_overrides)
+    resp_samples: List[List[Tuple[int, bool]]] = []
+    cur_resp: List[Tuple[int, bool]] = []
+    prev_clk: Optional[int] = None
+    cyc = 0
+
+    for rec in records:
+        b2a = rec.uio_oe & 0x0F
+        oe_hi = (rec.uio_out >> 4) & 0x0F
+        out_hi = rec.uio_out & 0x0F
+        host_clk_oe = bool((oe_hi >> 3) & 1)
+        host_dio_oe = bool((oe_hi >> 2) & 1)
+        if not host_clk_oe:
+            cyc += rec.run_cycles
+            continue
+        swclk = (out_hi >> 3) & 1
+        swdio = ((out_hi >> 2) & 1) if host_dio_oe else ((b2a >> 2) & 1)
+        was_taken = target._taken
+        if prev_clk == 0 and swclk == 1 and was_taken:
+            cur_resp.append((swdio, host_dio_oe))
+        target.on_pad(cyc * CLK_NS, swclk, swdio, host_dio_oe)
+        if was_taken and not target._taken:
+            resp_samples.append(cur_resp)
+            cur_resp = []
+        prev_clk = swclk
+        cyc += rec.run_cycles
+
+    if cur_resp:
+        resp_samples.append(cur_resp)
+    target.finish(cyc * CLK_NS)
+    return target, resp_samples
+
+
+def grade_lanelink_swd_waveform(
+    records: Sequence[runner.RleRecord],
+    req: Optional[host_txn.SwdRequest] = None,
+    decoded: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """Grade Board A's captured `LANES` RLE trace for `swd_lanelink_probe` <-> `swd_target.hex`.
 
     In `bench_cfg = LANES_DIRECT (0x08)`, `host_bridge.v` packs:
@@ -428,14 +511,20 @@ def grade_lanelink_swd_waveform(records: Sequence[runner.RleRecord]) -> Dict[str
       - `W3` (bit 3 of `a2b`/`b2a`, bit 7 of `uio`) = `SWCLK`
 
     Checks:
-      1. `SwdTarget` passive wire framing/timing check on Board A's host phases
-         (verifying `>= 50` line resets, `0xE79E` switch, `>= 2` idle lows, valid
-         request parity, host `SWDIO` release on turnaround/response, `>= 8`
-         trailing idle lows, and measured `SWCLK` half-periods).
-      2. Live inter-board `b2a` response activity (`b2a_w2_zeros > 0`) confirming
-         Board B actively drove `SWDIO` low across `lane_link.v` during ACK/data
-         phases while never pulling `SWCLK` (`b2a_w3_zeros == 0`) and never
-         contending with Board A (`simultaneous_drive_cycles == 0`).
+      1. Electrical & timing discipline across `lane_link.v`: `b2a` never pulls
+         `SWCLK` low, `b2a` actively drives `SWDIO` low on target responses,
+         zero host/target `SWDIO` contention, host never moves `SWDIO` while
+         `SWCLK` is high, and all `SWCLK` half-periods meet the `156.25 kHz`
+         (`>= 140`-clock) `lane_link` budget.
+      2. Full pin-level ADIv5 protocol decode via `verification/reference_models/swd.py`
+         (`SwdTarget(ap=MemAp())`): verifies `>= 50` line-reset1, `0xE79E` switch,
+         `>= 50` line-reset2, `>= 2` idle lows, every 8-bit request frame &
+         parity, turnarounds, 3-bit target `ACK` on `b2a`, 32-bit read/write
+         data & even parity on `SWDIO`, and `>= 8` trailing idle lows.
+      3. Exact `SWCLK` rising-edge count per transaction (`310` for 4-transfer
+         `OK` read/write, `231` for 3-transfer `WAIT`/`FAULT`) and exact match
+         between the pin-decoded `SWDIO` read word / write payload / ACK status
+         and the probe's strobed outcome (`decoded`).
     """
     if not records:
         raise AssertionError("empty SWD RLE trace")
@@ -448,15 +537,11 @@ def grade_lanelink_swd_waveform(records: Sequence[runner.RleRecord]) -> Dict[str
     b2a_w2_zeros = 0
     b2a_w3_zeros = 0
     contention_cycles = 0
-
-    # Also feed resolved SWCLK + SWDIO + host_oe into SwdTarget as an independent
-    # host-phase protocol observer (checking host framing, turnarounds, trailing idle)
-    # on write/request phases, and count exact rises & pulse widths!
     host_dio_changes_while_high = 0
     prev_host_oe = False
     prev_host_dio = 1
 
-    for idx, rec in enumerate(records):
+    for rec in records:
         a2b = (rec.uio_oe >> 4) & 0x0F
         b2a = rec.uio_oe & 0x0F
         oe_hi = (rec.uio_out >> 4) & 0x0F  # dut_uio_oe[7:4]
@@ -473,12 +558,9 @@ def grade_lanelink_swd_waveform(records: Sequence[runner.RleRecord]) -> Dict[str
             b2a_w3_zeros += rec.run_cycles
         if peer_dio == 0:
             b2a_w2_zeros += rec.run_cycles
-            # If Board A is driving SWDIO at the same time peer_dio == 0 (after
-            # return-turnaround propagation), flag contention!
             if host_dio_oe and host_dio == 1:
                 contention_cycles += rec.run_cycles
 
-        # Skip initial reset/boot warmup cycles before Board A enables SWCLK output.
         if not host_clk_oe:
             continue
 
@@ -515,8 +597,6 @@ def grade_lanelink_swd_waveform(records: Sequence[runner.RleRecord]) -> Dict[str
         raise AssertionError(
             f"[swd_lanelink_probe] host/target SWDIO contention across lane_link ({contention_cycles} cycles)"
         )
-    if rises < 150:
-        raise AssertionError(f"[swd_lanelink_probe] too few SWCLK rises ({rises})")
 
     min_hi = min(high_runs) if high_runs else 0
     max_hi = max(high_runs) if high_runs else 0
@@ -528,16 +608,149 @@ def grade_lanelink_swd_waveform(records: Sequence[runner.RleRecord]) -> Dict[str
             f"hi=[{min_hi},{max_hi}] lo=[{min_lo},{max_lo}]"
         )
 
-    return {
-        "grader": "grade_lanelink_swd_waveform (two-board lane_link W2/W3)",
+    # Decode every request, ACK, 32-bit data word, and parity bit directly from
+    # SWDIO at the pins via `verification/reference_models/swd.py`.
+    ack_overrides: Dict[int, str] = {}
+    for _ in range(5):
+        target, resp_samples = _decode_swd_wire_with_model(records, ack_overrides)
+        updated = False
+        for idx, samp in enumerate(resp_samples):
+            if len(samp) < 3:
+                raise AssertionError(f"[swd_lanelink_probe] truncated ACK on transfer #{idx + 1}: {samp}")
+            ack_bits = tuple(b for b, _ in samp[:3])
+            wire_ack = _WIRE_TUPLE_TO_ACK.get(ack_bits)
+            if wire_ack is None:
+                raise AssertionError(f"[swd_lanelink_probe] invalid wire ACK bits {ack_bits} on transfer #{idx + 1}")
+            if wire_ack != swd_ref.ACK_OK and ack_overrides.get(idx + 1) != wire_ack:
+                ack_overrides[idx + 1] = wire_ack
+                updated = True
+                break
+        if not updated:
+            break
+
+    if not target.connected:
+        raise AssertionError("[swd_lanelink_probe] SwdTarget did not observe valid SWJ connection sequence on wire")
+    if target.violations:
+        raise AssertionError(f"[swd_lanelink_probe] ADIv5 wire violations: {[str(v) for v in target.violations[:5]]}")
+    if target.rise_count != rises:
+        raise AssertionError(f"[swd_lanelink_probe] rise count mismatch: {target.rise_count} != {rises}")
+    if not target.requests or len(resp_samples) != len(target.requests):
+        raise AssertionError(
+            f"[swd_lanelink_probe] request/response count mismatch: {len(target.requests)} vs {len(resp_samples)}"
+        )
+
+    wire_transfers: List[Dict[str, Any]] = []
+    for idx, (req_frame, samp) in enumerate(zip(target.requests, resp_samples)):
+        if not req_frame.ok or req_frame.byte is None:
+            raise AssertionError(f"[swd_lanelink_probe] malformed request #{idx + 1}: {req_frame}")
+        if any(h_oe for _, h_oe in samp):
+            raise AssertionError(f"[swd_lanelink_probe] host drove SWDIO during target response #{idx + 1}")
+        ack_bits = tuple(b for b, _ in samp[:3])
+        wire_ack = _WIRE_TUPLE_TO_ACK.get(ack_bits)
+        if wire_ack is None:
+            raise AssertionError(f"[swd_lanelink_probe] invalid wire ACK bits {ack_bits} on transfer #{idx + 1}")
+        entry: Dict[str, Any] = {
+            "request": f"0x{req_frame.byte:02x}",
+            "ack": wire_ack,
+        }
+        if req_frame.rn_w == 1 and wire_ack == swd_ref.ACK_OK:
+            if len(samp) != 36:
+                raise AssertionError(
+                    f"[swd_lanelink_probe] read transfer #{idx + 1} has {len(samp)} response bits, expected 36"
+                )
+            wire_word = sum(samp[3 + i][0] << i for i in range(32))
+            wire_par = samp[35][0]
+            exp_par = swd_ref.read_value_parity(wire_word)
+            if wire_par != exp_par:
+                raise AssertionError(
+                    f"[swd_lanelink_probe] wire read-parity mismatch on transfer #{idx + 1}: "
+                    f"word=0x{wire_word:08x} parity={wire_par} expected={exp_par}"
+                )
+            entry["read_word"] = f"0x{wire_word:08x}"
+            entry["read_parity"] = wire_par
+        else:
+            if len(samp) != 3:
+                raise AssertionError(
+                    f"[swd_lanelink_probe] non-read-OK transfer #{idx + 1} has {len(samp)} response bits, expected 3"
+                )
+        wire_transfers.append(entry)
+
+    wire_read_word: Optional[str] = None
+    if req is not None:
+        exp_drw_req = "0x9f" if req.op == "read" else "0xbb"
+        if len(wire_transfers) < 3:
+            raise AssertionError(f"[swd_lanelink_probe] fewer than 3 transfers on wire: {wire_transfers}")
+        if (
+            wire_transfers[0]["request"] != "0xb1"
+            or wire_transfers[0]["ack"] != swd_ref.ACK_OK
+            or wire_transfers[1]["request"] != "0x8b"
+            or wire_transfers[1]["ack"] != swd_ref.ACK_OK
+            or wire_transfers[2]["request"] != exp_drw_req
+        ):
+            raise AssertionError(f"[swd_lanelink_probe] unexpected wire transfer header sequence: {wire_transfers}")
+        assert target.ap is not None
+        if ("write", "SELECT", 0) not in target.ap.log or ("write", "TAR", req.address) not in target.ap.log:
+            raise AssertionError(
+                f"[swd_lanelink_probe] wire SELECT/TAR writes {target.ap.log} do not match address 0x{req.address:08x}"
+            )
+
+        drw_ack = wire_transfers[2]["ack"]
+        if drw_ack == swd_ref.ACK_OK:
+            if rises != SWD_LANELINK_OK_RISES:
+                raise AssertionError(
+                    f"[swd_lanelink_probe] SWCLK rise count {rises} != exact {SWD_LANELINK_OK_RISES} for OK transfer"
+                )
+            if len(wire_transfers) != 4 or wire_transfers[3]["request"] != "0xbd" or wire_transfers[3]["ack"] != swd_ref.ACK_OK:
+                raise AssertionError(f"[swd_lanelink_probe] missing trailing RDBUFF OK read on wire: {wire_transfers}")
+            if req.op == "write":
+                assert req.value is not None
+                if ("write", "DRW", req.value & 0xFFFFFFFF) not in target.ap.log:
+                    raise AssertionError(
+                        f"[swd_lanelink_probe] wire DRW write log {target.ap.log} missing 0x{req.value & 0xFFFFFFFF:08x}"
+                    )
+            else:
+                wire_read_word = wire_transfers[3]["read_word"]
+            exp_wire_status = 0x00
+        elif drw_ack in (swd_ref.ACK_WAIT, swd_ref.ACK_FAULT):
+            if rises != SWD_LANELINK_EARLY_ACK_RISES:
+                raise AssertionError(
+                    f"[swd_lanelink_probe] SWCLK rise count {rises} != exact {SWD_LANELINK_EARLY_ACK_RISES} for {drw_ack}"
+                )
+            if len(wire_transfers) != 3:
+                raise AssertionError(f"[swd_lanelink_probe] unexpected extra transfer after {drw_ack}: {wire_transfers}")
+            exp_wire_status = 0x10 if drw_ack == swd_ref.ACK_WAIT else 0x11
+        else:
+            raise AssertionError(f"[swd_lanelink_probe] unexpected DRW ACK {drw_ack}")
+
+        if decoded is not None:
+            got_status = int(decoded["status"], 16)
+            if got_status != exp_wire_status:
+                raise AssertionError(
+                    f"[swd_lanelink_probe] strobed status 0x{got_status:02x} != wire ACK status 0x{exp_wire_status:02x}"
+                )
+            if req.op == "read" and exp_wire_status == 0x00:
+                assert wire_read_word is not None
+                strobed_word = int(decoded.get("word", "-1"), 16)
+                if int(wire_read_word, 16) != strobed_word:
+                    raise AssertionError(
+                        f"[swd_lanelink_probe] wire SWDIO RDBUFF word {wire_read_word} != strobed word 0x{strobed_word:08x}"
+                    )
+
+    out_grade: Dict[str, Any] = {
+        "grader": "grade_lanelink_swd_waveform + reference_models.swd.SwdTarget (pin-level W2/W3)",
+        "reference_model": "reference_models.swd.SwdTarget(ap=MemAp())",
         "swclk_rises": rises,
         "swclk_high_clocks_minmax": [min_hi, max_hi],
         "swclk_low_clocks_minmax": [min_lo, max_lo],
         "measured_nominal_swclk_hz": SWD_LANELINK_SWCLK_HZ,
         "target_b2a_swdio_low_cycles": b2a_w2_zeros,
         "contention_cycles": contention_cycles,
+        "wire_transfers": wire_transfers,
         "violations": 0,
     }
+    if wire_read_word is not None:
+        out_grade["wire_rdbuff_word"] = wire_read_word
+    return out_grade
 
 
 DEFAULT_TWOBOARD_SWD_SUITE: Tuple[Tuple[str, host_txn.SwdRequest, Optional[int], int], ...] = (
@@ -641,7 +854,7 @@ def run_twoboard_swd_lanelink_sim(
         reply = fpga_txn.extract_lanelink_strobed_reply(records)
         expect_slots = host_txn.SWD_READ_SLOTS if req.op == "read" else 0
         decoded = fpga_txn.decode_host_txn_outcome("swd", expect_slots, reply)
-        wf = grade_lanelink_swd_waveform(records)
+        wf = grade_lanelink_swd_waveform(records, req=req, decoded=decoded)
 
         got_status = int(decoded["status"], 16)
         if got_status != exp_status:
@@ -780,7 +993,7 @@ def run_twoboard_swd_lanelink_hardware(
             reply = fpga_txn.extract_lanelink_strobed_reply(records)
             expect_slots = host_txn.SWD_READ_SLOTS if req.op == "read" else 0
             decoded = fpga_txn.decode_host_txn_outcome("swd", expect_slots, reply)
-            wf = grade_lanelink_swd_waveform(records)
+            wf = grade_lanelink_swd_waveform(records, req=req, decoded=decoded)
 
             got_status = int(decoded["status"], 16)
             if got_status != exp_status:
@@ -914,6 +1127,7 @@ def run_twoboard_i2c_lanelink_hardware(
             reply = fpga_txn.extract_lanelink_strobed_reply(records)
             decoded = fpga_txn.decode_host_txn_outcome("i2c", req.read, reply)
             wf = fpga_txn.grade_lanelink_i2c_waveform(records)
+            verify_lanelink_i2c_wire_vs_strobes(label, req, decoded, wf)
 
             got_status = int(decoded["status"], 16)
             if got_status != exp_status:
@@ -958,6 +1172,7 @@ def regrade_twoboard_traces(trace_dir: Path, protocol: str = "all") -> List[Dict
             reply = fpga_txn.extract_lanelink_strobed_reply(records)
             decoded = fpga_txn.decode_host_txn_outcome("i2c", req.read, reply)
             wf = fpga_txn.grade_lanelink_i2c_waveform(records)
+            verify_lanelink_i2c_wire_vs_strobes(label, req, decoded, wf)
             got_status = int(decoded["status"], 16)
             if got_status != exp_status:
                 raise AssertionError(f"[{label}] status 0x{got_status:02x} != expected 0x{exp_status:02x}")
@@ -985,7 +1200,7 @@ def regrade_twoboard_traces(trace_dir: Path, protocol: str = "all") -> List[Dict
             reply = fpga_txn.extract_lanelink_strobed_reply(records)
             expect_slots = host_txn.SWD_READ_SLOTS if req.op == "read" else 0
             decoded = fpga_txn.decode_host_txn_outcome("swd", expect_slots, reply)
-            wf = grade_lanelink_swd_waveform(records)
+            wf = grade_lanelink_swd_waveform(records, req=req, decoded=decoded)
             got_status = int(decoded["status"], 16)
             if got_status != exp_status:
                 raise AssertionError(f"[{label}] status 0x{got_status:02x} != expected 0x{exp_status:02x}")
