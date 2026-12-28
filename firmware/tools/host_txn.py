@@ -101,6 +101,7 @@ SWD_STATUS = {
 #: ABORT: clear every sticky error flag. CTRL/STAT: the debug and system power requests, and their acknowledges.
 SWD_ABORT_CLEAR = 0x0000001E
 SWD_POWER_REQUEST, SWD_POWER_ACK = 0x50000000, 0xA0000000
+SWD_RESET_REQUEST, SWD_RESET_ACK = 0x04000000, 0x08000000  # CDBGRSTREQ, CDBGRSTACK
 #: CTRL/STAT flags cleared by ABORT: WDATAERR, STICKYERR, STICKYCMP, STICKYORUN.
 SWD_STICKY_FLAGS = 0x000000B2
 #: CSW for word accesses (Size 0b010, no address increment). The bits above depend on the target's bus: this is the
@@ -439,11 +440,16 @@ def decode_swd_status(reply: Sequence[int]) -> Result:
         raise _frame_error("swd", "power-down-pending",
                            f"power-down is not finished (CTRL/STAT {ctrl_stat:#010x}), "
                            "run status again before connect", frame)
+    # connect writes CDBGRSTREQ low, which must wait for the ACK (IHI 0031G, B2.4).
+    if ctrl_stat & SWD_RESET_REQUEST and not ctrl_stat & SWD_RESET_ACK:
+        raise _frame_error("swd", "reset-pending",
+                           f"debug reset is not acknowledged yet (CTRL/STAT {ctrl_stat:#010x}), "
+                           "run status again before connect", frame)
     return result
 
 
 def decode_swd_connect(reply: Sequence[int]) -> Result:
-    """Require clear sticky flags and both complete REQ/ACK pairs in CTRL/STAT."""
+    """Require clear sticky flags, no reset request and both complete power REQ/ACK pairs."""
     frame = bytes(reply)
     result = decode_result(frame, "swd", SWD_READ_SLOTS)
     ctrl_stat = result.word
@@ -452,6 +458,12 @@ def decode_swd_connect(reply: Sequence[int]) -> Result:
         raise _frame_error("swd", "sticky-error",
                            f"sticky error flags set (CTRL/STAT {ctrl_stat:#010x}), "
                            "run status, then connect", frame)
+    # connect writes this request low, so it must not read back set. Another
+    # connect could withdraw it before its ACK; status waits for that.
+    if ctrl_stat & SWD_RESET_REQUEST:
+        raise _frame_error("swd", "reset-request",
+                           f"a debug reset is requested (CTRL/STAT {ctrl_stat:#010x}), "
+                           "run status until it succeeds, then connect", frame)
     # An ACK may still be high after its request clears during power-down;
     # another connect would raise that request too early (IHI 0031G, B2.3.2).
     required_power = SWD_POWER_REQUEST | SWD_POWER_ACK

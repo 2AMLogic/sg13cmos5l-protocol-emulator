@@ -159,6 +159,25 @@ class TestSwdRequest(unittest.TestCase):
                 code, _, err = run_main(["decode", "swd", "--op", "status", "--bytes", swd_reply_hex(word)])
                 self.assertEqual(code, int(pending), err)
 
+    def test_status_waits_for_a_reset_request_to_be_acknowledged(self):
+        args = ["decode", "swd", "--op", "status", "--bytes"]
+        for word, pending in ((0xF4000000, True), (0x04000000, True), (0xFC000000, False),
+                              (0xF8000000, False), (0xF0000000, False)):
+            with self.subTest(word=hex(word)):
+                code, _, err = run_main([*args, swd_reply_hex(word)])
+                self.assertEqual(code, int(pending), err)
+
+    def test_connect_rejects_a_reset_request(self):
+        args = ["decode", "swd", "--op", "connect", "--bytes"]
+        # acknowledged or not, and even while power is still pending
+        for word in (0xF4000000, 0xFC000000, 0x54000000):
+            with self.subTest(ctrl_stat=hex(word)):
+                code, out, err = run_main([*args, swd_reply_hex(word)])
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("debug reset is requested", err)
+                self.assertIn("run status", err)
+                self.assertNotIn("connect again", err)
+
     def test_csw_option(self):
         code, image, err = run_main(["swd", "read", "--address", "0x20000004", "--csw", "0x02000002"])
         self.assertEqual(code, 0, err)

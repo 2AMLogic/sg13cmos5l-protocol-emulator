@@ -278,6 +278,10 @@ class PoweredAp(MemAp):
     wdataerr: bool = False
     #: CTRL/STAT reads that still report the old ACKs during a transition
     power_delay: int = 0
+    reset_request: int = 0
+    reset_ack: int = 0
+    #: the reset controller has not acknowledged the request yet
+    reset_hold: bool = False
 
     @property
     def powered(self) -> bool:
@@ -288,7 +292,9 @@ class PoweredAp(MemAp):
             self.power_delay -= 1
         else:
             self.power_ack = self.power_request << 1  # each ACK is one bit above its REQ
-        return self.power_request | self.power_ack | (self.sticky_error << 5) | (self.wdataerr << 7)
+        self.reset_ack = 0 if self.reset_hold else self.reset_request << 1
+        return (self.power_request | self.power_ack | self.reset_request | self.reset_ack
+                | (self.sticky_error << 5) | (self.wdataerr << 7))
 
 
 def powered_ap(mem=None):
@@ -370,7 +376,11 @@ class ScriptedTarget(SwdTarget):
             return
         if f.apn_dp == 0 and reg == 0b01:
             self._dp_bank_zero(t)
+            if self.ap.reset_request and not self.ap.reset_ack and not value & ht.SWD_RESET_REQUEST:
+                self._v(t, "reset-request-withdrawn",
+                        "CDBGRSTREQ cleared before CDBGRSTACK (IHI 0031G B2.4)")
             self.ap.power_request = value & ht.SWD_POWER_REQUEST
+            self.ap.reset_request = value & ht.SWD_RESET_REQUEST
             self.ap.log.append(("write", "CTRL/STAT", value))
             return
         if f.apn_dp == 1 and reg == 0b00:
@@ -723,8 +733,9 @@ async def test_swd_connect_powers_the_target(dut):
     error and never data; a connect turns the power on and says so; accesses
     then work with no further connect; a slow power-up is reported as such; and
     a connect clears the error a failed access left behind. Reconnects exercise
-    a write parity error and a power-down with acknowledgments still high, which
-    status polls without raising either request."""
+    a write parity error, a power-down with acknowledgments still high, which
+    status polls without raising either request, and an unacknowledged debug
+    reset request, which status polls without clearing it."""
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
     connect = ht.SwdRequest("connect")
     read = ht.SwdRequest("read", 0x20000004)
@@ -842,6 +853,32 @@ async def test_swd_connect_powers_the_target(dut):
     reply, _ = await run(connect, ap, "swd connect restores power requests")
     assert ht.decode_swd_connect(reply).word == 0xF0000000
     await reads(ap, f"{ht.describe(read)} after power requests are restored")
+
+    # Flipping CDBGRSTREQ and a read-only ACK bit preserves write parity. The
+    # reset controller is slow: status must leave the request set until the ACK.
+    ap = powered_ap()
+    ap.reset_hold = True
+    reply, _ = await run(connect, ap, "swd connect raises a reset request", flip_ctrl_bits=(26, 29))
+    check_failed_connect(reply, 0xF4000000, "reset-request")
+    ap.log.clear()
+    for attempt in (1, 2):
+        reply, _ = await run(status, ap, f"swd status reset pending {attempt}")
+        assert ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS).word == 0xF4000000
+        try:
+            ht.decode_swd_status(reply)
+        except ht.ResultError as exc:
+            assert exc.kind == "reset-pending", exc
+        else:
+            raise AssertionError("status accepted an unacknowledged reset request")
+    assert ap.reset_request == ht.SWD_RESET_REQUEST
+    ap.reset_hold = False
+    reply, _ = await run(status, ap, "swd status reset acknowledged")
+    check_status(reply, 0xFC000000, False)
+    assert [e[:2] for e in ap.log if e[1] == "CTRL/STAT"] == [("read", "CTRL/STAT")] * 3
+    reply, _ = await run(connect, ap, "swd connect after a reset request")
+    assert ht.decode_swd_connect(reply).word == 0xF0000000
+    assert ap.reset_request == 0
+    await reads(ap, f"{ht.describe(read)} after a reset request")
 
     for n in range(1, SWD_CONNECT_REQUESTS + 1):
         for ack, status in ((ACK_WAIT, ht.SWD_WAIT), (ACK_FAULT, ht.SWD_FAULT),
