@@ -166,7 +166,7 @@ def features(raw_edges, active: int, init_bus: int):
     idle = 1 if init_bus & active else 0
     values[FEAT_NWIRES] = nwires
     values[FEAT_IDLE] = idle
-    e += 6                                   # hist_done: active, init_bus, R0 = 0
+    e += 5                                   # hist_done: active, init_bus
     e += 8 * nwires + 2                      # popcount
     e += 5                                   # store nwires
     e += 2 + idle + 3                        # normalise and store idle_high

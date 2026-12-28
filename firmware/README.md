@@ -1966,6 +1966,9 @@ guarantee makes that a property of the instruction stream alone) and
 records it in the cycle report. A section containing branches is flagged
 `branches=true` — the straight-line count is still exact, but a loop's
 trip count is the program's business, not the assembler's.
+`.word 0xHHHH` places one data word, for tables a program reads through
+`PM_DATA_HI`/`PM_DATA_LO` (`classify_roster.asm`'s tree). It costs no
+cycles and must not be executed.
 
 **Control space (DR 0012).** `WCTL <reg>, Rs` writes a control register
 and `RCTL Rd, <reg>` reads one. They are not new opcodes: `WCTL` is `OUT`
@@ -2344,6 +2347,26 @@ write. Hardware also gates each `SEC_PM_LO` write on a stopped target.
 python3 firmware/tools/test_host_link.py
 klt functional-verification verification/request-firmware-host-supervisor.json --format json
 ```
+
+## `classify_roster.asm` — roster-capable one-step classifier candidate (issue #891)
+
+Passive Engine 1 listener that can answer all 16 roster members and
+`unknown`: `classify_rules.asm`'s edge capture, an 8-bin histogram of pulse
+widths, and a decision tree held as one `.word` per node (236 words). It is
+a measurement candidate. **It fails DR 0036's one-step test** (13.4 % wrong
+names on `roster-v4`; `swd` and `jtag` named exactly on under half their
+traces) and the supervisor does not load it. See DR 0037.
+
+```bash
+python3 verification/classifier/train_roster_tree.py --check   # refit, minutes
+python3 firmware/tools/gen_classify_roster.py --check
+python3 verification/test_classifier_roster_tree.py
+python3 verification/classifier/roster.py --check --score tree
+klt functional-verification verification/request-firmware-classify-roster-tree.json --format json
+```
+
+The tree is generated data: change the model
+(`verification/classifier/roster_tree.json`), not the `.asm`.
 
 ## Protocol-hopping roster (`firmware/roster.json`, issue #890)
 

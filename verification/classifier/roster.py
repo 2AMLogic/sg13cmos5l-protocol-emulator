@@ -49,6 +49,7 @@ clock edge).
     python3 verification/classifier/roster.py --check            # exit 1 on a difference
     python3 verification/classifier/roster.py --out DIR/traces.jsonl
     python3 verification/classifier/roster.py --score rules      # host model, markdown report
+    python3 verification/classifier/roster.py --score tree       # the roster-capable candidate
     python3 verification/classifier/roster.py --results run.jsonl # an RTL run's answers
 
 The scorer
@@ -56,8 +57,9 @@ The scorer
 `score_roster` judges each trace three ways, as fixed in
 `roster_protocol.json` before any result existed:
 
-* **member**: the answer is the trace's own member name.  Only members the
-  firmware can name (`MEMBER_NAME`) can earn this.
+* **member**: the answer is the trace's own member name.  `classify_rules.asm`
+  can name only the members in `MEMBER_NAME`; `classify_roster.asm` answers
+  in member names (`ROSTER_NAMES`).
 * **family**: the answer names a member of the trace's family but not the
   trace's member (`uart` on MIDI, `i2c` on PS/2).  The signal was named,
   the member was not.
@@ -799,17 +801,49 @@ class RosterOutcome:
     kind: Optional[str] = None
 
 
-def judge_roster(trace, result) -> RosterOutcome:
+@dataclass(frozen=True)
+class RosterResult:
+    """`score.Result` for a classifier that answers in roster member names."""
+
+    trace_id: str
+    answer: Optional[str]
+    commit_ns: Optional[int]
+    events: tuple = ()
+
+    def __post_init__(self):
+        if self.answer is not None and self.answer not in LABELS:
+            raise ValueError(f"answer {self.answer!r} is not a roster member, 'unknown' or None")
+        if (self.answer is None) != (self.commit_ns is None):
+            raise ValueError("an answer and a commit time come together")
+
+
+def read_roster_results(path) -> list:
+    """JSON lines of `RosterResult` (`score.write_results` writes them)."""
+    rows = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    return [RosterResult(r["trace_id"], r["answer"], r["commit_ns"]) for r in rows]
+
+
+#: What a classifier's answer names: answer -> member, and the report's columns.
+FIVE_NAMES = (NAME_MEMBER, ANSWER_NAMES)
+ROSTER_NAMES = ({m: m for m in MEMBERS}, LABELS)
+
+
+def judge_roster(trace, result, names=FIVE_NAMES) -> RosterOutcome:
     """Apply #864's commit checks, then score both readings from the same member mapping."""
-    base = score.judge(trace, result)
-    answer = base.answer
+    name_member = names[0]
+    checked = result
+    if result is not None and result.answer is not None and result.answer != traces.UNKNOWN:
+        # `score.judge` knows #864's names only; any protocol name gets the same commit checks
+        checked = score.Result(result.trace_id, "uart", result.commit_ns)
+    base = score.judge(trace, checked)
+    answer = None if base.answer is None else result.answer
     family = None if trace.label == traces.UNKNOWN else FAMILY[trace.label]
     if answer is None or answer == traces.UNKNOWN:
         verdict = UNKNOWN_ANSWER
         strict = score.CORRECT if family is None else score.UNKNOWN_ANSWER
-    elif NAME_MEMBER[answer] == trace.label:
+    elif name_member[answer] == trace.label:
         verdict, strict = MEMBER, score.CORRECT
-    elif ANSWER_FAMILY[answer] == family:
+    elif FAMILY[name_member[answer]] == family:
         verdict, strict = FAMILY_OK, score.WRONG
     else:
         verdict, strict = WRONG, score.WRONG
@@ -830,6 +864,7 @@ class RosterReport:
     family_matrix: dict = field(default_factory=dict)
     rates: list = field(default_factory=list)
     times: list = field(default_factory=list)
+    names: tuple = FIVE_NAMES
 
     @property
     def wrong(self) -> int:
@@ -844,7 +879,7 @@ def _column(answer) -> str:
     return "no answer" if answer is None else answer
 
 
-def score_roster(trace_set, results) -> RosterReport:
+def score_roster(trace_set, results, names=FIVE_NAMES) -> RosterReport:
     """Score a classifier's results over the roster set, at member and family level."""
     if any(t.switches for t in trace_set):
         raise ValueError("a trace with a protocol switch is not scored here")
@@ -852,7 +887,7 @@ def score_roster(trace_set, results) -> RosterReport:
     stray = set(by_id) - {t.trace_id for t in trace_set}
     if stray:
         raise ValueError(f"results for traces that are not in the set: {sorted(stray)[:3]}")
-    report = RosterReport([judge_roster(t, by_id.get(t.trace_id)) for t in trace_set])
+    report = RosterReport([judge_roster(t, by_id.get(t.trace_id), names) for t in trace_set], names=names)
     _matrices(report)
     _rates(report)
     _times(report)
@@ -860,7 +895,7 @@ def score_roster(trace_set, results) -> RosterReport:
 
 
 def _matrices(report):
-    columns = ANSWER_NAMES + ("no answer",)               # ANSWER_NAMES already holds "unknown"
+    columns = report.names[1] + ("no answer",)            # the names already hold "unknown"
     for label in LABELS:
         report.member_matrix[label] = {c: 0 for c in columns}
     rows = FAMILIES + (traces.UNKNOWN,)
@@ -870,7 +905,7 @@ def _matrices(report):
         report.member_matrix[o.label][_column(o.answer)] += 1
         row = o.family if o.family is not None else traces.UNKNOWN
         col = "no answer" if o.answer is None else (
-            traces.UNKNOWN if o.answer == traces.UNKNOWN else ANSWER_FAMILY[o.answer])
+            traces.UNKNOWN if o.answer == traces.UNKNOWN else FAMILY[report.names[0][o.answer]])
         report.family_matrix[row][col] += 1
 
 
@@ -956,7 +991,7 @@ def _num(x) -> str:
 
 def format_report(report: RosterReport, title: str = "roster set") -> str:
     """The report as Markdown tables: member and family confusion, rates, times."""
-    columns = ANSWER_NAMES + ("no answer",)
+    columns = report.names[1] + ("no answer",)
     out = [f"### {title}: member x answer", "",
            "| label \\ answer | " + " | ".join(columns) + " |", "|---|" + "---|" * len(columns)]
     for label in LABELS:
@@ -994,13 +1029,16 @@ def report_obj(report: RosterReport) -> dict:
 def host_model(name: str):
     if name == "rules":
         return rules.RulesClassifier()
+    if name == "tree":
+        from classifier import roster_tree          # it reads `roster_tree.json`
+        return roster_tree.RosterTreeClassifier()
     if name == "always-unknown":
         return baselines.AlwaysUnknown()
     raise ValueError(f"unknown host model {name!r}")
 
 
-def results_of(model, trace_set) -> list:
-    return [score.Result(t.trace_id, *model.classify(t.waveform())) for t in trace_set]
+def results_of(model, trace_set, kind=score.Result) -> list:
+    return [kind(t.trace_id, *model.classify(t.waveform())) for t in trace_set]
 
 
 # --------------------------------------------------------------------- the CLI
@@ -1026,8 +1064,10 @@ def _main(argv=None) -> int:
     parser.add_argument("--print-hash", action="store_true", help="print the set's SHA-256")
     parser.add_argument("--check", action="store_true", help="exit 1 unless the set's hash is the pinned one")
     parser.add_argument("--pin", action="store_true", help="write the set's hash (a deliberate re-freeze)")
-    parser.add_argument("--score", choices=("rules", "always-unknown"), help="score this host model on the set")
+    parser.add_argument("--score", choices=("rules", "tree", "always-unknown"), help="score this host model on the set")
     parser.add_argument("--results", help="score this JSONL of results (an RTL run) instead of a host model")
+    parser.add_argument("--member-names", action="store_true",
+                        help="--results holds roster member names (`--score tree` implies it)")
     parser.add_argument("--json", help="write the report as JSON here")
     parser.add_argument("--markdown", help="write the report as Markdown here")
     args = parser.parse_args(argv)
@@ -1054,13 +1094,14 @@ def _main(argv=None) -> int:
             print(f"pinned {MANIFEST.name}: {digest}")
         return 0
 
+    member_names = args.member_names or args.score == "tree"
     if args.results:
-        results = score.read_results_from(args.results)
+        results = (read_roster_results if member_names else score.read_results_from)(args.results)
         title = f"{ROSTER} set, results from {Path(args.results).name}"
     else:
-        results = results_of(host_model(args.score), trace_set)
+        results = results_of(host_model(args.score), trace_set, RosterResult if member_names else score.Result)
         title = f"{ROSTER} set, host model {args.score}"
-    report = score_roster(trace_set, results)
+    report = score_roster(trace_set, results, ROSTER_NAMES if member_names else FIVE_NAMES)
     text = format_report(report, title)
     print(text)
     if args.json:
