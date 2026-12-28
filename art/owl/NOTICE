@@ -3,14 +3,13 @@ Copyright (c) 2026 Two AM Logic, Inc.
 The owl artwork files in this repository are licensed under the Apache
 License, Version 2.0 (see LICENSE at the root of this repository):
 
+  art/gen_cmos5l_artwork.py
   art/owl/owl_mark.json
   art/tt_2am_owl_emblem.gds
   art/tt_2am_owl_emblem.lef
   art/tt_2am_owl_emblem.lib
   art/tt_2am_owl_emblem.v
   art/tt_2am_owl_emblem_preview.png
-
-This notice replaces the "All rights reserved" text inside owl_mark.json.
 
 The owl mark is a trademark of Two AM Logic, Inc. As section 6 of the Apache
 License states, the license does not grant permission to use the trademark,

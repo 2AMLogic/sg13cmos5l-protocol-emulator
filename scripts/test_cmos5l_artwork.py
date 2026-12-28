@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import re
 import shutil
@@ -163,14 +162,13 @@ EXPECTED_NOTICE_TEXT = """Copyright (c) 2026 Two AM Logic, Inc.
 The owl artwork files in this repository are licensed under the Apache
 License, Version 2.0 (see LICENSE at the root of this repository):
 
+  art/gen_cmos5l_artwork.py
   art/owl/owl_mark.json
   art/tt_2am_owl_emblem.gds
   art/tt_2am_owl_emblem.lef
   art/tt_2am_owl_emblem.lib
   art/tt_2am_owl_emblem.v
   art/tt_2am_owl_emblem_preview.png
-
-This notice replaces the "All rights reserved" text inside owl_mark.json.
 
 The owl mark is a trademark of Two AM Logic, Inc. As section 6 of the Apache
 License states, the license does not grant permission to use the trademark,
@@ -502,6 +500,46 @@ class TestCmos5lArtwork(unittest.TestCase):
             density_pct = 100.0 * total_area_dbu2 / macro_area_dbu2
             self.assertGreaterEqual(density_pct, 35.0, f"{lname} density {density_pct:.2f}% < 35.0%")
             self.assertLessEqual(density_pct, 55.0, f"{lname} density {density_pct:.2f}% > 55.0%")
+
+    def test_05b_owl_and_wordmark_use_orthogonal_tracks(self) -> None:
+        """Check the actual stream, including on hosts without KLayout."""
+        elements = parse_gds_stream(GDS_PATH.read_bytes())["cells"][CELL_NAME]
+        owl = json.loads(OWL_JSON_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(owl["format"], "owl-track-spans-v1")
+        self.assertEqual(owl["grid_nm"], 100)
+        # Compare the upper layer with every source stroke before checking the fill.
+        inks = {"cyan": (1100, 2100), "gold": (1300, 2500), "ember": (1400, 2800),
+                "teal": (1700, 4200), "bronze": (2100, 5000)}
+        seen = set()
+        word_rows = set()
+        for e in elements:
+            if (e["layer"], e["datatype"]) not in {(10, 0), (30, 0)}:
+                continue
+            pts = e["xy"]
+            self.assertEqual(len(pts), 5)
+            self.assertTrue(all(x % 100 == y % 100 == 0 for x, y in pts))
+            xs, ys = zip(*pts)
+            x, y = min(xs), min(ys)
+            if e["layer"] == 30:
+                seen.add((x, y, max(xs), max(ys)))
+            else:
+                width = max(ys) - y
+                if width == 2100:
+                    self.assertEqual(y % 4200, 0)
+                    continue
+                pitch = {1100: 2100, 1300: 2500}[width]
+                self.assertEqual(y % pitch, 0)
+                self.assertEqual(width, 1100 if y < EXPECTED_H_DBU // 2 else 1300)
+                word_rows.add(width)
+        self.assertEqual(word_rows, {1100, 1300})
+        for ink, (width, pitch) in inks.items():
+            self.assertTrue(owl[ink])
+            for track, lo, hi in owl[ink]:
+                box = (track * pitch, lo * 100, track * pitch + width, hi * 100)
+                self.assertIn(box, seen, ink)
+                seen.remove(box)
+        self.assertTrue(seen)
+        self.assertTrue(all(x % 4200 == 0 and right - x == 2100 for x, _, right, _ in seen))
 
     def test_06_negative_controls_catch_forbidden_layer_and_offgrid(self) -> None:
         valid_pairs = load_valid_layer_pairs(resolve_pdk_root())
