@@ -6,7 +6,7 @@ Always runs on stdlib-only CI runners (`npm run lint`):
   1. Pure-Python Liberty Boolean expression parser (`!`, `'`, `*`, `&`, implicit AND, `^`, `+`, `|`,
      and `ff(...)` async active-low clear `sg13cmos5l_dfrbpq_1` semantics).
   2. Pure-Python structural gate-level Verilog parser (escaped identifiers with `[idx]` bit selects,
-     concatenations, sized literals, `assign` aliases, blackboxed `RM_IHPSG13_1P_256x16_c2_bm_bist`
+     concatenations, sized literals, `assign` aliases, blackboxed `RM_IHPSG13_1P_1024x16_c2_bm_bist`
      SRAM boundary-port wiring and portless `tt_2am_owl_emblem` exclusion).
   3. Backward cone-of-influence dead-flop pruning, 64-lane bit-parallel simulator, and negative-control
      gate mutators (`inv_1 -> buf_1`, `nand2_1 -> nor2_1`).
@@ -114,7 +114,7 @@ module demo_top (clk, rst_n, en, din, dout);
   assign dout = { \\bus$1 [1], \\bus$1 [0] };
 
   tt_2am_owl_emblem u_owl ();
-  RM_IHPSG13_1P_256x16_c2_bm_bist u_prog_mem (
+  RM_IHPSG13_1P_1024x16_c2_bm_bist u_prog_mem (
     .A_CLK(clk),
     .A_MEN(1'b1),
     .A_WEN(en),

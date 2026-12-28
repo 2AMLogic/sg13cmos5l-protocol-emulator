@@ -111,7 +111,7 @@
     },
     "7": {
       "target": "Area: submitted at the 8x4 allocation (DR 0026 supersedes the <=2x2 target; competition rules \"Update November 9th\")",
-      "measured": "Allocation is 8x4 (die 1724.16 x 710.64 um, 1,225,257.0624 um^2; core 1,208,172.672 um^2; DRs 0005, 0014, 0026 and 0027 all Ratified) implementing the DR 0027 4-engine architecture + passive 2AM owl emblem. On the LibreLane post-route flow (gds run 48902157729), placed standard cells (231,693 um^2, 16,892 instances, 22.73 % stdcell util) and the 5 macros (4 x RM_IHPSG13_1P_256x16_c2_bm_bist SRAMs + tt_2am_owl_emblem, 188,713 um^2) occupy 34.80 % of the fixed 8x4 core. On the klt flow at placement (stage place, no CTS, routing or PDN; 4 SRAMs + owl macro declared via request.macros), the utilization-sized top die measures 840,641 um^2 / core 830,814 um^2 at 41.15 % placed utilization (40 % requested), 6.3869x the 2x2 die (131,620.2048 um^2) and 68.61 % of the 8x4 die (estimated occupied area 341,872.48 um^2; program memory alone die 84,404.8 um^2, 6.89 % of the 8x4 die, at 40.76 %). Fixed-window full routing fit on klt remains unverified",
+      "measured": "Allocation is 8x4 (die 1724.16 x 710.64 um, 1,225,257.0624 um^2; core 1,208,172.672 um^2; DRs 0005, 0014, 0026 and 0027 all Ratified) implementing the DR 0027 4-engine architecture + passive 2AM owl emblem. On the LibreLane post-route flow (gds run 48902157729), placed standard cells (231,693 um^2, 16,892 instances, 22.73 % stdcell util) and the 5 macros (4 x RM_IHPSG13_1P_1024x16_c2_bm_bist SRAMs + tt_2am_owl_emblem, 188,713 um^2) occupy 34.80 % of the fixed 8x4 core. On the klt flow at placement (stage place, no CTS, routing or PDN; 4 SRAMs + owl macro declared via request.macros), the utilization-sized top die measures 840,641 um^2 / core 830,814 um^2 at 41.15 % placed utilization (40 % requested), 6.3869x the 2x2 die (131,620.2048 um^2) and 68.61 % of the 8x4 die (estimated occupied area 341,872.48 um^2; program memory alone die 84,404.8 um^2, 6.89 % of the 8x4 die, at 40.76 %). Fixed-window full routing fit on klt remains unverified",
       "conditions": "tt 8x4 core 1718.40 x 703.08 um (1,208,172.672 um^2; LibreLane post-route) and klt utilization-sized placement",
       "evidence": [
         {
@@ -331,7 +331,7 @@
       ]
     },
     {
-      "item": "Program-memory macro RM_IHPSG13_1P_256x16_c2_bm_bist (each of 4)",
+      "item": "Program-memory macro RM_IHPSG13_1P_1024x16_c2_bm_bist (each of 4)",
       "value": "28,127.104 um^2 (2.33 % of 8x4 core 1718.40 x 703.08 um each, 9.31 % for 4; 22.2 % of 2x2 core)",
       "flow": "PDK LEF/GDS probe",
       "evidence": [

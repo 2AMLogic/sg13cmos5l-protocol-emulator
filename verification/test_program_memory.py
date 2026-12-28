@@ -12,7 +12,7 @@ Re-verified against the SRAM-macro-backed module (issue #18)
 ------------------------------------------------------------
 `spec/decision-records/0005-program-memory-implementation.md` replaced the
 flip-flop storage array with the PDK's
-`RM_IHPSG13_1P_256x16_c2_bm_bist` macro and flagged this bench explicitly:
+`RM_IHPSG13_1P_1024x16_c2_bm_bist` macro and flagged this bench explicitly:
 *"`verification/test_program_memory.py` must be re-verified against the
 macro-backed module, not assumed to carry over. Its readback assertions
 are written against an asynchronous fetch port; under fetch-ahead the
@@ -20,7 +20,7 @@ fetched word arrives one cycle later."*
 
 That re-verification is what this file now is. **Every load-protocol
 contract below is unchanged** -- MSB-first shift, commit on the 16th
-bit's own edge, mid-word discard, 256-word saturation, no mid-run
+bit's own edge, mid-word discard, 1,024-word saturation, no mid-run
 re-entry, and the cycle-exact 1 + 16*N + 1 edge accounting. The single
 change is in `fetch_word()`: the macro's read is synchronous, so
 presenting an address now costs one clock edge before `instr_word`
@@ -43,7 +43,7 @@ pinned deliberately and named in the test that pins them:
   address 0.
 - Mode is latched at reset release and never re-sampled during run: a
   MODE-high reprogram attempt during run phase writes nothing.
-- Load phase saturates at 256 words without wrapping over the program
+- Load phase saturates at 1,024 words without wrapping over the program
   already loaded; MODE dropping low remains the only exit.
 
 Driven by `klt functional-verification` (see
@@ -162,14 +162,14 @@ async def test_single_word_bit_order_and_boundary_commit(dut):
 
 @cocotb.test()
 async def test_full_program_load_and_fetch(dut):
-    """A full 256-word program loads at the auto-incrementing address
+    """A full 1,024-word program loads at the auto-incrementing address
     sequence starting at 0, one bit per rising edge, and reads back
-    exactly through the fetch port at every address (DR 0001 row 6: 256
-    x 16-bit words, addressed by an 8-bit PC). Also fixes the total load
-    timing in simulated cycles: 1 sampling + 4096 bit + 1 exit edge --
+    exactly through the fetch port at every address (DR 0034: 1,024
+    x 16-bit words, four pages of the 8-bit PC). Also fixes the total load
+    timing in simulated cycles: 1 sampling + 16384 bit + 1 exit edge --
     the cycle-exact number the evidence record cites."""
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
-    words = lcg_words(256)
+    words = lcg_words(1024)
 
     await reset_release(dut, 1)
     t_sampled_ns = get_sim_time("ns")  # right after the mode-sampling edge
@@ -178,8 +178,8 @@ async def test_full_program_load_and_fetch(dut):
     t_exit_ns = get_sim_time("ns")  # right after the MODE-drop exit edge
 
     # t_sampled is right after the sampling edge and t_exit right after
-    # the drop edge, so the span is exactly 4096 bit edges + 1 drop edge.
-    want_edges = 16 * 256 + 1
+    # the drop edge, so the span is exactly 16384 bit edges + 1 drop edge.
+    want_edges = 16 * 1024 + 1
     assert t_exit_ns - t_sampled_ns == want_edges * CLK_PERIOD_NS, (
         f"load span {t_exit_ns - t_sampled_ns} ns, "
         f"want {want_edges} edges = {want_edges * CLK_PERIOD_NS} ns"
@@ -187,7 +187,7 @@ async def test_full_program_load_and_fetch(dut):
     assert await read_reg(dut, "run_phase") == 1
     await RisingEdge(dut.clk)  # leave the read-only region before writing
 
-    for addr in range(256):
+    for addr in range(1024):
         got = await fetch_word(dut, addr)
         assert got == words[addr], (
             f"mem[{addr}] = {got:#06x}, want {words[addr]:#06x}"
@@ -259,21 +259,21 @@ async def test_no_midrun_reentry_without_reset(dut):
 
 
 @cocotb.test()
-async def test_saturation_at_256_words_no_wraparound(dut):
+async def test_saturation_at_1024_words_no_wraparound(dut):
     """Streaming more than a full memory's worth of words with MODE held
-    high saturates at 256 words: the last words shifted never wrap around
+    high saturates at 1,024 words: the last words shifted never wrap around
     over the program already loaded (destructive wrap would leave word
-    300's tail over mem[0..43]). Then MODE drops and all 256 words read
+    1067's tail over mem[0..43]). Then MODE drops and all 1,024 words read
     back exactly."""
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
-    words = lcg_words(300)
+    words = lcg_words(1068)
 
     await reset_release(dut, 1)
-    await load_words(dut, words)  # 300 words' bits streamed in one pass
+    await load_words(dut, words)  # 1,068 words' bits streamed in one pass
     assert await read_reg(dut, "run_phase") == 1
     await RisingEdge(dut.clk)  # leave the read-only region before writing
 
-    for addr in range(256):
+    for addr in range(1024):
         got = await fetch_word(dut, addr)
         assert got == words[addr], (
             f"mem[{addr}] = {got:#06x}, want {words[addr]:#06x} "

@@ -108,7 +108,7 @@ TARGET_STAGE="place"
 RECIPE="flow/synthesize-protocol-emulator.json"
 TOP="tt_um_2amlogic_protocol_emulator"
 MACRO_INSTANCE="u_prog_mem/u_sram"
-SRAM_CELL="RM_IHPSG13_1P_256x16_c2_bm_bist"
+SRAM_CELL="RM_IHPSG13_1P_1024x16_c2_bm_bist"
 MACRO_INSET_UM="5.0"
 # Core margin 2.0 um -- the die-area runner's value (see its header).
 MACRO_X_UM="$(python3 -c "print(2.0 + ${MACRO_INSET_UM})")"

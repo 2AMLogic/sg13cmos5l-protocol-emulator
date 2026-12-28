@@ -98,7 +98,7 @@ TARGET_STAGE="place"
 # Program-memory hard macro, declared to `klt place-and-route` via
 # request.macros (klayout-tools#2645, in every klt release since 0.9.0):
 # without it the floorplan stage dies with OpenROAD ORD-2013 ("LEF master
-# RM_IHPSG13_1P_256x16_c2_bm_bist not found") -- the BLOCKED finding every
+# RM_IHPSG13_1P_1024x16_c2_bm_bist not found") -- the BLOCKED finding every
 # die-area record from 20261010-110840 to 20261027-190012 carries. The
 # cell/lef/per-corner-lib shape is the one flow/run-sta-corner-sweep.sh
 # already uses for `klt sta` (DR 0007 corner pairing); `instance`/`x_um`/
@@ -107,7 +107,7 @@ TARGET_STAGE="place"
 # corner, MACRO_INSET_UM inside the core's own lower-left corner (core
 # margin + inset), orientation R0, no halo -- a conventional, stated-once
 # starting point for a die-area measurement, not an optimized placement.
-SRAM_CELL="RM_IHPSG13_1P_256x16_c2_bm_bist"
+SRAM_CELL="RM_IHPSG13_1P_1024x16_c2_bm_bist"
 MACRO_INSET_UM="5.0"
 MACRO_X_UM="$(python3 -c "print(${CORE_MARGIN_UM} + ${MACRO_INSET_UM})")"
 MACRO_Y_UM="$MACRO_X_UM"

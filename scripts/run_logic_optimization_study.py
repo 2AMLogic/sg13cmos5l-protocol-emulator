@@ -62,7 +62,7 @@ FROZEN_SILICON_DISCLAIMER = (
     "gate-level netlists. No file under src/, rtl/, or README.md is modified."
 )
 
-SRAM_MACRO = "RM_IHPSG13_1P_256x16_c2_bm_bist"
+SRAM_MACRO = "RM_IHPSG13_1P_1024x16_c2_bm_bist"
 OWL_MACRO = "tt_2am_owl_emblem"
 
 HOME_OR_TMP_PATH_RE = re.compile(
@@ -2259,7 +2259,7 @@ def main(argv: list[str] | None = None) -> int:
         (
             "tt_um_2amlogic_protocol_emulator",
             [
-                REPO_ROOT / "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+                REPO_ROOT / "flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
                 REPO_ROOT / "art/tt_2am_owl_emblem.v",
                 REPO_ROOT / "src/tt_um_2amlogic_protocol_emulator.v",
                 REPO_ROOT / "rtl/protocol_core.v",
@@ -2275,7 +2275,7 @@ def main(argv: list[str] | None = None) -> int:
         (
             "protocol_program_memory",
             [
-                REPO_ROOT / "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+                REPO_ROOT / "flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
                 REPO_ROOT / "rtl/protocol_program_memory.v",
             ],
             True,
@@ -2460,10 +2460,11 @@ def main(argv: list[str] | None = None) -> int:
             "rtl/protocol_boot_rom.v",
             "rtl/protocol_program_memory.v",
             "rtl/protocol_engine_shim.v",
+            "rtl/protocol_extension.v",
             "art/tt_2am_owl_emblem.v",
             "art/tt_2am_owl_emblem.lef",
             "art/tt_2am_owl_emblem.lib",
-            "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+            "flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
             "flow/synthesize-protocol-emulator.json",
             "flow/synthesize-program-memory.json",
             "flow/sdc_constraints.py",
@@ -2489,7 +2490,7 @@ def main(argv: list[str] | None = None) -> int:
             "tool_versions": tool_versions,
             "exclusions": {
                 "hard_sram_macros": (
-                    "4 x RM_IHPSG13_1P_256x16_c2_bm_bist (1 per engine; 0 um^2 in stdcell area totals; "
+                    "4 x RM_IHPSG13_1P_1024x16_c2_bm_bist (1 per engine; 0 um^2 in stdcell area totals; "
                     "blackboxed for internal bitcell array equivalence, with all 89 input pins per bank "
                     "= 356 macro boundary bits proved sequentially equivalent and all 16 A_DOUT pins per "
                     "bank = 64 bits modeled as shared unconstrained primary inputs)."

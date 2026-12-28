@@ -60,7 +60,7 @@ STDCELL_LIB = "sg13cmos5l_stdcell"
 # The macro this repo actually needs: DR 0001's ratified program memory is
 # 256 words x 16 bits, single-ported (load phase and run phase are mutually
 # exclusive by that record's own construction, so one port suffices).
-TARGET_MACRO = "RM_IHPSG13_1P_256x16_c2_bm_bist"
+TARGET_MACRO = "RM_IHPSG13_1P_1024x16_c2_bm_bist"
 
 # The competition's stated ceiling (Jane Street post; spec/target-spec.md
 # row 7) and this repo's ratified target (same row).

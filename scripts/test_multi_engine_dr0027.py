@@ -132,7 +132,7 @@ class TestMultiEngineDR0027(unittest.TestCase):
         self.assertEqual(int(round(cfg["FP_PDN_VPITCH"] * 1000)), PDN_VPITCH_NM)
 
         macros = cfg["MACROS"]
-        sram_insts = macros["RM_IHPSG13_1P_256x16_c2_bm_bist"]["instances"]
+        sram_insts = macros["RM_IHPSG13_1P_1024x16_c2_bm_bist"]["instances"]
         owl_insts = macros["tt_2am_owl_emblem"]["instances"]
 
         expected_sram_names = (

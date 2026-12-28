@@ -48,6 +48,8 @@ async def reset_release(dut, mode, settle_cycles=0):
     dut.pm_wdata.value = 0
     dut.pm_crc_clr.value = 0
     dut.fetch_addr.value = 0
+    dut.fetch_page.value = 0  # DR 0034
+    dut.data_page.value = 0
     # DR 0013 (issue #138): the core lowers `fetch_en` while it fetches from
     # the boot ROM. The benches read the array through the fetch port, so
     # they hold the port enabled, as the core does once it runs from memory.
@@ -96,7 +98,8 @@ async def fetch_word(dut, addr):
     address presented during cycle N is the word available in cycle
     N+1, which is exactly what `rtl/protocol_core.v` exploits by driving
     the next instruction's address rather than the current one's."""
-    dut.fetch_addr.value = addr
+    dut.fetch_page.value = addr >> 8
+    dut.fetch_addr.value = addr & 0xFF
     await RisingEdge(dut.clk)  # the macro captures A_ADDR on this edge
     await ReadOnly()           # ...and A_DOUT settles just after it
     value = int(dut.instr_word.value)

@@ -115,7 +115,7 @@ DEFAULT_FROZEN_SIGNOFF_DIR = (
 DEFAULT_DOC_OUTPUT = REPO_ROOT / "docs" / "silicon-assurance-audit.md"
 SPICE_AUDIT_PATH = REPO_ROOT / "docs" / "data" / "spice_pad_audit.json"
 HDL_TOPLEVEL = "tt_um_2amlogic_protocol_emulator"
-MACRO_CELL = "RM_IHPSG13_1P_256x16_c2_bm_bist"
+MACRO_CELL = "RM_IHPSG13_1P_1024x16_c2_bm_bist"
 OWL_ARTWORK_CELL = "tt_2am_owl_emblem"
 
 # Explicit provenance binding from audited sign-off GDS SHA-256 to the Tiny Tapeout
@@ -5330,7 +5330,7 @@ def _resolve_pdk_root(pdk_root: Path) -> Path:
 
 
 def _discover_sram_prefixes(netlist_text: str) -> list[str]:
-    """Discover all `RM_IHPSG13_1P_256x16_c2_bm_bist` hierarchy prefixes in the netlist."""
+    """Discover all `RM_IHPSG13_1P_1024x16_c2_bm_bist` hierarchy prefixes in the netlist."""
     raw_prefixes = set(
         re.findall(
             rf"^[ \t]*{re.escape(MACRO_CELL)}[ \t]+\\?([^\s]+)\.u_sram\b",
@@ -5659,7 +5659,7 @@ def _resolve_signoff_files(
 
 def _audit_sram_buffers_in_netlist(netlist_text: str) -> dict[str, Any]:
     """Verify all `27 * N` SRAM input drivers + `16 * N` `A_DOUT` output isolation
-    buffers across all `N` `RM_IHPSG13_1P_256x16_c2_bm_bist` instances (`N=1` on S.1,
+    buffers across all `N` `RM_IHPSG13_1P_1024x16_c2_bm_bist` instances (`N=1` on S.1,
     `N=4` on 4-engine S.2), plus sequential flop & passive artwork macro counts."""
     sram_prefixes = _discover_sram_prefixes(netlist_text)
     expected_in = (
@@ -7147,7 +7147,7 @@ def main() -> int:
         macro_wrapper_v = work_dir / "macro_models.sim.v"
         macro_wrapper_v.write_text(
             "`define FUNCTIONAL 1\n"
-            f'`include "{REPO_ROOT / "rtl" / "vendor" / "RM_IHPSG13_1P_256x16_c2_bm_bist.v"}"\n'
+            f'`include "{REPO_ROOT / "rtl" / "vendor" / "RM_IHPSG13_1P_1024x16_c2_bm_bist.v"}"\n'
             f'`include "{REPO_ROOT / "rtl" / "vendor" / "RM_IHPSG13_1P_core_behavioral_bm_bist.v"}"\n'
             "`undef FUNCTIONAL\n",
             encoding="utf-8",

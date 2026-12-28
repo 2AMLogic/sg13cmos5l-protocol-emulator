@@ -494,13 +494,13 @@ class AggregateTests(unittest.TestCase):
 
 class LimitationTests(unittest.TestCase):
     NORM = {"macro_cell_blocks_dropped": [
-        {"cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist", "iopath_entries_dropped": 17,
+        {"cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist", "iopath_entries_dropped": 17,
          "timingcheck_entries_dropped": 40}]}
     RENAMES = [{"kind": "macro", "instance": "u_prog_mem.u_sram"},
                {"kind": "stdcell", "instance": "u_prog_mem.u_ren_drv"}]
 
     def test_sram_macro_is_stated_as_zero_delay_functional(self):
-        lim = plp.limitations(["RM_IHPSG13_1P_256x16_c2_bm_bist"], [("n.json", self.NORM)],
+        lim = plp.limitations(["RM_IHPSG13_1P_1024x16_c2_bm_bist"], [("n.json", self.NORM)],
                               self.RENAMES)
         sram = lim["sram"]
         self.assertTrue(sram["present"])

@@ -123,7 +123,7 @@ PRE_RESET_CYCLES = 8        # the arbitrary state runs this long before reset
 WINDOW_TAIL = 64            # edges observed after the boot program stops
 DOCUMENTED_RESET_VALUE = 0  # rtl/*.v: every register resets to 0
 PINS = ("uo_out", "uio_out", "uio_oe")
-SRAM_CELL = "RM_IHPSG13_1P_256x16_c2_bm_bist"
+SRAM_CELL = "RM_IHPSG13_1P_1024x16_c2_bm_bist"
 SRAM_CORE = "i_SRAM_1P_behavioral_bm_bist"
 
 # The recorded seeds (>= 8, issue #131). Never edit one: add a new one.

@@ -164,6 +164,27 @@ module tt_um_2amlogic_protocol_emulator (
   wire sec_pm_we_3 = sec_pm_write_cmd && (cfg_target_eng == 2'd3) && !eng_run_mask[3];
 
   // ------------------------------------------------------------------
+  // DR 0034: program pages, shared buffer and cycle counter (0x20..0x29).
+  // ------------------------------------------------------------------
+  wire [3:0]  ext_run_strobe;
+  wire [31:0] ext_rdata;
+  wire [7:0]  ext_fetch_page, ext_data_page;
+
+  protocol_extension u_ext (
+      .clk       (clk),
+      .rst_n     (rst_n),
+      .eng_rst_n ({eng3_rst_n, eng2_rst_n, eng1_rst_n, rst_n}),
+      .run_strobe(ext_run_strobe),
+      .wctl      ({eng3_ext_wctl, eng2_ext_wctl, eng1_ext_wctl, eng0_ext_wctl}),
+      .rctl      ({eng3_ext_rctl, eng2_ext_rctl, eng1_ext_rctl, eng0_ext_rctl}),
+      .addr      ({eng3_ext_addr, eng2_ext_addr, eng1_ext_addr, eng0_ext_addr}),
+      .wdata     ({eng3_pm_wdata[7:0], eng2_pm_wdata[7:0], eng1_pm_wdata[7:0], pm_wdata[7:0]}),
+      .rdata     (ext_rdata),
+      .fetch_page(ext_fetch_page),
+      .data_page (ext_data_page)
+  );
+
+  // ------------------------------------------------------------------
   // Boot ROM (Engine 0 only; DR 0013 layer 2).
   // ------------------------------------------------------------------
   protocol_boot_rom u_boot_rom (
@@ -182,6 +203,8 @@ module tt_um_2amlogic_protocol_emulator (
       .mode_pin     (ui_in[7]),
       .serial_in    (ui_in[0]),
       .load_en      (ui_in[3:2] == 2'd0),
+      .fetch_page   (ext_fetch_page[1:0]),
+      .data_page    (ext_data_page[1:0]),
       .fetch_addr   (fetch_addr),
       .fetch_en     (pm_fetch),
       .instr_word   (raw_instr_word_0),
@@ -209,6 +232,7 @@ module tt_um_2amlogic_protocol_emulator (
       .ext_wctl_valid (eng0_ext_wctl),
       .ext_rctl_valid (eng0_ext_rctl),
       .ext_ctl_addr   (eng0_ext_addr),
+      .run_strobe     (ext_run_strobe[0]),
       .shim_executing (eng0_shim_exec)
   );
 
@@ -245,6 +269,8 @@ module tt_um_2amlogic_protocol_emulator (
       .mode_pin     (ui_in[7]),
       .serial_in    (ui_in[0]),
       .load_en      (ui_in[3:2] == 2'd1),
+      .fetch_page   (ext_fetch_page[3:2]),
+      .data_page    (eng_run_mask[1] ? ext_data_page[3:2] : ext_data_page[1:0]),
       .fetch_addr   (eng1_fetch_addr),
       .fetch_en     (eng1_active && eng1_pm_fetch),
       .instr_word   (raw_instr_word_1),
@@ -272,6 +298,7 @@ module tt_um_2amlogic_protocol_emulator (
       .ext_wctl_valid (eng1_ext_wctl),
       .ext_rctl_valid (eng1_ext_rctl),
       .ext_ctl_addr   (eng1_ext_addr),
+      .run_strobe     (ext_run_strobe[1]),
       .shim_executing (eng1_shim_exec)
   );
 
@@ -308,6 +335,8 @@ module tt_um_2amlogic_protocol_emulator (
       .mode_pin     (ui_in[7]),
       .serial_in    (ui_in[0]),
       .load_en      (ui_in[3:2] == 2'd2),
+      .fetch_page   (ext_fetch_page[5:4]),
+      .data_page    (eng_run_mask[2] ? ext_data_page[5:4] : ext_data_page[1:0]),
       .fetch_addr   (eng2_fetch_addr),
       .fetch_en     (eng2_active && eng2_pm_fetch),
       .instr_word   (raw_instr_word_2),
@@ -335,6 +364,7 @@ module tt_um_2amlogic_protocol_emulator (
       .ext_wctl_valid (eng2_ext_wctl),
       .ext_rctl_valid (eng2_ext_rctl),
       .ext_ctl_addr   (eng2_ext_addr),
+      .run_strobe     (ext_run_strobe[2]),
       .shim_executing (eng2_shim_exec)
   );
 
@@ -371,6 +401,8 @@ module tt_um_2amlogic_protocol_emulator (
       .mode_pin     (ui_in[7]),
       .serial_in    (ui_in[0]),
       .load_en      (ui_in[3:2] == 2'd3),
+      .fetch_page   (ext_fetch_page[7:6]),
+      .data_page    (eng_run_mask[3] ? ext_data_page[7:6] : ext_data_page[1:0]),
       .fetch_addr   (eng3_fetch_addr),
       .fetch_en     (eng3_active && eng3_pm_fetch),
       .instr_word   (raw_instr_word_3),
@@ -398,6 +430,7 @@ module tt_um_2amlogic_protocol_emulator (
       .ext_wctl_valid (eng3_ext_wctl),
       .ext_rctl_valid (eng3_ext_rctl),
       .ext_ctl_addr   (eng3_ext_addr),
+      .run_strobe     (ext_run_strobe[3]),
       .shim_executing (eng3_shim_exec)
   );
 
@@ -447,7 +480,7 @@ module tt_um_2amlogic_protocol_emulator (
       CTL_MBOX_DATA:    eng0_ext_rdata = mbox_data_0;
       CTL_MBOX_STATUS:  eng0_ext_rdata = {mbox_valid[0], 1'b0, mbox_dest_0, mbox_valid};
       CTL_SEC_PM_LO:    eng0_ext_rdata = target_pm_crc_lo;
-      default:          eng0_ext_rdata = 8'h00;
+      default:          eng0_ext_rdata = ext_rdata[7:0];
     endcase
   end
 
@@ -459,7 +492,7 @@ module tt_um_2amlogic_protocol_emulator (
       CTL_MBOX_DATA:    eng1_ext_rdata = mbox_data_1;
       CTL_MBOX_STATUS:  eng1_ext_rdata = {mbox_valid[1], 1'b0, mbox_dest_1, mbox_valid};
       CTL_SEC_PM_LO:    eng1_ext_rdata = target_pm_crc_lo;
-      default:          eng1_ext_rdata = 8'h00;
+      default:          eng1_ext_rdata = ext_rdata[15:8];
     endcase
   end
 
@@ -471,7 +504,7 @@ module tt_um_2amlogic_protocol_emulator (
       CTL_MBOX_DATA:    eng2_ext_rdata = mbox_data_2;
       CTL_MBOX_STATUS:  eng2_ext_rdata = {mbox_valid[2], 1'b0, mbox_dest_2, mbox_valid};
       CTL_SEC_PM_LO:    eng2_ext_rdata = target_pm_crc_lo;
-      default:          eng2_ext_rdata = 8'h00;
+      default:          eng2_ext_rdata = ext_rdata[23:16];
     endcase
   end
 
@@ -483,7 +516,7 @@ module tt_um_2amlogic_protocol_emulator (
       CTL_MBOX_DATA:    eng3_ext_rdata = mbox_data_3;
       CTL_MBOX_STATUS:  eng3_ext_rdata = {mbox_valid[3], 1'b0, mbox_dest_3, mbox_valid};
       CTL_SEC_PM_LO:    eng3_ext_rdata = target_pm_crc_lo;
-      default:          eng3_ext_rdata = 8'h00;
+      default:          eng3_ext_rdata = ext_rdata[31:24];
     endcase
   end
 

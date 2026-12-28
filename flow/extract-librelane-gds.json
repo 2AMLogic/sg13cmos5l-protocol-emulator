@@ -6,11 +6,11 @@
   "output": "../verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/layout-gate-level.spice",
   "abstract_cells": [
     "sg13cmos5l_*",
-    "RM_IHPSG13_1P_256x16_c2_bm_bist"
+    "RM_IHPSG13_1P_1024x16_c2_bm_bist"
   ],
   "abstract_cell_lef": [
     "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lef/sg13cmos5l_stdcell.lef",
-    "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_256x16_c2_bm_bist.lef"
+    "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef"
   ],
   "label_layers": {
     "metal0": [

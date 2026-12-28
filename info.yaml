@@ -142,6 +142,7 @@ project:
     - "protocol_program_memory.v"
     - "protocol_boot_rom.v"
     - "protocol_engine_shim.v"
+    - "protocol_extension.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).

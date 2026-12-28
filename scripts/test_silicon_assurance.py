@@ -26,7 +26,7 @@ Verifies:
   4. Track 3: Cross-consistency with `docs/data/spice_pad_audit.json` (#304).
   5. Track 4: Whole-die SRAM pin capacitance, input slew, and `A_DOUT`
      buffering (`27 * N` input + `16 * N` `A_DOUT` explicit buffers across all
-     `N` `RM_IHPSG13_1P_256x16_c2_bm_bist` macros, `0` `max_cap`/`max_slew`/
+     `N` `RM_IHPSG13_1P_1024x16_c2_bm_bist` macros, `0` `max_cap`/`max_slew`/
      `max_fanout` violations across all 3 corners, every `A_DOUT` net `<= 64.0 fF`).
   6. Track 5: Multi-corner 50 MHz setup & fast-corner hold slacks, `fmax`,
      live OpenSTA agreement, and endpoint path-class coverage (#522, #677).
@@ -116,7 +116,7 @@ def test_schema_provenance_and_public_hygiene(summary_path: Path = SUMMARY_JSON)
     assert prov["die_tiles"] == "8x4"
     assert prov["pdk_name"] == "ihp-sg13cmos5l"
     assert prov["pdk_commit"] == "e73adb4045731ddec21634146d536380057f6a26"
-    assert prov["macro_cell"] == "RM_IHPSG13_1P_256x16_c2_bm_bist"
+    assert prov["macro_cell"] == "RM_IHPSG13_1P_1024x16_c2_bm_bist"
 
     if doc["milestone"] == "S.1":
         assert prov["macro_instance_count"] == 1
@@ -505,7 +505,7 @@ def test_track3_spice_pad_audit_cross_consistency(summary_path: Path = SUMMARY_J
 def test_track4_sram_buffering_and_drc_electrical_margins(summary_path: Path = SUMMARY_JSON) -> None:
     doc = _load_summary(summary_path)
     t4 = doc["tracks"]["track4_sram_pin_cap_slew_and_buffering"]
-    assert t4["macro_cell"] == "RM_IHPSG13_1P_256x16_c2_bm_bist"
+    assert t4["macro_cell"] == "RM_IHPSG13_1P_1024x16_c2_bm_bist"
     assert t4["total_max_cap_violations_all_corners"] == 0
     assert t4["total_max_slew_violations_all_corners"] == 0
     assert t4["total_max_fanout_violations_all_corners"] == 0
@@ -719,8 +719,8 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
         " sg13cmos5l_antennanp ANTENNA_8 (.A(ui_in[5]));\n"
         " tt_2am_owl_emblem u_owl_art ();\n"
         " sg13cmos5l_buf_4 \\u_prog_mem.u_dout_buf_0 (.A(n1), .X(n2));\n"
-        " RM_IHPSG13_1P_256x16_c2_bm_bist \\u_prog_mem.u_sram (.A_CLK(clk));\n"
-        " RM_IHPSG13_1P_256x16_c2_bm_bist \\u_eng2_pm.u_sram (.A_CLK(clk));\n"
+        " RM_IHPSG13_1P_1024x16_c2_bm_bist \\u_prog_mem.u_sram (.A_CLK(clk));\n"
+        " RM_IHPSG13_1P_1024x16_c2_bm_bist \\u_eng2_pm.u_sram (.A_CLK(clk));\n"
         "endmodule\n"
     )
     sim_nl, renames, pruned = rsa.prepare_sim_netlist(sample_nl, prune_zero_port_physical_cells=True)
@@ -739,7 +739,7 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     )
     nl_4sram_lines = ["module top;", " tt_2am_owl_emblem u_owl_art ();"]
     for pfx in ("u_prog_mem", "u_eng1_pm", "u_eng2_pm", "u_eng3_pm"):
-        nl_4sram_lines.append(f" RM_IHPSG13_1P_256x16_c2_bm_bist \\{pfx}.u_sram (.A_CLK(clk));")
+        nl_4sram_lines.append(f" RM_IHPSG13_1P_1024x16_c2_bm_bist \\{pfx}.u_sram (.A_CLK(clk));")
         for nm in in_names:
             nl_4sram_lines.append(f" sg13cmos5l_buf_4 \\{pfx}.{nm} (.A(a), .X(x));")
         for bi in range(16):
@@ -777,11 +777,11 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
         "  )\n"
         " )\n"
         " (CELL\n"
-        '  (CELLTYPE "RM_IHPSG13_1P_256x16_c2_bm_bist")\n'
+        '  (CELLTYPE "RM_IHPSG13_1P_1024x16_c2_bm_bist")\n'
         "  (INSTANCE u_prog_mem\\.u_sram)\n"
         " )\n"
         " (CELL\n"
-        '  (CELLTYPE "RM_IHPSG13_1P_256x16_c2_bm_bist")\n'
+        '  (CELLTYPE "RM_IHPSG13_1P_1024x16_c2_bm_bist")\n'
         "  (INSTANCE u_eng2_pm\\.u_sram)\n"
         " )\n"
         ")\n"
@@ -791,7 +791,7 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     assert "(0.000:0.000:0.000)" not in norm_sdf
     assert "ANTENNA_8.A" not in norm_sdf
     assert "(INTERCONNECT ui_in[5] _1_.A (0.041:0.043:0.046))" in norm_sdf
-    assert "RM_IHPSG13_1P_256x16_c2_bm_bist" not in norm_sdf
+    assert "RM_IHPSG13_1P_1024x16_c2_bm_bist" not in norm_sdf
     assert "u_prog_mem_u_dout_buf_0.X" in norm_sdf
     assert "u_eng2_pm_u_sram.A_DOUT[4]" in norm_sdf
     assert stats["header_triplets_typ_filled"] == 2

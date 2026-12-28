@@ -479,9 +479,11 @@ FAULT_CATALOG: Tuple[FaultSpec, ...] = (
         name="shim_intercept_during_pm_stall",
         layer="Layer 8 (DR 0027)",
         target="rtl/protocol_engine_shim.v",
+        target="rtl/protocol_extension.v",
         description="Omits `!ctl_stall` from shim_executing, corrupting PM_DATA_HI data words like 0x921D.",
         kind="rtl",
         rel_path="rtl/protocol_engine_shim.v",
+        rel_path="rtl/protocol_extension.v",
         old_text="  assign shim_executing = run_phase && fetch_valid && !halted && !waiting && !ctl_stall;",
         new_text="  assign shim_executing = run_phase && fetch_valid && !halted && !waiting; // FAULT",
         smt_suite="multi_engine_dr0027",
@@ -1319,7 +1321,7 @@ def _rtl_sources_for_top(
     if top == "protocol_program_memory":
         return [
             resolve_rel("rtl/protocol_program_memory.v"),
-            resolve_rel("flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"),
+            resolve_rel("flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v"),
         ]
     if top == "protocol_boot_rom":
         return [resolve_rel("rtl/protocol_boot_rom.v")]
@@ -1329,7 +1331,7 @@ def _rtl_sources_for_top(
             resolve_rel("rtl/protocol_core.v"),
             resolve_rel("rtl/protocol_program_memory.v"),
             resolve_rel("rtl/protocol_boot_rom.v"),
-            resolve_rel("flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"),
+            resolve_rel("flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v"),
         ]
         if (repo_root / "rtl/protocol_engine_shim.v").is_file() or "rtl/protocol_engine_shim.v" in overrides:
             srcs.insert(2, resolve_rel("rtl/protocol_engine_shim.v"))
@@ -1354,7 +1356,7 @@ def build_yosys_smt2_model(
         f"hierarchy -check -top {top}; "
         f"delete t:tt_2am_owl_emblem; "
         f"proc; flatten; "
-        f"cutpoint t:RM_IHPSG13_1P_256x16_c2_bm_bist; "
+        f"cutpoint t:RM_IHPSG13_1P_1024x16_c2_bm_bist; "
         f"memory_map; async2sync; dffunmap; "
         f"write_smt2 -wires {out_smt}"
     )
@@ -1508,7 +1510,7 @@ def _promote_sram_boundary_and_check_clocks(
         raise SpineVerificationError(f"Uncollapsed CTS clock nets in {json_in.name}: {bad_clks[:5]}")
 
     sram_cells = [
-        k for k, v in mod["cells"].items() if v["type"] == "RM_IHPSG13_1P_256x16_c2_bm_bist"
+        k for k, v in mod["cells"].items() if v["type"] == "RM_IHPSG13_1P_1024x16_c2_bm_bist"
     ]
     if len(sram_cells) != expected_srams:
         raise SpineVerificationError(
@@ -1541,7 +1543,7 @@ def _promote_sram_boundary_and_check_clocks(
         raise SpineVerificationError(
             f"SRAM banks {sorted(seen_banks)} do not cover 0..{expected_srams - 1}"
         )
-    data["modules"].pop("RM_IHPSG13_1P_256x16_c2_bm_bist", None)
+    data["modules"].pop("RM_IHPSG13_1P_1024x16_c2_bm_bist", None)
     json_out.write_text(json.dumps(data), encoding="utf-8")
     return len(mod["cells"])
 
@@ -1604,7 +1606,7 @@ def verify_gate_level_equiv(
         rtl_rel_list.insert(2, "rtl/protocol_engine_shim.v")
     rtl_files = " ".join(str(repo_root / r) for r in rtl_rel_list)
 
-    bb_list = [repo_root / "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"]
+    bb_list = [repo_root / "flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v"]
     if (repo_root / "art/tt_2am_owl_emblem.v").is_file():
         bb_list.append(repo_root / "art/tt_2am_owl_emblem.v")
     bb_files = " ".join(str(p) for p in bb_list)
@@ -1676,7 +1678,7 @@ def verify_gate_level_equiv(
                 lbl: str = cached_artifacts["gl_label"]
             else:
                 raw_cand = gl_netlist.read_text(encoding="utf-8")
-                cand_srams = len(re.findall(r"\bRM_IHPSG13_1P_256x16_c2_bm_bist\b", raw_cand))
+                cand_srams = len(re.findall(r"\bRM_IHPSG13_1P_1024x16_c2_bm_bist\b", raw_cand))
                 if cand_srams == expected_srams:
                     src_txt = raw_cand
                     lbl = str(

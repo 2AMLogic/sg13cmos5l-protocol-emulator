@@ -28,6 +28,9 @@
  *   3. `shim_executing` mirrors `protocol_core.v`'s own `executing` wire
  *      (`run_phase && fetch_valid && !halted && !waiting && !ctl_stall`)
  *      cycle for cycle across every opcode, stall, reset, and phase edge.
+ *
+ * DR 0034 widens the served range to `0x1A..0x2F` with the same latencies and
+ * adds `run_strobe`, which moves the fetch page on a `WCTL RUN`.
  */
 
 `default_nettype none
@@ -45,6 +48,7 @@ module protocol_engine_shim (
     output wire        ext_wctl_valid,
     output wire        ext_rctl_valid,
     output wire [7:0]  ext_ctl_addr,
+    output wire        run_strobe,      // DR 0034: a WCTL RUN executes this cycle
     output wire        shim_executing
 );
 
@@ -63,7 +67,7 @@ module protocol_engine_shim (
   localparam [7:0] CTL_CRC_BYTE   = 8'h14;
 
   localparam [7:0] CTL_EXT_MIN    = 8'h1A;
-  localparam [7:0] CTL_EXT_MAX    = 8'h1F;
+  localparam [7:0] CTL_EXT_MAX    = 8'h2F;
 
   reg       fetch_valid;
   reg       waiting;
@@ -93,6 +97,7 @@ module protocol_engine_shim (
   assign ext_wctl_valid = shim_executing && is_ext_wctl;
   assign ext_rctl_valid = shim_executing && is_ext_rctl;
   assign ext_ctl_addr   = imm8;
+  assign run_strobe     = shim_executing && wctl_run;
 
   wire [15:0] ldi_sub_word = {OP_LDI, rd, 2'b00, ext_ctl_rdata};
 

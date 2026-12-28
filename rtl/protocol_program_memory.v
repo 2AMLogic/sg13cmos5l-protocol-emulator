@@ -161,6 +161,8 @@ module protocol_program_memory (
     input  wire        mode_pin,    // ui_in[7] - MODE: high at reset release enters load phase; during load, high = shifting, low = enter run phase
     input  wire        serial_in,   // ui_in[0] - serial program bit, sampled MSB-first during load phase
     input  wire        load_en,     // DR 0027 banked load enable: 1 when ui_in[3:2] selects this SRAM bank
+    input  wire [1:0]  fetch_page,  // DR 0034: page the core is executing from
+    input  wire [1:0]  data_page,   // DR 0034: page a PM_DATA access uses
     input  wire [7:0]  fetch_addr,  // address of the instruction to execute NEXT cycle (fetch-ahead, DR 0005)
     input  wire        fetch_en,    // this cycle's fetch_addr is a program-memory fetch (0 while the core fetches from the boot ROM, DR 0013)
     output wire [15:0] instr_word,  // the word read at the address presented one cycle earlier
@@ -198,8 +200,8 @@ module protocol_program_memory (
   reg        run_phase_r;  // 1 in run phase (normal fetch/execute)
   reg [15:0] shift_reg;    // MSB-first bit accumulator
   reg [3:0]  bit_cnt;      // 0..15 within the current word
-  reg [7:0]  wr_addr;      // next program word to be written, 0..255
-  reg        full;         // all 256 words loaded: saturate, never wrap
+  reg [9:0]  wr_addr;      // next program word to be written, 0..1023
+  reg        full;         // all 1,024 words loaded: saturate, never wrap
   reg        any_word_committed; // DR 0027: >= 1 word committed to this bank during load_active
 
   assign run_phase = run_phase_r;
@@ -256,9 +258,9 @@ module protocol_program_memory (
   // buffer is logically a wire, so behaviour is unchanged. (Since #208 the
   // two flows' netlists differ by the 27 drive cells below, not one.)
   wire        mem_men   = mem_wen || mem_ren_l;
-  wire [7:0]  mem_addr  = load_active          ? wr_addr :
-                          (run_wen || pm_re)   ? pm_addr :
-                                                 fetch_addr;
+  wire [9:0]  mem_addr  = load_active          ? wr_addr :
+                          (run_wen || pm_re)   ? {data_page, pm_addr} :
+                                                 {fetch_page, fetch_addr};
   wire [15:0] mem_din   = load_active ? load_word : pm_wdata;
 
   // Issue #208 (and #201) extends the same treatment to every other macro
@@ -276,7 +278,7 @@ module protocol_program_memory (
   wire        mem_ren;
   wire        mem_men_pin;
   wire        mem_wen_pin;
-  wire [7:0]  mem_addr_pin;
+  wire [9:0]  mem_addr_pin;
   wire [15:0] mem_din_pin;
 `ifdef __librelane__
   sg13cmos5l_buf_4 u_ren_drv (.A(mem_ren_l), .X(mem_ren));
@@ -295,6 +297,8 @@ module protocol_program_memory (
   sg13cmos5l_buf_4 u_addr_drv_5 (.A(mem_addr[5]), .X(mem_addr_pin[5]));
   sg13cmos5l_buf_4 u_addr_drv_6 (.A(mem_addr[6]), .X(mem_addr_pin[6]));
   sg13cmos5l_buf_4 u_addr_drv_7 (.A(mem_addr[7]), .X(mem_addr_pin[7]));
+  sg13cmos5l_buf_4 u_addr_drv_8 (.A(mem_addr[8]), .X(mem_addr_pin[8]));
+  sg13cmos5l_buf_4 u_addr_drv_9 (.A(mem_addr[9]), .X(mem_addr_pin[9]));
   sg13cmos5l_buf_4 u_din_drv_0 (.A(mem_din[0]), .X(mem_din_pin[0]));
   sg13cmos5l_buf_4 u_din_drv_1 (.A(mem_din[1]), .X(mem_din_pin[1]));
   sg13cmos5l_buf_4 u_din_drv_2 (.A(mem_din[2]), .X(mem_din_pin[2]));
@@ -367,7 +371,7 @@ module protocol_program_memory (
   assign instr_word = mem_dout;
 `endif
 
-  RM_IHPSG13_1P_256x16_c2_bm_bist u_sram (
+  RM_IHPSG13_1P_1024x16_c2_bm_bist u_sram (
       .A_CLK      (clk),
       .A_MEN      (mem_men_pin),
       .A_WEN      (mem_wen_pin),
@@ -383,7 +387,7 @@ module protocol_program_memory (
       .A_BIST_MEN (1'b0),
       .A_BIST_WEN (1'b0),
       .A_BIST_REN (1'b0),
-      .A_BIST_ADDR(8'h00),
+      .A_BIST_ADDR(10'h000),
       .A_BIST_DIN (16'h0000),
       .A_BIST_BM  (16'h0000)
   );
@@ -426,7 +430,7 @@ module protocol_program_memory (
       run_phase_r <= 1'b0;
       shift_reg   <= 16'h0000;
       bit_cnt     <= 4'd0;
-      wr_addr     <= 8'd0;
+      wr_addr     <= 10'd0;
       full        <= 1'b0;
       any_word_committed <= 1'b0;
     end else begin
@@ -457,10 +461,10 @@ module protocol_program_memory (
             // the word.
             if (!full) begin
               any_word_committed <= 1'b1;
-              if (wr_addr == 8'd255) begin
+              if (wr_addr == 10'd1023) begin
                 full <= 1'b1;
               end else begin
-                wr_addr <= wr_addr + 8'd1;
+                wr_addr <= wr_addr + 10'd1;
               end
             end
             // After saturation, further groups keep shifting (harmless)

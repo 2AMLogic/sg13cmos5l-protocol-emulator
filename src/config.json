@@ -13,7 +13,7 @@
   "//": "LOCAL DEVIATION FROM THE TEMPLATE -- read before changing anything",
   "//": "==================================================================",
   "//": "2026-09-30 (issue #18), implementing spec/decision-records/0005-program-memory-implementation.md:",
-  "//": "this design instantiates a HARD MACRO, the IHP PDK's RM_IHPSG13_1P_256x16_c2_bm_bist single-port",
+  "//": "this design instantiates a HARD MACRO, the IHP PDK's RM_IHPSG13_1P_1024x16_c2_bm_bist single-port",
   "//": "256x16 SRAM, as its program memory. That is the one and only reason this file is no longer",
   "//": "byte-identical to the template's, and the MACROS / PDN_MACRO_CONNECTIONS block at the bottom of",
   "//": "this file is the whole of the change. DR 0005 anticipated this edit and required it to be",
@@ -197,43 +197,47 @@
   "//": "here, and it makes the fast corner slightly pessimistic for the macro.",
 
   "MACROS": {
-    "RM_IHPSG13_1P_256x16_c2_bm_bist": {
+    "RM_IHPSG13_1P_1024x16_c2_bm_bist": {
       "gds": [
-        "pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_256x16_c2_bm_bist.gds"
+        "pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x16_c2_bm_bist.gds"
       ],
       "lef": [
-        "pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_256x16_c2_bm_bist.lef"
+        "pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef"
       ],
       "vh": [
-        "dir::../flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"
+        "dir::../flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v"
       ],
       "instances": {
         "u_prog_mem.u_sram": {
-          "location": [91.2, 173.88],
-          "orientation": "N"
+          "location": [91.2, 37.8],
+          "orientation": "FS"
         },
         "u_eng1_pm.u_sram": {
-          "location": [495.84, 173.88],
-          "orientation": "N"
+          "location": [394.68, 37.8],
+          "orientation": "FS"
         },
         "u_eng2_pm.u_sram": {
-          "location": [765.6, 173.88],
-          "orientation": "N"
+          "location": [653.2, 37.8],
+          "orientation": "FS"
         },
         "u_eng3_pm.u_sram": {
-          "location": [1035.36, 173.88],
-          "orientation": "N"
+          "location": [911.72, 37.8],
+          "orientation": "FS"
+        },
+        "u_ext.u_sram": {
+          "location": [1170.24, 37.8],
+          "orientation": "FS"
         }
       },
       "lib": {
         "*typ*": [
-          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_typ_1p20V_25C.lib"
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib"
         ],
         "*slow*": [
-          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_slow_1p08V_125C.lib"
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_slow_1p08V_125C.lib"
         ],
         "*fast*": [
-          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_fast_1p32V_m55C.lib"
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_fast_1p32V_m55C.lib"
         ]
       }
     },
@@ -254,7 +258,7 @@
       },
       "instances": {
         "u_owl_art": {
-          "location": [1368.0, 223.02],
+          "location": [1416.0, 45.36],
           "orientation": "N"
         }
       }
@@ -279,7 +283,9 @@
     "u_eng2_pm.u_sram VPWR VGND VDD! VSS!",
     "u_eng2_pm.u_sram VPWR VGND VDDARRAY! VSS!",
     "u_eng3_pm.u_sram VPWR VGND VDD! VSS!",
-    "u_eng3_pm.u_sram VPWR VGND VDDARRAY! VSS!"
+    "u_eng3_pm.u_sram VPWR VGND VDDARRAY! VSS!",
+    "u_ext.u_sram VPWR VGND VDD! VSS!",
+    "u_ext.u_sram VPWR VGND VDDARRAY! VSS!"
   ],
 
   "//": "------------------------------------------------------------------",

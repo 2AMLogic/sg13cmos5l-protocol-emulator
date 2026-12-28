@@ -53,7 +53,7 @@ from typing import Any
 
 HDL_TOPLEVEL = "tt_um_2amlogic_protocol_emulator"
 CLOCK_PORT = "clk"
-SRAM_CELL = "RM_IHPSG13_1P_256x16_c2_bm_bist"
+SRAM_CELL = "RM_IHPSG13_1P_1024x16_c2_bm_bist"
 MACRO_LIB_CORNERS = {
     "slow_1p08V_125C": "slow_1p08V_125C",
     "typ_1p20V_25C": "typ_1p20V_25C",
