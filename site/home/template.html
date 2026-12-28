@@ -9,6 +9,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Helvetica Ne
 section{padding:clamp(32px,4.5vw,64px) max(5vw,16px)}section>*{max-width:1180px;margin-inline:auto}
 .up{background:var(--up)}
 h1{font-size:clamp(36px,5.4vw,60px);line-height:1.04;font-weight:700;letter-spacing:-.02em;margin:0 0 18px;text-wrap:balance}
+h1 span{display:block;color:var(--cy)}
 h2{font-size:clamp(26px,3.2vw,36px);line-height:1.12;font-weight:700;letter-spacing:-.01em;margin-block:0 16px}
 h3{font-size:19px;margin-block:0 4px}p{margin:0 0 14px}p,li{max-width:66ch}.dim{color:var(--dim)}a{color:var(--cy)}
 .wide{max-width:1180px}.wide>*{max-width:66ch}
@@ -31,17 +32,17 @@ section{scroll-margin-top:47px}html{scroll-behavior:smooth}@media(prefers-reduce
 pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overflow-x:auto;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace}pre .dim{color:var(--dim)}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;align-items:start}
 .list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px;margin-top:20px}.list a{display:block;padding:12px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}.list b,.list span{display:block}.list span{color:var(--dim);font-size:15px}.list a:hover b{text-decoration:underline}
-@media(max-width:600px){td,th{font-size:14px;padding-right:8px}}
+@media(max-width:600px){.hero h1{font-size:clamp(33px,9vw,45px)}.hero .go a{justify-content:center;flex:1 1 auto}.hero .go a:first-child{flex-basis:100%}td,th{font-size:14px;padding-right:8px}}
 </style>
 <link rel="stylesheet" href="die-art/art.css">
 <script defer src="die-art/art.js"></script>
 </head><body>
-<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
+<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="protocols.html">Library ↗</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
 <section><div class="hero"><div>
-<h1>One chip. You pick the protocol.</h1>
-<p>The 2AMPE4 has no UART, SPI or CAN block inside. It has four small processors that move pins at exactly the right clock cycle. Load a program and the pins speak your protocol.</p>
-<p class="dim">Our entry in the <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street Protocol Emulator ASIC Competition</a>, for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process. It comes with <a href="#product">workbench-io</a>, an instrument designed around it.</p>
-<div class="go"><a href="datasheet.pdf">Read the datasheet</a><a href="@@REL@@">Latest release</a><a href="@@REPO@@">Source on GitHub</a></div>
+<h1><span>One chip.</span> 150 years of digital communication.</h1>
+<p>From nineteenth-century telegraphy to spacecraft instrumentation. Every interface is a program.</p>
+<p class="dim">Four programmable engines drive the pins of the 2AMPE4, our entry in the <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street Protocol Emulator ASIC Competition</a>, for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process.</p>
+<div class="go"><a href="protocols.html">Explore the programs →</a><a href="datasheet.pdf">Datasheet</a><a href="@@REPO@@">Source</a></div>
 </div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="755" alt="Earlier layout with four memory blocks and an owl drawn in metal at the right."></span><span class="die-label"><span>Earlier layout · @@DIE@@ · Awaiting fabrication</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
 
 <section class="up" id="entry"><h2>The entry, item by item</h2>
@@ -94,6 +95,8 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <section class="up" id="protocols"><h2>@@NP@@ protocols in the original test suite</h2>
 <div class="wide"><p>Each program passed against a separate model in simulations of the original design and its 256-word routed layout. WS2812, PS/2 and SWD were chosen after we froze the instruction set, and none of them needed a hardware change.</p></div>
 <div class="list">@@PROTO@@</div>
+<div class="wide" style="margin-top:28px"><h3>Beyond the contest suite</h3>
+<p>Watch a Morse key spell 2AM, read a Game Boy link or follow a SpaceWire startup sequence. The <a href="protocols.html">searchable protocol library</a> includes the programs above and more examples with pin captures from RTL simulation.</p></div>
 <div class="wide" style="margin-top:20px"><p class="dim">The fastest steady rate we tested, at the 50 MHz target clock. <a href="@@REPO@@#protocols">Full table with coverage</a></p></div></section>
 
 <section><div class="two"><div><h2>You can count the cycles yourself</h2>
