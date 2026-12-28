@@ -1966,9 +1966,6 @@ guarantee makes that a property of the instruction stream alone) and
 records it in the cycle report. A section containing branches is flagged
 `branches=true` — the straight-line count is still exact, but a loop's
 trip count is the program's business, not the assembler's.
-`.word 0xHHHH` places one data word, for tables a program reads through
-`PM_DATA_HI`/`PM_DATA_LO` (`classify_roster.asm`'s tree). It costs no
-cycles and must not be executed.
 
 **Control space (DR 0012).** `WCTL <reg>, Rs` writes a control register
 and `RCTL Rd, <reg>` reads one. They are not new opcodes: `WCTL` is `OUT`
@@ -2352,7 +2349,8 @@ klt functional-verification verification/request-firmware-host-supervisor.json -
 
 Passive Engine 1 listener that can answer all 16 roster members and
 `unknown`: `classify_rules.asm`'s edge capture, an 8-bin histogram of pulse
-widths, and a decision tree held as one `.word` per node (236 words). It is
+widths, and a decision tree held as one data word per node (236 words; source in
+`asm/roster/`, image in `roster_tree/`, both written by the generator). It is
 a measurement candidate. **It fails DR 0036's one-step test** (13.4 % wrong
 names on `roster-v4`; `swd` and `jtag` named exactly on under half their
 traces) and the supervisor does not load it. See DR 0037.

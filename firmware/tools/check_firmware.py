@@ -3,8 +3,7 @@
 
 Runs, without rewriting any artifact:
   1. gen_i2c_sr.py --check, gen_spi_modes.py --check, gen_uart_nested.py
-     --check, gen_can_2a.py --check, gen_eth_10bt.py --check,
-     gen_classify_roster.py --check
+     --check, gen_can_2a.py --check, gen_eth_10bt.py --check
      (generated .asm still matches its generator)
   2. asm.py <each firmware/asm/*.asm> --check   (hex + cycle report match)
   3. asm.py <each firmware/asm/boot/*.asm> --out-dir firmware/build/boot
@@ -49,7 +48,6 @@ def main() -> int:
     cmds += [[sys.executable, str(TOOLS / "gen_uart_nested.py"), "--check"]]
     cmds += [[sys.executable, str(TOOLS / "gen_can_2a.py"), "--check"]]
     cmds += [[sys.executable, str(TOOLS / "gen_eth_10bt.py"), "--check"]]
-    cmds += [[sys.executable, str(TOOLS / "gen_classify_roster.py"), "--check"]]
     cmds += [[sys.executable, str(TOOLS / "asm.py"), str(a), "--check"] for a in asms]
     cmds += [[sys.executable, str(TOOLS / "asm.py"), str(a),
               "--out-dir", str(BOOT_BUILD), "--check"] for a in boot_asms]

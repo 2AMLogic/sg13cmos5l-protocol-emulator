@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""Generate `firmware/asm/classify_roster.asm` from
-`verification/classifier/roster_tree.json` (issue #891).
+"""Generate the roster-capable classifier candidate from
+`verification/classifier/roster_tree.json` (issue #891):
+`firmware/asm/roster/classify_roster.asm` and its program image
+`firmware/roster_tree/classify_roster.hex`.
 
 The capture, feature and tree-interpreter code is fixed text below; only the
 tree words differ with the model.  `verification/classifier/roster_tree.py`
 is the host model of the same program.
+
+The tree is data (`.word` lines, one per node).  `asm.py` has no data
+directive, and records pin its hash, so this script assembles the code with
+`asm.py` and appends the data words itself.  That is also why both outputs
+sit outside `firmware/asm/*.asm` and `firmware/build/`.
 
     python3 firmware/tools/gen_classify_roster.py            # write
     python3 firmware/tools/gen_classify_roster.py --check    # exit 1 if stale
@@ -25,7 +32,8 @@ sys.path.insert(0, str(ROOT / "firmware" / "tools"))
 import asm  # noqa: E402
 from classifier import roster_tree  # noqa: E402
 
-OUT = ROOT / "firmware" / "asm" / "classify_roster.asm"
+OUT = ROOT / "firmware" / "asm" / "roster" / "classify_roster.asm"
+HEX = ROOT / "firmware" / "roster_tree" / "classify_roster.hex"
 
 #: The image must leave the runtime edge buffer (0xEC..0xFE) and word 0xFF
 #: (the flash CRC) alone.
@@ -298,6 +306,24 @@ def code_words() -> int:
     return len(asm.assemble_text(CODE.replace("{base:#04x}", "0x00"), source_name="<code>").words)
 
 
+def image(text: str) -> list:
+    """The program words of a rendered source: the code, then its `.word`s."""
+    code, data = [], []
+    for line in text.splitlines():
+        parts = line.split(";", 1)[0].split()
+        if parts and parts[0] == ".word":
+            data.append(int(parts[1], 16))
+        elif data and parts:
+            raise ValueError(f"code after the data words: {line!r}")
+        else:
+            code.append(line)
+    return list(asm.assemble_text("\n".join(code) + "\n", source_name="classify_roster").words) + data
+
+
+def render_hex(text: str) -> str:
+    return "".join(f"{word:04X}\n" for word in image(text))
+
+
 def render(tree: dict) -> str:
     base = code_words()
     words = roster_tree.layout(tree, base)
@@ -322,14 +348,18 @@ def main(argv=None) -> int:
     parser.add_argument("--check", action="store_true", help="exit 1 if the committed .asm is stale")
     args = parser.parse_args(argv)
     text = render(roster_tree.load_tree())
+    outputs = ((OUT, text), (HEX, render_hex(text)))
     if args.check:
-        if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
-            print(f"gen_classify_roster: {OUT.relative_to(ROOT)} is stale", file=sys.stderr)
-            return 1
-        print("gen_classify_roster: up to date")
-        return 0
-    OUT.write_text(text, encoding="utf-8")
-    print(f"wrote {OUT.relative_to(ROOT)}: {len(asm.assemble_text(text, source_name='x').words)} words")
+        stale = [p for p, want in outputs if not p.exists() or p.read_text(encoding="utf-8") != want]
+        for path in stale:
+            print(f"gen_classify_roster: {path.relative_to(ROOT)} is stale", file=sys.stderr)
+        if not stale:
+            print("gen_classify_roster: up to date")
+        return 1 if stale else 0
+    for path, content in outputs:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    print(f"wrote {OUT.relative_to(ROOT)} and {HEX.relative_to(ROOT)}: {len(image(text))} words")
     return 0
 
 

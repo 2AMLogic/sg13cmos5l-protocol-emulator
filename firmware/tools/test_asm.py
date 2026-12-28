@@ -190,19 +190,6 @@ def test_cyclesec_flags_branches():
     )
     assert p.sections[0].has_branch is True
 
-def test_word_directive_emits_data_at_no_cycle_cost():
-    p = one("HALT\ntable:\n.word 0xB712\n.word 0x0\n")
-    assert p.words == [0xF000, 0xB712, 0x0000]
-    assert p.total_cycles == 1
-
-def test_word_directive_rejects_bad_operands():
-    for src in (".word\n", ".word 5\n", ".word 0x12345\n", ".word 0x1 0x2\n"):
-        try:
-            one(src)
-        except asm.AsmError:
-            continue
-        raise AssertionError(f"accepted {src!r}")
-
 def test_report_is_deterministic_and_greppable():
     src = "LDI R0, 1\nHALT\n"
     a = asm.render_cycles_report(one(src, "x.asm"))

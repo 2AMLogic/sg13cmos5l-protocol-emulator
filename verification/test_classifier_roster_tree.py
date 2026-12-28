@@ -82,11 +82,10 @@ class Image(unittest.TestCase):
             roster_tree.layout(node("h0", 9, LEAF_I2C, LEAF_SPI), 0x40)
 
     def test_the_committed_image_fits_below_the_edge_buffer(self):
-        words = gen_classify_roster.asm.assemble_text(
-            gen_classify_roster.OUT.read_text(), source_name="x").words
-        self.assertLessEqual(len(words), gen_classify_roster.MAX_WORDS)
-        self.assertEqual(gen_classify_roster.OUT.read_text(),
-                         gen_classify_roster.render(roster_tree.load_tree()))
+        text = gen_classify_roster.render(roster_tree.load_tree())
+        self.assertEqual(gen_classify_roster.OUT.read_text(), text)
+        self.assertEqual(gen_classify_roster.HEX.read_text(), gen_classify_roster.render_hex(text))
+        self.assertLessEqual(len(gen_classify_roster.image(text)), gen_classify_roster.MAX_WORDS)
 
 
 class Scoring(unittest.TestCase):

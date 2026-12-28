@@ -3,7 +3,7 @@ one-step candidate, on the full-roster set (issue #891).
 
 Replays every trace of the pinned set (`roster.py`, `roster_set.json`,
 SHA-256 verified first) on `tt_um_2amlogic_protocol_emulator` with the
-committed `firmware/build/classify_roster.hex` on Engine 1, under
+committed `firmware/roster_tree/classify_roster.hex` on Engine 1, under
 `klt functional-verification`
 (`verification/request-firmware-classify-roster-tree.json`), and asserts exact
 `(answer, commit_ns)` agreement with the host model
@@ -53,7 +53,7 @@ from test_firmware_classify_rules import (  # noqa: E402
     start_clock,
 )
 
-CLASSIFY_HEX = REPO_ROOT / "firmware" / "build" / "classify_roster.hex"
+CLASSIFY_HEX = REPO_ROOT / "firmware" / "roster_tree" / "classify_roster.hex"
 
 
 @cocotb.test()
