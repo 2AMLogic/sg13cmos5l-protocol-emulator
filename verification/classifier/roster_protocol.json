@@ -1,5 +1,5 @@
 {
-  "schema": 2,
+  "schema": 3,
   "issue": 891,
   "epic": 888,
   "what": "Readings fixed before any classifier is scored on the full-roster set (issue #891). Every open point the curator listed on #891 is read here, as proposed or amended, so that the one-step result and any second step are judged by a rule that existed before the numbers did.",
@@ -20,7 +20,7 @@
     "conditional_members": "jtag (#859) and usb_ls (#858) are admitted: both issues are closed and both images are on main. The roster's exclusion reasons for them are about the two-board hopping demo (no responder image), not about their wire format."
   },
   "set": {
-    "split": "roster-v2",
+    "split": "roster-v3",
     "seed": 891001,
     "traces_per_member": 50,
     "traces_per_unknown_kind": 40,

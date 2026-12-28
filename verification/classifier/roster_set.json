@@ -26,7 +26,7 @@
   "roster": "firmware/roster.json",
   "schema": 2,
   "sets": {
-    "roster-v2": {
+    "roster-v3": {
       "composition": {
         "can_2a": 50,
         "dali": 50,
@@ -51,7 +51,7 @@
         "ws2812": 50
       },
       "seed": 891001,
-      "sha256": "65f7a0afa7d0c256257dc19a2462d7132f8a8ca3bec39518137b8c9c4b28fd30",
+      "sha256": "06d840944c2666ca87b6aeb45859dbc4d82b42f4476511b2d54fe3b4bbf39bfe",
       "traces": 1000
     }
   },

@@ -1,7 +1,7 @@
 """Cocotb RTL equivalence bench for `classify_rules.asm` on the full-roster set
 (issue #891, epic #888).
 
-Replays every trace of the `roster-v2` set (`verification/classifier/roster.py`,
+Replays every trace of the pinned roster set (`verification/classifier/roster.py`,
 `roster_set.json`, SHA-256 verified before execution) on
 `tt_um_2amlogic_protocol_emulator` under `klt functional-verification`
 (`verification/request-firmware-classify-roster.json`, Icarus Verilog at 50 MHz /
@@ -46,7 +46,7 @@ for p in (str(VERIFICATION_DIR), str(REPO_ROOT / "firmware" / "tools")):
         sys.path.insert(0, p)
 
 import asm  # noqa: E402
-from classifier import answers, roster, rules, score  # noqa: E402
+from classifier import answers, roster, rules, score, traces  # noqa: E402
 from firmware_artifacts import parse_hex_image  # noqa: E402
 # helpers only: no test is imported, so this module's tests are the only ones run
 from test_firmware_classify_rules import (  # noqa: E402
@@ -113,15 +113,17 @@ async def test_roster_set_1000_equivalence_and_negative_controls(dut) -> None:
         score.write_results(rtl_results, jsonl)
         assert score.read_results_from(jsonl) == rtl_results
 
-    # Comparator negative controls: a perturbed answer, a perturbed commit time
-    # and a duplicate trace id must all be refused.
-    first = trace_set[0]
-    exp = rules.classify(first.waveform())
-    other = "can" if exp[0] != "can" else "uart"
-    assert (other, exp[1]) != exp
-    committed = next(r for r in rtl_results if r.commit_ns is not None)
-    assert (committed.answer, committed.commit_ns + CLK_PERIOD_NS) != rules.classify(
-        next(t for t in trace_set if t.trace_id == committed.trace_id).waveform())
+    # This ten-edge pulse train commits explicit unknown, even when the
+    # selected roster shard contains only no-answer traces.
+    edges = tuple((20_000 + 2_000 * k, k % 2) for k in range(10))
+    control = traces.Waveform((traces.Wire(1, edges),), 200_000)
+    expected = rules.classify(control)
+    answer, commit_ns = await replay_waveform_on_rtl(dut, control, mbox_state)
+    assert (answer, commit_ns) == expected
+    assert answer == "unknown" and commit_ns is not None
+    assert not bus_state["violations"]
+    assert ("can", commit_ns) != expected
+    assert (answer, commit_ns + CLK_PERIOD_NS) != expected
     try:
         score._pair([rtl_results[0], rtl_results[0]])
     except ValueError:
@@ -134,7 +136,7 @@ async def test_roster_set_1000_equivalence_and_negative_controls(dut) -> None:
         "LDI R0, 0x40\nWCTL UIO_DIR, R0\nLDI R0, 0xC0\nWCTL MBOX_DATA, R0\nOUT UO_OUT, R0\nHALT\n",
         source_name="<bus_drive_mutant>").words)
     await load_banked_programs(dut, {0: shim_words, 1: mutant})
-    _ = await replay_waveform_on_rtl(dut, wf.__class__(first.waveform().wires, 1000), mbox_state)
+    await replay_waveform_on_rtl(dut, traces.Waveform(control.wires, 1000), mbox_state)
     assert bus_state["violations"], "negative control failed: WCTL UIO_DIR, 0x40 did not trip the monitor"
 
     bus_state["active"] = False

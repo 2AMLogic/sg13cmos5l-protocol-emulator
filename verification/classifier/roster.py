@@ -29,17 +29,15 @@ canonical bytes (`traces.set_bytes`) and the digest are #864's code.
 
 Sources and the split
 ---------------------
-There is one split, `roster-v2`, seed `ROSTER_SEED`, `COMPOSITION` traces per
+There is one split, `roster-v3`, seed `ROSTER_SEED`, `COMPOSITION` traces per
 label.  All traffic comes from this module, built on the reference models'
 encoders where one exists (`uart.encode_frame`, `dmx512.encode_packet`,
-`modbus_rtu.encode_frame`, `i2s.encode_ideal`, `usb_ls.*`, #864's inline
-1-Wire master) and on the protocol definitions where none does (PS/2, SWD,
-JTAG, 10BASE-T).  Members #864 already generated (CAN, I2C, SPI, WS2812,
-DALI, 1-Wire) are built by #864's own builders at #864's test ranges, so
-their wire format is the same.  There is no independent second source here:
+`modbus_rtu.encode_frame`, `i2s.encode_ideal`, `usb_ls.*`, `dali.cells`,
+`can_2a.encode_frame`) and on the protocol definitions for PS/2, SWD, JTAG
+and 10BASE-T. I2C, SPI, WS2812 and 1-Wire reuse #864's builders.  There is no independent second source here:
 `roster_protocol.json` records that as a limitation, and a classifier
 *trained* on this set needs one before it is scored on it.  The committed
-`classify_rules.asm` was fitted on #864's `train` split only, so `roster-v2`
+`classify_rules.asm` was fitted on #864's `train` split only, so `roster-v3`
 is held out for it.
 
 The channel is #864's (`channel.finish`) with #864's test probabilities.
@@ -79,6 +77,7 @@ import argparse
 import json
 import random
 import sys
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -87,7 +86,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from classifier import answers, baselines, channel, generate, rules, score, traces
-from reference_models import dmx512, i2s, jtag, midi, modbus_rtu, swd, uart, usb_ls
+from reference_models import can_2a, dali, dmx512, i2s, jtag, midi, modbus_rtu, onewire, swd, uart, usb_ls
 from reference_models.waveform import Signal
 
 HERE = Path(__file__).resolve().parent
@@ -96,7 +95,7 @@ ROSTER_JSON = REPO_ROOT / "firmware" / "roster.json"
 MANIFEST = HERE / "roster_set.json"
 PROTOCOL = HERE / "roster_protocol.json"
 
-ROSTER = "roster-v2"
+ROSTER = "roster-v3"
 ROSTER_SEED = 891_001
 GENERATOR = "generator"
 
@@ -158,11 +157,13 @@ RANGES = {
     "jtag": dict(clk_hz=(1_000_000, 2_000_000, 4_000_000, 5_000_000, 10_000_000), offset=0.010,
                  jitter=0.02, scans=(1, 3)),
     "usb_ls": dict(bit_rate=1_500_000, offset=0.015, jitter=0.02, transactions=(1, 4), idle_bits=(6, 20)),
-    "eth_10bt": dict(bit_rate=10_000_000, offset=0.010, jitter=0.02, frames=(1, 3), gap_bits=(96.0, 400.0)),
+    "eth_10bt": dict(bit_rate=10_000_000, jitter=0.02, frames=(1, 3), gap_bits=(96.0, 400.0)),
     "usb_fs": dict(bit_rate=12_000_000, offset=0.015, jitter=0.02, transactions=(1, 4), idle_bits=(6, 20)),
-    # jitter only: these members are built by #864's builders at #864's test ranges
-    "can_2a": dict(jitter=0.08), "i2c": dict(jitter=0.0), "spi": dict(jitter=0.06),
-    "ws2812": dict(jitter=0.05), "onewire": dict(jitter=0.05), "dali": dict(jitter=0.05),
+    "dali": dict(offset=0.02, jitter=0.02, frames=(1, 4)),
+    "can_2a": dict(generate.RANGES[generate.TEST]["can"], jitter=0.08),
+    # Jitter only: these members reuse #864's builders at its test ranges.
+    "i2c": dict(jitter=0.0), "spi": dict(jitter=0.06),
+    "ws2812": dict(jitter=0.05), "onewire": dict(jitter=0.05),
 }
 
 CHANNEL = generate.CHANNEL[generate.TEST]
@@ -497,9 +498,12 @@ def _usb(rng, r, low_speed):
         if token_type == 0x9 and rng.random() < 0.25:
             group.append(_handshake_bits(usb_ls.make_pid(rng.choice((0xA, 0xE)))))   # NAK or STALL, no data
         else:
-            payload = bytes(rng.randrange(256) for _ in range(rng.randint(1, 8)))
-            group.append(usb_ls.encode_data_bits(usb_ls.make_pid(rng.choice((0x3, 0xB))), payload))
-            if rng.random() < 0.85:
+            setup = token_type == 0xD
+            length = 8 if setup else rng.randint(1, 8)
+            payload = bytes(rng.randrange(256) for _ in range(length))
+            data_pid = 0x3 if setup else rng.choice((0x3, 0xB))              # SETUP requires DATA0
+            group.append(usb_ls.encode_data_bits(usb_ls.make_pid(data_pid), payload))
+            if setup or rng.random() < 0.85:
                 group.append(_handshake_bits(usb_ls.make_pid(0x2)))           # ACK
         for pkt in group:
             wire_bits = usb_ls.usb_stuff_bits(pkt)[0]
@@ -523,74 +527,127 @@ def _usb(rng, r, low_speed):
     return channel.RawTraffic(
         "usb_ls" if low_speed else traces.UNKNOWN, [channel.from_signal(d_plus), channel.from_signal(d_minus)],
         bit if low_speed else None, lead, int(first_packet_bits * bit),
-        dict(kind="usb_ls" if low_speed else "usb_fs", bit_rate=r["bit_rate"], packets=packets),
+        dict(kind="usb_ls" if low_speed else "usb_fs", bit_rate=r["bit_rate"], bit_period_ns=bit, packets=packets),
     )
-
-
-def _crc32(octets):
-    crc = 0xFFFFFFFF
-    for b in octets:
-        crc ^= b
-        for _ in range(8):
-            crc = (crc >> 1) ^ (0xEDB88320 if crc & 1 else 0)
-    return crc ^ 0xFFFFFFFF
 
 
 def _eth_10bt(rng, r):
-    bit = 1e9 / (r["bit_rate"] * (1.0 + _offset(rng, r["offset"])))
-    invert = rng.randrange(2)
-    line = Signal(rng.randrange(2))
+    bit = 1e9 / r["bit_rate"]
+    td_plus, td_minus = Signal(0), Signal(0)
     lead = int(rng.uniform(2.0, 20.0) * bit)
     t = float(lead)
     first_end = None
-    frames = 0
-    for _ in range(rng.randint(*r["frames"])):
+    frames = rng.randint(*r["frames"])
+    for _ in range(frames):
         octets = bytes(rng.randrange(256) for _ in range(12))
         octets += rng.randrange(0x0600, 0x10000).to_bytes(2, "big")
         octets += bytes(rng.randrange(256) for _ in range(46))
-        octets += _crc32(octets).to_bytes(4, "little")
-        bits = [1, 0] * 28 + [1, 0, 1, 0, 1, 0, 1, 1]                         # preamble, then SFD
-        bits += [(b >> i) & 1 for b in octets for i in range(8)]
-        for b in bits:
-            first, second = (1 - b, b) if invert else (b, 1 - b)
-            line.add(t, first)
-            line.add(t + bit / 2.0, second)
-            t += bit
-        first_end = first_end if first_end is not None else t
-        frames += 1
+        octets += zlib.crc32(octets).to_bytes(4, "little")
+        burst = b"\x55" * 7 + b"\xd5" + octets
+        for octet in burst:
+            for shift in range(8):
+                level = (octet >> shift) & 1
+                td_plus.add(t, 1 - level)
+                td_minus.add(t, level)
+                td_plus.add(t + bit / 2, level)
+                td_minus.add(t + bit / 2, 1 - level)
+                t += bit
+        first_end = t if first_end is None else first_end
+        # The firmware holds positive differential voltage for 5 bit times
+        # (TP_IDL), then idles both lines low.
+        td_plus.add(t, 1)
+        td_minus.add(t, 0)
+        t += 5 * bit
+        td_plus.add(t, 0)
         t += rng.uniform(*r["gap_bits"]) * bit
     return channel.RawTraffic(
-        traces.UNKNOWN, [channel.from_signal(line)], None, lead, int(first_end),
-        dict(kind="eth_10bt", bit_rate=r["bit_rate"], frames=frames, preamble_bits=62),
+        traces.UNKNOWN, [channel.from_signal(td_plus), channel.from_signal(td_minus)],
+        None, lead, int(first_end), dict(kind="eth_10bt", bit_rate=r["bit_rate"], frames=frames),
     )
+
+
+def _can(rng, r):
+    bitrate = generate._rate(rng, r["rates"])
+    offset = _offset(rng, r["offset"])
+    period = 1e9 / (bitrate * (1.0 + offset))
+    count = rng.randint(*r["frames"])
+    lead = int(rng.uniform(3.0, 30.0) * period)
+    line = Signal(1)
+    t = float(lead)
+    first_end = None
+    frames = []
+    for _ in range(count):
+        can_id = rng.randrange(0x800)
+        data = bytes(rng.randrange(256) for _ in range(rng.randint(0, 8)))
+        bits, tail = can_2a.encode_frame(can_id, data)
+        acknowledged = rng.random() < 0.8
+        if acknowledged:
+            tail[1] = 0
+        for level in bits + tail:
+            line.add(t, level)
+            t += period
+        first_end = t if first_end is None else first_end
+        t += (can_2a.IFS_BITS + rng.uniform(*r["gap_bits"])) * period
+        frames.append([can_id, list(data), acknowledged])
+    return channel.RawTraffic(
+        "can_2a", [channel.from_signal(line)], period, lead, int(first_end),
+        dict(kind="can_2a", bitrate=bitrate, clock_offset=offset, frames=count, first_frames=frames[:2]),
+    )
+
+
+def _dali(rng, r):
+    # The reference measures TE in cycles at a nominal 50 MHz.
+    te = float(dali.TE) * 20 * (1 + _offset(rng, r["offset"]))
+    lead = round(rng.uniform(1, 5) * te)
+    line = Signal(1)
+    t = float(lead)
+    first_end = None
+    frames = []
+    width = None
+    for _ in range(rng.randint(*r["frames"])):
+        next_width = 8 if width != 8 and rng.random() < 0.3 else 16
+        if width is not None:
+            gap = (8, 20) if next_width == 8 else (24, 30)
+            t += rng.uniform(*gap) * te
+        width = next_width
+        word = rng.randrange(1 << width)
+        frames.append([round(t), width, word])
+        for level in dali.cells(word, width):
+            line.add(t, level)
+            t += te
+        first_end = t if first_end is None else first_end
+    return channel.RawTraffic(
+        "dali", [channel.from_signal(line)], 2 * te, lead, round(first_end),
+        dict(kind="dali", te_ns=te, frames=frames),
+    )
+
+
+def _onewire(rng, r):
+    raw = generate.build(generate.TEST, "onewire", rng)
+    edges = raw.wires[0][1]
+    # The first command frame starts at reset and ends when the next reset
+    # starts the scratchpad read. Detect those low pulses on the raw wire.
+    reset_starts = [t for (t, level), (end, _) in zip(edges, edges[1:])
+                    if level == 0 and end - t >= onewire.RESET_LOW_MIN_NS]
+    raw.label = "onewire"
+    raw.bit_time_ns = 65_000.0
+    raw.frame_start_ns, raw.frame_end_ns = reset_starts[:2]
+    return raw
 
 
 _BUILDERS = {
     "uart": _uart, "midi": _midi, "dmx512": _dmx512, "modbus_rtu": _modbus_rtu, "i2s": _i2s, "ps2": _ps2,
     "swd": _swd, "nec_ir": _nec_ir, "jtag": _jtag, "eth_10bt": _eth_10bt,
+    "can_2a": _can, "dali": _dali, "onewire": _onewire,
     "usb_ls": lambda rng, r: _usb(rng, r, True), "usb_fs": lambda rng, r: _usb(rng, r, False),
 }
-#: Built by #864's own builders: the member (or unknown kind) -> its #864 name.
-FROM_864 = {"can_2a": "can", "i2c": "i2c", "spi": "spi", "ws2812": "ws2812",
-            "onewire": "onewire", "dali": "dali", "noise": "noise", "idle": "idle", "stuck": "stuck"}
+FROM_864 = {"i2c", "spi", "ws2812", "noise", "idle", "stuck"}
 
 
 def build(label, rng) -> channel.RawTraffic:
     """The waveform for `label` before the channel."""
     if label in FROM_864:
-        name = FROM_864[label]
-        if name in traces.KNOWN:
-            raw = getattr(generate, "_" + name)(rng, generate.RANGES[generate.TEST][name], generate.TEST)
-        else:
-            raw = getattr(generate, "_" + name)(rng, generate.UNKNOWN_RANGES[generate.TEST], generate.TEST)
-        raw.params = {"kind": label, **{k: v for k, v in raw.params.items() if k != "kind"}}
-        if label in MEMBERS:
-            raw.label = label
-        if label == "dali":
-            raw.bit_time_ns = 2.0 * raw.params["te_ns"]        # a DALI bit is two half-bits
-        elif label == "onewire":
-            raw.bit_time_ns = 65_000.0                          # one write / read time slot
-        return raw
+        return generate.build(generate.TEST, label, rng)
     return _BUILDERS[label](rng, RANGES[label])
 
 
