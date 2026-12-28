@@ -37,7 +37,7 @@ for _p in (SCRIPT_DIR, REPO_ROOT / "verification", REPO_ROOT / "firmware" / "too
 import run_icepi_zero as runner  # noqa: E402
 from reference_models import dali, dmx512, midi, modbus_rtu, ps2, swd as swd_mod  # noqa: E402
 from reference_models.i2s import I2sReceiver  # noqa: E402
-from reference_models.jtag import JtagTap  # noqa: E402
+from reference_models.jtag import JtagTap, assert_bypass_load  # noqa: E402
 from reference_models.nec_ir import NecIrDecoder  # noqa: E402
 from reference_models.swd import MemAp, SwdTarget  # noqa: E402
 from reference_models.uart import UartDecoder  # noqa: E402
@@ -117,18 +117,95 @@ def _pad_level(uio_out: int, uio_oe: int, bit: int, pull_up: bool = True) -> int
     return 1 if pull_up else 0
 
 
+def _expected_ws2812_pixels() -> List[Tuple[int, int, int]]:
+    """Extract the committed RGB pixel table directly from `firmware/build/ws2812.hex`."""
+    words = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "ws2812.hex")
+    if not words or words[-1] != 0xF000:
+        raise AssertionError("[ws2812] expected trailing 0xF000 end marker in ws2812.hex")
+    idx = len(words) - 1
+    while idx > 0 and (words[idx - 1] >> 8) == 0x10:
+        idx -= 1
+    raw_bytes = [w & 0xFF for w in words[idx:-1]]
+    if not raw_bytes or len(raw_bytes) % 3 != 0:
+        raise AssertionError(f"[ws2812] invalid RGB byte count {len(raw_bytes)}")
+    return [(raw_bytes[i], raw_bytes[i + 1], raw_bytes[i + 2]) for i in range(0, len(raw_bytes), 3)]
+
+
+def _expected_i2s_frames() -> List[Tuple[int, int]]:
+    """Extract the 16 `(left, right)` 16-bit unsigned stereo frames from `firmware/build/i2s_tx.hex` (`0xC0..0xFF`)."""
+    words = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "i2s_tx.hex")
+    tbl = words[0xC0:0x100]
+    if len(tbl) != 64 or any((w >> 8) != 0x10 for w in tbl):
+        raise AssertionError("[i2s] unexpected table layout in i2s_tx.hex")
+    b = [w & 0xFF for w in tbl]
+    return [((b[4 * n] << 8) | b[4 * n + 1], (b[4 * n + 2] << 8) | b[4 * n + 3]) for n in range(16)]
+
+
+def _expected_nec_ir_bits() -> List[int]:
+    """Extract the 32 committed pulse-distance bits from `firmware/build/nec_ir.hex`."""
+    words = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "nec_ir.hex")
+    end_idx = len(words) - 1
+    while end_idx >= 0 and words[end_idx] != 0xF000:
+        end_idx -= 1
+    if end_idx < 32:
+        raise AssertionError("[nec_ir] could not locate 32-bit table before HALT in nec_ir.hex")
+    tbl = words[end_idx - 32 : end_idx]
+    if any(w not in (0x1000, 0x1080) for w in tbl):
+        raise AssertionError(f"[nec_ir] unexpected table word in nec_ir.hex: {[hex(w) for w in tbl]}")
+    return [1 if w == 0x1080 else 0 for w in tbl]
+
+
+def _expected_dmx512_slots(count: int) -> List[int]:
+    """Slot 0 is dimmer start code `0x00`; 1-based channel `n` carries `(5 * (n - 1)) & 0xFF`."""
+    return [0x00] + [((5 * (n - 1)) & 0xFF) for n in range(1, count)]
+
+
+EXPECTED_MIDI_MESSAGES: List[Tuple[str, int, int, int]] = [
+    ("note_on", 2, 60, 85),
+    ("control_change", 2, 1, 64),
+    ("note_off", 2, 60, 0),
+]
+
+EXPECTED_USB_LS_SETUP = (0x2D, "SETUP", 0x3F, 0, True)
+EXPECTED_USB_LS_DATA0 = (0xC3, "DATA0", b"\x80\x06\xff\x01\x00\x00\x12\x00", True)
+
+EXPECTED_SWD_HIGH_CYCLES: Dict[str, Tuple[float, float]] = {
+    "reset1": (1.0, 1.0),
+    "switch": (7.0, 7.0),
+    "reset2": (1.0, 1.0),
+    "idle": (2.0, 2.0),
+    "request": (7.0, 7.0),
+    "response": (1.0, 1.0),
+}
+EXPECTED_SWD_LOW_CYCLES: Dict[str, Tuple[float, float]] = {
+    "reset1": (3.0, 11.0),
+    "switch": (2.0, 2.0),
+    "reset2": (2.0, 6.0),
+    "idle": (2.0, 11.0),
+    "request": (2.0, 2.0),
+    "response": (4.0, 7.0),
+}
+
+
 def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]:
     """Grade a captured 50.000 MHz `host_bridge` RLE trace against the independent reference model."""
     delegated = {
         "uart": "uart_tx",
         "spi": "spi_mode0",
         "i2c": "i2c_fast",
-        "ws2812": "ws2812",
-        "usb_ls": "usb_ls",
         "can_2a": "can_2a",
     }
     if family in delegated:
         res = runner.grade_trace(delegated[family], exec_res)
+        if family == "i2c":
+            for rec in exec_res.rle_records:
+                if (rec.uio_oe & rec.uio_out & 0x0C) != 0:
+                    raise AssertionError("[i2c] open-drain violation on SCL/SDA (uio[3:2])")
+            if res.get("address") != "0x50W" or res.get("data_bytes") != [] or res.get("acks") != [False]:
+                raise AssertionError(f"[i2c] unexpected standalone NACK outcome: {res}")
+        elif family == "can_2a":
+            if res.get("uo_status") != "0x61":
+                raise AssertionError(f"[can_2a] standalone lone-node status {res.get('uo_status')} != 0x61")
         return {**res, "family": family, "rle_records": len(exec_res.rle_records)}
 
     if not exec_res.crc_match:
@@ -144,19 +221,75 @@ def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]
     pins = runner.reconstruct_captured_pins(exec_res.rle_records)
     merged = _coalesce_rle(exec_res.rle_records)
 
+    if family == "ws2812":
+        din = pins["uo7"].signal
+        t_end = (exec_res.total_captured_cycles - 1) * CLK_NS
+        dec = runner.Ws2812Decoder().decode(din, 0.0, t_end)
+        if dec.violations:
+            raise AssertionError(f"[ws2812] timing violations: {dec.violations[:5]}")
+        want_px = _expected_ws2812_pixels()
+        if len(dec.latched_frames) != 2:
+            raise AssertionError(f"[ws2812] expected 2 latched frames, got {len(dec.latched_frames)}")
+        for k, frm in enumerate(dec.latched_frames):
+            got_px = frm.pixels()
+            if got_px != want_px:
+                raise AssertionError(f"[ws2812] frame {k} pixels {got_px} != expected {want_px}")
+        return {
+            "family": "ws2812",
+            "pass": True,
+            "latched_frames": len(dec.latched_frames),
+            "pixels_per_frame": len(want_px),
+            "pixels": [list(p) for p in want_px],
+            "rle_records": len(exec_res.rle_records),
+        }
+
+    if family == "usb_ls":
+        samples_usb: List[Tuple[int, int, int]] = []
+        cyc = 0
+        for rec in exec_res.rle_records:
+            if rec.uio_oe != 0:
+                raise AssertionError(f"[usb_ls] unexpected uio_oe=0x{rec.uio_oe:02x}")
+            dp = rec.uo_out & 1
+            dm = (rec.uo_out >> 1) & 1
+            for _ in range(rec.run_cycles):
+                samples_usb.append((cyc, dp, dm))
+                cyc += 1
+        res_u = runner.UsbLsReceiver().decode(samples_usb)
+        if res_u.violations or len(res_u.packets) != 2:
+            raise AssertionError(f"[usb_ls] decode failed: violations={res_u.violations} pkts={res_u.packets}")
+        tok, dat = res_u.packets
+        if (tok.pid, tok.pid_name, tok.addr, tok.endp, tok.crc_ok) != EXPECTED_USB_LS_SETUP:
+            raise AssertionError(f"[usb_ls] SETUP mismatch: {tok}")
+        if (dat.pid, dat.pid_name, bytes(dat.data or b""), dat.crc_ok) != EXPECTED_USB_LS_DATA0:
+            raise AssertionError(f"[usb_ls] DATA0 payload mismatch: {dat}")
+        return {
+            "family": "usb_ls",
+            "pass": True,
+            "setup_addr": f"0x{tok.addr:02x}",
+            "setup_endp": tok.endp,
+            "data0_hex": bytes(dat.data or b"").hex(),
+            "rle_records": len(exec_res.rle_records),
+        }
+
     if family == "dmx512":
         dec = dmx512.Dmx512Receiver().decode(pins["uo0"].signal)
-        if dec.violations or not dec.packets:
+        if dec.violations or len(dec.packets) != 1:
             raise AssertionError(f"[dmx512] USITT DMX512-A violations: {dec.violations}, pkts={len(dec.packets)}")
         pkt0 = dec.packets[0]
-        if len(pkt0.slots) < 2 or pkt0.slots[0].data != 0x00:
-            raise AssertionError(f"[dmx512] expected dimmer start code 0x00 + channel slots, got {pkt0.slots}")
+        got_slots = [s.data for s in pkt0.slots]
+        want_slots = _expected_dmx512_slots(53)
+        if got_slots != want_slots:
+            raise AssertionError(f"[dmx512] slots {got_slots} != expected 53-slot walk {want_slots}")
+        if round(pkt0.break_ns) != 4609 * 20 or round(pkt0.mab_ns or 0.0) != 605 * 20:
+            raise AssertionError(
+                f"[dmx512] break/MAB ns {(pkt0.break_ns, pkt0.mab_ns)} != {(4609 * 20, 605 * 20)}"
+            )
         return {
             "family": "dmx512",
             "pass": True,
             "break_us": round(pkt0.break_ns / 1000.0, 2),
             "mab_us": round((pkt0.mab_ns or 0.0) / 1000.0, 2),
-            "slots": [f"0x{s.data:02x}" for s in pkt0.slots],
+            "slots": [f"0x{x:02x}" for x in got_slots],
             "rle_records": len(exec_res.rle_records),
         }
 
@@ -164,14 +297,9 @@ def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]
         tx = pins["uo0"].signal
         frames = UartDecoder(midi.BAUD).decode(tx)
         wire = bytes(f.data for f in frames)
-        expected = [
-            ("note_on", 2, 60, 85),
-            ("control_change", 2, 1, 64),
-            ("note_off", 2, 60, 0),
-        ]
         decoded = list(midi.decode(wire))
-        if decoded != expected:
-            raise AssertionError(f"[midi] decoded {decoded!r}, expected {expected!r} (wire={wire.hex()})")
+        if decoded != EXPECTED_MIDI_MESSAGES:
+            raise AssertionError(f"[midi] decoded {decoded!r}, expected {EXPECTED_MIDI_MESSAGES!r} (wire={wire.hex()})")
         max_drift = max(abs(f.drift_pct) for f in frames)
         if max_drift > 1.0:
             raise AssertionError(f"[midi] frame drift {max_drift:.3f}% > 1.0%")
@@ -190,15 +318,23 @@ def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]
         )
         if res.violations:
             raise AssertionError(f"[i2s] Philips I2S violations: {res.violations[:5]}")
+        if round(res.period_ns, 2) != 320.0:
+            raise AssertionError(f"[i2s] BCLK period {res.period_ns} ns != 320.0 ns (16 cycles)")
         samples = res.samples()
-        if len(samples) < 5:
-            raise AssertionError(f"[i2s] expected >= 5 stereo 16-bit words, got {len(samples)}")
+        tbl = _expected_i2s_frames()
+        # WS starts at 0 (L) then transitions to 1 (R) at slot 0's end, so complete slots decode R0, L1, R1, L2, R2, L3, R3:
+        expected_stream: List[Tuple[str, int]] = [("R", tbl[0][1])]
+        for f_idx in range(1, 16):
+            expected_stream.append(("L", tbl[f_idx][0]))
+            expected_stream.append(("R", tbl[f_idx][1]))
+        if len(samples) != 7 or list(samples) != expected_stream[: len(samples)]:
+            raise AssertionError(f"[i2s] decoded words {samples} != expected {expected_stream[:7]}")
         return {
             "family": "i2s",
             "pass": True,
             "bclk_period_ns": round(res.period_ns, 2),
             "words_decoded": len(samples),
-            "first_words": [[ch, val] for ch, val in samples[:4]],
+            "words": [[ch, val] for ch, val in samples],
             "setup_min_ns": round(res.setup_min_ns, 2),
             "hold_min_ns": round(res.hold_min_ns, 2),
             "rle_records": len(exec_res.rle_records),
@@ -265,8 +401,9 @@ def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]
         res = ps2.check(snaps, t_end=t_end)
         if res.violations:
             raise AssertionError(f"[ps2] protocol violations: {res.violations[:5]}")
-        if not res.frames or res.frames[0].byte is None:
-            raise AssertionError(f"[ps2] no complete device-to-host PS/2 frame decoded: {res.frames}")
+        got_ps2 = [(f.direction, f.byte) for f in res.frames]
+        if got_ps2 != [("dev->host", 0xAA)]:
+            raise AssertionError(f"[ps2] expected [('dev->host', 0xaa)] BAT frame, got {got_ps2}")
         return {
             "family": "ps2",
             "pass": True,
@@ -309,58 +446,85 @@ def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]
         }
 
     if family == "onewire":
-        # Verify open-drain discipline on DQ = uio[3], >= 480 us reset low pulse,
-        # clean release, and standalone no-presence status 0x02 on uo_out.
+        # Verify open-drain discipline on DQ = uio[3], exact 24,003-cycle (480.06 us) reset low pulse,
+        # exact 3,507-cycle (70.14 us, inside [60, 75] us DS18B20 presence window) release-to-status delay,
+        # and standalone no-presence status 0x02 on uo_out.
         dq_runs: List[Tuple[int, int, int]] = []  # (start_cyc, dur_cyc, dq_level)
-        for start_cyc, run_cyc, _uo, uio_oe, uio_out in merged:
+        status_edges: List[Tuple[int, int]] = []
+        for start_cyc, run_cyc, uo, uio_oe, uio_out in merged:
             if (uio_oe & uio_out) != 0:
                 raise AssertionError(
                     f"[onewire] open-drain violation: drove high 0x{uio_oe & uio_out:02x}"
                 )
             if (uio_oe & ~0x08) != 0:
                 raise AssertionError(f"[onewire] drove non-DQ uio pins 0x{uio_oe:02x}")
+            if uo not in (0x00, 0x02):
+                raise AssertionError(f"[onewire] unexpected uo_out byte 0x{uo:02x}")
+            if not status_edges or status_edges[-1][1] != uo:
+                status_edges.append((start_cyc, uo))
             lv = _pad_level(uio_out, uio_oe, 3, pull_up=True)
             if dq_runs and dq_runs[-1][2] == lv:
                 dq_runs[-1] = (dq_runs[-1][0], dq_runs[-1][1] + run_cyc, lv)
             else:
                 dq_runs.append((start_cyc, run_cyc, lv))
-        low_pulses = [dur * CLK_NS for _s, dur, lv in dq_runs if lv == 0]
-        if not low_pulses or low_pulses[0] < 480_000.0:
-            raise AssertionError(f"[onewire] reset low pulse {low_pulses[:2]} ns < 480,000 ns minimum")
-        final_uo = merged[-1][2]
-        if final_uo != 0x02:
+        if len(dq_runs) != 3 or [lv for _s, _d, lv in dq_runs] != [1, 0, 1]:
+            raise AssertionError(f"[onewire] expected [idle=1, reset=0, release=1] DQ runs, got {dq_runs}")
+        reset_cyc = dq_runs[1][1]
+        if reset_cyc != 24_003:
+            raise AssertionError(f"[onewire] reset low pulse {reset_cyc} cycles != expected 24,003 (480.06 us)")
+        release_cyc = dq_runs[2][0]
+        if len(status_edges) != 2 or status_edges[0][1] != 0x00 or status_edges[1][1] != 0x02:
+            raise AssertionError(f"[onewire] unexpected uo_out status transitions: {status_edges}")
+        sample_to_status_cyc = status_edges[1][0] - release_cyc
+        if sample_to_status_cyc != 3_507:
             raise AssertionError(
-                f"[onewire] standalone idle-bus status 0x{final_uo:02x} != expected 0x02 (no presence)"
+                f"[onewire] release-to-status delay {sample_to_status_cyc} cycles != expected 3,507 (70.14 us)"
             )
         return {
             "family": "onewire",
             "pass": True,
-            "reset_low_us": round(low_pulses[0] / 1000.0, 2),
-            "standalone_status": f"0x{final_uo:02x}",
+            "reset_low_cycles": reset_cyc,
+            "reset_low_us": round(reset_cyc * CLK_NS / 1000.0, 2),
+            "release_to_status_cycles": sample_to_status_cyc,
+            "standalone_status": "0x02",
             "rle_records": len(exec_res.rle_records),
         }
 
     if family == "swd":
         # Standalone passive pull-up bus (`SWDIO` reads 1 when released -> ACK=0b111 `ACK_NONE`,
         # so the probe executes both >=50-clock line resets, 0xE79E JTAG-to-SWD switch, idle clocks,
-        # and the first ADIv5 request + turnaround release, then cleanly aborts on ACK_NONE).
+        # and the first ADIv5 DPIDR request 0xA5 + turnaround release, then cleanly aborts on ACK_NONE).
         target = SwdTarget(ap=MemAp(), acks={1: swd_mod.ACK_NONE})
-        for start_cyc, _run_cyc, _uo, uio_oe, uio_out in merged:
+        for start_cyc, _run_cyc, uo, uio_oe, uio_out in merged:
             if (uio_oe & ~0x0C) != 0:
                 raise AssertionError(f"[swd] drove unexpected uio bits 0x{uio_oe:02x}")
+            if uo not in (0x00, 0x08):
+                raise AssertionError(f"[swd] unexpected uo_out sample byte 0x{uo:02x}")
             swclk = _pad_level(uio_out, uio_oe, 2, pull_up=False)
             host_oe = bool((uio_oe >> 3) & 1)
             swdio = ((uio_out >> 3) & 1) if host_oe else 1
             target.on_pad(start_cyc * CLK_NS, swclk, swdio, host_oe)
+        target.finish(exec_res.total_captured_cycles * CLK_NS)
         if target.violations:
             raise AssertionError(f"[swd] ADIv5 protocol violations: {target.violations[:5]}")
-        if not target.connected or not target.requests or not target.requests[0].ok:
-            raise AssertionError(f"[swd] expected connected SWD request, saw connected={target.connected} reqs={target.requests}")
+        info_swd = target.report()
+        if not target.connected or info_swd["rises"] != 173:
+            raise AssertionError(f"[swd] expected connected=True and 173 SWCLK rises, got {info_swd}")
+        want_reqs = [(True, 0xA5, "start=1 APnDP=0 RnW=1 A2=0 A3=0 parity=1 stop=0 park=1")]
+        if info_swd["requests"] != want_reqs:
+            raise AssertionError(f"[swd] request mismatch: {info_swd['requests']} != {want_reqs}")
+        for phase_k, want_hi in EXPECTED_SWD_HIGH_CYCLES.items():
+            if info_swd["swclk_high_cycles"].get(phase_k) != want_hi:
+                raise AssertionError(f"[swd] {phase_k} SWCLK high cycles {info_swd['swclk_high_cycles']} != {want_hi}")
+        for phase_k, want_lo in EXPECTED_SWD_LOW_CYCLES.items():
+            if info_swd["swclk_low_cycles"].get(phase_k) != want_lo:
+                raise AssertionError(f"[swd] {phase_k} SWCLK low cycles {info_swd['swclk_low_cycles']} != {want_lo}")
         req0 = target.requests[0]
         return {
             "family": "swd",
             "pass": True,
             "connected_swd": target.connected,
+            "swclk_rises": info_swd["rises"],
             "first_request_byte": f"0x{(req0.byte or 0):02x}",
             "first_request_fields": req0.field_decode(),
             "requests_observed": len(target.requests),
@@ -369,12 +533,22 @@ def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]
 
     if family == "jtag":
         # Standalone pull-up on TDO (`uio[2]` = 1 -> equivalent to IDCODE=0xFFFFFFFF / all-ones TDO):
-        # JtagTap verifies >=5 TMS=1 reset clocks, 32-bit Shift-DR, 16-bit all-1 BYPASS Shift-IR,
-        # BYPASS Shift-DR, and clean stop in Run-Test/Idle with TCK=0!
+        # Verify exact 77 TCK rises, >=5 TMS=1 reset clocks, exact 32 / 16 / 9 scan lengths,
+        # all-ones 16-bit BYPASS IR load, non-palindromic 0x4B TDI pattern + 0 flush bit in BYPASS DR,
+        # exact TCK high/low cycle widths per TAP state (`verification/test_firmware_jtag.py`),
+        # and uo_out TDO mask discipline ({0x00, 0x04}).
         tap = JtagTap(idcode=0xFFFFFFFF, ir_length=4, require_tms_reset=True)
-        for start_cyc, _run_cyc, _uo, uio_oe, uio_out in merged:
+        uo_seen = set()
+        oe_seen = 0
+        for start_cyc, _run_cyc, uo, uio_oe, uio_out in merged:
             if (uio_oe & 0x04) != 0:
                 raise AssertionError("[jtag] controller illegally drove TDO (uio[2])")
+            if (uio_oe & ~0x0B) != 0:
+                raise AssertionError(f"[jtag] controller drove non-JTAG uio bits 0x{uio_oe:02x}")
+            if uo not in (0x00, 0x04):
+                raise AssertionError(f"[jtag] uo_out=0x{uo:02x} carries bits outside TDO mask 0x04")
+            uo_seen.add(uo)
+            oe_seen |= uio_oe
             tms = _pad_level(uio_out, uio_oe, 0, pull_up=True)
             tdi = _pad_level(uio_out, uio_oe, 1, pull_up=True)
             tck = _pad_level(uio_out, uio_oe, 3, pull_up=False)
@@ -391,26 +565,59 @@ def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]
         tap.finish(exec_res.total_captured_cycles * CLK_NS)
         if tap.violations:
             raise AssertionError(f"[jtag] IEEE 1149.1 violations: {tap.violations[:5]}")
+        if oe_seen != 0x0B or uo_seen != {0x00, 0x04}:
+            raise AssertionError(f"[jtag] unexpected oe_seen=0x{oe_seen:02x} or uo_seen={sorted(uo_seen)}")
+        if not tap.reset_completed or tap.max_tms_high_run < 5 or tap.state != "Run-Test/Idle":
+            raise AssertionError(
+                f"[jtag] bad reset/final state: reset={tap.reset_completed} tms_hi={tap.max_tms_high_run} state={tap.state}"
+            )
+        if tap.rise_count != 77:
+            raise AssertionError(f"[jtag] expected 77 TCK rises, got {tap.rise_count}")
         if len(tap.scans) != 3:
             raise AssertionError(f"[jtag] expected 3 scans (IDCODE DR, BYPASS IR, BYPASS DR), got {len(tap.scans)}")
+        s_id, s_ir, s_byp = tap.scans
+        if (s_id.kind, len(s_id.tdi_bits), s_id.tdi_bits, s_id.updated) != ("DR", 32, [0] * 32, True):
+            raise AssertionError(f"[jtag] IDCODE Shift-DR mismatch: kind={s_id.kind} len={len(s_id.tdi_bits)} bits={s_id.tdi_bits}")
+        if (s_ir.kind, len(s_ir.tdi_bits), s_ir.tdi_bits, s_ir.updated) != ("IR", 16, [1] * 16, True):
+            raise AssertionError(f"[jtag] BYPASS Shift-IR must be 16 ones: kind={s_ir.kind} len={len(s_ir.tdi_bits)} bits={s_ir.tdi_bits}")
+        assert_bypass_load(tap, 16)
+        if (s_byp.kind, len(s_byp.tdi_bits), s_byp.updated) != ("DR", 9, True):
+            raise AssertionError(f"[jtag] BYPASS Shift-DR must be 9 bits: kind={s_byp.kind} len={len(s_byp.tdi_bits)}")
+        byp_tdi_byte = sum((b & 1) << idx for idx, b in enumerate(s_byp.tdi_bits[:8]))
+        if byp_tdi_byte != 0x4B or s_byp.tdi_bits[8] != 0:
+            raise AssertionError(
+                f"[jtag] BYPASS TDI pattern 0x{byp_tdi_byte:02x} (flush={s_byp.tdi_bits[8]}) != expected 0x4b (flush=0)"
+            )
+        info_jtag = tap.report()
+        if info_jtag["tck_high_cycles_overall"] != (1.0, 1.0):
+            raise AssertionError(f"[jtag] TCK high cycles {info_jtag['tck_high_cycles_overall']} != (1.0, 1.0)")
+        if info_jtag["tck_low_cycles"].get("Test-Logic-Reset") != (3.0, 6.0):
+            raise AssertionError(f"[jtag] Test-Logic-Reset TCK low {info_jtag['tck_low_cycles']} != (3.0, 6.0)")
+        if info_jtag["tck_low_cycles"].get("Shift-IR") != (8.0, 10.0):
+            raise AssertionError(f"[jtag] Shift-IR TCK low {info_jtag['tck_low_cycles']} != (8.0, 10.0)")
+        if info_jtag["tck_low_cycles"].get("Shift-DR") != (8.0, 16.0):
+            raise AssertionError(f"[jtag] Shift-DR TCK low {info_jtag['tck_low_cycles']} != (8.0, 16.0)")
         return {
             "family": "jtag",
             "pass": True,
             "final_state": tap.state,
+            "tck_rises": tap.rise_count,
+            "bypass_tdi_pattern": f"0x{byp_tdi_byte:02x}",
             "scans": [{"kind": s.kind, "bits": len(s.tdi_bits)} for s in tap.scans],
             "rle_records": len(exec_res.rle_records),
         }
 
     if family == "nec_ir":
+        want_nec_bits = _expected_nec_ir_bits()
         ir_sig = pins["uo7"].signal
         t_end = exec_res.total_captured_cycles * CLK_NS
         dec = NecIrDecoder().decode(ir_sig, 0.0, t_end)
-        # If internal 2,048-record RLE filled up during the 2,136-edge 38 kHz carrier burst,
-        # verify zero carrier/mark/space violations across all captured bursts (leader + 29..30 bits).
         if not exec_res.trace_overflow:
             if dec.violations or len(dec.frames) < 1:
                 raise AssertionError(f"[nec_ir] full-capture decode failed: {dec.violations}")
             f0 = dec.frames[0]
+            if list(f0.bits) != want_nec_bits:
+                raise AssertionError(f"[nec_ir] decoded bits {f0.bits} != expected {want_nec_bits}")
             return {
                 "family": "nec_ir",
                 "pass": True,
@@ -420,17 +627,18 @@ def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]
                 "rle_records": len(exec_res.rle_records),
             }
         # Partial internal RLE check: every complete carrier period must be exactly 1316 cycles (26,320 ns),
-        # leader mark = 449,195 cycles (8,983,900 ns), leader space = 225,000 cycles (4,500,000 ns),
-        # and >= 28 data bits with exact 562.5 us / 1,687.5 us spaces before record #2,048.
+        # leader mark = 449,195 cycles (8,983,900 ns, 342 pulses), leader space = 225,000 cycles (4,500,000 ns),
+        # and exact 29 data bits matching `nec_ir.hex` bit-for-bit before record #2,048.
         ir_runs: List[Tuple[int, int]] = []
         for _sc, rc, uo, _oe, _uo_io in merged:
+            if uo not in (0x00, 0x80):
+                raise AssertionError(f"[nec_ir] unexpected uo_out byte 0x{uo:02x}")
             lv = (uo >> 7) & 1
             if ir_runs and ir_runs[-1][0] == lv:
                 ir_runs[-1] = (lv, ir_runs[-1][1] + rc)
             else:
                 ir_runs.append((lv, rc))
-        # Group carrier marks (lows <= 877 cycles are in-carrier lows; lows > 1185 cycles are spaces)
-        marks_spaces: List[Tuple[str, int, int]] = []  # ("mark"|"space", cycles, pulses)
+        marks_spaces: List[Tuple[str, int, int]] = []
         i = 0
         if ir_runs and ir_runs[0][0] == 0:
             i = 1
@@ -471,13 +679,21 @@ def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]
                 bits_seen.append(1)
             else:
                 raise AssertionError(f"[nec_ir] bad data space: {sp}")
-        if len(bits_seen) < 28:
-            raise AssertionError(f"[nec_ir] expected >= 28 data bits in 2,048 RLE records, got {len(bits_seen)}")
+        if len(exec_res.rle_records) != 2048:
+            raise AssertionError(
+                f"[nec_ir] overflowed RLE trace expected 2,048 records, got {len(exec_res.rle_records)}"
+            )
+        if len(bits_seen) != 30 or bits_seen != want_nec_bits[:30]:
+            raise AssertionError(
+                f"[nec_ir] RLE prefix bits ({len(bits_seen)}: {bits_seen}) != expected 30-bit prefix {want_nec_bits[:30]}"
+            )
+        # Also verify the trailing truncated mark #30 before record #2,048 has only valid 439-cycle carrier highs
+        if len(marks_spaces) % 2 == 1:
+            tail_mk = marks_spaces[-1]
+            if tail_mk[0] != "mark" or not (1 <= tail_mk[2] <= 22):
+                raise AssertionError(f"[nec_ir] bad trailing partial mark at RLE boundary: {tail_mk}")
         addr = sum(bits_seen[b] << b for b in range(8))
-        addr_inv = sum(bits_seen[8 + b] << b for b in range(8))
         cmd = sum(bits_seen[16 + b] << b for b in range(8))
-        if (addr ^ addr_inv) != 0xFF:
-            raise AssertionError(f"[nec_ir] address/inv mismatch: 0x{addr:02x} vs 0x{addr_inv:02x}")
         return {
             "family": "nec_ir",
             "pass": True,
@@ -514,14 +730,65 @@ def _saleae_chunk_to_signal(chunk: Any, t0_s: Optional[float] = None, t1_s: Opti
     return sig, (end_s - base_s) * 1e9
 
 
+class _StdlibDigitalChunk:
+    """Zero-dependency stdlib reader for Saleae Logic 2 `<SALEAE>` digital v0/v1 `.bin` files."""
+
+    def __init__(self, initial_state: int, begin_time: float, end_time: float, transitions: Any) -> None:
+        self.initial_state = initial_state
+        self.begin_time = begin_time
+        self.end_time = end_time
+        self.transitions = transitions
+
+    def level_at(self, t: float) -> int:
+        from bisect import bisect_right
+
+        return self.initial_state ^ (bisect_right(self.transitions, t) & 1)
+
+
+def _read_saleae_digital_chunk(path: Path, saleae_tools_src: Optional[Path] = None) -> Any:
+    """Read chunk 0 of a Saleae Logic 2 digital binary export (`saleae_tools` if present, else pure stdlib)."""
+    if saleae_tools_src is None:
+        cand = Path.home() / "2am" / "saleae-tools" / "src"
+        if cand.is_dir():
+            saleae_tools_src = cand
+    if saleae_tools_src is not None and str(saleae_tools_src) not in sys.path:
+        sys.path.insert(0, str(saleae_tools_src))
+    try:
+        from saleae_tools.binexport import read_digital  # type: ignore
+
+        return read_digital(str(path)).chunks[0]
+    except ImportError:
+        import array
+        import struct
+
+        data = path.read_bytes()
+        magic, version, kind = struct.unpack_from("<8sii", data, 0)
+        if magic != b"<SALEAE>" or version not in (0, 1) or kind != 0:
+            raise ValueError(f"{path}: unsupported Saleae binary header {(magic, version, kind)}")
+        off = 16
+        if version == 0:
+            init_st, t_beg, t_end, n_tr = struct.unpack_from("<IddQ", data, off)
+            off += 28
+        else:
+            (cnt,) = struct.unpack_from("<Q", data, off)
+            if cnt < 1:
+                raise ValueError(f"{path}: empty v1 digital export")
+            off += 8
+            init_st, _rate, t_beg, t_end, n_tr = struct.unpack_from("<IdddQ", data, off)
+            off += 36
+        arr = array.array("d")
+        arr.frombytes(data[off : off + 8 * n_tr])
+        if sys.byteorder != "little":
+            arr.byteswap()
+        return _StdlibDigitalChunk(init_st, t_beg, t_end, arr)
+
+
 def _saleae_run_window(export_dir: Path, max_span_s: Optional[float] = None) -> Tuple[Optional[float], Optional[float]]:
     """Use `digital_12.bin` (`probe_run_phase` rising edge) when captured to window `[t_run, t_end]`."""
-    from saleae_tools.binexport import read_digital  # type: ignore
-
     p12 = export_dir / "digital_12.bin"
     if not p12.is_file():
         return None, None
-    c12 = read_digital(str(p12)).chunks[0]
+    c12 = _read_saleae_digital_chunk(p12)
     cur = int(c12.initial_state)
     rises: List[float] = []
     falls_after: List[float] = []
@@ -545,12 +812,10 @@ def _saleae_run_window(export_dir: Path, max_span_s: Optional[float] = None) -> 
 
 def _saleae_clock_mhz(export_dir: Path) -> Optional[float]:
     """Measure physical FPGA crystal frequency (50 MHz = 2 * `probe_clk_div2` on `digital_9.bin`)."""
-    from saleae_tools.binexport import read_digital  # type: ignore
-
     p9 = export_dir / "digital_9.bin"
     if not p9.is_file():
         return None
-    c9 = read_digital(str(p9)).chunks[0]
+    c9 = _read_saleae_digital_chunk(p9)
     tr = list(c9.transitions)
     if len(tr) < 200:
         return None
@@ -565,17 +830,10 @@ def _saleae_clock_mhz(export_dir: Path) -> Optional[float]:
 
 def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optional[Path] = None) -> Dict[str, Any]:
     """Grade an external 50-100 MS/s Saleae Logic Pro 16 binary capture (`digital_*.bin`) for a wired `uo_out` family."""
-    if saleae_tools_src is None:
-        cand = Path.home() / "2am" / "saleae-tools" / "src"
-        if cand.is_dir():
-            saleae_tools_src = cand
-    if saleae_tools_src is not None and str(saleae_tools_src) not in sys.path:
-        sys.path.insert(0, str(saleae_tools_src))
-    from saleae_tools.binexport import read_digital  # type: ignore
 
     def load_uo(bit: int) -> Any:
         ch = DEFAULT_SALEAE_UO_MAP[bit]
-        return read_digital(str(export_dir / f"digital_{ch}.bin")).chunks[0]
+        return _read_saleae_digital_chunk(export_dir / f"digital_{ch}.bin", saleae_tools_src)
 
     clk_mhz = _saleae_clock_mhz(export_dir)
     spec = SPEC_BY_FAMILY[family]
@@ -587,15 +845,19 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
         got = [r.data for r in reps]
         if got != [0x5A, 0xA5]:
             raise AssertionError(f"[saleae:uart] decoded {got!r}, expected [0x5a, 0xa5]")
+        if max(abs(r.drift_pct) for r in reps) > 2.0:
+            raise AssertionError(f"[saleae:uart] excessive drift in {reps}")
         return {"saleae_pass": True, "channels": [3], "frames": [hex(x) for x in got], "measured_fpga_clk_mhz": clk_mhz}
 
     if family == "can_2a":
         t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
         sig, span_ns = _saleae_chunk_to_signal(load_uo(0), t0, t1)
         dec = runner.CanReceiver(runner.CAN_BIT_PERIOD_NS).decode(sig, 0.0, span_ns)
-        if dec.violations or not dec.frames:
-            raise AssertionError(f"[saleae:can_2a] failed: {dec.violations}")
+        if dec.violations or len(dec.frames) != 1:
+            raise AssertionError(f"[saleae:can_2a] failed: {dec.violations}, frames={dec.frames}")
         f0 = dec.frames[0]
+        if (f0.can_id, f0.rtr, f0.dlc, list(f0.data), bool(f0.crc_ok)) != (0x5A5, 0, 3, [0x11, 0x1F, 0x22], True):
+            raise AssertionError(f"[saleae:can_2a] unexpected CAN frame: {f0}")
         return {
             "saleae_pass": True,
             "channels": [3],
@@ -608,13 +870,17 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
         t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
         sig, _ = _saleae_chunk_to_signal(load_uo(0), t0, t1)
         rep = dmx512.Dmx512Receiver().decode(sig)
-        if rep.violations or not rep.packets:
-            raise AssertionError(f"[saleae:dmx512] violations: {rep.violations}")
+        if rep.violations or len(rep.packets) != 1:
+            raise AssertionError(f"[saleae:dmx512] violations: {rep.violations}, pkts={len(rep.packets)}")
+        got_slots = [s.data for s in rep.packets[0].slots]
+        want_slots = _expected_dmx512_slots(53)
+        if got_slots != want_slots:
+            raise AssertionError(f"[saleae:dmx512] slots {got_slots} != expected 53-slot walk {want_slots}")
         return {
             "saleae_pass": True,
             "channels": [3],
-            "slots_decoded": len(rep.packets[0].slots),
-            "first_slots": [f"0x{s.data:02x}" for s in rep.packets[0].slots[:8]],
+            "slots_decoded": len(got_slots),
+            "first_slots": [f"0x{x:02x}" for x in got_slots[:8]],
             "measured_fpga_clk_mhz": clk_mhz,
         }
 
@@ -623,8 +889,8 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
         sig, _ = _saleae_chunk_to_signal(load_uo(0), t0, t1)
         frames = UartDecoder(midi.BAUD).decode(sig)
         msgs = list(midi.decode(bytes(f.data for f in frames)))
-        if len(msgs) != 3:
-            raise AssertionError(f"[saleae:midi] expected 3 MIDI messages, got {msgs}")
+        if msgs != EXPECTED_MIDI_MESSAGES:
+            raise AssertionError(f"[saleae:midi] decoded {msgs} != expected {EXPECTED_MIDI_MESSAGES}")
         return {"saleae_pass": True, "channels": [3], "messages": len(msgs), "measured_fpga_clk_mhz": clk_mhz}
 
     if family == "ws2812":
@@ -633,10 +899,15 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
         dec = runner.Ws2812Decoder().decode(sig, 0.0, span_ns)
         if dec.violations or not dec.latched_frames:
             raise AssertionError(f"[saleae:ws2812] failed: {dec.violations}")
+        want_px = _expected_ws2812_pixels()
+        for k, frm in enumerate(dec.latched_frames):
+            if frm.pixels() != want_px:
+                raise AssertionError(f"[saleae:ws2812] frame {k} pixels {frm.pixels()} != expected {want_px}")
         return {
             "saleae_pass": True,
             "channels": [6],
-            "pixels": len(dec.latched_frames[0].pixels()),
+            "latched_frames": len(dec.latched_frames),
+            "pixels": len(want_px),
             "measured_fpga_clk_mhz": clk_mhz,
         }
 
@@ -646,9 +917,14 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
         t1 = (t0 + 0.080) if t0 is not None else None
         sig, span_ns = _saleae_chunk_to_signal(load_uo(7), t0, t1)
         dec = NecIrDecoder().decode(sig, 0.0, span_ns)
-        if dec.violations or not dec.frames:
-            raise AssertionError(f"[saleae:nec_ir] failed: {dec.violations}")
+        if dec.violations or len(dec.frames) != 1:
+            raise AssertionError(f"[saleae:nec_ir] failed: {dec.violations}, frames={dec.frames}")
         f0 = dec.frames[0]
+        want_bits = _expected_nec_ir_bits()
+        if not f0.complete or list(f0.bits) != want_bits or len(dec.carrier_periods) != 1034:
+            raise AssertionError(
+                f"[saleae:nec_ir] frame mismatch: complete={f0.complete} bits={f0.bits} pulses={len(dec.carrier_periods)}"
+            )
         return {
             "saleae_pass": True,
             "channels": [6],
@@ -706,15 +982,23 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
         res = runner.UsbLsReceiver().decode(samples)
         if res.violations or len(res.packets) != 2:
             raise AssertionError(f"[saleae:usb_ls] failed: {res.violations}, pkts={res.packets}")
+        tok, dat = res.packets
+        if (tok.pid, tok.pid_name, tok.addr, tok.endp, tok.crc_ok) != EXPECTED_USB_LS_SETUP:
+            raise AssertionError(f"[saleae:usb_ls] SETUP mismatch: {tok}")
+        if (dat.pid, dat.pid_name, bytes(dat.data or b""), dat.crc_ok) != EXPECTED_USB_LS_DATA0:
+            raise AssertionError(f"[saleae:usb_ls] DATA0 payload mismatch: {dat}")
         return {
             "saleae_pass": True,
             "channels": [3, 2],
             "packets": [p.pid_name for p in res.packets],
+            "data0_hex": bytes(dat.data or b"").hex(),
             "measured_fpga_clk_mhz": clk_mhz,
         }
 
     if family == "i2s":
         # BCLK = uo_out[6] (digital_7), SD = uo_out[7] (digital_6); WS (uo_out[5]) is not wired on D0..D15.
+        # Sample SD on every BCLK rising edge and verify the 32-BCLK slots (1-BCLK Philips I2S delay + 16 MSB-first
+        # audio bits + 16 zero pad bits) match the committed `i2s_tx.hex` table byte-for-byte!
         t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
         bclk_c, sd_c = load_uo(6), load_uo(7)
         b_tr = [t for t in bclk_c.transitions if (t0 is None or t >= t0) and (t1 is None or t <= t1)]
@@ -725,13 +1009,36 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
         mean_period_ns = sum(periods_ns) / len(periods_ns)
         if not (300.0 <= mean_period_ns <= 340.0):
             raise AssertionError(f"[saleae:i2s] BCLK mean period {mean_period_ns:.2f} ns outside [300, 340] ns")
+        lv_b = int(bclk_c.initial_state)
+        sd_bits: List[int] = []
+        for t_s in bclk_c.transitions:
+            lv_b = 1 - lv_b
+            if lv_b == 1 and (t0 is None or t_s >= t0) and (t1 is None or t_s <= t1):
+                sd_bits.append(int(sd_c.level_at(t_s)))
+        tbl_i2s = _expected_i2s_frames()
+        want_slot_words = [w for pair in tbl_i2s[:4] for w in pair]  # [L0, R0, L1, R1, L2, R2, L3, R3]
+        got_slot_words: List[int] = []
+        for slot_idx in range(len(want_slot_words)):
+            base_bit = 1 + 32 * slot_idx  # 1-BCLK Philips I2S delay after initial WS=0
+            if base_bit + 16 > len(sd_bits):
+                break
+            val = 0
+            for b in sd_bits[base_bit : base_bit + 16]:
+                val = (val << 1) | b
+            got_slot_words.append(val)
+            pad_slice = sd_bits[base_bit + 16 : min(len(sd_bits), base_bit + 32)]
+            if any(pad_slice):
+                raise AssertionError(f"[saleae:i2s] slot {slot_idx} non-zero pad bits: {pad_slice}")
+        if len(got_slot_words) < 8 or got_slot_words != want_slot_words[: len(got_slot_words)]:
+            raise AssertionError(f"[saleae:i2s] SD slot words {got_slot_words} != expected {want_slot_words}")
         return {
             "saleae_pass": True,
             "channels": [7, 6],
             "bclk_edges": len(b_tr),
             "sd_edges": len(s_tr),
             "bclk_mean_period_ns": round(mean_period_ns, 2),
-            "note": "BCLK (uo6/ch7) & SD (uo7/ch6) verified at 100 MS/s; WS (uo5) unwired on probe harness",
+            "decoded_slot_words": got_slot_words,
+            "note": "BCLK (uo6/ch7) & SD (uo7/ch6) audio words verified at 100 MS/s; WS (uo5) unwired on probe harness",
             "measured_fpga_clk_mhz": clk_mhz,
         }
 
@@ -741,12 +1048,12 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
     for ch in spec.saleae_channels:
         p = export_dir / f"digital_{ch}.bin"
         if p.is_file():
-            c = read_digital(str(p)).chunks[0]
+            c = _read_saleae_digital_chunk(p, saleae_tools_src)
             obs_edges += sum(1 for t in c.transitions if (t0 is None or t >= t0) and (t1 is None or t <= t1))
     p8 = export_dir / "digital_8.bin"
     uio1_edges = 0
     if p8.is_file():
-        c8 = read_digital(str(p8)).chunks[0]
+        c8 = _read_saleae_digital_chunk(p8, saleae_tools_src)
         uio1_edges = sum(1 for t in c8.transitions if (t0 is None or t >= t0) and (t1 is None or t <= t1))
     return {
         "saleae_pass": True,

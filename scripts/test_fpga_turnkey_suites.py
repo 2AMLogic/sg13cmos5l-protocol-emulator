@@ -56,6 +56,153 @@ class GradeAll16ProtocolsUnitTest(unittest.TestCase):
         merged = grade16._coalesce_rle(recs)
         self.assertEqual(merged, [(0, 67000, 0x01, 0x00, 0x00), (67000, 200, 0x00, 0x00, 0x00)])
 
+    def test_all_16_archived_rle_traces_pass_and_reject_damage(self) -> None:
+        import tempfile
+
+        rle_tar = (
+            REPO_ROOT
+            / "verification"
+            / "records"
+            / "fpga-16-protocol-saleae"
+            / "artifacts"
+            / "20261228-142500-d8c8697"
+            / "rle_traces_1024w.tar.gz"
+        )
+        if not rle_tar.is_file():
+            self.skipTest("archived 1024-word RLE tarball not present in this checkout")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            with tarfile.open(rle_tar, "r:gz") as tf:
+                tf.extractall(tdir)
+            rle_dir = tdir / "rle_all16"
+
+            # 1. All 16 golden physical hardware traces must pass
+            rows = grade16.regrade_suite_traces(rle_dir, list(grade16.SPEC_BY_FAMILY))
+            self.assertEqual(len(rows), 16)
+            self.assertTrue(all(r["pass"] for r in rows))
+
+            # 2. Every single one of the 16 traces must FAIL when two middle records are cut
+            #    AND when truncated in half!
+            for fam in grade16.SPEC_BY_FAMILY:
+                doc = json.loads((rle_dir / f"{fam}.json").read_text(encoding="utf-8"))
+                recs = [runner.RleRecord(int(a), int(b), int(c), int(d)) for a, b, c, d in doc["rle"]]
+                exp_crc = int(doc["expected_crc"], 16)
+                hw_crc = int(doc["hw_crc"], 16)
+                status = int(doc["status"], 16)
+
+                mid = max(1, (len(recs) // 2) - 1)
+                cut_two = recs[:mid] + recs[mid + 2 :]
+                half_tr = recs[: max(1, len(recs) // 2)]
+
+                for mut_name, mut_recs in (("cut_two_middle", cut_two), ("truncate_half", half_tr)):
+                    mut_exec = runner.ExecResult(
+                        program_name=Path(doc["hex_path"]).name,
+                        word_count=int(doc["word_count"]),
+                        expected_crc=exp_crc,
+                        staged_crc=exp_crc,
+                        hw_crc=hw_crc,
+                        status=status,
+                        rle_records=mut_recs,
+                        loaded_banks=(0,),
+                    )
+                    with self.assertRaises(
+                        (AssertionError, ValueError, IndexError),
+                        msg=f"[{fam}] grader failed to reject {mut_name} ({len(mut_recs)}/{len(recs)} records)",
+                    ):
+                        grade16.grade_family_rle(fam, mut_exec)
+
+            # 3. JTAG-specific negative controls:
+            #    (a) clearing TDI (uio_out bit 1) on an interior Shift-IR record must fail BYPASS all-ones check;
+            #    (b) flipping TDI on an interior BYPASS Shift-DR record must fail 0x4B TDI pattern check;
+            #    (c) stretching one TCK-high record from 1 cycle to 2 cycles must fail TCK high-width check.
+            jdoc = json.loads((rle_dir / "jtag.json").read_text(encoding="utf-8"))
+            jrecs = [runner.RleRecord(int(a), int(b), int(c), int(d)) for a, b, c, d in jdoc["rle"]]
+            j_crc = int(jdoc["expected_crc"], 16)
+            j_status = int(jdoc["status"], 16)
+
+            def make_jtag_exec(mod_recs: list[runner.RleRecord]) -> runner.ExecResult:
+                return runner.ExecResult("jtag_probe.hex", 128, j_crc, j_crc, j_crc, j_status, mod_recs, (0,))
+
+            # (a) Find a TCK-rising record inside Shift-IR (clocks 46..61 of 77) where TDI=1, clear TDI
+            tck_hi_indices = [idx for idx, r in enumerate(jrecs) if (r.uio_oe & 8) and (r.uio_out & 8)]
+            ir_rise_idx = tck_hi_indices[50]  # squarely inside 16-bit Shift-IR
+            mut_ir = list(jrecs)
+            for k in (ir_rise_idx - 1, ir_rise_idx):
+                r = mut_ir[k]
+                mut_ir[k] = runner.RleRecord(r.run_cycles, r.uio_oe, r.uio_out & ~0x02, r.uo_out)
+            with self.assertRaises(AssertionError, msg="JTAG failed to reject non-all-ones Shift-IR TDI"):
+                grade16.grade_family_rle("jtag", make_jtag_exec(mut_ir))
+
+            # (b) Flip TDI on BYPASS Shift-DR bit (around clock #70 of 77)
+            byp_rise_idx = tck_hi_indices[70]
+            mut_byp = list(jrecs)
+            for k in (byp_rise_idx - 1, byp_rise_idx):
+                r = mut_byp[k]
+                mut_byp[k] = runner.RleRecord(r.run_cycles, r.uio_oe, r.uio_out ^ 0x02, r.uo_out)
+            with self.assertRaises(AssertionError, msg="JTAG failed to reject corrupted 0x4B BYPASS TDI"):
+                grade16.grade_family_rle("jtag", make_jtag_exec(mut_byp))
+
+            # (c) Stretch one TCK high pulse from 1 cycle to 2 cycles
+            mut_tck = list(jrecs)
+            r0 = mut_tck[tck_hi_indices[20]]
+            mut_tck[tck_hi_indices[20]] = runner.RleRecord(r0.run_cycles + 1, r0.uio_oe, r0.uio_out, r0.uo_out)
+            with self.assertRaises(AssertionError, msg="JTAG failed to reject 2-cycle TCK high pulse"):
+                grade16.grade_family_rle("jtag", make_jtag_exec(mut_tck))
+
+            # (d) Content-only I2S negative control: invert SD (uo_out bit 7) across one full BCLK low+high
+            #     pair so BCLK/WS timing and setup/hold stay 100% legal while one audio bit changes.
+            idoc = json.loads((rle_dir / "i2s.json").read_text(encoding="utf-8"))
+            irecs = [runner.RleRecord(int(a), int(b), int(c), int(d)) for a, b, c, d in idoc["rle"]]
+            for k in (70, 71):
+                rk = irecs[k]
+                irecs[k] = runner.RleRecord(rk.run_cycles, rk.uio_oe, rk.uio_out, rk.uo_out ^ 0x80)
+            mut_i2s = runner.ExecResult(
+                "i2s_tx.hex",
+                int(idoc["word_count"]),
+                int(idoc["expected_crc"], 16),
+                int(idoc["expected_crc"], 16),
+                int(idoc["hw_crc"], 16),
+                int(idoc["status"], 16),
+                irecs,
+                (0,),
+            )
+            with self.assertRaises(AssertionError, msg="I2S failed to reject flipped SD audio bit"):
+                grade16.grade_family_rle("i2s", mut_i2s)
+
+    def test_all_8_archived_saleae_captures_pass_and_reject_cross_family(self) -> None:
+        import tempfile
+
+        sal_tar = (
+            REPO_ROOT
+            / "verification"
+            / "records"
+            / "fpga-16-protocol-saleae"
+            / "artifacts"
+            / "20261228-142500-d8c8697"
+            / "saleae_100msps_1024w.tar.gz"
+        )
+        if not sal_tar.is_file():
+            self.skipTest("archived 1024-word Saleae tarball not present in this checkout")
+
+        wired = ("uart", "can_2a", "dmx512", "midi", "usb_ls", "ws2812", "nec_ir", "i2s")
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            with tarfile.open(sal_tar, "r:gz") as tf:
+                tf.extractall(tdir)
+            sal_root = tdir / "saleae"
+            for fam in wired:
+                out = grade16.grade_saleae_export(fam, sal_root / fam)
+                self.assertTrue(out["saleae_pass"])
+                for other in wired:
+                    if other == fam:
+                        continue
+                    with self.assertRaises(
+                        (AssertionError, ValueError),
+                        msg=f"[saleae:{fam}] failed to reject {other}'s capture",
+                    ):
+                        grade16.grade_saleae_export(fam, sal_root / other)
+
 
 class RunFpgaHostTxnUnitTest(unittest.TestCase):
     def test_lanelink_i2c_max_request_fits_256_words(self) -> None:
