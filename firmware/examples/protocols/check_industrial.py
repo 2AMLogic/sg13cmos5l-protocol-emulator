@@ -7,6 +7,8 @@ def serial(baud, payload_hex, parity=False, knx=False, gap=0):
     frame = 10 + int(parity)
 
     def check(t):
+        assert t.at(2) == (0, 0, 0) and t.at(3)[0] == int(not knx)
+        assert all(u in (0, 1) and io == oe == 0 for _, u, io, oe in t.events)
         if knx:
             e = t.edges()
             assert len(e) % 2 == 0 and e
@@ -34,6 +36,7 @@ def serial(baud, payload_hex, parity=False, knx=False, gap=0):
 
 def track(t):
     strobes = [n for n, v in t.edges(1) if not v]
+    assert t.at(3)[0] == 3 and t.at(130010)[0] == 3
     assert len(strobes) == 25
     assert all(b-a == 5000 for a, b in zip(strobes, strobes[1:]))
     symbols = []
@@ -69,6 +72,7 @@ def x10(t):
 def manchester(half, count, expected):
     def check(t):
         assert all((n-3) % half == 0 for n, _ in t.edges())
+        assert all(u in (0, 1) and io == oe == 0 for _, u, io, oe in t.events)
         payload = 0
         for i in range(count):
             n = 3 + i*half*2 + half//2
@@ -80,14 +84,18 @@ def manchester(half, count, expected):
 
 
 def pa_header(t):
+    assert t.at(25603) == (0, 0, 0)
     assert all((n-3) % 800 == 0 for n, _ in t.edges())
     pairs = {(1, 0): "1", (0, 1): "0", (1, 1): "+", (0, 0): "-"}
     bits = [t.at(403+800*i)[0] for i in range(32)]
+    assert set(bits) <= {0, 1}
     assert "".join(pairs[p] for p in zip(bits[::2], bits[1::2])) == "101010101+-10-+0"
 
 
 def microlan(present):
     def check(t):
+        assert t.at(28500) == (0, 0, 0)
+        assert t.at(28520)[0] == (0 if present else 255)
         transitions = t.edges(port="oe")
         assert all(v == 0 for _, _, v, _ in t.events)
         assert transitions[:2] == [(4, 1), (25004, 0)]

@@ -275,7 +275,7 @@ def examples():
     yield Example("c1541", "Commodore 1541 GCR", "3.25–4 µs cell",
                   "Write one 4-to-5 GCR sector header per selectable density zone",
                   "UI1:0 zone, UO0 flux polarity", commodore(),
-                  "https://www.lyonlabs.org/commodore/onrequest/ppm-ii.pdf#page=143")
+                  "https://www.c64copyprotection.com/wp-content/uploads/2012/11/Copy-II_64-128_V4.0_Manual.pdf#page=86")
     yield Example("mfm", "PC floppy MFM", "500 kbit/s",
                   "Recover bytes from clock-aligned flux pulses including missing-clock A1 marks",
                   "UI0 read pulses, UO recovered byte, UIO0 byte strobe", mfm(), FLOPPY)

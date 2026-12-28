@@ -15,6 +15,8 @@ def _gpib(strobes):
     def check(trace):
         dav = trace.edges(0, "oe")
         assert len(dav) == 12
+        # DIO remains clear during startup and the initial NDAC check.
+        assert all(trace.at(t) == (0, 0, 0) for t in range(8))
         assert all(io == 0 and not oe & ~3 for _, _, io, oe in trace.events)
         assert [t for t, active in dav if active] == strobes
         data = []
@@ -28,6 +30,12 @@ def _gpib(strobes):
             assert all(trace.at(i)[0] == b for i in range(t - setup, released + 1))
             data.append(b ^ 255)
         assert bytes(data) == b"*IDN?\n"
+        # EOI brackets the final DAV pulse. Keep LF on DIO until EOI
+        # releases, then return all eight data pins to idle.
+        eoi = trace.edges(1, "oe")
+        assert len(eoi) == 2
+        assert dav[-3][0] < eoi[0][0] < strobes[-1] < dav[-1][0] < eoi[1][0]
+        assert trace.at(eoi[0][0])[0] == trace.at(eoi[1][0])[0] == (10 ^ 255)
         assert trace.events[-1][1:] == (255, 0, 0)
 
     return Case(strobes[-1] + 40, check, inputs)
@@ -148,6 +156,10 @@ def cases():
 
 def _camac(trace):
     assert trace.edges() == trace.edges(1) == [(3, 1), (8, 0), (158, 1)]
+    # The read latch starts clear and is enabled during the idle bus
+    # interval, before asserting B and N1 for the first command.
+    assert trace.at(3) == (15, 0, 0)
+    assert trace.at(7) == (15, 0, 255)
     for bit, start in [(2, 28), (3, 43)]:
         strobes = trace.edges(bit)
         assert strobes[:1] == [(3, 1)]

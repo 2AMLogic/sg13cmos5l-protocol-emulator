@@ -19,9 +19,10 @@ def _single_line(trace):
 
 
 def _open_drain(trace, mask):
-    # Writes while the drivers are disabled can appear on the data latch.
-    assert all(v == 0 and data & oe == 0 and oe & ~mask == 0
-               for _, v, data, oe in trace.events)
+    # The released-line preload is visible on UIO for two clocks while OE
+    # is clear. Once OD is selected only OE toggles and the latch reads zero.
+    assert trace.events[:3] == [(0, 0, 0, 0), (3, 0, mask, 0), (5, 0, 0, 0)]
+    assert all(v == data == 0 and oe & ~mask == 0 for _, v, data, oe in trace.events[3:])
 
 
 def _cells(t, rate, count, start=3, port="uo"):
@@ -166,6 +167,8 @@ def _ft12(t):
 
 def _outputs(t):
     """Discard clock-only or direction changes, keeping reported bytes."""
+    assert t.events and t.events[0] == (0, 0, 0, 0)
+    assert t.at(2) == (0, 0, 0)
     return [(b[0], b[1]) for a, b in zip(t.events, t.events[1:]) if a[1] != b[1]]
 
 
@@ -179,9 +182,12 @@ def _lin_reader(period, pid):
 
     def check(t):
         assert len(t.events) == 3 and all(data == oe == 0 for _, _, data, oe in t.events)
-        (rise, count), (end, received) = _outputs(t)
+        reports = _outputs(t)
+        assert len(reports) == 2
+        (rise, count), (end, received) = reports
         assert 0 <= rise - start - 15 * period <= 30
-        assert abs(count * 25 - period) <= 25
+        # The sync start is timed in complete 25-clock polling intervals.
+        assert count == (period + 24) // 25
         assert abs(end - start - 32.5 * period) < period / 4
         assert received == pid
 
@@ -371,9 +377,13 @@ def _sd_card(fault=None):
         assert all(e == 9 or e % 10 == 4 for e, _ in t.edges(1, "uio") if e < 495)
         clocks = 100 if fault == "r1" else 100 + 4 + 1 + 4096 + 16 + 1 + 8
         assert t.edges(2, "uio") == [(19 + i * 5, 1 - i % 2) for i in range(clocks * 2)]
+        # DAT0 remains an input. Check the undriven output latch separately:
+        # low clock writes set it during the data phase or on R1 rejection.
         if fault == "r1":
+            assert t.edges(0, "uio") == [(1018, 1)]
             assert _outputs(t) == [(1020, 0xE1)]
         else:
+            assert all((v & 1) == int(e >= 1024 and (v & 4) == 0) for e, _, v, _ in t.events)
             assert _outputs(t) == [(1018, 1), (1066, 2), (42_203, 0x5A if fault else 0xA5)]
 
     return Case(1100 if fault == "r1" else 42_300, check, rx)

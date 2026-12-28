@@ -50,21 +50,52 @@ def digest(words):
     return hashlib.sha256(image(words).encode("ascii")).hexdigest()
 
 
+def stuck(events, column, mask, high, start=0):
+    """Force one external signal and coalesce changes hidden by the fault."""
+    result = []
+    if start:
+        result.append(events[0])
+        events = [(start, *events[0][1:]), *events[1:]]
+    for event in events:
+        state = list(event)
+        state[column] = (state[column] & ~mask) | (mask if high else 0)
+        if not result or state[1:] != list(result[-1][1:]):
+            result.append(tuple(state))
+    return result
+
+
 def damage_test(check, trace):
-    """Require the same checker to fail on loss or corruption of a pin event."""
+    """All mutations must trip the decoder. A crash is a verifier error."""
     events = trace.events
-    for i in dict.fromkeys((len(events) // 2, 1, len(events) - 1)):
-        if i < 1 or i >= len(events):
-            continue
-        for description, broken in [
-            ("drop", events[:i] + events[i + 1:]),
-            ("invert", events[:i] + [(events[i][0], *(x ^ 255 for x in events[i][1:]))] + events[i + 1:]),
-        ]:
-            try:
-                check(Trace(broken))
-            except AssertionError:
-                return f"{description} event {i}"
-    raise AssertionError("validator accepted every damaged trace")
+    counts = {"stuck": 0, "after_reset": 0, "speed": 0, "drop": 0, "invert": 0}
+
+    def reject(kind, broken, where):
+        try:
+            check(Trace(broken))
+        except AssertionError:
+            counts[kind] += 1
+            return
+        raise AssertionError(f"decoder accepted {kind}: {where}")
+
+    # Every output bit that toggled, including open-drain enables and the
+    # preloaded latch. Also inject high after the mode drop to retain edge 0.
+    for col, port in enumerate(("UO", "UIO", "OE"), 1):
+        for bit in range(8):
+            mask = 1 << bit
+            if not any(e[col] & mask for e in events):
+                continue
+            for level in (0, 1):
+                reject("stuck", stuck(events, col, mask, level), f"{port}{bit}={level}")
+            reject("after_reset", stuck(events, col, mask, 1, start=1), f"{port}{bit}=1")
+    if not counts["stuck"]:
+        raise AssertionError("no changing output pin")
+    for scale in (0.85, 1.15):
+        reject("speed", [(round(n*scale), *pins) for n, *pins in events], scale)
+    for i in sorted({1, len(events) // 2, len(events) - 1}):
+        reject("drop", events[:i] + events[i+1:], i)
+        inverted = (events[i][0], *(v ^ 255 for v in events[i][1:]))
+        reject("invert", events[:i] + [inverted] + events[i+1:], i)
+    return counts
 
 
 def verify(words, case):
@@ -178,7 +209,7 @@ def main():
                     except Exception:
                         print(f"FAIL {name}", file=sys.stderr)
                         raise
-                    print(f"PASS {name}: {len(words)} words, {len(trace.events)-1} edges, rejected {damage}")
+                    print(f"PASS {name}: {len(words)} words, {len(trace.events)-1} edges, rejected {sum(damage.values())} faults")
 
 
 if __name__ == "__main__":
