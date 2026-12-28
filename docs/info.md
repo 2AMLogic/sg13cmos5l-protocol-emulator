@@ -328,8 +328,32 @@ I2C uses SCL on `uio[2]` and SDA on `uio[3]`. It accepts static 7-bit addresses
 uses SWCLK on `uio[2]` and SWDIO on `uio[3]` for a single word-aligned 32-bit
 read or write. Run one protocol at a time.
 
+Before the first SWD read or write, run `swd status` and then `swd connect`.
+`status` clears old error flags and reads CTRL/STAT without writing the power
+requests. Its decoder fails while a power acknowledgment is still high after
+its request cleared; repeat `status` until it succeeds, because `connect`
+must not request that power again before then (ARM IHI 0031G, B2.3.2). It also
+fails while a debug reset request is set without its acknowledgment, because
+`connect` clears that request and must not do so early (B2.4).
+`connect` clears old error flags and requests debug and system power. Both
+commands choose the ABORT mask from DPIDR.MIN, clearing STICKYCMP only on full
+debug ports (B1.1). The connect decoder requires clear sticky flags, no debug
+reset request, both power requests and acknowledgments, and normal transfer
+controls (`ORUNDETECT`, `TRNMODE`, and `TRNCNT` all zero).
+Run connect again while power-up is pending. Repeat status until it succeeds,
+then run connect after a sticky error, a FAULT, power loss, an unexpected
+reset request or transfer control, or a power acknowledgment still high
+after its request cleared.
+Power stays on between requests. Every SWD request
+starts with a line reset and a DPIDR read, as ARM IHI 0031G
+(B4.3.3) requires, and every read or write sets the access port to 32-bit
+accesses. The upper bits of that setting depend on the target: the default,
+`0x23000002`, is the usual value for a Cortex-M, and `--csw` replaces it.
+
 ```sh
 python3 firmware/tools/host_txn.py i2c --address 0x50 --write 0x5a --read 1 --out /tmp/i2c-request.hex
+python3 firmware/tools/host_txn.py swd status --out /tmp/swd-status.hex
+python3 firmware/tools/host_txn.py swd connect --out /tmp/swd-connect.hex
 python3 firmware/tools/host_txn.py swd read --address 0x20000004 --out /tmp/swd-request.hex
 python3 firmware/tools/host_txn.py decode i2c --read 1 --bytes '01 b4 02 00'
 ```
@@ -346,7 +370,7 @@ following RDBUFF read is accepted; a WAIT there leaves it unconfirmed. I2C
 reports `0x03` when a held-low line prevents the START or the STOP.
 The [RTL bench](../verification/test_firmware_host_txn.py) checks the bus,
 reply and image digests against the protocol models. The
-[RTL evidence record](../verification/records/firmware-host-txn/records/20261228-001943-00646f2.md)
+[RTL evidence record](../verification/records/firmware-host-txn/records/20261228-192912-23ed0fd.md)
 lists the image digest and result of every request.
 
 Notes, all from the cited records:
