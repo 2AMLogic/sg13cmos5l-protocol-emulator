@@ -73,7 +73,7 @@ class Images(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent / "firmware" / "asm"
         def stream(path):
             src = path.read_text().split("spi_word:\n", 1)[1]
-            return src.split("        ; CRC verified!", 1)[0].replace("poll_new", "poll_mbox")
+            return src.split("        ; CRC verified", 1)[0].replace("poll_new", "poll_mbox")
         self.assertEqual(stream(root / "supervisor.asm"), stream(root / "watch" / "supervisor_watch.asm"))
 
 
