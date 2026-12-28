@@ -301,6 +301,30 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
             with self.assertRaises(harness.ContestFenceError):
                 harness.load_second_task_train_splits(root)
 
+    def test_standalone_rule_verifier_requires_validation_split(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _write_second_task_fixture(Path(tmp))
+            for role in ("train", "test"):
+                split = harness.read_second_task_split(root / f"{role}.txt")
+                rule = compress.CompressionRule(
+                    name="override", kind="override_delta", description="fixed delta",
+                    replaced_part="score delta", mask=0, match=0,
+                    class_name=split.classes[0], delta_value=2,
+                )
+                waveform = mock.Mock(side_effect=AssertionError("held-out waveform read"))
+                split = replace(
+                    split, items=tuple(replace(item, waveform_fn=waveform) for item in split.items)
+                )
+                schema = compress.schema_for_task(split.task)
+                active = (0,)
+                with self.assertRaises(harness.ContestFenceError):
+                    compress.verify_rule_by_enumeration(
+                        rule=rule, schema=schema, active_indices=active, classes=split.classes,
+                        before_quantised_weights=((0,) * schema.num_tokens(active),) * len(split.classes),
+                        validation_split=split,
+                    )
+                waveform.assert_not_called()
+
     def test_protocol_paths_never_build_the_test_split(self):
         original = harness._generate_study_protocol_traces
 
@@ -337,6 +361,121 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
             self.assertEqual(timing[f"direct_with_rules_{clock}_seconds"], 5.0)
             self.assertEqual(timing[f"distilled_student_{clock}_seconds"], 0.0)
             self.assertEqual(timing[f"ceiling_{clock}_seconds"], 0.0)
+
+    def test_isa_verification_does_not_spend_tuning_budget(self):
+        now = [0.0]
+        real_budget = harness.TuningBudget
+        real_check = equivalence.check_equivalence
+
+        def slow_verification(firmware):
+            result = real_check(firmware)
+            now[0] += 30.0
+            return result
+
+        def fake_budget(**kwargs):
+            return real_budget(cpu_clock=lambda: now[0], wall_clock=lambda: now[0], **kwargs)
+
+        with mock.patch.object(equivalence, "check_equivalence", slow_verification), \
+                mock.patch.object(harness, "TuningBudget", fake_budget):
+            log, _, timing, result, *_ = compress.build_phase1_artifacts(
+                dataset=self.ds, seed=918001, word_budget=256, max_trials=4,
+                max_cpu_seconds=45.0, config_name="tiny",
+                compression_config=compress.CompressionConfig(),
+            )
+            for clock in ("cpu", "wall"):
+                self.assertEqual(timing[f"compression_pipeline_{clock}_seconds"], 0.0)
+                self.assertEqual(timing[f"compression_isa_verification_{clock}_seconds"], 60.0)
+                for arm in ("direct_with_rules", "distilled_student"):
+                    self.assertEqual(timing[f"{arm}_{clock}_seconds"], 0.0)
+                    self.assertEqual(timing[f"{arm}_isa_verification_{clock}_seconds"], 30.0)
+            self.assertTrue(all(e.isa_equivalence_passed for e in result.step_entries if e.exportable))
+            self.assertTrue(log["controls"]["direct_with_same_rules"]["isa_equivalence_passed"])
+            self.assertTrue(log["controls"]["distilled_from_large"]["isa_equivalence_passed"])
+
+            # The shared StudyMethod entry point receives an external, live
+            # tracker. Its caller can still enforce the same tuning cap.
+            tracker = harness.TuningTracker(fake_budget(
+                max_trials=4, max_cpu_seconds=45.0, max_wall_seconds=45.0
+            ))
+            compress.CompressedModelMethod().train(self.ds.train_splits(), 918001, tracker, 256)
+            tracker.check_time()
+            self.assertEqual(tracker.cpu_seconds, 0.0)
+            self.assertEqual(tracker.wall_seconds, 0.0)
+
+            real_prune = compress._step_prune_inputs
+
+            def slow_prune(*args, **kwargs):
+                now[0] += 46.0
+                return real_prune(*args, **kwargs)
+
+            tracker = harness.TuningTracker(fake_budget(max_trials=4, max_cpu_seconds=45.0))
+            with mock.patch.object(compress, "_step_prune_inputs", slow_prune):
+                with self.assertRaises(harness.TuningBudgetExceededError):
+                    compress.CompressedModelMethod().train(
+                        self.ds.train_splits(), 918001, tracker, 256
+                    )
+
+    def test_exact_integer_rule_reports_effect_on_active_float_model(self):
+        seed = 918015
+        splits = harness.build_protocol_train_splits(seed=seed, per_kind=harness.TINY_PER_KIND)
+        result = compress.run_compression_pipeline(
+            splits, seed=seed, config=compress.CompressionConfig(exact_rules_only=True)
+        )
+        (proof,) = result.rule_verifications
+        manifest = proof.to_dict()
+        self.assertEqual(proof.exactness, "exact")
+        self.assertEqual(proof.enumerated_disagreements, 0)
+        self.assertEqual(proof.validation_step_disagreements, 0)
+        self.assertEqual(manifest["validation_representation"], "quantised_score_table")
+        self.assertEqual(
+            manifest["active_model_validation"],
+            {
+                "representation": "floating_point_hidden_model",
+                "examples_checked": 20,
+                "prediction_disagreements": 1,
+                "prediction_disagreement_rate": 0.05,
+            },
+        )
+        steps = {e.step_name: e for e in result.step_entries}
+        self.assertEqual(steps["prune_units"].validation_score["correct"], 17)
+        self.assertEqual(steps["apply_rules"].validation_score["correct"], 18)
+
+    def test_rule_application_uses_the_repaired_table(self):
+        seed = 918005
+        splits = harness.build_protocol_train_splits(seed=seed, per_kind=harness.TINY_PER_KIND)
+        config = compress.CompressionConfig(
+            step_order=("prune_inputs", "prune_units", "quantise", "repair", "apply_rules"),
+            max_extracted_exact_rules=0, custom_task_rules=(),
+        )
+        result = compress.run_compression_pipeline(splits, seed=seed, config=config)
+        quantised, repaired, ruled = result.step_entries[-3:]
+        self.assertTrue(repaired.improved)
+        self.assertNotEqual(quantised.model_sha256, repaired.model_sha256)
+        self.assertEqual(repaired.model_sha256, ruled.model_sha256)
+        self.assertEqual(repaired.validation_score, ruled.validation_score)
+        self.assertEqual(result.applied_rules, ())
+
+        state = result.final_state_model
+        table = state.quantised_table
+        projected = state.project_quantised_table()
+        c, tok = next(
+            (c, tok)
+            for c, row in enumerate(table) for tok, delta in enumerate(row)
+            if delta != projected[c][tok]
+        )
+        rule = compress.CompressionRule(
+            name="repaired_cell", kind="override_delta", description="constant repaired delta",
+            replaced_part=f"cell {c}, {tok}", mask=len(table[0]) - 1, match=tok,
+            class_name=state.classes[c], delta_value=table[c][tok],
+        )
+        with_rule, (proof,), rejected = compress._step_apply_rules(
+            state, splits, replace(config, custom_task_rules=(rule,), exact_rules_only=True), 256,
+        )
+        self.assertEqual(rejected, ())
+        self.assertEqual(proof.before_quantised_weights, table)
+        self.assertEqual(proof.exactness, "exact")
+        self.assertEqual(with_rule.quantised_table, table)
+        self.assertEqual(proof.active_model_validation["prediction_disagreements"], 0)
 
     def test_truncated_table_gets_neither_proof_nor_firmware(self):
         rule = compress.CompressionRule(
@@ -433,6 +572,47 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
             self.assertEqual(model.classify_token_stream([(raw, 10)]), original.classify_token_stream([(raw, 10)]))
         self.assertTrue(equivalence.check_equivalence(model.build_firmware(256)).passed)
 
+    def test_exact_skip_still_arbitrates_thresholds(self):
+        schema = compress.PROTOCOL_SCHEMA
+        active = (1,)
+        classes = ("A", "B")
+        table = ((0, 0), (0, 0))
+        rule = compress.CompressionRule(
+            name="skip_all", kind="skip_step", description="skip zero updates",
+            replaced_part="zero score table", mask=0, match=0,
+        )
+        proof = compress.verify_rule_by_enumeration(
+            rule=rule, schema=schema, active_indices=active, classes=classes,
+            before_quantised_weights=table, validation_split=self.ds.validation,
+        )
+        self.assertEqual(proof.enumerated_combinations, 256)
+        self.assertEqual(proof.enumerated_disagreements, 0)
+        original = compress.RuledIntegerScoreTableModel(
+            method_name="original", task=schema.task, classes=classes, schema=schema,
+            active_indices=active, init_score=16, max_score=63, thresholds=(16, 63),
+            weights=table,
+        )
+        ruled = replace(original, rules=(rule,), resolved_rules=(proof.resolved_rule,))
+        waveform = self.ds.validation.items[0].waveform()
+        first_time = schema.extract_token_stream(waveform, active)[0][1]
+        expected = ("A", first_time)
+        for model in (original, ruled):
+            firmware = model.build_firmware(256)
+            self.assertTrue(equivalence.check_equivalence(firmware).passed)
+            self.assertEqual(model.classify(waveform), expected)
+            self.assertEqual(model.run_firmware_on_isa(firmware, waveform), expected)
+        hidden = compress.LargeClassifierModel(
+            method_name="hidden", task=schema.task, classes=classes, schema=schema,
+            active_indices=active, units=(), unit_weights=((), ()), init_score=16.0,
+            max_score=63.0, thresholds=(16.0, 63.0),
+            train_split_sha256=self.ds.train.sha256,
+        )
+        self.assertEqual(hidden.classify(waveform), expected)
+        self.assertEqual(
+            replace(hidden, rules=(rule,), resolved_rules=(proof.resolved_rule,)).classify(waveform),
+            expected,
+        )
+
     def test_budget_failure_keeps_scored_state_but_refuses_export(self):
         splits = self.ds.train_splits()
         result = compress.run_compression_pipeline(splits, seed=918_201, word_budget=100)
@@ -445,6 +625,34 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
         tracker = harness.TuningTracker(harness.TuningBudget(max_trials=4, max_cpu_seconds=45))
         with self.assertRaises(export.WordBudgetExceededError):
             compress.CompressedModelMethod().train(splits, 918_201, tracker, word_budget=100)
+
+    def test_rule_selection_respects_budgets_above_hardware_limit(self):
+        seed = 918001
+        splits = harness.build_protocol_train_splits(seed=seed, per_kind=harness.TINY_PER_KIND)
+        rules = tuple(
+            compress.CompressionRule(
+                name=f"{cls}_{band}", kind="override_delta",
+                description="fixed penalty", replaced_part="score delta",
+                feature_equals=(("pulse_band", band),), class_name=cls, delta_value=-7,
+            )
+            for cls in splits.train.classes for band in (0, 1)
+        )
+        config = compress.CompressionConfig(max_extracted_exact_rules=0, custom_task_rules=rules)
+        for cap in (256, 257, 307):
+            with self.subTest(word_budget=cap):
+                result = compress.run_compression_pipeline(
+                    splits, seed=seed, word_budget=cap, config=config
+                )
+                words = result.exported_firmware.word_count
+                self.assertLessEqual(words.total_words, cap)
+                if cap < 307:
+                    self.assertEqual(len(result.applied_rules), 5)
+                    self.assertTrue(words.deployable)
+                    self.assertEqual(words.total_words, 247)
+                else:
+                    self.assertEqual(result.applied_rules, rules)
+                    self.assertFalse(words.deployable)
+                    self.assertEqual(words.count_kind, "modelled")
 
     def test_each_compression_step_can_be_switched_off_independently(self):
         full_res = compress.run_compression_pipeline(

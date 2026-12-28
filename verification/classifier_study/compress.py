@@ -501,6 +501,7 @@ def _render_ruled_score_table_asm(
     scratch_ptr = scratch_base + num_classes
     scratch_state = scratch_base + num_classes + 1
     scratch_tok = scratch_base + num_classes + 2
+    has_skip_rules = any(r.kind == "skip_step" for r in token_rules)
     tb_imm = table_base & 0xFF
     tb_kq_imm = (table_base + (num_classes // 2)) & 0xFF
     sb_imm = scratch_base & 0xFF
@@ -558,11 +559,18 @@ def _render_ruled_score_table_asm(
         lines.extend([
             ".endcyclesec",
             "rules_done:",
-            "        OR    R3, R3",
-            "        BNZ   no_commit",
         ])
 
-    if delta_rules:
+    # A skip bypasses the score-table lookup, but threshold arbitration still
+    # runs on the unchanged score. Save the skip flag for every class update.
+    if has_skip_rules:
+        lines.extend([
+            f"        LDI   R1, {stok_imm}",
+            "        WCTL  PM_ADDR, R1",
+            "        WCTL  PM_DATA_HI, R0",
+            "        WCTL  PM_DATA_LO, R3",
+        ])
+    elif delta_rules:
         lines.extend([
             f"        LDI   R3, {stok_imm}",
             "        WCTL  PM_ADDR, R3",
@@ -594,6 +602,23 @@ def _render_ruled_score_table_asm(
         "        WCTL  PM_DATA_LO, R0",
         "class_loop:",
         ".cyclesec substep_score",
+    ])
+    if has_skip_rules:
+        lines.extend([
+            f"        LDI   R2, {stok_imm}",
+            "        WCTL  PM_ADDR, R2",
+            "        RCTL  R1, PM_DATA_HI",
+            "        RCTL  R1, PM_DATA_LO",
+            "        OR    R1, R1",
+            "        BZ    lookup_delta",
+            f"        LDI   R2, {sstate_imm}",
+            "        WCTL  PM_ADDR, R2",
+            "        RCTL  R0, PM_DATA_HI",
+            "        LDI   R1, 0",
+            "        JMP   update_score",
+            "lookup_delta:",
+        ])
+    lines.extend([
         f"        LDI   R2, {sptr_imm}",
         "        WCTL  PM_ADDR, R2",
         "        RCTL  R1, PM_DATA_HI",
@@ -628,6 +653,8 @@ def _render_ruled_score_table_asm(
             f"{nxt}:",
         ])
 
+    if has_skip_rules:
+        lines.append("update_score:")
     lines.extend([
         f"        LDI   R2, {sb_imm}",
         "        ADD   R2, R0",
@@ -741,7 +768,7 @@ def _render_ruled_score_table_asm(
         "        HALT",
         "scratch:",
     ])
-    scratch_words = num_classes + 2 + (1 if delta_rules else 0)
+    scratch_words = num_classes + 2 + (1 if delta_rules or has_skip_rules else 0)
     for _ in range(scratch_words):
         lines.append("        NOP")
     return "\n".join(lines) + "\n"
@@ -815,9 +842,10 @@ def generate_ruled_score_table_firmware(
 
     token_rules = tuple(r for r in resolved_rules if r.kind in ("skip_step", "remap_token"))
     delta_rules = tuple(r for r in resolved_rules if r.kind == "override_delta")
+    has_skip_rules = any(r.kind == "skip_step" for r in token_rules)
 
     code_words = ruled_score_table_code_words(num_classes, num_tokens, resolved_rules)
-    scratch_words = num_classes + 2 + (1 if delta_rules else 0)
+    scratch_words = num_classes + 2 + (1 if delta_rules or has_skip_rules else 0)
     scratch_base = code_words - scratch_words
     table_base = code_words
     scratch_ptr = scratch_base + num_classes
@@ -874,9 +902,10 @@ def generate_ruled_score_table_firmware(
         m.pm[scratch_ptr] = ((w_addr & 0xFF) << 8) | (w_par & 0xFF)
         m.pm[scratch_state] = ((st["c"] & 0xFF) << 8)
         m.pm[scratch_base + st["c"]] = st["score"] & 0xFF
-        if delta_rules:
+        if delta_rules or has_skip_rules:
             t_byte = inp["tok"] & 0xFF
-            m.pm[scratch_tok] = (t_byte << 8) | t_byte
+            flag_or_token = inp["skip"] if has_skip_rules else t_byte
+            m.pm[scratch_tok] = (t_byte << 8) | flag_or_token
         return (0, 0)
 
     def ext_score(m, _inp, st):
@@ -886,7 +915,10 @@ def generate_ruled_score_table_firmware(
     def ref_score(inp, st):
         c = st["c"]
         tok = inp["tok"]
-        eff_delta = apply_delta_override_rules(tok, c, weights_tup[c][tok], delta_rules)
+        eff_delta = (
+            0 if inp.get("skip", 0)
+            else apply_delta_override_rules(tok, c, weights_tup[c][tok], delta_rules)
+        )
         raw = st["score"] + eff_delta
         clamped = 0 if raw < 0 else (max_score if raw > max_score else raw)
         return (clamped, c, clamped)
@@ -940,11 +972,14 @@ def generate_ruled_score_table_firmware(
             return (True, w)
         return (False, 0)
 
+    score_inputs = {"tok": tuple(range(num_tokens))}
+    if has_skip_rules:
+        score_inputs["skip"] = (0, 1)
     substeps_list.extend([
         export.SubStepSpec(
             name="score_update",
             section_name="substep_score",
-            input_domain={"tok": tuple(range(num_tokens))},
+            input_domain=score_inputs,
             state_domain={
                 "c": tuple(range(num_classes)),
                 "score": tuple(range(max_score + 1)),
@@ -1055,12 +1090,12 @@ class RuledIntegerScoreTableModel(harness.ExportedIntegerModel):
         scores = [self.init_score] * len(self.classes)
         for raw_tok, t_ns in token_stream[: self.max_observations]:
             skipped, tok = apply_token_rules(raw_tok, token_rules)
-            if skipped:
-                continue
             winner = 0
             for c in range(len(self.classes)):
-                eff_delta = apply_delta_override_rules(
-                    tok, c, self.weights[c][tok], delta_rules
+                eff_delta = (
+                    0 if skipped else apply_delta_override_rules(
+                        tok, c, self.weights[c][tok], delta_rules
+                    )
                 )
                 raw = scores[c] + eff_delta
                 scores[c] = 0 if raw < 0 else (self.max_score if raw > self.max_score else raw)
@@ -1378,12 +1413,12 @@ class LargeClassifierModel(harness.ExportedIntegerModel):
 
     def _hidden_deltas(
         self, feats: Tuple[int, ...], prev_feats: Optional[Tuple[int, ...]], step_idx: int
-    ) -> Optional[Tuple[float, ...]]:
+    ) -> Tuple[float, ...]:
         """Compute the update for one observation, retaining raw history across remaps."""
         raw_tok = self.schema.encode_token(feats, self.active_indices)
         skipped, tok = apply_token_rules(raw_tok, self.resolved_rules)
         if skipped:
-            return None
+            return (0.0,) * len(self.classes)
         if tok != raw_tok:
             decoded = self.schema.decode_token(tok, self.active_indices)
             feats = tuple(decoded.get(i, value) for i, value in enumerate(feats))
@@ -1435,8 +1470,6 @@ class LargeClassifierModel(harness.ExportedIntegerModel):
         for step_idx, (feats, t_ns) in enumerate(steps):
             deltas = self._hidden_deltas(feats, prev_feats, step_idx)
             prev_feats = feats
-            if deltas is None:
-                continue
 
             winner = 0
             for c, delta in enumerate(deltas):
@@ -1694,6 +1727,7 @@ class RuleVerification:
     validation_disagreement_rate: float
     replaced_cells: int
     before_quantised_weights: Tuple[Tuple[int, ...], ...]
+    active_model_validation: Optional[dict] = None
 
     def to_dict(self) -> dict:
         return {
@@ -1713,9 +1747,14 @@ class RuleVerification:
             ),
             "enumerated_combinations": self.enumerated_combinations,
             "enumerated_disagreements": self.enumerated_disagreements,
+            "validation_representation": (
+                "quantised_temporal_model" if self.enumerated_combinations is None
+                else "quantised_score_table"
+            ),
             "validation_steps_checked": self.validation_steps_checked,
             "validation_step_disagreements": self.validation_step_disagreements,
             "validation_disagreement_rate": round(self.validation_disagreement_rate, 6),
+            "active_model_validation": self.active_model_validation,
             "matched_table_cells": self.replaced_cells,
         }
 
@@ -1728,6 +1767,8 @@ def _ruled_update(
     """Per-class deltas the ruled firmware applies for one raw token."""
     skipped, dest = apply_token_rules(raw_tok, rules)
     if skipped:
+        # Skipping a lookup is a zero-delta update. Both implementations still
+        # arbitrate every class against its threshold at the end of the step.
         return (0,) * len(table)
     return tuple(apply_delta_override_rules(dest, c, row[dest], rules) for c, row in enumerate(table))
 
@@ -1741,6 +1782,7 @@ def verify_rule_by_enumeration(
     before_quantised_weights: Tuple[Tuple[int, ...], ...],
     validation_split: harness.TaskSplit,
     max_score: int = 63,
+    init_score: int = 16,
     has_unmodelled_temporal_state: bool = False,
     max_observations: int = 64,
     temporal_model: Optional[LargeClassifierModel] = None,
@@ -1751,6 +1793,7 @@ def verify_rule_by_enumeration(
     The comparison is incremental: `prior_rules` alone against `prior_rules`
     followed by `rule`, so the verdict describes what accepting `rule` changes.
     """
+    harness.assert_split_role(validation_split, "validation")
     harness.assert_not_contest_split(validation_split)
     rule = rule.bind_layout(active_indices)
     if has_unmodelled_temporal_state and temporal_model is None:
@@ -1767,6 +1810,7 @@ def verify_rule_by_enumeration(
         if not temporal_model.is_quantised:
             temporal_model = _step_quantise(temporal_model)
         max_score = int(temporal_model.max_score)
+        init_score = int(temporal_model.init_score)
         max_observations = temporal_model.max_observations
     resolved = rule.resolve(schema, active_indices, classes)
     if resolved is None:
@@ -1815,7 +1859,7 @@ def verify_rule_by_enumeration(
     val_steps = 0
     val_disagree = 0
     for item in validation_split.items:
-        scores = [temporal_model.init_score if temporal_model else 16] * num_classes
+        scores = [init_score] * num_classes
         previous = None
         stream = schema.extract_feature_stream(item.waveform(), max_observations=max_observations)
         for step, (features, _) in enumerate(stream):
@@ -1824,10 +1868,6 @@ def verify_rule_by_enumeration(
             else:
                 before = temporal_model._hidden_deltas(features, previous, step)
                 after = ruled_model._hidden_deltas(features, previous, step)
-                if before is None:
-                    before = (0,) * num_classes
-                if after is None:
-                    after = (0,) * num_classes
                 previous = features
 
             next_scores = [clamp(score + delta) for score, delta in zip(scores, before)]
@@ -2181,6 +2221,8 @@ class CompressionPipelineResult:
     wall_seconds: float
     ceiling_cpu_seconds: float
     ceiling_wall_seconds: float
+    isa_verification_cpu_seconds: float
+    isa_verification_wall_seconds: float
 
     @property
     def final_num_active_inputs(self) -> int:
@@ -2201,6 +2243,24 @@ def _validation_score_summary(model: harness.ExportedIntegerModel, val_split: ha
     }
 
 
+class _ISAVerificationTimer:
+    """Accumulate the exhaustive checker cost on the same clocks as fitting."""
+
+    def __init__(self, budget: harness.TuningBudget):
+        self.budget = budget
+        self.cpu_seconds = 0.0
+        self.wall_seconds = 0.0
+
+    def check(self, firmware: export.FirmwareArtifact) -> equivalence.EquivalenceReport:
+        cpu_start = self.budget.cpu_clock()
+        wall_start = self.budget.wall_clock()
+        try:
+            return equivalence.check_equivalence(firmware)
+        finally:
+            self.cpu_seconds += max(0.0, self.budget.cpu_clock() - cpu_start)
+            self.wall_seconds += max(0.0, self.budget.wall_clock() - wall_start)
+
+
 def _snapshot_step_entry(
     *,
     step_index: int,
@@ -2210,6 +2270,7 @@ def _snapshot_step_entry(
     val_split: harness.TaskSplit,
     word_budget: int,
     check_isa_equivalence: bool = True,
+    verification_timer: Optional[_ISAVerificationTimer] = None,
 ) -> Tuple[StepLogEntry, Optional[RuledIntegerScoreTableModel], Optional[export.FirmwareArtifact]]:
     # The public pre-export summary omits weights. Hash the full hidden model
     # in memory and only the deployed representation once a table exists.
@@ -2238,7 +2299,10 @@ def _snapshot_step_entry(
             wc = fw.word_count
             fw_sha = fw.sha256()
             if wc.deployable and check_isa_equivalence:
-                eq = equivalence.check_equivalence(fw)
+                eq = (
+                    verification_timer.check(fw) if verification_timer is not None
+                    else equivalence.check_equivalence(fw)
+                )
                 eq_passed = eq.passed
                 eq_combos = eq.combinations_checked
             elif not wc.deployable:
@@ -2446,7 +2510,11 @@ def _step_apply_rules(
     config: CompressionConfig,
     word_budget: int,
 ) -> Tuple[LargeClassifierModel, Tuple[RuleVerification, ...], Tuple[dict, ...]]:
-    before_q_table = state.project_quantised_table()
+    # An already-quantised table may have been repaired. Use that deployed
+    # representation for extraction, the proof and baking, as well as scoring.
+    before_q_table = state.quantised_table
+    if before_q_table is None:
+        before_q_table = state.project_quantised_table()
     extracted = extract_exact_rules_from_table(
         schema=state.schema,
         active_indices=state.active_indices,
@@ -2484,6 +2552,7 @@ def _step_apply_rules(
             before_quantised_weights=before_q_table,
             validation_split=splits.validation,
             max_score=int(round(state.max_score)),
+            init_score=int(round(state.init_score)),
             temporal_model=state if state.has_temporal_units else None,
             max_observations=state.max_observations,
             prior_rules=tuple(kept_resolved),
@@ -2493,7 +2562,7 @@ def _step_apply_rules(
             continue
         trial_resolved = tuple(kept_resolved + [resolved])
         code_w = ruled_score_table_code_words(num_classes, num_tokens, trial_resolved)
-        if word_budget <= export.DEPLOYABLE_MAX_WORDS and code_w + table_words > word_budget:
+        if code_w + table_words > word_budget:
             rejected.append(
                 _dropped_rule(
                     rule,
@@ -2501,9 +2570,15 @@ def _step_apply_rules(
                 )
             )
             continue
+        # The proof is about a quantised representation. If the active model
+        # is floating point, even a provably exact integer override can affect
+        # its predictions. Measure that effect before moving to the next rule.
+        active_validation = _active_rule_validation(
+            state, splits.validation, tuple(kept_resolved), trial_resolved
+        )
         kept_rules.append(rule)
         kept_resolved.append(resolved)
-        verifications.append(rv)
+        verifications.append(replace(rv, active_model_validation=active_validation))
 
     next_q_table = state.quantised_table
     if state.is_quantised and not state.has_temporal_units:
@@ -2518,6 +2593,35 @@ def _step_apply_rules(
         quantised_table=next_q_table,
     )
     return new_state, tuple(verifications), tuple(rejected)
+
+
+def _active_rule_validation(
+    state: LargeClassifierModel,
+    validation: harness.TaskSplit,
+    prior_rules: Tuple[ResolvedRule, ...],
+    trial_rules: Tuple[ResolvedRule, ...],
+) -> dict:
+    """Compare answer and commit time on the representation scored at apply_rules."""
+    before = replace(state, resolved_rules=prior_rules)
+    after = replace(state, resolved_rules=trial_rules)
+    disagreements = 0
+    for example in validation.items:
+        waveform = example.waveform()
+        if before.classify(waveform) != after.classify(waveform):
+            disagreements += 1
+    checked = len(validation.items)
+    if state.is_exportable_firmware():
+        representation = "quantised_score_table"
+    elif state.is_quantised:
+        representation = "quantised_temporal_model"
+    else:
+        representation = "floating_point_hidden_model"
+    return {
+        "representation": representation,
+        "examples_checked": checked,
+        "prediction_disagreements": disagreements,
+        "prediction_disagreement_rate": round(disagreements / checked, 6) if checked else 0.0,
+    }
 
 
 def _dropped_rule(rule: CompressionRule, reason: str) -> dict:
@@ -2545,6 +2649,8 @@ def _bake_rules_into_table(
 
 
 def _step_quantise(state: LargeClassifierModel) -> LargeClassifierModel:
+    if state.is_quantised:
+        return state
     state = replace(
         state,
         init_score=float(max(0, min(63, round(state.init_score)))),
@@ -2794,6 +2900,7 @@ def run_compression_pipeline(
     if tracker is None:
         tb = tuning_budget or harness.TuningBudget(max_trials=4, max_cpu_seconds=45.0)
         tracker = harness.TuningTracker(tb)
+    verification_timer = _ISAVerificationTimer(tracker.budget)
 
     # Split trials cleanly between ceiling search and post-quantisation repair.
     total_avail = max(1, tracker.remaining_trials)
@@ -2814,14 +2921,18 @@ def run_compression_pipeline(
     repair_trials = 0
 
     entries: List[StepLogEntry] = []
-    entry0, exp_int, exp_fw = _snapshot_step_entry(
-        step_index=0,
-        step_name="large_ceiling",
-        enabled=True,
-        state=ceiling_model,
-        val_split=splits.validation,
-        word_budget=word_budget,
-    )
+    # Per-step snapshots are for reporting. Unlike candidate scoring in the
+    # training steps, they do not participate in search or spend its budget.
+    with tracker.exclude_time():
+        entry0, exp_int, exp_fw = _snapshot_step_entry(
+            step_index=0,
+            step_name="large_ceiling",
+            enabled=True,
+            state=ceiling_model,
+            val_split=splits.validation,
+            word_budget=word_budget,
+            verification_timer=verification_timer,
+        )
     entries.append(replace(entry0, tuning_trials_used=ceiling_trials))
 
     state = ceiling_model
@@ -2850,14 +2961,16 @@ def run_compression_pipeline(
                 repair_trials += step_trials
                 # `_step_repair` returns its input unless a candidate scores strictly better.
                 improved = state is not before_state
-        step_entry, exp_int, exp_fw = _snapshot_step_entry(
-            step_index=idx,
-            step_name=step_name,
-            enabled=enabled,
-            state=state,
-            val_split=splits.validation,
-            word_budget=word_budget,
-        )
+        with tracker.exclude_time():
+            step_entry, exp_int, exp_fw = _snapshot_step_entry(
+                step_index=idx,
+                step_name=step_name,
+                enabled=enabled,
+                state=state,
+                val_split=splits.validation,
+                word_budget=word_budget,
+                verification_timer=verification_timer,
+            )
         entries.append(replace(step_entry, tuning_trials_used=step_trials, improved=improved))
 
     tracker.check_time()
@@ -2885,6 +2998,8 @@ def run_compression_pipeline(
         wall_seconds=tracker.wall_seconds,
         ceiling_cpu_seconds=ceiling_cpu,
         ceiling_wall_seconds=ceiling_wall,
+        isa_verification_cpu_seconds=verification_timer.cpu_seconds,
+        isa_verification_wall_seconds=verification_timer.wall_seconds,
     )
 
 
@@ -3436,10 +3551,12 @@ def build_phase1_artifacts(
         teacher=comp_res.large_ceiling_model
     ).train(train_splits, seed=seed, budget=distill_tracker, word_budget=word_budget)
     # The trackers are live clocks: read each one as its arm's training ends.
+    distill_tracker.check_time()
     distill_cpu, distill_wall = distill_tracker.cpu_seconds, distill_tracker.wall_seconds
     distilled_fw = distilled_model.build_firmware(word_budget=word_budget)
+    distill_verification = _ISAVerificationTimer(distill_tracker.budget)
     distilled_eq = (
-        equivalence.check_equivalence(distilled_fw) if distilled_fw.word_count.deployable else None
+        distill_verification.check(distilled_fw) if distilled_fw.word_count.deployable else None
     )
     distilled_val = _validation_score_summary(distilled_model, train_splits.validation)
 
@@ -3450,10 +3567,12 @@ def build_phase1_artifacts(
     direct_ruled_model = DirectWithRulesMethod(rules=comp_res.applied_rules).train(
         train_splits, seed=seed, budget=direct_tracker, word_budget=word_budget
     )
+    direct_tracker.check_time()
     direct_cpu, direct_wall = direct_tracker.cpu_seconds, direct_tracker.wall_seconds
     direct_fw = direct_ruled_model.build_firmware(word_budget=word_budget)
+    direct_verification = _ISAVerificationTimer(direct_tracker.budget)
     direct_eq = (
-        equivalence.check_equivalence(direct_fw) if direct_fw.word_count.deployable else None
+        direct_verification.check(direct_fw) if direct_fw.word_count.deployable else None
     )
     direct_val = _validation_score_summary(direct_ruled_model, train_splits.validation)
 
@@ -3580,15 +3699,21 @@ def build_phase1_artifacts(
     timing_doc = {
         "compression_pipeline_cpu_seconds": comp_res.cpu_seconds,
         "compression_pipeline_wall_seconds": comp_res.wall_seconds,
+        "compression_isa_verification_cpu_seconds": comp_res.isa_verification_cpu_seconds,
+        "compression_isa_verification_wall_seconds": comp_res.isa_verification_wall_seconds,
         "compression_trials_used": comp_res.trials_used,
         "ceiling_cpu_seconds": comp_res.ceiling_cpu_seconds,
         "ceiling_wall_seconds": comp_res.ceiling_wall_seconds,
         "ceiling_trials_used": comp_res.ceiling_trials_used,
         "distilled_student_cpu_seconds": distill_cpu,
         "distilled_student_wall_seconds": distill_wall,
+        "distilled_student_isa_verification_cpu_seconds": distill_verification.cpu_seconds,
+        "distilled_student_isa_verification_wall_seconds": distill_verification.wall_seconds,
         "distilled_student_trials_used": distill_tracker.trials_used,
         "direct_with_rules_cpu_seconds": direct_cpu,
         "direct_with_rules_wall_seconds": direct_wall,
+        "direct_with_rules_isa_verification_cpu_seconds": direct_verification.cpu_seconds,
+        "direct_with_rules_isa_verification_wall_seconds": direct_verification.wall_seconds,
         "direct_with_rules_trials_used": direct_tracker.trials_used,
     }
 

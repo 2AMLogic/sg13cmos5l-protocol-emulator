@@ -116,9 +116,10 @@ size without modifying `asm.py`:
   trial `max_trials + 1` raises `TuningBudgetExceededError`.
 - **Compute time (`max_cpu_seconds`, optional `max_wall_seconds`)** is
   measured via `time.process_time()` (and `time.monotonic()`) and recorded in
-  `timing.json`.  Exceeding the cap raises `TuningBudgetExceededError` and
+  `timing.json`. Exceeding the cap raises `TuningBudgetExceededError` and
   fails the run — it never silently shortens the trial loop, which would make
-  results vary with host speed.
+  results vary with host speed. The cap covers fitting and model selection;
+  post-selection ISA verification CPU and wall times are recorded separately.
 
 ## Exhaustive update-step equivalence (`equivalence.py`)
 
@@ -202,6 +203,10 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    under-tuned to act as a strict upper bound, so a compressed step can
    exceed its validation score. Each step entry records the trials it spent
    (`tuning_trials_used`) and, when `repair` ran, whether it `improved`.
+   Per-step snapshots, including their exhaustive ISA checks, are reporting
+   work outside the compression tuning allowance. `timing.json` records
+   ISA verification CPU and wall seconds separately for each of the
+   compressed, direct-with-rules and distilled arms.
 4. **Independent step switches (`--disable-step`):** each of the five steps —
    `prune_inputs`, `prune_units`, `apply_rules`, `quantise`, and `repair` —
    can be switched on and off independently (`CompressionConfig` or repeatable
@@ -210,6 +215,8 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    so that ablation starts from the same layout. Orders that would prune after
    `apply_rules` or `quantise` are refused. Protocol runs generate only the
    `train` and `validation` splits, and a split must declare the role it fills.
+   If `apply_rules` runs after quantisation or repair, the current integer
+   table is used for extraction, proof and rule baking.
 5. **Enumeration-verified `"exact"` vs `"approximate"` rules:** every rule in
    `rules.json` (`skip_step`, `remap_token`, or `override_delta`) names
    `replaced_part`. For a static table, `verify_rule_by_enumeration` checks
@@ -223,6 +230,13 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
      assumed `"exact"` from protocol datasheet folklore).
    - The proof is incremental: each candidate is compared as the accepted
      earlier rules alone against those rules followed by the candidate.
+     `validation_representation` identifies the quantised model used for
+     the proof's validation-step statistics. Before quantisation the actual
+     model can still contain floating-point weights, so each accepted rule also
+     records `active_model_validation`: the representation scored at
+     `apply_rules`, the number of validation examples, and disagreements
+     in (answer, commit time) before and after adding that rule. This can
+     be nonzero even for a rule admitted by `--exact-rules-only`.
    - With temporal units, `enumeration_status` is `unavailable_temporal_state`,
      both enumeration counts are null and the rule is classified as
      `"approximate"`. Validation compares the two updates at the same incoming
@@ -231,9 +245,16 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    - Token rules run in order. Baking and repair use the final destinations
      of all non-skipped inputs, so a remap can still reach a column whose own
      raw token maps elsewhere.
+   - A `skip_step` skips the table lookup and contributes zero score deltas.
+     Both the Python model and the ISA firmware still arbitrate thresholds
+     on the unchanged scores at that observation. This makes a zero-delta
+     skip preserve decisions even when the initial score meets a threshold.
    - A rule that cites a pruned input is dropped, never given a substitute
      condition. Every dropped candidate is listed with its reason under
      `rejected_rules` in `rules.json`.
+     Rule selection enforces the requested total word cap, including for
+     modelled budgets above 256. Hardware deployability is determined
+     separately by the assembled instruction and packed-table count.
    - An override is stored twice in an exportable model: baked into the dense
      table and again as instructions. The rule code words in a size comparison
      include the cost of that duplicate encoding.

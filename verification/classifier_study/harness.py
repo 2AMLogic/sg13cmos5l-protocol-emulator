@@ -210,6 +210,14 @@ def assert_not_contest_split(split: TaskSplit) -> None:
             assert_not_contest_traces(raw_traces)
 
 
+def assert_split_role(split: TaskSplit, role: str) -> None:
+    """Check the declared role before a split is consumed for tuning."""
+    if split.split_name != role:
+        raise ContestFenceError(
+            f"{role} slot holds a split declaring itself {split.split_name!r}"
+        )
+
+
 @dataclass(frozen=True)
 class TrainSplits:
     """Training and validation splits exposed to `StudyMethod.train`.
@@ -225,10 +233,7 @@ class TrainSplits:
         # The training boundary: a held-out file renamed to `validation.txt`
         # still declares its own role, and must not be tuned on.
         for role, split in (("train", self.train), ("validation", self.validation)):
-            if split.split_name != role:
-                raise ContestFenceError(
-                    f"{role} slot holds a split declaring itself {split.split_name!r}"
-                )
+            assert_split_role(split, role)
 
 
 @dataclass(frozen=True)
@@ -468,6 +473,18 @@ class TuningTracker:
                 raise TuningBudgetExceededError(
                     f"tuning wall time {wall:.4f} s exceeded cap {self.budget.max_wall_seconds:.4f} s"
                 )
+
+    @contextmanager
+    def exclude_time(self):
+        """Exclude reporting and verification performed outside model selection."""
+        self.check_time()
+        cpu_start = self.budget.cpu_clock()
+        wall_start = self.budget.wall_clock()
+        try:
+            yield
+        finally:
+            self._cpu_start += max(0.0, self.budget.cpu_clock() - cpu_start)
+            self._wall_start += max(0.0, self.budget.wall_clock() - wall_start)
 
     @contextmanager
     def trial(self):
@@ -1015,17 +1032,22 @@ def run_study(
         word_budget=word_budget,
     )
     tracker.check_time()
+    tuning_cpu_seconds = tracker.cpu_seconds
+    tuning_wall_seconds = tracker.wall_seconds
     model = trained.export_integer_model()
 
     fw = model.build_firmware(word_budget=word_budget)
 
-    eq_wall_start = time.monotonic()
     eq_report: Optional[equivalence.EquivalenceReport] = None
+    eq_cpu_s = eq_wall_s = 0.0
     if fw.word_count.deployable:
+        eq_cpu_start = tuning_budget.cpu_clock()
+        eq_wall_start = tuning_budget.wall_clock()
         eq_report = equivalence.check_equivalence(
             fw, max_combinations=equivalence_max_combinations
         )
-    eq_wall_s = max(0.0, time.monotonic() - eq_wall_start)
+        eq_cpu_s = max(0.0, tuning_budget.cpu_clock() - eq_cpu_start)
+        eq_wall_s = max(0.0, tuning_budget.wall_clock() - eq_wall_start)
 
     val_score, _ = evaluate_model_on_split(model, dataset.validation)
     test_score, test_answers = evaluate_model_on_split(model, dataset.test)
@@ -1084,8 +1106,9 @@ def run_study(
     }
 
     timing_payload = {
-        "cpu_seconds": tracker.cpu_seconds,
-        "wall_seconds": tracker.wall_seconds,
+        "cpu_seconds": tuning_cpu_seconds,
+        "wall_seconds": tuning_wall_seconds,
+        "equivalence_cpu_seconds": eq_cpu_s,
         "equivalence_wall_seconds": eq_wall_s,
         "max_cpu_seconds": tuning_budget.max_cpu_seconds,
         "trials_used": tracker.trials_used,
