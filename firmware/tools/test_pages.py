@@ -46,6 +46,18 @@ def test_mistakes_are_refused():
     fails([("a", "NOP\n" * 257)], "256")
 
 
+def test_named_numbers_and_data_words():
+    words, programs = pages.link([("a", ".equ BASE 0x10\nLDI R0, BASE+3 ; BASE stays here\nLDI R1, page(b, 2)\nHALT\n"),
+                                  ("b", "LDI R2, BASE\nHALT\n.word 0xBEEF\n.word 7\n")])
+    assert words[:3] == asm.assemble_text("LDI R0, 19\nLDI R1, 18\nHALT\n").words
+    assert words[256:] == [*asm.assemble_text("LDI R2, 16\nHALT\n").words, 0xBEEF, 7]
+    fails([("a", ".equ X 1\n"), ("b", ".equ X 2\n")], "defined twice")
+    fails([("a", ".equ X y\n")], "bad number")
+    fails([("a", ".word 65536\n")], "usage")
+    fails([("a", "LDI R0, page(a, 4)\n")], "")
+    fails([("a", "x: LDI R0, at(a.x, 1)\n")], "write page")
+
+
 def test_comments_are_left_alone():
     assert pages.link([("a", "HALT ; see page(zz)\n")])[0] == [0xF000]
 

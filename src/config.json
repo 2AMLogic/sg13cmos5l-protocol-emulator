@@ -122,6 +122,15 @@
   "//": "2026-12-28 (DR 0037): both setup margins drop from 8.0. The 1,024-word macro's slow-corner",
   "//": "clock-to-output is 2.1 ns longer than the 256-word one's, and on gds run 52228543585 the",
   "//": "post-CTS estimate stopped at 4.69 ns while the repair kept looking for 8 on 1,090 endpoints.",
+  "//": "",
+  "//": "2026-12-28 (DR 0037), routing: gds run 52235371720 ended with 59 routing errors, Metal3/Metal4",
+  "//": "shorts of three nets routed across an SRAM macro, because global routing had 767 more Metal3",
+  "//": "wires than tracks. GRT_ADJUSTMENT 0.15 (LibreLane default 0.3) stops the global router from",
+  "//": "holding back 30 % of the tracks: in this flow's container on one machine, up to detailed routing,",
+  "//": "global-routing overflow and routing errors both went to 0. The buffer memory (u_ext.u_sram) also",
+  "//": "moves to the middle of the row, between the engines that use it: also 0, reached sooner.",
+  "//": "Lower placement density and blocking the strip under the memories made congestion worse.",
+  "GRT_ADJUSTMENT": 0.15,
   "PL_RESIZER_SETUP_SLACK_MARGIN": 4.5,
   "RUN_POST_GRT_RESIZER_TIMING": 1,
   "GRT_RESIZER_SETUP_SLACK_MARGIN": 3.5,
@@ -220,15 +229,15 @@
           "orientation": "FS"
         },
         "u_eng2_pm.u_sram": {
-          "location": [653.2, 37.8],
-          "orientation": "FS"
-        },
-        "u_eng3_pm.u_sram": {
           "location": [911.72, 37.8],
           "orientation": "FS"
         },
-        "u_ext.u_sram": {
+        "u_eng3_pm.u_sram": {
           "location": [1170.24, 37.8],
+          "orientation": "FS"
+        },
+        "u_ext.u_sram": {
+          "location": [653.2, 37.8],
           "orientation": "FS"
         }
       },

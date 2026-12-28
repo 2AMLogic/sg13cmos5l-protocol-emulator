@@ -7,8 +7,12 @@ This tool adds two spellings to the assembler's language for that, both of
 which become plain `LDI`s:
 
     LDI R0, page(name)      PM_PAGE value that makes the next RUN enter `name`
-                            and leaves the data page at 0
+                            and sets the data page to 0
+    LDI R0, page(name, 2)   the same with data page 2
     LDI R0, at(name.label)  address of `label` in page `name`
+
+`.equ NAME value` in any page names a number for all of them; `NAME` or
+`NAME+3` may then stand where a number does.
 
 A page is named by its file, without `.asm`. The image is the pages in the
 order given; every page but the last is filled to 256 words with HALT.
@@ -25,19 +29,44 @@ import asm  # noqa: E402
 
 PAGE_WORDS = asm.WORD_COUNT
 HALT = 0xF000
-REF = re.compile(r"\b(page|at)\(\s*([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?\s*\)")
+REF = re.compile(r"\b(page|at)\(\s*([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?\s*(?:,\s*([0-3])\s*)?\)")
 
 
-def _substitute(text, page, names, labels):
-    """Replace page()/at() outside comments. `labels` None means first pass."""
+EQU = re.compile(r"^\s*\.equ\s+([A-Za-z_]\w*)\s+(\w+)\s*$")
+
+
+def _constants(pages):
+    """All .equ names, and the page texts without those lines."""
+    equ, texts = {}, []
+    for name, text in pages:
+        out = []
+        for line_no, line in enumerate(text.splitlines(), 1):
+            m = EQU.match(line.partition(";")[0])
+            if m:
+                if m[1] in equ:
+                    raise asm.AsmError(line_no, f"{name}: {m[1]!r} is defined twice")
+                try:
+                    equ[m[1]] = int(m[2], 0)
+                except ValueError:
+                    raise asm.AsmError(line_no, f"{name}: bad number {m[2]!r}") from None
+                line = ""
+            out.append(line)
+        texts.append("\n".join(out))
+    return equ, texts
+
+
+def _substitute(text, page, names, labels, equ):
+    """Replace page(), at() and .equ names outside comments. `labels` None means first pass."""
+    named = re.compile(r"\b(" + "|".join(map(re.escape, equ)) + r")\b(?:\+(\d+))?(?!\s*:)") if equ else None
+
     def value(m, line_no):
-        kind, name, label = m.groups()
+        kind, name, label, data = m.groups()
         if name not in names:
             raise asm.AsmError(line_no, f"{page}: no page named {name!r}")
-        if (kind == "at") != (label is not None):
+        if (kind == "at") != (label is not None) or (kind == "at" and data):
             raise asm.AsmError(line_no, f"{page}: write page(name) or at(name.label)")
         if kind == "page":
-            return str(names.index(name) << 4)
+            return str(names.index(name) << 4 | int(data or 0))
         if labels is None:
             return "0"
         if label not in labels[name]:
@@ -47,7 +76,10 @@ def _substitute(text, page, names, labels):
     out = []
     for line_no, line in enumerate(text.splitlines(), 1):
         code, sep, comment = line.partition(";")
-        out.append(REF.sub(lambda m: value(m, line_no), code) + sep + comment)
+        code = REF.sub(lambda m: value(m, line_no), code)
+        if named:
+            code = named.sub(lambda m: str(equ[m[1]] + int(m[2] or 0)), code)
+        out.append(code + sep + comment)
     return "\n".join(out) + "\n"
 
 
@@ -57,8 +89,10 @@ def link(pages):
     if not 1 <= len(names) <= 4 or len(set(names)) != len(names):
         raise ValueError("one to four pages with different names")
 
+    equ, texts = _constants(pages)
+
     def assemble(labels):
-        return {n: asm.assemble_text(_substitute(t, n, names, labels), n) for n, t in pages}
+        return {n: asm.assemble_text(_substitute(t, n, names, labels, equ), n) for n, t in zip(names, texts)}
 
     programs = assemble(None)
     programs = assemble({n: p.labels for n, p in programs.items()})

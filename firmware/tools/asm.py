@@ -578,6 +578,17 @@ def assemble_text(
                     raise AsmError(line_no, f".cyclesec {name!r} is empty")
                 closed_sections.append((name, start, end))
                 open_section = None
+            elif directive == ".word":
+                # Data in program memory (tables read with PM_DATA_*). Control
+                # flow must not reach it.
+                if len(parts) != 2 or not re.match(r"^(0x[0-9A-Fa-f]{1,4}|\d+)$", parts[1]) \
+                        or int(parts[1], 0) > 0xFFFF:
+                    raise AsmError(line_no, "usage: .word <0..65535>")
+                if len(program.instructions) >= WORD_COUNT:
+                    raise AsmError(line_no, f"program exceeds {WORD_COUNT} words")
+                word = int(parts[1], 0)
+                program.instructions.append(Instruction(
+                    len(program.instructions), word, ".word", f".word {word:#06x}", 1, line_no))
             else:
                 raise AsmError(line_no, f"unknown directive {parts[0]!r}")
             continue

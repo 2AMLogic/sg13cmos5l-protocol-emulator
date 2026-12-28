@@ -60,6 +60,7 @@ include loadseq
 include control-space
 include memory-expansion
 include firmware-edge-capture
+include firmware-classifier
 include primitives
 include firmware-spi-burst
 include reset-release-offsets

@@ -64,6 +64,7 @@ python3 verification/test_firmware_artifacts.py
 python3 firmware/tools/test_gen_boot_rom.py
 python3 firmware/tools/test_asm.py
 python3 firmware/tools/test_pages.py
+python3 firmware/tools/gen_classifier.py --check
 python3 firmware/tools/test_proto_dsl.py
 python3 firmware/tools/test_gen_can_2a.py
 python3 firmware/tools/test_gen_can_peer.py
