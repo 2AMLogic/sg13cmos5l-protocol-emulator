@@ -107,6 +107,7 @@ COLLAPSIBLE_EXPERIMENTS = frozenset({
     "signoff-baseline",
 })
 
+HOST_TXN_REQUEST = "verification/request-firmware-host-txn.json"
 REQUEST_RE = re.compile(r"^verification/request-[A-Za-z0-9._-]+\.json$")
 
 # A spelling Git may read as pathspec syntax instead of as a literal path: a
@@ -592,7 +593,8 @@ def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
 
 def mint(entry: dict, envelopes: dict[str, dict], xmls: dict[str, str | None],
          new_id: str, revision: str, now: dt.datetime, klt_version: str | None,
-         klt: list[str] | None = None, store_bytes: bool = False) -> Path:
+         klt: list[str] | None = None, store_bytes: bool = False,
+         transaction_rows: str | None = None) -> Path:
     path: Path = entry["path"]
     exp_dir = path.parent.parent
     new_rec = path.parent / f"{new_id}.md"
@@ -601,6 +603,13 @@ def mint(entry: dict, envelopes: dict[str, dict], xmls: dict[str, str | None],
         raise RuntimeError(f"{new_rec} or {art_dir} already exists; refusing to overwrite")
     if not new_id > entry["record_id"]:
         raise RuntimeError(f"new id {new_id} does not sort after {entry['record_id']}")
+    old_text = path.read_text(encoding="utf-8")
+    if entry["experiment"] == "firmware-host-txn":
+        from check_host_txn_record import table_parts
+        if HOST_TXN_REQUEST not in envelopes or not transaction_rows:
+            raise ValueError("cannot mint host-transaction evidence without run observations")
+        before, _, after = table_parts(old_text)
+        old_text = before + transaction_rows + after
     if store_bytes:
         import artifact_store
         art_dir = artifact_store.scratch_dir(new_id)
@@ -625,7 +634,6 @@ def mint(entry: dict, envelopes: dict[str, dict], xmls: dict[str, str | None],
             (art_dir / x_name).write_bytes(report.encode("utf-8"))
             files.append(x_name)
         names[req] = files
-    old_text = path.read_text(encoding="utf-8")
     old_meta = cr._extract_meta_block(old_text, path)
     summary = manifest_rel = None
     if store_bytes:
@@ -875,14 +883,19 @@ def main(argv: list[str] | None = None) -> int:
         klt_version = None
 
     cache: dict[str, tuple[dict, str | None]] = {}
+    host_txn_rows = None
     failed = 0
     for e in todo:
         try:
             for req in e["requests"]:
                 if req not in cache:
                     print(f"running {req} ...")
-                    cache[req] = run_request(klt, req)
-        except (RuntimeError, OSError) as exc:
+                    env, xml = run_request(klt, req)
+                    if req == HOST_TXN_REQUEST and env.get("status") == "pass":
+                        from check_host_txn_record import rows_from_run
+                        host_txn_rows = rows_from_run(env)
+                    cache[req] = env, xml
+        except (RuntimeError, OSError, ValueError) as exc:
             print(f"ERROR: {e['experiment']}: {exc}")
             failed += 1
             continue
@@ -899,8 +912,8 @@ def main(argv: list[str] | None = None) -> int:
         taken.add(new_id)
         try:
             new = mint(e, envs, xmls, new_id, revision, when, klt_version, klt,
-                       e["experiment"] in stored_exps)
-        except (RuntimeError, OSError) as exc:
+                       e["experiment"] in stored_exps, transaction_rows=host_txn_rows)
+        except (RuntimeError, OSError, ValueError) as exc:
             print(f"ERROR: {e['experiment']}: {exc}")
             failed += 1
             continue

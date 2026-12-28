@@ -106,6 +106,6 @@ and an unchecked host parity (caught by the byte comparison).
   protocol benches (UART TX, UART RX, SPI and I2C repeated START) in the
   `post-layout-sdf-regression` cocotb records. The silicon-assurance run's
   pull-ups are ideal and delay-free too, so neither run gives a pull-up rise
-  time, and there is no board.
+  time, and this program has not run on a board.
 - The stretch column's other candidate that samples a clock someone else
   drives (SWD target) is not built.
