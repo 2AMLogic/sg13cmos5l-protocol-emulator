@@ -1,5 +1,5 @@
 {
-  "commit": "b4d57f80e387354acc23a1b6efa6e42daba0e85b",
+  "commit": "4095cdeb3af6514e13ca0f8d281f901ec2409dae",
   "exact_definition": "enumerated across every possible quantised input token and class score state of the replaced sub-computation with zero disagreements",
   "format": "classifier-compression-rules 1",
   "git_dirty": false,
@@ -17,19 +17,19 @@
       "enumeration_status": "complete",
       "exactness": "exact",
       "matched_table_cells": 2,
-      "replaced_part": "score_delta_subtable[class=uart, pulse_band==0 & multi_wire==0]",
+      "replaced_part": "score_delta_subtable[class=ws2812, pulse_band==0 & multi_wire==0]",
       "resolved": {
-        "class_index": 0,
-        "delta_value": -7,
+        "class_index": 4,
+        "delta_value": -5,
         "kind": "override_delta",
         "mask": 14,
         "match": 0,
         "target_token": 0
       },
       "rule": {
-        "class_name": "uart",
-        "delta_value": -7,
-        "description": "Class 'uart' has constant quantised delta -7 across all 2 tokens with pulse_band==0 & multi_wire==0.",
+        "class_name": "ws2812",
+        "delta_value": -5,
+        "description": "Class 'ws2812' has constant quantised delta -5 across all 2 tokens with pulse_band==0 & multi_wire==0.",
         "feature_equals": [
           [
             "pulse_band",
@@ -43,8 +43,8 @@
         "kind": "override_delta",
         "mask": null,
         "match": null,
-        "name": "exact_const_uart_pulse_band0_multi_wire0",
-        "replaced_part": "score_delta_subtable[class=uart, pulse_band==0 & multi_wire==0]",
+        "name": "exact_const_ws2812_pulse_band0_multi_wire0",
+        "replaced_part": "score_delta_subtable[class=ws2812, pulse_band==0 & multi_wire==0]",
         "source": "extracted",
         "target_token": 0,
         "token_layout": null
@@ -52,7 +52,7 @@
       "validation_disagreement_rate": 0.0,
       "validation_representation": "quantised_score_table",
       "validation_step_disagreements": 0,
-      "validation_steps_checked": 915
+      "validation_steps_checked": 921
     },
     {
       "active_model_validation": {
@@ -62,7 +62,7 @@
         "representation": "floating_point_hidden_model"
       },
       "enumerated_combinations": 5120,
-      "enumerated_disagreements": 231,
+      "enumerated_disagreements": 240,
       "enumeration_status": "complete",
       "exactness": "approximate",
       "matched_table_cells": 4,
@@ -78,7 +78,7 @@
       "rule": {
         "class_name": "i2c",
         "delta_value": -15,
-        "description": "Sub-350 ns pulse (pulse_band==0) is shorter than nominal I2C Fast-mode t_LOW (1,250 ns); penalise i2c score by -15 (approximate because channel glitches can trigger short pulses).",
+        "description": "Sub-350 ns pulse (pulse_band==0) is shorter than nominal I2C Fast-mode t_LOW (1,250 ns); penalise i2c score by -15 (approximate because the first edge also uses band 0 and glitches can trigger short pulses).",
         "feature_equals": [
           [
             "pulse_band",
@@ -94,10 +94,10 @@
         "target_token": 0,
         "token_layout": null
       },
-      "validation_disagreement_rate": 0.13224,
+      "validation_disagreement_rate": 0.148751,
       "validation_representation": "quantised_score_table",
-      "validation_step_disagreements": 121,
-      "validation_steps_checked": 915
+      "validation_step_disagreements": 137,
+      "validation_steps_checked": 921
     }
   ],
   "settings": {
