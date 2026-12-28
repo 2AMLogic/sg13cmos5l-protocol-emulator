@@ -186,7 +186,7 @@ Tell us what you tested, under what conditions and what's still untested."*
 
 <!-- form-answer:Q14:begin -->
 ```text
-1) Post-freeze protocols and flash hot-swap: with frozen RTL (spec/isa-freeze.json), we demonstrated WS2812, open-drain PS/2 (docs/submission/row13-ps2.md), ARM SWD (docs/submission/row13-swd.md), a 3-engine bridge (verification/cocotb/multi_engine_bridge/test_multi_engine_bridge.py), and CRC-checked Engine-0 SPI-flash hot-loading (firmware/asm/supervisor.asm, verification/test_firmware_supervisor.py; viewer in site/) across RTL and 3-corner 4-state SDF (docs/silicon-assurance-audit.md). 2) 60 MHz 2-engine lockstep 10BASE-T Ethernet TX (verification/test_multi_engine_eth_10bt.py, spec/decision-records/0029-10base-t-transmit-in-firmware.md, Proposed): 3-corner post-route STA/SDF pass under 280 ps intra-tile skew. 3) Mechanized cycle-invariance proof to routed gates (formal/verify_spine.py, docs/formal-proofs.md): 109 Lean 4 theorems, 77 RTL SMT/PDR checks, 47/47 post-PnR LEC bundles. Untested: physical silicon, FPGA-board/link-partner hardware, TT mux/pad skew, SRAM SDF arcs, slow-bus non-polling I2C (#821).
+1) Live protocol following on two FPGA boards running the unmodified design: Board A switches protocol at random; Board B recognizes it, loads the matching program and replies: 1,024/1,024 unattended switches named, none wrong; CAN dropped twice, regained within 7 ms (verification/records/fpga-follow-demo/). 2) Protocols added after the ISA freeze (spec/isa-freeze.json): WS2812, PS/2, SWD, and 60 MHz 10BASE-T transmit (spec/decision-records/0029-10base-t-transmit-in-firmware.md, Proposed), all through 3-corner SDF (docs/silicon-assurance-audit.md). 3) Cycle-invariance proved down to routed gates (formal/verify_spine.py): 109 Lean 4 theorems, 47/47 LEC bundles. Untested: silicon, third-party devices, CAN transceivers, TT mux/pad skew, SRAM SDF arcs, slow-bus non-polling I2C (#821).
 ```
 <!-- form-answer:Q14:end -->
 
@@ -197,7 +197,7 @@ rerunning your tests."*
 
 <!-- form-answer:Q15:begin -->
 ```text
-Every protocol runs on the 4-engine RTL against an independent spec-derived oracle (verification/reference_models/), paired with fault-injected RTL, gate-level, and waveform mutants that oracles must reject. Unusual layers: 4-state (0/1/X/Z) 3-corner post-route SDF simulation across all 32 firmware/build/ images, 3 multi-engine workloads, 4 boot modes, and 10 async reset offsets (docs/silicon-assurance-audit.md); 156 ngspice-47 PSP103 3.3V pad/Pmod RC runs; RP2040/flash Digital Twin HIL (scripts/run_digital_twin_hil.py); formal proofs to routed gates (formal/verify_spine.py); and a CI-built 50 MHz ECP5 FPGA bitstream (fpga/icepi_zero/README.md; no board or silicon run yet). Rerun instructions: docs/submission/verification.md and manifests/evidence/testbenches.txt (npm run lint, scripts/run-rtl-benches.sh, python3 formal/verify_spine.py).
+Every protocol runs on the 4-engine RTL against an independent spec-derived oracle (verification/reference_models/), paired with fault-injected RTL, gate-level, and waveform mutants that oracles must reject. Unusual layers: 4-state (0/1/X/Z) 3-corner post-route SDF simulation across all 32 firmware/build/ images, 3 multi-engine workloads, 4 boot modes, and 10 async reset offsets (docs/silicon-assurance-audit.md); 156 ngspice-47 PSP103 3.3V pad/Pmod RC runs; RP2040/flash Digital Twin HIL (scripts/run_digital_twin_hil.py); formal proofs to routed gates (formal/verify_spine.py); and 50 MHz ECP5 boards (1,042/1,043 CAN frames acknowledged between boards; fpga/icepi_zero/README.md). No silicon yet. Rerun instructions: docs/submission/verification.md and manifests/evidence/testbenches.txt (npm run lint, scripts/run-rtl-benches.sh, python3 formal/verify_spine.py).
 ```
 <!-- form-answer:Q15:end -->
 
@@ -208,7 +208,7 @@ etc."*
 
 <!-- form-answer:Q16:begin -->
 ```text
-AI agents authored RTL, firmware, proofs, benches, and docs under role-separated review (docs/submission/ai-use.md), so we relied on mechanical gates rather than agent prose: 1) Hash-pinned ISA freeze (spec/isa-freeze.json, scripts/check_isa_freeze.py) preventing silent hardware helpers, plus scripts/check_architecture.py checking docs against firmware/tools/asm.py and verification/reference_models/isa.py. 2) formal/verify_spine.py: 109 Lean 4 theorems (0 sorry), 77 unbounded Yosys/Z3/ABC-PDR RTL checks, 47/47 post-route gate-level equivalence, and 21/21 killed mutants. 3) Append-only SHA-256-checked records (verification/check_records.py), independent protocol oracles across 3-corner SDF and ngspice, and two-key RATIFY-KEY spec governance (docs/ratification-gate.md). Limits: no silicon or physical FPGA-board measurements yet, and no independent human engineering audit.
+AI agents authored RTL, firmware, proofs, benches, and docs under role-separated review (docs/submission/ai-use.md), so we relied on mechanical gates rather than agent prose: 1) Hash-pinned ISA freeze (spec/isa-freeze.json, scripts/check_isa_freeze.py) preventing silent hardware helpers, plus scripts/check_architecture.py checking docs against firmware/tools/asm.py and verification/reference_models/isa.py. 2) formal/verify_spine.py: 109 Lean 4 theorems (0 sorry), 77 unbounded Yosys/Z3/ABC-PDR RTL checks, 47/47 post-route gate-level equivalence, and 21/21 killed mutants. 3) Append-only SHA-256-checked records (verification/check_records.py), independent protocol oracles across 3-corner SDF and ngspice, and two-key RATIFY-KEY spec governance (docs/ratification-gate.md). 4) FPGA board runs. Limits: no silicon yet, no third-party devices, no independent human audit.
 ```
 <!-- form-answer:Q16:end -->
 
@@ -219,6 +219,8 @@ format, and any unusual design techniques."*
 
 <!-- form-answer:Q17:begin -->
 ```text
+Project site (test results, documents and 3D layout): https://2amlogic.github.io/sg13cmos5l-protocol-emulator/
+
 Start here (PDF):
 - 2AMPE4 product brief, datasheet and programming guide: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/docs/product
 
@@ -237,7 +239,8 @@ Unusual techniques, verification, formal proofs, AI governance & interactive vie
 - Post-freeze protocols & 60 MHz 2-engine 10BASE-T TX (Proposed): docs/submission/row13-ws2812.md, docs/submission/row13-ps2.md, docs/submission/row13-swd.md, and spec/decision-records/0029-10base-t-transmit-in-firmware.md
 - Full verification & 6-track 3-corner 4-state SDF + ngspice pad audit (all pre-silicon): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/submission/verification.md and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/silicon-assurance-audit.md
 - AI agent workflow & two-key ratification trail: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/submission/ai-use.md
-- Two-board protocol-switch 3D run-log viewer & ECP5 FPGA twin (CI bitstream; no physical board run recorded): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/site/README.md and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/fpga/icepi_zero/README.md
+- Physical FPGA board results (not silicon): two-board protocol following, CAN between boards, and tracking of held-out signals: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/verification/records/fpga-follow-demo/records, https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/verification/records/fpga-can-handshake/records and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/verification/records/fpga-protocol-tracking/records
+- Two-board protocol-switch 3D run-log viewer (its bundled sample is hand-made, not a run) & ECP5 FPGA build: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/site/README.md and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/fpga/icepi_zero/README.md
 - External Pmod pinout & parts datasheet: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/info.md
 
 What it is for:

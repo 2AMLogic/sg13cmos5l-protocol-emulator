@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>2AMPE4 protocol emulator</title>
+<meta name="description" content="A chip with four small processors that speak whatever protocol you program. Documents, layout, and test results from FPGA boards.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--bg:#0b0e13;--up:#141a23;--ink:#eef2f6;--dim:#a9b4c0;--line:#2b3542;--cy:#3ee0e8;--or:#ffa028}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
+section{padding:clamp(32px,4.5vw,64px) max(5vw,16px)}section>*{max-width:1180px;margin-inline:auto}
+.up{background:var(--up)}
+h1{font-size:clamp(36px,5.4vw,60px);line-height:1.04;font-weight:700;letter-spacing:-.02em;margin:0 0 18px;text-wrap:balance}
+h2{font-size:clamp(26px,3.2vw,36px);line-height:1.12;font-weight:700;letter-spacing:-.01em;margin-block:0 16px}
+h3{font-size:19px;margin:0 0 4px}p{margin:0 0 14px}p,li{max-width:66ch}.dim{color:var(--dim)}a{color:var(--cy)}
+.wide{max-width:1180px}.wide>*{max-width:66ch}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;align-items:center}
+.hero img{width:100%;height:auto;display:block}.hero figure{margin:0}figcaption{color:var(--dim);font-size:15px;margin-top:8px}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}.go a{display:flex;align-items:center;min-height:46px;padding:0 20px;border:1px solid var(--cy);text-decoration:none;font-weight:700}.go a:first-child{background:var(--or);border-color:var(--or);color:#0b0e13}
+#plot{position:relative;margin-block:24px 8px}svg{display:block;width:100%}
+svg text{fill:var(--ink);font:700 15px "Helvetica Neue",Helvetica,Arial,sans-serif}svg .t{fill:var(--dim);font-weight:400;font-size:13px}
+#tip{position:absolute;pointer-events:none;background:#eef2f6;color:#0b0e13;padding:4px 9px;border-radius:4px;font-size:14px;white-space:nowrap;visibility:hidden}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:28px 40px}
+.grid b{display:block;font-size:clamp(28px,3vw,36px);line-height:1.15}
+table{border-collapse:collapse;width:100%;max-width:720px}th,td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:400;font-size:15px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--cy)}summary:focus-visible,a:focus-visible{outline:2px solid var(--or);outline-offset:3px}
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px}.docs a{display:block;padding:14px 0;border-top:1px solid var(--line);text-decoration:none}.docs a b{display:block;font-size:19px}.docs a span{color:var(--dim)}.docs a:hover b{text-decoration:underline}
+ul{margin-block:0;padding-left:20px}li{margin-bottom:8px}
+@media(max-width:600px){td,th{font-size:14px;padding-right:8px}}
+</style></head><body>
+<section><div class="hero"><div>
+<h1>One chip. You pick the protocol.</h1>
+<p>The 2AMPE4 has no UART, SPI or CAN block inside. It has four small processors that move pins at exactly the right clock cycle. Load a program and the pins speak your protocol.</p>
+<p class="dim">Our entry in the Jane Street protocol emulator ASIC competition, for the IHP SG13CMOS5L process.</p>
+<div class="go"><a href="datasheet.pdf">Read the datasheet</a><a href="@@REL@@">Latest release</a><a href="@@REPO@@">Source on GitHub</a></div>
+</div><figure><img src="die.jpg" width="1800" height="755" alt="Routed layout of the chip: a wide rectangle of logic with four memory blocks and an owl drawn in metal at the right."><figcaption>The routed layout, 1.72 × 0.71 mm. Not manufactured yet.</figcaption></figure></div></section>
+
+<section class="up"><h2>It recognized all @@N@@ random protocol switches</h2>
+<div class="wide"><p>Two FPGA boards ran the unmodified chip design. Board A switched protocol at random. Board B was told nothing: it had to notice, name the new protocol and load the matching program. Each dot is one switch, placed by how long the name took.</p></div>
+<div id="plot"><svg id="svg" role="img" aria-label="Dot plot of the time to name each switch. The table below gives the same times."></svg><div id="tip"></div></div>
+<details><summary>Show the times as a table</summary><table><thead><tr><th>Protocol<th>Switches<th>Median, ms<th>95 %, ms<th>Worst, ms</thead><tbody>@@TBL@@</tbody></table></details>
+<div class="wide"><p class="dim">FPGA boards, not silicon, 27 December 2026. @@N10@@ switches came about 10 seconds apart and @@N1@@ about 1 second apart, unattended. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Full record and raw logs</a></p></div></section>
+
+<section><h2>More test results</h2><div class="grid">
+<div><b>0</b>wrong names, and none given in @@QUIET@@ stretches of noise or silence. <span class="dim">FPGA, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
+<div><b>@@CAN@@ of @@CAN@@</b>CAN frames acknowledged from one board to the other. <span class="dim">FPGA, <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">record</a></span></div>
+<div><b>@@HOLD@@ hour</b>of CAN traffic without once losing track of it. <span class="dim">FPGA, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
+<div><b>@@SIM@@ of @@SIM@@</b>switches named by the same firmware in simulation, with similar times. <span class="dim">Simulation, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
+</div>
+<div class="wide" style="margin-top:32px"><h3>Why these come from one pair of boards</h3>
+<p>We ran the same tests on two pairs. The other pair is left out of the figures above because its link was faulty: in the same two-hour test it damaged @@E1@@ link frames, against @@E2@@ on this pair. We suspect a wire. In that test the receiver on the faulty pair also lost track of CAN @@DROP1@@ times, and @@FAIL1@@ of its @@TRY1@@ CAN frames failed in the CAN test. Its results are in the <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">demo</a> and <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">CAN</a> records.</p></div></section>
+
+<section class="up"><h2>How it works</h2><div class="grid">
+<div><h3>Protocols are programs</h3><p>Each protocol is a short program of up to 256 instruction words. Change the program and the same pins speak something else. <a href="@@B@@docs/submission/architecture.md">Architecture</a></p></div>
+<div><h3>The timing is known in advance</h3><p>An instruction takes the same time whatever the data, so the assembler can tell you to the cycle when a pin moves. This is <a href="@@B@@docs/formal-proofs.md">formally proved</a>.</p></div>
+<div><h3>Four engines run at once</h3><p>Each has its own memory and its own pins. One can load a new protocol while the others keep talking.</p></div>
+</div></section>
+
+<section><h2>Documents and downloads</h2><div class="docs">
+<a href="datasheet.pdf"><b>Datasheet</b><span>Pins, timing, electrical values and packages. PDF</span></a>
+<a href="programming-guide.pdf"><b>Programming guide</b><span>Write, check and load a program. PDF</span></a>
+<a href="product-brief.pdf"><b>Product brief</b><span>The chip on one page. PDF</span></a>
+<a href="@@REL@@"><b>Latest release</b><span>Layout, netlist, FPGA image and reports</span></a>
+<a href="@@VIEW@@"><b>Layout in 3D</b><span>Opens the Tiny Tapeout viewer</span></a>
+<a href="tinytapeout.gds"><b>Layout file</b><span>GDS, about 20 MB</span></a>
+<a href="demo/"><b>Animated demo</b><span>How a protocol switch works. It plays a hand-made sample, not a test run</span></a>
+<a href="@@B@@docs/submission/verification.md"><b>Verification</b><span>Everything we checked, and what we did not</span></a>
+<a href="@@B@@firmware/README.md"><b>Firmware and tools</b><span>Protocol programs, assembler and quick start</span></a>
+</div></section>
+
+<section class="up"><h2>What is not shown yet</h2><ul class="wide">
+<li>The chip has not been manufactured, so nothing here was measured on silicon.</li>
+<li>Our own firmware ran on both boards. We have not tested other makers' devices or real CAN transceivers.</li>
+<li>The link between the boards stretches the shortest WS2812 pulse from 400 to about 480 ns, so that signal was not at its true timing.</li>
+<li>In a harder test, one board tracked signals held back from development. It gave no wrong name while a known protocol played, but missed 21 of 140 changes to UART. <a href="@@V@@fpga-protocol-tracking/records/@@TR@@.md">Record</a></li>
+</ul></section>
+<script>
+{
+const N=@@NAMES@@,D=@@DATA@@; // time to the name, in units of 0.01 ms
+const svg=document.getElementById('svg'),tip=document.getElementById('tip'),K=Object.keys(D);let pts=[];
+const draw=()=>{const W=svg.clientWidth,s=W<600,l=s?66:88,row=s?60:72,H=row*K.length+44,lo=Math.log(.2),hi=Math.log(30);
+const x=v=>l+(Math.log(v)-lo)/(hi-lo)*(W-l-14);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);pts=[];
+let o='';for(const t of [.2,.5,1,2,5,10,20])o+=`<line x1="${x(t)}" x2="${x(t)}" y1="0" y2="${H-38}" stroke="#2b3542"/><text class="t" text-anchor="middle" x="${x(t)}" y="${H-18}">${t}${t==20?' ms':''}</text>`;
+K.forEach((k,i)=>{const c=row*i+row/2+4;o+=`<text x="0" y="${c+5}">${N[k]}</text><g fill="#3ee0e8" fill-opacity=".5">`;
+D[k].forEach((v,j)=>{const y=c+((j*0.618034)%1-.5)*(row-16),X=x(v/100);pts.push([X,y,k,v/100]);o+=`<circle cx="${X.toFixed(1)}" cy="${y.toFixed(1)}" r="${s?1.9:2.5}"/>`});o+='</g>'});
+svg.innerHTML=o};
+svg.addEventListener('pointermove',e=>{const b=svg.getBoundingClientRect(),X=e.clientX-b.left,Y=e.clientY-b.top;let m=null,d=196;for(const p of pts){const q=(p[0]-X)**2+(p[1]-Y)**2;if(q<d){d=q;m=p}}
+if(!m){tip.style.visibility='hidden';return}tip.textContent=`${N[m[2]]} named in ${m[3].toFixed(2)} ms`;tip.style.visibility='visible';tip.style.left=Math.max(0,Math.min(m[0]+10,b.width-tip.offsetWidth))+'px';tip.style.top=(m[1]-36)+'px'});
+svg.addEventListener('pointerleave',()=>tip.style.visibility='hidden');
+const ro=new ResizeObserver(draw);ro.observe(svg.parentNode);draw();
+}
+</script></body></html>

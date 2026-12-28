@@ -6,6 +6,8 @@
 
 python3 scripts/test_run_lint.py
 python3 verification/check_records.py
+python3 verification/check_host_txn_record.py
+python3 verification/test_host_txn_record.py
 python3 verification/test_check_records.py
 python3 verification/test_check_docs_records.py
 python3 verification/check_docs_records.py
@@ -58,6 +60,7 @@ python3 scripts/test_render_classifier_contest.py
 python3 scripts/render_classifier_contest.py --check
 python3 firmware/tools/test_mkflash.py
 python3 firmware/tools/test_host_link.py
+python3 firmware/tools/test_host_txn.py
 python3 verification/test_firmware_artifacts.py
 python3 firmware/tools/test_gen_boot_rom.py
 python3 firmware/tools/test_asm.py
@@ -88,6 +91,7 @@ python3 scripts/check_statistical_claims_na.py
 python3 scripts/test_check_rtl_bench_inventory.py
 python3 scripts/check_rtl_bench_inventory.py
 node --test site/tests/runlog.test.mjs site/tests/timeline.test.mjs site/tests/playback.test.mjs site/tests/assets.test.mjs site/tests/scene.test.mjs
+python3 site/home/build.py --check
 python3 scripts/test_check_home_paths.py
 python3 scripts/check_home_paths.py
 python3 scripts/test_check_evidence_hostnames.py
