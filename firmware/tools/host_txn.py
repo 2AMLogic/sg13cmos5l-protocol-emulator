@@ -15,8 +15,10 @@ the SHA-256 of its words (the evidence record names the digest for each run).
           without writing the power requests. Run it before ``connect``, and
           repeat it while an acknowledgment is still high after its request
           cleared (ARM IHI 0031G, B2.3.2). ``connect`` clears old errors,
-          requests debug and system power and checks CTRL/STAT for sticky
-          errors. Both power requests and their acknowledgments must be set.
+          requests debug and system power, then confirms CTRL/STAT is ready
+          for single-word transfers. Both power requests and their
+          acknowledgments must be set. Both commands select the sticky-error
+          clear mask from DPIDR.MIN.
           Power stays on through the line reset that starts every later
           request (B4.3.3). Repeat ``status`` then ``connect`` after a FAULT
           or a target reset.
@@ -98,12 +100,15 @@ SWD_STATUS = {
     SWD_NO_ACK: "no valid acknowledge",
     SWD_PARITY: "read parity error",
 }
-#: ABORT: clear every sticky error flag. CTRL/STAT: the debug and system power requests, and their acknowledges.
-SWD_ABORT_CLEAR = 0x0000001E
+#: ABORT clears STICKYORUN, WDATAERR and STICKYERR on both profiles, and STICKYCMP on a full DP.
+SWD_ABORT_CLEAR_MINIMAL, SWD_ABORT_CLEAR_FULL = 0x0000001C, 0x0000001E
+SWD_DPIDR_CHECK_MIN = 0xE1  # SWD table read mode that selects the ABORT path
 SWD_POWER_REQUEST, SWD_POWER_ACK = 0x50000000, 0xA0000000
 SWD_RESET_REQUEST, SWD_RESET_ACK = 0x04000000, 0x08000000  # CDBGRSTREQ, CDBGRSTACK
 #: CTRL/STAT flags cleared by ABORT: WDATAERR, STICKYERR, STICKYCMP, STICKYORUN.
 SWD_STICKY_FLAGS = 0x000000B2
+#: CTRL/STAT controls that must be zero: TRNCNT[23:12], TRNMODE[3:2] and ORUNDETECT[0].
+SWD_TRANSFER_CONTROLS = 0x00FFF00D
 #: CSW for word accesses (Size 0b010, no address increment). The bits above depend on the target's bus: this is the
 #: usual value for a Cortex-M (privileged data access by the debugger). ``--csw`` replaces it.
 SWD_CSW_WORD = 0x23000002
@@ -118,8 +123,7 @@ class RequestError(ValueError):
 class ResultError(Exception):
     """The reply is truncated, malformed, or reports a failed transaction.
 
-    Connect replies can also fail with ``kind`` set to ``sticky-error`` or
-    ``power-pending`` after the frame itself passes validation.
+    Status and connect also check CTRL/STAT after the frame passes validation.
     """
 
 
@@ -276,15 +280,21 @@ class SwdRequest:
         self.validate()
         words = [_ldi(2, 0x9E), _ldi(2, 0xE7), _ldi(3, 0x80)]          # the switch, the reset macro
         # After a line reset the only valid request is a DPIDR read (ARM IHI 0031G, B4.3.3).
-        words += [_ldi(0, SWD_REQ_DPIDR_R), _ldi(1, 0xA1)]
+        words.append(_ldi(0, SWD_REQ_DPIDR_R))
         if self.op in ("status", "connect"):
-            words += self._write(SWD_REQ_ABORT_W, SWD_ABORT_CLEAR)
+            # The DPIDR read skips the full-DP path on a minimal port. On a
+            # full port the skip word after ABORT bypasses the other write.
+            words.append(_ldi(1, SWD_DPIDR_CHECK_MIN))
+            words += self._write(SWD_REQ_ABORT_W, SWD_ABORT_CLEAR_FULL)
+            words.append(_ldi(3, 0x87))
+            words += self._write(SWD_REQ_ABORT_W, SWD_ABORT_CLEAR_MINIMAL)
             words += self._write(SWD_REQ_SELECT_W, 0)
             if self.op == "connect":
                 words += self._write(SWD_REQ_CTRL_W, SWD_POWER_REQUEST)
             words += [_ldi(0, SWD_REQ_CTRL_R), _ldi(1, 0x21)]
             words.append(_ldi(3, 0x00))
             return words
+        words.append(_ldi(1, 0xA1))
         words += self._write(SWD_REQ_SELECT_W, 0)
         words += self._write(SWD_REQ_CSW_W, self.csw)                   # CSW.Size is unknown after reset
         words += self._write(SWD_REQ_TAR_W, self.address)
@@ -449,7 +459,7 @@ def decode_swd_status(reply: Sequence[int]) -> Result:
 
 
 def decode_swd_connect(reply: Sequence[int]) -> Result:
-    """Require clear sticky flags, no reset request and both complete power REQ/ACK pairs."""
+    """Check that the DP is powered and ready for single-word transfers."""
     frame = bytes(reply)
     result = decode_result(frame, "swd", SWD_READ_SLOTS)
     ctrl_stat = result.word
@@ -464,6 +474,11 @@ def decode_swd_connect(reply: Sequence[int]) -> Result:
         raise _frame_error("swd", "reset-request",
                            f"a debug reset is requested (CTRL/STAT {ctrl_stat:#010x}), "
                            "run status until it succeeds, then connect", frame)
+    if ctrl_stat & SWD_TRANSFER_CONTROLS:
+        raise _frame_error("swd", "transfer-controls",
+                           f"unexpected transfer controls (CTRL/STAT {ctrl_stat:#010x}). "
+                           "Expected ORUNDETECT, TRNMODE and TRNCNT to be zero. "
+                           "Run status until it succeeds, then connect", frame)
     # An ACK may still be high after its request clears during power-down;
     # another connect would raise that request too early (IHI 0031G, B2.3.2).
     required_power = SWD_POWER_REQUEST | SWD_POWER_ACK

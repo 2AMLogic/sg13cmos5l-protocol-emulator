@@ -131,13 +131,17 @@ class TestSwdRequest(unittest.TestCase):
 
     def test_every_request_reads_dpidr_first(self):
         # the line reset ends at the reset macro (word 2); IHI 0031G B4.3.3
-        for req in (ht.SwdRequest("connect"), ht.SwdRequest("read", 0), ht.SwdRequest("write", 0, 0)):
-            self.assertEqual(req.table_words()[2:5], [ht._ldi(3, 0x80), ht._ldi(0, 0xA5), ht._ldi(1, 0xA1)])
+        for req, mode in ((ht.SwdRequest("status"), 0xE1), (ht.SwdRequest("connect"), 0xE1),
+                          (ht.SwdRequest("read", 0), 0xA1), (ht.SwdRequest("write", 0, 0), 0xA1)):
+            with self.subTest(op=req.op):
+                self.assertEqual(req.table_words()[2:5], [ht._ldi(3, 0x80), ht._ldi(0, 0xA5), ht._ldi(1, mode)])
 
     def test_connect_table(self):
         ldi = ht._ldi
         self.assertEqual(ht.SwdRequest("connect").table_words()[5:], [
             ldi(0, 0x81), ldi(1, 0), ldi(2, 0x1E), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(3, 0x04),     # ABORT
+            ldi(3, 0x87),                                                                               # skip the minimal-DP path
+            ldi(0, 0x81), ldi(1, 0), ldi(2, 0x1C), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(3, 0x0C),     # minimal-DP ABORT
             ldi(0, 0xB1), ldi(1, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(3, 0x04),        # SELECT
             ldi(0, 0xA9), ldi(1, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0x50), ldi(3, 0x04),     # CTRL/STAT
             ldi(0, 0x8D), ldi(1, 0x21), ldi(3, 0x00),                                                 # read it back
@@ -145,8 +149,8 @@ class TestSwdRequest(unittest.TestCase):
 
     def test_status_is_connect_without_the_power_write(self):
         connect = ht.SwdRequest("connect").table_words()
-        # connect's words 19..25 are the CTRL/STAT write
-        self.assertEqual(ht.SwdRequest("status").table_words(), connect[:19] + connect[26:])
+        # Both ABORT paths precede SELECT and the CTRL/STAT write.
+        self.assertEqual(ht.SwdRequest("status").table_words(), connect[:27] + connect[34:])
         code, image, err = run_main(["swd", "status"])
         self.assertEqual(code, 0, err)
         self.assertEqual(image, ht.SwdRequest("status").build_image().render())
@@ -210,6 +214,18 @@ class TestSwdRequest(unittest.TestCase):
                 self.assertIn("sticky error", err)
                 self.assertIn(f"{word:#010x}", err)
                 self.assertNotIn("power is not on yet", err)
+
+    def test_connect_rejects_non_normal_transfer_controls(self):
+        args = ["decode", "swd", "--op", "connect", "--bytes"]
+        # ORUNDETECT, both TRNMODE bits and every bit of TRNCNT[23:12].
+        for bit in (0, 2, 3, *range(12, 24)):
+            word = 0xF0000040 | (1 << bit)  # READOK is allowed independently
+            with self.subTest(ctrl_stat=hex(word)):
+                code, out, err = run_main([*args, swd_reply_hex(word)])
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("transfer controls", err)
+                self.assertIn(f"{word:#010x}", err)
+                self.assertIn("run status", err.lower())
 
     def test_refusals(self):
         cases = [

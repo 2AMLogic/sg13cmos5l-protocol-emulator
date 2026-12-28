@@ -335,14 +335,15 @@ its request cleared; repeat `status` until it succeeds, because `connect`
 must not request that power again before then (ARM IHI 0031G, B2.3.2). It also
 fails while a debug reset request is set without its acknowledgment, because
 `connect` clears that request and must not do so early (B2.4).
-`connect` clears old error flags and requests debug and system power. The
-decoder accepts CTRL/STAT only when sticky errors are clear, no debug reset is
-requested, and both power requests and their acknowledgments are set. During
-power-down an acknowledgment can stay high after its request clears. Run
-connect again while power-up is pending. Run status and then connect after a
-sticky error, after a FAULT, after the target loses power, when connect reports
-a debug reset request, or when connect reports a request low with its
-acknowledgment high.
+`connect` clears old error flags and requests debug and system power. Both
+commands choose the ABORT mask from DPIDR.MIN, clearing STICKYCMP only on full
+debug ports (B1.1). The connect decoder requires clear sticky flags, no debug
+reset request, both power requests and acknowledgments, and normal transfer
+controls (`ORUNDETECT`, `TRNMODE`, and `TRNCNT` all zero).
+Run connect again while power-up is pending. Repeat status until it succeeds,
+then run connect after a sticky error, a FAULT, power loss, an unexpected
+reset request or transfer control, or a power acknowledgment still high
+after its request cleared.
 Power stays on between requests. Every SWD request
 starts with a line reset and a DPIDR read, as ARM IHI 0031G
 (B4.3.3) requires, and every read or write sets the access port to 32-bit

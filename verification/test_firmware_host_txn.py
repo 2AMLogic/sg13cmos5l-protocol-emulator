@@ -276,6 +276,9 @@ class PoweredAp(MemAp):
     power_request: int = 0
     power_ack: int = 0
     wdataerr: bool = False
+    sticky_compare: bool = False
+    sticky_overrun: bool = False
+    transfer_controls: int = 0
     #: CTRL/STAT reads that still report the old ACKs during a transition
     power_delay: int = 0
     reset_request: int = 0
@@ -294,7 +297,8 @@ class PoweredAp(MemAp):
             self.power_ack = self.power_request << 1  # each ACK is one bit above its REQ
         self.reset_ack = 0 if self.reset_hold else self.reset_request << 1
         return (self.power_request | self.power_ack | self.reset_request | self.reset_ack
-                | (self.sticky_error << 5) | (self.wdataerr << 7))
+                | self.transfer_controls | (self.sticky_error << 5) | (self.wdataerr << 7)
+                | (self.sticky_compare << 4) | (self.sticky_overrun << 1))
 
 
 def powered_ap(mem=None):
@@ -318,6 +322,8 @@ class ScriptedTarget(SwdTarget):
 
     def _launch_ap_response(self, t, f, n):
         kind = (f.apn_dp, f.rn_w, (f.a3 << 1) | f.a2)
+        if n == 1 and self.ap.transfer_controls & 1:  # line reset with ORUNDETECT set
+            self.ap.sticky_overrun = True
         if n == 1 and kind != (0, 1, 0b00):
             self._v(t, "first-request-not-dpidr",
                     "the first request after a line reset must read DPIDR (IHI 0031G B4.3.3)")
@@ -326,7 +332,7 @@ class ScriptedTarget(SwdTarget):
             if f.apn_dp == 1 and not self.ap.powered:
                 self.ap.sticky_error = True
             # DPIDR read, CTRL/STAT read and ABORT write are the only requests a sticky flag lets through.
-            if (self.ap.sticky_error or self.ap.wdataerr) and kind not in (
+            if (self.ap.sticky_error or self.ap.wdataerr or self.ap.sticky_overrun) and kind not in (
                     (0, 1, 0b00), (0, 1, 0b01), (0, 0, 0b00)):
                 self.ack_overrides[n] = ACK_FAULT
         super()._launch_ap_response(t, f, n)
@@ -369,9 +375,17 @@ class ScriptedTarget(SwdTarget):
     def _ap_write(self, t, f, value):
         reg = (f.a3 << 1) | f.a2
         if f.apn_dp == 0 and reg == 0b00:
-            if value & 0x1E == 0x1E:
+            if value & 0x02:
+                if self.ap.idcode & (1 << 16):
+                    self._v(t, "minimal-abort", "STKCMPCLR must be zero when DPIDR.MIN is set (IHI 0031G B1.1)")
+                else:
+                    self.ap.sticky_compare = False
+            if value & 0x04:
                 self.ap.sticky_error = False
+            if value & 0x08:
                 self.ap.wdataerr = False
+            if value & 0x10:
+                self.ap.sticky_overrun = False
             self.ap.log.append(("write", "ABORT", value))
             return
         if f.apn_dp == 0 and reg == 0b01:
@@ -381,6 +395,7 @@ class ScriptedTarget(SwdTarget):
                         "CDBGRSTREQ cleared before CDBGRSTACK (IHI 0031G B2.4)")
             self.ap.power_request = value & ht.SWD_POWER_REQUEST
             self.ap.reset_request = value & ht.SWD_RESET_REQUEST
+            self.ap.transfer_controls = value & 0x00FFF00D  # TRNCNT, TRNMODE and ORUNDETECT
             self.ap.log.append(("write", "CTRL/STAT", value))
             return
         if f.apn_dp == 1 and reg == 0b00:
@@ -887,6 +902,75 @@ async def test_swd_connect_powers_the_target(dut):
             assert reply == [ht.TAG_STATUS, status] and len(model.acks) == n, (n, ack, reply)
     reply, _ = await run(connect, fresh(), "swd connect bad parity", flip_at=SWD_CONNECT_REQUESTS)
     assert reply[-2:] == [ht.TAG_STATUS, ht.SWD_PARITY]
+
+
+@cocotb.test()
+async def test_swd_startup_adapts_abort_to_dpidr(dut):
+    """The first write uses the right ABORT mask for both kinds of debug port."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    for op, decode in (("status", ht.decode_swd_status), ("connect", ht.decode_swd_connect)):
+        req = ht.SwdRequest(op)
+        for idcode, abort in ((0x0BC11477, 0x1C), (0x4BA00477, 0x1E)):
+            tag = f"{ht.describe(req)} on DPIDR {idcode:#010x}"
+            ap = PoweredAp(idcode=idcode, sticky_error=True, wdataerr=True, sticky_overrun=True,
+                           sticky_compare=(abort == 0x1E))
+            trace, image, model = await run_swd(dut, req, ap=ap)
+            grade_swd(trace, model, tag)
+            assert ap.log[:2] == [("read", "DPIDR", idcode), ("write", "ABORT", abort)]
+            assert sum(entry[1] == "ABORT" for entry in ap.log) == 1, ap.log
+            reply = bytes(strobed_bytes(trace))
+            assert decode(reply).word == (0xF0000000 if op == "connect" else 0)
+            dut._log.info(f"{tag}: image {image.sha256} reply {reply.hex(' ')}")
+
+    req = ht.SwdRequest("connect")
+    tag = f"{ht.describe(req)} with bad DPIDR parity"
+    ap = PoweredAp(idcode=0x0BC11477)
+    trace, image, model = await run_swd(dut, req, ap=ap, flip_at=1)
+    grade_swd(trace, model, tag)
+    assert ap.log == [("read", "DPIDR", ap.idcode)]
+    reply = bytes(strobed_bytes(trace))
+    assert reply == bytes((ht.TAG_STATUS, ht.SWD_PARITY))
+    dut._log.info(f"{tag}: image {image.sha256} reply {reply.hex(' ')}")
+
+
+@cocotb.test()
+async def test_swd_connect_rejects_wrong_transfer_controls(dut):
+    """Valid wire parity does not guarantee a normal-mode CTRL/STAT write."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    connect = ht.SwdRequest("connect")
+
+    async def run(req, ap, case, **faults):
+        tag = f"{ht.describe(req)} {case}"
+        trace, image, model = await run_swd(dut, req, ap=ap, **faults)
+        grade_swd(trace, model, tag)
+        reply = bytes(strobed_bytes(trace))
+        dut._log.info(f"{tag}: image {image.sha256} reply {reply.hex(' ')}")
+        return reply, model
+
+    async def reject_connect(ap, bit):
+        # Flip a read-only ACK bit as well, preserving write parity.
+        reply, model = await run(connect, ap, f"with transfer control bit {bit} set", flip_ctrl_bits=(bit, 29))
+        assert model.acks == [ACK_OK] * SWD_CONNECT_REQUESTS
+        assert ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS).word == (0xF0000000 | (1 << bit))
+        try:
+            ht.decode_swd_connect(reply)
+        except ht.ResultError as exc:
+            assert exc.kind == "transfer-controls", exc
+        else:
+            raise AssertionError(f"connect accepted transfer control bit {bit}")
+
+    for bit in (2, 3, 12):
+        await reject_connect(powered_ap(), bit)
+
+    ap = powered_ap()
+    await reject_connect(ap, 0)
+    reply, _ = await run(ht.SwdRequest("status"), ap, "after an overrun")
+    assert ht.decode_swd_status(reply).word == 0xF0000001
+    reply, _ = await run(connect, ap, "restoring normal transfer controls")
+    assert ht.decode_swd_connect(reply).word == 0xF0000000
+    read = ht.SwdRequest("read", 0x20000004)
+    reply, _ = await run(read, ap, "after normal transfer controls were restored")
+    assert ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS).word == ap.mem[read.address]
 
 
 @cocotb.test()
