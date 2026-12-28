@@ -296,6 +296,11 @@ a request (`0xA6`) and reply (`0xFC`) through the installed UART peer.
 A separate cold boot presents I²C and SPI bursts and checks the status,
 flash transactions, Engine 2 run bit and pin mask for each identification.
 
+All four Icarus tests passed at the 20 ns clock. CAN appeared at 3.395060 ms,
+rejection at 15.578180 ms and UART at 15.753860 ms on the pins. The ordered
+flash reads were slots 0, 1, 4 and 2. The event comparison admits one clock.
+[Cold-boot RTL record](../../verification/records/firmware-end-to-end/records/20261228-024232-3030fcb.md)
+
 ### 5.4 Findings
 
 The CAN-to-UART handoff is covered at the installed peer rate. On the

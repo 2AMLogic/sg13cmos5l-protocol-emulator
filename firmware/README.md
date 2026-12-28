@@ -2698,6 +2698,7 @@ what the pair does and records the readings and the results.
   (`0x42`) followed by a decoded XOR reply at 1 Mbaud. The return from UART
   to CAN is still undetected in 12 ms. The watch supervisor and classifier
   are exercised by `verification/request-firmware-protocol-switch.json`.
+  [Cold-boot RTL record](../verification/records/firmware-end-to-end/records/20261228-024232-3030fcb.md)
 - The switch corpus has 45 wrong names among 357 committed names. Its six
   steady-traffic rows come from the earlier scorer. See the
   [measurements and provenance](../verification/classifier/switch_results.md).
