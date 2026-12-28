@@ -2,7 +2,8 @@
 ; ISA (issue #913, DR 0031 Step 2a): Engine 2, the protocol engine.
 ;
 ; Engine 1 delivers one mailbox byte per wire bit (0x00 / 0x01), or one
-; end event (0x81 = confirmed SE0, 0x80 = sustained SE1). Engine 2:
+; end event (0x80 = sustained SE1, 0x81 = qualified EOP, 0x82 = malformed EOP).
+; Engine 2:
 ;   - removes stuffed 0s with its own P2 (LINE_CFG 0x64: NRZ mode, stuff
 ;     rule "after N ones", N = 6). Fed every wire bit, P2 raises LINE_STUF
 ;     exactly on the bit that follows six 1s, which inside a valid packet is
@@ -18,7 +19,7 @@
 ;     nibble, 11 event), so Engine 3 never has to tell a byte from a tag.
 ;   - reports the packet end to Engine 3 as an event message 0xC0 | code:
 ;       0xC1 EOP, on a byte boundary or after one dribble bit
-;       0xC4 EOP with a byte half assembled (a truncated packet)
+;       0xC4 malformed EOP or EOP with a byte half assembled (truncation)
 ;       0xC8 EOP after a bit-stuffing error (the packet was being discarded)
 ;       0xD0 sustained SE1 ended the packet
 ;
@@ -32,15 +33,15 @@
 ;           R2 = 0x80 (bit 7: set on event bytes), R3 = bits still to come.
 ;
 ; MBOX_DATA is read once per byte (DR 0031 s.5.4: the read pops). The bit
-; goes into R1 before the event test, because AND destroys R0. Only wire
-; bits reach P2. At an event R1[0] distinguishes SE0 from SE1, and R1[1]
-; holds the last de-stuffed bit. LINE_STUF still describes the last *wire*
-; bit. Reset all packet state in one place after reporting the event.
+; goes into R1 before the event test, so at EOP R1[1] holds the last
+; de-stuffed bit. The event test preserves R0 and wire bits restore the
+; inbox mask in R2 before continuing. Only wire bits reach P2. LINE_STUF
+; still describes the last *wire* bit. Reset all packet state in one place.
 ;
 ; Timing (the .cyclesec totals below): the mailbox poll is 3 cycles, an
-; ordinary bit 13 from the popping RCTL back to the poll, a stuffed bit 14,
-; and the byte boundary 26. The event path reaches its write only after
-; Engine 3 has had time to pop the last byte's high nibble (DR 0035 s.3).
+; ordinary bit 14 from the popping RCTL back to the poll, a stuffed bit 15,
+; and the byte boundary 26. The next event cannot overtake the final
+; byte's high nibble (DR 0035 s.3).
 
 .cyclesec e2_init
 init:
@@ -66,25 +67,26 @@ poll:
         RCTL   R0, MBOX_DATA    ; 1  the byte (pops it; the only read)
         SHF    R1, LEFT         ; 1
         OR     R1, R0           ; 1  bit 0 = the new bit
-        AND    R0, R2           ; 1  Z iff a data bit (R0 is destroyed)
+        AND    R2, R0           ; 1  Z iff a data bit (R0 retains the code)
         BNZ    event            ; 1
+        LDI    R2, 0x80         ; 1  restore the inbox mask
         WCTL   LINE_PUT, R1     ; 1  P2 counts the run from the new bit in R1[0]
         RCTL   R0, LINE_STUF    ; 1  overwrites R0 with the stuff flag
         AND    R0, R0           ; 1  Z iff the bit was not stuffed
         BNZ    stuffed          ; 1
         LDI    R0, 1            ; 1
         SUB    R3, R0           ; 1  Z on the eighth bit
-        BZ     byte_end         ; 1  -> 12 cycles from the popping RCTL
-        JMP    poll             ; 1  -> 13 cycles, back to polling
+        BZ     byte_end         ; 1  -> 13 cycles from the popping RCTL
+        JMP    poll             ; 1  -> 14 cycles, back to polling
 .endcyclesec
 
 .cyclesec e2_byte_end
-byte_end:                       ; 13
-        LDI    R0, 0x0F         ; 13
-        AND    R0, R1           ; 14  R0 = low nibble
-        OR     R0, R2           ; 15  tagged 0x80
-        WCTL   MBOX_DATA, R0    ; 16
-        WAIT   2                ; 17..19  the two nibbles are 8 cycles apart: Engine 3,
+byte_end:                       ; 14
+        LDI    R0, 0x0F         ; 14
+        AND    R0, R1           ; 15  R0 = low nibble
+        OR     R0, R2           ; 16  tagged 0x80
+        WCTL   MBOX_DATA, R0    ; 17
+        WAIT   1                ; 18..19  the two nibbles are 7 cycles apart: Engine 3,
         SHF    R1, RIGHT        ; 20      polling every 3, pops the first at most 6
         SHF    R1, RIGHT        ; 21      cycles after it is written
         SHF    R1, RIGHT        ; 22
@@ -100,7 +102,7 @@ stuffed:
         AND    R0, R1           ; 1  the stuffed bit must be a 0; a 1 is a stuff error
         BNZ    reject           ; 1  a seventh 1: stuff error
         SHF    R1, RIGHT        ; 1  take the stuffed bit out of the byte again
-        JMP    poll             ; 1  -> 14 cycles from the popping RCTL
+        JMP    poll             ; 1  -> 15 cycles from the popping RCTL
 .endcyclesec
 
 ; ---------------------------------------------------------------------------
@@ -128,9 +130,14 @@ reject:
 ; ---------------------------------------------------------------------------
 .cyclesec e2_event
 event:                          ; 5 clocks after the popping RCTL
-        LDI    R0, 0x01
-        AND    R0, R1
-        BZ     ev_se1           ; 0x80: sustained SE1
+        LDI    R2, 0x81
+        XOR    R0, R2
+        BZ     ev_eop
+        LDI    R2, 0x02         ; 0x82 ^ 0x81 = 3, 0x80 ^ 0x81 = 1
+        AND    R0, R2
+        BNZ    ev_trunc         ; malformed EOP
+        JMP    ev_se1
+ev_eop:
         LDI    R0, 0x08         ; on a byte boundary?
         XOR    R0, R3           ; Z iff R3 = 8
         BZ     ev_aligned

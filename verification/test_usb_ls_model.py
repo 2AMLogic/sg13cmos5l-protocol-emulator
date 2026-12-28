@@ -30,6 +30,7 @@ from __future__ import annotations
 import random
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -37,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reference_models.usb_ls import (  # noqa: E402
     LS_BIT_PERIOD_NS,
     LS_EOP_SE0_MIN_NS,
+    LS_SE0_CROSSOVER_MAX_NS,
     LsHostPacket,
     render_ls_host_waveform,
     UsbLsReceiver,
@@ -214,6 +216,56 @@ class TestUsbLsReceiver(unittest.TestCase):
         res = receiver.decode(wave.samples_every_ns(1.0))
         self.assertEqual([v.kind for v in res.violations], ["bit-timing"])
         self.assertTrue(res.packets[0].crc_ok)
+
+    def test_receiving_device_timing_includes_both_packet_endpoints(self):
+        setup = LsHostPacket(self.setup_bits)
+        receiver = UsbLsReceiver(nominal_bit_period=LS_BIT_PERIOD_NS,
+                                 edge_tolerance=71.0, sample_resolution=1.0)
+        for rate in (0.015, -0.015):
+            with self.subTest(rate=rate):
+                wave = render_ls_host_waveform([setup], bit_period_ns=LS_BIT_PERIOD_NS / (1 + rate))
+                shift = 71.0 if rate > 0 else -71.0
+                for index, delta in ((1, shift), (-2, -shift)):
+                    t, dp, dm = wave.levels[index]
+                    wave.levels[index] = (t + delta, dp, dm)
+                for samples in (wave.levels, wave.samples_every_ns(1.0)):
+                    res = receiver.decode(samples, t_end=wave.end_ns)
+                    self.assertEqual(res.violations, [])
+                    self.assertTrue(res.packets[0].crc_ok)
+
+    def test_receiving_device_timing_includes_sample_resolution(self):
+        wave = render_ls_host_waveform(
+            [LsHostPacket(self.setup_bits)], bit_period_ns=LS_BIT_PERIOD_NS / 1.015, t0_ns=0.997)
+        for index, shift in ((3, 71.0), (4, -71.0)):
+            t, dp, dm = wave.levels[index]
+            wave.levels[index] = (t + shift, dp, dm)
+        receiver = UsbLsReceiver(nominal_bit_period=LS_BIT_PERIOD_NS,
+                                 edge_tolerance=71.0, sample_resolution=1.0)
+        for samples in (wave.levels, wave.samples_every_ns(1.0)):
+            res = receiver.decode(samples, t_end=wave.end_ns)
+            self.assertEqual(res.violations, [])
+            self.assertTrue(res.packets[0].crc_ok)
+
+    def test_host_crossover_grades_the_same_as_transitions_and_samples(self):
+        data = LsHostPacket(encode_data_bits(make_pid(3), bytes(range(8))))
+        receiver = UsbLsReceiver(
+            nominal_bit_period=LS_BIT_PERIOD_NS, edge_tolerance=71.0,
+            eop_se0_min=LS_EOP_SE0_MIN_NS, se0_crossover_limit=LS_SE0_CROSSOVER_MAX_NS,
+            sample_resolution=1.0)
+        for duration in (80.0, 500.0):
+            with self.subTest(duration=duration):
+                packet = replace(data, glitch_after_wire_bit=(20, duration))
+                wave = render_ls_host_waveform([packet])
+                transitions = receiver.decode(wave.levels, t_end=wave.end_ns)
+                sampled = receiver.decode(wave.samples_every_ns(1.0))
+                kinds = {v.kind for v in transitions.violations}
+                self.assertEqual(kinds, {v.kind for v in sampled.violations})
+                if duration == 500.0:
+                    self.assertTrue({"eop", "framing"} <= kinds, kinds)
+                else:
+                    self.assertEqual(kinds, set())
+                    self.assertTrue(transitions.packets[0].crc_ok)
+                self.assertTrue(all(a[0] < b[0] for a, b in zip(wave.levels, wave.levels[1:])))
 
     def test_rejects_illegal_se1_glitch(self):
         wf = render_ls_waveform([self.setup_bits], bit_period=33)

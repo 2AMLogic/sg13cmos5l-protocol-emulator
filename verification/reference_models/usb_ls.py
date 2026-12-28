@@ -416,8 +416,8 @@ def render_ls_host_waveform(
 ) -> LsHostWaveform:
     """Render `packets` as a low-speed host's line, with edge jitter.
 
-    The host's bit period is `bit_period_ns`: pass 666.667 * (1 +- 0.015) for
-    the s.7.1.11 clock offset. Every NRZI transition after a packet's first
+    The host's bit period is `bit_period_ns`: divide the nominal period by
+    1 plus the fractional bit-rate offset. Every NRZI transition after a packet's first
     is displaced from its nominal time by a uniform random amount in
     `+-edge_jitter_ns` (seeded, so a bench and its record name the same
     line); two consecutive transitions are then up to `2 * edge_jitter_ns`
@@ -426,7 +426,7 @@ def render_ls_host_waveform(
     nominal bit times.
     """
     rng = random.Random(f"ls-host:{jitter_seed}:{len(packets)}")
-    levels: List[Tuple[float, int, int]] = [(0.0, *state_to_pins("J"))]
+    events = {0.0: state_to_pins("J")}
     starts: List[float] = []
     t = t0_ns + idle_bits * bit_period_ns
     for pkt in packets:
@@ -440,21 +440,24 @@ def render_ls_host_waveform(
                 ts += rng.uniform(-edge_jitter_ns, edge_jitter_ns)
             if pkt.slip_after_wire_bit and pkt.slip_after_wire_bit[0] == i:
                 ts += pkt.slip_after_wire_bit[1]
-            if st != prev:
-                levels.append((ts, *state_to_pins(st)))
             if pkt.glitch_after_wire_bit and pkt.glitch_after_wire_bit[0] == i:
-                levels.append((ts, 0, 0))
-                levels.append((ts + pkt.glitch_after_wire_bit[1], *state_to_pins(st)))
+                # During a crossover the line enters SE0 before reaching st.
+                events[ts] = (0, 0)
+                events[ts + pkt.glitch_after_wire_bit[1]] = state_to_pins(st)
+            elif st != prev:
+                events[ts] = state_to_pins(st)
             prev = st
         t_end_bits = t + (len(states) + pkt.dribble_bits) * bit_period_ns
-        if pkt.eop_se0_ns is None:
-            levels.append((t_end_bits, *state_to_pins("J")))
-            t_next = t_end_bits
-        else:
-            levels.append((t_end_bits, 0, 0))
-            levels.append((t_end_bits + pkt.eop_se0_ns, *state_to_pins("J")))
-            t_next = t_end_bits + pkt.eop_se0_ns
+        t_next = t_end_bits
+        if pkt.eop_se0_ns is not None:
+            events[t_end_bits] = (0, 0)
+            t_next += pkt.eop_se0_ns
+        events[t_next] = state_to_pins("J")
         t = t_next + idle_bits * bit_period_ns
+    levels: List[Tuple[float, int, int]] = []
+    for time, pins in sorted(events.items()):
+        if not levels or levels[-1][1:] != pins:
+            levels.append((time, *pins))
     return LsHostWaveform(
         levels=levels,
         packets=list(packets),
@@ -536,7 +539,10 @@ def _compress_spans(
     """Convert timestamped `(t, d_plus, d_minus)` samples/transitions into contiguous spans."""
     if not samples:
         return []
-    ordered = sorted((float(t), int(bool(dp)), int(bool(dm))) for t, dp, dm in samples)
+    ordered = sorted(
+        ((float(t), int(bool(dp)), int(bool(dm))) for t, dp, dm in samples),
+        key=lambda sample: sample[0],
+    )
     if t_end is None:
         if len(ordered) >= 2:
             step = ordered[-1][0] - ordered[-2][0]
@@ -617,8 +623,9 @@ class UsbLsReceiver:
 
     def _edges_fit_one_clock(self, edges: Sequence[Tuple[int, float]]) -> bool:
         """True if some `t0` and in-range period `T` put every `(k, t)` edge
-        within `edge_tolerance` of `t0 + k*T`. For a fixed `T` that is a bound
-        of `2 * edge_tolerance` on every pair, so intersect the pairs' ranges.
+        within `edge_tolerance` of `t0 + k*T`. Subtracting two timestamps
+        allows both edge errors and up to one sampling step of relative
+        rounding. Intersect every pair's allowed period range.
         """
         rate = self.rate_tolerance_pct / 100.0
         lo = self.nominal_bit_period / (1.0 + rate)
@@ -628,7 +635,9 @@ class UsbLsReceiver:
             for k1, t1 in edges[n + 1:]:
                 lo = max(lo, (t1 - t0 - slack) / (k1 - k0))
                 hi = min(hi, (t1 - t0 + slack) / (k1 - k0))
-        return lo <= hi
+                if lo > hi:
+                    return False
+        return True
 
     def decode(
         self,
@@ -749,73 +758,57 @@ class UsbLsReceiver:
                         )
                     )
 
-        # --- Quantize each differential span against the nominal 1.50 Mb/s clock ---
-        # Because 6-ones bit stuffing bounds any valid differential run to <= 7 bit
-        # times (and 7 * 0.05 < 0.5), edge-to-edge quantization against the nominal
-        # receiver clock recovers the exact symbol run while grading every span and
-        # the full-packet average rate against USB 1.1 section 7.1.11 (+-1.50%).
-        ref_period = self.nominal_bit_period
-
+        # The nominal clock identifies the integer run length between edges.
+        # Receiving-device timing is graded once against a shared packet clock.
+        # The default transmitter grader still checks each span and the average.
+        device_timing = self.edge_tolerance > 0 or self.sample_resolution > 0
+        edges = [(0, t_start)]
         wire_states: List[str] = []
         for sp in body_spans:
             pkt.span_durations.append(sp.duration)
-            nbits = max(1, int(round(sp.duration / ref_period)))
+            nbits = max(1, int(round(sp.duration / self.nominal_bit_period)))
             per_bit = sp.duration / nbits
             pkt.bit_periods.append(per_bit)
-            span_rate_err = self._rate_err_pct(per_bit)
-            # Both edges of a span may each be displaced by `edge_tolerance`.
-            excess = sp.duration - 2 * self.edge_tolerance, sp.duration + 2 * self.edge_tolerance
-            if (self._rate_err_pct(excess[1] / nbits) > self.rate_tolerance_pct + 1e-9
-                    or self._rate_err_pct(excess[0] / nbits) < -self.rate_tolerance_pct - 1e-9):
-                res.violations.append(
-                    UsbViolation(
-                        "bit-timing",
-                        f"span at {sp.t_start:.1f} ({nbits} bit(s), {per_bit:.3f}/bit) deviates "
-                        f"{span_rate_err:+.2f}% from nominal (limit +-{self.rate_tolerance_pct:.2f}%)",
-                        sp.t_start,
-                    )
-                )
             wire_states.extend([sp.state] * nbits)
+            edges.append((len(wire_states), sp.t_end))
+            if not device_timing:
+                span_rate_err = self._rate_err_pct(per_bit)
+                if abs(span_rate_err) > self.rate_tolerance_pct + 1e-9:
+                    res.violations.append(
+                        UsbViolation(
+                            "bit-timing",
+                            f"span at {sp.t_start:.1f} ({nbits} bit(s), {per_bit:.3f}/bit) deviates "
+                            f"{span_rate_err:+.2f}% from nominal (limit +-{self.rate_tolerance_pct:.2f}%)",
+                            sp.t_start,
+                        )
+                    )
 
-        # A receiving device's edge allowance is per edge, not per span: all of
-        # a packet's edges must fit one clock, or adjacent spans could each
-        # spend the allowance and cancel in the packet average.
-        if self.edge_tolerance > 0:
-            edges = [(0, t_start)]
-            count = 0
-            for sp in body_spans:
-                count += max(1, int(round(sp.duration / ref_period)))
-                edges.append((count, sp.t_end))
+        pkt.wire_bit_count = len(wire_states)
+        pkt.avg_bit_period = (t_body_end - t_start) / pkt.wire_bit_count
+        pkt.rate_error_pct = self._rate_err_pct(pkt.avg_bit_period)
+        if device_timing:
             if eop_sp is None:
-                edges.pop()  # the capture ended; that is not an edge
+                edges.pop()  # the capture ended without a line transition
             if not self._edges_fit_one_clock(edges):
                 res.violations.append(
                     UsbViolation(
                         "bit-timing",
-                        f"no single bit period within +-{self.rate_tolerance_pct:.2f}% places "
-                        f"every edge within +-{self.edge_tolerance:.2f} of its cell",
+                        f"no single bit period within +-{self.rate_tolerance_pct:.2f}% fits "
+                        f"every edge within +-{self.edge_tolerance:.2f} "
+                        f"and sampling resolution {self.sample_resolution:.2f}",
                         t_start,
                     )
                 )
-
-        pkt.wire_bit_count = len(wire_states)
-        if pkt.wire_bit_count > 0:
-            pkt.avg_bit_period = (t_body_end - t_start) / pkt.wire_bit_count
-            pkt.rate_error_pct = self._rate_err_pct(pkt.avg_bit_period)
-            slack = self.edge_tolerance
-            count = pkt.wire_bit_count
-            if (self._rate_err_pct((t_body_end - t_start + slack) / count) > self.rate_tolerance_pct + 1e-9
-                    or self._rate_err_pct((t_body_end - t_start - slack) / count)
-                    < -self.rate_tolerance_pct - 1e-9):
-                res.violations.append(
-                    UsbViolation(
-                        "bit-rate",
-                        f"packet bit rate error {pkt.rate_error_pct:+.2f}% "
-                        f"(avg period {pkt.avg_bit_period:.3f} vs nominal {self.nominal_bit_period:.3f}) "
-                        f"exceeds +-{self.rate_tolerance_pct:.2f}%",
-                        t_start,
-                    )
+        elif abs(pkt.rate_error_pct) > self.rate_tolerance_pct + 1e-9:
+            res.violations.append(
+                UsbViolation(
+                    "bit-rate",
+                    f"packet bit rate error {pkt.rate_error_pct:+.2f}% "
+                    f"(avg period {pkt.avg_bit_period:.3f} vs nominal {self.nominal_bit_period:.3f}) "
+                    f"exceeds +-{self.rate_tolerance_pct:.2f}%",
+                    t_start,
                 )
+            )
 
         # --- Independent NRZI decoding and 6-ones bit-destuffing ---
         wire_bits = nrzi_decode_ls(wire_states, initial_state="J")

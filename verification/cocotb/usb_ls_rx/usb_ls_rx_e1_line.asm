@@ -22,8 +22,9 @@
 ; Mailbox bytes to Engine 2 (default DR 0027 ring 1 -> 2):
 ;   0x00 decoded wire bit 0 (a change was seen in the cell)
 ;   0x01 decoded wire bit 1 (no change in the cell)
-;   0x81 SE0 seen (start of an EOP, a keep-alive, or a bus reset)
 ;   0x80 sustained SE1 ended a packet; discard through the following confirmed SE0
+;   0x81 EOP: confirmed SE0 followed by idle J
+;   0x82 malformed EOP: SE0 exited on K/SE1 or the return to J was interrupted
 ;
 ; SE0 glitch filter (DR 0031 s.8, "SE0 glitches at the crossover"): USB 2.0
 ; s.7.1.4 lets a receiver ignore an SE0 shorter than 210 ns at a transition.
@@ -81,7 +82,7 @@ idle_se0:                       ; I+7
         BZ    idle              ; I+16  a glitch on an idle line: nothing happened
         AND   R0, R2            ; I+17  original SE1 gives 1 after XOR with J
         BNZ   wait_j            ; I+18  an illegal idle level: wait for J
-        JMP   se0               ; I+19  confirmed SE0
+        JMP   wait_j            ; I+19  keep-alive/reset outside a packet
 idle_sop:                       ; I+15
         LDI   R1, 0x01          ; I+15  level is now K
         LDI   R0, 0x00          ; I+16
@@ -220,7 +221,7 @@ se0_chk:                        ; F+3
 single_ended:
         IN    R0, UIO_IN        ; F+8   12 cycles (240 ns) after the IN at F-4
         AND   R0, R3            ; F+9
-        BZ    se0               ; F+10  a real SE0: EOP, keep-alive or reset
+        BZ    se0               ; F+10  SE0: check how it ends
         MOV   R1, R0            ; F+11
         XOR   R0, R3            ; F+12  Z iff SE1
         BZ    se1               ; F+13
@@ -231,17 +232,39 @@ single_ended:
 .endcyclesec
 
 .cyclesec e1_se0
-; Report SE0 once. Engine 2 resets on the end event, so the SE0-to-J
-; transition only needs to re-arm the line engine.
-se0:                            ; F+11 from single_ended, I+20 from idle_se0
-        LDI   R0, 0x81          ; +0
-        WCTL  MBOX_DATA, R0     ; +1   SE0 seen
+; An in-packet SE0 is only an EOP if it returns to J and J holds through
+; the guard. Commit the end event after that guard, before re-arming SOP.
+se0:                            ; F+11 from single_ended
+        LDI   R1, 0x02          ; J
 se0wait:
-        IN    R0, UIO_IN        ; +2
-        AND   R0, R3            ; +3
-        BZ    se0wait           ; +4   3-cycle poll while the line is SE0
-        WAIT  2                 ; retain the idle poll phase after the EOP
-        JMP   idle
+        IN    R0, UIO_IN
+        AND   R0, R3
+        BZ    se0wait           ; 3-cycle poll while the line is SE0
+        XOR   R0, R1
+        BNZ   bad_eop_exit      ; first non-SE0 sample must be J
+        IN    R0, UIO_IN        ; J+5 from the first J sample
+        AND   R0, R3
+        XOR   R0, R1
+        BNZ   short_j
+        IN    R0, UIO_IN        ; J+9
+        AND   R0, R3
+        XOR   R0, R1
+        BNZ   short_j
+        IN    R0, UIO_IN        ; J+13
+        AND   R0, R3
+        XOR   R0, R1
+        BNZ   short_j
+        LDI   R0, 0x81          ; J+17
+        WCTL  MBOX_DATA, R0     ; J+18
+        JMP   idle              ; first idle poll at J+20
+bad_eop_exit:
+        LDI   R0, 0x82
+        WCTL  MBOX_DATA, R0
+        JMP   wait_j            ; K or SE1 at the end cannot start a packet
+short_j:
+        LDI   R0, 0x82
+        WCTL  MBOX_DATA, R0
+        JMP   discard_to_se0    ; a crossover inside the packet; drain its tail
 .endcyclesec
 
 .cyclesec e1_se1
@@ -257,10 +280,14 @@ discard_to_se0:                 ; ignore the rest of this packet
         AND   R0, R3            ; D+13
         BNZ   discard_to_se0    ; D+14  not an EOP: still the damaged packet
 wait_j:
+        LDI   R1, 3             ; three J samples before re-arming
+j_poll:
         IN    R0, UIO_IN
         AND   R0, R3
-        LDI   R1, 0x02
-        XOR   R0, R1
+        XOR   R0, R2
+        XOR   R0, R3            ; Z iff the sampled level was J
         BNZ   wait_j
+        SUB   R1, R2
+        BNZ   j_poll            ; J samples are seven cycles apart
         JMP   idle
 .endcyclesec

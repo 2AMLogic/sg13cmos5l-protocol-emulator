@@ -18,7 +18,7 @@ the mailbox).
 *Decodes and CRC-checks 1.5 Mbit/s low-speed packets arriving on a modelled
 line, graded by an independent host model with clock offset, jitter and broken
 packets* — on the RTL top, under cocotb (`verification/test_usb_ls_rx.py`,
-eleven tests, Icarus). **Nothing here ran on gates or with SDF** (§7). It is
+twelve tests, Icarus). **Nothing here ran on gates or with SDF** (§7). It is
 not a claim that the chip is a USB device on a cable: the pad circuit is
 deferred by name in §6.
 
@@ -27,8 +27,8 @@ deferred by name in §6.
 | Engine | Program | Words | Job |
 |---|---|---|---|
 | 0 | `usb_ls_rx_e0_supervisor.asm` | 9 | hands `uo_out[7:0]` and `uio[4:3]` to Engine 3, starts 1–3, halts |
-| 1 | `usb_ls_rx_e1_line.asm` | 139 | NRZI on the DR 0031 §5.1 schedule, SE0 crossover filter and sustained-SE1 rejection |
-| 2 | `usb_ls_rx_e2_protocol.asm` | 74 | de-stuff with its own P2, assemble bytes and report packet-end codes |
+| 1 | `usb_ls_rx_e1_line.asm` | 162 | NRZI on the DR 0031 §5.1 schedule, SE0 crossover filter, EOP qualification and line recovery |
+| 2 | `usb_ls_rx_e2_protocol.asm` | 79 | de-stuff with its own P2, assemble bytes and report packet-end codes |
 | 3 | `usb_ls_rx_e3_report.asm` | 250 | CRC a byte at a time, SYNC, PID and field-length checks, and the report pins |
 
 DR 0031 §5.2 planned the CRC on Engine 2 with a verdict taken at every byte
@@ -41,10 +41,14 @@ Engine 2 hands each byte on as two self-describing messages (the low nibble as
 `0x80 | n`, then the high nibble as `n`; bits [7:6] carry the type) and the
 packet end as `0xC0 | code` (`0xC1` EOP, `0xC4` partial byte at EOP,
 `0xC8` bit-stuffing error, `0xD0` sustained SE1). Engine 1 sends one
-end event, `0x81` for confirmed SE0 or `0x80` for sustained SE1 inside
-the packet. It discards the rest of an SE1-aborted packet through the
-following SE0 and waits for idle J. Engine 2 resets its assembly state and
-P2 on the end event. Each message occupies one mailbox byte.
+end event. `0x81` means SE0 returned to J through the guard, `0x82` means
+a malformed return from SE0, and `0x80` means sustained SE1 in the packet.
+Engine 2 maps `0x82` to the truncation event (`0xC4`) and resets its assembly
+state and P2 on every end event. When a brief J after SE0 is interrupted or
+SE1 aborts the body, Engine 1 discards the rest of that body through the
+next confirmed SE0. It then waits for three J samples before arming SOP.
+A K or SE1 immediately after SE0 goes straight to that J qualification.
+Each message occupies one mailbox byte.
 
 At EOP on a byte boundary, Engine 2 probes P2 for a pending stuff slot.
 Six trailing ones require a stuffed zero even at the end of the packet.
@@ -57,7 +61,7 @@ the last bit left in the assembly register is a one.
 and `uio_out[3]` = `RX_STATUS` (low for a byte of the packet, high for its
 verdict). A byte report is the byte in Engine 2's order (first received bit in
 bit 7, SYNC first). Verdict codes: `0xA0` CRC good, `0xA1` CRC bad, `0xA2`
-bit-stuffing error, `0xA3` truncated, `0xA4` no CRC field (a handshake PID),
+bit-stuffing error, `0xA3` truncated or malformed EOP, `0xA4` no CRC field (a handshake PID),
 `0xA5` EOP before the PID was complete, `0xA6` PID rejected (the complement
 check failed, or the type is not OUT, IN, SOF, SETUP, DATA0, DATA1, ACK, NAK
 or STALL),
@@ -90,11 +94,12 @@ within that schedule.
 | E1 `found`, the change path, entry to the next cell's first `IN` | 20 | 20 ✓ |
 | E1 `single_ended`, crossover confirmed differential, `found` to the next cell's first `IN` | 20 | same exit as `found` |
 | E1 `idle_se0`, the glitch exit at a start of packet, first cell `IN` at I+21 | 21 from the idle `IN` | new; same exit as `sop` |
-| E1 confirmed SE0 / sustained SE1, from the cell poll that saw a change to the event write | 16 / 19 | counted from `found` and `single_ended` |
+| E1 qualified EOP, first J sample to the event write / next idle poll | 18 / 20 | waits for J at offsets 0, 5, 9 and 13 |
+| E1 sustained SE1, from the cell poll that saw a change to the event write | 19 | counted from `found` and `single_ended` |
 | E1 cell A / cell B `1` bit | 33 / 34 | ✓ |
-| E2 ordinary bit, stuffed bit | 13 / 14 | 14 / 14 (no `CRC_BIT` here) |
-| **E2 byte boundary** (two nibble messages, 8 cycles apart) | **26** | ≤ 27 (§5.4) |
-| E2 SE0 / SE1 event, pop to the next poll | at most 30 / 18 | includes the six-cycle reset in `e2_init` |
+| E2 ordinary bit, stuffed bit | 14 / 15 | 14 / 14 |
+| **E2 byte boundary** (two nibble messages, 7 cycles apart) | **26** | ≤ 27 (§5.4) |
+| E2 qualified EOP / malformed EOP / SE1 event, pop to the next poll | at most 30 / 21 / 22 | includes the six-cycle reset in `e2_init` |
 
 `WAIT n` takes `n + 1` cycles.
 
@@ -104,45 +109,45 @@ The first SYNC write is 15 clocks before that window (4 via the idle
 crossover path). Windows advance by at least 24 clocks and the earliest
 write in a window is 11 clocks after it opens. Thus writes `n` messages
 apart are separated by at least `24n − 9` clocks through the packet.
-A terminating SE0 is written at least 16 clocks into its window, lifting
-this bound to `24n − 4` for a span ending with SE0.
 
 An idle E2 pops within 6 clocks of a write (three clocks of polling phase
-and three from the status read to the pop). If a write arrives while E2
-is busy, the next pop is at most 17 clocks after the previous pop, or 29
-after a byte-ending pop. For ordinary bits the maximum backlog above the
-idle delay is 2 clocks, since `17n − (24n − 9)` is at most 2 for `n ≥ 1`.
-A byte-ending pop can therefore be 8 clocks after its write. For the
-`n`th pop after that byte boundary, the bound due to the byte handler is
-`8 + 29 + 17(n − 1)` clocks from the boundary write. The following
-write is at least `24(n + 1) − 9` clocks from the boundary write. The
-difference is `7n − 5`, at least two clocks. This backlog recovers
-within three messages while successive byte boundaries are at least
-eight wire bits apart.
+and three from the status read to the pop). With a pending write, the next
+pop is at most 18 clocks after an ordinary or stuffed bit pop, or 29
+after a byte-ending pop. Before a byte boundary the extra delay is at most
+3 clocks, since `18n − (24n − 9)` is at most 3 for `n ≥ 1`. A byte-ending
+pop can therefore lag its write by 9 clocks. For the `n`th pop after that
+boundary, a continuously busy E2 takes at most `9 + 29 + 18(n − 1)` clocks
+from the boundary write. The following write is at least `24(n + 1) − 9`
+clocks after the boundary write, leaving `6n − 5` clocks. The backlog
+recovers well before the next byte boundary, at least eight wire bits later.
 
-**End of packet and re-arm.** SE0 can be popped as late as 17 clocks
-after its write: if it immediately follows a byte-ending bit, the
-minimum separation is 20 clocks and E2 can take `8 + 29` clocks from the
-byte write to the next pop. For `n ≥ 2`, the larger `24n − 4` write
-separation lowers the maximum. The following SE0-to-J edge no longer
-writes to the inbox. Within a frame in the stated envelope, the first
-changed poll can lag the edge by at most 10 clocks. The longest gap
-between ordinary polls is 10. The 24-clock gap after a detected edge
-cannot increase that lag because successive legal edges are at least
-`(656.81 − 142) ns / 20 ns`, over 25 clocks apart. The EOP event is
-written within 26 clocks of the SE0 edge. At least 670 ns of SE0 and
-656.81 ns of idle follow that edge, and the next SOP write adds at
-least six clocks, for a separation of at least 47 clocks between the
-SE0 write and the first SYNC write. E2 can pop SE0 and return to polling
-within those 47 clocks (`17 + 30`). An SE1 abort returns to polling
-sooner and E1 waits through the remainder of the frame.
+**End of packet and re-arm.** The SE0 confirmation poll can lag the
+first changed poll by 12 clocks. That first poll can lag the physical
+edge by at most 10 clocks in the stated envelope. The 24-clock gap after
+a detected edge cannot increase the lag because consecutive legal edges
+are at least `(656.81 − 142) ns / 20 ns` apart, over 25 clocks. An event at
+SE0 confirmation would be written 16 clocks or more into that cell's
+window, hence at least 20 clocks after the previous bit write. With at
+least 670 ns of SE0, delaying the event until 18 clocks after the first J
+sample adds at least `670 / 20 + 18 − 26 = 25.5` clocks. E2 has finished
+processing the last bit by then and pops EOP within 6 clocks of its write.
+
+The 3-cycle SE0 poll makes the EOP write at most 21 clocks after the
+physical return to J. E2 can pop it, run the 30-clock handler, and pop a
+pending first SYNC bit by clock `21 + 6 + 30 + 3 = 60` after that return.
+The second SYNC write requires one idle bit (at least 32.84 clocks) plus
+21 clocks to the first cell poll and at least 11 more to its write. It
+therefore arrives after clock 64. The subsequent SYNC writes advance at
+least 24 clocks per cell, so any backlog at re-arm drains before the first
+byte. The J guard examines the return to idle, with full SE0 and J duration
+grading in the reference receiver.
 
 **E2 to E3.** The low nibble is popped within 6 clocks and the high
-nibble arrives 8 clocks after it. E3 polls again 12 clocks after the
-low-nibble pop, so it pops the high nibble within 13 clocks of its
-write. Even the short SE1 handler writes its event at least 16 clocks
-after a preceding high nibble (`26 + 3 + 10 − 23` from the last bit
-pop). A following byte requires eight more wire bits. The bench samples
+nibble arrives 7 clocks after it. E3 polls again 12 clocks after the
+low-nibble pop, so it pops the high nibble within 14 clocks of its write.
+The shortest direct end-event path writes its event at least 19 clocks
+after a preceding high nibble (`29 + 13 − 23` from the last bit pop).
+A following byte requires eight more wire bits. The bench samples
 the E1 write and E2 pop strobes and the pre-edge inbox-valid flag on
 every clock of the shortest-EOP and shortest-idle trains. It checks
 that E2 pops every EOP before the next write and within the derived
@@ -164,11 +169,11 @@ is not decoded and not tested as a pass**: the negative control "an edge
 slipped past the window" moves one transition 600 ns late and is rejected by
 the CRC. The committed `UsbLsReceiver` grades the same positive waveforms
 with the host edge tolerance, a 670 ns EOP floor, one held dribble bit, and
-SE0 crossover filtering below 210 ns. The grader allows a 1 ns sampling
-step when comparing spans to the EOP and idle limits. At the fast rate, a
-physical one-bit idle of about 656.81 ns can appear as 656 ns after sampling.
-The receiving-device rules are opt-in. The transmitter bench still grades
-its outputs with the stricter defaults.
+SE0 crossover filtering below 210 ns. The grader requires one packet clock
+within ±1.5 % to place every edge, including SOP and the start of SE0, within
+the edge allowance and sampling resolution. A 1 ns sample step can show
+656 ns for a legal 656.81 ns idle interval. The transmitter bench uses the
+default per-span and packet-average checks.
 
 Dribble: one held bit time before the EOP, on packets whose wire bits end in
 five `1`s and on ones that do not, at both clock offsets, is accepted
@@ -179,15 +184,16 @@ The DATA0 `F9` fixture requires a final stuffed zero. The intact packet
 passes, and omitting that zero gives `0xA2`, as does a seventh one.
 The reference receiver flags both types of illegal tail. Both receivers
 accept an 80 ns SE0 at a crossover inside a packet or at its start and
-100 ns of SE0 on an idle line. The 500 ns mid-packet SE0 fixture truncates
-on the RTL. A sustained SE1 replacing a K span gives `0xA8` and the next
+100 ns of SE0 on an idle line. A 500 ns mid-packet crossover and an SE0
+ending on K or SE1 each report a single `0xA3` followed by the intact
+token's bytes and `0xA0`. The model grades the 500 ns pulse consistently
+from transitions and from 1 ns samples. A sustained SE1 replacing a K
+span gives `0xA8` and the next
 token decodes, including when the SE1 is first seen as a short SE0. While
 draining the damaged packet, E1 takes SE0 as its end only if a second read
 240 ns later still sees it, so a crossover's short SE0 inside that packet
 does not re-arm reception (fixture: SE1, then a 100 ns SE0 at a later edge,
-reports one `0xA8` and then the next token). The reference receiver, with an
-edge allowance, also requires one bit period within ±1.5 % to place every edge
-of a packet inside that allowance.
+reports one `0xA8` and then the next token).
 
 ## 5. The unresolved `IN` sample: costed, not bounded
 
@@ -233,9 +239,9 @@ is still metastable when it reaches the Z flag or the PC:
   spent whole on our own clock, §4). A reply (#914) tightens that to about
   +0.48 % / −1.5 % because the transmitter's 33-cycle slots are +1.01 % fast
   (DR 0031 §8).
-- **Reset timing** (DR 0031 §5.5). Confirmed SE0 generates the same end
-  event at any duration. An idle bus reset produces no packet verdict.
-  The 2–8 ms reset threshold belongs to #914.
+- **Reset timing** (DR 0031 §5.5). An idle SE0, including a keep-alive or
+  reset, re-arms reception on J without producing a packet verdict. The
+  2–8 ms reset threshold belongs to #914.
 
 ## 7. What is not done in this slice
 
@@ -274,5 +280,5 @@ klt functional-verification verification/request-usb-ls-rx.json --format json
 ```
 
 The first re-reads the `CYCLES` lines of §3 from the committed listings.
-The second runs the eleven tests. For the byte boundary, `e2_byte_end`
-takes 14 cycles and starts 12 cycles after the mailbox pop.
+The second runs the twelve tests. For the byte boundary, `e2_byte_end`
+takes 13 cycles and starts 13 cycles after the mailbox pop.

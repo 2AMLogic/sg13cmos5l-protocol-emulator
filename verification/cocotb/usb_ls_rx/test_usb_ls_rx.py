@@ -373,7 +373,7 @@ def _shortest_eop_cases():
                        pkts, bit_period_ns=_period(off), idle_bits=1, t0_ns=100.0,
                        edge_jitter_ns=71.0, jitter_seed=seed))
     # At the fast limit seed 0 samples the one-bit J interval as only 656 ns.
-    # Seed 7 places an EOP write while E2 is still draining the final byte.
+    # Keep the seed-7 train that formerly queued EOP behind the final byte.
     out = replace(token(1, 5, 2), eop_se0_ns=U.LS_EOP_SE0_MIN_NS)
     for count, offset, seed in ((2, 0.2, 0), (8, 70.0, 7)):
         pkts = [out] * count
@@ -392,7 +392,7 @@ async def test_shortest_eop_and_idle(dut):
         rep = await run_waveform(dut, wave, check_inbox=True)
         grade(name, rep, exp)
         assert len(rep.eop_pop_delays) == len(pkts), (name, rep.eop_pop_delays)
-        assert max(rep.eop_pop_delays) <= 17, (name, rep.eop_pop_delays)
+        assert max(rep.eop_pop_delays) <= 6, (name, rep.eop_pop_delays)
         dut._log.info("%s EOP write-to-pop clocks %s", name, rep.eop_pop_delays)
 
 
@@ -462,13 +462,30 @@ async def test_se0_glitch_filter(dut):
     for name, pkts, wave in _short_se0_cases():
         rep = await run_waveform(dut, wave)
         grade(name, rep, [(expected_bytes(p), V_OK) for p in pkts])
-    long_se0 = data(0x3, bytes(range(8)), glitch_after_wire_bit=(20, 500.0))
+    cut_at = 20
+    long_se0 = data(0x3, bytes(range(8)), glitch_after_wire_bit=(cut_at, 500.0))
+    prefix = expected_bytes(replace(long_se0, cut_wire_bits=cut_at))
     wave = U.render_ls_host_waveform([long_se0, good_token()], t0_ns=300.0)
-    rep = await run_waveform(dut, wave)
-    got = rep.packets()
-    assert got[0][1] == V_TRUNC, (
-        f"an SE0 of 500 ns inside the packet must truncate it: {[V_NAMES.get(g[1], g[1]) for g in got]}")
-    assert got[-1] == (expected_bytes(good_token()), V_OK), "the packet behind a truncated one decodes"
+    rep = await run_waveform(dut, wave, check_inbox=True)
+    grade("500 ns SE0 inside DATA", rep,
+          [(prefix, V_TRUNC), (expected_bytes(good_token()), V_OK)])
+
+
+@cocotb.test()
+async def test_eop_must_return_to_idle_j(dut):
+    """A K after SE0 invalidates EOP. Only the next real SOP starts reception."""
+    await start(dut)
+    pkt = good_token()
+    for illegal in ("K", "SE1"):
+        wave = U.render_ls_host_waveform([pkt, pkt], t0_ns=300.0)
+        eop_end = 1 + next(i for i, level in enumerate(wave.levels) if level[1:] == (0, 0))
+        t, dp, dm = wave.levels[eop_end]
+        assert (dp, dm) == U.state_to_pins("J")
+        wave.levels[eop_end:eop_end + 1] = [
+            (t, *U.state_to_pins(illegal)), (t + 330.0, dp, dm)]
+        rep = await run_waveform(dut, wave, check_inbox=True)
+        grade(f"EOP returns to {illegal}", rep,
+              [(expected_bytes(pkt), V_TRUNC), (expected_bytes(pkt), V_OK)])
 
 
 @cocotb.test()
@@ -570,7 +587,7 @@ def _device_receiver(jitter_ns: float) -> U.UsbLsReceiver:
     """`UsbLsReceiver` with a receiving device's rules: the edge jitter, the
     670 ns EOP floor, one dribble bit and short SE0 crossover filtering."""
     return U.UsbLsReceiver(
-        nominal_bit_period=U.LS_BIT_PERIOD_NS, edge_tolerance=jitter_ns + 1.0,
+        nominal_bit_period=U.LS_BIT_PERIOD_NS, edge_tolerance=jitter_ns,
         eop_se0_min=U.LS_EOP_SE0_MIN_NS, accept_dribble=True,
         se0_crossover_limit=U.LS_SE0_CROSSOVER_MAX_NS, sample_resolution=1.0)
 
