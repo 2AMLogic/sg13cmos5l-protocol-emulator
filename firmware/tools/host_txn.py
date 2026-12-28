@@ -394,19 +394,21 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--check", action="store_true", help="assemble and check both firmware templates")
     sub = ap.add_subparsers(dest="cmd", required=False)
 
-    i2c = sub.add_parser("i2c", help="build the image for an I2C write-then-read request")
+    number_help = "Use decimal for digit-only numbers (50 is decimal) and a 0x prefix for hex (0x50)."
+    i2c = sub.add_parser("i2c", epilog=number_help, help="build the image for an I2C write-then-read request")
     i2c.add_argument("--address", type=_int, required=True, help="7-bit address 0x08..0x77")
     i2c.add_argument("--write", type=_int, nargs="*", default=[], help="write bytes (0..16)")
     i2c.add_argument("--read", type=_int, default=0, help="read length (0..16)")
     i2c.add_argument("--out", type=Path, help="write the image here (default: stdout)")
 
-    swd = sub.add_parser("swd", help="build the image for an SWD word access")
+    swd = sub.add_parser("swd", epilog=number_help, help="build the image for an SWD word access")
     swd.add_argument("op", choices=["read", "write"])
     swd.add_argument("--address", type=_int, required=True, help="word-aligned 32-bit address")
     swd.add_argument("--value", type=_int, help="the word to write")
     swd.add_argument("--out", type=Path, help="write the image here (default: stdout)")
 
-    dec = sub.add_parser("decode", help="decode the chip's strobed reply")
+    dec = sub.add_parser("decode", epilog="Reply bytes are hexadecimal. The read length uses decimal or 0x-prefixed hex.",
+                         help="decode the chip's strobed reply")
     dec.add_argument("protocol", choices=["i2c", "swd"])
     dec.add_argument("--read", type=_int, help="i2c: the request's read length")
     dec.add_argument("--op", choices=["read", "write"], help="swd: the request's operation")

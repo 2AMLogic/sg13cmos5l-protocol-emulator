@@ -6,6 +6,8 @@
 
 python3 scripts/test_run_lint.py
 python3 verification/check_records.py
+python3 verification/check_host_txn_record.py
+python3 verification/test_host_txn_record.py
 python3 verification/test_check_records.py
 python3 verification/test_check_docs_records.py
 python3 verification/check_docs_records.py
