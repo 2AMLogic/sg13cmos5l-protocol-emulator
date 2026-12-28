@@ -1,0 +1,8 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_images_and_switch_flash" classname="test_firmware_protocol_switch" file="&lt;repo&gt;/verification/test_firmware_protocol_switch.py" lineno="287" time="0.008178949356079102" sim_time_ns="20.0" ratio_time="2445.301851042122" />
+    <testcase name="test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back" classname="test_firmware_protocol_switch" file="&lt;repo&gt;/verification/test_firmware_protocol_switch.py" lineno="300" time="405.96336913108826" sim_time_ns="30778240.0" ratio_time="75815.31325320512" />
+    <testcase name="test_negative_control_the_comparison_can_fail" classname="test_firmware_protocol_switch" file="&lt;repo&gt;/verification/test_firmware_protocol_switch.py" lineno="438" time="0.0005834102630615234" sim_time_ns="40.0" ratio_time="68562.38659583163" />
+  </testsuite>
+</testsuites>

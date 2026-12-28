@@ -199,7 +199,7 @@
         "role": "testbench",
         "path": "scripts/run-rtl-benches.sh",
         "passed": true,
-        "content_hash": "sha256:d8498bb33b0c3b10df5293489467f2721bbe87adee68a5fef0b9ad087bcbaa2f"
+        "content_hash": "sha256:e496b292dac41699b0f83af63fe5d991e399a63ec1940b610652292cb5df64d9"
       },
       {
         "check": "present",
