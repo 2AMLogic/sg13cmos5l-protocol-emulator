@@ -430,7 +430,7 @@ class VerifySpineTests(unittest.TestCase):
         fake_se = {
             "second_engine_ic3_pdr_sec": 0.5,
             "serial_load_unbounded_pdr_ric3_sec": 0.6,
-            "serial_load_4097_edge_replay_sec": 0.4,
+            "serial_load_16385_edge_replay_sec": 0.4,
             "assertions_proved": 27,
             "ric3_used": False,
             "elapsed_sec": 0.8,

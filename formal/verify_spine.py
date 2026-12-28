@@ -24,7 +24,7 @@ Orchestrates the full machine-checked 8-layer formal verification spine across:
        RTL against `--gl-netlist` (or `-D__librelane__` IHP `sg13cmos5l_stdcell` synthesis
        when pre-PnR baseline has fewer SRAM macros) across 47 pad & SRAM macro assertions.
   6. Independent Second-Engine Unbounded Model Checking (`#529` / PR `#579`):
-     - `rIC3` IC3 + `ABC pdr` full-top `no_data_dependent_latency` and 4,097-edge
+     - `rIC3` IC3 + `ABC pdr` full-top `no_data_dependent_latency` and 16,385-edge
        (`1 + 256*16`) `serial_load_latency` shift-in proofs.
   7. Negative-Control Synthetic Mutant-Kill Matrix (`--inject-fault` + 28/28 built-in sweep):
      - Verifies 100% kill rate across 28 synthetic hardware, firmware-table, Lean-proof, multi-engine, and gate-level faults.
@@ -1809,7 +1809,7 @@ def verify_second_engine_and_serial_load(
     tools: ToolPaths,
     repo_root: Path = REPO_ROOT,
 ) -> Dict[str, Any]:
-    """Run #529 / PR #579 independent second-engine (rIC3 + ABC PDR) and 4,097-edge serial-load proofs."""
+    """Run #529 / PR #579 independent second-engine (rIC3 + ABC PDR) and 16,385-edge serial-load proofs."""
     t0 = time.perf_counter()
     pdr_re = re.compile(
         r"Properties:\s*All\s*=\s*(\d+)\.\s*Proved\s*=\s*(\d+)\.\s*Disproved\s*=\s*(\d+)\.\s*Undecided\s*=\s*(\d+)\."
@@ -1906,7 +1906,7 @@ def verify_second_engine_and_serial_load(
                     )
             return round(time.perf_counter() - lt0, 3)
 
-        def leg_full_4097_edge_replay() -> float:
+        def leg_full_16385_edge_replay() -> float:
             lt0 = time.perf_counter()
             ys_sim = (
                 f"read_verilog -formal -sv {repo_root / 'rtl/protocol_program_memory.v'} "
@@ -1917,19 +1917,19 @@ def verify_second_engine_and_serial_load(
                 f"delete -input w:mode_pin w:serial_in; "
                 f"connect -set mode_pin 1; connect -set serial_in 1; "
                 f"chformal -cover -remove; async2sync; chformal -lower; "
-                f"sim -q -clock clk -n 4116 -assert"
+                f"sim -q -clock clk -n 16404 -assert"
             )
             r = subprocess.run([str(tools.yosys), "-Q", "-T", "-q", "-p", ys_sim], capture_output=True, text=True)
             if r.returncode != 0:
                 raise SpineVerificationError(
-                    f"4,097-edge full 256-word SRAM shift-in replay failed:\n{r.stdout}\n{r.stderr}"
+                    f"16,385-edge full 1,024-word SRAM shift-in replay failed:\n{r.stdout}\n{r.stderr}"
                 )
             return round(time.perf_counter() - lt0, 3)
 
         with ThreadPoolExecutor(max_workers=3) as pool:
             f1 = pool.submit(leg_core_second_engine)
             f2 = pool.submit(leg_serial_load_seq_and_int)
-            f3 = pool.submit(leg_full_4097_edge_replay)
+            f3 = pool.submit(leg_full_16385_edge_replay)
             dt_se = f1.result()
             dt_sl = f2.result()
             dt_rep = f3.result()
@@ -1937,7 +1937,7 @@ def verify_second_engine_and_serial_load(
     return {
         "second_engine_ic3_pdr_sec": dt_se,
         "serial_load_unbounded_pdr_ric3_sec": dt_sl,
-        "serial_load_4097_edge_replay_sec": dt_rep,
+        "serial_load_16385_edge_replay_sec": dt_rep,
         "assertions_proved": 8 + 5 + 14,
         "ric3_used": tools.ric3 is not None,
         "elapsed_sec": round(time.perf_counter() - t0, 3),
@@ -2242,7 +2242,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--skip-second-engine",
         action="store_true",
-        help="Skip the #529 rIC3/ABC second-engine and 4,097-edge serial-load scripts.",
+        help="Skip the #529 rIC3/ABC second-engine and 16,385-edge serial-load scripts.",
     )
     p.add_argument(
         "--skip-gate-level",
@@ -2366,7 +2366,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     # - Stage 1: Lean 4 cold compile + `#print axioms` + `exportSpineData` (unless `--quick`)
     # - Stage 4: Yosys `write_smt2` + Z3 across all 7 RTL SMT suites (50 checks)
     # - Stage 5: Post-route Gate-Level sequential LEC (`reference-asrouted.v`, 47 assertions)
-    # - Stage 6: Second-engine rIC3/ABC PDR + 4,097-edge serial-load shift-in
+    # - Stage 6: Second-engine rIC3/ABC PDR + 16,385-edge serial-load shift-in
     with ThreadPoolExecutor(max_workers=4) as pool:
         if args.quick:
             fut_lean = None
@@ -2495,12 +2495,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             else "ABC PDR; optional rIC3 not installed, skipped"
         )
         print(
-            f"[PASS] Stage 6 - Second-Engine ({ric3_label}) & 4,097-Edge Serial Load: "
+            f"[PASS] Stage 6 - Second-Engine ({ric3_label}) & 16,385-Edge Serial Load: "
             f"{se_res['assertions_proved']} assertions proved ({se_res['elapsed_sec']:.2f}s)"
         )
     else:
-        skipped_items.append("Stage 6 (second-engine PDR/IC3 & 4,097-edge serial load)")
-        print("[SKIPPED] Stage 6 - Second-Engine & 4,097-Edge Serial Load (--skip-second-engine)")
+        skipped_items.append("Stage 6 (second-engine PDR/IC3 & 16,385-edge serial load)")
+        print("[SKIPPED] Stage 6 - Second-Engine & 16,385-Edge Serial Load (--skip-second-engine)")
 
     mutant_summary: Optional[Dict[str, Any]] = None
     if not args.skip_mutants:

@@ -9,14 +9,14 @@
  *
  *   1. Default (standalone loader, top `formal_top_load_seq`):
  *      Instantiates the shipped `rtl/protocol_program_memory.v` against a
- *      stub of `RM_IHPSG13_1P_256x16_c2_bm_bist` whose otherwise unused read port
- *      exposes the macro write strobe and full 8-bit address to
+ *      stub of `RM_IHPSG13_1P_1024x16_c2_bm_bist` whose otherwise unused read port
+ *      exposes the macro write strobe and full 10-bit address to
  *      `serial_load_seq_monitor` (`serial_load_latency.sv`). `mode_pin`
  *      (`ui_in[7]`) and `serial_in` (`ui_in[0]`) are completely free every
  *      cycle after the single reset cycle, covering:
  *        - `mode_pin == 1` at reset release -> MSB-first shift-in, commit on
- *          every 16th bit's edge, auto-increment `0..255`, saturation at 256
- *          words, mid-word discard when `mode_pin` drops mid-word, and no
+ *          every 16th bit's edge, auto-increment `0..1023`, saturation at
+ *          1,024 words, mid-word discard when `mode_pin` drops mid-word, and no
  *          mid-run re-entry if `mode_pin` rises again;
  *        - `mode_pin == 0` at reset release -> direct boot-ROM run entry with
  *          `serial_loaded` held at 0 and zero load commits.
@@ -40,15 +40,15 @@
 
 `ifdef INTEGRATED_LOAD
 
-module RM_IHPSG13_1P_256x16_c2_bm_bist (
+module RM_IHPSG13_1P_1024x16_c2_bm_bist (
     input  wire        A_CLK, A_MEN, A_WEN, A_REN,
-    input  wire [7:0]  A_ADDR,
+    input  wire [9:0]  A_ADDR,
     input  wire [15:0] A_DIN,
     input  wire        A_DLY,
     output wire [15:0] A_DOUT,
     input  wire [15:0] A_BM,
     input  wire        A_BIST_CLK, A_BIST_EN, A_BIST_MEN, A_BIST_WEN, A_BIST_REN,
-    input  wire [7:0]  A_BIST_ADDR,
+    input  wire [9:0]  A_BIST_ADDR,
     input  wire [15:0] A_BIST_DIN, A_BIST_BM
 );
   (* anyconst *) reg [15:0] init0, init1, init2, init3, init4, init5, init6, init7;
@@ -115,12 +115,19 @@ module formal_top_load (
   wire [7:0]  pm_addr, core_uo, core_uio, core_uio_dir, core_uio_od;
   wire        run_phase, serial_loaded, load_commit, fetch_rom, pm_fetch, pm_we, pm_re, pm_crc_clr;
 
+  // DR 0037 pages: free every cycle. The 8-word aliased array drops them, so
+  // the timing result holds for any page; the page wiring itself is checked by
+  // the program-memory benches and the gate-level equivalence, not here.
+  (* anyseq *) wire [1:0] fetch_page, data_page;
+
   protocol_program_memory dut_mem (
       .clk          (clk),
       .rst_n        (rst_n_r),
       .mode_pin     (ui_in[7]),
       .serial_in    (ui_in[0]),
       .load_en      (1'b1),
+      .fetch_page   (fetch_page),
+      .data_page    (data_page),
       .fetch_addr   (fetch_addr),
       .fetch_en     (pm_fetch),
       .instr_word   (instr_word),
@@ -211,20 +218,20 @@ endmodule
 
 `else // standalone loader (formal_top_load_seq)
 
-module RM_IHPSG13_1P_256x16_c2_bm_bist (
+module RM_IHPSG13_1P_1024x16_c2_bm_bist (
     input  wire        A_CLK, A_MEN, A_WEN, A_REN,
-    input  wire [7:0]  A_ADDR,
+    input  wire [9:0]  A_ADDR,
     input  wire [15:0] A_DIN,
     input  wire        A_DLY,
     output wire [15:0] A_DOUT,
     input  wire [15:0] A_BM,
     input  wire        A_BIST_CLK, A_BIST_EN, A_BIST_MEN, A_BIST_WEN, A_BIST_REN,
-    input  wire [7:0]  A_BIST_ADDR,
+    input  wire [9:0]  A_BIST_ADDR,
     input  wire [15:0] A_BIST_DIN, A_BIST_BM
 );
   // Standalone only: no core reads instructions. Return the physical write
   // pins to the monitor through the DUT's pass-through instr_word port.
-  assign A_DOUT = {7'b0, A_MEN && A_WEN, A_ADDR};
+  assign A_DOUT = {5'b0, A_MEN && A_WEN, A_ADDR};
 endmodule
 
 module formal_top_load_seq (
@@ -244,6 +251,8 @@ module formal_top_load_seq (
       .mode_pin     (mode_pin),
       .serial_in    (serial_in),
       .load_en      (1'b1),
+      .fetch_page   (2'd0),
+      .data_page    (2'd0),
       .fetch_addr   (8'd0),
       .fetch_en     (1'b0),
       .instr_word   (instr_word),
@@ -259,8 +268,8 @@ module formal_top_load_seq (
   );
 
   serial_load_seq_monitor mon (
-      .sram_write   (instr_word[8]),
-      .sram_addr    (instr_word[7:0]),
+      .sram_write   (instr_word[10]),
+      .sram_addr    (instr_word[9:0]),
       .clk          (clk),
       .rst_n        (rst_n_r),
       .mode_pin     (mode_pin),
