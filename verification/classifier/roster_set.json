@@ -1,0 +1,69 @@
+{
+  "admitted_members": [
+    "uart",
+    "can_2a",
+    "i2c",
+    "midi",
+    "dmx512",
+    "ws2812",
+    "i2s",
+    "modbus_rtu",
+    "ps2",
+    "spi",
+    "onewire",
+    "dali",
+    "swd",
+    "nec_ir",
+    "jtag",
+    "usb_ls"
+  ],
+  "epic": 888,
+  "issue": 891,
+  "not_admitted": {
+    "10base_t": "in the roster, excluded from the demo by the roster itself"
+  },
+  "protocol": "verification/classifier/roster_protocol.json",
+  "roster": "firmware/roster.json",
+  "schema": 2,
+  "sets": {
+    "roster-v4": {
+      "composition": {
+        "can_2a": 50,
+        "dali": 50,
+        "dmx512": 50,
+        "eth_10bt": 40,
+        "i2c": 50,
+        "i2s": 50,
+        "idle": 40,
+        "jtag": 50,
+        "midi": 50,
+        "modbus_rtu": 50,
+        "nec_ir": 50,
+        "noise": 40,
+        "onewire": 50,
+        "ps2": 50,
+        "spi": 50,
+        "stuck": 40,
+        "swd": 50,
+        "uart": 50,
+        "usb_fs": 40,
+        "usb_ls": 50,
+        "ws2812": 50
+      },
+      "seed": 891001,
+      "sha256": "51de17fa422b82fe4c0bec4df950b54f26d7255bead361002fce2c725f2d3345",
+      "traces": 1000
+    }
+  },
+  "supersedes": {
+    "sha256": "06d840944c2666ca87b6aeb45859dbc4d82b42f4476511b2d54fe3b4bbf39bfe",
+    "split": "roster-v3"
+  },
+  "unknown_kinds": [
+    "noise",
+    "idle",
+    "stuck",
+    "eth_10bt",
+    "usb_fs"
+  ]
+}

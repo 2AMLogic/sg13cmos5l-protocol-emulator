@@ -1,0 +1,9000 @@
+{
+ "family_matrix": {
+  "bit-stuffed": {
+   "bit-stuffed": 6,
+   "clocked": 50,
+   "manchester": 0,
+   "no answer": 5,
+   "single-wire-pulses": 0,
+   "uart-like": 0,
+   "unknown": 39
+  },
+  "clocked": {
+   "bit-stuffed": 0,
+   "clocked": 228,
+   "manchester": 0,
+   "no answer": 50,
+   "single-wire-pulses": 13,
+   "uart-like": 1,
+   "unknown": 8
+  },
+  "manchester": {
+   "bit-stuffed": 1,
+   "clocked": 0,
+   "manchester": 0,
+   "no answer": 6,
+   "single-wire-pulses": 0,
+   "uart-like": 0,
+   "unknown": 43
+  },
+  "single-wire-pulses": {
+   "bit-stuffed": 0,
+   "clocked": 0,
+   "manchester": 0,
+   "no answer": 0,
+   "single-wire-pulses": 46,
+   "uart-like": 4,
+   "unknown": 100
+  },
+  "uart-like": {
+   "bit-stuffed": 1,
+   "clocked": 0,
+   "manchester": 0,
+   "no answer": 3,
+   "single-wire-pulses": 0,
+   "uart-like": 83,
+   "unknown": 113
+  },
+  "unknown": {
+   "bit-stuffed": 15,
+   "clocked": 23,
+   "manchester": 0,
+   "no answer": 17,
+   "single-wire-pulses": 1,
+   "uart-like": 0,
+   "unknown": 144
+  }
+ },
+ "member_matrix": {
+  "can_2a": {
+   "can": 6,
+   "i2c": 0,
+   "no answer": 5,
+   "spi": 0,
+   "uart": 0,
+   "unknown": 39,
+   "ws2812": 0
+  },
+  "dali": {
+   "can": 1,
+   "i2c": 0,
+   "no answer": 6,
+   "spi": 0,
+   "uart": 0,
+   "unknown": 43,
+   "ws2812": 0
+  },
+  "dmx512": {
+   "can": 0,
+   "i2c": 0,
+   "no answer": 0,
+   "spi": 0,
+   "uart": 37,
+   "unknown": 13,
+   "ws2812": 0
+  },
+  "i2c": {
+   "can": 0,
+   "i2c": 50,
+   "no answer": 0,
+   "spi": 0,
+   "uart": 0,
+   "unknown": 0,
+   "ws2812": 0
+  },
+  "i2s": {
+   "can": 0,
+   "i2c": 11,
+   "no answer": 2,
+   "spi": 37,
+   "uart": 0,
+   "unknown": 0,
+   "ws2812": 0
+  },
+  "jtag": {
+   "can": 0,
+   "i2c": 0,
+   "no answer": 28,
+   "spi": 22,
+   "uart": 0,
+   "unknown": 0,
+   "ws2812": 0
+  },
+  "midi": {
+   "can": 0,
+   "i2c": 0,
+   "no answer": 0,
+   "spi": 0,
+   "uart": 25,
+   "unknown": 25,
+   "ws2812": 0
+  },
+  "modbus_rtu": {
+   "can": 0,
+   "i2c": 0,
+   "no answer": 0,
+   "spi": 0,
+   "uart": 10,
+   "unknown": 40,
+   "ws2812": 0
+  },
+  "nec_ir": {
+   "can": 0,
+   "i2c": 0,
+   "no answer": 0,
+   "spi": 0,
+   "uart": 4,
+   "unknown": 46,
+   "ws2812": 0
+  },
+  "onewire": {
+   "can": 0,
+   "i2c": 0,
+   "no answer": 0,
+   "spi": 0,
+   "uart": 0,
+   "unknown": 50,
+   "ws2812": 0
+  },
+  "ps2": {
+   "can": 0,
+   "i2c": 41,
+   "no answer": 1,
+   "spi": 0,
+   "uart": 1,
+   "unknown": 7,
+   "ws2812": 0
+  },
+  "spi": {
+   "can": 0,
+   "i2c": 0,
+   "no answer": 5,
+   "spi": 44,
+   "uart": 0,
+   "unknown": 1,
+   "ws2812": 0
+  },
+  "swd": {
+   "can": 0,
+   "i2c": 23,
+   "no answer": 14,
+   "spi": 0,
+   "uart": 0,
+   "unknown": 0,
+   "ws2812": 13
+  },
+  "uart": {
+   "can": 1,
+   "i2c": 0,
+   "no answer": 3,
+   "spi": 0,
+   "uart": 11,
+   "unknown": 35,
+   "ws2812": 0
+  },
+  "unknown": {
+   "can": 15,
+   "i2c": 23,
+   "no answer": 17,
+   "spi": 0,
+   "uart": 0,
+   "unknown": 144,
+   "ws2812": 1
+  },
+  "usb_ls": {
+   "can": 0,
+   "i2c": 50,
+   "no answer": 0,
+   "spi": 0,
+   "uart": 0,
+   "unknown": 0,
+   "ws2812": 0
+  },
+  "ws2812": {
+   "can": 0,
+   "i2c": 0,
+   "no answer": 0,
+   "spi": 0,
+   "uart": 0,
+   "unknown": 4,
+   "ws2812": 46
+  }
+ },
+ "outcomes": [
+  {
+   "answer": null,
+   "label": "uart",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": 1152185,
+   "trace_id": "roster-uart-gen-00002",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00003",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": 1902581,
+   "trace_id": "roster-uart-gen-00004",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00007",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": 822806,
+   "trace_id": "roster-uart-gen-00008",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00009",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00011",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": 3638584,
+   "trace_id": "roster-uart-gen-00014",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00016",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00017",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00018",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00020",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00022",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "uart",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00024",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00025",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00026",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00028",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": 1323934,
+   "trace_id": "roster-uart-gen-00029",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00030",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00031",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "uart",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": 1994349,
+   "trace_id": "roster-uart-gen-00032",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00033",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00037",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": 575807,
+   "trace_id": "roster-uart-gen-00038",
+   "verdict": "member"
+  },
+  {
+   "answer": "uart",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": 946120,
+   "trace_id": "roster-uart-gen-00039",
+   "verdict": "member"
+  },
+  {
+   "answer": "uart",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": 1986266,
+   "trace_id": "roster-uart-gen-00040",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00041",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "uart",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00042",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00043",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00044",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": 2363686,
+   "trace_id": "roster-uart-gen-00045",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00046",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": 2930691,
+   "trace_id": "roster-uart-gen-00047",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00048",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "uart",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-uart-gen-00049",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00002",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00003",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00007",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00008",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00009",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00011",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "can_2a",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00016",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "can_2a",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00017",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00018",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00020",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00022",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00024",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "can_2a",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00025",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00026",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00028",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00029",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00030",
+   "verdict": "member"
+  },
+  {
+   "answer": null,
+   "label": "can_2a",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00031",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00032",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "can_2a",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00033",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00036",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00037",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00038",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00040",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00041",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00042",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00043",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00044",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00045",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00046",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00047",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00048",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "can_2a",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-can_2a-gen-00049",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 72821,
+   "trace_id": "roster-i2c-gen-00000",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 52426,
+   "trace_id": "roster-i2c-gen-00001",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 39044,
+   "trace_id": "roster-i2c-gen-00002",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 38614,
+   "trace_id": "roster-i2c-gen-00003",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 289686,
+   "trace_id": "roster-i2c-gen-00004",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 133397,
+   "trace_id": "roster-i2c-gen-00005",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 215118,
+   "trace_id": "roster-i2c-gen-00006",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 43542,
+   "trace_id": "roster-i2c-gen-00007",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 39964,
+   "trace_id": "roster-i2c-gen-00008",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 122377,
+   "trace_id": "roster-i2c-gen-00009",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 39208,
+   "trace_id": "roster-i2c-gen-00010",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 40388,
+   "trace_id": "roster-i2c-gen-00011",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 38806,
+   "trace_id": "roster-i2c-gen-00012",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 39074,
+   "trace_id": "roster-i2c-gen-00013",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 87396,
+   "trace_id": "roster-i2c-gen-00014",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 58662,
+   "trace_id": "roster-i2c-gen-00015",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 71608,
+   "trace_id": "roster-i2c-gen-00016",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 178241,
+   "trace_id": "roster-i2c-gen-00017",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 71371,
+   "trace_id": "roster-i2c-gen-00018",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 163919,
+   "trace_id": "roster-i2c-gen-00019",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 48438,
+   "trace_id": "roster-i2c-gen-00020",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 198733,
+   "trace_id": "roster-i2c-gen-00021",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 417940,
+   "trace_id": "roster-i2c-gen-00022",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 968691,
+   "trace_id": "roster-i2c-gen-00023",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 251545,
+   "trace_id": "roster-i2c-gen-00024",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 85284,
+   "trace_id": "roster-i2c-gen-00025",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 56702,
+   "trace_id": "roster-i2c-gen-00026",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 226539,
+   "trace_id": "roster-i2c-gen-00027",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 287917,
+   "trace_id": "roster-i2c-gen-00028",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 49808,
+   "trace_id": "roster-i2c-gen-00029",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 40723,
+   "trace_id": "roster-i2c-gen-00030",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 79594,
+   "trace_id": "roster-i2c-gen-00031",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 49153,
+   "trace_id": "roster-i2c-gen-00032",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 39959,
+   "trace_id": "roster-i2c-gen-00033",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 46566,
+   "trace_id": "roster-i2c-gen-00034",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 47808,
+   "trace_id": "roster-i2c-gen-00035",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 165784,
+   "trace_id": "roster-i2c-gen-00036",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 33606,
+   "trace_id": "roster-i2c-gen-00037",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 57856,
+   "trace_id": "roster-i2c-gen-00038",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 48381,
+   "trace_id": "roster-i2c-gen-00039",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 166417,
+   "trace_id": "roster-i2c-gen-00040",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 58575,
+   "trace_id": "roster-i2c-gen-00041",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 65179,
+   "trace_id": "roster-i2c-gen-00042",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 37693,
+   "trace_id": "roster-i2c-gen-00043",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 83552,
+   "trace_id": "roster-i2c-gen-00044",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 130662,
+   "trace_id": "roster-i2c-gen-00045",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 75245,
+   "trace_id": "roster-i2c-gen-00046",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 79528,
+   "trace_id": "roster-i2c-gen-00047",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 294941,
+   "trace_id": "roster-i2c-gen-00048",
+   "verdict": "member"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2c",
+   "no_answer": false,
+   "t_rec_ns": 245736,
+   "trace_id": "roster-i2c-gen-00049",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00002",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00003",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00006",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00007",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00008",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00009",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00011",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00012",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00013",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00016",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00017",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00018",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00019",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00020",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00022",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00024",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00025",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00026",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00027",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00028",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00029",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00030",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00031",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00032",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00033",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00036",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00037",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00038",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00040",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00041",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00042",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00043",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00044",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00045",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00046",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00047",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00048",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "midi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-midi-gen-00049",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00000",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00001",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00002",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00003",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00005",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00006",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00007",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00008",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00009",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00010",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00011",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00012",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00013",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00015",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00016",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00017",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00018",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00020",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00022",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00024",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00025",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00026",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00027",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00028",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00029",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00030",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00031",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00032",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00033",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00034",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00037",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00038",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00039",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00040",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00041",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00042",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00043",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00044",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00045",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00046",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00047",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00048",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "dmx512",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dmx512-gen-00049",
+   "verdict": "family"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 29093,
+   "trace_id": "roster-ws2812-gen-00000",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28951,
+   "trace_id": "roster-ws2812-gen-00001",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 29368,
+   "trace_id": "roster-ws2812-gen-00002",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 27283,
+   "trace_id": "roster-ws2812-gen-00003",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 26759,
+   "trace_id": "roster-ws2812-gen-00004",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 29738,
+   "trace_id": "roster-ws2812-gen-00005",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ws2812-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 30666,
+   "trace_id": "roster-ws2812-gen-00007",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 27246,
+   "trace_id": "roster-ws2812-gen-00008",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28871,
+   "trace_id": "roster-ws2812-gen-00009",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 26815,
+   "trace_id": "roster-ws2812-gen-00010",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 29449,
+   "trace_id": "roster-ws2812-gen-00011",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 30001,
+   "trace_id": "roster-ws2812-gen-00012",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 30287,
+   "trace_id": "roster-ws2812-gen-00013",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ws2812-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28790,
+   "trace_id": "roster-ws2812-gen-00015",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 31574,
+   "trace_id": "roster-ws2812-gen-00016",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 29251,
+   "trace_id": "roster-ws2812-gen-00017",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 26524,
+   "trace_id": "roster-ws2812-gen-00018",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 27713,
+   "trace_id": "roster-ws2812-gen-00019",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 29639,
+   "trace_id": "roster-ws2812-gen-00020",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 30794,
+   "trace_id": "roster-ws2812-gen-00021",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28674,
+   "trace_id": "roster-ws2812-gen-00022",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ws2812-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28382,
+   "trace_id": "roster-ws2812-gen-00024",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 27281,
+   "trace_id": "roster-ws2812-gen-00025",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28520,
+   "trace_id": "roster-ws2812-gen-00026",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28025,
+   "trace_id": "roster-ws2812-gen-00027",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 29939,
+   "trace_id": "roster-ws2812-gen-00028",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28910,
+   "trace_id": "roster-ws2812-gen-00029",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 27644,
+   "trace_id": "roster-ws2812-gen-00030",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28342,
+   "trace_id": "roster-ws2812-gen-00031",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 208415,
+   "trace_id": "roster-ws2812-gen-00032",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 26958,
+   "trace_id": "roster-ws2812-gen-00033",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ws2812-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 27725,
+   "trace_id": "roster-ws2812-gen-00035",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28753,
+   "trace_id": "roster-ws2812-gen-00036",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28657,
+   "trace_id": "roster-ws2812-gen-00037",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 30180,
+   "trace_id": "roster-ws2812-gen-00038",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 27342,
+   "trace_id": "roster-ws2812-gen-00039",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 27806,
+   "trace_id": "roster-ws2812-gen-00040",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28939,
+   "trace_id": "roster-ws2812-gen-00041",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28191,
+   "trace_id": "roster-ws2812-gen-00042",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28129,
+   "trace_id": "roster-ws2812-gen-00043",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 27281,
+   "trace_id": "roster-ws2812-gen-00044",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 28396,
+   "trace_id": "roster-ws2812-gen-00045",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 30214,
+   "trace_id": "roster-ws2812-gen-00046",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 29133,
+   "trace_id": "roster-ws2812-gen-00047",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 26682,
+   "trace_id": "roster-ws2812-gen-00048",
+   "verdict": "member"
+  },
+  {
+   "answer": "ws2812",
+   "label": "ws2812",
+   "no_answer": false,
+   "t_rec_ns": 30151,
+   "trace_id": "roster-ws2812-gen-00049",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00000",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "i2s",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00002",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00003",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00004",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00005",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00006",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00007",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00008",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00009",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00010",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00011",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00012",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00013",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00014",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "i2s",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00016",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00017",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00018",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00019",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00020",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00021",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00022",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00023",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00024",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00025",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00026",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00027",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00028",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00029",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00030",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00031",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00032",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00033",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00034",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00035",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00036",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00037",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00038",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00039",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00040",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00041",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00042",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00043",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00044",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00045",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00046",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00047",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00048",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "i2s",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-i2s-gen-00049",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00002",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00003",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00005",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00007",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00008",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00009",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00011",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00013",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00016",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00017",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00018",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00020",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00021",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00022",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00024",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00025",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00026",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00028",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00029",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00030",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00031",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00032",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00033",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00034",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00037",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00038",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00040",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00041",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00042",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00043",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00044",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00045",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00046",
+   "verdict": "family"
+  },
+  {
+   "answer": "uart",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00047",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00048",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "modbus_rtu",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-modbus_rtu-gen-00049",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00000",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00001",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00002",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00003",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00004",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00006",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00007",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00008",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00009",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00010",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00011",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00012",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00013",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00014",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00015",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00016",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00017",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00018",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00019",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00020",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00022",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00023",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00024",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00025",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00026",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00027",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00028",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00029",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00030",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "ps2",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00031",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00032",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00033",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00034",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00035",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00037",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00038",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00039",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00040",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00041",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00042",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00043",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00044",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00045",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00046",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00047",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00048",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "ps2",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-ps2-gen-00049",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25037,
+   "trace_id": "roster-spi-gen-00000",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 28296,
+   "trace_id": "roster-spi-gen-00001",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 33113,
+   "trace_id": "roster-spi-gen-00002",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 28353,
+   "trace_id": "roster-spi-gen-00003",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 35237,
+   "trace_id": "roster-spi-gen-00004",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 29861,
+   "trace_id": "roster-spi-gen-00005",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-spi-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25665,
+   "trace_id": "roster-spi-gen-00007",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 43738,
+   "trace_id": "roster-spi-gen-00008",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25487,
+   "trace_id": "roster-spi-gen-00009",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 31585,
+   "trace_id": "roster-spi-gen-00010",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 34453,
+   "trace_id": "roster-spi-gen-00011",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25541,
+   "trace_id": "roster-spi-gen-00012",
+   "verdict": "member"
+  },
+  {
+   "answer": null,
+   "label": "spi",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-spi-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "spi",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-spi-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 29356,
+   "trace_id": "roster-spi-gen-00015",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 76050,
+   "trace_id": "roster-spi-gen-00016",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 26719,
+   "trace_id": "roster-spi-gen-00017",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 30231,
+   "trace_id": "roster-spi-gen-00018",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25439,
+   "trace_id": "roster-spi-gen-00019",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 28333,
+   "trace_id": "roster-spi-gen-00020",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25135,
+   "trace_id": "roster-spi-gen-00021",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25325,
+   "trace_id": "roster-spi-gen-00022",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25743,
+   "trace_id": "roster-spi-gen-00023",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 26229,
+   "trace_id": "roster-spi-gen-00024",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 26749,
+   "trace_id": "roster-spi-gen-00025",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25103,
+   "trace_id": "roster-spi-gen-00026",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 26396,
+   "trace_id": "roster-spi-gen-00027",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 101793,
+   "trace_id": "roster-spi-gen-00028",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25752,
+   "trace_id": "roster-spi-gen-00029",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 131297,
+   "trace_id": "roster-spi-gen-00030",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 30138,
+   "trace_id": "roster-spi-gen-00031",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 27511,
+   "trace_id": "roster-spi-gen-00032",
+   "verdict": "member"
+  },
+  {
+   "answer": null,
+   "label": "spi",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-spi-gen-00033",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 72531,
+   "trace_id": "roster-spi-gen-00034",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 26285,
+   "trace_id": "roster-spi-gen-00035",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 64319,
+   "trace_id": "roster-spi-gen-00036",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 40138,
+   "trace_id": "roster-spi-gen-00037",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25250,
+   "trace_id": "roster-spi-gen-00038",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 60972,
+   "trace_id": "roster-spi-gen-00039",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25899,
+   "trace_id": "roster-spi-gen-00040",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 41948,
+   "trace_id": "roster-spi-gen-00041",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 25693,
+   "trace_id": "roster-spi-gen-00042",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 26208,
+   "trace_id": "roster-spi-gen-00043",
+   "verdict": "member"
+  },
+  {
+   "answer": null,
+   "label": "spi",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-spi-gen-00044",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 92962,
+   "trace_id": "roster-spi-gen-00045",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 121342,
+   "trace_id": "roster-spi-gen-00046",
+   "verdict": "member"
+  },
+  {
+   "answer": null,
+   "label": "spi",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-spi-gen-00047",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 48369,
+   "trace_id": "roster-spi-gen-00048",
+   "verdict": "member"
+  },
+  {
+   "answer": "spi",
+   "label": "spi",
+   "no_answer": false,
+   "t_rec_ns": 26583,
+   "trace_id": "roster-spi-gen-00049",
+   "verdict": "member"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00002",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00003",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00007",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00008",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00009",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00011",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00016",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00017",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00018",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00020",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00022",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00024",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00025",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00026",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00028",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00029",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00030",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00031",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00032",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00033",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00037",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00038",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00040",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00041",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00042",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00043",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00044",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00045",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00046",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00047",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00048",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "onewire",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-onewire-gen-00049",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00002",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00003",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00007",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00008",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00009",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00011",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00016",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00017",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00018",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "dali",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00020",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "dali",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00022",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00024",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00025",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00026",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "dali",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00028",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00029",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "dali",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00030",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00031",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00032",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00033",
+   "verdict": "wrong"
+  },
+  {
+   "answer": null,
+   "label": "dali",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "dali",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00037",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00038",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00040",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00041",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00042",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00043",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00044",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00045",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00046",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00047",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00048",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "dali",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-dali-gen-00049",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00001",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00002",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00003",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00004",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00006",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00007",
+   "verdict": "family"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00008",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00009",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00011",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00012",
+   "verdict": "wrong"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00014",
+   "verdict": "family"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00015",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00016",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00017",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00018",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00019",
+   "verdict": "family"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00020",
+   "verdict": "wrong"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00022",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00023",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00024",
+   "verdict": "family"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00025",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00026",
+   "verdict": "wrong"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00028",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00029",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00030",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00031",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00032",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00033",
+   "verdict": "family"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00034",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00035",
+   "verdict": "family"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00036",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00037",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00038",
+   "verdict": "wrong"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00040",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00041",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00042",
+   "verdict": "family"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00043",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00044",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00045",
+   "verdict": "family"
+  },
+  {
+   "answer": "ws2812",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00046",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00047",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "swd",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00048",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "swd",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-swd-gen-00049",
+   "verdict": "family"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00002",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00003",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00005",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00007",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00008",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00009",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00011",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00016",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00017",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00018",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00020",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00022",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00024",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00025",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00026",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00028",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00029",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00030",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00031",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "uart",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00032",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00033",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "uart",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00037",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00038",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00040",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00041",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00042",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00043",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00044",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00045",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00046",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00047",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00048",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "nec_ir",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-nec_ir-gen-00049",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00000",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00001",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00002",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00003",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00007",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00008",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00009",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00010",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00011",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00015",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00016",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00017",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00018",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00020",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00021",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00022",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00023",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00024",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00025",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00026",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00028",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00029",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00030",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00031",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00032",
+   "verdict": "family"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00033",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00035",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00037",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00038",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00040",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00041",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00042",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00043",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00044",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00045",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "spi",
+   "label": "jtag",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00046",
+   "verdict": "family"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00047",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00048",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "jtag",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-jtag-gen-00049",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00000",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00001",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00002",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00003",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00004",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00005",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00006",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00007",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00008",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00009",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00010",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00011",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00012",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00013",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00014",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00015",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00016",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00017",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00018",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00019",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00020",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00021",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00022",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00023",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00024",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00025",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00026",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00027",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00028",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00029",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00030",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00031",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00032",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00033",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00034",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00035",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00036",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00037",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00038",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00039",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00040",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00041",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00042",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00043",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00044",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00045",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00046",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00047",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00048",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "usb_ls",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_ls-gen-00049",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00002",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00003",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00007",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00008",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00009",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00011",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00016",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00017",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00018",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00020",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00022",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00024",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00025",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00026",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00028",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00029",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00030",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00031",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00032",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00033",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00037",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00038",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-noise-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00002",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00003",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00007",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00008",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00009",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00011",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00016",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00017",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00018",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00020",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00022",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00024",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00025",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00026",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00028",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00029",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00030",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00031",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00032",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00033",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00037",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00038",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-idle-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00002",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00003",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00007",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00008",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00009",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00011",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00016",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00017",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00018",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00020",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00022",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00024",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00025",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00026",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00028",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00029",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00030",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00031",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00032",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00033",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00037",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00038",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-stuck-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00000",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00001",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00002",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00003",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00004",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00005",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00007",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00008",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00009",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00011",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00013",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00014",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00016",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00017",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00018",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00020",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "ws2812",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00022",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00024",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00025",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00026",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00028",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00029",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00030",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00031",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00032",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00033",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "can",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00036",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00037",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00038",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-eth_10bt-gen-00039",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00000",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00001",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00002",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00003",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00004",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00005",
+   "verdict": "unknown"
+  },
+  {
+   "answer": null,
+   "label": "unknown",
+   "no_answer": true,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00006",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00007",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00008",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00009",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00010",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00011",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00012",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00013",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00014",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00015",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00016",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00017",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00018",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00019",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00020",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00021",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00022",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00023",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00024",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00025",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00026",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00027",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00028",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00029",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00030",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00031",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00032",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00033",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00034",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00035",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00036",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00037",
+   "verdict": "wrong"
+  },
+  {
+   "answer": "unknown",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00038",
+   "verdict": "unknown"
+  },
+  {
+   "answer": "i2c",
+   "label": "unknown",
+   "no_answer": false,
+   "t_rec_ns": null,
+   "trace_id": "roster-usb_fs-gen-00039",
+   "verdict": "wrong"
+  }
+ ],
+ "rates": [
+  {
+   "hi": 0.3505734937754673,
+   "k": 321,
+   "lo": 0.2927964857623614,
+   "n": 1000,
+   "name": "wrong name, all traces (#869 rule)"
+  },
+  {
+   "hi": 0.12983249175119035,
+   "k": 109,
+   "lo": 0.09116003338451377,
+   "n": 1000,
+   "name": "wrong family, all traces"
+  },
+  {
+   "hi": 0.3524154958125367,
+   "k": 11,
+   "lo": 0.1275391597021442,
+   "n": 50,
+   "name": "uart: member named"
+  },
+  {
+   "hi": 0.3524154958125367,
+   "k": 11,
+   "lo": 0.1275391597021442,
+   "n": 50,
+   "name": "uart: family named (member or family)"
+  },
+  {
+   "hi": 0.8570260860300828,
+   "k": 38,
+   "lo": 0.6258731624205708,
+   "n": 50,
+   "name": "uart: answered unknown"
+  },
+  {
+   "hi": 0.10495443589637815,
+   "k": 1,
+   "lo": 0.003539259271646236,
+   "n": 50,
+   "name": "uart: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.23804817383202992,
+   "k": 6,
+   "lo": 0.05617600150932274,
+   "n": 50,
+   "name": "can_2a: member named"
+  },
+  {
+   "hi": 0.23804817383202992,
+   "k": 6,
+   "lo": 0.05617600150932274,
+   "n": 50,
+   "name": "can_2a: family named (member or family)"
+  },
+  {
+   "hi": 0.9438239984906773,
+   "k": 44,
+   "lo": 0.7619518261679701,
+   "n": 50,
+   "name": "can_2a: answered unknown"
+  },
+  {
+   "hi": 0.23804817383202992,
+   "k": 6,
+   "lo": 0.05617600150932274,
+   "n": 50,
+   "name": "can_2a: named wrong (#869 rule)"
+  },
+  {
+   "hi": 1.0,
+   "k": 50,
+   "lo": 0.9286524008666412,
+   "n": 50,
+   "name": "i2c: member named"
+  },
+  {
+   "hi": 1.0,
+   "k": 50,
+   "lo": 0.9286524008666412,
+   "n": 50,
+   "name": "i2c: family named (member or family)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "i2c: answered unknown"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "i2c: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "midi: member named"
+  },
+  {
+   "hi": 0.6335548568317142,
+   "k": 25,
+   "lo": 0.3664451431682858,
+   "n": 50,
+   "name": "midi: family named (member or family)"
+  },
+  {
+   "hi": 0.6335548568317142,
+   "k": 25,
+   "lo": 0.3664451431682858,
+   "n": 50,
+   "name": "midi: answered unknown"
+  },
+  {
+   "hi": 0.6335548568317142,
+   "k": 25,
+   "lo": 0.3664451431682858,
+   "n": 50,
+   "name": "midi: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "dmx512: member named"
+  },
+  {
+   "hi": 0.8412847250644762,
+   "k": 37,
+   "lo": 0.6044684273515117,
+   "n": 50,
+   "name": "dmx512: family named (member or family)"
+  },
+  {
+   "hi": 0.39553157264848837,
+   "k": 13,
+   "lo": 0.15871527493552393,
+   "n": 50,
+   "name": "dmx512: answered unknown"
+  },
+  {
+   "hi": 0.8412847250644762,
+   "k": 37,
+   "lo": 0.6044684273515117,
+   "n": 50,
+   "name": "dmx512: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.968450485911407,
+   "k": 46,
+   "lo": 0.8116175308165717,
+   "n": 50,
+   "name": "ws2812: member named"
+  },
+  {
+   "hi": 0.968450485911407,
+   "k": 46,
+   "lo": 0.8116175308165717,
+   "n": 50,
+   "name": "ws2812: family named (member or family)"
+  },
+  {
+   "hi": 0.18838246918342838,
+   "k": 4,
+   "lo": 0.03154951408859298,
+   "n": 50,
+   "name": "ws2812: answered unknown"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "ws2812: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "i2s: member named"
+  },
+  {
+   "hi": 0.9889611156723802,
+   "k": 48,
+   "lo": 0.8653990931249297,
+   "n": 50,
+   "name": "i2s: family named (member or family)"
+  },
+  {
+   "hi": 0.1346009068750702,
+   "k": 2,
+   "lo": 0.011038884327619805,
+   "n": 50,
+   "name": "i2s: answered unknown"
+  },
+  {
+   "hi": 0.9889611156723802,
+   "k": 48,
+   "lo": 0.8653990931249297,
+   "n": 50,
+   "name": "i2s: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "modbus_rtu: member named"
+  },
+  {
+   "hi": 0.3303710593222542,
+   "k": 10,
+   "lo": 0.1124375001577611,
+   "n": 50,
+   "name": "modbus_rtu: family named (member or family)"
+  },
+  {
+   "hi": 0.887562499842239,
+   "k": 40,
+   "lo": 0.6696289406777459,
+   "n": 50,
+   "name": "modbus_rtu: answered unknown"
+  },
+  {
+   "hi": 0.3303710593222542,
+   "k": 10,
+   "lo": 0.1124375001577611,
+   "n": 50,
+   "name": "modbus_rtu: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "ps2: member named"
+  },
+  {
+   "hi": 0.9022980732976582,
+   "k": 41,
+   "lo": 0.6920394632569922,
+   "n": 50,
+   "name": "ps2: family named (member or family)"
+  },
+  {
+   "hi": 0.2851421606303499,
+   "k": 8,
+   "lo": 0.08337420678033404,
+   "n": 50,
+   "name": "ps2: answered unknown"
+  },
+  {
+   "hi": 0.916625793219666,
+   "k": 42,
+   "lo": 0.7148578393696501,
+   "n": 50,
+   "name": "ps2: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.9438239984906773,
+   "k": 44,
+   "lo": 0.7619518261679701,
+   "n": 50,
+   "name": "spi: member named"
+  },
+  {
+   "hi": 0.9438239984906773,
+   "k": 44,
+   "lo": 0.7619518261679701,
+   "n": 50,
+   "name": "spi: family named (member or family)"
+  },
+  {
+   "hi": 0.23804817383202992,
+   "k": 6,
+   "lo": 0.05617600150932274,
+   "n": 50,
+   "name": "spi: answered unknown"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "spi: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "onewire: member named"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "onewire: family named (member or family)"
+  },
+  {
+   "hi": 1.0,
+   "k": 50,
+   "lo": 0.9286524008666412,
+   "n": 50,
+   "name": "onewire: answered unknown"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "onewire: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "dali: member named"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "dali: family named (member or family)"
+  },
+  {
+   "hi": 0.9964607407283539,
+   "k": 49,
+   "lo": 0.8950455641036219,
+   "n": 50,
+   "name": "dali: answered unknown"
+  },
+  {
+   "hi": 0.10495443589637815,
+   "k": 1,
+   "lo": 0.003539259271646236,
+   "n": 50,
+   "name": "dali: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "swd: member named"
+  },
+  {
+   "hi": 0.5960112860084253,
+   "k": 23,
+   "lo": 0.3296965219222435,
+   "n": 50,
+   "name": "swd: family named (member or family)"
+  },
+  {
+   "hi": 0.4166512369595657,
+   "k": 14,
+   "lo": 0.17474170665911232,
+   "n": 50,
+   "name": "swd: answered unknown"
+  },
+  {
+   "hi": 0.8252582933408878,
+   "k": 36,
+   "lo": 0.5833487630404344,
+   "n": 50,
+   "name": "swd: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "nec_ir: member named"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "nec_ir: family named (member or family)"
+  },
+  {
+   "hi": 0.968450485911407,
+   "k": 46,
+   "lo": 0.8116175308165717,
+   "n": 50,
+   "name": "nec_ir: answered unknown"
+  },
+  {
+   "hi": 0.18838246918342838,
+   "k": 4,
+   "lo": 0.03154951408859298,
+   "n": 50,
+   "name": "nec_ir: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "jtag: member named"
+  },
+  {
+   "hi": 0.5769397197834315,
+   "k": 22,
+   "lo": 0.3116219921125717,
+   "n": 50,
+   "name": "jtag: family named (member or family)"
+  },
+  {
+   "hi": 0.6883780078874284,
+   "k": 28,
+   "lo": 0.4230602802165686,
+   "n": 50,
+   "name": "jtag: answered unknown"
+  },
+  {
+   "hi": 0.5769397197834315,
+   "k": 22,
+   "lo": 0.3116219921125717,
+   "n": 50,
+   "name": "jtag: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "usb_ls: member named"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "usb_ls: family named (member or family)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "usb_ls: answered unknown"
+  },
+  {
+   "hi": 1.0,
+   "k": 50,
+   "lo": 0.9286524008666412,
+   "n": 50,
+   "name": "usb_ls: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.4842608509865596,
+   "k": 83,
+   "lo": 0.34894285449757567,
+   "n": 200,
+   "name": "family uart-like: named"
+  },
+  {
+   "hi": 0.02777370439789293,
+   "k": 1,
+   "lo": 0.0008831687156009814,
+   "n": 200,
+   "name": "family uart-like: named wrong (another family)"
+  },
+  {
+   "hi": 0.1247681544589592,
+   "k": 6,
+   "lo": 0.027786123963188192,
+   "n": 100,
+   "name": "family bit-stuffed: named"
+  },
+  {
+   "hi": 0.5961684696340044,
+   "k": 50,
+   "lo": 0.4038315303659956,
+   "n": 100,
+   "name": "family bit-stuffed: named wrong (another family)"
+  },
+  {
+   "hi": 0.8048468430477725,
+   "k": 228,
+   "lo": 0.7085788119154636,
+   "n": 300,
+   "name": "family clocked: named"
+  },
+  {
+   "hi": 0.07679736022792105,
+   "k": 14,
+   "lo": 0.027998933682334012,
+   "n": 300,
+   "name": "family clocked: named wrong (another family)"
+  },
+  {
+   "hi": 0.3845184513223743,
+   "k": 46,
+   "lo": 0.23847004316661521,
+   "n": 150,
+   "name": "family single-wire-pulses: named"
+  },
+  {
+   "hi": 0.06655389051214453,
+   "k": 4,
+   "lo": 0.010417940822967993,
+   "n": 150,
+   "name": "family single-wire-pulses: named wrong (another family)"
+  },
+  {
+   "hi": 0.07134759913335871,
+   "k": 0,
+   "lo": 0.0,
+   "n": 50,
+   "name": "family manchester: named"
+  },
+  {
+   "hi": 0.10495443589637815,
+   "k": 1,
+   "lo": 0.003539259271646236,
+   "n": 50,
+   "name": "family manchester: named wrong (another family)"
+  },
+  {
+   "hi": 0.22519535773515378,
+   "k": 157,
+   "lo": 0.17020780955979445,
+   "n": 800,
+   "name": "known traffic: member named"
+  },
+  {
+   "hi": 0.48838825109001294,
+   "k": 363,
+   "lo": 0.4195537949590121,
+   "n": 800,
+   "name": "known traffic: family named (member or family)"
+  },
+  {
+   "hi": 0.1091041509037653,
+   "k": 70,
+   "lo": 0.06983842196591744,
+   "n": 800,
+   "name": "known traffic: named wrong (another family)"
+  },
+  {
+   "hi": 0.38623888926185324,
+   "k": 282,
+   "lo": 0.32017087921882126,
+   "n": 800,
+   "name": "known traffic: named wrong (#869 rule)"
+  },
+  {
+   "hi": 0.25544044374612745,
+   "k": 39,
+   "lo": 0.1460552053440051,
+   "n": 200,
+   "name": "unknown traffic named (wrong)"
+  },
+  {
+   "hi": 0.08762160119728664,
+   "k": 0,
+   "lo": 0.0,
+   "n": 40,
+   "name": "unknown kind noise: named (wrong)"
+  },
+  {
+   "hi": 0.08762160119728664,
+   "k": 0,
+   "lo": 0.0,
+   "n": 40,
+   "name": "unknown kind idle: named (wrong)"
+  },
+  {
+   "hi": 0.08762160119728664,
+   "k": 0,
+   "lo": 0.0,
+   "n": 40,
+   "name": "unknown kind stuck: named (wrong)"
+  },
+  {
+   "hi": 0.5540410633965381,
+   "k": 16,
+   "lo": 0.2634832568429192,
+   "n": 40,
+   "name": "unknown kind eth_10bt: named (wrong)"
+  },
+  {
+   "hi": 0.7149060744004962,
+   "k": 23,
+   "lo": 0.42195068541991065,
+   "n": 40,
+   "name": "unknown kind usb_fs: named (wrong)"
+  }
+ ],
+ "times": [
+  {
+   "median_bt": 27.898256438280228,
+   "median_ns": 1902581,
+   "n": 11,
+   "name": "uart (member named)",
+   "p95_bt": 51.57917607915159,
+   "p95_ns": 3638584
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "can_2a (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": 11.151142826368137,
+   "median_ns": 71489.5,
+   "n": 50,
+   "name": "i2c (member named)",
+   "p95_bt": 12.654526322141772,
+   "p95_ns": 294941
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "midi (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "dmx512 (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": 23.869887664266564,
+   "median_ns": 28713.5,
+   "n": 46,
+   "name": "ws2812 (member named)",
+   "p95_bt": 27.8082115567921,
+   "p95_ns": 30794
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "i2s (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "modbus_rtu (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "ps2 (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": 25.051673084144547,
+   "median_ns": 28314.5,
+   "n": 44,
+   "name": "spi (member named)",
+   "p95_bt": 137.37000954613325,
+   "p95_ns": 101793
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "onewire (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "dali (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "swd (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "nec_ir (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "jtag (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "usb_ls (member named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": 27.898256438280228,
+   "median_ns": 1902581,
+   "n": 11,
+   "name": "family uart-like (named)",
+   "p95_bt": 51.57917607915159,
+   "p95_ns": 3638584
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "family bit-stuffed (named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": 11.818282164734988,
+   "median_ns": 45152.0,
+   "n": 94,
+   "name": "family clocked (named)",
+   "p95_bt": 104.78546264805864,
+   "p95_ns": 287917
+  },
+  {
+   "median_bt": 23.869887664266564,
+   "median_ns": 28713.5,
+   "n": 46,
+   "name": "family single-wire-pulses (named)",
+   "p95_bt": 27.8082115567921,
+   "p95_ns": 30794
+  },
+  {
+   "median_bt": null,
+   "median_ns": null,
+   "n": 0,
+   "name": "family manchester (named)",
+   "p95_bt": null,
+   "p95_ns": null
+  },
+  {
+   "median_bt": 19.18561873749758,
+   "median_ns": 33606,
+   "n": 151,
+   "name": "all known traffic (family named)",
+   "p95_bt": 96.8143441274084,
+   "p95_ns": 1152185
+  }
+ ],
+ "traces": 1000,
+ "wrong_family": 109,
+ "wrong_strict": 321
+}

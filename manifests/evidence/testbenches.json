@@ -248,7 +248,7 @@
         "role": "testbench",
         "path": "scripts/test_cmos5l_artwork.py",
         "passed": true,
-        "content_hash": "sha256:8d068ca5c89385582432b5658766c2dab8af84383db29785a5c75b2d80a8c6b3"
+        "content_hash": "sha256:f55aaaf1536f316628085f4d2f8ba4edd8fb65cf54caacab74966c514ef608de"
       },
       {
         "check": "present",
