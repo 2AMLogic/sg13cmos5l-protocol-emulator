@@ -225,7 +225,9 @@ def _mdio(word):
         assert t.edges(0, "oe") == [(5, 1), (916, 0)]
         assert t.edges(1, "oe") == [(5, 1)]
         assert all(v < 4 and oe < 4 for _, _, v, oe in t.events)
-        assert all(e == 3 or (e - 19) % 20 == 0 for e, _ in t.edges(0, "uio"))
+        # Once released for turnaround, MDIO's undriven output remains low.
+        assert all(e == 3 or (e < 916 and (e - 19) % 20 == 0)
+                   for e, _ in t.edges(0, "uio"))
         header = [t.at(9 + 20 * i)[1] & 1 for i in range(46)]
         assert header[:32] == [1] * 32
         assert header[32:36] == [0, 1, 1, 0]
@@ -305,7 +307,15 @@ def _biss_timeout(t):
 
 
 def _hub75(t):
-    assert all(bus < 32 and oe == (31 if e >= 5 else 0) for e, _, bus, oe in t.events)
+    # Address changes six clocks after blanking the preceding row. Check
+    # the address and RGB lines during blanking and latching as well as shift.
+    for e, out, bus, oe in t.events:
+        row = max(0, (e - 6) // 431)
+        assert row < 16 and bus < 32 and bus & 15 == row
+        assert oe == (31 if e >= 5 else 0)
+        column = (e - 10 - 431 * row) // 5
+        if not 0 <= column < 32:
+            assert out & 63 == 0
     clocks, latches, enables = [], [], [(3, 1)]
     for row in range(16):
         first = 12 + 431 * row
@@ -374,7 +384,15 @@ def _sd_card(fault=None):
         command = _bits((t.at(19 + 10*i)[1] >> 1) & 1 for i in range(48))
         assert command >> 40 == 0x51 and command >> 8 & 0xFFFFFFFF == 123
         assert command & 1 and _remainder(command >> 1, 0x89) == 0
-        assert all(e == 9 or e % 10 == 4 for e, _ in t.edges(1, "uio") if e < 495)
+        cmd = t.edges(1, "uio")
+        assert cmd[:2] == [(9, 1), (14, 0)]
+        assert all(e == 9 or e % 10 == 4 for e, _ in cmd if e < 495)
+        # CMD is high impedance throughout reception. Its raw output latch
+        # clears on the first receive clock, marks eight low half-cycles while
+        # reading the R1 header, then marks the response end bit.
+        released = [(499, 0)] + [(554 + 5*i, 1 - i % 2) for i in range(16)]
+        released += [(1014, 1), (1018 if fault == "r1" else 1019, 0)]
+        assert [(e, level) for e, level in cmd if e >= 495] == released
         clocks = 100 if fault == "r1" else 100 + 4 + 1 + 4096 + 16 + 1 + 8
         assert t.edges(2, "uio") == [(19 + i * 5, 1 - i % 2) for i in range(clocks * 2)]
         # DAT0 remains an input. Check the undriven output latch separately:

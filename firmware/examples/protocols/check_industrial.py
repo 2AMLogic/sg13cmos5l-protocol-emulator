@@ -1,5 +1,5 @@
 """Read the synthetic frames from public pins, including timing and framing."""
-from engine import Case
+from engine import Case, output_only
 
 
 def serial(baud, payload_hex, parity=False, knx=False, gap=0):
@@ -39,6 +39,11 @@ def track(t):
     assert t.at(3)[0] == 3 and t.at(130010)[0] == 3
     assert len(strobes) == 25
     assert all(b-a == 5000 for a, b in zip(strobes, strobes[1:]))
+    # Data changes only at the cell boundary. Both strobe edges
+    # belong to the same data bit, with 25% setup and hold.
+    assert t.edges(1)[1:] == [(n+offset, level) for n in strobes
+                              for offset, level in [(0, 0), (2500, 1)]]
+    assert all((n-3) % 5000 == 0 for n, _ in t.edges())
     symbols = []
     for i in range(0, 25, 5):
         bits = [1 - (t.at(n)[0] & 1) for n in strobes[i:i+5]]
@@ -97,7 +102,9 @@ def microlan(present):
         assert t.at(28500) == (0, 0, 0)
         assert t.at(28520)[0] == (0 if present else 255)
         transitions = t.edges(port="oe")
-        assert all(v == 0 for _, _, v, _ in t.events)
+        assert all(v == 0 and oe in (0, 1) for _, _, v, oe in t.events)
+        assert all(out == 0 for _, out, _, _ in t.events[:-1])
+        assert t.events[-1][1:] == (1 if present else 255, 0, 0)
         assert transitions[:2] == [(4, 1), (25004, 0)]
         if not present:
             assert len(transitions) == 2 and t.at(80000)[0] == 255
@@ -135,7 +142,7 @@ def vehicle(pwm):
 
 
 def cases():
-    return {
+    tests = {
         "track2": Case(135000, track), "aiken": Case(41000, aiken),
         "x10": Case(18400000, x10), "knx": serial(9600, "bc", True, True),
         "bacnet": serial(38400, "55 ff 00 02 01 00 00 73"),
@@ -146,3 +153,5 @@ def cases():
         "psi5": manchester(200, 13, 0b00_1010011010_1),
         "vpw": vehicle(False), "pwm": vehicle(True), "kline": serial(10400, "68 6a f1 01 00 c4", gap=60),
     }
+    return {key: case if key.startswith("microlan") else output_only(case, 3 if key == "track2" else 1)
+            for key, case in tests.items()}

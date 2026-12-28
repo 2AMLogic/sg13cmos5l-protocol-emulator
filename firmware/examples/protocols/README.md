@@ -29,6 +29,7 @@ Each directory contains the linked image and its assembly pages in load order. A
 ```sh
 python3 "$lab/lab.py" check measurements
 python3 "$lab/lab.py" audit
+python3 "$lab/lab.py" sweep
 python3 "$lab/rtl.py" instruments --out "$work/instruments.json"
 cmp "$work/instruments.json" "$lab/records/instruments.json"
 klt functional-verification verification/request-protocol-examples.json --outdir "$work/icarus" --format json
@@ -36,6 +37,7 @@ klt functional-verification verification/request-protocol-examples.json --outdir
 
 - `check` assembles the programs, round-trips the load sequence, applies the stimuli to the instruction model, then runs the pin decoders and fault tests. Pass a program key or a group, or omit it for the full suite.
 - `audit` also checks the stored image hashes, durations, stimuli, ordered changes and fault counts, replays the recorded signals through the decoders and compares every change to the instruction model. A full audit also checks the [generated table](TABLE.md).
+- `sweep` checks individual bit flips separately from the stored fault counts. It tests all 24 output and enable bits at every change in short captures and at 32 evenly spaced changes in longer ones.
 - `rtl.py` uses Verilator and a C++ compiler to build the Tiny Tapeout top and behavioral memories from [the source list](../../../verification/request-protocol-examples.json). It shifts each word in through the serial pins, then checks every external transition, including direction changes, against the model and runs the decoder on the captured outputs. Omitting the group runs all cases. This is a functional simulation without layout delays. The committed captures were produced with Verilator 5.054.
 - The Icarus/cocotb bench in [verification](../../../verification/test_protocol_examples.py) runs cases up to 12,000 clocks on a second simulator. Longer captures include whole seconds of simulated time.
 
