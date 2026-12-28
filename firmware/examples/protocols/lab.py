@@ -3,11 +3,12 @@
 import argparse
 import hashlib
 import importlib
+import json
 from pathlib import Path
 import re
 import sys
 
-from engine import Trace, simulate
+from engine import HERE, Trace, simulate
 import loadseq
 
 GROUPS = {
@@ -17,6 +18,7 @@ GROUPS = {
     "controllers": "Controllers",
     "keyboards": "Keyboards",
     "parallel": "Parallel and terminal links",
+    "heritage": "Retro computing",
     "telegraph": "Telegraphy and time",
     "industrial": "Industrial",
 }
@@ -80,9 +82,61 @@ def export(ex, target):
     print(f"{ex.key}  {len(words)} words  {digest(words)}")
 
 
+def captures(group):
+    """Yield current images and their validated, previously captured RTL cases."""
+    if not __debug__:
+        raise RuntimeError("the pin validators need Python assertions")
+    examples, tests = inventory(group)
+    data = json.loads((HERE / "records" / f"{group}.json").read_text())
+    if data.keys() != tests.keys():
+        raise ValueError(f"capture list differs for {group}: {data.keys() ^ tests.keys()}")
+    for key, ex in examples.items():
+        words = ex.words()
+        results = {}
+        for name, case in tests.items():
+            if name.split(".")[0] != key:
+                continue
+            result = data[name]
+            if (result["words"] != len(words) or result["image"] != digest(words)
+                    or result["cycles"] != case.cycles
+                    or result["inputs"] != {str(k): list(v) for k, v in case.inputs.items()}):
+                raise ValueError(f"{name}: stale image, duration or stimulus")
+            events = [tuple(event) for event in result["events"]]
+            if (not events or events[0] != (0, 0, 0, 0)
+                    or any(len(e) != 4 or any(not isinstance(x, int) or not 0 <= x <= 255 for x in e[1:])
+                           for e in events)
+                    or any(not a[0] < b[0] <= case.cycles or a[1:] == b[1:]
+                           for a, b in zip(events, events[1:]))):
+                raise ValueError(f"{name}: invalid pin record")
+            trace = Trace(events)
+            case.check(trace)
+            if damage_test(case.check, trace) != result["rejected"]:
+                raise ValueError(f"{name}: damage test changed")
+            results[name] = result
+        yield ex, words, results
+
+
+def table():
+    lines = ["# Firmware example index", "",
+             "Each row links to the generator and its reference. Select a group’s pin record for the exact "
+             "stimulus and transitions. A rate describes the example at a 50 MHz clock. "
+             "See the [guide](README.md) for scope, assembly and verification.", "",
+             "Regenerate this index with `python3 lab.py table > TABLE.md` in this directory."]
+    for group, label in GROUPS.items():
+        lines += ["", f"## {label}", "",
+                  f"[Pin records](records/{group}.json) · [Decoders](check_{group}.py)", "",
+                  "| Program | Rate or timing | Tested operation | Pins | Words | Cases |",
+                  "|---|---|---|---|---:|---:|"]
+        for ex, words, tests in captures(group):
+            name = f"[{ex.name}]({ex.source})<br>[`{ex.key}`]({group}.py)"
+            cols = [name, ex.rate, ex.role, ex.pins, str(len(words)), str(len(tests))]
+            lines.append("| " + " | ".join(c.replace("|", r"\|") for c in cols) + " |")
+    return "\n".join(lines) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["list", "check", "build"])
+    parser.add_argument("command", choices=["list", "check", "audit", "build", "table"])
     parser.add_argument("name", nargs="?", help="example key or group (default all)")
     parser.add_argument("--out", type=Path, help="output directory for build")
     args = parser.parse_args()
@@ -90,7 +144,18 @@ def main():
         parser.error("build needs --out DIRECTORY")
     if not __debug__:
         parser.error("assertions must be enabled for verification")
-    entries, cases = inventory(args.name if args.name in GROUPS else None)
+    if args.command == "table":
+        if args.name:
+            parser.error("table always covers all groups")
+        print(table(), end="")
+        return
+    group = args.name if args.name in GROUPS else None
+    entries, cases = inventory(group)
+    if args.command == "audit":
+        captured = {k: v for g in ([group] if group else GROUPS)
+                    for _, _, records in captures(g) for k, v in records.items()}
+        if args.name is None and (HERE / "TABLE.md").read_text() != table():
+            parser.error("TABLE.md is stale, regenerate with the table command")
     if args.name and args.name not in GROUPS:
         if args.name not in entries:
             parser.error(f"unknown example {args.name}")
@@ -108,6 +173,8 @@ def main():
                 if name.split(".")[0] == key:
                     try:
                         trace, damage = verify(words, case)
+                        if args.command == "audit" and [list(e) for e in trace.events] != captured[name]["events"]:
+                            raise ValueError(f"{name}: recorded RTL differs from instruction model")
                     except Exception:
                         print(f"FAIL {name}", file=sys.stderr)
                         raise
