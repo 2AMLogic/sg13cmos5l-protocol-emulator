@@ -61,6 +61,7 @@
     "verification/bus_devices/timebase.py",
     "verification/bus_devices/uart_terminal.py",
     "verification/bus_devices/ws2812_strip.py",
+    "verification/check_host_txn_record.py",
     "verification/classifier/answers.py",
     "verification/classifier/contest_protocol.json",
     "verification/classifier/rules.py",
