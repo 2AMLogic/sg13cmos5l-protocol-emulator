@@ -285,7 +285,22 @@
     "verification/uio_pad_mutants.py",
     "verification/uio_pads.py",
     "verification/vendor/gf180-eth-10-100/README.md",
-    "verification/vendor/gf180-eth-10-100/eth_10baset.v"
+    "verification/vendor/gf180-eth-10-100/eth_10baset.v",
+    "firmware/tools/pages.py",
+    "firmware/tools/test_pages.py",
+    "flow/run-swd-target-gate-level.sh",
+    "flow/run_lockstep_gate_level.py",
+    "flow/sram_output_delay.py",
+    "scripts/test_fpga_turnkey_suites.py",
+    "scripts/test_fpga_twoboard_txn.py",
+    "verification/classifier/exam/run.py",
+    "verification/classifier/on_chip.py",
+    "verification/reference_models/swd_host.py",
+    "verification/test_firmware_classifier.py",
+    "verification/test_firmware_edge_capture.py",
+    "verification/test_firmware_swd_target.py",
+    "verification/test_memory_expansion.py",
+    "verification/test_swd_host_model.py"
   ],
   "cold_start": {
     "argv": [

@@ -344,7 +344,10 @@ def check_info(root: Path) -> list:
             errs.append(f"firmware/build/{n}.hex missing")
         if n not in reports:
             errs.append(f"firmware/build/{n}.cycles.txt missing")
-    for n in sorted((hexes | reports) - asm):
+    # Programs of several pages are linked from a directory of pages, not one file.
+    paged = {n for n in _load_image_list(root, "IMAGES_CHECKED_ELSEWHERE")[0]
+             if n not in asm and any((root / "firmware" / "asm" / d).is_dir() for d in (n, n.split("_")[0]))}
+    for n in sorted((hexes | reports) - asm - paged):
         errs.append(f"firmware/build artefact for `{n}` has no firmware/asm/{n}.asm")
 
     for n, (src_link, cells, line) in sorted(rows.items()):
@@ -577,36 +580,49 @@ def check_readme(root: Path) -> list:
     return errs
 
 
-def _load_pending_coverage_images(root: Path) -> tuple[dict[str, str], list[str]]:
-    """Read PENDING_COVERAGE_IMAGES from scripts/run_silicon_assurance.py via AST."""
+def _load_image_list(root: Path, name: str) -> tuple[dict[str, str], list[str]]:
+    """Read the dict `name` from scripts/run_silicon_assurance.py via AST."""
     rsa_path = root / "scripts" / "run_silicon_assurance.py"
     if not rsa_path.is_file():
-        return {}, ["scripts/run_silicon_assurance.py: missing (holds PENDING_COVERAGE_IMAGES)"]
+        return {}, [f"scripts/run_silicon_assurance.py: missing (holds {name})"]
     tree = ast.parse(rsa_path.read_text(encoding="utf-8"), filename=str(rsa_path))
     for node in tree.body:
         val_node = None
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            if node.target.id == "PENDING_COVERAGE_IMAGES":
+            if node.target.id == name:
                 val_node = node.value
         elif isinstance(node, ast.Assign):
             for tgt in node.targets:
-                if isinstance(tgt, ast.Name) and tgt.id == "PENDING_COVERAGE_IMAGES":
+                if isinstance(tgt, ast.Name) and tgt.id == name:
                     val_node = node.value
         if val_node is not None:
             raw = ast.literal_eval(val_node)
             if not isinstance(raw, dict):
-                return {}, ["scripts/run_silicon_assurance.py: PENDING_COVERAGE_IMAGES must be a dict"]
+                return {}, [f"scripts/run_silicon_assurance.py: {name} must be a dict"]
             errs = []
             out: dict[str, str] = {}
             for k, v in raw.items():
                 if not isinstance(k, str) or not k or not isinstance(v, str) or not v.strip():
                     errs.append(
-                        f"scripts/run_silicon_assurance.py: invalid PENDING_COVERAGE_IMAGES entry {k!r}: {v!r}"
+                        f"scripts/run_silicon_assurance.py: invalid {name} entry {k!r}: {v!r}"
                     )
                 else:
                     out[k] = v.strip()
             return out, errs
     return {}, []
+
+
+def _load_pending_coverage_images(root: Path) -> tuple[dict[str, str], list[str]]:
+    return _load_image_list(root, "PENDING_COVERAGE_IMAGES")
+
+
+def _load_images_checked_elsewhere(root: Path) -> tuple[dict[str, str], list[str]]:
+    """Images Track 1 cannot run, each with the experiment that checks it."""
+    images, errs = _load_image_list(root, "IMAGES_CHECKED_ELSEWHERE")
+    for image, experiment in images.items():
+        if not list((root / "verification" / "records" / experiment / "records").glob("*.md")):
+            errs.append(f"IMAGES_CHECKED_ELSEWHERE: `{image}` names experiment {experiment}, which has no record")
+    return images, errs
 
 
 def check_assurance_counts(root: Path) -> list:
@@ -622,7 +638,9 @@ def check_assurance_counts(root: Path) -> list:
     committed = len(list(build_dir.glob("*.hex")))
     cycle_reports = len(list(build_dir.rglob("*.cycles.txt")))
     pending, errs = _load_pending_coverage_images(root)
-    errs.extend(track1_coverage_errors(t1, build_dir, set(pending)))
+    elsewhere, more = _load_images_checked_elsewhere(root)
+    errs.extend(more)
+    errs.extend(track1_coverage_errors(t1, build_dir, set(pending), frozenset(elsewhere)))
     images = t1["firmware_image_count"]
     sdf = t1["total_sdf_corner_runs"]
     rtl = t1["total_rtl_reference_runs"]
@@ -670,7 +688,7 @@ def check_assurance_counts(root: Path) -> list:
         ("formal/README.md", r"\+ (\d+) `\.cycles\.txt` match", [cycle_reports]),
         ("README.md", r"committed\s+suite\s+to\s+`(\d+)`\s+images", [committed]),
         ("docs/submission/row13-ps2.md", r"runs all (\d+) single-engine images", [images]),
-        (verification, r"Track 1\*\* covers all (\d+) loadable images", [committed - len(pending)]),
+        (verification, r"Track 1\*\* covers all (\d+) loadable images", [committed - len(pending) - len(elsewhere)]),
         (verification, r"(\d+) single-engine images across \d+ protocols \(`(\d+)/(\d+)` corner runs\)",
          [images, sdf, sdf]),
         (verification, r"one of (\d+) multi-engine workloads \(`(\d+)/(\d+)`\)",

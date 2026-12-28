@@ -382,6 +382,14 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
+    "edge_capture": {
+      "is_protocol": false,
+      "direction": "rx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
     "uart_peer": {
       "is_protocol": true,
       "direction": "tx_rx",
