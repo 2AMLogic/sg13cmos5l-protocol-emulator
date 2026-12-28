@@ -241,10 +241,11 @@ async def start(dut):
 # ---------------------------------------------------------------------------
 @cocotb.test()
 async def test_committed_images_are_fresh(dut):
-    """Each committed hex is what the frozen assembler produces from its source."""
-    for bank, src in ASM.items():
+    """Reassemble the four programs and check their images and cycle listings."""
+    for src in ASM.values():
         prog = asm.assemble_file(src)
-        assert prog.words == bank_words(bank), f"{HEX[bank].name} is stale against {src.name}"
+        drift = asm.check_against(prog, HERE)
+        assert not drift, "\n".join(drift)
         assert len(prog.words) <= 256
 
 

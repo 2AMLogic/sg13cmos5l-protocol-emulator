@@ -399,6 +399,27 @@ file  .github/workflows/gds.yaml
 #   post-layout-sdf-regression [PDK][LL]) and in depth by load-integrity.
 # T1 item 7, post-layout: experiment post-layout-sdf-regression [PDK][LL].
 
+## Low-speed USB receive-only RTL bench (DR 0034, issue #913)
+
+# Cold start: klt functional-verification verification/request-usb-ls-rx.json --format json
+# The per-PR RTL gate runs this bench. Its dedicated evidence record is pending.
+file  verification/request-usb-ls-rx.json
+file  verification/test_usb_ls_rx.py
+file  verification/reference_models/usb_ls.py
+file  verification/cocotb/usb_ls_rx/test_usb_ls_rx.py
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.asm
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.cycles.txt
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.hex
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.asm
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.cycles.txt
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.hex
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.asm
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.cycles.txt
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.hex
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.asm
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.cycles.txt
+file  verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.hex
+
 ## By evidence directory (every directory under verification/records/)
 
 experiment  boot-rom  verification/test_boot_rom.py; `klt functional-verification verification/request-boot-rom.json --format json`; controls `python3 verification/boot_rom_mutants.py --out <dir>`

@@ -6,8 +6,7 @@ ratification works here"), because it **amends DR 0015** (below) and admits a
 `usb_ls_rx` pin-role phase that DR 0010's table does not yet carry. It adds no
 RTL, no instruction and no change to `firmware/asm/` (the four programs sit
 beside their bench under `verification/cocotb/usb_ls_rx/`, as the DR 0027
-multi-engine images do), edits no pinned file, changes no target-spec value and
-makes no row met.
+multi-engine images do), changes no target-spec value and makes no row met.
 Date: 2026-12-28
 Issue: #913 (Step 2a of #858; DR [0031](0031-low-speed-usb-receive-feasibility.md) verdict (a)).
 Builds on DR 0010 (pin roles), DR 0015 (P1, P2, the TX-only verdict),
@@ -59,8 +58,9 @@ outputs as above; `UIO_DIR = 0x18`, `UIO_OD = 0`. DR 0010's table does not yet
 carry this phase: adding a `usb_ls_rx` profile to its machine-readable table
 and to `scripts/check_protocol_pin_roles.py` (which derives each phase's
 `uio_dir` from the roles it drives) is the first item of the remaining work
-(§7). Until then the four images are not under `firmware/asm/`, so neither
-`check_firmware.py` nor `check_protocol_pin_roles.py` claims them.
+(§7). The RTL bench checks the four images and their cycle listings against the
+assembler. The firmware and pin-role checkers cover `firmware/asm/` and do not
+yet cover these bench-local images.
 
 ## 3. Cycle counts, from the assembler's listings
 

@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 557/557 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 587/587 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 557,
-    "passed_count": 557,
+    "check_count": 587,
+    "passed_count": 587,
     "checks": [
       {
         "check": "present",
@@ -435,6 +435,97 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/test_usb_ls_rx.py",
+        "passed": true,
+        "content_hash": "sha256:118e3e699d37ab7d0b8480d1f1ff6da20dea5db44dd11e0543093f2eadc60556"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.asm",
+        "passed": true,
+        "content_hash": "sha256:60c01a67698f8423ad339acb58070a05894c59877a968801e0bac3de156d793b"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.cycles.txt",
+        "passed": true,
+        "content_hash": "sha256:cb07261bdc53e1b943d81b608117ade11a1f167d37686c9411d753f4fe16df87"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.hex",
+        "passed": true,
+        "content_hash": "sha256:79898a7d6b0dbff0501e472f94005dbd234c785abfe0d415aaebb36bbaddf4cf"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.asm",
+        "passed": true,
+        "content_hash": "sha256:55e7bef02ad71d4180a82ba01681053b4fb5f0c62dd2bb7badb1f20b8695ad09"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.cycles.txt",
+        "passed": true,
+        "content_hash": "sha256:6058a60cf6e0ea90c7034eb49cc71d8917b1858b11d7cde6ca292ce65594ac13"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.hex",
+        "passed": true,
+        "content_hash": "sha256:a0802b32f919477ab83f637f07c1773c1dd2d4f828a022a5b693599db46c379d"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.asm",
+        "passed": true,
+        "content_hash": "sha256:55f15aad0c79afc4ba1eca60ff6eebe0d921ccba2d581104546a00c5ec509811"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.cycles.txt",
+        "passed": true,
+        "content_hash": "sha256:ffc55046fd7fffd7f8f5f100b79a1c87388575e0a42d2f679980c5a67c8049c3"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.hex",
+        "passed": true,
+        "content_hash": "sha256:e06cf59aafd4a779e9327b7927ac8c04ebfda438ce661103e797a12fa694c414"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.asm",
+        "passed": true,
+        "content_hash": "sha256:7cd444b3cc8c81f2f153730f1e25680cfd5060295a82273658ffcb74d74d9ed4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.cycles.txt",
+        "passed": true,
+        "content_hash": "sha256:49f2a37540a1cb610fede9f5352d39c7458ac2c75915ca069c961425ec20bfdf"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.hex",
+        "passed": true,
+        "content_hash": "sha256:d1a556ddf183e95d7b5d1098bb1ecc9346318b05b66bf8d8c05af5990bcaaef3"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/control_space_mutants.py",
         "passed": true,
         "content_hash": "sha256:c5de78892474c3be543de022b9b504924efce296372ff361252767655430275c"
@@ -794,7 +885,7 @@
         "role": "testbench",
         "path": "verification/reference_models/usb_ls.py",
         "passed": true,
-        "content_hash": "sha256:08da379e392c505ceedf18afc527d7720936fcc434c7adfdb98e82d8943d90e7"
+        "content_hash": "sha256:e0ea12208371d29e85c3ba5e2ab5ffbab2f8e3472f7d9185e10dc9c48caf8a3d"
       },
       {
         "check": "present",
@@ -1229,6 +1320,13 @@
         "path": "verification/request-uio-pads.json",
         "passed": true,
         "content_hash": "sha256:0a2a269f2585fcfec620c586c912483a6d44d6b6bce760681f7873081c0b1724"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-usb-ls-rx.json",
+        "passed": true,
+        "content_hash": "sha256:9cc9b95ba8b5b2c7173b93f7535dabf6b4e3c5d296e8949fa944e33f60625fde"
       },
       {
         "check": "present",
@@ -1912,6 +2010,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_usb_ls_rx.py",
+        "passed": true,
+        "content_hash": "sha256:bdff0a3b4dd1ee41af12968046eb2e091b369d706d16c1dbb4ccfa286f3921f8"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_ws2812_model.py",
         "passed": true,
         "content_hash": "sha256:3d79bab188e250aa7f637bef7ee2af572afd03fc16afaa5eb29d9d1385ffd965"
@@ -2379,6 +2484,97 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/classifier/rules.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/test_usb_ls_rx.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.asm",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.cycles.txt",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.hex",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.asm",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.cycles.txt",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.hex",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.asm",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.cycles.txt",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.hex",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.asm",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.cycles.txt",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.hex",
         "declared": 0,
         "passed": true
       },
@@ -3183,6 +3379,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-usb-ls-rx.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/reset_coverage.py",
         "declared": 0,
         "passed": true
@@ -3862,6 +4065,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_usb_ls_rx.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_ws2812_model.py",
         "declared": 0,
         "passed": true
@@ -3925,9 +4135,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.10",
-    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
-    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klt_version": "0.10.13",
+    "klt_git_commit": "1620922aec40d3d15ecb06207930397bdef69f07",
+    "klt_reinstall_spec": "klayout-tools==0.10.13",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -3936,7 +4146,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:70bf45534a81e1321a4e52f5406e2526470b9cadd9d09fe7e262f1088f275430"
+      "content_hash": "sha256:c7e3b9c7e44d9f9250c0f19a5aae5468777867e52679b1bb0d61a50598fa78fd"
     }
   }
 }
