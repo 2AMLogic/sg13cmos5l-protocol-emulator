@@ -60,7 +60,9 @@ firmware/
                          and pulses uo_out[0] and resends v after a 5,000-cycle
                          reply timeout or a bad-CRC / wrong-byte reply. The
                          pair's bench is verification/test_firmware_can_peer.py,
-                         which also stops the peer mid-reply from Engine 0
+                         which also stops the peer mid-reply from Engine 0.
+                         Both CAN programs also receive and send the stuff
+                         bit owed after the last CRC bit (#1074)
     midi_tx.asm          MIDI DIN note-on, control-change and note-off demo
     midi_rx.asm          MIDI DIN monitor with receive running status
     i2c_fast.asm         bit-banged I2C controller, Fast-mode 400 kHz
