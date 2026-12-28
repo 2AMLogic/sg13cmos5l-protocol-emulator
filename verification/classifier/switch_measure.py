@@ -20,8 +20,9 @@ Two sets, both from committed seeds (`switch_set.json`):
   first edge of the new protocol, wrong names, and for the same-protocol
   pairs the rejections, which must be zero.
 * **Steady traffic**: long, clean traces (no channel effects) of UART at
-  three rates and CAN at three, each `STEADY_SECONDS` long. New runs count
-  every drop of a correctly held name over the simulated bus time.
+  three rates and CAN at three, `STEADY_TRACES_PER_RATE` of `STEADY_SECONDS`
+  each (30 minutes per protocol). Every drop of a correctly held name is
+  counted over the simulated bus time.
 
 Nothing here is run on the RTL; `test_firmware_protocol_switch.py` compares
 the firmware with this model on the RTL for one switch per pair.
@@ -31,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
 import random
 import sys
 from pathlib import Path
@@ -51,6 +53,8 @@ STEADY_SEED = 886_002
 SWITCH_PER_PAIR = 120
 PAIRS = (("uart", "can"), ("can", "uart"), ("uart", "uart"), ("can", "can"))
 STEADY_SECONDS = 60
+STEADY_TRACES_PER_RATE = 10                  # 10 min a rate: 30 min a protocol (DR 0034 section 3)
+STEADY_JOBS = 2                              # shared hosts: no more than two
 STEADY_RATES = {"uart": (9600, 19200, 38400), "can": (125_000, 500_000, 1_000_000)}
 LOAD_NS = watch.LOAD_NS
 
@@ -93,13 +97,12 @@ def steady_trace(kind: str, rate: int, seconds: int, rng: random.Random, index: 
                              bit_time_ns=period, source="generator:steady", time_resolution_ns=1)
 
 
-def steady_set(seed: int = STEADY_SEED):
-    """Yield one large waveform at a time."""
+def steady_jobs(seed: int = STEADY_SEED) -> list[tuple[str, int, int, int]]:
+    """`[(kind, rate, trace_seed, index)]`, in the master seed's order."""
     master = random.Random(seed)
-    for kind, rates in STEADY_RATES.items():
-        for rate in rates:
-            for index in range(2):
-                yield steady_trace(kind, rate, STEADY_SECONDS, random.Random(master.getrandbits(64)), index)
+    return [(kind, rate, master.getrandbits(64), index)
+            for kind, rates in STEADY_RATES.items() for rate in rates
+            for index in range(STEADY_TRACES_PER_RATE)]
 
 
 def spec() -> dict:
@@ -108,7 +111,7 @@ def spec() -> dict:
         "decision_record": "spec/decision-records/0034-protocol-switch-rejection.md",
         "switch": {"seed": SWITCH_SEED, "per_pair": SWITCH_PER_PAIR, "pairs": [list(p) for p in PAIRS],
                    "halves": "generate.one(TEST) from both sources, spliced by generate.splice"},
-        "steady": {"seed": STEADY_SEED, "seconds_per_trace": STEADY_SECONDS, "traces_per_rate": 2,
+        "steady": {"seed": STEADY_SEED, "seconds_per_trace": STEADY_SECONDS, "traces_per_rate": STEADY_TRACES_PER_RATE,
                    "rates": {k: list(v) for k, v in STEADY_RATES.items()}, "channel": "none (clean)"},
         "load_ns": LOAD_NS,
     }
@@ -141,6 +144,12 @@ def measure_switches() -> tuple[list, dict]:
     switched = switch_set()
     results = [watch.result(t, watch.chain(t.waveform(), load_ns=LOAD_NS)) for t in switched]
     report = score.score_switches(switched, results)
+    held = {}                                # switches at which the old name was held
+    for t, r in zip(switched, results):
+        at, new = t.switches[0]
+        if new != t.label:
+            key = f"{t.label} to {new}"
+            held[key] = held.get(key, 0) + (score._answer_at(score._timeline(r), at) == t.label)
     # the same-protocol pairs: score_switches has no rejection to time, so count them
     same = [(t, r) for t, r in zip(switched, results) if t.switches[0][1] == t.label]
     after = [drops(t, r, t.switches[0][0]) for t, r in same]
@@ -150,36 +159,49 @@ def measure_switches() -> tuple[list, dict]:
         "switch_traces": len(switched),
         "pairs": {p.name: {"n": p.n, "defined": p.defined, "median_ns": p.median_ns, "p95_ns": p.p95_ns}
                   for p in report.pairs},
+        "held_at_switch": held,
         "wrong_names": report.wrong, "committed_names": report.committed,
         "same_protocol_rejections": same_rejected, "same_protocol_traces": len(same),
         "same_protocol_corrections": same_corrected,
     }
 
 
+def steady_one(job: tuple[str, int, int, int]) -> tuple[str, int, float]:
+    """One trace's `(rate key, drops, hours)`; one large waveform per process."""
+    kind, rate, seed, index = job
+    t = steady_trace(kind, rate, STEADY_SECONDS, random.Random(seed), index)
+    result = watch.result(t, watch.chain(t.waveform(), load_ns=LOAD_NS))
+    n, h = steady_drops([t], [result])
+    return f"steady-{kind}-{rate}", n, h
+
+
 def measure_steady() -> dict:
     per_rate = {}
-    for t in steady_set():
-        result = watch.result(t, watch.chain(t.waveform(), load_ns=LOAD_NS))
-        key = t.trace_id.rsplit("-", 1)[0]
-        n, h = steady_drops([t], [result])
-        d = per_rate.setdefault(key, {"traces": 0, "false_rejections": 0, "hours": 0.0})
-        d["traces"] += 1
-        d["false_rejections"] += n
-        d["hours"] += h
-    return {"status": "current", "per_rate": per_rate,
+    with multiprocessing.Pool(STEADY_JOBS, maxtasksperchild=1) as pool:
+        for key, n, h in pool.imap(steady_one, steady_jobs(), chunksize=1):
+            d = per_rate.setdefault(key, {"traces": 0, "false_rejections": 0, "hours": 0.0})
+            d["traces"] += 1
+            d["false_rejections"] += n
+            d["hours"] += h
+            print(f"switch_measure: {key} trace {d['traces']}: {n} drops", file=sys.stderr, flush=True)
+    return {"status": "current", "seed": STEADY_SEED, "per_rate": per_rate,
             "false_rejections": sum(d["false_rejections"] for d in per_rate.values()),
             "hours": sum(d["hours"] for d in per_rate.values())}
 
 
 def format(numbers: dict) -> str:
     us = lambda ns: "n/a" if ns is None else f"{ns / 1000:.1f}"
-    out = ["| switch | traces | time to rejection: defined | median µs | 95th µs | time to acceptance: defined | median µs | 95th µs |",
-           "|---|---|---|---|---|---|---|---|"]
+    out = ["| switch | traces | old name held | rejection: seen | missed | median µs | 95th µs "
+           "| acceptance: seen | missed | median µs | 95th µs |",
+           "|---|---|---|---|---|---|---|---|---|---|---|"]
     pairs = numbers["pairs"]
     for name in sorted({k.split(":")[0] for k in pairs}):
         r, a = pairs[f"{name}: reject"], pairs[f"{name}: accept"]
-        out.append(f"| {name} | {r['n']} | {r['defined']} | {us(r['median_ns'])} | {us(r['p95_ns'])} | "
-                   f"{a['defined']} | {us(a['median_ns'])} | {us(a['p95_ns'])} |")
+        held = numbers["held_at_switch"].get(name)
+        rejection = (f"- | - | - | - | - " if held is None else       # same protocol: nothing to reject
+                     f"{held} | {r['defined']} | {held - r['defined']} | {us(r['median_ns'])} | {us(r['p95_ns'])} ")
+        out.append(f"| {name} | {r['n']} | {rejection}| "
+                   f"{a['defined']} | {a['n'] - a['defined']} | {us(a['median_ns'])} | {us(a['p95_ns'])} |")
     out += ["",
             f"Wrong names on the switched traces: {numbers['wrong_names']} of {numbers['committed_names']} committed names, "
             f"over {numbers['switch_traces']} traces.",
@@ -189,6 +211,8 @@ def format(numbers: dict) -> str:
     if steady["status"] == "historical":
         out += ["", f"**Historical steady traffic.** These rows were measured at `{steady['revision'][:9]}` "
                 f"using `{steady['scorer']}`. They describe that revision only."]
+    else:
+        out += ["", f"Steady traffic, seed {steady['seed']}."]
     out += ["", "| steady traffic | traces | false rejections | simulated hours |", "|---|---|---|---|"]
     for key in sorted(steady["per_rate"]):
         d = steady["per_rate"][key]

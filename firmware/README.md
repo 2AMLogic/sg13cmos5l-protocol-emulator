@@ -2667,7 +2667,7 @@ is still `pending`). No `rtl/`, `src/` or `firmware/asm/` file changes.
 
 A second image pair for the emulator, in a second layout,
 [`flash_layout_watch.json`](flash_layout_watch.json) (Slot 0
-`supervisor_watch.hex`, Slot 1 `classify_watch.hex`, Slot 2 `uart_peer.hex`,
+`supervisor_watch.hex`, Slot 1 `classify_watch.hex`, Slot 2 `uart_peer_watch.hex`,
 Slot 4 `can_peer.hex`). The sources live in [`asm/watch/`](asm/watch/), built
 into `firmware/watch/` (outside the signed-off `firmware/build/` image counts); they are outside the pin-role checker's
 inventory (DR 0034 section 6 says why). The frozen `classify_rules.asm` and
@@ -2693,13 +2693,15 @@ what the pair does and records the readings and the results.
   unknown verdict can start a separate check of W2 for four framed UART
   bytes at 50 clocks per bit with one idle bit between frames. Data is
   sampled twice per cell. An unsuccessful check supplies no evidence.
-- The cold-boot RTL bench checks CAN acknowledgements and replies, silence,
-  a damaged frame, release before rejection (`0x80`), and UART acceptance
-  (`0x42`) followed by a decoded XOR reply at 1 Mbaud. On returning to
-  CAN, eight full classifier bursts yielded four two-wire names vetoed on
-  W1 and four unknowns. The watch supervisor and classifier
-  are exercised by `verification/request-firmware-protocol-switch.json`.
-  [Cold-boot RTL record](../verification/records/firmware-end-to-end/records/20261228-044907-1d1f26d.md)
-- The switch corpus has 45 wrong names among 357 committed names. Its six
-  steady-traffic rows come from the earlier scorer. See the
+- **`uart_peer_watch.asm`** (100 words) is `uart_peer.asm` with one check
+  added: a clean frame that is a single low pulse (data `0xFF << k`) gets no
+  reply. One dominant bit of 125 kbit/s CAN reads as `0x80` at 1 Mbaud, and
+  the reply put a second wire into the classifier's burst, so CAN was never
+  named (DR 0034 section 7). Every other byte is answered on the same cycle.
+- The cold-boot RTL bench checks both directions: CAN acknowledgements and
+  replies, silence, a damaged frame, release before rejection (`0x80`), UART
+  acceptance (`0x42`) with decoded XOR replies at 1 Mbaud, then CAN again
+  with the UART peer loaded: rejected, released, accepted (`0x44`) and the
+  CAN peer loaded. Run `verification/request-firmware-protocol-switch.json`.
+- The switch corpus has 45 wrong names among 357 committed names. See the
   [measurements and provenance](../verification/classifier/switch_results.md).

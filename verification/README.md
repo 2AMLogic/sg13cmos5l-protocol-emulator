@@ -98,13 +98,12 @@ coverage.
   0034 (issue #886) from cold power-up, on the board of
   `test_firmware_end_to_end.py` (which it imports unchanged) and the flash
   of `firmware/flash_layout_watch.json` (`supervisor_watch`, `classify_watch`,
-  `uart_peer`, `can_peer`). The CAN node gets acknowledgements and replies.
+  `uart_peer_watch`, `can_peer`). The CAN node gets acknowledgements and replies.
   Silence and one damaged CAN frame leave CAN held. A 1-Mbaud UART stream
   then causes rejection, pin release and a UART acceptance. The installed
-  peer answers a request with the expected XOR byte. On the reverse switch
-  the bench captures eight complete classifier writes. It checks W1 and W2
-  transitions for each two-wire name and compares every byte with the
-  supervisor model's decision on the recorded pins.
+  peer answers requests with the expected XOR bytes without a rejection.
+  CAN traffic then resumes with that peer loaded and causes rejection, pin
+  release, a CAN acceptance and a CAN-peer load.
   A second cold boot identifies I²C and SPI with Engine 2 stopped and the
   flash reads limited to slots 0 and 1. The status events are compared with
   the host model on the recorded wires. A negative control alters the

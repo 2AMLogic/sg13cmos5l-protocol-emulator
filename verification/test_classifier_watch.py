@@ -58,7 +58,7 @@ class Images(unittest.TestCase):
         from firmware_artifacts import parse_cycle_sections, parse_hex_image, total_cycles
         root = Path(__file__).resolve().parent.parent
         build = root / "firmware" / "watch"      # outside the signed-off build/ image counts
-        for name in ("classify_watch", "supervisor_watch"):
+        for name in ("classify_watch", "supervisor_watch", "uart_peer_watch"):
             src = root / "firmware" / "asm" / "watch" / f"{name}.asm"
             prog = asm.assemble_file(src)
             self.assertEqual(list(prog.words), parse_hex_image(build / f"{name}.hex"), name)
@@ -68,6 +68,33 @@ class Images(unittest.TestCase):
         self.assertEqual(len(parse_hex_image(build / "classify_watch.hex")), 236)
         self.assertLessEqual(len(parse_hex_image(build / "supervisor_watch.hex")), 255)
         self.assertEqual(parse_cycle_sections((build / "supervisor_watch.cycles.txt").read_text())["spi_read_bit"][2], 11)
+
+    def test_watch_uart_peer_only_drops_single_pulse_bytes(self):
+        """DR 0034 section 7: every byte but `0xFF << k` is answered as
+        `uart_peer.asm` answers it, on the same cycles; those get no reply."""
+        from firmware_artifacts import parse_hex_image
+        from reference_models import isa
+        root = Path(__file__).resolve().parent.parent / "firmware"
+        frozen = parse_hex_image(root / "build" / "uart_peer.hex")
+        watched = parse_hex_image(root / "watch" / "uart_peer_watch.hex")
+
+        def txd_changes(image, byte):
+            machine = isa.Machine(image)
+            changes, last = [], None
+            levels = [1] * 12 + [0] + [(byte >> i) & 1 for i in range(8)] + [1] * 16
+            for edge in range(len(levels) * 50):
+                machine.step(0, levels[edge // 50] << 6)
+                txd = (machine.uio >> 5) & 1 if machine.uio_dir & 0x20 else 1
+                if last is not None and txd != last:
+                    changes.append((edge, txd))
+                last = txd
+            return changes
+
+        single = {(0xFF << k) & 0xFF for k in range(9)}
+        for byte in range(256):
+            reference = txd_changes(frozen, byte)
+            self.assertTrue(reference, f"{byte:#04x}: uart_peer did not answer")
+            self.assertEqual(txd_changes(watched, byte), [] if byte in single else reference, f"{byte:#04x}")
 
     def test_supervisor_stream_and_crc_check_match_the_frozen_loader(self):
         root = Path(__file__).resolve().parent.parent / "firmware" / "asm"
