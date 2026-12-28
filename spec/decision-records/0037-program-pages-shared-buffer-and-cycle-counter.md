@@ -92,8 +92,12 @@ The boot ROM's warm-start check still covers page 0 only.
 
 ## Consequences
 
-- The pinned files listed in `spec/isa-freeze.json` need amendments under DR 0017
-  with this number. They are written when the RTL stops changing.
+- The pinned files listed in `spec/isa-freeze.json` have amendments under DR 0017
+  with this number: `rtl/protocol_program_memory.v`, `rtl/protocol_engine_shim.v`,
+  `src/tt_um_2amlogic_protocol_emulator.v`, `firmware/tools/asm.py`,
+  `verification/reference_models/isa.py`, and the new `rtl/protocol_extension.v`.
+  They do not invalidate row 13's evidence: no instruction, latency or existing
+  register changes for a program that leaves the new indices alone.
 - Row 13's programs use none of these registers and stay inside page 0. Their
   records still name the RTL they ran on, so they must be rerun on this design
   before it can replace the fallback.

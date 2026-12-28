@@ -7,6 +7,12 @@
  * macro per `spec/decision-records/0005-program-memory-implementation.md`
  * (issue #18's implementation of that record's Decision item 1).
  *
+ * **DR 0037 (2026-12-28) makes it four times deeper:** the macro is now
+ * `RM_IHPSG13_1P_1024x16_c2_bm_bist`, read as four pages of 256 words. The
+ * 8-bit fetch address stays inside a page and `fetch_page` supplies the two
+ * high bits; the serial load runs through all 1,024 words. Where the notes
+ * below say 256 words, that is DR 0005's memory and today's page.
+ *
  * Implements `spec/decision-records/0001-isa.md` section "Program memory
  * sizing and loading", which is the authoritative contract for this module:
  *

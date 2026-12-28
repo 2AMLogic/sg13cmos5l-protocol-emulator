@@ -40,13 +40,14 @@ hardware-in-the-loop verification.
 - **1:1 50 MHz ASIC Clock:** The Icepi Zero's onboard `50.000 MHz` oscillator
   (`clk_50mhz`, CABGA256 ball `M1`) drives `tt_um_2amlogic_protocol_emulator.clk`
   directly (`20.0 ns` period, zero PLL jitter or time-base scaling).
-- **4× Synchronous 256×16 ECP5 EBR SRAM Shims + Artwork No-Op
-  (`sram_256x16_ecp5.v`):** Implements `RM_IHPSG13_1P_256x16_c2_bm_bist` with the
+- **5× Synchronous 1024×16 ECP5 EBR SRAM Shims + Artwork No-Op
+  (`sram_1024x16_ecp5.v`):** Implements `RM_IHPSG13_1P_1024x16_c2_bm_bist` with the
   exact 17-port foundry signature, 1-cycle synchronous read, bit-masked write,
   and write-through semantics (plus an empty `tt_2am_owl_emblem` shim for the
-  passive silicon artwork macro). `yosys synth_ecp5` maps all **4** engine SRAM
-  instances (`u_prog_mem.u_sram`, `u_eng1_pm.u_sram`, `u_eng2_pm.u_sram`,
-  `u_eng3_pm.u_sram`) directly onto **4 ECP5 `DP16KD` EBR block RAMs** with
+  passive silicon artwork macro). `yosys synth_ecp5` maps the four engine SRAMs
+  (`u_prog_mem.u_sram`, `u_eng1_pm.u_sram`, `u_eng2_pm.u_sram`,
+  `u_eng3_pm.u_sram`) and the shared buffer (`u_ext.u_sram`) directly onto **5 ECP5
+  `DP16KD` EBR block RAMs** with
   **zero latches**.
 - **Single-Cable Multi-Bank USB-UART Host Control & 24-Channel RLE Logic Analyzer
   (`host_bridge.v`):** Lives strictly *outside* `tt_um_2amlogic_protocol_emulator`
@@ -155,7 +156,7 @@ Verified against the Icepi Zero v1.3 / v1.4 schematic and IPC-D-356 netlist:
 ### 2. End-to-End `iverilog` UART Loopback & Reference-Model Grading (No Board Needed)
 
 Runs the exact synthesizable 4-engine `icepi_zero_top.v` + `host_bridge.v` +
-`sram_256x16_ecp5.v` + `protocol_engine_shim.v` +
+`sram_1024x16_ecp5.v` + `protocol_engine_shim.v` + `protocol_extension.v` +
 `tt_um_2amlogic_protocol_emulator.v` over real 8N1 serial `usb_rx`/`usb_tx`
 frames at `1,000,000` baud @ `50 MHz`, verifying single-engine (`uart_tx`,
 `spi_mode0`, `i2c_fast`, `usb_ls_tx`, `ws2812`), concurrent 2-engine

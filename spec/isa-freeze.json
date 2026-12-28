@@ -275,6 +275,65 @@
       "dr": 28,
       "ref": "#299",
       "summary": "Batch-2 two-key act (issue #299, DR 0028): Status line flipped from Proposed to Ratified 2026-12-12 with the 2026-10-10 status paragraph preserved verbatim in a blockquote; decided flag and shift rules unchanged; no RTL, timing or interface change"
+    },
+    {
+      "path": "rtl/protocol_extension.v",
+      "op": "pin",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_after": "6fef58f68c8dd9374dbc73fad962575327a9c0b30dfa46ec563a297b50966691",
+      "dr": 37,
+      "summary": "DR 0037 new: PM_PAGE, the shared 1,024-word buffer (BUF_*) and the cycle counter (CYC_LO, CYC_HI) at control indices 0x20..0x29, all 1-cycle; reset leaves every engine in page 0; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+    },
+    {
+      "path": "rtl/protocol_program_memory.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022",
+      "sha256_after": "094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd",
+      "dr": 37,
+      "summary": "DR 0037 program memory of 1,024 words in four pages: fetch_page and the data page extend the unchanged 8-bit addresses, serial load saturates at 1,024 words instead of 256; a program of up to 256 words loads, fetches and reads its memory as before; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+    },
+    {
+      "path": "src/tt_um_2amlogic_protocol_emulator.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2",
+      "sha256_after": "d0f188c9f2bcef1fb278f3cfedd5f08ac057a149c0166c02d5659fe0a6dba923",
+      "dr": 37,
+      "summary": "DR 0037 instantiates protocol_extension (u_ext) and connects its registers to the four engines; no existing register, pin or latency changes; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+    },
+    {
+      "path": "rtl/protocol_engine_shim.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf",
+      "sha256_after": "d1c470505c5688c16bd4b1999bb9c0e5430c3cb4da57f04ae46cf737b38dd5fd",
+      "dr": 37,
+      "summary": "DR 0037 decodes 1-cycle RCTL/WCTL for 0x20..0x29 as well as 0x1A..0x1F; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+    },
+    {
+      "path": "firmware/tools/asm.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "8fdd9bc479fb1bb3d066f0758756d1119be705f3a2e63e9ee12a30012e08ceec",
+      "sha256_after": "d1255306e0597b583a84117d687e2ae85cb9ef3807f13db139cd59817a3e6ee4",
+      "dr": 37,
+      "summary": "DR 0037 names the control indices 0x20..0x29 and adds the .word data directive; every existing program assembles to the same words; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+    },
+    {
+      "path": "verification/reference_models/isa.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "c4c3c3a0eedb3976b2ba3ff1579f85f8118fd59b8902d391882a9c0f5722299b",
+      "sha256_after": "30c0e2d06d3c3c737980ace1087311f70a0d2f996e5b3b5f91a6e8e115c29fd2",
+      "dr": 37,
+      "summary": "DR 0037 models the program pages, the shared buffer and the cycle counter; unchanged results for programs that do not use them; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
     }
   ],
   "row13_excluded_protocols": {

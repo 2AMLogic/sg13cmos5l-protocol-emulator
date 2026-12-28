@@ -8,9 +8,9 @@
  *
  *   - Four independent ISA engines (`Engines 0..3`), each pairing one
  *     byte-identical `protocol_core` (`rtl/protocol_core.v`, DR 0001 /
- *     DR 0005 / DR 0012 / DR 0013 / DR 0015), one `256 x 16` SRAM-backed
+ *     DR 0005 / DR 0012 / DR 0013 / DR 0015), one `1024 x 16` SRAM-backed
  *     `protocol_program_memory` (`rtl/protocol_program_memory.v`,
- *     `RM_IHPSG13_1P_256x16_c2_bm_bist`), and one `protocol_engine_shim`
+ *     `RM_IHPSG13_1P_1024x16_c2_bm_bist`, four 256-word pages, DR 0037), and one `protocol_engine_shim`
  *     (`rtl/protocol_engine_shim.v`) implementing the 1-cycle DR 0027
  *     control space `0x1A..0x1F` with zero modifications to `protocol_core.v`.
  *
@@ -26,6 +26,10 @@
  *     `MBOX_DATA`, `0x1E` `MBOX_STATUS`), supervisor engine-enable & target
  *     control (`0x1A` `ENG_CTRL`), banked `MODE=1` serial load (`ui_in[3:2]`),
  *     and runtime supervisor secondary-SRAM writes (`0x1F` `SEC_PM_LO`).
+ *
+ *   - Program pages, a 1,024-word buffer one engine writes and another reads,
+ *     and a free-running cycle counter (`u_ext`, `rtl/protocol_extension.v`,
+ *     DR 0037), at control indices `0x20..0x29`.
  *
  *   - At reset, `eng_run_mask = 4'b0001`, `cfg_target_eng = 2'd0`,
  *     `uo_mask[0] = 8'hFF`, `uio_mask[0] = 8'hFF`, and `uo_mask[1..3] =

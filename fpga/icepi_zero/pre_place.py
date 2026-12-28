@@ -4,7 +4,7 @@
 # Physical EBR floorplan for `icepi_zero_top` on `LFE5U-25F-6BG256C` (`nextpnr-ecp5 --pre-place`).
 #
 # Why this exists:
-#   The unmodified 4-engine ASIC DUT (`u_dut`: 1 boot ROM `DP16KD` + 4 engine 256x16
+#   The unmodified 4-engine ASIC DUT (`u_dut`: 1 boot ROM `DP16KD` + 4 engine 1024x16
 #   SRAM `DP16KD`s = 5 EBRs) and all 38 40-pin header / clock I/O pads sit in the West
 #   half of the `LFE5U-25F` die (`X <= 44`), whereas the FPGA bench wrapper adds 14
 #   non-timing-critical support EBRs (`8` in `u_spi_flash_bram` for the 16 KiB SPI flash

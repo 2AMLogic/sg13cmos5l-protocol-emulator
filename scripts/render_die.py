@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatch
 import json
 from pathlib import Path
+import re
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -170,6 +171,20 @@ def is_sram_macro(cell_name: str) -> bool:
     if "BITKIT" in cell_name:
         return False
     return any(fnmatch(cell_name, pat) for pat in SRAM_CELL_PATTERNS)
+
+
+def _sram_shape(cell_name: str) -> str:
+    """'1024x16' from 'RM_IHPSG13_1P_1024x16_c2_bm_bist'."""
+    m = re.search(r"_(\d+x\d+)_", cell_name)
+    return m[1] if m else "unknown size"
+
+
+def _sram_owner(inst_name: str, position: int) -> str:
+    """Whose memory it is, from the instance name; by position if the GDS has none."""
+    if "u_ext" in inst_name:
+        return "Shared buffer"
+    m = re.search(r"u_eng(\d)_pm", inst_name)
+    return f"Engine {m[1]}" if m else "Engine 0" if "u_prog_mem" in inst_name else f"Engine {position}"
 
 
 def is_artwork_macro(cell_name: str) -> bool:
@@ -329,9 +344,9 @@ def inspect_layout(
     sram_features: list[MacroFeature] = []
     for idx, (cname, iname, ibox) in enumerate(raw_srams):
         if len(raw_srams) == 1:
-            lbl = "256x16 SRAM Macro (RM_IHPSG13_1P)"
+            lbl = f"{_sram_shape(cname)} SRAM Macro (RM_IHPSG13_1P)"
         else:
-            lbl = f"Engine {idx} SRAM (256x16)"
+            lbl = f"{_sram_owner(str(iname), idx)} SRAM ({_sram_shape(cname)})"
         sram_features.append(
             MacroFeature(kind="sram", cell_name=cname, inst_name=str(iname), box=ibox, label=lbl)
         )
@@ -613,11 +628,12 @@ def compose_annotated_overview(
     title = "2AMLogic Protocol Emulator ASIC  -  tt_um_2amlogic_protocol_emulator"
     if subtitle is None:
         n_sram = len(inspection.sram_macros)
-        sram_bits_kb = (n_sram * 256 * 16) // 8
+        shape = _sram_shape(inspection.sram_macros[0].cell_name) if n_sram else "0x0"
+        sram_bits_kb = n_sram * int(shape.split("x")[0]) * int(shape.split("x")[1]) // 8
         subtitle = (
             f"IHP SG13CMOS5L 130 nm  |  Tiny Tapeout ttihp27a (8x4 = "
             f"{inspection.die_box.width:.2f} x {inspection.die_box.height:.2f} um)  |  "
-            f"50 MHz Deterministic Engine  |  {n_sram}x 256x16 SRAM ({sram_bits_kb} B)"
+            f"50 MHz Deterministic Engine  |  {n_sram}x {shape} SRAM ({sram_bits_kb} B)"
         )
 
     cdraw.text((pad, pad - 2), title, font=font_title, fill=(248, 250, 252))
@@ -668,7 +684,7 @@ def compose_annotated_overview(
     )
     stat_items = [
         ("DIE FOOTPRINT", f"{inspection.die_box.width:.2f} x {inspection.die_box.height:.2f} um (8x4)"),
-        ("ACTIVE LOGIC", f"{total_active:,} stdcells + {len(inspection.sram_macros)}x 256x16 SRAM"),
+        ("ACTIVE LOGIC", f"{total_active:,} stdcells + {len(inspection.sram_macros)}x {_sram_shape(inspection.sram_macros[0].cell_name) if inspection.sram_macros else ''} SRAM"),
         ("50 MHZ STA (3-CORNER)", slack_str),
         ("PDN & SIGNOFF", f"{ir_str}  |  0 DRC / 0 LVS / 0 Antenna"),
     ]

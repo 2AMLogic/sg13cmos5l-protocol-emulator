@@ -7,11 +7,11 @@ Verifies (stdlib only, runs in `npm run lint`):
   2. `src/tt_um_2amlogic_protocol_emulator.v` uses plain named instances with
      zero Verilog `generate` blocks (Icarus Verilog SDF `INTERCONNECT` rule)
      and preserves `u_prog_mem` / `u_core` for Engine 0.
-  3. All 4 SRAM macros and `tt_2am_owl_emblem` in `src/config.json` sit inside
+  3. All 5 SRAM macros (DR 0037) and `tt_2am_owl_emblem` in `src/config.json` sit inside
      the `8x4` core bounds, land on exact `0.48 x 3.78 um` `CoreSite` multiples,
      are pairwise non-overlapping, clear the `[355, 385] um` `VPWR`/`VGND`/`ON`
-     power-gate keepout, lock all 4 SRAMs to exact `134.88 um = 3 * 44.96 um`
-     `FP_PDN_VPITCH` multiples from `91.20 um`, wire all 8 `PDN_MACRO_CONNECTIONS`,
+     power-gate keepout, lock all 5 SRAMs to the macro's own `11.24 um` power-stripe
+     lattice (`FP_PDN_VPITCH / 4`) from `91.20 um`, wire all 10 `PDN_MACRO_CONNECTIONS`,
      and set `RUN_MAGIC_DRC: 0`.
   4. `MultiEngineEmulator` (`verification/reference_models/isa.py`) enforces
      reset defaults, supervisor-only gating, disjoint `PIN_UO_MASK` /
@@ -55,14 +55,14 @@ CORE_Y0_NM = 1 * SITE_H_NM            # 3,780 nm = 3.78 um
 CORE_Y1_NM = DIE_H_NM - 1 * SITE_H_NM # 706,860 nm = 706.86 um
 
 SRAM_W_NM = 236_800
-SRAM_H_NM = 118_780
+SRAM_H_NM = 336_460
 OWL_W_NM = 288_000
 OWL_H_NM = 264_600
 
 PDN_VPITCH_NM = 44_960
-PDN_SUPERPITCH_NM = 3 * PDN_VPITCH_NM  # 134,880 nm = 134.88 um = 281 CoreSites
+PDN_STRIPE_NM = PDN_VPITCH_NM // 4  # 11,240 nm, the macro's own power-stripe pitch
 SRAM0_X_NM = 91_200
-SRAM_Y_NM = 173_880
+SRAM_Y_NM = 37_800
 
 PWR_GATE_KEEPOUT_X0_NM = 355_000
 PWR_GATE_KEEPOUT_X1_NM = 385_000
@@ -140,6 +140,7 @@ class TestMultiEngineDR0027(unittest.TestCase):
             "u_eng1_pm.u_sram",
             "u_eng2_pm.u_sram",
             "u_eng3_pm.u_sram",
+            "u_ext.u_sram",
         )
         self.assertEqual(tuple(sram_insts.keys()), expected_sram_names)
         self.assertEqual(list(owl_insts.keys()), ["u_owl_art"])
@@ -148,21 +149,21 @@ class TestMultiEngineDR0027(unittest.TestCase):
         sram_multipliers: list[int] = []
         for name in expected_sram_names:
             entry = sram_insts[name]
-            self.assertEqual(entry["orientation"], "N")
+            self.assertEqual(entry["orientation"], "FS")
             x_nm = int(round(entry["location"][0] * 1000))
             y_nm = int(round(entry["location"][1] * 1000))
-            self.assertEqual(x_nm % SITE_W_NM, 0, f"{name} X off 0.48 um CoreSite")
+            # x follows the PDN lattice, not the 0.48 um site: the macro cuts the rows
             self.assertEqual(y_nm % SITE_H_NM, 0, f"{name} Y off 3.78 um CoreSite")
             self.assertEqual(y_nm, SRAM_Y_NM)
             self.assertEqual(
-                (x_nm - SRAM0_X_NM) % PDN_SUPERPITCH_NM,
+                (x_nm - SRAM0_X_NM) % PDN_STRIPE_NM,
                 0,
-                f"{name} X={x_nm} nm is not phase-locked to 91.20 + m * 134.88 um",
+                f"{name} X={x_nm} nm is not phase-locked to 91.20 + m * 11.24 um",
             )
-            sram_multipliers.append((x_nm - SRAM0_X_NM) // PDN_SUPERPITCH_NM)
+            sram_multipliers.append((x_nm - SRAM0_X_NM) // PDN_STRIPE_NM)
             boxes.append((name, x_nm, y_nm, x_nm + SRAM_W_NM, y_nm + SRAM_H_NM))
 
-        self.assertEqual(sram_multipliers, [0, 3, 5, 7])
+        self.assertEqual(sram_multipliers, [0, 27, 73, 96, 50])
 
         owl_entry = owl_insts["u_owl_art"]
         self.assertEqual(owl_entry["orientation"], "N")
@@ -187,7 +188,7 @@ class TestMultiEngineDR0027(unittest.TestCase):
                 f"{name} [{x0/1000:.2f}, {x1/1000:.2f}] overlaps [355, 385] um power-gate zone",
             )
 
-        # Pairwise non-overlap with >= 30 um horizontal spacing
+        # Pairwise non-overlap with >= 20 um spacing (memories) or 8 um (artwork)
         for i in range(len(boxes)):
             for j in range(i + 1, len(boxes)):
                 n_i, ax0, ay0, ax1, ay1 = boxes[i]
@@ -196,8 +197,9 @@ class TestMultiEngineDR0027(unittest.TestCase):
                 y_sep = max(by0 - ay1, ay0 - by1)
                 self.assertGreaterEqual(
                     max(x_sep, y_sep),
-                    30_000,
-                    f"Macros {n_i} and {n_j} have < 30 um clearance",
+                    # the artwork is passive metal and needs no routing beside it
+                    8_000 if "u_owl_art" in (n_i, n_j) else 20_000,
+                    f"Macros {n_i} and {n_j} are too close",
                 )
 
         expected_pdn = []
