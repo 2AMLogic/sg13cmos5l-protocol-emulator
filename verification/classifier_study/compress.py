@@ -802,7 +802,11 @@ def generate_ruled_score_table_firmware(
             word_budget=word_budget,
         )
 
-    export.check_score_table_domain(num_classes, num_tokens, init_score, max_score)
+    if not 1 <= num_classes <= 8:
+        raise ValueError(f"num_classes must be in 1..8, got {num_classes}")
+    if not 1 <= num_tokens <= 127:
+        raise ValueError(f"num_tokens must be in 1..127, got {num_tokens}")
+    export.check_score_domain(init_score, max_score)
     if len(thresholds) != num_classes:
         raise ValueError("thresholds length mismatch")
     export.check_score_table_shape(num_classes, num_tokens, weights)
@@ -1801,7 +1805,7 @@ def verify_rule_by_enumeration(
 
     num_classes = len(classes)
     num_tokens = schema.num_tokens(active_indices)
-    export.check_score_table_domain(num_classes, num_tokens, init_score, max_score)
+    export.check_score_domain(init_score, max_score)
     # No proof for a table that omits a declared class or token.
     export.check_score_table_shape(
         num_classes, num_tokens,

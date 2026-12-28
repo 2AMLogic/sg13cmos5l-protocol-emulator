@@ -484,16 +484,14 @@ def check_score_table_shape(
     num_classes: int, num_tokens: int, weights: Sequence[Sequence[float]]
 ) -> None:
     """Require one row per declared class and one cell per declared token."""
+    if num_classes < 1 or num_tokens < 1:
+        raise ValueError("num_classes and num_tokens must both be positive")
     if len(weights) != num_classes or any(len(row) != num_tokens for row in weights):
         raise ValueError("weights shape mismatch")
 
 
-def check_score_table_domain(num_classes: int, num_tokens: int, init_score: int, max_score: int) -> None:
-    """Validate the input and score domains shared by firmware and rule proofs."""
-    if not 1 <= num_classes <= 8:
-        raise ValueError(f"num_classes must be in 1..8, got {num_classes}")
-    if not 1 <= num_tokens <= 127:
-        raise ValueError(f"num_tokens must be in 1..127, got {num_tokens}")
+def check_score_domain(init_score: int, max_score: int) -> None:
+    """Require the complete six-bit score range used by firmware and rule proofs."""
     if type(max_score) is not int or max_score != 63:
         raise ValueError("score-table firmware requires integer max_score == 63")
     if type(init_score) is not int or not 0 <= init_score <= max_score:
@@ -511,7 +509,11 @@ def generate_score_table_firmware(
     word_budget: int,
 ) -> FirmwareArtifact:
     """Build firmware, packed table words, and exhaustive sub-step specs for a score table."""
-    check_score_table_domain(num_classes, num_tokens, init_score, max_score)
+    if not 1 <= num_classes <= 8:
+        raise ValueError(f"num_classes must be in 1..8, got {num_classes}")
+    if not 1 <= num_tokens <= 127:
+        raise ValueError(f"num_tokens must be in 1..127, got {num_tokens}")
+    check_score_domain(init_score, max_score)
     if len(thresholds) != num_classes:
         raise ValueError("thresholds length mismatch")
     check_score_table_shape(num_classes, num_tokens, weights)

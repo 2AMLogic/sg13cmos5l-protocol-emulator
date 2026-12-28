@@ -526,6 +526,13 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
         self.assertEqual(proof.exactness, "approximate")
         self.assertEqual(proof.enumerated_combinations, 2 * len(classes) * 64)
         self.assertEqual(proof.enumerated_disagreements, 2 * 63)
+        # A pre-export table can exceed the firmware's eight-class layout.
+        classes = tuple(f"class-{i}" for i in range(9))
+        wide = compress.verify_rule_by_enumeration(**{
+            **kwargs, "classes": classes, "before_quantised_weights": ((0, 0),) * len(classes),
+            "rule": replace(rule, kind="skip_step"),
+        })
+        self.assertEqual((wide.exactness, wide.enumerated_combinations), ("exact", 2 * 9 * 64))
 
     def test_truncated_table_gets_neither_proof_nor_firmware(self):
         rule = compress.CompressionRule(
