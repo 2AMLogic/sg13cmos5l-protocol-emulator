@@ -463,7 +463,7 @@ def test_track2_boot_straps_and_async_reset_offsets_3corner_sdf(summary_path: Pa
             assert o["x_errors"] == 0
             assert o["banner_sequence_complete"] is True
             assert o["capture_edge_delta_cycles"] in (0, 1)
-            assert o["first_banner_cycle"] in (2329, 2330)
+            assert o["first_banner_cycle"] in rsa.reset_offset_banner_cycles(o["offset_ns"])
             assert o["first_banner_cycle"] >= prev_banner_cyc
             prev_banner_cyc = o["first_banner_cycle"]
 

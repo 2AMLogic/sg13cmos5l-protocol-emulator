@@ -3755,6 +3755,17 @@ endmodule
     )
 
 
+def reset_offset_banner_cycles(offset_ns: float) -> tuple[int, int]:
+    """Cycles in which the first banner byte may appear, by reset release offset.
+
+    A release exactly on the clock pin's edge races that edge through the clock
+    tree. Where the tree is slower than the reset path (layout 222e0d44c, fast
+    corner) the same edge still counts and the chip starts one cycle earlier.
+    A release just before the next edge can start one cycle later.
+    """
+    return (2328, 2329) if offset_ns == 0 else (2329, 2330)
+
+
 def _run_track2_corner(
     corner: SdfCornerSpec,
     sim_netlist: Path,
@@ -3988,7 +3999,7 @@ def _run_track2_corner(
             first_a5 = int(kv["first_a5"])
             s5a = int(kv["seen_5a"])
             sa0 = int(kv["seen_a0"])
-            assert x_v == 0 and first_a5 in (2329, 2330) and s5a == 1 and sa0 == 1, line
+            assert x_v == 0 and first_a5 in reset_offset_banner_cycles(off_ns) and s5a == 1 and sa0 == 1, line
             offset_results.append(
                 {
                     "offset_ns": off_ns,
