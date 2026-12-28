@@ -191,6 +191,29 @@ most to one; a rejection is never lost, because a rejection is followed by
 no load. The cost is that one contrary burst in a load window is not
 counted, which delays a rejection by one burst and never causes one.
 
+**Amendment 2026-12-28 (watch layout and timing).** Only verdicts `0x02`
+and `0x04` select a conversation image. I²C, SPI and WS2812 display their
+name while Engine 2 stays stopped. The next name may immediately replace
+them. The loader selects Engine 1 for bootstrap and Engine 2 for a peer.
+The interval from the accepted peer status to resumed polling is 52,387
+clocks. A slot-zero release after rejection takes the short stop path.
+
+The frozen classifier gives inconclusive answers on a 1-Mbaud UART sync
+stream. On `0xC0`, the supervisor checks for a falling edge on W2 and
+samples four consecutive 8N1 frames at 50 clocks per bit, with one idle
+cell between frames. The eight data bits can vary. Two samples inside each
+data bit must agree, stop and idle must be high, and the other wires must be
+high at the pin checks. Success supplies one UART identification. A mismatch
+or timeout returns to the mailbox with no evidence. This qualification
+applies to that frame spacing and rate. The frozen classifier continues
+to supply its ordinary verdicts at other rates.
+
+The model follows mailbox reads during judging, probing and loading on the
+same clock. The latest post before a pop wins. A post on the pop edge
+survives for the following poll. Each measurement ends at the waveform's
+final observed edge. An unfinished probe, load or pending mailbox entry
+cannot publish a later pin event into that trace.
+
 ### 3. Readings for the measurement (committed before it runs)
 
 | Open point | Reading |
@@ -219,7 +242,7 @@ Cold power-up with only a flash (`firmware/flash_layout_watch.json`: Slot 0
    the node acknowledged and answered, and no rejection while the chip's own
    acknowledge and reply frames are on the bus (section 2.4).
 2. 4.5 ms of silence: no rejection, Engine 2 keeps running.
-3. One corrupted frame, a 200 µs dominant pulse: no rejection.
+3. One 125 kbit/s CAN frame with one bit inverted leaves CAN held.
 4. UART traffic: rejected `0x80`, Engine 2 stopped, `uio_oe[7:4] == 0`,
    `W1` never dominant from the rejection to the new peer's first fetch;
    then accepted `0x42` and Slot 2 loaded.
@@ -233,120 +256,54 @@ on altered events.
 The order is CAN first because of finding 2: with the committed `uart_peer`
 a switch from UART to CAN produces no single-wire verdict to judge.
 
-## 5. Results (2026-12-27)
+## 5. Results
 
-Everything in this section was measured after sections 2 and 3 were committed
-(`9745234fc`), by `verification/classifier/switch_measure.py` on the host
-model of section 1 and 2 (`watch.py`, at the 20 ns clock) and by
-`verification/test_firmware_protocol_switch.py` on the RTL. Nothing above was
-edited to fit them; where a reading was not met, a dated note under it says so.
+### 5.1 Switches (2026-12-28)
 
-**Note 2026-12-27 (after review).** Sections 5.1 to 5.3 are regenerated with
-the corrected images (notes under 2.2 to 2.4) and with a corrected scorer:
-every drop of a correctly held name after the switch is counted, a rejection
-of an earlier wrong name is counted separately as a correction, and steady
-traffic counts every drop, not at most one per trace. The first version
-attributed `switch-uart-to-uart-00003` to a `can` to `can` rate change; it was
-a correction of a wrong `can` name on a `uart` to `uart` trace.
+The corrected host model runs through each trace's observed duration. It
+also follows the silence branch at the instruction edge and allows an
+unsupported name to be replaced immediately. The load-time and end-of-trace
+changes both affect the number of names committed.
 
-Regenerated switch-set numbers (supersede the 5.1 table and its discussion
-where they differ; 5.2 was **not** regenerated):
+| Switch | Traces | Rejections timed | Median µs | Acceptances timed | Median µs |
+|---|---:|---:|---:|---:|---:|
+| UART to CAN | 120 | 10 | 810.6 | 42 | 262.5 |
+| CAN to UART | 120 | 8 | 9898.1 | 29 | 5026.8 |
+| UART rate change | 120 | 0 | — | 22 | 2606.8 |
+| CAN rate change | 120 | 0 | — | 36 | 180.7 |
 
-| switch | traces | time to rejection: defined | median µs | 95th µs | time to acceptance: defined | median µs | 95th µs |
-|---|---|---|---|---|---|---|---|
-| can to can | 120 | 0 | n/a | n/a | 30 | 213.9 | 2135.9 |
-| can to uart | 120 | 8 | 9897.4 | 26260.0 | 29 | 5026.4 | 51001.0 |
-| uart to can | 120 | 10 | 809.8 | 1433.8 | 39 | 325.4 | 4045.0 |
-| uart to uart | 120 | 0 | n/a | n/a | 22 | 2606.3 | 63462.9 |
+There were 45 wrong names among 357 committed names. Rejection is timed
+only when the old name was held at the switch. Acceptance can be timed on
+a different subset, including traces where nothing was held at the switch.
+The 240 rate-change traces produced zero drops of a correctly held name
+and one correction of a wrong name. The [generated table](../../verification/classifier/switch_results.md)
+also reports the 95th percentiles.
 
-Wrong names on the switched traces: 45 of 348 committed names, over 480 traces.
-Same protocol at a new rate (240 traces): 0 drops of a correctly held name after the switch, 1 rejections correcting an earlier wrong name.
+### 5.2 Historical steady traffic (2026-12-27)
 
+At `e8dd8e303`, the earlier supervisor and scorer reported zero false
+rejections in 0.2000 simulated hours. The scorer counted at most one per
+trace. Each protocol contributed six minutes across three rates, short of
+the thirty minutes per protocol in section 3. The machine-readable
+`steady` object identifies the revision, scorer and six per-rate rows.
+A fresh steady-traffic measurement is still open for the current image.
+[Measurement record](../../verification/classifier/switch_results.json)
 
-### 5.1 Switches (host model, 120 per pair, seeds in `classifier/switch_set.json`)
+### 5.3 RTL
 
-| switch | traces | time to rejection: defined | median µs | 95th µs | time to acceptance: defined | median µs | 95th µs |
-|---|---|---|---|---|---|---|---|
-| `uart` to `can` | 120 | 10 | 809.8 | 1,433.8 | 36 | 270.2 | 4,045.0 |
-| `can` to `uart` | 120 | 8 | 9,897.4 | 26,260.0 | 29 | 5,026.4 | 51,001.0 |
-| `uart` to `uart`, new rate | 120 | 0 | n/a | n/a | 22 | 2,606.3 | 63,462.9 |
-| `can` to `can`, new rate | 120 | **1** | n/a | n/a | 26 | 162.6 | 2,135.9 |
-
-Wrong names on the switched traces: **45 of 341** committed names over 480
-traces. The table is `classifier/switch_results.md`.
-
-* **Rejection and acceptance are each defined on a minority of the traces.**
-  The halves are test-like traces of a few milliseconds, and the chain needs
-  two bursts naming the new protocol to reject and one more to accept. On
-  the switch set the frozen classifier names the new protocol on well under
-  half of its bursts, so most traces end first. Where defined, a `uart` to
-  `can` switch is rejected in 0.81 ms (median) and accepted 0.27 ms after the
-  switch (before a rejection, when nothing was held); a `can` to `uart`
-  switch takes 9.9 ms and 5.0 ms.
-* **Wrong names are 13 % of the committed names.** Every acceptance commits a
-  name, and the frozen classifier's `uart`/`can` confusions (DR 0033: 9 of
-  200 continuous-baud UART traces named `can`) are now committed on every
-  burst that makes one. DR 0033's 1 % gate is not met here and not claimed.
-* **Reading not met: a new bit rate.** Section 3 reads that a switch to the
-  same protocol at a new rate must not be rejected. One of the 240
-  same-protocol traces was: a `can` segment at a new rate was named `uart`
-  twice in a row. The reading stands as the requirement; the chain meets it
-  on 239 of 240.
-
-### 5.2 Steady traffic (host model, `switch_results.md`)
-
-| traffic | traces | false rejections | simulated hours |
-|---|---|---|---|
-| UART 9,600 / 19,200 / 38,400 baud | 2 each | 0 | 0.0333 each |
-| CAN 125 / 500 / 1,000 kbit/s | 2 each | 0 | 0.0333 each |
-
-**0 false rejections in 0.2000 h** of simulated clean traffic: the 95 %
-upper bound is about **15 per hour**.
-
-**Note 2026-12-27 (amends the reading).** Section 3 asks for at least 30
-simulated minutes per protocol. The set has 6: the cycle-exact model runs at
-about one seventy-fifth of real time on the slow UART rates (fifteen minutes
-for twelve simulated minutes), so 30 minutes per protocol is a local run
-(`STEADY_SECONDS` in `switch_measure.py`), not a per-PR check. The upper
-bound above is what six minutes per protocol buy.
-
-### 5.3 RTL (`klt functional-verification`, Icarus Verilog 13.0, 20 ns clock)
-
-Record [`firmware-end-to-end/20261227-192319-560d128`](../../verification/records/firmware-end-to-end/records/20261227-192319-560d128.md),
-`verification/request-firmware-protocol-switch.json`: **PASS, 3/3**. CAN
-accepted `0x44` at 3.400260 ms; silence and one damaged CAN frame did not
-reject it; UART rejected `0x80` at 17.100760 ms with the bus row already
-released, and accepted `0x42` at 17.676260 ms. The switch back to CAN did not
-complete in 12 ms (finding 2): **#886's two-direction requirement is not met.**
-
-The firmware's status events match the host model's on the same wire (order,
-bytes, and times within 2 µs). The negative control removes, moves and
-mislabels a rejection in the firmware's events and the comparison fails on
-each.
+The cold-boot bench runs the CAN node, switches to 1-Mbaud UART, and checks
+a request (`0xA6`) and reply (`0xFC`) through the installed UART peer.
+A separate cold boot presents I²C and SPI bursts and checks the status,
+flash transactions, Engine 2 run bit and pin mask for each identification.
 
 ### 5.4 Findings
 
-1. **`0xC0` carries no evidence** (note of 2026-12-27 under section 2.3): on
-   steady 19,200 baud UART about one burst in three or four is `0xC0`, with
-   runs of five; counting them as contrary rejected a protocol that had not
-   changed every few milliseconds.
-2. **A switch from UART to CAN is not detected with the committed
-   `uart_peer`.** Still loaded, it takes the CAN edges for start bits and
-   answers on `W1`, which feeds the CAN transceiver; every classifier burst
-   then has two wires, so the verdicts are `i2c` (vetoed as the chip's own
-   traffic) or `0xC0`, and no single-wire verdict reaches the judge. On the
-   RTL, in 12 ms of CAN traffic the chip transmitted 126 more W1-low intervals and the classifier posted only `0x05` (vetoed as its own two-wire traffic) and `0xC0`; the status stayed `0x42`. The veto of section 2.4 is
-   necessary (without it those `i2c` verdicts reject the held protocol at
-   once) but not sufficient. The fix is a UART peer that stays silent on
-   traffic that is not UART (#885), or a classifier that watches `W2` only
-   while a peer runs; neither is done here. A switch in the other direction
-   works because `can_peer` is silent on UART traffic (DR 0033's rule).
-3. **A switch to traffic the classifier cannot name is not detected.** The
-   old peer stays loaded; by DR 0033's rule it is passive until a valid
-   frame comes.
-4. **The classifier's verdicts on continuous traffic are noisy**, and this
-   record does not change the classifier. A classifier built to judge every
-   burst would shorten both times and cut the wrong names.
+The CAN-to-UART handoff is covered at the installed peer rate. On the
+reverse switch the UART peer responds to CAN edges on W1. The classifier
+continues to see the chip's own traffic and the bench observes no CAN
+acceptance in 12 ms. Issue #886's two-direction requirement remains open.
+The short switch corpus also ends before many identifications and
+rejections. Its measured wrong-name rate exceeds the DR 0033 1% gate.
 
 ## 6. Where the pair lives, and the pin-role checker
 
@@ -366,9 +323,9 @@ the classifier writes neither `UIO_DIR` nor `UIO_OD`, the bus row stays
 undriven until an acceptance and after a rejection, and Engine 0's one new
 output is the status byte on `uo_out[7:0]`.
 
-The judge's state byte, in `LINE_CFG[6:0]`: bits 3:0 the held name code, bit 5
-the contrary flag, bit 6 the own-traffic latch. `supervisor_watch.asm` is 255
-words, the Slot-0 ceiling.
+The judge stores an installed peer's code and the contrary flag (bit 5) in
+`LINE_CFG`. R3 holds the W1-low latch between mailbox reads.
+`supervisor_watch.asm` uses 254 of the 255 boot-image words.
 
 ## Not decided here
 

@@ -98,13 +98,15 @@ coverage.
   0034 (issue #886) from cold power-up, on the board of
   `test_firmware_end_to_end.py` (which it imports unchanged) and the flash
   of `firmware/flash_layout_watch.json` (`supervisor_watch`, `classify_watch`,
-  `uart_peer`, `can_peer`): UART accepted, silence and a corrupted frame
-  ignored, a CAN node rejected then accepted and talked to, UART again
-  rejected then accepted, with `W1` never dominant while an engine is
-  stopped and reloaded. The firmware's `uo_out` status events are compared
-  with `classifier/watch.py` on the recorded wire, and a negative control
-  shows the comparison fails on altered events. Driven by
-  `request-firmware-protocol-switch.json`.
+  `uart_peer`, `can_peer`). The CAN node gets acknowledgements and replies.
+  Silence and one damaged CAN frame leave CAN held. A 1-Mbaud UART stream
+  then causes rejection, pin release and a UART acceptance. The installed
+  peer answers a request with the expected XOR byte. On the reverse switch
+  the UART peer continues transmitting and CAN remains undetected for 12 ms.
+  A second cold boot identifies I²C and SPI with Engine 2 stopped and the
+  flash reads limited to slots 0 and 1. The status events are compared with
+  the host model on the recorded wires. A negative control alters the
+  events. See `request-firmware-protocol-switch.json`.
 - `sdf_protocol_eth_10bt.py` with `sdf_td_skew.py` — the post-layout entry
   point for the 10BASE-T transmit bench (issue #877), used only by
   `flow/run-post-layout-sdf-eth-10bt.sh`. The bench file is unchanged; the

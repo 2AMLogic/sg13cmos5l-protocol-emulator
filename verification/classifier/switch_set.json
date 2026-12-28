@@ -1,6 +1,6 @@
 {
   "decision_record": "spec/decision-records/0034-protocol-switch-rejection.md",
-  "load_ns": 1049900,
+  "load_ns": 1047740,
   "schema": "classifier.switch_set/1",
   "steady": {
     "channel": "none (clean)",

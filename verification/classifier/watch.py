@@ -3,23 +3,15 @@
 
 `firmware/asm/watch/classify_watch.asm` is `classify_rules.asm` with two
 instructions changed (DR 0034 section 1), and `firmware/asm/watch/supervisor_watch.asm`
-is `supervisor.asm` with a judge in front of its loader (section 2). This
-module is their cycle-exact host model, built on the frozen classifier's
-model (`rules.py`, unchanged):
+loads the two peers installed in the watch layout. The classifier shares
+the frozen model in `rules.py`.
 
-* `posts` runs the classifier from cold start to the end of a waveform and
-  returns every byte it posts, with the edge `WCTL MBOX_DATA` executes on.
-  A burst of at least eight edges is decided by `rules._stage2_decide` on
-  the same edge as the frozen image; the re-entry `JMP start` puts PC 0 three
-  edges after a post, and the silence `BZ start` one edge after its branch.
-* `Judge` is the supervisor: held name, contrary flag, own-traffic latch and
-  the status byte on `uo_out`; `uart`, `can` and `spi` are judged, a held
-  `i2c` or `ws2812` is replaced by the next name (DR 0034 section 2.3). The latch vetoes only `i2c` and `spi` names:
-  a burst that contains the chip's own `W1` has two wires and can be called
-  nothing else, while a single-wire name or `unknown` is evidence as usual.
-* `chain` runs both over a waveform and returns the judge, whose status
-  timeline is the chain's answer timeline; `result` turns it into a
-  `score.Result` with later changes as `events`.
+* `posts` returns every mailbox write as (clock edge, byte).
+* `supervise` advances the reader separately, sampling W1 while polling
+  and W2 during the peer-rate UART framing check. Writes during a flash
+  load occupy the same one-byte mailbox as writes during ordinary judging.
+* `Judge` tracks the status, the held name and the contrary flag. `chain`
+  joins both models, and `result` exposes the pin timeline to the scorer.
 
 Times are whole nanoseconds on the 20 ns clock. Nothing here reads a label,
 a bit time or a switch time: the chain sees `waveform.wires` and whether the
@@ -28,7 +20,8 @@ chip's own transmit wire `W1` was low, and nothing else.
 
 from __future__ import annotations
 
-from typing import Callable, Optional
+from bisect import bisect_left, bisect_right
+from typing import Optional
 
 from classifier import answers, rules, score, traces
 
@@ -45,11 +38,13 @@ STATUS_NONE = 0x00
 STATUS_REJECTED = 0x80
 STATUS_ACCEPTED = 0x40
 
-#: Name codes: the verdict byte itself for the four with a slot, 7 for ws2812.
+#: Name codes: the verdict byte itself for UART, CAN, I2C and SPI, 7 for ws2812.
 NAME_CODES = {"uart": answers.UART_BYTE, "can": answers.CAN_BYTE,
               "i2c": answers.I2C_BYTE, "spi": answers.SPI_BYTE, "ws2812": 0x07}
 CODE_TO_NAME = {v: k for k, v in NAME_CODES.items()}
-JUDGED = ("uart", "can", "spi")   # held names a different name can reject (DR 0034 2.3)
+PEER_CODES = (answers.UART_BYTE, answers.CAN_BYTE)
+# Accepted status OUT to the first poll_new instruction after a verified peer load.
+LOAD_NS = 52_387 * CLK_PERIOD_NS
 
 
 def code_of(byte: int) -> Optional[int]:
@@ -76,7 +71,7 @@ def status_name(status: int) -> Optional[str]:
 
 
 # ------------------------------------------------------------ classifier
-def posts(waveform: traces.Waveform, own_low: Optional[Callable[[int, int], bool]] = None):
+def posts(waveform: traces.Waveform):
     """Every byte `classify_watch.asm` posts over `waveform`, as
     `[(edge, byte)]`, from a cold start; plus the burst windows as
     `[(first_edge, last_edge)]` for a caller that needs to know when the
@@ -141,19 +136,22 @@ def posts(waveform: traces.Waveform, own_low: Optional[Callable[[int, int], bool
                 if poll_hi == timeout_wraps:
                     # s1_timeout starts at poll_edge + 11.
                     if cur_bus != answers.BUS_WIRE_MASK:
+                        if poll_edge + 15 > max_edge:
+                            return None
                         # a wire stuck low: the frozen unknown, posted
                         return ("post", poll_edge + 15, answers.UNKNOWN_BYTE)
                     # all high: to_flag = 1 (8 cycles), then stage1_done.
+                    stage2 = poll_edge + 19
+                    if len(raw_edges) < rules.MIN_EDGES:
+                        # Nine clocks from RCTL PM_ADDR through AND to BZ start.
+                        branch = stage2 + 9
+                        return ("silence", branch) if branch <= max_edge else None
                     verdict, commit_ns = rules._stage2_decide(
                         raw_edges=raw_edges, active=active, init_bus=init_bus,
-                        to_flag=1, s1_done_edge=poll_edge + 19)
+                        to_flag=1, s1_done_edge=stage2)
                     commit_edge = commit_ns // CLK_PERIOD_NS
                     if commit_edge > max_edge:
                         return None
-                    if len(raw_edges) < rules.MIN_EDGES:
-                        # BZ start is the branch rules.py counts as the
-                        # commit_unknown branch: two edges before its WCTL.
-                        return ("silence", commit_edge - 2)
                     return ("post", commit_edge, answers.encode_answer(verdict))
                 sample_edge = poll_edge + 11
             if sample_edge > max_edge:
@@ -216,45 +214,41 @@ class Judge:
     def __init__(self) -> None:
         self.held = 0
         self.contrary = False
-        self.own = False
         self.status = STATUS_NONE
         self.events: list[tuple[int, int]] = []
         self.log: list[tuple[int, int, str]] = []
-        self.busy_until_ns = -1   # while a load runs the supervisor is not polling
+        self.reads: list[tuple[int, int]] = []   # raw mailbox pops, before any pin probe
 
-    def read(self, t_ns: int, byte: int, own: bool) -> str:
+    def action(self, byte: int, own: bool) -> str:
         code = code_of(byte)
-        own_seen = self.own or own
-        self.own = False
-        action = "none"
-        if self.held == 0 or CODE_TO_NAME[self.held] not in JUDGED:
-            if code is not None:
-                self._accept(t_ns, code)
-                action = "accept"
-        elif code == self.held:
-            self.contrary = False
-            action = "consistent"
-        elif code is None:
-            action = "no-evidence"        # unknown is neither consistent nor contrary
-        elif own_seen and CODE_TO_NAME[code] in ("i2c", "spi"):
-            action = "own"                # our W1 made the burst two-wire (DR 0034 2.4)
-        elif self.contrary:
+        if self.held not in PEER_CODES:
+            return "none" if code is None else "accept"
+        if code == self.held:
+            return "consistent"
+        if code is None:
+            return "no-evidence"
+        if own and code in (answers.I2C_BYTE, answers.SPI_BYTE):
+            return "own"
+        return "reject" if self.contrary else "contrary"
+
+    def apply(self, t_ns: int, byte: int, action: str) -> None:
+        previous = self.status
+        if action == "accept":
+            self.held, self.contrary = code_of(byte), False
+            self.status = STATUS_ACCEPTED | self.held
+        elif action == "reject":
             self.held, self.contrary = 0, False
             self.status = STATUS_REJECTED
+        elif action in ("consistent", "contrary"):
+            self.contrary = action == "contrary"
+        if self.status != previous:
             self.events.append((t_ns, self.status))
-            action = "reject"
-        else:
-            self.contrary = True
-            action = "contrary"
         self.log.append((t_ns, byte, action))
-        return action
 
-    def _accept(self, t_ns: int, code: int) -> None:
-        self.held, self.contrary = code, False
-        status = STATUS_ACCEPTED | code
-        if status != self.status:     # the pins do not change on a repeat
-            self.status = status
-            self.events.append((t_ns, self.status))
+    def read(self, t_ns: int, byte: int, own: bool) -> str:
+        action = self.action(byte, own)
+        self.apply(t_ns, byte, action)
+        return action
 
     @property
     def timeline(self) -> list[tuple[int, str]]:
@@ -262,34 +256,125 @@ class Judge:
         return [(t, status_name(s)) for t, s in self.events]
 
 
-def chain(waveform: traces.Waveform, own_low: Optional[Callable[[int, int], bool]] = None,
-          load_ns: int = 0) -> Judge:
-    """Run the watch chain over `waveform`. `own_low(t0_ns, t1_ns)` says
-    whether the chip's own `W1` was low between two verdicts (DR 0034
-    section 2.4); `load_ns` is how long a load keeps the supervisor from its
-    mailbox (section 2.5), so that verdicts during a load collapse to the
-    last one."""
+def _sync_probe(read_edge: int, bus) -> tuple[bool, int]:
+    """Sample four 8N1 frames at the installed peer's 50 clocks per bit.
+    Return the edge of judge on success, or poll_new on a mismatch/timeout.
+    Offsets count instructions from the pin samples in supervisor_watch.asm."""
+    if bus(read_edge + 5) != 0xF0:
+        return False, read_edge + 9
+    edge = read_edge + 10
+    for _ in range(24):                         # 7 clocks per edge-search poll
+        if bus(edge) != 0xF0:
+            break
+        edge += 7
+    else:
+        return False, edge + 1
+    edge += 10                                  # early in the start bit
+    for frame in range(4):
+        if bus(edge) != 0xB0:
+            return False, edge + 5
+        for _ in range(8):
+            edge += 50
+            if bus(edge) & 0xB0 != 0xB0:
+                return False, edge + 6
+            if bus(edge + 6) != bus(edge + 29):  # stable inside this data bit
+                return False, edge + 34
+        edge += 50
+        if bus(edge) != 0xF0:                   # stop bit
+            return False, edge + 4
+        edge += 50
+        if bus(edge) != 0xF0:                   # inter-frame idle
+            return False, edge + 4
+        if frame < 3:
+            edge += 50
+    return True, edge + 8
+
+
+def supervise(waveform: traces.Waveform, sent: list[tuple[int, int]],
+              load_ns: int = LOAD_NS) -> Judge:
+    """Run the mailbox reader on its own clock. Each pop takes the latest
+    byte visible before that edge. A simultaneous write survives the pop.
+    Flash streaming, short stop/release paths and probes all advance this
+    same reader before it can consume another byte."""
     judge = Judge()
-    sent, _windows = posts(waveform)
-    previous_t = -1
-    pending = None
-    for edge, byte in sent:
-        t_ns = edge * CLK_PERIOD_NS
-        own = bool(own_low(previous_t, t_ns)) if own_low is not None else False
-        if judge.busy_until_ns > t_ns:
-            pending = (t_ns, byte, own or (pending[2] if pending else False))
+    end = waveform.duration_ns // CLK_PERIOD_NS
+    wires = waveform.wires
+    w1 = wires[1] if len(wires) > 1 else traces.Wire(1, ())
+    send_edges = [edge for edge, _ in sent]
+
+    def level(wire, edge):
+        i = bisect_right(wire.edges, (edge * CLK_PERIOD_NS, 1))
+        return wire.edges[i - 1][1] if i else wire.initial
+
+    def bus(edge):
+        if edge > end:                          # discard incomplete probes below
+            return 0
+        return answers.pack_uio_in([level(w, edge) for w in wires])
+
+    i = 0
+    poll = 3                                    # first IN after classifier start
+    own = False
+    while i < len(sent) and poll <= end:
+        w1_index = bisect_right(w1.edges, (poll * CLK_PERIOD_NS, 1))
+        low = (w1.edges[w1_index - 1][1] if w1_index else w1.initial) == 0
+        own |= low
+        status = poll + 4 + low                 # RCTL MBOX_STATUS
+        if send_edges[i] >= status:
+            # Skip whole empty polls until a write or a change of W1 can
+            # affect an instruction. High polls take 8 clocks, low ones 9.
+            period = 8 + low
+            skip = (send_edges[i] - status) // period + 1
+            if w1_index < len(w1.edges):
+                until_change = (w1.edges[w1_index][0] - 1) // CLK_PERIOD_NS - poll
+                skip = min(skip, until_change // period + 1)
+            poll += skip * period
             continue
-        if pending is not None:
-            # the last verdict written during the load, read when polling resumes
-            judge.read(judge.busy_until_ns, pending[1], pending[2])
-            pending = None
-        action = judge.read(t_ns, byte, own)
+        pop = status + 4
+        if pop > end:
+            break
+        i = bisect_left(send_edges, pop, lo=i)
+        byte = sent[i - 1][1]
+        judge.reads.append((pop * CLK_PERIOD_NS, byte))
+        decision = pop + 4                      # judge: RCTL LINE_CFG
+        if byte == answers.UNKNOWN_BYTE:
+            matched, decision = _sync_probe(pop, bus)
+            if decision > end:
+                break
+            if not matched:
+                judge.log.append((pop * CLK_PERIOD_NS, byte, "no-evidence"))
+                own, poll = False, decision + 1
+                continue
+            byte, own = answers.UART_BYTE, False
+        if decision > end:
+            break
+        action = judge.action(byte, own)
+        effect = decision
         if action == "accept":
-            judge.busy_until_ns = t_ns + load_ns
-        previous_t = t_ns
-    if pending is not None:
-        judge.read(judge.busy_until_ns, pending[1], pending[2])
+            effect += 9 + (byte == answers.WS2812_BYTE)  # OUT UO_OUT
+            delay = load_ns // CLK_PERIOD_NS if byte in PEER_CODES else 6
+            next_poll_new = effect + delay
+        elif action == "consistent":
+            next_poll_new = decision + 8
+        elif action == "own":
+            next_poll_new = decision + (11 if byte == answers.SPI_BYTE else 14)
+        else:
+            foreign = decision + 8 + (6 if own else 0)
+            if action == "reject":
+                effect = foreign + 15           # OUT after the slot-zero release
+                next_poll_new = effect + 2
+            else:
+                effect = foreign + 5            # WCTL LINE_CFG, first contrary name
+                next_poll_new = foreign + 7
+        if effect > end:
+            break
+        judge.apply(effect * CLK_PERIOD_NS, byte, action)
+        own, poll = False, next_poll_new + 1
     return judge
+
+
+def chain(waveform: traces.Waveform, load_ns: int = LOAD_NS) -> Judge:
+    sent, _ = posts(waveform)
+    return supervise(waveform, sent, load_ns)
 
 
 def result(trace: traces.Trace, judge: Judge) -> score.Result:

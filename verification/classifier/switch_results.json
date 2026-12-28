@@ -1,12 +1,11 @@
 {
-  "committed_names": 348,
-  "false_rejections": 0,
+  "committed_names": 357,
   "pairs": {
     "can to can: accept": {
-      "defined": 30,
-      "median_ns": 213877.0,
+      "defined": 36,
+      "median_ns": 180697.5,
       "n": 120,
-      "p95_ns": 2135863
+      "p95_ns": 2136263
     },
     "can to can: reject": {
       "defined": 0,
@@ -16,33 +15,33 @@
     },
     "can to uart: accept": {
       "defined": 29,
-      "median_ns": 5026396,
+      "median_ns": 5026816,
       "n": 120,
-      "p95_ns": 51000963
+      "p95_ns": 51001243
     },
     "can to uart: reject": {
       "defined": 8,
-      "median_ns": 9897432.0,
+      "median_ns": 9898072.0,
       "n": 120,
-      "p95_ns": 26260029
+      "p95_ns": 26260849
     },
     "uart to can: accept": {
-      "defined": 39,
-      "median_ns": 325450,
+      "defined": 42,
+      "median_ns": 262544.5,
       "n": 120,
-      "p95_ns": 4045032
+      "p95_ns": 2733097
     },
     "uart to can: reject": {
       "defined": 10,
-      "median_ns": 809812.0,
+      "median_ns": 810562.0,
       "n": 120,
-      "p95_ns": 1433791
+      "p95_ns": 1434491
     },
     "uart to uart: accept": {
       "defined": 22,
-      "median_ns": 2606307.5,
+      "median_ns": 2606767.5,
       "n": 120,
-      "p95_ns": 63462928
+      "p95_ns": 63463388
     },
     "uart to uart: reject": {
       "defined": 0,
@@ -54,38 +53,45 @@
   "same_protocol_corrections": 1,
   "same_protocol_rejections": 0,
   "same_protocol_traces": 240,
-  "steady_hours": 0.20000333333333334,
-  "steady_per_rate": {
-    "steady-can-1000000": {
-      "false_rejections": 0,
-      "hours": 0.03333388888888889,
-      "traces": 2
+  "steady": {
+    "false_rejections": 0,
+    "hours": 0.20000333333333334,
+    "per_rate": {
+      "steady-can-1000000": {
+        "false_rejections": 0,
+        "hours": 0.03333388888888889,
+        "traces": 2
+      },
+      "steady-can-125000": {
+        "false_rejections": 0,
+        "hours": 0.03333388888888889,
+        "traces": 2
+      },
+      "steady-can-500000": {
+        "false_rejections": 0,
+        "hours": 0.03333388888888889,
+        "traces": 2
+      },
+      "steady-uart-19200": {
+        "false_rejections": 0,
+        "hours": 0.03333388888888889,
+        "traces": 2
+      },
+      "steady-uart-38400": {
+        "false_rejections": 0,
+        "hours": 0.03333388888888889,
+        "traces": 2
+      },
+      "steady-uart-9600": {
+        "false_rejections": 0,
+        "hours": 0.03333388888888889,
+        "traces": 2
+      }
     },
-    "steady-can-125000": {
-      "false_rejections": 0,
-      "hours": 0.03333388888888889,
-      "traces": 2
-    },
-    "steady-can-500000": {
-      "false_rejections": 0,
-      "hours": 0.03333388888888889,
-      "traces": 2
-    },
-    "steady-uart-19200": {
-      "false_rejections": 0,
-      "hours": 0.03333388888888889,
-      "traces": 2
-    },
-    "steady-uart-38400": {
-      "false_rejections": 0,
-      "hours": 0.03333388888888889,
-      "traces": 2
-    },
-    "steady-uart-9600": {
-      "false_rejections": 0,
-      "hours": 0.03333388888888889,
-      "traces": 2
-    }
+    "revision": "e8dd8e30328ad1efee6255555d4bbd9d769613f9",
+    "scorer": "score.false_rejections (at most one drop per trace)",
+    "source": "verification/classifier/switch_results.json",
+    "status": "historical"
   },
   "switch_traces": 480,
   "wrong_names": 45

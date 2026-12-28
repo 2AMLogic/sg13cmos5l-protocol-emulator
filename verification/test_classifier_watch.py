@@ -51,7 +51,7 @@ def uart_then_can_waveform(seed: int = 1, n_uart: int = 40, n_can: int = 40) -> 
 
 class Images(unittest.TestCase):
     """The two watch images on the tree are what their sources build to, and
-    the watch supervisor's loader is the frozen one word for word."""
+    the watch supervisor shares the frozen SPI data and CRC loops."""
 
     def test_watch_images_match_their_sources(self):
         import asm
@@ -69,17 +69,12 @@ class Images(unittest.TestCase):
         self.assertLessEqual(len(parse_hex_image(build / "supervisor_watch.hex")), 255)
         self.assertEqual(parse_cycle_sections((build / "supervisor_watch.cycles.txt").read_text())["spi_read_bit"][2], 11)
 
-    def test_supervisor_watch_loader_is_the_frozen_loader(self):
+    def test_supervisor_stream_and_crc_check_match_the_frozen_loader(self):
         root = Path(__file__).resolve().parent.parent / "firmware" / "asm"
-        frozen = (root / "supervisor.asm").read_text(encoding="utf-8")
-        watch_src = (root / "watch" / "supervisor_watch.asm").read_text(encoding="utf-8")
-        loader = frozen[frozen.index("handle_cmd:"):]
-        # one branch differs: the stop/release exit publishes a rejection
-        released = "        BZ    released\n"
-        self.assertEqual(watch_src.count(released), 1)
-        self.assertEqual(watch_src[watch_src.index("handle_cmd:"):].replace(released, "        BZ    poll_mbox\n"), loader)
-        self.assertNotIn("LINE_CFG", loader)
-        self.assertNotIn("UO_OUT", loader)
+        def stream(path):
+            src = path.read_text().split("spi_word:\n", 1)[1]
+            return src.split("        ; CRC verified!", 1)[0].replace("poll_new", "poll_mbox")
+        self.assertEqual(stream(root / "supervisor.asm"), stream(root / "watch" / "supervisor_watch.asm"))
 
 
 def supervisor_on_the_model():
@@ -90,6 +85,45 @@ def supervisor_on_the_model():
     for _ in range(60_000):                     # the Slot-1 bootstrap fails (no flash): poll_mbox
         emu.step(0x20, 0x20)
     return emu
+
+
+def run_supervisor(wf, sent):
+    """Step the assembled Engine 0 against real slot bytes and scheduled posts."""
+    from firmware_artifacts import parse_hex_image
+    from reference_models import isa
+    from reference_models.spi_flash import SpiFlashModel
+    import mkflash
+
+    root = Path(__file__).resolve().parent.parent / "firmware"
+    image = parse_hex_image(root / "watch/supervisor_watch.hex")
+    flash = SpiFlashModel(mkflash.build_layout(root / "flash_layout_watch.json")[0])
+    machine = isa.Machine(image)
+    writes = dict(sent)
+    start = None
+    reads, events = [], []
+    while start is None or (machine.edge - start) * watch.CLK_PERIOD_NS < wf.duration_ns:
+        assert machine.edge < wf.duration_ns // watch.CLK_PERIOD_NS + 60_000, "classifier failed to boot"
+        t = (machine.edge + 1) * watch.CLK_PERIOD_NS
+        bus_t = (machine.edge + 1 - start) * watch.CLK_PERIOD_NS if start is not None else 0
+        pins = answers.pack_uio_in(w.level_at(bus_t) for w in wf.wires) | ((flash.miso(t) or 0) << 2)
+        before, valid = machine.uo, machine.mbox_valid
+        machine.step(0, pins)
+        out = machine.uio & machine.uio_dir
+        cs = out & 1 if machine.uio_dir & 1 else 1
+        flash.step(t, cs, (out >> 3) & 1, (out >> 1) & 1)
+        if start is None and machine.eng_run_mask & 2:
+            start = machine.edge
+        if start is None:
+            continue
+        edge = machine.edge - start
+        if valid and not machine.mbox_valid:
+            reads.append((edge * watch.CLK_PERIOD_NS, machine.mbox_data[0]))
+        if machine.uo != before:
+            events.append((edge * watch.CLK_PERIOD_NS, machine.uo))
+        if edge in writes:
+            machine.mbox_data[0] = writes[edge]
+            machine.mbox_valid = 1
+    return events, reads, [tr["address"] for tr in flash.transactions]
 
 
 class FirmwareJudge(unittest.TestCase):
@@ -140,7 +174,7 @@ class FirmwareJudge(unittest.TestCase):
         self.assertEqual(feed(answers.I2C_BYTE), (0x80, 0x00))
 
         # a name with no image behind it never locks the judge
-        for wrong, status in ((answers.I2C_BYTE, 0x45), (answers.WS2812_BYTE, 0x47)):
+        for wrong, status in ((answers.I2C_BYTE, 0x45), (answers.SPI_BYTE, 0x46), (answers.WS2812_BYTE, 0x47)):
             self.assertEqual(feed(wrong)[0], status)
             self.assertEqual(feed(answers.UART_BYTE), (0x42, 0x02))
             self.assertEqual(feed(answers.CAN_BYTE), (0x42, 0x22))
@@ -166,6 +200,47 @@ class FirmwareJudge(unittest.TestCase):
         self.assertEqual((emu.eng_run_mask & 0x4, emu.uio_masks[2]), (0, 0))
 
 
+    def test_mailbox_pops_and_status_edges_across_successive_loads(self):
+        """Run the assembled supervisor against the flash and inject writes
+        before, during and after releases/loads. The last write wins."""
+        uart, can = answers.UART_BYTE, answers.CAN_BYTE
+        sent = [(0, answers.I2C_BYTE), (80, answers.WS2812_BYTE), (160, uart),
+                (200, can), (300, can), (53_000, can), (53_025, can),
+                (53_500, uart), (54_000, uart)]
+        wf = traces.Waveform((traces.Wire(1, ()),), 106_000 * watch.CLK_PERIOD_NS)
+        model = watch.supervise(wf, sent)
+        events, reads, addresses = run_supervisor(wf, sent)
+        self.assertEqual([s for _, s in events], [0x45, 0x47, 0x42, 0x80, 0x44])
+        self.assertEqual(model.events, events)
+        self.assertEqual(model.reads, reads)
+        self.assertEqual(addresses, [0x400, 0x800, 0x1000])
+        # Stop the observation one clock before each actual write to the pins.
+        for t, _ in events:
+            cut = watch.supervise(traces.Waveform(wf.wires, t - 1), sent)
+            self.assertEqual(cut.events, [e for e in events if e[0] < t])
+            self.assertTrue(all(pop < t for pop, _ in cut.reads))
+
+    def test_peer_rate_framing_accepts_varied_data_and_checks_the_stop_bit(self):
+        from reference_models import uart
+        from reference_models.waveform import Signal
+        line = Signal(1)
+        t = 1000
+        for b in (0x12, 0x56, 0x89, 0xAB):
+            t = uart.encode_frame(b, 1_000_000, line, t) + 1000
+        # C0 triggers the independent check; the waveform carries the evidence.
+        wire = traces.Wire(1, tuple((int(t), v) for t, v in line.transitions))
+        idle = traces.Wire(1, ())
+        wf = traces.Waveform((idle, idle, wire), 50_000)
+        j = watch.supervise(wf, [(0, answers.UNKNOWN_BYTE)])
+        self.assertEqual([s for _, s in j.events], [0x42])
+        self.assertEqual(run_supervisor(wf, [(0, answers.UNKNOWN_BYTE)])[0], j.events)
+        bad = tuple(sorted({**dict(wire.edges), 43_040: 0, 43_900: 1}.items()))
+        corrupted = traces.Waveform((idle, idle, traces.Wire(1, bad)), wf.duration_ns)
+        sent = [(0, answers.UNKNOWN_BYTE)]
+        self.assertEqual(watch.supervise(corrupted, sent).events, [])
+        self.assertEqual(run_supervisor(corrupted, sent)[0], [])
+
+
 class Posts(unittest.TestCase):
     def test_posts_match_the_frozen_first_answer(self):
         """On every test trace: a frozen protocol name is the watch image's
@@ -189,6 +264,39 @@ class Posts(unittest.TestCase):
         self.assertGreater(checked, 1000)
         self.assertGreater(later, 0, "no trace exercised the silence rule")
 
+    def test_reentry_and_repeated_posts_match_the_assembled_image(self):
+        from firmware_artifacts import parse_hex_image
+        from reference_models import isa
+        image = Path(__file__).resolve().parent.parent / "firmware/watch/classify_watch.hex"
+        # This committed seed has enough silence to shift a later UART/CAN decision.
+        trace = switch_measure.switch_set()[8]
+        self.assertEqual(trace.trace_id, "switch-uart-to-can-00008")
+        wf = trace.waveform()
+        expected, windows = watch.posts(wf)
+        self.assertGreaterEqual(len(expected), 11)
+        self.assertEqual(expected[10], (1573613, answers.CAN_BYTE))
+        machine = isa.Machine(parse_hex_image(image))
+        levels = [w.initial for w in wf.wires]
+        changes = iter(sorted((t, i, v) for i, w in enumerate(wf.wires) for t, v in w.edges))
+        change = next(changes, None)
+        starts, actual = [], []
+        for edge in range(1, expected[10][0] + 1):
+            while change and change[0] <= edge * watch.CLK_PERIOD_NS:
+                _, i, new_level = change
+                levels[i] = new_level
+                change = next(changes, None)
+            if machine.primed and machine.pc == 0:
+                starts.append(edge)
+            machine.step(0, answers.pack_uio_in(levels))
+            if machine.mbox_valid:
+                actual.append((edge, machine.mbox_data[0]))
+                machine.mbox_valid = 0
+            if edge % 4096 == 0:
+                machine.events.clear()
+                machine.c_src_log.clear()
+        self.assertEqual(actual, expected[:11])
+        self.assertEqual(starts, [a for a, _ in windows if a <= expected[10][0]])
+
     def test_posts_keep_coming_and_silence_is_not_posted(self):
         wf = uart_then_can_waveform()
         got, _ = watch.posts(wf)
@@ -204,6 +312,8 @@ class Posts(unittest.TestCase):
         # then one silence budget plus the re-entry's 18 edges each time
         self.assertEqual([b - a for a, b in zip([e for e, _ in lows], [e for e, _ in lows][1:])], [179468, 179468])
         self.assertGreater(lows[0][0], 179_000)
+        just_before = traces.Waveform(stuck.wires, lows[0][0] * watch.CLK_PERIOD_NS - 1)
+        self.assertEqual(watch.posts(just_before)[0], [])
 
 
 class Judge(unittest.TestCase):
@@ -238,18 +348,12 @@ class Judge(unittest.TestCase):
         acts, j = self.read([(0, answers.UART_BYTE, False), (10, answers.UART_BYTE, True)])
         self.assertEqual(acts, ["accept", "consistent"])
 
-    def test_i2c_and_ws2812_are_replaced_by_the_next_name_and_spi_is_judged(self):
-        acts, j = self.read([(0, answers.WS2812_BYTE, False), (10, answers.CAN_BYTE, False),
-                             (20, answers.CAN_BYTE, False), (30, answers.UNKNOWN_BYTE, False)])
-        self.assertEqual(acts, ["accept", "accept", "consistent", "no-evidence"])
-        self.assertEqual(j.events, [(0, 0x47), (10, 0x44)])
-        acts, j = self.read([(0, answers.I2C_BYTE, False), (10, answers.UART_BYTE, False)])
-        self.assertEqual(j.events, [(0, 0x45), (10, 0x42)])
-        self.assertEqual(acts[1], "accept")
-        acts, j = self.read([(0, answers.SPI_BYTE, False), (10, answers.UART_BYTE, False),
-                             (20, answers.UNKNOWN_BYTE, False), (30, answers.UART_BYTE, False)])
-        self.assertEqual(acts, ["accept", "contrary", "no-evidence", "reject"])
-        self.assertEqual(j.events, [(0, 0x46), (30, 0x80)])
+    def test_names_without_images_are_replaced(self):
+        for byte, status in ((answers.I2C_BYTE, 0x45), (answers.SPI_BYTE, 0x46),
+                             (answers.WS2812_BYTE, 0x47)):
+            acts, j = self.read([(0, byte, False), (10, answers.UART_BYTE, False)])
+            self.assertEqual(acts, ["accept", "accept"])
+            self.assertEqual(j.events, [(0, status), (10, 0x42)])
 
     def test_unknown_with_nothing_held_changes_nothing(self):
         acts, j = self.read([(0, answers.UNKNOWN_BYTE, False), (10, answers.UNKNOWN_BYTE, False)])

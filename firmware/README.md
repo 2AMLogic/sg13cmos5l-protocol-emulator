@@ -2683,38 +2683,21 @@ what the pair does and records the readings and the results.
   posting `unknown`. Every verdict on a burst of eight edges or more is the
   frozen classifier's, on the same edge and with the same byte. Silence
   posts nothing; a line stuck low still posts `0xC0`.
-- **`supervisor_watch.asm`** (254 of 255 words) is
-  `supervisor.asm` with a judge in front of its loader, which differs in one
-  exit branch (a rejection is published after the release). The judge's state is `LINE_CFG[6:0]`: the held name
-  code (`uart 2`, `can 4`, `i2c 5`, `spi 6`, `ws2812 7`), a one-burst
-  contrary flag, and a latch for the chip's own transmit wire `W1`. With
-  `uart` or `can` held, the same name again clears the flag, `0xC0` changes
-  nothing, and a burst **named as another protocol** sets it; the second one
-  rejects: Engine 2 stopped, its pin masks cleared, nothing held, then
-  status `0x80` on `uo_out`. The rejecting verdict loads nothing; the next name
-  is accepted (`0x40 | code` on `uo_out`) and loaded by the frozen loader.
-  A held `i2c` or `ws2812` (no image in this layout) is replaced by the next
-  name. `W1` is sampled in the mailbox poll; an `i2c` or `spi` verdict
-  read while it was seen low is dropped, since a burst with `W1` in it has
-  two wires and can be called nothing else.
-- **Measured** (`verification/test_firmware_protocol_switch.py`,
-  `request-firmware-protocol-switch.json`, record
-  [`firmware-end-to-end/20261227-192319-560d128`](../verification/records/firmware-end-to-end/records/20261227-192319-560d128.md)):
-  one cold power-up with only a flash. An error-passive CAN node is accepted
-  `0x44`, Slot 4 is loaded, and the node is acknowledged and answered while the
-  chip's own acknowledge and reply frames are on the bus (no rejection); 4.5 ms
-  of silence and one corrupted frame (a CAN frame with one bit inverted) leave the status
-  at `0x44` with Engine 2 running; UART traffic is rejected (`0x80`, Engine 2
-  stopped, `uio_oe[7:4] == 0`, `W1` never dominant while stopping and
-  reloading) and accepted `0x42`. The firmware's status events match the host
-  model (`verification/classifier/watch.py`) on the same wire.
-- **Findings**, recorded in DR 0034: the frozen classifier's per-burst
-  verdicts are noisy on continuous traffic (about one burst in three is
-  `0xC0` on slow UART; recall on CAN depends on the frame shape), so
-  rejection and acceptance both take a few bursts and most of the short
-  test-like switch traces end before either; wrong names are 45 of 341
-  committed names on the switch set; and **a switch from UART to CAN is not
-  detected with the committed `uart_peer`**: still loaded, it answers the CAN
-  edges on `W1` (which feeds the CAN transceiver), every classifier burst has
-  two wires, and there is no single-wire verdict to judge. The bench pins
-  that with its evidence.
+- **`supervisor_watch.asm`** (254 of 255 words) bootstraps Engine 1 from
+  slot 1. Only UART (slot 2) and CAN (slot 4) start Engine 2. I²C, SPI and
+  WS2812 publish a name on the pins and leave the engine stopped. The next
+  identification can replace any of those names.
+- While a peer is installed, two contrary identifications reject it.
+  A matching name clears the contrary flag. The supervisor samples W1 in
+  its mailbox poll to exclude multiwire names caused by its own TX. An
+  unknown verdict can start a separate check of W2 for four framed UART
+  bytes at 50 clocks per bit with one idle bit between frames. Data is
+  sampled twice per cell. An unsuccessful check supplies no evidence.
+- The cold-boot RTL bench checks CAN acknowledgements and replies, silence,
+  a damaged frame, release before rejection (`0x80`), and UART acceptance
+  (`0x42`) followed by a decoded XOR reply at 1 Mbaud. The return from UART
+  to CAN is still undetected in 12 ms. The watch supervisor and classifier
+  are exercised by `verification/request-firmware-protocol-switch.json`.
+- The switch corpus has 45 wrong names among 357 committed names. Its six
+  steady-traffic rows come from the earlier scorer. See the
+  [measurements and provenance](../verification/classifier/switch_results.md).

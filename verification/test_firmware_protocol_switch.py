@@ -57,7 +57,8 @@ for p in (VERIFICATION_DIR, REPO_ROOT / "firmware" / "tools"):
 import mkflash
 from classifier import traces, watch
 from firmware_artifacts import parse_hex_image
-from reference_models import can_2a
+from reference_models import can_2a, uart
+from reference_models.waveform import Signal
 from reference_models.can_node import CanNode
 from test_firmware_end_to_end import (  # noqa: E402  (the board of #870, unchanged)
     BUS_ROW_MASK, CLK_PERIOD_NS, NODE_BIT_NS, NODE_CAN_ID, NODE_DATA, PEER_DRIVE_MASK,
@@ -66,12 +67,10 @@ from test_firmware_end_to_end import (  # noqa: E402  (the board of #870, unchan
 
 LAYOUT = REPO_ROOT / "firmware" / "flash_layout_watch.json"
 BUILD = REPO_ROOT / "firmware" / "watch"
-LOAD_NS = 52_495 * CLK_PERIOD_NS
-TOLERANCE_NS = 2_000            # one mailbox poll is 8..11 cycles; bursts are >= 85 us apart
+TOLERANCE_NS = CLK_PERIOD_NS
 
-UART_BAUD = 19_200
-UART_BIT_NS = 1e9 / UART_BAUD
-UART_BIT_PS = 1_000_000_000_000 // UART_BAUD
+UART_BIT_PS = 50 * CLK_PERIOD_NS * 1000    # uart_peer.asm: 50 clocks per bit
+UART_BAUD = 1_000_000_000_000 // UART_BIT_PS
 SEED = 886_011
 
 
@@ -126,6 +125,7 @@ class Traffic:
         self.rng = random.Random(SEED)
         self.inject: list[tuple[float, int]] = []     # a second transmitter's edges
         self.injected = Event()
+        self.can_connected = True
 
     def t(self, ns_after_start: float) -> float:
         return self.board.t_of_edge(self.board.marks["classifier_start"]) + ns_after_start
@@ -134,10 +134,7 @@ class Traffic:
         await wait_until_ps(round(t_ns * 1000))
 
     async def uart(self, t0: float, seconds: float, byte: int | None = None) -> None:
-        """UART bytes on W2 at 19,200 baud 8N1, one idle bit between frames.
-        `byte` fixes the payload (`0x55` is alternating bits: every pulse one
-        bit time, which the frozen classifier names `uart` on every burst);
-        None draws seeded random bytes."""
+        """Send 8N1 frames at the installed peer's bit rate, with one idle cell."""
         level = 1
         t_ps = round(t0 * 1000)
         await self.wait_until(t0)
@@ -209,7 +206,7 @@ class Traffic:
                         node.fire("sample", bus)
             await Timer(1, unit="ns")      # let the pins settle, then form the bus
             level = node.txd & board.chip_txd() & other
-            if level != bus:
+            if self.can_connected and level != bus:
                 bus = level
                 g = snap_ps(now_ps())
                 await wait_until_ps(g)
@@ -241,15 +238,20 @@ def w1_low_intervals(board: Board, base_ns: float) -> list[tuple[float, float]]:
     return segs
 
 
-def _wire_edges(changes, base_ns: float) -> traces.Wire:
+def _wire_edges(changes, base_ns: float, *, registered=False) -> traces.Wire:
     """One wire from `[(t_ns, level)]`: the level at `base_ns`, then every change."""
     initial = level = 1
     edges = []
+    base_ps = round(base_ns * 1000)
     for t_ns, lvl in changes:
-        if t_ns <= base_ns:
+        # A registered TX change follows the active clock edge in the RTL
+        # delta cycle. The inputs being sampled on that edge still see the
+        # old TX. Round up to the next whole ns representable by Waveform.
+        delta_ps = round(t_ns * 1000) - base_ps + int(registered)
+        if delta_ps <= 0:
             initial = level = lvl
         elif lvl != level:
-            edges.append((int(round(t_ns - base_ns)), lvl))
+            edges.append(((delta_ps + 999) // 1000, lvl))
             level = lvl
     return traces.Wire(initial, tuple(edges))
 
@@ -260,15 +262,13 @@ def wire_waveform(board: Board, base_ns: float) -> traces.Waveform:
     levels, two drivers logging the same edge, collapsed), W2 the bus."""
     w1 = [(ev["t_ns"], line_level(ev["uio_out"], ev["uio_oe"], TX_BIT)) for ev in board.events]
     end = (board.t_end_ns if board.t_end_ns else float(get_sim_time("ns"))) - base_ns
-    return traces.Waveform((traces.Wire(1, ()), _wire_edges(w1, base_ns), _wire_edges(board.wire, base_ns),
+    return traces.Waveform((traces.Wire(1, ()), _wire_edges(w1, base_ns, registered=True), _wire_edges(board.wire, base_ns),
                             traces.Wire(1, ())), max(int(end), 1))
 
 
 def model_events(board: Board, base_ns: float) -> list[tuple[float, int]]:
     wf = wire_waveform(board, base_ns)
-    lows = w1_low_intervals(board, base_ns)
-    own = lambda t0, t1: any(s <= t1 and e >= t0 for s, e in lows)  # noqa: E731
-    judge = watch.chain(wf, own_low=own, load_ns=LOAD_NS)
+    judge = watch.chain(wf)
     return [(base_ns + t, s) for t, s in judge.events], judge
 
 
@@ -331,7 +331,7 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
         mbox = cocotb.start_soon(watch_mailbox())
         await board.run_until(lambda: "classifier_start" in board.marks, 130_000)
         cs = board.marks["classifier_start"]
-        base_ns = board.t_of_edge(cs) - 0.5
+        base_ns = board.t_of_edge(cs)
 
         def so_far() -> str:
             return (f"posts (us, byte) {[(round((tt - base_ns) / 1000), f'{b:#04x}') for tt, b in posts][-36:]}; "
@@ -379,6 +379,7 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
         await ClockCycles(dut.clk, 3_000_000 // CLK_PERIOD_NS)
         assert int(dut.uo_out.value) == 0x44 and int(chip.eng_run_mask.value) == 0b0111, "a corrupted frame rejected CAN"
         # 4. UART: rejected, released, accepted.
+        traffic.can_connected = False
         u3 = float(get_sim_time("ns")) + 200_000
         t = cocotb.start_soon(traffic.uart(u3, 12.0e-3, byte=0x55))
         await await_status(0x80, 12_000_000 // CLK_PERIOD_NS, "CAN was not rejected on UART traffic")
@@ -394,8 +395,21 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
         await board.run_until(lambda: int(chip.eng_run_mask.value) == 0b0111, 60_000)
         peer_start_again = float(get_sim_time("ns")) + 1
         assert 0 not in window_levels(board, rej_can - 1, peer_start_again + 1), "W1 went dominant while stopping and reloading"
-        await ClockCycles(dut.clk, 2_500)
-        t.kill()
+        t.cancel()
+        await traffic.drive(float(get_sim_time("ns")), 1)
+        await ClockCycles(dut.clk, 1_200)     # peer's idle qualification after loading
+        request = 0xA6
+        request_start = float(get_sim_time("ns")) + 100
+        await traffic.uart(request_start, 10e-6, byte=request)
+        await ClockCycles(dut.clk, 800)
+        reply = Signal(1)
+        for ev in board.events:
+            if ev["t_ns"] >= request_start:
+                reply.add(ev["t_ns"], line_level(ev["uio_out"], ev["uio_oe"], TX_BIT))
+        decoded = uart.UartDecoder(UART_BAUD).decode(reply)
+        assert [frame.data for frame in decoded] == [request ^ 0x5A], decoded
+        assert int(dut.uo_out.value) == 0x42
+        traffic.can_connected = True
         # 5. the finding: CAN again while uart_peer is loaded.
         lows_before = len(w1_low_intervals(board, base_ns))
         node.queue.extend((NODE_CAN_ID, bytes([(NODE_DATA + i) & 0xFF])) for i in range(6))
@@ -408,8 +422,8 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
             switched_back = True
         lows_after = len(w1_low_intervals(board, base_ns))
         await ClockCycles(dut.clk, 200)
-        mbox.kill()
-        can.kill()
+        mbox.cancel()
+        can.cancel()
         board.t_end_ns = float(get_sim_time("ns"))
         fw = await status_events(board)
         md, judge = model_events(board, base_ns)
@@ -436,10 +450,33 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
 
 
 @cocotb.test()
+async def test_names_without_peer_images(dut):
+    """Cold boot; real two- and three-wire bursts name I2C and SPI."""
+    start_clock(dut)
+    board = Board(dut, build_switch_flash())
+    async with Running(board):
+        await board.run_until(lambda: "classifier_start" in board.marks, 130_000)
+        for pins, name in (((4, 6), 0x45), ((4, 6, 7), 0x46)):
+            for i in range(80):  # include a complete burst after any partial earlier capture
+                for pin in pins:
+                    board.pads.drive(pin, i % 2)
+                await Timer(2, unit="us")
+            await board.run_until(lambda: int(dut.uo_out.value) == name, 100_000)
+            await ClockCycles(dut.clk, 60_000)  # long enough for an accidental full load
+            assert int(board.chip.eng_run_mask.value) == 0b0011
+            assert int(board.chip.uio_mask_2.value) == 0
+            assert board.flash_transactions() == [(3, 0, 512), (3, 1024, 514)]
+        board.assert_bus_undriven()
+    board.stop()
+
+
+@cocotb.test()
 async def test_negative_control_the_comparison_can_fail(dut):
     """The bench's own check: the firmware's events with the first rejection
     removed, or with a rejection moved by a burst, must not pass."""
     start_clock(dut)
+    registered = _wire_edges([(100.001, 0)], 0.001, registered=True)
+    assert registered.level_at(100) == 1 and registered.level_at(120) == 0
     events = [(1_000.0, 0x42), (2_000.0, 0x80), (2_500.0, 0x44), (3_000.0, 0x80), (3_500.0, 0x42)]
     model = [(1_010.0, 0x42), (2_005.0, 0x80), (2_515.0, 0x44), (3_000.0, 0x80), (3_510.0, 0x42)]
     compare(events, model, "control: equal")

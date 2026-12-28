@@ -163,20 +163,20 @@ confirms those two readings as written and adds the chain they score:
   fewer-than-eight-edges silence timeout sent to `start` instead of to
   `unknown`; `firmware/tools/gen_classify_watch.py` holds the other 234
   words to the frozen image) and of `firmware/asm/watch/supervisor_watch.asm`
-  (`supervisor.asm` with a judge in front of its loader). `posts` gives
-  every byte the classifier posts with its edge; `Judge` holds a name,
-  drops it on a second burst naming another protocol (while `uart`, `can`
-  or `spi` is held), ignores `unknown`, and vetoes only `i2c`/`spi` names
-  read while the chip's own `W1` was low; `chain` runs both and `result` turns the status timeline on
-  `uo_out` into a `Result`.
-* `switch_measure.py` scores the chain on seeded switch traces (both
-  ordered pairs of `uart` and `can`, and each at a new rate) and on long
-  steady traces; the seeds are in `switch_set.json`, the numbers in
-  `switch_results.json` and the table in `switch_results.md` (DR 0034
-  section 5). `--check-switch` is in lint; `--check` (about a quarter of
-  an hour) is a local run.
-* `../test_firmware_protocol_switch.py` holds the firmware to the model on
-  the RTL for one switch in each direction.
+  (the loader for slots 1, 2 and 4). `posts` gives the edge of each
+  classifier write. `supervise` samples the mailbox on the supervisor's
+  polling clock, including the missed writes while a peer image streams.
+  After an unknown verdict it can sample four UART frames on W2 at the
+  peer's 50-clock bit period. `chain` returns the pin timeline within the
+  recorded waveform.
+* `switch_measure.py --write-switch` generates the 480 switch measurements.
+  The `steady` section in `switch_results.json` names the revision and scorer
+  behind the historical steady-traffic results. `--check-switch` reproduces
+  the switch measurements and their table. `--write` also remeasures steady
+  traffic.
+* `../test_firmware_protocol_switch.py` checks CAN to UART and the UART
+  reply at 1 Mbaud. The return to CAN remains undetected during the bench's
+  12 ms observation.
 
 ## The learned classifiers (#868)
 

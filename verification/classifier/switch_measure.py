@@ -5,7 +5,8 @@ Scores the host model of the watch chain (`watch.py`: `classify_watch.asm`
 keeping posting, `supervisor_watch.asm` judging) on seeded traffic and writes
 the table of DR 0034 section 5:
 
-    python3 verification/classifier/switch_measure.py --write         # table, seeds, numbers
+    python3 verification/classifier/switch_measure.py --write-switch  # refresh switches, retain steady provenance
+    python3 verification/classifier/switch_measure.py --write         # fresh measurements of both sets
     python3 verification/classifier/switch_measure.py --check-switch   # lint: the switch set
     python3 verification/classifier/switch_measure.py --check          # local: everything
 
@@ -19,8 +20,8 @@ Two sets, both from committed seeds (`switch_set.json`):
   first edge of the new protocol, wrong names, and for the same-protocol
   pairs the rejections, which must be zero.
 * **Steady traffic**: long, clean traces (no channel effects) of UART at
-  three rates and CAN at three, each `STEADY_SECONDS` long. Counted with
-  `score.false_rejections`'s rule over the simulated bus time behind it.
+  three rates and CAN at three, each `STEADY_SECONDS` long. New runs count
+  every drop of a correctly held name over the simulated bus time.
 
 Nothing here is run on the RTL; `test_firmware_protocol_switch.py` compares
 the firmware with this model on the RTL for one switch per pair.
@@ -51,8 +52,7 @@ SWITCH_PER_PAIR = 120
 PAIRS = (("uart", "can"), ("can", "uart"), ("uart", "uart"), ("can", "can"))
 STEADY_SECONDS = 60
 STEADY_RATES = {"uart": (9600, 19200, 38400), "can": (125_000, 500_000, 1_000_000)}
-#: `supervisor.asm`'s load, 52,495 cycles (record 20261224-191558-732e32e), at 20 ns.
-LOAD_NS = 52_495 * watch.CLK_PERIOD_NS
+LOAD_NS = watch.LOAD_NS
 
 
 def switch_set(seed: int = SWITCH_SEED) -> list:
@@ -93,14 +93,13 @@ def steady_trace(kind: str, rate: int, seconds: int, rng: random.Random, index: 
                              bit_time_ns=period, source="generator:steady", time_resolution_ns=1)
 
 
-def steady_set(seed: int = STEADY_SEED) -> list:
+def steady_set(seed: int = STEADY_SEED):
+    """Yield one large waveform at a time."""
     master = random.Random(seed)
-    out = []
     for kind, rates in STEADY_RATES.items():
         for rate in rates:
             for index in range(2):
-                out.append(steady_trace(kind, rate, STEADY_SECONDS, random.Random(master.getrandbits(64)), index))
-    return out
+                yield steady_trace(kind, rate, STEADY_SECONDS, random.Random(master.getrandbits(64)), index)
 
 
 def spec() -> dict:
@@ -157,43 +156,44 @@ def measure_switches() -> tuple[list, dict]:
     }
 
 
-def measure() -> tuple[str, dict]:
-    _switched, numbers = measure_switches()
-    steady = steady_set()
-    steady_results = [watch.result(t, watch.chain(t.waveform(), load_ns=LOAD_NS)) for t in steady]
-    false_count, hours = steady_drops(steady, steady_results)
+def measure_steady() -> dict:
     per_rate = {}
-    for t, r in zip(steady, steady_results):
+    for t in steady_set():
+        result = watch.result(t, watch.chain(t.waveform(), load_ns=LOAD_NS))
         key = t.trace_id.rsplit("-", 1)[0]
-        n, h = steady_drops([t], [r])
+        n, h = steady_drops([t], [result])
         d = per_rate.setdefault(key, {"traces": 0, "false_rejections": 0, "hours": 0.0})
         d["traces"] += 1
         d["false_rejections"] += n
         d["hours"] += h
-    numbers.update({"false_rejections": false_count, "steady_hours": hours, "steady_per_rate": per_rate})
-    return format(numbers, steady), numbers
+    return {"status": "current", "per_rate": per_rate,
+            "false_rejections": sum(d["false_rejections"] for d in per_rate.values()),
+            "hours": sum(d["hours"] for d in per_rate.values())}
 
 
-def format(numbers: dict, steady) -> str:
+def format(numbers: dict) -> str:
     us = lambda ns: "n/a" if ns is None else f"{ns / 1000:.1f}"
     out = ["| switch | traces | time to rejection: defined | median µs | 95th µs | time to acceptance: defined | median µs | 95th µs |",
            "|---|---|---|---|---|---|---|---|"]
     pairs = numbers["pairs"]
-    keys = list(pairs)
-    for i in range(0, len(keys), 2):
-        r, a = pairs[keys[i]], pairs[keys[i + 1]]
-        out.append(f"| {keys[i].split(':')[0]} | {r['n']} | {r['defined']} | {us(r['median_ns'])} | {us(r['p95_ns'])} | "
+    for name in sorted({k.split(":")[0] for k in pairs}):
+        r, a = pairs[f"{name}: reject"], pairs[f"{name}: accept"]
+        out.append(f"| {name} | {r['n']} | {r['defined']} | {us(r['median_ns'])} | {us(r['p95_ns'])} | "
                    f"{a['defined']} | {us(a['median_ns'])} | {us(a['p95_ns'])} |")
     out += ["",
             f"Wrong names on the switched traces: {numbers['wrong_names']} of {numbers['committed_names']} committed names, "
             f"over {numbers['switch_traces']} traces.",
             f"Same protocol at a new rate ({numbers['same_protocol_traces']} traces): {numbers['same_protocol_rejections']} drops of a correctly held name "
-            f"after the switch, {numbers['same_protocol_corrections']} rejections correcting an earlier wrong name.",
-            "", "| steady traffic | traces | false rejections | simulated hours |", "|---|---|---|---|"]
-    for key in sorted(numbers["steady_per_rate"]):
-        d = numbers["steady_per_rate"][key]
+            f"after the switch. Rejections correcting an earlier wrong name: {numbers['same_protocol_corrections']}."]
+    steady = numbers["steady"]
+    if steady["status"] == "historical":
+        out += ["", f"**Historical steady traffic.** These rows were measured at `{steady['revision'][:9]}` "
+                f"using `{steady['scorer']}`. They describe that revision only."]
+    out += ["", "| steady traffic | traces | false rejections | simulated hours |", "|---|---|---|---|"]
+    for key in sorted(steady["per_rate"]):
+        d = steady["per_rate"][key]
         out.append(f"| {key} | {d['traces']} | {d['false_rejections']} | {d['hours']:.4f} |")
-    n, h = numbers["false_rejections"], numbers["steady_hours"]
+    n, h = steady["false_rejections"], steady["hours"]
     bound = f"with none seen, the 95 % upper bound is about {3.0 / h:.1f} per hour" if n == 0 else f"{n / h:.1f} per hour"
     out += ["", f"False rejections on steady traffic: {n} in {h:.4f} h of simulated bus time ({bound}).", ""]
     return "\n".join(out)
@@ -203,50 +203,37 @@ def header() -> str:
     return (f"# Protocol switches through the watch chain (issue #886, DR 0034 section 5)\n\n"
             f"Host model (`classifier/watch.py`) at the 20 ns clock; {SWITCH_PER_PAIR} switches per pair, "
             f"seeds in `switch_set.json`, numbers in `switch_results.json`. Regenerate with "
-            f"`python3 verification/classifier/switch_measure.py --write`; `--check-switch` (the switch set) is in lint, "
-            f"`--check` (everything, about a quarter of an hour) is a local run. No RTL was involved in this table.")
+            f"`python3 verification/classifier/switch_measure.py --write-switch`. "
+            f"`--check-switch` verifies the switch measurements and table. "
+            f"`--write` also remeasures steady traffic.")
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--write", action="store_true", help="write switch_set.json and switch_results.md")
-    ap.add_argument("--check", action="store_true",
-                    help="recompute everything (about a quarter of an hour) and compare; exit 1 on drift")
-    ap.add_argument("--check-switch", action="store_true",
-                    help="recompute the switch set only (lint) and compare its numbers")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true", help="regenerate switch and steady measurements")
+    mode.add_argument("--write-switch", action="store_true", help="regenerate switches, retaining the attributed steady record")
+    mode.add_argument("--check", action="store_true", help="verify published results, recomputing current measurements")
+    mode.add_argument("--check-switch", action="store_true", help="verify switch results and the published table")
     args = ap.parse_args(argv)
-    if args.check_switch:
-        _, got = measure_switches()
-        want = json.loads(NUMBERS.read_text(encoding="utf-8"))
-        keys = ("switch_traces", "pairs", "wrong_names", "committed_names",
-                "same_protocol_rejections", "same_protocol_traces",
-                "same_protocol_corrections")
-        bad = [k for k in keys if got[k] != want.get(k)]
-        if json.loads(HERE.read_text(encoding="utf-8")) != spec():
-            bad.append(str(HERE))
-        for k in bad:
-            print(f"switch_measure: {k} does not reproduce", file=sys.stderr)
-        return 1 if bad else 0
-    table, numbers = measure()
-    text = header() + "\n\n" + table
-    if args.write:
-        HERE.write_text(json.dumps(spec(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        TABLE.write_text(text, encoding="utf-8")
-        NUMBERS.write_text(json.dumps(numbers, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        print(text)
-        return 0
-    if args.check:
-        bad = []
-        if json.loads(HERE.read_text(encoding="utf-8")) != spec():
-            bad.append(f"{HERE} does not match the generator")
-        if TABLE.read_text(encoding="utf-8") != text:
-            bad.append(f"{TABLE} does not reproduce")
-        if json.loads(NUMBERS.read_text(encoding="utf-8")) != numbers:
-            bad.append(f"{NUMBERS} does not reproduce")
-        for line in bad:
-            print(line, file=sys.stderr)
-        return 1 if bad else 0
-    print(text)
+    _, numbers = measure_switches()
+    prior = json.loads(NUMBERS.read_text(encoding="utf-8")) if NUMBERS.exists() else {}
+    steady = prior.get("steady")
+    if args.write or steady is None or (args.check and steady["status"] == "current"):
+        steady = measure_steady()
+    numbers["steady"] = steady
+    table = header() + "\n\n" + format(numbers)
+    files = {HERE: json.dumps(spec(), indent=2, sort_keys=True) + "\n",
+             NUMBERS: json.dumps(numbers, indent=2, sort_keys=True) + "\n", TABLE: table}
+    if args.check or args.check_switch:
+        bad = [path for path, expected in files.items() if path.read_text(encoding="utf-8") != expected]
+        for path in bad:
+            print(f"switch_measure: {path.name} does not reproduce", file=sys.stderr)
+        return int(bool(bad))
+    if args.write or args.write_switch:
+        for path, content in files.items():
+            path.write_text(content, encoding="utf-8")
+    print(table)
     return 0
 
 
