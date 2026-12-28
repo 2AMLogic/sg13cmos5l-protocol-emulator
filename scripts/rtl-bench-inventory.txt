@@ -22,6 +22,7 @@ include firmware-onewire
 include boot-spi
 include firmware-classify-learned
 include firmware-supervisor
+include firmware-host-txn
 include firmware-can-pair
 include firmware-can-peer
 include random-regression

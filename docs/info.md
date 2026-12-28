@@ -295,7 +295,7 @@ The table is mechanically checked against `firmware/asm/`,
 | [`dmx512_rx`](../firmware/asm/dmx512_rx.asm) | DMX512 (USITT DMX512-A / E1.11) **receiver** on `ui_in[1]` (the RS-485 transceiver's R output): idle BREAK hunt (~3,000 cycles nominal, rejects <= 2,988, accepts >= 3,004), fresh 2,400-cycle low poll after a failed first stop, MAB rising-edge arm within 6 cycles, `0x00` start-code & dual stop-bit verification, channels 1..3 published on `uo_out[7:0]` (`dmx512_rx_result`) with 2-cycle one-hot push-pull strobes on `uio[5..7]`, forever (post-DR 0028 addition, issue #906) | 200 per bit 8N2 (samples +99 start, +299..+1,699 data, +1,899 stop 1, +2,096 stop 2); BREAK poll 12 x 250 = 3,000 | 158 | 2840 | [`test_firmware_dmx512_rx.py`](../verification/test_firmware_dmx512_rx.py) | [firmware-dmx512-rx 20261226-123240-a18ead7](../verification/records/firmware-dmx512-rx/records/20261226-123240-a18ead7.md) |
 | [`nec_ir`](../firmware/asm/nec_ir.asm) | NEC infrared remote transmitter on `uo_out[7]` through a transistor to an IR LED: 38 kHz-class carrier, leader, 32 pulse-distance bits from a one-word-per-bit table, final mark, 60 ms idle, forever; the receiver-module input `ui_in[4]` is board wiring (multi-protocol extra credit, issue #448; the RX decode is `nec_ir_rx` below) | carrier 1,316/period (439 high); leader 449,195 + 225,000; marks 28,075; spaces 28,125 / 84,375; idle 3,000,000 | 164 | 10941 | [`test_firmware_nec_ir.py`](../verification/test_firmware_nec_ir.py) | [firmware-nec-ir 20261212-024954-420f513](../verification/records/firmware-nec-ir/records/20261212-024954-420f513.md) |
 | [`nec_ir_rx`](../firmware/asm/nec_ir_rx.asm) | NEC infrared remote **receiver** on `ui_in[4]` (the demodulating receiver module's envelope, idle high): leader/repeat classifier, 32 mid-space samples, on-frame complement checks; each valid frame publishes its address byte then command byte on `uo_out` (the `nec_ir_rx_result` phase), repeats / bad complements / truncated, leader-only or overlong frames write nothing (multi-protocol extra credit, issue #488) | leader-width probe 100,000 (hunt) / 100,152 (fe); frame/repeat split 125,000; bit sample 40,783 (fe) / 40,781 (wh) after observed mark end (decision interval 30,938..50,625); 1-space silence check 97,267 (fe) / 97,265 (wh) | 139 | 3301 | [`test_firmware_nec_ir_rx.py`](../verification/test_firmware_nec_ir_rx.py) | [firmware-nec-ir-rx 20261212-025457-420f513](../verification/records/firmware-nec-ir-rx/records/20261212-025457-420f513.md) |
-| [`swd_probe`](../firmware/asm/swd_probe.asm) | SWD debug **probe** (host) on `uio[2]` (SWCLK) and `uio[3]` (SWDIO), push-pull with SWDIO released at each turnaround: line reset, 0xE79E switch, then IDCODE read, SELECT and TAR writes, the posted AP DRW read and the DP RDBUFF read of one AP memory word (table-driven; reported sample-by-sample on `uo_out`; multi-protocol extra credit, issues #452 and #500) | SWCLK high/low 1/3 (resets), 7/2 (switch, requests, write data), response high 1; 356 rising edges | 256 | 261 | [`test_firmware_swd.py`](../verification/test_firmware_swd.py) | [firmware-swd 20261212-033852-420f513](../verification/records/firmware-swd/records/20261212-033852-420f513.md) |
+| [`swd_probe`](../firmware/asm/swd_probe.asm) | SWD debug **probe** (host) on `uio[2]` (SWCLK) and `uio[3]` (SWDIO), push-pull with SWDIO released at each turnaround: line reset, 0xE79E switch, then IDCODE read, SELECT and TAR writes, the posted AP DRW read and the DP RDBUFF read of one AP memory word (table-driven; reported sample-by-sample on `uo_out`; multi-protocol extra credit, issues #452 and #500) | SWCLK high/low 1/3 (resets), 7/2 (switch, requests, write data), response high 1; 356 rising edges | 256 | 261 | [`test_firmware_swd.py`](../verification/test_firmware_swd.py) | [firmware-swd 20261227-214102-a9a091e](../verification/records/firmware-swd/records/20261227-214102-a9a091e.md) |
 | [`modbus_rtu`](../firmware/asm/modbus_rtu.asm) | Modbus RTU server (slave 0x11, functions 0x03 and 0x06, two holding registers), 8N2, RX `ui_in[1]`, TX `uo_out[0]`, driver enable `uo_out[1]` through an external RS-485 transceiver (multi-protocol extra credit, issue #446) | 434 per bit (115,207-class baud at the unconfirmed 50 MHz) | 236 | 4540 | [`test_firmware_modbus.py`](../verification/test_firmware_modbus.py) | [firmware-modbus 20261224-173736-565765d](../verification/records/firmware-modbus/records/20261224-173736-565765d.md) |
 | [`modbus_client`](../firmware/asm/modbus_client.asm) | Modbus RTU client on the bus row (writes holding register 0 of slave 0x11 with 0x06, reads it back with 0x03, resends until a good reply), 8N2, driver enable `uio[4]`, TX `uio[5]`, RX `uio[6]` through an external RS-485 transceiver (issue #893) | 434 per bit (115,207-class baud at the unconfirmed 50 MHz) | 215 | 4382 | [`test_firmware_modbus_client.py`](../verification/test_firmware_modbus_client.py) | [firmware-modbus-client 20261224-175046-07575ee](../verification/records/firmware-modbus-client/records/20261224-175046-07575ee.md) |
 | [`can_2a`](../firmware/asm/can_2a.asm) | CAN 2.0A node on `uo_out[0]` (CAN_TXD) and `ui_in[0]` (CAN_RXD) through an external CAN transceiver: transmits a standard data frame (ID 0x5A5, DLC 3) with bitwise arbitration and retransmission, receives a DLC-3 frame with de-stuffing, the remainder-zero CRC-15 check and a conditional dominant ACK (multi-protocol extra credit, issue #450) | 400 per bit, sample point 300 (75%); SOF poll 11; idle detect 20 recessive bits | 253 | 8851 | [`test_firmware_can.py`](../verification/test_firmware_can.py) | [firmware-can 20261226-223819-0e98092](../verification/records/firmware-can/records/20261226-223819-0e98092.md); two copies on one bus, issue #871: [20261226-224307-0e98092](../verification/records/firmware-can/records/20261226-224307-0e98092.md) |
@@ -315,6 +315,39 @@ The table is mechanically checked against `firmware/asm/`,
 | [`jtag_probe`](../firmware/asm/jtag_probe.asm) | IEEE 1149.1 JTAG controller (probe/host) on the Digilent 6-pin upper `uio` row (`TMS = uio[0]`, `TDI = uio[1]`, `TDO = uio[2]`, `TCK = uio[3]`; `UIO_DIR = 0x0B`): `Test-Logic-Reset` (5 `TMS=1` rises), 32-bit `IDCODE` read, 16-bit all-ones `BYPASS` IR load (`MAX_IR_LEN = 16`), and 9-bit `0x4B` `BYPASS` DR scan streamed onto `uo_out` (issue #859) | Peak navigation TCK 2 cycles (25 MHz at the assumed 50 MHz core clock). Steady IDCODE/IR and BYPASS DR scans take 9 and 17 cycles/TCK. TCK is high for 1 cycle. TDO is sampled 4..6 cycles after the fall and 4..10 before the rise (77 rising edges). | 128 | 128 | [`test_firmware_jtag.py`](../verification/test_firmware_jtag.py) | [firmware-jtag 20261226-075711-9570eec](../verification/records/firmware-jtag/records/20261226-075711-9570eec.md) |
 | [`demo_roundtrip`](../firmware/asm/demo_roundtrip.asm) | none (assembler and load-phase round-trip coverage program) | n/a | 27 | 30 | [`test_firmware_roundtrip.py`](../verification/test_firmware_roundtrip.py) | [firmware-assembler-roundtrip 20261224-160829-f32faa8](../verification/records/firmware-assembler-roundtrip/records/20261224-160829-f32faa8.md) |
 <!-- firmware-images:end -->
+
+### Host-supplied I2C and SWD transactions
+
+[`host_txn.py`](../firmware/tools/host_txn.py) builds one image per request
+from the [I2C](../firmware/templates/i2c_txn.asm) or
+[SWD](../firmware/templates/swd_txn.asm) source template. Generated images are
+RTL-tested and kept outside the committed firmware image inventory.
+
+I2C uses SCL on `uio[2]` and SDA on `uio[3]`. It accepts static 7-bit addresses
+`0x08`–`0x77` and supports 0–16 write bytes followed by 0–16 read bytes. SWD
+uses SWCLK on `uio[2]` and SWDIO on `uio[3]` for a single word-aligned 32-bit
+read or write. Run one protocol at a time.
+
+```sh
+python3 firmware/tools/host_txn.py i2c --address 0x50 --write 0x5a --read 1 --out /tmp/i2c-request.hex
+python3 firmware/tools/host_txn.py swd read --address 0x20000004 --out /tmp/swd-request.hex
+python3 firmware/tools/host_txn.py decode i2c --read 1 --bytes '01 b4 02 00'
+```
+
+Load the generated image through the serial load-phase interface. Each byte
+of the reply appears on `uo_out[7:0]` with a rising strobe on `uio[7]`.
+`0x01` precedes a data byte or SWD read bit, and `0x02` precedes the final
+status byte. The decoder returns data only after a complete successful reply.
+I2C waits for SCL to rise after a stretch. A peripheral holding SCL low
+indefinitely leaves the reply incomplete. SWD reports a parity error
+(`0x13`) on either the posted read or RDBUFF. A write requires an explicit
+32-bit value, including for a write of zero, and succeeds only after a
+following RDBUFF read is accepted; a WAIT there leaves it unconfirmed. I2C
+reports `0x03` when a held-low line prevents the START or the STOP.
+The [RTL bench](../verification/test_firmware_host_txn.py) checks the bus,
+reply and image digests against the protocol models. The
+[RTL evidence record](../verification/records/firmware-host-txn/records/20261228-001943-00646f2.md)
+lists the image digest and result of every request.
 
 Notes, all from the cited records:
 
