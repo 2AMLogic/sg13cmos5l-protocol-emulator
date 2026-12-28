@@ -25,10 +25,16 @@ state, pin inputs and other SRAM words cannot add or remove a clock cycle.
 |---|---|---|
 | **Lean 4 theorems** | Operational model & Layer 9 firmware proofs (`formal/lean/Layer1..9*.lean`, `formal/SpineProofs.lean`, `13` files) | **167 theorems**, `0 sorry`, `0` custom axioms, no Mathlib (cold compile + `#print axioms`, `144.96 s`) |
 | **Direct RTL unbounded checks** | Verilog RTL (`rtl/*.v`, `src/tt_um_2amlogic_protocol_emulator.v`) via Yosys + Z3 | **50 of 50** checks across `7` SMT suites (`36.80 s`) |
-| **Routed gate-level equivalence** | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`sha256:49f333b3…`, all 4 SRAMs) via `yosys-abc dsec` | **47 of 47** port bundles / **380** physical output bits (`137.46 s`) |
-| **Second-engine SVA / PDR checks** | Core & 4,097-edge serial-load monitors (`verification/formal/*.sv`) via `yosys-abc pdr` + Yosys `sim` | **27 of 27** assertions proved (`75.46 s`; optional `rIC3` not installed on run host, skipped) |
+| **Routed gate-level equivalence** | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`sha256:9f4a8933…`, all 5 SRAMs) via `yosys-abc dsec` | **58 of 58** port bundles / **489** physical output bits (`137.46 s`) |
+| **Second-engine SVA / PDR checks** | Core & 16,385-edge serial-load monitors (`verification/formal/*.sv`) via `yosys-abc pdr` + Yosys `sim` | **27 of 27** assertions proved (`75.46 s`; optional `rIC3` not installed on run host, skipped) |
 | **Instruction timing, firmware-image & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `56` `.cycles.txt` reports, Boot ROM, RTL and the four Layer 9 firmware images | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words + **four 256-word firmware images** (`0.22 s` for the cycle-table and report check) |
 | **Planted bugs (negative controls)** | Synthetic faults across Layers 1–8 RTL/tables, Layer 9 Lean firmware timing/polarity/passive-listen proofs & `.hex` images, and the routed gate-level netlist | **28 of 28** caught (`53.52 s`; `20 of 20` active in `--quick`, `8` Lean-dependent mutants skipped) |
+
+The final 1,024-word design was checked on `2026-12-28`: PASS in `60 s` on an 18-core Mac,
+with all counts in the table ([record](../verification/records/formal-spine/records/20261229-000100-222e0d4.md)). The stage times in the table and below are
+from earlier runs, on the 256-word design. The Lean models of the loader and of concurrency still describe a
+256-word memory, which is one page of today's; page selection is checked by the RTL benches
+and by the equivalence with the routed netlist.
 
 The stage timings come from a cold `python3 formal/verify_spine.py` run on
 `2026-12-26` on the merged firmware tree (`e65377b6e`), with `PDK_ROOT` unset and the SHA-256-pinned standard-cell model
@@ -176,9 +182,9 @@ including transitions driven by external pins, mailboxes and writable SRAM.
 flowchart LR
   Lean["Lean 4 Operational & Firmware Model<br/>formal/lean/Layer1..9*.lean + SpineProofs.lean<br/>167 theorems (0 sorry, 0 custom axioms)"]
   XCheck["Listed Cross-Checks Only<br/>(no machine-checked Verilog-to-Lean proof)<br/>• all 65,536 word latencies + 56 .cycles.txt matched<br/>• 256 Boot-ROM + 4x256 Layer 9 firmware words matched<br/>• 27 RTL, Lean-proof & table mutant kills"]
-  RTL["4-Engine Verilog RTL<br/>src/tt_um_2amlogic_protocol_emulator.v + rtl/*.v<br/>50 unbounded Yosys+Z3 SMT checks (7 suites)<br/>+ 27 ABC PDR SVA checks & 4,097-edge load sim"]
-  LEC["Unbounded Sequential Equivalence<br/>Yosys (zinit -all) + yosys-abc (dsec)<br/>gl_dsec_wrap: 47/47 port bundles (380 bits)<br/>+ CTS clock collapse + GL bit-flip mutant"]
-  GL["Routed 8x4 Gate-Level Netlist<br/>reference-asrouted.v (sha256 49f333b3…)<br/>16,892 sg13cmos5l_stdcell cells<br/>+ 4 SRAM macros cut at macro pins"]
+  RTL["4-Engine Verilog RTL<br/>src/tt_um_2amlogic_protocol_emulator.v + rtl/*.v<br/>50 unbounded Yosys+Z3 SMT checks (7 suites)<br/>+ 27 ABC PDR SVA checks & 16,385-edge load sim"]
+  LEC["Unbounded Sequential Equivalence<br/>Yosys (zinit -all) + yosys-abc (dsec)<br/>gl_dsec_wrap: 58/58 port bundles (489 bits)<br/>+ CTS clock collapse + GL bit-flip mutant"]
+  GL["Routed 8x4 Gate-Level Netlist<br/>reference-asrouted.v (sha256 9f4a8933…)<br/>20,301 sg13cmos5l_stdcell cells<br/>+ 5 SRAM macros cut at macro pins"]
 
   Lean <--> XCheck <--> RTL <--> LEC <--> GL
 ```
@@ -200,17 +206,17 @@ flowchart LR
   cited in [`docs/submission/verification.md`](submission/verification.md)) is a
   separate `ABC pdr` check over an 8-word free program/ROM harness with
   `serial_loaded` constant per trace, paired with `serial_load_latency.sv` for
-  the 4,097-edge shift-in. Each holds within its own model; their claims are kept
+  the 16,385-edge shift-in. Each holds within its own model; their claims are kept
   separate.
 - **Verilog RTL ↔ Routed 8×4 gate-level netlist (`Stage 5`).** `verify_spine.py`
   wraps both the 4-engine RTL and the committed post-route netlist
-  ([`librelane-gds-signoff-check 20261212-021600-420f513`](../verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md),
-  `reference-asrouted.v`, `sha256:49f333b3…`, containing all 4
-  `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAM macros) in `gl_dsec_wrap`, verifies that
-  every clocked element and SRAM `A_CLK` collapses to top-level `clk`, cuts the 4
+  ([`librelane-gds-signoff-check 20261228-204000-222e0d4`](../verification/records/librelane-gds-signoff-check/records/20261228-204000-222e0d4.md),
+  `reference-asrouted.v`, `sha256:9f4a8933…`, containing all 5
+  `RM_IHPSG13_1P_1024x16_c2_bm_bist` SRAM macros) in `gl_dsec_wrap`, verifies that
+  every clocked element and SRAM `A_CLK` collapses to top-level `clk`, cuts the 5
   SRAM macros at their digital pins, and proves unbounded sequential equivalence
-  in `yosys-abc dsec` across all **47 of 47** output port bundles (**380**
-  physical bits: `uo_out[7:0]`, `uio_out[7:0]`, `uio_oe[7:0]` and `4 × 11` SRAM
+  in `yosys-abc dsec` across all **58 of 58** output port bundles (**489**
+  physical bits: `uo_out[7:0]`, `uio_out[7:0]`, `uio_oe[7:0]` and `5 × 11` SRAM
   port bundles).
 
 ---
@@ -225,7 +231,7 @@ flowchart LR
 - **I/O pads and board electricals.** Formal checks stop at the digital core
   ports (`ui_in`, `uo_out`, `uio_in`, `uio_out`, `uio_oe`); physical
   `sg13cmos5l_io` pad cells, ESD diodes and external pull-ups are not modelled.
-- **The 4 SRAM macros' internals.** Each `RM_IHPSG13_1P_256x16_c2_bm_bist` hard
+- **The 5 SRAM macros' internals.** Each `RM_IHPSG13_1P_1024x16_c2_bm_bist` hard
   macro is cut at its digital port boundary in Stage 5 and modelled as an
   abstract `256 × 16` array in Lean and RTL SMT; internal bitcell transistors,
   sense amplifiers and macro timing arcs are not formally verified.
@@ -261,12 +267,12 @@ verifies its SHA-256 (`485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2c
 python3 formal/verify_spine.py
 
 # Quick partial mode: skips the Lean 4 rebuild and reports PARTIAL, running RTL Z3,
-# 47/47 routed gate-level LEC, 27 ABC PDR assertions, and 20/20 non-Lean mutants
+# 58/58 routed gate-level LEC, 27 ABC PDR assertions, and 20/20 non-Lean mutants
 python3 formal/verify_spine.py --quick
 ```
 
 The `56` `.cycles.txt` reports include the host supervisor and the boot ROM.
 Stage 5 used the committed routed netlist
-`verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v`.
+`verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v`.
 The earlier `2026-12-25` quick run finished in `180.99 s` with `20/20` active
 mutants killed and `8` Lean-dependent mutants skipped.

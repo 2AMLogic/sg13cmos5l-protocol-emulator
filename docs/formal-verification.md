@@ -7,6 +7,11 @@
 Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`28/28` faults killed)**. A cold `python3 formal/verify_spine.py` run on the merged firmware tree (`e65377b6e`, `2026-12-26`) passed in
 **`200.59 s`** on a 16-thread Intel Xeon Platinum 8488C worker with Ubuntu 24.04.5,
 Python 3.12.3, Lean 4.37.1, Yosys 0.67+post, ABC 1.01 and Z3 4.16.0.
+The final 1,024-word design was checked on `2026-12-28`: PASS in `60 s` on an 18-core Mac,
+with all counts in the table ([record](../verification/records/formal-spine/records/20261229-000100-222e0d4.md)). The stage times in the table and below are
+from earlier runs, on the 256-word design. The Lean models of the loader and of concurrency still describe a
+256-word memory, which is one page of today's; page selection is checked by the RTL benches
+and by the equivalence with the routed netlist.
 For a concise one-page judge summary (quoted theorem, proof-chain diagram, and scope boundaries), see [`docs/formal-proofs.md`](formal-proofs.md).
 
 ---
@@ -21,9 +26,9 @@ flowchart TD
   Prim["Hardware Protocol Primitives (Layer 4)<br/>P1 Galois CRC/LFSR Algebra + P2 NRZI & Bit-Stuffing Left-Inverse"]
   Multi["4-Engine Concurrency, Shim & Crossbar Isolation (Layer 8 / DR 0027)<br/>4x Zero-Touch Shims + Disjoint Pin Ownership + Single-Cycle Mailbox + Non-Interference"]
   Fetch["Fetch-Ahead Bisimulation & ROM->SRAM Handover (Layer 3)<br/>DR 0005 +1 Priming Cycle + Zero Branch Bubble + fetch_rom Monotonicity"]
-  Timing["Unbounded Timing Determinism & Banked Serial Loader (Layer 2)<br/>Relational 2-Copy Miters over 256-Word SRAMs + 4,097-Edge Shift-In"]
+  Timing["Unbounded Timing Determinism & Banked Serial Loader (Layer 2)<br/>Relational 2-Copy Miters over 256-Word SRAMs + 16,385-Edge Shift-In"]
   ISA["16-Opcode ISA Operational Semantics (Layer 1)<br/>NOP..HALT, R0..R3, {Z, C} Borrow/Shift Polarity, Control Space 0x00..0x1F"]
-  Pads["Physical Pad & 4-SRAM Gate-Level Silicon (Layer 7 + GL LEC)<br/>DR 0020 UIO_OD Skew Glitch Freedom + 47-Assertion Standard-Cell Sequential Equivalence"]
+  Pads["Physical Pad & 5-SRAM Gate-Level Silicon (Layer 7 + GL LEC)<br/>DR 0020 UIO_OD Skew Glitch Freedom + 58-Assertion Standard-Cell Sequential Equivalence"]
 
   Fw --> Multi
   Host --> Boot --> Prim --> Multi --> Fetch --> Timing --> ISA --> Pads
@@ -35,8 +40,8 @@ flowchart TD
 | **Boot-ROM & Firmware Image Equivalence** | Lean 4 + Python + `asm.py` + `gen_lean_eth10bt.py --check` | Lean `bootRomWord` vs `boot_rom.hex`/RTL/`boot_rom.asm`, and Lean tables vs the two Ethernet images, classifier and supervisor hex files | **256 / 256 Boot-ROM words** + **4 × 256 Layer 9 image words** |
 | **Exhaustive Cycle-Table Equivalence** | Lean 4 + `asm.py` + `isa.py` + Yosys/Z3 | Every 16-bit word `0x0000..0xFFFF` (including `0x1A..0x1F`) + all `56` `.cycles.txt` reports | **65,536 / 65,536 words** + **56 firmware reports** |
 | **Direct RTL Unbounded Proofs** | Yosys `write_smt2 -wires` + Z3 | `formal/smt/*.smt2` across `protocol_core`, `protocol_engine_shim`, `protocol_program_memory`, `protocol_boot_rom`, 4-engine top | **50 unbounded SMT checks** (`7` suites) |
-| **4-SRAM Gate-Level Sequential LEC** | Yosys (`zinit -all`) + `yosys-abc` (`dsec`) | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`49f333b3…`, all 4 SRAMs; `--gl-netlist` overrides) | **47 unbounded sequential port-bundle assertions / 380 output bits** (`24` pad bits + `4 x 89` SRAM pins + CTS clock collapse) |
-| **Second-Engine Model Checking** | `rIC3` (IC3) + `ABC pdr` + Yosys `sim` | `verification/formal/no_data_dependent_latency.sv` & `serial_load_latency.sv` | **27 unbounded IC3/PDR assertions + 4,097-edge SRAM shift-in** |
+| **5-SRAM Gate-Level Sequential LEC** | Yosys (`zinit -all`) + `yosys-abc` (`dsec`) | 4-engine RTL vs committed 8×4 post-route `reference-asrouted.v` (`9f4a8933…`, all 5 SRAMs; `--gl-netlist` overrides) | **58 unbounded sequential port-bundle assertions / 489 output bits** (`24` pad bits + `5 x 93` SRAM pins + CTS clock collapse) |
+| **Second-Engine Model Checking** | `rIC3` (IC3) + `ABC pdr` + Yosys `sim` | `verification/formal/no_data_dependent_latency.sv` & `serial_load_latency.sv` | **27 unbounded IC3/PDR assertions + 16,385-edge SRAM shift-in** |
 | **Negative-Control Fault Injection** | `formal/verify_spine.py --inject-fault` | Synthetic bugs across Layers 1–8 RTL/tables, Layer 9 Lean firmware proofs & `.hex` images, and gate-level netlist | **28 / 28 mutants killed (100%)** |
 
 ---
@@ -141,7 +146,7 @@ Models the complete 265-bit architectural and control-space state of unmodified 
 
 ### Layer 8 (DR 0027 S.2) — 4-Engine Concurrency, Zero-Touch Shim, Disjoint Crossbar & Non-Interference (`formal/lean/Layer8MultiEngine.lean` + `formal/smt/multi_engine_dr0027.smt2`)
 
-Proves safety, lockstep equivalence, privilege isolation, and timing non-interference across the 4 concurrent ISA engines (`Engines 0..3`, `4 x RM_IHPSG13_1P_256x16_c2_bm_bist` = `1,024 x 16` bits SRAM) on the `8x4` die while keeping `rtl/protocol_core.v` **100% byte-identical**.
+Proves safety, lockstep equivalence, privilege isolation, and timing non-interference across the 4 concurrent ISA engines (`Engines 0..3`, `4 x RM_IHPSG13_1P_1024x16_c2_bm_bist` = `1,024 x 16` bits SRAM) on the `8x4` die while keeping `rtl/protocol_core.v` **100% byte-identical**.
 
 - **Lean 4 Theorems (`16` public theorems + `S.6` cross-layer composition theorem)**:
   - **Zero-Touch `protocol_engine_shim.v` Lockstep & `OP_LDI` Equivalence**:
@@ -168,8 +173,8 @@ Proves safety, lockstep equivalence, privilege isolation, and timing non-interfe
   - `dr0027_non_supervisor_write_isolation_and_eng0_sticky_enable`
   - `dr0027_mailbox_simultaneous_pop_and_incoming_write_preserves_new_byte`
   - `dr0027_inter_engine_timing_non_interference_2copy_miter` (2-copy relational self-composition miter over the full 4-engine RTL top!)
-- **4-SRAM Gate-Level Sequential Equivalence (`Stage 5`)**:
-  - Proves **`47 / 47` unbounded sequential equivalence port-bundle assertions (`380` physical output bits)** (`3` top-level `uo_out`/`uio_out`/`uio_oe` pad buses + `4 x 11 = 44` SRAM macro boundary port bundles across `u_prog_mem.u_sram` and `u_eng{1..3}_pm.u_sram`, plus CTS clock-tree collapse verification) via `yosys` (`zinit -all`) + `yosys-abc` (`dsec -F 1 -r -m`) using `sg13cmos5l_stdcell.v`. By default, Stage 5 checks directly against the committed 8×4 post-route netlist `verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v` (`sha256:49f333b3…`), which contains all `4` `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAM macros (`--gl-netlist` overrides the target netlist; the `-D__librelane__` Yosys synthesis path remains only as a fallback if pointed at an older netlist with fewer SRAM macros than the RTL).
+- **5-SRAM Gate-Level Sequential Equivalence (`Stage 5`)**:
+  - Proves **`58 / 58` unbounded sequential equivalence port-bundle assertions (`489` physical output bits)** (`3` top-level `uo_out`/`uio_out`/`uio_oe` pad buses + `5 x 11 = 55` SRAM macro boundary port bundles across `u_prog_mem.u_sram`, `u_eng{1..3}_pm.u_sram` and `u_ext.u_sram`, plus CTS clock-tree collapse verification) via `yosys` (`zinit -all`) + `yosys-abc` (`dsec -F 1 -r -m`) using `sg13cmos5l_stdcell.v`. By default, Stage 5 checks directly against the committed 8×4 post-route netlist `verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v` (`sha256:9f4a8933…`), which contains all `5` `RM_IHPSG13_1P_1024x16_c2_bm_bist` SRAM macros (`--gl-netlist` overrides the target netlist; the `-D__librelane__` Yosys synthesis path remains only as a fallback if pointed at an older netlist with fewer SRAM macros than the RTL).
 
 ### Layer 9 (Epic #880, Phase 1) — Protocol-Firmware Timing, `TD+`/`TD-` Opposition & Passive-Listen Harmlessness (`formal/lean/Layer9*.lean`)
 
@@ -234,4 +239,4 @@ For the 5 `lean_proof` mutants (`#23–#27`), `formal/verify_spine.py` requires 
 | 25 | `eth_10bt_n_polarity_flip` | Layer 9 | `Layer9Eth10btImage.lean -> Layer9Eth10btComplement.lean` | Replaces `eth_10bt_n` `OUT UIO_OUT, R1` at `0x1C` (`0xA700`) with `OUT UIO_OUT, R0` (`0xA300`), breaking `TD+`/`TD-` opposition | Lean 4 kernel rejects `Layer9Eth10btComplement.lean` (`n_tail7` / `eth10bt_two_engine_complementary_all_payloads`) |
 | 26 | `eth_10bt_align_wait_off_by_one` | Layer 9 | `Layer9Eth10btImage.lean -> Layer9Eth10btComplement.lean` | Replaces post-`ENG_CTRL` `WAIT 4` at `0x0A` (`0xB004`) with `WAIT 3` (`0xB003`), desynchronizing `TD+` and `TD-` by 1 cycle | Lean rejects `prologue_sync15` in the timing import of the complement proof |
 | 27 | `classifier_supervisor_grants_bus_pin` | Layer 9 | `supervisor.hex` table → `Layer9PassiveListen.lean` | Changes the actual Slot-1 release command (`0x24: LDI R3, 0x00 → LDI R3, 0x40`) to give Engine 1 W2 | Lean rejects the initial UIO mask in the loader invariant |
-| 28 | `gl_netlist_bit_flip` | Gate-Level | `4-SRAM gate-level netlist` | Inserts `sg13cmos5l_inv_1` inversion on `uo_out[0]` | Stage 5 `gate_level_equiv` (`47`-bundle / `380`-bit ABC `dsec`) |
+| 28 | `gl_netlist_bit_flip` | Gate-Level | `5-SRAM gate-level netlist` | Inserts `sg13cmos5l_inv_1` inversion on `uo_out[0]` | Stage 5 `gate_level_equiv` (`58`-bundle / `489`-bit ABC `dsec`) |
