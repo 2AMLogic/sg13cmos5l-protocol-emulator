@@ -15,8 +15,10 @@ GROUPS = {
     "instruments": "Instruments",
     "measurements": "Measurement",
     "controllers": "Controllers",
+    "keyboards": "Keyboards",
     "parallel": "Parallel and terminal links",
     "telegraph": "Telegraphy and time",
+    "industrial": "Industrial",
 }
 
 
