@@ -4347,19 +4347,17 @@ module tb_multi_engine;
   );
 
   realtime clk_half_ns = 10.0;
-  realtime crc_settle_ns = 7.0;
-  realtime crc_gap_ns = 1.0;
+  // `hold_low` stretches one low phase while the host reads PM_CRC, so the
+  // inputs it changes afterwards still settle a full period less the SDC's
+  // 4.0 ns input delay before the next posedge.
+  reg hold_low = 1'b0;
   initial begin
     if (!$value$plusargs("CLK_HALF_NS=%f", clk_half_ns)) clk_half_ns = 10.0;
-    if (clk_half_ns < 9.5) begin
-      crc_settle_ns = 5.5;
-      crc_gap_ns = 0.75;
+    forever begin
+      #(clk_half_ns);
+      if (clk === 1'b0) wait (!hold_low);
+      clk = ~clk;
     end
-    // The two-byte PM_CRC probe must leave >= 4.0 ns SDC input setup margin
-    // (1 ps tolerance for the rounded half-period).
-    if (2.0 * clk_half_ns - 2.0 * (crc_gap_ns + crc_settle_ns) < 3.999)
-      $fatal(1, "PM_CRC probe leaves < 4.0 ns setup margin at CLK_HALF_NS=%f", clk_half_ns);
-    forever #(clk_half_ns) clk = ~clk;
   end
   {sdf_stmt}
 
@@ -4440,12 +4438,12 @@ module tb_multi_engine;
         end
       end
       // Probe this bank's combinational PM_CRC high & low bytes while keeping MODE=1
-      // (settle per byte covers worst-case slow-corner ui_in[1] -> uo_out mux delay,
-      // leaving >= 4.0 ns SDC input setup margin before the next posedge clk at 50 or 60 MHz)
-      #(crc_gap_ns) ui_in = {{1'b1, 3'b000, cur_bank[1:0], 2'b10}};
-      #(crc_settle_ns) crc_hi_obs = uo_out;
-      #(crc_gap_ns) ui_in = {{1'b1, 3'b000, cur_bank[1:0], 2'b00}};
-      #(crc_settle_ns) crc_lo_obs = uo_out;
+      // with the clock held low; the read is combinational and shifts no bit.
+      hold_low = 1'b1;
+      #4.0 ui_in = {{1'b1, 3'b000, cur_bank[1:0], 2'b10}};
+      #16.0 crc_hi_obs = uo_out;
+      ui_in = {{1'b1, 3'b000, cur_bank[1:0], 2'b00}};
+      #16.0 crc_lo_obs = uo_out;
       $fdisplay(fd_out, "BCRC %0d %b %b", cur_bank, crc_hi_obs, crc_lo_obs);
       if (bi + 1 < nbanks) begin
         next_bank = bank_ids[bi + 1];
@@ -4454,6 +4452,7 @@ module tb_multi_engine;
       end else begin
         ui_in = init_ui[7:0];
       end
+      #(2.0 * clk_half_ns - 4.0) hold_low = 1'b0; // posedge clk follows at once
     end
 
     @(posedge clk); // edge 0: run_phase rises across all loaded banks simultaneously
@@ -6466,9 +6465,8 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         me_heading = "DR 0027 & DR 0029 Concurrent Multi-Engine Matrix"
         rtl_heading = "RTL / ISS Lockstep"
         settle_note = (
-            " (`50 MHz` workloads). The `60 MHz` workload shortens the per-byte `PM_CRC` probe settle from "
-            "`7.0 ns` to `5.5 ns` to keep the `4.0 ns` input setup margin; that leaves little head-room at "
-            "the `slow` corner, and an unsettled byte fails the run as a `PM_CRC` mismatch."
+            ". The bench holds the clock low while it reads `PM_CRC` and then sets the next input values "
+            "a full period less the SDC's `4.0 ns` input delay before the next rising edge."
         )
         replay_scope = f" + {me_demo_cnt} multi-engine workloads"
         replay_drs = "DR 0027/DR 0029"

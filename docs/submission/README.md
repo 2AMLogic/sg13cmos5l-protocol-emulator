@@ -87,7 +87,7 @@ Two checks cover the documents in this directory:
 | D3 | Assembler and examples | [Toolchain](../../firmware/README.md) and [programming guide](../product/programming-guide.pdf) | The [linker](../../firmware/tools/pages.py) combines up to four pages. The [SWD target](../../verification/records/firmware-swd-target/records/20261228-164610-5ab103e.md) uses 1,009 words. | **Ready** |
 | D4 | Verification | [Evidence by design revision](verification.md) | FPGA and three-corner timing results are available. Delay-annotated CAN reruns remain pending. | **Partial** |
 | D5 | AI use | [Workflow and limitations](ai-use.md) | Includes a case where a damaged trace exposed a weakness in a test. | **Ready** |
-| D6 | Demo | [Icepi Zero](../../fpga/icepi_zero/README.md) | [Sixteen protocol traces and eight external captures](../../verification/records/fpga-16-protocol-saleae/records/20261228-144200-d676748.md) plus [12 two-board I²C and SWD cases](../../verification/records/fpga-twoboard-host-txn/records/20261228-172516-cc21d40.md) passed. See the post-freeze examples for [WS2812](row13-ws2812.md), [PS/2](row13-ps2.md) and [SWD](row13-swd.md). | **Ready** |
+| D6 | Demo | [Icepi Zero](../../fpga/icepi_zero/README.md) | [Sixteen protocol traces and eight external captures](../../verification/records/fpga-16-protocol-saleae/records/20261228-234500-af2423f.md) plus [12 two-board I²C and SWD cases](../../verification/records/fpga-twoboard-host-txn/records/20261228-172516-cc21d40.md) passed. See the post-freeze examples for [WS2812](row13-ws2812.md), [PS/2](row13-ps2.md) and [SWD](row13-swd.md). | **Ready** |
 | D7 | Required external parts | Parts list in [`docs/info.md`](../info.md), aligned with Tiny Tapeout Pmod pinouts ([DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md)) and electrically audited in `ngspice` | [`docs/info.md`](../info.md) documents external I²C/1-Wire/PS/2 pull-ups, QSPI flash Pmod, USB-LS `27 Ω`/`1.5 kΩ` network, CAN/RS-485/DALI transceivers, and pin assignments on `uio[0..7]` / `uo_out[0..7]` / `ui_in[0..7]`, enforced by `scripts/check_protocol_pin_roles.py` and audited in [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md). | **Ready** (2026-12-12, Release `S.3`). DRs 0008 and 0010 ratified under DR 0028. |
 
 The dated updates below preserve the earlier design history. Use the
@@ -100,15 +100,15 @@ The unmodified design has now run on physical FPGA boards (Icepi Zero, Lattice
 ECP5, 50 MHz). These are FPGA results, not silicon.
 
 - **Two-board demo:** Board A switches protocol at random and Board B follows.
-  Board B named 1,024 of 1,024 unattended switches, none wrongly, and dropped
-  CAN twice while it was playing, for at most 7 ms
-  ([record](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md)).
+  On the 1,024-word design Board B named 30,601 of 30,601 switches, none
+  wrongly, and never lost a name while its protocol played
+  ([record](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md)).
 - **CAN between boards:** 1,042 of 1,043 frames acknowledged ([record](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md)).
-- **Tracking of held-out signals on one board:** no wrong name while a known
-  protocol was playing; 21 of 140 changes to UART missed ([record](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md)).
+- **Tracking of held-out signals on one board (earlier 256-word design):** no wrong name while a known
+  protocol was playing; 21 of 140 changes to UART missed ([record](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md)).
 
 One of the two board pairs is clearly noisier: in an added two-hour UART and CAN
-test it dropped CAN 16 times and the other pair never did. The cause was not
+test of the earlier design it dropped CAN 16 times and the other pair never did. The cause was not
 separated from the boards themselves. There is no logic analyser capture of
 both boards together, and no video. The link between the boards stretches the
 WS2812 "0" pulse from 400 to about 480 ns, so Board B did not see true WS2812

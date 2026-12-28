@@ -128,17 +128,18 @@ Supply current&&&\tbd&&mA\\
 \bottomrule\end{tabularx}}
 
 \subsection{Timing characteristics}
-Cycle counts are exact properties of the design. Times assume a 50~MHz clock.
+Cycle counts are exact. Times assume 50~MHz. *Limits inside the pads, needed for serial load.
 \tabletitle{Table 5. Timing}
 {\small\begin{tabularx}{\textwidth}{@{}YZZl@{}}
 \hd\hc{Parameter}&\hc{Cycles}&\hc{At 50 MHz}&\hc{Unit}\\
-Instruction time, except those listed below&1&20&ns\\
+Most instructions&1&20&ns\\
 \rowcolor{zebra}\texttt{WAIT}~\textit{n}&\textit{n}\,+\,1&20 to 5120&ns\\
-Program-memory access, computed jump&2&40&ns\\
+Table read, computed jump&2&40&ns\\
 \rowcolor{zebra}CRC of one byte&9&180&ns\\
 \texttt{OUT} to pin change&1&20&ns\\
-\rowcolor{zebra}UART boot bit period&434&115.2&kbaud\\
-UART boot host rate error accepted&&--5 to +4&\%\\
+\rowcolor{zebra}UART boot bit, host --5 to +4~\%&434&115.2&kbaud\\
+Setup / hold at \sig{clk} rising, MIN*&&16 / 4&ns\\
+\rowcolor{zebra}Output valid after \sig{clk} rising, MAX*&&16&ns\\
 \bottomrule\end{tabularx}}
 
 \tabletitle{Table 6. Clock closure after routing (LibreLane flow, static timing analysis)}
