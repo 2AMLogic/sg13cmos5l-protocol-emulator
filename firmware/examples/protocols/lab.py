@@ -15,6 +15,7 @@ GROUPS = {
     "instruments": "Instruments",
     "measurements": "Measurement",
     "controllers": "Controllers",
+    "parallel": "Parallel and terminal links",
     "telegraph": "Telegraphy and time",
 }
 
