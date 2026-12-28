@@ -259,8 +259,8 @@ before measuring the reverse direction with `uart_peer` installed.
 
 **Note 2026-12-28 (section 7).** Step 5 is now the reverse handoff itself:
 rejection with the bus row released, CAN acceptance and the CAN-peer load,
-with `uart_peer_watch` installed. Step 4 also sends five requests to that
-peer, all answered.
+with `uart_peer_watch` installed. Step 4 exercises the loaded peer with XOR exchanges,
+including `0x80` followed by 48 `0xFC` requests with starts 50 µs apart.
 
 ## 5. Results
 
@@ -327,7 +327,7 @@ rejections. Its measured wrong-name rate exceeds the DR 0033 1% gate.
 Classifier, supervisor and host model are those of commit `612753fde`; the
 model has no conversation peer in it, so section 7 does not change it.
 Word counts: `classify_watch` 236 of 256, `supervisor_watch` 254 of 255,
-`uart_peer_watch` 129.
+`uart_peer_watch` 107.
 
 **Host model**, 120 seeded switches per ordered pair. "Held" counts the
 switches at which the old name was on the pins, the only ones a rejection
@@ -359,16 +359,17 @@ contradict or explain that.
 ### 5.6 Both directions on the RTL (2026-12-28)
 
 One observation per direction, from the first edge of the new protocol on
-W2, `klt functional-verification` with Icarus 13.0 at the 20 ns clock:
+W2, `klt functional-verification` with Icarus 12.0 at the 20 ns clock:
 
 | Switch | Rejection µs | Acceptance µs |
 |---|---:|---:|
 | CAN to UART | 197.9 | 373.6 |
-| UART to CAN | 1440.3 | 2009.1 |
+| UART to CAN | 1435.1 | 2004.0 |
 
-The pins showed `0x44, 0x80, 0x42, 0x80, 0x44`, each within one clock of
-the model on the captured wires.
-[Record](../../verification/records/firmware-end-to-end/records/20261228-185332-3eb780c.md)
+The installed peer returned all 53 XOR replies while the status pins held
+UART. Across both handoffs the pins showed `0x44, 0x80, 0x42, 0x80, 0x44`.
+Each transition was within one clock of the model on the captured wires.
+[Record](../../verification/records/firmware-end-to-end/records/20261228-210136-c549f1a.md)
 
 The CAN node sends three frames per step. A probe with twelve queued frames
 from cold boot, with no switch, ended in repeated node bit errors after
@@ -405,33 +406,40 @@ that as a start bit, seven zeros, a one and a good stop bit: byte `0x80`.
 It replied on W1, the burst then had two wires, and the classifier could
 name it only I²C, SPI or unknown.
 
-**Decision (Proposed).** The watch layout's Slot 2 holds
-`firmware/asm/watch/uart_peer_watch.asm`: `uart_peer.asm` plus a rule about
-lone-pulse bytes, data `0xFF << k` (`0x00, 0x80, 0xC0, 0xE0, 0xF0, 0xF8,
-0xFC, 0xFE, 0xFF`). `0x80` is also an ordinary conversation byte, so the rule
-uses history, a flag that is "armed" at reset:
+**Decision (Proposed).** The watch layout's Slot 2 uses the turn-taking rule
+of the UART conversation and the transceiver wiring in section 2.4. The UART
+sender has one byte outstanding and holds W2 high while waiting for its reply.
+The CAN transceiver feeds the shared bus back onto W2, including every
+dominant bit the chip drives on W1.
 
-* a byte with a further edge is answered, and arms;
-* a lone-pulse byte is answered only while armed; answering `0x80` disarms;
-* a framing error disarms;
-* after a dropped byte, a next start edge about 945 to 1105 cycles after the
-  stop sample arms again. The unchanged `uart_sender.asm` retries about 1066
-  cycles after it; 125 kbit/s CAN edges are multiples of 400 cycles apart.
+After a good stop bit, `uart_peer_watch.asm` starts the XOR reply on the
+same clock as `uart_peer.asm`. It samples W2 halfway through the reply's
+start bit, 25 clocks after driving W1 low. If W2 is high it completes the
+reply. If W2 is low it returns W1 high after 29 clocks (0.58 µs) and listens.
+It resumes polling for UART starts after 256 consecutive high samples
+spaced 1 µs apart. The recessive gaps between attempts by the bench's
+125 kbit/s CAN node are shorter, so the classifier sees the subsequent CAN
+traffic on W2. The supervisor still requires two contrary verdicts to reject.
 
-Answers go out on the same cycle as before. The frozen `uart_peer.asm`, its
-layout and its records are untouched. `test_classifier_watch.py` runs all
-256 bytes from reset through both images, wires the shipped sender to the
-watch peer past all 256 values (also with one `0x80` reply lost), and checks
-that 125 kbit/s CAN draws at most one reply byte per three-frame trace.
+The ISA tests compare the transmit edges for all 256 byte values to the
+original peer and run the shipped sender through a full cycle of values,
+including a run with one lost reply. On 20 seeded three-frame CAN traces,
+each with transceiver feedback, W1 carries a single pulse shorter than a
+UART start bit. A separate test checks that a UART request after collision
+and idle receives its XOR reply.
 
-**Replaced on 2026-12-28.** The first form dropped every lone-pulse byte,
-which stalled the shipped sender at `0x80`.
+**Limits.** The check depends on transceiver feedback reaching W2 within
+the 25-clock sampling interval. A sender driving W2 low during the reply
+can trigger the same wait on a UART connection. A CAN node returning after a long idle may see
+another partial start bit. The reverse handoff measurement covers the
+125 kbit/s transceiver configuration of section 5.6.
 
-**Price.** A UART partner that sends `0x80` or another lone-pulse byte while
-the peer is disarmed gets no reply unless its retry falls in the window
-above. The window fits the shipped sender's timeout; it is not a general
-retry rule. Nor is this the frame-level framing or CRC that DR 0033 asks of
-a passive peer. Only 125 kbit/s CAN is shown.
+**Revision history (2026-12-28).** The first watch peer suppressed every
+lone-pulse byte and stalled the shipped sender at `0x80`. Its successor
+used a payload flag and a retry window. A valid `0x80` then suppressed
+all 48 following `0xFC` requests at 50 µs spacing, and the chip accepted
+CAN while the CAN node was disconnected. This revision bases the reply
+decision on W2 during the sender's agreed idle period.
 
 ## Not decided here
 

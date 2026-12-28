@@ -100,8 +100,9 @@ coverage.
   of `firmware/flash_layout_watch.json` (`supervisor_watch`, `classify_watch`,
   `uart_peer_watch`, `can_peer`). The CAN node gets acknowledgements and replies.
   Silence and one damaged CAN frame leave CAN held. A 1-Mbaud UART stream
-  then causes rejection, pin release and a UART acceptance. The installed
-  peer answers requests with the expected XOR bytes without a rejection.
+  then causes rejection, pin release and UART acceptance. The status pins
+  hold UART while the peer returns each expected XOR byte, including for
+  `0x80` followed by 48 `0xFC` requests with starts 50 µs apart.
   CAN traffic then resumes with that peer loaded and causes rejection, pin
   release, a CAN acceptance and a CAN-peer load.
   A second cold boot identifies I²C and SPI with Engine 2 stopped and the
