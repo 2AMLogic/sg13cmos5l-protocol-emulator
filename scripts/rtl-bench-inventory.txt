@@ -12,6 +12,7 @@
 include classifier-contest
 include firmware-classify-rules
 include firmware-end-to-end
+include firmware-protocol-switch
 include firmware-nec-ir-rx
 include firmware-dmx512-rx
 include boot-uart
