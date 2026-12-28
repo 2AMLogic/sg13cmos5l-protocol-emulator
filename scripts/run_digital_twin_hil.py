@@ -6,7 +6,7 @@
 Constructs and executes a zero-mock, continuous multi-reset `iverilog`/`vvp`
 co-simulation of the Tiny Tapeout demo board (`verification/hil_twin/tt_demo_board_twin.v`)
 around the real `tt_um_2amlogic_protocol_emulator` ASIC top (RTL + IHP
-`RM_IHPSG13_1P_1024x16_c2_bm_bist` 256x16 SRAM macro, or `--gl-netlist <path>`
+`RM_IHPSG13_1P_1024x16_c2_bm_bist` SRAM macro, or `--gl-netlist <path>`
 post-PnR gate-level netlist).
 
 All mission phases execute inside ONE unbroken `vvp` simulation process across

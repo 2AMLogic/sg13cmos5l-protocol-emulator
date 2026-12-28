@@ -13,7 +13,7 @@
 # allowlist (only TopMetal1.nofill is), so a user project may not draw power
 # straps there.
 #
-# The RM_IHPSG13_1P_256x16_c2_bm_bist's VDD!/VSS!/VDDARRAY! pins are
+# The RM_IHPSG13_1P_1024x16_c2_bm_bist's VDD!/VSS!/VDDARRAY! pins are
 # Metal4-only vertical stripes (2.81 um wide, 11.24 um same-net pitch) and
 # every other x position over the macro is Metal4-obstructed, so the ONLY
 # legal Metal4 over the macro is a shape that coincides with one of the

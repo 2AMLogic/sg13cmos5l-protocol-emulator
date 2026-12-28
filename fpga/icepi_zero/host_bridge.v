@@ -10,7 +10,7 @@
  * DUT executes unmodified firmware at the native 50 MHz / 20 ns ASIC clock).
  *
  * Capabilities over the Icepi Zero's single onboard FT231X USB-C UART:
- *   1. Stage 1..256 16-bit firmware words into any of the 4 engine banks (`0..3`)
+ *   1. Stage 1..1024 16-bit firmware words into any of the 4 engine banks (`0..3`)
  *      of a 1024x16 ECP5 `DP16KD` staging BRAM with hardware CRC-16/XMODEM link
  *      verification (`CMD_STAGE_PROG` for single-bank 0, `CMD_STAGE_BANK` for
  *      arbitrary DR 0027 multi-engine banks `0..3`).

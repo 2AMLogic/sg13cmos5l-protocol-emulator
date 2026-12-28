@@ -202,11 +202,13 @@ macro_lib = {
     "fast_1p32V_m40C": "fast_1p32V_m55C",
 }
 if top == "tt_um_2amlogic_protocol_emulator":
+    # Same positions as src/config.json (DR 0037).
     sram_placements = [
-        ("u_prog_mem/u_sram", 7.0, 7.0),
-        ("u_eng1_pm/u_sram", 260.0, 7.0),
-        ("u_eng2_pm/u_sram", 7.0, 145.0),
-        ("u_eng3_pm/u_sram", 260.0, 145.0),
+        ("u_prog_mem/u_sram", 91.2, 37.8),
+        ("u_eng1_pm/u_sram", 394.68, 37.8),
+        ("u_ext/u_sram", 653.2, 37.8),
+        ("u_eng2_pm/u_sram", 911.72, 37.8),
+        ("u_eng3_pm/u_sram", 1170.24, 37.8),
     ]
     macros_list = [
         {

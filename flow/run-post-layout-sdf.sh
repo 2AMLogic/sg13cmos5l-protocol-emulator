@@ -425,8 +425,20 @@ for kind, regex in (("macro", inst_re), ("stdcell", stdcell_re)):
             if safe in text:
                 sys.exit(f"FATAL: sanitized {kind} instance name {safe!r} already occurs in the netlist")
             renames.append({"kind": kind, "cell_type": mtype, "instance": name, "sim_instance": safe})
+# The benches that can run on this netlist: the sdf_* modules and everything
+# they import from verification/, however indirectly.
+benches, todo = set(), glob.glob(bench_dir + "/sdf_*.py")
+while todo:
+    path = todo.pop()
+    if path in benches:
+        continue
+    benches.add(path)
+    for mod in re.findall(r"^\s*(?:from|import)\s+(\w+)", open(path, encoding="utf-8").read(), re.M):
+        todo += glob.glob(f"{bench_dir}/{mod}.py")
+if len(benches) < 2:
+    sys.exit("FATAL: no sdf_* bench found to check for macro instance names")
 for r in renames:
-    for path in glob.glob(bench_dir + "/*.py"):
+    for path in sorted(benches):
         if r["instance"] in open(path, encoding="utf-8").read():
             sys.exit(f"FATAL: bench {path} references macro instance {r['instance']!r}; rename would change its meaning")
     text, n = re.subn(re.escape("\\" + r["instance"]) + r"(?=[ \t])", r["sim_instance"], text)
