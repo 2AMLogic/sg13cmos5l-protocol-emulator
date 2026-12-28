@@ -24,7 +24,7 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
   Track 3: Transistor-level `ngspice-47` PSP103 SG13CMOS5L I/O pad & external
            Pmod RC transient audit (#304, `docs/data/spice_pad_audit.json`).
   Track 4: Whole-die SRAM macro pin capacitance, input slew & `A_DOUT`
-           buffering audit (#261 / #490: 27 input `sg13cmos5l_buf_4` drivers +
+           buffering audit (#261 / #490: 29 input `sg13cmos5l_buf_*` drivers +
            16 output `A_DOUT` isolation buffers, 0 `max_cap`/`max_slew`/
            `max_fanout` violations across all 3 corners via live OpenSTA).
   Track 5: Multi-corner 50 MHz setup & fast-corner hold endpoint classification
@@ -110,7 +110,7 @@ DEFAULT_FROZEN_SIGNOFF_DIR = (
     / "records"
     / "post-layout-sdf-regression"
     / "artifacts"
-    / "20261212-022000-420f513"
+    / "20261228-204500-222e0d4"
 )
 DEFAULT_DOC_OUTPUT = REPO_ROOT / "docs" / "silicon-assurance-audit.md"
 SPICE_AUDIT_PATH = REPO_ROOT / "docs" / "data" / "spice_pad_audit.json"
@@ -126,6 +126,12 @@ AUDITED_FOUNDRY_DRC_BY_GDS_SHA256: dict[str, dict[str, str]] = {
     "f10b82a22d21bf7cff3cf8e2e4d0be507d7c73399e8f5f91aed8370ab722c835": {
         "ci_run_id": "48902157729",
         "signoff_git_commit": "5566c9eb5b8a6e0cda7f2faa0f18789de1adaf49",
+        "artifact_path": "precheck_reports/drc_sg13cmos5l.xml",
+        "drc_xml_sha256": "84ec0a744f9afef2bf094f6533bb5269616a5a4d41a45ebf55bb5cd7bf192218",
+    },
+    "8a40f06b1e844f80c4403a25d16a09ca841524ab65132c42da289f10f6c873f4": {
+        "ci_run_id": "52359005000",
+        "signoff_git_commit": "222e0d44c6b5d17a8951aa64640e76b183037263",
         "artifact_path": "precheck_reports/drc_sg13cmos5l.xml",
         "drc_xml_sha256": "84ec0a744f9afef2bf094f6533bb5269616a5a4d41a45ebf55bb5cd7bf192218",
     },
@@ -337,6 +343,18 @@ I2C_TARGET_EXPECTED: tuple[tuple[int, int, list[int], list[bool], int], ...] = (
 # when the audit covers its image.
 PENDING_COVERAGE_IMAGES: dict[str, str] = {}
 
+# Images built for the program pages and the shared buffer (DR 0037). Track 1's
+# harness loads one 256-word program into one engine, so it cannot run them.
+# Their own benches run on the same routed netlist, zero-delay, in the
+# experiment named here.
+IMAGES_CHECKED_ELSEWHERE: dict[str, str] = {
+    "classifier_decide": "lockstep-gate-level",
+    "classifier_listen": "lockstep-gate-level",
+    "classifier_measure": "lockstep-gate-level",
+    "edge_capture": "lockstep-gate-level",
+    "swd_target": "firmware-swd-target-gate-level",
+}
+
 
 def firmware_inventory() -> set[str]:
     return {p.stem for p in (REPO_ROOT / "firmware" / "build").glob("*.hex")}
@@ -347,8 +365,10 @@ def audited_images(disk_images: set[str]) -> list[str]:
     covered = set(IMAGE_TO_PROTOCOL_SUITE)
     multi = set(MULTI_ENGINE_FIRMWARE_IMAGES)
     pending = set(PENDING_COVERAGE_IMAGES)
-    overlaps = (covered & multi) | (covered & pending) | (multi & pending)
-    drift = (disk_images ^ (covered | multi | pending)) | overlaps
+    elsewhere = set(IMAGES_CHECKED_ELSEWHERE)
+    groups = (covered, multi, pending, elsewhere)
+    overlaps = {i for i in set().union(*groups) if sum(i in g for g in groups) > 1}
+    drift = (disk_images ^ set().union(*groups)) | overlaps
     if drift:
         raise RuntimeError(f"Firmware image inventory drift: {sorted(drift)}")
     return sorted(covered)
@@ -4986,6 +5006,7 @@ def _assemble_single_engine_summary(entries: list[dict[str, Any]]) -> dict[str, 
         "corners": [c.name for c in CORNER_SPECS],
         "sdf_triplet_flags": SDF_TRIPLET_FLAGS.copy(),
         "firmware_inventory": sorted(firmware_inventory()),
+        "images_checked_elsewhere": dict(IMAGES_CHECKED_ELSEWHERE),
         "shipped_protocol_count": shipped_protocol_count,
         "canonical_protocol_suite_count": len(canonical),
         "canonical_protocol_corner_runs": len(canonical_runs),
@@ -5698,9 +5719,9 @@ def _audit_sram_buffers_in_netlist(netlist_text: str) -> dict[str, Any]:
                 found_out.append(f"{pfx}.{name}")
                 pfx_out.append(f"{pfx}.{name}")
                 out_cells[m.group(1)] += 1
-        if len(pfx_in) != 27:
+        if len(pfx_in) != len(expected_in):
             raise AssertionError(
-                f"Expected 27 SRAM input sg13cmos5l_buf_* drivers on {pfx}, found {len(pfx_in)}"
+                f"Expected {len(expected_in)} SRAM input sg13cmos5l_buf_* drivers on {pfx}, found {len(pfx_in)}"
             )
         if len(pfx_out) != 16:
             raise AssertionError(
@@ -6289,7 +6310,7 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     trial = (
         "track1_selected_image_corner_runs" in doc["headline_summary"]
         or t1["shipped_protocol_count"] is None
-        or (bool(multi_images) and covered != set(inventory))
+        or (bool(multi_images) and covered | set(t1.get("images_checked_elsewhere", {})) != set(inventory))
     )
 
     canon_rows: list[str] = []
@@ -6560,6 +6581,17 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
             "(`-Tmax` for slow, `-Ttyp` for typical, `-Tmin` for fast). "
             "A partial refresh checks both fields against the expected configuration before reusing a result."
         )
+    if t1.get("images_checked_elsewhere"):
+        corner_note += (
+            "\n\nTrack 1 loads one 256-word program into one engine. These images use the program pages or the "
+            "shared buffer (DR 0037), so it does not run them. Their own benches run on the same routed netlist, "
+            "without cell delays: "
+            + ", ".join(
+                f"`{i}` ([`{e}`](../verification/records/{e}/records/))"
+                for i, e in sorted(t1["images_checked_elsewhere"].items())
+            )
+            + "."
+        )
     stale_images = whole_ns_timed_images(doc)
     stdcell_v_rows = ""
     if shas.get("stdcell_verilog_v") and shas.get("udp_verilog_v"):
@@ -6599,7 +6631,7 @@ This report records the pre-tapeout **S.2 Six-Track Silicon Assurance Audit** ex
 | **Track 1** | 4-state (`0/1/X/Z`) 3-corner `1 ps`-logged post-PnR SDF GLS across {single_scope} **plus {concurrent_scope} concurrent multi-engine SDF GLS** ({demo_names}) | Icarus Verilog `13.0` (`-g2012 -gspecify -ginterconnect`, `-Tmax`/`-Ttyp`/`-Tmin`, `$realtime` `1 ps` event logger) + {lockstep_model} + independent `verification/reference_models/*.py` decoders | **`{canon_pass}/{canon_runs}` canonical (`{fw_sdf_pass}/{fw_sdf_runs}` total `.hex`{aggregate_caveat}) + `{me_sdf_pass}/{me_sdf_runs}` multi-engine SDF corner runs PASS** (`+ {tot_rtl_runs}/{tot_rtl_runs}` 4-state RTL runs = **`{tot_t1_pass}/{tot_t1_runs}` PASS**); **`{t1['total_x_or_z_errors']}` `X`/`Z` errors** on driven outputs in `run_phase`; **`{t1['total_rtl_lockstep_mismatches'] + t1['total_iss_lockstep_mismatches']}` RTL/ISS lockstep mismatches**; **`0` protocol decoder violations** | **{t1['status']}** |
 | **Track 2** | All 4 boot straps (`MODE=1` serial + `PM_CRC`; `MODE=0` `2'b00` UART, `2'b01` SPI flash `0x03`, `2'b10` warm start + `2'b11` fallback) & 10 swept async `rst_n` release offsets | 4-state 3-corner `1 ps`-logged post-PnR SDF GLS (`slow`, `typ`, `fast`) + `UartDecoder`, `SpiFlashModel`, & `binascii.crc_hqx` | **`27/27` boot-case corner runs PASS** (including bad-complement/bad-CRC UART `0x15` NAKs and corrupt SPI/warm-start rejections); **`{t2['passed_offset_corner_runs']}/{t2['total_offset_corner_runs']}` async `rst_n` offset runs (`0.0 .. 19.8 ns`) PASS** with **`{t2['persistent_x_lockups']}` persistent `X`-lockups** | **{t2['status']}** |
 | **Track 3** | Transistor-level SG13CMOS5L `3.3 V` I/O padring & external Pmod RC transient audit (issue #304) | `ngspice-47` + foundry `sg13cmos5l_io.spice` (PSP103, `rhigh`/`rppd`, `cparasitic`) across `slow`/`typ`/`fast` (`156` runs, [`spice_pad_audit.json`](data/spice_pad_audit.json)) | **I2C 400 kHz `70/55`: `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}` valid UM10204 RC loads PASS** (vs `{t3['i2c_fast_mode_400khz_um10204']['legacy_62_63_fail_ratio_on_valid_loads']}` failing under legacy `62/63`); **DR 0020 `{t3['dr0020_open_drain_glitch_audit']['dr0020_pmos_contention_current_ma']:.1f} mA` PMOS contention** (vs `{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_peak_current_ma']:.2f} mA` naive skew); **SPI `12.5 MHz` `{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_passed']}/{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_total']}` PASS**; **USB-LS `30 mA` `33 Ω` `V_CRS` `{t3['usb_low_speed_1p5mbps_tx']['rs33_vcrs_pass_count']}/{t3['usb_low_speed_1p5mbps_tx']['rs33_runs_total']}` PASS (`{vcrs_lo:.3f} .. {vcrs_hi:.3f} V`)** | **{t3['status']}** |
-| **Track 4** | Whole-die quad-SRAM macro pin capacitance, input slew & `A_DOUT` buffering audit (issues #173, #201, #208, #261, #490; DR 0027) | OpenSTA (`OpenROAD`) on routed `.v` + `.nom.spef` across `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C`, `nom_fast_1p32V_m40C` | **`{nb['input_driver_count']}` input (`{sram_n} × 27`) + `{nb['output_isolation_count']}` `A_DOUT` (`{sram_n} × 16`) explicit buffers (`{nb['total_explicit_sram_buffers']}` total across `{sram_n}` SRAM macros)**; **`{t4['total_max_cap_violations_all_corners']}` `max_cap`, `{t4['total_max_slew_violations_all_corners']}` `max_slew`, `{t4['total_max_fanout_violations_all_corners']}` `max_fanout` violations** across all 3 corners; worst `A_DOUT` load **`{worst_dout_lo:.2f} .. {worst_dout_hi:.2f} fF <= 64.00 fF`** (`64/64` pins at fanout `1`, `>= +{min_dout_slack:.2f} fF` margin) | **{t4['status']}** |
+| **Track 4** | Whole-die quad-SRAM macro pin capacitance, input slew & `A_DOUT` buffering audit (issues #173, #201, #208, #261, #490; DR 0027) | OpenSTA (`OpenROAD`) on routed `.v` + `.nom.spef` across `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C`, `nom_fast_1p32V_m40C` | **`{nb['input_driver_count']}` input (`{sram_n} × 29`) + `{nb['output_isolation_count']}` `A_DOUT` (`{sram_n} × 16`) explicit buffers (`{nb['total_explicit_sram_buffers']}` total across `{sram_n}` SRAM macros)**; **`{t4['total_max_cap_violations_all_corners']}` `max_cap`, `{t4['total_max_slew_violations_all_corners']}` `max_slew`, `{t4['total_max_fanout_violations_all_corners']}` `max_fanout` violations** across all 3 corners; worst `A_DOUT` load **`{worst_dout_lo:.2f} .. {worst_dout_hi:.2f} fF <= 64.00 fF`** (`64/64` pins at fanout `1`, `>= +{min_dout_slack:.2f} fF` margin) | **{t4['status']}** |
 | **Track 5** | Multi-corner `50 MHz` (`20.0 ns`) setup & fast-corner hold endpoint classification (issues #522, #677; DR 0007) | LibreLane post-PnR OpenSTA (`0.25 ns` clock uncertainty, `0.95`/`1.05` early/late derate, `4.0 ns` I/O delay) + live OpenSTA re-verification | **Setup WS `{c5_slow['setup_ws_ns']:+.4f} ns` slow / `{c5_typ['setup_ws_ns']:+.4f} ns` typ / `{c5_fast['setup_ws_ns']:+.4f} ns` fast** (`fmax` **`{c5_slow['fmax_mhz']:.2f} / {c5_typ['fmax_mhz']:.2f} / {c5_fast['fmax_mhz']:.2f} MHz`**); **Hold WS `{c5_slow['hold_ws_ns']:+.4f} ns` slow / `{c5_typ['hold_ws_ns']:+.4f} ns` typ / `{c5_fast['hold_ws_ns']:+.4f} ns` fast**; **`{t5['total_setup_violations_all_corners']}` setup & `{t5['total_hold_violations_all_corners']}` hold violations** across all path classes | **{t5['status']}** |
 | **Track 6** | Whole-die `Metal4` PDN IR-drop, Netgen LVS & foundry KLayout SG13CMOS5L DRC sign-off (issues #60, #329, #350, #360, #365; DR 0023) | OpenROAD PSM (`nom_typ_1p20V_25C`), Netgen LVS, TritonRoute antenna/DRC, parsed `{fdrc_rep['artifact']}` & `klt drc` report ([`{klt_rec_id}`](../{klt_rec_rel})) | **`{ir['vpwr_worst_drop_mv']:.2f} mV` worst `VPWR` IR drop (`{ir['vpwr_worst_drop_pct']:.2f}%` of `1.20 V`), `{ir['vpwr_avg_drop_mv']:.2f} mV` avg** across **`{pgeom['total_vertical_strap_columns']}` `Metal4` strap columns** (`{pgeom['core_grid_2p10um_columns']}` core + `{pgeom['sram_bridge_2p81um_columns']}` SRAM bridge columns / `{pgeom['sram_bridge_2p81um_segments']}` bridge segments); **`{lvs['netgen_lvs_errors']}` LVS, `{lvs['route_antenna_violations']}` antenna, `{drc['klayout_pdk_sg13cmos5l_drc_violations']}` KLayout SG13CMOS5L DRC violations** | **{t6['status']}** |
 
@@ -6730,7 +6762,7 @@ Digital gate-level simulation stops at the core macro pins (`uo_out`, `uio_out`,
 
 In earlier unbuffered trials, long post-route nets on `{MACRO_CELL}` outputs (`A_DOUT[15:0]`, whose foundry Liberty table enforces `max_capacitance = 0.064 pF = 64.0 fF`) and unbuffered or `sg13cmos5l_buf_1`-resized macro inputs (`max_transition = 0.5952 ns` at slow / `0.476 ns` at typ / `0.380 ns` at fast) risked electrical DRC violations (issues #173, #201, #208, #261, #490). In the `8x4` quad-engine RTL (`rtl/protocol_program_memory.v`) and `src/config.json` (`RSZ_DONT_USE_CELLS` excluding `sg13cmos5l_buf_1`), all four `{MACRO_CELL}` instances (`u_prog_mem.u_sram`, `u_eng1_pm.u_sram`, `u_eng2_pm.u_sram`, `u_eng3_pm.u_sram`) are isolated on every active signal pin by **`{nb['total_explicit_sram_buffers']}` dedicated explicit buffers (`43` per macro)**:
 
-- **`{nb['input_driver_count']}` explicit `sg13cmos5l_buf_4` input drivers (`{sram_n} × 27`)**: per macro, `u_ren_drv` (`A_REN`), `u_men_drv` (`A_MEN`), `u_wen_drv` (`A_WEN`), `u_addr_drv_0..7` (`A_ADDR[7:0]`), and `u_din_drv_0..15` (`A_DIN[15:0]`).
+- **`{nb['input_driver_count']}` explicit `sg13cmos5l_buf_4` input drivers (`{sram_n} × 29`)**: per macro, `u_ren_drv` (`A_REN`), `u_men_drv` (`A_MEN`), `u_wen_drv` (`A_WEN`), `u_addr_drv_0..9` (`A_ADDR[9:0]`), and `u_din_drv_0..15` (`A_DIN[15:0]`).
 - **`{nb['output_isolation_count']}` explicit `A_DOUT` output isolation buffers (`{sram_n} × 16`)**: per macro, `u_dout_buf_0..15` (`{buf4_cnt} × sg13cmos5l_buf_4` + `{buf8_cnt} ×` OpenROAD-upsized `sg13cmos5l_buf_8`), isolating **all `64/64` `<pfx>.mem_dout[15:0]` nets at fanout = `1`** from downstream instruction-decode and `PM_CRC` logic.
 
 ### 3-Corner OpenSTA Electrical DRC Summary (`0` Violations Across Whole Die & All 4 SRAM Macros)

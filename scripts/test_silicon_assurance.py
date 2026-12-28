@@ -682,7 +682,11 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     pending = set(rsa.PENDING_COVERAGE_IMAGES)
     assert pending == set()
     assert multi_covered == {"eth_10bt_p", "eth_10bt_n"}
-    all_expected_stems = covered | multi_covered | pending
+    elsewhere = set(rsa.IMAGES_CHECKED_ELSEWHERE)
+    assert elsewhere == {
+        "classifier_decide", "classifier_listen", "classifier_measure", "edge_capture", "swd_target",
+    }
+    all_expected_stems = covered | multi_covered | pending | elsewhere
     assert rsa.audited_images(all_expected_stems) == sorted(covered)
     for bad in (
         all_expected_stems | {"unlisted_image"},  # uncovered image on disk
