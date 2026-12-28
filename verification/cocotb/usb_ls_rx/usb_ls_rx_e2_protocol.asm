@@ -2,7 +2,7 @@
 ; ISA (issue #913, DR 0031 Step 2a): Engine 2, the protocol engine.
 ;
 ; Engine 1 delivers one mailbox byte per wire bit (0x00 / 0x01) and two event
-; bytes (0xFF = SE0 seen, 0xFE = line back to idle). Engine 2:
+; bytes (0x81 = SE0 seen, 0x80 = line back to idle). Engine 2:
 ;   - removes stuffed 0s with its own P2 (LINE_CFG 0x64: NRZ mode, stuff
 ;     rule "after N ones", N = 6). Fed every wire bit, P2 raises LINE_STUF
 ;     exactly on the bit that follows six 1s, which inside a valid packet is
@@ -18,7 +18,6 @@
 ;     nibble, 11 event), so Engine 3 never has to tell a byte from a tag.
 ;   - reports the packet end to Engine 3 as an event message 0xC0 | code:
 ;       0xC1 EOP, on a byte boundary or after one dribble bit
-;       0xC2 the line left SE0 (idle again)
 ;       0xC4 EOP with a byte half assembled (a truncated packet)
 ;       0xC8 EOP after a bit-stuffing error (the packet was being discarded)
 ;
@@ -34,7 +33,8 @@
 ; MBOX_DATA is read once per byte (DR 0031 s.5.4: the read pops). The bit
 ; goes to P2 and into R1 before the event test, because AND destroys R0. An
 ; event byte therefore also reaches P2 and R1: `init` rewrites LINE_CFG and
-; reloads R3, and R1[0] still tells 0xFF (1) from 0xFE (0) at `event`.
+; reloads R3, and R1[0] still tells 0x81 (1) from 0x80 (0) at `event`,
+; with the wire bit before it still in R1[1].
 ;
 ; Timing (the .cyclesec totals below): the mailbox poll is 3 cycles, an
 ; ordinary bit 13 from the popping RCTL back to the poll, a stuffed bit 14,
@@ -104,8 +104,8 @@ stuffed:
 
 ; ---------------------------------------------------------------------------
 ; A stuff error. Discard the rest of the packet, up to its SE0 event byte.
-; The line-left-SE0 byte that follows it goes through `init` and the normal
-; event path, so it is reported as 0x82 like any other.
+; The line-left-SE0 byte that follows it goes through the normal event
+; path, which only runs `init`.
 ; ---------------------------------------------------------------------------
 .cyclesec e2_reject_poll
 reject:
@@ -117,7 +117,7 @@ reject:
         RCTL   R0, MBOX_DATA    ; 1  the byte (pops it)
         AND    R0, R2           ; 1  Z iff a data bit
         BZ     reject           ; 1  discard it
-        WAIT   16               ; 1..16  let Engine 3 take the last byte first
+        WAIT   7                ; 1..8   let Engine 3 take the last byte first
         LDI    R0, 0xC8         ; EOP after a bit-stuffing error
         WCTL   MBOX_DATA, R0
         JMP    init
@@ -128,30 +128,34 @@ reject:
 ; the only thing that clears P2's run count, and R3 may hold a dribble bit.
 ; Without it a count of 6 left by one packet drops a bit of the next.
 ;
-; The report is held back by a WAIT so that Engine 3 -- which may still be
-; stepping P1 over the last byte -- has popped the last byte's high nibble
-; before the message lands. EOP is clean on a byte boundary (R3 = 8) or after exactly one
-; dribble bit (R3 = 7); anything else is a truncated packet.
+; 0x80 (line left SE0) goes straight to `init`: the next packet's SYNC may be
+; only one bit time of idle away and the mailbox holds one byte.
+;
+; 0x81 (SE0) reports the packet end, after a WAIT so that Engine 3 has popped
+; the last byte's high nibble before the message lands. EOP is clean on a byte
+; boundary (R3 = 8) or after exactly one dribble bit (R3 = 7 and that bit, now
+; R1[1], is a 1); anything else is a truncated packet.
 ; ---------------------------------------------------------------------------
 .cyclesec e2_event
 event:                          ; 7   the BNZ at cycle 6 of `e2_bit` was taken
-        WAIT   16               ; 7..22
-        LDI    R0, 0x01         ; 23
-        AND    R1, R0           ; 24  R1 = R1[0]: 1 for SE0 seen, 0 for line idle
-        LDI    R0, 0xC2         ; 25  "line left SE0"
-        BZ     ev_send          ; 26  taken -> 28
-        LDI    R0, 0x07         ; 27  SE0 seen: one dribble bit counted?
-        XOR    R0, R3           ; 28  Z iff R3 = 7
-        BZ     ev_clean         ; 29  taken -> 31
-        LDI    R0, 0x08         ; 30  on a byte boundary?
-        XOR    R0, R3           ; 31  Z iff R3 = 8
-        BNZ    ev_trunc         ; 32  taken -> 34
-ev_clean:                       ; 31 or 33
+        LDI    R0, 0x01
+        AND    R0, R1           ; Z iff R1[0] = 0: the line left SE0
+        BZ     init             ; nothing to report: the next SYNC is close
+        WAIT   7                ; let Engine 3 take the last byte first
+        LDI    R0, 0x08         ; on a byte boundary?
+        XOR    R0, R3           ; Z iff R3 = 8
+        BZ     ev_clean
+        LDI    R0, 0x07         ; exactly one bit past it?
+        XOR    R0, R3
+        BNZ    ev_trunc
+        LDI    R0, 0x02         ; that bit, under the event byte: a dribble is
+        AND    R0, R1           ; the line held (a 1); a transition (0) is not
+        BZ     ev_trunc
+ev_clean:
         LDI    R0, 0xC1         ; EOP
-ev_send:                        ; 28, 32, 34
         WCTL   MBOX_DATA, R0
-        JMP    init             ; -> 30 (idle), 36 (clean), 38 (truncated)
-ev_trunc:                       ; 34
+        JMP    init
+ev_trunc:
         LDI    R0, 0xC4         ; EOP with a byte half assembled
         WCTL   MBOX_DATA, R0
         JMP    init

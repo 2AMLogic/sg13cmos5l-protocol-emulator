@@ -568,7 +568,11 @@ class UsbLsReceiver:
         *,
         rate_tolerance_pct: float = LS_TX_RATE_TOLERANCE_PCT,
         max_data_payload_bytes: int = 8,
+        edge_tolerance: float = 0.0,
     ):
+        #: Edge displacement (in sample time units) a *receiving* device must
+        #: tolerate. 0, the default, is the transmitter grader.
+        self.edge_tolerance = float(edge_tolerance)
         self.nominal_bit_period = float(nominal_bit_period)
         self.rate_tolerance_pct = float(rate_tolerance_pct)
         self.max_data_payload_bytes = int(max_data_payload_bytes)
@@ -706,7 +710,10 @@ class UsbLsReceiver:
             per_bit = sp.duration / nbits
             pkt.bit_periods.append(per_bit)
             span_rate_err = self._rate_err_pct(per_bit)
-            if abs(span_rate_err) > self.rate_tolerance_pct:
+            # Both edges of a span may each be displaced by `edge_tolerance`.
+            excess = sp.duration - 2 * self.edge_tolerance, sp.duration + 2 * self.edge_tolerance
+            if (self._rate_err_pct(excess[1] / nbits) > self.rate_tolerance_pct + 1e-9
+                    or self._rate_err_pct(excess[0] / nbits) < -self.rate_tolerance_pct - 1e-9):
                 res.violations.append(
                     UsbViolation(
                         "bit-timing",
@@ -721,7 +728,11 @@ class UsbLsReceiver:
         if pkt.wire_bit_count > 0:
             pkt.avg_bit_period = (t_body_end - t_start) / pkt.wire_bit_count
             pkt.rate_error_pct = self._rate_err_pct(pkt.avg_bit_period)
-            if abs(pkt.rate_error_pct) > self.rate_tolerance_pct:
+            slack = self.edge_tolerance
+            count = pkt.wire_bit_count
+            if (self._rate_err_pct((t_body_end - t_start + slack) / count) > self.rate_tolerance_pct + 1e-9
+                    or self._rate_err_pct((t_body_end - t_start - slack) / count)
+                    < -self.rate_tolerance_pct - 1e-9):
                 res.violations.append(
                     UsbViolation(
                         "bit-rate",

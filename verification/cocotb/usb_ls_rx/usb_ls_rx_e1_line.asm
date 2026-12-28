@@ -18,11 +18,12 @@
 ; Registers: R0 sample / bit / event code, R1 current level (masked),
 ;           R2 = 0x01 (K), R3 = 0x03 (D+/D- mask).
 ;
-; Mailbox bytes to Engine 2 (default DR 0027 ring 1 -> 2):
+; Mailbox bytes to Engine 2 (default DR 0027 ring 1 -> 2). Bit 1 of both
+; event bytes is 0, so Engine 2's OR leaves the last wire bit in R1[1]:
 ;   0x00 decoded wire bit 0 (a change was seen in the cell)
 ;   0x01 decoded wire bit 1 (no change in the cell)
-;   0xFF SE0 seen (start of an EOP, a keep-alive, or a bus reset)
-;   0xFE the line left SE0 (bus idle J again)
+;   0x81 SE0 seen (start of an EOP, a keep-alive, or a bus reset)
+;   0x80 the line left SE0 (bus idle J again)
 ;
 ; SE0 glitch filter (DR 0031 s.8, "SE0 glitches at the crossover"): USB 2.0
 ; s.7.1.4 lets a receiver ignore an SE0 shorter than 210 ns at a transition.
@@ -71,19 +72,19 @@ idle:
 ; first cell IN (I+21) as `sop`, timed from the IN at I+0 as if it had
 ; seen K.
 idle_se0:                       ; I+7
-        WAIT  4                 ; I+7..I+10
+        WAIT  3                 ; I+7..I+10
         IN    R0, UIO_IN        ; I+11  11 cycles (220 ns) after the IN at I+0
         AND   R0, R3            ; I+12  R0 = level
         XOR   R0, R2            ; I+13  Z iff K: the crossover glitch is over and the
         BZ    idle_sop          ; I+14  packet has started after all
-        XOR   R0, R3            ; I+14  R0 = level ^ 0x02: Z iff J
-        BZ    idle              ; I+15  a glitch on an idle line: nothing happened
-        JMP   se0               ; I+16  still SE0 (or SE1): a real one
+        XOR   R0, R3            ; I+15  R0 = level ^ 0x02: Z iff J
+        BZ    idle              ; I+16  a glitch on an idle line: nothing happened
+        JMP   se0               ; I+17  still SE0 (or SE1): a real one
 idle_sop:                       ; I+15
         LDI   R1, 0x01          ; I+15  level is now K
         LDI   R0, 0x00          ; I+16
         WCTL  MBOX_DATA, R0     ; I+17  first SYNC symbol is the J->K change: bit 0
-        WAIT  2                 ; I+18..I+19
+        WAIT  1                 ; I+18..I+19
         JMP   cellA             ; I+20 -> first IN at I+21, as `sop`
 .endcyclesec
 
@@ -209,7 +210,7 @@ found_bit:
 ; ---------------------------------------------------------------------------
 .cyclesec e1_se0_chk_glitch
 se0_chk:                        ; F+5
-        WAIT  3                 ; F+5..F+7
+        WAIT  2                 ; F+5..F+7
         IN    R0, UIO_IN        ; F+8   12 cycles (240 ns) after the IN at F-4
         AND   R0, R3            ; F+9
         AND   R0, R0            ; F+10  Z iff still SE0
@@ -226,14 +227,14 @@ se0_chk:                        ; F+5
 ; to the idle poll. Not timed: an EOP's SE0 lasts 1.25-1.50 us (USB 2.0
 ; s.7.1.13.2.1), a receiver may see as little as 670 ns, and a bus reset's
 ; lasts milliseconds.
-se0:                            ; F+12 from se0_chk, I+15 from idle_se0
-        LDI   R0, 0xFF          ; +0
+se0:                            ; F+12 from se0_chk, I+18 from idle_se0
+        LDI   R0, 0x81          ; +0
         WCTL  MBOX_DATA, R0     ; +1   SE0 seen
 se0wait:
         IN    R0, UIO_IN        ; +2
         AND   R0, R3            ; +3
         BZ    se0wait           ; +4   3-cycle poll while the line is SE0
-        LDI   R0, 0xFE          ; the line left SE0: idle J is what the bus returns to
+        LDI   R0, 0x80          ; the line left SE0: idle J is what the bus returns to
         WCTL  MBOX_DATA, R0
         LDI   R1, 0x02
         JMP   idle

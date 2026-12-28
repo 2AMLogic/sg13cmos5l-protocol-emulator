@@ -18,6 +18,8 @@
 ;   0xA3 truncated       0xA4 no CRC field (handshake PID; PID checked only)
 ;   0xA5 EOP before the PID was complete
 ;   0xA6 PID complement check failed (USB 2.0 s.8.1)
+;   0xA7 malformed frame: SYNC is not 00000001, or the bytes after the PID
+;        do not fit the packet type (handshake 0, token 2, DATA 2..10)
 ;
 ; The CRC field gate (DR 0031 s.5.2) is structural here. P1 is stepped a
 ; whole byte at a time (`WCTL CRC_BYTE`, 9 cycles) from the bytes Engine 2
@@ -34,7 +36,8 @@
 ;           1 PID, 2 no CRC field, 3 CRC field), [2] the next nibble is the
 ;           high one, [3] the report strobe, [4] CRC-5 rather than CRC-16, [5]
 ;           the packet was rejected at its PID and the rest of it is discarded
-;           up to its EOP.
+;           up to its EOP,
+; [7:6] the bytes after the PID (saturating at 3).
 ;
 ; Timing: nothing here is tight. Engine 2's two nibbles of a byte are five
 ; cycles apart and nothing follows the second for at least 33 wire-bit times
@@ -110,6 +113,7 @@ msg_hi:                          ; R0 = high nibble, R1 = low nibble
 ; ---------------------------------------------------------------------------
 .cyclesec e3_ph_sync
 ph_sync:
+        MOV    R2, R0            ; keep the byte; R2 is the mask again below
         OUT    UO_OUT, R0        ; report the byte
         LDI    R0, 0x08          ; strobe mask
         XOR    R3, R0            ; toggle the strobe
@@ -119,7 +123,21 @@ ph_sync:
         OUT    UIO_OUT, R1
         LDI    R1, 0x01
         OR     R3, R1            ; phase = PID
+        XOR    R2, R1            ; Z iff the byte is SYNC (0x01 bit-reversed)
+        BNZ    bad_frame
+        LDI    R2, 0x80
         JMP    poll
+.endcyclesec
+
+; A bad SYNC, or a data field over 10 bytes: the verdict at once, then discard
+; the rest of the packet up to its EOP.
+.cyclesec e3_bad_frame
+bad_frame:
+        LDI    R2, 0x80
+        LDI    R1, 0x20
+        OR     R3, R1
+        LDI    R0, 0xA7
+        JMP    verdict
 .endcyclesec
 
 ; ---------------------------------------------------------------------------
@@ -139,6 +157,8 @@ ph_pid:
         AND    R1, R0            ; Z iff bit 6 = 0
         BZ     pid_token
 pid_data:                        ; CRC-16/USB
+        LDI    R1, 0x74          ; P2: stuff after 7 ones, the byte counter
+        WCTL   LINE_CFG, R1      ; (clears its run count)
         LDI    R1, 0x0F          ; 16 wide, normal step, no read-out inversion
         WCTL   CRC_CFG, R1       ; rewinds the byte pointer
         LDI    R1, 0x05
@@ -205,7 +225,13 @@ pid_bad:
 ; ---------------------------------------------------------------------------
 ; Bytes 2.., the body.
 ; ---------------------------------------------------------------------------
-.cyclesec e3_ph_nocrc
+; The field length is counted here: R3[7:6] counts the bytes after the PID,
+; saturating at 3, and from the fourth on each byte is also a 1 put into this
+; engine's P2 (stuff after 7 ones, set up at a DATA PID), so LINE_STUF rises
+; on the eleventh: more than 8 payload bytes and a CRC-16.
+.cyclesec e3_ph_body
+ph_crc:                          ; a byte of the CRC-covered field
+        WCTL   CRC_BYTE, R0      ; 8 steps, MSB first = wire order (9 cycles)
 ph_nocrc:
         OUT    UO_OUT, R0
         LDI    R0, 0x08
@@ -214,19 +240,20 @@ ph_nocrc:
         AND    R1, R0
         SHF    R1, LEFT
         OUT    UIO_OUT, R1
-        JMP    poll
-.endcyclesec
-
-.cyclesec e3_ph_crc
-ph_crc:                          ; a byte of the CRC-covered field
-        WCTL   CRC_BYTE, R0      ; 8 steps, MSB first = wire order (9 cycles)
-        OUT    UO_OUT, R0
-        LDI    R0, 0x08
-        XOR    R3, R0            ; toggle the strobe
+        LDI    R0, 0xC0
         MOV    R1, R3
         AND    R1, R0
-        SHF    R1, LEFT
-        OUT    UIO_OUT, R1
+        XOR    R1, R0            ; Z iff the count is already 3
+        BZ     count_more
+        LDI    R0, 0x40
+        ADD    R3, R0
+        JMP    poll
+count_more:
+        LDI    R0, 0x01
+        WCTL   LINE_PUT, R0
+        RCTL   R0, LINE_STUF
+        AND    R0, R0
+        BNZ    bad_frame
         JMP    poll
 .endcyclesec
 
@@ -276,7 +303,12 @@ eop_clean:
         LDI    R1, 0x10          ; 1
         AND    R1, R3            ; 1  Z iff CRC-16
         BZ     res16             ; 1
-res5:                            ; CRC-5 residual: 0x0C, then 0x00 (masked to 5 bits)
+res5:                            ; a token is exactly 2 bytes after its PID
+        LDI    R0, 0xC0
+        AND    R0, R3
+        LDI    R1, 0x80
+        XOR    R0, R1
+        BNZ    bad_len           ; CRC-5 residual: 0x0C, then 0x00 (masked to 5 bits)
         RCTL   R0, CRC_NEXT      ; 1
         LDI    R1, 0x0C          ; 1
         XOR    R0, R1            ; 1
@@ -288,7 +320,10 @@ res5:                            ; CRC-5 residual: 0x0C, then 0x00 (masked to 5 
 .endcyclesec
 
 .cyclesec e3_res16
-res16:                           ; CRC-16 residual: 0x0D, then 0x80
+res16:                           ; DATA has at least its 2 CRC bytes
+        LDI    R1, 0x80
+        AND    R1, R3
+        BZ     bad_len           ; CRC-16 residual: 0x0D, then 0x80
         RCTL   R0, CRC_NEXT      ; 1
         LDI    R1, 0x0D          ; 1
         XOR    R0, R1            ; 1
@@ -303,8 +338,14 @@ crc_ok:
 crc_bad:
         LDI    R0, 0xA1
         JMP    verdict
-eop_nocrc:
+eop_nocrc:                       ; a handshake is its PID and nothing else
+        LDI    R0, 0xC0
+        AND    R0, R3
+        BNZ    bad_len
         LDI    R0, 0xA4
+        JMP    verdict
+bad_len:
+        LDI    R0, 0xA7
         JMP    verdict
 eop_incomplete:
         LDI    R0, 0xA5

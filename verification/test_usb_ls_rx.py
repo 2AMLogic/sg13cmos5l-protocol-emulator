@@ -21,3 +21,5 @@ test_one_dribble_bit_is_accepted = _MOD.test_one_dribble_bit_is_accepted
 test_se0_glitch_filter = _MOD.test_se0_glitch_filter
 test_negative_controls = _MOD.test_negative_controls
 test_independent_receiver_grades_the_same_lines = _MOD.test_independent_receiver_grades_the_same_lines
+test_shortest_eop_and_idle = _MOD.test_shortest_eop_and_idle
+test_trailing_transition_is_not_dribble = _MOD.test_trailing_transition_is_not_dribble
