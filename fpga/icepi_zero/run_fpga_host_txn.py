@@ -690,6 +690,11 @@ def run_stock_jobs_hardware(
         ser.reset_output_buffer()
         ser.write(C.encode_ping())
         C.decode_ping(ser.read(8))
+        # An earlier bench may have left the lane link and its event log on.
+        ser.write(C.encode_soft_reset(True))
+        C.decode_soft_reset(ser.read(3))
+        ser.write(bytes([0xA5, CMD_SET_LINK, 0x00]))
+        ser.read(3)
         ser.write(C.encode_set_bench(0x00))
         C.decode_set_bench(ser.read(3))
         ser.write(C.encode_set_cfg(0x00, 0x00, 0xFF))
