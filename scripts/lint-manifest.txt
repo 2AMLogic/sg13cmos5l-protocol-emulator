@@ -133,5 +133,6 @@ python3 scripts/test_follow_demo.py FirmwareTest AnalysisTest
 python3 scripts/test_chip_classifier.py
 python3 scripts/test_logic_optimization_study.py
 python3 scripts/test_check_run_log.py
+python3 scripts/test_fpga_turnkey_suites.py
 python3 scripts/check_run_log.py docs/data/run_log_sample.jsonl --max-bytes 65536
 python3 scripts/check_ratification_gate.py --base-ref origin/main
