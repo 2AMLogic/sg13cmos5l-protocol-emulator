@@ -90,3 +90,18 @@ The node tests cover the state of board B over time, the three times (counting, 
 scrub to any point and backwards (same view as playing there), jump to the next switch with and
 without a pair, scores only as logged, and that every path in `index.html`, `js/` and `css/` is a
 relative path to a file under `site/`, with the vendored three.js pinned by `SHA256SUMS`.
+
+## Home page (`home/`)
+
+`home/build.py` builds the project's public home page,
+<https://2amlogic.github.io/sg13cmos5l-protocol-emulator/>, from `home/template.html` and the
+committed test records. The scene above is served at `demo/`. The `viewer` job of
+`.github/workflows/gds.yaml` publishes it on every push to `main`, together with the Tiny Tapeout
+viewer's own files.
+
+```sh
+python3 site/home/build.py --out /tmp/home && python3 -m http.server 8080 --directory /tmp/home
+```
+
+The figures come from board pair 2. Pair 1's link damaged about 18 times as many frames in the same
+test, so it is left out; the page says so and links to its results.
