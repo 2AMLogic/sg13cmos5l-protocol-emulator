@@ -41,7 +41,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <link rel="stylesheet" href="die-art/art.css">
 <script defer src="die-art/art.js"></script>
 </head><body>
-<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="protocols.html">Library ↗</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
+<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#replay">Replay</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="protocols.html">Library ↗</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
 <section><div class="hero"><div>
 <h1><span>One chip.</span> 150 years of digital communication.</h1>
 <p>From nineteenth-century telegraphy to spacecraft instrumentation. Every interface is a program.</p>
@@ -65,7 +65,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>One Icepi Zero wrote <code>0xCAFEBABE</code> to the other board’s shared memory and read it back. A 156.25 kHz SWD probe program sent the signals through a three-wire serial link. The test used the larger design with 1,024 words per engine.</p>
 <p><a href="@@V@@fpga-twoboard-host-txn/records/20261228-172516-cc21d40.md">See the four I²C and eight SWD tests</a></p></div>
 <div><h2>What reached the pins</h2><p>On a single board, all 16 internal traces passed their checks, including one partial capture. A separate logic analyzer recorded eight of those signals at 100 million samples per second. It caught all 32 bits of the infrared command when the internal trace memory filled after 30.</p>
-<p><a href="@@V@@fpga-16-protocol-saleae/records/20261228-144200-d676748.md">Inspect the board and analyzer traces</a></p></div></div></section>
+<p><a href="@@V@@fpga-16-protocol-saleae/records/20261228-234500-af2423f.md">Inspect the board and analyzer traces</a></p></div></div></section>
 
 <section class="up" id="results"><h2>Board B recognized all @@N@@ protocol switches</h2>
 <div class="wide"><p>Two Icepi Zero boards ran the design with 1,024 words per engine. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
@@ -87,6 +87,15 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>The link logged @@ERRORS@@ errors. Under a rule set before testing, we excluded @@DAMAGE@@ damaged status readings that reverted within 20 µs. Board B needs four consecutive matching answers to accept a name, which takes much longer.</p>
 <p>We chose board pair 2 in advance because the other pair had <a href="@@V@@fpga-follow-demo/records/@@EARLIER@@.md">damaged frames in earlier tests</a>. With the earlier 256-word design on the same boards and wires, Board B also named all @@OLD@@ switches in a separate run. The <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">earlier CAN acknowledgment test</a> reports results for both pairs, including its failed frame.</p>
 </details></div></section>
+
+<section class="up" id="replay"><div class="two">
+<div><h2>Can it recover the first byte?</h2>
+<p>When the chip recognized UART, it had already seen 19 of the 28 changes on the wire. A second engine had been recording since the start. The chip read the buffer from the beginning and the host decoded all four bytes.</p>
+<p><a href="demo/recognition.html">Pause at the verdict and follow the first edge →</a></p></div>
+<div><h3>@@BEFORE@@ changes before identification</h3>
+<p>In five separate tests on each board, the chip returned all @@CHANGES@@ changes in order, including those @@BEFORE@@ early ones. We checked the first message for UART, CAN, I²C, SPI and WS2812. Very short pulses can escape sampling. A guard stops long bursts before the buffer wraps.</p>
+<p><a href="@@B@@docs/classifier-flowchart.md">Decision rules and limits</a> · <a href="@@V@@fpga-program-library/records/20261228-233900-c3d5db5.md">Raw board evidence</a></p></div>
+</div></section>
 
 <section id="product"><div class="hero"><div>
 <h2>workbench-io: a bench instrument built around this chip</h2>
@@ -137,7 +146,9 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 @@ART@@
 
 <section id="checks"><h2>How we checked it</h2>
-<div class="wide" style="margin-bottom:32px"><h3>Signals after routing</h3>
+<div class="wide" style="margin-bottom:32px"><h3>How fast did the FPGA run?</h3>
+<p>The full four-engine design ran the library at 50 MHz. A separate build with one engine and a fixed program ran at 60 MHz on both boards. <a href="demo/recognition.html#clock">Inspect the 24 measured WS2812 pulses</a> and the timing comparison with the ASIC.</p>
+<h3>Signals after routing</h3>
 <p>We simulated the 1,024-word layout with the delays extracted from its wiring and memories. At 50 MHz, <a href="@@V@@post-layout-sdf-regression/records/20261228-204700-222e0d4.md">UART, all four SPI modes and I²C</a> passed at the slow, typical and fast corners.</p>
 <p>At 60 MHz, two engines drove the two complementary lines for a <a href="@@V@@post-layout-sdf-regression/records/20261228-204600-222e0d4.md">10BASE-T Ethernet frame</a>. A receiver model decoded it at all three corners. The two outputs switched within 275 picoseconds of each other at the tile boundary. This test stops before the pads, package and transformer.</p></div>
 <div class="grid">
@@ -158,6 +169,7 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <a href="@@REL@@"><b>Latest release</b><span>Layout, netlist, FPGA image and reports</span></a>
 <a href="@@VIEW@@"><b>Layout in 3D</b><span>Opens the Tiny Tapeout viewer</span></a>
 <a href="tinytapeout.gds"><b>Layout file</b><span>GDS, about 20 MB</span></a>
+<a href="demo/recognition.html"><b>Identify and replay</b><span>Recover the changes that preceded the decision</span></a>
 <a href="demo/captures.html"><b>FPGA captures</b><span>Zoom in on measured output edges and download the raw trace</span></a>
 <a href="demo/"><b>Animated demo</b><span>How a protocol switch works. It plays a hand-made sample, not a test run</span></a>
 <a href="@@B@@docs/submission/verification.md"><b>Verification</b><span>Everything we checked, and what we did not</span></a>

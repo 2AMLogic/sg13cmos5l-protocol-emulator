@@ -39,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / "verification" / "records"
 sys.path.insert(0, str(ROOT / "fpga/icepi_zero"))
 import follow_demo  # noqa: E402
+from bundle import check as check_recognition  # noqa: E402
 
 FOLLOW = "20261228-232500-af2423f"
 EARLIER = "20261227-211016-b43805c"
@@ -201,7 +202,7 @@ def entry() -> dict[str, str]:
     }
 
 
-def page(measured) -> str:
+def page(measured, records) -> str:
     fill = {
         **switching_results(),
         "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
@@ -210,6 +211,9 @@ def page(measured) -> str:
     }
     fill["FPGAPROGS"] = str(len({name.split(".")[0] for name in measured}))
     fill["FPGACASES"] = str(len(measured))
+    traces = [r for r in records["cases"].values() if r["status"] == "ok"]
+    fill["CHANGES"] = str(sum(len(r["records"])-1 for r in traces))
+    fill["BEFORE"] = str(sum(t <= r["tick"] for r in traces for t, _, _ in r["records"][1:]))
     fill.update(entry())
     home = Path(__file__).parent
     # The reference die image and the color study can be from different revisions.
@@ -236,7 +240,7 @@ def check(html: str) -> list[str]:
         if not (ROOT / path).is_file():
             bad.append(f"broken link to {path}")
     for name in re.findall(r'(?:href|src)="([^":#]+)"', html):
-        if name not in {*FILES, "demo/", "demo/captures.html", "tinytapeout.gds", "protocols.html"}:
+        if name not in {*FILES, "demo/", "demo/captures.html", "demo/recognition.html", "tinytapeout.gds", "protocols.html"}:
             bad.append(f"link to a file the site does not have: {name}")
     for anchor in re.findall(r'href="#([^"]+)"', html):
         if f'id="{anchor}"' not in html:
@@ -263,14 +267,20 @@ def main() -> int:
     args = ap.parse_args()
     data = ROOT / "site/sample/icepi.json"
     measured = explorer.regrade(data)
-    html = page(measured)
+    replay = ROOT / "site/sample/recognition.json"
+    records = check_recognition(replay)
+    html = page(measured, records)
     programs = explorer.render(PROTOCOLS, REPO, measured)
-    scope = (ROOT / "site/captures.html").read_text(encoding="utf-8")
-    # In the built site, this standalone scope works from disk too.
-    slot = '<script type="application/json" id="archive">'
-    if scope.count(slot + "</script>") != 1:
-        raise ValueError("missing scope archive slot")
-    scope = scope.replace(slot, slot + data.read_text(encoding="utf-8").replace("<", "\\u003c"))
+    def pack(name, archive):
+        html = (ROOT / "site" / name).read_text(encoding="utf-8")
+        slot = '<script type="application/json" id="archive">'
+        if html.count(slot + "</script>") != 1:
+            raise ValueError(f"missing recording slot in {name}")
+        return html.replace(slot, slot + archive.read_text(encoding="utf-8").replace("<", "\\u003c"))
+
+    # Both instruments work from disk in the built site.
+    scope = pack("captures.html", data)
+    recognition = pack("recognition.html", replay)
     bad = check(html) + [f"missing {p}" for p in FILES.values() if not (ROOT / p).is_file()]
     for problem in bad:
         print(f"FAIL: {problem}", file=sys.stderr)
@@ -286,6 +296,7 @@ def main() -> int:
         shutil.copytree(ROOT / "site", args.out / "demo", dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("home", "tests", "README.md"))
         (args.out / "demo/captures.html").write_text(scope, encoding="utf-8")
+        (args.out / "demo/recognition.html").write_text(recognition, encoding="utf-8")
     print("PASS: home page built from the committed evidence")
     return 0
 
