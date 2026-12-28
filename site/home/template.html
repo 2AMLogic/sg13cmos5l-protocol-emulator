@@ -24,7 +24,7 @@ table{border-collapse:collapse;width:100%;max-width:720px}th,td{text-align:left;
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--cy)}summary:focus-visible,a:focus-visible{outline:2px solid var(--or);outline-offset:3px}
 .docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px}.docs a{display:block;padding:14px 0;border-top:1px solid var(--line);text-decoration:none}.docs a b{display:block;font-size:19px}.docs a span{color:var(--dim)}.docs a:hover b{text-decoration:underline}
 ul{margin-block:0;padding-left:20px}li{margin-bottom:8px}
-nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:0 max(5vw,16px)}nav div{max-width:1180px;margin-inline:auto;display:flex;gap:4px 24px;overflow-x:auto;scrollbar-width:none}nav a{color:var(--ink);text-decoration:none;font-size:15px;white-space:nowrap;flex:none;min-height:46px;display:flex;align-items:center}nav a:hover{color:var(--cy)}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:0 max(5vw,16px)}nav div{max-width:1180px;margin-inline:auto;display:flex;gap:4px 24px;overflow-x:auto;scrollbar-width:none;padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}nav a{color:var(--ink);text-decoration:none;font-size:15px;white-space:nowrap;flex:none;min-height:46px;display:flex;align-items:center}nav a:hover{color:var(--cy)}
 section{scroll-margin-top:47px}html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overflow-x:auto;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace}pre .dim{color:var(--dim)}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;align-items:start}.full{max-width:none}
@@ -70,7 +70,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <h2>workbench-io: a bench instrument built around this chip</h2>
 <p>Plug it between your computer and a circuit board, and it speaks the board's language: I²C, SPI, SWD, JTAG or UART. Loading another program gives the same pins another protocol.</p>
 <p>It is designed so that software, including an AI agent, can work on real hardware: one command loads a program, checks the target and starts it.</p>
-<div class="go"><a href="@@WB@@">See the instrument</a><a href="@@WB@@/blob/main/docs/concept.md">Read the concept</a><a href="@@WB@@/blob/main/docs/schematics.md">Schematics</a></div>
+<div class="go"><a href="https://workbench-io.2amlogic.com/">Visit workbench-io</a><a href="@@WB@@">Design files</a><a href="@@WB@@/blob/main/docs/schematics.md">Schematics</a></div>
 </div><figure><img src="instrument.jpg" width="1450" height="1000" loading="lazy" alt="Green circuit board: USB-C at the top left, a slot for the emulator daughterboard at the left, rows of small chips in the middle, and two connectors to the target board at the right."><figcaption>Computer render of the main board, 120 × 80 mm. The daughterboard goes in the slot at the left.</figcaption></figure></div>
 <div class="grid" style="margin-top:36px">
 <div><h3>Timing you can read</h3>Every instruction takes a fixed time, so the program itself tells you when each pin moves.</div>
@@ -148,9 +148,10 @@ let o='';for(const t of [.2,.5,1,2,5,10,20])o+=`<line x1="${x(t)}" x2="${x(t)}" 
 K.forEach((k,i)=>{const c=row*i+row/2+4;o+=`<text x="0" y="${c+5}">${N[k]}</text><g fill="#3ee0e8" fill-opacity=".5">`;
 D[k].forEach((v,j)=>{const y=c+((j*0.618034)%1-.5)*(row-16),X=x(v/100);pts.push([X,y,k,v/100]);o+=`<circle cx="${X.toFixed(1)}" cy="${y.toFixed(1)}" r="${s?1.9:2.5}"/>`});o+='</g>'});
 svg.innerHTML=o};
-svg.addEventListener('pointermove',e=>{const b=svg.getBoundingClientRect(),X=e.clientX-b.left,Y=e.clientY-b.top;let m=null,d=196;for(const p of pts){const q=(p[0]-X)**2+(p[1]-Y)**2;if(q<d){d=q;m=p}}
-if(!m){tip.style.visibility='hidden';return}tip.textContent=`${N[m[2]]} named in ${m[3].toFixed(2)} ms`;tip.style.visibility='visible';tip.style.left=Math.max(0,Math.min(m[0]+10,b.width-tip.offsetWidth))+'px';tip.style.top=(m[1]-36)+'px'});
-svg.addEventListener('pointerleave',()=>tip.style.visibility='hidden');
+const show=e=>{const b=svg.getBoundingClientRect(),X=e.clientX-b.left,Y=e.clientY-b.top;let m=null,d=e.pointerType==='touch'?900:196;for(const p of pts){const q=(p[0]-X)**2+(p[1]-Y)**2;if(q<d){d=q;m=p}}
+if(!m){tip.style.visibility='hidden';return}tip.textContent=`${N[m[2]]} named in ${m[3].toFixed(2)} ms`;tip.style.visibility='visible';tip.style.left=Math.max(0,Math.min(m[0]+10,b.width-tip.offsetWidth))+'px';tip.style.top=(m[1]-36)+'px'};
+svg.addEventListener('pointermove',show);svg.addEventListener('pointerdown',show);
+svg.addEventListener('pointerleave',e=>e.pointerType!=='touch'&&(tip.style.visibility='hidden'));
 const ro=new ResizeObserver(draw);ro.observe(svg.parentNode);draw();
 }
 </script></body></html>
