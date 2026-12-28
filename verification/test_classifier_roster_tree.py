@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "firmware" / "tools"))
 
 import gen_classify_roster  # noqa: E402
-from classifier import roster, roster_tree, traces, train_roster_tree  # noqa: E402
+from classifier import roster, roster_members, roster_tree, traces, train_roster_tree  # noqa: E402
 
 LEAF_I2C = {"answer": "i2c"}
 LEAF_SPI = {"answer": "spi"}
@@ -96,22 +96,23 @@ class Scoring(unittest.TestCase):
 
     def test_member_names_score_as_members_and_families(self):
         answers_ = ("uart", "jtag", "unknown", "usb_ls")
-        results = [roster.RosterResult(t.trace_id, a, t.duration_ns) for t, a in zip(self.traces, answers_)]
-        report = roster.score_roster(self.traces, results, roster.ROSTER_NAMES)
+        results = [roster_members.MemberResult(t.trace_id, a, t.duration_ns) for t, a in zip(self.traces, answers_)]
+        report = roster_members.score_members(self.traces, results)
         self.assertEqual([o.verdict for o in report.outcomes],
                          [roster.FAMILY_OK, roster.MEMBER, roster.UNKNOWN_ANSWER, roster.WRONG])
         self.assertEqual(report.wrong_strict, 2)
         self.assertEqual(report.member_matrix["jtag"]["jtag"], 1)
-        self.assertIn("modbus_rtu", roster.format_report(report))
+        self.assertIn("modbus_rtu", roster_members.format_report(report, "t"))
+        self.assertEqual(roster.ANSWER_NAMES, tuple(roster.answers.ANSWER_BYTES))   # restored
 
     def test_an_answer_after_the_trace_ends_is_no_answer(self):
-        results = [roster.RosterResult(t.trace_id, "midi", t.duration_ns + 20) for t in self.traces]
-        report = roster.score_roster(self.traces, results, roster.ROSTER_NAMES)
+        results = [roster_members.MemberResult(t.trace_id, "midi", t.duration_ns + 20) for t in self.traces]
+        report = roster_members.score_members(self.traces, results)
         self.assertTrue(all(o.no_answer for o in report.outcomes))
 
     def test_a_name_outside_the_roster_is_refused(self):
         with self.assertRaises(ValueError):
-            roster.RosterResult("x", "can", 20)
+            roster_members.MemberResult("x", "can", 20)
 
 
 class HostModel(unittest.TestCase):

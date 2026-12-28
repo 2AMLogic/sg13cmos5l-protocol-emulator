@@ -11,7 +11,7 @@ committed `firmware/roster_tree/classify_roster.hex` on Engine 1, under
 
 No accuracy is computed here: score the JSONL this bench writes
 (`CLASSIFY_ROSTER_RESULTS_JSONL`) with
-`roster.py --results FILE --member-names`.
+`roster_members.py --results FILE`.
 `CLASSIFY_ROSTER_SHARD=i/n` replays every n-th trace from the i-th.
 """
 
@@ -39,7 +39,7 @@ for p in (str(VERIFICATION_DIR), str(REPO_ROOT / "firmware" / "tools")):
         sys.path.insert(0, p)
 
 import asm  # noqa: E402
-from classifier import answers, roster, roster_tree, score, traces  # noqa: E402
+from classifier import answers, roster, roster_members, roster_tree, score, traces  # noqa: E402
 from firmware_artifacts import parse_hex_image  # noqa: E402
 # helpers only: no test is imported, so this module's tests are the only ones run
 from test_firmware_classify_rules import (  # noqa: E402
@@ -104,14 +104,14 @@ async def test_roster_tree_equivalence_and_negative_controls(dut) -> None:
             mismatches.append((tr.trace_id, expected, got))
             if len(mismatches) >= 5:
                 break
-        rtl_results.append(roster.RosterResult(tr.trace_id, got[0], got[1]))
+        rtl_results.append(roster_members.MemberResult(tr.trace_id, got[0], got[1]))
     assert not mismatches, f"model <-> RTL mismatches (model, rtl): {mismatches}"
     assert len(rtl_results) == len(trace_set)
 
     out_env = os.environ.get("CLASSIFY_ROSTER_RESULTS_JSONL")
     if out_env:
         score.write_results(rtl_results, out_env)
-        assert roster.read_roster_results(out_env) == rtl_results
+        assert roster_members.read_results(out_env) == rtl_results
 
     # Comparator negative control: a ten-edge pulse train commits; a changed
     # answer or a one-cycle change of commit time must not compare equal.

@@ -2359,7 +2359,7 @@ traces) and the supervisor does not load it. See DR 0037.
 python3 verification/classifier/train_roster_tree.py --check   # refit, minutes
 python3 firmware/tools/gen_classify_roster.py --check
 python3 verification/test_classifier_roster_tree.py
-python3 verification/classifier/roster.py --check --score tree
+python3 verification/classifier/roster_members.py --check
 klt functional-verification verification/request-firmware-classify-roster-tree.json --format json
 ```
 
