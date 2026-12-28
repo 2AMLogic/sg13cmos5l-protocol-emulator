@@ -11,6 +11,12 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory site/home/preview
 
 Open [the die art](http://127.0.0.1:8080/#die-art). The HTML and its controls also work from disk. The separate three.js demo uses ES modules and needs the server. The Tiny Tapeout workflow adds the downloadable routed design to the final deployment.
 
+## The protocol library
+
+Open [the library](http://127.0.0.1:8080/protocols.html) or link directly to a program such as [SpaceWire](http://127.0.0.1:8080/protocols.html#spacewire). The search, assembly, scope and downloads work from disk. The site build assembles the contest examples, compares them with the checked-in images and checks the [additional pin records](../../firmware/examples/protocols/README.md). The library keeps the evidence for the two chip revisions separate.
+
+The source template is `protocols.html`. Open the copy under `preview/` after building. Use `python3 firmware/examples/protocols/lab.py audit` for a fresh comparison with the instruction model and the generated Markdown index.
+
 ## What visitors see
 
 The reference die image links to two views of a 288 × 264.6 µm artwork cell. The owl uses vertical gratings on Metal3 and the wordmark uses horizontal gratings on Metal2. The magnifier displays the GDS rectangles. The comparison dialog also offers a fixed, earlier waveform study from the original local viewer at 13.5°. Those traces are decorative.

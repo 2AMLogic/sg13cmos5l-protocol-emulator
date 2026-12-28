@@ -9,7 +9,7 @@ README, the UART program and the candidate layout and timing records; neither is
 uses board pair 2 only, and says why: pair 1's link was faulty. Nothing is loaded
 from another server.
 
-DIR gets index.html, the interactive die art, the layout picture, a render of the workbench-io board (cropped
+DIR gets index.html, protocols.html, the interactive die art, the layout picture, a render of the workbench-io board (cropped
 from docs/images/main-board-top.png in that repository), the three product PDFs and
 `demo/` (the scene in `site/`). The `viewer` job of `.github/workflows/gds.yaml` builds into
 `gh-pages/`, and then the Tiny Tapeout viewer action adds its three files there and
@@ -29,6 +29,8 @@ import sys
 import tarfile
 from pathlib import Path
 from urllib.parse import quote
+
+import explorer
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / "verification" / "records"
@@ -186,7 +188,7 @@ def check(html: str) -> list[str]:
         if not (ROOT / path).is_file():
             bad.append(f"broken link to {path}")
     for name in re.findall(r'(?:href|src)="([^":#]+)"', html):
-        if name not in {*FILES, "demo/", "tinytapeout.gds"}:
+        if name not in {*FILES, "demo/", "tinytapeout.gds", "protocols.html"}:
             bad.append(f"link to a file the site does not have: {name}")
     for anchor in re.findall(r'href="#([^"]+)"', html):
         if f'id="{anchor}"' not in html:
@@ -212,6 +214,7 @@ def main() -> int:
     mode.add_argument("--check", action="store_true")
     args = ap.parse_args()
     html = page()
+    programs = explorer.render(PROTOCOLS, REPO)
     bad = check(html) + [f"missing {p}" for p in FILES.values() if not (ROOT / p).is_file()]
     for problem in bad:
         print(f"FAIL: {problem}", file=sys.stderr)
@@ -220,6 +223,7 @@ def main() -> int:
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "index.html").write_text(html, encoding="utf-8")
+        (args.out / "protocols.html").write_text(programs, encoding="utf-8")
         (args.out / "die-art").mkdir(exist_ok=True)
         for name, source in FILES.items():
             shutil.copyfile(ROOT / source, args.out / name)
