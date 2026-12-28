@@ -451,7 +451,7 @@
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/test_usb_ls_rx.py",
         "passed": true,
-        "content_hash": "sha256:01be9e7665e51f2679a746235ab7ccd087a9556544a724a55215411d95d4a4c0"
+        "content_hash": "sha256:c2fbc6500db8d9d43031a20d24563fe19d07e2623032712e3f5c32118aaf39f4"
       },
       {
         "check": "present",
@@ -479,63 +479,63 @@
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.asm",
         "passed": true,
-        "content_hash": "sha256:b35fd8feb812f792c5679bc210ac67eb79f1c582d8f83ef458f9bb00d585699c"
+        "content_hash": "sha256:16d537adc60d3b002fe8f5719bb1f3c2794327dfa275607199252d2bb20cad54"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.cycles.txt",
         "passed": true,
-        "content_hash": "sha256:e76eb4617d22cbf50333c6129f1b4cc6ba33d091938be93cfa107709efe119f6"
+        "content_hash": "sha256:76c9e3c1500725844539a77257b65cefcb020ca9bf45d3ee7183a43ec8cf80bf"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.hex",
         "passed": true,
-        "content_hash": "sha256:2e565c93d0ba5bd11913cb788dccca582f6b9bbb233bdb8be51ce69f9e90a5bf"
+        "content_hash": "sha256:582b970c13e05f0e2777d1fa96e33201628a03742a545bb7a034a14332c2103b"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.asm",
         "passed": true,
-        "content_hash": "sha256:83b1ea394116dbfb4145e7889a8752c7ff9eb78bc9176b05b307398e142efe9d"
+        "content_hash": "sha256:c60476daed40ddd46c181fb76aec816b4cf1f800a9bc8cadaa08aef39f23425f"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.cycles.txt",
         "passed": true,
-        "content_hash": "sha256:42ff9ac21bef57d4c9e72deb85ff14fe365c82427e7b8b00d735b50468e7338b"
+        "content_hash": "sha256:227480b1d0b06367e0f5180ab89fd103f1708239230166318a623763d82a2a8a"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.hex",
         "passed": true,
-        "content_hash": "sha256:3ded1de2dd9107867fd86010b4eae5fcf49773f889f5061327123924e918a381"
+        "content_hash": "sha256:c09ccf227f33c9147f1f0479ac63d0b62b354adeac9c1ff61db98b5cec13999a"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.asm",
         "passed": true,
-        "content_hash": "sha256:bbee298c95b9d24d808c3f3bfd09dd3cdfcace9efbd9785e9be42eacd4b6dbc1"
+        "content_hash": "sha256:3d2936f854a687d14585789b5b0f42d941e5912c82ccfdfec58a5ab87a5d0321"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.cycles.txt",
         "passed": true,
-        "content_hash": "sha256:3b1319d5abebcd767d8d7962d613fd0799811b04ef39c90f46dad31bc63d1a89"
+        "content_hash": "sha256:4a9309b86dfba6c372816b27a30d171ddf4fbff7bda08b0d0301386ee78c45d4"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.hex",
         "passed": true,
-        "content_hash": "sha256:9aa9abc104f78dbd73016822d624bddeb12506ee1674a19a8ff178d9a76fcbbb"
+        "content_hash": "sha256:1b391efd9482c8f29310d2f0706bc8e21b634e74f9a1330c9c1a355eb8cd19f8"
       },
       {
         "check": "present",
@@ -899,7 +899,7 @@
         "role": "testbench",
         "path": "verification/reference_models/usb_ls.py",
         "passed": true,
-        "content_hash": "sha256:a6c8f531fb34007a2aadf0ddca1f772e6f8a1a74c37d441d36eb9e179af75438"
+        "content_hash": "sha256:103406f5340fcd5ecd752ebd6a29c1d9d628425078886df87ba8eff988e5c6fa"
       },
       {
         "check": "present",
@@ -2040,7 +2040,7 @@
         "role": "testbench",
         "path": "verification/test_usb_ls_rx.py",
         "passed": true,
-        "content_hash": "sha256:52e9c7567e4996512f082dba8df0f4471814ba6b05fb2fa0f129bc91bb63f248"
+        "content_hash": "sha256:d2f6fbbae4b6183a302033f92e2afb97f69ff0b167ed0a553a2452a64725852e"
       },
       {
         "check": "present",
@@ -4191,9 +4191,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.13",
-    "klt_git_commit": "1620922aec40d3d15ecb06207930397bdef69f07",
-    "klt_reinstall_spec": "klayout-tools==0.10.13",
+    "klt_version": "0.10.14",
+    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
+    "klt_reinstall_spec": "klayout-tools==0.10.14",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
