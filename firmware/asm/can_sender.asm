@@ -136,13 +136,15 @@ tx_bnd:
         RCTL  R3, PM_ADDR
         LDI   R2, 0xFF
         SUB   R2, R3
-        BZ    tx_delim
+        BZ    tx_last           ; CRC sent
+        OR    R3, R3
+        BZ    tx_delim          ; CRC delimiter sent
         LDI   R2, 0xFD
         SUB   R2, R3
         BZ    tx_load_crc
         RCTL  R0, PM_DATA_HI
         RCTL  R2, PM_DATA_LO
-        WAIT  55             ; chunk-reload pad
+        WAIT  53             ; chunk-reload pad
         JMP   tx_bit
 tx_load_crc:
         LDI   R3, 0x0E
@@ -158,15 +160,17 @@ tx_load_crc:
         RCTL  R0, CRC_NEXT      ; CRC[14:8]
         SHF   R0, LEFT          ; align CRC[14] to bit 7
         LDI   R2, 7
-        WAIT  44             ; CRC-latch pad
+        WAIT  42             ; CRC-latch pad
+        JMP   tx_bit
+tx_last:
+        WCTL  PM_ADDR, R2       ; R2 == 0: mark the delimiter chunk
+        LDI   R0, 0x80          ; CRC delimiter (1), after any pending stuff bit
+        LDI   R2, 1
+        WAIT  58             ; delimiter-load pad
         JMP   tx_bit
 tx_delim:
-        WAIT  75             ; finish last CRC bit window
-        LDI   R2, 0x20
-        OUT   UIO_OUT, R2       ; recessive CRC delimiter
-        WAIT  255            ; CRC delimiter + 75% into ACK slot
-        WAIT  255
-        WAIT  186
+        WAIT  255            ; rest of CRC delimiter + 75% into ACK slot
+        WAIT  118
         IN    R3, UIO_IN
         AND   R3, R1
         BNZ   tx_fail_idle      ; no dominant ACK seen
@@ -203,14 +207,14 @@ rx_sync:
         WCTL  PM_ADDR, R2       ; clear rx_shift
         WCTL  CRC_BIT, R2       ; feed SOF (0)
         WCTL  LINE_PUT, R2      ; seed stuffer with SOF (0)
-        LDI   R0, 41
+        LDI   R0, 42
         WAIT  255            ; to bit 1 sample point
-        WAIT  58 
+        WAIT  59 
         JMP   rx_bit
         .cyclesec can_sender_rx_bit
 rx_bit:
         WAIT  255            ; to next bit sample point
-        WAIT  114
+        WAIT  113
         IN    R2, UIO_IN
         AND   R2, R1
         SHF   R2, RIGHT
@@ -227,27 +231,30 @@ rx_bit:
         RCTL  R3, LINE_STUF
         OR    R3, R3
         BNZ   rx_skip
-        WCTL  CRC_BIT, R2
         RCTL  R3, PM_ADDR
         SHF   R3, LEFT
         OR    R3, R2
         WCTL  PM_ADDR, R3
-        LDI   R2, 1
-        SUB   R0, R2
-        BZ    rx_check
-        LDI   R2, 15
+        LDI   R3, 1
+        SUB   R0, R3
+        BZ    rx_check          ; R2 = CRC delimiter, not fed to the CRC
+        WCTL  CRC_BIT, R2
+        LDI   R2, 16
         SUB   R2, R0
+        RCTL  R3, PM_ADDR       ; rx_shift again, for rx_save
         BZ    rx_save
         NOP
         JMP   rx_bit
         .endcyclesec
 rx_save:
-        WCTL  PM_DATA_HI, R3    ; latch 8-bit data byte at R0 == 15
+        WCTL  PM_DATA_HI, R3    ; latch 8-bit data byte at R0 == 16
         JMP   rx_bit
 rx_skip:
-        WAIT  11             ; stuff-bit skip pad
+        WAIT  12             ; stuff-bit skip pad
         JMP   rx_bit
 rx_check:
+        OR    R2, R2
+        BZ    tx_fail_idle      ; dominant CRC delimiter -> form error, no ACK
         LDI   R2, 0xFE
         WCTL  PM_ADDR, R2
         WCTL  PM_DATA_LO, R2    ; PM[0xFE] = {rx_byte, _}; PM_ADDR -> 0xFF
@@ -257,12 +264,7 @@ rx_check:
         RCTL  R3, CRC_NEXT
         OR    R2, R3
         BNZ   tx_fail_idle      ; non-zero CRC-15 remainder -> no ACK
-        WAIT  255            ; to CRC delimiter 75% sample point
-        WAIT  109
-        IN    R2, UIO_IN
-        AND   R2, R1
-        BZ    tx_fail_idle      ; dominant CRC delimiter -> form error, no ACK
-        WAIT  95             ; to ACK slot start
+        WAIT  63             ; to ACK slot start
         LDI   R2, 0x00
         OUT   UIO_OUT, R2       ; drive dominant ACK
         WAIT  255            ; 400-cycle dominant ACK slot
