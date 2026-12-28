@@ -23,6 +23,7 @@ def _printer(ready):
         inputs[t + 278] = (3, 0)
 
     def check(trace):
+        assert trace.events and trace.events[0] == (0, 0, 0, 0)
         strobe = trace.edges(0, "oe")
         assert len(strobe) == 8
         assert all(u == 0 and oe in (0, 1) for _, _, u, oe in trace.events)
@@ -49,6 +50,8 @@ def _epp(data, ready, address_ack, turnaround, data_ack):
     }
 
     def check(trace):
+        assert trace.events and trace.events[0] == (0, 0, 0, 0)
+
         def strobe(bit, start, stop):
             events = trace.edges(bit)
             assert len(events) == 3 and events[0] == (5, 1)
@@ -67,6 +70,13 @@ def _epp(data, ready, address_ack, turnaround, data_ack):
         selected, released = write[1][0], write[2][0]
         enabled, floating = direction[0][0], direction[1][0]
         assert selected < enabled < addr < end < floating < released < read
+        # The address latch holds through the read even after all eight
+        # drivers float. Read nibbles are visible only while VALID is high.
+        for t, pins, latch, oe in trace.events:
+            assert latch == (0x31 if t > selected else 0)
+            assert oe == (255 if enabled <= t < floating else 0)
+            if not pins & 8:
+                assert pins >> 4 == 0
         assert trace.at(selected) == (6, 0, 0)
         assert trace.at(enabled - 1) == (6, 0x31, 0)
         assert trace.at(enabled) == (6, 0x31, 255)
@@ -82,7 +92,6 @@ def _epp(data, ready, address_ack, turnaround, data_ack):
         valid = trace.edges(3)
         assert len(valid) == 4 and valid[0][0] > finish
         assert [trace.at(t)[0] >> 4 for t, high in valid if high] == [data & 15, data >> 4]
-        assert all(oe == 0 for t, _, _, oe in trace.events if t >= read)
 
     return Case(data_ack + 80, check, inputs)
 
@@ -106,6 +115,7 @@ def _ti_link():
 
     def check(trace):
         assert len(trace.events) == 18
+        assert trace.events[0] == (0, 0, 0, 0)
         value = 0
         for i, (start, ack) in enumerate(timing):
             drive, v, io, oe = trace.events[2 * i + 1]
@@ -127,6 +137,7 @@ def _terminal(*, coax):
     end = 3 + round(length * period)
 
     def check(trace):
+        assert trace.events and trace.events[0] == (0, 0, 0, 0)
         assert trace.edges(1) == [(3, 1), (end, 0)]
         for t, v, io, oe in trace.events[1:]:
             assert v < 4 and not (io or oe)

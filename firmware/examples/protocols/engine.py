@@ -56,6 +56,14 @@ class Case:
     inputs: dict[int, tuple[int, int]] = field(default_factory=dict)
 
 
+def output_only(case, mask=1):
+    """Require unused outputs to stay low and the bidirectional bus released."""
+    def check(trace):
+        assert all(not (value & ~mask or io or oe) for _, value, io, oe in trace.events)
+        case.check(trace)
+    return Case(case.cycles, check, case.inputs)
+
+
 def _wait(n):
     blocks, tail = divmod(n, 256)
     return "WAIT 255\n" * blocks + (f"WAIT {tail - 1}\n" if tail else "")

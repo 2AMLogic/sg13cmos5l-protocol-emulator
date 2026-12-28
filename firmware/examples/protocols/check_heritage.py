@@ -106,12 +106,20 @@ def _mfm(period, jitter):
         assert all(oe == (1 if e >= 3 else 0) and data < 2 for e, _, data, oe in t.events)
         strobes = t.edges(0, "uio")
         assert len(strobes) == 2 * len(expected)
+        # Each recovered byte settles one clock before its strobe and holds
+        # through the falling edge until the next byte, including gap bytes.
+        previous = 0
+        changes = []
         for j, byte in enumerate(expected):
             (rise, _), (fall, _) = strobes[2*j:2*j+2]
             # The end of a byte may need the following clock or data pulse.
             end = 40 + (j + 1) * 16 * period
             assert end <= rise <= end + 4 * period and fall - rise == 2
             assert t.at(rise - 1)[0] == t.at(rise)[0] == byte
+            if byte != previous:
+                changes.append((rise - 1, byte))
+                previous = byte
+        assert [(b[0], b[1]) for a, b in zip(t.events, t.events[1:]) if a[1] != b[1]] == changes
 
     return Case(21_000, check, rx)
 
