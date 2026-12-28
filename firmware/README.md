@@ -214,7 +214,7 @@ firmware/
                          spi (0x06), ws2812 (0x80), or unknown (0xC0), posts the
                          verdict to Engine 0 via WCTL MBOX_DATA (mirrored on
                          UO_OUT), and executes HALT. On the #890 roster
-                         (#891, DR 0036, roster-v3), this baseline calls all
+                         (#891, DR 0036, roster-v4), this baseline calls all
                          50 USB low-speed traces i2c. Every loadable verdict
                          (0x02, 0x04, 0x05, 0x06) needs a passive framing
                          check before a peer drives the bus. The choice

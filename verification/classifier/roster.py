@@ -1034,7 +1034,7 @@ def _main(argv=None) -> int:
 
     trace_set = generate_roster()
     scoring = args.score or args.results
-    if args.check or args.print_hash or args.pin:
+    if args.check or (not scoring and (args.print_hash or args.pin)):
         digest = set_digest(trace_set)
     if args.check:
         pinned = json.loads(MANIFEST.read_text(encoding="utf-8"))["sets"][ROSTER]
@@ -1044,14 +1044,14 @@ def _main(argv=None) -> int:
             return 1
         if not scoring:
             print(f"roster set matches {digest}")
-    if args.print_hash:
-        print(digest)
-    if args.out:
-        traces.write_traces(trace_set, args.out)
-    if args.pin:
-        MANIFEST.write_text(json.dumps(_manifest_obj(trace_set), indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        print(f"pinned {MANIFEST.name}: {digest}")
     if not scoring:
+        if args.print_hash:
+            print(digest)
+        if args.out:
+            traces.write_traces(trace_set, args.out)
+        if args.pin:
+            MANIFEST.write_text(json.dumps(_manifest_obj(trace_set), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            print(f"pinned {MANIFEST.name}: {digest}")
         return 0
 
     if args.results:

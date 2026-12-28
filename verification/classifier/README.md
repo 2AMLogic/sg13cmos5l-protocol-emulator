@@ -334,13 +334,13 @@ python3 verification/classifier/sigrok_import.py --dumps-dir "$TMPDIR/sigrok-dum
 (`firmware/roster.json`, the authority) and leaves everything above as it
 is: #864's test-set hash, scorer and recorded results do not change.  The
 readings that judge a classifier on this set are fixed in
-`roster_protocol.json`. The current split, `roster-v3`, was pinned before
-replay. It uses reference DALI timing, differential 10BASE-T through
-TP_IDL, CAN with terminal stuffing, and eight-byte DATA0 for USB SETUP.
-Mid-frame captures use the actual first-frame bounds for DALI and 1-Wire.
-It also carries the earlier SWD, JTAG and full-speed USB idle fixes from
-`roster-v2`. The version is part of each trace ID so the scorer rejects
-results from earlier waveforms.
+`roster_protocol.json`. The current split, `roster-v4`, was pinned before
+replay. It uses valid DS18B20 scratchpad reads, separate USB host and device
+clocks with protocol-bounded turnaround, and JTAG capture bounds from the
+first IR scan. It carries forward reference DALI timing, differential
+10BASE-T through TP_IDL, CAN with terminal stuffing, eight-byte DATA0 for
+USB SETUP, and the earlier SWD and USB idle fixes. The version is part of
+each trace ID so the scorer rejects results from earlier waveforms.
 
 * **Labels are members, not families.** The 16 roster entries that shipped on
   main are labels of their own (`MEMBERS`): MIDI, DMX512 and Modbus RTU stop
@@ -355,8 +355,8 @@ results from earlier waveforms.
 * **A trace is a `RosterTrace`**, a `traces.Trace` whose label may name a
   member; `Trace` validates every other field unchanged, and the canonical
   bytes and digest are #864's.
-* **One generator source.** I2C, SPI, WS2812 and 1-Wire reuse #864's
-  builders. Other members use reference encoders where available,
+* **One generator source.** I2C, SPI and WS2812 reuse #864's builders.
+  Other members use reference encoders where available,
   including DALI and CAN. The raw encodings are checked against reference
   decoders or protocol timing in `../test_classifier_roster.py`. The set is held out
   for `classify_rules.asm` (fitted on #864's `train` split only); a
@@ -367,8 +367,8 @@ results from earlier waveforms.
 ```
 python3 verification/classifier/roster.py --print-hash
 python3 verification/classifier/roster.py --check                 # exit 1 on a difference
-python3 verification/classifier/roster.py --score rules           # host model, Markdown report
-python3 verification/classifier/roster.py --results run.jsonl     # an RTL run's answers
+python3 verification/classifier/roster.py --check --score rules   # host model, Markdown report
+python3 verification/classifier/roster.py --check --results run.jsonl  # an RTL run's answers
 ```
 
 `roster_set.json` pins seed `891001`, `1,000` traces (`50` per member, `40`

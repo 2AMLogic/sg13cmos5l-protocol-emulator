@@ -38,7 +38,12 @@ timing and full-speed USB idle polarity. Commit `ed98e1d33` pinned
 bounds, gives 1-Wire its first command-frame bounds, generates both
 10BASE-T legs through TP_IDL and idle, adds the required CAN terminal
 stuff bit, and sends an eight-byte DATA0 in each USB SETUP transaction.
-Each split uses distinct trace IDs. The scorer maps the firmware name
+Commit `98a756cfe` pinned `roster-v4` with standard-speed DS18B20
+transactions that read a CRC-checked scratchpad, separate host and device
+USB packet clocks and bounded turnaround at both speeds, and JTAG capture
+bounds from entry into the first Shift-IR through its Update-IR latch.
+Each split uses distinct trace IDs. With `--check`, the CLI verifies the
+pin before either host or RTL scoring. The scorer maps the firmware name
 `can` to `can_2a` for both readings and times every correct family decision.
 
 | Open point | Reading |
@@ -50,8 +55,8 @@ Each split uses distinct trace IDs. The scorer maps the firmware name
 | Step-two answer | may be `unknown`, including when step one named the wrong family |
 | Unknown | #864's three channel faults and two protocols outside the admitted roster, 10BASE-T and USB full-speed; any protocol name given to them is wrong by both rules |
 
-**The set.** `verification/classifier/roster_set.json` pins `roster-v3` at seed `891001`, `1,000`
-traces, SHA-256 `06d840944c2666ca87b6aeb45859dbc4d82b42f4476511b2d54fe3b4bbf39bfe`.
+**The set.** `verification/classifier/roster_set.json` pins `roster-v4` at seed `891001`, `1,000`
+traces, SHA-256 `51de17fa422b82fe4c0bec4df950b54f26d7255bead361002fce2c725f2d3345`.
 Fifty traces per admitted member and forty per unknown kind. With zero wrong
 names the 95 % Wilson upper bound falls below 1 % at 381 traces and reaches
 0.38 % at 1,000. MIDI, DMX512 and Modbus RTU have their own labels. The set
@@ -74,14 +79,14 @@ independent source before it is scored on it.
 
 The 236-word `classify_rules.asm` emits `uart`, `can`, `i2c`, `spi`,
 `ws2812` or `unknown`. The RTL matched the host model on all 1,000
-`(answer, commit_ns)` pairs ([replay record](../../verification/records/firmware-classify-rules/records/20261228-131211-ed98e1d.md)).
-The [full matrix](../../verification/records/firmware-classify-rules/artifacts/20261228-131211-ed98e1d/rtl-rules-report.md) separates
+`(answer, commit_ns)` pairs ([replay record](../../verification/records/firmware-classify-rules/records/20261228-155735-98a756c.md)).
+The [full matrix](../../verification/records/firmware-classify-rules/artifacts/20261228-155735-98a756c/rtl-rules-report.md) separates
 explicit `unknown` from no answer. Both count as unknown below.
 
 | Reading | Result |
 |---|---|
-| Wrong names, all traces (#869) | 370 / 1,000 = 37.00 % [34.06, 40.04] |
-| Wrong family, all traces | 164 / 1,000 = 16.40 % [14.23, 18.82] |
+| Wrong names, all traces (#869) | 380 / 1,000 = 38.00 % [35.04, 41.05] |
+| Wrong family, all traces | 174 / 1,000 = 17.40 % [15.18, 19.87] |
 | Known traffic, member named | 157 / 800 = 19.62 % [17.02, 22.52] |
 | Known traffic, family named | 363 / 800 = 45.38 % [41.96, 48.84] |
 | Unknown traffic named | 63 / 200 = 31.50 % [25.46, 38.23] (40 / 40 10BASE-T, 23 / 40 USB full-speed, 0 / 120 channel faults) |
@@ -101,12 +106,12 @@ explicit `unknown` from no answer. Both count as unknown below.
 | `swd` | clocked | `0 / 50` | `19 / 50` | `17 / 50` | `i2c` 19, **`ws2812` 14** |
 | `jtag` | clocked | `0 / 50` | `26 / 50` | `24 / 50` | `spi` 26 |
 | `ws2812` | single-wire-pulses | `46 / 50` | `46 / 50` | `4 / 50` | `ws2812` 46 |
-| `onewire` | single-wire-pulses | `0 / 50` | `0 / 50` | `50 / 50` | `unknown` 50 |
+| `onewire` | single-wire-pulses | `0 / 50` | `0 / 50` | `40 / 50` | `uart` 10 |
 | `nec_ir` | single-wire-pulses | `0 / 50` | `0 / 50` | `46 / 50` | `uart` 4 |
 | `dali` | manchester | `0 / 50` | `0 / 50` | `19 / 50` | `uart` 31 |
 
-The firmware cannot emit eleven of the sixteen member names. The 370
-wrong names include 206 family-only matches and 164 wrong families.
+The firmware can emit five of the sixteen member names. The 380
+wrong names include 206 family-only matches and 174 wrong families.
 All 40 differential 10BASE-T captures were called I2C.
 The baseline exceeds the 1 % wrong-name limit and misses the recognition
 floor. It names the clocked family on 228 / 300 traces, the bit-stuffed
@@ -155,7 +160,7 @@ is missed. The second commit and total two-step time remain unmeasured.
 
 ## Decision (Proposed)
 
-1. Use `roster-v3` and the fixed readings for #891. Keep the architecture
+1. Use `roster-v4` and the fixed readings for #891. Keep the architecture
    choice open. Extend the answer vocabulary and evaluate a roster-capable
    one-step candidate before deciding whether to add the second classifier.
 2. Name the signal for indistinguishable pairs. Report "UART 31,250" until
@@ -176,15 +181,16 @@ is missed. The second commit and total two-step time remain unmeasured.
 
 * `python3 verification/test_classifier_roster.py` checks the vocabulary,
   trace format, pinned hash, encoders and scorer. The SWD and JTAG tests
-  compare sampled target responses with their reference models. The new
-  regressions check DALI Manchester intervals, 1-Wire and DALI capture
-  cuts, 10BASE-T differential bursts through idle, CAN terminal stuffing,
-  and complete USB SETUP transactions at both speeds.
+  compare sampled target responses with their reference models. Regressions
+  cover JTAG cuts during Shift-IR, 1-Wire reset recovery and scratchpad
+  reads, USB directional clocks and turnaround at both speeds, and pin
+  mismatches in both scoring modes. They also cover DALI Manchester timing
+  and cuts, differential Ethernet through idle, and CAN terminal stuffing.
 * `verification/request-firmware-classify-roster.json` replayed all 1,000
   traces across sixteen RTL runs with `classify_rules.hex`. Every answer and
   commit time matched `rules.classify`. The bus stayed passive and the
   comparator and bus-driving negative controls passed. The separate
-  745/1000 run passed with a single no-answer trace.
+  702/1000 run passed with one JTAG trace that produced no answer.
 * The replay bench loads the trigger shim and classifier only. The
   roster-capable candidate, independent source and post-load tests
   remain future work under #891.
