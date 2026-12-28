@@ -126,7 +126,11 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 
 @@ART@@
 
-<section id="checks"><h2>How we checked it</h2><div class="grid">
+<section id="checks"><h2>How we checked it</h2>
+<div class="wide" style="margin-bottom:32px"><h3>Signals after routing</h3>
+<p>We simulated the 1,024-word layout with the delays extracted from its wiring and memories. At 50 MHz, <a href="@@V@@post-layout-sdf-regression/records/20261228-204700-222e0d4.md">UART, all four SPI modes and I²C</a> passed at the slow, typical and fast corners.</p>
+<p>At 60 MHz, two engines drove the two complementary lines for a <a href="@@V@@post-layout-sdf-regression/records/20261228-204600-222e0d4.md">10BASE-T Ethernet frame</a>. A receiver model decoded it at all three corners. The two outputs switched within 275 picoseconds of each other at the tile boundary. This test stops before the pads, package and transformer.</p></div>
+<div class="grid">
 <div><b>@@THM@@</b>theorems, checked by the Lean proof assistant. They include the rule that data never changes an instruction's timing. <span class="dim"><a href="@@B@@docs/formal-proofs.md">Proofs</a></span></div>
 <div><b>@@LEC@@</b>groups of outputs and memory pins matched the source design in equivalence checks of the earlier four-SRAM layout. <span class="dim"><a href="@@B@@docs/formal-verification.md">Method</a></span></div>
 <div><b>@@BUG@@</b>bugs we planted on purpose were caught by the proofs. <span class="dim"><a href="@@B@@docs/formal-verification.md">List</a></span></div>
