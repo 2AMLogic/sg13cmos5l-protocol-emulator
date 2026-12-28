@@ -182,19 +182,9 @@ lr2:
         LDI   R3, 1
         SUB   R2, R3
         BNZ   lr2
-        LDI   R2, 2
-        LDI   R0, 0x00
-        LDI   R1, 0x80
-        LDI   R3, 1
-idle2:
-        OUT   UIO_OUT, R0
-        WAIT  159
-        OUT   UIO_OUT, R1
-        WAIT  156
-        SUB   R2, R3
-        BNZ   idle2
-        OUT   UIO_OUT, R0
-        JMP   step
+        LDI   R2, 0            ; two zero bits through the byte transmitter
+        LDI   R1, 2
+        JMP   txq
 
 ; ---------------- turnaround + 3 ACK slots
 do_response:
@@ -417,8 +407,11 @@ def build_swd_lanelink_probe_image(req: host_txn.SwdRequest) -> SlowedSwdProbeIm
     )
 
 
-SWD_LANELINK_OK_RISES = 310         # 118 SWJ connect + 4 * 46 transfers + 8 trailing idle
-SWD_LANELINK_EARLY_ACK_RISES = 231  # 118 SWJ connect + 2 * 46 setup writes + 13 WAIT/FAULT + 8 trailing idle
+# The connect sequence of `host_txn` since issue #1060: DPIDR read, SELECT, CSW and TAR writes,
+# then the DRW access and a RDBUFF read (which also confirms a write).
+SWD_LANELINK_SETUP_REQUESTS = ("0xa5", "0xb1", "0xa3", "0x8b")
+SWD_LANELINK_OK_RISES = 402         # 118 SWJ connect + 6 * 46 transfers + 8 trailing idle
+SWD_LANELINK_EARLY_ACK_RISES = 323  # 118 SWJ connect + 4 * 46 setup transfers + 13 WAIT/FAULT + 8 trailing idle
 
 _WIRE_TUPLE_TO_ACK = {
     bits: name
@@ -458,12 +451,38 @@ def verify_lanelink_i2c_wire_vs_strobes(
         raise AssertionError(f"[{label}] wire I2C ACKs {wf['acks']} != expected {exp_acks}")
 
 
+class _CswTarget(swd_ref.SwdTarget):
+    """The reference target plus the CSW write, which it leaves out. CSW is unknown after
+    power-up (IHI 0031G C2.6), so a DRW access needs a word-size CSW written first."""
+
+    csw: Optional[int] = None
+
+    def _word_size(self, t: float) -> None:
+        if self.csw is None or self.csw & 0x37 != 0x02:
+            self._v(t, "csw-not-word", f"a DRW access with CSW {self.csw}")
+
+    def _ap_read(self, t, f, reg):
+        if f.apn_dp == 1 and reg == swd_ref.AP_DRW:
+            self._word_size(t)
+        return super()._ap_read(t, f, reg)
+
+    def _ap_write(self, t, f, value):
+        reg = (f.a3 << 1) | f.a2
+        if f.apn_dp == 1 and reg == swd_ref.AP_CSW:
+            self.csw = value
+            self.ap.log.append(("write", "CSW", value))
+            return
+        if f.apn_dp == 1 and reg == swd_ref.AP_DRW:
+            self._word_size(t)
+        super()._ap_write(t, f, value)
+
+
 def _decode_swd_wire_with_model(
     records: Sequence[runner.RleRecord],
     ack_overrides: Dict[int, str],
 ) -> Tuple[swd_ref.SwdTarget, List[List[Tuple[int, bool]]]]:
     """Feed resolved `SWCLK` + `SWDIO` (`host_dio` when `host_dio_oe` else `peer_dio`) into `SwdTarget(ap=MemAp())`."""
-    target = swd_ref.SwdTarget(ap=swd_ref.MemAp(), acks=ack_overrides)
+    target = _CswTarget(ap=swd_ref.MemAp(), acks=ack_overrides)
     resp_samples: List[List[Tuple[int, bool]]] = []
     cur_resp: List[Tuple[int, bool]] = []
     prev_clk: Optional[int] = None
@@ -521,8 +540,8 @@ def grade_lanelink_swd_waveform(
          `>= 50` line-reset2, `>= 2` idle lows, every 8-bit request frame &
          parity, turnarounds, 3-bit target `ACK` on `b2a`, 32-bit read/write
          data & even parity on `SWDIO`, and `>= 8` trailing idle lows.
-      3. Exact `SWCLK` rising-edge count per transaction (`310` for 4-transfer
-         `OK` read/write, `231` for 3-transfer `WAIT`/`FAULT`) and exact match
+      3. Exact `SWCLK` rising-edge count per transaction (`402` for 6-transfer
+         `OK` read/write, `323` for 5-transfer `WAIT`/`FAULT`) and exact match
          between the pin-decoded `SWDIO` read word / write payload / ACK status
          and the probe's strobed outcome (`decoded`).
     """
@@ -678,29 +697,33 @@ def grade_lanelink_swd_waveform(
     wire_read_word: Optional[str] = None
     if req is not None:
         exp_drw_req = "0x9f" if req.op == "read" else "0xbb"
-        if len(wire_transfers) < 3:
-            raise AssertionError(f"[swd_lanelink_probe] fewer than 3 transfers on wire: {wire_transfers}")
+        n_setup = len(SWD_LANELINK_SETUP_REQUESTS)
+        if len(wire_transfers) < n_setup + 1:
+            raise AssertionError(f"[swd_lanelink_probe] fewer than {n_setup + 1} transfers on wire: {wire_transfers}")
         if (
-            wire_transfers[0]["request"] != "0xb1"
-            or wire_transfers[0]["ack"] != swd_ref.ACK_OK
-            or wire_transfers[1]["request"] != "0x8b"
-            or wire_transfers[1]["ack"] != swd_ref.ACK_OK
-            or wire_transfers[2]["request"] != exp_drw_req
+            tuple(x["request"] for x in wire_transfers[:n_setup]) != SWD_LANELINK_SETUP_REQUESTS
+            or any(x["ack"] != swd_ref.ACK_OK for x in wire_transfers[:n_setup])
+            or wire_transfers[n_setup]["request"] != exp_drw_req
         ):
             raise AssertionError(f"[swd_lanelink_probe] unexpected wire transfer header sequence: {wire_transfers}")
         assert target.ap is not None
-        if ("write", "SELECT", 0) not in target.ap.log or ("write", "TAR", req.address) not in target.ap.log:
+        exp_setup = [("write", "SELECT", 0), ("write", "CSW", req.csw), ("write", "TAR", req.address)]
+        if any(w not in target.ap.log for w in exp_setup):
             raise AssertionError(
-                f"[swd_lanelink_probe] wire SELECT/TAR writes {target.ap.log} do not match address 0x{req.address:08x}"
+                f"[swd_lanelink_probe] wire SELECT/CSW/TAR writes {target.ap.log} do not match {exp_setup}"
             )
 
-        drw_ack = wire_transfers[2]["ack"]
+        drw_ack = wire_transfers[n_setup]["ack"]
         if drw_ack == swd_ref.ACK_OK:
             if rises != SWD_LANELINK_OK_RISES:
                 raise AssertionError(
                     f"[swd_lanelink_probe] SWCLK rise count {rises} != exact {SWD_LANELINK_OK_RISES} for OK transfer"
                 )
-            if len(wire_transfers) != 4 or wire_transfers[3]["request"] != "0xbd" or wire_transfers[3]["ack"] != swd_ref.ACK_OK:
+            if (
+                len(wire_transfers) != n_setup + 2
+                or wire_transfers[-1]["request"] != "0xbd"
+                or wire_transfers[-1]["ack"] != swd_ref.ACK_OK
+            ):
                 raise AssertionError(f"[swd_lanelink_probe] missing trailing RDBUFF OK read on wire: {wire_transfers}")
             if req.op == "write":
                 assert req.value is not None
@@ -709,14 +732,14 @@ def grade_lanelink_swd_waveform(
                         f"[swd_lanelink_probe] wire DRW write log {target.ap.log} missing 0x{req.value & 0xFFFFFFFF:08x}"
                     )
             else:
-                wire_read_word = wire_transfers[3]["read_word"]
+                wire_read_word = wire_transfers[-1]["read_word"]
             exp_wire_status = 0x00
         elif drw_ack in (swd_ref.ACK_WAIT, swd_ref.ACK_FAULT):
             if rises != SWD_LANELINK_EARLY_ACK_RISES:
                 raise AssertionError(
                     f"[swd_lanelink_probe] SWCLK rise count {rises} != exact {SWD_LANELINK_EARLY_ACK_RISES} for {drw_ack}"
                 )
-            if len(wire_transfers) != 3:
+            if len(wire_transfers) != n_setup + 1:
                 raise AssertionError(f"[swd_lanelink_probe] unexpected extra transfer after {drw_ack}: {wire_transfers}")
             exp_wire_status = 0x10 if drw_ack == swd_ref.ACK_WAIT else 0x11
         else:
@@ -764,7 +787,7 @@ DEFAULT_TWOBOARD_SWD_SUITE: Tuple[Tuple[str, host_txn.SwdRequest, Optional[int],
     ("swd_fault_unmapped_30000000", host_txn.SwdRequest("read", 0x30000000), None, 0x11),
 )
 
-SWD_LANELINK_CAPTURE_CYCLES = 125_000
+SWD_LANELINK_CAPTURE_CYCLES = 165_000
 
 
 def run_twoboard_swd_lanelink_sim(
@@ -892,6 +915,16 @@ def run_twoboard_swd_lanelink_sim(
         )
     cur_a.assert_done()
     return results
+
+
+def _release_lane_link(ports: Sequence[str], baud: int) -> None:
+    """Hold each board in reset with the lane link off; the next bench may drive the header wires directly."""
+    C = runner.HostBridgeCodec
+    for port in ports:
+        with runner.open_serial_port(port=port, baud=baud, timeout=5.0) as ser:
+            C.decode_soft_reset(_xfer(ser, C.encode_soft_reset(True), 3))
+            _xfer(ser, bytes([0xA5, CMD_SET_LINK, 0x00]), 3)
+            C.decode_set_bench(_xfer(ser, C.encode_set_bench(0x00), 3))
 
 
 def run_twoboard_swd_lanelink_hardware(
@@ -1031,9 +1064,7 @@ def run_twoboard_swd_lanelink_hardware(
             )
         C.decode_soft_reset(_xfer(ser_a, C.encode_soft_reset(True), 3))
 
-    with runner.open_serial_port(port=port_b, baud=baud, timeout=5.0) as ser_b:
-        C.decode_soft_reset(_xfer(ser_b, C.encode_soft_reset(True), 3))
-
+    _release_lane_link((port_b, port_a), baud)
     return results
 
 
@@ -1156,9 +1187,7 @@ def run_twoboard_i2c_lanelink_hardware(
             )
         C.decode_soft_reset(_xfer(ser_a, C.encode_soft_reset(True), 3))
 
-    with runner.open_serial_port(port=port_b, baud=baud, timeout=5.0) as ser_b:
-        C.decode_soft_reset(_xfer(ser_b, C.encode_soft_reset(True), 3))
-
+    _release_lane_link((port_b, port_a), baud)
     return results
 
 

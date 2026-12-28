@@ -9,8 +9,8 @@ Verifies:
      has a different SHA-256 from stock `host_txn.SwdRequest.build_image()`.
   2. `grade_lanelink_swd_waveform` decodes request, ACK, 32-bit data, and parity
      directly from `SWDIO` at the pins via `verification/reference_models/swd.py`,
-     requires the exact `SWCLK` rising-edge count (`310` for 4-transfer `OK`
-     read/write, `231` for 3-transfer `WAIT`/`FAULT`), compares the wire-decoded
+     requires the exact `SWCLK` rising-edge count (`402` for 6-transfer `OK`
+     read/write, `323` for 5-transfer `WAIT`/`FAULT`), compares the wire-decoded
      word against the probe's strobed word, and rejects electrical/timing mutants.
   3. All 12 committed physical two-board captures (`4` I2C + `8` SWD) regrade
      clean, and **all 12** reject every damage test (`2`-record middle cut,
@@ -44,7 +44,7 @@ COMMITTED_TRACE_DIR = (
     / "records"
     / "fpga-twoboard-host-txn"
     / "artifacts"
-    / "20261228-171153-5ab103e"
+    / "20261228-233000-af2423f"
     / "traces"
 )
 
@@ -53,19 +53,18 @@ def _flip_one_swd_wire_bit(label: str, raw_rle: List[List[int]]) -> List[List[in
     """Flip exactly ONE `SWDIO` (`W2`) bit on the wire at a `SWCLK` rising edge,
     leaving all `uo_out` nibble strobes completely untouched.
 
-    - For `OK` reads (`310` rises): flip bit 7 of `RDBUFF` (`rise #277`, 1-indexed,
-      since transfer #4 starts at rise `118 + 3*46 + 1 = 257`, data bits are rises
-      `269..300`, so rise `276` is data bit 7) on `b2a` (`uio_oe ^ 0x04`).
-    - For `OK` writes (`310` rises): flip bit 7 of `DRW` write data (`rise #231`,
-      transfer #3 starts at rise `118 + 2*46 + 1 = 211`, write data bits are rises
-      `224..255`, so rise `231` is write data bit 7) on `out_hi` & `a2b`
+    - For `OK` reads (`402` rises): flip bit 7 of `RDBUFF` (transfer #6 starts at
+      rise `118 + 5*46 + 1 = 349`, 1-indexed; data bits are rises `361..392`,
+      so rise `368` is data bit 7) on `b2a` (`uio_oe ^ 0x04`).
+    - For `OK` writes (`402` rises): flip bit 7 of `DRW` write data (transfer #5
+      starts at rise `118 + 4*46 + 1 = 303`, write data bits are rises
+      `316..347`, so rise `323` is write data bit 7) on `out_hi` & `a2b`
       (`uio_out ^ 0x04`, `uio_oe ^ 0x40`).
-    - For `WAIT`/`FAULT` (`231` rises): flip `ACK[0]` of transfer #3 (`rise #220`,
-      transfer #3 starts at rise `211`, request `211..218`, turn `219`, `ACK`
-      `220..222`) on `b2a` (`uio_oe ^ 0x04`).
+    - For `WAIT`/`FAULT` (`323` rises): flip `ACK[0]` of transfer #5 (it starts at
+      rise `303`, request `303..310`, turn `311`, `ACK` `312..314`) on `b2a` (`uio_oe ^ 0x04`).
     """
     out = [list(r) for r in raw_rle]
-    target_rise = 220 if ("wait" in label or "fault" in label) else (276 if "read" in label or "verify" in label else 231)
+    target_rise = 312 if ("wait" in label or "fault" in label) else (368 if "read" in label or "verify" in label else 323)
     rises = 0
     prev_clk = None
     flipped = False
@@ -167,7 +166,7 @@ class RunFpgaTwoboardTxnUnitTest(unittest.TestCase):
 
         grade = tw_txn.grade_lanelink_swd_waveform(recs, req=req, decoded=decoded)
         self.assertEqual(grade["violations"], 0)
-        self.assertEqual(grade["swclk_rises"], 310)
+        self.assertEqual(grade["swclk_rises"], 402)
         self.assertEqual(grade["wire_rdbuff_word"], "0xcafebabe")
 
         # Mutant 1: strobed word disagrees with wire-decoded SWDIO RDBUFF word
@@ -210,8 +209,8 @@ class RunFpgaTwoboardTxnUnitTest(unittest.TestCase):
         self.assertEqual(by_lbl["swd_read_addr04_cafebabe"]["waveform_grade"]["wire_rdbuff_word"], "0xcafebabe")
         self.assertEqual(by_lbl["swd_read_addr04_0ddb00da"]["waveform_grade"]["wire_rdbuff_word"], "0x0ddb00da")
         self.assertEqual(by_lbl["swd_verify_addr08_intact"]["waveform_grade"]["wire_rdbuff_word"], "0x12345678")
-        self.assertEqual(by_lbl["swd_wait_aperture_addr0400"]["waveform_grade"]["swclk_rises"], 231)
-        self.assertEqual(by_lbl["swd_fault_unmapped_30000000"]["waveform_grade"]["swclk_rises"], 231)
+        self.assertEqual(by_lbl["swd_wait_aperture_addr0400"]["waveform_grade"]["swclk_rises"], 323)
+        self.assertEqual(by_lbl["swd_fault_unmapped_30000000"]["waveform_grade"]["swclk_rises"], 323)
 
         all_trace_files = sorted(COMMITTED_TRACE_DIR.glob("*.json"))
         self.assertEqual(len(all_trace_files), 12)
