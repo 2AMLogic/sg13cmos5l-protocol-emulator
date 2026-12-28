@@ -1,4 +1,9 @@
-# 0034: Full-roster identification with the five-name baseline
+# 0036: Full-roster identification with the five-name baseline
+
+This record was first filed as 0034. It was renumbered when #886's
+protocol-switch record took that number on `main` (0035 is taken by open
+PR #1059). The `20261227-170850-397bea4` evidence record still says
+"DR 0034" and means this record.
 
 Status: **Proposed 2026-12-27.** Not ratified; that takes the two `RATIFY-KEY`
 reviews (`docs/ratification-gate.md`). It changes no RTL, no ISA file and no
