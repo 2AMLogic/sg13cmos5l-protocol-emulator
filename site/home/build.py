@@ -8,8 +8,9 @@ Every result on the page is counted here from the evidence, not typed in. The pa
 uses board pair 2 only, and says why: pair 1's link was faulty. Nothing is loaded
 from another server.
 
-DIR gets index.html, the layout picture, the three product PDFs and `demo/` (the
-scene in `site/`). The `viewer` job of `.github/workflows/gds.yaml` builds into
+DIR gets index.html, the layout picture, a render of the workbench-io board (cropped
+from docs/images/main-board-top.png in that repository), the three product PDFs and
+`demo/` (the scene in `site/`). The `viewer` job of `.github/workflows/gds.yaml` builds into
 `gh-pages/`, and then the Tiny Tapeout viewer action adds its three files there and
 publishes everything together. That action APPENDS a page that redirects to its 3D
 viewer to index.html. The page therefore ends in an unclosed comment, which makes
@@ -33,6 +34,7 @@ FOLLOW = "20261227-211016-b43805c"
 CAN = "20261227-190958-20bd873"
 TRACK = "20261227-053900-582146c"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
+WORKBENCH = "https://github.com/2AMLogic/workbench-io"
 PAGES = "https://2amlogic.github.io/sg13cmos5l-protocol-emulator/"
 NAMES = {"uart": "UART", "can": "CAN", "i2c": "I²C", "spi": "SPI", "ws2812": "WS2812"}
 END = "\n<!-- Anything appended below is ignored; see site/home/build.py."
@@ -94,7 +96,7 @@ def page() -> str:
         "CAN": acked, "HOLD": "1", "SIM": str(sum(int(r[0]) for r in rows)), "E1": f"{int(err1):,}", "E2": err2,
         "DROP1": drop1, "FAIL1": fail1, "TRY1": try1,
         "TBL": table, "NAMES": json.dumps(NAMES, ensure_ascii=False), "DATA": json.dumps(data, separators=(",", ":")),
-        "REPO": REPO, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
+        "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
         "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "CR": CAN, "TR": TRACK,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
@@ -119,7 +121,7 @@ def check(html: str) -> list[str]:
     return bad
 
 
-FILES = {"die.jpg": "docs/product/img/die.jpg", "datasheet.pdf": "docs/product/datasheet.pdf",
+FILES = {"die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/instrument.jpg", "datasheet.pdf": "docs/product/datasheet.pdf",
          "programming-guide.pdf": "docs/product/programming-guide.pdf", "product-brief.pdf": "docs/product/product-brief.pdf"}
 
 

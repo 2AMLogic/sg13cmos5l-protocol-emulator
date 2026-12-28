@@ -54,7 +54,15 @@ ul{margin-block:0;padding-left:20px}li{margin-bottom:8px}
 <div><h3>Four engines run at once</h3><p>Each has its own memory and its own pins. One can load a new protocol while the others keep talking.</p></div>
 </div></section>
 
-<section><h2>Documents and downloads</h2><div class="docs">
+<section><div class="hero"><div>
+<h2>The first product designed around it</h2>
+<p><b>workbench-io</b> is an open-hardware instrument that talks to a circuit board: I²C, SPI, SWD, JTAG and UART, at the board's own voltage, plus slow analog output.</p>
+<p>The emulator sits on a small daughterboard, so an FPGA running this design can do the job until there is a chip. Loading another program gives the same pins another protocol.</p>
+<p class="dim">Design stage: the main board is laid out and passes its design-rule checks. No board has been built or tested.</p>
+<div class="go"><a href="@@WB@@">See the instrument</a><a href="@@WB@@/blob/main/docs/schematics.md">Schematics</a></div>
+</div><figure><img src="instrument.jpg" width="1450" height="1000" loading="lazy" alt="Green circuit board: USB-C at the top left, a slot for the emulator daughterboard at the left, rows of small chips in the middle, and two connectors to the target board at the right."><figcaption>Computer render of the main board, 120 × 80 mm. The daughterboard goes in the slot at the left.</figcaption></figure></div></section>
+
+<section class="up"><h2>Documents and downloads</h2><div class="docs">
 <a href="datasheet.pdf"><b>Datasheet</b><span>Pins, timing, electrical values and packages. PDF</span></a>
 <a href="programming-guide.pdf"><b>Programming guide</b><span>Write, check and load a program. PDF</span></a>
 <a href="product-brief.pdf"><b>Product brief</b><span>The chip on one page. PDF</span></a>
@@ -66,7 +74,7 @@ ul{margin-block:0;padding-left:20px}li{margin-bottom:8px}
 <a href="@@B@@firmware/README.md"><b>Firmware and tools</b><span>Protocol programs, assembler and quick start</span></a>
 </div></section>
 
-<section class="up"><h2>What is not shown yet</h2><ul class="wide">
+<section><h2>What is not shown yet</h2><ul class="wide">
 <li>The chip has not been manufactured, so nothing here was measured on silicon.</li>
 <li>Our own firmware ran on both boards. We have not tested other makers' devices or real CAN transceivers.</li>
 <li>The link between the boards stretches the shortest WS2812 pulse from 400 to about 480 ns, so that signal was not at its true timing.</li>
