@@ -574,6 +574,8 @@ def _sram_bank_from_inst(inst_name: str, total_srams: int) -> int:
         return 2
     if "u_eng3_pm" in inst_name:
         return 3
+    if "u_ext." in inst_name:
+        return 4
     if "u_prog_mem" in inst_name or total_srams == 1:
         return 0
     raise ValueError(f"Unrecognized SRAM instance name: {inst_name!r}")

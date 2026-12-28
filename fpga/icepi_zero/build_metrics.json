@@ -7,48 +7,48 @@
   "speed_grade": 6,
   "top_module": "icepi_zero_top",
   "dut_module": "tt_um_2amlogic_protocol_emulator",
-  "architecture": "DR 0027 4-engine concurrent protocol emulator (4 x 256x16 SRAM)",
+  "architecture": "DR 0027 4-engine concurrent protocol emulator (5 x 1024x16 SRAM)",
   "engine_count": 4,
   "clock": {
     "port": "clk_50mhz",
     "site": "M1",
     "net": "$glbnet$clk_50mhz$TRELLIS_IO_IN",
     "target_mhz": 50.0,
-    "fmax_mhz": 50.266,
-    "slack_ns": 0.106,
+    "fmax_mhz": 50.459,
+    "slack_ns": 0.182,
     "meets_50mhz": true
   },
   "summary": {
-    "lut4": 9349,
-    "trellis_comb": 9351,
-    "trellis_ff": 2350,
-    "dp16kd_ebr": 19,
+    "lut4": 10010,
+    "trellis_comb": 10012,
+    "trellis_ff": 2544,
+    "dp16kd_ebr": 23,
     "trellis_io": 38,
     "latch_count": 0
   },
   "yosys_cells": {
-    "DP16KD": 19,
-    "L6MUX21": 917,
-    "LUT4": 9349,
-    "PFUMX": 2463,
-    "TRELLIS_FF": 2350,
+    "DP16KD": 23,
+    "L6MUX21": 820,
+    "LUT4": 10010,
+    "PFUMX": 2506,
+    "TRELLIS_FF": 2544,
     "TRELLIS_IO": 8
   },
   "nextpnr_utilization": {
     "TRELLIS_COMB": {
-      "used": 9351,
+      "used": 10012,
       "available": 24288,
-      "utilization_pct": 38.5
+      "utilization_pct": 41.22
     },
     "TRELLIS_FF": {
-      "used": 2350,
+      "used": 2544,
       "available": 24288,
-      "utilization_pct": 9.68
+      "utilization_pct": 10.47
     },
     "DP16KD": {
-      "used": 19,
+      "used": 23,
       "available": 56,
-      "utilization_pct": 33.93
+      "utilization_pct": 41.07
     },
     "TRELLIS_IO": {
       "used": 38,
@@ -74,8 +74,8 @@
   "bitstream": {
     "path": "fpga/icepi_zero/build/icepi_zero.bit",
     "compressed": true,
-    "size_bytes": 275684,
-    "sha256": "49fac97c25b4399de95240e445796624602a4800a9e8fb01d857d86db7cecc5b"
+    "size_bytes": 296197,
+    "sha256": "0d21dbd8999be7da35c6f118bf789ea17f469a970b7a7a247a7b74a92e17e970"
   },
   "toolchain": {
     "yosys": "Yosys 0.69+272 (git sha1 230fb23f8, Release, Clang /usr/local/osxcross/target/bin/aarch64-apple-darwin25.5-clang++ 21.1.8)",

@@ -315,20 +315,20 @@ FAULT_CATALOG: Tuple[FaultSpec, ...] = (
         smt_top="protocol_core",
     ),
     FaultSpec(
-        name="load_wrap_on_256",
+        name="load_wrap_on_1024",
         layer="Layer 2",
         target="rtl/protocol_program_memory.v",
-        description="Wraps wr_addr modulo 256 instead of saturating full=1 at 256 words.",
+        description="Wraps wr_addr modulo 1,024 instead of saturating full=1 at 1,024 words.",
         kind="rtl",
         rel_path="rtl/protocol_program_memory.v",
         old_text=(
-            "              if (wr_addr == 8'd255) begin\n"
+            "              if (wr_addr == 10'd1023) begin\n"
             "                full <= 1'b1;\n"
             "              end else begin\n"
-            "                wr_addr <= wr_addr + 8'd1;\n"
+            "                wr_addr <= wr_addr + 10'd1;\n"
             "              end"
         ),
-        new_text="              wr_addr <= wr_addr + 8'd1; // FAULT: wraps on 256th word",
+        new_text="              wr_addr <= wr_addr + 10'd1; // FAULT: wraps on 1,024th word",
         smt_suite="program_memory_load",
         smt_top="protocol_program_memory",
     ),
@@ -1483,6 +1483,8 @@ def _sram_bank_index(cell_name: str, total_srams: int) -> int:
         return 2
     if "u_eng3_pm" in cell_name:
         return 3
+    if "u_ext." in cell_name:
+        return 4
     if "u_prog_mem" in cell_name or total_srams == 1:
         return 0
     raise SpineVerificationError(f"Unrecognized SRAM macro instance name `{cell_name}`")

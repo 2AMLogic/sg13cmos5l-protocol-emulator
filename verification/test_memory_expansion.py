@@ -228,3 +228,16 @@ async def test_stopping_the_writer(dut):
         want = ([0x0077, 0xDE77][:n1] + [0x0077, 0xDE77])[:3]
         got = [h[1] << 8 | v for h, v in zip(await his, lows)]
         assert got[:min(3, n2)] == want[:min(3, n2)], (wait_for, [hex(v) for v in got])
+
+
+@cocotb.test()
+async def test_moved_write_pointer_reads_back_at_once(dut):
+    """Reading the pointer straight after setting it gives the new value on both slot phases."""
+    first = True
+    for phase in (0, 1):
+        code = [NOP] * phase + [ldi(0, 0xFF), wctl(WLO, 0), ldi(1, 1), wctl(WHI, 1), ldi(3, 0x30),
+                                wctl(LO, 1), wctl(WLO, 3), rctl(2, WLO), rctl(2, WHI), HALT]
+        await load(dut, {0: code}, clock=first)
+        first = False
+        hi = cocotb.start_soon(reads(dut, WHI, 1))
+        assert ((await reads(dut, WLO, 1))[0][1], (await hi)[0][1]) == (0x30, 0x02), phase

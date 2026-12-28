@@ -224,8 +224,8 @@ class IcepiZeroFpgaTests(unittest.TestCase):
 
         summary = metrics["summary"]
         self.assertEqual(summary["latch_count"], 0)
-        # 4 engine 256x16 SRAMs + 1 boot ROM + 1 staging BRAM + 5 RLE trace BRAMs + 8 16 KiB flash BRAMs = 19 DP16KDs
-        self.assertEqual(summary["dp16kd_ebr"], 19)
+        # 4 engine SRAMs + 1 shared buffer + 1 boot ROM + 4 staging BRAMs + 5 RLE trace BRAMs + 8 16 KiB flash BRAMs
+        self.assertEqual(summary["dp16kd_ebr"], 23)
         self.assertTrue((FPGA_DIR / "pre_place.py").exists(), "missing East-wing EBR floorplan pre_place.py")
         self.assertGreater(summary["lut4"], 3000)
         self.assertGreater(summary["trellis_ff"], 1000)
@@ -351,6 +351,27 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                 self.assertTrue(item["aborted_before_run"])
             else:
                 self.assertTrue(item["grade"]["pass"])
+
+    def test_iverilog_loads_and_runs_four_page_images(self) -> None:
+        """1,024 words per bank stage, load and check, and page 3 of bank 0 runs (DR 0037)."""
+        has_iverilog = shutil.which("iverilog") or Path("/opt/homebrew/bin/iverilog").exists()
+        if not has_iverilog and ALLOW_NO_IVERILOG:
+            self.skipTest("iverilog not installed in this tool-light environment")
+        uart = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "uart_tx.hex")
+        image = [(k * 0x9E37 ^ 0x1234) & 0xFFFF for k in range(1024)]
+        # LDI R0, 0x30 / LDI R1, 0 / WCTL PM_PAGE, R0 / WCTL RUN, R1
+        image[:4] = [0x1030, 0x1400, 0xA020, 0xA405]
+        image[768:768 + len(uart)] = uart
+        with tempfile.TemporaryDirectory(prefix="icepi_pages_") as tmp:
+            bank0, bank3 = Path(tmp) / "b0.hex", Path(tmp) / "b3.hex"
+            bank0.write_text("".join(f"{w:04x}\n" for w in image), encoding="utf-8")
+            bank3.write_text("".join(f"{w ^ 0xA5A5:04x}\n" for w in image), encoding="utf-8")
+            res = runner.run_iverilog_loopback([
+                runner.SimJob(label="four_pages", bank_programs={0: bank0, 3: bank3},
+                              protocol="uart_tx",
+                              capture_cycles=runner.DEFAULT_CAPTURE_CYCLES["uart_tx"] + 16),
+            ])
+        self.assertTrue(res["all_passed"], res)
 
     def test_lpf_peer_can_and_uart_rx_pullups(self) -> None:
         lpf_text = (FPGA_DIR / "icepi_zero.lpf").read_text(encoding="utf-8")

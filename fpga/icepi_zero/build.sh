@@ -53,8 +53,8 @@ echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 with isolated wrapper A
 
 echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, East-wing wrapper EBR floorplan)"
 PNR_OK=0
-# seed:timing weight. 102:60 closes the DR 0037 build with the pinned OSS CAD Suite.
-for PNR_TRY in 102:60 104:60 106:60 101:60 104:40 3:40 1:40 7:40; do
+# seed:timing weight. 102:90 closes the DR 0037 build with the pinned OSS CAD Suite.
+for PNR_TRY in 102:90 104:90 102:25 101:60 102:60 107:90 103:60 3:40; do
   PNR_SEED="${PNR_TRY%%:*}"
   if "${NEXTPNR}" \
     --25k \

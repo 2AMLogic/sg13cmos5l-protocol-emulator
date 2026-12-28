@@ -164,8 +164,8 @@ def parse_hex_words(hex_path: Path) -> List[int]:
         words.append(word)
     if not words:
         raise ValueError(f"{hex_path}: empty firmware image")
-    if len(words) > 256:
-        raise ValueError(f"{hex_path}: {len(words)} words exceeds 256-word engine SRAM bank")
+    if len(words) > 1024:
+        raise ValueError(f"{hex_path}: {len(words)} words exceeds 1,024-word engine SRAM bank")
     return words
 
 

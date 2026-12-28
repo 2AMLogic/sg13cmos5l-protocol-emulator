@@ -212,7 +212,7 @@ For the 5 `lean_proof` mutants (`#23–#27`), `formal/verify_spine.py` requires 
 | 3 | `wait_early_out_on_ui_in` | Layer 2 | `rtl/protocol_core.v` | `WAIT` exits early when `port_ui_in[0] == 1` | `core_latency_miter` |
 | 4 | `ctl_stall_data_stretch` | Layer 2 | `rtl/protocol_core.v` | `WCTL PM_ADDR` stalls extra cycle when `Rs == 0xFF` | `core_latency_miter` |
 | 5 | `crc_byte_stall_7` | Layer 2 / 6 | `rtl/protocol_core.v` | `WCTL CRC_BYTE` stalls 7 cycles instead of 8 | `core_isa_semantics` |
-| 6 | `load_wrap_on_256` | Layer 2 | `rtl/protocol_program_memory.v` | `wr_addr` wraps `255 -> 0` instead of saturating `full` | `program_memory_load` |
+| 6 | `load_wrap_on_1024` | Layer 2 | `rtl/protocol_program_memory.v` | `wr_addr` wraps `1023 -> 0` instead of saturating `full` | `program_memory_load` |
 | 7 | `load_mid_run_reentry` | Layer 2 | `rtl/protocol_program_memory.v` | `mode_pin=1` drops `run_phase` mid-execution | `program_memory_load` |
 | 8 | `fetch_ahead_missing_prime` | Layer 3 | `rtl/protocol_core.v` | Skips DR 0005 `+1` priming cycle (`fetch_valid <= 1'b1`) | `core_isa_semantics` |
 | 9 | `rom_fetch_leaks_pm_fetch` | Layer 3 / 5 | `rtl/protocol_core.v` | Asserts `pm_fetch = 1` while `fetch_rom` is active | `boot_rom_safety` |

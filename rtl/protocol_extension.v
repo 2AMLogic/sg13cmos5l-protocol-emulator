@@ -59,7 +59,7 @@ module protocol_extension (
   reg [9:0]  wnext, wr_addr, rptr;
   reg [7:0]  wr_hi;
   reg [15:0] wr_word, rd_word;
-  reg        wr_pending, rd_done, stored;
+  reg        wr_pending, wr_moved, rd_done, stored;
   wire [15:0] mem_dout;
 
   wire       w_ctl = wctl[wr_eng], r_wctl = wctl[rd_eng], r_rctl = rctl[rd_eng];
@@ -70,8 +70,9 @@ module protocol_extension (
   wire       mem_ren = cyc[0] && stored;
   wire       mem_men = mem_wen || mem_ren;
   wire [9:0] mem_addr = cyc[0] ? rptr : wr_addr;
-  // What a program reads: a pending word does not count yet.
-  wire [9:0] wptr = wr_pending ? wr_addr : wnext;
+  // What a program reads: a pending word does not count yet, but a pointer the
+  // program has just set reads back at once.
+  wire [9:0] wptr = (wr_pending && !wr_moved) ? wr_addr : wnext;
 
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -86,6 +87,7 @@ module protocol_extension (
       wr_word <= 16'd0;
       rd_word <= 16'd0;
       wr_pending <= 1'b0;
+      wr_moved <= 1'b0;
       rd_done <= 1'b0;
     end else begin
       cyc <= cyc + 16'd1;
@@ -99,14 +101,21 @@ module protocol_extension (
       end
       if (w_ctl) begin
         case (w_addr)
-          BUF_WLO: wnext[7:0] <= w_data;
-          BUF_WHI: wnext[9:8] <= w_data[1:0];
+          BUF_WLO: begin
+            wnext[7:0] <= w_data;
+            wr_moved <= 1'b1;
+          end
+          BUF_WHI: begin
+            wnext[9:8] <= w_data[1:0];
+            wr_moved <= 1'b1;
+          end
           BUF_HI:  wr_hi <= w_data;
           BUF_LO: begin
             wr_word <= {wr_hi, w_data};
             wr_addr <= wnext;
             wnext <= wnext + 10'd1;
             wr_pending <= 1'b1;
+            wr_moved <= 1'b0;
           end
           default: ;
         endcase
@@ -120,52 +129,64 @@ module protocol_extension (
     end
   end
 
-  genvar e;
-  generate
-    for (e = 0; e < 4; e = e + 1) begin : g_eng
-      reg [1:0] pg_data, pg_run, pg_fetch, hold_whi, hold_rhi;
-      reg [7:0] hold_cyc;
-      reg [7:0] q;
-      wire [7:0] a = addr[8*e +: 8];
-      always @(posedge clk or negedge eng_rst_n[e]) begin
-        if (!eng_rst_n[e]) begin
-          pg_data  <= 2'd0;
-          pg_run   <= 2'd0;
-          pg_fetch <= 2'd0;
-          hold_whi <= 2'd0;
-          hold_rhi <= 2'd0;
-          hold_cyc <= 8'd0;
+  // Per-engine state, two bits per engine (hold_cyc: eight). Reset by rst_n alone
+  // and cleared while the engine is stopped, so no flop depends on a gated reset.
+  reg [7:0]  pg_data, pg_run, pg_fetch, hold_whi, hold_rhi;
+  reg [31:0] hold_cyc;
+  integer i;
+  always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      pg_data  <= 8'd0;
+      pg_run   <= 8'd0;
+      pg_fetch <= 8'd0;
+      hold_whi <= 8'd0;
+      hold_rhi <= 8'd0;
+      hold_cyc <= 32'd0;
+    end else begin
+      for (i = 0; i < 4; i = i + 1) begin
+        if (!eng_rst_n[i]) begin
+          pg_data[2*i +: 2]  <= 2'd0;
+          pg_run[2*i +: 2]   <= 2'd0;
+          pg_fetch[2*i +: 2] <= 2'd0;
+          hold_whi[2*i +: 2] <= 2'd0;
+          hold_rhi[2*i +: 2] <= 2'd0;
+          hold_cyc[8*i +: 8] <= 8'd0;
         end else begin
-          if (wctl[e] && a == PM_PAGE) begin
-            pg_data <= wdata[8*e +: 2];
-            pg_run  <= wdata[8*e+4 +: 2];
+          if (wctl[i] && addr[8*i +: 8] == PM_PAGE) begin
+            pg_data[2*i +: 2] <= wdata[8*i +: 2];
+            pg_run[2*i +: 2]  <= wdata[8*i+4 +: 2];
           end
-          if (run_strobe[e]) pg_fetch <= pg_run;
-          if (rctl[e] && a == BUF_WLO) hold_whi <= wptr[9:8];
-          if (rctl[e] && a == BUF_RLO) hold_rhi <= rptr[9:8];
-          if (rctl[e] && a == CYC_LO)  hold_cyc <= cyc[15:8];
+          if (run_strobe[i]) pg_fetch[2*i +: 2] <= pg_run[2*i +: 2];
+          if (rctl[i] && addr[8*i +: 8] == BUF_WLO) hold_whi[2*i +: 2] <= wptr[9:8];
+          if (rctl[i] && addr[8*i +: 8] == BUF_RLO) hold_rhi[2*i +: 2] <= rptr[9:8];
+          if (rctl[i] && addr[8*i +: 8] == CYC_LO)  hold_cyc[8*i +: 8] <= cyc[15:8];
         end
       end
-      always @(*) begin
-        case (a[3:0])  // used only for 0x20..0x2F
-          PM_PAGE[3:0]: q = {2'b00, pg_fetch, 2'b00, pg_data};
-          BUF_CFG[3:0]: q = {2'b00, rd_eng, 2'b00, wr_eng};
-          BUF_WLO[3:0]: q = wptr[7:0];
-          BUF_WHI[3:0]: q = {6'd0, hold_whi};
-          BUF_RLO[3:0]: q = rptr[7:0];
-          BUF_RHI[3:0]: q = {6'd0, hold_rhi};
-          BUF_HI[3:0]:  q = rd_word[15:8];
-          BUF_LO[3:0]:  q = rd_word[7:0];
-          CYC_LO[3:0]:  q = cyc[7:0];
-          CYC_HI[3:0]:  q = hold_cyc;
-          default: q = 8'h00;
-        endcase
-      end
-      assign rdata[8*e +: 8] = q;
-      assign fetch_page[2*e +: 2] = pg_fetch;
-      assign data_page[2*e +: 2] = pg_data;
     end
-  endgenerate
+  end
+  assign fetch_page = pg_fetch;
+  assign data_page  = pg_data;
+
+  reg [31:0] q;
+  integer e;
+  always @(*) begin
+    for (e = 0; e < 4; e = e + 1) begin
+      case (addr[8*e +: 4])  // used only for 0x20..0x2F
+        PM_PAGE[3:0]: q[8*e +: 8] = {2'b00, pg_fetch[2*e +: 2], 2'b00, pg_data[2*e +: 2]};
+        BUF_CFG[3:0]: q[8*e +: 8] = {2'b00, rd_eng, 2'b00, wr_eng};
+        BUF_WLO[3:0]: q[8*e +: 8] = wptr[7:0];
+        BUF_WHI[3:0]: q[8*e +: 8] = {6'd0, hold_whi[2*e +: 2]};
+        BUF_RLO[3:0]: q[8*e +: 8] = rptr[7:0];
+        BUF_RHI[3:0]: q[8*e +: 8] = {6'd0, hold_rhi[2*e +: 2]};
+        BUF_HI[3:0]:  q[8*e +: 8] = rd_word[15:8];
+        BUF_LO[3:0]:  q[8*e +: 8] = rd_word[7:0];
+        CYC_LO[3:0]:  q[8*e +: 8] = cyc[7:0];
+        CYC_HI[3:0]:  q[8*e +: 8] = hold_cyc[8*e +: 8];
+        default:      q[8*e +: 8] = 8'h00;
+      endcase
+    end
+  end
+  assign rdata = q;
 
   // Drive cells on the macro's pins, for the reasons in protocol_program_memory.v
   // (#173, #208, #261). One named cell per bit so the SDF annotates.
