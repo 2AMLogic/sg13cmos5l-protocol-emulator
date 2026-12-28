@@ -18,6 +18,8 @@ class HostTransactionRecordTests(unittest.TestCase):
             (ht.I2cRequest(0x50, (0x5a,), 1), "", "01 b4 02 00 t_LOW 71 t_HIGH 58 t_SCL 129 cycles"),
             (ht.SwdRequest("read", 0), "WAIT at request 2", "02 10"),
             (ht.SwdRequest("write", 0x20000008, 0), "flip_wdata", "02 11"),
+            (ht.SwdRequest("connect"), "WAIT at request 2", "02 10"),
+            (ht.SwdRequest("read", 0, csw=0x02000002), "after connect", "02 11"),
         ]
         held = [(ht.I2cRequest(0x50, (0x5a,), 1), "SDA held from start", "02 03"),
                 (ht.I2cRequest(0x50), "SDA held at STOP", "02 03")]

@@ -21,6 +21,10 @@ What is graded, and by whom
    model's addressed word; a write is shown to have changed the model's
    memory. A target that answers WAIT / FAULT / no valid ACK, or sends a wrong
    read parity (a bench-side flip of the model's parity bit), is an error.
+   The bench's target adds the connection rules of ARM IHI 0031G that the
+   shared model leaves out (issue #1060): the first request after a line reset
+   must read DPIDR, an access port needs debug power, any sticky flag faults
+   everything but DPIDR, CTRL/STAT and ABORT, and CSW does not start as "word".
 3. **The host tool**: every run's reply bytes (captured at the strobe's rising
    edges) go through `host_txn.decode_result`; a success must agree with the
    models, every error case must be a distinct error and never data, a cut
@@ -32,6 +36,7 @@ txn.json`) at RTL. No gate-level run is claimed by this bench.
 """
 
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import cocotb
@@ -261,8 +266,37 @@ def swd_mem():
             0x2000000C: 0x00000001, 0x20000010: 0xFFFFFFFE, 0x20000014: 0x80000000}
 
 
+@dataclass
+class PoweredAp(MemAp):
+    """The debug port state that outlives a line reset, and so outlives one
+    image: the power request and its acknowledge. CSW starts as a byte access
+    (its reset value is UNKNOWN, IHI 0031G C2.6)."""
+
+    csw: int = 0
+    power_request: int = 0
+    #: CTRL/STAT reads that still answer "not on yet" after the request
+    power_delay: int = 0
+
+    @property
+    def powered(self) -> bool:
+        return self.power_request == ht.SWD_POWER_REQUEST and self.power_delay == 0
+
+    def ctrl_stat(self) -> int:
+        value = self.power_request | (ht.SWD_POWER_ACK if self.powered else 0) | (self.sticky_error << 5)
+        if self.power_request and self.power_delay:
+            self.power_delay -= 1
+        return value
+
+
+def powered_ap(mem=None):
+    """A target that an earlier connect request has powered up."""
+    return PoweredAp(mem=swd_mem() if mem is None else mem, posted_initial=0x80000000,
+                     power_request=ht.SWD_POWER_REQUEST)
+
+
 class ScriptedTarget(SwdTarget):
-    """Use the independent target's protocol state, overriding only the wire fault."""
+    """The independent target's protocol state, with the connection rules it
+    leaves out and the wire faults a test asks for."""
 
     def __init__(self, *, flip_at=None, bad_bits=None, flip_wdata=False, bus_error=False, **kw):
         super().__init__(**kw)
@@ -272,6 +306,17 @@ class ScriptedTarget(SwdTarget):
         self.bad_bits = bad_bits
 
     def _launch_ap_response(self, t, f, n):
+        kind = (f.apn_dp, f.rn_w, (f.a3 << 1) | f.a2)
+        if n == 1 and kind != (0, 1, 0b00):
+            self._v(t, "first-request-not-dpidr",
+                    "the first request after a line reset must read DPIDR (IHI 0031G B4.3.3)")
+            self.ack_overrides[n] = ACK_NONE
+        elif n not in self.ack_overrides:
+            if f.apn_dp == 1 and not self.ap.powered:
+                self.ap.sticky_error = True
+            # DPIDR read, CTRL/STAT read and ABORT write are the only requests a sticky flag lets through.
+            if self.ap.sticky_error and kind not in ((0, 1, 0b00), (0, 1, 0b01), (0, 0, 0b00)):
+                self.ack_overrides[n] = ACK_FAULT
         super()._launch_ap_response(t, f, n)
         if self.bad_bits is not None and self.ack_log[-1] == ACK_BAD:
             self._resp_bits = list(self.bad_bits)
@@ -280,26 +325,65 @@ class ScriptedTarget(SwdTarget):
             self._resp_bits[35] ^= 1
 
     def _wdata_rise(self, t, swdio, host_oe):
-        # the third write (DRW) is the one a fault is injected into
+        # the DRW write is the one a fault is injected into
         drw = self._wreq.apn_dp == 1 and self._wreq.a3 == 1
         if drw and self.flip_wdata and len(self._wbits) == WRITE_BITS - 1:
             swdio ^= 1
         super()._wdata_rise(t, swdio, host_oe)
 
+    def _dp_bank_zero(self, t):
+        if self.ap.select is None or self.ap.select & 0xF:
+            self._v(t, "dp-bank", "a CTRL/STAT access needs SELECT.DPBANKSEL = 0")
+
+    def _ap_read(self, t, f, reg):
+        if f.apn_dp == 0 and reg == 0b01:
+            self._dp_bank_zero(t)
+            value = self.ap.ctrl_stat()
+            self.ap.log.append(("read", "CTRL/STAT", value))
+            return value
+        if f.apn_dp == 1 and reg == AP_DRW:
+            self._word_size(t)
+        return super()._ap_read(t, f, reg)
+
+    def _word_size(self, t):
+        if self.ap.csw & 0x37 != 0x02:
+            self._v(t, "csw-not-word", f"a DRW access with CSW {self.ap.csw:#010x}")
+
     def _ap_write(self, t, f, value):
+        reg = (f.a3 << 1) | f.a2
+        if f.apn_dp == 0 and reg == 0b00:
+            if value & 0x1E == 0x1E:
+                self.ap.sticky_error = False
+            self.ap.log.append(("write", "ABORT", value))
+            return
+        if f.apn_dp == 0 and reg == 0b01:
+            self._dp_bank_zero(t)
+            self.ap.power_request = value
+            self.ap.log.append(("write", "CTRL/STAT", value))
+            return
+        if f.apn_dp == 1 and reg == 0b00:
+            self.ap.csw = value
+            self.ap.log.append(("write", "CSW", value))
+            return
+        if f.apn_dp == 1 and reg == AP_DRW:
+            self._word_size(t)
         if self.bus_error and f.apn_dp == 1 and ((f.a3 << 1) | f.a2) == AP_DRW:
             self.ap.sticky_error = True  # accepted, then the memory access faulted
             return
         super()._ap_write(t, f, value)
 
 
-SWD_RUN_CYCLES = 4500
+SWD_RUN_CYCLES = 7000
+#: requests in one read or write: DPIDR, SELECT, CSW, TAR, DRW, RDBUFF; in one connect: DPIDR, ABORT, SELECT, CTRL/STAT x2
+SWD_ACCESS_REQUESTS, SWD_CONNECT_REQUESTS = 6, 5
+SWD_DRW, SWD_RDBUFF = 5, 6
 
 
-async def run_swd(dut, req, *, acks=None, flip_at=None, bad_bits=None, mem=None, tag="", **faults):
+async def run_swd(dut, req, *, acks=None, flip_at=None, bad_bits=None, mem=None, ap=None, words=None,
+                  tag="", **faults):
     image = req.build_image()
     model = ScriptedTarget(
-        ap=MemAp(mem=swd_mem() if mem is None else mem, posted_initial=0x80000000),
+        ap=powered_ap(mem) if ap is None else ap,
         acks=acks, flip_at=flip_at, bad_bits=bad_bits, **faults)
     pads = board(dut, f"swd{tag}")
 
@@ -307,7 +391,7 @@ async def run_swd(dut, req, *, acks=None, flip_at=None, bad_bits=None, mem=None,
         agent = TargetAgent(dut, pads, model)
         await agent._run()
 
-    trace = await run_words(dut, image.words, SWD_RUN_CYCLES, driver_factory=agent_factory, pads=pads)
+    trace = await run_words(dut, image.words if words is None else words, SWD_RUN_CYCLES, driver_factory=agent_factory, pads=pads)
     model.finish(float(get_sim_time("ns")))
     return trace, image, model
 
@@ -523,7 +607,7 @@ async def test_swd_host_requests_pass_on_rtl(dut):
         expect = ht.SWD_READ_SLOTS if req.op == "read" else 0
         result = ht.decode_result(reply, "swd", expect)
         assert result.status == ht.SWD_OK
-        assert model.acks == [ACK_OK] * 4, (tag, model.acks)
+        assert model.acks == [ACK_OK] * SWD_ACCESS_REQUESTS, (tag, model.acks)
         if req.op == "read":
             assert result.word == before[req.address], (tag, result.word)
             assert model.ap.mem == before, f"{tag}: a read changed memory"
@@ -547,8 +631,8 @@ async def test_swd_errors_are_errors_never_data(dut):
     statuses = [(ACK_WAIT, ht.SWD_WAIT), (ACK_FAULT, ht.SWD_FAULT),
                 (ACK_NONE, ht.SWD_NO_ACK), (ACK_BAD, ht.SWD_NO_ACK)]
     cases = [(req, n, ack, status)
-             for req, count in ((read, 4), (write, 4))
-             for n in range(1, count + 1)
+             for req in (read, write)
+             for n in range(1, SWD_ACCESS_REQUESTS + 1)
              for ack, status in statuses]
     for req, n, ack, status in cases:
         tag = f"{ht.describe(req)} {ack} at request {n}"
@@ -557,8 +641,8 @@ async def test_swd_errors_are_errors_never_data(dut):
         if ack in (ACK_BAD, ACK_NONE):
             assert sum(phase == "ack-backoff" for phase, _ in model.wire) == WRITE_BITS
         assert model.acks[-1] == ack and len(model.acks) == n, (tag, model.acks)
-        # the RDBUFF read after a write (request 4) runs once memory has changed
-        want_mem = {**swd_mem(), req.address: req.value} if req.op == "write" and n == 4 else swd_mem()
+        # the RDBUFF read after a write runs once memory has changed
+        want_mem = {**swd_mem(), req.address: req.value} if req.op == "write" and n == SWD_RDBUFF else swd_mem()
         assert model.ap.mem == want_mem, f"{tag}: memory {model.ap.mem}"
         reply = strobed_bytes(trace)
         assert reply == [ht.TAG_STATUS, status], (tag, reply)
@@ -572,8 +656,8 @@ async def test_swd_errors_are_errors_never_data(dut):
     # ACK_NONE (111 via pull-up) and ACK_BAD (101) above, plus the
     # other three invalid encodings on the write whose data could collide.
     for bits in ((0, 0, 0), (0, 1, 1), (1, 1, 0)):
-        tag = f"{ht.describe(write)} invalid ACK {bits} at request 3"
-        trace, image, model = await run_swd(dut, write, acks={3: ACK_BAD}, bad_bits=bits)
+        tag = f"{ht.describe(write)} invalid ACK {bits} at request {SWD_DRW}"
+        trace, image, model = await run_swd(dut, write, acks={SWD_DRW: ACK_BAD}, bad_bits=bits)
         grade_swd(trace, model, tag)
         received = [bit for phase, bit in model.wire if phase == "response"]
         assert received[-3:] == list(bits)
@@ -583,14 +667,14 @@ async def test_swd_errors_are_errors_never_data(dut):
         assert reply == [ht.TAG_STATUS, ht.SWD_NO_ACK]
         dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
 
-    for n in (3, 4):
+    for n in (1, SWD_DRW, SWD_RDBUFF):
         tag = f"{ht.describe(read)} bad parity at request {n}"
         trace, image, model = await run_swd(dut, read, flip_at=n)
         grade_swd(trace, model, tag)
         assert model.acks == [ACK_OK] * n
         reply = strobed_bytes(trace)
         assert reply[-2:] == [ht.TAG_STATUS, ht.SWD_PARITY]
-        if n == 3:
+        if n != SWD_RDBUFF:
             assert len(reply) == 2
         try:
             ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS)
@@ -605,7 +689,7 @@ async def test_swd_errors_are_errors_never_data(dut):
         trace, image, model = await run_swd(dut, write, **{fault: True})
         kinds = [v.kind for v in model.violations]
         assert kinds == (["write-parity"] if fault == "flip_wdata" else []), (tag, kinds)
-        assert model.acks == [ACK_OK] * 3 + [ACK_FAULT], (tag, model.acks)
+        assert model.acks == [ACK_OK] * SWD_DRW + [ACK_FAULT], (tag, model.acks)
         assert model.ap.mem == swd_mem(), f"{tag}: memory changed"
         reply = strobed_bytes(trace)
         assert reply == [ht.TAG_STATUS, ht.SWD_FAULT], (tag, reply)
@@ -618,3 +702,88 @@ async def test_swd_errors_are_errors_never_data(dut):
             raise AssertionError(f"a {len(cut)}-byte reply decoded")
         except ht.ResultError as exc:
             assert exc.kind == "truncated", (len(cut), exc.kind)
+
+
+@cocotb.test()
+async def test_swd_connect_powers_the_target(dut):
+    """From a target that has just powered up: an access before a connect is an
+    error and never data; a connect turns the power on and says so; accesses
+    then work with no further connect; a slow power-up is reported as such; and
+    a connect clears the error a failed access left behind."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    connect = ht.SwdRequest("connect")
+    read = ht.SwdRequest("read", 0x20000004)
+    write = ht.SwdRequest("write", 0x20000008, 0xA5A50001)
+
+    async def run(req, ap, tag, **kw):
+        trace, image, model = await run_swd(dut, req, ap=ap, **kw)
+        grade_swd(trace, model, tag)
+        reply = strobed_bytes(trace)
+        dut._log.info(f"{tag}: image {image.sha256} reply {bytes(reply).hex(' ')}")
+        return reply, model
+
+    def fresh(**kw):
+        return PoweredAp(mem=swd_mem(), posted_initial=0x80000000, **kw)
+
+    def connected(reply):
+        return ht.power_is_on(ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS))
+
+    async def refused(req, ap, tag):
+        reply, _ = await run(req, ap, tag)
+        assert reply == [ht.TAG_STATUS, ht.SWD_FAULT], (tag, reply)
+        assert ap.mem == swd_mem(), tag
+
+    async def reads(ap, tag):
+        reply, _ = await run(read, ap, tag)
+        assert ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS).word == ap.mem[read.address], tag
+
+    ap = fresh()
+    await refused(read, ap, f"{ht.describe(read)} before connect")
+    await refused(write, ap, f"{ht.describe(write)} before connect")
+    # the refused accesses left the sticky flag set: the connect has to clear it
+    assert ap.sticky_error
+    reply, model = await run(connect, ap, "swd connect")
+    assert connected(reply) and not ap.sticky_error
+    assert model.acks == [ACK_OK] * SWD_CONNECT_REQUESTS
+    await reads(ap, f"{ht.describe(read)} after connect")
+    reply, _ = await run(write, ap, f"{ht.describe(write)} after connect")
+    assert reply == [ht.TAG_STATUS, ht.SWD_OK]
+    assert ap.mem == {**swd_mem(), write.address: write.value}
+
+    ap = fresh(power_delay=1)
+    reply, _ = await run(connect, ap, "swd connect slow power-up")
+    assert not connected(reply), "power reported on before the target acknowledged it"
+    reply, _ = await run(connect, ap, "swd connect slow power-up again")
+    assert connected(reply)
+    await reads(ap, f"{ht.describe(read)} after a slow power-up")
+
+    ap = powered_ap()
+    reply, _ = await run(write, ap, f"{ht.describe(write)} bus error", bus_error=True)
+    assert reply == [ht.TAG_STATUS, ht.SWD_FAULT]
+    await refused(read, ap, f"{ht.describe(read)} with a sticky error")
+    reply, _ = await run(connect, ap, "swd connect after a sticky error")
+    assert connected(reply)
+    await reads(ap, f"{ht.describe(read)} after the error is cleared")
+
+    for n in range(1, SWD_CONNECT_REQUESTS + 1):
+        for ack, status in ((ACK_WAIT, ht.SWD_WAIT), (ACK_FAULT, ht.SWD_FAULT),
+                            (ACK_NONE, ht.SWD_NO_ACK), (ACK_BAD, ht.SWD_NO_ACK)):
+            reply, model = await run(connect, fresh(), f"swd connect {ack} at request {n}", acks={n: ack})
+            assert reply == [ht.TAG_STATUS, status] and len(model.acks) == n, (n, ack, reply)
+    reply, _ = await run(connect, fresh(), "swd connect bad parity", flip_at=SWD_CONNECT_REQUESTS)
+    assert reply[-2:] == [ht.TAG_STATUS, ht.SWD_PARITY]
+
+
+@cocotb.test()
+async def test_swd_target_rejects_the_old_sequence(dut):
+    """The bench's own check: a table without the DPIDR read, or without the
+    CSW write, is caught by the target."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
+    req = ht.SwdRequest("read", 0x20000004)
+    words = req.build_image().words
+    table = len(words) - len(req.table_words())
+    # table: switch 3, DPIDR 2, SELECT 7, CSW 7, ...
+    for first, count, kind in ((3, 2, "first-request-not-dpidr"), (12, 7, "csw-not-word")):
+        cut = words[:table + first] + words[table + first + count:]
+        _trace, _image, model = await run_swd(dut, req, words=cut)
+        assert {v.kind for v in model.violations} == {kind}, [str(v) for v in model.violations]

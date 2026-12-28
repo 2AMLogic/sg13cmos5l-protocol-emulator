@@ -29,10 +29,16 @@
 ; clocked turnaround cycle, the 3-bit ACK, and then either 33 read bits (32
 ; data + parity) from the target or 33 write bits from the probe, then eight
 ; idle clocks with SWDIO low before SWCLK stops. The default read request:
+;   DP DPIDR read     0xA5  (the only valid request after a line reset, ARM
+;                            IHI 0031G B4.3.3; checked, not reported)
 ;   DP SELECT write   0xB1, data 0x00000000
+;   AP CSW write      0xA3, data 0x23000002 (word accesses, no increment)
 ;   AP TAR write      0x8B, data = the address
 ;   AP DRW read       0x9F  (POSTED: returns the previous read-buffer value)
 ;   DP RDBUFF read    0xBD  (returns the addressed word)
+; The target must have debug power: a connect request (DPIDR read, ABORT
+; write 0x1E, SELECT write, CTRL/STAT write 0x50000000, CTRL/STAT read
+; reported) turns it on and lets the host see the acknowledge.
 ; A write request replaces the last two with AP DRW write 0xBB, data = the
 ; value, then DP RDBUFF read 0xBD (checked, not reported). The DRW ACK comes
 ; before the payload, so only this read shows that the write completed: a
@@ -329,6 +335,9 @@ idle:
         LDI   R2, 0x9E         ; the switch 0xE79E, LSB first: byte 0
         LDI   R2, 0xE7         ; byte 1
         LDI   R3, 0x80         ; the second line reset + two idle clocks
+; ---- DP DPIDR read: request 0xA5, parity checked, word suppressed
+        LDI   R0, 0xA5
+        LDI   R1, 0xA1
 ; ---- DP SELECT write: request 0xB1, data 0x00000000, parity 0
         LDI   R0, 0xB1
         LDI   R1, 0x00         ; a write: no data phase from the target
@@ -336,6 +345,14 @@ idle:
         LDI   R2, 0x00
         LDI   R2, 0x00
         LDI   R2, 0x00
+        LDI   R3, 0x04         ; parity bit 0
+; ---- AP CSW write: request 0xA3, data = 0x23000002, parity 0
+        LDI   R0, 0xA3
+        LDI   R1, 0x00
+        LDI   R2, 0x02
+        LDI   R2, 0x00
+        LDI   R2, 0x00
+        LDI   R2, 0x23
         LDI   R3, 0x04         ; parity bit 0
 ; ---- AP TAR write: request 0x8B, data = 0x20000004, parity 0
         LDI   R0, 0x8B

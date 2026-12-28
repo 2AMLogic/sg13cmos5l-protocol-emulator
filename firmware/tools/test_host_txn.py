@@ -101,10 +101,10 @@ class TestSwdRequest(unittest.TestCase):
         base = ht.SWD_DEFAULT_REQUEST.build_image().words
         table = len(base) - len(ht.SWD_DEFAULT_TABLE)
         self.assertEqual(words[:table], base[:table])
-        # the switch, the reset macro, SELECT and TAR are the read request's
-        # first 17 words with TAR's data replaced; then the DRW write and the end
+        # the switch, the reset macro, DPIDR, SELECT and CSW are the read
+        # request's first 19 words; then TAR, the DRW write and the end
         ldi = ht._ldi
-        want = base[table:table + 10] + [
+        want = base[table:table + 19] + [
             ldi(0, 0x8B), ldi(1, 0x00),                               # AP TAR write
             ldi(2, 0x08), ldi(2, 0x00), ldi(2, 0x00), ldi(2, 0x20),   # 0x20000008 LSB first
             ldi(3, 0x04),                                             # even parity (2 ones)
@@ -124,8 +124,47 @@ class TestSwdRequest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(image, req.build_image().render())
 
+    def test_every_request_reads_dpidr_first(self):
+        # the line reset ends at the reset macro (word 2); IHI 0031G B4.3.3
+        for req in (ht.SwdRequest("connect"), ht.SwdRequest("read", 0), ht.SwdRequest("write", 0, 0)):
+            self.assertEqual(req.table_words()[2:5], [ht._ldi(3, 0x80), ht._ldi(0, 0xA5), ht._ldi(1, 0xA1)])
+
+    def test_connect_table(self):
+        ldi = ht._ldi
+        self.assertEqual(ht.SwdRequest("connect").table_words()[5:], [
+            ldi(0, 0x81), ldi(1, 0), ldi(2, 0x1E), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(3, 0x04),     # ABORT
+            ldi(0, 0xB1), ldi(1, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(3, 0x04),        # SELECT
+            ldi(0, 0xA9), ldi(1, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0x50), ldi(3, 0x04),     # CTRL/STAT
+            ldi(0, 0x8D), ldi(1, 0x21), ldi(3, 0x00),                                                 # read it back
+        ])
+
+    def test_csw_option(self):
+        code, image, err = run_main(["swd", "read", "--address", "0x20000004", "--csw", "0x02000002"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(image, ht.SwdRequest("read", 0x20000004, csw=0x02000002).build_image().render())
+        self.assertIn("csw=0x02000002", err)
+
+    def test_connect_reports_whether_power_is_on(self):
+        def reply(word):
+            bits = [(word >> k) & 1 for k in range(32)]
+            return " ".join(f"01 {b:02x}" for b in bits + [sum(bits) & 1]) + " 02 00"
+        code, out, _ = run_main(["decode", "swd", "--op", "connect", "--bytes", reply(0xF0000000)])
+        self.assertEqual(code, 0)
+        self.assertIn("0xf0000000", out)
+        for word in (0x50000000, 0x70000000, 0xD0000000):
+            with self.subTest(word=hex(word)):
+                code, out, err = run_main(["decode", "swd", "--op", "connect", "--bytes", reply(word)])
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("power is not on yet", err)
+
     def test_refusals(self):
         cases = [
+            ht.SwdRequest("connect", 0x20000000),
+            ht.SwdRequest("connect", None, 1),
+            ht.SwdRequest("read", None),
+            ht.SwdRequest("read", 0x20000004, 1),
+            ht.SwdRequest("read", 0x20000004, csw=0x23000012),
+            ht.SwdRequest("read", 0x20000004, csw=0x23000000),
             ht.SwdRequest("read", 0x20000006),
             ht.SwdRequest("write", 0x20000002, 1),
             ht.SwdRequest("write", 0x20000008),
