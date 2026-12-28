@@ -616,12 +616,71 @@ def _read_trace_paged(ser: Any, rle_cnt: int, *, page_records: int = 256) -> Lis
     return records
 
 
+def _write_stock_trace_json(
+    trace_dir: Path,
+    label: str,
+    img: Any,
+    expect_data: int,
+    hw_crc: int,
+    status: int,
+    records: Sequence[runner.RleRecord],
+) -> None:
+    trace_dir.mkdir(parents=True, exist_ok=True)
+    doc = {
+        "schema": "icepi-zero-host-txn-rle-trace/1",
+        "label": label,
+        "mode": "stock_single_board",
+        "protocol": img.protocol,
+        "request": img.request,
+        "expect_data": expect_data,
+        "image_words": len(img.words),
+        "image_sha256": img.sha256,
+        "hw_crc": f"0x{hw_crc:04x}",
+        "status": f"0x{status:02x}",
+        "rle": [[r.run_cycles, r.uio_oe, r.uio_out, r.uo_out] for r in records],
+    }
+    (trace_dir / f"{label}.json").write_text(json.dumps(doc, separators=(",", ":")) + "\n", encoding="utf-8")
+
+
+def regrade_stock_traces(trace_dir: Path, labels: Optional[Sequence[str]] = None) -> List[Dict[str, Any]]:
+    """Offline recount of saved single-board `host_txn.py` hardware RLE traces."""
+    if labels is None:
+        files = sorted(trace_dir.glob("*.json"))
+    else:
+        files = [trace_dir / f"{lbl}.json" for lbl in labels]
+    results: List[Dict[str, Any]] = []
+    for p in files:
+        t0 = time.monotonic()
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        records = [runner.RleRecord(int(a), int(b), int(c), int(d)) for a, b, c, d in doc["rle"]]
+        reply = extract_stock_strobed_reply(records)
+        decoded = decode_host_txn_outcome(doc["protocol"], int(doc["expect_data"]), reply)
+        wf = grade_stock_waveform(doc["protocol"], records)
+        results.append(
+            {
+                "label": doc["label"],
+                "mode": doc["mode"],
+                "pin_mapping": "uio[2:3] + uio[7] strobe (unmodified host_txn.py)",
+                "request": doc["request"],
+                "image_words": int(doc["image_words"]),
+                "image_sha256": doc["image_sha256"],
+                "pm_crc": doc["hw_crc"],
+                "rle_records": len(records),
+                "decoded": decoded,
+                "waveform_grade": wf,
+                "elapsed_s": round(time.monotonic() - t0, 3),
+            }
+        )
+    return results
+
+
 def run_stock_jobs_hardware(
     port: str,
     jobs: Sequence[Tuple[str, Any]],
     *,
     baud: int = runner.DEFAULT_BAUD,
     page_records: int = 256,
+    save_traces: Optional[Path] = None,
 ) -> List[Dict[str, Any]]:
     """Run one or more unmodified `host_txn.py` requests on a physical Icepi Zero board."""
     C = runner.HostBridgeCodec
@@ -654,6 +713,8 @@ def run_stock_jobs_hardware(
             if hw_crc != exp_crc or not (status & 0x03):
                 raise RuntimeError(f"[{label}] EXEC failed: status=0x{status:02x} hw_crc=0x{hw_crc:04x}")
             records = _read_trace_paged(ser, rle_cnt, page_records=page_records)
+            if save_traces is not None:
+                _write_stock_trace_json(save_traces, label, img, expect_data, hw_crc, status, records)
             reply = extract_stock_strobed_reply(records)
             decoded = decode_host_txn_outcome(img.protocol, expect_data, reply)
             wf = grade_stock_waveform(img.protocol, records)
@@ -903,9 +964,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     target.add_argument("--sim-twoboard", action="store_true", help="run two-board lane_link live I2C round-trip suite in 4-state Icarus Verilog")
     target.add_argument("--port", metavar="PORT", help="run unmodified single-board host_txn on physical Icepi Zero")
     target.add_argument("--port-a", metavar="PORT_A", help="Board A serial port for two-board jumper-linked host_txn (requires --port-b)")
+    target.add_argument("--regrade-traces", type=Path, metavar="DIR", help="recount offline from saved single-board RLE trace JSON directory")
     ap.add_argument("--port-b", metavar="PORT_B", help="Board B serial port for two-board jumper-linked host_txn")
     ap.add_argument("--baud", type=int, default=runner.DEFAULT_BAUD)
     ap.add_argument("--ssh-config", metavar="PATH", help="optional OpenSSH -F config file when using ssh:// ports")
+    ap.add_argument("--save-traces", type=Path, metavar="DIR", help="save raw hardware RLE trace JSON files (`<label>.json`) to DIR")
     ap.add_argument("--out", type=Path, help="optional JSON report output path")
 
     sub = ap.add_subparsers(dest="cmd", required=False)
@@ -935,9 +998,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     elif args.cmd == "swd":
         custom_req = host_txn.SwdRequest(args.op, args.address, args.value).validate()
 
-    if args.sim or args.port:
+    if args.regrade_traces is not None:
+        labels = [lbl for lbl, _ in DEFAULT_SINGLEBOARD_SUITE]
+        rows = regrade_stock_traces(args.regrade_traces, labels)
+        platform = "fpga_trace_regrade"
+    elif args.sim or args.port:
         jobs = [("custom", custom_req)] if custom_req is not None else list(DEFAULT_SINGLEBOARD_SUITE)
-        rows = run_stock_jobs_sim(jobs) if args.sim else run_stock_jobs_hardware(args.port, jobs, baud=args.baud)
+        rows = (
+            run_stock_jobs_sim(jobs)
+            if args.sim
+            else run_stock_jobs_hardware(args.port, jobs, baud=args.baud, save_traces=args.save_traces)
+        )
         platform = "fpga_rtl_sim" if args.sim else "fpga"
     else:
         if args.cmd == "swd":

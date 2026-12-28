@@ -533,10 +533,12 @@ def _saleae_run_window(export_dir: Path, max_span_s: Optional[float] = None) -> 
             falls_after.append(t_s)
     if not rises:
         return None, None
-    t0 = rises[0]
+    # Offset by +20 ns (1 core clock cycle) past `probe_run_phase` rising edge so 1-sample
+    # (10 ns at 100 MS/s) LVCMOS33 pad skew between D12 and idle-high `uo_out` pads settles.
+    t0 = rises[0] + 20e-9
     t1 = falls_after[0] if falls_after else None
     if max_span_s is not None:
-        t_cap = t0 + max_span_s
+        t_cap = rises[0] + max_span_s
         t1 = min(t1, t_cap) if t1 is not None else t_cap
     return t0, t1
 
@@ -661,19 +663,44 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
         }
 
     if family == "usb_ls":
+        import math
+
         c_dp, c_dm = load_uo(0), load_uo(1)
-        t_run, t_lim = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
+        t_clk = 1.0 / ((clk_mhz or 50.0) * 1e6)
+        t_run, t_lim = _saleae_run_window(export_dir, spec.capture_cycles * t_clk)
+        rises: List[float] = []
+        for ch_obj in (c_dp, c_dm):
+            lv = int(ch_obj.initial_state)
+            for t in ch_obj.transitions:
+                lv = 1 - lv
+                if lv == 1 and (t_run is None or t >= t_run) and (t_lim is None or t <= t_lim):
+                    rises.append(t)
         all_t = sorted(
             t for t in (set(c_dp.transitions) | set(c_dm.transitions))
             if (t_run is None or t >= t_run) and (t_lim is None or t <= t_lim)
         )
-        if not all_t:
+        if not all_t or not rises:
             raise AssertionError("[saleae:usb_ls] no transitions on digital_3/digital_2")
-        t0 = max(0.0, all_t[0] - 2e-6)
-        t1 = all_t[-1] + 5e-6
-        n_cyc = int(round((t1 - t0) / 20e-9)) + 1
+        rises.sort()
+        if clk_mhz is None and len(rises) >= 4:
+            # Estimate `t_clk` directly from first-to-last rising-edge span when D9 is absent
+            span_r = rises[-1] - rises[0]
+            est_cyc = round(span_r / 20e-9)
+            if est_cyc > 100:
+                t_clk = span_r / est_cyc
+        # Phase-lock the synchronous `t_clk` sample grid to rising edges + 0.25*t_clk (+5 ns):
+        # NMOS falling edges cross 1.65 V 0-10 ns before PMOS rising edges (LVCMOS33 V_CRS),
+        # so rising edges mark transition completion with unimodal phase modulo `t_clk`.
+        ref_base = t_run if t_run is not None else max(0.0, all_t[0] - 2e-6)
+        ang = [2.0 * math.pi * (((t - ref_base) % t_clk) / t_clk) for t in rises]
+        phase = (
+            math.atan2(sum(math.sin(a) for a in ang), sum(math.cos(a) for a in ang)) % (2.0 * math.pi)
+        ) / (2.0 * math.pi) * t_clk
+        t0 = ref_base + phase + 0.25 * t_clk
+        t1 = t_lim if t_lim is not None else (all_t[-1] + 5e-6)
+        n_cyc = int(round((t1 - t0) / t_clk)) + 1
         samples = [
-            (k, int(c_dp.level_at(t0 + (k + 0.5) * 20e-9)), int(c_dm.level_at(t0 + (k + 0.5) * 20e-9)))
+            (k, int(c_dp.level_at(t0 + k * t_clk)), int(c_dm.level_at(t0 + k * t_clk)))
             for k in range(n_cyc)
         ]
         res = runner.UsbLsReceiver().decode(samples)
@@ -923,12 +950,74 @@ def run_paged_on_serial_hardware(
         return _exec_one_paged_on_open_serial(ser, hex_path, capture_cycles, page_records=page_records)
 
 
+def _write_family_trace_json(
+    trace_dir: Path,
+    family: str,
+    spec: ProtocolSpec,
+    hex_sha256: str,
+    exec_res: runner.ExecResult,
+) -> None:
+    trace_dir.mkdir(parents=True, exist_ok=True)
+    doc = {
+        "schema": "icepi-zero-rle-trace/1",
+        "family": family,
+        "hex_path": spec.hex_rel,
+        "hex_sha256": hex_sha256,
+        "word_count": exec_res.word_count,
+        "expected_crc": f"0x{exec_res.expected_crc:04x}",
+        "hw_crc": f"0x{exec_res.hw_crc:04x}",
+        "status": f"0x{exec_res.status:02x}",
+        "capture_cycles": spec.capture_cycles,
+        "rle": [[r.run_cycles, r.uio_oe, r.uio_out, r.uo_out] for r in exec_res.rle_records],
+    }
+    (trace_dir / f"{family}.json").write_text(json.dumps(doc, separators=(",", ":")) + "\n", encoding="utf-8")
+
+
+def regrade_suite_traces(
+    trace_dir: Path,
+    families: Sequence[str],
+    *,
+    saleae_root: Optional[Path] = None,
+) -> List[Dict[str, Any]]:
+    """Offline recount of saved hardware RLE traces (plus optional Saleae binary exports)."""
+    results: List[Dict[str, Any]] = []
+    for fam in families:
+        spec = SPEC_BY_FAMILY[fam]
+        t0 = time.monotonic()
+        doc = json.loads((trace_dir / f"{fam}.json").read_text(encoding="utf-8"))
+        recs = [runner.RleRecord(int(a), int(b), int(c), int(d)) for a, b, c, d in doc["rle"]]
+        exp_crc = int(doc["expected_crc"], 16)
+        hw_crc = int(doc["hw_crc"], 16)
+        status = int(doc["status"], 16)
+        exec_res = runner.ExecResult(
+            program_name=Path(doc["hex_path"]).name,
+            word_count=int(doc["word_count"]),
+            expected_crc=exp_crc,
+            staged_crc=exp_crc,
+            hw_crc=hw_crc,
+            status=status,
+            rle_records=recs,
+            loaded_banks=(0,),
+        )
+        graded = grade_family_rle(fam, exec_res)
+        if saleae_root is not None and (saleae_root / fam).is_dir() and spec.saleae_channels:
+            graded["saleae"] = grade_saleae_export(fam, saleae_root / fam)
+        graded["hex_path"] = doc["hex_path"]
+        graded["hex_sha256"] = doc["hex_sha256"]
+        graded["word_count"] = exec_res.word_count
+        graded["pm_crc"] = f"0x{hw_crc:04x}"
+        graded["elapsed_s"] = round(time.monotonic() - t0, 3)
+        results.append(graded)
+    return results
+
+
 def run_suite_hardware(
     port: str,
     families: Sequence[str],
     *,
     baud: int = runner.DEFAULT_BAUD,
     saleae_root: Optional[Path] = None,
+    save_traces: Optional[Path] = None,
 ) -> List[Dict[str, Any]]:
     """Execute and grade all requested protocol families over USB-UART on a physical Icepi Zero."""
     C = runner.HostBridgeCodec
@@ -946,13 +1035,16 @@ def run_suite_hardware(
         for fam in families:
             spec = SPEC_BY_FAMILY[fam]
             hex_path = REPO_ROOT / spec.hex_rel
+            hex_sha_full = hashlib.sha256(hex_path.read_bytes()).hexdigest()
             t0 = time.monotonic()
             exec_res = _exec_one_paged_on_open_serial(ser, hex_path, spec.capture_cycles)
+            if save_traces is not None:
+                _write_family_trace_json(save_traces, fam, spec, hex_sha_full, exec_res)
             graded = grade_family_rle(fam, exec_res)
             if saleae_root is not None and (saleae_root / fam).is_dir() and spec.saleae_channels:
                 graded["saleae"] = grade_saleae_export(fam, saleae_root / fam)
             graded["hex_path"] = spec.hex_rel
-            graded["hex_sha256"] = hashlib.sha256(hex_path.read_bytes()).hexdigest()[:16]
+            graded["hex_sha256"] = hex_sha_full[:16]
             graded["word_count"] = exec_res.word_count
             graded["pm_crc"] = f"0x{exec_res.hw_crc:04x}"
             graded["elapsed_s"] = round(time.monotonic() - t0, 3)
@@ -968,6 +1060,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--sim", action="store_true", help="rehearse in 4-state Icarus Verilog over host_bridge UART")
     mode.add_argument("--port", metavar="SERIAL_PORT", help="run on physical Icepi Zero board over 1 Mbaud USB-UART")
+    mode.add_argument("--regrade-traces", type=Path, metavar="DIR", help="recount offline from saved RLE trace JSON directory")
     ap.add_argument(
         "--families",
         default=",".join(SPEC_BY_FAMILY),
@@ -979,6 +1072,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "--saleae-root",
         type=Path,
         help="optional directory containing per-family `<family>/digital_*.bin` Saleae exports to co-grade",
+    )
+    ap.add_argument(
+        "--save-traces",
+        type=Path,
+        metavar="DIR",
+        help="save raw hardware RLE trace JSON files (`<family>.json`) to DIR before grading",
     )
     ap.add_argument(
         "--sim-exact-uart",
@@ -998,14 +1097,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if unknown:
         ap.error(f"unknown protocol family/families {unknown}; choices: {list(SPEC_BY_FAMILY)}")
 
-    rows = (
-        run_suite_sim(families, exact_uart=args.sim_exact_uart)
-        if args.sim
-        else run_suite_hardware(args.port, families, baud=args.baud, saleae_root=args.saleae_root)
-    )
+    if args.sim:
+        rows = run_suite_sim(families, exact_uart=args.sim_exact_uart)
+        platform = "fpga_rtl_sim"
+    elif args.regrade_traces is not None:
+        rows = regrade_suite_traces(args.regrade_traces, families, saleae_root=args.saleae_root)
+        platform = "fpga_trace_regrade"
+    else:
+        rows = run_suite_hardware(
+            args.port,
+            families,
+            baud=args.baud,
+            saleae_root=args.saleae_root,
+            save_traces=args.save_traces,
+        )
+        platform = "fpga"
     report = {
         "schema": "icepi-zero-16-protocol-suite/1",
-        "platform": "fpga_rtl_sim" if args.sim else "fpga",
+        "platform": platform,
         "is_silicon": False,
         "clock_hz": 50_000_000,
         "families_tested": len(rows),

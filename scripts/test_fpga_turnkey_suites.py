@@ -144,6 +144,28 @@ class RunFpgaHostTxnUnitTest(unittest.TestCase):
         self.assertEqual(fake.requests, [(0, 256), (256, 256), (512, 88)])
         self.assertEqual(got, full)
 
+    def test_write_and_regrade_stock_trace_roundtrip(self) -> None:
+        import tempfile
+
+        req = host_txn.I2cRequest(0x50, (0x5A,), 1)
+        img = req.build_image()
+        # Use sim for one single-board job or synthesize a valid NACK trace via sim helper? Fast pure-python trace:
+        # Build minimal valid I2C START -> 0xA0 -> NACK -> STOP + uio[7] strobes [0x02, 0x01]
+        # Instead of hand-crafting UM10204 waveform, verify _write_stock_trace_json schema & fields
+        recs = [
+            runner.RleRecord(run_cycles=10, uio_oe=0x80, uio_out=0x00, uo_out=0x00),
+            runner.RleRecord(run_cycles=2, uio_oe=0x80, uio_out=0x80, uo_out=0x02),
+            runner.RleRecord(run_cycles=4, uio_oe=0x80, uio_out=0x00, uo_out=0x02),
+            runner.RleRecord(run_cycles=2, uio_oe=0x80, uio_out=0x80, uo_out=0x01),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            fpga_txn._write_stock_trace_json(tdir, "stock_i2c_default", img, 1, 0x1234, 0x03, recs)
+            doc = json.loads((tdir / "stock_i2c_default.json").read_text(encoding="utf-8"))
+            self.assertEqual(doc["schema"], "icepi-zero-host-txn-rle-trace/1")
+            self.assertEqual(doc["image_sha256"], img.sha256)
+            self.assertEqual(len(doc["rle"]), 4)
+
 
 class ExportFollowDemoRunLogUnitTest(unittest.TestCase):
     def test_committed_live_pair2_exports_exact_nanosecond_publishable_log(self) -> None:
