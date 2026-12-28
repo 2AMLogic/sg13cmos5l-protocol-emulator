@@ -1,8 +1,8 @@
 cycle-accounting report (DR 0003 firmware toolchain)
 program: usb_ls_rx_e1_line
 source: verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.asm
-WORDS 135
-TOTAL-CYCLES 172
+WORDS 139
+TOTAL-CYCLES 184
 CYCLES name=e1_init start=0 end=2 cycles=3 branches=false
 CYCLES name=e1_idle_se0_glitch start=10 end=24 cycles=19 branches=true
 CYCLES name=e1_sop start=25 end=29 cycles=17 branches=true
@@ -13,7 +13,7 @@ CYCLES name=e1_cell_b_one start=90 end=93 cycles=6 branches=true
 CYCLES name=e1_found start=94 end=103 cycles=20 branches=true
 CYCLES name=e1_single_ended_check start=104 end=116 cycles=19 branches=true
 CYCLES name=e1_se0 start=117 end=123 cycles=9 branches=true
-CYCLES name=e1_se1 start=124 end=134 cycles=11 branches=true
+CYCLES name=e1_se1 start=124 end=138 cycles=23 branches=true
 WARNING line 64: BZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
 WARNING line 66: BZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
 WARNING line 79: BZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
@@ -39,7 +39,8 @@ WARNING line 223: BZ branches on flags set by AND over IN-sampled (pin-derived) 
 WARNING line 226: BZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
 WARNING line 242: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
 WARNING line 254: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
-WARNING line 260: BNZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 258: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 264: BNZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
 ADDR 0x00 WORD 0x1C03 LDI R3, 0x03 cycles=1
 ADDR 0x01 WORD 0x1801 LDI R2, 0x01 cycles=1
 ADDR 0x02 WORD 0x1402 LDI R1, 0x02 cycles=1
@@ -58,7 +59,7 @@ ADDR 0x0E WORD 0xD014 BZ idle_sop cycles=1
 ADDR 0x0F WORD 0x7300 XOR R0, R3 cycles=1
 ADDR 0x10 WORD 0xD003 BZ idle cycles=1
 ADDR 0x11 WORD 0x5200 AND R0, R2 cycles=1
-ADDR 0x12 WORD 0xE081 BNZ wait_j cycles=1
+ADDR 0x12 WORD 0xE085 BNZ wait_j cycles=1
 ADDR 0x13 WORD 0xC075 JMP se0 cycles=1
 ADDR 0x14 WORD 0x1401 LDI R1, 0x01 cycles=1
 ADDR 0x15 WORD 0x1000 LDI R0, 0x00 cycles=1
@@ -169,9 +170,13 @@ ADDR 0x7D WORD 0xA01D WCTL MBOX_DATA, R0 cycles=1
 ADDR 0x7E WORD 0x9100 IN R0, UIO_IN cycles=1
 ADDR 0x7F WORD 0x5300 AND R0, R3 cycles=1
 ADDR 0x80 WORD 0xE07E BNZ discard_to_se0 cycles=1
-ADDR 0x81 WORD 0x9100 IN R0, UIO_IN cycles=1
-ADDR 0x82 WORD 0x5300 AND R0, R3 cycles=1
-ADDR 0x83 WORD 0x1402 LDI R1, 0x02 cycles=1
-ADDR 0x84 WORD 0x7100 XOR R0, R1 cycles=1
-ADDR 0x85 WORD 0xE081 BNZ wait_j cycles=1
-ADDR 0x86 WORD 0xC003 JMP idle cycles=1
+ADDR 0x81 WORD 0xB008 WAIT 8 cycles=9
+ADDR 0x82 WORD 0x9100 IN R0, UIO_IN cycles=1
+ADDR 0x83 WORD 0x5300 AND R0, R3 cycles=1
+ADDR 0x84 WORD 0xE07E BNZ discard_to_se0 cycles=1
+ADDR 0x85 WORD 0x9100 IN R0, UIO_IN cycles=1
+ADDR 0x86 WORD 0x5300 AND R0, R3 cycles=1
+ADDR 0x87 WORD 0x1402 LDI R1, 0x02 cycles=1
+ADDR 0x88 WORD 0x7100 XOR R0, R1 cycles=1
+ADDR 0x89 WORD 0xE085 BNZ wait_j cycles=1
+ADDR 0x8A WORD 0xC003 JMP idle cycles=1

@@ -488,6 +488,17 @@ async def test_se1_aborts_packet_and_recovers(dut):
         rep = await run_waveform(dut, wave, check_inbox=True)
         grade("SE1 after crossover" if crossover else "SE1",
               rep, [(None, V_SE1), (expected_bytes(pkt), V_OK)])
+    # A crossover's SE0 inside the damaged body is not its EOP: the rest of
+    # that body must not be received as another packet.
+    for eop_ns in (None, U.LS_EOP_SE0_MIN_NS):
+        sent = pkt if eop_ns is None else replace(pkt, eop_se0_ns=eop_ns)
+        wave = U.render_ls_host_waveform([sent, sent], idle_bits=1, t0_ns=200.0)
+        wave.levels[11] = (wave.levels[11][0], 1, 1)
+        edge, dp, dm = wave.levels[13]
+        wave.levels[13:14] = [(edge, 0, 0), (edge + 100.0, dp, dm)]
+        rep = await run_waveform(dut, wave, check_inbox=True)
+        grade(f"SE0 crossover after SE1, EOP {eop_ns}", rep,
+              [(None, V_SE1), (expected_bytes(pkt), V_OK)])
 
 
 def _slipped(pkt: U.LsHostPacket, delay_ns: float = 600.0) -> U.LsHostPacket:

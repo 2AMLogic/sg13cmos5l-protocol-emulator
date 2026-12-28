@@ -35,6 +35,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from reference_models.usb_ls import (  # noqa: E402
+    LS_BIT_PERIOD_NS,
+    LS_EOP_SE0_MIN_NS,
+    LsHostPacket,
+    render_ls_host_waveform,
     UsbLsReceiver,
     classify_ls_state,
     encode_data_bits,
@@ -194,6 +198,22 @@ class TestUsbLsReceiver(unittest.TestCase):
             kinds = {v.kind for v in res.violations}
             self.assertTrue({"bit-rate", "bit-timing"} & kinds,
                             f"period {bad_period} was not rejected: {res.violations}")
+
+    def test_receiving_device_edges_must_share_one_clock(self):
+        """Two SYNC edges two cells apart, pulled 130 ns towards each other:
+        each neighbouring span is within its own allowance and the packet
+        average is unchanged, but no one clock places both edges."""
+        setup = LsHostPacket(encode_token_bits(make_pid(0xD), 0x05, 0x0))
+        wave = render_ls_host_waveform([setup])
+        for i, shift in ((3, 130.0), (5, -130.0)):
+            t, dp, dm = wave.levels[i]
+            wave.levels[i] = (t + shift, dp, dm)
+        receiver = UsbLsReceiver(
+            nominal_bit_period=LS_BIT_PERIOD_NS, edge_tolerance=72.0,
+            eop_se0_min=LS_EOP_SE0_MIN_NS, sample_resolution=1.0)
+        res = receiver.decode(wave.samples_every_ns(1.0))
+        self.assertEqual([v.kind for v in res.violations], ["bit-timing"])
+        self.assertTrue(res.packets[0].crc_ok)
 
     def test_rejects_illegal_se1_glitch(self):
         wf = render_ls_waveform([self.setup_bits], bit_period=33)

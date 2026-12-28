@@ -27,7 +27,7 @@ deferred by name in §6.
 | Engine | Program | Words | Job |
 |---|---|---|---|
 | 0 | `usb_ls_rx_e0_supervisor.asm` | 9 | hands `uo_out[7:0]` and `uio[4:3]` to Engine 3, starts 1–3, halts |
-| 1 | `usb_ls_rx_e1_line.asm` | 135 | NRZI on the DR 0031 §5.1 schedule, SE0 crossover filter and sustained-SE1 rejection |
+| 1 | `usb_ls_rx_e1_line.asm` | 139 | NRZI on the DR 0031 §5.1 schedule, SE0 crossover filter and sustained-SE1 rejection |
 | 2 | `usb_ls_rx_e2_protocol.asm` | 74 | de-stuff with its own P2, assemble bytes and report packet-end codes |
 | 3 | `usb_ls_rx_e3_report.asm` | 250 | CRC a byte at a time, SYNC, PID and field-length checks, and the report pins |
 
@@ -181,7 +181,13 @@ The reference receiver flags both types of illegal tail. Both receivers
 accept an 80 ns SE0 at a crossover inside a packet or at its start and
 100 ns of SE0 on an idle line. The 500 ns mid-packet SE0 fixture truncates
 on the RTL. A sustained SE1 replacing a K span gives `0xA8` and the next
-token decodes, including when the SE1 is first seen as a short SE0.
+token decodes, including when the SE1 is first seen as a short SE0. While
+draining the damaged packet, E1 takes SE0 as its end only if a second read
+240 ns later still sees it, so a crossover's short SE0 inside that packet
+does not re-arm reception (fixture: SE1, then a 100 ns SE0 at a later edge,
+reports one `0xA8` and then the next token). The reference receiver, with an
+edge allowance, also requires one bit period within ±1.5 % to place every edge
+of a packet inside that allowance.
 
 ## 5. The unresolved `IN` sample: costed, not bounded
 

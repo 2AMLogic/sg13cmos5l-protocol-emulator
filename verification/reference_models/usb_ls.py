@@ -615,6 +615,21 @@ class UsbLsReceiver:
             return 100.0
         return ((self.nominal_bit_period / bit_period) - 1.0) * 100.0
 
+    def _edges_fit_one_clock(self, edges: Sequence[Tuple[int, float]]) -> bool:
+        """True if some `t0` and in-range period `T` put every `(k, t)` edge
+        within `edge_tolerance` of `t0 + k*T`. For a fixed `T` that is a bound
+        of `2 * edge_tolerance` on every pair, so intersect the pairs' ranges.
+        """
+        rate = self.rate_tolerance_pct / 100.0
+        lo = self.nominal_bit_period / (1.0 + rate)
+        hi = self.nominal_bit_period / (1.0 - rate)
+        slack = 2 * self.edge_tolerance + self.sample_resolution + 1e-9
+        for n, (k0, t0) in enumerate(edges):
+            for k1, t1 in edges[n + 1:]:
+                lo = max(lo, (t1 - t0 - slack) / (k1 - k0))
+                hi = min(hi, (t1 - t0 + slack) / (k1 - k0))
+        return lo <= hi
+
     def decode(
         self,
         samples: Sequence[Tuple[float, int, int]],
@@ -761,6 +776,27 @@ class UsbLsReceiver:
                     )
                 )
             wire_states.extend([sp.state] * nbits)
+
+        # A receiving device's edge allowance is per edge, not per span: all of
+        # a packet's edges must fit one clock, or adjacent spans could each
+        # spend the allowance and cancel in the packet average.
+        if self.edge_tolerance > 0:
+            edges = [(0, t_start)]
+            count = 0
+            for sp in body_spans:
+                count += max(1, int(round(sp.duration / ref_period)))
+                edges.append((count, sp.t_end))
+            if eop_sp is None:
+                edges.pop()  # the capture ended; that is not an edge
+            if not self._edges_fit_one_clock(edges):
+                res.violations.append(
+                    UsbViolation(
+                        "bit-timing",
+                        f"no single bit period within +-{self.rate_tolerance_pct:.2f}% places "
+                        f"every edge within +-{self.edge_tolerance:.2f} of its cell",
+                        t_start,
+                    )
+                )
 
         pkt.wire_bit_count = len(wire_states)
         if pkt.wire_bit_count > 0:

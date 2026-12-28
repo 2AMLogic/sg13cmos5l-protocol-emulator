@@ -23,7 +23,7 @@
 ;   0x00 decoded wire bit 0 (a change was seen in the cell)
 ;   0x01 decoded wire bit 1 (no change in the cell)
 ;   0x81 SE0 seen (start of an EOP, a keep-alive, or a bus reset)
-;   0x80 sustained SE1 ended a packet; discard through the following SE0
+;   0x80 sustained SE1 ended a packet; discard through the following confirmed SE0
 ;
 ; SE0 glitch filter (DR 0031 s.8, "SE0 glitches at the crossover"): USB 2.0
 ; s.7.1.4 lets a receiver ignore an SE0 shorter than 210 ns at a transition.
@@ -248,10 +248,14 @@ se0wait:
 se1:                            ; F+14 from single_ended
         LDI   R0, 0x80
         WCTL  MBOX_DATA, R0     ; abort once, even if SE1 spans several cells
-discard_to_se0:
-        IN    R0, UIO_IN
-        AND   R0, R3
-        BNZ   discard_to_se0   ; ignore the rest of this packet
+discard_to_se0:                 ; ignore the rest of this packet
+        IN    R0, UIO_IN        ; D+0
+        AND   R0, R3            ; D+1
+        BNZ   discard_to_se0    ; D+2
+        WAIT  8                 ; D+3..D+11
+        IN    R0, UIO_IN        ; D+12  240 ns on: a crossover glitch is over
+        AND   R0, R3            ; D+13
+        BNZ   discard_to_se0    ; D+14  not an EOP: still the damaged packet
 wait_j:
         IN    R0, UIO_IN
         AND   R0, R3
