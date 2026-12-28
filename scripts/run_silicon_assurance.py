@@ -63,10 +63,12 @@ import xml.etree.ElementTree as ET
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "flow"))
 sys.path.insert(0, str(REPO_ROOT / "verification"))
 sys.path.insert(0, str(REPO_ROOT / "firmware" / "tools"))
 
 from assurance_coverage import track1_coverage_errors  # noqa: E402
+import sram_output_delay  # noqa: E402
 import asm  # noqa: E402
 import mkflash  # noqa: E402
 from firmware_artifacts import parse_hex_image  # noqa: E402
@@ -488,7 +490,9 @@ def normalize_sdf_text(
          and dead-end `sg13cmos5l_antennanp` physical-only diode sinks pruned by
          `prepare_sim_netlist` (preserving active logic intermodpaths on multi-load
          bit-selected top-level input ports under Icarus 13.0).
-      3. Drops `RM_*` SRAM macro (and pruned physical-only antenna diode) CELL blocks.
+      3. Moves each `RM_*` SRAM macro's clock-to-output delays onto the simulated
+         model's output buffers (`flow/sram_output_delay.py`) and drops the rest of its
+         CELL block, and the pruned physical-only antenna diodes' blocks.
       4. Applies the identical escaped-divider identifier rename as `prepare_sim_netlist`.
     """
     if "FILLER_" in sdf_text:
@@ -537,6 +541,7 @@ def normalize_sdf_text(
     lines = "".join(kept_lines).split("\n")
     out_lines: list[str] = []
     macro_blocks_dropped = 0
+    sim_names = {r["instance"].replace(".", chr(92) + "."): r["sim_instance"] for r in renames if r["kind"] == "macro"}
     antenna_blocks_dropped = 0
     i = 0
     while i < len(lines):
@@ -555,6 +560,8 @@ def normalize_sdf_text(
                     antenna_blocks_dropped += 1
                 else:
                     macro_blocks_dropped += 1
+                    m_in = re.match(r"\s*\(INSTANCE\s+(\S+)\)", lines[i + 2])
+                    out_lines += sram_output_delay.sdf_cells(lines[i:j + 1], sim_names.get(m_in.group(1), m_in.group(1)))
                 i = j + 1
                 continue
         out_lines.append(lines[i])
@@ -7182,7 +7189,7 @@ def main() -> int:
         macro_wrapper_v.write_text(
             "`define FUNCTIONAL 1\n"
             f'`include "{REPO_ROOT / "rtl" / "vendor" / "RM_IHPSG13_1P_1024x16_c2_bm_bist.v"}"\n'
-            f'`include "{REPO_ROOT / "rtl" / "vendor" / "RM_IHPSG13_1P_core_behavioral_bm_bist.v"}"\n'
+            + sram_output_delay.core_model(REPO_ROOT / "rtl" / "vendor" / sram_output_delay.CORE_FILE) +
             "`undef FUNCTIONAL\n",
             encoding="utf-8",
         )

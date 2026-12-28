@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -191,10 +192,12 @@ def register() -> None:
 def alignment(period_ns, drive_ns, sample_ns) -> dict:
     """The three `PE_ALIGN_*` numbers (ns) `eth_10bt` runs at, from the
     SDC-derived `(period, drive, sample)`: this protocol's own period with the
-    SDC's input delay and output delay (`period - sample`) unchanged, so its
-    sample point moves with the period."""
+    SDC's output delay (`period - sample`) unchanged, so its sample point moves
+    with the period. The input delay is rounded up to a whole ns, which the
+    wrappers require: inputs arrive later, which is the strict direction."""
     output_delay = period_ns - sample_ns
-    return {"period": CLOCK_PERIOD_NS, "drive": drive_ns, "sample": CLOCK_PERIOD_NS - output_delay}
+    return {"period": CLOCK_PERIOD_NS, "drive": float(math.ceil(drive_ns)),
+            "sample": round(CLOCK_PERIOD_NS - output_delay, 3)}
 
 
 def grade(corner, envelope, run_rc, report, elapsed_s=None, output_delay_ns=None) -> dict:

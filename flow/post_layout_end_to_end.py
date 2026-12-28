@@ -162,8 +162,9 @@ FLOW = (
 )
 
 LIMITS = [
-    "The SRAM macro runs as the zero-delay FUNCTIONAL vendor model: its SDF CELL block is "
-    "removed (Icarus 13.0 cannot bind it), so SRAM timing is not annotated.",
+    "The SRAM macro runs as the FUNCTIONAL vendor model with the SDF's clock-to-output delay "
+    "on each output bit (flow/sram_output_delay.py); its setup, hold and pulse-width checks "
+    "are not simulated and stay with static timing.",
     "The uio pad model (verification/uio_pads.py) is zero-delay; the stop is the tt_um_* "
     "boundary (no Tiny Tapeout mux, pads, package or board).",
     "Icarus implements SDF IOPATH/INTERCONNECT and drops TIMINGCHECK sections: a setup or "

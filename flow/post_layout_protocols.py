@@ -455,6 +455,7 @@ def limitations(macro_types, normalization_reports, renames) -> dict:
             macro_blocks.append({
                 "normalization_report": path,
                 "cell_type": block.get("cell_type"),
+                "output_delays_annotated": block.get("output_delays_annotated"),
                 "iopath_entries_dropped": block.get("iopath_entries_dropped"),
                 "timingcheck_entries_dropped": block.get("timingcheck_entries_dropped"),
             })
@@ -462,10 +463,10 @@ def limitations(macro_types, normalization_reports, renames) -> dict:
         sram = {
             "present": True,
             "macro_types": sorted(macro_types),
-            "model": "zero-delay FUNCTIONAL behavioural model (rtl/vendor, `define FUNCTIONAL scoped to the macro files)",
-            "sdf": "macro CELL blocks removed by normalization; no SDF delay or timing check binds to the macro",
+            "model": "FUNCTIONAL behavioural model (rtl/vendor, `define FUNCTIONAL scoped to the macro files) with the SDF clock-to-output delay on each output bit (flow/sram_output_delay.py)",
+            "sdf": "clock-to-output delays annotated per instance, bit and edge; the macro timing checks are dropped",
             "dropped_per_corner": macro_blocks,
-            "timing_covered_by": "LibreLane post-route STA (gds workflow), not this simulation",
+            "timing_covered_by": "clock-to-output in this simulation; setup, hold and pulse width by LibreLane post-route STA (gds workflow)",
             "macro_instance_renames": [r for r in renames if r.get("kind", "macro") == "macro"],
         }
     else:

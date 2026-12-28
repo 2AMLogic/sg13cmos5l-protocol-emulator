@@ -384,7 +384,7 @@ class RunnerTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="pe877-"))
         self.root = self.tmp / "repo"
         (self.root / "flow").mkdir(parents=True)
-        for name in ("run-post-layout-sdf-eth-10bt.sh", "run-post-layout-sdf.sh", "_klt.sh",
+        for name in ("run-post-layout-sdf-eth-10bt.sh", "run-post-layout-sdf.sh", "sram_output_delay.py", "_klt.sh",
                      "post_layout_protocols.py", "post_layout_eth_10bt.py"):
             shutil.copy2(FLOW / name, self.root / "flow" / name)
         (self.root / "verification").mkdir()
