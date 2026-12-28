@@ -2662,3 +2662,44 @@ is still `pending`). No `rtl/`, `src/` or `firmware/asm/` file changes.
   ground-truth unknown trace `test-noise-ind-00065`, replayed on `W2`, is
   named `0x04`; the chip loads Slot 4 and drives `W1`. A test pins that
   counterexample.
+
+### Protocol switching: the classifier that keeps watching and the supervisor that judges (issue #886, epic #862 phase 3)
+
+A second image pair for the emulator, in a second layout,
+[`flash_layout_watch.json`](flash_layout_watch.json) (Slot 0
+`supervisor_watch.hex`, Slot 1 `classify_watch.hex`, Slot 2 `uart_peer.hex`,
+Slot 4 `can_peer.hex`). The sources live in [`asm/watch/`](asm/watch/), built
+into `firmware/watch/` (outside the signed-off `firmware/build/` image counts); they are outside the pin-role checker's
+inventory (DR 0034 section 6 says why). The frozen `classify_rules.asm` and
+`supervisor.asm` and their records are untouched; DR
+[`0034`](../spec/decision-records/0034-protocol-switch-rejection.md) decides
+what the pair does and records the readings and the results.
+
+- **`classify_watch.asm`** (236 words) is `classify_rules.asm` with two
+  instructions changed and nothing else (`firmware/tools/gen_classify_watch.py`,
+  `--check` in lint): `commit_ans` ends in `JMP start`, so after posting a
+  verdict the classifier starts a next burst, and a burst that ends by the
+  silence timeout with fewer than eight edges branches to `start` instead of
+  posting `unknown`. Every verdict on a burst of eight edges or more is the
+  frozen classifier's, on the same edge and with the same byte. Silence
+  posts nothing; a line stuck low still posts `0xC0`.
+- **`supervisor_watch.asm`** (254 of 255 words) bootstraps Engine 1 from
+  slot 1. Only UART (slot 2) and CAN (slot 4) start Engine 2. I²C, SPI and
+  WS2812 publish a name on the pins and leave the engine stopped. The next
+  identification can replace any of those names.
+- While a peer is installed, two contrary identifications reject it.
+  A matching name clears the contrary flag. The supervisor samples W1 in
+  its mailbox poll to exclude multiwire names caused by its own TX. An
+  unknown verdict can start a separate check of W2 for four framed UART
+  bytes at 50 clocks per bit with one idle bit between frames. Data is
+  sampled twice per cell. An unsuccessful check supplies no evidence.
+- The cold-boot RTL bench checks CAN acknowledgements and replies, silence,
+  a damaged frame, release before rejection (`0x80`), and UART acceptance
+  (`0x42`) followed by a decoded XOR reply at 1 Mbaud. On returning to
+  CAN, eight full classifier bursts yielded four two-wire names vetoed on
+  W1 and four unknowns. The watch supervisor and classifier
+  are exercised by `verification/request-firmware-protocol-switch.json`.
+  [Cold-boot RTL record](../verification/records/firmware-end-to-end/records/20261228-044907-1d1f26d.md)
+- The switch corpus has 45 wrong names among 357 committed names. Its six
+  steady-traffic rows come from the earlier scorer. See the
+  [measurements and provenance](../verification/classifier/switch_results.md).

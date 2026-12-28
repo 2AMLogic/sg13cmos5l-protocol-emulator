@@ -94,6 +94,21 @@ coverage.
   at the SDC input delay. The SDC sample point bounds each output delay.
   With `PE_ALIGN_*` unset it runs on the RTL for the reference figures. Each
   report lists the checks that require internal signals.
+- `test_firmware_protocol_switch.py` — the protocol-switching chain of DR
+  0034 (issue #886) from cold power-up, on the board of
+  `test_firmware_end_to_end.py` (which it imports unchanged) and the flash
+  of `firmware/flash_layout_watch.json` (`supervisor_watch`, `classify_watch`,
+  `uart_peer`, `can_peer`). The CAN node gets acknowledgements and replies.
+  Silence and one damaged CAN frame leave CAN held. A 1-Mbaud UART stream
+  then causes rejection, pin release and a UART acceptance. The installed
+  peer answers a request with the expected XOR byte. On the reverse switch
+  the bench captures eight complete classifier writes. It checks W1 and W2
+  transitions for each two-wire name and compares every byte with the
+  supervisor model's decision on the recorded pins.
+  A second cold boot identifies I²C and SPI with Engine 2 stopped and the
+  flash reads limited to slots 0 and 1. The status events are compared with
+  the host model on the recorded wires. A negative control alters the
+  events. See `request-firmware-protocol-switch.json`.
 - `sdf_protocol_eth_10bt.py` with `sdf_td_skew.py` — the post-layout entry
   point for the 10BASE-T transmit bench (issue #877), used only by
   `flow/run-post-layout-sdf-eth-10bt.sh`. The bench file is unchanged; the
