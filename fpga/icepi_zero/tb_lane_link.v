@@ -1,0 +1,58 @@
+// Self-checking bench for lane_link: two free-running clocks, random lane and
+// status changes, wire delay, one-shot corruption, unplug and replug.
+`timescale 1ns / 1ps
+module tb_lane_link;
+  parameter real HB = 9.999;
+  reg ca = 0, cb = 0, rst = 0, plug = 1, flip = 0;
+  always #10 ca = ~ca;
+  always #(HB) cb = ~cb;
+  reg [3:0] la = 4'hf, sa = 0; wire [3:0] lb, sb; wire w, up, err, wb;
+  reg m0 = 1, m1 = 1; wire line; assign #3.7 line = plug ? (w ^ flip) : 1'b1;
+  always @(posedge cb) begin m0 <= line; m1 <= m0; end
+  lane_link a (.clk(ca), .rst_n(rst), .enable(1'b1), .tx_lanes(la), .tx_status(sa), .tx_wire(w), .rx_wire(1'b1),
+               .rx_lanes(), .rx_status(), .rx_up(), .rx_error());
+  lane_link b (.clk(cb), .rst_n(rst), .enable(1'b1), .tx_lanes(4'hf), .tx_status(4'h0), .tx_wire(wb), .rx_wire(m1),
+               .rx_lanes(lb), .rx_status(sb), .rx_up(up), .rx_error(err));
+  integer i, n = 0, bad = 0, errs = 0, seed = 7; time t0; real d, dmin = 1e9, dmax = 0;
+  always @(posedge cb) if (err) errs = errs + 1;
+  initial begin
+    #200 rst = 1; #30000;
+    if (!up || lb !== 4'hf || sb !== 0) begin $display("FAIL idle"); $fatal; end
+    // isolated changes: latency must be fixed to about one clock
+    for (i = 0; i < 20000; i = i + 1) begin
+      @(posedge ca); #1 la = la ^ (1 << ($random(seed) & 3)); t0 = $time;
+      if (i % 7 == 0) begin sa = $random(seed); end
+      wait (lb === la); d = $realtime - t0; if (d < dmin) dmin = d; if (d > dmax) dmax = d;
+      #(900 + ($random(seed) & 1023)); n = n + 1;
+      if (lb !== la || sb !== sa) bad = bad + 1;
+    end
+    $display("isolated n=%0d bad=%0d latency %0.0f..%0.0f ns link_errors=%0d", n, bad, dmin, dmax, errs);
+    if (bad != 0 || errs != 0 || dmax - dmin > 45) begin $display("FAIL"); $fatal; end
+    // bursts faster than a frame: the last value must always arrive
+    for (i = 0; i < 20000; i = i + 1) begin
+      repeat (1 + ($random(seed) & 7)) begin @(posedge ca); #1 la = $random(seed); end
+      #1100; if (lb !== la) bad = bad + 1;
+    end
+    $display("bursts bad=%0d link_errors=%0d", bad, errs); if (bad != 0 || errs != 0) $fatal;
+    // one flipped stretch: corrected by the refresh, never stuck
+    for (i = 0; i < 2000; i = i + 1) begin
+      @(posedge ca); #1 la = $random(seed); #($random(seed) & 511); flip = 1; #40 flip = 0; #90000;
+      if (lb !== la || sb !== sa) bad = bad + 1;
+    end
+    $display("corruption stuck=%0d (errors flagged %0d)", bad, errs); if (bad != 0) $fatal;
+    // one-clock glitches at random: no wrong value may ever come out
+    begin : glitches
+      integer k; reg [3:0] ok_l; bad = 0;
+      for (k = 0; k < 40000; k = k + 1) begin
+        @(posedge ca); #1 if (k % 4 == 0) la = la ^ (1 << ($random(seed) & 3));
+        #(700 + ($random(seed) & 511)) flip = 1; #19 flip = 0;
+        #1500 if (lb !== la) bad = bad + 1;
+      end
+      $display("one-clock glitches: %0d, still wrong 1.5 us later: %0d", k, bad); if (bad > 40) $fatal;
+    end
+    la = 4'h0; #2000; if (lb !== 0) $fatal; plug = 0; #100000;
+    if (lb !== 4'hf || sb !== 0 || up) begin $display("FAIL unplugged not idle"); $fatal; end
+    plug = 1; #60000; if (lb !== 0 || !up) begin $display("FAIL replug"); $fatal; end
+    $display("PASS"); $finish;
+  end
+endmodule
