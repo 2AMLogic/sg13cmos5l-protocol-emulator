@@ -11,12 +11,15 @@ the SHA-256 of its words (the evidence record names the digest for each run).
           M bytes (0..16); M = 0 is a write-only transfer, N = 0 an address
           probe (the write phase is the address alone).
     SWD:  connect, then read one word, or write one word, at a word-aligned
-          32-bit address. ``connect`` clears old errors, requests debug and
-          system power and checks CTRL/STAT for sticky errors. Both power
-          requests and their acknowledgments must be set. Run it first,
-          and again until it succeeds. Power stays on through the line reset
-          that starts every later request (ARM IHI 0031G, B4.3.3). Repeat
-          it after a FAULT or a target reset.
+          32-bit address. ``status`` clears old errors and reads CTRL/STAT
+          without writing the power requests. Run it before ``connect``, and
+          repeat it while an acknowledgment is still high after its request
+          cleared (ARM IHI 0031G, B2.3.2). ``connect`` clears old errors,
+          requests debug and system power and checks CTRL/STAT for sticky
+          errors. Both power requests and their acknowledgments must be set.
+          Power stays on through the line reset that starts every later
+          request (B4.3.3). Repeat ``status`` then ``connect`` after a FAULT
+          or a target reset.
 
 Refusal (exit 2): an unsupported or oversized request is refused BEFORE any
 image or frame is produced -- an address outside UM10204's static range, a
@@ -33,11 +36,12 @@ the Python 3 standard library.
 
 Usage:
     python3 firmware/tools/host_txn.py i2c --address 0x50 --write 0x5A --read 1 [--out IMG]
+    python3 firmware/tools/host_txn.py swd status [--out IMG]
     python3 firmware/tools/host_txn.py swd connect [--out IMG]
     python3 firmware/tools/host_txn.py swd read --address 0x20000004 [--out IMG]
     python3 firmware/tools/host_txn.py swd write --address 0x20000004 --value 0x12345678 [--out IMG]
     python3 firmware/tools/host_txn.py decode i2c --read 1 [--bytes "01 b4 02 00"] [--input FILE]
-    python3 firmware/tools/host_txn.py decode swd --op read|write|connect [--bytes ...] [--input FILE]
+    python3 firmware/tools/host_txn.py decode swd --op read|write|status|connect [--bytes ...] [--input FILE]
     python3 firmware/tools/host_txn.py --check        # check both source templates
 
 ``--out`` writes the image (one hex word per line, ``$readmemh`` order);
@@ -236,7 +240,7 @@ I2C_DEFAULT_TABLE = I2C_DEFAULT_REQUEST.table_words()
 
 @dataclass(frozen=True)
 class SwdRequest:
-    """Connect, or read one word, or write ``value``, at word-aligned ``address``."""
+    """Status, connect, read one word, or write ``value``, at word-aligned ``address``."""
 
     op: str
     address: int | None = None
@@ -244,14 +248,14 @@ class SwdRequest:
     csw: int = SWD_CSW_WORD
 
     def validate(self) -> "SwdRequest":
-        if self.op not in ("connect", "read", "write"):
-            raise RequestError(f"SWD operation {self.op!r} is not connect, read or write")
+        if self.op not in ("status", "connect", "read", "write"):
+            raise RequestError(f"SWD operation {self.op!r} is not status, connect, read or write")
         if not isinstance(self.csw, int) or isinstance(self.csw, bool) or not (0 <= self.csw <= 0xFFFFFFFF) \
                 or self.csw & 0x37 != 0x02:
             raise RequestError(f"SWD CSW {self.csw!r} is not a 32-bit value for word accesses without increment")
-        if self.op == "connect":
+        if self.op in ("status", "connect"):
             if self.address is not None or self.value is not None:
-                raise RequestError("an SWD connect takes no address or value")
+                raise RequestError(f"an SWD {self.op} takes no address or value")
             return self
         if self.op == "read" and self.value is not None:
             raise RequestError("an SWD read takes no value")
@@ -272,10 +276,11 @@ class SwdRequest:
         words = [_ldi(2, 0x9E), _ldi(2, 0xE7), _ldi(3, 0x80)]          # the switch, the reset macro
         # After a line reset the only valid request is a DPIDR read (ARM IHI 0031G, B4.3.3).
         words += [_ldi(0, SWD_REQ_DPIDR_R), _ldi(1, 0xA1)]
-        if self.op == "connect":
+        if self.op in ("status", "connect"):
             words += self._write(SWD_REQ_ABORT_W, SWD_ABORT_CLEAR)
             words += self._write(SWD_REQ_SELECT_W, 0)
-            words += self._write(SWD_REQ_CTRL_W, SWD_POWER_REQUEST)
+            if self.op == "connect":
+                words += self._write(SWD_REQ_CTRL_W, SWD_POWER_REQUEST)
             words += [_ldi(0, SWD_REQ_CTRL_R), _ldi(1, 0x21)]
             words.append(_ldi(3, 0x00))
             return words
@@ -315,8 +320,8 @@ def describe(request) -> str:
     if isinstance(request, I2cRequest):
         w = "".join(f"{b:02X}" for b in request.write) or "-"
         return f"i2c address=0x{request.address:02X} write={w} read={request.read}"
-    if request.op == "connect":
-        return "swd connect"
+    if request.op in ("status", "connect"):
+        return f"swd {request.op}"
     return f"swd {request.op} address=0x{request.address:08X}" + (
         f" value=0x{request.value:08X}" if request.op == "write" else "") + (
         f" csw=0x{request.csw:08X}" if request.csw != SWD_CSW_WORD else "")
@@ -362,7 +367,7 @@ def decode_result(reply: Sequence[int], protocol: str, expect_data: int) -> Resu
     """Decode the strobed reply bytes of one run.
 
     ``expect_data`` is the number of data bytes the request asks for: the
-    I2C read length; ``SWD_READ_SLOTS`` for an SWD read or connect (the 33 reported
+    I2C read length; ``SWD_READ_SLOTS`` for an SWD read, status or connect (the 33 reported
     slots, which the tool assembles into ``Result.word`` after checking the
     parity); 0 for a write. Raises ``TransactionError`` on a nonzero status
     or a parity mismatch and ``ResultError`` on a truncated or malformed
@@ -419,6 +424,24 @@ def decode_result(reply: Sequence[int], protocol: str, expect_data: int) -> Resu
         f"the reply ended after {len(data)} data byte(s) without a status pair", frame)
 
 
+def _power_down_pending(ctrl_stat: int) -> bool:
+    """True if either acknowledgment is still high after its request cleared."""
+    return bool((ctrl_stat & SWD_POWER_ACK) >> 1 & ~ctrl_stat)
+
+
+def decode_swd_status(reply: Sequence[int]) -> Result:
+    """Accept CTRL/STAT only when ``connect`` may write the power requests."""
+    frame = bytes(reply)
+    result = decode_result(frame, "swd", SWD_READ_SLOTS)
+    ctrl_stat = result.word
+    assert ctrl_stat is not None  # decode_result checked all 33 slots
+    if _power_down_pending(ctrl_stat):
+        raise _frame_error("swd", "power-down-pending",
+                           f"power-down is not finished (CTRL/STAT {ctrl_stat:#010x}), "
+                           "run status again before connect", frame)
+    return result
+
+
 def decode_swd_connect(reply: Sequence[int]) -> Result:
     """Require clear sticky flags and both complete REQ/ACK pairs in CTRL/STAT."""
     frame = bytes(reply)
@@ -427,12 +450,16 @@ def decode_swd_connect(reply: Sequence[int]) -> Result:
     assert ctrl_stat is not None  # decode_result checked all 33 slots
     if ctrl_stat & SWD_STICKY_FLAGS:
         raise _frame_error("swd", "sticky-error",
-                           f"sticky error flags set (CTRL/STAT {ctrl_stat:#010x}), connect again", frame)
-    # An ACK may still be high after its request clears during power-down.
+                           f"sticky error flags set (CTRL/STAT {ctrl_stat:#010x}), "
+                           "run status, then connect", frame)
+    # An ACK may still be high after its request clears during power-down;
+    # another connect would raise that request too early (IHI 0031G, B2.3.2).
     required_power = SWD_POWER_REQUEST | SWD_POWER_ACK
     if ctrl_stat & required_power != required_power:
+        advice = ("run status until it succeeds, then connect"
+                  if _power_down_pending(ctrl_stat) else "connect again")
         raise _frame_error("swd", "power-pending",
-                           f"power is not on yet (CTRL/STAT {ctrl_stat:#010x}), connect again", frame)
+                           f"power is not on yet (CTRL/STAT {ctrl_stat:#010x}), {advice}", frame)
     return result
 
 
@@ -461,7 +488,7 @@ def build_parser() -> argparse.ArgumentParser:
     i2c.add_argument("--out", type=Path, help="write the image here (default: stdout)")
 
     swd = sub.add_parser("swd", epilog=number_help, help="build the image for an SWD word access")
-    swd.add_argument("op", choices=["connect", "read", "write"])
+    swd.add_argument("op", choices=["status", "connect", "read", "write"])
     swd.add_argument("--address", type=_int, help="word-aligned 32-bit address (read and write)")
     swd.add_argument("--value", type=_int, help="the word to write")
     swd.add_argument("--csw", type=_int, default=SWD_CSW_WORD,
@@ -472,7 +499,7 @@ def build_parser() -> argparse.ArgumentParser:
                          help="decode the chip's strobed reply")
     dec.add_argument("protocol", choices=["i2c", "swd"])
     dec.add_argument("--read", type=_int, help="i2c: the request's read length")
-    dec.add_argument("--op", choices=["connect", "read", "write"], help="swd: the request's operation")
+    dec.add_argument("--op", choices=["status", "connect", "read", "write"], help="swd: the request's operation")
     dec.add_argument("--bytes", help="the reply bytes, hex ('01 b4 02 00')")
     dec.add_argument("--input", type=Path, help="a file of reply bytes, hex or raw")
     return ap
@@ -541,7 +568,9 @@ def main(argv: List[str] | None = None) -> int:
             else:
                 if args.op is None:
                     raise SystemExit("decode swd needs --op (the request's operation)")
-                if args.op == "connect":
+                if args.op == "status":
+                    result = decode_swd_status(reply)
+                elif args.op == "connect":
                     result = decode_swd_connect(reply)
                 else:
                     result = decode_result(reply, "swd", 0 if args.op == "write" else SWD_READ_SLOTS)

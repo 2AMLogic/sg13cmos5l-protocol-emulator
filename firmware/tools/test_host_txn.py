@@ -143,6 +143,22 @@ class TestSwdRequest(unittest.TestCase):
             ldi(0, 0x8D), ldi(1, 0x21), ldi(3, 0x00),                                                 # read it back
         ])
 
+    def test_status_is_connect_without_the_power_write(self):
+        connect = ht.SwdRequest("connect").table_words()
+        # connect's words 19..25 are the CTRL/STAT write
+        self.assertEqual(ht.SwdRequest("status").table_words(), connect[:19] + connect[26:])
+        code, image, err = run_main(["swd", "status"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(image, ht.SwdRequest("status").build_image().render())
+
+    def test_status_rejects_only_a_pending_power_down(self):
+        for nibble in range(16):
+            word = nibble << 28  # bit 3: sys ACK, 2: sys REQ, 1: dbg ACK, 0: dbg REQ
+            pending = nibble & 0b1100 == 0b1000 or nibble & 0b0011 == 0b0010
+            with self.subTest(word=hex(word)):
+                code, _, err = run_main(["decode", "swd", "--op", "status", "--bytes", swd_reply_hex(word)])
+                self.assertEqual(code, int(pending), err)
+
     def test_csw_option(self):
         code, image, err = run_main(["swd", "read", "--address", "0x20000004", "--csw", "0x02000002"])
         self.assertEqual(code, 0, err)

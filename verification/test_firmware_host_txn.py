@@ -723,7 +723,8 @@ async def test_swd_connect_powers_the_target(dut):
     error and never data; a connect turns the power on and says so; accesses
     then work with no further connect; a slow power-up is reported as such; and
     a connect clears the error a failed access left behind. Reconnects exercise
-    a write parity error and a power-down with acknowledgments still high."""
+    a write parity error and a power-down with acknowledgments still high, which
+    status polls without raising either request."""
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
     connect = ht.SwdRequest("connect")
     read = ht.SwdRequest("read", 0x20000004)
@@ -795,6 +796,39 @@ async def test_swd_connect_powers_the_target(dut):
     reply, _ = await run(connect, ap, "swd connect clears WDATAERR")
     ht.decode_swd_connect(reply)
     await reads(ap, f"{ht.describe(read)} after WDATAERR is cleared")
+
+    # The documented retry: status never writes CTRL/STAT, so both requests
+    # stay low for as long as the old acknowledgments stay high.
+    status = ht.SwdRequest("status")
+    ap = powered_ap()
+    ap.power_delay = 3
+    reply, _ = await run(connect, ap, "swd connect before a held power-down", flip_ctrl_bits=(28, 30))
+    check_failed_connect(reply, 0xA0000000, "power-pending")
+    ap.log.clear()
+
+    def check_status(reply, ctrl_stat, pending):
+        assert ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS).word == ctrl_stat
+        try:
+            ht.decode_swd_status(reply)
+        except ht.ResultError as exc:
+            assert pending and exc.kind == "power-down-pending", exc
+        else:
+            assert not pending, f"status accepted CTRL/STAT {ctrl_stat:#010x}"
+
+    for attempt in (1, 2):
+        reply, _ = await run(status, ap, f"swd status power-down pending {attempt}")
+        check_status(reply, 0xA0000000, True)
+    assert ap.power_request == 0
+    reply, _ = await run(status, ap, "swd status power-down finished")
+    check_status(reply, 0x00000000, False)
+    assert [e[:2] for e in ap.log if e[1] == "CTRL/STAT"] == [("read", "CTRL/STAT")] * 3
+    # the new request's ACKs are fresh: low on the first read, then high
+    ap.power_delay = 1
+    reply, _ = await run(connect, ap, "swd connect after power-down")
+    check_failed_connect(reply, 0x50000000, "power-pending")
+    reply, _ = await run(status, ap, "swd status power-up acknowledged")
+    check_status(reply, 0xF0000000, False)
+    await reads(ap, f"{ht.describe(read)} after a fresh power-up")
 
     # Losing both request bits preserves write parity. The target accepts
     # power-down, but its power controller still reports the previous ACKs.

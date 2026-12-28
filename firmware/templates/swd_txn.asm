@@ -38,7 +38,8 @@
 ;   DP RDBUFF read    0xBD  (returns the addressed word)
 ; The target must have debug power: a connect request (DPIDR read, ABORT
 ; write 0x1E, SELECT write, CTRL/STAT write 0x50000000, CTRL/STAT read
-; reported) turns it on and lets the host see the acknowledge.
+; reported) turns it on and lets the host see the acknowledge. A status
+; request is the same without the CTRL/STAT write, to poll a power-down.
 ; A write request replaces the last two with AP DRW write 0xBB, data = the
 ; value, then DP RDBUFF read 0xBD (checked, not reported). The DRW ACK comes
 ; before the payload, so only this read shows that the write completed: a
