@@ -329,10 +329,11 @@ uses SWCLK on `uio[2]` and SWDIO on `uio[3]` for a single word-aligned 32-bit
 read or write. Run one protocol at a time.
 
 Before the first SWD read or write, run `swd connect`. It clears old error
-flags, requests debug and system power, and reports whether both are on. If
-the decoder says power is not on yet, run it again. Power stays on between
-requests; connect again after a FAULT, or after the target loses power. Every
-SWD request starts with a line reset and a DPIDR read, as ARM IHI 0031G
+flags and requests debug and system power. The decoder checks CTRL/STAT
+for sticky errors and for both power acknowledgments. Run connect again
+after a sticky error, while power is pending, after a FAULT, or after the
+target loses power. Power stays on between requests. Every SWD request
+starts with a line reset and a DPIDR read, as ARM IHI 0031G
 (B4.3.3) requires, and every read or write sets the access port to 32-bit
 accesses. The upper bits of that setting depend on the target: the default,
 `0x23000002`, is the usual value for a Cortex-M, and `--csw` replaces it.

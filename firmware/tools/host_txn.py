@@ -12,8 +12,8 @@ the SHA-256 of its words (the evidence record names the digest for each run).
           probe (the write phase is the address alone).
     SWD:  connect, then read one word, or write one word, at a word-aligned
           32-bit address. ``connect`` clears old errors, requests debug and
-          system power and reports whether both are on. Run it first, and
-          again until it succeeds: a target may take time to power up. Power
+          system power and checks CTRL/STAT for sticky errors and both power
+          acknowledges. Run it first, and again until it succeeds. Power
           stays on through the line reset that starts every later request
           (ARM IHI 0031G, B4.3.3). Repeat it after a FAULT or a target reset.
 
@@ -96,6 +96,8 @@ SWD_STATUS = {
 #: ABORT: clear every sticky error flag. CTRL/STAT: the debug and system power requests, and their acknowledges.
 SWD_ABORT_CLEAR = 0x0000001E
 SWD_POWER_REQUEST, SWD_POWER_ACK = 0x50000000, 0xA0000000
+#: CTRL/STAT flags cleared by ABORT: WDATAERR, STICKYERR, STICKYCMP, STICKYORUN.
+SWD_STICKY_FLAGS = 0x000000B2
 #: CSW for word accesses (Size 0b010, no address increment). The bits above depend on the target's bus: this is the
 #: usual value for a Cortex-M (privileged data access by the debugger). ``--csw`` replaces it.
 SWD_CSW_WORD = 0x23000002
@@ -108,9 +110,11 @@ class RequestError(ValueError):
 
 
 class ResultError(Exception):
-    """The chip's reply is not a success. ``kind`` is ``status`` (the chip
-    reported an error code, ``status``), ``truncated`` (no status pair) or
-    ``malformed`` (unknown tag, wrong data count, bytes after the status)."""
+    """The reply is truncated, malformed, or reports a failed transaction.
+
+    Connect replies can also fail with ``kind`` set to ``sticky-error`` or
+    ``power-pending`` after the frame itself passes validation.
+    """
 
 
 class TransactionError(ResultError):
@@ -414,9 +418,19 @@ def decode_result(reply: Sequence[int], protocol: str, expect_data: int) -> Resu
         f"the reply ended after {len(data)} data byte(s) without a status pair", frame)
 
 
-def power_is_on(result: Result) -> bool:
-    """Whether a decoded ``swd connect`` reports both power domains acknowledged."""
-    return result.word is not None and result.word & SWD_POWER_ACK == SWD_POWER_ACK
+def decode_swd_connect(reply: Sequence[int]) -> Result:
+    """Decode CTRL/STAT and require clear sticky flags and both power ACKs."""
+    frame = bytes(reply)
+    result = decode_result(frame, "swd", SWD_READ_SLOTS)
+    ctrl_stat = result.word
+    assert ctrl_stat is not None  # decode_result checked all 33 slots
+    if ctrl_stat & SWD_STICKY_FLAGS:
+        raise _frame_error("swd", "sticky-error",
+                           f"sticky error flags set (CTRL/STAT {ctrl_stat:#010x}), connect again", frame)
+    if ctrl_stat & SWD_POWER_ACK != SWD_POWER_ACK:
+        raise _frame_error("swd", "power-pending",
+                           f"power is not on yet (CTRL/STAT {ctrl_stat:#010x}), connect again", frame)
+    return result
 
 
 # =======================================================================
@@ -524,10 +538,10 @@ def main(argv: List[str] | None = None) -> int:
             else:
                 if args.op is None:
                     raise SystemExit("decode swd needs --op (the request's operation)")
-                result = decode_result(reply, "swd", 0 if args.op == "write" else SWD_READ_SLOTS)
-                if args.op == "connect" and not power_is_on(result):
-                    sys.stderr.write(f"error: swd: power is not on yet (CTRL/STAT {result.word:#010x}): connect again\n")
-                    return 1
+                if args.op == "connect":
+                    result = decode_swd_connect(reply)
+                else:
+                    result = decode_result(reply, "swd", 0 if args.op == "write" else SWD_READ_SLOTS)
             print(result.summary() + (f" word={result.word:#010x}" if result.word is not None else ""))
             return 0
         _write_image(image, args.out)

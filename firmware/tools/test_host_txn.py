@@ -24,6 +24,11 @@ def run_main(argv):
     return code, out.getvalue(), err.getvalue()
 
 
+def swd_reply_hex(word):
+    bits = [(word >> k) & 1 for k in range(32)]
+    return " ".join(f"01 {b:02x}" for b in bits + [sum(bits) & 1]) + " 02 00"
+
+
 class TestI2cRequest(unittest.TestCase):
     def test_default_request_matches_assembled_template(self):
         image = ht.I2C_DEFAULT_REQUEST.build_image()
@@ -145,17 +150,25 @@ class TestSwdRequest(unittest.TestCase):
         self.assertIn("csw=0x02000002", err)
 
     def test_connect_reports_whether_power_is_on(self):
-        def reply(word):
-            bits = [(word >> k) & 1 for k in range(32)]
-            return " ".join(f"01 {b:02x}" for b in bits + [sum(bits) & 1]) + " 02 00"
-        code, out, _ = run_main(["decode", "swd", "--op", "connect", "--bytes", reply(0xF0000000)])
+        args = ["decode", "swd", "--op", "connect", "--bytes"]
+        code, out, _ = run_main([*args, swd_reply_hex(0xF0000000)])
         self.assertEqual(code, 0)
         self.assertIn("0xf0000000", out)
         for word in (0x50000000, 0x70000000, 0xD0000000):
             with self.subTest(word=hex(word)):
-                code, out, err = run_main(["decode", "swd", "--op", "connect", "--bytes", reply(word)])
+                code, out, err = run_main([*args, swd_reply_hex(word)])
                 self.assertEqual((code, out), (1, ""))
                 self.assertIn("power is not on yet", err)
+
+    def test_connect_rejects_sticky_errors_even_if_power_is_already_on(self):
+        args = ["decode", "swd", "--op", "connect", "--bytes"]
+        for word in (0xF0000080, 0xF0000020, 0xF0000010, 0xF0000002, 0x50000080):
+            with self.subTest(ctrl_stat=hex(word)):
+                code, out, err = run_main([*args, swd_reply_hex(word)])
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("sticky error", err)
+                self.assertIn(f"{word:#010x}", err)
+                self.assertNotIn("power is not on yet", err)
 
     def test_refusals(self):
         cases = [

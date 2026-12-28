@@ -49,6 +49,17 @@ class HostTransactionRecordTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "assembled"):
             evidence.check_images(row.replace(digest, "0" * 64))
 
+    def test_csw_field_cannot_be_ignored_as_case_text(self):
+        request = ht.SwdRequest("read", 0x20000004)
+        label = ht.describe(request)
+        default_digest = request.build_image().sha256
+        custom_digest = ht.SwdRequest("read", 0x20000004, csw=0x2A000002).build_image().sha256
+        self.assertEqual(evidence.check_images(
+            f"| `{label} csw=0x2A000002 after connect` | `{custom_digest}` | `02 11` |\n"), 1)
+        for suffix in ("csw=0x2A000002", "csw=0x2a000002", "csw=0x2W000002", "after connect csw=0x2A000002"):
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
+                evidence.check_images(f"| `{label} {suffix}` | `{default_digest}` | `02 11` |\n")
+
     def test_rejects_omitted_cases_and_changed_replies_or_timing(self):
         observed = evidence.rows_from_run(self.envelope, self.log)
         for altered in ("".join(self.rows[:-2]), observed.replace("02 03", "02 00"),
