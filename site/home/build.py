@@ -4,12 +4,14 @@
     python3 site/home/build.py --out DIR    write the whole site to DIR
     python3 site/home/build.py --check      build in memory and check it (used by lint)
 
-Every result on the page is counted here from the evidence, not typed in. The page
+Test results are counted here from the evidence, and the design facts are read from the
+README, the UART program and the sign-off summary; neither is typed in. The page
 uses board pair 2 only, and says why: pair 1's link was faulty. Nothing is loaded
 from another server.
 
-DIR gets index.html, the layout picture, the three product PDFs and `demo/` (the
-scene in `site/`). The `viewer` job of `.github/workflows/gds.yaml` builds into
+DIR gets index.html, the layout picture, a render of the workbench-io board (cropped
+from docs/images/main-board-top.png in that repository), the three product PDFs and
+`demo/` (the scene in `site/`). The `viewer` job of `.github/workflows/gds.yaml` builds into
 `gh-pages/`, and then the Tiny Tapeout viewer action adds its three files there and
 publishes everything together. That action APPENDS a page that redirects to its 3D
 viewer to index.html. The page therefore ends in an unclosed comment, which makes
@@ -33,8 +35,18 @@ FOLLOW = "20261227-211016-b43805c"
 CAN = "20261227-190958-20bd873"
 TRACK = "20261227-053900-582146c"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
+WORKBENCH = "https://github.com/2AMLogic/workbench-io"
 PAGES = "https://2amlogic.github.io/sg13cmos5l-protocol-emulator/"
 NAMES = {"uart": "UART", "can": "CAN", "i2c": "I²C", "spi": "SPI", "ws2812": "WS2812"}
+# Name, rate as the README's protocol table gives it, program, row in that table.
+PROTOCOLS = [
+    ("UART", "1 Mbaud", "uart_tx", 1), ("SPI, all four modes", "12.5 MHz", "spi_mode0_burst3", 3), ("I²C", "400 kHz", "i2c_fast", 4),
+    ("WS2812 LEDs", "793.7 kbit/s", "ws2812", 5), ("PS/2 device", "12.2–12.4 kHz", "ps2_device", 6),
+    ("SWD debug probe", "5.56 MHz", "swd_probe", 7), ("Low-speed USB, sending", "1.515 Mbit/s", "usb_ls_tx", 8),
+    ("CAN 2.0A", "125 kbit/s", "can_2a", 9), ("1-Wire", "15.0–16.6 kbit/s", "onewire_master", 10),
+    ("Modbus RTU", "115.2 kbaud", "modbus_rtu", 11), ("DMX512 lighting", "250 kbaud", "dmx512_tx", 12),
+    ("DALI lighting", "1,200 bit/s", "dali_master", 13), ("MIDI", "31.25 kbaud", "midi_tx", 14),
+    ("NEC infrared", "37.99 kHz", "nec_ir", 15), ("I²S audio, sending", "3.125 MHz", "i2s_tx", 15), ("JTAG", "5.56 MHz", "jtag_probe", 16)]
 END = "\n<!-- Anything appended below is ignored; see site/home/build.py."
 
 
@@ -59,6 +71,42 @@ def find(pattern: str, text: str) -> tuple[str, ...]:
     if not match:
         raise SystemExit(f"build.py: the record no longer holds {pattern!r}")
     return match.groups()
+
+
+def entry() -> dict[str, str]:
+    """The contest sections: facts read from the README, the UART program and the sign-off summary."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8").replace("`", "")
+    rows = {int(ln.split("|")[1]): ln for ln in readme.splitlines() if re.match(r"\| \d+ \| \*\*", ln)}
+    assert set(rows) == {p[3] for p in PROTOCOLS} | {2}, "the README's protocol table changed"  # row 2 is UART receive
+    for name, rate, program, row in PROTOCOLS:
+        assert all(x in rows[row] for x in (rate, f"{program}.asm", "SDF")), f"{name}: the README row no longer matches"
+    proto = "".join(f'<a href="{REPO}/blob/main/firmware/asm/{p}.asm"><b>{n}</b><span>{r}{" carrier" if n.startswith("NEC") else ""}'
+                    f'{" bit clock" if "I²S" in n else ""}</span></a>' for n, r, p, _ in PROTOCOLS)
+
+    source = (ROOT / "firmware/asm/uart_tx.asm").read_text(encoding="utf-8")
+    loop = find(r"^f1_bit:\n\.cyclesec \w+\n([\s\S]*?)\.endcyclesec", source)[0]
+    say = {"MOV": "copy the byte", "AND": "keep one bit", "OUT": "drive the pin", "SHF": "next bit into place",
+           "SUB": "count down", "WAIT": "wait", "BNZ": "repeat"}
+    code, total = [], 0
+    for line in loop.splitlines():
+        op, args = line.split(";")[0].split(None, 1)
+        cycles = int(args) + 1 if op == "WAIT" else 1
+        total += cycles
+        code.append(f'{op:<5}{args.strip():<13}<span class="dim">{cycles:>2}  {say[op]}</span>')
+    assert total == 50, "the UART bit loop is no longer 50 cycles"
+
+    audit = json.loads((ROOT / "docs/data/silicon_assurance_summary.json").read_text(encoding="utf-8"))
+    signoff, head = audit["signoff_provenance"], audit["headline_summary"]
+    width, height = signoff["die_bbox_um"][2:]
+    return {
+        "NP": str(len(PROTOCOLS)), "PROTO": proto, "CODE": "\n".join(code), "CYC": f"{total} cycles",
+        "RUN": f"{REPO}/actions/runs/{signoff['ci_run_id']}", "DIE": f"{width / 1000:.2f} × {height / 1000:.2f} mm",
+        "CELLS": f"{signoff['stdcell_instance_count']:,}",
+        "SLACK": f"{float(find(r'Setup WS [+]([0-9.]+) ns slow', head['track5_sta_timing'])[0]):.1f}",
+        "THM": find(r"^\| Lean 4 theorems .*\| (\d+) \|$", readme)[0],
+        "LEC": find(r"^\| Equivalence against .*\| (\d+ of \d+) port bundles", readme)[0],
+        "BUG": find(r"^\| Planted .*\| (\d+ of \d+) \|$", readme)[0],
+    }
 
 
 def page() -> str:
@@ -94,10 +142,11 @@ def page() -> str:
         "CAN": acked, "HOLD": "1", "SIM": str(sum(int(r[0]) for r in rows)), "E1": f"{int(err1):,}", "E2": err2,
         "DROP1": drop1, "FAIL1": fail1, "TRY1": try1,
         "TBL": table, "NAMES": json.dumps(NAMES, ensure_ascii=False), "DATA": json.dumps(data, separators=(",", ":")),
-        "REPO": REPO, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
+        "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
         "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "CR": CAN, "TR": TRACK,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
+    fill.update(entry())
     html = (Path(__file__).parent / "template.html").read_text(encoding="utf-8")
     html = re.sub(r"@@([A-Z0-9]+)@@", lambda m: fill[m[1]], html)
     return html.rstrip() + END + "\n"
@@ -113,13 +162,16 @@ def check(html: str) -> list[str]:
     for path in re.findall(re.escape(f"{REPO}/blob/main/") + r"([^\"#]+)", html):
         if not (ROOT / path).is_file():
             bad.append(f"broken link to {path}")
-    for name in re.findall(r'(?:href|src)="([^":]+)"', html):
+    for name in re.findall(r'(?:href|src)="([^":#]+)"', html):
         if name not in {*FILES, "demo/", "tinytapeout.gds"}:
             bad.append(f"link to a file the site does not have: {name}")
+    for anchor in re.findall(r'href="#([^"]+)"', html):
+        if f'id="{anchor}"' not in html:
+            bad.append(f"link to a section the page does not have: {anchor}")
     return bad
 
 
-FILES = {"die.jpg": "docs/product/img/die.jpg", "datasheet.pdf": "docs/product/datasheet.pdf",
+FILES = {"die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/instrument.jpg", "datasheet.pdf": "docs/product/datasheet.pdf",
          "programming-guide.pdf": "docs/product/programming-guide.pdf", "product-brief.pdf": "docs/product/product-brief.pdf"}
 
 
