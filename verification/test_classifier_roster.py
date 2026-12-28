@@ -10,9 +10,8 @@ Covers:
    3. The set: `roster_set.json` pins its SHA-256 (`--check`), it has the
       committed composition, it is deterministic, it reads back identically
       by trace id, and #864's test-set hash is unchanged.
-   4. The encoders: the raw traffic of every member is what its reference
-      model accepts (MIDI, DMX512, I2S, PS/2, SWD, JTAG, USB low-speed) or what
-      its timing definition says (NEC, Modbus RTU, 10BASE-T).
+   4. The encoders: raw traffic is checked against reference decoders or
+      protocol timing, including differential 10BASE-T and both USB speeds.
    5. The scorer: hand-computed outcomes at member and family level, the
       strict #869 rate beside the family-aware one, and negative controls.
 
@@ -36,7 +35,9 @@ if str(VERIFICATION_DIR) not in sys.path:
     sys.path.insert(0, str(VERIFICATION_DIR))
 
 from classifier import answers, generate, roster, score, traces  # noqa: E402
-from reference_models import dmx512, i2s, jtag, midi, modbus_rtu, ps2, swd, uart, usb_ls  # noqa: E402
+from reference_models import (  # noqa: E402
+    can_2a, dali, dmx512, ethernet_10bt, i2s, jtag, midi, modbus_rtu, ps2, swd, uart, usb_ls,
+)
 
 
 def _signal(wire):
@@ -161,6 +162,21 @@ class SetTests(unittest.TestCase):
         bauds = {t.param("baud") for t in self.trace_set if t.label == "uart"}
         self.assertIn(31250, bauds)
         self.assertEqual({t.param("baud") for t in self.trace_set if t.label == "midi"}, {31250})
+
+    def test_dali_and_onewire_cuts_start_inside_the_first_frame(self) -> None:
+        labels_with_cuts = set()
+        master = random.Random(roster.ROSTER_SEED)
+        for trace in self.trace_set:
+            seed = master.getrandbits(64)
+            kind = trace.param("kind")
+            cut = trace.param("cut_ns")
+            if kind in ("dali", "onewire") and cut is not None:
+                raw = _raw(kind, seed)
+                self.assertGreater(cut, raw.frame_start_ns, trace.trace_id)
+                self.assertLess(cut, raw.frame_end_ns, trace.trace_id)
+                self.assertEqual(raw.frame_start_ns, raw.wires[0][1][0][0], trace.trace_id)
+                labels_with_cuts.add(kind)
+        self.assertEqual(labels_with_cuts, {"dali", "onewire"})
 
     def test_864_test_set_hash_is_unchanged(self) -> None:
         pin = json.loads((VERIFICATION_DIR / "classifier" / "test_set.json").read_text(encoding="utf-8"))
@@ -291,17 +307,38 @@ class EncoderTests(unittest.TestCase):
                     self.assertEqual(scan.tdo_bits, [0])
         self.assertEqual(instructions, {"IR", "IDCODE", "BYPASS"})
 
-    def test_usb_low_speed_decodes(self) -> None:
-        for seed in range(6):
-            raw = self.check("usb_ls", seed)
-            dp, dm = (_signal(w) for w in raw.wires)
-            bit = raw.bit_time_ns
-            n = int(max(t for w in raw.wires for t, _ in w[1]) / bit) + 20
-            samples = [(k, dp.value_at((k + 0.5) * bit), dm.value_at((k + 0.5) * bit)) for k in range(n)]
-            res = usb_ls.UsbLsReceiver(nominal_bit_period=1.0, rate_tolerance_pct=3.0).decode(samples, t_end=n)
-            self.assertFalse(res.violations), (seed, [str(v) for v in res.violations[:3]])
-            self.assertEqual(len(res.packets), raw.params["packets"])
-            self.assertEqual(usb_ls.state_to_pins("J"), (0, 1))
+    def test_usb_packets_and_setup_transactions_decode_at_both_speeds(self) -> None:
+        for kind, idle in (("usb_ls", (0, 1)), ("usb_fs", (1, 0))):
+            setups = 0
+            for seed in range(40):
+                raw = self.check(kind, seed)
+                dp, dm = (_signal(w) for w in raw.wires)
+                self.assertEqual((dp.initial, dm.initial), idle)
+                self.assertEqual((raw.label, raw.bit_time_ns is None),
+                                 (traces.UNKNOWN, True) if kind == "usb_fs" else ("usb_ls", False))
+                self.assertEqual((dp.transitions[0][1], dm.transitions[0][1]), idle[::-1])
+                for signal in (dp, dm):
+                    self.assertGreater(signal.transitions[0][0], 0)
+                    self.assertLessEqual(abs(signal.transitions[0][0] - raw.frame_start_ns), 1)
+
+                # Sample at the generated bit centers. Full speed swaps the
+                # J/K pin mapping, so normalize it for the low-speed decoder.
+                bit = raw.params["bit_period_ns"]
+                n = int(max(dp.transitions[-1][0], dm.transitions[-1][0]) / bit) + 20
+                plus, minus = (dm, dp) if kind == "usb_fs" else (dp, dm)
+                samples = [(k, plus.value_at((k + 0.5) * bit), minus.value_at((k + 0.5) * bit))
+                           for k in range(n)]
+                res = usb_ls.UsbLsReceiver(nominal_bit_period=1.0).decode(samples, t_end=n)
+                self.assertFalse(res.violations, (kind, seed, res.violations[:3]))
+                self.assertEqual(len(res.packets), raw.params["packets"])
+                for i, packet in enumerate(res.packets):
+                    if packet.pid_name == "SETUP":
+                        data, handshake = res.packets[i + 1:i + 3]
+                        self.assertEqual(data.pid_name, "DATA0")
+                        self.assertEqual(len(data.data), 8)
+                        self.assertEqual(handshake.pid_name, "ACK")
+                        setups += 1
+            self.assertGreater(setups, 0, kind)
 
     def test_swd_frames_follow_the_adi_v5_shapes(self) -> None:
         operations = set()
@@ -357,36 +394,82 @@ class EncoderTests(unittest.TestCase):
                 ratio = width / unit
                 self.assertTrue(0.85 <= ratio <= 1.15 or 15.0 <= ratio <= 17.0, ratio)
 
-    def test_eth_10bt_is_manchester_and_usb_fs_is_unknown(self) -> None:
-        raw = self.check("eth_10bt", 3)
-        self.assertEqual(raw.label, traces.UNKNOWN)
-        self.assertIsNone(raw.bit_time_ns)
-        self.assertEqual(roster._crc32(b"123456789"), 0xCBF43926)  # the published check value
-        sig = _signal(raw.wires[0])
-        edges = sig.transitions
-        bit = 1e9 / raw.params["bit_rate"]
-        gaps = [b - a for (a, _), (b, _) in zip(edges, edges[1:])]
-        for gap in gaps:                           # a mid-bit transition in every bit, or the inter-frame gap
-            self.assertTrue(gap <= bit * 1.01 or gap >= 96 * bit * 0.99, gap)
-        self.assertEqual(raw.params["preamble_bits"], 62)
+    def test_ethernet_decodes_every_burst_on_the_differential_pair(self) -> None:
         for seed in range(40):
-            fs = self.check("usb_fs", seed)
-            self.assertEqual((fs.label, fs.params["kind"], fs.bit_time_ns), (traces.UNKNOWN, "usb_fs", None))
-            dp, dm = fs.wires
-            self.assertEqual((dp[0], dm[0]), (1, 0))
-            self.assertEqual((dp[1][0][1], dm[1][0][1]), (0, 1))
-            for wire in fs.wires:
-                self.assertGreater(wire[1][0][0], 0)
-                self.assertLessEqual(abs(wire[1][0][0] - fs.frame_start_ns), 1)
+            raw = self.check("eth_10bt", seed)
+            self.assertEqual(raw.label, traces.UNKNOWN)
+            self.assertIsNone(raw.bit_time_ns)
+            pos, neg = (_signal(w) for w in raw.wires)
+            self.assertEqual((pos.initial, neg.initial), (0, 0))
+            times = sorted({t for sig in (pos, neg) for t, _ in sig.transitions})
+            burst = []
+            frames = 0
+            for t in times:
+                pair = pos.value_at(t), neg.value_at(t)
+                burst.append((int(t) * 1000, *pair))
+                if pair == (0, 0):
+                    frame, worst_edge_ps = ethernet_10bt.decode(burst)
+                    self.assertEqual(len(frame), 64)
+                    self.assertLessEqual(worst_edge_ps, 1_000)
+                    frames += 1
+                    burst.clear()
+            self.assertFalse(burst)
+            self.assertEqual(frames, raw.params["frames"])
 
-    def test_864_members_come_from_864_builders(self) -> None:
-        for label in ("can_2a", "i2c", "spi", "ws2812", "onewire", "dali"):
+    def test_can_decodes_through_terminal_stuff_bits(self) -> None:
+        terminal_stuffs = 0
+        for seed in range(50):
+            raw = self.check("can_2a", seed)
+            sig = _signal(raw.wires[0])
+            period = raw.bit_time_ns
+            edges = sig.transitions
+            # A recessive run this long separates frames. Decode each
+            # against its own SOF so interframe gaps have no bit phase.
+            starts = [edges[0][0], *(t for (rise, _), (t, level) in zip(edges, edges[1:])
+                                     if level == 0 and t - rise >= 10 * period)]
+            self.assertEqual(len(starts), raw.params["frames"])
+            ends = [t - period for t in starts[1:]] + [edges[-1][0] + 16 * period]
+            rx = can_2a.CanReceiver(period)
+            for start, end in zip(starts, ends):
+                result = rx.decode(sig, start, end)
+                self.assertFalse(result.violations, (seed, result.violations))
+                self.assertEqual(len(result.frames), 1)
+                frame = result.frames[0]
+                self.assertTrue(frame.crc_ok)
+                self.assertIsNotNone(frame.ack_slot_level)
+                bits = can_2a.frame_bits(frame.can_id, bytes(frame.data))
+                body = bits + can_2a.crc_sequence(bits)
+                terminal_stuffs += len(can_2a.stuff_bits(body)) - len(can_2a.stuff_bits(body, terminal_stuff=False))
+        self.assertGreater(terminal_stuffs, 0)
+
+    def test_dali_intervals_are_valid_at_1200_baud(self) -> None:
+        for seed in range(50):
+            raw = self.check("dali", seed)
+            sig = _signal(raw.wires[0])
+            te = raw.bit_time_ns / 2
+            for start, width, word in raw.params["frames"]:
+                data_end = start + 2 * (width + 1) * te
+                times = [t for t, _ in sig.transitions if start <= t < data_end]
+                self.assertEqual(times[0], start)
+                for a, b in zip(times, times[1:]):
+                    self.assertIn(dali.forward_run((b - a) / 20), (1, 2))
+                levels = [sig.value_at(start + (k + 0.5) * te) for k in range(2 * (width + 1))]
+                if width == 16:
+                    self.assertEqual(dali.decode_forward(levels), word)
+                else:
+                    self.assertEqual(levels, dali.cells(word, width)[:-4])
+            start, width, _ = raw.params["frames"][0]
+            self.assertEqual(raw.frame_start_ns, start)
+            self.assertAlmostEqual(raw.frame_end_ns, start + (2 * (width + 1) + 4) * te, delta=1)
+
+    def test_reused_864_builders_keep_their_labels(self) -> None:
+        for label in ("i2c", "spi", "ws2812", "onewire"):
             raw = _raw(label, 2)
             self.assertEqual((raw.label, raw.params["kind"]), (label, label))
         for label in ("noise", "idle", "stuck"):
             raw = _raw(label, 2)
             self.assertEqual((raw.label, raw.params["kind"]), (traces.UNKNOWN, label))
-        self.assertEqual(_raw("dali", 2).bit_time_ns, 2.0 * _raw("dali", 2).params["te_ns"])
+
 
 
 class ScorerTests(unittest.TestCase):
