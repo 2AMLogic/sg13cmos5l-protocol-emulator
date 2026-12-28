@@ -366,7 +366,7 @@ following RDBUFF read is accepted; a WAIT there leaves it unconfirmed. I2C
 reports `0x03` when a held-low line prevents the START or the STOP.
 The [RTL bench](../verification/test_firmware_host_txn.py) checks the bus,
 reply and image digests against the protocol models. The
-[RTL evidence record](../verification/records/firmware-host-txn/records/20261228-112315-4aa0dc4.md)
+[RTL evidence record](../verification/records/firmware-host-txn/records/20261228-135537-4a9b77a.md)
 lists the image digest and result of every request.
 
 Notes, all from the cited records:
