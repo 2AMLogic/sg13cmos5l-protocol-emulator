@@ -59,6 +59,18 @@ def _epp(data, ready, address_ack, turnaround, data_ack):
 
         addr, end = strobe(1, ready, address_ack)
         read, finish = strobe(2, turnaround, data_ack)
+        # Enter write mode while still floating, preload the address
+        # latch, then drive it. Release the bus before selecting read.
+        write = trace.edges(0)
+        direction = trace.edges(0, "oe")
+        assert len(write) == 3 and len(direction) == 2
+        selected, released = write[1][0], write[2][0]
+        enabled, floating = direction[0][0], direction[1][0]
+        assert selected < enabled < addr < end < floating < released < read
+        assert trace.at(selected) == (6, 0, 0)
+        assert trace.at(enabled - 1) == (6, 0x31, 0)
+        assert trace.at(enabled) == (6, 0x31, 255)
+        assert trace.at(released) == (7, 0x31, 0)
         assert trace.at(addr - 1) == (6, 0x31, 255)
         for t in range(addr, end):
             assert trace.at(t) == (4, 0x31, 255)

@@ -20,7 +20,7 @@ def tty(t, tick, expected):
 def tones(t, baud, hz):
     # Integrate the expected half-cycle frequency up to each measured crossing.
     edges = t.edges()
-    assert edges[0] == (3, 1)
+    assert edges and edges[0] == (3, 1)
     assert len(edges) - 1 == 2*sum(hz)//baud
     for number, (tick, _) in enumerate(edges[1:], 1):
         elapsed = (tick - 3) / 50_000_000
@@ -63,6 +63,7 @@ def hdlc(t):
     edges = t.edges()
     assert edges and all((x-3) % 5208 == 0 for x, _ in edges)
     levels = [0] + [t.at(x)[0] for x in range(3+2604, edges[-1][0], 5208)]
+    assert set(levels) == {0, 1}
     frame = "".join("1" if a == b else "0" for a, b in zip(levels, levels[1:]))
     assert frame[:8] == frame[-8:] == "01111110"
     assert "111110" in frame[8:-8] and "111111" not in frame[8:-8]
@@ -82,7 +83,12 @@ def columns(card):
     def check(t):
         expected = [0xA5, 5, 0, 0x43, 11, 0] if card else [0xA5, 0, 0x43, 0]
         assert [v for _, v, _, _ in t.events[1:]] == expected
-        assert all(10 < e < 90 or 110 < e < 190 for e, *_ in t.events[1:])
+        for n, start in enumerate((10, 110)):
+            i = 1 + n*(3 if card else 2)
+            a, b = t.events[i][0], t.events[i+1][0]
+            assert start+5 <= a <= start+7 and b-a == (19 if card else 18)
+            if card:
+                assert t.events[i+2][0] == b+18
     return Case(220, check, {10: (0xA5, 133), 90: (0, 0), 110: (0x43, 139), 190: (0, 0)})
 
 

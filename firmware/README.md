@@ -8,6 +8,14 @@ assembled, and committed as evidence, per
 (the ISA the assembler encodes — its opcode table is the authority this
 tool cites, never re-derives).
 
+## Protocol and instrument examples
+
+[Browse the program table](examples/protocols/TABLE.md) for timed interfaces,
+retro controllers, measurement tools and historical signaling. The
+[example guide](examples/protocols/README.md) covers assembling the programs,
+exporting serial loads and checking the recorded RTL outputs. These
+examples target the 1,024-word candidate and carry separate test records.
+
 ## Layout (DR 0003's fixed shape)
 
 ```

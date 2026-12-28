@@ -8,29 +8,40 @@ def drive(data):
 
 def values(want):
     def check(t):
+        assert t.at(2) == (0, 0, 0)
         assert [row[1] for row in t.events[1:]] == want
         assert all(io == oe == 0 for _, _, io, oe in t.events)
     return check
 
 
-def counter(times, spacing=35):
+def counter(times, spacing=35, expected=None):
     def check(t):
-        values(list(range(1, len(times) + 1)))(t)
+        values(expected if expected is not None else list(range(1, len(times) + 1)))(t)
         for (edge, *_), when in zip(t.events[1:], times):
             assert when <= edge < when + spacing
     return check
 
 
-def stamps(start, stop):
+def stamps(start, stop, image_words):
     def check(t):
+        assert t.events[:2] == [(0, 0, 0, 0), (5, 0, 0, 192)]
+        assert len(t.events) == 12
         raw = [(time, t.at(time)[0]) for bit in (6, 7) for time, state in t.edges(bit, "uio") if state]
         assert len(raw) == 4
         assert all(oe == 192 and not io & 63 for edge, _, io, oe in t.events if edge >= 5)
+        assert all(len(t.edges(bit, "uio")) == 4 for bit in (6, 7))
         def read(i, expected):
             low, a = raw[i]
             high, b = raw[i+2]
             assert expected + 6 <= low <= expected + 8 and high - low == 4
-            return a | b << 8
+            # Each strobe follows its OUT by two clocks. The low-byte
+            # read samples the pre-edge counter three clocks before it.
+            assert t.edges(6, "uio")[2*i+1] == (high, 0)
+            assert t.edges(7, "uio")[2*i+1] == (high+2, 0)
+            assert t.at(low-2) == (a, 0, 192) and t.at(high-2) == (b, 64, 192)
+            absolute = a | b << 8
+            assert absolute == (16 * image_words + 2 + low - 4) % 65536
+            return absolute
         delta = (read(1, stop) - read(0, start)) % 65536
         assert abs(delta - (stop - start)) <= 2
     return check
@@ -56,15 +67,18 @@ def lock_in(t):
 
 def spi():
     inputs = {1: 4, 30: 0}
-    for i in range(8):
-        data = (0xB5 >> (7-i) & 1) << 1
-        inputs[40+100*i] = data
-        inputs[90+100*i] = data | 1
-    inputs.update({840: 0, 860: 4})
+    # Two consecutive bytes, a release after three bits, and a clean restart.
+    for first, byte, count in [(40, 0xB5, 8), (840, 0x4A, 8), (1750, 0xC0, 3), (2210, 0x96, 8)]:
+        for i in range(count):
+            data = (byte >> (7-i) & 1) << 1
+            inputs[first+100*i] = data
+            inputs[first+50+100*i] = data | 1
+    inputs.update({1640: 0, 1660: 4, 2050: 0, 2070: 4, 3010: 0, 3030: 4})
     def check(t):
-        values([0xB5])(t)
-        assert 790 <= t.events[1][0] <= 820
-    return Case(900, check, drive(inputs))
+        values([0xB5, 0x4A, 0x96])(t)
+        for (time, *_), rise in zip(t.events[1:], (790, 1590, 2960)):
+            assert rise <= time <= rise+30
+    return Case(3100, check, drive(inputs))
 
 
 def manchester(half):
@@ -90,17 +104,17 @@ def cases():
     return {
         "photon": Case(850, counter([31, 91, 201, 351, 461, 521, 701, 811]), pulses),
         "coincidence": Case(700, counter([337, 610]), inputs),
-        "pulse_width": Case(700, stamps(30, 120), inputs),
-        "reciprocal": Case(700, stamps(30, 260), inputs),
-        "interval": Case(700, stamps(30, 337), inputs),
+        "pulse_width": Case(700, stamps(30, 120, 31), inputs),
+        "reciprocal": Case(700, stamps(30, 260, 34), inputs),
+        "interval": Case(700, stamps(30, 337, 32), inputs),
         "delay": Case(200, trigger(30), inputs={30: (0, 1)}),
         "pulse_train": Case(1450, pulse_train),
-        "quad_decode": Case(500, values([1, 2, 3, 4, 3, 2, 1, 0, 255]), wheel),
+        "quad_decode": Case(500, counter(range(25, 450, 50), 30, [1, 2, 3, 4, 3, 2, 1, 0, 255]), wheel),
         "geiger": Case(850, counter([31, 351, 701]), pulses),
         "laser_sync": Case(700, trigger(337), inputs),
         "lock_in": Case(300, lock_in),
         "spi_monitor": spi(),
         "manchester": manchester(250),
         "manchester.slow": manchester(500),
-        "divider": Case(850, values([1, 2, 3, 4]), pulses),
+        "divider": Case(850, counter([91, 351, 521, 811], 16), pulses),
     }

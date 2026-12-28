@@ -10,8 +10,8 @@ from typing import Callable
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "firmware/tools"), str(ROOT / "verification")]
-import pages
-from reference_models import isa
+import pages  # noqa: E402
+from reference_models import isa  # noqa: E402
 
 
 @dataclass(frozen=True)
