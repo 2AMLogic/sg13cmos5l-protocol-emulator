@@ -98,6 +98,31 @@ def damage_test(check, trace):
     return counts
 
 
+def single_bit_sweep(check, trace):
+    """Flip each pin separately on up to 32 evenly distributed changes.
+
+    Include both ends of long captures. Each mutation spans just one
+    interval, leaving all other states and edge times unchanged.
+    """
+    events = trace.events
+    last = len(events) - 1
+    steps = min(last, 32)
+    indices = [1] if steps == 1 else [1 + (last - 1)*i//(steps - 1) for i in range(steps)]
+    for index in indices:
+        for column, port in enumerate(("UO", "UIO", "OE"), 1):
+            for bit in range(8):
+                state = list(events[index])
+                state[column] ^= 1 << bit
+                broken = events.copy()
+                broken[index] = tuple(state)
+                try:
+                    check(Trace(broken))
+                except AssertionError:
+                    continue
+                raise AssertionError(f"decoder accepted a flipped {port}{bit} at edge {state[0]}")
+    return 24 * steps
+
+
 def verify(words, case):
     trace = simulate(words, case)
     case.check(trace)
@@ -167,7 +192,7 @@ def table():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["list", "check", "audit", "build", "table"])
+    parser.add_argument("command", choices=["list", "check", "audit", "sweep", "build", "table"])
     parser.add_argument("name", nargs="?", help="example key or group (default all)")
     parser.add_argument("--out", type=Path, help="output directory for build")
     args = parser.parse_args()
@@ -182,10 +207,10 @@ def main():
         return
     group = args.name if args.name in GROUPS else None
     entries, cases = inventory(group)
-    if args.command == "audit":
+    if args.command in ("audit", "sweep"):
         captured = {k: v for g in ([group] if group else GROUPS)
                     for _, _, records in captures(g) for k, v in records.items()}
-        if args.name is None and (HERE / "TABLE.md").read_text() != table():
+        if args.command == "audit" and args.name is None and (HERE / "TABLE.md").read_text() != table():
             parser.error("TABLE.md is stale, regenerate with the table command")
     if args.name and args.name not in GROUPS:
         if args.name not in entries:
@@ -194,6 +219,16 @@ def main():
     for key, ex in entries.items():
         if args.command == "build":
             export(ex, args.out / key)
+        elif args.command == "sweep":
+            for name, result in captured.items():
+                if name.split(".")[0] == key:
+                    trace = Trace([tuple(event) for event in result["events"]])
+                    try:
+                        count = single_bit_sweep(cases[name].check, trace)
+                    except Exception:
+                        print(f"FAIL {name}", file=sys.stderr)
+                        raise
+                    print(f"PASS {name}: rejected {count} single-bit faults")
         elif args.command == "list":
             print(f"{key:22} {ex.name:30} {ex.rate}  {ex.role}")
         else:

@@ -1,5 +1,5 @@
 """Decode pin captures without using generated waveform tables or assembly."""
-from engine import Case
+from engine import Case, output_only
 
 
 def spans(t, widths, unit=1):
@@ -110,4 +110,5 @@ def cases():
     }
     for key, ms in [("wwvb", 800), ("dcf77", 200), ("msf", 500)]:
         tests[key] = Case(50000010, lambda t, ms=ms: spans(t, [ms, 1000-ms], 50000))
-    return tests
+    return {key: output_only(case, 255 if key in ("card", "paper") else 1)
+            for key, case in tests.items()}

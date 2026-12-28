@@ -1,5 +1,5 @@
 """Reference measurements derived from the externally applied edges."""
-from engine import Case
+from engine import Case, output_only
 
 
 def drive(data):
@@ -39,6 +39,7 @@ def stamps(start, stop, image_words):
             assert t.edges(6, "uio")[2*i+1] == (high, 0)
             assert t.edges(7, "uio")[2*i+1] == (high+2, 0)
             assert t.at(low-2) == (a, 0, 192) and t.at(high-2) == (b, 64, 192)
+            assert t.at(high+2) == (b, 0, 192)
             absolute = a | b << 8
             assert absolute == (16 * image_words + 2 + low - 4) % 65536
             return absolute
@@ -107,12 +108,12 @@ def cases():
         "pulse_width": Case(700, stamps(30, 120, 31), inputs),
         "reciprocal": Case(700, stamps(30, 260, 34), inputs),
         "interval": Case(700, stamps(30, 337, 32), inputs),
-        "delay": Case(200, trigger(30), inputs={30: (0, 1)}),
-        "pulse_train": Case(1450, pulse_train),
+        "delay": output_only(Case(200, trigger(30), inputs={30: (0, 1)}), 1),
+        "pulse_train": output_only(Case(1450, pulse_train), 1),
         "quad_decode": Case(500, counter(range(25, 450, 50), 30, [1, 2, 3, 4, 3, 2, 1, 0, 255]), wheel),
         "geiger": Case(850, counter([31, 351, 701]), pulses),
-        "laser_sync": Case(700, trigger(337), inputs),
-        "lock_in": Case(300, lock_in),
+        "laser_sync": output_only(Case(700, trigger(337), inputs), 1),
+        "lock_in": output_only(Case(300, lock_in), 3),
         "spi_monitor": spi(),
         "manchester": manchester(250),
         "manchester.slow": manchester(500),

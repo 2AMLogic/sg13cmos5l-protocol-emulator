@@ -2,6 +2,13 @@
 from engine import Case
 
 
+def _pins(trace, outputs, *, data=0, enables=0):
+    """Check the mode-drop state and keep unused pins quiet throughout."""
+    assert trace.events and trace.events[0] == (0, 0, 0, 0)
+    for _, uo, uio, oe in trace.events:
+        assert not (uo & ~outputs or uio & ~data or oe & ~enables)
+
+
 def _gpib(strobes):
     # Released NRFD admits a byte. The listener holds off more data until
     # it has released NDAC and rearmed. No idle polling in the test driver.
@@ -13,11 +20,11 @@ def _gpib(strobes):
         inputs[t + 20] = (0, 0)
 
     def check(trace):
+        _pins(trace, 255, enables=3)
         dav = trace.edges(0, "oe")
         assert len(dav) == 12
         # DIO remains clear during startup and the initial NDAC check.
         assert all(trace.at(t) == (0, 0, 0) for t in range(8))
-        assert all(io == 0 and not oe & ~3 for _, _, io, oe in trace.events)
         assert [t for t, active in dav if active] == strobes
         data = []
         for idx, t in enumerate(strobes):
@@ -35,6 +42,7 @@ def _gpib(strobes):
         eoi = trace.edges(1, "oe")
         assert len(eoi) == 2
         assert dav[-3][0] < eoi[0][0] < strobes[-1] < dav[-1][0] < eoi[1][0]
+        assert trace.at(eoi[0][0] - 1) == (10 ^ 255, 0, 0)
         assert trace.at(eoi[0][0])[0] == trace.at(eoi[1][0])[0] == (10 ^ 255)
         assert trace.events[-1][1:] == (255, 0, 0)
 
@@ -43,11 +51,11 @@ def _gpib(strobes):
 
 def _hpil(trace):
     # Decode a sequence of balanced pulses separated by the idle level.
+    _pins(trace, 3)
     groups = []
     pulses = []
     start = 0
-    for (t, level, io, oe), (end, *_) in zip(trace.events, trace.events[1:]):
-        assert not (io or oe)
+    for (t, level, *_), (end, *_) in zip(trace.events, trace.events[1:]):
         if level:
             assert level in (1, 2) and end - t == 50
             if not pulses:
@@ -75,9 +83,9 @@ def _hpil(trace):
 def _spacewire(trace):
     # Recover bit clock by XOR. Check the ECSS first-NULL sequence and
     # parity over the previous code and next character's type bit.
+    _pins(trace, 3)
     bits = []
-    for (t, ds, io, oe), (end, nxt, *_rest) in zip(trace.events, trace.events[1:]):
-        assert not (io or oe)
+    for (t, ds, *_), (end, nxt, *_) in zip(trace.events, trace.events[1:]):
         assert ds ^ nxt in (1, 2)
         if bits:
             assert end - t == 5
@@ -108,13 +116,15 @@ def _scale(digits, start, half, request):
             t += half
 
     def check(trace):
+        _pins(trace, 0x8F, enables=int(request))
+        # Data is cleared between VALID pulses. The request is released
+        # before any completed nibble can be presented.
+        assert all(v == 0 or (v & 128 and not oe) for _, v, _, oe in trace.events)
         if request:
             req = trace.edges(0, "oe")
             assert len(req) == 2 and req[0][1] == 1
             assert 500_000 <= req[1][0] - req[0][0] < 7_500_000
             assert start <= req[1][0] < start + half
-        else:
-            assert all(oe == 0 for _, _, _, oe in trace.events)
         valid = trace.edges(7)
         assert len(valid) == 2 * len(digits)
         for i, clock in enumerate(complete):
@@ -155,23 +165,28 @@ def cases():
 
 
 def _camac(trace):
+    _pins(trace, 15, data=255, enables=255)
     assert trace.edges() == trace.edges(1) == [(3, 1), (8, 0), (158, 1)]
     # The read latch starts clear and is enabled during the idle bus
     # interval, before asserting B and N1 for the first command.
-    assert trace.at(3) == (15, 0, 0)
+    assert all(oe == (255 if t >= 5 else 0) for t, _, _, oe in trace.events)
     assert trace.at(7) == (15, 0, 255)
     for bit, start in [(2, 28), (3, 43)]:
         strobes = trace.edges(bit)
         assert strobes[:1] == [(3, 1)]
         assert strobes[1::2] == [(start + i * 50, 0) for i in range(3)]
         assert strobes[2::2] == [(start + i * 50 + 10, 1) for i in range(3)]
-    for sample, value in enumerate([0xA5, 0x0F, 0x7E]):
-        t = 8 + sample * 50
-        assert trace.at(t + 29)[1:] == (value, 255)
-        assert trace.at(t + 49)[1:] == (value, 255)
+    # Each distinct input byte must be latched in the second half of
+    # S1. No changes are allowed during S2 or between commands.
+    changes = [(curr[0], curr[2]) for prev, curr in zip(trace.events, trace.events[1:])
+               if curr[2] != prev[2]]
+    assert [value for _, value in changes] == [0xA5, 0x0F, 0x7E]
+    for sample, (t, _) in enumerate(changes):
+        assert 5 <= t - (28 + sample * 50) < 10
 
 
 def _nim(trace):
+    _pins(trace, 1)
     assert len(trace.events) == 5
     for i, start in enumerate([34, 103]):
         t = trace.events[1 + i * 2][0]
@@ -180,6 +195,7 @@ def _nim(trace):
 
 
 def _camera(trace):
+    _pins(trace, 3)
     assert len(trace.events) == 5
     t = trace.events[1][0]
     assert 51 <= t <= 53
@@ -202,8 +218,9 @@ def _uart(protocol):
     end = start + round(size * length * period)
 
     def check(trace):
+        _pins(trace, 3)
         assert trace.edges(1) == [(3, 1), (end, 0)]
-        assert all(v <= 3 and not (u or e) for _, v, u, e in trace.events)
+        assert trace.at(end) == (int(not sdi), 0, 0)
         if sdi:
             assert trace.edges()[:3] == [(3, 1), (600_003, 0), (start, 1)]
         else:
@@ -231,7 +248,6 @@ def _uart(protocol):
     return Case(end + 10, check)
 
 
-
 def _irig(period):
     # P0 and Pr, 42 seconds in BCD with a separator at bit 5, then P1.
     # Slightly jitter both edges of each pulse independently.
@@ -245,6 +261,7 @@ def _irig(period):
         inputs[t + (2, 5, 8)[symbol] * period // 10 - 10 * (i % 4)] = (0, 0)
 
     def check(trace):
+        _pins(trace, 0x83)
         valid = trace.edges(7)
         assert len(valid) == 2 * len(symbols)
         for i, start in enumerate(starts):
@@ -260,6 +277,7 @@ def _irig(period):
 
 def _ltc(trace):
     # All cells have a boundary edge. A half-cell edge codes a one.
+    _pins(trace, 1)
     transitions = {t - 3 for t, _ in trace.edges()}
     assert all(t % 12_500 == 0 and 0 <= t < 2_000_000 for t in transitions)
     bits = []
@@ -274,9 +292,13 @@ def _ltc(trace):
 
 
 def _endat(trace):
-    assert trace.edges() == [(3, 1)] + [(53 + j * 25, j % 2) for j in range(20)]
+    _pins(trace, 7)
+    clock = trace.edges()
+    assert clock == [(3, 1)] + [(53 + j * 25, j % 2) for j in range(20)]
     assert trace.edges(2) == [(153, 1), (453, 0)]
-    data = [trace.at(t)[0] >> 1 & 1 for t, high in trace.edges() if high and 153 < t < 453]
+    # Change DATA only on falling clock edges and clear it on turnaround.
+    assert all(153 <= t <= 453 and (t, 0) in clock for t, _ in trace.edges(1))
+    data = [trace.at(t)[0] >> 1 & 1 for t, high in clock if high and 153 < t < 453]
     assert data[:3] == [0, 0, 0]
     assert data[3:] == [1 - b for b in data[:3]]
     assert trace.events[-1][1:] == (1, 0, 0)
@@ -295,7 +317,9 @@ def _teds(absent=False):
             inputs[t + (350 if record >> i & 1 else 2400)] = (0, 1)
 
     def check(trace):
-        assert all(io == 0 and oe in (0, 1) for _, _, io, oe in trace.events)
+        _pins(trace, 0x81, enables=1)
+        # Capture data only during the released portion of a read slot.
+        assert all(v == 0 or (v & 128 and not oe) for _, v, _, oe in trace.events)
         bus = trace.edges(0, "oe")
         assert bus[:2] == [(5, 1), (25_005, 0)]
         if absent:
