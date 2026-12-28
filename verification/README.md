@@ -102,7 +102,9 @@ coverage.
   Silence and one damaged CAN frame leave CAN held. A 1-Mbaud UART stream
   then causes rejection, pin release and a UART acceptance. The installed
   peer answers a request with the expected XOR byte. On the reverse switch
-  the UART peer continues transmitting and CAN remains undetected for 12 ms.
+  the bench captures eight complete classifier writes. It checks W1 and W2
+  transitions for each two-wire name and compares every byte with the
+  supervisor model's decision on the recorded pins.
   A second cold boot identifies I²C and SPI with Engine 2 stopped and the
   flash reads limited to slots 0 and 1. The status events are compared with
   the host model on the recorded wires. A negative control alters the

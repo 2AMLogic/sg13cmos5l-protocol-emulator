@@ -175,8 +175,9 @@ confirms those two readings as written and adds the chain they score:
   the switch measurements and their table. `--write` also remeasures steady
   traffic.
 * `../test_firmware_protocol_switch.py` checks CAN to UART and the UART
-  reply at 1 Mbaud. The return to CAN remains undetected during the bench's
-  12 ms observation.
+  reply at 1 Mbaud. On the return to CAN, the bench compares eight complete
+  RTL mailbox bursts with the model. The judge vetoes the two-wire names
+  because it saw the UART peer transmit on W1.
 
 ## The learned classifiers (#868)
 

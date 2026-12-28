@@ -246,15 +246,16 @@ Cold power-up with only a flash (`firmware/flash_layout_watch.json`: Slot 0
 4. UART traffic: rejected `0x80`, Engine 2 stopped, `uio_oe[7:4] == 0`,
    `W1` never dominant from the rejection to the new peer's first fetch;
    then accepted `0x42` and Slot 2 loaded.
-5. CAN again with `uart_peer` still loaded: **not detected** (section 5.4,
-   finding 2), pinned with its evidence.
+5. CAN again with `uart_peer` still loaded. Capture eight complete classifier
+   writes and compare them to the judge's decisions on the observed wires
+   (section 5.4).
 
 The firmware's status events are compared with the host model's on the same
-wire, within one mailbox poll. A negative control shows the comparison fails
+wire, within one core clock. A negative control shows the comparison fails
 on altered events.
 
-The order is CAN first because of finding 2: with the committed `uart_peer`
-a switch from UART to CAN produces no single-wire verdict to judge.
+The order is CAN first so that the bench exercises a successful handoff
+before measuring the reverse direction with `uart_peer` installed.
 
 ## 5. Results
 
@@ -299,14 +300,16 @@ flash transactions, Engine 2 run bit and pin mask for each identification.
 All four Icarus tests passed at the 20 ns clock. CAN appeared at 3.395060 ms,
 rejection at 15.578180 ms and UART at 15.753860 ms on the pins. The ordered
 flash reads were slots 0, 1, 4 and 2. The event comparison admits one clock.
-[Cold-boot RTL record](../../verification/records/firmware-end-to-end/records/20261228-024232-3030fcb.md)
+[Cold-boot RTL record](../../verification/records/firmware-end-to-end/records/20261228-044907-1d1f26d.md)
 
 ### 5.4 Findings
 
 The CAN-to-UART handoff is covered at the installed peer rate. On the
-reverse switch the UART peer responds to CAN edges on W1. The classifier
-continues to see the chip's own traffic and the bench observes no CAN
-acceptance in 12 ms. Issue #886's two-direction requirement remains open.
+reverse switch the UART peer responds to CAN edges on W1. Of eight complete
+RTL classifier bursts, four posted I²C (`0x05`) with transitions on both W1
+and W2, and four posted unknown (`0xC0`). The supervisor model on those pins
+vetoed all four two-wire names as its own traffic. UART remained on the
+status pins. Issue #886's two-direction requirement remains open.
 The short switch corpus also ends before many identifications and
 rejections. Its measured wrong-name rate exceeds the DR 0033 1% gate.
 

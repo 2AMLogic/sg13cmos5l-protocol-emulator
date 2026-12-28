@@ -2695,10 +2695,11 @@ what the pair does and records the readings and the results.
   sampled twice per cell. An unsuccessful check supplies no evidence.
 - The cold-boot RTL bench checks CAN acknowledgements and replies, silence,
   a damaged frame, release before rejection (`0x80`), and UART acceptance
-  (`0x42`) followed by a decoded XOR reply at 1 Mbaud. The return from UART
-  to CAN is still undetected in 12 ms. The watch supervisor and classifier
+  (`0x42`) followed by a decoded XOR reply at 1 Mbaud. On returning to
+  CAN, eight full classifier bursts yielded four two-wire names vetoed on
+  W1 and four unknowns. The watch supervisor and classifier
   are exercised by `verification/request-firmware-protocol-switch.json`.
-  [Cold-boot RTL record](../verification/records/firmware-end-to-end/records/20261228-024232-3030fcb.md)
+  [Cold-boot RTL record](../verification/records/firmware-end-to-end/records/20261228-044907-1d1f26d.md)
 - The switch corpus has 45 wrong names among 357 committed names. Its six
   steady-traffic rows come from the earlier scorer. See the
   [measurements and provenance](../verification/classifier/switch_results.md).
