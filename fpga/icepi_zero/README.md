@@ -53,8 +53,8 @@ hardware-in-the-loop verification.
   (`host_bridge.v`):** Lives strictly *outside* `tt_um_2amlogic_protocol_emulator`
   on the onboard FT231XQ USB-C UART (`1,000,000` baud = exact `50` clocks/bit at
   `50 MHz`). From a laptop with **only one USB-C cable** attached, the bridge:
-  1. Stages `1..256` 16-bit firmware words into any subset of the 4 engine SRAM
-     banks (`0..3`) inside a `1,024 × 16` `DP16KD` staging BRAM with CRC-16/XMODEM
+  1. Stages `1..1,024` 16-bit firmware words into any subset of the 4 engine SRAM
+     banks (`0..3`) inside a `4,096 × 16` `DP16KD` staging BRAM with CRC-16/XMODEM
      UART link verification (`CMD_STAGE_PROG` / `CMD_STAGE_BANK`).
   2. Pulses `rst_n`, shifts each staged bank into `ui_in[7]` (`MODE`),
      `ui_in[3:2]` (DR 0027 SRAM bank select `0..3`), and `ui_in[0]` (`serial_in`)
@@ -82,8 +82,12 @@ ABC9 cones (`abc9.D=1000`), `nextpnr-ecp5 --placer-heap-timingweight 40 --pre-pl
 partitioning the 14 wrapper EBRs into the East wing (`X >= 46`), target
 `LFE5U-25F-6BG256C`, speed grade `6`):
 
-The table below is the reference snapshot taken before the Board A hopper
-logic. With the hopper, the same flow and OSS CAD Suite 20261009 close at
+The chip of DR 0037 (1,024 words per engine, shared buffer) uses `9,598` LUT4,
+`2,546` `TRELLIS_FF` and `23` `DP16KD`, and closes at **50.66 MHz** on placement
+seed 104 (`build_metrics.json`).
+
+The table below is a snapshot of the 256-word chip, taken before the Board A
+hopper logic. With the hopper, the same flow and OSS CAD Suite 20261009 close at
 **50.80 MHz** on placement seed 3 (`8,276` LUT4, `2,177` `TRELLIS_FF`,
 `19` `DP16KD`). `build.sh` tries seed 3 first and rewrites the metrics files
 for the bitstream it builds.
@@ -447,3 +451,30 @@ the link's status nibble. After `--setup-b`, no host command reaches Board B.
   the next protocol's pulses; on the wires that is I2C, and B kept the name.
 - UART runs at 38,400 baud. At 115,200 the classifier seldom names it.
 - WS2812 is one way, so it has no conversation time.
+
+### How far off can the sender's timing be? (`timing_sweep.py`)
+
+Board A plays the same senders with the bit time multiplied by 0.25 to 3; nothing
+on Board B changes. `--build` makes the 87 senders and measures their bit time on
+the ISA model, so the file it writes can be rebuilt byte for byte.
+
+```bash
+python3 fpga/icepi_zero/timing_sweep.py --build variants.json
+python3 fpga/icepi_zero/timing_sweep.py --run-a /dev/ttyUSB0 --variants variants.json --seed 1 --reps 30 --slot-s 2 --out sweep.jsonl
+python3 fpga/icepi_zero/timing_sweep.py --report sweep.jsonl
+```
+
+### The classifier of DR 0037 on the boards (`chip_classifier.py`)
+
+Board B runs `firmware/asm/classifier/listen.asm` and the three classifier
+programs, and only listens. Board A is silent for 30 ms before each signal, so
+every signal is a fresh decision. The link's 480 ns frames would blur WS2812:
+with `--raw` on both sides the wire carries that one lane directly.
+
+```bash
+python3 fpga/icepi_zero/chip_classifier.py --setup-b /dev/ttyUSB0              # Board B's host, once
+python3 fpga/icepi_zero/chip_classifier.py --run-a /dev/ttyUSB0 --variants variants.json --reps 60 --out run.jsonl
+python3 fpga/icepi_zero/chip_classifier.py --report run.jsonl --variants variants.json
+```
+
+`scripts/test_chip_classifier.py` tests both tools without a board.

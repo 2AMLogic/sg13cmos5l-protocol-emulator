@@ -172,6 +172,9 @@ macro_lib = {
     "slow_1p08V_125C": "slow_1p08V_125C",
     "typ_1p20V_25C": "typ_1p20V_25C",
     "fast_1p32V_m40C": "fast_1p32V_m55C",
+    # klt also reads the cell library's 1.5 V corners, which the design does not
+    # use and the macro has no liberty for; this figure comes from the typical one.
+    "default": "typ_1p20V_25C",
 }
 
 # The PDN this request declares, mirroring src/pdn_cfg.tcl +
@@ -226,13 +229,14 @@ library = {
 
 def request(with_library):
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(scratch)))
-    # Same positions as src/config.json (DR 0037).
+    # Two rows in the corner: this square, utilization-sized die is narrower
+    # than the 8x4 one, whose row of five (src/config.json) does not fit.
     sram_placements = [
-        ("u_prog_mem/u_sram", 91.2, 37.8),
-        ("u_eng1_pm/u_sram", 394.68, 37.8),
-        ("u_ext/u_sram", 653.2, 37.8),
-        ("u_eng2_pm/u_sram", 911.72, 37.8),
-        ("u_eng3_pm/u_sram", 1170.24, 37.8),
+        ("u_prog_mem/u_sram", 7.0, 7.0),
+        ("u_eng1_pm/u_sram", 260.0, 7.0),
+        ("u_ext/u_sram", 513.0, 7.0),
+        ("u_eng2_pm/u_sram", 7.0, 361.0),
+        ("u_eng3_pm/u_sram", 260.0, 361.0),
     ]
     macros_list = [
         {
@@ -259,7 +263,7 @@ def request(with_library):
                 "lib": {k: owl_lib for k in macro_lib},
                 "instance": "u_owl_art",
                 "x_um": 7.0,
-                "y_um": 285.0,
+                "y_um": 715.0,
                 "orientation": "R0",
             }
         )
