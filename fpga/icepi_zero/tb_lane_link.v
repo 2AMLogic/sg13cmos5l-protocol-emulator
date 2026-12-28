@@ -9,9 +9,9 @@ module tb_lane_link;
   reg [3:0] la = 4'hf, sa = 0; wire [3:0] lb, sb; wire w, up, err, wb;
   reg m0 = 1, m1 = 1; wire line; assign #3.7 line = plug ? (w ^ flip) : 1'b1;
   always @(posedge cb) begin m0 <= line; m1 <= m0; end
-  lane_link a (.clk(ca), .rst_n(rst), .enable(1'b1), .tx_lanes(la), .tx_status(sa), .tx_wire(w), .rx_wire(1'b1),
+  lane_link a (.clk(ca), .rst_n(rst), .enable(1'b1), .raw_tx(1'b0), .raw_rx(1'b0), .tx_lanes(la), .tx_status(sa), .tx_wire(w), .rx_wire(1'b1),
                .rx_lanes(), .rx_status(), .rx_up(), .rx_error());
-  lane_link b (.clk(cb), .rst_n(rst), .enable(1'b1), .tx_lanes(4'hf), .tx_status(4'h0), .tx_wire(wb), .rx_wire(m1),
+  lane_link b (.clk(cb), .rst_n(rst), .enable(1'b1), .raw_tx(1'b0), .raw_rx(1'b0), .tx_lanes(4'hf), .tx_status(4'h0), .tx_wire(wb), .rx_wire(m1),
                .rx_lanes(lb), .rx_status(sb), .rx_up(up), .rx_error(err));
   integer i, n = 0, bad = 0, errs = 0, seed = 7; time t0; real d, dmin = 1e9, dmax = 0;
   always @(posedge cb) if (err) errs = errs + 1;

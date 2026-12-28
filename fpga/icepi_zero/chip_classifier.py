@@ -13,11 +13,16 @@ come from Board A's event log.
     chip_classifier.py --run-a /dev/ttyUSB0 --variants variants.json --seed 1 --reps 40 --out run.jsonl
     chip_classifier.py --sim --variants variants.json --cells uart:1.0,spi:0.5
     chip_classifier.py --report run.jsonl --variants variants.json
+
+The link between the boards repeats the four lanes in 480 ns frames, too coarse
+for WS2812. With --raw (both boards) the wire carries lane 2 itself, and only
+WS2812, which uses no other lane, is played.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import random
 import statistics
 import sys
 import time
@@ -36,17 +41,22 @@ SILENCE_S = 0.030
 UNKNOWN = 7
 
 
-def b_setup():
+def b_setup(raw=False):
     words = {i: R.parse_hex_words(F.BUILD / f"{n}.hex") for i, n in enumerate(IMAGES)}
-    cmds = [(C.encode_ping(), 8), (C.encode_soft_reset(True), 3), (bytes([0xA5, F.CMD_SET_LINK, 3]), 3),
+    cmds = [(C.encode_ping(), 8), (C.encode_soft_reset(True), 3), (bytes([0xA5, F.CMD_SET_LINK, 0x0B if raw else 3]), 3),
             (C.encode_set_bench(F.LANES | F.DIRECT), 3), (C.encode_set_cfg(0, 0, 0xFF), 5)]
     cmds += [(C.encode_stage_bank(i, w, clear_others=i == 0), 7) for i, w in words.items()]
     return [*cmds, (C.encode_exec(R.compute_multibank_pm_crc(words), 0), 7)]
 
 
-def setup_b(port):
+def a_setup(raw=False):
+    cmds = F.a_setup()
+    return [(bytes([0xA5, F.CMD_SET_LINK, 7]), n) if raw and c[1] == F.CMD_SET_LINK else (c, n) for c, n in cmds]
+
+
+def setup_b(port, raw=False):
     link = F.Link(port)
-    rsp = link.all(b_setup())
+    rsp = link.all(b_setup(raw))
     status, crc, _ = C.decode_exec(rsp[-1])
     want = int.from_bytes(b_setup()[-1][0][3:5], "big")
     if crc != want:
@@ -54,15 +64,15 @@ def setup_b(port):
     print(json.dumps({"board_b": "running", "pm_crc": f"0x{crc:04x}"}))
 
 
-def run_a(port, var, cells, seed, run_s, out, meta):
+def run_a(port, var, cells, seed, run_s, out, meta, raw=False):
     link = F.Link(port)
-    link.all(F.a_setup())
+    link.all(a_setup(raw))
     first = F.values(seed, len(cells))
     stamp = lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())  # noqa: E731
     with open(out, "w", encoding="utf-8") as f:
         def put(**r):
             f.write(json.dumps(r) + "\n")
-        put(type="header", seed=seed, count=len(cells), run_s=run_s, silence_s=SILENCE_S, platform="fpga", is_silicon=False,
+        put(type="header", seed=seed, count=len(cells), run_s=run_s, silence_s=SILENCE_S, raw_lane=raw, platform="fpga", is_silicon=False,
             clock_ns=20, link_ns=F.LINK_NS, started=stamp(), **meta)
         for i, cell in enumerate(cells):
             before, switch = var.start(cell, first[i])
@@ -80,6 +90,14 @@ def run_a(port, var, cells, seed, run_s, out, meta):
                 print(i, cell, answer(raw), flush=True)
         link.all([MUTE])
         put(type="end", signals=len(cells), ended=stamp())
+
+
+def order(cells, reps, seed):
+    if len({c.split(":")[0] for c in cells}) > 1:
+        return T.order(cells, reps, seed)
+    out = [c for c in cells for _ in range(reps)]
+    random.Random(seed).shuffle(out)
+    return out
 
 
 def answer(raw):
@@ -133,7 +151,7 @@ def report(paths, var):
     return "\n".join(out)
 
 
-def run_sim(var, cells, ms):
+def run_sim(var, cells, ms, raw=False):
     """Both boards in RTL simulation; the first signal of a run follows Board B's load."""
     lines, take = ["W 01"], {"a": [], "b": []}
 
@@ -143,8 +161,8 @@ def run_sim(var, cells, ms):
             lines.append(f"{board} {n}")
             take[board].append(n)
 
-    send("a", F.a_setup())
-    send("b", b_setup())
+    send("a", a_setup(raw))
+    send("b", b_setup(raw))
     lines.append("D 1000000")
     for i, cell in enumerate(cells):
         before, switch = var.start(cell, F.values(1, len(cells))[i])
@@ -171,6 +189,7 @@ def main():
     ap.add_argument("--sim", action="store_true")
     ap.add_argument("--report", nargs="+", type=Path)
     ap.add_argument("--variants", type=Path)
+    ap.add_argument("--raw", action="store_true")
     ap.add_argument("--cells", help="comma-separated kind:scale (default all)")
     ap.add_argument("--reps", type=int, default=5)
     ap.add_argument("--seed", type=int, default=1)
@@ -180,18 +199,18 @@ def main():
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     if a.setup_b:
-        return setup_b(a.setup_b)
+        return setup_b(a.setup_b, a.raw)
     if not a.variants:
         ap.error("--variants is needed")
     var = T.Variants(a.variants)
-    cells = a.cells.split(",") if a.cells else list(var.v)
+    cells = a.cells.split(",") if a.cells else [c for c, d in var.v.items() if d["kind"] == "ws2812" or not a.raw]
     if a.report:
         print(report(a.report, var))
     elif a.sim:
-        for cell, x in zip(cells, run_sim(var, cells, a.ms)):
+        for cell, x in zip(cells, run_sim(var, cells, a.ms, a.raw)):
             print(cell, x)
     elif a.run_a and a.out:
-        run_a(a.run_a, var, T.order(cells, a.reps, a.seed), a.seed, a.run_s, a.out, a.meta)
+        run_a(a.run_a, var, order(cells, a.reps, a.seed), a.seed, a.run_s, a.out, a.meta, a.raw)
     else:
         ap.error("nothing to do")
     return None

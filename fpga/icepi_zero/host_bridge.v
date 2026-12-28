@@ -53,7 +53,9 @@
  *     0x06 CMD_SET_LINK    : [A5 06 link_flags] -> [5A 86 link_flags]
  *                            (`link_flags[0]` = carry the four lanes over the one
  *                             existing wire each way, `lane_link.v`;
- *                             `link_flags[1]` = event log in the trace memory)
+ *                             `link_flags[1]` = event log in the trace memory;
+ *                             `link_flags[2]` = send lane 2 itself, not frames;
+ *                             `link_flags[3]` = the wire carries lane 2 itself)
  *     0x07 CMD_LOG_STATUS  : [A5 07] -> [5A 87 good[23:0] bad[15:0] link_errors]
  *                            (exchange results since the last marker)
  *                            Log records, read with CMD_READ_TRACE while the chip
@@ -104,7 +106,7 @@ module host_bridge #(
     output reg  [7:0]              bench_cfg,
     input  wire [3:0]              lane_a2b_mon,
     input  wire [3:0]              lane_b2a_mon,
-    output reg  [1:0]              link_cfg,
+    output reg  [3:0]              link_cfg,
     input  wire [3:0]              peer_status,
     input  wire                    link_error,
     output wire                    switch_marker_out,
@@ -652,7 +654,7 @@ module host_bridge #(
       run_ui_cfg        <= 8'h00;
       ui_host_mask      <= 8'hFF;
       bench_cfg         <= 8'h00;
-      link_cfg          <= 2'b00;
+      link_cfg          <= 4'h0;
       marker_cnt        <= 7'd0;
       marker_seq        <= 8'd0;
       flash_wr_en       <= 1'b0;
@@ -891,7 +893,7 @@ module host_bridge #(
         // -------------------------------------------------------------------
         ST_LINK_RX: begin
           if (rx_valid) begin
-            link_cfg    <= rx_byte[1:0];
+            link_cfg    <= rx_byte[3:0];
             trace_count <= 12'd0;
             rsp_buf[0]  <= SYNC_RSP;
             rsp_buf[1]  <= 8'h86;

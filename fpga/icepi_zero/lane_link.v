@@ -16,6 +16,10 @@
  * nothing to send, the two values are repeated in turn every 256 clocks, so
  * a damaged frame is corrected. With no good frame for 4096 clocks (wire off,
  * peer not configured) the received lanes return to idle 1 and status to 0.
+ *
+ * Frames blur pulses under 480 ns. `raw_tx` on one board and `raw_rx` on the
+ * other give lane 2 the wire to itself in that direction, for one-wire
+ * protocols; the other direction keeps its frames.
  */
 
 `default_nettype none
@@ -26,6 +30,8 @@ module lane_link #(
     input  wire       clk,
     input  wire       rst_n,
     input  wire       enable,
+    input  wire       raw_tx,       // send lane 2 itself instead of frames
+    input  wire       raw_rx,       // the other board does
     input  wire [3:0] tx_lanes,
     input  wire [3:0] tx_status,
     output reg        tx_wire,
@@ -61,7 +67,7 @@ module lane_link #(
       tx_idle     <= 8'd0;
       tx_wire     <= 1'b1;
     end else begin
-      tx_wire <= tx_busy ? tx_sh[7] : 1'b1;
+      tx_wire <= raw_tx ? tx_lanes[2] : tx_busy ? tx_sh[7] : 1'b1;
       if (tx_busy && !tx_last) begin
         tx_cnt <= tx_cnt + 5'd1;
         if (tx_sub == CLKS - 1) begin
@@ -162,6 +168,10 @@ module lane_link #(
             rx_busy  <= 1'b0;
           end
         end
+      end
+      if (raw_rx) begin
+        rx_lanes  <= {1'b1, rx_wire, 2'b11};
+        rx_status <= 4'h0;
       end
     end
   end

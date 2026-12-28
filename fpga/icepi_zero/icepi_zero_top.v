@@ -116,7 +116,7 @@ module icepi_zero_top #(
   wire [7:0]  bench_cfg;
   reg  [3:0]  own_lane_out;
   wire [3:0]  peer_lane_in;
-  wire [1:0]  link_cfg;
+  wire [3:0]  link_cfg;
   wire        link_en = link_cfg[0];
   wire        link_tx_wire;
   wire [3:0]  link_rx_lanes;
@@ -252,6 +252,8 @@ module icepi_zero_top #(
       .clk      (clk_50mhz),
       .rst_n    (sys_rst_n),
       .enable   (link_en),
+      .raw_tx   (link_cfg[2]),
+      .raw_rx   (link_cfg[3]),
       .tx_lanes (own_lane_out),
       .tx_status(dut_active ? dut_uo_out[3:0] : 4'h0),
       .tx_wire  (link_tx_wire),
