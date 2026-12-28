@@ -87,6 +87,28 @@ class Image(unittest.TestCase):
         self.assertEqual(gen_classify_roster.HEX.read_text(), gen_classify_roster.render_hex(text))
         self.assertLessEqual(len(gen_classify_roster.image(text)), gen_classify_roster.MAX_WORDS)
 
+    def test_every_answer_is_reachable_in_the_committed_hex(self):
+        words = [int(line, 16) for line in gen_classify_roster.HEX.read_text().splitlines()]
+        base = gen_classify_roster.code_words()
+        pending, visited, answers = [base], set(), set()
+        while pending:
+            address = pending.pop()
+            self.assertTrue(base <= address < len(words), hex(address))
+            if address in visited:
+                continue
+            visited.add(address)
+            right, low = divmod(words[address], 256)
+            if right:
+                pending.extend((address + 1, right))
+            else:
+                answers.add(roster_tree.BYTE_TO_ANSWER[low])
+        self.assertEqual(set(range(base, len(words))), visited)
+        self.assertEqual(set(roster.LABELS), answers)
+
+    def test_generator_rejects_an_image_without_full_vocabulary(self):
+        with self.assertRaisesRegex(ValueError, "missing answers: .*jtag"):
+            gen_classify_roster.render(LEAF_SPI)
+
 
 class Scoring(unittest.TestCase):
     def setUp(self):
@@ -133,8 +155,34 @@ class HostModel(unittest.TestCase):
         doc = json.loads(roster_tree.TREE_JSON.read_text())
         self.assertNotIn(roster.ROSTER_SEED, doc["fit_seeds"] + doc["validation_seeds"])
         self.assertFalse(set(doc["fit_seeds"]) & set(doc["validation_seeds"]))
-        chosen = min(doc["candidates"], key=lambda r: (train_roster_tree.choice_key(r), r["purity"]))
+        _, chosen = train_roster_tree.select_candidate([(None, row) for row in doc["candidates"]])
         self.assertEqual(chosen["purity"], doc["chosen_purity"])
+        self.assertEqual(chosen["coverage_weight"], doc["chosen_coverage_weight"])
+        self.assertEqual(chosen["tree_words"], len(roster_tree.layout(doc["tree"], 1)))
+
+    def test_validation_counts_only_committed_answers(self):
+        tree = node("h0", 3, LEAF_SPI, LEAF_I2C)
+        values = [0] * len(roster_tree.FEATURES)
+        _, walk_cycles = roster_tree.walk(tree, 0, values)
+        tree_edge = 100
+        commit_edge = tree_edge + walk_cycles
+        late = roster_tree.PreparedCapture(0, values, tree_edge, commit_edge - 1)
+        on_time = late._replace(deadline_edge=commit_edge)
+
+        for label, wrong, exact in (("spi", 0, 1), ("jtag", 1, 0), (traces.UNKNOWN, 1, 0)):
+            with self.subTest(label=label):
+                report = train_roster_tree.validate(tree, [(label, late), (label, on_time)])
+                self.assertEqual(report["wrong"], wrong)
+                self.assertEqual(report["member_named_exactly"], exact)
+
+    def test_selection_excludes_an_incomplete_candidate(self):
+        incomplete = {"missing_answers": ["jtag"], "wrong": 0, "unmet_floor_conditions": 0,
+                      "members_at_least_half": 16, "coverage_weight": 1, "purity": 0.0}
+        complete = dict(incomplete, missing_answers=[], wrong=5, coverage_weight=2)
+        self.assertEqual(train_roster_tree.select_candidate([(None, incomplete), (None, complete)]),
+                         (None, complete))
+        with self.assertRaisesRegex(ValueError, "no candidate"):
+            train_roster_tree.select_candidate([(None, incomplete)])
 
 
 if __name__ == "__main__":

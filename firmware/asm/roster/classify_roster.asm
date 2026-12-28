@@ -7,8 +7,8 @@
 ;
 ; Engine 1, passive on uio[7:4]: never writes UIO_DIR, UIO_OD or UIO_OUT.
 ; Posts one answer byte to Engine 0's mailbox, mirrors it on UO_OUT, halts.
-; It can answer all 16 roster members and unknown (0xC0).  It does NOT pass
-; the one-step test of DR 0036 (see DR 0037).
+; It can answer all 16 roster members and unknown (0xC0). See DR 0037
+; for the one-step test of this candidate.
 ;
 ; Runtime use of program memory: 0xEC..0xFE hold the edge times, then the
 ; pulse widths; the high bytes of 0xEC..0xF5 then hold the ten features.
@@ -254,43 +254,43 @@ commit_ans:
 
 ; ---- tree: .word {right child, test or answer} ---------------------------
 tree:
-        .word 0xD78E           ; 0xC4  min_fp7 >= 14 ? 0xD7 : next
-        .word 0xD027           ; 0xC5  h7 >= 3 ? 0xD0 : next
-        .word 0xD428           ; 0xC6  nwires >= 3 ? 0xD4 : next
-        .word 0xCD18           ; 0xC7  nwires >= 2 ? 0xCD : next
-        .word 0xCC86           ; 0xC8  min_fp7 >= 6 ? 0xCC : next
-        .word 0xCB02           ; 0xC9  h2 >= 1 ? 0xCB : next
-        .word 0x000B           ; 0xCA  swd
-        .word 0x0080           ; 0xCB  ws2812
-        .word 0x0004           ; 0xCC  can_2a
-        .word 0xCF10           ; 0xCD  h0 >= 2 ? 0xCF : next
-        .word 0x0005           ; 0xCE  i2c
-        .word 0xD103           ; 0xCF  h3 >= 1 ? 0xD1 : next
-        .word 0x00C0           ; 0xD0  unknown
-        .word 0xD309           ; 0xD1  idle_high >= 1 ? 0xD3 : next
-        .word 0x00C0           ; 0xD2  unknown
-        .word 0x0010           ; 0xD3  usb_ls
-        .word 0xD638           ; 0xD4  nwires >= 4 ? 0xD6 : next
-        .word 0x000D           ; 0xD5  i2s
-        .word 0x0006           ; 0xD6  spi
-        .word 0xEBCF           ; 0xD7  min_fp7 >= 79 ? 0xEB : next
-        .word 0xEACE           ; 0xD8  min_fp7 >= 78 ? 0xEA : next
-        .word 0xE718           ; 0xD9  nwires >= 2 ? 0xE7 : next
-        .word 0xE417           ; 0xDA  h7 >= 2 ? 0xE4 : next
-        .word 0xDF99           ; 0xDB  min_fp7 >= 25 ? 0xDF : next
-        .word 0xDE97           ; 0xDC  min_fp7 >= 23 ? 0xDE : next
-        .word 0x0004           ; 0xDD  can_2a
-        .word 0x000C           ; 0xDE  dmx512
-        .word 0xE306           ; 0xDF  h6 >= 1 ? 0xE3 : next
-        .word 0xE2AD           ; 0xE0  min_fp7 >= 45 ? 0xE2 : next
-        .word 0x0004           ; 0xE1  can_2a
-        .word 0x0003           ; 0xE2  midi
-        .word 0x0007           ; 0xE3  modbus_rtu
-        .word 0xE640           ; 0xE4  h0 >= 5 ? 0xE6 : next
-        .word 0x000A           ; 0xE5  onewire
-        .word 0x0002           ; 0xE6  uart
-        .word 0xE99D           ; 0xE7  min_fp7 >= 29 ? 0xE9 : next
-        .word 0x0005           ; 0xE8  i2c
-        .word 0x0008           ; 0xE9  ps2
-        .word 0x0009           ; 0xEA  dali
-        .word 0x000E           ; 0xEB  nec_ir
+        .word 0xE838           ; 0xC4  nwires >= 4 ? 0xE8 : next
+        .word 0xD28C           ; 0xC5  min_fp7 >= 12 ? 0xD2 : next
+        .word 0xCF27           ; 0xC6  h7 >= 3 ? 0xCF : next
+        .word 0xC918           ; 0xC7  nwires >= 2 ? 0xC9 : next
+        .word 0x0080           ; 0xC8  ws2812
+        .word 0xD128           ; 0xC9  nwires >= 3 ? 0xD1 : next
+        .word 0xCC10           ; 0xCA  h0 >= 2 ? 0xCC : next
+        .word 0x0005           ; 0xCB  i2c
+        .word 0xCE03           ; 0xCC  h3 >= 1 ? 0xCE : next
+        .word 0x000B           ; 0xCD  swd
+        .word 0xD009           ; 0xCE  idle_high >= 1 ? 0xD0 : next
+        .word 0x00C0           ; 0xCF  unknown
+        .word 0x0010           ; 0xD0  usb_ls
+        .word 0x000D           ; 0xD1  i2s
+        .word 0xE7CF           ; 0xD2  min_fp7 >= 79 ? 0xE7 : next
+        .word 0xE6CE           ; 0xD3  min_fp7 >= 78 ? 0xE6 : next
+        .word 0xE318           ; 0xD4  nwires >= 2 ? 0xE3 : next
+        .word 0xE117           ; 0xD5  h7 >= 2 ? 0xE1 : next
+        .word 0xDA99           ; 0xD6  min_fp7 >= 25 ? 0xDA : next
+        .word 0xD997           ; 0xD7  min_fp7 >= 23 ? 0xD9 : next
+        .word 0x0004           ; 0xD8  can_2a
+        .word 0x000C           ; 0xD9  dmx512
+        .word 0xE006           ; 0xDA  h6 >= 1 ? 0xE0 : next
+        .word 0xDDAD           ; 0xDB  min_fp7 >= 45 ? 0xDD : next
+        .word 0x0004           ; 0xDC  can_2a
+        .word 0xDFB2           ; 0xDD  min_fp7 >= 50 ? 0xDF : next
+        .word 0x0003           ; 0xDE  midi
+        .word 0x0002           ; 0xDF  uart
+        .word 0x0007           ; 0xE0  modbus_rtu
+        .word 0xDF40           ; 0xE1  h0 >= 5 ? 0xDF : next
+        .word 0x000A           ; 0xE2  onewire
+        .word 0xE59D           ; 0xE3  min_fp7 >= 29 ? 0xE5 : next
+        .word 0x0005           ; 0xE4  i2c
+        .word 0x0008           ; 0xE5  ps2
+        .word 0x0009           ; 0xE6  dali
+        .word 0x000E           ; 0xE7  nec_ir
+        .word 0xEB86           ; 0xE8  min_fp7 >= 6 ? 0xEB : next
+        .word 0xCF07           ; 0xE9  h7 >= 1 ? 0xCF : next
+        .word 0x000F           ; 0xEA  jtag
+        .word 0x0006           ; 0xEB  spi

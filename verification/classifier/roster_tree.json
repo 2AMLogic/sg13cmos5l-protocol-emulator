@@ -1,57 +1,240 @@
 {
  "candidates": [
   {
+   "coverage_weight": 1,
    "known_traces": 8000,
-   "member_named_exactly": 6287,
-   "members_at_least_half": 15,
+   "member_named_exactly": 6112,
+   "members_at_least_half": 14,
+   "missing_answers": [
+    "jtag"
+   ],
    "purity": 0.0,
    "traces": 10000,
    "tree_words": 40,
    "unmet_floor_conditions": 0,
-   "wrong": 1794
+   "wrong": 1623
   },
   {
+   "coverage_weight": 1,
    "known_traces": 8000,
-   "member_named_exactly": 6054,
-   "members_at_least_half": 14,
+   "member_named_exactly": 5984,
+   "members_at_least_half": 13,
+   "missing_answers": [
+    "jtag"
+   ],
    "purity": 0.5,
    "traces": 10000,
    "tree_words": 40,
    "unmet_floor_conditions": 0,
-   "wrong": 1540
+   "wrong": 1369
   },
   {
+   "coverage_weight": 1,
    "known_traces": 8000,
-   "member_named_exactly": 5367,
+   "member_named_exactly": 5340,
    "members_at_least_half": 12,
+   "missing_answers": [
+    "jtag",
+    "swd",
+    "usb_ls"
+   ],
    "purity": 0.7,
    "traces": 10000,
    "tree_words": 40,
    "unmet_floor_conditions": 2,
-   "wrong": 440
+   "wrong": 428
   },
   {
+   "coverage_weight": 1,
    "known_traces": 8000,
-   "member_named_exactly": 4960,
+   "member_named_exactly": 4933,
    "members_at_least_half": 11,
+   "missing_answers": [
+    "jtag",
+    "modbus_rtu",
+    "swd",
+    "usb_ls"
+   ],
    "purity": 0.8,
    "traces": 10000,
    "tree_words": 40,
    "unmet_floor_conditions": 3,
-   "wrong": 294
+   "wrong": 282
   },
   {
+   "coverage_weight": 1,
    "known_traces": 8000,
-   "member_named_exactly": 4284,
+   "member_named_exactly": 4274,
    "members_at_least_half": 9,
+   "missing_answers": [
+    "i2s",
+    "jtag",
+    "swd",
+    "usb_ls"
+   ],
    "purity": 0.9,
    "traces": 10000,
    "tree_words": 40,
    "unmet_floor_conditions": 6,
-   "wrong": 191
+   "wrong": 189
+  },
+  {
+   "coverage_weight": 2,
+   "known_traces": 8000,
+   "member_named_exactly": 6130,
+   "members_at_least_half": 14,
+   "missing_answers": [
+    "spi"
+   ],
+   "purity": 0.0,
+   "traces": 10000,
+   "tree_words": 40,
+   "unmet_floor_conditions": 0,
+   "wrong": 1673
+  },
+  {
+   "coverage_weight": 2,
+   "known_traces": 8000,
+   "member_named_exactly": 6130,
+   "members_at_least_half": 14,
+   "missing_answers": [
+    "spi"
+   ],
+   "purity": 0.5,
+   "traces": 10000,
+   "tree_words": 40,
+   "unmet_floor_conditions": 0,
+   "wrong": 1673
+  },
+  {
+   "coverage_weight": 2,
+   "known_traces": 8000,
+   "member_named_exactly": 5340,
+   "members_at_least_half": 12,
+   "missing_answers": [
+    "jtag",
+    "swd",
+    "usb_ls"
+   ],
+   "purity": 0.7,
+   "traces": 10000,
+   "tree_words": 40,
+   "unmet_floor_conditions": 2,
+   "wrong": 427
+  },
+  {
+   "coverage_weight": 2,
+   "known_traces": 8000,
+   "member_named_exactly": 4896,
+   "members_at_least_half": 11,
+   "missing_answers": [
+    "jtag",
+    "modbus_rtu",
+    "swd",
+    "usb_ls"
+   ],
+   "purity": 0.8,
+   "traces": 10000,
+   "tree_words": 40,
+   "unmet_floor_conditions": 5,
+   "wrong": 273
+  },
+  {
+   "coverage_weight": 2,
+   "known_traces": 8000,
+   "member_named_exactly": 3884,
+   "members_at_least_half": 8,
+   "missing_answers": [
+    "i2s",
+    "jtag",
+    "modbus_rtu",
+    "swd",
+    "usb_ls"
+   ],
+   "purity": 0.9,
+   "traces": 10000,
+   "tree_words": 40,
+   "unmet_floor_conditions": 6,
+   "wrong": 89
+  },
+  {
+   "coverage_weight": 4,
+   "known_traces": 8000,
+   "member_named_exactly": 6156,
+   "members_at_least_half": 13,
+   "missing_answers": [],
+   "purity": 0.0,
+   "traces": 10000,
+   "tree_words": 40,
+   "unmet_floor_conditions": 0,
+   "wrong": 1583
+  },
+  {
+   "coverage_weight": 4,
+   "known_traces": 8000,
+   "member_named_exactly": 5977,
+   "members_at_least_half": 13,
+   "missing_answers": [
+    "swd"
+   ],
+   "purity": 0.5,
+   "traces": 10000,
+   "tree_words": 40,
+   "unmet_floor_conditions": 0,
+   "wrong": 1279
+  },
+  {
+   "coverage_weight": 4,
+   "known_traces": 8000,
+   "member_named_exactly": 5531,
+   "members_at_least_half": 12,
+   "missing_answers": [
+    "swd",
+    "usb_ls"
+   ],
+   "purity": 0.7,
+   "traces": 10000,
+   "tree_words": 40,
+   "unmet_floor_conditions": 2,
+   "wrong": 717
+  },
+  {
+   "coverage_weight": 4,
+   "known_traces": 8000,
+   "member_named_exactly": 4813,
+   "members_at_least_half": 10,
+   "missing_answers": [
+    "i2s",
+    "modbus_rtu",
+    "swd",
+    "usb_ls"
+   ],
+   "purity": 0.8,
+   "traces": 10000,
+   "tree_words": 40,
+   "unmet_floor_conditions": 4,
+   "wrong": 467
+  },
+  {
+   "coverage_weight": 4,
+   "known_traces": 8000,
+   "member_named_exactly": 4063,
+   "members_at_least_half": 8,
+   "missing_answers": [
+    "jtag",
+    "modbus_rtu",
+    "swd",
+    "usb_ls"
+   ],
+   "purity": 0.9,
+   "traces": 10000,
+   "tree_words": 40,
+   "unmet_floor_conditions": 5,
+   "wrong": 178
   }
  ],
- "chosen_purity": 0.5,
+ "chosen_coverage_weight": 4,
+ "chosen_purity": 0.0,
  "fit_seeds": [
   100,
   101,
@@ -97,149 +280,159 @@
  "fit_traces": 40000,
  "issue": 891,
  "tree": {
-  "feature": "min_fp7",
+  "feature": "nwires",
   "left": {
-   "feature": "h7",
+   "feature": "min_fp7",
    "left": {
-    "feature": "nwires",
+    "feature": "h7",
     "left": {
      "feature": "nwires",
      "left": {
-      "feature": "min_fp7",
-      "left": {
-       "feature": "h2",
-       "left": {
-        "answer": "swd"
-       },
-       "right": {
-        "answer": "ws2812"
-       },
-       "threshold": 1
-      },
-      "right": {
-       "answer": "can_2a"
-      },
-      "threshold": 6
+      "answer": "ws2812"
      },
      "right": {
-      "feature": "h0",
+      "feature": "nwires",
       "left": {
-       "answer": "i2c"
-      },
-      "right": {
-       "feature": "h3",
+       "feature": "h0",
        "left": {
-        "answer": "unknown"
+        "answer": "i2c"
        },
        "right": {
-        "feature": "idle_high",
+        "feature": "h3",
         "left": {
-         "answer": "unknown"
+         "answer": "swd"
         },
         "right": {
-         "answer": "usb_ls"
+         "feature": "idle_high",
+         "left": {
+          "answer": "unknown"
+         },
+         "right": {
+          "answer": "usb_ls"
+         },
+         "threshold": 1
         },
         "threshold": 1
        },
-       "threshold": 1
+       "threshold": 2
       },
-      "threshold": 2
+      "right": {
+       "answer": "i2s"
+      },
+      "threshold": 3
      },
      "threshold": 2
     },
     "right": {
-     "feature": "nwires",
-     "left": {
-      "answer": "i2s"
-     },
-     "right": {
-      "answer": "spi"
-     },
-     "threshold": 4
+     "answer": "unknown"
     },
     "threshold": 3
    },
    "right": {
-    "answer": "unknown"
-   },
-   "threshold": 3
-  },
-  "right": {
-   "feature": "min_fp7",
-   "left": {
     "feature": "min_fp7",
     "left": {
-     "feature": "nwires",
+     "feature": "min_fp7",
      "left": {
-      "feature": "h7",
+      "feature": "nwires",
       "left": {
-       "feature": "min_fp7",
+       "feature": "h7",
        "left": {
         "feature": "min_fp7",
-        "left": {
-         "answer": "can_2a"
-        },
-        "right": {
-         "answer": "dmx512"
-        },
-        "threshold": 23
-       },
-       "right": {
-        "feature": "h6",
         "left": {
          "feature": "min_fp7",
          "left": {
           "answer": "can_2a"
          },
          "right": {
-          "answer": "midi"
+          "answer": "dmx512"
          },
-         "threshold": 45
+         "threshold": 23
         },
         "right": {
-         "answer": "modbus_rtu"
+         "feature": "h6",
+         "left": {
+          "feature": "min_fp7",
+          "left": {
+           "answer": "can_2a"
+          },
+          "right": {
+           "feature": "min_fp7",
+           "left": {
+            "answer": "midi"
+           },
+           "right": {
+            "answer": "uart"
+           },
+           "threshold": 50
+          },
+          "threshold": 45
+         },
+         "right": {
+          "answer": "modbus_rtu"
+         },
+         "threshold": 1
         },
-        "threshold": 1
-       },
-       "threshold": 25
-      },
-      "right": {
-       "feature": "h0",
-       "left": {
-        "answer": "onewire"
+        "threshold": 25
        },
        "right": {
-        "answer": "uart"
+        "feature": "h0",
+        "left": {
+         "answer": "onewire"
+        },
+        "right": {
+         "answer": "uart"
+        },
+        "threshold": 5
        },
-       "threshold": 5
+       "threshold": 2
+      },
+      "right": {
+       "feature": "min_fp7",
+       "left": {
+        "answer": "i2c"
+       },
+       "right": {
+        "answer": "ps2"
+       },
+       "threshold": 29
       },
       "threshold": 2
      },
      "right": {
-      "feature": "min_fp7",
-      "left": {
-       "answer": "i2c"
-      },
-      "right": {
-       "answer": "ps2"
-      },
-      "threshold": 29
+      "answer": "dali"
      },
-     "threshold": 2
+     "threshold": 78
     },
     "right": {
-     "answer": "dali"
+     "answer": "nec_ir"
     },
-    "threshold": 78
+    "threshold": 79
+   },
+   "threshold": 12
+  },
+  "right": {
+   "feature": "min_fp7",
+   "left": {
+    "feature": "h7",
+    "left": {
+     "answer": "jtag"
+    },
+    "right": {
+     "answer": "unknown"
+    },
+    "threshold": 1
    },
    "right": {
-    "answer": "nec_ir"
+    "answer": "spi"
    },
-   "threshold": 79
+   "threshold": 6
   },
-  "threshold": 14
+  "threshold": 4
  },
  "tree_word_budget": 40,
+ "upweighted_labels": [
+  "jtag"
+ ],
  "validation_seeds": [
   200,
   201,

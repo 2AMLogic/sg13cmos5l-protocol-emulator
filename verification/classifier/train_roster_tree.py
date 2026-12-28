@@ -13,9 +13,12 @@ Fitting: CART (Gini), grown best-split-first.  A split is kept only if the
 tree, with same-answer sibling leaves merged and identical right subtrees
 shared, still fits the program memory left by the fixed code.  One tree is
 grown per leaf-purity threshold in `PURITIES`: a leaf whose majority label
-has a smaller share answers `unknown`.
+has a smaller share answers `unknown`. If the unweighted, zero-purity tree
+cannot emit some names, refit with those labels upweighted on fit data.
 
-Choice among them, on validation: of the trees that meet DR 0036's
+A candidate must have a leaf for every member and `unknown` in its encoded
+image. Validation uses the same commit deadline as the host model. Of the
+eligible trees that meet DR 0036's
 minimum-recognition floor (every family named on at least 50 % of its member
 traces, every member named at least once), the one with the fewest wrong
 names by #869's rule, then the most members named exactly on at least half of
@@ -44,6 +47,7 @@ FIT_SEEDS = tuple(range(100, 140))
 VALIDATION_SEEDS = tuple(range(200, 210))
 PURITIES = (0.0, 0.5, 0.7, 0.8, 0.9)
 MIN_LEAF = 5
+COVERAGE_WEIGHTS = (2, 4)
 
 CLASSES = roster.LABELS
 FEATURE_NAMES = roster_tree.FEATURES + ("min_fp7",)
@@ -52,16 +56,9 @@ MAX_THRESHOLD["min_fp7"] = 0x7F
 
 
 def rows_of_seed(seed: int) -> list:
-    """`(label, feature tuple or None)` per trace; None: the capture never ends."""
-    out = []
-    for trace in roster.generate_roster(seed):
-        got = roster_tree.capture(trace.waveform())
-        if got is None:
-            out.append((trace.label, None))
-            continue
-        min_fp7, values, _ = roster_tree.features(*got[:3])
-        out.append((trace.label, tuple(values) + (min_fp7,)))
-    return out
+    """Cache the capture, features and deadline once per trace."""
+    return [(trace.label, roster_tree.prepare(trace.waveform()))
+            for trace in roster.generate_roster(seed)]
 
 
 def best_split(X, y, rows):
@@ -144,19 +141,18 @@ def grow(X, y, purity: float, budget: int) -> dict:
 
 
 def validate(tree: dict, rows) -> dict:
-    """Counts of the validation rows under `tree` (answers only, no timing)."""
+    """Score validation answers committed by the end of their traces."""
     named = {m: [0, 0, 0] for m in roster.MEMBERS}          # total, exact, family
     wrong = 0
-    for label, x in rows:
-        answer = traces.UNKNOWN
-        if x is not None:
-            answer, _ = roster_tree.walk(tree, x[-1], x[:-1])
+    for label, prepared in rows:
+        answer, _ = roster_tree.classify_prepared(tree, prepared)
+        answered = answer not in (None, traces.UNKNOWN)
         if label != traces.UNKNOWN:
             named[label][0] += 1
             named[label][1] += answer == label
-            if answer != traces.UNKNOWN and roster.FAMILY[answer] == roster.FAMILY[label]:
+            if answered and roster.FAMILY[answer] == roster.FAMILY[label]:
                 named[label][2] += 1
-        if answer != traces.UNKNOWN and answer != label:
+        if answered and answer != label:
             wrong += 1
     unmet = sum(f == 0 for _, _, f in named.values())
     for family in roster.FAMILIES:
@@ -167,7 +163,7 @@ def validate(tree: dict, rows) -> dict:
         "traces": len(rows), "wrong": wrong, "unmet_floor_conditions": unmet,
         "member_named_exactly": sum(e for _, e, _ in named.values()),
         "known_traces": sum(t for t, _, _ in named.values()),
-        "members_at_least_half": sum(2 * e >= t for t, e, _ in named.values()),
+        "members_at_least_half": sum(t > 0 and 2 * e >= t for t, e, _ in named.values()),
     }
 
 
@@ -175,30 +171,54 @@ def choice_key(report: dict):
     return (report["unmet_floor_conditions"], report["wrong"], -report["members_at_least_half"])
 
 
+def select_candidate(candidates):
+    eligible = [candidate for candidate in candidates if not candidate[1]["missing_answers"]]
+    if not eligible:
+        raise ValueError("no candidate can emit every roster member and unknown")
+    return min(eligible, key=lambda candidate: (
+        choice_key(candidate[1]), candidate[1]["coverage_weight"], candidate[1]["purity"]
+    ))
+
+
 def build(jobs: int = 2) -> dict:
     import gen_classify_roster
 
-    budget = gen_classify_roster.MAX_WORDS - gen_classify_roster.code_words()
+    base = gen_classify_roster.code_words()
+    budget = gen_classify_roster.MAX_WORDS - base
     with Pool(jobs) as pool:
         parts = pool.map(rows_of_seed, FIT_SEEDS + VALIDATION_SEEDS)
     fit = [row for part in parts[:len(FIT_SEEDS)] for row in part]
     validation = [row for part in parts[len(FIT_SEEDS):] for row in part]
-    usable = [(label, x) for label, x in fit if x is not None]
+    usable = [(label, (*prepared.values, prepared.min_fp7))
+              for label, prepared in fit if prepared is not None]
     X = [x for _, x in usable]
     y = [CLASSES.index(label) for label, _ in usable]
-    candidates = []
-    for purity in PURITIES:
-        tree = grow(X, y, purity, budget)
+
+    def evaluate(tree, purity, weight):
+        words = roster_tree.layout(tree, base)
         report = validate(tree, validation)
-        report.update(purity=purity, tree_words=len(roster_tree.layout(tree, 0)))
-        candidates.append((choice_key(report), purity, tree, report))
-    chosen = min(candidates, key=lambda c: c[:2])
+        report.update(purity=purity, coverage_weight=weight, tree_words=len(words),
+                      missing_answers=roster_tree.missing_answers(words))
+        return tree, report
+
+    candidates = [evaluate(grow(X, y, purity, budget), purity, 1) for purity in PURITIES]
+    missing = candidates[0][1]["missing_answers"]  # zero-purity, unweighted fit
+    if missing:
+        extra = [index for index, (label, _) in enumerate(usable) if label in missing]
+        for weight in COVERAGE_WEIGHTS:
+            # Replicate fit rows to give the missing labels more weight in CART.
+            weighted_X = X + [X[index] for index in extra] * (weight - 1)
+            weighted_y = y + [y[index] for index in extra] * (weight - 1)
+            candidates.extend(evaluate(grow(weighted_X, weighted_y, purity, budget), purity, weight)
+                              for purity in PURITIES)
+    tree, chosen = select_candidate(candidates)
     return {
         "issue": 891,
         "fit_seeds": list(FIT_SEEDS), "validation_seeds": list(VALIDATION_SEEDS),
         "fit_traces": len(fit), "tree_word_budget": budget,
-        "candidates": [c[3] for c in candidates], "chosen_purity": chosen[1],
-        "tree": chosen[2],
+        "upweighted_labels": missing, "candidates": [report for _, report in candidates],
+        "chosen_purity": chosen["purity"], "chosen_coverage_weight": chosen["coverage_weight"],
+        "tree": tree,
     }
 
 

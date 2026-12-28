@@ -49,8 +49,8 @@ HEADER = """\
 ;
 ; Engine 1, passive on uio[7:4]: never writes UIO_DIR, UIO_OD or UIO_OUT.
 ; Posts one answer byte to Engine 0's mailbox, mirrors it on UO_OUT, halts.
-; It can answer all 16 roster members and unknown (0xC0).  It does NOT pass
-; the one-step test of DR 0036 (see DR 0037).
+; It can answer all 16 roster members and unknown (0xC0). See DR 0037
+; for the one-step test of this candidate.
 ;
 ; Runtime use of program memory: 0xEC..0xFE hold the edge times, then the
 ; pulse widths; the high bytes of 0xEC..0xF5 then hold the ten features.
@@ -329,6 +329,9 @@ def render(tree: dict) -> str:
     words = roster_tree.layout(tree, base)
     if base + len(words) > MAX_WORDS:
         raise ValueError(f"image is {base} + {len(words)} words; the limit is {MAX_WORDS}")
+    missing = roster_tree.missing_answers(words)
+    if missing:
+        raise ValueError(f"image is missing answers: {', '.join(missing)}")
     lines = [HEADER + CODE.replace("{base:#04x}", f"{base:#04x}")]
     for offset, (right, low) in enumerate(words):
         if right:
