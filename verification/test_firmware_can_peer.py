@@ -1031,9 +1031,9 @@ async def test_peer_trailing_stuff_bit(dut):
     a stuff bit (either polarity) is acknowledged in the ACK slot only and
     answered with `byte + 1`; the reply carries its own trailing stuff bit
     where its CRC calls for one. A request whose trailing stuff bit is
-    inverted (either polarity), or whose dominant one is omitted, is not
-    acknowledged. An omitted *recessive* stuff bit is not tested: the CRC
-    delimiter is then indistinguishable from it on the wire."""
+    inverted (either polarity) or omitted sees recessive in the transmitter's
+    ACK slot. With a missing recessive bit the receiver takes the delimiter
+    for that bit and drives dominant one bit late, in the ACK delimiter."""
     for pol in ("recessive", "dominant"):
         assert has_trailing_stuff(REQ_ID, TRAIL_REQ[pol])
         assert has_trailing_stuff(REP_ID, TRAIL_REP[pol])
@@ -1041,17 +1041,19 @@ async def test_peer_trailing_stuff_bit(dut):
     dut.u_b.rst_n.value = 0
     dut.u_b.ena.value = 0
 
-    script: list[tuple[str, int, list[int], bool]] = []   # what, byte, wire, good
+    # Bus samples at the transmitter's CRC delimiter, ACK slot and ACK delimiter.
+    ack, silent, late = (1, 0, 1), (1, 1, 1), (1, 1, 0)
+    script: list[tuple[str, int, list[int], tuple[int, int, int]]] = []
     for pol, byte in TRAIL_REQ.items():
         wire = list(encode_frame(REQ_ID, bytes([byte]))[0])
         assert wire[-1] == (1 if pol == "recessive" else 0)
-        script.append((f"inverted {pol} stuff bit", byte, wire[:-1] + [1 - wire[-1]], False))
-        if pol == "dominant":
-            script.append((f"omitted {pol} stuff bit", byte, wire[:-1], False))
-        script.append((f"{pol} trailing stuff", byte, wire, True))
+        script.append((f"inverted {pol} stuff bit", byte, wire[:-1] + [1 - wire[-1]], silent))
+        omitted = late if pol == "recessive" else silent
+        script.append((f"omitted {pol} stuff bit", byte, wire[:-1], omitted))
+        script.append((f"{pol} trailing stuff", byte, wire, ack))
     for pol, byte in TRAIL_REP.items():
         wire = list(encode_frame(REQ_ID, bytes([byte - 1]))[0])
-        script.append((f"{pol} trailing stuff in the reply", byte - 1, wire, True))
+        script.append((f"{pol} trailing stuff in the reply", byte - 1, wire, ack))
 
     scheduled: dict[int, int] = {}
     starts: list[int] = []
@@ -1079,20 +1081,25 @@ async def test_peer_trailing_stuff_bit(dut):
             for k, level in enumerate(wire + [1] * 10):
                 for c in range(cyc + 1 + k * BIT_CYCLES, cyc + 1 + (k + 1) * BIT_CYCLES):
                     scheduled[c] = level
-            awaiting_reply[0] = script[len(starts) - 1][3]
+            awaiting_reply[0] = script[len(starts) - 1][3] == ack
             quiet[0] = 0
         return ext
 
-    a, i_run, _bus = await run_single_node(
+    a, i_run, bus = await run_single_node(
         dut.u_a, "a", parse_hex_image(PEER), 170 * BIT_CYCLES * len(script), ext_bus
     )
     check_pins(a, "peer trailing stuff", i_run)
     assert len(starts) == len(script), (len(starts), len(script))
 
     want_replies = 0
-    for k, (what, byte, wire, good) in enumerate(script):
+    for k, (what, byte, wire, expected_tail) in enumerate(script):
         end = starts[k + 1] if k + 1 < len(starts) else len(a.txd_hist)
-        if not good:
+        delimiter_sample = starts[k] + len(wire) * BIT_CYCLES + SP_CYCLES
+        tail = tuple(bus[delimiter_sample + bit * BIT_CYCLES] for bit in range(3))
+        assert tail == expected_tail, f"{what}: transmitter sampled {tail}"
+        if expected_tail == late:
+            continue
+        if expected_tail == silent:
             dom = [i for i in range(starts[k], end) if a.txd_hist[i] == 0]
             assert not dom, f"{what}: peer drove dominant at {dom[0] - starts[k]}"
             continue
@@ -1173,11 +1180,12 @@ async def test_sender_trailing_stuff_bit(dut):
 async def test_peer_drains_error_passive_node_queue(dut):
     """The independent `reference_models/can_node.CanNode`, error passive
     (`tec=128`) with 12 queued frames (payloads `FE FF 00 01 02 ...`; the
-    fifth ends its CRC in a stuff bit): the queue drains."""
+    fifth ends its CRC in a stuff bit). Its bit period is 0.2 % longer than
+    the peer's, as in the protocol-switch regression."""
     dut.clk_b.value = 0
     dut.u_b.rst_n.value = 0
     dut.u_b.ena.value = 0
-    node_model = NodeModel(BIT_NS, tec=128)
+    node_model = NodeModel(BIT_NS * 1.002, tec=128)
     node_model.queue.extend(
         (REQ_ID, bytes([(FIRST_VALUE + k) & 0xFF])) for k in range(12)
     )
