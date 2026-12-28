@@ -358,7 +358,6 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
         # 1. CAN: accepted, loaded, and the chip's own traffic on the bus.
         can = cocotb.start_soon(traffic.can_bus(float(get_sim_time("ns")) + 300_000, 3))
         await await_status(0x44, 8_000_000 // CLK_PERIOD_NS, "CAN was not accepted")
-        acc_can = float(get_sim_time("ns"))
         await board.run_until(lambda: "peer_start" in board.marks, 60_000)
         try:
             await board.run_until(lambda: not node.queue and node.acknowledged >= 3 and len(node.received) >= 2, 1_200_000)
@@ -391,7 +390,6 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
         assert (int(dut.uio_oe.value) & BUS_ROW_MASK) == 0, f"bus row driven after the rejection: {int(dut.uio_oe.value):#04x}"
         assert int(chip.uio_mask_2.value) == 0x00
         await await_status(0x42, 8_000_000 // CLK_PERIOD_NS, "UART was not accepted after the rejection")
-        acc_uart = float(get_sim_time("ns"))
         await board.run_until(lambda: int(chip.eng_run_mask.value) == 0b0111, 60_000)
         peer_start_again = float(get_sim_time("ns")) + 1
         assert 0 not in window_levels(board, rej_can - 1, peer_start_again + 1), "W1 went dominant while stopping and reloading"
@@ -441,8 +439,8 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
         "the switch back to CAN completed: require 0x42 -> 0x80 -> 0x44 in step 5 (DR 0034 section 5.4)")
     dut._log.info(
         f"SWITCH (klt-flow Icarus RTL, 20 ns clock): classifier start edge {cs}; status "
-        f"{[(t, f'{s:#04x}') for t, s in fw]}; CAN accepted {acc_can / 1e6:.6f} ms, rejected {rej_can / 1e6:.6f} ms, "
-        f"UART accepted {acc_uart / 1e6:.6f} ms after reset release; node acknowledged {node.acknowledged}, "
+        f"{[(t, f'{s:#04x}') for t, s in fw]} (absolute simulation ns); UART reply {decoded[0].data:#04x}; "
+        f"node acknowledged {node.acknowledged}, "
         f"received {len(node.received)}; UART -> CAN with uart_peer loaded: no CAN acceptance in 12 ms, "
         f"W1 low intervals {lows_before} -> {lows_after}, posts in that window "
         f"{[f'{b:#04x}' for tt, b in posts if tt >= t5]}; judge actions own {acts.count('own')}, "
