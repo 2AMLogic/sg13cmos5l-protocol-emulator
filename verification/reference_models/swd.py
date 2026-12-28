@@ -102,6 +102,10 @@ of IHI 0031 is in this repository:
   from the cycle after the return turnaround. A wrong parity bit is
   `write-parity` and the write is discarded (AP / DP state unchanged); a write
   answered WAIT or FAULT has no data phase and never changes state.
+* **An AP DRW write** (issue #1045) lands in `mem[TAR]` as one word: the
+  addressed word changes, logged `("write", "DRW", value)`. Before a TAR
+  write it is `tar-unset`, under an unaligned TAR `tar-unaligned`, and
+  neither changes a memory word.
 * `acks={n: ACK_*}` makes the nth well-formed request (1-based) answer WAIT or
   FAULT, so a rejected write can be exercised.
 * **A protocol error** (`ACK_NONE`: no answer, the line reads 1,1,1; `ACK_BAD`:
@@ -221,6 +225,9 @@ class MemAp:
     rdbuff: int = 0
     #: ("write"|"read", register name, value) in transaction order
     log: List[Tuple[str, str, int]] = field(default_factory=list)
+    #: a sticky error flag (WDATAERR / STICKYERR, IHI 0031): once set, AP
+    #: accesses and RDBUFF reads answer FAULT. A line reset does not clear it.
+    sticky_error: bool = False
 
     def __post_init__(self):
         self.rdbuff = self.posted_initial & 0xFFFFFFFF
@@ -321,8 +328,11 @@ class SwdTarget:
         the register value for a read."""
         ap = self.ap
         ack = self.ack_overrides.get(n, ACK_OK)
-        self.ack_log.append(ack)
         reg = (f.a3 << 1) | f.a2
+        if ack == ACK_OK and ap.sticky_error and (
+                f.apn_dp == 1 or (f.rn_w == 1 and reg == DP_RDBUFF_READ)):
+            ack = ACK_FAULT
+        self.ack_log.append(ack)
         bits = list(ACK_WIRE[ack])
         if ack in (ACK_NONE, ACK_BAD):
             self._protocol_error = True
@@ -410,6 +420,20 @@ class SwdTarget:
             if self._ap_selected(t, "an AP TAR write"):
                 ap.tar = value
                 ap.log.append(("write", "TAR", value))
+        elif f.apn_dp == 1 and reg == AP_DRW:
+            # A word write at TAR (CSW.Size = word, AddrInc = 0: TAR does not
+            # move), the memory-access write a probe issues (issue #1045).
+            if self._ap_selected(t, "an AP DRW write"):
+                if ap.tar is None:
+                    self._v(t, "tar-unset",
+                            "a DRW access before any TAR write: TAR has no reset value")
+                elif ap.tar & 3:
+                    self._v(t, "tar-unaligned",
+                            f"TAR {ap.tar:#010x} is not word aligned (CSW.Size = word)")
+                else:
+                    value &= 0xFFFFFFFF
+                    ap.mem[ap.tar] = value
+                    ap.log.append(("write", "DRW", value))
         else:
             self._v(t, "unmodeled-register",
                     f"a write at APnDP={f.apn_dp} A[3:2]={reg:#04b} is not modeled")
@@ -670,6 +694,10 @@ class SwdTarget:
             self._v(t, "write-parity",
                     f"write data {value:#010x} carried parity {bits[32]}, "
                     f"expected {read_value_parity(value)}; the write is discarded")
+            # Modeled for the memory write (AP DRW) only: a discarded SELECT
+            # or TAR write shows up as a later `ap-not-selected` / `tar-unset`.
+            if self.ap is not None and f.apn_dp == 1 and ((f.a3 << 1) | f.a2) == AP_DRW:
+                self.ap.sticky_error = True
             return
         self._ap_write(t, f, value)
 

@@ -797,6 +797,10 @@ and 245-word records stay in place.
   the posted DRW read are written into the model from the ADIv5 description;
   a fetched copy must be checked against them before the model certifies
   anything about silicon.
+- The target model sets a sticky error on a discarded AP DRW write. On a
+  SELECT or TAR write with bad parity it only discards the write. Confirm
+  WDATAERR handling for these setup writes against IHI 0031 before using
+  the model to grade recovery from them.
 - **The MEM-AP's word-access starting state** is a model assumption: CSW is
   not written by the probe, and the model starts with CSW.Size = 0b010 and
   CSW.AddrInc = 0b00. A real part's CSW reset is implementation-defined.

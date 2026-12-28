@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 557/557 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 565/565 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 557,
-    "passed_count": 557,
+    "check_count": 565,
+    "passed_count": 565,
     "checks": [
       {
         "check": "present",
@@ -25,6 +25,13 @@
         "path": "firmware/tools/test_host_link.py",
         "passed": true,
         "content_hash": "sha256:32e2cb8e4c0538da2bddef6e5ccf8689e289a063b9f35873c730beef56523317"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "firmware/tools/test_host_txn.py",
+        "passed": true,
+        "content_hash": "sha256:2a2dfca9bb91135ff2b7f2bb6b40bcd9c71bbf3f4a9cd628e6aeccbb6b1f9563"
       },
       {
         "check": "present",
@@ -192,7 +199,7 @@
         "role": "testbench",
         "path": "scripts/run-rtl-benches.sh",
         "passed": true,
-        "content_hash": "sha256:7a418ecade140f55cc8a535ff1034fa58cd8ebecd3ad502e87dcecf40e7a156b"
+        "content_hash": "sha256:d8498bb33b0c3b10df5293489467f2721bbe87adee68a5fef0b9ad087bcbaa2f"
       },
       {
         "check": "present",
@@ -410,6 +417,13 @@
         "path": "verification/bus_devices/ws2812_strip.py",
         "passed": true,
         "content_hash": "sha256:c873e18d009eec4fec50d2d135cdf2a23d837193afc18da3a5347dcc9f7e6ddb"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/check_host_txn_record.py",
+        "passed": true,
+        "content_hash": "sha256:1abbee03ce74053fe01ef2f5fa9523f53fa7ab46e11c50fc82b22adcb3abf494"
       },
       {
         "check": "present",
@@ -780,7 +794,7 @@
         "role": "testbench",
         "path": "verification/reference_models/swd.py",
         "passed": true,
-        "content_hash": "sha256:a5778afae2c5ecf32444f2976f5fe7951ffd4d7b832c8cf6350c794f51c218a8"
+        "content_hash": "sha256:9171a639ec02718665de51ad9de988dce856a85eb18b878413a44a3251333a9d"
       },
       {
         "check": "present",
@@ -815,7 +829,7 @@
         "role": "testbench",
         "path": "verification/remint_records.py",
         "passed": true,
-        "content_hash": "sha256:40082837d1200cf1b00b96b190f6aeab9e3a8d794bb8fef04062ad465be2da85"
+        "content_hash": "sha256:8a79639a2d5b28f9b1de2b306d00e23e402b8d7d2264b19c1790fe1312823719"
       },
       {
         "check": "present",
@@ -942,6 +956,13 @@
         "path": "verification/request-firmware-host-supervisor.json",
         "passed": true,
         "content_hash": "sha256:04361bb46e2d1bdf265007ba4dd7d77d6a07f55978a35cd0eb0b24df85ab5958"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-host-txn.json",
+        "passed": true,
+        "content_hash": "sha256:ed09cef5852238b4041306ee747a1c514d226ef174ebb4911a28e3be8fabbaae"
       },
       {
         "check": "present",
@@ -1478,6 +1499,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_host_txn.py",
+        "passed": true,
+        "content_hash": "sha256:ef99ed7e3a8730f1b9638c2296f201cb4a7d6b73865da0c75722cf94b87bdf22"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_i2c.py",
         "passed": true,
         "content_hash": "sha256:c13990f72f3d62c71f50d833eeaba45987c3b1c68b7309149b5eea36c295afe1"
@@ -1879,7 +1907,7 @@
         "role": "testbench",
         "path": "verification/test_swd_model.py",
         "passed": true,
-        "content_hash": "sha256:8821648114dba5effbb7d7cb42bc95d5fede8c10c68dcbfe71309c50a0b64d26"
+        "content_hash": "sha256:27e024857c6e5c7c695dd00aa1ed16c65690d55c9e494a28f498b85c92a48cc2"
       },
       {
         "check": "present",
@@ -1973,6 +2001,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "firmware/tools/test_host_link.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "firmware/tools/test_host_txn.py",
         "declared": 0,
         "passed": true
       },
@@ -2358,6 +2393,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/bus_devices/ws2812_strip.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/check_host_txn_record.py",
         "declared": 0,
         "passed": true
       },
@@ -2896,6 +2938,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-host-txn.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-i2c-ack.json",
         "declared": 0,
         "passed": true
@@ -3428,6 +3477,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_host_txn.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_i2c.py",
         "declared": 0,
         "passed": true
@@ -3936,7 +3992,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:70bf45534a81e1321a4e52f5406e2526470b9cadd9d09fe7e262f1088f275430"
+      "content_hash": "sha256:7e3ad41e71ece65b424d999771a34b3a77bcfff71993f350a859972b4120f222"
     }
   }
 }

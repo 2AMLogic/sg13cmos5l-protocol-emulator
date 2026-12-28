@@ -127,6 +127,8 @@ PIN_MODE_PROFILES = {
     "uart": ("uart_tx", "uart_rx"),
     "spi": ("spi_transfer",),
     "i2c": ("i2c_transfer",),
+    "i2c_txn": ("i2c_txn",),
+    "swd_txn": ("swd_txn",),
     "ps2": ("ps2",),
     "dali": ("dali",),
     "swd": ("swd",),
@@ -159,7 +161,7 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
             "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM", "TD+", "TD-",
              "CH1_STB", "CH2_STB", "CH3_STB", "L_HI_STB", "L_LO_STB", "R_HI_STB", "R_LO_STB",
-             "G_STB", "R_STB", "B_STB", "TMS", "TDI", "TCK"} | {f"RESULT[{i}]" for i in range(8)}
+             "G_STB", "R_STB", "B_STB", "RESULT_STB", "TMS", "TDI", "TCK"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
@@ -175,6 +177,8 @@ PHASE_VOCAB = {
     "spi_transfer": {"CS", "SCLK", "MOSI", "MISO"},
     "spi_result": {f"RESULT[{i}]" for i in range(8)},
     "i2c_transfer": {"SCL", "SDA"},
+    "i2c_txn": {"SCL", "SDA", "RESULT_STB"} | {f"RESULT[{i}]" for i in range(8)},
+    "swd_txn": {"SWCLK", "SWDIO", "RESULT_STB"} | {f"RESULT[{i}]" for i in range(8)},
     "i2c_result": {f"RESULT[{i}]" for i in range(8)},
     # Row 13 (DR 0018, issue #141): the WS2812 data line, an output only.
     "ws2812": {"DIN"},
@@ -2549,6 +2553,113 @@ class Checker:
         # with the mask register that holds the SWDIO-high image (R0)
         sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{dio:02X}, the SWDIO mask")
 
+    # -------------------------------------- profiles: host transactions (#1045)
+    def check_txn(self, rel, text, phase, inputs):
+        """Check every transaction-template mode write against the phase's roles."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, self.phase_ports(phase, PHASE_VOCAB[phase], "out"),
+                         self.phase_ports(phase, inputs, "in"))
+        modes = self.pin_modes[phase]
+        required = {"UIO_DIR": {modes["uio_dir"]}, "UIO_OD": set()}
+        if modes["uio_od"]:
+            required["UIO_OD"].add(modes["uio_od"])
+        if phase == "swd_txn":
+            required["UIO_DIR"].add(modes["uio_dir"] & ~self.mask_of(phase, "SWDIO"))
+        seen = {"UIO_DIR": set(), "UIO_OD": set()}
+        lines = text.splitlines()
+        for idx, inst in enumerate(ins):
+            if inst["m"] != "WCTL":
+                continue
+            reg = ctl_reg_name(inst["ops"][0])
+            if reg not in required:
+                continue
+            c.sites += 1
+            _, writer = self.prev_write(ins, idx, inst["ops"][1])
+            value = None
+            if writer and writer["m"] == "LDI":
+                # Only a straight-line literal reaches this write. OUT may
+                # preload the pad latch between the LDI and the mode change.
+                span = lines[writer["no"]:inst["no"]]
+                if not any(":" in line.split(";", 1)[0] for line in span):
+                    value = self.imm(writer["ops"][1])
+            if value not in required[reg]:
+                c.err(f"{rel}:{inst['no']}: WCTL {reg} needs a literal mode from "
+                      f"{sorted(required[reg])}, got {value}")
+            else:
+                seen[reg].add(value)
+        for reg, values in required.items():
+            for missing in sorted(values - seen[reg]):
+                c.err(f"{rel}: missing WCTL {reg} mode 0x{missing:02X}")
+
+    def check_txn_i2c_masks(self, rel, text):
+        """Bind each line mask to its role: a poll loop (`BZ` back to its own
+        `IN`) waits for SCL, every other sample reads SDA, or both lines when
+        an `XOR` compares them."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        scl, sda = self.mask_of("i2c_txn", "SCL"), self.mask_of("i2c_txn", "SDA")
+        lines = text.splitlines()
+        polls = samples = 0
+        for idx, inst in enumerate(ins[:-1]):
+            if inst["m"] != "IN" or inst["ops"][1] != "UIO_IN":
+                continue
+            c.sites += 1
+            test = ins[idx + 1]
+            # `parse_lines` omits branches: read the one after the test.
+            after = [code.split() for code in (line.split(";", 1)[0] for line in lines[test["no"]:])
+                     if code.strip()]
+            branch = after[0] if after else [""]
+            value = None
+            if test["m"] == "AND" and test["ops"][0] == inst["ops"][0]:
+                _, writer = self.prev_write(ins, idx + 1, test["ops"][1])
+                if writer and writer["m"] == "LDI":
+                    value = self.imm(writer["ops"][1])
+            poll = False
+            if branch[0].upper() == "BZ":
+                label = branch[1] + ":"
+                for line in reversed(lines[:inst["no"] - 1]):
+                    code = line.split(";", 1)[0].strip()
+                    if code:
+                        poll = code.upper() == label.upper()
+                        break
+            if poll:
+                polls += 1
+                want = scl
+            elif branch[0].upper() == "XOR":
+                want = scl | sda
+            else:
+                samples += 1
+                want = sda
+            if value != want:
+                c.err(f"{rel}:{inst['no']}: this {'SCL poll' if poll else 'line sample'} "
+                      f"needs the literal mask 0x{want:02X}, got {value}")
+        if not polls or not samples:
+            c.err(f"{rel}: expected both SCL polls and SDA samples")
+
+    def check_txn_swd_masks(self, rel, text):
+        """The preloaded images and the sample mask name SWDIO and SWCLK."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        clk, dio = self.mask_of("swd_txn", "SWCLK"), self.mask_of("swd_txn", "SWDIO")
+        first = {"R0": None, "R1": None}
+        for inst in ins:
+            if inst["m"] == "LDI" and inst["ops"][0] in first and first[inst["ops"][0]] is None:
+                first[inst["ops"][0]] = self.imm(inst["ops"][1])
+        c.sites += 2
+        if first != {"R0": dio, "R1": clk | dio}:
+            c.err(f"{rel}: preloaded images {first}; want R0=0x{dio:02X} (SWDIO) "
+                  f"and R1=0x{clk | dio:02X} (SWCLK|SWDIO)")
+        sample_masks(c, rel, ins, "UIO_IN", "R0", f"R0 = 0x{dio:02X}, the SWDIO mask")
+
+    def prof_i2c_txn(self, rel, ent, text):
+        self.check_txn(rel, text, "i2c_txn", ["SCL", "SDA"])
+        self.check_txn_i2c_masks(rel, text)
+
+    def prof_swd_txn(self, rel, ent, text):
+        self.check_txn(rel, text, "swd_txn", ["SWDIO"])
+        self.check_txn_swd_masks(rel, text)
+
     # ------------------------------------------------------- profile: jtag
     def prof_jtag(self, rel, ent, text):
         """IEEE 1149.1 JTAG controller (issue #859): TMS, TDI and TCK driven
@@ -4136,6 +4247,10 @@ class Checker:
             m = re.fullmatch(r"((?:[A-Za-z0-9_.-]+/)*)build/([A-Za-z0-9_-]+)\.hex", image)
             src = posixpath.normpath(posixpath.join(posixpath.dirname(rel), m.group(1), "asm", f"{m.group(2)}.asm")) \
                 if m else None
+            if src and src not in self.inv:
+                template = src.replace("/asm/", "/templates/")
+                if template in self.inv:
+                    src = template
             ent = self.inv.get(src) if src else None
             barred = sorted(self.emu_standalone_phases().intersection(
                 PIN_MODE_PROFILES.get(ent["profile"], ()))) if ent else []
@@ -4144,6 +4259,11 @@ class Checker:
                       "the bus row; the emulator must never load one")
                 continue
             if role != "protocol":
+                # Boot and classifier slots load unattended: an image that
+                # cannot be traced to a program could be any generated one.
+                if ent is None:
+                    e.err(f"{where}: {image} is not an assembled, inventoried program; a {role} slot "
+                          "needs an image positively identified as eligible")
                 continue
             if ent is None or proto not in protos:
                 if ent is None:
