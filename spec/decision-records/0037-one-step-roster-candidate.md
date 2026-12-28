@@ -25,11 +25,13 @@ roster members and `unknown`. It has three parts.
   are code, which leaves 40 words for the tree.
 
 The tree is fitted on `roster.py`'s generator at seeds 100 to 139 and chosen
-on seeds 200 to 209 (`train_roster_tree.py`). The choice rule is in that
-script: among trees meeting the minimum-recognition floor, fewest wrong names.
-The model was committed (`bc7874629`) before it was scored on `roster-v4`.
-The later change to the host model corrected commit times by one cycle and
-changed no tree and no capture rule.
+on seeds 200 to 209 (`train_roster_tree.py`). Selection requires the encoded
+tree to emit every member and `unknown` and scores only commits made by the
+trace deadline. The unweighted fit lacked JTAG. The selected candidate gives
+JTAG fit rows four times the weight and uses a leaf-purity threshold of 0.0.
+It meets the minimum-recognition floor on validation, with 1,583 wrong names
+and 6,156 exact member names on 10,000 traces. Commit `53482180d` fixed the
+refit before the corrected candidate was scored on `roster-v4`.
 
 **What "held out" means here.** `roster-v4` took no part in the fit or the
 choice. It does come from the same generator, and the features were designed
@@ -41,37 +43,36 @@ one was not.
 ## Result on `roster-v4`
 
 The RTL gave the host model's answer and commit time on all 1,000 traces
-(see the `firmware-classify-roster-tree` record).
+(see the [RTL replay record](../../verification/records/firmware-classify-roster-tree/records/20261228-224044-5348218.md)).
 
 | One-step condition (DR 0036) | Result | Verdict |
 |---|---|---|
-| Wrong names at most 1.00 % | 134 / 1,000 = 13.40 % [11.43, 15.65] | **fails** |
-| Each member named exactly on at least 50 % | `swd` 14 / 50, `jtag` 0 / 50; the other 14 pass | **fails** |
+| Wrong names at most 1.00 % | 163 / 1,000 = 16.30 % [14.14, 18.72] | **fails** |
+| Each member named exactly on at least 50 % | `spi` 15 / 50, `swd` 10 / 50, `jtag` 17 / 50 | **fails** |
 | Fits 256 words and matches its host model on the RTL | 236 words, 1,000 / 1,000 | passes |
-| Minimum-recognition floor | every family at least 50 %, every member at least once | passes |
+| Minimum-recognition floor | every family at least 50 %, and every member named at member or family level at least once | passes |
 
 | Reading | Candidate | Five-name baseline (DR 0036) |
 |---|---|---|
-| Wrong names, all traces | 134 / 1,000 | 380 / 1,000 |
-| Known traffic, member named | 585 / 800 | 157 / 800 |
-| Known traffic, family named | 644 / 800 | 363 / 800 |
-| Unknown traffic named | 33 / 200 | 63 / 200 |
+| Wrong names, all traces | 163 / 1,000 | 380 / 1,000 |
+| Known traffic, member named | 596 / 800 | 157 / 800 |
+| Known traffic, family named | 656 / 800 | 363 / 800 |
+| Unknown traffic named | 49 / 200 | 63 / 200 |
 
-Unknown traffic named, by kind: noise 4 / 40, idle 0 / 40, stuck 2 / 40,
-10BASE-T 7 / 40, USB full-speed 20 / 40.
+Unknown traffic named, by kind: noise 5 / 40, idle 0 / 40, stuck 3 / 40,
+10BASE-T 14 / 40, USB full-speed 27 / 40.
 
 **Time to acceptance**, first edge to mailbox commit, at the unconfirmed
-50 MHz nominal clock. Over the 585 exact member names: median 399,964 ns,
-nearest-rank p95 24,294,847 ns. NEC IR and DALI dominate the tail (medians
-25.1 ms and 10.3 ms), because the capture waits for 18 edges or 3.58 ms of
-silence. Per-member times are in the record.
+50 MHz nominal clock. Over the 596 exact member names, the median was
+403,384.5 ns and the nearest-rank p95 was 24,295,407 ns. NEC IR and DALI
+dominate the tail (medians 25.1 ms and 10.3 ms), because the capture waits
+for 18 edges or 3.58 ms of silence. Per-member times are in the record.
 
 ## Decision (Proposed)
 
 1. **The one-step test fails** on two of its three conditions: the wrong-name
-   rate, and the 50 % floor for `swd` and `jtag`. Cutting those two members
-   does not repair the first: the other 900 traces still hold 113 wrong
-   names. Under the committed reading, a second step is admitted.
+   rate and the 50 % exact-member threshold for `spi`, `swd` and `jtag`.
+   Under the committed reading, a second step is admitted.
 2. **This is one candidate, not a proof.** It does not show that no 256-word
    classifier can pass. A later one-step candidate that passes would reopen
    the choice.

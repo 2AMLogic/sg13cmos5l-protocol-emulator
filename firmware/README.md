@@ -2351,9 +2351,9 @@ Passive Engine 1 listener that can answer all 16 roster members and
 `unknown`: `classify_rules.asm`'s edge capture, an 8-bin histogram of pulse
 widths, and a decision tree held as one data word per node (236 words; source in
 `asm/roster/`, image in `roster_tree/`, both written by the generator). It is
-a measurement candidate. **It fails DR 0036's one-step test** (13.4 % wrong
-names on `roster-v4`; `swd` and `jtag` named exactly on under half their
-traces) and the supervisor does not load it. See DR 0037.
+a measurement candidate. **It fails DR 0036's one-step test** (16.3 % wrong
+names on `roster-v4`, with `spi`, `swd` and `jtag` named exactly on under
+half their traces) and the supervisor does not load it. See DR 0037.
 
 ```bash
 python3 verification/classifier/train_roster_tree.py --check   # refit, minutes
