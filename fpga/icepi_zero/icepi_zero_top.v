@@ -116,6 +116,12 @@ module icepi_zero_top #(
   wire [7:0]  bench_cfg;
   reg  [3:0]  own_lane_out;
   wire [3:0]  peer_lane_in;
+  wire [1:0]  link_cfg;
+  wire        link_en = link_cfg[0];
+  wire        link_tx_wire;
+  wire [3:0]  link_rx_lanes;
+  wire [3:0]  link_rx_status;
+  wire        link_rx_error;
   wire        switch_marker_out;
   wire        supervisor_lane_hold;
   wire        flash_wr_en;
@@ -146,6 +152,9 @@ module icepi_zero_top #(
       .bench_cfg        (bench_cfg),
       .lane_a2b_mon     (own_lane_out),
       .lane_b2a_mon     (peer_lane_in),
+      .link_cfg         (link_cfg),
+      .peer_status      (link_rx_status),
+      .link_error       (link_rx_error),
       .switch_marker_out(switch_marker_out),
       .supervisor_lane_hold(supervisor_lane_hold),
       .flash_wr_en      (flash_wr_en),
@@ -234,7 +243,24 @@ module icepi_zero_top #(
   //   - Dedicated switch-marker output `switch_marker_out` exits on
   //     `uo_out_pad[3]` (Header Pin 23) to the logic analyzer ONLY.
   // -------------------------------------------------------------------------
-  assign peer_lane_in = ui_ext_sync[4:1];
+  assign peer_lane_in = link_en ? link_rx_lanes : ui_ext_sync[4:1];
+
+  // The same four lanes over the CAN jumpers: Header Pin 24 to the other
+  // board's Header Pin 3, each way. The chip's `uo_out[3:0]` goes along as a
+  // status nibble that only the other board's event log sees.
+  lane_link u_lane_link (
+      .clk      (clk_50mhz),
+      .rst_n    (sys_rst_n),
+      .enable   (link_en),
+      .tx_lanes (own_lane_out),
+      .tx_status(dut_active ? dut_uo_out[3:0] : 4'h0),
+      .tx_wire  (link_tx_wire),
+      .rx_wire  (ui_ext_sync[2]),
+      .rx_lanes (link_rx_lanes),
+      .rx_status(link_rx_status),
+      .rx_up    (),
+      .rx_error (link_rx_error)
+  );
 
   wire [3:0] own_bus_drv = {
       (dut_active && dut_uio_oe[7]) ? dut_uio_out[7] : 1'b1,
@@ -327,7 +353,7 @@ module icepi_zero_top #(
       : (dut_active ? dut_uo_out[7:4] : 4'hf);
   wire [3:0] pad_uo_lo = bench_oneway_lanes ? {switch_marker_out, lane_status_uo}
       : {dut_uo_out[3:1], bench_gate_uo0_idle ? own_can_txd : dut_uo_out[0]};
-  assign uo_out_pad = {pad_uo_hi, pad_uo_lo};
+  assign uo_out_pad = {pad_uo_hi, pad_uo_lo[3:1], link_en ? link_tx_wire : pad_uo_lo[0]};
   assign probe_run_phase  = dut_in_run;
   assign probe_rst_n      = dut_rst_n;
   assign probe_cap_active = capture_active;

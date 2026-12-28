@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 563/563 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 565/565 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 563,
-    "passed_count": 563,
+    "check_count": 565,
+    "passed_count": 565,
     "checks": [
       {
         "check": "present",
@@ -256,6 +256,13 @@
         "path": "scripts/test_digital_twin_hil.py",
         "passed": true,
         "content_hash": "sha256:544e9adcd1ce9b194e557759889cb62b832292e7688c7ac6ec614610b311c6c2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/test_follow_demo.py",
+        "passed": true,
+        "content_hash": "sha256:dad25ad3163000608397c7104fef0b2be76a0ad0172d03f83db176e73aa6146e"
       },
       {
         "check": "present",
@@ -2231,6 +2238,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "scripts/test_follow_demo.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/test_icepi_zero_fpga.py",
         "declared": 0,
         "passed": true
@@ -3978,7 +3992,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:62500e73ca6c44c21cd3661dc980c68aa9b2b06361d8c73928d350e5b99669e7"
+      "content_hash": "sha256:7e3ad41e71ece65b424d999771a34b3a77bcfff71993f350a859972b4120f222"
     }
   }
 }
