@@ -190,26 +190,12 @@ class FeatureSchema:
             return out_seq
 
         # Protocol `contest_traces.Waveform` (wires only, no labels or metadata).
-        wires = getattr(waveform, "wires", ())
-        merged: List[Tuple[int, int]] = []
-        for w_idx, wire in enumerate(wires):
-            for t_ns, _level in wire.edges:
-                merged.append((int(t_ns), w_idx))
-        if not merged:
-            return []
-        merged.sort()
-        if len(merged) == 1:
-            t0, w0 = merged[0]
-            return [((0, 0, 0, w0 & 1), t0)]
-
-        active_mask = 1 << merged[0][1]
-        prev_t = merged[0][0]
         prev_dt: Optional[int] = None
         out_proto: List[Tuple[Tuple[int, ...], int]] = []
-        for t_ns, w_idx in merged[1 : max_observations + 1]:
-            active_mask |= 1 << w_idx
-            dt = max(1, t_ns - prev_t)
-            prev_t = t_ns
+        for t_ns, w_idx, dt, multi_wire in harness.protocol_edge_steps(waveform, max_observations):
+            if dt is None:
+                out_proto.append(((0, 0, 0, w_idx & 1), t_ns))
+                continue
             if dt < 350:
                 pulse_band = 0
             elif dt < 1_600:
@@ -218,14 +204,13 @@ class FeatureSchema:
                 pulse_band = 2
             else:
                 pulse_band = 3
-            multi_wire = 1 if (active_mask & (active_mask - 1)) != 0 else 0
             if prev_dt is None:
                 asym_jump = 0
             else:
                 asym_jump = 1 if (dt >= 2 * prev_dt or prev_dt >= 2 * dt) else 0
             prev_dt = dt
             wire_slot_lsb = w_idx & 1
-            out_proto.append(((pulse_band, multi_wire, asym_jump, wire_slot_lsb), t_ns))
+            out_proto.append(((pulse_band, int(multi_wire), asym_jump, wire_slot_lsb), t_ns))
         return out_proto
 
     def extract_token_stream(
@@ -244,7 +229,7 @@ class FeatureSchema:
 PROTOCOL_SCHEMA = FeatureSchema(
     task=harness.PROTOCOLS_TASK,
     features=(
-        InputFeatureSpec("pulse_band", 4, 2, "4-band inter-edge pulse width (<350ns..>=12us)"),
+        InputFeatureSpec("pulse_band", 4, 2, "4-band inter-edge pulse width (<350ns..>=12us), initially 0"),
         InputFeatureSpec("multi_wire", 2, 1, "1 once >=2 wires have transitioned"),
         InputFeatureSpec("asym_jump", 2, 1, "1 when adjacent pulse widths differ by >=2x"),
         InputFeatureSpec("wire_slot_lsb", 2, 1, "LSB of logical wire index carrying the edge"),
@@ -438,7 +423,7 @@ def default_rules_for_task(
                     description=(
                         "Sub-350 ns pulse (pulse_band==0) is shorter than nominal I2C "
                         "Fast-mode t_LOW (1,250 ns); penalise i2c score by -15 "
-                        "(approximate because channel glitches can trigger short pulses)."
+                        "(approximate because the first edge also uses band 0 and glitches can trigger short pulses)."
                     ),
                     replaced_part="score_delta_subtable[class=i2c, pulse_band==0]",
                     source="task",
@@ -817,14 +802,7 @@ def generate_ruled_score_table_firmware(
             word_budget=word_budget,
         )
 
-    if not 1 <= num_classes <= 8:
-        raise ValueError(f"num_classes must be in 1..8, got {num_classes}")
-    if not 1 <= num_tokens <= 127:
-        raise ValueError(f"num_tokens must be in 1..127, got {num_tokens}")
-    if max_score != 63:
-        raise ValueError("score-table firmware requires max_score == 63")
-    if not 0 <= init_score <= max_score:
-        raise ValueError(f"init_score must be in 0..{max_score}, got {init_score}")
+    export.check_score_table_domain(num_classes, num_tokens, init_score, max_score)
     if len(thresholds) != num_classes:
         raise ValueError("thresholds length mismatch")
     export.check_score_table_shape(num_classes, num_tokens, weights)
@@ -1328,7 +1306,7 @@ def _build_hidden_units(schema: FeatureSchema, seed: int) -> Tuple[HiddenUnitSpe
 
 
 @dataclass(frozen=True)
-class LargeClassifierModel(harness.ExportedIntegerModel):
+class LargeClassifierModel(harness.HostOnlyModel):
     """Unconstrained floating-point (or partially compressed) multi-unit classifier."""
 
     method_name: str
@@ -1410,6 +1388,10 @@ class LargeClassifierModel(harness.ExportedIntegerModel):
             "param_bits": self.param_bits,
             "rules": [r.to_dict() for r in self.rules],
         }
+
+    def predictive_state(self) -> dict:
+        """Full parameters for local model output and reproducible model digests."""
+        return self.to_dict() if self.is_exportable_firmware() else asdict(self)
 
     def _hidden_deltas(
         self, feats: Tuple[int, ...], prev_feats: Optional[Tuple[int, ...]], step_idx: int
@@ -1819,6 +1801,7 @@ def verify_rule_by_enumeration(
 
     num_classes = len(classes)
     num_tokens = schema.num_tokens(active_indices)
+    export.check_score_table_domain(num_classes, num_tokens, init_score, max_score)
     # No proof for a table that omits a declared class or token.
     export.check_score_table_shape(
         num_classes, num_tokens,
@@ -1849,6 +1832,8 @@ def verify_rule_by_enumeration(
                     combinations += 1
                     if clamp(score + base) != clamp(score + changed):
                         disagreements += 1
+        if combinations != num_tokens * num_classes * (max_score + 1):
+            raise ValueError("rule enumeration did not cover the complete score table domain")
     else:
         combinations = disagreements = None
         ruled_model = replace(temporal_model, resolved_rules=composed)
@@ -2229,7 +2214,7 @@ class CompressionPipelineResult:
         return len(self.active_indices)
 
 
-def _validation_score_summary(model: harness.ExportedIntegerModel, val_split: harness.TaskSplit) -> dict:
+def _validation_score_summary(model: harness.StudyModel, val_split: harness.TaskSplit) -> dict:
     raw = harness.score_model_on_split(model, val_split)
     return {
         "split": "validation",
@@ -2272,10 +2257,8 @@ def _snapshot_step_entry(
     check_isa_equivalence: bool = True,
     verification_timer: Optional[_ISAVerificationTimer] = None,
 ) -> Tuple[StepLogEntry, Optional[RuledIntegerScoreTableModel], Optional[export.FirmwareArtifact]]:
-    # The public pre-export summary omits weights. Hash the full hidden model
-    # in memory and only the deployed representation once a table exists.
-    predictive_state = state.to_dict() if state.is_exportable_firmware() else asdict(state)
-    model_bytes = (json.dumps(predictive_state, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    # Hash the predictive state; the step log carries only its digest and size.
+    model_bytes = (json.dumps(state.predictive_state(), indent=2, sort_keys=True) + "\n").encode("utf-8")
     model_sha = hashlib.sha256(model_bytes).hexdigest()
 
     exported_int: Optional[RuledIntegerScoreTableModel] = None
@@ -3096,56 +3079,44 @@ class DirectWithRulesMethod(harness.StudyMethod):
         classes: Sequence[str],
         word_budget: int,
     ) -> Tuple[Tuple[int, ...], Tuple[ResolvedRule, ...]]:
-        def resolve_all(idx: Tuple[int, ...]) -> Tuple[ResolvedRule, ...]:
-            bound = (rule.resolve(schema, idx, classes) for rule in self.rules)
-            return tuple(r for r in bound if r is not None)
-
-        layouts = {rule.token_layout for rule in self.rules if rule.token_layout is not None}
-        if layouts:
-            if len(layouts) != 1:
-                raise ValueError("shared rules require different token layouts")
-            (layout,) = layouts
-            if self.requested_active_indices is not None and self.requested_active_indices != layout:
-                raise ValueError("requested inputs conflict with the shared rules' token layout")
-            resolved = resolve_all(layout)
-            if len(resolved) != len(self.rules):
-                raise ValueError("cannot resolve every shared rule on its originating layout")
-            return layout, resolved
-
-        if self.requested_active_indices is not None:
-            idx_tup = self.requested_active_indices
-            return idx_tup, resolve_all(idx_tup)
+        # An explicit layout or a raw token rule fixes the bit positions. Every
+        # other rule, including feature-named ones, must work on that layout.
+        fixed = self.requested_active_indices
+        if fixed is None:
+            fixed = next((r.token_layout for r in self.rules if r.token_layout is not None), None)
+        if fixed is not None:
+            candidates = [fixed]
+        else:
+            candidates = [tuple(range(k)) for k in range(schema.num_features, 0, -1)]
+            if schema.num_features >= 2 and schema.features[1].radix < schema.features[0].radix:
+                candidates.append((1,))
+            cited = tuple(sorted({
+                schema.feature_index(name) for rule in self.rules for name, _ in rule.feature_equals
+            }))
+            if cited and cited not in candidates:
+                candidates.append(cited)
 
         num_classes = len(classes)
-        # Try decreasing prefixes of schema features so `code_words (incl. rules) + table_words <= word_budget`.
-        candidates: List[Tuple[int, ...]] = [
-            tuple(range(k)) for k in range(schema.num_features, 0, -1)
-        ]
-        # Also include single-bit feature `(1,)` (`M = 2`) for very tight budgets where feature 0 has radix 4.
-        if schema.num_features >= 2 and schema.features[1].radix < schema.features[0].radix:
-            candidates.append((1,))
-        # The smallest layout that keeps every feature-citing rule.
-        cited = tuple(
-            sorted({schema.feature_index(n) for rule in self.rules for n, _v in rule.feature_equals})
-        )
-        if cited and cited not in candidates:
-            candidates.append(cited)
-        # The control must run the shared rules: never shrink the table by dropping one.
-        candidates = [
-            idx
-            for idx in candidates
-            if all(rule._token_condition(schema, idx)[1] is None for rule in self.rules)
-        ]
-        if not candidates:
-            raise export.WordBudgetExceededError("no input layout can express every shared rule")
-
-        for cand_idx in candidates:
-            resolved = resolve_all(cand_idx)
-            m = schema.num_tokens(cand_idx)
-            code_w = ruled_score_table_code_words(num_classes, m, resolved)
-            table_w = (num_classes * (m + 1) + 1) // 2
-            if code_w + table_w <= word_budget:
-                return cand_idx, resolved
+        for indices in candidates:
+            resolved = []
+            for rule in self.rules:
+                try:
+                    bound = rule.resolve(schema, indices, classes)
+                except (KeyError, ValueError) as exc:
+                    raise ValueError(f"shared rule {rule.name!r} on layout {indices}: {exc}") from exc
+                if bound is None:
+                    if fixed is not None:
+                        reason = rule.drop_reason(schema, indices, classes)
+                        raise ValueError(f"shared rule {rule.name!r} on layout {indices}: {reason}")
+                    break
+                resolved.append(bound)
+            if len(resolved) != len(self.rules):
+                continue
+            num_tokens = schema.num_tokens(indices)
+            code_words = ruled_score_table_code_words(num_classes, num_tokens, resolved)
+            table_words = (num_classes * (num_tokens + 1) + 1) // 2
+            if code_words + table_words <= word_budget:
+                return indices, tuple(resolved)
 
         raise export.WordBudgetExceededError(
             f"no input layout fits the shared rules and score table in {word_budget} words"
@@ -3170,9 +3141,6 @@ class DirectWithRulesMethod(harness.StudyMethod):
             schema, classes, word_budget
         )
         num_tokens = schema.num_tokens(active_indices)
-        # The model manifest must list only rules that actually run.
-        run_names = {r.name for r in resolved_rules}
-        run_rules = tuple(r for r in self.rules if r.name in run_names)
         locked = _locked_cell_mask(num_classes, num_tokens, resolved_rules)
         tok_rules = tuple(
             r for r in resolved_rules if r.kind in ("skip_step", "remap_token")
@@ -3257,7 +3225,7 @@ class DirectWithRulesMethod(harness.StudyMethod):
                     max_score=63,
                     thresholds=tuple([max(1, min(63, thresh_val))] * num_classes),
                     weights=baked,
-                    rules=run_rules,
+                    rules=self.rules,
                     resolved_rules=resolved_rules,
                     max_observations=self.max_observations,
                 )
@@ -3526,13 +3494,11 @@ def build_phase1_artifacts(
     dataset_seed: Optional[int] = None,
 ) -> Tuple[dict, dict, dict, CompressionPipelineResult, harness.IntegerScoreTableModel, RuledIntegerScoreTableModel]:
     """Run ceiling + modular compression + distilled + direct-with-rules on `TrainSplits` only."""
-    if isinstance(dataset, harness.StudyDataset):
-        train_splits = dataset.train_splits()
-        dataset_seed = dataset.seed
-    else:
-        train_splits = dataset
-        if dataset_seed is None:
-            dataset_seed = dataset.train.seed
+    train_splits = dataset.train_splits() if isinstance(dataset, harness.StudyDataset) else dataset
+    if train_splits.dataset_seed is not None:
+        if dataset_seed is not None and dataset_seed != train_splits.dataset_seed:
+            raise ValueError("dataset_seed disagrees with the supplied splits' master seed")
+        dataset_seed = train_splits.dataset_seed
 
     comp_budget = harness.TuningBudget(max_trials=max_trials, max_cpu_seconds=max_cpu_seconds)
     comp_res = run_compression_pipeline(
@@ -3743,9 +3709,13 @@ def check_committed_manifests() -> None:
     settings = committed_log["settings"]
     seed = int(settings["seed"])
     dataset = harness.build_protocol_train_splits(
-        seed=seed,
+        seed=int(settings["dataset_seed"]),
         per_kind=harness.TINY_PER_KIND if settings["config"] == "tiny" else None,
     )
+    for split in (dataset.train, dataset.validation):
+        recorded = settings["splits"][split.split_name]
+        if split.sha256 != recorded["sha256"] or len(split.items) != recorded["count"]:
+            raise AssertionError(f"dataset_seed does not reproduce the recorded {split.split_name} split")
     regen_log, regen_rules, *_ = build_phase1_artifacts(
         dataset=dataset,
         seed=seed,
@@ -3759,7 +3729,6 @@ def check_committed_manifests() -> None:
                 step_order=tuple(settings["compression_config"]["step_order"]),
             )
         ),
-        dataset_seed=int(settings["dataset_seed"]),
     )
     if _strip_volatile_commit_fields(regen_log) != _strip_volatile_commit_fields(committed_log):
         raise AssertionError("regenerated step_log.json disagrees with committed phase1_step_log.json")
@@ -3830,13 +3799,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.write_committed:
             parser.error("--write-committed records the protocol task only")
         dataset = harness.load_second_task_train_splits(args.second_task_dir)
-        dataset_seed = None
     else:
         dataset = harness.build_protocol_train_splits(
             seed=args.seed,
             per_kind=harness.TINY_PER_KIND if args.config == "tiny" else None,
         )
-        dataset_seed = args.seed
 
     disabled = set(args.disable_step)
     cfg = CompressionConfig(
@@ -3858,7 +3825,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 max_cpu_seconds=args.max_cpu_seconds,
                 config_name=args.config,
                 compression_config=cfg,
-                dataset_seed=dataset_seed,
             )
         )
     except export.WordBudgetExceededError as exc:

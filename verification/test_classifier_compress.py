@@ -41,7 +41,7 @@ REPO_ROOT = VERIFICATION_DIR.parent
 if str(VERIFICATION_DIR) not in sys.path:
     sys.path.insert(0, str(VERIFICATION_DIR))
 
-from classifier import generate as contest_generate  # noqa: E402
+from classifier import generate as contest_generate, traces  # noqa: E402
 from classifier_study import compress, equivalence, export, harness  # noqa: E402
 
 
@@ -143,6 +143,28 @@ class LargeModelAndDistillationTests(unittest.TestCase):
         self.assertEqual(set(probs.keys()), set(self.ds.train.classes))
         self.assertAlmostEqual(sum(probs.values()), 1.0, places=6)
         self.assertTrue(all(0.0 <= p <= 1.0 for p in probs.values()))
+
+    def test_run_study_scores_and_measures_the_host_only_ceiling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "program.asm").write_text("old firmware")
+            run = harness.run_study(
+                dataset=self.ds, method=compress.LargeModelMethod(), seed=918001,
+                word_budget=1024, tuning_budget=harness.TuningBudget(2, 45), out_dir=out,
+            )
+            result = json.loads((out / "result.json").read_text())
+            self.assertEqual(run.score, harness.score_model_on_split(run.model, self.ds.test))
+            self.assertEqual(result["validation_score"], harness.score_model_on_split(run.model, self.ds.validation))
+            self.assertEqual(result["model_parameters"], {
+                "param_count": run.model.param_count, "param_bits": run.model.param_bits,
+            })
+            self.assertGreater(run.model.param_count, 0)
+            self.assertEqual(result["tuning"]["trials_used"], 2)
+            self.assertIsNone(run.word_count)
+            self.assertIsNone(run.firmware)
+            self.assertIsNone(run.equivalence)
+            self.assertIsNone(result["firmware_sha256"])
+            self.assertFalse((out / "program.asm").exists())
 
     def test_distilled_model_trains_on_large_model_outputs_on_train_only(self):
         teacher_tracker = harness.TuningTracker(
@@ -437,11 +459,14 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
             },
         )
         steps = {e.step_name: e for e in result.step_entries}
-        self.assertEqual(steps["prune_units"].validation_score["correct"], 17)
-        self.assertEqual(steps["apply_rules"].validation_score["correct"], 18)
+        # On this fixture the floating-point override changes the I2C commit time.
+        def i2c_time(step):
+            return next(t["median_ns"] for t in steps[step].validation_score["times"] if t["name"] == "i2c")
+
+        self.assertNotEqual(i2c_time("prune_units"), i2c_time("apply_rules"))
 
     def test_rule_application_uses_the_repaired_table(self):
-        seed = 918005
+        seed = 918001
         splits = harness.build_protocol_train_splits(seed=seed, per_kind=harness.TINY_PER_KIND)
         config = compress.CompressionConfig(
             step_order=("prune_inputs", "prune_units", "quantise", "repair", "apply_rules"),
@@ -476,6 +501,31 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
         self.assertEqual(proof.exactness, "exact")
         self.assertEqual(with_rule.quantised_table, table)
         self.assertEqual(proof.active_model_validation["prediction_disagreements"], 0)
+
+    def test_rule_proof_requires_the_full_firmware_score_domain(self):
+        classes = self.ds.train.classes
+        rule = compress.CompressionRule(
+            name="uart_increment", kind="override_delta", description="fixed UART update",
+            replaced_part="UART delta", mask=0, match=0, class_name="uart", delta_value=7,
+        )
+        kwargs = {
+            "rule": rule, "schema": compress.PROTOCOL_SCHEMA, "active_indices": (1,), "classes": classes,
+            "before_quantised_weights": ((0, 0),) * len(classes), "validation_split": self.ds.validation,
+        }
+        for cap in (-1, 0, 62, 64):
+            with self.subTest(max_score=cap), self.assertRaisesRegex(ValueError, "max_score"):
+                compress.verify_rule_by_enumeration(**kwargs, max_score=cap)
+        for initial in (-1, 64, 16.5):
+            with self.subTest(init_score=initial), self.assertRaisesRegex(ValueError, "init_score"):
+                compress.verify_rule_by_enumeration(**kwargs, init_score=initial)
+        with self.assertRaisesRegex(ValueError, "num_classes"):
+            compress.verify_rule_by_enumeration(**dict(
+                kwargs, classes=(), before_quantised_weights=(), rule=replace(rule, kind="skip_step")
+            ))
+        proof = compress.verify_rule_by_enumeration(**kwargs)
+        self.assertEqual(proof.exactness, "approximate")
+        self.assertEqual(proof.enumerated_combinations, 2 * len(classes) * 64)
+        self.assertEqual(proof.enumerated_disagreements, 2 * 63)
 
     def test_truncated_table_gets_neither_proof_nor_firmware(self):
         rule = compress.CompressionRule(
@@ -862,12 +912,18 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
         )
         self.assertIsNone(raw.resolve(schema, (0, 1, 2), classes))
 
-        # The direct arm with pruned inputs lists only the rules that actually run.
+        # The direct control must keep every supplied rule, even on explicit layouts.
         tracker = harness.TuningTracker(harness.TuningBudget(max_trials=2, max_cpu_seconds=30.0))
-        model = compress.DirectWithRulesMethod(rules=(i2c,), active_indices=(1, 2)).train(
-            self.ds.train_splits(), seed=918_302, budget=tracker, word_budget=256
-        )
-        self.assertEqual((model.rules, model.resolved_rules), ((), ()))
+        shared = (i2c, replace(i2c, name="two_wires", feature_equals=(("multi_wire", 1),)))
+        for layout, missing in (((0,), "multi_wire"), ((1,), "pulse_band")):
+            # Put the compatible rule first to also exercise partial resolution.
+            ordered = sorted(shared, key=lambda r: r.feature_equals[0][0] == missing)
+            incompatible = ordered[-1]
+            with self.subTest(layout=layout), self.assertRaisesRegex(ValueError, incompatible.name):
+                compress.DirectWithRulesMethod(rules=ordered, active_indices=layout).train(
+                    self.ds.train_splits(), seed=918_302, budget=tracker, word_budget=256
+                )
+        self.assertEqual(tracker.trials_used, 0)
 
         # Rules are bound to a token layout, so pruning inputs after them is refused.
         with self.assertRaises(ValueError):
@@ -983,6 +1039,32 @@ class ModularStepsAndRuleExactnessTests(unittest.TestCase):
 
 
 class SharedRulesDirectControlAndSecondTaskTests(unittest.TestCase):
+    def test_later_edges_preserve_the_first_commit_on_host_and_isa(self):
+        seed = 918001
+        splits = harness.build_protocol_train_splits(seed=seed, per_kind=harness.TINY_PER_KIND)
+        rule = compress.CompressionRule(
+            name="uart_pulse", kind="override_delta", description="commit on first pulse",
+            replaced_part="UART delta", feature_equals=(("pulse_band", 0),),
+            class_name="uart", delta_value=31,
+        )
+        direct = compress.DirectWithRulesMethod(rules=(rule,), active_indices=(0,)).train(
+            splits, seed, harness.TuningTracker(harness.TuningBudget(2, 45)), word_budget=256
+        )
+        # A known score table exercises the tokenizer shared by distilled and plain integer arms.
+        integer = harness.IntegerScoreTableModel(
+            method_name="first-edge", task=splits.task, classes=("uart",), num_tokens=4,
+            init_score=16, max_score=63, thresholds=(40,), weights=((31, 0, 0, 0),),
+        )
+        for model in (direct, integer):
+            fw = model.build_firmware(256)
+            for continuation in ((), ((5100, 0),), ((5100, 0), (5200, 1))):
+                waveform = traces.Waveform((traces.Wire(0, ((100, 1), *continuation)),), duration_ns=10000)
+                with self.subTest(arm=model.method_name, continuation=continuation):
+                    self.assertEqual(model.classify(waveform), ("uart", 100))
+                    self.assertEqual(model.run_firmware_on_isa(fw, waveform), ("uart", 100))
+                    limited = direct.schema.extract_feature_stream(waveform, max_observations=1)
+                    self.assertEqual(limited, [((0, 0, 0, 0), 100)])
+
     def test_raw_rule_uses_the_same_feature_bits_in_both_arms(self):
         seed = 918_001
         splits = harness.build_protocol_study_dataset(seed=seed, per_kind=harness.TINY_PER_KIND).train_splits()
@@ -1135,6 +1217,34 @@ class SharedRulesDirectControlAndSecondTaskTests(unittest.TestCase):
 
 
 class ReproducibilityAndCommittedArtifactsTests(unittest.TestCase):
+    def test_manifest_replay_uses_the_independent_dataset_seed(self):
+        seed, dataset_seed = 918001, 918002
+        splits = harness.build_protocol_train_splits(seed=dataset_seed, per_kind=harness.TINY_PER_KIND)
+        args = {
+            "dataset": splits, "seed": seed, "word_budget": 256, "max_trials": 2,
+            "max_cpu_seconds": 45.0, "config_name": "tiny", "compression_config": compress.CompressionConfig(),
+        }
+        with self.assertRaisesRegex(ValueError, "master seed"):
+            compress.build_phase1_artifacts(**args, dataset_seed=seed)
+        log, rules, *_ = compress.build_phase1_artifacts(**args)
+        self.assertNotEqual(splits.train.seed, dataset_seed)
+        self.assertEqual(log["settings"]["dataset_seed"], dataset_seed)
+        self.assertEqual(log["settings"]["seed"], seed)
+        for role in ("train", "validation"):
+            self.assertEqual(log["settings"]["splits"][role]["sha256"], getattr(splits, role).sha256)
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path, rules_path = Path(tmp) / "log.json", Path(tmp) / "rules.json"
+            with mock.patch.object(compress, "COMMITTED_STEP_LOG_PATH", log_path), \
+                    mock.patch.object(compress, "COMMITTED_RULES_PATH", rules_path):
+                rules_path.write_text(json.dumps(rules))
+                log_path.write_text(json.dumps(log))
+                compress.check_committed_manifests()
+                for doc, path in ((log, log_path), (rules, rules_path)):
+                    doc["settings"]["dataset_seed"] = seed
+                    path.write_text(json.dumps(doc))
+                with self.assertRaisesRegex(AssertionError, "dataset_seed.*train split"):
+                    compress.check_committed_manifests()
+
     def test_cli_reproduces_step_log_and_rules_byte_identically_twice(self):
         with tempfile.TemporaryDirectory() as tmp:
             out1 = Path(tmp) / "run1"

@@ -54,15 +54,23 @@ class StudyMethod:
         seed: int,
         budget: TuningTracker,
         word_budget: int,
-    ) -> ExportedIntegerModel:
+    ) -> ExportedIntegerModel | HostOnlyModel:
         ...
 ```
 
-- `TrainSplits` carries `train` and `validation` (`TaskSplit`) only; it holds
-  no reference to the evaluation `test` split.
-- `trained.export_integer_model()` returns an `ExportedIntegerModel` with
+- `TrainSplits` carries the training and validation splits. Protocol builders
+  also retain the master seed as `dataset_seed`. Manifest replay regenerates
+  both splits from that seed and checks their recorded digests. The model's
+  tuning seed is recorded separately as `seed`.
+- For firmware arms, `trained.export_integer_model()` returns an `ExportedIntegerModel` with
   pure-integer parameters (`to_dict()`), `classify(waveform) -> (answer,
   commit_ns)`, and `build_firmware(word_budget) -> FirmwareArtifact`.
+- Pass `method=LargeModelMethod()` to `run_study` to score the host-only
+  ceiling on the usual validation and test splits. Read the test score from
+  `outcome.score` and the size from `outcome.model.param_count` and
+  `outcome.model.param_bits`. The saved `result.json` carries both scores
+  and `model_parameters`. Firmware, word count and the ISA check are
+  inapplicable to this arm.
 - `DirectScoreTableMethod` is the built-in standard-library direct arm (an
   integer score table with per-class thresholds and clamped 6-bit scores).
 - Protocol splits import `#864`'s generator (`verification/classifier/generate.py`)
@@ -190,6 +198,10 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    channels), records `trials_used` and `cpu_seconds`/`wall_seconds` through
    `TuningTracker`, and flags explicitly in `step_log.json` whenever a smaller
    compressed model beats the unconstrained model on validation.
+   Every protocol tokenizer emits an observation at the first edge, even
+   when more edges follow. Schema features start at pulse band 0, with the
+   observed wire index supplying the wire-slot bit. Width and asymmetry
+   features use only intervals observed by the decision time.
    The search budgets are **not equal**: the ceiling and `repair` share one
    `max_trials` (up to 2 trials are reserved for `repair`), while the
    direct-with-rules and distilled arms each get their own tracker.
@@ -222,7 +234,8 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    `replaced_part`. For a static table, `verify_rule_by_enumeration` checks
    **every** quantised `(input_token, class_index, score)` combination:
    - `"exact"` requires `enumerated_disagreements == 0` across 100% of
-     combinations.
+     combinations. Static proofs cover integer scores 0 through 63, the full
+     firmware domain, with at least one token and one class.
    - Otherwise the rule is marked `"approximate"` and its empirical
      `validation_disagreement_rate` on the validation split is recorded (for
      example, a domain heuristic penalising sub-350 ns pulses in I²C is broken
@@ -266,7 +279,9 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
    `isa.py::Machine`. Raw masks and remap destinations carry their originating
    `token_layout` (ordered feature indices). The direct arm uses that layout
    for these rules. Feature-named predicates alone can use any fitting layout
-   that retains every cited input.
+   that retains every cited input. An explicit layout must support every
+   supplied rule. Training raises a `ValueError` naming an incompatible rule
+   before fitting.
 7. **Distillation (`DistilledScoreTableMethod`):** trains a budget-compliant
    integer score table on `LargeClassifierModel.predict_soft_targets` queried
    on `splits.train` **only** (enforcing matching `train_split_sha256`).
