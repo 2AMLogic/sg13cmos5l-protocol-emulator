@@ -27,7 +27,7 @@
       "FUNCTIONAL": "1"
     },
     "isa_lockstep": {
-      "programs": 400,
+      "programs": 600,
       "min_retire": 200,
       "min_bucket": 10
     }

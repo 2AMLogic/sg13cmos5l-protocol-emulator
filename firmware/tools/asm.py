@@ -46,7 +46,8 @@ Control space (DR 0012, `spec/decision-records/
 `PM_DATA_HI`, `PM_DATA_LO`, `RUN`, `PM_CRC_LO`, `PM_CRC_HI`, `BOOT_STATUS`,
 `HW_ID`), from DR 0015's primitives P1/P2 at 0x10-0x19 (`CRC_CFG`,
 `CRC_POLY`, `CRC_STATE`, `CRC_BIT`, `CRC_BYTE`, `CRC_NEXT`, `LINE_CFG`,
-`LINE_PUT`, `LINE_OUT`, `LINE_STUF`; issue #208), or a number. Cycle costs
+`LINE_PUT`, `LINE_OUT`, `LINE_STUF`; issue #208), from DR 0037's pages,
+buffer and cycle counter at 0x20-0x29, or a number. Cycle costs
 are the per-index table: 1, except `WCTL PM_DATA_LO`, `WCTL RUN` and
 `RCTL PM_DATA_HI`, which are a fixed 2, and `WCTL CRC_BYTE`, a fixed 9
 (1 + 8 stall). An index not assigned in that direction -- an unassigned
@@ -85,7 +86,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-WORD_COUNT = 256  # DR 0001: 256 x 16-bit program words, 8-bit PC
+WORD_COUNT = 256  # DR 0001: 8-bit PC. DR 0037: this is one page; pages.py joins four
 
 
 class AsmError(Exception):
@@ -173,6 +174,17 @@ CTL_REGS = {
     "MBOX_DATA":    (0x1D, True,  True,  1, 1),
     "MBOX_STATUS":  (0x1E, True,  True,  1, 1),
     "SEC_PM_LO":    (0x1F, True,  True,  1, 1),
+    # DR 0037 program pages, shared buffer and cycle counter (all 1 cycle).
+    "PM_PAGE":      (0x20, True,  True,  1, 1),
+    "BUF_CFG":      (0x21, True,  True,  1, 1),
+    "BUF_WLO":      (0x22, True,  True,  1, 1),
+    "BUF_WHI":      (0x23, True,  True,  1, 1),
+    "BUF_RLO":      (0x24, True,  True,  1, 1),
+    "BUF_RHI":      (0x25, True,  True,  1, 1),
+    "BUF_HI":       (0x26, True,  True,  1, 1),
+    "BUF_LO":       (0x27, True,  True,  1, 1),
+    "CYC_LO":       (0x28, False, True,  1, 1),
+    "CYC_HI":       (0x29, False, True,  1, 1),
 }
 CTL_BY_INDEX = {entry[0]: (name,) + entry[1:] for name, entry in CTL_REGS.items()}
 
@@ -218,6 +230,7 @@ class Program:
     instructions: List[Instruction] = field(default_factory=list)
     sections: List[CycleSection] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
+    labels: dict = field(default_factory=dict)
 
     @property
     def words(self) -> List[int]:
@@ -375,6 +388,10 @@ def _parse_ctl(token: str, line_no: int, *, write: bool, allow_reserved: bool):
 #       stays tainted (the CRC accumulates; a clean write of one byte does
 #       not clean the other three). RCTL CRC_CFG / CRC_POLY / CRC_STATE /
 #       CRC_NEXT return its taint.
+#   BUF_HI, BUF_LO, BUF_WLO, BUF_WHI (DR 0037)   ALWAYS tainted on read:
+#       another engine may have filled the buffer from a pin.
+#   PM_PAGE, BUF_CFG, BUF_RLO, BUF_RHI   plain registers, as UIO_DIR.
+#   CYC_LO, CYC_HI             never tainted: time, not data.
 #   LINE_* (DR 0015 P2)        one piece of state ("p2"): LINE_CFG
 #       overwrites the mode, level, run count and stuffed flag, so it sets
 #       the taint to its Rs's; LINE_PUT of a tainted Rs taints it (an
@@ -394,8 +411,9 @@ def _parse_ctl(token: str, line_no: int, *, write: bool, allow_reserved: bool):
 #     is reachable only from elsewhere;
 #   - everywhere, in a program containing a WCTL RUN: a computed jump can
 #     land on any address, labelled or not.
-_CTL_STORED = ("UIO_DIR", "UIO_OD", "PM_ADDR", "PIN_UO_MASK", "PIN_UIO_MASK", "MBOX_DATA")
-_CTL_PM_READ = ("PM_DATA_HI", "PM_DATA_LO")
+_CTL_STORED = ("UIO_DIR", "UIO_OD", "PM_ADDR", "PIN_UO_MASK", "PIN_UIO_MASK", "MBOX_DATA",
+               "PM_PAGE", "BUF_CFG", "BUF_RLO", "BUF_RHI")
+_CTL_PM_READ = ("PM_DATA_HI", "PM_DATA_LO", "BUF_WLO", "BUF_WHI", "BUF_HI", "BUF_LO")
 _CTL_CRC = ("PM_CRC_LO", "PM_CRC_HI")
 _CTL_P1 = ("CRC_CFG", "CRC_POLY", "CRC_STATE", "CRC_BIT", "CRC_BYTE", "CRC_NEXT")
 _CTL_P2 = ("LINE_CFG", "LINE_PUT", "LINE_OUT", "LINE_STUF")
@@ -515,7 +533,7 @@ def assemble_text(
     error encountered. `allow_reserved` admits WCTL/RCTL to indices DR 0012
     leaves reserved (the `--allow-reserved` CLI flag)."""
     program = Program(source_name=source_name)
-    labels: dict = {}
+    labels: dict = program.labels
     forward_refs: List[Tuple[str, int, int]] = []  # (label, addr, line_no)
     open_section: Optional[Tuple[str, int]] = None  # (name, start addr)
     closed_sections: List[Tuple[str, int, int]] = []  # (name, start, end)

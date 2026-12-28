@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Tests of the page linker, run on the reference model (no simulator)."""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "firmware/tools"), str(ROOT / "verification")]
+import asm  # noqa: E402
+import pages  # noqa: E402
+from reference_models import isa  # noqa: E402
+
+GO = "LDI R0, page({0})\nWCTL PM_PAGE, R0\nLDI R0, at({0}.{1})\nWCTL RUN, R0\n"
+
+
+def fails(p, text):
+    try:
+        pages.link(p)
+    except (asm.AsmError, ValueError) as e:
+        assert text in str(e), e
+        return
+    raise AssertionError(f"accepted, expected {text!r}")
+
+
+def test_a_program_visits_four_pages_and_returns():
+    src = [("a", "JMP go\nback: OUT UO_OUT, R1\nHALT\ngo: LDI R1, 1\n" + GO.format("b", "in")),
+           ("b", "HALT\nin: ADD R1, R1\n" + GO.format("c", "in")),
+           ("c", "NOP\nNOP\nHALT\nin: ADD R1, R1\n" + GO.format("d", "in")),
+           ("d", "in: ADD R1, R1\n" + GO.format("a", "back"))]
+    words, programs = pages.link(src)
+    assert len(words) == 3 * 256 + len(programs["d"].words)
+    rows, m = isa.run(words, lambda e: (0, 0), 200)
+    assert m.halted and m.uo == 8 and m.ext.fetch_page[0] == 0
+
+
+def test_a_single_page_is_what_the_assembler_makes():
+    text = "LDI R0, 3\nHALT\n"
+    assert pages.link([("x", text)])[0] == asm.assemble_text(text).words
+
+
+def test_mistakes_are_refused():
+    fails([("a", "LDI R0, page(b)\n")], "no page named")
+    fails([("a", "LDI R0, at(a.nope)\n")], "has no label")
+    fails([("a", "x: LDI R0, page(a.x)\n")], "write page")
+    fails([("a", "NOP\n"), ("a", "NOP\n")], "different names")
+    fails([(f"p{i}", "NOP\n") for i in range(5)], "one to four")
+    fails([("a", "NOP\n" * 257)], "256")
+
+
+def test_comments_are_left_alone():
+    assert pages.link([("a", "HALT ; see page(zz)\n")])[0] == [0xF000]
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("pass", name)
