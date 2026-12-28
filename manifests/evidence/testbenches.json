@@ -31,7 +31,7 @@
         "role": "testbench",
         "path": "firmware/tools/test_host_txn.py",
         "passed": true,
-        "content_hash": "sha256:9442fa68bf9ba912914760d92de85c80ae54ae4a2be1a4cf8545f4b0d6d42e00"
+        "content_hash": "sha256:3e76cada04d2cd187baa4e6e69f386485d06a547f58ed86006f51311f4a475ec"
       },
       {
         "check": "present",
@@ -423,7 +423,7 @@
         "role": "testbench",
         "path": "verification/check_host_txn_record.py",
         "passed": true,
-        "content_hash": "sha256:4036948eb292732e49291ec3c339e3195336bf812f9783e1b3f899ea3b8183fd"
+        "content_hash": "sha256:92c262637a9eaf80729b6da31a4e1091ee098c7feec51d102ee785e11c0d27aa"
       },
       {
         "check": "present",
@@ -1501,7 +1501,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_host_txn.py",
         "passed": true,
-        "content_hash": "sha256:dacd596d2d586df18512cb274dc1e17b76266aef0f90204e819e858cd7193ecc"
+        "content_hash": "sha256:f784b65acd0e81866c3ca72ca0b11a3789e94e828d96c71244d5b6a9499fb072"
       },
       {
         "check": "present",
