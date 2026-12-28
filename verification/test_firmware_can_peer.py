@@ -1048,12 +1048,18 @@ async def test_peer_trailing_stuff_bit(dut):
         wire = list(encode_frame(REQ_ID, bytes([byte]))[0])
         assert wire[-1] == (1 if pol == "recessive" else 0)
         script.append((f"inverted {pol} stuff bit", byte, wire[:-1] + [1 - wire[-1]], silent))
-        omitted = late if pol == "recessive" else silent
-        script.append((f"omitted {pol} stuff bit", byte, wire[:-1], omitted))
+        if pol == "dominant":
+            script.append(("omitted dominant stuff bit", byte, wire[:-1], silent))
         script.append((f"{pol} trailing stuff", byte, wire, ack))
     for pol, byte in TRAIL_REP.items():
         wire = list(encode_frame(REQ_ID, bytes([byte - 1]))[0])
         script.append((f"{pol} trailing stuff in the reply", byte - 1, wire, ack))
+
+    # End with the misaligned receiver. It can start a reply after its late
+    # dominant pulse while the malformed transmitter already considers the frame lost.
+    byte = TRAIL_REQ["recessive"]
+    wire, _ = encode_frame(REQ_ID, bytes([byte]), terminal_stuff=False)
+    script.append(("omitted recessive stuff bit", byte, list(wire), late))
 
     scheduled: dict[int, int] = {}
     starts: list[int] = []
