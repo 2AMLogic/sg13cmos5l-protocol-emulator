@@ -1,13 +1,23 @@
 ;   uart_peer_watch.asm -- uart_peer.asm for the watch layout (issue #886,
-; DR 0034 section 7): a byte that is one low pulse gets no reply.
+; DR 0034 section 7): a returning slower bus stops drawing replies.
 ;
 ; A slower protocol on the same wire looks to this peer like lone low pulses:
 ; one dominant bit of 125 kbit/s CAN is 8 us low, which reads as a clean 8N1
-; byte 0x80. Replying puts a second wire (W1) into the classifier's burst, and
-; the protocol that replaced UART is then never named. So a clean frame whose
-; only edges are its start and one rise (data 0x00, 0x80, 0xC0, 0xE0, 0xF0,
-; 0xF8, 0xFC, 0xFE, 0xFF) is dropped. Every other byte is answered exactly as
-; uart_peer.asm answers it, on the same cycle. That is the one difference.
+; byte 0x80. Replying to each one puts a second wire (W1) into the
+; classifier's burst, and the protocol that replaced UART is then never named.
+; 0x80 is also an ordinary byte of a UART conversation, so the byte alone
+; cannot decide. The rule, with a flag in PM_ADDR (0 = armed, as at reset):
+;
+;   * a byte with a further edge (not 0xFF << k) is answered, and arms;
+;   * a lone-pulse byte (0x00, 0x80, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC, 0xFE,
+;     0xFF) is answered only while armed; answering 0x80 disarms;
+;   * a framing error disarms;
+;   * after a dropped byte, a next start edge about 1066 cycles after the
+;     stop sample arms again. That is uart_sender.asm retrying on its reply
+;     timeout (window: about 945 to 1105 cycles). 125 kbit/s CAN edges are
+;     multiples of 400 cycles apart, so none lands there.
+;
+; Answers go out on the same cycle as from uart_peer.asm.
 ;
 ; ---- uart_peer.asm's own header, unchanged ----
 ; uart_peer.asm -- 8N1 UART peer: answers every byte with that byte XOR
@@ -113,6 +123,7 @@ poll:
         XOR   R0, R0            ; a fresh accumulator
         WAIT  68            ; 69 cycles -> the first sample IN retires 73
                                ; cycles after the detecting IN, ~1.5 bit periods
+sample0:
 
 ; ---- data bit 0
         IN    R2, UIO_IN        ; SAMPLE (bit centre)
@@ -181,7 +192,7 @@ poll:
 ; ---- 3. the stop bit (bit 7's WAIT 44 above spans to this sample)
         IN    R2, UIO_IN        ; SAMPLE the stop bit
         AND   R2, R1            ; Z iff the stop bit read 0
-        BZ    idle              ; framing error: the line is not trusted;
+        BZ    framing           ; framing error: the line is not trusted;
                                ; wait out a whole frame time
 
 ; ---- 4. the reply
@@ -190,13 +201,27 @@ poll:
         MOV   R1, R2
         ADD   R1, R3            ; x + 1 (R3 = 1)
         AND   R1, R2            ; Z iff x = 2^k - 1: the byte is one low pulse
-        BNZ   reply
-        LDI   R1, 0x40          ; restore the RXD mask
-        JMP   poll              ; not ours: no reply, re-arm
+        BNZ   edges
+        RCTL  R2, PM_ADDR       ; a lone pulse: answered only while armed
+        AND   R2, R3
+        BNZ   drop
+        LDI   R2, 0x80
+        XOR   R2, R0
+        BNZ   lone
+        WCTL  PM_ADDR, R3       ; 0x80 answered: disarm
+        JMP   reply
+lone:
+        WAIT  0             ; 1 cycle: every path reaches reply together
+        JMP   reply
+edges:
+        LDI   R2, 0
+        WCTL  PM_ADDR, R2       ; more than one pulse: a UART frame, arm
+        WAIT  4             ; 5 cycles
+        JMP   reply
 reply:
         LDI   R1, 0x5A
         XOR   R0, R1            ; the reply byte
-        WAIT  21            ; 22 cycles: with the six-cycle check above, the
+        WAIT  13            ; 14 cycles: with the 14-cycle check above, the
                                ; same START OUT cycle as uart_peer.asm
         LDI   R1, 8             ; data-bit trip count (assemble-time literal)
         LDI   R2, 0
@@ -224,3 +249,29 @@ tx_bit:
         WAIT  46            ; 47 cycles: the rest of the STOP bit
         LDI   R1, 0x40          ; the RXD mask for the next frame
         JMP   poll              ; a clean frame: re-arm at once
+
+; ---- a dropped byte: watch for the next start edge and time it
+drop:
+        LDI   R1, 0x40          ; restore the RXD mask
+        LDI   R0, 219           ; 219 polls x 5 cycles = 1095 cycles
+dpoll:
+        IN    R2, UIO_IN
+        AND   R2, R1
+        BZ    dstart
+        SUB   R0, R3
+        BNZ   dpoll
+        JMP   poll              ; quiet for longer than a sender's timeout
+dstart:
+        LDI   R2, 0xE0
+        AND   R2, R0            ; Z iff under 32 polls were left
+        BNZ   dearly
+        WCTL  PM_ADDR, R2       ; R2 = 0: a sender's retry, arm
+dearly:
+        XOR   R0, R0            ; a fresh accumulator
+        WAIT  64            ; -> the first sample about 73 cycles after the
+                               ; detecting IN
+        JMP   sample0
+
+framing:
+        WCTL  PM_ADDR, R3       ; disarm
+        JMP   idle

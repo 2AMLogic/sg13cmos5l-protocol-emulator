@@ -73,7 +73,7 @@ TOLERANCE_NS = CLK_PERIOD_NS
 UART_BIT_PS = 50 * CLK_PERIOD_NS * 1000    # uart_peer.asm: 50 clocks per bit
 UART_BAUD = 1_000_000_000_000 // UART_BIT_PS
 SEED = 886_011
-UART_REQUESTS = (0xA6, 0x00, 0x3C, 0x55, 0xE7)   # 0x00: one low pulse, unanswered
+UART_REQUESTS = (0xA6, 0x00, 0x80, 0x55, 0xE7)   # two lone-pulse bytes among them
 
 
 def build_switch_flash() -> bytes:
@@ -413,7 +413,7 @@ async def test_hear_can_talk_switch_to_uart_and_back(dut):
             if ev["t_ns"] >= request_start:
                 reply.add(ev["t_ns"], line_level(ev["uio_out"], ev["uio_oe"], TX_BIT))
         replies = [frame.data for frame in uart.UartDecoder(UART_BAUD).decode(reply)]
-        assert replies == [b ^ 0x5A for b in UART_REQUESTS if b != 0x00], replies
+        assert replies == [b ^ 0x5A for b in UART_REQUESTS], replies
         assert int(dut.uo_out.value) == 0x42, "the chip's own UART replies rejected UART"
         # 5. CAN again while the UART peer is loaded.
         acked_before, received_before = node.acknowledged, len(node.received)

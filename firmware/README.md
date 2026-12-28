@@ -2699,11 +2699,13 @@ what the pair does and records the readings and the results.
   unknown verdict can start a separate check of W2 for four framed UART
   bytes at 50 clocks per bit with one idle bit between frames. Data is
   sampled twice per cell. An unsuccessful check supplies no evidence.
-- **`uart_peer_watch.asm`** (100 words) is `uart_peer.asm` with one check
-  added: a clean frame that is a single low pulse (data `0xFF << k`) gets no
-  reply. One dominant bit of 125 kbit/s CAN reads as `0x80` at 1 Mbaud, and
-  the reply put a second wire into the classifier's burst, so CAN was never
-  named (DR 0034 section 7). Every other byte is answered on the same cycle.
+- **`uart_peer_watch.asm`** (129 words) is `uart_peer.asm` plus a rule for
+  lone-pulse bytes (data `0xFF << k`). One dominant bit of 125 kbit/s CAN
+  reads as `0x80` at 1 Mbaud, and replying to each put a second wire into the
+  classifier's burst, so CAN was never named. Such a byte is answered only
+  if no `0x80` or framing error has occurred since the last byte with more
+  edges, or once a timed-out sender retries (DR 0034 section 7). The shipped
+  `uart_sender.asm` passes all 256 values. Answers keep the same cycle.
 - The cold-boot RTL bench checks both directions: CAN acknowledgements and
   replies, silence, a damaged frame, release before rejection (`0x80`), UART
   acceptance (`0x42`) with decoded XOR replies at 1 Mbaud, then CAN again

@@ -260,7 +260,7 @@ before measuring the reverse direction with `uart_peer` installed.
 **Note 2026-12-28 (section 7).** Step 5 is now the reverse handoff itself:
 rejection with the bus row released, CAN acceptance and the CAN-peer load,
 with `uart_peer_watch` installed. Step 4 also sends five requests to that
-peer.
+peer, all answered.
 
 ## 5. Results
 
@@ -327,7 +327,7 @@ rejections. Its measured wrong-name rate exceeds the DR 0033 1% gate.
 Classifier, supervisor and host model are those of commit `612753fde`; the
 model has no conversation peer in it, so section 7 does not change it.
 Word counts: `classify_watch` 236 of 256, `supervisor_watch` 254 of 255,
-`uart_peer_watch` 100.
+`uart_peer_watch` 129.
 
 **Host model**, 120 seeded switches per ordered pair. "Held" counts the
 switches at which the old name was on the pins, the only ones a rejection
@@ -406,18 +406,32 @@ It replied on W1, the burst then had two wires, and the classifier could
 name it only I²C, SPI or unknown.
 
 **Decision (Proposed).** The watch layout's Slot 2 holds
-`firmware/asm/watch/uart_peer_watch.asm`: `uart_peer.asm` plus a check that
-drops a clean frame whose data is `0xFF << k` (`0x00, 0x80, 0xC0, 0xE0,
-0xF0, 0xF8, 0xFC, 0xFE, 0xFF`), a single low pulse with no further edge.
-Every other byte is answered on the same cycle as before
-(`test_classifier_watch.py` runs all 256 bytes through both images). The
-frozen `uart_peer.asm`, its layout and its records are untouched.
+`firmware/asm/watch/uart_peer_watch.asm`: `uart_peer.asm` plus a rule about
+lone-pulse bytes, data `0xFF << k` (`0x00, 0x80, 0xC0, 0xE0, 0xF0, 0xF8,
+0xFC, 0xFE, 0xFF`). `0x80` is also an ordinary conversation byte, so the rule
+uses history, a flag that is "armed" at reset:
 
-**Price.** Those nine bytes are no longer echoed by the watch peer; a UART
-partner that needs them gets no reply. The check covers lone pulses only: it
-is not the frame-level framing or CRC that DR 0033 asks of a passive peer,
-and a slower bus whose low pulses are closer than one UART frame can still
-draw a reply. Only 125 kbit/s CAN is shown.
+* a byte with a further edge is answered, and arms;
+* a lone-pulse byte is answered only while armed; answering `0x80` disarms;
+* a framing error disarms;
+* after a dropped byte, a next start edge about 945 to 1105 cycles after the
+  stop sample arms again. The unchanged `uart_sender.asm` retries about 1066
+  cycles after it; 125 kbit/s CAN edges are multiples of 400 cycles apart.
+
+Answers go out on the same cycle as before. The frozen `uart_peer.asm`, its
+layout and its records are untouched. `test_classifier_watch.py` runs all
+256 bytes from reset through both images, wires the shipped sender to the
+watch peer past all 256 values (also with one `0x80` reply lost), and checks
+that 125 kbit/s CAN draws at most one reply byte per three-frame trace.
+
+**Replaced on 2026-12-28.** The first form dropped every lone-pulse byte,
+which stalled the shipped sender at `0x80`.
+
+**Price.** A UART partner that sends `0x80` or another lone-pulse byte while
+the peer is disarmed gets no reply unless its retry falls in the window
+above. The window fits the shipped sender's timeout; it is not a general
+retry rule. Nor is this the frame-level framing or CRC that DR 0033 asks of
+a passive peer. Only 125 kbit/s CAN is shown.
 
 ## Not decided here
 
