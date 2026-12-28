@@ -152,7 +152,23 @@ report_bench() {
   else
     echo "FAIL  $b (${elapsed}s)"
     failed+=("$b")
-    grep -h -B1 -A1 '"status": "failed"' "$OUT/$b.json" 2>/dev/null | head -30
+    # klt puts the simulator exception after the per-test timing fields.
+    # Include it in the job log before the temporary directory is removed.
+    python3 - "$OUT/$b.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1]) as f:
+    try:
+        report = json.load(f)
+    except ValueError:
+        report = {}  # A runner that failed before writing JSON may have stderr.
+for case in report.get("tests", []):
+    if case.get("status") == "failed":
+        print("  {name} ({sim_time_ns} ns)".format(**case))
+        if case.get("error_message"):
+            print("  {}: {}".format(case.get("error_type", "Error"), case["error_message"]))
+PY
     tail -20 "$OUT/$b.err"
   fi
 }

@@ -20,8 +20,9 @@ One cold power-up runs the whole story, in this order:
   4. UART traffic: rejected `0x80`, Engine 2 stopped, `uio_oe[7:4] == 0` and
      W1 never dominant while stopping and reloading; accepted `0x42`, Slot 2
      loaded.
-  5. CAN again with `uart_peer` still loaded: not detected, and pinned as a
-     finding with its evidence (the UART peer answers CAN edges on W1).
+  5. CAN again with `uart_peer` still loaded: observe eight complete mailbox
+     bursts. The peer answers on W1, the supervisor vetoes two-wire names,
+     and unknowns supply no evidence for a switch.
 
 The firmware's status events (`uo_out`) are compared with the host model of
 the chain (`classifier/watch.py`) fed the wire the chip saw, within
@@ -39,7 +40,7 @@ from pathlib import Path
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, Event, First, ReadOnly, Timer, ValueChange
+from cocotb.triggers import ClockCycles, Event, First, ReadOnly, RisingEdge, Timer, ValueChange
 from cocotb.utils import get_sim_time
 
 try:
@@ -55,7 +56,7 @@ for p in (VERIFICATION_DIR, REPO_ROOT / "firmware" / "tools"):
         sys.path.insert(0, str(p))
 
 import mkflash
-from classifier import traces, watch
+from classifier import answers, traces, watch
 from firmware_artifacts import parse_hex_image
 from reference_models import can_2a, uart
 from reference_models.waveform import Signal
@@ -72,6 +73,7 @@ TOLERANCE_NS = CLK_PERIOD_NS
 UART_BIT_PS = 50 * CLK_PERIOD_NS * 1000    # uart_peer.asm: 50 clocks per bit
 UART_BAUD = 1_000_000_000_000 // UART_BIT_PS
 SEED = 886_011
+REVERSE_BURSTS = 8
 
 
 def build_switch_flash() -> bytes:
@@ -125,6 +127,7 @@ class Traffic:
         self.rng = random.Random(SEED)
         self.inject: list[tuple[float, int]] = []     # a second transmitter's edges
         self.injected = Event()
+        self.stop = Event()
         self.can_connected = True
 
     def t(self, ns_after_start: float) -> float:
@@ -185,7 +188,7 @@ class Traffic:
         node.queue.extend((NODE_CAN_ID, bytes([(NODE_DATA + i) & 0xFF])) for i in range(frames))
         node.start(t0)
         bus, other = 1, 1                             # `other`: the injected transmitter
-        while True:
+        while not self.stop.is_set():
             ev = node.pop_event()
             waiters = [ValueChange(self.dut.uio_out), ValueChange(self.dut.uio_oe)]
             if ev is not None:
@@ -193,7 +196,10 @@ class Traffic:
             if self.inject:
                 waiters.append(Timer(max(round(self.inject[0][0] * 1000) - now_ps(), 1), unit="ps"))
             waiters.append(self.injected.wait())
+            waiters.append(self.stop.wait())
             trig = await First(*waiters)
+            if self.stop.is_set():
+                return
             self.injected.clear()
             while self.inject and round(self.inject[0][0] * 1000) <= now_ps():
                 other = self.inject.pop(0)[1]
@@ -284,6 +290,18 @@ def window_levels(board: Board, t0: float, t1: float) -> list[int]:
     return out
 
 
+def check_reverse_bursts(bursts, decisions):
+    """Each complete RTL burst has a matching supervisor decision. A named
+    two-wire burst exercises the W1 veto; unknown bursts carry no evidence."""
+    own = (answers.I2C_BYTE, "own")  # W0 and W3 are tied high; only W1/W2 move
+    unknown = (answers.UNKNOWN_BYTE, "no-evidence")
+    assert bursts == [byte for byte, _ in decisions], (
+        f"reverse switch: RTL classifier posted {bursts}, supervisor judged {decisions}")
+    assert own in decisions, f"reverse switch: no two-wire name vetoed on W1: {decisions}"
+    assert all(d in (own, unknown) for d in decisions), (
+        f"reverse switch: unexpected name or supervisor decision: {decisions}")
+
+
 @cocotb.test()
 async def test_images_and_switch_flash(dut):
     start_clock(dut)
@@ -307,12 +325,10 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
       3. One corrupted frame (a CAN frame with one bit inverted): no rejection.
       4. UART traffic: rejected `0x80`, Engine 2 stopped, `uio_oe[7:4] == 0`,
          W1 never dominant while stopping and reloading, accepted `0x42`.
-      5. CAN again with `uart_peer` still loaded: **not detected** -- the UART
-         peer answers the CAN edges on W1, every burst has two wires, and the
-         classifier has no single-wire verdict to judge. This test pins that
-         finding with its evidence; a `uart_peer` that stays silent on
-         non-UART traffic makes it fail, and it must then become a rejection
-         test (DR 0034 section 5.4).
+      5. CAN again with `uart_peer` still loaded: compare eight complete RTL
+         mailbox bursts to the judge on the observed wires. Require a two-wire
+         name vetoed on W1 and only own-traffic or inconclusive decisions
+         (DR 0034 section 5.4).
     The firmware's status events are compared with the host model throughout."""
     start_clock(dut)
     board = Board(dut, build_switch_flash())        # node None: the CAN bus is formed below
@@ -324,9 +340,12 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
 
         async def watch_mailbox():
             while True:
-                await ValueChange(chip.mbox_valid)
-                if int(chip.mbox_valid.value) & 0x1:
-                    posts.append((float(get_sim_time("ns")), int(chip.mbox_data_0.value)))
+                # Observe each Engine 1 write, even if the previous byte is
+                # still valid. Sample after the mailbox register updates.
+                await RisingEdge(chip.mbox_w1)
+                await RisingEdge(dut.clk)
+                await ReadOnly()
+                posts.append((float(get_sim_time("ns")), int(chip.mbox_data_0.value)))
 
         mbox = cocotb.start_soon(watch_mailbox())
         await board.run_until(lambda: "classifier_start" in board.marks, 130_000)
@@ -408,43 +427,48 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
         assert [frame.data for frame in decoded] == [request ^ 0x5A], decoded
         assert int(dut.uo_out.value) == 0x42
         traffic.can_connected = True
-        # 5. the finding: CAN again while uart_peer is loaded.
-        lows_before = len(w1_low_intervals(board, base_ns))
+        # 5. CAN again while uart_peer is loaded. The first post can finish
+        # a burst started on UART. The post after the sample gives the judge
+        # time to consume the last measured burst. Both boundaries come
+        # from the RTL; the watchdog only detects missing classifier writes.
+        first = len(posts)
+        attempts_before = node.attempts
         node.queue.extend((NODE_CAN_ID, bytes([(NODE_DATA + i) & 0xFF])) for i in range(6))
-        t5 = float(get_sim_time("ns"))
-        try:
-            await board.run_until(lambda: int(dut.uo_out.value) == 0x44, 12_000_000 // CLK_PERIOD_NS)
-        except AssertionError:
-            switched_back = False
-        else:
-            switched_back = True
-        lows_after = len(w1_low_intervals(board, base_ns))
-        await ClockCycles(dut.clk, 200)
+        await board.run_until(lambda: len(posts) >= first + REVERSE_BURSTS + 2,
+                              12_000_000 // CLK_PERIOD_NS)
+        measured = posts[first + 1:first + 1 + REVERSE_BURSTS]
+        following_ns = posts[first + 1 + REVERSE_BURSTS][0]
+        assert node.attempts > attempts_before, "CAN node never attempted a reverse-switch frame"
+        previous_ns = posts[first][0]
+        for post_ns, byte in measured:
+            if byte == answers.I2C_BYTE:
+                assert set(window_levels(board, previous_ns, post_ns)) == {0, 1}, (
+                    f"two-wire name at {post_ns} ns without a W1 transition in its burst")
+                assert any(previous_ns < t <= post_ns for t, _ in board.wire), (
+                    f"two-wire name at {post_ns} ns without a W2 transition in its burst")
+            previous_ns = post_ns
         mbox.cancel()
-        can.cancel()
+        traffic.stop.set()
+        await can
         board.t_end_ns = float(get_sim_time("ns"))
         fw = await status_events(board)
         md, judge = model_events(board, base_ns)
-        dut._log.info(f"SWITCH status (us, byte) {[(round((t - base_ns) / 1000), f'{s:#04x}') for t, s in fw]}; "
-                      f"step 5 from {round((t5 - base_ns) / 1000)} us, switched back to CAN: {switched_back}")
+        decisions = [(byte, action) for t, byte, action in judge.log
+                     if measured[0][0] <= base_ns + t < following_ns]
+        check_reverse_bursts([byte for _, byte in measured], decisions)
         compare(fw, md, "switch chain")
-        acts = [a for _, _, a in judge.log]
-        assert [s for _, s in fw][:3] == [0x44, 0x80, 0x42], fw
+        assert [s for _, s in fw] == [0x44, 0x80, 0x42], fw
         board.assert_zero_serial_loads()
     board.stop()
     tx = board.flash_transactions()
     assert tx[:4] == [(0x03, 0x000000, 512), (0x03, 0x000400, 514), (0x03, 0x001000, 514),
                       (0x03, 0x000800, 514)], tx
-    assert not switched_back and lows_after > lows_before, (
-        "the switch back to CAN completed: require 0x42 -> 0x80 -> 0x44 in step 5 (DR 0034 section 5.4)")
     dut._log.info(
         f"SWITCH (klt-flow Icarus RTL, 20 ns clock): classifier start edge {cs}; status "
         f"{[(t, f'{s:#04x}') for t, s in fw]} (absolute simulation ns); UART reply {decoded[0].data:#04x}; "
         f"node acknowledged {node.acknowledged}, "
-        f"received {len(node.received)}; UART -> CAN with uart_peer loaded: no CAN acceptance in 12 ms, "
-        f"W1 low intervals {lows_before} -> {lows_after}, posts in that window "
-        f"{[f'{b:#04x}' for tt, b in posts if tt >= t5]}; judge actions own {acts.count('own')}, "
-        f"no-evidence {acts.count('no-evidence')}, contrary {acts.count('contrary')}, consistent {acts.count('consistent')}; flash {tx}")
+        f"received {len(node.received)}; UART -> CAN: {len(measured)} complete RTL bursts, "
+        f"RTL bytes and matching model actions {[(hex(b), a) for b, a in decisions]}; flash {tx}")
 
 
 @cocotb.test()
@@ -489,4 +513,17 @@ async def test_negative_control_the_comparison_can_fail(dut):
             dut._log.info(f"SWITCH negative control ({what}): caught: {str(exc)[:160]}")
         else:
             raise AssertionError(f"{what}: the comparison passed")
+    own = (answers.I2C_BYTE, "own")
+    unknown = (answers.UNKNOWN_BYTE, "no-evidence")
+    for bursts, decisions in (
+        ([answers.UNKNOWN_BYTE], [unknown]),                          # no peer activity observed
+        ([answers.I2C_BYTE, answers.CAN_BYTE], [own, unknown]),       # model missed a real CAN post
+        ([answers.I2C_BYTE, answers.CAN_BYTE], [own, (answers.CAN_BYTE, "contrary")]),
+    ):
+        try:
+            check_reverse_bursts(bursts, decisions)
+        except AssertionError as exc:
+            dut._log.info(f"SWITCH reverse-burst negative control: {exc}")
+        else:
+            raise AssertionError(f"reverse-switch comparison accepted {bursts}, {decisions}")
     await ClockCycles(dut.clk, 2)
