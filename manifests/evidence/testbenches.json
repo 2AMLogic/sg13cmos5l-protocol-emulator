@@ -31,7 +31,7 @@
         "role": "testbench",
         "path": "firmware/tools/test_host_txn.py",
         "passed": true,
-        "content_hash": "sha256:2a2dfca9bb91135ff2b7f2bb6b40bcd9c71bbf3f4a9cd628e6aeccbb6b1f9563"
+        "content_hash": "sha256:07ef4e4effcfe74f84586a32e4f80c89d7b9705fe60f693fb65a1311a9a426ec"
       },
       {
         "check": "present",
@@ -423,7 +423,7 @@
         "role": "testbench",
         "path": "verification/check_host_txn_record.py",
         "passed": true,
-        "content_hash": "sha256:1abbee03ce74053fe01ef2f5fa9523f53fa7ab46e11c50fc82b22adcb3abf494"
+        "content_hash": "sha256:92c262637a9eaf80729b6da31a4e1091ee098c7feec51d102ee785e11c0d27aa"
       },
       {
         "check": "present",
@@ -1501,7 +1501,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_host_txn.py",
         "passed": true,
-        "content_hash": "sha256:ef99ed7e3a8730f1b9638c2296f201cb4a7d6b73865da0c75722cf94b87bdf22"
+        "content_hash": "sha256:8539a87df7f063892fad2330a5589712b78c4529d880ef2619806ce9e5a44931"
       },
       {
         "check": "present",
@@ -3981,9 +3981,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.13",
-    "klt_git_commit": "1620922aec40d3d15ecb06207930397bdef69f07",
-    "klt_reinstall_spec": "klayout-tools==0.10.13",
+    "klt_version": "0.10.14",
+    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
+    "klt_reinstall_spec": "klayout-tools==0.10.14",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
