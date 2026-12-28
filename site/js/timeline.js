@@ -133,7 +133,13 @@ export function buildStates(episodes, events) {
     }
   };
   // An acceptance needs a load only if a B load event follows it before the next switch or verdict.
-  const loadFollows = (index) => isLoadKind(transitions.slice(index + 1).find((next) => next.kind !== "first_edge" && next.kind !== "cold_edge")?.kind);
+  const loadFollows = (index) => {
+    for (let next = index + 1; next < transitions.length; next++) {
+      const kind = transitions[next].kind;
+      if (kind !== "first_edge" && kind !== "cold_edge") return isLoadKind(kind);
+    }
+    return false;
+  };
   transitions.forEach(({ t, kind }, index) => {
     if (kind === "first_edge") set(t, "rejecting");
     if (kind === "cold_edge") set(t, "listening");
