@@ -151,14 +151,20 @@ class TestSwdRequest(unittest.TestCase):
 
     def test_connect_reports_whether_power_is_on(self):
         args = ["decode", "swd", "--op", "connect", "--bytes"]
-        code, out, _ = run_main([*args, swd_reply_hex(0xF0000000)])
-        self.assertEqual(code, 0)
-        self.assertIn("0xf0000000", out)
-        for word in (0x50000000, 0x70000000, 0xD0000000):
+        for word in (0xF0000000, 0xF0000040):  # READOK does not affect power
+            with self.subTest(word=hex(word)):
+                code, out, _ = run_main([*args, swd_reply_hex(word)])
+                self.assertEqual(code, 0)
+                self.assertIn(f"{word:#010x}", out)
+        # Every other combination of the two REQ/ACK pairs is incomplete,
+        # including 0xA0000000 while ACKs lag a power-down request.
+        for power_bits in range(0xF):
+            word = power_bits << 28
             with self.subTest(word=hex(word)):
                 code, out, err = run_main([*args, swd_reply_hex(word)])
                 self.assertEqual((code, out), (1, ""))
                 self.assertIn("power is not on yet", err)
+                self.assertIn(f"{word:#010x}", err)
 
     def test_connect_rejects_sticky_errors_even_if_power_is_already_on(self):
         args = ["decode", "swd", "--op", "connect", "--bytes"]

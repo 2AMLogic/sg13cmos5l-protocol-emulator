@@ -274,37 +274,38 @@ class PoweredAp(MemAp):
 
     csw: int = 0
     power_request: int = 0
+    power_ack: int = 0
     wdataerr: bool = False
-    #: CTRL/STAT reads that still answer "not on yet" after the request
+    #: CTRL/STAT reads that still report the old ACKs during a transition
     power_delay: int = 0
 
     @property
     def powered(self) -> bool:
-        return self.power_request == ht.SWD_POWER_REQUEST and self.power_delay == 0
+        return self.power_request == ht.SWD_POWER_REQUEST and self.power_ack == ht.SWD_POWER_ACK
 
     def ctrl_stat(self) -> int:
-        value = (self.power_request | (ht.SWD_POWER_ACK if self.powered else 0)
-                 | (self.sticky_error << 5) | (self.wdataerr << 7))
-        if self.power_request and self.power_delay:
+        if self.power_delay:
             self.power_delay -= 1
-        return value
+        else:
+            self.power_ack = self.power_request << 1  # each ACK is one bit above its REQ
+        return self.power_request | self.power_ack | (self.sticky_error << 5) | (self.wdataerr << 7)
 
 
 def powered_ap(mem=None):
     """A target that an earlier connect request has powered up."""
     return PoweredAp(mem=swd_mem() if mem is None else mem, posted_initial=0x80000000,
-                     power_request=ht.SWD_POWER_REQUEST)
+                     power_request=ht.SWD_POWER_REQUEST, power_ack=ht.SWD_POWER_ACK)
 
 
 class ScriptedTarget(SwdTarget):
     """The independent target's protocol state, with the connection rules it
     leaves out and the wire faults a test asks for."""
 
-    def __init__(self, *, flip_at=None, bad_bits=None, flip_wdata=False, flip_ctrl_wdata=False,
+    def __init__(self, *, flip_at=None, bad_bits=None, flip_wdata=False, flip_ctrl_bits=(),
                  bus_error=False, **kw):
         super().__init__(**kw)
         self.flip_wdata = flip_wdata
-        self.flip_ctrl_wdata = flip_ctrl_wdata
+        self.flip_ctrl_bits = flip_ctrl_bits
         self.bus_error = bus_error
         self.flip_at = flip_at
         self.bad_bits = bad_bits
@@ -330,13 +331,15 @@ class ScriptedTarget(SwdTarget):
             self._resp_bits[35] ^= 1
 
     def _wdata_rise(self, t, swdio, host_oe):
-        if len(self._wbits) == WRITE_BITS - 1:
-            request = self._wreq
-            if self.flip_wdata and request.apn_dp == 1 and request.a3 == 1:
+        slot = len(self._wbits)
+        request = self._wreq
+        if (request.apn_dp, request.a3, request.a2) == (0, 0, 1):
+            if slot in self.flip_ctrl_bits:
                 swdio ^= 1
-            if self.flip_ctrl_wdata and (request.apn_dp, request.a3, request.a2) == (0, 0, 1):
-                swdio ^= 1
+            if slot == WRITE_BITS - 1 and swdio != sum(self._wbits) % 2:
                 self.ap.wdataerr = True
+        elif self.flip_wdata and request.apn_dp == 1 and request.a3 == 1 and slot == WRITE_BITS - 1:
+            swdio ^= 1
         super()._wdata_rise(t, swdio, host_oe)
 
     def _dp_bank_zero(self, t):
@@ -367,7 +370,7 @@ class ScriptedTarget(SwdTarget):
             return
         if f.apn_dp == 0 and reg == 0b01:
             self._dp_bank_zero(t)
-            self.ap.power_request = value
+            self.ap.power_request = value & ht.SWD_POWER_REQUEST
             self.ap.log.append(("write", "CTRL/STAT", value))
             return
         if f.apn_dp == 1 and reg == 0b00:
@@ -719,8 +722,8 @@ async def test_swd_connect_powers_the_target(dut):
     """From a target that has just powered up: an access before a connect is an
     error and never data; a connect turns the power on and says so; accesses
     then work with no further connect; a slow power-up is reported as such; and
-    a connect clears the error a failed access left behind. A reconnect then
-    exercises a corrupt CTRL/STAT write while power is already on."""
+    a connect clears the error a failed access left behind. Reconnects exercise
+    a write parity error and a power-down with acknowledgments still high."""
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
     connect = ht.SwdRequest("connect")
     read = ht.SwdRequest("read", 0x20000004)
@@ -745,6 +748,15 @@ async def test_swd_connect_powers_the_target(dut):
         reply, _ = await run(read, ap, tag)
         assert ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS).word == ap.mem[read.address], tag
 
+    def check_failed_connect(reply, ctrl_stat, kind):
+        assert ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS).word == ctrl_stat
+        try:
+            ht.decode_swd_connect(reply)
+        except ht.ResultError as exc:
+            assert exc.kind == kind, exc
+        else:
+            raise AssertionError(f"connect succeeded with CTRL/STAT {ctrl_stat:#010x}")
+
     ap = fresh()
     await refused(read, ap, f"{ht.describe(read)} before connect")
     await refused(write, ap, f"{ht.describe(write)} before connect")
@@ -761,12 +773,7 @@ async def test_swd_connect_powers_the_target(dut):
 
     ap = fresh(power_delay=1)
     reply, _ = await run(connect, ap, "swd connect slow power-up")
-    try:
-        ht.decode_swd_connect(reply)
-    except ht.ResultError as exc:
-        assert exc.kind == "power-pending", exc
-    else:
-        raise AssertionError("power reported on before the target acknowledged it")
+    check_failed_connect(reply, 0x50000000, "power-pending")
     reply, _ = await run(connect, ap, "swd connect slow power-up again")
     ht.decode_swd_connect(reply)
     await reads(ap, f"{ht.describe(read)} after a slow power-up")
@@ -781,19 +788,26 @@ async def test_swd_connect_powers_the_target(dut):
 
     ap = powered_ap()
     reply, model = await run(connect, ap, "swd connect corrupt CTRL/STAT write parity",
-                             flip_ctrl_wdata=True, expected_violations=("write-parity",))
+                             flip_ctrl_bits=(32,), expected_violations=("write-parity",))
     assert model.acks == [ACK_OK] * SWD_CONNECT_REQUESTS
-    assert ht.decode_result(reply, "swd", ht.SWD_READ_SLOTS).word == 0xF0000080
-    try:
-        ht.decode_swd_connect(reply)
-    except ht.ResultError as exc:
-        assert exc.kind == "sticky-error", exc
-    else:
-        raise AssertionError("reconnect succeeded with WDATAERR set")
+    check_failed_connect(reply, 0xF0000080, "sticky-error")
     await refused(read, ap, f"{ht.describe(read)} after corrupt connect")
     reply, _ = await run(connect, ap, "swd connect clears WDATAERR")
     ht.decode_swd_connect(reply)
     await reads(ap, f"{ht.describe(read)} after WDATAERR is cleared")
+
+    # Losing both request bits preserves write parity. The target accepts
+    # power-down, but its power controller still reports the previous ACKs.
+    ap = powered_ap()
+    ap.power_delay = 1
+    reply, model = await run(connect, ap, "swd connect with stale power ACKs", flip_ctrl_bits=(28, 30))
+    assert ("write", "CTRL/STAT", 0) in ap.log
+    assert model.acks == [ACK_OK] * SWD_CONNECT_REQUESTS
+    check_failed_connect(reply, 0xA0000000, "power-pending")
+    await refused(read, ap, f"{ht.describe(read)} while power requests are low")
+    reply, _ = await run(connect, ap, "swd connect restores power requests")
+    assert ht.decode_swd_connect(reply).word == 0xF0000000
+    await reads(ap, f"{ht.describe(read)} after power requests are restored")
 
     for n in range(1, SWD_CONNECT_REQUESTS + 1):
         for ack, status in ((ACK_WAIT, ht.SWD_WAIT), (ACK_FAULT, ht.SWD_FAULT),

@@ -12,10 +12,11 @@ the SHA-256 of its words (the evidence record names the digest for each run).
           probe (the write phase is the address alone).
     SWD:  connect, then read one word, or write one word, at a word-aligned
           32-bit address. ``connect`` clears old errors, requests debug and
-          system power and checks CTRL/STAT for sticky errors and both power
-          acknowledges. Run it first, and again until it succeeds. Power
-          stays on through the line reset that starts every later request
-          (ARM IHI 0031G, B4.3.3). Repeat it after a FAULT or a target reset.
+          system power and checks CTRL/STAT for sticky errors. Both power
+          requests and their acknowledgments must be set. Run it first,
+          and again until it succeeds. Power stays on through the line reset
+          that starts every later request (ARM IHI 0031G, B4.3.3). Repeat
+          it after a FAULT or a target reset.
 
 Refusal (exit 2): an unsupported or oversized request is refused BEFORE any
 image or frame is produced -- an address outside UM10204's static range, a
@@ -419,7 +420,7 @@ def decode_result(reply: Sequence[int], protocol: str, expect_data: int) -> Resu
 
 
 def decode_swd_connect(reply: Sequence[int]) -> Result:
-    """Decode CTRL/STAT and require clear sticky flags and both power ACKs."""
+    """Require clear sticky flags and both complete REQ/ACK pairs in CTRL/STAT."""
     frame = bytes(reply)
     result = decode_result(frame, "swd", SWD_READ_SLOTS)
     ctrl_stat = result.word
@@ -427,7 +428,9 @@ def decode_swd_connect(reply: Sequence[int]) -> Result:
     if ctrl_stat & SWD_STICKY_FLAGS:
         raise _frame_error("swd", "sticky-error",
                            f"sticky error flags set (CTRL/STAT {ctrl_stat:#010x}), connect again", frame)
-    if ctrl_stat & SWD_POWER_ACK != SWD_POWER_ACK:
+    # An ACK may still be high after its request clears during power-down.
+    required_power = SWD_POWER_REQUEST | SWD_POWER_ACK
+    if ctrl_stat & required_power != required_power:
         raise _frame_error("swd", "power-pending",
                            f"power is not on yet (CTRL/STAT {ctrl_stat:#010x}), connect again", frame)
     return result
