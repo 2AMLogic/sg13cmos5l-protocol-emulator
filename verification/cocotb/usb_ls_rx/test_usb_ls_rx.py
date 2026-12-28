@@ -1,0 +1,417 @@
+"""Low-Speed USB receive-only on the four-engine top (issue #913, DR 0031 Step 2a).
+
+The claim under test: the committed programs `firmware/asm/usb_ls_rx_e{0..3}_*.asm`
+(banks 0..3, loaded over the real banked `MODE=1` serial load pins, DR 0027
+path A), running on the real top `tt_um_2amlogic_protocol_emulator` with no
+RTL or ISA change, **decode and CRC-check 1.5 Mbit/s low-speed packets that an
+independent host model puts on `uio_in[1:0]`**, with host/device clock offset,
+edge jitter and broken packets. The report comes out on `uo_out[7:0]`
+(RX_DATA) with `uio_out[4]` (RX_STROBE, one toggle per report) and `uio_out[3]`
+(RX_STATUS, high for a packet's verdict).
+
+Engines: 1 line engine (NRZI, seven-poll window, SE0 glitch filter), 2
+protocol engine (de-stuff with its own P2, bytes, EOP codes), 3 reporter (P1
+stepped a whole byte at a time after the PID, CRC-5 / CRC-16 residual, PID
+complement, verdict). Engine 0 hands the report pins to Engine 3 and halts.
+
+What is measured, and in what units
+-----------------------------------
+**Cycles.** The host model renders in nanoseconds at the nominal 50 MHz
+target clock (`20 ns`); every clock offset is the host's bit period against
+that clock. Nothing here is a timing sign-off (target-spec row 4 is unmet).
+
+Input envelope (stated, not implied): a directly connected host within USB 2.0
+Table 7-5's 71 ns of edge displacement (two consecutive edges up to 142 ns
+apart from their nominal spacing), a bit rate within +-1.5 % (s.7.1.11), an
+EOP SE0 of at least 670 ns (s.7.1.13.2.1) and idle J of at least one bit time
+before each SYNC. The paired-edge case of s.7.1.15.1 (two successive edges
+each a quarter bit cell from nominal in opposite directions, 333 ns apart) is
+**not** decoded and is not tested here as a pass; a negative control shows an
+edge displaced past the window is rejected by the CRC.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import cocotb
+from cocotb.clock import Clock
+from cocotb.triggers import ReadOnly, RisingEdge
+from cocotb.utils import get_sim_time
+
+HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[2]
+for p in (REPO_ROOT / "verification", REPO_ROOT / "firmware" / "tools"):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
+import asm  # noqa: E402
+import loadseq  # noqa: E402
+from firmware_artifacts import parse_hex_image  # noqa: E402
+from reference_models import usb_ls as U  # noqa: E402
+
+CLK_NS = 20.0
+#: `IN` samples the pin a quarter of a cycle before the edge (DR 0031 s.3).
+SAMPLE_LEAD_NS = 5.0
+
+#: The four engine programs, beside this bench as the DR 0027 multi-engine
+#: images are (`multi_engine_bridge/`): each bank's source and its committed
+#: hex and cycle listing, from the frozen assembler.
+IMAGES = [
+    "usb_ls_rx_e0_supervisor",
+    "usb_ls_rx_e1_line",
+    "usb_ls_rx_e2_protocol",
+    "usb_ls_rx_e3_report",
+]
+ASM = {k: HERE / (n + ".asm") for k, n in enumerate(IMAGES)}
+HEX = {k: HERE / (n + ".hex") for k, n in enumerate(IMAGES)}
+
+# Verdict codes on RX_DATA with RX_STATUS high (usb_ls_rx_e3_report.asm).
+V_OK = 0xA0
+V_CRC_BAD = 0xA1
+V_STUFF = 0xA2
+V_TRUNC = 0xA3
+V_NO_CRC = 0xA4
+V_INCOMPLETE = 0xA5
+V_BAD_PID = 0xA6
+V_NAMES = {V_OK: "CRC_OK", V_CRC_BAD: "CRC_BAD", V_STUFF: "STUFF_ERR", V_TRUNC: "TRUNCATED",
+           V_NO_CRC: "NO_CRC_FIELD", V_INCOMPLETE: "INCOMPLETE", V_BAD_PID: "BAD_PID"}
+
+REPORT_STROBE = 0x10
+REPORT_STATUS = 0x08
+
+
+def _pid(t: int) -> int:
+    return U.make_pid(t)
+
+
+def token(kind: int, addr: int, endp: int) -> U.LsHostPacket:
+    return U.LsHostPacket(U.encode_token_bits(_pid(kind), addr, endp))
+
+
+def data(kind: int, payload: bytes, **kw) -> U.LsHostPacket:
+    return U.LsHostPacket(U.encode_data_bits(_pid(kind), payload), **kw)
+
+
+def handshake(kind: int) -> U.LsHostPacket:
+    bits = [(U.SYNC_BYTE >> i) & 1 for i in range(8)] + [(_pid(kind) >> i) & 1 for i in range(8)]
+    return U.LsHostPacket(bits)
+
+
+def good_token() -> U.LsHostPacket:
+    return token(0xD, 0x05, 0x0)
+
+
+def expected_bytes(pkt: U.LsHostPacket) -> list[int]:
+    return list(U.expected_ls_bytes(pkt))
+
+
+# ---------------------------------------------------------------------------
+# Loading and driving
+# ---------------------------------------------------------------------------
+def bank_words(bank: int) -> list[int]:
+    return parse_hex_image(HEX[bank])
+
+
+async def load_banks(dut) -> None:
+    """Drive `loadseq.generate_multibank_steps` for the four banks and read
+    each bank's PM_CRC back on `uo_out` as it commits."""
+    from cocotb.triggers import Timer
+
+    banks = {b: bank_words(b) for b in range(4)}
+    steps = loadseq.generate_multibank_steps(banks)
+    crc_of = {}
+    cursor = loadseq.RESET_CLOCKS + 1
+    for bank in sorted(banks):
+        cursor += 16 * len(banks[bank])
+        crc_of[cursor - 1] = (bank, loadseq.crc16_xmodem(
+            b"".join(bytes(((w >> 8) & 0xFF, w & 0xFF)) for w in banks[bank])))
+    for idx, (ui_in, uio_in, rst_n, ena) in enumerate(steps):
+        dut.ui_in.value = ui_in
+        dut.uio_in.value = uio_in
+        dut.rst_n.value = rst_n
+        dut.ena.value = ena
+        await RisingEdge(dut.clk)
+        if idx in crc_of:
+            bank, exp = crc_of[idx]
+            sel = 0x80 | (bank & 3) << 2
+            await Timer(1, unit="ns")
+            dut.ui_in.value = sel
+            await Timer(1, unit="ns")
+            lo = int(dut.uo_out.value)
+            dut.ui_in.value = sel | 0x02
+            await Timer(1, unit="ns")
+            hi = int(dut.uo_out.value)
+            assert (hi << 8) | lo == exp, (
+                f"bank {bank} PM_CRC 0x{(hi << 8) | lo:04X} != 0x{exp:04X}")
+    dut.ui_in.value = 0
+    dut.uio_in.value = U.state_to_pins("J")[1] << 1 | U.state_to_pins("J")[0]
+
+
+class Report:
+    """Every report Engine 3 writes: (cycle, RX_DATA, RX_STATUS)."""
+
+    def __init__(self):
+        self.records: list[tuple[int, int, int]] = []
+        self.oe_violations = 0
+        self.cycles = 0
+
+    def packets(self) -> list[tuple[list[int], int | None]]:
+        out, cur = [], []
+        for _cyc, val, status in self.records:
+            if status:
+                out.append((cur, val))
+                cur = []
+            else:
+                cur.append(val)
+        if cur:
+            out.append((cur, None))
+        return out
+
+
+async def monitor(dut, rep: Report, stop: dict) -> None:
+    await RisingEdge(dut.clk)
+    await ReadOnly()
+    prev_strobe = (int(dut.uio_out.value) >> 4) & 1  # the strobe as it is now
+    while not stop.get("done"):
+        await RisingEdge(dut.clk)
+        await ReadOnly()
+        rep.cycles += 1
+        oe = int(dut.uio_oe.value)
+        if oe & 0x23:  # uio[1:0] (the pair) and uio[7:5] are never driven
+            rep.oe_violations += 1
+        uio = int(dut.uio_out.value)
+        strobe = (uio >> 4) & 1
+        if strobe != prev_strobe:
+            rep.records.append((rep.cycles, int(dut.uo_out.value), (uio >> 3) & 1))
+            prev_strobe = strobe
+
+
+async def run_waveform(dut, wave: U.LsHostWaveform, lead_cycles: int = 60) -> Report:
+    """Drive `wave` on `uio_in[1:0]` from `lead_cycles` after the call, until
+    its end plus a margin, and collect the report."""
+    rep = Report()
+    stop = {"done": False}
+    mon = cocotb.start_soon(monitor(dut, rep, stop))
+    t0 = get_sim_time("ns") + lead_cycles * CLK_NS
+    end = t0 + wave.end_ns + 4000.0
+    while True:
+        await RisingEdge(dut.clk)
+        t = get_sim_time("ns")
+        if t >= end:
+            break
+        dut.uio_in.value = wave.pin_byte_at(t + CLK_NS - SAMPLE_LEAD_NS - t0)
+    stop["done"] = True
+    await RisingEdge(dut.clk)
+    mon.cancel()
+    return rep
+
+
+def grade(name: str, rep: Report, expected: list[tuple[list[int] | None, int | None]]) -> None:
+    got = rep.packets()
+    assert rep.oe_violations == 0, f"{name}: uio_oe drove a pin it must not ({rep.oe_violations} cycles)"
+    assert len(got) == len(expected), (
+        f"{name}: {len(got)} packets reported, expected {len(expected)}: "
+        f"{[([hex(b) for b in g[0]], V_NAMES.get(g[1], g[1])) for g in got]}")
+    for i, ((gb, gv), (eb, ev)) in enumerate(zip(got, expected)):
+        assert eb is None or gb == eb, (
+            f"{name}: packet {i} bytes {[hex(b) for b in gb]} != expected {[hex(b) for b in eb]}")
+        assert ev is None or gv == ev, (
+            f"{name}: packet {i} verdict {V_NAMES.get(gv, gv)} != expected {V_NAMES.get(ev, ev)}")
+
+
+async def start(dut):
+    cocotb.start_soon(Clock(dut.clk, CLK_NS, unit="ns").start())
+    dut.ena.value = 1
+    dut.rst_n.value = 0
+    dut.ui_in.value = 0
+    dut.uio_in.value = 0
+    await RisingEdge(dut.clk)
+    await RisingEdge(dut.clk)
+    await load_banks(dut)
+    for _ in range(40):
+        await RisingEdge(dut.clk)
+
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+@cocotb.test()
+async def test_committed_images_are_fresh(dut):
+    """Each committed hex is what the frozen assembler produces from its source."""
+    for bank, src in ASM.items():
+        prog = asm.assemble_file(src)
+        assert prog.words == bank_words(bank), f"{HEX[bank].name} is stale against {src.name}"
+        assert len(prog.words) <= 256
+
+
+@cocotb.test()
+async def test_report_pins_and_no_drive_on_the_pair(dut):
+    """After Engine 0's hand-off: Engine 3 owns uo_out and uio[4:3], nothing
+    else owns a pin, and the D+/D- pair is never driven."""
+    await start(dut)
+    await ReadOnly()
+    assert int(dut.uo_mask_0.value) == 0x00 and int(dut.uo_mask_3.value) == 0xFF
+    assert int(dut.uio_mask_0.value) == 0xE7 and int(dut.uio_mask_3.value) == 0x18
+    assert int(dut.uio_mask_1.value) == 0x00 and int(dut.uio_mask_2.value) == 0x00
+    assert int(dut.eng_run_mask.value) == 0x0F
+    rep = await run_waveform(dut, U.render_ls_host_waveform([good_token()]))
+    grade("pin check", rep, [(expected_bytes(good_token()), V_OK)])
+    await ReadOnly()
+    oe = int(dut.uio_oe.value)
+    assert oe & 0x23 == 0 and oe & 0x18 == 0x18, f"uio_oe = 0x{oe:02X}"
+
+
+def _sweep_cases():
+    base = [
+        token(0xD, 0x3F, 0x0),                               # SETUP, the TX image's token
+        data(0x3, bytes([0x80, 0x06, 0xFF, 0x01, 0x00, 0x00, 0x12, 0x00])),  # GET_DESCRIPTOR
+        token(0x1, 0x05, 0x2),                               # OUT
+        data(0xB, bytes([0xFF] * 8)),                        # a stuff bit every seventh bit
+        data(0x3, bytes([0x00] * 8)),                        # a change every bit
+        handshake(0x2),                                      # ACK: PID only
+        token(0x9, 0x01, 0x1),                               # IN
+    ]
+    exp = [(expected_bytes(p), V_NO_CRC if p is base[5] else V_OK) for p in base]
+    for off in (-0.015, 0.0, 0.015):
+        for jit in (0.0, 71.0):
+            yield (f"clock {off:+.3%}, jitter +-{jit} ns", base, exp, off, jit)
+
+
+@cocotb.test()
+async def test_tokens_data_and_handshake_decode(dut):
+    """Seven packets -- token, data with and without stuff bits, a handshake
+    -- at both ends of the clock offset and the jitter envelope."""
+    await start(dut)
+    for name, pkts, exp, off, jit in _sweep_cases():
+        for seed in (1,):
+            for lead in (0, 11):
+                wave = U.render_ls_host_waveform(
+                    pkts, bit_period_ns=U.LS_BIT_PERIOD_NS * (1.0 + off),
+                    edge_jitter_ns=jit, jitter_seed=seed, t0_ns=lead * CLK_NS)
+                rep = await run_waveform(dut, wave)
+                grade(f"{name} seed {seed} lead {lead}", rep, exp)
+
+
+@cocotb.test()
+async def test_one_dribble_bit_is_accepted(dut):
+    """A packet whose wire bits end in five 1s, with one dribble bit time
+    added before the EOP, is accepted (USB 2.0 s.7.1.9.1), and the packet
+    behind it still decodes."""
+    await start(dut)
+    tails = [bytes([0xFF] * 8), bytes([0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]), bytes([0x00] * 8)]
+    for off in (-0.015, 0.015):
+        for tail in tails:
+            for dribble in (0, 1):
+                pkts = [data(0x3, tail, dribble_bits=dribble), good_token()]
+                pkts[1] = U.LsHostPacket(U.encode_token_bits(_pid(0xD), 5, 0), dribble_bits=dribble)
+                wave = U.render_ls_host_waveform(
+                    pkts, bit_period_ns=U.LS_BIT_PERIOD_NS * (1.0 + off),
+                    edge_jitter_ns=71.0, jitter_seed=7)
+                rep = await run_waveform(dut, wave)
+                grade(f"dribble {dribble} tail {tail[:1].hex()} clock {off:+.3%}", rep,
+                      [(expected_bytes(p), V_OK) for p in pkts])
+
+
+@cocotb.test()
+async def test_se0_glitch_filter(dut):
+    """An SE0 shorter than 210 ns at a crossover (USB 2.0 s.7.1.4) does not
+    end the packet: inside it, at its start, and on an idle line. An SE0 that
+    outlasts the filter is an EOP and truncates."""
+    await start(dut)
+    g_mid = data(0x3, bytes(range(8)), glitch_after_wire_bit=(20, 80.0))
+    g_sop = U.LsHostPacket(U.encode_token_bits(_pid(0xD), 5, 0), glitch_after_wire_bit=(0, 80.0))
+    wave = U.render_ls_host_waveform([g_mid, g_sop], t0_ns=200.0)
+    rep = await run_waveform(dut, wave)
+    grade("glitch mid-packet and at SOP", rep, [(expected_bytes(p), V_OK) for p in (g_mid, g_sop)])
+
+    wave = U.render_ls_host_waveform([good_token()], t0_ns=400.0)
+    wave.levels[1:1] = [(100.0, 0, 0), (100.0 + 100.0, 0, 1)]  # 100 ns of SE0 on idle J
+    rep = await run_waveform(dut, wave)
+    grade("glitch on an idle line", rep, [(expected_bytes(good_token()), V_OK)])
+
+    long_se0 = data(0x3, bytes(range(8)), glitch_after_wire_bit=(20, 500.0))
+    wave = U.render_ls_host_waveform([long_se0, good_token()], t0_ns=300.0)
+    rep = await run_waveform(dut, wave)
+    got = rep.packets()
+    assert got[0][1] == V_TRUNC, (
+        f"an SE0 of 500 ns inside the packet must truncate it: {[V_NAMES.get(g[1], g[1]) for g in got]}")
+    assert got[-1] == (expected_bytes(good_token()), V_OK), "the packet behind a truncated one decodes"
+
+
+def _slipped(pkt: U.LsHostPacket, delay_ns: float = 600.0) -> U.LsHostPacket:
+    """Move the first transition after the SYNC and PID 600 ns (30 cycles, a
+    whole bit time less three) late: past the seven-poll window, so the line
+    engine reads a 1 where the host sent a 0."""
+    wire = pkt.wire_bits()
+    i = next(k for k in range(24, len(wire)) if wire[k] == 0)
+    return U.LsHostPacket(pkt.bits, slip_after_wire_bit=(i, delay_ns))
+
+
+def _controls():
+    bad16 = U.encode_data_bits(_pid(0x3), bytes(range(1, 9)))
+    bad16[-1] ^= 1
+    bad5 = U.encode_token_bits(_pid(0xD), 5, 0)
+    bad5[-1] ^= 1
+    return [
+        ("CRC-16 error", U.LsHostPacket(bad16), V_CRC_BAD),
+        ("CRC-5 error", U.LsHostPacket(bad5), V_CRC_BAD),
+        ("a seventh 1 (bit-stuffing error)",
+         data(0xB, bytes([0xFF] * 8), stuff=False), V_STUFF),
+        ("truncated mid-byte", data(0x3, bytes(range(8, 16)), cut_wire_bits=75), V_TRUNC),
+        ("an edge slipped past the window", _slipped(data(0x3, bytes(range(16, 24)))), None),
+        ("PID complement corrupted",
+         U.LsHostPacket([(U.SYNC_BYTE >> i) & 1 for i in range(8)]
+                        + [(0xC2 >> i) & 1 for i in range(8)]
+                        + [(0x55 >> i) & 1 for i in range(8)]), V_BAD_PID),
+    ]
+
+
+@cocotb.test()
+async def test_negative_controls(dut):
+    """Each broken packet is rejected for its own reason, and the good token
+    sent after it still decodes."""
+    await start(dut)
+    pkts, exp = [], []
+    for name, pkt, verdict in _controls():
+        pkts += [pkt, good_token()]
+        exp += [(None, verdict), (expected_bytes(good_token()), V_OK)]
+    wave = U.render_ls_host_waveform(pkts, t0_ns=150.0)
+    rep = await run_waveform(dut, wave)
+    got = rep.packets()
+    assert rep.oe_violations == 0
+    assert len(got) == len(exp), f"{len(got)} packets reported, expected {len(exp)}"
+    for (name, _pkt, verdict), (gb, gv), (eb, ev) in zip(
+            [c for c in _controls() for _ in (0, 1)], got, exp):
+        if gv is not None and gv != V_OK and verdict is None:
+            # a slipped edge: rejected by the CRC or by the stuffer, never accepted
+            assert gv in (V_CRC_BAD, V_STUFF, V_TRUNC), f"{name}: accepted ({V_NAMES.get(gv, gv)})"
+        else:
+            assert gv == ev, f"{name}: verdict {V_NAMES.get(gv, gv)} != {V_NAMES.get(ev, ev)}"
+        if ev == V_OK:
+            assert gb == eb, f"{name}: the good token behind it decoded as {[hex(b) for b in gb]}"
+
+
+@cocotb.test()
+async def test_independent_receiver_grades_the_same_lines(dut):
+    """The unbroken lines the DUT decoded are also accepted by the committed
+    `UsbLsReceiver` (a transmitter's grader: it has no jitter budget, so the
+    cross-check runs on the clean renderings), and it flags every broken one."""
+    receiver = U.UsbLsReceiver(nominal_bit_period=U.LS_BIT_PERIOD_NS)
+    clean = [token(0xD, 0x05, 0x0), data(0x3, bytes([0x80, 0x06, 0xFF, 0x01, 0x00, 0x00, 0x12, 0x00])),
+             handshake(0x2)]
+    for off in (-0.014, 0.0, 0.014):
+        wave = U.render_ls_host_waveform(clean, bit_period_ns=U.LS_BIT_PERIOD_NS * (1.0 + off), t0_ns=300.0)
+        res = receiver.decode(wave.samples_every_ns(1.0))
+        assert not res.violations, f"UsbLsReceiver rejects a clean line at {off:+.3%}: {res.violations}"
+        assert [p.pid for p in res.packets] == [_pid(0xD), _pid(0x3), _pid(0x2)]
+        assert all(p.crc_ok in (True, None) for p in res.packets)
+    for name, pkt, verdict in _controls():
+        if verdict is None:
+            continue
+        wave = U.render_ls_host_waveform([pkt], t0_ns=300.0)
+        res = receiver.decode(wave.samples_every_ns(1.0))
+        assert res.violations, f"UsbLsReceiver accepts the {name} control"
