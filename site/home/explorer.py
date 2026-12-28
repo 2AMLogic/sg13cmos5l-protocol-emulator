@@ -9,6 +9,8 @@ HOME = Path(__file__).resolve().parent
 ROOT = HOME.parents[1]
 sys.path.insert(0, str(ROOT / "firmware/examples/protocols"))
 
+sys.path.insert(0, str(ROOT / "fpga/icepi_zero/examples"))
+import capture_examples  # noqa: E402
 from lab import GROUPS, captures, image, inventory  # noqa: E402
 import asm  # noqa: E402
 
@@ -33,7 +35,23 @@ ROUTED = {
 }
 
 
-def render(protocols, repo):
+def regrade(path):
+    data = json.loads(path.read_text())
+    measured = capture_examples.regrade(path)
+    # The two isolated replays cover every example. In addition, the normal
+    # board runs the cases that do not need a synthetic input stream.
+    _, cases = inventory()
+    expected = {("A", "stock"): {k for k, c in cases.items() if not c.inputs},
+                ("A", "replay"): set(cases), ("B", "replay"): set(cases)}
+    actual = {(run["unit"], run["fixture"]): set(run["cases"]) for run in data["runs"]}
+    if actual != expected:
+        raise ValueError("missing FPGA captures")
+    if len({run["bitstream"] for run in data["runs"] if run["fixture"] == "replay"}) != 1:
+        raise ValueError("FPGA replay builds differ")
+    return measured
+
+
+def render(protocols, repo, measured):
     examples, cases = inventory()
     if set(ROUTED) != {item[2] for item in protocols}:
         raise ValueError("update the explorer descriptions for the home page programs")
@@ -48,16 +66,23 @@ def render(protocols, repo):
             raise ValueError(f"missing reference for {key}")
         assets[key] = {"hex": content, "assembly": assembly, "records": records}
         label = GROUPS.get(group, "Contest programs")
-        evidence = "RTL" if records else "RTL + layout"
+        on_board = [n for n in records or () if n in measured]
+        evidence = "FPGA + RTL" if on_board else "RTL" if records else "RTL + layout"
+        proof = "fpga" if on_board else "rtl" if records else "layout"
         docs = f'<a href="{escape(source)}">Reference</a>' if records else f'<a href="{repo}#protocols">Test coverage</a>'
         pins_line = f'<p>{escape(pins)}</p>' if pins else ""
         plots = '<p class="history">The 256-word routed layout was simulated with wire delays at three voltage and temperature corners. See the coverage table for the individual tests.</p>'
         if records:
+            if on_board and set(on_board) != set(records):
+                raise ValueError(f"incomplete FPGA cases for {key}")
+            board_link = (f'<a class="scope" href="demo/captures.html#{key}">Open FPGA capture ↗</a>'
+                          if on_board else "")
             choices = "".join(f'<option value="{escape(n)}">{escape(n)}</option>' for n in records)
             plots = (f'<div class="capture"><div class="controls"><label>Test case <select>{choices}</select></label>'
                      '<button type="button" class="inputs" aria-pressed="false">View inputs</button></div>'
-                     '<div class="plot"></div><button class="download" data-type="json">Save trace .json</button></div>')
-        rows.append(f"""<details class="item" id="{key}" data-group="{group}" data-proof="{"rtl" if records else "layout"}">
+                     '<div class="plot"></div><div class="controls">'
+                     f'<button class="download" data-type="json">Save RTL trace .json</button>{board_link}</div></div>')
+        rows.append(f"""<details class="item" id="{key}" data-group="{group}" data-proof="{proof}">
 <summary><span class="identity"><strong>{escape(name)}</strong><small>{label}</small></span>
 <span class="rate">{escape(rate)}</span><span class="role">{escape(role)}</span>
 <span class="proof">{evidence}</span></summary>
@@ -82,7 +107,9 @@ def render(protocols, repo):
     if len(assets) != len(examples) + len(protocols):
         raise ValueError("missing programs")
     groups = {**GROUPS, "contest": "Contest programs"}
-    values = dict(ROWS="\n".join(rows), GUIDE=f"{suite}/README.md", NP=str(len(protocols)),
+    if set(measured) - set(cases):
+        raise ValueError("unknown FPGA case")
+    values = dict(FPGACASES=str(len(measured)), ROWS="\n".join(rows), GUIDE=f"{suite}/README.md", NP=str(len(protocols)),
                   GROUPS="".join(f'<option value="{k}">{v}</option>' for k, v in groups.items()),
                   EXAMPLES=str(len(examples)), CASES=str(len(cases)), TOTAL=str(len(assets)),
                   DATA=json.dumps(assets, separators=(",", ":")).replace("<", "\\u003c"))

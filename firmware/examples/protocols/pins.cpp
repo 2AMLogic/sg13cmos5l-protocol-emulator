@@ -4,6 +4,7 @@
 #include "verilated.h"
 #include <cstdint>
 #include <iostream>
+#include <string>
 
 int main(int argc, char **argv) {
     VerilatedContext context;
@@ -36,6 +37,14 @@ int main(int argc, char **argv) {
             dut.ui_in = 128 | ((word >> j) & 1);
             clock();
         }
+    }
+    // The Icepi bridge holds MODE for two more clocks to read PM_CRC
+    // (ST_EXEC_CRC_LO, ST_EXEC_CRC_HI). The free-running CYC includes both.
+    if (argc == 2 && std::string(argv[1]) == "+icp2") {
+        dut.ui_in = 128;
+        clock();
+        dut.ui_in = 130;
+        clock();
     }
     dut.ui_in = 0;
     clock();

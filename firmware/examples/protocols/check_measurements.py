@@ -22,7 +22,7 @@ def counter(times, spacing=35, expected=None):
     return check
 
 
-def stamps(start, stop, image_words):
+def stamps(start, stop, image_words, crc_clocks):
     def check(t):
         assert t.events[:2] == [(0, 0, 0, 0), (5, 0, 0, 192)]
         assert len(t.events) == 12
@@ -41,7 +41,7 @@ def stamps(start, stop, image_words):
             assert t.at(low-2) == (a, 0, 192) and t.at(high-2) == (b, 64, 192)
             assert t.at(high+2) == (b, 0, 192)
             absolute = a | b << 8
-            assert absolute == (16 * image_words + 2 + low - 4) % 65536
+            assert absolute == (16 * image_words + 2 + crc_clocks + low - 4) % 65536
             return absolute
         delta = (read(1, stop) - read(0, start)) % 65536
         assert abs(delta - (stop - start)) <= 2
@@ -97,7 +97,7 @@ def manchester(half):
     return Case(start + 9*half, check, drive(inputs))
 
 
-def cases():
+def cases(*, crc_clocks=0):
     pulses = drive({t+dt: v for t in (31, 91, 201, 351, 461, 521, 701, 811)
                     for dt, v in ((0, 1), (20, 0))})
     inputs = drive({30: 1, 120: 0, 260: 1, 337: 3, 410: 0, 610: 3, 650: 0})
@@ -105,9 +105,9 @@ def cases():
     return {
         "photon": Case(850, counter([31, 91, 201, 351, 461, 521, 701, 811]), pulses),
         "coincidence": Case(700, counter([337, 610]), inputs),
-        "pulse_width": Case(700, stamps(30, 120, 31), inputs),
-        "reciprocal": Case(700, stamps(30, 260, 34), inputs),
-        "interval": Case(700, stamps(30, 337, 32), inputs),
+        "pulse_width": Case(700, stamps(30, 120, 31, crc_clocks), inputs),
+        "reciprocal": Case(700, stamps(30, 260, 34, crc_clocks), inputs),
+        "interval": Case(700, stamps(30, 337, 32, crc_clocks), inputs),
         "delay": output_only(Case(200, trigger(30), inputs={30: (0, 1)}), 1),
         "pulse_train": output_only(Case(1450, pulse_train), 1),
         "quad_decode": Case(500, counter(range(25, 450, 50), 30, [1, 2, 3, 4, 3, 2, 1, 0, 255]), wheel),

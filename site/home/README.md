@@ -17,6 +17,10 @@ Open [the library](http://127.0.0.1:8080/protocols.html) or link directly to a p
 
 The source template is `protocols.html`. Open the copy under `preview/` after building. Use `python3 firmware/examples/protocols/lab.py audit` for a fresh comparison with the instruction model and the generated Markdown index.
 
+## Hardware demos
+
+The [FPGA scope](http://127.0.0.1:8080/demo/captures.html) lets visitors switch between boards and inspect raw output changes. The [recognition timeline](http://127.0.0.1:8080/demo/recognition.html) shows the first edges, the reported decision and the readout of the shared buffer. The [60 MHz section](http://127.0.0.1:8080/demo/recognition.html#clock) covers a separate single-engine ROM build. Both built pages can be opened from disk. The build verifies the [board recordings](../../fpga/icepi_zero/examples/README.md) before embedding them.
+
 ## What visitors see
 
 The reference die image links to two views of a 288 × 264.6 µm artwork cell. The owl uses vertical gratings on Metal3 and the wordmark uses horizontal gratings on Metal2. The magnifier displays the GDS rectangles. The comparison dialog also offers a fixed, earlier waveform study from the original local viewer at 13.5°. Those traces are decorative.

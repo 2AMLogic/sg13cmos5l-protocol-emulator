@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Search 2AMPE4 firmware examples, inspect simulated pin captures and download the program for each interface.">
+<meta name="description" content="Search 2AMPE4 firmware examples, inspect simulated and measured pin captures and download the program for each interface.">
 <link rel="icon" href="data:,">
 <title>Protocol library · 2AMPE4</title>
 <style>
@@ -110,7 +110,7 @@ summary::after{grid-area:switch}.more{grid-template-columns:1fr;padding:0 8px 20
 <div>
 <h1>Protocol library</h1>
 <p>Run a telegraph key, read a controller or count photons. Each program changes what the same pins do.</p>
-<p>Explore @@EXAMPLES@@ firmware examples in @@CASES@@ RTL simulations, plus @@NP@@ contest programs tested on the earlier routed layout. Open a row for its source and firmware.</p>
+<p>Explore @@EXAMPLES@@ firmware examples in @@CASES@@ RTL simulations, plus @@NP@@ contest programs tested on the earlier routed layout. Open a row for the firmware, or step through <a href="demo/captures.html">@@FPGACASES@@ Icepi Zero recordings</a>.</p>
 </div>
 <figure aria-label="Featured captures" id="featured">
 <div class="tabs" role="group" aria-label="Choose a pin capture">
@@ -126,7 +126,7 @@ summary::after{grid-area:switch}.more{grid-template-columns:1fr;padding:0 8px 20
 <div class="filters">
 <label>Find a program<input type="search" id="search" autocomplete="off" placeholder="Search for LIN, Game Boy, CRC, 1 MHz…"></label>
 <label>Category<select id="group"><option value="">All categories</option>@@GROUPS@@</select></label>
-<label>Evidence<select id="proof"><option value="">All evidence</option><option value="rtl">RTL simulation</option><option value="layout">RTL + earlier layout</option></select></label>
+<label>Evidence<select id="proof"><option value="">All evidence</option><option value="fpga">FPGA + RTL</option><option value="rtl">RTL simulations</option><option value="layout">RTL + earlier layout</option></select></label>
 </div>
 <div class="bar"><span id="total" role="status">@@TOTAL@@ programs</span><a href="#method">How to read the results</a><button id="clear" hidden>Clear filters</button></div>
 <div class="labels" aria-hidden="true"><span>Program</span><span>Rate or timing</span><span>What it does</span><span>Evidence</span></div>
@@ -134,6 +134,7 @@ summary::after{grid-area:switch}.more{grid-template-columns:1fr;padding:0 8px 20
 @@ROWS@@
 <footer id="method">
 <p><strong>Reading the evidence</strong></p>
+<p>FPGA + RTL means we ran the same firmware on each of two Icepi Zero boards. The FPGA recorded each output change, including the enable bits. Open the FPGA capture for the measured waveform, clock and raw replies. The small plots on this page show the corresponding simulation.</p>
 <p>RTL means a program was loaded through the serial pins of the simulated chip. Every output change was compared with an instruction model. A separate decoder checked the operation in the row and rejected the recorded fault tests. Inputs are synthetic. The clock is 50 MHz.</p>
 <p>UO shows dedicated outputs, IO shows bidirectional output latches and OE shows their enables. The input view shows UI and bidirectional inputs (IN). The plot favors the most active lines. The JSON download contains every change and counts of the faults the decoder rejected.</p>
 <p>RTL + layout identifies the original contest families with delay simulations of the earlier 256-word design. Each row links one representative image. The example library uses the 1,024-word candidate. Images over 256 words require its paged memory.</p>
@@ -157,7 +158,7 @@ function filter() {
   let count = 0;
   for (const row of rows) {
     row.hidden = !((!category.value || row.dataset.group === category.value) &&
-      (!proof.value || row.dataset.proof === proof.value) && query.every(q => terms.get(row).includes(q)));
+      (!proof.value || row.dataset.proof === proof.value || (proof.value==="rtl" && row.dataset.proof==="fpga")) && query.every(q => terms.get(row).includes(q)));
     if (!row.hidden) count++;
   }
   el("total").textContent = count === rows.length ? count+" programs" : count+" of "+rows.length+" programs";
@@ -285,6 +286,8 @@ for (const row of rows) {
     const render = () => {
       if (!row.open) return;
       const record = img.records[select.value];
+      const scope = row.querySelector(".scope");
+      if (scope) scope.href = "demo/captures.html#"+select.value;
       toggle.hidden = !Object.values(record.inputs).some(([a,b])=>a||b);
       const inputs = !toggle.hidden && toggle.getAttribute("aria-pressed")==="true";
       toggle.textContent = inputs ? "View outputs" : "View inputs";

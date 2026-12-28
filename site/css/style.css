@@ -308,3 +308,16 @@ body[data-state="loading"] .state-chip { color: var(--metal4); border-color: var
 @media (prefers-reduced-motion: reduce) {
   .state-chip { box-shadow: none; }
 }
+
+#recognition, #recordings {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--ink-soft);
+  text-decoration: none;
+  font-size: 13px;
+  background: #e1f1e9;
+}
+#recognition:hover, #recordings:hover { background: #cfe8db; }
+#recordings svg { color: #00665f; width: 34px; flex: none; }
+#recognition strong, #recordings strong { display: block; font-size: 15px; color: #00534c; }

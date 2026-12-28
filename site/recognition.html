@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recognize and replay · 2AMPE4</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/captures.css">
+  <link rel="stylesheet" href="css/recognition.css">
+  <script type="application/json" id="archive"></script>
+  <script defer src="js/recognition.js"></script>
+</head>
+<body>
+  <nav aria-label="Demos">
+    <strong><svg viewBox="0 0 43 24" aria-hidden="true"><path d="M0 18H7V5H17V18H26V5H35V18H43" stroke="currentColor" stroke-width="3" fill="none"/></svg>2AMPE4</strong>
+    <a href="captures.html">FPGA captures</a>
+    <a href="#clock">60 MHz run</a>
+    <a id="home" hidden>Contest entry ↗</a>
+  </nav>
+  <main>
+    <header>
+      <div><p class="eyebrow">Icepi Zero · 50 MHz · Two independent boards</p>
+      <h1>What came before the verdict?</h1></div>
+      <p>It takes time to recognize an unfamiliar signal. While one engine decides, another records the edges. A third reads them back, starting with the very first one.</p>
+    </header>
+    <p id="loading" role="status">Checking the recordings…</p>
+    <div id="demo" hidden>
+      <div class="choices" role="group" aria-label="Choose a signal">
+        <button data-id="uart">UART</button><button data-id="can">CAN</button>
+        <button data-id="i2c">I²C</button><button data-id="spi">SPI</button>
+        <button data-id="ws2812">WS2812</button>
+      </div>
+      <div class="exhibit">
+        <div class="scope">
+          <div class="toolbar"><span id="title"></span><span id="stamp"></span></div>
+          <div id="wave"></div>
+          <div class="toolbar">
+            <button id="play">Play</button>
+            <input id="clock-position" type="range" min="0" aria-label="Capture clock">
+            <button id="decision">Verdict</button><button id="end">End</button>
+          </div>
+          <div class="counters">
+            <div><b id="seen"></b>Captured</div>
+            <div><b id="pending"></b>Waiting</div>
+            <div><b id="sent"></b>Read back</div>
+          </div>
+        </div>
+        <div class="path">
+          <h2>Decision path</h2>
+          <ol id="branches"></ol>
+          <p id="verdict"></p>
+          <div class="readers"><b id="phase"></b><p id="head"></p></div>
+        </div>
+      </div>
+      <div class="payload">
+        <div><p class="eyebrow">Decoded from the returned records</p>
+        <h2 id="result"></h2><p id="meaning"></p></div>
+        <div><p class="eyebrow">At identification</p><p id="prefix"></p>
+        <button id="backlog" aria-controls="buffer">Show buffered edges</button></div>
+      </div>
+      <div hidden id="buffer">
+        <table><thead><tr><th>Edge</th><th>Sample clock</th><th>Levels W3…W0</th><th>Readout clock</th></tr></thead><tbody></tbody></table>
+      </div>
+      <section>
+        <h2>Did we keep the first frame?</h2>
+        <p id="evidence"></p>
+        <p>Each marker in the buffer row represents one pin change, including simultaneous changes on several wires. Amber marks an edge waiting for readout. Green means the chip has sent the record to the host. Drag the clock or press Verdict to freeze the decision.</p>
+        <div class="limits">
+          <div><h3>When the bus stays quiet</h3><p id="unknown"></p></div>
+          <div><h3>Before the ring fills</h3><p id="limit"></p></div>
+        </div>
+        <details><summary>How the test works</summary>
+          <p>The same three programs run for every signal. A circuit inside the FPGA drives a four-wire test pattern. Engine 1 stores two 16-bit words per change in the chip’s shared memory. Engine 2 filters short glitches and uses wire activity, pulse lengths and timing rules to choose a protocol. Engine 0 reports that decision and drains the ring while capture continues.</p>
+          <p>The host uses the decision to select a decoder. Its only data are the initial level, timestamps and pin states that the chip returned. The host compares the decoded message with a separately specified payload. The decision path summarizes the firmware rules for each example. The internal branches were not probed.</p>
+          <p>The chip identifies a protocol family. Pin order, UART and CAN rates, and SPI mode are known to the test. In this program the recorder polls every three clocks while idle and needs eleven clocks after seeing a change. Shorter pulses can escape sampling. The examples use one 16-bit timestamp interval. Interoperability with real peripherals remains a separate test.</p>
+          <a href="sample/recognition.json" download>Download both boards’ replies and timing data</a>
+        </details>
+      </section>
+      <section id="clock">
+        <p class="eyebrow">Separate experiment · Single engine · Fixed ROM</p>
+        <h2>One engine at 60 MHz</h2>
+        <p>Both boards ran the same 27-word program on one protocol core. It sent a WS2812 pixel on an internal line. Each bit took 75 clocks. A short high pulse means zero and a long high pulse means one.</p>
+        <div class="scope">
+          <div class="toolbar"><span id="color"></span><span>800 kbit/s</span></div>
+          <div id="pixel"></div>
+        </div>
+        <p id="elapsed"></p>
+        <p>The four-engine FPGA demo above runs at 50 MHz. Its separate 60 MHz routing attempt reached 49.25 MHz. For the ASIC, post-route static timing at 60 MHz showed +0.0955 ns setup and +0.6340 ns hold slack at the slow corner, 1.08 V and 125 °C. The chip is awaiting fabrication.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
