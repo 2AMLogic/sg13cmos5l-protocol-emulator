@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "engine": "icarus",
+  "hdl_toplevel": "classify_rules_top",
+  "testbench": "test_firmware_classify_roster",
+  "status": "pass",
+  "test_count": 1,
+  "passed_count": 1,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_roster_set_1000_equivalence_and_negative_controls",
+      "status": "passed",
+      "sim_time_ns": 108442590.0,
+      "real_time_s": 475.0790710449219
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.0.1",
+    "results_xml": {
+      "path": "verification/records/firmware-classify-rules/artifacts/20261228-155735-98a756c/results_icarus-03.xml",
+      "scope": "repo",
+      "sha256": "sha256:b75d46a244e73f9c34d8ba692c73c641b9d1877fe39736e4e26f471672b9bf30"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:014f9cda66e55589dbf11ef77a9b2c95334110b333a17d79188aa16828db2e6b"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": {},
+    "env": {},
+    "initial_state": null,
+    "sdf": null
+  }
+}

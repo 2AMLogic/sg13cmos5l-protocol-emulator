@@ -1,0 +1,78 @@
+{
+  "schema": 3,
+  "issue": 891,
+  "epic": 888,
+  "what": "Readings fixed before any classifier is scored on the full-roster set (issue #891). Every open point the curator listed on #891 is read here, as proposed or amended, so that the one-step result and any second step are judged by a rule that existed before the numbers did.",
+  "committed_before_scoring": true,
+  "roster": {
+    "authority": "firmware/roster.json",
+    "admitted_members": ["uart", "can_2a", "i2c", "midi", "dmx512", "ws2812", "i2s", "modbus_rtu", "ps2", "spi", "onewire", "dali", "swd", "nec_ir", "jtag", "usb_ls"],
+    "not_admitted": {
+      "10base_t": "in the roster, excluded from the demo by the roster itself (60 MHz core clock, no firmware receiver on the frozen ISA); its traffic is unknown traffic here"
+    },
+    "families": {
+      "uart-like": ["uart", "midi", "dmx512", "modbus_rtu"],
+      "bit-stuffed": ["can_2a", "usb_ls"],
+      "clocked": ["i2c", "spi", "ps2", "swd", "i2s", "jtag"],
+      "single-wire-pulses": ["ws2812", "onewire", "nec_ir"],
+      "manchester": ["dali"]
+    },
+    "conditional_members": "jtag (#859) and usb_ls (#858) are admitted: both issues are closed and both images are on main. The roster's exclusion reasons for them are about the two-board hopping demo (no responder image), not about their wire format."
+  },
+  "set": {
+    "split": "roster-v4",
+    "seed": 891001,
+    "traces_per_member": 50,
+    "traces_per_unknown_kind": 40,
+    "traces": 1000,
+    "manifest": "verification/classifier/roster_set.json",
+    "unknown_kinds": ["noise", "idle", "stuck", "eth_10bt", "usb_fs"],
+    "sources": "One generator source, built on the reference models' encoders. There is no independent second source in this set. That is a limitation: it is held out for the committed classify_rules.asm (fitted on #864's train split only), but any classifier trained on this set needs an independent source before it is scored on it.",
+    "why_1000": "with zero wrong names the 95 % Wilson upper bound is under 1 % from 381 traces on; 1000 gives 0.38 %"
+  },
+  "readings": {
+    "one_classifier_can_do_it_all": {
+      "scope": "Apply this decision to a roster-capable candidate. The five-name classify_rules.asm baseline measures existing performance only. Its answer vocabulary excludes eleven members by construction.",
+      "fails_when_any_of": [
+        "the wrong-name rate over all roster traces, by #869's rule (any protocol name that is not the trace's own label after mapping can to can_2a; a name given to unknown traffic is a wrong name), is above 1.00 %",
+        "any admitted member is named exactly, the answer being the member's own name, on fewer than 50 % of its traces",
+        "the image does not fit in one engine's 256 words, or does not give the same answers as its host model on the RTL on every roster trace"
+      ],
+      "second_step_admitted_when": "the one-step test fails on any of the three, and the failure is not repaired by cutting a member from the admitted list without relaxing the 1.00 % threshold"
+    },
+    "minimum_recognition": {
+      "rule": "a classifier that always answers unknown fails the one-step test too: every family must be named, at member or family level, on at least 50 % of its member traces, and every admitted member needs at least one trace named at member or family level",
+      "why": "#869's rule puts no floor on unknown answers; without one, AlwaysUnknown passes any wrong-name limit"
+    },
+    "name_for_an_indistinguishable_pair": {
+      "rule": "A classifier that sees only pulse shapes names the signal, not the member. An answer that names a member of the trace's own family is counted as family named (the signal was named, the member was not). Under #869's rule the same answer is a wrong name; the scorer reports both rates, so the two rules never disagree silently.",
+      "indistinguishable_from_the_wire_alone": [
+        {
+          "pair": ["midi", "uart at 31,250 baud, 8N1"],
+          "why": "the same framing at the same rate; only the bytes differ (a MIDI status byte is >= 0x80 and its data bytes are < 0x80), and bytes are content, not shape",
+          "name": "the signal is named, for example 'UART 31,250'; MIDI is assumed only when the bytes show it"
+        },
+        {
+          "pair": ["modbus_rtu", "uart at the same baud with one-bit gaps between characters"],
+          "why": "8N2 back to back and 8N1 with a one-bit gap draw the same line; the 3.5-character silence and the CRC-16 are the only tells, and neither is a pulse shape",
+          "name": "the signal is named at its baud; Modbus RTU is assumed when the silences and the CRC check"
+        }
+      ],
+      "distinguishable_in_principle_but_not_by_pulse_shape_alone": [
+        {"pair": ["dmx512", "uart at 250 kbaud"], "why": "the BREAK is at least 88 us, 22 bit times low, where 8N1 can hold at most 9 bit times low; a classifier that times the long low sees it"},
+        {"pair": ["i2c", "ps2"], "why": "both two open-drain wires idling high with a clock; PS/2 device data changes while CLK is high and is sampled on falling edges in 11-clock frames with odd parity. I2C changes SDA during SCL high for START and STOP, and uses groups of eight data bits plus ACK"},
+        {"pair": ["i2s", "spi"], "why": "both three- or four-wire clocked; the I2S clock runs continuously at 50 % duty, the SPI clock only inside a chip-select window"},
+        {"pair": ["swd", "jtag"], "why": "both clocked; SWD turns its one data wire around, JTAG keeps TDI and TDO apart"}
+      ]
+    },
+    "time_to_acceptance": {
+      "from": "the first edge on the wire",
+      "to": "the final answer: the member name for a roster-capable classifier, or the family for the baseline family timing",
+      "one_step": "the classifier's commit time. Report exact member matches separately from family matches, which include exact matches",
+      "two_steps": "step one's commit, then the load of step two from the flash (the cycles between the mailbox verdict and the target engine's run bit, which #866's supervisor bench measures), then step two's commit; each part is reported",
+      "clock": "cycle counts are the primary figures. Microseconds assume the roster's unconfirmed 50 MHz nominal clock (20 ns per cycle, firmware/roster.json clock_assumption); the Icepi Zero FPGA closes at 52.98 MHz and the post-route OpenSTA sweep at 60 MHz over nominal SPEF"
+    },
+    "step_two_answer": "step two may answer unknown, including when step one named the wrong family. A wrong member name from step two is a wrong name under the same 1.00 % reading.",
+    "unknown": "Unknown traffic is the three channel faults of #864 (noise, an idle line, a stuck line) and two protocols outside the admitted roster (10BASE-T, USB full-speed). Any protocol name given to it is wrong, by both rules."
+  }
+}
