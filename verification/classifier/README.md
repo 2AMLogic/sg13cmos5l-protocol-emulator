@@ -151,8 +151,33 @@ its answer first becomes something else (undefined when the old name was
 not held or never dropped); the **time to acceptance** runs from `t` until
 its answer first becomes the new name. Every committed name is checked
 against the protocol on the wires at that moment. `false_rejections`
-counts drops of a correct name on steady traffic per hour of it. #886
-should confirm these readings before measuring; they are proposals.
+counts drops of a correct name on steady traffic per hour of it.
+
+### The watch chain (#886)
+
+DR [`0034`](../../spec/decision-records/0034-protocol-switch-rejection.md)
+confirms those two readings as written and adds the chain they score:
+
+* `watch.py` is the host model of `firmware/asm/watch/classify_watch.asm` (the
+  frozen classifier with `HALT` replaced by `JMP start`, and its
+  fewer-than-eight-edges silence timeout sent to `start` instead of to
+  `unknown`; `firmware/tools/gen_classify_watch.py` holds the other 234
+  words to the frozen image) and of `firmware/asm/watch/supervisor_watch.asm`
+  (the loader for slots 1, 2 and 4). `posts` gives the edge of each
+  classifier write. `supervise` samples the mailbox on the supervisor's
+  polling clock, including the missed writes while a peer image streams.
+  After an unknown verdict it can sample four UART frames on W2 at the
+  peer's 50-clock bit period. `chain` returns the pin timeline within the
+  recorded waveform.
+* `switch_measure.py --write-switch` generates the 480 switch measurements.
+  The `steady` section in `switch_results.json` names the revision and scorer
+  behind the historical steady-traffic results. `--check-switch` reproduces
+  the switch measurements and their table. `--write` also remeasures steady
+  traffic.
+* `../test_firmware_protocol_switch.py` checks CAN to UART and the UART
+  reply at 1 Mbaud. On the return to CAN, the bench compares eight complete
+  RTL mailbox bursts with the model. The judge vetoes the two-wire names
+  because it saw the UART peer transmit on W1.
 
 ## The learned classifiers (#868)
 
@@ -244,6 +269,12 @@ committed weights.
 | `../test_classifier_learned.py` | sampler, buckets, split, reproducibility, step, negative controls |
 | `../test_sigrok_import.py` | offline `.sr` importer, split, licence, hash & count-only checks (#878) |
 | `contest_protocol.json` | pre-registered qualification, anti-`AlwaysUnknown` floor, `S_both` median & 10 % tie-break (#869) |
+| `watch.py` | the watch chain: `classify_watch.asm` keeping posting, `supervisor_watch.asm` judging, status on `uo_out` (#886, DR 0034) |
+| `switch_measure.py` | switches and steady traffic through the watch chain; `--write`, `--check-switch`, `--check` (#886) |
+| `switch_set.json` | the seeds, pairs and rates of that measurement (#886) |
+| `switch_results.json`, `switch_results.md` | its numbers and table (DR 0034 section 5) (#886) |
+| `../test_classifier_watch.py` | first post against the frozen answer, the judge's rules, the sets are their seeds (#886) |
+| `../test_firmware_protocol_switch.py` | cold power-up RTL bench of the switching chain, `flash_layout_watch.json` (#886) |
 | `../test_classifier_contest_rtl.py` | single-pass dual-engine 1,400-trace RTL contest bench (`classifier_contest_top.v`, #869) |
 | `../../scripts/render_classifier_contest.py` | renders `docs/submission/classifier-contest.md` & `classifier-accuracy-vs-time.svg` (`--write`, `--check`, #869) |
 
