@@ -36,6 +36,7 @@ mkdir -p build
 VERILOG_SRCS=(
   "sram_256x16_ecp5.v"
   "spi_flash_bram.v"
+  "lane_link.v"
   "host_bridge.v"
   "icepi_zero_top.v"
   "../../rtl/protocol_boot_rom.v"
@@ -45,19 +46,21 @@ VERILOG_SRCS=(
   "../../src/tt_um_2amlogic_protocol_emulator.v"
 )
 
-echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 without cross-cone share)"
+echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 with isolated wrapper ABC9 cones)"
 "${YOSYS}" -l build/yosys.log \
-  -p "read_verilog ${VERILOG_SRCS[*]}; synth_ecp5 -noccu2 -run begin:coarse -top icepi_zero_top; proc -latches error; flatten; tribuf -logic; deminout; opt_expr; opt_clean; opt -nodffe -nosdff; fsm; opt; wreduce; peepopt; opt_clean; techmap -map +/cmp2lut.v -D LUT_WIDTH=4; opt_expr; opt_clean; alumacc; opt; memory -nomap; opt_clean; scratchpad -set abc9.D 1000; synth_ecp5 -noccu2 -run map_ram:check; hierarchy -check; blackbox =A:whitebox; delete t:tt_2am_owl_emblem; write_json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json"
+  -p "read_verilog ${VERILOG_SRCS[*]}; setattr -mod -set keep_hierarchy 1 spi_flash_bram host_bridge; synth_ecp5 -noccu2 -run begin:coarse -top icepi_zero_top; proc -latches error; flatten; tribuf -logic; deminout; opt_expr; opt_clean; opt -nodffe -nosdff; fsm; opt; wreduce; peepopt; opt_clean; techmap -map +/cmp2lut.v -D LUT_WIDTH=4; opt_expr; opt_clean; alumacc; opt; memory -nomap; opt_clean; scratchpad -set abc9.D 1000; synth_ecp5 -noccu2 -run map_ram:check; setattr -mod -unset keep_hierarchy *; flatten; opt_clean; hierarchy -check; blackbox =A:whitebox; delete t:tt_2am_owl_emblem; write_json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json"
 
-echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz)"
+echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, East-wing wrapper EBR floorplan)"
 PNR_OK=0
-for PNR_SEED in 1 3 2 5 7 11 13 17 19 23; do
+# Seed 3 closes the Board A lane and marker build with the pinned OSS CAD Suite.
+for PNR_SEED in 3 1 23 2 5 7 11 13 17 19; do
   if "${NEXTPNR}" \
     --25k \
     --package CABGA256 \
     --speed 6 \
     --seed "${PNR_SEED}" \
     --placer-heap-timingweight 40 \
+    --pre-place pre_place.py \
     --json build/icepi_zero.json \
     --lpf icepi_zero.lpf \
     --textcfg build/icepi_zero.config \
@@ -81,8 +84,12 @@ echo "==> [3/4] ecppack compressed bitstream generation"
 "${ECPPACK}" --compress build/icepi_zero.config build/icepi_zero.bit
 
 echo "==> [4/4] Extracting timing & utilization summary -> fpga/icepi_zero/build_metrics.json"
-YOSYS_VER="$("${YOSYS}" -V | head -n 1)"
-NEXTPNR_VER="$("${NEXTPNR}" --version 2>&1 | head -n 1)"
+# Consume the complete version output before selecting a line. Closing the
+# pipe early can SIGPIPE the tool launcher when it emits diagnostics.
+YOSYS_VER="$("${YOSYS}" -V)"
+YOSYS_VER="${YOSYS_VER%%$'\n'*}"
+NEXTPNR_VER="$("${NEXTPNR}" --version 2>&1)"
+NEXTPNR_VER="${NEXTPNR_VER##*$'\n'}"
 
 python3 - "${SCRIPT_DIR}" "${REPO_ROOT}" "${YOSYS_VER}" "${NEXTPNR_VER}" <<'PY'
 import hashlib

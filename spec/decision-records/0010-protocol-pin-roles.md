@@ -372,8 +372,16 @@ inventory is a hard failure.
       "uio_dir": "0x0C",
       "uio_od": "0x00"
     },
+    "dmx512_rx": {
+      "uio_dir": "0xE0",
+      "uio_od": "0x00"
+    },
     "i2s_rx": {
       "uio_dir": "0xF0",
+      "uio_od": "0x00"
+    },
+    "jtag": {
+      "uio_dir": "0x0B",
       "uio_od": "0x00"
     },
     "ws2812_rx": {
@@ -516,6 +524,26 @@ inventory is a hard failure.
       "USB_DP",
       "USB_DM"
     ],
+    "dmx512_rx": [
+      "RX",
+      "CH1_STB",
+      "CH2_STB",
+      "CH3_STB"
+    ],
+    "dmx512_rx_result": [
+      "RESULT[0]",
+      "RESULT[1]",
+      "RESULT[2]",
+      "RESULT[3]",
+      "RESULT[4]",
+      "RESULT[5]",
+      "RESULT[6]",
+      "RESULT[7]"
+    ],
+    "host_supervisor": [
+      "RX",
+      "TX"
+    ],
     "i2s_rx": [
       "RX_WS",
       "RX_BCLK",
@@ -534,6 +562,12 @@ inventory is a hard failure.
       "RESULT[5]",
       "RESULT[6]",
       "RESULT[7]"
+    ],
+    "jtag": [
+      "TMS",
+      "TDI",
+      "TDO",
+      "TCK"
     ],
     "ws2812_rx": [
       "RX",
@@ -587,8 +621,12 @@ inventory is a hard failure.
         "can": "CAN_RXD",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -625,8 +663,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "RX",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "RX",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "RX",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "RX",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -663,8 +705,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "RX_WS",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -701,8 +747,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "RX_BCLK",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -739,8 +789,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "RX_SD",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -777,8 +831,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -815,8 +873,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -853,8 +915,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -891,13 +957,17 @@ inventory is a hard failure.
         "can": "CAN_TXD",
         "modbus": "TX",
         "usb_ls_tx": "USB_DP",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[0]",
+        "host_supervisor": "TX",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[0]",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[0]",
         "eth_10bt": "TD+"
       },
-      "shared_pin_rationale": "One image runs at a time: the UART/DMX512 transmitters, the Low-Speed USB 1.1 transmitter (USB_DP), the CAN node (issue #450) and the 10BASE-T transmitter's TD+ (issue #949) each drive this pad from their own image; the result[0] role belongs to the echo images"
+      "shared_pin_rationale": "One image runs on Engine 0 at a time: the UART/DMX512 transmitters, the Engine 0 live UART host-command supervisor (host_supervisor TX, issue #944), the Low-Speed USB 1.1 transmitter (USB_DP), the CAN node (issue #450) and the 10BASE-T transmitter's TD+ (issue #949) each drive this pad from their own image; the result[0] role belongs to the echo images"
     },
     {
       "pin": "uo_out[1]",
@@ -929,8 +999,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "DE",
         "usb_ls_tx": "USB_DM",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[1]",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[1]",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[1]",
         "eth_10bt": "unused"
@@ -967,8 +1041,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[2]",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[2]",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[2]",
         "eth_10bt": "unused"
@@ -1005,8 +1083,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[3]",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[3]",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[3]",
         "eth_10bt": "unused"
@@ -1043,8 +1125,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[4]",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[4]",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[4]",
         "eth_10bt": "unused"
@@ -1081,8 +1167,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[5]",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[5]",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[5]",
         "eth_10bt": "unused"
@@ -1119,8 +1209,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[6]",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[6]",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[6]",
         "eth_10bt": "unused"
@@ -1157,8 +1251,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "RESULT[7]",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "RESULT[7]",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "RESULT[7]",
         "eth_10bt": "unused"
@@ -1195,8 +1293,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
+        "jtag": "TMS",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "TD-"
@@ -1233,13 +1335,17 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
+        "jtag": "TDI",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
       },
-      "shared_pin_rationale": "The SPI image drives MOSI. The DALI image samples the isolated receiver here with UIO_DIR bit 1 clear."
+      "shared_pin_rationale": "The SPI image drives MOSI and the JTAG controller image (#859) drives TDI (both push-pull, UIO_DIR bit 1 = 1). The DALI image samples the isolated receiver here with UIO_DIR bit 1 clear. One image runs at a time."
     },
     {
       "pin": "uio[2]",
@@ -1271,13 +1377,17 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
+        "jtag": "TDO",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
       },
-      "shared_pin_rationale": "Standard SPI and I2C Pmod rows overlap here by Tiny Tapeout's design: one row carries one protocol and one firmware image is loaded per run. The SPI images leave the pin an input (UIO_DIR bit 2 = 0, UIO_OD bit 2 = 0) and sample MISO on uio_in[2]; the I2C images make it open-drain SCL (UIO_OD bit 2); the SWD images drive it push-pull as SWCLK (UIO_DIR bit 2). DR 0012 sets the mode per image, so no image sees the other's role."
+      "shared_pin_rationale": "Standard SPI, I2C and Digilent 6-pin JTAG Pmod rows overlap here by Tiny Tapeout's design: one row carries one protocol and one firmware image is loaded per run. The SPI and JTAG (#859) images leave the pin an input (UIO_DIR bit 2 = 0, UIO_OD bit 2 = 0) and sample MISO / TDO on uio_in[2]; the I2C and PS/2 images make it open-drain SCL / PS2_CLK (UIO_OD bit 2); the SWD image drives it push-pull as SWCLK (UIO_DIR bit 2). DR 0012 sets the mode per image, so no image sees the other's role."
     },
     {
       "pin": "uio[3]",
@@ -1309,13 +1419,17 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "unused",
         "i2s_rx_result": "unused",
+        "jtag": "TCK",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
       },
-      "shared_pin_rationale": "Push-pull SCLK (SCK) in the SPI images (UIO_DIR bit 3), open-drain SDA in the I2C images (UIO_OD bit 3), and SWDIO in the SWD images -- push-pull while the probe drives it (UIO_DIR bit 3), released for the target's response phases (added by #452): several electrical roles on one pad, legal only because DR 0012 sets the pin mode at run time per image and one image is loaded per run. No role exists while another profile runs."
+      "shared_pin_rationale": "Push-pull SCLK (SCK) in the SPI images and push-pull TCK in the JTAG controller image (#859) (UIO_DIR bit 3), open-drain SDA / PS2_DATA / DQ in the I2C, PS/2 and 1-Wire images (UIO_OD bit 3), and SWDIO in the SWD images -- push-pull while the probe drives it (UIO_DIR bit 3), released for the target's response phases (added by #452): several electrical roles on one pad, legal only because DR 0012 sets the pin mode at run time per image and one image is loaded per run. No role exists while another profile runs."
     },
     {
       "pin": "uio[4]",
@@ -1347,8 +1461,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "unused",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "L_HI_STB",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "unused",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -1385,8 +1503,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "CH1_STB",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "L_LO_STB",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "G_STB",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -1423,8 +1545,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "CH2_STB",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "R_HI_STB",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "R_STB",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -1461,8 +1587,12 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "dmx512_rx": "CH3_STB",
+        "dmx512_rx_result": "unused",
+        "host_supervisor": "unused",
         "i2s_rx": "R_LO_STB",
         "i2s_rx_result": "unused",
+        "jtag": "unused",
         "ws2812_rx": "B_STB",
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused"
@@ -1961,6 +2091,37 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/dmx512_rx.asm",
+      "profile": "dmx512_rx",
+      "patterns": [
+        "asm_ports",
+        "dmx512_rx_mask",
+        "dmx512_rx_strobes"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_dmx512_rx.py",
+      "profile": "bench_dmx512_rx",
+      "patterns": [
+        "bench_dmx512_rx"
+      ]
+    },
+    {
+      "file": "firmware/asm/host_supervisor.asm",
+      "profile": "host_supervisor",
+      "patterns": [
+        "asm_ports",
+        "host_supervisor_link"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_host_supervisor.py",
+      "profile": "bench_host_supervisor",
+      "patterns": [
+        "bench_host_supervisor"
+      ]
+    },
+    {
       "file": "firmware/asm/i2s_rx.asm",
       "profile": "i2s_rx",
       "patterns": [
@@ -1974,6 +2135,22 @@ inventory is a hard failure.
       "profile": "bench_i2s_rx",
       "patterns": [
         "bench_i2s_rx"
+      ]
+    },
+    {
+      "file": "firmware/asm/jtag_probe.asm",
+      "profile": "jtag",
+      "patterns": [
+        "asm_ports",
+        "jtag_images",
+        "jtag_sample"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_jtag.py",
+      "profile": "bench_jtag",
+      "patterns": [
+        "bench_jtag"
       ]
     },
     {
@@ -2026,6 +2203,9 @@ inventory is a hard failure.
 | `asm_ports` | the set of `OUT` / `IN` port names; must match the ports of the table's pins for the profile |
 | `uart_tx_mask` | first `LDI R1, imm` in `uart_tx.asm` / `uart_tx_9600.asm` (the TX bit mask and idle level) and every `LDI` immediately feeding `AND`/`OR`/`XOR` |
 | `uart_rx_mask` | first `LDI R1, imm` in `uart_rx*.asm` (the RX bit mask), every `LDI` immediately feeding `AND`/`OR`/`XOR`, and, as `spi_miso_mask`, the mask of each `IN Rx, <RX port>` sample; at least one such sample site must exist |
+| `dmx512_rx_mask` | first `LDI R1, imm` in `dmx512_rx.asm` equals the `dmx512_rx.RX` bit mask (`0x02` on `ui_in[1]`), and every `IN Rx, UI_IN` sample is isolated by `AND Rx, Ry` whose nearest `LDI Ry` is that mask (post-DR 0028 addition, #906) |
+| `dmx512_rx_strobes` | in `dmx512_rx.asm`: every `OUT UIO_OUT` writes `0x00` or one of the one-hot `CH1_STB` / `CH2_STB` / `CH3_STB` masks on `uio[5..7]` in `(CH1, CH2, CH3)` order (`UIO_DIR = 0xE0` checked by `runtime_pin_mode`), and three computed `(CH1, CH2, CH3)` `OUT UO_OUT` writes reach `dmx512_rx_result` (#906) |
+| `bench_dmx512_rx` | the DMX512 RX bench's `RX_PIN, RX_BIT` and `CH1_STB_BIT, CH2_STB_BIT, CH3_STB_BIT` constants name the table's `dmx512_rx` pins (#906) |
 | `nec_ir_rx_mask` | in `nec_ir_rx.asm`: the first `LDI R1, imm` is the IR_RX bit mask, each `IN Rx, UI_IN` sample is masked by an `AND Rx, Ry` whose nearest `LDI Ry` is that mask, and at least one `OUT UO_OUT` carries a computed (non-constant) byte — the decoded result (added by #488) |
 | `uart_rx_debug` | every `OUT UIO_OUT, Rx` in `uart_rx*.asm`: the source must be an `LDI` constant, a `SUB` countdown followed by `BNZ` (zero on loop exit), or the frame-error shape `IN`/`AND`/`XOR`/`SHF LEFT` on the RX mask register. Values are limited to 0 and the two `bench_debug.uart_rx` bits, both bits must be written, and one `OUT` to the result port must carry a non-constant value |
 | `spi_images` | each `LDI R2, imm` immediately followed by `OUT <port>, R2`, where `<port>` is the output port the table puts CS/SCLK/MOSI on (`UIO_OUT` since #155): the first is the idle image (CS high, SCLK at CPOL), every image may use only CS/SCLK/MOSI bits, and no constant image goes to any other port |
@@ -2050,9 +2230,14 @@ inventory is a hard failure.
 | `bench_modbus` | the Modbus bench's `RX_BIT` and `TX_BIT, DE_BIT` constants name the table's `modbus` pins (added by #446) |
 | `usb_ls_images` | in `usb_ls_tx.asm`: `USB_DP` and `USB_DM` sit on `uo_out[1:0]`, the first `LDI R1, imm` is the Low-Speed idle-`J` image (`USB_DM`, `D- = 1, D+ = 0`), every `OUT UO_OUT` comes from `R1` (written by `RCTL R1, LINE_OUT`, `LDI R1` of `0`/idle-`J`, or `XOR R1, R1` for `SE0`), every `WCTL LINE_CFG` configures NRZI zero-toggles + 6-ones stuffing with the initial line level matching Low-Speed idle `J`, and neither `UIO_DIR` nor `UIO_OD` is written |
 | `bench_usb_ls` | the Low-Speed USB bench's `DP_PIN, DP_BIT` and `DM_PIN, DM_BIT` constants name the table's `usb_ls_tx` pins |
+| `host_supervisor_link` | in `host_supervisor.asm`: TX idle/start/data/stop on `host_supervisor.TX` (`uo_out[0]`), RX start-edge polls and data-bit shift isolation on `host_supervisor.RX` (`ui_in[1]`), on-chip `PIN_UO_MASK` bit-0 guard preserving Engine 0's `uo_out[0]` TX pin, and neither `UIO_DIR` nor `UIO_OD` written (added by #944) |
+| `bench_host_supervisor` | the supervisor bench's `RX_PIN, RX_BIT` and `TX_PIN, TX_BIT` constants name the table's `host_supervisor` pins (added by #944) |
 | `i2s_rx_masks` | in `i2s_rx.asm`: the first `LDI R1, imm` is the `RX_BCLK` bit mask on `ui_in` (and `R1` is never reloaded), every `LDI` immediately feeding `AND`/`OR`/`XOR` is one of the `i2s_rx` sampled input masks (`RX_WS`, `RX_BCLK`, `RX_SD`), every `IN Rx, UI_IN` sample is masked by an `AND` with one of those three masks, and all three masks are sampled (added by #907) |
 | `i2s_rx_strobes` | in `i2s_rx.asm`: `WCTL UIO_DIR` matches `pin_modes.i2s_rx` (`0xF0`, after preloading `UIO_OUT` with `0x00`, with no `WCTL UIO_OD`), every `OUT UIO_OUT` writes either `0x00` or one of the four one-hot push-pull byte strobes in `(L_HI_STB, L_LO_STB, R_HI_STB, R_LO_STB)` order, and at least four `OUT UO_OUT` sites carry computed stereo sample bytes (added by #907) |
 | `bench_i2s_rx` | the I2S receiver bench's `WS_PIN/WS_BIT`, `BCLK_PIN/BCLK_BIT`, `SD_PIN/SD_BIT` and `L_HI_STB_BIT, L_LO_STB_BIT, R_HI_STB_BIT, R_LO_STB_BIT` constants name the table's `i2s_rx` pins (added by #907) |
+| `jtag_images` | in `jtag_probe.asm`: the preloaded setup registers hold `R0 = TMS` (`TCK=0, TDI=0, TMS=1`) and `R1 = TMS\|TDI\|TCK` (`UIO_DIR = 0x0B`), every `OUT UIO_OUT` uses only `TMS\|TDI\|TCK` bits (never `TDO` or `uio[7:4]`) and exercises all three outputs, `WCTL UIO_DIR` writes `TMS\|TDI\|TCK` after the initial `OUT UIO_OUT`, and `WCTL UIO_OD` never appears (post-DR 0028 addition, #859) |
+| `jtag_sample` | each `IN Rx, UIO_IN` in `jtag_probe.asm` is immediately followed by `AND Rx, R0` with `R0` holding the `TDO` bit mask (`0x04`) (post-DR 0028 addition, #859) |
+| `bench_jtag` | the JTAG bench's `TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT` constants name the table's `jtag` pins (post-DR 0028 addition, #859) |
 | `eth_10bt_p_images` | in `eth_10bt_p.asm`: every `OUT` goes to the TD+ pin's port (`UO_OUT`) from `R0` or `R1` (the octet and its complement, the two registers the line alternates between), no pin is read, `WCTL PIN_UO_MASK` and `WCTL PIN_UIO_MASK` (DR 0027's per-engine pin masks, by name or by index) are each loaded with the table's `eth_10bt` `TD+` / `TD-` masks by their nearest `LDI`, and neither `UIO_DIR` nor `UIO_OD` is written (added by #949) |
 | `eth_10bt_n_images` | in `eth_10bt_n.asm`: every `OUT` goes to the TD- pin's port (`UIO_OUT`) from `R0` or `R1`, no pin is read, and `WCTL UIO_OD` never appears; `UIO_DIR = 0x01`, written after the idle image, is `pin_modes.eth_10bt_n` and is checked by `runtime_pin_mode` (added by #949) |
 | `bench_eth_10bt` | the 10BASE-T bench's `P_PIN, P_BIT` and `N_PIN, N_BIT` constants name the table's `eth_10bt` `TD+` and `TD-` pins (added by #949) |
@@ -2537,6 +2722,38 @@ on `DQ` and never writes `uo_out`; the `onewire_device` pattern holds
 `onewire_in_mask` (`0x08` on `UIO_IN`), and zero `UO_OUT` accesses, while
 `verification/test_firmware_onewire_device.py` is checked by `bench_onewire`.
 
+## Update of 2026-12-24 — DMX512 receiver, post-DR 0028 addition (#906)
+
+*Post-ratification note (2026-12-24, issue #906): this `dmx512_rx` firmware
+profile is a post-[DR 0028](0028-second-two-key-ratification-act.md) addition
+on the frozen DR 0017 ISA and was **not** part of DR 0028's 2026-12-12
+ratification act. This record's `Status:` line above is unchanged.*
+
+`dmx512_rx.asm` receives 250 kbaud 8N2 (`200` core cycles/bit) DMX512 packets
+on `RX` = `ui_in[1]` — the same dedicated input pad used by `uart_rx`,
+`midi_rx` and `modbus_rtu` (reusing the RS-485 transceiver's `R` output while
+leaving `uio[0..3]` free for a 4-wire SPI flash module and avoiding
+`ui_in[7]` `PROG_MODE`, `ui_in[6:5]` boot straps, `ui_in[3:2]` `BANK_ID`, and
+`ui_in[0]` `PROG_SER`). While hunting from idle it qualifies a BREAK by requiring `250 x 12 = 3,000`
+cycles nominal (`60.0 us` at 50 MHz: rejects `<= 2,988` cycles, accepts `>=
+3,004` cycles — strictly above the `1,800`-cycle `0x00` data low and `<=
+4,400`-cycle `88 us` E1.11 receiver limit), arms start-code detection within
+`6` cycles of the BREAK rising edge (`<< 400`-cycle `8 us` minimum MAB),
+rejects non-zero start codes, verifies both stop bits read high before
+publishing each byte, and publishes channels `1..3` in slot order on
+`uo_out[7:0]` (`dmx512_rx_result`), qualified by 2-cycle pre-settled data
+setup and 2-cycle active-high one-hot push-pull strobes `CH1_STB` = `uio[5]`,
+`CH2_STB` = `uio[6]`, `CH3_STB` = `uio[7]` (`pin_modes.dmx512_rx`:
+`UIO_DIR = 0xE0`, `UIO_OD = 0x00`; `uio[4]` remains a pure input). After a low first stop, the receiver
+discards the byte and polls RX for 200 consecutive low samples at 12-cycle
+spacing. This fits within an 88 us BREAK even when it began at the slot start.
+A sampled high returns the receiver to the 250-poll hunt. Stopping
+the engine at any instant under DR 0027 (`WCTL ENG_CTRL`) or asserting chip
+`rst_n = 0` clears `uio_oe` to `0x00` and `uo_out` to `0x00`. The
+`dmx512_rx_mask`, `dmx512_rx_strobes` and `bench_dmx512_rx` patterns hold
+`firmware/asm/dmx512_rx.asm` and `verification/test_firmware_dmx512_rx.py` to
+this assignment.
+
 ## Update of 2026-12-24 — PS/2 host firmware (#903, post-DR 0028)
 
 *Post-[DR 0028](0028-second-two-key-ratification-act.md) inventory addition
@@ -2577,6 +2794,41 @@ lane reading continuously low (`0`) or continuously high (`1`) publishes
 nothing. The `ws2812_rx_mask`, `ws2812_rx_strobes` and `bench_ws2812_rx`
 patterns hold `firmware/asm/ws2812_rx.asm` and
 `verification/test_firmware_ws2812_rx.py` to this assignment.
+
+## Update of 2026-12-24 — IEEE 1149.1 JTAG controller (#859)
+
+*Post-DR 0028 addition: this dated update is appended after the 2026-12-12
+DR 0028 ratification act and is **not** part of the DR 0028 ratification.
+The `Status:` line at the top of this record is unchanged.*
+
+`jtag_probe.asm` implements an IEEE 1149.1 JTAG controller (probe/host) on
+the upper bidirectional Pmod row (`uio[3:0]`), matching the Digilent 6-pin
+100-mil JTAG header and Digilent JTAG-HS2 cable silkscreen order (`Pins 1..6`):
+
+| Pmod / JTAG-HS2 Pin | Pad | Signal | Direction (from controller ASIC) | Electrical role |
+|---|---|---|---|---|
+| Pin 1 | `uio[0]` | `TMS` | Output (`0x01`) | Push-pull (`UIO_DIR[0] = 1`) |
+| Pin 2 | `uio[1]` | `TDI` | Output (`0x02`, drives target TAP `TDI` input) | Push-pull (`UIO_DIR[1] = 1`) |
+| Pin 3 | `uio[2]` | `TDO` | Input (`0x04`, reads target TAP `TDO` output) | Input (`UIO_DIR[2] = 0`, `UIO_OD[2] = 0`) |
+| Pin 4 | `uio[3]` | `TCK` | Output (`0x08`) | Push-pull (`UIO_DIR[3] = 1`) |
+| Pin 5 | `GND` | `GND` | Common ground | Supply return |
+| Pin 6 | `3V3` | `VCC` / `VDD` | 3.3 V rail (`VREF` on JTAG-HS2) | Leave Pin 6 unconnected for self-powered targets; level-shift for non-3.3 V TAPs |
+
+IEEE 1149.1 names `TDI` and `TDO` from the **target TAP's** perspective, so as
+a controller/probe (the same role as a Digilent JTAG-HS2 cable) our chip
+drives `TDI` on `uio[1]` (Pin 2) and samples `TDO` on `uio[2]` (Pin 3): Pins
+1–5 wire 1-to-1 to a 3.3 V target board's 6-pin Digilent JTAG header, using
+the same direction mask (`UIO_DIR = 0x0B`, `UIO_OD = 0x00`) as the standard
+SPI Pmod upper row. `jtag_probe.asm` preloads `TCK = 0, TDI = 0, TMS = 1`
+(`0x01`) before enabling `UIO_DIR = 0x0B`, never touches `UIO_OD`, samples
+`TDO` in the `TCK`-low phase before each rising `TCK` edge, and streams each
+masked `TDO` observation (`0x04` or `0x00`) onto `uo_out`. The `jtag_images`,
+`jtag_sample`, and `bench_jtag` extraction patterns hold the firmware and
+`verification/test_firmware_jtag.py` to this pin plan.
+
+## Post-DR 0028 Amendment Note (2026-12-24, issue #944) — Engine 0 live UART host-command supervisor
+
+*Amendment note, 2026-12-24 (the record's Status line above is unchanged).* `host_supervisor.asm` runs continuously on Engine 0 (`0` `HALT` instructions, 248 words) under [DR 0027](0027-multi-engine-8x4-architecture.md) to stop, hot-load (`SEC_PM_LO`), re-mask (`PIN_UO_MASK` / `PIN_UIO_MASK`), message (`MBOX_DATA` / `MBOX_STATUS`), and restart secondary Engines `1..3` during run phase without pulsing `rst_n`. Its two-wire stop-and-wait host link uses Tiny Tapeout USB-UART Option B ([DR 0013](0013-program-loading.md), [DR 0030](0030-pin-architecture.md)): `RX` on `ui_in[1]` (8N1 LSB-first at 50 core cycles/bit) and `TX` on `uo_out[0]` (push-pull, idle high). Engine 0 writes neither `UIO_DIR` nor `UIO_OD` (`0x00`), so `host_supervisor` has no `pin_modes` entry, and on-chip `OP_SET_MASKS` rejects any request with `PIN_UO_MASK[0] == 1` (`NAK`) so Engine 0 never loses its `uo_out[0]` TX reply pin while `firmware/tools/host_link.py` tracks running siblings' masks on the host. A host that bypasses the helper can take pins from a running sibling and mute its outputs. The `host_supervisor_link` and `bench_host_supervisor` patterns hold the firmware and multi-engine cocotb bench to this assignment.
 
 ## Update of 2026-12-24 — 10BASE-T transmit images, DR 0029 item 1 (#949)
 

@@ -215,7 +215,9 @@ def _can(rng, r, split):
     for _ in range(n_frames):
         can_id = rng.randrange(0x800)
         data = bytes(rng.randrange(256) for _ in range(rng.randint(0, 8)))
-        bits, tail = can_2a.encode_frame(can_id, data)
+        # Reproduce the #864 corpus byte for byte. Its original encoder
+        # omitted a stuff bit due immediately after the last CRC bit.
+        bits, tail = can_2a.encode_frame(can_id, data, terminal_stuff=False)
         acknowledged = rng.random() < 0.8
         if acknowledged:
             tail = tail[:1] + [0] + tail[2:]

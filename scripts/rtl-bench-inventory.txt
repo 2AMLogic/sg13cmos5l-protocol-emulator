@@ -11,7 +11,9 @@
 
 include classifier-contest
 include firmware-classify-rules
+include firmware-end-to-end
 include firmware-nec-ir-rx
+include firmware-dmx512-rx
 include boot-uart
 include firmware-nec-ir
 include firmware-dali
@@ -40,9 +42,12 @@ include boot-uart-count-alias
 include firmware-midi
 include firmware-i2c-sr
 include firmware-i2c-target
+include firmware-i2c-target-pair
 include firmware-swd
+include firmware-jtag
 include isa-lockstep
 include boot-rom
+include firmware-host-supervisor
 include firmware-usb-ls
 include firmware-i2s
 include firmware-i2s-rx
@@ -63,6 +68,7 @@ include firmware-spi
 include uio-pads
 include firmware-roundtrip
 include loadseq-top
+include eth-10bt-crosscheck
 include multi-engine-eth-10bt
 include multi-engine-bridge
 include multi-engine-loopback

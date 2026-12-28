@@ -219,6 +219,9 @@ format, and any unusual design techniques."*
 
 <!-- form-answer:Q17:begin -->
 ```text
+Start here (PDF):
+- 2AMPE4 product brief, datasheet and programming guide: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/docs/product
+
 Architecture, 16-opcode ISA & 4-engine concurrency:
 - Architecture & ISA reference (CI-checked against firmware/tools/asm.py and verification/reference_models/isa.py by scripts/check_architecture.py): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/submission/architecture.md
 - Frozen ISA pin manifest (DR 0017): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/spec/isa-freeze.json and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/spec/decision-records/0017-submission-isa-freeze.md
@@ -236,6 +239,9 @@ Unusual techniques, verification, formal proofs, AI governance & interactive vie
 - AI agent workflow & two-key ratification trail: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/submission/ai-use.md
 - Two-board protocol-switch 3D run-log viewer & ECP5 FPGA twin (CI bitstream; no physical board run recorded): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/site/README.md and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/fpga/icepi_zero/README.md
 - External Pmod pinout & parts datasheet: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/info.md
+
+What it is for:
+- workbench-io, an open-hardware board-debug instrument planned around this chip (separate repository; concept stage, nothing built yet): https://github.com/2AMLogic/workbench-io
 ```
 <!-- form-answer:Q17:end -->
 

@@ -112,6 +112,13 @@ firmware/
                          channel slots at 200 cycles/bit 8N2, forever
                          (multi-protocol extra credit, issue #445; catalog
                          #443; firmware on the frozen DR 0017 ISA)
+    dmx512_rx.asm        DMX512 (USITT DMX512-A / ANSI E1.11) RECEIVER on
+                         ui_in[1] (the RS-485 transceiver's R output):
+                         ~3,000-cycle BREAK detector, MAB rising-edge sync,
+                         0x00 start-code & 8N2 stop-bit checks, channels 1..3
+                         published on uo_out[7:0] with one-hot push-pull
+                         strobes on uio[5..7], forever (issue #906; firmware
+                         on the frozen DR 0017 ISA)
     i2s_tx.asm           I2S (Philips) controller / transmitter: 16-bit
                          stereo, 32-BCLK slots, BCLK uo_out[6], WS
                          uo_out[5], SD uo_out[7]; streams a 16-frame
@@ -172,6 +179,12 @@ firmware/
                          (live P1 CRC-5/USB) + DATA0 8-byte GET_DESCRIPTOR
                          payload (live P1 CRC-16/USB) with P2 NRZI zero-toggles
                          and live 6-ones bit stuffing on the frozen DR 0017 ISA
+    jtag_probe.asm       IEEE 1149.1 JTAG CONTROLLER (probe/host) on the
+                         Digilent 6-pin upper uio row (TMS=uio[0], TDI=uio[1],
+                         TDO=uio[2], TCK=uio[3]; UIO_DIR=0x0B): 5x TMS=1
+                         Test-Logic-Reset, 32-bit IDCODE read, 16-bit all-ones
+                         BYPASS IR load (MAX_IR_LEN=16), and 9-bit 0x4B BYPASS
+                         DR scan reported on uo_out (issue #859, 0 RTL edits)
     eth_10bt_p.asm       10BASE-T TRANSMITTER, TD+ on uo_out[0] from Engine
                          0, in lockstep with eth_10bt_n.asm on Engine 1:
                          10 Mbit/s Manchester at a 60 MHz core clock (6
@@ -1152,6 +1165,53 @@ Bench: `verification/test_firmware_dmx512.py`
 
 ```bash
 klt functional-verification verification/request-firmware-dmx512.json --format json
+```
+
+### `dmx512_rx.asm` — DMX512 receiver (issue #906)
+
+The receiver counterpart to `dmx512_tx.asm` (split from #892 under epic #888;
+post-DR 0028 firmware addition on the frozen DR 0017 ISA, **158 words**, zero
+`HALT` instructions so it loops forever). It receives 250 kbaud 8N2 (`200` core
+cycles/bit) DMX512 universes on `RX = ui_in[1]` (DR 0010's `dmx512_rx` phase,
+sharing the UART / MIDI / Modbus RS-485 transceiver `R` pad and leaving
+`uio[0..3]` free for a 4-wire SPI flash module):
+
+- **Idle BREAK threshold (`250 x 12 = 3,000` cycles nominal = `60.0 us` at 50 MHz):**
+  `break_hunt` polls `ui_in[1]` every 5 cycles while high and `break_loop`
+  (`dmx512_rx_break_poll`, 12 cycles/pass) rejects every low `<= 2,988` cycles
+  (`59.76 us`) while accepting every low `>= 3,004` cycles (`60.08 us`) —
+  strictly above the `1,800`-cycle longest legal `0x00` data low (`1,890`
+  cycles at `+5%` slow sender) and `<=` the `4,400`-cycle (`88.0 us`) E1.11
+  receiver BREAK limit, so starting mid-packet is safe.
+  After a low first stop sample the receiver discards the byte and polls RX
+  low for a fresh 200 passes (2,400 cycles nominal). Any sampled high resets
+  the count. Even if BREAK began at the slot start, this finishes within
+  4,307 clocks. If the second stop alone fails, the high first stop bounds the
+  elapsed low time and the receiver uses the full 250 passes.
+- **Mark-after-break & 8N2 slot sampling:** `wait_mab` (3-cycle rising-edge
+  poll) hands off to `sc_wait_start` within `4..6` cycles of the BREAK rising
+  edge (`<< 400`-cycle / `8.0 us` minimum MAB). Each slot samples start bit at
+  `+99`, `D0..D7` at `+299..+1,699` (`200` cycles/bit exact,
+  `dmx512_rx_{sc,ch1,ch2,ch3}_bit`), Stop Bit 1 at `+1,899`, and Stop Bit 2 at
+  `+2,096` cycles from the start-edge-detecting `IN` (after the second stop bit
+  starts and before a back-to-back start edge for bit periods within +-4%).
+- **Start code, framing & strobed publication:** A non-zero start code
+  publishes nothing and returns to `break_hunt`. Channels `1..3` are published
+  on `uo_out[7:0]` (`dmx512_rx_result`) **only after both stop bits read high**
+  (truncated `< 3`-channel packets hitting an early BREAK publish no bogus data
+  and immediately qualify the new BREAK), with 2-cycle pre-settled data setup
+  before 2-cycle active-high one-hot push-pull strobes `CH1_STB = uio[5]`,
+  `CH2_STB = uio[6]`, `CH3_STB = uio[7]` (`UIO_DIR = 0xE0`, `UIO_OD = 0x00` —
+  essential because `dmx512_tx.asm` channel 1 is `0x00`). Slots `4..512` are
+  ignored until the next BREAK, and stopping the engine at any moment under
+  DR 0027 or `rst_n = 0` clears `uio_oe == 0x00` and `uo_out == 0x00`.
+
+Bench: `verification/test_firmware_dmx512_rx.py`
+(`verification/request-firmware-dmx512-rx.json`), evidence in
+`verification/records/firmware-dmx512-rx/`.
+
+```bash
+klt functional-verification verification/request-firmware-dmx512-rx.json --format json
 ```
 
 ### `nec_ir.asm` — NEC infrared remote transmitter (issue #448)
@@ -2137,6 +2197,148 @@ python3 verification/test_usb_ls_model.py
 klt functional-verification verification/request-firmware-usb-ls.json --format json
 ```
 
+## `jtag_probe.asm` — IEEE 1149.1 JTAG controller (issue #859)
+
+[`firmware/asm/jtag_probe.asm`](asm/jtag_probe.asm) (**128 of 256 words**,
+report [`firmware/build/jtag_probe.cycles.txt`](build/jtag_probe.cycles.txt),
+**0 assembler data-dependent-latency warnings**) implements an IEEE 1149.1 JTAG
+controller (probe/host) purely in firmware on the frozen DR 0017 16-opcode ISA
+with zero RTL or control-space changes.
+
+**Digilent 6-pin JTAG / Pmod header pinout (upper `uio` row, `UIO_DIR = 0x0B`, `UIO_OD = 0x00`).**
+IEEE 1149.1 names `TDI` and `TDO` from the target TAP's perspective. Because
+the ASIC acts as the JTAG **controller/probe** (like a Digilent JTAG-HS2 cable),
+its upper `uio[3:0]` row matches the 6-pin 100-mil Digilent JTAG header pin-for-pin:
+
+| Upper Pmod / JTAG-HS2 Pin | Pad | Signal | Direction (from ASIC) | Notes |
+|---:|---|---|---|---|
+| Pin 1 | `uio[0]` | `TMS` | Push-pull output (`0x01`) | Preloaded high (`0x01`) before `WCTL UIO_DIR, 0x0B` |
+| Pin 2 | `uio[1]` | `TDI` | Push-pull output (`0x02`) | Drives target TAP's `TDI` input |
+| Pin 3 | `uio[2]` | `TDO` | Input (`0x04`) | Samples target TAP's `TDO` output (`UIO_DIR[2] = 0`) |
+| Pin 4 | `uio[3]` | `TCK` | Push-pull output (`0x08`) | Preloaded low (`0`) before `WCTL UIO_DIR, 0x0B`, rests low at `HALT` |
+| Pin 5 | `GND` | `GND` | Common ground | Connect 1-to-1 to target JTAG Pin 5 |
+| Pin 6 | `3V3` | `VCC` / `VDD` | 3.3 V supply (`VREF`) | Leave unconnected for self-powered targets; level-shift for non-3.3 V TAPs |
+
+**Supported IR length ceiling (`MAX_IR_LEN = 16` bits) and end-to-end sequence.**
+1. **`Test-Logic-Reset`**: clocks `5` rising `TCK` edges with `TMS = 1` (forces
+   any 16-state IEEE 1149.1 TAP into `Test-Logic-Reset` and selects `IDCODE` on
+   TAPs that implement it).
+2. **`IDCODE` 32-bit `Shift-DR` read**: navigates `Test-Logic-Reset ->
+   Run-Test/Idle -> Select-DR-Scan -> Capture-DR -> Shift-DR` (`4` `TCK`
+   clocks) and shifts `32` bits LSB-first (`31` clocks with `TMS = 0`, `32`nd
+   clock with `TMS = 1 -> Exit1-DR`), streaming each masked `TDO` sample
+   (`0x04` or `0x00`) onto `uo_out` with zero data-dependent branches.
+3. **Mandatory `BYPASS` `Shift-IR` load (`MAX_IR_LEN = 16`)**: navigates
+   `Exit1-DR -> Update-DR -> Select-DR-Scan -> Select-IR-Scan -> Capture-IR ->
+   Shift-IR` (`5` `TCK` clocks) and shifts `16` ones (`TDI = 1`; `15` clocks
+   with `TMS = 0`, `16`th clock with `TMS = 1 -> Exit1-IR`), streaming the
+   observed `TDO` bits (starting with the mandatory binary `...01` IR capture,
+   followed by shifted-in `1`s when `ir_length < 16`) onto `uo_out`. Shifting
+   `16` ones loads the mandatory all-ones `BYPASS` opcode into any single TAP
+   (or series scan chain) whose total IR length is `2 <= ir_length <= 16` bits.
+4. **1-bit `BYPASS` `Shift-DR` pattern scan (`0x4B`)**: navigates `Exit1-IR ->
+   Update-IR -> Select-DR-Scan -> Capture-DR -> Shift-DR` (`4` `TCK` clocks,
+   latching `BYPASS` on the `Update-IR` falling edge and capturing mandatory
+   `0` into the 1-bit `BYPASS` DR) and shifts the non-palindromic 8-bit test
+   pattern `0x4B` (`0b0100_1011`, LSB-first) plus `1` flush bit (`9` `Shift-DR`
+   clocks, `9`th with `TMS = 1 -> Exit1-DR`), observing `[0] + bits_lsb(0x4B)`
+   (the captured `0` followed by `0x4B` delayed by `1` `TCK` bit) on `uo_out`.
+5. **Clean park**: navigates `Exit1-DR -> Update-DR -> Run-Test/Idle` (`2`
+   `TCK` clocks, `77` `TCK` rising edges total across the run), leaves
+   `TCK = 0, TMS = 0, TDI = 0`, and executes `HALT`.
+
+**Cycle accounting and `TDO` falling-edge sample margin.**
+All figures below are exact core clock cycles (`1` cycle = `20 ns` only at
+target-spec row 4's **unconfirmed** `50 MHz` core clock; wall-clock MHz figures
+are arithmetic, not silicon measurements). IEEE 1149.1 TAPs update `TDO` on the
+**falling** edge of `TCK`; `jtag_probe.asm` changes `TMS` and `TDI` strictly
+while `TCK = 0` (never on the same `OUT` that moves `TCK`) and samples `TDO`
+(`IN R3, UIO_IN`) inside the `TCK`-low window before the next rising `TCK` edge:
+
+| Phase / `.cyclesec` | `TCK` high (cycles) | `TCK` low (cycles) | Period (cycles) | `TDO` sample after `TCK` fall | `TDO` sample before `TCK` rise |
+|---|---:|---:|---:|---:|---:|
+| `Test-Logic-Reset` (`tlr_bit`) | `1` | `3` (`6` on exit) | `4` (`7` on exit) | n/a (`TDO` hi-Z) | n/a (`TDO` hi-Z) |
+| State-navigation pulses | `1` | `1..4` | `2..5` | n/a (`TDO` hi-Z) | n/a (`TDO` hi-Z) |
+| IDCODE bits 0–30 | 1 | 8 | 9 | 4 | 4 |
+| IDCODE bit 31 (exit) | 1 | 10 | 11 | 4 | 6 |
+| IR bit 0 (entry) | 1 | 9 | 10 | 5 | 4 |
+| IR bits 1–14 | 1 | 8 | 9 | 4 | 4 |
+| IR bit 15 (exit) | 1 | 10 | 11 | 4 | 6 |
+| BYPASS bit 0 (entry) | 1 | 14 | 15 | 4 | 10 |
+| BYPASS bits 1–7 | 1 | 16 | 17 | 6 | 10 |
+| BYPASS bit 8 (flush and exit) | 1 | 12 | 13 | 6 | 6 |
+
+At the assumed 50 MHz core clock, the target sees a **25 MHz peak TCK** during
+navigation (2 cycles between rising edges). Steady-state scan rates are
+5.56 MHz for IDCODE and Shift-IR (9 cycles) and 2.94 MHz for BYPASS DR (17 cycles).
+
+Verified at RTL across `ir_length` in `{4, 5, 8, 16}` and four 32-bit `IDCODE`
+values plus four negative controls (wrong `TMS` sequence, late `TDO` sample,
+MSB-first bit order, and a low final `BYPASS` instruction bit) in
+[`verification/test_firmware_jtag.py`](../verification/test_firmware_jtag.py)
+([record](../verification/records/firmware-jtag/records/20261226-075711-9570eec.md))
+and across all 3 post-PnR 4-state SDF corners (`slow`/`typ`/`fast`, `0` `X`/`Z`
+errors, `0` RTL/ISS lockstep mismatches) via `scripts/run_silicon_assurance.py`.
+
+```bash
+python3 verification/test_jtag_model.py
+klt functional-verification verification/request-firmware-jtag.json --format json
+```
+
+### `host_supervisor.asm` — live Engine 0 UART host-command supervisor (issue #944)
+
+`host_supervisor.asm` (248 words, `0` `HALT` instructions; words `0x00..0xF7`
+with Engine 0 SRAM scratch at `0xFC..0xFE` and word `0xFF` = `255` left free for
+`mkflash.py` `CRC-16/XMODEM` signing) runs continuously on **Engine 0** under
+[DR 0027](../spec/decision-records/0027-multi-engine-8x4-architecture.md) so an
+external host can stop, hot-load, re-mask, message, and restart secondary
+**Engines 1..3** during run phase without pulsing `rst_n` and with `0` cycles
+of timing disturbance on concurrently running sibling engines.
+
+**Two-wire host UART link (Tiny Tapeout USB-UART Option B, DR 0010 / DR 0013 / DR 0030).**
+- **Pins**: `RX = ui_in[1]` (mask `0x02`, idle high, 8N1 LSB-first) and
+  `TX = uo_out[0]` (mask `0x01`, idle high, 8N1 LSB-first, owned by Engine 0).
+  Engine 0 writes neither `UIO_DIR` nor `UIO_OD` (`0x00`).
+- **Bit timing** is **50 core clock cycles per bit** for both RX and TX
+  (`1,000,000` baud at the unconfirmed 50 MHz target clock). The assembler
+  reports 50 cycles for the `uart_rx_bit` section and 148 cycles for the
+  `uart_tx_frame` section, which includes the start, data loop, and stop code.
+- **Stop-and-wait discipline**: the external host sends one framed command and
+  waits for Engine 0's 3-byte `[VERDICT, STATUS_BYTE, DATA_BYTE]` reply (`0x06`
+  `ACK` or `0x15` `NAK`) before sending the next command.
+
+**Framed wire protocol (host helper [`firmware/tools/host_link.py`](tools/host_link.py)).**
+- **Short command (7 bytes, opcodes `0x0..0x5`)**:
+  `0xA5 | CMD | ~CMD | ARG0 | ARG1 | CRC_HI | CRC_LO`
+- **Streamed secondary-SRAM hot-load (`7 + 2*N` bytes, opcode `0x6`, `N = 1..256` words)**:
+  `0xA5 | CMD | ~CMD | (N-1) | ~(N-1) | W0_HI | W0_LO | ... | W_{N-1}_LO | CRC_HI | CRC_LO`
+- `CMD = ((target & 0x3) << 4) | opcode` (`CMD[7:6]` must be `0`):
+  - `0x0` (`OP_PING`): returns live `[0x06, ENG_CTRL, MBOX_STATUS]`.
+  - `0x1` (`OP_STOP`, `target in 1..3`): clears `ENG_CTRL[target]` while preserving sibling run bits `[3:1]`.
+  - `0x2` (`OP_START`, `target in 1..3`): sets `ENG_CTRL[target]` while preserving sibling run bits `[3:1]`.
+  - `0x3` (`OP_SET_MASKS`, `target in 1..3`): writes disjoint `PIN_UO_MASK = ARG0` (`0x1B`) and `PIN_UIO_MASK = ARG1` (`0x1C`).
+  - `0x4` (`OP_MBOX_SEND`, `target in 1..3`): routes `MBOX_STATUS = target` (`0x1E`) and writes `ARG0` to `MBOX_DATA` (`0x1D`).
+  - `0x5` (`OP_MBOX_RECV`): pops Engine 0's inbox if `MBOX_STATUS[7] == 1`, returning `[0x06, pre_MBOX_STATUS, data]`.
+  - `0x6` (`OP_LOAD_WORDS`, stopped `target in 1..3`): streams `1..256` big-endian words via `PM_ADDR`, `PM_DATA_HI`, and `SEC_PM_LO` (`0x1F`, manually incrementing `PM_ADDR` per word), verifying full `CRC-16/XMODEM` (`poly = 0x1021`, `init = 0x0000`) in Engine 0 via DR 0015 P1 (`WCTL CRC_BYTE`) before enabling the engine or assigning pins. On a bad CRC, Engine 0 scrubs `PM_t[0] = 0xF000` (`HALT`), replies `NAK` (`0x15`, `ERR_BAD_CRC = 0xE3`), and leaves the target stopped with its pins undriven.
+
+**Pin-mask safety contract (DR 0027).** On-chip firmware rejects any
+`OP_SET_MASKS` with `PIN_UO_MASK[0] == 1` (`NAK`, `ERR_BAD_CMD = 0xE2`) so
+Engine 0 never loses its `uo_out[0]` TX reply pin. Because DR 0027's
+`RCTL PIN_UO_MASK` / `RCTL PIN_UIO_MASK` returns only the caller's own mask,
+`HostSupervisorClient` in `firmware/tools/host_link.py` tracks secondary
+engines' `(uo_mask, uio_mask, running)` state on the host to prevent stealing
+pins from an active sibling engine.
+A host that bypasses the helper can take a running sibling's pins. Use one
+client from reset and pass each reply to `client.observe(parse_reply(raw))`
+before issuing the next command. The client reads the run mask from the
+supervisor's status and updates pin ownership only after an acknowledged mask
+write. Hardware also gates each `SEC_PM_LO` write on a stopped target.
+
+```bash
+python3 firmware/tools/test_host_link.py
+klt functional-verification verification/request-firmware-host-supervisor.json --format json
+```
+
 ## Protocol-hopping roster (`firmware/roster.json`, issue #890)
 
 [`firmware/roster.json`](roster.json) is the machine-readable inventory read by
@@ -2182,7 +2384,8 @@ conversation:
   matching what Board A sent, reported separately from conversation times.
 - **`excluded` (3 entries)**: `USB low-speed` (`usb_ls_tx.asm` is TX-only at
   33 cycles/bit; RX/turnaround waits on #858's feasibility go/no-go), `JTAG`
-  (not yet on `main`; waits on #859 plus a TAP target responder), and
+  (`jtag_probe.asm` is controller-only, with 9 / 17 cycles/TCK in steady-state scans and a 2-cycle navigation minimum; joining hopping
+  waits on a follow-up TAP target responder image), and
   `10BASE-T` (two-engine TX firmware `eth_10bt_{p,n}.asm` is in
   `firmware/asm/` (#949, after #877's routed-netlist runs), with Proposed
   DR 0029 proposing to admit 10BASE-T TX on the frozen ISA without P3;
@@ -2193,7 +2396,7 @@ conversation:
 
 ### 4×4 lane fit (#887) and wrapper notes
 
-All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
+All 16 shipped families fit #887's budget of at most
 **4 one-way lanes A→B and 4 one-way lanes B→A**:
 
 - **Shared open-drain / tri-state wires**: `I²C` (`2/2`), `PS/2` (`2/2`), and
@@ -2221,9 +2424,9 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 2 | CAN 2.0A | `conversation` | 1 / 1 | `can_2a.asm` (halts, fixed) | `null` | #885 |
 | 3 | I²C | `conversation` | 2 / 2 | `i2c_*_sr_poll.asm` (halts, fixed) | `null` | #876 |
 | 4 | MIDI | `one-way` | 1 / 0 | `midi_tx.asm` (halts, fixed) | `midi_rx.asm` (loops) | #887 |
-| 5 | DMX512 | `one-way` | 1 / 0 | `dmx512_tx.asm` (loops, varying) | `null` | #906 (#892) |
+| 5 | DMX512 | `one-way` | 1 / 0 | `dmx512_tx.asm` (loops, varying) | `dmx512_rx.asm` (loops, channels 1..3) | #906 (#892) |
 | 6 | WS2812 | `one-way` | 1 / 0 | `ws2812.asm` (loops, fixed table) | `ws2812_rx.asm` (loops) | #905 (#892) |
-| 7 | I²S | `one-way` | 3 / 0 | `i2s_tx.asm` (loops, sine table) | `null` | #907 (#892) |
+| 7 | I²S | `one-way` | 3 / 0 | `i2s_tx.asm` (loops, sine table) | `i2s_rx.asm` (loops, 4 bytes/frame) | #907 (#892) |
 | 8 | Modbus RTU | `conversation` | 1 / 1 | `null` (client) | `modbus_rtu.asm` (loops, server) | #893 |
 | 9 | PS/2 | `conversation` | 2 / 2 | `ps2_host.asm` (loops, varying) | `ps2_device.asm` (loops, device) | #903 (#894) |
 | 10 | SPI modes 0–3 | `conversation` | 3 / 1 | `spi_mode{0..3}.asm` (halts, fixed) | `null` (device) | #893 |
@@ -2231,7 +2434,7 @@ All 15 shipped families (and conditional `JTAG`) fit #887's budget of at most
 | 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `null` (control gear) | #895 |
 | 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, 256/256 words) | `null` (target) | #895 |
 | 14 | NEC infrared | `one-way` | 1 / 0 | `nec_ir.asm` (loops, 38 kHz carrier) | `nec_ir_rx.asm` (loops, demodulated) | #887 |
-| 15 | JTAG | `excluded` (conditional) | 3 / 1 | `null` | `null` | #859 |
+| 15 | JTAG | `excluded` (conditional) | 3 / 1 | `jtag_probe.asm` (halts, fixed) | `null` | #859 |
 | 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | `null` | #858 |
 | — | 10BASE-T | `excluded` (`52.98 MHz < 60 MHz`) | 2 / 0 | `null` | `null` | #877 |
 
@@ -2338,7 +2541,14 @@ that polls the SCL line (`i2c_{fast,std}_sr_poll.asm`) simply waits.
   both grades are recorded under `verification/records/firmware-i2c-target/`.
 
 Evidence: `verification/test_firmware_i2c_target.py` against the
-independent, reactive controller `verification/reference_models/i2c_controller.py`.
+independent, reactive controller `verification/reference_models/i2c_controller.py`
+(`verification/records/firmware-i2c-target/`), and
+`verification/test_firmware_i2c_target_pair.py` (`verification/duts/i2c_pair_top.v`,
+`verification/records/firmware-i2c-target-pair/`, issue #986) running our
+committed `i2c_{fast,std}_sr_poll.hex` images (plus the bit-7 `0xDA` convert
+variant and non-polling `i2c_{fast,std}_sr` negative controls) against
+`i2c_target.hex` on two independent chip instances, backed by the committed
+ISA-model co-simulation `verification/i2c_target_cosim.py`.
 
 ### `classify_rules.asm` — Engine 1 passive rules-based bus classifier (issue #867, epic #862 phase 2)
 
@@ -2399,3 +2609,56 @@ pending until issue #869 runs the held-out contest between `#867` and `#868`.
   target-spec row 4), `14` cycles/bit is `280 ns/bit` (`3.571 Mbit/s` NRZ).
   Verified with `1,400 / 1,400` cycle-exact answer and `commit_ns` parity
   against the quantised host `ScoreTable` on the frozen `test` split.
+
+### End to end from cold power-up: hear a protocol, load its program, join the bus (issue #870, epic #862 phase 3)
+
+`verification/test_firmware_end_to_end.py` (`request-firmware-end-to-end.json`,
+record [`firmware-end-to-end/20261227-052925-a7cf316`](../verification/records/firmware-end-to-end/records/20261227-052925-a7cf316.md))
+boots `supervisor.hex` from an SPI flash model, lets it load `classify_rules.hex`
+into Engine 1 (DR 0033 is *Proposed*: used, not ratified), and puts the
+bus-row peers of #885 in the slots the verdict bytes name (`uart_peer.hex` in
+Slot 2, `can_peer.hex` in Slot 4). The flash is built from the committed
+[`flash_layout_end_to_end.json`](flash_layout_end_to_end.json)
+(`python3 firmware/tools/mkflash.py --layout firmware/flash_layout_end_to_end.json -o e2e.flash.bin`).
+The full emulator layout, `flash_layout.json`, does not run this chain (Slot 1
+is still `pending`). No `rtl/`, `src/` or `firmware/asm/` file changes.
+
+- **The other end of the bus** is `verification/reference_models/can_node.py`:
+  a classic CAN controller with automatic retransmission on its own clock
+  (`+0.2 %` here) that samples the ACK slot itself and follows the standard's
+  fault confinement (ACK error: error flag, error delimiter, intermission,
+  retransmit; error passive at TEC 128, then suspend transmission as well).
+  Self-test: `verification/test_can_node_model.py` covers idle synchronization
+  on either side of a sample, a stuff bit after the final CRC bit, a passive
+  ACK error flag a dominant bit overrides (it is stretched, and TEC rises),
+  suspension judged at the end of intermission, a dominant level in the first
+  two intermission bits (overload, not SOF), and no acknowledge for a bad CRC
+  or a remote header followed by a payload.
+- **Hear CAN, load CAN, acknowledge (RTL, 20 ns clock)**: the chip, told
+  nothing, names an error-passive node retrying `0x321 [0xFE]` at 125 kbit/s
+  `0x04`, loads Slot 4, and acknowledges the fifth frame the node sent (frames
+  1..4 went unacknowledged while the chip was identifying and loading). From
+  the first physical edge on the bus (1,953,110 ns after reset release, before
+  the classifier is running) to the chip's first dominant level (edge
+  229,481): **131,825.5 cycles = 2.636510 ms**, split into identifying
+  43,148.5, loading 52,495 and joining 36,182 cycles. The node's
+  reply `0x322 [0xFF]` decodes on `CanReceiver`, and the node acknowledges it.
+- **UART instead**: 19,200 baud 8N1 traffic on `W2` is named `0x02`, Slot 2
+  is read and `uart_peer` holds `W1` at its idle mark. No conversation at one
+  rate is possible with these two images (`uart_peer` is 50 cycles per bit,
+  the classifier's UART floor is 108.5).
+- **What is not claimed**: the frozen classifier names the retry traffic CAN
+  only when its eighteen-edge window spans the end of one attempt and the
+  start of the next (launch phases 28..40 of the node's 71-bit attempt), and
+  names an *error-active* node's retry traffic (eleven-bit gaps) `0xC0` at
+  every phase -- that is the bench's unknown-verdict case, with nothing
+  loaded and `uio_oe[7:4] == 0` throughout. The monitor starts at reset
+  assertion and catches a 500 ps W1 enable pulse 250 ps later in the negative
+  control. `can_peer` could not join that
+  spacing either (twelve-bit idle window), curator note 6 on #870. The
+  routed-netlist run at three corners is not part of this record.
+- **Unknown traffic can still drive the bus** (open on #870): the bench shows
+  only that a `0xC0` verdict loads nothing. The frozen test set's
+  ground-truth unknown trace `test-noise-ind-00065`, replayed on `W2`, is
+  named `0x04`; the chip loads Slot 4 and drives `W1`. A test pins that
+  counterexample.

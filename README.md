@@ -54,23 +54,30 @@ instruction word, registers, flags, pin inputs and other SRAM words cannot add
 or remove a clock cycle (conditional branches are the only way a program's path
 can vary). That per-instruction rule is what lets firmware replace dedicated
 UART, SPI or USB hardware and lets the assembler compute exact cycle counts from
-source.
+source. Building on that operational model, Layer 9 proves protocol-firmware
+theorems on the shipped 2-engine 10BASE-T transmitter (`eth_10bt_p.hex` /
+`eth_10bt_n.hex` — 3-cycle half-bit Manchester grid, mandatory mid-bit
+transitions, and `TD+`/`TD-` differential opposition across **all** $2^{8k}$
+payloads for any table length $k \le 107$) and bus isolation for the Slot-1
+`classify_rules.hex` classifier. While the supervisor keeps its listening mask,
+the classifier cannot drive `uio[7:4]`, including during scratch SRAM writes.
+Simulation tests finite frames and concrete pin traces.
 
 | Check | Result |
 |---|---|
-| Lean 4 theorems (operational model, zero `sorry`, zero custom axioms) | `116` |
+| Lean 4 theorems (operational model + Layer 9 firmware proofs, zero `sorry`, zero custom axioms) | `167` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
 | Equivalence against the committed 8×4 routed gate-level netlist (`4` SRAMs) | `47 of 47` port bundles (`380` bits) |
-| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 52` `.cycles.txt` reports, incl. boot ROM) |
-| Planted hardware, table and gate-level bugs caught | `23 of 23` |
+| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 55` `.cycles.txt` reports, incl. boot ROM) |
+| Planted hardware, firmware-proof, table and gate-level bugs caught | `28 of 28` |
 
 With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
 `verify_spine.py` fetches and SHA-256-verifies `sg13cmos5l_stdcell.v` at the
 pinned `IHP-Open-PDK e73adb404573…` commit automatically):
 
 ```bash
-python3 formal/verify_spine.py --quick   # <30 s partial check (skips Lean rebuild; runs RTL, routed netlist & 20 mutants)
-python3 formal/verify_spine.py           # full cold check including all 116 Lean 4 theorems (~29 s on M5 Max, ~5 min on 4-core Linux)
+python3 formal/verify_spine.py --quick   # partial check, ~3 min on a 16-thread Linux worker (skips Lean rebuild; runs RTL, routed netlist & 20 mutants)
+python3 formal/verify_spine.py           # full cold check including all 167 Lean 4 theorems & 28/28 mutants (~8 min on a 16-thread Linux worker)
 ```
 
 Read **[`docs/formal-proofs.md`](docs/formal-proofs.md)** for a quoted theorem
@@ -142,10 +149,11 @@ extracted delays at three corners.
 | 9 | **CAN 2.0A Node (TX + RX)** *(DR 0015 P1+P2)* | `can_2a.asm` | `253` | `125 kbit/s` (`400` cyc/bit, `75%` sample), 11-bit ID TX+RX, P1 `CRC-15` (`0x4599`) + P2 5-equal-bit stuffing/de-stuffing + ACK | `reference_models/can_2a.py` | RTL, **3-Corner 4-State SDF**, SPICE |
 | 10 | **1-Wire Controller (Open-Drain)** | `onewire_master.asm` | `252` | `15.0–16.6 kbit/s` (`3,019–3,332` cyc/slot, `24,002`-cyc `480 µs` reset) + Reset/presence + ROM/Scratchpad + software `CRC-8/MAXIM` (`0x8C` reflected) | `reference_models/onewire.py` | RTL, **3-Corner 4-State SDF**, SPICE |
 | 11 | **Modbus RTU Server (RX + TX)** | `modbus_rtu.asm` | `236` | `115.2 kbaud` (`434` cyc/bit) 8N2 + software `CRC-16/MODBUS` (`0xA001` reflected) + `≥ 3.5T` (`16,709`-cyc) silent gap + RS-485 `DE` | `reference_models/modbus_rtu.py` | RTL, **3-Corner 4-State SDF**, SPICE |
-| 12 | **DMX512 Lighting Controller TX** | `dmx512_tx.asm` | `90` | `250 kbaud` (`200` cyc/bit) 8N2 with `92.18 µs` (`4,609`-cyc, `≥ 88 µs`) BREAK and `12.10 µs` (`605`-cyc, `≥ 8 µs`) MAB | `reference_models/dmx512.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+| 12 | **DMX512 Lighting Controller (TX + RX)** | `dmx512_tx.asm`, `dmx512_rx.asm` | `90–158` | `250 kbaud` (`200` cyc/bit) 8N2 with `92.18 µs` (`4,609`-cyc, `≥ 88 µs`) BREAK and `12.10 µs` (`605`-cyc, `≥ 8 µs`) MAB; RX on `ui_in[1]` publishes channels 1..3 | `reference_models/dmx512.py` | RTL, **3-Corner 4-State SDF**, SPICE (TX only) |
 | 13 | **DALI Control Device (Forward TX + Backward RX)** | `dali_master.asm` | `230` | `1,200 bit/s` (`20,823–20,837` cyc / `~416.7 µs` half-bit) IEEE Manchester, 16-bit forward TX + 8-bit backward RX + 2-stop-bit idle | `reference_models/dali.py` | RTL, **3-Corner 4-State SDF**, SPICE |
 | 14 | **MIDI 1.0 Serial TX** | `midi_tx.asm` | `108` | `31.25 kbaud` (`1,600` cyc/bit = `0.000%` quantization error at 50 MHz), 8N1 channel messages | `reference_models/midi.py` | RTL, **3-Corner 4-State SDF**, SPICE |
 | 15 | **NEC Infrared TX & Demodulated RX** + **I²S Audio TX** | `nec_ir.asm`, `nec_ir_rx.asm`, `i2s_tx.asm` | `139–256` | `37.99 kHz` (`1,316` cyc/period, `38 kHz`-class) 32-bit pulse-distance IR TX + envelope RX; `3.125 MHz` BCLK (`16` cyc/BCLK, `48.83 kHz` `f_s`, stereo 16-bit) I²S | `reference_models/{nec_ir,i2s}.py` | RTL, **3-Corner 4-State SDF**, SPICE |
+| 16 | **IEEE 1149.1 JTAG Controller** | `jtag_probe.asm` | `128` | Peak TCK during navigation `25 MHz` (`2` cyc/TCK). Steady-state scans run at `5.56 MHz` (`9` cyc/TCK) for 32-bit `IDCODE` and 16-bit IR, and `2.94 MHz` (`17` cyc/TCK) for the 1-bit delayed `BYPASS` DR (`77` total TCK rises). | `reference_models/jtag.py` | RTL, **3-Corner 4-State SDF** |
 
 Companion receivers `ws2812_rx.asm` (`164` words), `i2s_rx.asm` (`250`
 words) and `midi_rx.asm` (`218` words), the I2C target
@@ -156,10 +164,11 @@ bus-row CAN 2.0A pair `can_peer.asm` (`219` words) and `can_sender.asm` (`247`
 words), the two-engine 10BASE-T transmit pair `eth_10bt_p.asm` / `eth_10bt_n.asm`
 (`216` / `209` words, 60 MHz clock, [DR 0029](spec/decision-records/0029-10base-t-transmit-in-firmware.md)
 Proposed, not yet in the silicon-assurance audit, #980), the multi-engine
-SPI-flash loader `supervisor.asm` (`188` words), the passive multi-protocol bus
+SPI-flash loader `supervisor.asm` (`188` words), the live UART host-command
+supervisor `host_supervisor.asm` (`248` words), the passive multi-protocol bus
 classifiers `classify_rules.asm` (rules-based, `236` words) and
 `classify_learned.asm` (learned, `243` words) and the 16-opcode coverage image
-`demo_roundtrip.asm` (`27` words) bring the committed suite to `51` images (full per-image table in
+`demo_roundtrip.asm` (`27` words) bring the committed suite to `54` images (full per-image table in
 [`docs/info.md`](docs/info.md); machine-readable rate and framing specs in
 [`firmware/protocol_catalog.json`](firmware/protocol_catalog.json)).
 

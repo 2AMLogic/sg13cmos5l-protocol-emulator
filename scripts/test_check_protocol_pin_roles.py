@@ -302,9 +302,9 @@ def _(fx):
 
 @case("synthesis-time uio_oe = 0: consistency passes, implementation incomplete")
 def _(fx):
-    # Issue #155 / #905 / #907: SPI, I2C, SWD, PS/2, 1-Wire, DALI, WS2812 RX
-    # and I2S RX sit on uio[0..7], whose electrical role is set per firmware
-    # image (`runtime`). No synthesis-time uio_oe can serve them.
+    # SPI, I2C, SWD, PS/2, 1-Wire, DALI, and the stand-alone receiver
+    # strobes share uio[0..7]. No synthesis-time uio_oe can serve
+    # pins whose electrical role is set per firmware image.
     fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = 8'h00;")
     code, out = fx.run()
     assert code == 0, out
@@ -590,7 +590,7 @@ def _(fx):
 @case("DR 0008's synthesis-time mask cannot serve the runtime pins")
 def _(fx):
     # Issue #155 retired the cases that wired DR 0008's 0x81 mask: the table
-    # has no fixed open-drain pin left, so SPI, I2C, and WS2812 RX need DR 0012.
+    # has no fixed open-drain pin left, so SPI, I2C, WS2812 RX and DMX512 RX need DR 0012.
     fx.mutate(TOP, RUNTIME_OE, "assign uio_oe = 8'h00 | (8'h81 & ~uio_out);")
     code, out = fx.run("--require-implemented")
     assert code == 1 and "[implementation] INCOMPLETE: 8" in out, out
@@ -744,6 +744,49 @@ concrete_mutation_case(
 
 table_move_case("DMX512 TX moved in the table alone", "dmx512",
                 "uo_out[0]", "uo_out[1]", "TX", "firmware/asm/dmx512_tx.asm")
+
+concrete_mutation_case(
+    "DMX512 RX mask LDI mutated",
+    "firmware/asm/dmx512_rx.asm",
+    "LDI   R1, 0x02 ",
+    "LDI   R1, 0x04 ",
+    "firmware/asm/dmx512_rx.asm",
+)
+
+concrete_mutation_case(
+    "DMX512 RX CH1_STB mask LDI mutated",
+    "firmware/asm/dmx512_rx.asm",
+    "LDI   R2, 0x20 ",
+    "LDI   R2, 0x10 ",
+    "pattern dmx512_rx_strobes",
+)
+
+unwired_mutation_case(
+    "DMX512 RX UIO_DIR mask mutated",
+    "firmware/asm/dmx512_rx.asm",
+    "LDI   R2, 0xE0 ",
+    "LDI   R2, 0xC0 ",
+    "UIO_DIR",
+)
+
+concrete_mutation_case(
+    "DMX512 RX bench RX bit moved",
+    "verification/test_firmware_dmx512_rx.py",
+    'RX_PIN, RX_BIT = "ui_in", 1',
+    'RX_PIN, RX_BIT = "ui_in", 2',
+    "RX_PIN/RX_BIT is ui_in[2]",
+)
+
+concrete_mutation_case(
+    "DMX512 RX bench strobe bits moved",
+    "verification/test_firmware_dmx512_rx.py",
+    "CH1_STB_BIT, CH2_STB_BIT, CH3_STB_BIT = 5, 6, 7",
+    "CH1_STB_BIT, CH2_STB_BIT, CH3_STB_BIT = 4, 6, 7",
+    "CH1_STB_BIT is uio[4]",
+)
+
+table_move_case("DMX512 RX moved in the table alone", "dmx512_rx",
+                "ui_in[1]", "ui_in[2]", "RX", "firmware/asm/dmx512_rx.asm")
 
 
 concrete_mutation_case(
@@ -1362,6 +1405,8 @@ def _(fx):
         pin(t, "uio[2]")["protocol_roles"]["swd"] = "unused"
         pin(t, "uio[0]")["protocol_roles"]["swd"] = "SWCLK"
         t["pin_modes"]["swd"]["uio_dir"] = "0x09"
+        pin(t, "uio[2]")["protocol_roles"]["jtag"] = "unused"
+        pin(t, "ui_in[2]")["protocol_roles"]["jtag"] = "TDO"
         pin(t, "uio[2]")["shared_pin_rationale"] = ""
         pin(t, "ui_in[1]")["protocol_roles"]["spi_transfer"] = "MISO"
     fx.mutate_table(f)
@@ -2360,6 +2405,46 @@ concrete_mutation_case(
 )
 
 concrete_mutation_case(
+    "host_supervisor RX bit shift mutated",
+    "firmware/asm/host_supervisor.asm",
+    "        SHF   R2, RIGHT             ; ui_in[1] -> bit 0 ...\n",
+    "        SHF   R2, RIGHT\n        SHF   R2, RIGHT\n",
+    "requires 1 RIGHT + 7 LEFT shifts",
+)
+
+concrete_mutation_case(
+    "host_supervisor TX pin guard mutated",
+    "firmware/asm/host_supervisor.asm",
+    "        LDI   R3, 0x01              ; HOST_TX_MASK (uo_out[0])\n        AND   R3, R0",
+    "        LDI   R3, 0x02              ; wrong mask\n        AND   R3, R0",
+    "WCTL PIN_UO_MASK",
+)
+
+concrete_mutation_case(
+    "host_supervisor second PIN_UO_MASK write unguarded",
+    "firmware/asm/host_supervisor.asm",
+    "        WCTL  PIN_UIO_MASK, R1\n",
+    "        WCTL  PIN_UIO_MASK, R1\n        WCTL  PIN_UO_MASK, R0\n",
+    "WCTL PIN_UO_MASK",
+)
+
+concrete_mutation_case(
+    "host_supervisor bench RX pin mutated",
+    "verification/test_firmware_host_supervisor.py",
+    'RX_PIN, RX_BIT = "ui_in", 1',
+    'RX_PIN, RX_BIT = "ui_in", 4',
+    "RX_PIN/RX_BIT",
+)
+
+concrete_mutation_case(
+    "host_supervisor bench TX pin mutated",
+    "verification/test_firmware_host_supervisor.py",
+    'TX_PIN, TX_BIT = "uo_out", 0',
+    'TX_PIN, TX_BIT = "uo_out", 2',
+    "TX_PIN/TX_BIT",
+)
+
+concrete_mutation_case(
     "I2C bench SCL/SDA constants mutated",
     "verification/test_firmware_i2c.py",
     'SDA_PIN, SDA_BIT = "uio_out", 3',
@@ -2682,6 +2767,8 @@ def _(fx):
         pin(t, "uio[2]")["protocol_roles"]["swd"] = "unused"
         pin(t, "uio[0]")["protocol_roles"]["swd"] = "SWCLK"
         t["pin_modes"]["swd"]["uio_dir"] = "0x09"
+        pin(t, "uio[2]")["protocol_roles"]["jtag"] = "unused"
+        pin(t, "ui_in[2]")["protocol_roles"]["jtag"] = "TDO"
         pin(t, "uio[2]")["shared_pin_rationale"] = ""
         pin(t, "ui_in[1]")["protocol_roles"]["spi_transfer"] = "MISO"
     fx.mutate_table(f)
@@ -2844,17 +2931,19 @@ def _(fx):
     concrete = {
         "prof_uart_tx", "prof_uart_rx", "prof_spi", "prof_i2c", "prof_i2c_gen",
         "prof_demo", "prof_i2c_target", "prof_supervisor", "prof_classifier", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
-        "prof_dmx512", "prof_nec_ir",
+        "prof_dmx512", "prof_dmx512_rx", "prof_nec_ir",
         "prof_nec_ir_rx",
         "prof_uart_row", "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
-        "prof_bench_can", "prof_bench_uart", "prof_bench_dmx512", "prof_bench_ws2812",
+        "prof_bench_can", "prof_bench_uart", "prof_bench_dmx512", "prof_bench_dmx512_rx", "prof_bench_ws2812",
         "prof_bench_ws2812_rx", "prof_bench_nec_ir", "prof_bench_nec_ir_rx",
         "prof_bench_modbus",
         "prof_bench_ps2", "prof_bench_onewire", "prof_bench_swd", "prof_bench_spi",
         "prof_bench_i2c", "prof_bench_i2c_sr", "prof_bench_load", "prof_top",
         "prof_core", "prof_isa_ports", "prof_dali", "prof_bench_dali",
         "prof_usb_ls_tx", "prof_bench_usb_ls",
+        "prof_host_supervisor", "prof_bench_host_supervisor",
         "prof_i2s_rx", "prof_bench_i2s_rx",
+        "prof_jtag", "prof_bench_jtag",
         "prof_eth_10bt_p", "prof_eth_10bt_n", "prof_bench_eth_10bt",
     }
 
@@ -3181,13 +3270,21 @@ emu_table_mutation_case(
 emu_table_mutation_case(
     "emulator-map: a bus wire on a pin DR 0010 gives a protocol role fails",
     "bus.wires.W3", "uio[3]",
-    "DR 0010 gives uio[3] electrical role runtime and protocol roles ['i2c_transfer', 'onewire', "
+    "DR 0010 gives uio[3] electrical role runtime and protocol roles ['i2c_transfer', 'jtag', 'onewire', "
     "'ps2', 'spi_transfer', 'swd']")
 @case("emulator-map: an unlisted phase with a role on the bus row fails (#970)")
 def _(fx):
+    fx.mutate_emulator_table(lambda t: t["bus"]["standalone_phases"].pop("dmx512_rx"))
+    expect_fail(fx, "bus.wires.W1: DR 0010 gives uio[5] electrical role runtime and protocol roles "
+                "['dmx512_rx']; the bus row must have no role there", EMU)
+    fx.reset()
     fx.mutate_emulator_table(lambda t: t["bus"]["standalone_phases"].pop("ws2812_rx"))
     expect_fail(fx, "bus.wires.W1: DR 0010 gives uio[5] electrical role runtime and protocol roles "
                 "['ws2812_rx']; the bus row must have no role there", EMU)
+    fx.reset()
+    fx.mutate_emulator_table(lambda t: t["bus"].pop("standalone_phases"))
+    expect_fail(fx, "bus.wires.W1: DR 0010 gives uio[5] electrical role runtime and protocol roles "
+                "['dmx512_rx', 'i2s_rx', 'ws2812_rx']; the bus row must have no role there", EMU)
 
 
 @case("emulator-map: a stand-alone phase on the row must be a runtime pin")
@@ -3195,8 +3292,10 @@ def _(fx):
     def fixed(t):
         pin(t, "uio[5]")["electrical_role"] = "push_pull"
         t["push_pull_mask"] = "0x20"
-        t["pin_modes"]["ws2812_rx"]["uio_dir"] = "0xC0"
-        t["pin_modes"]["i2s_rx"]["uio_dir"] = "0xD0"
+        for mode in t["pin_modes"].values():
+            d = int(mode["uio_dir"], 16)
+            if d & 0x20:
+                mode["uio_dir"] = f"0x{d & ~0x20:02X}"
     fx.mutate_table(fixed)
     expect_fail(fx, "bus.wires.W1: DR 0010 gives uio[5] electrical role push_pull", EMU)
 
@@ -3216,17 +3315,18 @@ for _name, _phase, _why, _needle in (
 
 @case("emulator-map: a stand-alone image in any layout slot fails, boot and classifier included")
 def _(fx):
-    hexfile = "firmware/build/ws2812_rx.hex"
-    fx.path(hexfile).parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(REPO_ROOT / hexfile, fx.path(hexfile))
-    for i in (0, 1, 2):
-        def put(doc, i=i):
-            doc["slots"][i]["image"] = "build/ws2812_rx.hex"
-            doc["slots"][i].pop("pending", None)
-        fx.mutate_json(LAYOUT, put)
-        expect_fail(fx, f"slots[{i}]: firmware/asm/ws2812_rx.asm is a ws2812_rx image, which "
-                    "`bus.standalone_phases` lets drive the bus row", EMU)
-        fx.reset()
+    for stem in ("ws2812_rx", "dmx512_rx", "i2s_rx"):
+        hexfile = f"firmware/build/{stem}.hex"
+        fx.path(hexfile).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / hexfile, fx.path(hexfile))
+        for i in (0, 1, 2):
+            def put(doc, i=i, stem=stem):
+                doc["slots"][i]["image"] = f"build/{stem}.hex"
+                doc["slots"][i].pop("pending", None)
+            fx.mutate_json(LAYOUT, put)
+            expect_fail(fx, f"slots[{i}]: firmware/asm/{stem}.asm is a {stem} image, which "
+                        "`bus.standalone_phases` lets drive the bus row", EMU)
+            fx.reset()
 
 
 emu_table_mutation_case(
@@ -3696,6 +3796,66 @@ def _(fx):
     )
     code, out = fx.run("--require-implemented")
     assert code == 1 and "table push-pull mask is 0xF0" in out, out
+
+
+# ------------------------------------------------------ JTAG controller (#859)
+concrete_mutation_case(
+    "jtag: pin image driving TDO bit fails",
+    "firmware/asm/jtag_probe.asm",
+    "LDI   R1, 0x09         ; TCK=1, TDI=0, TMS=1",
+    "LDI   R1, 0x0D         ; (mutated) sets TDO bit",
+    "sets bit(s) outside TMS|TDI|TCK mask 0x0B",
+)
+
+concrete_mutation_case(
+    "jtag: wider mask before TDI shift escapes the output pins",
+    "firmware/asm/jtag_probe.asm",
+    "LDI   R0, 0x01\n        AND   R3, R0",
+    "LDI   R0, 0x7f\n        AND   R3, R0",
+    "sets bit(s) outside TMS|TDI|TCK mask 0x0B",
+)
+
+concrete_mutation_case(
+    "jtag: unmasked data ORed into the TCK-high image",
+    "firmware/asm/jtag_probe.asm",
+    "OR    R0, R3",
+    "OR    R0, R1",
+    "sets bit(s) outside TMS|TDI|TCK mask 0x0B",
+)
+
+concrete_mutation_case(
+    "jtag: TCK-high write must assert TCK regardless of the pattern",
+    "firmware/asm/jtag_probe.asm",
+    "OR    R0, R3",
+    "AND   R0, R1\n        OR    R0, R3",
+    "must OR the fixed TCK mask",
+)
+
+concrete_mutation_case(
+    "jtag: wrong TDO sample mask fails",
+    "firmware/asm/jtag_probe.asm",
+    "LDI   R0, 0x04         ; TDO mask (uio[2])",
+    "LDI   R0, 0x10         ; (mutated) wrong TDO mask",
+    "expected TDO mask 0x04",
+)
+
+concrete_mutation_case(
+    "jtag: bench TDO_BIT drift fails",
+    "verification/test_firmware_jtag.py",
+    "TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT = 0, 1, 2, 3",
+    "TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT = 0, 1, 6, 3",
+    "TDO_BIT is uio[6] but the table assigns jtag.TDO to uio[2]",
+)
+
+table_move_case(
+    "jtag: moving TDO in the table fails concrete firmware and bench",
+    "jtag",
+    "uio[2]",
+    "uio[4]",
+    "TDO",
+    "jtag_probe.asm",
+    rationale="The fixture samples TDO in JTAG mode and drives L_HI_STB in I2S RX mode.",
+)
 
 
 def main() -> int:

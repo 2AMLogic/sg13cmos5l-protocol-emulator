@@ -208,14 +208,21 @@ export function buildTimeline(log) {
   const end = events.length ? events[events.length - 1].t : 0;
   const episodes = [];
   const bounds = [{ marker: null, t: start }, ...markers.map((marker) => ({ marker, t: marker.t }))];
+  let sliceStart = 0;
   for (let i = 0; i < bounds.length; i++) {
     const { marker, t: episodeStart } = bounds[i];
     const from = marker ? marker.from : (markers[0]?.from ?? "unknown");
     const to = marker ? marker.to : null;
-    const episodeEnd = bounds[i + 1]?.t ?? end;
-    const sliceEnd = bounds[i + 1]?.t ?? Infinity;
-    const slice = events.filter((event) => event.t >= episodeStart && event.t < sliceEnd);
+    const next = bounds[i + 1]?.t;
+    const episodeEnd = next ?? end;
+    let sliceEnd = events.length;
+    if (next !== undefined) {
+      sliceEnd = sliceStart;
+      while (sliceEnd < events.length && events[sliceEnd].t < next) sliceEnd += 1;
+    }
+    const slice = events.slice(sliceStart, sliceEnd);
     episodes.push(makeEpisode(i, from, to, marker, episodeStart, episodeEnd, slice));
+    sliceStart = sliceEnd;
   }
   const states = buildStates(episodes, events);
   const lanes = {};
