@@ -2,6 +2,19 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-28
+
+- **PR #363**: feat: attest T1 items 1, 9, 10 with klt signoff --attest inventories
+- **Issue #361** (closed): T1 grading: attest items 1, 9, 10 with klt signoff --attest instead of hand-written text-list envelopes
+
+### 2026-10-27
+
+- **PR #357**: build: pin klayout-tools to release 0.8.0 and re-mint evidence (item 3 now unmet)
+- **Issue #356** (closed): Bump klayout-tools pin b447d8899760 → 0.8.0
+- **PR #354**: test: klt erc supply spec and report on the LibreLane GDS
+- **PR #352**: feat: generate pre-silicon characterization report and bind it to T1 item 8
+- **Issue #349** (closed): T1 item 8 (Characterization report): aggregate per-row results with Fmax, area and power across corners
+
 ### 2026-10-25
 
 - **Issue #100** (closed): Auditor Capability Request: Python interpreter unavailable for tool-light validation
