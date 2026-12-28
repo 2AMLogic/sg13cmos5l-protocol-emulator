@@ -543,6 +543,19 @@ def assemble_text(
         if line.startswith("."):
             parts = line.split()
             directive = parts[0].lower()
+            if directive == ".word":
+                # A data word, read through PM_DATA_HI/LO.  It has no cycle
+                # cost and is never to be executed.
+                if len(parts) != 2 or not re.match(r"^0[xX][0-9A-Fa-f]{1,4}$", parts[1]):
+                    raise AsmError(line_no, "usage: .word 0xHHHH")
+                addr = len(program.instructions)
+                if addr >= WORD_COUNT:
+                    raise AsmError(line_no, f"program exceeds DR 0001's {WORD_COUNT}-word program memory")
+                word = int(parts[1], 16)
+                program.instructions.append(
+                    Instruction(addr, word, ".word", f".word {word:#06x}", 0, line_no)
+                )
+                continue
             if directive == ".cyclesec":
                 if open_section is not None:
                     raise AsmError(line_no, ".cyclesec inside another .cyclesec")
