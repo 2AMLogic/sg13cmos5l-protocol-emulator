@@ -1,4 +1,4 @@
-# 0034: Two-Step Identification — the Full-Roster Set, the One-Step Result, and What the Wire Cannot Tell Apart
+# 0034: Full-roster identification with the five-name baseline
 
 Status: **Proposed 2026-12-27.** Not ratified; that takes the two `RATIFY-KEY`
 reviews (`docs/ratification-gate.md`). It changes no RTL, no ISA file and no
@@ -15,37 +15,41 @@ Epic #888 wants the chip to join a bus it has not been told about: listen,
 name the protocol, load the matching program and answer. DR 0033 chose
 `classify_rules.asm` (236 words) as the default classifier and found that
 neither finalist names five protocols within the 1 % wrong-name limit. The
-roster of #890 has sixteen protocols on `main`, and a 256-word program is
-unlikely to tell them apart.
+roster of #890 has sixteen protocols on `main`. Each engine has space for
+256 words.
 
-Issue #891 asks for the first step of a two-step design: a small classifier
-that names the **family** of the signal from its shape, then a second,
-family-specific classifier that names the **member** once the family is
-known; and it asks first whether one classifier can do it all.
+Issue #891 asks whether a single classifier can name the roster. If a
+roster-capable candidate fails the agreed test, the proposed alternative
+is a family classifier followed by a member classifier loaded from flash.
+This record establishes the test set and measures the existing five-name
+firmware against it.
 
-## What was fixed before any result existed
+## Readings and versioned set
 
-`verification/classifier/roster_protocol.json` and the generator and scorer
-`verification/classifier/roster.py` were committed (commit `397bea4bd`) before
-any classifier was run on the new set. The readings, as proposed on #891 or
-amended there:
+The original readings were committed in `397bea4bd`. Commit `fea99bc2d`
+pinned `roster-v2` and the corrections in `verification/classifier/roster.py`
+and `roster_protocol.json` before replay. The original set had a missing
+second SWD reset, incomplete SWD writes, misaligned JTAG shifts and an
+artificial full-speed USB transition at time zero. The corrected set uses
+distinct trace IDs. The scorer maps the firmware name `can` to `can_2a`
+for both readings and times every correct family decision.
 
 | Open point | Reading |
 |---|---|
-| When one classifier cannot do it all | any of: the wrong-name rate over all roster traces by #869's rule is above 1.00 %; any admitted member is named exactly on under 50 % of its traces; the image does not fit in 256 words or does not match its host model on the RTL |
+| One-step test | A roster-capable candidate must fit in 256 words, match its host model on every RTL trace, give at most 1.00 % wrong names by #869's rule and name each member exactly on at least 50 % of its traces. |
 | Minimum recognition | a classifier that always answers `unknown` fails too: every family named on at least 50 % of its member traces, and every member named at least once at member or family level |
-| Name for an indistinguishable pair | a classifier that sees only pulse shapes names the **signal**. An answer that names a member of the trace's own family counts as *family named* (the signal was named, the member was not); under #869's rule the same answer is a wrong name, and both rates are reported |
-| Time to acceptance | from the first edge to the final answer: the family for one step, the member for two. Two steps report step one's commit, the load, and step two's commit each |
+| Name for an indistinguishable pair | Name the signal from its pulse shape. A different member of the same family earns family credit and counts as a wrong name under #869. |
+| Time to acceptance | Measure from the first edge to the final member name. Report member and family timing separately for this baseline. For two steps, report the first commit, load and second commit separately. |
 | Step-two answer | may be `unknown`, including when step one named the wrong family |
 | Unknown | #864's three channel faults and two protocols outside the admitted roster, 10BASE-T and USB full-speed; any protocol name given to them is wrong by both rules |
 
-**The set.** `verification/classifier/roster_set.json`: seed `891001`, `1,000`
-traces, SHA-256 `b587c6e7c4d51af3a7aa1494f739e1808bedc841dadea774276d83682f139499`.
-Fifty traces per admitted member and forty per unknown kind. MIDI, DMX512 and
-Modbus RTU are labels of their own here; plain UART at 31,250 baud is in the
-set beside MIDI on purpose. #864's test-set hash, scorer and recorded results
-are unchanged: nothing under `generate.py`, `score.py`, `traces.py` or
-`channel.py` was edited.
+**The set.** `verification/classifier/roster_set.json` pins `roster-v2` at seed `891001`, `1,000`
+traces, SHA-256 `65f7a0afa7d0c256257dc19a2462d7132f8a8ca3bec39518137b8c9c4b28fd30`.
+Fifty traces per admitted member and forty per unknown kind. With zero wrong
+names the 95 % Wilson upper bound falls below 1 % at 381 traces and reaches
+0.38 % at 1,000. MIDI, DMX512 and Modbus RTU have their own labels. The set
+includes plain UART at 31,250 baud alongside MIDI. This split preserves
+#864's test-set hash, scorer and recorded results.
 
 **Admitted roster.** The sixteen `families` entries of `firmware/roster.json`
 with `shipped_on_main` true. `10base_t` did not ship and is unknown traffic
@@ -59,21 +63,21 @@ source. It is held out for `classify_rules.asm`, whose thresholds were fitted
 on #864's `train` split only. Any classifier *trained* on this set needs an
 independent source before it is scored on it.
 
-## The one-step result
+## Five-name baseline on the full roster
 
-`classify_rules.asm` (`236 / 256` words) on the `roster` set. The numbers are
-the host model's (`verification/classifier/rules.py`); the RTL replay of every
-trace gave the same `(answer, commit_ns)` on every trace
-([`firmware-classify-rules`](../../verification/records/firmware-classify-rules/records/20261227-170850-397bea4.md)),
-so they are the firmware's numbers too.
+The 236-word `classify_rules.asm` emits `uart`, `can`, `i2c`, `spi`,
+`ws2812` or `unknown`. The RTL matched the host model on all 1,000
+`(answer, commit_ns)` pairs ([replay record](../../verification/records/firmware-classify-rules/records/20261228-072835-fea99bc.md)).
+The [full matrix](../../verification/records/firmware-classify-rules/artifacts/20261228-072835-fea99bc/rtl-rules-report.md) separates
+explicit `unknown` from no answer. Both count as unknown below.
 
-| Reading | Result | Verdict |
-|---|---|---|
-| Wrong names, all `1,000` traces (#869's rule) | `321 / 1,000` = `32.10 %` `[29.28, 35.06]` | **fails** (limit `1.00 %`) |
-| Wrong family, all `1,000` traces | `109 / 1,000` = `10.90 %` `[9.12, 12.98]` | — |
-| Known traffic, member named | `157 / 800` = `19.62 %` | — |
-| Known traffic, family named (member or family) | `363 / 800` = `45.38 %` `[41.96, 48.84]` | **fails** the 50 % floor |
-| Unknown traffic named (wrong) | `39 / 200` = `19.50 %` (`16 / 40` 10BASE-T, `23 / 40` USB full-speed, `0 / 120` on the channel faults) | — |
+| Reading | Result |
+|---|---|
+| Wrong names, all traces (#869) | 316 / 1,000 = 31.60 % [28.79, 34.55] |
+| Wrong family, all traces | 110 / 1,000 = 11.00 % [9.21, 13.09] |
+| Known traffic, member named | 157 / 800 = 19.62 % [17.02, 22.52] |
+| Known traffic, family named | 363 / 800 = 45.38 % [41.96, 48.84] |
+| Unknown traffic named | 39 / 200 = 19.50 % [14.61, 25.54] (16 / 40 10BASE-T, 23 / 40 USB full-speed, 0 / 120 channel faults) |
 
 | Member | Family | Member named | Family named | Answered unknown | What the firmware said |
 |---|---|---|---|---|---|
@@ -84,95 +88,91 @@ so they are the firmware's numbers too.
 | `can_2a` | bit-stuffed | `6 / 50` | `6 / 50` | `44 / 50` | `can` 6 |
 | `usb_ls` | bit-stuffed | `0 / 50` | `0 / 50` | `0 / 50` | **`i2c` 50** |
 | `i2c` | clocked | `50 / 50` | `50 / 50` | `0 / 50` | `i2c` 50 |
-| `spi` | clocked | `44 / 50` | `44 / 50` | `1 / 50` | `spi` 44 |
-| `i2s` | clocked | `0 / 50` | `48 / 50` | `0 / 50` | `spi` 37, `i2c` 11 |
-| `ps2` | clocked | `0 / 50` | `41 / 50` | `7 / 50` | `i2c` 41, `uart` 1 |
-| `swd` | clocked | `0 / 50` | `23 / 50` | `0 / 50` | `i2c` 23, **`ws2812` 13** |
-| `jtag` | clocked | `0 / 50` | `22 / 50` | `0 / 50` | `spi` 22 |
+| `spi` | clocked | `44 / 50` | `44 / 50` | `6 / 50` | `spi` 44 |
+| `i2s` | clocked | `0 / 50` | `48 / 50` | `2 / 50` | `spi` 37, `i2c` 11 |
+| `ps2` | clocked | `0 / 50` | `41 / 50` | `8 / 50` | `i2c` 41, `uart` 1 |
+| `swd` | clocked | `0 / 50` | `19 / 50` | `17 / 50` | `i2c` 19, **`ws2812` 14** |
+| `jtag` | clocked | `0 / 50` | `26 / 50` | `24 / 50` | `spi` 26 |
 | `ws2812` | single-wire-pulses | `46 / 50` | `46 / 50` | `4 / 50` | `ws2812` 46 |
 | `onewire` | single-wire-pulses | `0 / 50` | `0 / 50` | `50 / 50` | `unknown` 50 |
 | `nec_ir` | single-wire-pulses | `0 / 50` | `0 / 50` | `46 / 50` | `uart` 4 |
-| `dali` | manchester | `0 / 50` | `0 / 50` | `43 / 50` | `can` 1 |
+| `dali` | manchester | `0 / 50` | `0 / 50` | `49 / 50` | `can` 1 |
 
-### Verdict on "one classifier can do it all"
-
-**It cannot.** By the readings fixed beforehand: the wrong-name rate is
-`32.10 %`, and eleven of the sixteen members are named exactly on `0 / 50`
-traces. Even at family level it fails the floor: `45.38 %` of known traffic,
-with the `manchester` family (`dali`) never named and the `bit-stuffed`
-family named on `6 / 100` while USB low-speed is called `i2c` on every trace.
-
-Cutting members cannot repair this without giving up the epic: a list that
-keeps only what the firmware already names is `{uart, can_2a, i2c, spi,
-ws2812}`, which is #869's five and DR 0033's cut, not the roster. The second
-step is admitted.
+The firmware cannot emit eleven of the sixteen member names. The 316
+wrong names include 206 family-only matches and 110 wrong families.
+The baseline exceeds the 1 % wrong-name limit and misses the recognition
+floor. It names the clocked family on 228 / 300 traces, the bit-stuffed
+family on 6 / 100 and the Manchester family on 0 / 50.
 
 ### What the wire cannot tell apart
 
-Honest pairs, as the readings define them:
-
 * **MIDI and UART at 31,250 baud, 8N1** carry the same signal. The firmware
   says `uart` on `25 / 50` MIDI traces and on `11 / 50` UART traces, and
-  cannot do better: only the bytes differ. The name for this signal is
-  "UART 31,250"; MIDI is assumed only when the bytes show it.
+  the framing alone cannot distinguish them. The name for this signal is
+  "UART 31,250" until the bytes support a MIDI interpretation.
 * **Modbus RTU and UART at the same baud with one-bit gaps** draw the same
   line when frames are back to back. The 3.5-character silence and the CRC-16
-  are the only tells, and neither is a pulse shape. Here the firmware mostly
-  answers `unknown` (`40 / 50`) because the silence outlasts its post-burst
-  timeout.
+  provide evidence for Modbus framing. The firmware returned `unknown`
+  on 40 / 50 Modbus traces.
 
-Distinguishable in principle, but not by the pulse shapes this firmware
-reads: DMX512 from UART by its BREAK (`uart` on `37 / 50`); I2C from PS/2 by
-SDA moving while SCL is high (`i2c` on `41 / 50` PS/2); I2S from SPI by the
-continuous 50 % clock (`spi` on `37 / 50` I2S); SWD from JTAG by the data
-turnaround (`i2c` on `23 / 50` SWD, `spi` on `22 / 50` JTAG).
+Other pairs have observable framing differences. DMX512 has a BREAK
+(`uart` on 37 / 50). PS/2 device data changes while CLK is high, just as
+I2C SDA can change while SCL is high. Look for PS/2's 11 falling-edge
+samples with odd parity and a stop bit, or I2C START and STOP around
+eight-bit groups with ACK (`i2c` on 41 / 50 PS/2 traces). I2S has a
+continuous 50 % clock (`spi` on 37 / 50). SWD turns one data wire around
+while JTAG uses separate TDI and TDO (`i2c` on 19 / 50 SWD traces,
+`spi` on 26 / 50 JTAG traces).
 
 ### Time to acceptance
 
-From the first edge, at the unconfirmed 50 MHz nominal clock (20 ns per
-cycle, `firmware/roster.json` `clock_assumption`; cycle counts are the
-primary figures):
+The elapsed time starts at the first wire edge and ends at the mailbox
+commit. The first edge may fall between clock ticks. The table gives
+equivalent cycles at the unconfirmed 50 MHz nominal clock (20 ns per
+cycle, `firmware/roster.json`). Family timing includes member matches.
 
-* **One step**, where the answer is right: all known traffic named at family
-  level, median `33.6 µs`, 95th `1152.2 µs` (`n = 151`); the `clocked` family
-  median `45.2 µs`, 95th `287.9 µs` (`n = 94`); the `uart-like` family
-  median `1902.6 µs`, 95th `3638.6 µs` (`n = 11`); WS2812 median `28.7 µs`.
-* **Two steps** add the load: `supervisor.asm` (#866) starts the target
-  engine **52,495 core cycles (`1.0499 ms`)** after the mailbox verdict
-  ([`firmware-supervisor`](../../verification/records/firmware-supervisor/records/20261224-162701-496bb7b.md)).
-  So two steps cost at least step one's commit plus `1.05 ms` plus step two's
-  own commit. Step two is not built; its time is not measured, and traffic
-  during the load is missed.
+| Correct answer | Samples | Median cycles | p95 cycles | Median µs | p95 µs |
+|---|---:|---:|---:|---:|---:|
+| Exact member | 157 | 1,884.65 | 57,609.25 | 37.693 | 1,152.185 |
+| Any correct family | 363 | 2,390.4 | 43,326.6 | 47.808 | 866.532 |
+| Clocked | 228 | 1,842.525 | 31,451.85 | 36.8505 | 629.037 |
+| UART-like | 83 | 24,336.8 | 99,313.3 | 486.736 | 1,986.266 |
+| Bit-stuffed | 6 | 3,269.775 | 4,896.75 | 65.3955 | 97.935 |
+| Single-wire pulses | 46 | 1,435.675 | 1,539.7 | 28.7135 | 30.794 |
+
+The #866 supervisor bench measured **52,495 cycles (1.0499 ms)** from
+mailbox verdict to target start ([load record](../../verification/records/firmware-supervisor/records/20261224-162701-496bb7b.md)).
+That load would fall between the two commits. Traffic during the load
+is missed. The second commit and total two-step time remain unmeasured.
 
 ## Decision (Proposed)
 
-1. Record `one_step_cannot`: `classify_rules.asm` fails the one-step readings
-   on the full roster (`32.10 %` wrong names, `45.38 %` family recall), and
-   the **second step is admitted** for #891. No threshold is relaxed.
-2. Keep `classify_rules.asm` as step one for now, with its family answers
-   read through the roster's families: it names `i2c`, `spi` and `ws2812`
-   well and the `clocked` family on `228 / 300`, but it must not be trusted
-   with `usb_ls` (called `i2c` on every trace) or `swd` (called `ws2812` on
-   `13 / 50`), and it names `39 / 200` unknown-traffic traces, 10BASE-T and
-   USB full-speed among them. Any peer it loads on a `0x02`, `0x04` or `0x06`
-   verdict stays passive until it sees valid framing, as DR 0033 §2 already
-   requires.
-3. Name the signal, not the member, for the two indistinguishable pairs, and
-   say so in the status output: "UART 31,250", not "MIDI", unless the bytes
-   are checked.
-4. Build step two per family, with its own training data and an independent
-   source, in a later part of #891; its RTL test loads it from the flash
-   model after step one answers, with no testbench writes into program memory.
+1. Use `roster-v2` and the fixed readings for #891. Keep the architecture
+   choice open. Extend the answer vocabulary and evaluate a roster-capable
+   one-step candidate before deciding whether to add the second classifier.
+2. Name the signal for indistinguishable pairs. Report "UART 31,250" until
+   the bytes support a MIDI interpretation.
+3. Require every peer loaded by a classifier verdict to stay passive
+   (`uio_oe[7:4] == 0`) until it validates framing. This covers `0x02`
+   (UART), `0x04` (CAN), `0x05` (I2C) and `0x06` (SPI). The baseline
+   routed all 50 USB low-speed traces to I2C. The planned post-load RTL
+   test must replay that case through the supervisor and flash model,
+   verify slot 5 loads, and check that the I2C peer stays passive on USB.
+   Exercise the other loadable verdicts with invalid and valid framing too.
+4. If a roster-capable candidate fails the agreed test and #891 proceeds
+   with two steps, use separate training data and an independent test
+   source. The RTL test must load each second classifier from flash after
+   the first verdict, without testbench writes into program memory.
 
-## What is verified, and what is not
+## Verification
 
-* `python3 verification/test_classifier_roster.py`: the vocabulary against
-  `firmware/roster.json`, the trace format, the pinned hash, every encoder
-  against its reference model or its timing definition, and the scorer's hand
-  cases.
-* `verification/request-firmware-classify-roster.json`: every one of the
-  `1,000` traces replayed on the RTL with `classify_rules.hex`; `1,000 / 1,000`
-  exact `(answer, commit_ns)` agreement with `rules.classify`, `0` passive-bus
-  violations, comparator and bus-driving negative controls.
-* Not built: step two, its flash slot, its load, its time. Not done: an
-  independent source for this set.
+* `python3 verification/test_classifier_roster.py` checks the vocabulary,
+  trace format, pinned hash, encoders and scorer. The SWD and JTAG tests
+  compare sampled target responses with their reference models.
+* `verification/request-firmware-classify-roster.json` replayed all 1,000
+  traces across twelve RTL runs with `classify_rules.hex`. Every answer and
+  commit time matched `rules.classify`. The bus stayed passive and the
+  comparator and bus-driving negative controls passed.
+* The replay bench loads the trigger shim and classifier only. The
+  roster-capable candidate, independent source and post-load tests
+  remain future work under #891.

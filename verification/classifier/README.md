@@ -303,7 +303,11 @@ python3 verification/classifier/sigrok_import.py --dumps-dir "$TMPDIR/sigrok-dum
 (`firmware/roster.json`, the authority) and leaves everything above as it
 is: #864's test-set hash, scorer and recorded results do not change.  The
 readings that judge a classifier on this set are fixed in
-`roster_protocol.json`, committed before any classifier was scored on it.
+`roster_protocol.json`. The current split, `roster-v2`, was pinned before its
+first replay. It supersedes the original `roster` split to correct the SWD
+connection and transfers, JTAG capture and shift timing, and full-speed USB
+idle polarity. The version is part of each trace ID so the scorer rejects
+results from the earlier waveforms.
 
 * **Labels are members, not families.** The 16 roster entries that shipped on
   main are labels of their own (`MEMBERS`): MIDI, DMX512 and Modbus RTU stop
@@ -338,8 +342,14 @@ python3 verification/classifier/roster.py --results run.jsonl     # an RTL run's
 ```
 
 `roster_set.json` pins seed `891001`, `1,000` traces (`50` per member, `40`
-per unknown kind) and the SHA-256.  **Do not re-pin (`--pin`) after a
-classifier has been scored on the set**: that is tuning on the test set.
+per unknown kind) and the SHA-256. Keep the pin fixed after scoring.
+
+The RTL bench replays the complete set by default. For parallel runs, set
+`CLASSIFY_ROSTER_SHARD=index/count` with indices from zero to count minus one.
+Each run verifies the full pin and replays every count-th trace starting at
+index. Use distinct output directories and `CLASSIFY_ROSTER_RESULTS_JSONL`
+paths. Before scoring, check that the combined result IDs match the pinned
+set exactly once each. Missing results count as no answer in the scorer.
 
 ### The roster scorer
 
@@ -352,10 +362,13 @@ before any result existed:
 | family | the answer names a member of the trace's family but not the member (`uart` on MIDI, `i2c` on PS/2): the signal was named, the member was not |
 | wrong | the answer names a member of another family |
 
-Under #869's rule every family answer is a wrong name too; the strict rate
-(`score.judge`, unchanged) is reported beside the family-aware one.  Times
-to a correct answer run from the first edge, at member level and at family
-level, in µs and in bit times.
+The scorer accepts the five firmware names and `unknown`. It maps `can` to
+`can_2a` for both readings. A family-only match counts as a wrong name under
+#869. The family timing includes exact and family-only matches, measured
+from the first edge to the commit in µs and bit times. An answer after the
+trace ends counts as no answer. The family and member rates describe this
+baseline. Testing a roster-capable candidate requires extending the answer
+vocabulary to cover all sixteen members.
 
 | file | what |
 |---|---|
