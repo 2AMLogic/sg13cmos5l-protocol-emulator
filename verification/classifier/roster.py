@@ -29,7 +29,7 @@ canonical bytes (`traces.set_bytes`) and the digest are #864's code.
 
 Sources and the split
 ---------------------
-There is one split, `roster-v3`, seed `ROSTER_SEED`, `COMPOSITION` traces per
+There is one split, `roster-v4`, seed `ROSTER_SEED`, `COMPOSITION` traces per
 label.  All traffic comes from this module, built on the reference models'
 encoders where one exists (`uart.encode_frame`, `dmx512.encode_packet`,
 `modbus_rtu.encode_frame`, `i2s.encode_ideal`, `usb_ls.*`, `dali.cells`,
@@ -37,7 +37,7 @@ encoders where one exists (`uart.encode_frame`, `dmx512.encode_packet`,
 and 10BASE-T. I2C, SPI, WS2812 and 1-Wire reuse #864's builders.  There is no independent second source here:
 `roster_protocol.json` records that as a limitation, and a classifier
 *trained* on this set needs one before it is scored on it.  The committed
-`classify_rules.asm` was fitted on #864's `train` split only, so `roster-v3`
+`classify_rules.asm` was fitted on #864's `train` split only, so `roster-v4`
 is held out for it.
 
 The channel is #864's (`channel.finish`) with #864's test probabilities.
@@ -95,7 +95,7 @@ ROSTER_JSON = REPO_ROOT / "firmware" / "roster.json"
 MANIFEST = HERE / "roster_set.json"
 PROTOCOL = HERE / "roster_protocol.json"
 
-ROSTER = "roster-v3"
+ROSTER = "roster-v4"
 ROSTER_SEED = 891_001
 GENERATOR = "generator"
 
@@ -156,14 +156,15 @@ RANGES = {
                    gap_ms=(20.0, 100.0)),
     "jtag": dict(clk_hz=(1_000_000, 2_000_000, 4_000_000, 5_000_000, 10_000_000), offset=0.010,
                  jitter=0.02, scans=(1, 3)),
-    "usb_ls": dict(bit_rate=1_500_000, offset=0.015, jitter=0.02, transactions=(1, 4), idle_bits=(6, 20)),
+    "usb_ls": dict(bit_rate=1_500_000, device_offset=0.015, jitter=0.02, transactions=(1, 4)),
     "eth_10bt": dict(bit_rate=10_000_000, jitter=0.02, frames=(1, 3), gap_bits=(96.0, 400.0)),
-    "usb_fs": dict(bit_rate=12_000_000, offset=0.015, jitter=0.02, transactions=(1, 4), idle_bits=(6, 20)),
+    "usb_fs": dict(bit_rate=12_000_000, device_offset=0.0025, jitter=0.02, transactions=(1, 4)),
     "dali": dict(offset=0.02, jitter=0.02, frames=(1, 4)),
     "can_2a": dict(generate.RANGES[generate.TEST]["can"], jitter=0.08),
+    "onewire": dict(sessions=(1, 3), lead_ns=(1_000, 2_000_000), jitter=0.05),
     # Jitter only: these members reuse #864's builders at its test ranges.
     "i2c": dict(jitter=0.0), "spi": dict(jitter=0.06),
-    "ws2812": dict(jitter=0.05), "onewire": dict(jitter=0.05),
+    "ws2812": dict(jitter=0.05),
 }
 
 CHANNEL = generate.CHANNEL[generate.TEST]
@@ -437,13 +438,16 @@ def _jtag_cycles(rng, scans, ir_length, idcode):
     cycles = [(1, 0, None)] * rng.randint(jtag.TMS_RESET_MIN_CLOCKS, 8)
     cycles += [(0, 0, None)] * rng.randint(1, 4)             # Run-Test/Idle
     bypass = (1 << ir_length) - 1
-    for _ in range(scans):
+    for scan in range(scans):
         instruction = bypass - 1 if rng.random() < 0.5 else bypass
         cycles += [(1, 0, None), (1, 0, None), (0, 0, None)]  # Select-DR, Select-IR, Capture-IR
+        shift_ir = len(cycles)
         cycles.append((0, 0, 1))                             # enter Shift-IR, present capture bit 0
         for i in range(ir_length):
             last = i == ir_length - 1
             cycles.append((int(last), (instruction >> i) & 1, None if last else 0))
+        if scan == 0:
+            first_ir = (shift_ir, len(cycles))
         cycles += [(1, 0, None), (0, 0, None)]               # Update-IR, Run-Test/Idle
         cycles += [(1, 0, None), (0, 0, None)]               # Select-DR, Capture-DR
         body = [0] if instruction == bypass else [(idcode >> i) & 1 for i in range(32)]
@@ -452,7 +456,7 @@ def _jtag_cycles(rng, scans, ir_length, idcode):
         cycles.append((1, 0, None))                          # final shift, including one-bit BYPASS
         cycles += [(1, 0, None), (0, 0, None)]               # Update-DR, Run-Test/Idle
         cycles += [(0, 0, None)] * rng.randint(1, 8)
-    return cycles
+    return cycles, first_ir
 
 
 def _jtag(rng, r):
@@ -460,7 +464,7 @@ def _jtag(rng, r):
     scans = rng.randint(*r["scans"])
     ir_length = rng.choice((4, 5, 6, 8))
     idcode = (rng.randrange(1 << 31) << 1) | 1
-    cycles = _jtag_cycles(rng, scans, ir_length, idcode)
+    cycles, (shift_ir, update_ir) = _jtag_cycles(rng, scans, ir_length, idcode)
     lead = int(rng.uniform(2.0, 20.0) * period)
     tck, tms, tdi, tdo = Signal(0), Signal(1), Signal(0), Signal(0)
     t = float(lead)
@@ -474,7 +478,8 @@ def _jtag(rng, r):
             tdo.add(t + period / 2.0, o)
         t += period
     return channel.RawTraffic(
-        "jtag", [channel.from_signal(s) for s in (tck, tms, tdi, tdo)], period, lead, int(lead + 12 * period),
+        "jtag", [channel.from_signal(s) for s in (tck, tms, tdi, tdo)], period,
+        round(lead + shift_ir * period), round(lead + (update_ir + 0.5) * period),
         dict(kind="jtag", tck_hz=int(round(1e9 / period)), tck_cycles=len(cycles), scans=scans,
              ir_length=ir_length, idcode=idcode),
     )
@@ -486,48 +491,61 @@ def _handshake_bits(pid_byte):
 
 def _usb(rng, r, low_speed):
     """A low-speed (or full-speed) cable: token, data and handshake packets."""
-    bit = 1e9 / (r["bit_rate"] * (1.0 + _offset(rng, r["offset"])))
-    lead_bits = rng.randint(2, 10)
-    states = ["J"] * lead_bits
-    first_packet_bits = None
+    nominal = 1e9 / r["bit_rate"]
+    host_bit = nominal / (1.0 + _offset(rng, 0.0005))
+    device_bit = nominal / (1.0 + _offset(rng, r["device_offset"]))
+
+    def pins(state):
+        pair = usb_ls.state_to_pins(state)
+        return pair if low_speed else pair[::-1]
+
+    d_plus, d_minus = (Signal(level) for level in pins("J"))
+
+    def drive(t, state):
+        p, m = pins(state)
+        d_plus.add(t, p)
+        d_minus.add(t, m)
+
+    t = rng.randint(2, 10) * host_bit
+    lead = round(t)
+    first_end = None
     packets = 0
     for _ in range(rng.randint(*r["transactions"])):
         addr, endp = rng.randrange(128), rng.randrange(16)
         token_type = rng.choice((0x9, 0x1, 0xD))                               # IN, OUT, SETUP
-        group = [usb_ls.encode_token_bits(usb_ls.make_pid(token_type), addr, endp)]
-        if token_type == 0x9 and rng.random() < 0.25:
-            group.append(_handshake_bits(usb_ls.make_pid(rng.choice((0xA, 0xE)))))   # NAK or STALL, no data
+        incoming = token_type == 0x9
+        token = usb_ls.encode_token_bits(usb_ls.make_pid(token_type), addr, endp)
+        group = [(token, host_bit)]
+        if incoming and rng.random() < 0.25:
+            handshake = _handshake_bits(usb_ls.make_pid(rng.choice((0xA, 0xE))))   # NAK or STALL
+            group.append((handshake, device_bit))
         else:
             setup = token_type == 0xD
             length = 8 if setup else rng.randint(1, 8)
             payload = bytes(rng.randrange(256) for _ in range(length))
             data_pid = 0x3 if setup else rng.choice((0x3, 0xB))              # SETUP requires DATA0
-            group.append(usb_ls.encode_data_bits(usb_ls.make_pid(data_pid), payload))
-            if setup or rng.random() < 0.85:
-                group.append(_handshake_bits(usb_ls.make_pid(0x2)))           # ACK
-        for pkt in group:
+            data = usb_ls.encode_data_bits(usb_ls.make_pid(data_pid), payload)
+            ack = _handshake_bits(usb_ls.make_pid(0x2))
+            group.extend(((data, device_bit), (ack, host_bit)) if incoming
+                         else ((data, host_bit), (ack, device_bit)))
+        for i, (pkt, bit) in enumerate(group):
+            if i:
+                # DR 0031 measures turnaround from the SE0-to-J edge.
+                t += rng.randint(3, 6) * nominal
             wire_bits = usb_ls.usb_stuff_bits(pkt)[0]
-            states.extend(usb_ls.nrzi_encode_ls(wire_bits, initial_state="J"))
-            states.extend(["SE0"] * 2)
-            states.extend(["J"] * rng.randint(*r["idle_bits"]))
-            if first_packet_bits is None:
-                first_packet_bits = lead_bits + len(wire_bits) + 2
+            for k, state in enumerate(usb_ls.nrzi_encode_ls(wire_bits, initial_state="J")):
+                drive(t + k * bit, state)
+            drive(t + len(wire_bits) * bit, "SE0")
+            t += (len(wire_bits) + 2) * bit
+            drive(t, "J")
+            if first_end is None:
+                first_end = round(t)
             packets += 1
-
-    def pins(state):
-        pair = usb_ls.state_to_pins(state)
-        return pair if low_speed else pair[::-1]   # full speed idles on D+ high
-
-    d_plus, d_minus = (Signal(level) for level in pins("J"))
-    for k, st in enumerate(states):
-        p, m = pins(st)
-        d_plus.add(k * bit, p)
-        d_minus.add(k * bit, m)
-    lead = int(lead_bits * bit)
+        t += rng.randint(20, 40) * nominal     # idle between host transactions
     return channel.RawTraffic(
         "usb_ls" if low_speed else traces.UNKNOWN, [channel.from_signal(d_plus), channel.from_signal(d_minus)],
-        bit if low_speed else None, lead, int(first_packet_bits * bit),
-        dict(kind="usb_ls" if low_speed else "usb_fs", bit_rate=r["bit_rate"], bit_period_ns=bit, packets=packets),
+        host_bit if low_speed else None, lead, first_end,
+        dict(kind="usb_ls" if low_speed else "usb_fs", bit_rate=r["bit_rate"], packets=packets),
     )
 
 
@@ -623,16 +641,56 @@ def _dali(rng, r):
 
 
 def _onewire(rng, r):
-    raw = generate.build(generate.TEST, "onewire", rng)
-    edges = raw.wires[0][1]
-    # The first command frame starts at reset and ends when the next reset
-    # starts the scratchpad read. Detect those low pulses on the raw wire.
-    reset_starts = [t for (t, level), (end, _) in zip(edges, edges[1:])
-                    if level == 0 and end - t >= onewire.RESET_LOW_MIN_NS]
-    raw.label = "onewire"
-    raw.bit_time_ns = 65_000.0
-    raw.frame_start_ns, raw.frame_end_ns = reset_starts[:2]
-    return raw
+    """Single-drop scratchpad reads of an already converted temperature."""
+    us = onewire.US
+    controller = onewire.OneWireController(
+        reset_low_ns=rng.randint(500, 850) * us,
+        reset_high_ns=rng.randint(500, 750) * us,
+        write1_low_ns=rng.randint(3, 10) * us,
+        write0_low_ns=rng.randint(62, 70) * us,
+        read_low_ns=rng.randint(3, 8) * us,
+        slot_ns=rng.randint(75, 90) * us,
+    )
+    presence_delay = rng.randint(20, 55) * us
+    presence_hold = rng.randint(75, 225) * us
+    read0_low = rng.randint(30, 55) * us
+    temperature = rng.randint(-55 * 16, 125 * 16)
+    scratchpad = [temperature & 0xFF, (temperature >> 8) & 0xFF, 75, 70, 0x7F, 0xFF, 0x0C, 0x10]
+    scratchpad.append(onewire.crc8(scratchpad))
+
+    line = Signal(1)
+    lead = rng.randint(*r["lead_ns"])
+    t = lead
+    first_end = None
+
+    def pulse(start, width):
+        line.add(start, 0)
+        line.add(start + width, 1)
+
+    def slots(values, low_one, low_zero):
+        nonlocal t
+        for value in values:
+            for i in range(8):
+                pulse(t, low_one if (value >> i) & 1 else low_zero)
+                t += controller.slot_ns
+
+    sessions = rng.randint(*r["sessions"])
+    for _ in range(sessions):
+        pulse(t, controller.reset_low_ns)
+        t += controller.reset_low_ns
+        pulse(t + presence_delay, presence_hold)
+        t += controller.reset_high_ns
+        slots((onewire.SKIP_ROM, onewire.READ_SCRATCHPAD), controller.write1_low_ns, controller.write0_low_ns)
+        # For a zero the device takes over the controller's low and holds it
+        # past the sample point, so the resolved wire has one continuous pulse.
+        slots(scratchpad, controller.read_low_ns, read0_low)
+        if first_end is None:
+            first_end = t
+        t += rng.randint(50, 250) * us
+    return channel.RawTraffic(
+        "onewire", [channel.from_signal(line)], controller.slot_ns, lead, round(first_end),
+        dict(kind="onewire", sessions=sessions),
+    )
 
 
 _BUILDERS = {
@@ -949,7 +1007,7 @@ def results_of(model, trace_set) -> list:
 def _manifest_obj(trace_set) -> dict:
     return {
         "schema": 2,
-        "supersedes": {"split": "roster", "sha256": "b587c6e7c4d51af3a7aa1494f739e1808bedc841dadea774276d83682f139499"},
+        "supersedes": {"split": "roster-v3", "sha256": "06d840944c2666ca87b6aeb45859dbc4d82b42f4476511b2d54fe3b4bbf39bfe"},
         "issue": 891,
         "epic": 888,
         "roster": "firmware/roster.json",
@@ -974,26 +1032,28 @@ def _main(argv=None) -> int:
     parser.add_argument("--markdown", help="write the report as Markdown here")
     args = parser.parse_args(argv)
 
-    if not (args.score or args.results):
-        trace_set = generate_roster()
+    trace_set = generate_roster()
+    scoring = args.score or args.results
+    if args.check or args.print_hash or args.pin:
         digest = set_digest(trace_set)
-        if args.print_hash:
-            print(digest)
-        if args.out:
-            traces.write_traces(trace_set, args.out)
-        if args.pin:
-            MANIFEST.write_text(json.dumps(_manifest_obj(trace_set), indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            print(f"pinned {MANIFEST.name}: {digest}")
-        if args.check:
-            pinned = json.loads(MANIFEST.read_text(encoding="utf-8"))["sets"][ROSTER]
-            if pinned["sha256"] != digest or pinned["traces"] != len(trace_set):
-                print(f"roster set moved: pinned {pinned['sha256']} ({pinned['traces']} traces), "
-                      f"regenerated {digest} ({len(trace_set)} traces)", file=sys.stderr)
-                return 1
+    if args.check:
+        pinned = json.loads(MANIFEST.read_text(encoding="utf-8"))["sets"][ROSTER]
+        if pinned["sha256"] != digest or pinned["traces"] != len(trace_set):
+            print(f"roster set moved: pinned {pinned['sha256']} ({pinned['traces']} traces), "
+                  f"regenerated {digest} ({len(trace_set)} traces)", file=sys.stderr)
+            return 1
+        if not scoring:
             print(f"roster set matches {digest}")
+    if args.print_hash:
+        print(digest)
+    if args.out:
+        traces.write_traces(trace_set, args.out)
+    if args.pin:
+        MANIFEST.write_text(json.dumps(_manifest_obj(trace_set), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(f"pinned {MANIFEST.name}: {digest}")
+    if not scoring:
         return 0
 
-    trace_set = generate_roster()
     if args.results:
         results = score.read_results_from(args.results)
         title = f"{ROSTER} set, results from {Path(args.results).name}"

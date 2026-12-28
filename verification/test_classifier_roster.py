@@ -26,8 +26,12 @@ import json
 import random
 import subprocess
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 VERIFICATION_DIR = Path(__file__).resolve().parent
 REPO_ROOT = VERIFICATION_DIR.parent
@@ -36,7 +40,7 @@ if str(VERIFICATION_DIR) not in sys.path:
 
 from classifier import answers, generate, roster, score, traces  # noqa: E402
 from reference_models import (  # noqa: E402
-    can_2a, dali, dmx512, ethernet_10bt, i2s, jtag, midi, modbus_rtu, ps2, swd, uart, usb_ls,
+    can_2a, dali, dmx512, ethernet_10bt, i2s, jtag, midi, modbus_rtu, onewire, ps2, swd, uart, usb_ls,
 )
 
 
@@ -133,6 +137,25 @@ class SetTests(unittest.TestCase):
         self.assertNotEqual(roster.set_digest(roster.generate_roster(seed=roster.ROSTER_SEED + 1)),
                             roster.set_digest(self.trace_set))
 
+    def test_scoring_refuses_a_mismatched_pin(self) -> None:
+        pin = json.loads(roster.MANIFEST.read_text(encoding="utf-8"))
+        pin["sets"][roster.ROSTER]["sha256"] = "0" * 64
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "pin.json"
+            manifest.write_text(json.dumps(pin), encoding="utf-8")
+            results_path = Path(temp) / "results.jsonl"
+            results = roster.results_of(roster.host_model("always-unknown"), self.trace_set)
+            score.write_results(results, results_path)
+            report = Path(temp) / "report.json"
+            for mode in (["--score", "always-unknown"], ["--results", str(results_path)]):
+                with self.subTest(mode=mode), patch.object(roster, "MANIFEST", manifest):
+                    with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+                        rc = roster._main(["--check", *mode, "--json", str(report)])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("roster set moved", stderr.getvalue())
+                    self.assertEqual(stdout.getvalue(), "")
+                    self.assertFalse(report.exists())
+
     def test_deterministic_and_reads_back_by_id(self) -> None:
         again = roster.generate_roster()
         self.assertEqual(again, self.trace_set)
@@ -177,6 +200,26 @@ class SetTests(unittest.TestCase):
                 self.assertEqual(raw.frame_start_ns, raw.wires[0][1][0][0], trace.trace_id)
                 labels_with_cuts.add(kind)
         self.assertEqual(labels_with_cuts, {"dali", "onewire"})
+
+    def test_pinned_jtag_captures_can_start_during_shift_ir(self) -> None:
+        master = random.Random(roster.ROSTER_SEED)
+        shift_cuts = 0
+        for trace in self.trace_set:
+            seed = master.getrandbits(64)
+            cut = trace.param("cut_ns")
+            if trace.label != "jtag" or cut is None:
+                continue
+            raw = _raw("jtag", seed)
+            tck, tms, tdi, _ = (_signal(w) for w in raw.wires)
+            tap = jtag.JtagTap(ir_length=raw.params["ir_length"], idcode=raw.params["idcode"])
+            tap.on_pad(0, 0, 1, 0)
+            for t, clk in tck.transitions:
+                if t > cut:
+                    break
+                tap.on_pad(t, clk, tms.value_at(t), tdi.value_at(t))
+            self.assertIn(tap.state, (jtag.SHIFT_IR, jtag.EXIT1_IR, jtag.UPDATE_IR), trace.trace_id)
+            shift_cuts += tap.state == jtag.SHIFT_IR
+        self.assertGreater(shift_cuts, 0)
 
     def test_864_test_set_hash_is_unchanged(self) -> None:
         pin = json.loads((VERIFICATION_DIR / "classifier" / "test_set.json").read_text(encoding="utf-8"))
@@ -293,12 +336,19 @@ class EncoderTests(unittest.TestCase):
             tck, tms, tdi, tdo = (_signal(w) for w in raw.wires)
             tap = jtag.JtagTap(ir_length=raw.params["ir_length"], idcode=raw.params["idcode"])
             tap.on_pad(0, 0, 1, 0)
+            shift_starts, updates = [], []
             for t, clk in tck.transitions:
                 if clk and tap.state in (jtag.SHIFT_IR, jtag.SHIFT_DR):
                     self.assertEqual(tdo.value_at(t), tap.drive, (seed, tap.state, t))
+                previous = tap.state
                 tap.on_pad(t, clk, tms.value_at(t), tdi.value_at(t))
+                if previous != jtag.SHIFT_IR and tap.state == jtag.SHIFT_IR:
+                    shift_starts.append(t)
+                if not clk and tap.state == jtag.UPDATE_IR:
+                    updates.append(t)
             tap.finish(tck.transitions[-1][0] + 1)
             self.assertEqual(tap.violations, [], seed)
+            self.assertEqual((raw.frame_start_ns, raw.frame_end_ns), (shift_starts[0], updates[0]))
             self.assertEqual(len(tap.scans), 2 * raw.params["scans"])
             for scan in tap.scans:
                 instructions.add(scan.instruction)
@@ -308,9 +358,11 @@ class EncoderTests(unittest.TestCase):
         self.assertEqual(instructions, {"IR", "IDCODE", "BYPASS"})
 
     def test_usb_packets_and_setup_transactions_decode_at_both_speeds(self) -> None:
-        for kind, idle in (("usb_ls", (0, 1)), ("usb_fs", (1, 0))):
-            setups = 0
-            for seed in range(40):
+        speeds = (("usb_ls", (0, 1), 1_500_000, 0.015), ("usb_fs", (1, 0), 12_000_000, 0.0025))
+        for kind, idle, bit_rate, device_tolerance in speeds:
+            nominal = 1e9 / bit_rate
+            tokens = set()
+            for seed in range(50):
                 raw = self.check(kind, seed)
                 dp, dm = (_signal(w) for w in raw.wires)
                 self.assertEqual((dp.initial, dm.initial), idle)
@@ -321,24 +373,49 @@ class EncoderTests(unittest.TestCase):
                     self.assertGreater(signal.transitions[0][0], 0)
                     self.assertLessEqual(abs(signal.transitions[0][0] - raw.frame_start_ns), 1)
 
-                # Sample at the generated bit centers. Full speed swaps the
-                # J/K pin mapping, so normalize it for the low-speed decoder.
-                bit = raw.params["bit_period_ns"]
-                n = int(max(dp.transitions[-1][0], dm.transitions[-1][0]) / bit) + 20
+                # Decode directly from raw edge times. Full speed swaps J/K
+                # on the pins. Allow quantization in the decoder and grade
+                # each packet's transmitter separately below.
                 plus, minus = (dm, dp) if kind == "usb_fs" else (dp, dm)
-                samples = [(k, plus.value_at((k + 0.5) * bit), minus.value_at((k + 0.5) * bit))
-                           for k in range(n)]
-                res = usb_ls.UsbLsReceiver(nominal_bit_period=1.0).decode(samples, t_end=n)
+                times = sorted({0, *(t for sig in (plus, minus) for t, _ in sig.transitions)})
+                samples = [(t, plus.value_at(t), minus.value_at(t)) for t in times]
+                rx = usb_ls.UsbLsReceiver(nominal_bit_period=nominal, rate_tolerance_pct=2.0)
+                res = rx.decode(samples, t_end=times[-1] + 20 * nominal)
                 self.assertFalse(res.violations, (kind, seed, res.violations[:3]))
                 self.assertEqual(len(res.packets), raw.params["packets"])
-                for i, packet in enumerate(res.packets):
-                    if packet.pid_name == "SETUP":
-                        data, handshake = res.packets[i + 1:i + 3]
-                        self.assertEqual(data.pid_name, "DATA0")
-                        self.assertEqual(len(data.data), 8)
-                        self.assertEqual(handshake.pid_name, "ACK")
-                        setups += 1
-            self.assertGreater(setups, 0, kind)
+                self.assertEqual(res.packets[0].t_eop_end, raw.frame_end_ns)
+                packets = iter(res.packets)
+                previous = None
+                for token in packets:
+                    self.assertIn(token.pid_name, ("IN", "OUT", "SETUP"))
+                    tokens.add(token.pid_name)
+                    if previous is not None:
+                        self.assertGreaterEqual(token.t_start - previous.t_eop_end, 18 * nominal)
+                    data = next(packets)
+                    incoming = token.pid_name == "IN"
+                    if incoming and data.pid_name in ("NAK", "STALL"):
+                        group = [(token, 0.0005), (data, device_tolerance)]
+                    else:
+                        ack = next(packets)
+                        self.assertIn(data.pid_name, ("DATA0", "DATA1"))
+                        self.assertEqual(ack.pid_name, "ACK")
+                        if token.pid_name == "SETUP":
+                            self.assertEqual(data.pid_name, "DATA0")
+                            self.assertEqual(len(data.data), 8)
+                        tx, reply = (device_tolerance, 0.0005) if incoming else (0.0005, device_tolerance)
+                        group = [(token, 0.0005), (data, tx), (ack, reply)]
+                    for packet, tolerance in group:
+                        elapsed = packet.t_eop_start - packet.t_start
+                        nominal_length = packet.wire_bit_count * nominal
+                        # Two separately rounded timestamps give at most 1 ns of error.
+                        self.assertGreaterEqual(elapsed, nominal_length / (1 + tolerance) - 1)
+                        self.assertLessEqual(elapsed, nominal_length / (1 - tolerance) + 1)
+                        if packet is not token:
+                            gap = packet.t_start - previous.t_eop_end
+                            self.assertGreaterEqual(gap, 2 * nominal)
+                            self.assertLessEqual(gap, (7.5 if tolerance == 0.0005 else 6.5) * nominal)
+                        previous = packet
+            self.assertEqual(tokens, {"SETUP", "IN", "OUT"})
 
     def test_swd_frames_follow_the_adi_v5_shapes(self) -> None:
         operations = set()
@@ -462,8 +539,55 @@ class EncoderTests(unittest.TestCase):
             self.assertEqual(raw.frame_start_ns, start)
             self.assertAlmostEqual(raw.frame_end_ns, start + (2 * (width + 1) + 4) * te, delta=1)
 
+    def test_onewire_scratchpads_decode_with_standard_speed_timing(self) -> None:
+        master = random.Random(roster.ROSTER_SEED)
+        for label, count in roster.COMPOSITION.items():
+            seeds = [master.getrandbits(64) for _ in range(count)]
+            if label == "onewire":
+                break
+        for seed in seeds:
+            raw = self.check("onewire", seed)
+            dq = _signal(raw.wires[0])
+            self.assertEqual(dq.initial, 1)
+            edges = dq.transitions
+            pulses = [(fall, rise) for (fall, _), (rise, _) in zip(edges[::2], edges[1::2])]
+            per_session = 2 + 16 + 72     # reset, presence, two commands, nine scratchpad bytes
+            self.assertEqual(len(edges), 2 * per_session * raw.params["sessions"])
+            for at in range(0, len(pulses), per_session):
+                (reset, release), (present, present_end) = pulses[at:at + 2]
+                slots = pulses[at + 2:at + per_session]
+                self.assertGreaterEqual(release - reset, onewire.RESET_LOW_MIN_NS)
+                self.assertGreaterEqual(slots[0][0] - release, onewire.RESET_HIGH_MIN_NS)
+                self.assertTrue(onewire.PRESENCE_DELAY_MIN_NS <= present - release <= onewire.PRESENCE_DELAY_MAX_NS)
+                self.assertTrue(onewire.PRESENCE_LOW_MIN_NS <= present_end - present <= onewire.PRESENCE_LOW_MAX_NS)
+                for (fall, rise), (next_fall, _) in zip(slots, slots[1:]):
+                    self.assertGreaterEqual(next_fall - fall, onewire.SLOT_MIN_NS)
+                    self.assertGreaterEqual(next_fall - rise, onewire.RECOVERY_MIN_NS)
+                commands = []
+                for fall, rise in slots[:16]:
+                    width = rise - fall
+                    bit = int(width <= onewire.WRITE1_LOW_MAX_NS)
+                    lo, hi = ((onewire.WRITE1_LOW_MIN_NS, onewire.WRITE1_LOW_MAX_NS) if bit else
+                              (onewire.WRITE0_LOW_MIN_NS, onewire.WRITE0_LOW_MAX_NS))
+                    self.assertTrue(lo <= width <= hi, (seed, width))
+                    commands.append(bit)
+                self.assertEqual(onewire.OneWireController.pack_bytes(commands),
+                                 (onewire.SKIP_ROM, onewire.READ_SCRATCHPAD))
+                bits = []
+                for fall, rise in slots[16:]:
+                    bit = dq.value_at(fall + onewire.DATA_VALID_MAX_NS)
+                    lo, hi = ((onewire.READ_LOW_MIN_NS, onewire.READ_LOW_MAX_NS) if bit else
+                              (onewire.DATA_VALID_MAX_NS, onewire.READ_RELEASE_MAX_NS))
+                    self.assertTrue(lo <= rise - fall <= hi, (seed, rise - fall))
+                    bits.append(bit)
+                scratchpad = onewire.OneWireController.pack_bytes(bits)
+                self.assertEqual(onewire.crc8(scratchpad), 0, (seed, scratchpad))
+                if at == 0:
+                    self.assertEqual(raw.frame_start_ns, reset)
+                    self.assertEqual(raw.frame_end_ns, slots[-1][0] + raw.bit_time_ns)
+
     def test_reused_864_builders_keep_their_labels(self) -> None:
-        for label in ("i2c", "spi", "ws2812", "onewire"):
+        for label in ("i2c", "spi", "ws2812"):
             raw = _raw(label, 2)
             self.assertEqual((raw.label, raw.params["kind"]), (label, label))
         for label in ("noise", "idle", "stuck"):

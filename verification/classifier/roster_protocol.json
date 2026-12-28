@@ -20,7 +20,7 @@
     "conditional_members": "jtag (#859) and usb_ls (#858) are admitted: both issues are closed and both images are on main. The roster's exclusion reasons for them are about the two-board hopping demo (no responder image), not about their wire format."
   },
   "set": {
-    "split": "roster-v3",
+    "split": "roster-v4",
     "seed": 891001,
     "traces_per_member": 50,
     "traces_per_unknown_kind": 40,
